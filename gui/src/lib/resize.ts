@@ -180,14 +180,28 @@ export function shellStacks(width: number): boolean {
 export const FRAME_MIN = { graphs: 382, model: 360 } as const;
 
 /**
+ * The graph strip's floor at each Settings density (`lib/prefs.svelte.ts`),
+ * **measured** as `FRAME_MIN.graphs` is: Refinement's tabs and `?` box at the
+ * stop's word size, plus the strip's 32 px of padding, which does not move
+ * (chromium, 1440 x 900, 2026-12-17: the tabs and box sum to 365.5 px at
+ * Reading's 15 px and 333.3 px at Compact's 13 px). The default stop is
+ * `FRAME_MIN.graphs` itself, so the page is as it was until a person picks
+ * another stop.
+ */
+export const GRAPHS_MIN_BY_DENSITY = {
+  reading: 398, default: FRAME_MIN.graphs, compact: 366,
+} as const;
+
+/**
  * The stacked frame's two panels and the height each keeps beside the other,
  * the prototype's `MIN_H` (round 11).
  */
 export const FRAME_MIN_HEIGHT = 200;
 
-/** The window width below which the rebuilt frame's panels cannot sit side by side. */
-export function frameThreshold(): number {
-  return FRAME_MIN.graphs + FRAME_MIN.model;
+/** The window width below which the rebuilt frame's panels cannot sit side by
+ *  side, for a graph strip of floor `graphs` (the density's, above). */
+export function frameThreshold(graphs: number = FRAME_MIN.graphs): number {
+  return graphs + FRAME_MIN.model;
 }
 
 /**
@@ -197,8 +211,8 @@ export function frameThreshold(): number {
  * 2026-11-07 and 2026-12-02). Zero means nothing is measurable, and the frame
  * stays side by side.
  */
-export function frameStacks(width: number): boolean {
-  return width > 0 && width < frameThreshold();
+export function frameStacks(width: number, graphs: number = FRAME_MIN.graphs): boolean {
+  return width > 0 && width < frameThreshold(graphs);
 }
 
 /**

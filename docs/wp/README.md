@@ -88,7 +88,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 2026-12-13 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 | [2358](2358-one-preset-calibrates-every-instrument.md) | One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it | 2026-12-09 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-12 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
-| [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | 2026-12-16 | P2 | [gui-overhaul](#gui-overhaul) |
+| [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | 2026-12-17 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-17 | P2 | [gui-overhaul](#gui-overhaul) |
 
 ## Next, by priority
@@ -572,7 +572,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2252](2252-one-type-size-across-the-panes.md) | One type size and weight across the panes | ✅ 2026-12-05 | — | [2211](2211-the-history-table.md) |
 | [2253](2253-the-last-four-panes-at-one-type-size.md) | The last four panes at one type size, and the Console's calls in every code colour | ✅ 2026-12-17 | — | — |
 | [2329](2329-absent-lines-as-tick-indices-and-an-overrule-kept.md) | The candidate check's absent lines as tick indices, and an overrule the refits keep | ✅ 2026-12-02 | — | — |
-| [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | 🔄 2026-12-16 | P2 | — ([2243](2243-the-series-workflow.md) soft) |
+| [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | 🔄 2026-12-17 | P2 | — ([2243](2243-the-series-workflow.md) soft) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 🔄 2026-12-17 | P2 | [2214](2214-the-gui-rebuild-plan-and-inventory.md), [2243](2243-the-series-workflow.md) |
 | [2379](2379-the-gui-rulebooks-visual-rules-move-to-the-style-guide.md) | The GUI rulebook's visual rules move to the style guide | ✅ 2026-12-17 | — | — |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | ⬜ | P3 | — |

@@ -131,6 +131,9 @@ export const api = {
    *  itself stays on the server. */
   spacegroup: (symbol: string) =>
     call("GET", `/api/spacegroup?space_group=${encodeURIComponent(symbol)}`),
+  /** Every space-group setting, from gemmi's tables: number, `xhm`, the
+   *  short symbol, the crystal system and any origin or axes choice. */
+  spacegroups: () => call("GET", "/api/spacegroups"),
   recent: () => call("GET", "/api/recent"),
   /** Drop one entry from the recent list; the project itself is untouched. */
   removeRecent: (path: string) => call("POST", "/api/recent/remove", { path }),

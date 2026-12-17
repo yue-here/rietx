@@ -946,3 +946,131 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
         page.close()
         session.close()
         httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def saved_gui(tmp_path_factory, files):
+    """A series run in one session, then its project served by another (WP-2376).
+
+    Each Map answer replays one saved fit, so the refill takes as many answers
+    as there are patterns."""
+    import rietx as rx
+    import rietx.gui.series as series_mod
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("saved-proj") / "ramp.rex"
+    state = tmp_path_factory.mktemp("saved-state")
+    first = GuiSession(_project(root, files[0]), state_dir=state)
+    httpd = _start(first)
+    try:
+        _stage(Client(httpd.server_address[1]), files)
+        _run(Client(httpd.server_address[1]))
+    finally:
+        first.close()
+        httpd.shutdown()
+    was = series_mod.MAP_REPLAY_SECONDS
+    series_mod.MAP_REPLAY_SECONDS = 0.0
+    session = GuiSession(rx.Project.open(root), state_dir=state)
+    httpd = _start(session)
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+    finally:
+        series_mod.MAP_REPLAY_SECONDS = was
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_reopened_project_brings_back_its_series_and_redraws_its_fits(browser, saved_gui):
+    """WP-2376: the Patterns step lists the saved series, the Run step its
+    answer, and the Map, asked with Difference on, fills every fitted row from
+    fits replayed from the saved logs, one an answer."""
+    url, session = saved_gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+    assert [r[1] for r in _rows(page)] == ["ramp0.xye", "ramp1.xye", "ramp2.xye"]
+    assert page.locator(".foot .muted").first.inner_text() == "3 patterns, one walk"
+
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'T300'")
+    page.get_by_role("button", name="Difference", exact=True).click()
+    canvas = page.locator(".mapgraph canvas").element_handle()
+    frame = page.evaluate(MAP_FRAME, canvas)
+    rh = frame["Hm"] / 3
+    unfit = page.evaluate("getComputedStyle(document.body).getPropertyValue('--hover').trim()")
+    drawn = ("([x, y, unfit]) => { const cv = document.querySelector('.mapgraph canvas');"
+             " const d = devicePixelRatio || 1; const p = cv.getContext('2d')"
+             ".getImageData(Math.round(x * d), Math.round(y * d), 1, 1).data;"
+             " const hex = '#' + [...p].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');"
+             " return hex !== unfit.toLowerCase(); }")
+    for k in range(3):
+        page.wait_for_function(drawn, arg=[(frame["L"] + frame["R"]) / 2,
+                                           frame["T"] + rh * (k + 0.5), unfit])
+    # the count is the status bar's (Yue 2026-12-17), and clears once all are in
+    page.wait_for_function(
+        "!document.querySelector('.statusbar .run')?.textContent.includes('Recomputing')")
+    assert "Recomputing" not in page.locator(".mapgraph .gtitle").inner_text()
+    assert len(session._series_run["replayed"]) == 3
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.fixture(scope="module")
+def refused_gui(tmp_path_factory, files):
+    """A series run in one session, its ``series.json`` then made unreadable,
+    and the project served by another (WP-2376): the saved list is refused,
+    and its answer beside it reads."""
+    import rietx as rx
+    from rietx.gui import series_store as store
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("refused-proj") / "ramp.rex"
+    state = tmp_path_factory.mktemp("refused-state")
+    first = GuiSession(_project(root, files[0]), state_dir=state)
+    httpd = _start(first)
+    try:
+        _stage(Client(httpd.server_address[1]), files)
+        _run(Client(httpd.server_address[1]))
+    finally:
+        first.close()
+        httpd.shutdown()
+    (root / store.SERIES_DIR / store.SERIES_FILE).write_text("{", encoding="utf-8")
+    session = GuiSession(rx.Project.open(root), state_dir=state)
+    httpd = _start(session)
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_refused_saved_series_draws_what_no_series_draws(browser, refused_gui):
+    """WP-2376, a screenshot review's find: with the saved list refused, the
+    Patterns step says so and lists nothing, and the Pattern graph keeps the
+    project's own pattern, as with no series, never the last run's fit of a
+    pattern the list does not show."""
+    url, _ = refused_gui
+    page = _open_next(browser, url, 1440)
+    page.wait_for_function("document.querySelector('.pattern .gtitle b')?.textContent")
+    alone = _title(page)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function(
+        "document.querySelector('.warn.saved')?.textContent.includes('could not be read')")
+    # above the empty list it would have filled (Yue 2026-12-17, question 5)
+    note = page.locator(".warn.saved").bounding_box()
+    empty = page.locator("p.empty").bounding_box()
+    assert note["y"] + note["height"] <= empty["y"], (note, empty)
+    assert page.locator(".warn.saved").inner_text() == (
+        "The saved series could not be read. Its file series.json is damaged. "
+        "The rest of the project is open. The series files stay on disk unchanged.")
+    # the answer, were it brought back, is read after the list: give it time
+    page.wait_for_timeout(1500)
+    assert page.locator("table.rows tbody tr").count() == 0
+    assert page.get_by_role("button", name="Previous pattern").count() == 0
+    assert _title(page) == alone
+    assert not page.errors, page.errors
+    page.close()
