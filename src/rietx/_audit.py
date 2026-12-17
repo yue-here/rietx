@@ -3121,7 +3121,9 @@ ROWS: tuple[Row, ...] = (
                   "tie_to_parent=True), default False. Measured on development data: "
                   "Ba2FeSbSe5 1.5 K and 100 K (LLB G4.1), Cr2WO6 150 K and 4 K (ORNL "
                   "HB-2A), La2O2Fe2OS2 1.8 K (ILL D20), verdicts unchanged on all five; "
-                  "synthetic trirutile at k = (0, 1/2, 1/2): no wrong pick. Untested beyond "
+                  "synthetic trirutile at k = (0, 1/2, 1/2): two P-1 truths gated out "
+                  "before now pick P-1 or abstain; two more land on their nested 12.64 chi2 "
+                  "and read as 12.64 leads only while charged at free amplitudes. Untested beyond "
                   "CW neutron and these three families"),
         grounds=("Not unanimous: a refiner who suspects magnetostriction would free the "
                  "child metric. The hold is how a ranking of magnetic hypotheses (Rule 1's "
