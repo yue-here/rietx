@@ -1013,3 +1013,55 @@ def test_a_reopened_project_brings_back_its_series_and_redraws_its_fits(browser,
     assert len(session._series_run["replayed"]) == 3
     assert not page.errors, page.errors
     page.close()
+
+
+@pytest.fixture(scope="module")
+def refused_gui(tmp_path_factory, files):
+    """A series run in one session, its ``series.json`` then made unreadable,
+    and the project served by another (WP-2376): the saved list is refused,
+    and its answer beside it reads."""
+    import rietx as rx
+    from rietx.gui import series_store as store
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("refused-proj") / "ramp.rex"
+    state = tmp_path_factory.mktemp("refused-state")
+    first = GuiSession(_project(root, files[0]), state_dir=state)
+    httpd = _start(first)
+    try:
+        _stage(Client(httpd.server_address[1]), files)
+        _run(Client(httpd.server_address[1]))
+    finally:
+        first.close()
+        httpd.shutdown()
+    (root / store.SERIES_DIR / store.SERIES_FILE).write_text("{", encoding="utf-8")
+    session = GuiSession(rx.Project.open(root), state_dir=state)
+    httpd = _start(session)
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_refused_saved_series_draws_what_no_series_draws(browser, refused_gui):
+    """WP-2376, a screenshot review's find: with the saved list refused, the
+    Patterns step says so and lists nothing, and the Pattern graph keeps the
+    project's own pattern, as with no series, never the last run's fit of a
+    pattern the list does not show."""
+    url, _ = refused_gui
+    page = _open_next(browser, url, 1440)
+    page.wait_for_function("document.querySelector('.pattern .gtitle b')?.textContent")
+    alone = _title(page)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function(
+        "document.querySelector('.warn')?.textContent.includes('does not read')")
+    # the answer, were it brought back, is read after the list: give it time
+    page.wait_for_timeout(1500)
+    assert page.locator("table.rows tbody tr").count() == 0
+    assert page.get_by_role("button", name="Previous pattern").count() == 0
+    assert _title(page) == alone
+    assert not page.errors, page.errors
+    page.close()

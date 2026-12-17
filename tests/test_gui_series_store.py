@@ -216,6 +216,7 @@ def test_an_older_reader_opens_the_project_and_a_newer_series_is_left_alone(
         assert setup["patterns"] == []
         assert newer["format_version"] in setup["saved_note"]
         assert SERIES_FORMAT_VERSION in setup["saved_note"]
+        _no_answer(client, setup)
         token = client.upload("pattern", ramp_files[1].read_bytes(),
                               filename=ramp_files[1].name)[1]["upload"]
         status, payload = client.put("/api/series", {"patterns": [{"upload": token}]})
@@ -225,6 +226,26 @@ def test_an_older_reader_opens_the_project_and_a_newer_series_is_left_alone(
         assert client.get("/api/project")[0] == 200
     finally:
         _stop(session, httpd)
+
+    # a list that does not read at all refuses the series the same way
+    path.write_text("{", encoding="utf-8")
+    session, httpd, client = _session(rx.Project.open(root), state_dir)
+    try:
+        setup = client.get("/api/series")[1]
+        assert setup["patterns"] == [] and "does not read" in setup["saved_note"]
+        _no_answer(client, setup)
+    finally:
+        _stop(session, httpd)
+
+
+def _no_answer(client, setup):
+    """A refused list refuses the series whole: the answer beside it is left
+    on disk unread, so the page draws what a project with no series draws,
+    never the last run's fit of a list it does not show (screenshot review,
+    2026-12-17)."""
+    assert setup["has_result"] is False and setup["changed_since_run"] is None
+    status, payload = client.get("/api/series/result")
+    assert status == 409 and payload["error"]["code"] == "NO_SERIES_RESULT", payload
 
 
 def test_a_changed_file_keeps_the_project_open_and_says_so(tmp_path, ramp_files,

@@ -3644,8 +3644,9 @@ class GuiSession:
         last run's answer (WP-2376).
 
         Each part that does not read is left on disk and named in
-        ``_series_note``, which :meth:`series` serves; the other part comes
-        back if it reads.  The member files are registered in place
+        ``_series_note``, which :meth:`series` serves.  The list comes back
+        without an answer that does not read; an answer never comes back
+        without its list.  The member files are registered in place
         (``UploadStore.adopt``), one token per file, so the staged list and
         the run's list name one file by one token and compare as the same
         member.  Nothing is parsed here: a member is read on first use, and
@@ -3682,18 +3683,20 @@ class GuiSession:
             return (str(exc) if isinstance(exc, series_store.StoredSeriesRefused)
                     else f"the saved series could not be read ({exc})")
 
-        notes, setup, run = [], series_mod.SeriesSetup(), None
+        notes, setup, run, saved = [], series_mod.SeriesSetup(), None, None
         try:
             doc = series_store.read_setup(p.path)
             if doc is not None:
                 setup = setup_of(doc)
         except (series_store.StoredSeriesRefused, OSError) as exc:
             notes.append(unread(exc))
-        try:
-            saved = series_store.read_answer(p.path)
-        except (series_store.StoredSeriesRefused, OSError) as exc:
-            saved = None
-            if unread(exc) not in notes:
+        # a refused list refuses the series whole (WP-2376 § The stored
+        # format): its answer stays on disk unread, so every view shows what
+        # an empty list shows, as in a project with no series
+        if not notes:
+            try:
+                saved = series_store.read_answer(p.path)
+            except (series_store.StoredSeriesRefused, OSError) as exc:
                 notes.append(unread(exc))
         if saved is not None:
             run_doc, result, backward = saved

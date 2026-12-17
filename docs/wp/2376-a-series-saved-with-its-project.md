@@ -368,6 +368,8 @@ reopen there.
   lets a newly staged series replace it. Keep the refusal? *Visual, for a review page:* the
   Map title's "Recomputing fits k of N…" beside the pattern name, and the saved-series note as a
   warning line above the Patterns step's error line.
+  *Fixed after a screenshot review.* A refused saved list left its readable answer loaded, so the Pattern graph drew
+  the last run's fit; `_series_restore` now leaves the answer unread too, as with no series (tests in both series files).
   Next: Yue's answers to Q1 and Q2 and the two visual items; then close the WP (the skill line
   needs nothing, since the Python API gained no verb).
 - **2026-12-17** — ruling. Yue chose option B on 2026-12-17, relayed by the shift lead, in his
