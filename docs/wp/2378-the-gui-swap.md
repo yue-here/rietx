@@ -296,6 +296,13 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       otherwise, so `default` or `none` in a number box came out mono. A placeholder is always
       a word (§ Numbers and words on screen), so one rule in `gui/src/next/next.css` sets every
       placeholder in the words' face, `--sans-family`.
+- [x] **Settings' Numbers reaches every display of a refined value** (siblings). Yue,
+      2026-12-17: "Can you look into the density and the number format?" The first build
+      reached Parameters alone. The Interactive tab's sliders (`lib/interactive.ts:fixFormat`),
+      History's comparison (`lib/history.ts:formatSide`, `formatPercent`) and a series' values
+      (`next/seriesresults.ts`) now ask `gui/src/lib/numslot.ts`. Under Plain no slider, history
+      cell or series value takes an exponent. `lib/numslot.test.ts:OWN_FORMAT` lists every other
+      file that writes a number itself, with its reason, and a new one fails.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.

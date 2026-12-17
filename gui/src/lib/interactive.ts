@@ -18,6 +18,7 @@ import type { Curves } from "rxplot";
 import type { HelpCorpus } from "./help";
 import { paramKey, resolve } from "./help";
 import { fnmatch } from "./fnmatch";
+import { wantsSci } from "./numslot";
 import type { ParamRow } from "./table";
 
 /** How a slider's default range is built (WP-2128 § Context, the prototype's rules). */
@@ -209,14 +210,17 @@ export function labSource(rows: readonly Pick<ParamRow, "path" | "value">[],
  * Scientific where the range or the last fit sits under 0.01 or from 10 000 up,
  * with the exponent of the last fit and four decimals; plain otherwise, with as
  * many decimals as leave five significant figures at the range's largest value.
+ * Which of the two is `lib/numslot.ts`'s call (`wantsSci`), so Settings'
+ * Numbers choice reaches the sliders: under Plain every slider is plain, a
+ * small range at up to twelve decimals.
  */
 export function fixFormat(lo: number, hi: number, ref: number): { exp: number | null; decimals: number } {
   const m = Math.max(Math.abs(lo), Math.abs(hi), Math.abs(ref));
-  if (m !== 0 && (m < 0.01 || m >= 1e4)) {
+  if (wantsSci(m)) {
     const r = Math.abs(ref) || m;
     return { exp: Math.floor(Math.log10(r)), decimals: 4 };
   }
-  return { exp: null, decimals: Math.max(0, Math.min(6, 4 - Math.floor(Math.log10(m || 1)))) };
+  return { exp: null, decimals: Math.max(0, Math.min(12, 4 - Math.floor(Math.log10(m || 1)))) };
 }
 
 /** A value split into the three slots it is drawn in: the integer part with its
