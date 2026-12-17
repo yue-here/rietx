@@ -416,7 +416,7 @@ npm --prefix gui test && npm --prefix gui run check
   declares it again, and a test shows nothing else in the working state moves. No new
   public Python name was added.
 
-  *Done* (PR #PRNUM): `PATCH /api/params` gains an `equal` arm (`tie_equal`, one node per
+  *Done* (PR #2360): `PATCH /api/params` gains an `equal` arm (`tie_equal`, one node per
   group), and its `variables` arm takes `{value, min?, max?}`. A known name sent with a
   limit is a limits change (`session._redeclare_variable`): it unties what reads the
   variable, calls `remove_variable` and `add_variable`, restores the free flag, and ties
