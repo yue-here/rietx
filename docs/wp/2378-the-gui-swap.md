@@ -337,7 +337,10 @@ npm --prefix gui test && npm --prefix gui run check
   passed and 1 skipped. Every browser file (playwright installed locally): 239 passed and 1
   failed under load (the 3D viewer's picture); the layout and inventory files rerun after
   the ⋯ moved: 91 passed and 2 failed under load. The three red rows pass alone (3 passed).
-  The fast suite did not run: the shared suite lock was held for over 30 minutes.
+  The fast suite did not run: the shared suite lock was held for over 30 minutes. After the
+  second merge of main, at a load average near 70: vitest 13 failed, 10 of them 5-second
+  timeouts, none in this group's files; those six files rerun alone gave 293 passed and 2
+  timeouts. svelte-check, ruff and the 294 docs and server tests held.
 
   *Gotchas.* Showing the ⋯ is by opacity, so it moves nothing. A pointer left on the row by
   an earlier right-click keeps it shown, which is why the layout test moves the mouse away
