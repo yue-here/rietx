@@ -7,6 +7,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Menu, { menuBlocks, type MenuLine } from "./Menu.svelte";
+import menuSource from "./Menu.svelte?raw";
 
 const ITEMS: MenuLine[] = [
   { heading: "Plans" }, { id: "a", label: "Cell only" },
@@ -58,5 +59,19 @@ describe("a menu's group heading", () => {
     headings[0].click();
     expect(onchoose).not.toHaveBeenCalled();
     expect(onclose).not.toHaveBeenCalled();
+  });
+
+  // gui/STYLE.md § Type: a heading is set apart by weight, and every step
+  // moves with density. The step below the words moved with none (10.5 px at
+  // all three stops) and set the words at regular weight, so a heading takes
+  // the page's heading role instead (Yue, 2026-12-17: "I don't like the small
+  // text for the plans and rietx preset headings").
+  it("takes the page's heading role, at the words' size and the heading weight", () => {
+    app = mount(Menu, { target: document.body,
+                        props: { at: { x: 0, y: 0 }, items: ITEMS, label: "Plan", onchoose: () => {}, onclose: () => {} } });
+    flushSync();
+    expect([...document.querySelectorAll(".heading")].map((h) => h.tagName)).toEqual(["H3", "H3"]);
+    const rule = /\.heading\s*\{([^}]*)\}/.exec(menuSource)![1];
+    expect(rule).not.toMatch(/font-size|font-weight|font:/);
   });
 });
