@@ -5563,9 +5563,15 @@ ROWS: tuple[Row, ...] = (
                   "cut"),
         grounds=("Sets where a search larger than the count stops, so which k are ranked "
                  "and how many the bound counts; a cut fires K_SEARCH_CUT. A count, so one "
-                 "input gives one answer under any load (search_kvector:budget). The value "
-                 "is rietx's own, chosen so that the default grid is never cut, and waits "
-                 "for Mike's dated approval.")),
+                 "input gives one answer under any load (search_kvector:budget). 137 312 is "
+                 "rietx's own, chosen so that the default grid of every space group in its "
+                 "standard setting is never cut; untested beyond the standard settings "
+                 "(non-standard settings' grids were not counted), and no real-data list was "
+                 "run. Provisional: checked again when the grid's denominator or the strata "
+                 "enumeration changes, or when the multi-k machinery lands; "
+                 "tests/test_indexing_ksearch.py holds it equal to the largest "
+                 "standard-setting grid. Ruled by Mike on PR #1912."),
+        approved="2026-12-17"),
     Row("rietx.indexing.ksearch.K_SEARCH_GRID_DENOMINATOR", "constant", tier=1, value=64,
         evidence=("definition: the commensurate bound K_MAX_DENOMINATOR of "
                   "crystallography.representation.irreps, with no factor of its own; its use as "
@@ -9854,7 +9860,11 @@ ROWS: tuple[Row, ...] = (
                  "(ruled by Mike 2026-12-15 on PR #1912); a cut search ranks fewer k and "
                  "says so, never calling itself complete, and the bound then counts only the "
                  "k scored, so a cut can add a clear as well as lose one. The count's value is "
-                 "K_SEARCH_BUDGET_K's and waits for Mike's dated approval.")),
+                 "K_SEARCH_BUDGET_K's (137 312), provisional: checked again when the grid's "
+                 "denominator or the strata enumeration changes, or when the multi-k machinery "
+                 "lands; untested beyond the standard settings, and no real-data list was "
+                 "run. Ruled by Mike on PR #1912."),
+        approved="2026-12-17"),
     Row("rietx.indexing.ksearch.search_kvector:nuclear_fwhm", "default", tier="caller",
         ambiguity=1, value=None,
         evidence=("opt-in: nuclear_fwhm=None reads no nuclear width; a number or a function of "

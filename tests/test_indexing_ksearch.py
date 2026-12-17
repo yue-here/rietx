@@ -417,6 +417,21 @@ def test_one_input_searched_under_two_machine_loads_gives_one_answer(monkeypatch
     assert "search_cut" in idle_cut.withheld and "K_SEARCH_CUT" in _codes(idle_cut)
 
 
+def test_the_default_count_is_the_largest_standard_grid():
+    """``K_SEARCH_BUDGET_K`` is the largest 1/64 grid of the 230 space groups in
+    their standard settings, so no default search of one is cut.  Enumerating
+    all 230 takes minutes, so this holds the five F-centred orthorhombic groups'
+    grid (the largest, Fddd here) equal to it and the next two classes below it
+    (C2/c, 133 185; P-1, 131 075): a change to the grid's denominator or the
+    strata enumeration that moves the largest grid fails here."""
+    def size(group):
+        return sum(s.n_points for s in kgrid_strata(
+            group, denominator=ksearch.K_SEARCH_GRID_DENOMINATOR))
+    assert size("F d d d") == ksearch.K_SEARCH_BUDGET_K
+    assert size("C 1 2/c 1") < ksearch.K_SEARCH_BUDGET_K
+    assert size("P -1") < ksearch.K_SEARCH_BUDGET_K
+
+
 # ================================================================ few peaks
 
 def test_few_peaks_fires_only_when_nothing_clears_and_the_top_matches_every_peak(grid16):

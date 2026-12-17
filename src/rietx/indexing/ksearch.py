@@ -154,7 +154,10 @@ K_SEARCH_RADIUS_FWHM: float = 0.25
 #: largest 1/:data:`K_SEARCH_GRID_DENOMINATOR` grid of the 230 space groups in
 #: their standard settings (137 312 k, the F-centred orthorhombic groups), so a
 #: default search of the whole grid is never cut; a caller's finer ``strata``
-#: can be.
+#: can be.  *(Chosen: WP-1418, 2026-12-17 — the largest standard-setting grid
+#: over any smaller count, which would cut the default search of 14 to 56 space
+#: groups; provisional, checked again when the grid's denominator or the strata
+#: enumeration changes, or when the multi-k machinery lands)*
 K_SEARCH_BUDGET_K: int = 137_312
 
 #: The metric tolerance at which the top k's near-symmetric partners are listed

@@ -1113,8 +1113,8 @@ Mike approved nine of the eleven tier-3 rows of Yue's review item 3 on 2026-12-0
 `K_SEARCH_PARTNER_STEPS` and the `exclude`, `band_deg`, `alpha` and `weighting` defaults of
 `search_kvector`. The `radius` and `budget` rows were Mike's to decide (Yue's round 2): on
 2026-12-15 he gave the radius a constant of its own, `K_SEARCH_RADIUS_FWHM` = 0.25 (dated), and
-made the budget a count of k scored, whose value, `K_SEARCH_BUDGET_K` = 137 312, waits for his
-date. The evidence of the four measured rows now quotes a pre-registered
+made the budget a count of k scored, whose value, `K_SEARCH_BUDGET_K` = 137 312, he dated on
+2026-12-17 (provisional). The evidence of the four measured rows now quotes a pre-registered
 re-measure on synthetic lists of three cells (Pnma, R-3c and P2₁/c, 20 seeds per planted arm,
 60 per random arm, at `b6026907f`).
 
