@@ -34,6 +34,7 @@
     filterPeaks, formatIntensity, formatPosition, groupRows, intensityScale, nearestRow,
     type PeakEdit, type PeakFilter, type PeakRow, type PeaksPayload,
   } from "../lib/peaks";
+  import { levelWord } from "../lib/report";
   import type { Step } from "../lib/workflows";
   import type { Say } from "./console";
 
@@ -471,7 +472,7 @@
         <details class="notes">
           <summary>Notes from the picker ({payload.diagnostics.length})</summary>
           {#each payload.diagnostics as d, i (i)}
-            <p class="dg"><span class="lvl" data-level={d.level}>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</span> {d.message}</p>
+            <p class="dg"><span class="lvl" data-level={d.level}>{levelWord(d.level)}</span> {d.message}</p>
           {/each}
         </details>
       {/if}

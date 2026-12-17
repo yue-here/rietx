@@ -214,7 +214,7 @@ rebuild piece that touches it, or a WP of its own.
   underscores replaced (`next/Candidates.svelte`). The prototype's words ("figures of merit
   disagree", "trial and error") need a `rietx.help` arm, since names are described there.
   WP-2249 adds the two arms, `indexing_caveats` and `indexing_engines`, and the Judge step and
-  the Index step's engine toggles print their words.
+  the Index step's engine toggles print their words (closed 2026-12-17, PR #2314).
   These three, and the red marks above, come from WP-2202's § Follow-ups, a file that exists
   only on PR #1526's branch (folded 2026-11-24).
 - `--plot-peak` (purple) loses to the data crosses as a mark colour. WP-2130 measured the ruled
@@ -262,10 +262,6 @@ rebuild piece that touches it, or a WP of its own.
 - New project cannot add a phase from a TOPAS, FullProf or GSAS-II project file, which the
   round-9 design offers. A browser upload carries one file, and such a project names a data
   file beside it (WP-2131's settled call 2).
-- `gui/CLAUDE.md` still holds 36 visual rules that belong in `gui/STYLE.md`. WP-2134's § What
-  `gui/STYLE.md` covers of these sorts them: drop the covered ones from the rulebook, merge the
-  partly covered ones into the guide, and bring the departures and the uncovered ones to the
-  maintainer, since visual questions go to him (WP-2134's and WP-2142's next step).
 - `rietx watch`'s state pills set their text in a state colour over an 18 % wash of the same
   colour. On the light theme `.running` is 3.90:1 and `.cancelled` 4.45:1, under AA. The fix
   is a pill design call, so WP-2200 left it for whichever piece redraws the chips.

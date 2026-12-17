@@ -25,6 +25,7 @@
   import type { HelpCorpus } from "../lib/help";
   import { curveColors } from "../lib/plot";
   import { esdText } from "../lib/series";
+  import { fontLoads } from "./fonts";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
   import {
@@ -86,7 +87,7 @@
   let drawerCvs: HTMLCanvasElement[] = $state([]);
 
   $effect(() => {
-    void theme; void width; void leadLane; void rug; void drawer; void sel; void hover; void along;
+    void theme; void fontLoads(); void width; void leadLane; void rug; void drawer; void sel; void hover; void along;
     void leadCv; void rugCv; void axisCv; void drawerCvs.length;
     // one microtask: the frame stamps the theme in an effect of the same flush
     void Promise.resolve().then(paint);

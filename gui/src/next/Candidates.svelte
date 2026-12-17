@@ -52,6 +52,7 @@
     unindexedOf, type AdoptVerdict, type Candidate,
   } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
+  import { levelWord } from "../lib/report";
   import type { RunState } from "../lib/stream";
   import { serverScript, type Say } from "./console";
 
@@ -487,7 +488,7 @@
 
 {#snippet noteList(list: any[])}
   {#each list as d, i (i)}
-    <p class="dg"><span class="lvl" data-level={d.level}>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</span>
+    <p class="dg"><span class="lvl" data-level={d.level}>{levelWord(d.level)}</span>
       {d.message}{#if d.where?.length}{" "}<span class="muted">({d.where.join("; ")})</span>{/if}</p>
   {/each}
 {/snippet}

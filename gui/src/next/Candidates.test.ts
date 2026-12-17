@@ -356,6 +356,23 @@ describe("the Judge step", () => {
     expect(text(row)).not.toMatch(/\b0 of 0\b/);
   });
 
+  it("leads each note on a cell with its own level's word, so an error never says Warning", async () => {
+    // WP-2253: an error was drawn in the error's ink under the word "Warning."
+    doc = { indexing: indexing() };
+    const notes = [
+      { level: "info", code: "CELL_NOTE", message: "Two lines sit at a shoulder." },
+      { level: "warning", code: "CELL_WARN", message: "The cell's volume is large." },
+      { level: "error", code: "CELL_FAIL", message: "The cell leaves a line unindexed." }];
+    answer = { ...answered, result: { ...answered.result, candidates: [
+      cand(9.375, 6.89, { diagnostics: notes }), cand(9.375, 6.89)] } };
+    await boot({ step: 3 });
+    app.judge(0);
+    await settle();
+    const words = [...document.querySelectorAll(".steppane:not(.gone) details.notes .dg .lvl")]
+      .map((el) => [el.getAttribute("data-level"), text(el)]);
+    expect(words).toEqual([["info", "Note."], ["warning", "Warning."], ["error", "Error."]]);
+  });
+
   it("drops a pending Adopt when Index chooses another candidate", async () => {
     doc = { indexing: indexing() };
     answer = answered;

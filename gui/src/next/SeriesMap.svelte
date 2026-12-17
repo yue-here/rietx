@@ -38,6 +38,7 @@
 
   import { ApiError, api } from "../api";
   import type { Say } from "./console";
+  import { fontLoads } from "./fonts";
   import { deliver, IMAGE_ITEMS, IMAGE_SCALE, picture } from "./graphimage";
   import Menu, { type MenuAt } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
@@ -220,7 +221,7 @@
   // redraw on every input; the theme waits a microtask, as the shell stamps
   // it in an effect of the same flush
   $effect(() => {
-    void [theme, boxW, boxH, mode, show, cuts, flip, zoom, rowWindow, cut, width, band, hover,
+    void [theme, fontLoads(), boxW, boxH, mode, show, cuts, flip, zoom, rowWindow, cut, width, band, hover,
           dragBox, sel, along];
     const a = answer, cv = canvas;
     if (!a || !cv) return;
