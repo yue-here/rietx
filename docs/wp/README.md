@@ -907,6 +907,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2345](2345-a-solve-scored-against-several-patterns.md) | A solve scored against several patterns at once, X-ray and neutron | ⬜ | P3 | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 | [2346](2346-symmetry-descent-in-the-solve.md) | Symmetry descent in the solve, from a parent solution | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) |
 | [2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) | The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind | 🔄 2026-12-17 | P3 | — ([1993](1993-nw3-satellites-at-a-real-q.md) soft) |
+| [2381](2381-nw2b-the-waves-a-superspace-group-allows.md) | N-W2b: the Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind | ⬜ | P3 | [1992](1992-nw2-magnetic-superspace-groups.md) |
 
 ### <a id="unscheduled-a-large-cell"></a>A large cell
 
