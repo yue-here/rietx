@@ -39,10 +39,12 @@
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
-  import { FRAME_MIN, FRAME_MIN_HEIGHT, frameStacks } from "../lib/resize";
+  import { FRAME_MIN, FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, frameStacks } from "../lib/resize";
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
+  import { applyDensity, numberFormat, readDensity, readNumberFormat,
+           type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { PeakRow, PeaksPayload } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
   import { WORKFLOWS, isNotBuilt, menuLabel, panelWidth, stepGraph, workflow,
@@ -272,13 +274,17 @@
   let modelShown = $state(0);
   /** the person has sized the panel: a workflow's own width no longer opens it */
   let sized = false;
+  /** Settings' Density and Numbers, the person's like the theme */
+  let density = $state<Density>("default");
+  /** the graph strip's floor, which grows with the words' size */
+  const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
   /** the workflow's opening width, leaving the graphs their floor */
   const opening = (id: WorkflowId) =>
-    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, FRAME_MIN.graphs);
+    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin);
   /** The window's width, and whether it has dropped to one column, the graphs
    *  above the model (WP-2214 row 250; the maintainer, 2026-12-02). */
   let windowWidth = $state(0);
-  const stacked = $derived(frameStacks(windowWidth));
+  const stacked = $derived(frameStacks(windowWidth, graphsMin));
   /** The model's height while stacked, or `null` for half the frame. The grip
    *  turns with the layout and keeps a size per arrangement, so a height chosen
    *  in a narrow window leaves the width chosen in a wide one alone. A stored
@@ -752,12 +758,36 @@
     applyTheme(theme, document.documentElement);
   });
 
+  $effect(() => {
+    applyDensity(density, document.documentElement);
+    // the window's floor follows the strip's, as `main.ts` first set it
+    document.getElementById("app")?.style.setProperty("--frame-min-width", `${graphsMin}px`);
+  });
+
   async function chooseTheme(next: ThemeChoice) {
     themeChoice = next;
     try {
       await api.patchSettings({ theme: next });
     } catch {
       // the choice still holds for this page; the store answers next time
+    }
+  }
+
+  async function chooseDensity(next: Density) {
+    density = next;
+    try {
+      await api.patchSettings({ density: next });
+    } catch {
+      // as the theme: the choice holds for this page
+    }
+  }
+
+  async function chooseNumbers(next: NumberFormat) {
+    numberFormat.value = next;
+    try {
+      await api.patchSettings({ numbers: next });
+    } catch {
+      // as the theme: the choice holds for this page
     }
   }
 
@@ -1542,7 +1572,10 @@
     query?.addEventListener?.("change", listen);
     (async () => {
       try {
-        themeChoice = readChoice((await api.settings()).ui?.theme);
+        const ui = (await api.settings()).ui;
+        themeChoice = readChoice(ui?.theme);
+        density = readDensity(ui?.density);
+        numberFormat.value = readNumberFormat(ui?.numbers);
       } catch {
         // an unreadable store is the default choice, not a boot failure
       }
@@ -1652,6 +1685,7 @@
     <!-- with no project the start screen is the window (WP-2131), between the
          bars, which keep their shape so opening a project moves nothing -->
     <Start {recent} {examples} {busy} {docsUrl} error={openError}
+      version={version?.package_version ?? ""}
       onnew={() => (newOpen = true)} onopen={open} onexample={openExample}
       onremove={removeRecent} />
   {:else}
@@ -1758,7 +1792,7 @@
           <Splitter size={stacked ? modelShownHeight : modelShown || modelWidth}
             grow={stacked ? "up" : "left"}
             min={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.model}
-            keep={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.graphs}
+            keep={stacked ? FRAME_MIN_HEIGHT : graphsMin}
             extent={() => (stacked ? appEl?.clientHeight : appEl?.clientWidth) ?? 0}
             onsize={(size, done) => {
               if (stacked) modelHeight = size;
@@ -2008,6 +2042,7 @@
 
 {#if settingsOpen}
   <Settings choice={themeChoice} onchoose={chooseTheme}
+    {density} ondensity={chooseDensity} numbers={numberFormat.value} onnumbers={chooseNumbers}
     version={version?.package_version ?? ""} onclose={() => (settingsOpen = false)} />
 {/if}
 

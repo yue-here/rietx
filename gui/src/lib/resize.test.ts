@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { FRAME_MIN, GRIP, MODEL_MIN, SERIES_MIN, SHELL_MIN, axisOf, clampSize, dragged,
+import { FRAME_MIN, GRAPHS_MIN_BY_DENSITY, GRIP, MODEL_MIN, SERIES_MIN, SHELL_MIN, axisOf, clampSize, dragged,
          fitColumns, frameStacks, frameThreshold, modelStacks, modelThreshold, seriesCompact,
          shellStacks, shellThreshold } from "./resize";
 
@@ -226,5 +226,21 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
 
   it("stays side by side while nothing is measurable", () => {
     expect(frameStacks(0)).toBe(false);
+  });
+
+  // Settings' Density (2026-12-17) widens the strip's words, so its floor
+  // moves with the stop; the default stop is the floor above, unchanged
+  it("takes the graphs' floor of the density in force", () => {
+    expect(GRAPHS_MIN_BY_DENSITY.default).toBe(FRAME_MIN.graphs);
+    expect(GRAPHS_MIN_BY_DENSITY.reading).toBeGreaterThan(FRAME_MIN.graphs);
+    expect(GRAPHS_MIN_BY_DENSITY.compact).toBeLessThan(FRAME_MIN.graphs);
+    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading)).toBe(758);
+    expect(frameStacks(750, GRAPHS_MIN_BY_DENSITY.reading)).toBe(true);
+    expect(frameStacks(750)).toBe(false);
+    const svelte = readFileSync(
+      fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
+    expect(svelte).toContain("frameStacks(windowWidth, graphsMin)");
+    expect(svelte).toContain("keep={stacked ? FRAME_MIN_HEIGHT : graphsMin}");
+    expect(svelte).toContain('setProperty("--frame-min-width", `${graphsMin}px`)');
   });
 });
