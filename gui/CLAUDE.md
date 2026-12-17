@@ -584,8 +584,11 @@ Each was found in a browser, and jsdom cannot see it.
 
 `src/rietx/gui/series.py`, `panels/Series.svelte`, `lib/series.ts`, `lib/stream.ts`.
 
-- **A series lives beside the project, not inside it** (WP-1016). Its protocol is quoted
-  from `project.json`, never offered. A persisted series needs a document (WP-1003's).
+- **A series lives beside the project's own pattern, never in `project.json`** (WP-1016,
+  WP-2376). Its protocol is quoted from `project.json`, never offered. It is saved on the
+  verb in a folder of the project, its own document versioned apart
+  (`src/rietx/gui/series_store.py`, the maintainer's ruling of 2026-12-17), and a curve is
+  replayed from its log, never stored.
 - **The order is the series** (WP-1016): every edit is a whole-list `PUT`, each new file
   read there; a member already described is not re-read.
 - **The walks' disagreement is the record's number, read and never recomputed** (WP-2003):

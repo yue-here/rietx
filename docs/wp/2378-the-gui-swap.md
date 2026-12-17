@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the manual written for the new page; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; the manual written for the new page; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -206,6 +206,30 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [ ] **The maintainer looks at every screen** (precondition 4): one review page in
       `yue-here/rietx-review` (`docs/wp/TEMPLATE-screenshots.md`), whole windows at 1440 × 900,
       light and dark, each screen of the new page beside the prototype. No PNG lands in rietx.
+- [x] **Question 2 of the review page, the stage badges** (Yue, 2026-12-17: "Question 2. A").
+      Under Staged plan the stage number replaces the groups' boxes only, as built in PR #2318:
+      the group heads and the atom table's Position, Occ and Biso heads. Every row and atom cell
+      keeps its box. Inventory row 97 stands as built.
+- [x] **Question 3, an anisotropic atom's U^ij as a matrix** (Yue, 2026-12-17: "the correct
+      representation should be arranged in the 3x3 matrix, but with identical elements grayed out
+      with just the name of the equivalent element instead of the value"). The upper triangle
+      sits under the atom in the x, y and z columns. A free element shows its value and box; a
+      tied one is greyed and reads `= U₁₁`, `= ½U₁₁` or `0`, read off the site's live
+      `wyckoff.adp_basis` (`lib/paramtree.ts:atomAdp`). This replaces the G2 rows and their fold
+      line.
+- [x] **Where an atom is made anisotropic** (Yue, 2026-12-17: "I don't see where the anisotropic
+      parameter tick box is. This is relatively rare, I think, in powder diffraction, so it
+      shouldn't be too salient"). It stays a tick in the atom menu, now reached from the row's ⋯
+      (next item); the ⋯'s tooltip names it.
+- [x] **The atom menu's affordance** (Yue, 2026-12-17, screen 24: "Is there any contextual clue
+      that this exists? What about Mac users, for example?"). An atom row shows a ⋯ in its name's
+      gutter while hovered or selected, and it opens the same menu. On a Mac, Control-click opens
+      it on any cell, and no longer adds a value to the selection.
+- [x] **The space-group dialog searches** (Yue, 2026-12-17, screen 29: "We should also have a
+      selector of some sort that can look through for a space group number or symbol. This should
+      probably also note the crystal system next to it"). `GET /api/spacegroups` serves gemmi's
+      table, every setting. Typing a number or a symbol fragment narrows the list, and each row
+      gives the number, the symbol, any origin or axes choice, and the crystal system.
 - [x] **Named plans live in rietx's settings folder** (row 104). The maintainer, 2026-12-17:
       "named plans: settings". One file, `plans.json` in the state directory
       (`src/rietx/gui/named_plans.py`), holds each plan as `PlanSpec` serialises it, under
@@ -229,6 +253,31 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       choice is the maintainer's. [WP-2382](2382-a-background-drawn-through-points-the-user-places.md)
       carries the practice survey, a measurement and the decision brief. Building it is that
       WP's, after the ruling, and it does not block the swap.
+- [x] **The start screen's lockup and version** (inventory row 213, amended). Yue, 2026-12-17:
+      "Why did we drop the word mark … I think it's okay to have the lockup and the version
+      number on the start screen." The 2026-11-10 ruling ("drop the wordmark and other random
+      infoslop") was given on the header; WP-2214 row 213 extended it to the start screen under
+      the 2026-11-11 audit ruling ("work it out as you go"). Row 213 is marked amended there. The
+      site's mark and the `rietx` wordmark head the left column, the version under them, as the
+      prototype draws them (`gui/src/next/Lockup.svelte`, its mark held to
+      `docs/landing/src/favicon.svg` by `tests/test_manual.py`). The version stays in Settings.
+- [x] **Settings' Density and Numbers.** Yue, 2026-12-17: "Can you look into the density and
+      the number format?" No ruling dropped them. The maintainer ruled the dialog holds theme,
+      density and number format (2026-11-07), and density's three stops (2026-11-06). WP-2215
+      built the theme alone and deferred the other two "with the first piece that draws what
+      they change" (its settled call). No later piece took them up. Both are built as the
+      prototype defines them, each defaulting to today's look. Density stamps `data-density`
+      on the root, and `gui/src/next/next.css` moves the type steps, `--row-h`, the bars and
+      the tab strips. Numbers is read by `gui/src/lib/numslot.ts`, the Parameters panel's
+      formatter. Both are `ui` keys in `state_dir/settings.json` through `/api/settings`
+      (`gui/src/lib/prefs.svelte.ts`), beside the theme. They need no `viz/theme.py` function,
+      because no Python page reads them.
+- [x] **A placeholder in the words' face.** Yue, 2026-12-17: "the placeholder text in the text
+      fields is in monospace font. Why is that?" A number box sets its value in IBM Plex Mono,
+      as numbers are (`gui/STYLE.md` § Type). A placeholder takes its box's face unless told
+      otherwise, so `default` or `none` in a number box came out mono. A placeholder is always
+      a word (§ Numbers and words on screen), so one rule in `gui/src/next/next.css` sets every
+      placeholder in the words' face, `--sans-family`.
 - [x] **⌘Z steps back across a run and a merge too** (rows 117 and 236; ruling (b), which
       replaced (c)). Yue, 2026-12-17: "undo: let's do b, then." He chose it on learning that
       most desktop software lets undo walk back through every operation, slow ones
@@ -281,6 +330,142 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-17, model** — The maintainer's notes of 2026-12-17 on the atom table and the
+  space-group dialog are built on the rebuilt page. An anisotropic atom now shows its U^ij as
+  a 3 × 3 matrix under the atom. A free element shows its value and box. An element the site
+  symmetry ties is greyed and says what it equals, such as `= ½U₁₁` or `0`. An atom row shows a
+  ⋯ while hovered or selected, so the atom menu has a visible way in. On a Mac a Control-click
+  opens that menu and no longer adds a value to the selection. The Change space group dialog
+  now searches every setting gemmi knows by number or symbol, and names each one's crystal
+  system. The stage-badge ruling (question 2, A) is recorded as built. Three small questions
+  are left for the maintainer, below. PR #2344 carries this work.
+
+  *Done.* Items 2 to 5 of the maintainer's notes, each a ticked checklist item above.
+  - The matrix: `lib/paramtree.ts:atomAdp` reads the relation off the site's live
+    `wyckoff.adp_basis` rows (the component rows are affine ties onto the `adp.k` DOFs). A
+    DOF is named by the first element it moves in U₁₁, U₂₂, U₃₃, U₁₂, U₁₃, U₂₃ order, as the
+    site-symmetry tables write it. Where an element is a multiple of its DOF (U₁₁ = 2·DOF on a
+    3-fold axis), the cell shows and takes the element's value, and the edit is sent in DOF
+    units. The G2 rows and their fold line are gone.
+  - The ⋯ sits in the name cell's left gutter, where a group's chevron hangs. A trailing
+    column was tried first. It made the atom table side-scroll at a 1440 px window, so it was
+    dropped.
+  - `GET /api/spacegroups` serves gemmi's 564-entry table once (`gui/symmetry.py:
+    space_group_table`). `next/spacegroups.ts:matchGroups` matches a number exactly then by
+    prefix, and a symbol ignoring spaces and case, exact then prefix then substring. Both
+    settings of a two-origin group are listed, each named (origin choice 1 or 2, hexagonal or
+    rhombohedral axes). Picking one fills the field and previews it. Typed text that names one
+    row previews that row's full symbol. Text that names two settings (`227`, `Fd-3m`)
+    previews nothing and asks for a pick, so no setting is chosen silently.
+  - `gui/STYLE.md` gains two rules: the matrix, and a row's ⋯ with Control-click on a Mac.
+    The manual's model-edit table (`reference/gui-guide.md`) and the route table
+    (`reference/gui-power.md`) say the same.
+
+  *Settled by Claude.* Only the upper triangle is drawn, since U is symmetric by definition;
+  the alternative draws U₂₁ = U₁₂ again. A DOF is named by its diagonal element first, from
+  the site-symmetry tables; naming by the off-diagonal one would give U₁₁ = 2U₁₂. The ⋯ hangs
+  in the gutter rather than in a column of its own, because a column side-scrolled the table.
+  The dialog lists a setting in words ("origin choice 2") rather than gemmi's `:2`.
+
+  *Review.* `/code-review high` found one defect, fixed in its own commit: Enter on `227`
+  previewed gemmi's origin choice 1 with no word about origin choice 2, while the list showed
+  both.
+
+  *Measured.* Over 3010 site-symmetry instances in all 230 groups (29 distinct ADP bases), no
+  element is moved by more than one DOF, so every tied element is one term or zero. In
+  Chromium on macOS a Control-click fires mousedown with ctrlKey, then contextmenu, and no
+  click. Gates, on this branch merged with main of 2026-12-17, `.venv` CPython 3.12 arm64,
+  macOS: vitest 83 files, 1264 passed before the review fix, 8 passed in the dialog's file
+  after it; svelte-check 0 errors and 0 warnings; ruff clean; vale 0 errors on the touched
+  pages; `tests.reader_output` exit 0; the docs, manual, style-guide and server tests 294
+  passed and 1 skipped. Every browser file (playwright installed locally): 239 passed and 1
+  failed under load (the 3D viewer's picture); the layout and inventory files rerun after
+  the ⋯ moved: 91 passed and 2 failed under load. The three red rows pass alone (3 passed).
+  The fast suite did not run: the shared suite lock was held for over 30 minutes. After the
+  second merge of main, at a load average near 70: vitest 13 failed, 10 of them 5-second
+  timeouts, none in this group's files; those six files rerun alone gave 293 passed and 2
+  timeouts. svelte-check, ruff and the 294 docs and server tests held.
+
+  *Gotchas.* Showing the ⋯ is by opacity, so it moves nothing. A pointer left on the row by
+  an earlier right-click keeps it shown, which is why the layout test moves the mouse away
+  first. Playwright is not in `[dev]`; installing it into a worktree venv makes the browser
+  files run in the fast selection.
+  `reference/gui-guide.md` passed the manual's 50 000-character page cap (50 274), so the top
+  bar, File menu, Settings and action bar sections moved whole, unedited, into a fifth GUI
+  chapter, `reference/gui-menus.md`; gui-guide is now 43 319 bytes. Every section a `?` box
+  links to stays in gui-guide.
+
+  *Questions for the maintainer.* (1) The ⋯ overlaps the gutter left of the atom name; is
+  that placement right, or should it trail the row? (2) The space-group field's placeholder,
+  "Number or symbol", is drawn in the mono face, as every typed field's is; your note on
+  placeholders in mono covers it, and another runner owns that rule. (3) Is "U<sub>ij</sub>"
+  with "Å²" beside the first row the label you want?
+
+  Next: the maintainer's look at the matrix and the ⋯; then the swap.
+
+- **2026-12-17** — frame, the start screen and Settings. The start screen shows the rietx
+  lockup and the version again, above New project…. Settings now offers Density and Numbers
+  beside the theme, as the prototype draws them. Density moves the words, the parameter rows,
+  the bars and the tab strips together. Numbers can write every Parameters value plain. Both
+  are kept with the person's settings, and both default to today's look. A placeholder in a
+  number box is now set in the words' face, not in mono. PR #2348 carries this work.
+  *Answers to Yue's three questions.* (1) The wordmark: on 2026-11-10 the maintainer said
+  "drop the wordmark and other random infoslop (this comment could be generalised to more of
+  the gui)". That was said of the header (WP-2214 row 3). Row 213 extended it to the start
+  screen under the 2026-11-11 audit ruling, "Yes, work it out as you go". Row 213 is now
+  marked amended, dated 2026-12-17; row 3 stands for the header. (2) Density and number
+  format: no ruling dropped them. The maintainer ruled the dialog holds both (2026-11-07).
+  WP-2215 built the theme alone and deferred the other two "with the first piece that draws
+  what they change". No later piece took them up. (3) The monospace placeholder: a number box
+  sets its value in IBM Plex Mono, as every number is. A placeholder takes its box's face
+  unless a rule says otherwise, and none did.
+  *Done*: `gui/src/next/Lockup.svelte` (the favicon's mark, held to it by
+  `tests/test_manual.py`, beside app.css's `.wordmark`); the version under it in
+  `Start.svelte`; inventory row 213 walked again (`tests/test_gui_inventory_browser.py`).
+  `gui/src/lib/prefs.svelte.ts` (the choices, their words and readers); Settings' two rows;
+  `Frame.svelte` reads and saves both through `/api/settings`; `next.css`'s
+  `:root[data-density]` stops; `--row-h` lifted from `Params.svelte` to `next.css` (one line);
+  `lib/numslot.ts` reads the Numbers choice; `lib/resize.ts:GRAPHS_MIN_BY_DENSITY`. The
+  placeholder rule and `--sans-family` in `next.css`. STYLE.md § Type, § Spacing and density
+  and § Numbers and words on screen; the manual's Settings section and the quickstart's start
+  screen. `tests/test_gui_settings_browser.py` (3 cases, real clicks).
+  *Settled by Claude*: (a) the choices are `ui` keys in `state_dir/settings.json` beside the
+  theme, since they are about the person (WP-1044's rule); no `viz/theme.py` function, since no
+  Python page reads them. (b) Each stop takes the prototype's values for the words, the rows,
+  the top and status bars and the tab strips. (c) `--text-sm` and `--text-band` move one pixel
+  a stop. STYLE says the steps scale with density, and it wins over the prototype, which holds
+  its small text still. (d) `--text-xs` stays, since it sets a number inside a fixed 18 px ring.
+  (e) Buttons and spacing keep their size, as the prototype's do. (f) Plain spells a tiny or
+  huge value digit for digit, and an esd past twelve places sets the last place. (g) The
+  version reads "Version X" in the muted ink under the lockup, as the prototype writes it.
+  (h) Every placeholder takes the words' face, because STYLE makes every placeholder a word;
+  the new page has no number-pattern placeholder.
+  *Review* (`/code-review high --fix`): two findings, both fixed. Plain drew a value with a
+  sub-1e-12 esd as zero (fixed by the review). Reading's wider graph strip (397 px) passed the
+  382 px floor the frame stacks by, so a 742-758 px window overflowed; the floor is now
+  measured per stop.
+  *Not done, for a later piece*: Numbers reaches the Parameters panel only. The Interactive
+  sliders (`lib/interactive.ts:fixFormat`) and History's comparison (`lib/history.ts:formatSide`)
+  have formatters of their own; both sit in other runners' areas, so they were left and
+  STYLE says so. Density does not reach the Pattern graph's title bar or the action bar, whose
+  heights are literals in `Pattern.svelte` and `ActionBar.svelte`; the prototype moves its
+  graph bar with density. The model panel's 360 px floor was not re-measured at Reading.
+  *Measured* (`[dev]` venv plus python `playwright`, darwin arm64; other sessions' suites
+  shared the machine, load 20-37): the fast selection on the tree merged with main at
+  `522e05103`, 1 failed, 18902 passed, 559 skipped, 31 xfailed, about 17 min. The failure was
+  the manual's 50 000-character page cap on `reference/gui-guide.md`, which main's own growth
+  and the new Settings words together passed; the section was shortened and the row passes.
+  No baseline was measured, so the count is not compared. The three added cases are the new
+  browser file, 5.7 s together. vitest on the merged tree: 1271 passed in 82 files.
+  svelte-check, ruff and vale clean (vale's 323 warnings are all on lines this branch did not
+  write); `tests.reader_output` unchanged. Under load 65-128 earlier, vitest timed out 3-5
+  cases in `App.test.ts` and `next/projectSwitch.test.ts`; main's own source timed out the
+  same case under the same load. Two inventory sections failed once at load 128 (rows 244 and
+  55) and passed alone.
+  *Questions for Yue*: none new. The look of Reading and Compact is the prototype's; the review
+  page can show both if wanted.
+  Next: wire the Interactive and History formatters to the Numbers choice, and the graph bar and
+  action bar to density, when those files are free.
 - **2026-12-17** — undo (⌘Z across a run, ruling (b)), and the Plan menu's two headings.
   PR #2349. ⌘Z now steps back across a refinement run and a merge, as across any applied edit.
   The stop at a run and its status-bar sentence are gone. Nothing leaves the history: each
@@ -541,7 +726,8 @@ npm --prefix gui test && npm --prefix gui run check
   interaction rules 10-12, as the menu's Delete already does); ⌘Z does not yet undo it,
   which is row 117's work (G3). The U^ij rows are the panel's ordinary rows with the fold
   the cell uses (`gui/STYLE.md` § Type, held rows fold into the crystallographer's
-  notation); the prototype draws no ADPs. An ADP DOF offers no limits, as a coordinate DOF
+  notation); the prototype draws no ADPs. *(Amended 2026-12-17 by the maintainer's ruling on question 3:
+  a 3 × 3 matrix, tied elements greyed and named.)* An ADP DOF offers no limits, as a coordinate DOF
   does not. The Fix row's `+ Add` exists only while the stage fixes something, as the
   prototype draws the Fix row only then (principle 2).
   *Questions for the maintainer*: (1) Row 104. Where should a plan saved under its own name

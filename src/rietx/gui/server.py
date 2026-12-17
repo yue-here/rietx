@@ -241,6 +241,9 @@ ROUTES: dict[tuple[str, str], Any] = {
     # wizard's typed-cell step, which runs before any project exists
     ("GET", "/api/spacegroup"):
         lambda s, q, b: s.spacegroup((q.get("space_group") or [""])[0]),
+    # every setting the tables hold, for the space-group dialog's search; a
+    # fact about the tables, so project-free like the lookup above
+    ("GET", "/api/spacegroups"): lambda s, q, b: s.spacegroups(),
 
     ("POST", "/api/project/new"): lambda s, q, b: s.project_new(b),
     ("POST", "/api/project/open"): lambda s, q, b: s.project_open(b),
