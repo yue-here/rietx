@@ -464,7 +464,8 @@
       if (!flag) say("call", `ref.unhold(${JSON.stringify(path)})`);
     }
     const tied: Record<string, any> = landed.changed?.ties ?? {};
-    const released = Object.keys(tied).filter((path) => tied[path] === null);
+    // a formula typed over a user tie released the old one first
+    const released = Object.keys(tied).filter((path) => tied[path] === null || tied[path].untied);
     if (released.length) say("call", `ref.untie(${py(released)})`);
     if (Object.keys(values).length) say("call", `ref.set_values(${py(values)})`);
     // the server projected each position onto its site's DOFs and set them
@@ -539,6 +540,15 @@
     if (!rows.length) return;
     const known = rows.map((r) => r.path);
     dropPending((key) => !known.some((path) => fnmatch(path, key)));
+    // a declaration the head already has, or a removal of one it no longer
+    // has, would get every Apply refused the same way
+    const stored = new Set(served.map((r) => r.path));
+    const stale = [...varEdits].filter(([name, spec]) =>
+      stored.has(`vars.${name}`) === (spec !== null)).map(([name]) => name);
+    if (stale.length) {
+      varEdits = new Map([...varEdits].filter(([name]) => !stale.includes(name)));
+      say("comment", `# pending variable edits dropped: ${stale.sort().join(", ")}`);
+    }
   }
 
   /** The pending edits as plain data, for the recovery copy (WP-2209), or
@@ -1187,8 +1197,22 @@
     const text = editorText.trim();
     if (text === editor.opened) return true;                  // untouched
     if (editor.keys.length > 1 && text === "") return true;   // "Mixed", untouched
-    if (isFormula(text) || editor.keys.some((k) => tieEdits.get(k) || byPath.get(k)?.tie?.user)) {
+    const tiedKey = (k: string) => !!tieEdits.get(k) || !!byPath.get(k)?.tie?.user;
+    if (isFormula(text) || (editor.keys.length === 1 && tiedKey(editor.keys[0]))) {
       return commitFormula(text);
+    }
+    if (editor.keys.some(tiedKey)) {
+      // a number typed over several values, some tied: each tie goes, as one
+      // value's does in `commitFormula`, and the number lands on every key
+      const ties = new Map(tieEdits);
+      const given = new Map(tieValues);
+      for (const key of editor.keys) {
+        if (byPath.get(key)?.tie?.user) ties.set(key, null);
+        else if (ties.get(key)) ties.delete(key);
+        given.delete(key);
+      }
+      tieEdits = ties;
+      tieValues = given;
     }
     let nextEdits = edits;
     let nextPositions = positionEdits;
@@ -1323,9 +1347,13 @@
       addVar.error = problem || "Give it a starting value.";
       return;
     }
+    // the server declares before it removes, so a name deleted in this Apply
+    // cannot be declared again in it
+    if (varEdits.get(name) === null) {
+      addVar.error = `${name} is deleted in this Apply. Apply first, then add it again.`;
+      return;
+    }
     const next = new Map(varEdits);
-    // removing and declaring one name in one Apply is a replacement
-    if (next.get(name) === null) next.delete(name);
     next.set(name, { value });
     varEdits = next;
     addVar = null;
@@ -1334,10 +1362,14 @@
   function removeVariable(path: string) {
     const name = path.slice(5);
     const next = new Map(varEdits);
-    if (served.some((r) => r.path === path)) next.set(name, null);
+    const stored = served.some((r) => r.path === path);
+    if (stored) next.set(name, null);
     else next.delete(name);
     varEdits = next;
     closeEditor(false);
+    // a variable never declared takes its pending value and flag with it, or
+    // Apply would name a path that does not exist
+    if (!stored) dropPending((key) => key === path);
   }
 
   function closeEditor(save: boolean) {

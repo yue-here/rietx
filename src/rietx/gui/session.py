@@ -1314,6 +1314,9 @@ class GuiSession:
         with _WARNINGS_STATE, warnings.catch_warnings():
             warnings.simplefilter("ignore")
             _declare_variables(trial, variables)
+            if path in trial._ties:
+                # a formula typed over a user tie replaces it, as Apply does
+                trial.untie(path)
             reading = _formula_tie(trial, path, text)
         row = next((r for r in trial.parameters() if r.path == path), None)
         return {**reading.as_json(),
@@ -5171,7 +5174,7 @@ def _formula_tie(ref, path: str, text: str) -> "formula_mod.Reading":
     try:
         reading = formula_mod.read(ref, path, text)
         formula_mod.apply(ref, reading)
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, ArithmeticError) as exc:
         # a formula the text cannot carry, or the verb's own refusal (a chain,
         # a locked target, a value off its limits): each in its own words
         raise GuiError(str(exc), code="MODEL_REFUSED", where=[path]) from None
@@ -5227,13 +5230,17 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
             if not flag:
                 changed["hold"][glob] = _holding(ref.unhold, glob)
     released = [path for path, text in ties.items() if text is None]
-    if released:
+    # a formula typed over a user tie replaces it: ``tie`` refuses a target
+    # that already follows one, so the old tie is released here too
+    retied = [path for path, text in ties.items()
+              if text is not None and path in ref._ties]
+    if released or retied:
         # before the values, so a released value can be typed in this Apply
         with _arm("ties"):
             try:
-                ref.untie(released)
+                ref.untie(released + retied)
             except ValueError as exc:
-                raise GuiError(str(exc), where=released) from None
+                raise GuiError(str(exc), where=released + retied) from None
         for path in released:
             changed["ties"][path] = None
     if values:
@@ -5271,7 +5278,9 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                 continue
             if not isinstance(text, str):
                 raise GuiError(f"a tie is a typed formula; got {text!r}", where=[path])
-            changed["ties"][path] = _formula_tie(ref, path, text).as_json()
+            # ``untied``: the old tie this one replaced went first, for the echo
+            changed["ties"][path] = {**_formula_tie(ref, path, text).as_json(),
+                                     "untied": path in retied}
     with _arm("vary"):
         for glob, flag in vary.items():
             try:

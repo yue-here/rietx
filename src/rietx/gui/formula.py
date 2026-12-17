@@ -172,7 +172,16 @@ def _affine(node) -> tuple[float, dict[str, float]] | None:
                 return None
             return a[0] / b[0], {n: c / b[0] for n, c in a[1].items()}
         if node.op == "^":
-            return (a[0] ** b[0], {}) if not a[1] and not b[1] else None
+            if a[1] or b[1]:
+                return None
+            try:
+                power = a[0] ** b[0]
+            except (OverflowError, ZeroDivisionError):
+                power = math.nan
+            if isinstance(power, complex) or not math.isfinite(power):
+                raise FormulaRefused(
+                    f"{to_text(node)} gives no finite real number.")
+            return power, {}
     return None
 
 

@@ -17,6 +17,9 @@ describe("the names a formula uses (WP-2378 row 94)", () => {
     expect(formulaName("phases.1.atoms.0.occ", two)).toBe("phases.1.atoms.0.occ");
     expect(formulaName("phases.1.atoms.1.occ", two)).toBe("Si.occ");
     expect(formulaName("phases.0.scale", two)).toBe("phases.0.scale");
+    // a label that is not one word cannot be read back as a name
+    expect(formulaName("phases.0.atoms.0.biso", { labels: [["O1'"]], variables: new Set<string>() }))
+      .toBe("atoms.0.biso");
     // a bare word that is a variable's name would read as the variable
     expect(formulaName("phases.0.scale", { ...one, variables: new Set(["scale"]) }))
       .toBe("phases.0.scale");

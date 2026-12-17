@@ -24,6 +24,8 @@ export interface NameContext {
 }
 
 const ATOM = /^phases\.(\d+)\.atoms\.(\d+)\.(.+)$/;
+/** one word as the server's formula reader takes it */
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The shortest name the server's formula reader takes back to `path`. */
 export function formulaName(path: string, ctx: NameContext): string {
@@ -33,7 +35,8 @@ export function formulaName(path: string, ctx: NameContext): string {
     const label = ctx.labels[Number(m[1])]?.[Number(m[2])];
     const count = ctx.labels.flat().filter((l) => l === label).length;
     const short = `${label}.${m[3]}`;
-    if (label && count === 1 && !ctx.variables.has(short)) return short;
+    // a label the reader cannot take as a name (`O1'`, `Ca-2`) keeps the path
+    if (label && count === 1 && NAME.test(label) && !ctx.variables.has(short)) return short;
   }
   if (ctx.labels.length === 1 && path.startsWith("phases.0.")) {
     const short = path.slice(9);

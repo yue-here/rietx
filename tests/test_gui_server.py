@@ -6239,6 +6239,20 @@ def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
     kinds = [n.action.kind for n in project.history.nodes.values()][nodes:]
     assert kinds[:2] == ["set_variable", "set_tie"], kinds
 
+    # a formula typed over a user tie replaces it, at the check and at Apply
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= 2*Bm"})
+    assert status == 200 and payload["value"] == pytest.approx(1.8), payload
+    status, payload = client.patch("/api/params", {
+        "ties": {"phases.0.atoms.1.biso": "= 2*Bm"}})
+    assert status == 200, payload
+    assert payload["changed"]["ties"]["phases.0.atoms.1.biso"]["untied"]
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert rows["phases.0.atoms.1.biso"]["tie"]["terms"] == [["vars.Bm", 2.0]]
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.2.biso", "formula": "= 10^400"})
+    assert status == 400 and "no finite" in payload["error"]["message"], payload
+
     head = project.refinement._head_id
     status, payload = client.patch("/api/params", {
         "ties": {"phases.0.atoms.0.biso": "= Bm * Bm + phases.0.atoms.0.occ"}})
