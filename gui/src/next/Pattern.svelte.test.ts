@@ -97,6 +97,23 @@ describe("File › Export › Pattern plot (row 36)", () => {
   });
 });
 
+describe("a picture asked of a graph with nothing drawn", () => {
+  it("is dropped, never saved unasked when a later run draws the pattern", async () => {
+    fetchCurves = async () => { throw new ApiError(409, { error: { code: "NO_RESULT", message: "none" } }); };
+    const props = await draw({ pictureAt: null });
+    props.pictureAt = { seq: 1 };
+    flushSync();
+    await frames();
+    fetchCurves = async () => CURVES;
+    props.plotKey = 1;
+    flushSync();
+    await vi.waitFor(() => { flushSync(); if (!chartMade) throw new Error("not drawn yet"); },
+                     { timeout: 15000, interval: 20 });
+    await frames();
+    expect(exportFigure).not.toHaveBeenCalled();
+  });
+});
+
 describe("a chosen candidate's key entry (row 38)", () => {
   const lines = (label: string) => ({ label, two_theta: [12, 18], n_total: 2 });
 

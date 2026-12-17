@@ -239,6 +239,16 @@ describe("the Index step", () => {
     await settle();
     expect(drawn.at(-1)).toMatchObject({ label: "#2" });
     expect(candidateTicks).toHaveBeenCalledTimes(1);
+    // a failed fetch is not remembered: the next hover asks again
+    candidateTicks.mockRejectedValueOnce(new Error("offline"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    rows[0].dispatchEvent(new PointerEvent("pointerleave"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#1" });
+    expect(candidateTicks).toHaveBeenCalledTimes(3);
     // the table going takes its hover with it
     unmount(app);
     app = null;
