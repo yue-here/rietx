@@ -57,6 +57,8 @@ describe("the ? box", () => {
     expect(box.textContent).toContain("becomes a pending edit");
     expect(box.querySelector("a")!.getAttribute("href"))
       .toBe("https://rietx.org/docs/reference/gui-guide.html#text");
+    // the palette has no button, so the foot names its key (WP-2214 row 13)
+    expect(box.querySelector(".foot")!.textContent).toMatch(/Show all commands (⌘|Ctrl\+)K/);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     flushSync();
     expect(document.querySelector("[role=dialog]")).toBeNull();
