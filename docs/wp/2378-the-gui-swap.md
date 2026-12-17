@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and stops at a run (ruling (c)); the manual written for the new page; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and stops at a run (ruling (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; the manual written for the new page; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -206,6 +206,30 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [ ] **The maintainer looks at every screen** (precondition 4): one review page in
       `yue-here/rietx-review` (`docs/wp/TEMPLATE-screenshots.md`), whole windows at 1440 × 900,
       light and dark, each screen of the new page beside the prototype. No PNG lands in rietx.
+- [x] **Question 2 of the review page, the stage badges** (Yue, 2026-12-17: "Question 2. A").
+      Under Staged plan the stage number replaces the groups' boxes only, as built in PR #2318:
+      the group heads and the atom table's Position, Occ and Biso heads. Every row and atom cell
+      keeps its box. Inventory row 97 stands as built.
+- [x] **Question 3, an anisotropic atom's U^ij as a matrix** (Yue, 2026-12-17: "the correct
+      representation should be arranged in the 3x3 matrix, but with identical elements grayed out
+      with just the name of the equivalent element instead of the value"). The upper triangle
+      sits under the atom in the x, y and z columns. A free element shows its value and box; a
+      tied one is greyed and reads `= U₁₁`, `= ½U₁₁` or `0`, read off the site's live
+      `wyckoff.adp_basis` (`lib/paramtree.ts:atomAdp`). This replaces the G2 rows and their fold
+      line.
+- [x] **Where an atom is made anisotropic** (Yue, 2026-12-17: "I don't see where the anisotropic
+      parameter tick box is. This is relatively rare, I think, in powder diffraction, so it
+      shouldn't be too salient"). It stays a tick in the atom menu, now reached from the row's ⋯
+      (next item); the ⋯'s tooltip names it.
+- [x] **The atom menu's affordance** (Yue, 2026-12-17, screen 24: "Is there any contextual clue
+      that this exists? What about Mac users, for example?"). An atom row shows a ⋯ in its name's
+      gutter while hovered or selected, and it opens the same menu. On a Mac, Control-click opens
+      it on any cell, and no longer adds a value to the selection.
+- [x] **The space-group dialog searches** (Yue, 2026-12-17, screen 29: "We should also have a
+      selector of some sort that can look through for a space group number or symbol. This should
+      probably also note the crystal system next to it"). `GET /api/spacegroups` serves gemmi's
+      table, every setting. Typing a number or a symbol fragment narrows the list, and each row
+      gives the number, the symbol, any origin or axes choice, and the crystal system.
 - [x] **Named plans live in rietx's settings folder** (row 104). The maintainer, 2026-12-17:
       "named plans: settings". One file, `plans.json` in the state directory
       (`src/rietx/gui/named_plans.py`), holds each plan as `PlanSpec` serialises it, under
@@ -286,6 +310,79 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17, model** — The maintainer's notes of 2026-12-17 on the atom table and the
+  space-group dialog are built on the rebuilt page. An anisotropic atom now shows its U^ij as
+  a 3 × 3 matrix under the atom. A free element shows its value and box. An element the site
+  symmetry ties is greyed and says what it equals, such as `= ½U₁₁` or `0`. An atom row shows a
+  ⋯ while hovered or selected, so the atom menu has a visible way in. On a Mac a Control-click
+  opens that menu and no longer adds a value to the selection. The Change space group dialog
+  now searches every setting gemmi knows by number or symbol, and names each one's crystal
+  system. The stage-badge ruling (question 2, A) is recorded as built. Three small questions
+  are left for the maintainer, below. PR #2344 carries this work.
+
+  *Done.* Items 2 to 5 of the maintainer's notes, each a ticked checklist item above.
+  - The matrix: `lib/paramtree.ts:atomAdp` reads the relation off the site's live
+    `wyckoff.adp_basis` rows (the component rows are affine ties onto the `adp.k` DOFs). A
+    DOF is named by the first element it moves in U₁₁, U₂₂, U₃₃, U₁₂, U₁₃, U₂₃ order, as the
+    site-symmetry tables write it. Where an element is a multiple of its DOF (U₁₁ = 2·DOF on a
+    3-fold axis), the cell shows and takes the element's value, and the edit is sent in DOF
+    units. The G2 rows and their fold line are gone.
+  - The ⋯ sits in the name cell's left gutter, where a group's chevron hangs. A trailing
+    column was tried first. It made the atom table side-scroll at a 1440 px window, so it was
+    dropped.
+  - `GET /api/spacegroups` serves gemmi's 564-entry table once (`gui/symmetry.py:
+    space_group_table`). `next/spacegroups.ts:matchGroups` matches a number exactly then by
+    prefix, and a symbol ignoring spaces and case, exact then prefix then substring. Both
+    settings of a two-origin group are listed, each named (origin choice 1 or 2, hexagonal or
+    rhombohedral axes). Picking one fills the field and previews it. Typed text that names one
+    row previews that row's full symbol. Text that names two settings (`227`, `Fd-3m`)
+    previews nothing and asks for a pick, so no setting is chosen silently.
+  - `gui/STYLE.md` gains two rules: the matrix, and a row's ⋯ with Control-click on a Mac.
+    The manual's model-edit table (`reference/gui-guide.md`) and the route table
+    (`reference/gui-power.md`) say the same.
+
+  *Settled by Claude.* Only the upper triangle is drawn, since U is symmetric by definition;
+  the alternative draws U₂₁ = U₁₂ again. A DOF is named by its diagonal element first, from
+  the site-symmetry tables; naming by the off-diagonal one would give U₁₁ = 2U₁₂. The ⋯ hangs
+  in the gutter rather than in a column of its own, because a column side-scrolled the table.
+  The dialog lists a setting in words ("origin choice 2") rather than gemmi's `:2`.
+
+  *Review.* `/code-review high` found one defect, fixed in its own commit: Enter on `227`
+  previewed gemmi's origin choice 1 with no word about origin choice 2, while the list showed
+  both.
+
+  *Measured.* Over 3010 site-symmetry instances in all 230 groups (29 distinct ADP bases), no
+  element is moved by more than one DOF, so every tied element is one term or zero. In
+  Chromium on macOS a Control-click fires mousedown with ctrlKey, then contextmenu, and no
+  click. Gates, on this branch merged with main of 2026-12-17, `.venv` CPython 3.12 arm64,
+  macOS: vitest 83 files, 1264 passed before the review fix, 8 passed in the dialog's file
+  after it; svelte-check 0 errors and 0 warnings; ruff clean; vale 0 errors on the touched
+  pages; `tests.reader_output` exit 0; the docs, manual, style-guide and server tests 294
+  passed and 1 skipped. Every browser file (playwright installed locally): 239 passed and 1
+  failed under load (the 3D viewer's picture); the layout and inventory files rerun after
+  the ⋯ moved: 91 passed and 2 failed under load. The three red rows pass alone (3 passed).
+  The fast suite did not run: the shared suite lock was held for over 30 minutes. After the
+  second merge of main, at a load average near 70: vitest 13 failed, 10 of them 5-second
+  timeouts, none in this group's files; those six files rerun alone gave 293 passed and 2
+  timeouts. svelte-check, ruff and the 294 docs and server tests held.
+
+  *Gotchas.* Showing the ⋯ is by opacity, so it moves nothing. A pointer left on the row by
+  an earlier right-click keeps it shown, which is why the layout test moves the mouse away
+  first. Playwright is not in `[dev]`; installing it into a worktree venv makes the browser
+  files run in the fast selection.
+  `reference/gui-guide.md` passed the manual's 50 000-character page cap (50 274), so the top
+  bar, File menu, Settings and action bar sections moved whole, unedited, into a fifth GUI
+  chapter, `reference/gui-menus.md`; gui-guide is now 43 319 bytes. Every section a `?` box
+  links to stays in gui-guide.
+
+  *Questions for the maintainer.* (1) The ⋯ overlaps the gutter left of the atom name; is
+  that placement right, or should it trail the row? (2) The space-group field's placeholder,
+  "Number or symbol", is drawn in the mono face, as every typed field's is; your note on
+  placeholders in mono covers it, and another runner owns that rule. (3) Is "U<sub>ij</sub>"
+  with "Å²" beside the first row the label you want?
+
+  Next: the maintainer's look at the matrix and the ⋯; then the swap.
 
 - **2026-12-17** — frame, the start screen and Settings. The start screen shows the rietx
   lockup and the version again, above New project…. Settings now offers Density and Numbers
@@ -546,7 +643,8 @@ npm --prefix gui test && npm --prefix gui run check
   interaction rules 10-12, as the menu's Delete already does); ⌘Z does not yet undo it,
   which is row 117's work (G3). The U^ij rows are the panel's ordinary rows with the fold
   the cell uses (`gui/STYLE.md` § Type, held rows fold into the crystallographer's
-  notation); the prototype draws no ADPs. An ADP DOF offers no limits, as a coordinate DOF
+  notation); the prototype draws no ADPs. *(Amended 2026-12-17 by the maintainer's ruling on question 3:
+  a 3 × 3 matrix, tied elements greyed and named.)* An ADP DOF offers no limits, as a coordinate DOF
   does not. The Fix row's `+ Add` exists only while the stage fixes something, as the
   prototype draws the Fix row only then (principle 2).
   *Questions for the maintainer*: (1) Row 104. Where should a plan saved under its own name

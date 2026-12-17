@@ -183,7 +183,7 @@ Press `Refine` a second time. The model has converged, so the package re-fits
 it in one stage instead of walking the plan again, and the title line says
 `One stage: the model had converged`. A Refine after you free something the
 last fit held runs the plan in stages again, and the title line names what was
-held. [How a Refine ran](../reference/gui-guide.md#how-a-refine-ran) lists each
+held. [How a Refine ran](../reference/gui-menus.md#how-a-refine-ran) lists each
 case.
 
 ## Then your own data
