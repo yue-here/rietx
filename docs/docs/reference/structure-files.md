@@ -254,8 +254,7 @@ Cr₂WO₆'s record carries `'b,-a,c;0,0,0'`.
 So the list is kept as written, and the transform goes into `MagneticSymmetry.setting` as a record.
 Applying it would move the group away from the atoms beside it.
 A stated value that is not a (P,p) transform is refused, naming the file and the value, because it would be a setting nothing can apply and a rewrite would drop it.
-The one exception is a comma closing the basis part, `'a,b,c,;0,0,0'`: a transform has three basis expressions, so that value has one reading, the same value without the comma.
-It is read as that, and [`CIF_MAGNETIC_TRANSFORM_RESPELLED`](diagnostics-structures.md#cif_magnetic_transform_respelled) quotes both values.
+A stray comma is not repaired either; write `?` where the transform is not known.
 The dictionary's other spellings of a setting transform, the matrix `_space_group_magn.transform_BNS_Pp` and the `_space_group_magn_transforms` loop, are not read.
 A file stating its transform only in either is refused, naming each item, because the phase would otherwise carry no setting and a rewrite would state none.
 Beside `transform_BNS_Pp_abc` they are read past, and the setting is read from it.

@@ -2506,17 +2506,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "recorded form describe the same site symmetry."
         ),
     ),
-    "CIF_MAGNETIC_TRANSFORM_RESPELLED": HelpEntry(
-        title="Stray comma read out of the BNS transform",
-        description=(
-            "The file's transform to the BNS setting has a comma closing its basis "
-            "part, as in 'a,b,c,;0,0,0'. A transform has three basis expressions, so "
-            "the value has one reading, the same value without that comma, and that is "
-            "the setting kept. The transform is a record and is never applied, so the "
-            "refinement is unaffected. Any other value that is not a transform is "
-            "refused, naming the file and the value."
-        ),
-    ),
     "CIF_MAGNETIC_UNIDENTIFIED": HelpEntry(
         title="Magnetic group not found in the database",
         description=(
