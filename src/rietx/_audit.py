@@ -2382,6 +2382,27 @@ ROWS: tuple[Row, ...] = (
                   "the software that wrote the column, and where the points are zero counts "
                   "read the file with nonpositive_sigma='poisson'; RefinementResult.sigma_rule "
                   "counts what the fit weighted by which rule")),
+    Row("PATTERN_SUB_POISSON", "code", tier=1, ambiguity=3,
+        evidence=("warning; the NeXus/HDF5 reader raises it on a scan it read as counts "
+                  "with the Poisson sigma (no errors dataset, every value whole) whose "
+                  "noise ratio is under SUB_POISSON_RATIO (hdf5.py _sub_poisson). The "
+                  "ratio is the median of |2y_i - y_(i-2) - y_(i+2)| / sqrt(4y_i + "
+                  "y_(i-2) + y_(i+2)) over the half-normal median, the DER_SNR noise "
+                  "estimate (Stoehr et al. 2008, ASP Conf. Ser. 394, 505) put on a "
+                  "Poisson scale: for counts the quotient has unit variance, and peaks "
+                  "and structure only raise it. It changes nothing: the values and the "
+                  "Poisson sigma are kept. Whether the scan was simulated, smoothed or "
+                  "interpolated is the file's history, so the message states the ratio "
+                  "and the suggestion names each reading (issue #1618 item 1). "
+                  "tests/test_reader_hdf5.py::test_a_noise_free_block_of_whole_numbers_is_read_and_reported, "
+                  "::test_poisson_counts_at_any_level_read_silently"),
+        grounds=("The statistic is arithmetic on the counts and the package acts on "
+                 "nothing; it reports the number with its meaning (Rule 1, third kind)."),
+        response="warning",
+        responds=("quote no chi2, GoF, or esd of a cell, scale or fraction from a fit to "
+                  "the scan until the file is "
+                  "known to hold measured counts; for processed counts, supply the "
+                  "processing's esds in the NXdata errors dataset")),
     Row("PATTERN_TOTAL_SCATTERING", "code", tier=3, ambiguity=1,
         evidence=("error; a refusal by file shape (issue #1240). It fires when the file's own "
                   "#L line labels its first two columns r and G/g, or Q and S/F; when its "
@@ -5601,6 +5622,36 @@ ROWS: tuple[Row, ...] = (
         evidence=("the maintainer's prototype rules (issue #135), measured on one archive family from one lab; no independent reference"),
         grounds=("The narrowest span a found axis may have and still be taken for a powder 2θ scan; a declared axis is never held to it. Every reading it lets through raises PATTERN_X_AXIS_ASSUMED. A span that fits both 2θ and Q is read as 2θ, and the warning names Q; a span that fits only Q is refused. So a wrong value costs a refusal or a warning and never misreads a file in silence (accepted 2026-11-17)."),
         approved="2026-11-17"),
+    Row("rietx.io.formats.hdf5.SUB_POISSON_MIN_POINTS", "constant", tier=3, value=100,
+        evidence=("the median's own scatter is about 1.2/sqrt(n) of the noise ratio for "
+                  "Poisson counts (the half-normal median's standard error), so at 100 "
+                  "second-difference points the 0.25 threshold sits about six of those "
+                  "below the ratio of 1 every measured scan has. Measured: Poisson scans "
+                  "with a peak, 22 mean counts from 0.02 to 1e4, 3000 draws each at 104 "
+                  "points, lowest ratio 0.56 (WP-1316 handover)"),
+        grounds=("A floor under which the check stays silent; a shorter scan is read "
+                 "exactly as before. A wrong value costs a missed report on a short "
+                 "scan, or a report the null measurement shows does not fire at 100, "
+                 "and never a value or a sigma."),
+        approved="2026-12-17", approved_by="checked"),
+    Row("rietx.io.formats.hdf5.SUB_POISSON_RATIO", "constant", tier=3, value=0.25,
+        evidence=("a measured scan has a noise ratio of 1 or more and a noise-free one 0. "
+                  "Measured (WP-1316 handover): the noise-free test reel, a broad-peak "
+                  "simulation, and linear and quadratic backgrounds at 1e4 counts all "
+                  "read 0.000; Poisson scans with a peak, 22 mean counts from 0.02 to "
+                  "1e4, 3000 draws each at 104, 300 and 1000 points, never read below "
+                  "0.56. No Rietveld program runs such a check (recall, not searched); "
+                  "the estimator is DER_SNR's (Stoehr et al. 2008)"),
+        grounds=("Set a factor of four below the measured scan's 1 and above the "
+                 "noise-free scan's 0, so a draw of counts cannot reach it. It decides "
+                 "only whether a warning prints: the values and the Poisson sigma are "
+                 "kept either way. A smoothed scan between 0.25 and 1 is not reported."),
+        approved="2026-12-17", approved_by="checked"),
+    Row("rietx.io.formats.hdf5._HALF_NORMAL_MEDIAN", "constant", tier=1,
+        value=0.6744897501960817,
+        evidence=("arithmetic: the median of |z| for a standard normal z, the 0.75 "
+                  "quantile, which turns a median absolute value into a standard "
+                  "deviation (DER_SNR's 1.482602 is its reciprocal)")),
     Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
@@ -10120,6 +10171,11 @@ ROWS: tuple[Row, ...] = (
                   'weights) and a real uniform esd (re-export with the esd where the reader '
                   "looks), conditional on each ('If the column is a placeholder... Otherwise'); "
                   'prescribes neither and takes no action (readers.py:206-213)')),
+    Row("PATTERN_SUB_POISSON.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names each reading conditionally, a simulated pattern (quote no chi2, "
+                  "GoF or esd from it) and smoothed or interpolated counts (write the "
+                  "processing's esds to the errors dataset the reader takes as sigma); "
+                  "prescribes neither and takes no action (hdf5.py _sub_poisson)")),
     Row("PATTERN_UNDERSAMPLED.suggestion", "suggestion", value=1),
     Row("PATTERN_X_AXIS_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("says 'Check <field> in the file', the field the message names; takes no "

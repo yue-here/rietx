@@ -18,6 +18,7 @@ import pytest
 import rietx as rx
 from rietx._about import DIST_NAME, HDF5_EXTRA
 from rietx.io.formats.base import ScanNotChosen
+from rietx.io.formats.hdf5 import SUB_POISSON_MIN_POINTS
 from rietx.io.readers import identify_format, list_scans
 from tests.writers_hdf5 import (
     reel,
@@ -543,3 +544,61 @@ def test_a_found_span_that_fits_both_2theta_and_q_is_read_and_names_q(tmp_path):
                                      axis_name="x"), scan=0)
     assert [d.code for d in found] == ["PATTERN_X_AXIS_ASSUMED"]
     assert "momentum transfer" not in found[0].message
+
+
+# ------------------------------------------------- the Poisson self-check
+def test_a_noise_free_block_of_whole_numbers_is_read_and_reported(tmp_path):
+    """Issue #1618 item 1: whole numbers are read as counts, and a block with
+    no counting noise in it says so.  A report, never a refusal: the pattern
+    and its Poisson σ come back as the counts rule gives them."""
+    tt, block = reel(n_scans=2, noise=False)
+    pat, found = _read(write_nexus(tmp_path / "sim.nxs", tt, block), scan=1)
+    assert pat.intensity == list(block[1]) and pat.sigma is None
+    assert [d.code for d in found] == ["PATTERN_SUB_POISSON"]
+    note = found[0]
+    assert note.level == "warning" and note.where == ["sigma"]
+    assert note.value == pytest.approx(0.0)
+    assert "sim.nxs scan 1" in note.message
+    assert "errors dataset" in note.suggestion
+    # the prototype's form, the adjacent difference's spread against
+    # √(2·mean), reads this block as noisier than counts: its peak flanks
+    # dominate, which is why the check takes the DER_SNR median instead
+    y = block[1]
+    assert np.sqrt(np.sum(np.diff(y) ** 2) / np.sum(y[1:] + y[:-1])) > 1.0
+
+
+@pytest.mark.parametrize("mean", [0.05, 0.5, 2.0, 30.0, 1e4])
+def test_poisson_counts_at_any_level_read_silently(mean, tmp_path):
+    """The null: measured counts sit at a noise ratio of 1 or above, from an
+    almost empty scan to a strong one, so none of them is reported."""
+    rng = np.random.default_rng(7)
+    n = SUB_POISSON_MIN_POINTS + 4
+    tt = np.linspace(10.0, 80.0, n)
+    expected = mean * (1.0 + 5.0 * np.exp(-0.5 * ((tt - 40.0) / 0.2) ** 2))
+    block = rng.poisson(expected, size=(50, n)).astype(np.float64)
+    path = write_nexus(tmp_path / "counts.nxs", tt, block)
+    for scan in range(len(block)):
+        _, found = _read(path, scan=scan)
+        assert found == [], (scan, [d.message for d in found])
+
+
+def test_a_block_with_esds_or_a_rate_is_not_checked(tmp_path):
+    """The check asks whether the Poisson σ fits, so it runs only where that σ
+    is applied: a declared errors dataset is the σ, and a rate's is withheld."""
+    tt, block = reel(n_scans=1, noise=False)
+    _, found = _read(write_nexus(tmp_path / "esd.nxs", tt, block[0],
+                                 errors=np.sqrt(block[0])))
+    assert found == []
+    _, found = _read(write_nexus(tmp_path / "rate.nxs", tt, block[0] / 3.7))
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+
+
+def test_a_scan_too_short_to_judge_is_not_checked(tmp_path):
+    tt, block = reel(n_scans=1, n_points=SUB_POISSON_MIN_POINTS + 3,
+                     noise=False)
+    _, found = _read(write_nexus(tmp_path / "short.nxs", tt, block[0]))
+    assert found == []
+    tt, block = reel(n_scans=1, n_points=SUB_POISSON_MIN_POINTS + 4,
+                     noise=False)
+    _, found = _read(write_nexus(tmp_path / "enough.nxs", tt, block[0]))
+    assert [d.code for d in found] == ["PATTERN_SUB_POISSON"]

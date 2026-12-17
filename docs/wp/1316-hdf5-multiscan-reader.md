@@ -129,7 +129,7 @@ through axis discovery and `nexus` would describe less than it reads. The
       `scan=`/`ScanInfo`/`require_scan`, refusals naming the
       file.
 - [x] σ tiers.
-- [ ] The Poisson self-check as a diagnostic.
+- [x] The Poisson self-check as a diagnostic.
 - [x] Synthetic fixtures + `test_readers_robust.py` arm + the README facts
       row; skill row and manual line.
 
