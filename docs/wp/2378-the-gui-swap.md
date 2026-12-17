@@ -315,6 +315,15 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       screen reader, and it is no row, so focus, Tab and a click pass it by. "Plans" shows
       only while a saved plan exists. The heading replaces the rule between the groups, as
       in the prototype.
+- [x] **The series browser test waits for the page's own save.** Found by a runner on
+      2026-12-17: `tests/test_gui_series_browser.py` failed on main after #2317, and its six
+      later tests failed with it, since they read the first test's run. The page shows a
+      group's tick, a sort and a pasted column at once, and sends the edit to the server
+      after. Since #2317 that request also saves the series into the project, so its answer
+      lands about 13 ms after the screen changes. The test read the server between the two.
+      The product was right, since Run series waits for every edit to land. The test now
+      waits for the request at all three edits that change the screen first
+      (`_put_lands`).
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -348,6 +357,50 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17, series browser** — The series browser test is green again on main's code
+  and build. Nothing in the GUI was wrong. The test read the server's copy of the series
+  a few milliseconds before the page's own save reached it. That gap opened when #2317
+  made each series edit also save into the project. The fix waits for the save in the
+  test, at the three edits that show on screen before the server answers. PR #2353
+  carries it.
+
+  *Done.*
+  - Reproduced on origin/main `6d7652980` with a fresh local build, which matched the
+    committed dist. The first test failed at the Zero shift tick: the checkbox showed
+    unticked, and `session.series()["settings"]["held"]` still read `[]`.
+  - Found the merge by running the file at each of today's dist rebuilds on main, each from
+    a `git archive` snapshot. After #2338 (`522e05103`) and after #2348 (`3566ab586`): 12
+    passed. After #2317 (`76daa81c3`) and after #2344 (`9c949c9ae`): 1 failed, the same
+    assertion. So #2317 introduced it.
+  - Cause: `Series.svelte`'s `setRefined`, `sort` and `pasteX` change the screen first,
+    then send the whole list as one PUT. The test waited on the screen, then read the
+    session. A probe timed it: the screen changed after 27-39 ms, and the PUT's answer
+    landed 13 ms later each time, with status 200 and the right held list. #2317's
+    `series_put` saves the series into the project before it answers
+    (`_series_save`), which is where the 13 ms goes.
+  - Test-stale, not product-wrong: a person sees the tick at once, and Run series awaits
+    `landed()` before it starts, so a run never starts from the list before the edit.
+  - The class: every place in the browser tests that reads server state after an edit the
+    page shows first. In this file there are three: the sort, the Zero shift loop, and the
+    pasted coordinate column. Each now sits inside `_put_lands`,
+    which waits for the series PUT's response. The carry and direction edits show the
+    server's answer, so their reads were already safe. No other `tests/*_browser.py` reads
+    session state after a page edit (grep for `session.` asserts: one, in
+    `test_gui_switch_browser.py`, made before the server starts).
+
+  *Measured* (darwin arm64, worktree venv `[dev]` plus playwright 1.66.0, node 24.22.1):
+  - `tests/test_gui_series_browser.py` alone: 14 passed, twice.
+  - `tests/*_browser.py` under `-n 4`: 246 passed, 1 failed. The failure was
+    `test_structure3d_browser.py`'s viewer row, a blank WebGL picture under load; that file
+    alone: 8 passed. `npm --prefix gui test`: 84 files, 1291 tests passed.
+    `npm --prefix gui run check`: 0 errors, 0 warnings. `test_gui_server.py`: 220 passed.
+    `test_docs_consistency.py` with `test_gui_manual.py`: 70 passed, 1 skipped. ruff clean.
+    `tests.reader_output`: unchanged. Vale: 0 errors.
+
+  *Review:* `/code-review high --fix` found nothing.
+
+  *Next:* none for this item.
 
 - **2026-12-17, model** — The maintainer's notes of 2026-12-17 on the atom table and the
   space-group dialog are built on the rebuilt page. An anisotropic atom now shows its U^ij as
