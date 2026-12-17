@@ -738,14 +738,22 @@
     list-style: none;
   }
 
-  /* the setting, then how the file states it, on one line */
+  /* the setting, then how the file states it, on one line; where the two do
+     not fit, the state wraps under the setting, still at the right */
   .carry li {
     display: flex;
-    justify-content: space-between;
-    gap: 1.5em;
+    flex-wrap: wrap;
+    column-gap: 1.5em;
+  }
+
+  .carry li > :last-child {
+    margin-left: auto;
+    white-space: nowrap;
   }
 
   .carry a {
+    display: inline-block;
+    margin-top: 6px;
     color: var(--accent-ink);
   }
 
