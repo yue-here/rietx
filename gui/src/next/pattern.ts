@@ -95,6 +95,10 @@ export interface Overlay {
   /** the Peaks tab is up: only there are the markers, their fit and the candidate drawn */
   peaksActive: boolean;
   candidate: CandidateOverlay | null;
+  /** the candidate row under the pointer in the Index step's table, whose
+   *  lines a click there would choose (inventory row 56): dashed, as a hover
+   *  shows what a click would place (`gui/STYLE.md` § Interaction, rule 9) */
+  hovered?: CandidateOverlay | null;
   /** the peak row a person chose in the Pick step's table (WP-2240): its mark
    *  is drawn larger with a ring, or, for a line left out, a thin line
    *  stands where it is (interaction rule 5) */
@@ -175,7 +179,7 @@ export class PatternChart {
       rawResidual: () => this.groupResidual(),
       ranges: { main: (u: any, min: number, max: number) => this.mainRange(u, min, max) },
       layers: {
-        main: { under: [shade, (u) => this.candidateLines(u)],
+        main: { under: [shade, (u) => this.candidateLines(u), (u) => this.hoveredLines(u)],
                 over: [(u) => this.drawTogether(u), (u) => this.previewLines(u), (u) => this.compareLine(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
         ticks: { under: [shade] },
         resid: { under: [shade] },
@@ -475,7 +479,35 @@ export class PatternChart {
    *  green"). Today's Peaks tab keeps `--plot-candidate`. */
   private candidateLines(u: any): void {
     const lines = this.overlay.candidate?.two_theta;
-    if (lines?.length) vlines(u, lines, u.bbox.top, u.bbox.height, this.chrome.rule);
+    if (lines?.length && !this.overlay.hidden.includes("candidate")) {
+      vlines(u, lines, u.bbox.top, u.bbox.height, this.chrome.rule);
+    }
+  }
+
+  /** The hovered candidate's lines, in the chosen lines' grey and dashed;
+   *  the chosen row's own lines are already drawn whole. */
+  private hoveredLines(u: any): void {
+    const { hovered, candidate } = this.overlay;
+    const xs = hovered?.two_theta;
+    if (!xs?.length || hovered!.label === candidate?.label) return;
+    const { ctx } = u, dpr = devicePixelRatio, { min, max } = u.scales.x;
+    const top = u.bbox.top, bottom = u.bbox.top + u.bbox.height;
+    ctx.save();
+    ctx.strokeStyle = this.chrome.rule;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3 * dpr, 3 * dpr]);
+    ctx.beginPath();
+    let last = NaN;
+    for (const x of xs) {
+      if (x < min || x > max) continue;
+      const at = Math.round(u.valToPos(x, "x", true)) + 0.5;
+      if (at === last) continue;
+      last = at;
+      ctx.moveTo(at, top);
+      ctx.lineTo(at, bottom);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Each group's fitted profile on its own channels (D8), drawn as the
