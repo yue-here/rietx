@@ -505,7 +505,7 @@ npm --prefix gui test && npm --prefix gui run check
 
 - **2026-12-17, sliders round 2** — Five of the maintainer's answers on his second review page
   (yue-here/rietx-review, `2378/round-2/README.md` at `00542bc8`, questions 3, 4, 5, 6 and 10).
-  Each is quoted in a checklist item above. PR #PRNUM carries this work.
+  Each is quoted in a checklist item above. PR #2363 carries this work.
 
   *Built.* (1) The Background graph's title is `Background (±3 esd)`, its number the band's
   half-width as drawn. (2) Each Interactive slider opens on a range measured by its effect
