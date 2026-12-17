@@ -282,7 +282,7 @@ npm --prefix gui test && npm --prefix gui run check
 ## Handover log
 
 - **2026-12-17** — undo (⌘Z across a run, ruling (b)), and the Plan menu's two headings.
-  PR #PRNUM. ⌘Z now steps back across a refinement run and a merge, as across any applied edit.
+  PR #2349. ⌘Z now steps back across a refinement run and a merge, as across any applied edit.
   The stop at a run and its status-bar sentence are gone. Nothing leaves the history: each
   step is a checkout. The Plan menu now heads its groups "Plans" and "rietx presets", the
   prototype's words.
