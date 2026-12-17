@@ -1,9 +1,8 @@
 # WP-2374 — The agent-written tests, measured: can each fail, and whose number does it hold
 
-Milestone: unscheduled · Status: 🔄 2026-12-17 — measured and ruled: no guard, no stage 2; closes when the found gaps are filed
+Milestone: unscheduled · Status: ✅ 2026-12-17 — measured on 30 pull requests and ruled (no guard, no stage 2); the gaps it found are filed in the 14 open work packages that own the code
 Track: The repo's own process
 Depends on: —
-Priority: P2 2026-12-17 — measured and ruled; what remains is filing the gaps it found into the work packages that own the code
 
 ## Goal
 
@@ -105,8 +104,8 @@ within rietx. The Rust crate in `kernels/` is not reached by a Python fault.
 - [x] Stage 1 on the other 29 (2026-12-17; 698 faults, counts in the handover log)
 - [x] The results against the read-outs, and the guard decision brought to the maintainer (ruled 2026-12-17: no guard)
 - [x] Stage 2, if stage 1 points to it (not run; ruled 2026-12-17: "no transcripts")
-- [ ] The gaps stage 1 found, filed into the open work packages that own the code (a session started 2026-12-17 on the maintainer's word)
-- [ ] Skill: none. Nothing here changes how an agent drives rietx
+- [x] The gaps stage 1 found, filed into the open work packages that own the code (2026-12-17, fourth session: 14 owners, no new work package)
+- [x] Skill: none. Nothing here changes how an agent drives rietx
 
 ## Acceptance
 
@@ -127,6 +126,106 @@ arXiv:2409.09464 for a test written without the code; Ron, Baudry & Monperrus (2
 arXiv:2606.20158 for shared failures between independent agents.
 
 ## Handover log
+
+- **2026-12-17** — fourth session, the gaps filed, and the WP closes. Every test gap the
+  measurement found is now written where the next session working on that code will read
+  it: in the mailbox (`### Inherited`) of the open work package that owns the code. 14 work
+  packages took a note and no new one was needed. Each gap was checked against today's tree
+  first, and none has been covered since. No source and no test changed here. Writing each
+  missing test is its owner's work.
+
+  **Checked against the tree first.** Main at `28b7054f2` is `4e4e190eb` plus 293 commits.
+  - *The lines.* All 70 faulted lines (the 64 distinct real faults, the second member of
+    the three pairs, and the 3 uncertain) are in the tree with the same text. 7 moved, by 1
+    to 21 lines, in `model/forward.py` and `model/profiles/tail.py`.
+  - *The tests.* 24 test files changed or were added since. 7 drive a browser, and 6 test
+    the docs, the hooks, the packaging and the built GUI (their changed lines call no
+    package code). The other 11 are fast: `test_analytics`,
+    `test_calibration_writer_refusals`, `test_compare_ui`, `test_exponential_tail`, `test_gui_named_plans`, `test_gui_series_store`,
+    `test_gui_series_trace`, `test_gui_server`, `test_gui_slider_ranges`,
+    `test_lab_instrument` and `test_readers`. They ran once under `coverage`, kernels off,
+    on a scratch copy made by `git archive`: 892 tests, and 24 of the 70 lines are executed
+    by them. Each of the 24 was planted again and the 11 files run against it, 892 tests a
+    fault: **24 of 24 survived**. One test fails on the unfaulted copy and was set aside
+    (`test_the_pages_files_reach_a_fresh_clone` asks git about a tree that is not a
+    repository).
+  - *The other 46* are executed by none of the 11 files. Their source files are unchanged
+    since `4e4e190eb`, bar lines elsewhere in `forward.py` and `refine.py`, and so are the
+    tests that covered them, so the first run's result stands for each.
+  - *The tail.* `refine.py`'s width census has read `tailed_fwhm` since PR #2287, so an
+    unchanged test that draws a tail now reaches it. The five `tail.py` faults were also run
+    against `test_cross_backend.py` and `test_peak_equations.py`, 254 passed and 259
+    skipped a fault: 5 of 5 survived.
+  - *Not checked:* the slow tests, the browser tests, the jax and torch rows (this `[dev]`
+    venv, arm64 macOS, has neither), and open pull requests.
+
+  **Where each gap went.** One dated entry in each owner's `### Inherited`, with one line
+  for each function and one for its message text.
+
+  | Gap (faults) | Owner | Why this owner |
+  |---|---|---|
+  | `_pv_cdf` and three more in `report/fit_range.py` (1480-01 to -18, 14 faults), text 1480-16 | WP-2075 | PR #1480 is its own |
+  | QPA `conditional_on` on replay and in a joint fit (1477-05, -06), text 1477-01, -02, -04, -07 | WP-2073 | PR #1477 is its own |
+  | `partial_occupancy_sites` (1598-01) | WP-2073 | WP-1340 is closed; this is the open QPA work package |
+  | The `.gpx` reader and `excluded_runs` (1482-03 to -07), text 1482-01 | WP-2325 (⬜) | WP-1943 is closed; this one extends the reader |
+  | The HDF5 reader's `_span` (1607-04, -05), text 1607-02, -03 | WP-1316 | PR #1607 is its own |
+  | `background()` after a cancelled refit (1640-02) | WP-1947 | PR #1640 is its own |
+  | `rietx watch`'s pointer line, text 1644-01, -02 | WP-2354 | WP-1950 is closed; this is the open one in the recorder and viewer |
+  | magCIF `read_parent` (2102-01), `lattice_two_theta` (1806-05), text 1806-02 | WP-1918 | PR #2102 is its own, and PR #1806 landed under it |
+  | Distortion modes: `_nearest_other`, `fitted_reading`, `_record_cell`, `distortion_totals` (1998-02, -05, 2011-04 to -06, 2058-01), text 2011-01, -03, -07 | WP-1419 | the three PRs name no work package; it owns the code |
+  | Box windows (2025-03, -04, -06), a shift equation's column (2278-03), `_illinois` and `tailed_fwhm` (2286-01, -05, -11, -12, -16) | WP-2324 | PR #2025 is its own; WP-2351 is closed and its other tail note is already here |
+  | The stationary-angle finding, text 2188-01, -02 | WP-1327 | PR #2188 names none; it owns the magnetic report |
+  | Pawley `overlap_groups` (2200-02), text 2200-01 | WP-2062 | PR #2200 is its own |
+  | `structure_factors_squared_columns` on empty sites (2202-01, -02) | WP-1945 | PR #2202 is its own |
+  | Origin hold: `_origin_held_now`, `lebail_settled`, `unhold` (2218-02, -03, 2251-03), text 2251-01, -02 | WP-2029 | both PRs are its own |
+  | `_niggli_violation`: 3 uncertain faults and the test's lost check (2244-01 to -03) | WP-1921 (⬜) | no open owner of `indexing/reduce.py`; its task 1b calls it |
+
+  That is 46 value-or-behaviour faults in 11 work packages and 18 message-text faults as
+  one line in each of 10. The 3 uncertain Niggli faults are outside the 64 and were filed
+  because the test that would settle them lost its independent check.
+
+  **Settled by Claude under `wp/TEMPLATE.md`'s fold-first rule**, each a call a reviewer
+  could make the other way:
+  - *The `rietx watch` text goes to WP-2354, with no new work package.* The alternative was
+    a new one for two assertions on one printed line. WP-2354 works in `runs.py` and the
+    viewer, and its note says why it holds this.
+  - *The Niggli note goes to WP-1921*, a ⬜ work package about a structure database. It is
+    the only open one whose tasks call `indexing/reduce.py`. WP-1452 (spglib to moyo)
+    touches the same file and was the alternative.
+  - *The tail and the shift-equation gaps go to WP-2324*, whose subject is the box. It
+    already holds WP-2351's other tail note.
+  - *`lebail_settled` goes to WP-2029* because PR #2218 wrote the line. The flag is closed
+    WP-1542's, and no open work package owns the Le Bail refit.
+  - *The `.gpx` gaps go to a ⬜ work package* (WP-2325), which gains its first
+    `### Inherited`. So do 🔄 WP-1947 and WP-2354.
+  - *No owner's `Priority:` moved.* A missing test with no defect recorded is not evidence
+    for the rubric's rows.
+
+  **Four of the notes sit in a contributor's areas**: WP-1918 and WP-1327 (magnetic),
+  WP-1419 (distortion modes) and WP-1921 (cell reduction, PR #2244). The tests are his to
+  write or to decline.
+
+  **Not filed, and why.** The 19 faults on lines only jax or torch run have no verdict, so
+  there is no gap to name. Two softer cases in the entry below are test weaknesses the
+  fault run did not produce, and stay there: #1640's pinned reflection counts 12 and 19,
+  and #1806's `test_the_report_names_the_approximation_per_ion`.
+
+  **Review.** `/code-review` skipped: this session's commits touch only markdown under
+  `docs/`. The branch is cut from PR #2291's, whose scripts were reviewed in the entry
+  below. `closed_wp_writes.py` reports no line added to a closed work package.
+  `tests.reader_output`: unchanged. No test count is quoted because no test ran in the
+  repository.
+
+  **Gotcha.** WP-2073 owed a handover before this session (commits to 2026-12-13, its file
+  untouched since). The note written into it touches the file, so the session-start hook
+  now reports that debt by the date of its last entry, where it had reported it by order.
+  The debt is unchanged and is not this session's to repair.
+
+  **Next.** Nothing is left here. Each owner's next session prunes its `### Inherited` on
+  arrival, writes the tests or says why not, and may re-plant its faults with
+  `2374-measure/inject.py`. One observation would re-open the guard question, by the
+  lead's reading in the entry below: a real defect reaching a user through one of these
+  gaps.
 
 - **2026-12-17** — third session, the rulings. The maintainer read the counts and ruled the
   same day. rietx adds no check against gamed or enshrining tests and no planted-error check
