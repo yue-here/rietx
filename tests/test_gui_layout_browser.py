@@ -1796,6 +1796,30 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     assert items() == ["Rename…", "Change species…", "Anisotropic ADPs", "Delete"], items()
     check("atom menu")
     closes("atom menu")
+    # the clue a one-button trackpad needs (the maintainer's question of
+    # 2026-12-17): a ⋯ that shows while the row is hovered opens the same
+    # menu, and showing it moves nothing
+    row = page.locator("tr[data-atom]").first
+    more = row.locator("td.aname button.more")
+    page.mouse.move(2, 2)   # the right-click above left the pointer on the row
+    _frames(page)
+    assert more.evaluate("e => getComputedStyle(e).opacity") == "0"
+    row.locator("td.aname").hover()
+    _frames(page)
+    assert more.evaluate("e => getComputedStyle(e).opacity") == "1"
+    check("atom row hovered")
+    more.click()
+    assert items() == ["Rename…", "Change species…", "Anisotropic ADPs", "Delete"], items()
+    check("atom menu from its ⋯")
+    closes("atom menu from its ⋯")
+    # Control-click is the Mac's secondary click, on the name and on a value
+    # alike; on a value it picks nothing, since ⌘ is the Mac's add-to-selection
+    if page.evaluate("/Mac/.test(navigator.platform)"):
+        for cell in ("td:nth-child(2)", "button.ink"):
+            row.locator(cell).first.click(modifiers=["Control"])
+            assert items() == ["Rename…", "Change species…", "Anisotropic ADPs", "Delete"], (cell, items())
+            assert page.locator(".atomtab button.ink.picked").count() == 0, cell
+            closes(f"atom menu from a Control-click on {cell}")
     page.get_by_role("button", name="Difference axis", exact=True).hover()
     page.wait_for_selector("#axis-tip")
     assert "σ from the file." in page.locator("#axis-tip").inner_text()

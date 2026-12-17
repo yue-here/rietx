@@ -971,16 +971,17 @@ def params_probes(state):
         _item(p, "Anisotropic ADPs").first.click()
         _frames(p)
         try:
-            lines = p.locator("table.atomtab tr.adp")
-            _see(lines.filter(has_text="U₁₁"), timeout=5000)
-            # the fold opens the components symmetry ties or zeroes
-            lines.first.locator("button.fold").click()
-            _see(lines.first.locator(".row").filter(has_text="U₃₃"))
+            # the matrix (the maintainer's ruling of 2026-12-17): La on its
+            # cubic site has one free element, and the rest name it or read 0
+            matrix = p.locator("table.atomtab tr.uij")
+            _see(matrix.first.locator('[data-u="U₁₁"] button.ink'), timeout=5000)
+            _see(matrix.nth(1).locator('[data-u="U₂₂"] .rel').filter(has_text="= U₁₁"))
+            _see(matrix.first.locator('[data-u="U₁₂"] .rel').filter(has_text="0"))
         finally:
             # back to isotropic, through the menu that turned it on
             atom_menu(p)
             _item(p, "Anisotropic ADPs").first.click()
-            p.wait_for_function("!document.querySelector('table.atomtab tr.adp')", timeout=5000)
+            p.wait_for_function("!document.querySelector('table.atomtab tr.uij')", timeout=5000)
             _wait_idle(client)
             _refit(client)
 

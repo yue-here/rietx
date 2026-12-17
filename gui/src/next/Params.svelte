@@ -1443,7 +1443,6 @@
               aria-label="refine every Biso"
               onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Biso Å²
           </span></th>
-          <th class="more" aria-label="actions"></th>
         </tr>
       </thead>
       <tbody>
@@ -1454,7 +1453,16 @@
             onkeydown={(e) => atomKey(e, item.phase, atom.index, atom.label)}
             onfocusout={() => { if (selectedAtom === atom.path) selectedAtom = null; }}
             oncontextmenu={(e) => atomMenu(e, item.phase, atom.index)}>
-            <td class="aname">{atom.label}</td>
+            <!-- the row's menu, as a Start row's and a phase band's ⋯: shown
+                 on hover, on selection and while open, in the gutter where a
+                 group's chevron hangs, so it costs the table no width; right-
+                 click and Control-click open the same menu (the maintainer's
+                 question of 2026-12-17) -->
+            <td class="aname"><button class="ib more" aria-label="{atom.label} actions" aria-haspopup="menu"
+                aria-expanded={menu?.kind === "atom" && menu.phase === item.phase && menu.atom === atom.index}
+                title="Rename, change the species, anisotropic ADPs, delete"
+                onclick={(e) => toggleMenu({ kind: "atom", phase: item.phase, atom: atom.index,
+                  at: below(e.currentTarget), anchor: e.currentTarget })}>{@render dots()}</button>{atom.label}</td>
             <td>{atom.species}</td>
             <td class="site" title={atom.siteSymmetry ? `site symmetry ${atom.siteSymmetry}` : null}>{atom.wyckoff}</td>
             <td class="lk">
@@ -1482,17 +1490,6 @@
               <span class="slot">{#if atom.biso}{@render box(atom.biso, `${item.key}:biso`)}{/if}</span>
               {#if atom.biso}{@render value(atom.biso, `${item.key}:biso`, false)}{/if}
             </span></td>
-            <!-- the row's menu, as a Start row's and a phase band's ⋯: shown
-                 on hover, on selection and while open, its slot always kept so
-                 showing it moves nothing; right-click and Control-click open
-                 the same menu (the maintainer's question of 2026-12-17) -->
-            <td class="more">
-              <button class="ib" aria-label="{atom.label} actions" aria-haspopup="menu"
-                aria-expanded={menu?.kind === "atom" && menu.phase === item.phase && menu.atom === atom.index}
-                title="Rename, change the species, anisotropic ADPs, delete"
-                onclick={(e) => toggleMenu({ kind: "atom", phase: item.phase, atom: atom.index,
-                  at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
-            </td>
           </tr>
           {#if atom.adp}
             {@const adp = atom.adp}
@@ -1516,14 +1513,13 @@
                       <span class="sr">{cell.label}</span>
                       <span class="slot">{#if cell.dof}{@render box(cell.dof, `${item.key}:u`)}{/if}</span>
                       {#if cell.dof}{@render value(cell.dof, `${item.key}:u`, false)}
-                      {:else if cell.relation}<span class="rel">{cell.relation}</span>
+                      {:else if cell.relation}<span class="rel" class:mono={cell.relation === "0"}>{cell.relation}</span>
                       {:else if cell.component}{@render value(cell.component, `${item.key}:u`, false)}{/if}
                     </span>
                   {/if}</td>
                 {/each}
                 <td>{#if r === 0}<span class="muted">Å²</span>{/if}</td>
                 <td></td>
-                <td class="more"></td>
               </tr>
             {/each}
           {/if}
@@ -2133,9 +2129,6 @@
     padding-right: 12px;
   }
 
-  .atomtab .more {
-    padding-right: 4px;
-  }
 
   .atomtab .aname {
     position: sticky;
@@ -2160,21 +2153,25 @@
     color: var(--muted);
   }
 
-  /* the atom row's ⋯: its cell always holds the button's room, and the
-     button shows on hover, on selection, on keyboard focus and while its
-     menu is open, by opacity, so its appearing moves nothing */
-  .atomtab .more .ib {
+  /* the atom row's ⋯ hangs in the name's gutter, over the sticky cell's
+     own left padding, and shows on hover, on selection, on keyboard focus
+     and while its menu is open, by opacity, so its appearing moves nothing */
+  .atomtab .more {
+    position: absolute;
+    left: -1px;
+    top: 50%;
+    transform: translateY(-50%);
     opacity: 0;
   }
 
-  .atomtab tr.sel .more .ib,
-  .atomtab .more .ib:focus-visible,
-  .atomtab .more .ib[aria-expanded="true"] {
+  .atomtab tr.sel .more,
+  .atomtab .more:focus-visible,
+  .atomtab .more[aria-expanded="true"] {
     opacity: 1;
   }
 
   @media (hover: hover) {
-    .atomtab tr[data-atom]:hover .more .ib {
+    .atomtab tr[data-atom]:hover .more {
       opacity: 1;
     }
   }
