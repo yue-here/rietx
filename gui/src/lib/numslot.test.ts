@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { editText, expWidth, numParts, numText, plainFigures, slotWidth, slotsFor,
          wantsSci } from "./numslot";
 import { numberFormat } from "./prefs.svelte";
-import { fixFormat, formatParts } from "./interactive";
+import { fixFormat, formatParts, rangeText } from "./interactive";
 import { formatDelta, formatPercent, formatSide } from "./history";
 
 describe("number slots (WP-2126)", () => {
@@ -126,6 +126,10 @@ describe("every display of a refined value follows the Numbers choice (WP-2378)"
     // five significant figures at the range's largest value, as in range
     expect(formatParts(plain, 0.00027726)).toEqual({ int: "0", frac: ".00027726", exp: "" });
     expect(fixFormat(9e4, 2e5, 1.1e5).exp).toBeNull();
+    // five figures however small, as a Parameters slot keeps them
+    const tiny = fixFormat(1e-13, 4e-13, 2e-13);
+    expect(formatParts(tiny, 2.7726e-13)).toEqual({ int: "0", frac: ".00000000000027726", exp: "" });
+    expect(rangeText(tiny, 4e-13)).toBe("0.00000000000040000");
   });
 
   it("reaches History's comparison", () => {

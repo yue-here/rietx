@@ -211,6 +211,8 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
       fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
     expect(svelte).toContain("min={stacked ? FRAME_MIN_HEIGHT : modelMin}");
     expect(svelte).toContain("const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);");
+    // a width stored under an older or another stop's floor opens at this one
+    expect(svelte).toContain("`0 1 ${Math.max(modelWidth, modelMin)}px`");
     expect(svelte).not.toMatch(/keep=\{360\}|min=\{360\}/);
   });
 

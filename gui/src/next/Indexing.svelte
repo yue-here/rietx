@@ -172,6 +172,8 @@
       try {
         took(await run() as PeaksPayload);
         selected = rowAt(follow === undefined ? was : follow);
+        // the hovered line follows its 2θ too, or the plot rings another line
+        if (hovered != null) hovered = rowAt(at.get(hovered));
         const kept = new Set<number>();
         for (const i of keep) {
           const j = rowAt(at.get(i));

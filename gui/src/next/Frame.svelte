@@ -1789,7 +1789,7 @@
         style:flex={!showGraphs ? "1 1 auto"
           : stacked ? (modelHeight === null ? null
             : `0 1 min(${modelHeight}px, calc(100% - ${FRAME_MIN_HEIGHT}px))`)
-          : `0 1 ${modelWidth}px`}>
+          : `0 1 ${Math.max(modelWidth, modelMin)}px`}>
         {#if showGraphs && project}
           <!-- one grip, turned by the layout: along the model's left edge side
                by side, along its top edge stacked, as today's page turns its

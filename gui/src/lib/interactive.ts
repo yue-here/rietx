@@ -211,8 +211,9 @@ export function labSource(rows: readonly Pick<ParamRow, "path" | "value">[],
  * with the exponent of the last fit and four decimals; plain otherwise, with as
  * many decimals as leave five significant figures at the range's largest value.
  * Which of the two is `lib/numslot.ts`'s call (`wantsSci`), so Settings'
- * Numbers choice reaches the sliders: under Plain every slider is plain, a
- * small range at up to twelve decimals.
+ * Numbers choice reaches the sliders: under Plain every slider is plain, and
+ * a small range takes the decimals its five figures need, as a Parameters
+ * slot does (`numslot.ts:plainParts`).
  */
 export function fixFormat(lo: number, hi: number, ref: number): { exp: number | null; decimals: number } {
   const m = Math.max(Math.abs(lo), Math.abs(hi), Math.abs(ref));
@@ -220,7 +221,7 @@ export function fixFormat(lo: number, hi: number, ref: number): { exp: number | 
     const r = Math.abs(ref) || m;
     return { exp: Math.floor(Math.log10(r)), decimals: 4 };
   }
-  return { exp: null, decimals: Math.max(0, Math.min(12, 4 - Math.floor(Math.log10(m || 1)))) };
+  return { exp: null, decimals: Math.max(0, Math.min(100, 4 - Math.floor(Math.log10(m || 1)))) };
 }
 
 /** A value split into the three slots it is drawn in: the integer part with its
@@ -248,7 +249,7 @@ const SUPER = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 export function rangeText(s: Pick<Slider, "exp" | "decimals">, v: number): string {
   if (!Number.isFinite(v)) return "";
   let text = "";
-  for (let d = s.decimals; d <= 15; d++) {
+  for (let d = s.decimals; d <= Math.max(15, s.decimals); d++) {
     text = fixedText(s.exp, v, d);
     if (readNumber(text) === v) break;
   }
