@@ -386,7 +386,7 @@ npm --prefix gui test && npm --prefix gui run check
   passed on a few noisy pixels while nothing was wired. It and three other pixel checks now
   assert a real change. Next: the review page and the swap, as above. Whichever of this PR
   and #2351 lands second adds `next/formula.ts` to `lib/numslot.test.ts:OWN_FORMAT` (one
-  `toPrecision`, a number inside a typed formula). PR #PRNUM carries this work.
+  `toPrecision`, a number inside a typed formula). PR #2352 carries this work.
 
   *Done.* Four ticked checklist items above, quoting the maintainer's notes of 2026-12-17.
   - Numbers. `lib/numslot.ts` is the one place that decides how a refined value is written.
