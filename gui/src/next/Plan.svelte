@@ -600,18 +600,21 @@
   }
 
   /** The `+ Add` picker: one stage, one side, a search. */
-  let picker = $state<{ index: number; side: "free" | "fix"; query: string;
-                        left: number; top: number } | null>(null);
+  let picker = $state<{ index: number; side: "free" | "fix"; from: "free" | "fix";
+                        query: string; left: number; top: number } | null>(null);
   let pickerEl: HTMLDivElement | undefined = $state();
 
-  async function openPicker(event: MouseEvent, index: number) {
-    if (picker?.index === index) {
+  /** Open the picker on `side`: the Free row's `+ Add` opens it on Free, the
+   *  Fix row's on Fix (WP-2214 row 110). Pressing the `+ Add` that opened it
+   *  shuts it. */
+  async function openPicker(event: MouseEvent, index: number, side: "free" | "fix" = "free") {
+    if (picker?.index === index && picker.from === side) {
       picker = null;
       return;
     }
     const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const roomBelow = window.innerHeight - r.bottom > 400;
-    picker = { index, side: "free", query: "",
+    picker = { index, side, from: side, query: "",
                left: Math.max(8, Math.min(r.left, window.innerWidth - 330)),
                top: roomBelow ? r.bottom + 6 : Math.max(8, r.top - 396) };
     selected = index;
@@ -680,7 +683,7 @@
   function away(event: PointerEvent) {
     const target = event.target as Node | null;
     if (picker && target && !pickerEl?.contains(target)
-        && !(target as HTMLElement).closest?.(`[data-add="${picker.index}"]`)) picker = null;
+        && !(target as HTMLElement).closest?.(`[data-add="${picker.index}"], [data-add-fix="${picker.index}"]`)) picker = null;
     if (settings && target && !settingsEl?.contains(target)) settings = null;
   }
 
@@ -784,13 +787,18 @@
             <span class="verb"><Help for="stage_fields:turn_on">Free</Help></span>
             {@render chips(index, "free", stage.turn_on, null)}
             <button class="ib words" data-add={index} disabled={busy} aria-haspopup="dialog"
-              aria-expanded={picker?.index === index} title="Free or fix more at this stage"
+              aria-expanded={picker?.index === index && picker.from === "free"}
+              title="Free or fix more at this stage"
               onclick={(e) => openPicker(e, index)}>+ Add</button>
           </div>
           {#if stage.turn_off?.length}
             <div class="stg2">
               <span class="verb"><Help for="stage_fields:turn_off">Fix</Help></span>
               {@render chips(index, "fix", stage.turn_off, step ? step.fixes ?? [] : null)}
+              <button class="ib words" data-add-fix={index} disabled={busy} aria-haspopup="dialog"
+                aria-expanded={picker?.index === index && picker.from === "fix"}
+                title="Fix more at this stage"
+                onclick={(e) => openPicker(e, index, "fix")}>+ Add</button>
             </div>
           {/if}
           {#if step && open.has(index)}

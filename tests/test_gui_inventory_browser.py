@@ -70,7 +70,6 @@ GAPS: dict[int, str] = {
         "expression tie (the milestone's owed list)",
     97: "a Parameters group shows which plan stage frees it",
     104: "plan menu › Save as new plan…",
-    110: "the Fix row has its own + Add",
     117: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's",
     130: "the U^ij rows open under the atom",
     131: "Delete on a selected atom row deletes the atom",
@@ -1078,9 +1077,25 @@ def plan_probes(state):
         _see(p.get_by_role("textbox", name="Search parameters"))
 
     def r110(p):
+        # the default plan fixes nothing, so give stage 2 a fix through the
+        # Free row's picker, then reach the Fix row's own + Add
         enter(p)
-        fix = p.locator("section[aria-label=plan] .stg2").filter(has_text="Fix")
-        _see(fix.get_by_role("button", name="+ Add"), timeout=1500)
+        _btn(p, "+ Add").nth(1).click()
+        picker = p.get_by_role("dialog", name="Add to stage 2")
+        picker.get_by_role("radio", name="Fix").click()
+        picker.locator("button.op:enabled").first.click()
+        p.keyboard.press("Escape")
+        _frames(p)
+        try:
+            fix = p.locator("section[aria-label=plan] .stg[data-stage='1'] .stg2").filter(has_text="Fix")
+            add = fix.get_by_role("button", name="+ Add", exact=True)
+            _see(add, timeout=1500)
+            add.click()
+            _see(p.get_by_role("dialog", name="Add to stage 2").get_by_role(
+                "radio", name="Fix", checked=True))
+            p.keyboard.press("Escape")
+        finally:
+            _revert(p)
 
     def r111(p):
         enter(p)
