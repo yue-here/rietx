@@ -246,8 +246,14 @@
    *  and the toast with its Undo must outlive that */
   let applied = $state.raw<Applied | null>(null);
 
-  /** The model panel's width and the bottom panel's height, session-local
-   *  until a later piece keeps them with the project (inventory row 251). */
+  /** The model panel's width and the bottom panel's height, kept with the
+   *  project (WP-2214 row 251) in today's page's `ProjectDoc.ui` keys, so one
+   *  fact keeps one name across the swap: `side_width` and `console_height`
+   *  (WP-1029: a splitter reports, the shell persists on release). The model's
+   *  height while stacked stays the session's, as it is on today's page: a
+   *  height chosen in a narrow window says nothing about the next one. */
+  const UI_MODEL_WIDTH = "side_width";
+  const UI_BOTTOM_HEIGHT = "console_height";
   const MODEL_DEFAULT = 785;
   const BOTTOM_DEFAULT = 200;
   let modelWidth = $state(MODEL_DEFAULT);
@@ -274,6 +280,18 @@
   let bottomHeight = $state(BOTTOM_DEFAULT);
   let appEl: HTMLDivElement | undefined = $state();
   let mainEl: HTMLDivElement | undefined = $state();
+
+  /** The open project's kept layout, or the defaults where it keeps none. A
+   *  stored size is not a settled size: the splitters and the flex basis clamp
+   *  it at render (WP-1029), so a width kept in a wide window still leaves a
+   *  narrow one its graphs. */
+  function readLayout(doc: any) {
+    const ui = doc?.doc?.ui ?? {};
+    const w = ui[UI_MODEL_WIDTH], h = ui[UI_BOTTOM_HEIGHT];
+    sized = typeof w === "number" && w > 0;
+    modelWidth = sized ? w : MODEL_DEFAULT;
+    bottomHeight = typeof h === "number" && h > 0 ? h : BOTTOM_DEFAULT;
+  }
 
   let wfAt = $state<MenuAt | null>(null);
   let wfButton: HTMLButtonElement | undefined = $state();
@@ -527,6 +545,7 @@
   async function loadProject() {
     try {
       project = await api.project();
+      readLayout(project);
       const [, free] = await Promise.all([loadResult(), freeCount()]);
       sayPreamble(free);
       await offerRecovery();
@@ -554,8 +573,9 @@
 
   /** Every opener lands here. The panels keyed on `opens` start over by
    *  themselves; this resets what the frame holds for the project beside
-   *  them. What it leaves is the session's on purpose: the theme, the layout,
-   *  the tab and workflow choices, the refine choice, the Console. */
+   *  them, and reads the layout the project keeps (row 251). What it leaves
+   *  is the session's on purpose: the theme, the panels' collapsed state, the
+   *  tab and workflow choices, the refine choice, the Console. */
   async function opened(doc: any) {
     // after the edits are kept, so a pending value is saved for the project
     // it was typed in before its panel goes
@@ -596,6 +616,7 @@
     stripOpen = false;
     stripLead = "x";
     project = doc;
+    readLayout(doc);
     opens += 1;
     result = fit;
     plotKey += 1;
@@ -1343,13 +1364,21 @@
             min={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.model}
             keep={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.graphs}
             extent={() => (stacked ? appEl?.clientHeight : appEl?.clientWidth) ?? 0}
-            onsize={(size) => {
+            onsize={(size, done) => {
               if (stacked) modelHeight = size;
-              else { modelWidth = size; sized = true; }
+              else {
+                modelWidth = size;
+                sized = true;
+                if (done) void saveUi({ [UI_MODEL_WIDTH]: size });
+              }
             }}
             onreset={() => {
               if (stacked) modelHeight = null;
-              else { sized = false; modelWidth = opening(wf); }
+              else {
+                sized = false;
+                modelWidth = opening(wf);
+                void saveUi({ [UI_MODEL_WIDTH]: null });
+              }
             }}
             title="Drag to resize the panels; double-click resets them" />
         {/if}
@@ -1471,7 +1500,14 @@
     <section class="bottom" aria-label="Console, history and report" style:flex="0 0 {bottomHeight}px">
       <Splitter size={bottomHeight} grow="up" min={90} keep={240}
         extent={() => mainEl?.clientHeight ?? 0}
-        onsize={(size) => (bottomHeight = size)} onreset={() => (bottomHeight = BOTTOM_DEFAULT)}
+        onsize={(size, done) => {
+          bottomHeight = size;
+          if (done) void saveUi({ [UI_BOTTOM_HEIGHT]: size });
+        }}
+        onreset={() => {
+          bottomHeight = BOTTOM_DEFAULT;
+          void saveUi({ [UI_BOTTOM_HEIGHT]: null });
+        }}
         title="Drag to resize the console; double-click resets it" />
       <div class="tabs" role="tablist" aria-label="Console, history and report">
         {#each BOTTOM_TABS as t (t.id)}

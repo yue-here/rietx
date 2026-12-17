@@ -11,6 +11,8 @@ let project: any = PROJECT;
 let run: any = { state: "idle", run: {} };
 let fit: any = null;
 const patchSettings = vi.fn(async (_ui: unknown) => ({}));
+const patchProject = vi.fn(async (patch: any) => ({
+  ...project, doc: { ...project.doc, ui: { ...project.doc.ui, ...(patch.ui ?? {}) } } }));
 const cancel = vi.fn(async () => ({ state: "cancelling", run: {} }));
 const report = vi.fn(async (): Promise<any> => ({ report: {
   summary: "One region holds most of the misfit.", rwp: 0.1, gof: 1.5, attribution: [],
@@ -25,6 +27,7 @@ vi.mock("../api", () => ({
   api: {
     settings: async () => ({ ui: {} }),
     patchSettings: (ui: any) => patchSettings(ui),
+    patchProject: (patch: any) => patchProject(patch),
     version: async () => ({ package_version: "9.9.9" }),
     project: async () => {
       if (!project) throw Object.assign(new Error("none"), { code: "NO_PROJECT" });
@@ -146,6 +149,39 @@ describe("the panels", () => {
     expect(bottom()).not.toBeNull();
     key("j");
     expect(bottom()).toBeNull();
+  });
+
+  it("open at the widths the project keeps, and keep a reset with it (row 251)", async () => {
+    project = { ...PROJECT, doc: { ...PROJECT.doc, ui: { side_width: 640, console_height: 260 } } };
+    await boot();
+    const model = document.querySelector<HTMLElement>('section[aria-label="Model"]')!;
+    expect(model.style.flex).toBe("0 1 640px");
+    byLabel("Show the console")!.click();
+    flushSync();
+    const bottom = document.querySelector<HTMLElement>('section[aria-label="Console, history and report"]')!;
+    expect(bottom.style.flex).toBe("0 0 260px");
+    // a double-click on a grip resets the size, and the project forgets it
+    patchProject.mockClear();
+    bottom.querySelector<HTMLElement>(".grip")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchProject).toHaveBeenCalledWith({ ui: { console_height: null } });
+    model.querySelector<HTMLElement>(".grip")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchProject).toHaveBeenCalledWith({ ui: { side_width: null } });
+  });
+
+  it("keep a dragged width with the project once the drag ends, not per pixel (row 251)", async () => {
+    await boot();
+    patchProject.mockClear();
+    const grip = document.querySelector<HTMLElement>('section[aria-label="Model"] .grip')!;
+    grip.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 500 }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 480 }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 460 }));
+    expect(patchProject).not.toHaveBeenCalled();
+    window.dispatchEvent(new MouseEvent("pointerup", {}));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchProject).toHaveBeenCalledTimes(1);
+    expect(Object.keys(patchProject.mock.calls[0][0].ui)).toEqual(["side_width"]);
   });
 
   it("label the History tab with its node count and offer Graph or Table there (WP-2211)", async () => {

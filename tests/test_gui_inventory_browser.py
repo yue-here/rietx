@@ -75,7 +75,6 @@ GAPS: dict[int, str] = {
     178: "the Patterns step's table shows each file's 2θ range and σ source",
     236: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's and the peaks'",
     242: "the palette holds every command, the view and context menus' entries among them",
-    251: "the model panel's width and the bottom panel's height are kept with the project",
 }
 
 #: Rows whose home exists only in a state these fixtures do not make, with the
