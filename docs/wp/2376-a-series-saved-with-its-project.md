@@ -1,6 +1,6 @@
 # WP-2376 — a series saved with its project
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — claimed by ghostshift MacBook-Air-9db21f; tasks 2-5 under Yue's ruling of option B
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — tasks 2-5 in PR #2317; two stored-format details and two visual items wait on Yue
 Depends on: 2243 soft (the workflow that stages and shows a series)
 Priority: P2 2026-12-16 — a run of minutes to half an hour is lost on closing the project, and every program surveyed keeps it
 
@@ -301,6 +301,66 @@ reopen there.
 
 ## Handover log
 
+- **2026-12-17** — tasks 2-5, in PR #2317 (a ghostshift runner). A series staged in the GUI
+  now survives closing its project. Opening the project brings back the patterns with their
+  labels and coordinates, the walk's settings and the last run's answer. Each pattern's curves
+  are recomputed from its saved history log, and on Rietveld, Le Bail and Pawley series the
+  recomputed curve equals the fit's own exactly. An older rietx still opens such a project,
+  because nothing in `project.json` changed. Two stored-format details went beyond the ruled
+  proposal and wait on Yue (below).
+  *Done.* `src/rietx/gui/series_store.py` writes and reads the `series/` folder as ruled
+  (`SERIES_FORMAT_VERSION = "1"`): `series.json` on every series PUT, each member file copied
+  once per distinct sha256 under its own name (numbered on a clash), the run's logs written
+  into `answer.new/history` and swapped in as `answer/` once `run.json` (written last),
+  `result.json` and `result.backward.json` are there. A crash mid-swap leaves `answer.old`,
+  which the next read puts back. A file no document names is pruned. On open,
+  `GuiSession._series_restore` registers the member files in place (`UploadStore.adopt`), checks
+  each sha256, and checks the fingerprint on a member's first read
+  (`SERIES_READER_CHANGED` on a mismatch). A saved run has no runner, so `_series_fit` replays
+  each entry's kept node (`refine.replay`) against the file read with the run's own excluded
+  regions, and `_series_tree` loads its log by ladder suffix. The Map replays for
+  `series.MAP_REPLAY_SECONDS` (1 s) per answer, at least one fit, and counts the rest in the
+  header's `pending`; the page asks again until none is and its title reads "Recomputing fits
+  k of N…". `GET /api/series` gains `changed_since_run` (the staged list and walk against the
+  run's, by `series.walk_key`, so it holds across a reopen; `None` with no run) and
+  `saved_note` (why the saved series did not come back, or `None`). A series of another major
+  version is left on disk and every write is refused with `SERIES_FOREIGN`. A label is
+  refused where it cannot name its own log: '/', '\', NUL and Windows' `: * ? " < > |`, over
+  200 bytes, a rung or walk suffix (`a.cold`), or a case-only twin. The manual's Series
+  section, the project pages and the compatibility page say all this; `gui/CLAUDE.md`'s
+  Series rule now names the folder.
+  *Review.* `/code-review high --fix` found nine; all fixed in cc957b8ce (a second run start
+  emptied the running series' logs before its 409; a File-menu move lost the saved series'
+  paths; labels that collide as file names; a disk error failing the open; the pattern view
+  raising on a fit that does not replay; the page overriding the server's "changed"; a log
+  read outside its folder).
+  *Measured* (arm64 macOS, worktree `.venv` `[dev]`, other runners active). Acceptance selection
+  (`test_gui_series_store.py`, `test_gui_server.py`, `test_gui_series_trace.py`,
+  `test_project.py`, `-n 4`): 293 passed. The new file: 15 tests (the round trip ×3 modes,
+  the label refusal ×5). Every `tests/*_browser.py` with playwright installed and a local,
+  uncommitted dist build: 221 passed, including the new
+  `test_a_reopened_project_brings_back_its_series_and_redraws_its_fits`. vitest 1217 tests,
+  1216 passed in the full run; the one failure (`App.test.ts`, the text pane's typed buffer,
+  untouched here) passed alone. svelte-check 0 errors. Reader output unchanged.
+  FASTSUITE
+  *Gotchas.* `GUI_DIST_PUBLISH` is on, so the dist is not committed; a browser check of this
+  branch needs `npm --prefix gui run build` first. The browser tests need playwright in the venv,
+  which also adds them to the fast suite's count.
+  *Settled here (a reviewer could have gone the other way).* (1) A colon in a label is refused,
+  so a time label "12:30" must be written "12-30"; the alternative was to allow it and fail the
+  run on Windows. (2) One map answer replays for 1 s; shorter answers cost more full-map
+  transfers (about 20 MB each at 200 patterns). (3) An empty list with the default walk writes
+  no folder, so looking at the panel changes no project.
+  *Questions for Yue* (stored-format details the proposal did not settle; each is built as
+  described, and either answer is a small change). (Q1) `run.json` carries a `first_fit` flag,
+  whether the walk's first pattern started from the First fit's models; dropped, a reopened
+  answer could not say so. Keep it? (Q2) A `series.json` of another major version is never
+  written over: the older build refuses to stage a new series in that project. The alternative
+  lets a newly staged series replace it. Keep the refusal? *Visual, for a review page:* the
+  Map title's "Recomputing fits k of N…" beside the pattern name, and the saved-series note as a
+  warning line above the Patterns step's error line.
+  Next: Yue's answers to Q1 and Q2 and the two visual items; then close the WP (the skill line
+  needs nothing, since the Python API gained no verb).
 - **2026-12-17** — ruling. Yue chose option B on 2026-12-17, relayed by the shift lead, in his
   word: "B". A saved series lives in a `series/` folder in the project: `series.json` holds the
   members as `DataRef`s and the walk's settings, with its own `format_version` "1" as
