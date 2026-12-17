@@ -494,7 +494,7 @@ npm --prefix gui test && npm --prefix gui run check
      what they drop is already named by their own `*_NOT_WRITTEN` warnings, which the dialog
      lists.
   *Measured* (rietx 1.15.0.dev0, `[dev]`, macOS arm64, Python 3.12):
-  `tests/test_export_loss.py` 22 passed; `tests/test_gui_file_menu.py` 32 passed; the audit,
+  `tests/test_export_loss.py` 24 passed; `tests/test_gui_file_menu.py` 32 passed; the audit,
   help, skill, FullProf and file-menu files together 570 passed; vitest 1316 passed in 85
   files; svelte-check 0 errors; ruff clean; vale 0 errors; the reader output unchanged.
   FAST_SUITE_LINE
@@ -512,6 +512,39 @@ npm --prefix gui test && npm --prefix gui run check
   (e) settled call 3 changes what the default writers do: FullProf's displacement,
   transparency, polarisation and preferred orientation, and TOPAS's transparency, were
   refused and are now written. Each FullProf one is measured exact.
+  *Generality* (the `generality-review` agent, 2026-12-17, on the branch diff; condensed from
+  its eight sections to each verdict and finding):
+  - **EXPORT_SETTING_CHANGED (code, tier 1, ambiguity 1, warning): holds.** It records a
+    change the caller asked for, and tier 1 matches the sibling writer codes
+    (`TOPAS_FIELD_NOT_WRITTEN`, `GSAS2_CIF_FIELD_NOT_WRITTEN`, `FULLPROF_LIMITS_NOT_WRITTEN`).
+    The evidence omits that the GUI's export always passes `strict=False`, so every GUI export
+    can raise it. One fault: `responds` promised "the stated amount", which most messages do
+    not give. Sibling inconsistency: under a Stephens block FullProf writes `lor_strain` as 0
+    and TOPAS wrote Y plus the stored, ignored `lor_strain`.
+    *Author*: `responds` no longer promises an amount; TOPAS now states 0 under a block,
+    pinned by `test_topas_states_no_lorentzian_strain_under_a_stephens_block`.
+  - **EXPORT_NOT_READ_BACK (code, tier 1, ambiguity 1, info): holds.** For a partial
+    occupancy "the same pattern" rests on the FullProf manual's definition (p. 102), not on a
+    FullProf run. What would change it: a run on a partly occupied site differing by more than
+    the 1.3e-3 floor. *Author*: accepted as stated; not run.
+  - **FullProf `SyCos`/`SySin`: holds.** An identity, checked to 1e-12 at 30 angles, and run
+    against FullProf. The handover does not state the s and t of the run.
+  - **FullProf polarisation as `Ilo = 3`, `Cthm = 1`, `Rpolarz = 1 − K`: holds.** The
+    docstring overstated the match: 1.75e-3 and 1.66e-3 are above the 1.3e-3 floor.
+    *Author*: the docstring now says within 1.8e-3, the floor 1.3e-3.
+  - **Default goniometer radius 217.5 mm: decides nothing.** A Bragg-Brentano `Geometry`
+    without a radius is refused by its validator, so the fallback is unreachable and the
+    manual's sentence describes a refused case. *Author*: fallback and sentence removed.
+  - **Axial divergence as `S_L`/`D_L`, `AsyLim = 180`: holds.** The message's "a few per
+    cent" comes from one pattern at one setting; FCJ asymmetry grows at low angle and wider
+    slits. *Author*: the message now says "up to 3.6 % of the largest peak on the fluorapatite
+    example, and more at low angle or wider slits".
+  - **Anisotropic site as B = 8π²·U(eq): weak.** The standard substitute, but no test wrote
+    one. *Author*: `test_an_anisotropic_site_is_written_as_its_equivalent_biso` checks the
+    code and the written B.
+  - **TOPAS transparency as `th2_offset`: holds on derivation; no run.** Sign and unit share
+    the displacement line's TOPAS oracle; that two `th2_offset` lines add is recalled, not
+    checked. What would change it: a TOPAS run with both terms showing another shift.
   *Gotchas*: the branch also adds four lines to closed WP-2133, from the earlier file-menu
   session: a correction to its own record (decision 13 amended), so it stays.
   Next: the maintainer answers (a) to (e); then the remaining gap rows, the manual and the

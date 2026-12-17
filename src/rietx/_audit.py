@@ -1183,8 +1183,7 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("hold back a cell, width, intensity or occupancy the other "
                   "program refines from this file until the named setting is set "
-                  "there, since its pattern differs from rietx's by the stated "
-                  "amount")),
+                  "there, since its pattern differs from rietx's")),
     Row("EXPORT_NOT_READ_BACK", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write did: fires only under a writer's "
                   "strict=False (io/projects/export_loss.py) where the file states a "

@@ -4419,15 +4419,15 @@ def _instrument_terms(instrument: Instrument | None, *,
 
     Three map exactly, each measured against FullProf 8.20 (fp2k, February
     2025) as a black box on the fluorapatite example, its calculated pattern
-    against rietx's within the comparison's own floor of 1.3e-3 of the
-    largest peak (WP-2378):
+    against rietx's within 1.8e-3 of the largest peak, where the comparison's
+    own floor is 1.3e-3 (WP-2378):
 
     * **sample displacement** s (Bragg-Brentano) as ``SyCos`` =
       -(2s/R)(180/π), FullProf's "systematic 2θ shift with cos θ dependence"
       in degrees (manual p. 56, eq. 3.37, and p. 83, LINE 14); rietx's law is
-      Δ2θ = -(2s/R)cos θ rad (Wilson 1963), R the goniometer radius
-      (``topas_input.DEFAULT_RADIUS_MM`` when none is declared, as the forward
-      model and the TOPAS writer take it). Measured: 1.32e-3, against 0.96
+      Δ2θ = -(2s/R)cos θ rad (Wilson 1963), R the goniometer radius, which a
+      Bragg-Brentano geometry always declares (``Geometry``'s validator).
+      Measured: 1.32e-3, against 0.96
       with the term left out.
     * **sample transparency** t (Bragg-Brentano) as ``SySin`` = -t(180/π),
       the sin 2θ shift in degrees (manual p. 56, eq. 3.38); rietx's law is
@@ -4448,7 +4448,6 @@ def _instrument_terms(instrument: Instrument | None, *,
     Returns the LINE-3, LINE-8 and LINE-14 values to write.
     """
     from .export_loss import setting_changed
-    from .topas_input import DEFAULT_RADIUS_MM
 
     terms = dict(sycos=0.0, sysin=0.0, ilo=0, cthm=1.0, rpolarz=0.0, zero=0.0)
     if instrument is None:
@@ -4468,12 +4467,12 @@ def _instrument_terms(instrument: Instrument | None, *,
              f"and let FullProf refine its own",
              "instrument.zero_shift",
              f"Zero shift {instrument.zero_shift.value:g}°. The file states 0.")
-    radius = float(geometry.goniometer_radius_mm or DEFAULT_RADIUS_MM)
     bb = geometry.kind == "bragg_brentano"
     s = geometry.sample_displacement.value
     t = geometry.sample_transparency.value
     if bb:
         # `+ 0.0` writes 0.0 rather than -0.0 at the identity
+        radius = float(geometry.goniometer_radius_mm)
         terms["sycos"] = -2.0 * s / radius * 180.0 / math.pi + 0.0
         terms["sysin"] = -t * 180.0 / math.pi + 0.0
     held = [] if bb else [
@@ -4939,7 +4938,9 @@ def from_structure(structure: Structure, *,
             message=f"Axial divergence (S/L {sl:g}, H/L {hl:g}). The file "
                     f"states FullProf's S_L and D_L with these values. "
                     f"FullProf computes the asymmetry its own way, so peak "
-                    f"heights differ by a few per cent.")
+                    f"heights differ: by up to 3.6 % of the largest peak on "
+                    f"the fluorapatite example, and more at low angle or "
+                    f"wider slits.")
         axial = (sl, hl)
     nor = 0
     for phase in structure.phases:

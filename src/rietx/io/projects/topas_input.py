@@ -387,7 +387,7 @@ def _profile_items(instrument, ip, phase, refined: RefinedSet, *, magnetic: bool
              f"this writer does not state in TOPAS; write without instrument=",
              where=f"phases.{ip}.microstrain",
              message=f"Anisotropic strain on {phase.name}. The file states "
-                     f"the phase's isotropic widths only.")
+                     f"the phase's other widths, with no Lorentzian strain.")
     from ...schemas.instrument import box_in_use, tail_in_use
 
     if box_in_use(prof) and ip == 0:
@@ -409,7 +409,12 @@ def _profile_items(instrument, ip, phase, refined: RefinedSet, *, magnetic: bool
     v = aff("instrument.profile.v", prof.v)
     w = aff("instrument.profile.w", prof.w)
     x = aff("instrument.profile.x", prof.x) + aff(_p(ip, "lor_size"), phase.lor_size)
-    y = aff("instrument.profile.y", prof.y) + aff(_p(ip, "lor_strain"), phase.lor_strain)
+    # a Stephens block replaces lor_strain, whose stored value rietx then
+    # ignores (CompiledModel.lor_strain_term), so the file states it as 0,
+    # as the FullProf writer does
+    y = aff("instrument.profile.y", prof.y) + (
+        0.0 if getattr(phase, "microstrain", None) is not None
+        else aff(_p(ip, "lor_strain"), phase.lor_strain))
     u = u + aff(_p(ip, "gauss_strain"), phase.gauss_strain)
     z = aff(_p(ip, "gauss_size"), phase.gauss_size)
     if magnetic:

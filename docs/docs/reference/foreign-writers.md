@@ -265,7 +265,7 @@ Without it a non-zero zero shift is refused.
 
 Written in FullProf's own terms, each measured against FullProf 8.20 to the floor of the comparison:
 
-- on a Bragg-Brentano instrument, a specimen displacement s as `SyCos` = −(2s/R)·(180/π) and a transparency t as `SySin` = −t·(180/π), in degrees 2θ (FullProf manual, equations 3.37 and 3.38); R is the goniometer radius, 217.5 mm when the instrument states none;
+- on a Bragg-Brentano instrument, a specimen displacement s as `SyCos` = −(2s/R)·(180/π) and a transparency t as `SySin` = −t·(180/π), in degrees 2θ (FullProf manual, equations 3.37 and 3.38), R the goniometer radius;
 - an X-ray polarisation K as `Ilo = 3`, `Cthm = 1` and `Rpolarz = 1 − K` (equation 3.26), which is rietx's [K + (1 − K)cos²2θ]/(sin²θ cos θ) up to a constant;
 - preferred orientation as March-Dollase, `Nor = 1`, with `Pref1` = r and the axis as `Pr1`–`Pr3`.
 

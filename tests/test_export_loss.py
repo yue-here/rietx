@@ -213,3 +213,38 @@ def test_gsas_states_the_zero_shift_in_centidegrees_and_says_so(tmp_path):
     # GSAS-II reads columns 21-30 of the payload over 100 (GSASIIfiles.py)
     assert float(icons[12:][20:30]) / 100.0 == pytest.approx(0.012)
     assert math.isfinite(float(icons[12:][20:30]))
+
+
+def test_an_anisotropic_site_is_written_as_its_equivalent_biso():
+    """An anisotropic site's closest FullProf statement is B = 8π²·U(eq)."""
+    from rietx.crystallography.adp import u_equivalent
+    from rietx.schemas.structure import AnisoU
+
+    st = _cubic("Mn")
+    # Pm-3m at the origin: U11 = U22 = U33, no off-diagonal
+    u6 = (0.012, 0.012, 0.012, 0.0, 0.0, 0.0)
+    st.phases[0].atoms[0].aniso = AnisoU.from_values(u6)
+    with pytest.raises(ValueError):
+        from_structure(st, instrument=_xray(1.54))
+    d = []
+    text = from_structure(st, instrument=_xray(1.54), diagnostics=d, strict=False)
+    assert [x.where for x in _changed(d)] == [["phases.0.atoms.0.aniso"]]
+    atom = next(line for line in text.splitlines() if line.startswith("A0 "))
+    b = 8 * math.pi**2 * u_equivalent(u6, st.phases[0].cell.lengths_angles())
+    assert float(atom.split()[5]) == pytest.approx(b, rel=1e-9)
+
+
+def test_topas_states_no_lorentzian_strain_under_a_stephens_block(tmp_path):
+    """rietx ignores lor_strain under a block, so the file states it as 0."""
+    from rietx.schemas.structure import StephensStrain
+
+    def written(block):
+        st = _cubic("Mn")
+        st.phases[0].lor_strain.value = 0.0371
+        st.phases[0].microstrain = block
+        write_topas_inp(st, tmp_path / "s.inp", instrument=_xray(1.54),
+                        pattern=_pattern(), diagnostics=[], strict=False)
+        return (tmp_path / "s.inp").read_text()
+
+    assert "0.0371" in written(None)
+    assert "0.0371" not in written(StephensStrain.from_values([0.0] * 15))
