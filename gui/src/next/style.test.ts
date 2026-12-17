@@ -124,6 +124,17 @@ describe("the rebuilt page's stylesheets", () => {
     expect(resets.test("font-family: var(--mono-family)")).toBe(false);
   });
 
+  // Yue, 2026-12-17: "the placeholder text in the text fields is in monospace
+  // font. Why is that?" A number box sets its value in mono, and a placeholder
+  // inherits its box's face. A placeholder is a word (`gui/STYLE.md` § Numbers
+  // and words on screen), so one rule gives every placeholder the words' face.
+  it("set every placeholder in the words' face, whatever face its box takes", () => {
+    const next = sheets().find(([n]) => n === "next.css")![1];
+    const rule = /input::placeholder,\s*textarea::placeholder\s*\{([^}]*)\}/.exec(next)![1];
+    expect(rule).toMatch(/font-family:\s*var\(--sans-family\)/);
+    expect(next).toMatch(/--sans-family:\s*"Instrument Sans"/);
+  });
+
   it("never change a tab's weight when it is selected", () => {
     const next = sheets().find(([n]) => n === "next.css")![1];
     const selected = /\.tab\[aria-selected="true"\][^{]*\{([^}]*)\}/.exec(next)![1];

@@ -1688,7 +1688,6 @@
        the chevrons in the gutter, a group's rows once further in */
     --L: calc(26px + 12.5em);
     --box-w: 26px;
-    --row-h: 32px;
     --pad: 44px;
   }
 

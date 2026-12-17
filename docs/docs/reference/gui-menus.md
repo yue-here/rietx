@@ -60,11 +60,11 @@ projects are offered.
 
 ### Settings
 
-`Settings` holds the theme: `Match system`, `Light` or `Dark`. Its foot is the
-About line, `rietx` and the package's version. The theme belongs to you and not
-to the project. It lives beside the recent list in the application's own
-settings, so it follows you across projects, ports and browser profiles. It
-also still works while a run is in flight, because it is not about the project.
+`Settings` holds the theme, the density and the number format. Density
+(`Reading`, `Default`, `Compact`) moves the text, the rows and the bars
+together. `Plain` numbers drop the power of ten in Parameters. The foot is
+`rietx` and the version. These choices are yours, not the project's. They
+follow you across projects, ports and browsers, even mid-run.
 
 ## The action bar
 

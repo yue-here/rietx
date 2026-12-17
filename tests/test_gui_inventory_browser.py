@@ -51,9 +51,10 @@ PAGE = "next"
 OUTPUT = Path(__file__).parent / "output" / "gui-inventory"
 
 #: Rows whose home is "removed" or "dropped" (WP-2214 § The inventory, and
-#: WP-2243 Q13 for 189 and 190). Nothing to reach.
+#: WP-2243 Q13 for 189 and 190). Nothing to reach. Row 213, the start screen's
+#: lockup and version, came back on Yue's word of 2026-12-17.
 REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175, 189,
-           190, 211, 213, 247}
+           190, 211, 247}
 
 #: Rows the probe ran on and did not reach, each with the WP-2378 task that
 #: builds its home. Delete a line when its row is reached.
@@ -1825,6 +1826,11 @@ def start_probes(url):
         more.first.click()
         _see(_item(p, "Open a fresh copy"))
 
+    def r213(p):
+        start = p.locator('section[aria-label="Start"]')
+        _see(start.get_by_role("img", name="rietx"))
+        _see(start.get_by_text(re.compile(r"^Version \S+$")))
+
     def r219_220(p):
         _btn(p, "New project…").click()
         dialog = p.get_by_role("dialog", name="New project")
@@ -1836,7 +1842,7 @@ def start_probes(url):
         _btn(p, "Open…").click()
         _see(p.get_by_role("dialog", name="browse the filesystem"))
 
-    return url, [(212, r212_217), (215, r212_217), (216, r212_217),
+    return url, [(212, r212_217), (213, r213), (215, r212_217), (216, r212_217),
                  (217, r212_217), (219, r219_220), (220, r219_220), (224, r224),
                  (218, _skip(218)), (214, _skip(214))]
 
