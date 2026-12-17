@@ -392,6 +392,80 @@ def test_the_transform_to_the_bns_setting_is_carried_and_not_applied(tmp_path):
             == identify(database.group()).uni_number)
 
 
+@pytest.mark.parametrize("stated, read", [
+    ("b,-a,c,;0,0,0", "b,-a,c;0,0,0"),
+    ("a,b,c,;0,0,0", "a,b,c;0,0,0"),   # the held magCIF's own form
+])
+def test_a_transform_with_a_comma_closing_its_basis_is_read_aloud(
+        tmp_path, stated, read):
+    """A comma closing the basis part of ``transform_BNS_Pp_abc`` is an empty
+    fourth basis expression where a transform has three, so the value has one
+    reading: the value minus that comma.  It is read as that, and
+    ``CIF_MAGNETIC_TRANSFORM_RESPELLED`` names both values.  On the base this
+    read stored the string verbatim, said nothing, and a rewrite stated no
+    transform."""
+    path = _fixture(tmp_path, "Cr2WO6", transform=stated)
+    diagnostics = []
+    structure = structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"],
+                                   diagnostics=diagnostics)
+    assert structure.phases[0].magnetic_symmetry.setting == read
+    [found] = [d for d in diagnostics
+               if d.code == "CIF_MAGNETIC_TRANSFORM_RESPELLED"]
+    assert found.level == "info"
+    assert found.where == ["phases.0.magnetic_symmetry.setting"]
+    assert repr(stated) in found.message and repr(read) in found.message
+    assert str(path) in found.message
+    # the setting read is the one a rewrite states
+    out = tmp_path / "rewritten.mcif"
+    structure.to_cif(str(out))
+    assert f"_space_group_magn.transform_BNS_Pp_abc '{read}'" in " ".join(
+        out.read_text().split())
+    # and nothing else differs from the same file written without the comma
+    clean = _read(tmp_path, "Cr2WO6", transform=read)
+    assert structure.model_dump() == clean.model_dump()
+
+
+@pytest.mark.parametrize("stated", [
+    "a,b,c",                        # no origin part
+    "BNS standard setting",         # prose (#610's form)
+    "a,b;0,0,0",                    # two basis expressions
+    "a,b,c;0,0",                    # two origin components
+    "a,,b,c;0,0,0",                 # an empty expression inside the basis
+    "a,b,c,;0,0",                   # the closing comma, but no reading left
+    "a,b,c+1/2;0,0,0",              # a constant in a basis expression
+    "a,a,c;0,0,0",                  # singular
+])
+def test_a_transform_with_no_transform_reading_is_refused_by_name(
+        tmp_path, stated):
+    """A stated ``transform_BNS_Pp_abc`` that is not a (P,p) transform, and
+    has no single reading as one, is refused naming the file and the value,
+    as an unreadable child transform already is.  On the base each of these
+    read as a ``setting`` the writer then dropped, with no word."""
+    path = _fixture(tmp_path, "Cr2WO6", transform=stated)
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    message = str(err.value)
+    assert str(path) in message
+    assert "_space_group_magn.transform_BNS_Pp_abc" in message
+    assert repr(stated) in message
+    assert "'?'" in message   # the one-step fix for a file that does not know
+
+
+@pytest.mark.parametrize("stated", ["?", "."])
+def test_a_transform_stated_as_unknown_reads_as_no_setting(tmp_path, stated):
+    """``?`` and ``.`` state no transform: no setting, no diagnostic, as on
+    the base."""
+    text = _fixture(tmp_path, "Cr2WO6").read_text().replace(
+        "'b,-a,c;0,0,0'", stated)
+    path = tmp_path / "unknown.mcif"
+    path.write_text(text)
+    diagnostics = []
+    structure = structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"],
+                                   diagnostics=diagnostics)
+    assert structure.phases[0].magnetic_symmetry.setting is None
+    assert "CIF_MAGNETIC_TRANSFORM_RESPELLED" not in {d.code for d in diagnostics}
+
+
 # ===========================================================================
 # 2. the round trip
 # ===========================================================================

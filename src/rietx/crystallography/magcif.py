@@ -892,6 +892,88 @@ def refuse_other_transform_spellings(block, text: str, path: str) -> None:
         f"_space_group_magn.transform_BNS_Pp_abc.")
 
 
+def _one_reading_transform(value: str) -> str | None:
+    """``value`` as written minus a stray comma, where that is its one reading.
+
+    The one form recognised is a comma closing the basis part, ``'a,b,c,;0,0,0'``:
+    an empty fourth basis expression before the semicolon, where a transform
+    has three, so dropping that comma is the only way to read the value and
+    the three expressions stated are kept exactly as written.  It is the one
+    malformed form among the held magCIFs (1 of 2447).  Anything else returns
+    ``None``: a form with two readings, or none, is not this function's to
+    guess at.
+    """
+    basis, sep, shift = value.partition(";")
+    if not sep:
+        return None
+    head = basis.rstrip()
+    if not head.endswith(","):
+        return None
+    cut = len(head) - 1
+    respelled = basis[:cut] + basis[cut + 1:] + sep + shift
+    from .magnetic.operators import parse_transform
+
+    try:
+        parse_transform(respelled)
+    except ValueError:
+        return None
+    return respelled
+
+
+def read_setting(block, path: str, *,
+                 diagnostics: list[Diagnostic] | None = None) -> str | None:
+    """``_space_group_magn.transform_BNS_Pp_abc`` where it is a (P,p) transform.
+
+    The item is the transform from the file's own setting to the BNS setting,
+    and the phase keeps it as ``MagneticSymmetry.setting``, a record that is
+    never applied.  ``None`` where the file states none (absent, ``?`` or
+    ``.``).  A value that parses
+    (:func:`~rietx.crystallography.magnetic.operators.parse_transform`) is
+    kept verbatim.
+
+    A value that does **not** parse is refused, naming the file, the value and
+    what the parser could not read, as :func:`_transform_determinant` already
+    does for an unreadable child transform: kept, it would be a setting no
+    reader can apply, and the writer leaves it out (:func:`_transform_or_none`),
+    so a rewrite would state no transform at all.  The one exception is a
+    malformation with a single reading (:func:`_one_reading_transform`): that
+    is formatting, read as the value minus the stray character, and
+    ``CIF_MAGNETIC_TRANSFORM_RESPELLED`` names the value stated and the value
+    read.
+    """
+    value = _value(block, "_space_group_magn.transform_BNS_Pp_abc")
+    if value is None:
+        return None
+    from .magnetic.operators import parse_transform
+
+    try:
+        parse_transform(value)
+    except ValueError as exc:
+        respelled = _one_reading_transform(value)
+        if respelled is None:
+            raise MagCifError(
+                f"{path} states _space_group_magn.transform_BNS_Pp_abc "
+                f"{value!r}, which is not a (P,p) transform: {exc}. The item is "
+                f"the transform from the file's setting to the BNS setting, three "
+                f"basis expressions and three origin components separated by "
+                f"';' ('a,b,c;0,0,0' for a file already in the BNS setting). "
+                f"Kept as it stands it would be a setting nothing can apply, "
+                f"and a rewrite would state no transform. Correct the value, or "
+                f"write '?' where the transform is not known.") from None
+        if diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="CIF_MAGNETIC_TRANSFORM_RESPELLED",
+                where=["phases.0.magnetic_symmetry.setting"],
+                message=(f"{path} states _space_group_magn.transform_BNS_Pp_abc "
+                         f"{value!r}, with a comma closing its basis part; a "
+                         f"transform has three basis expressions, so the "
+                         f"value's one reading is {respelled!r}, which is the "
+                         f"setting kept."),
+                suggestion=("Remove the comma before the ';' in the file.")))
+        return respelled
+    return value
+
+
 def refuse_draft_tags(text: str, path: str) -> None:
     """Raise naming every :data:`DRAFT_TAGS` tag the file states.
 
@@ -956,6 +1038,7 @@ def read_magnetic_symmetry(block, text: str, path: str, *,
     operations = _column(block, "_space_group_symop_magn_operation.xyz")
     if not operations:
         return None
+    setting = read_setting(block, path, diagnostics=diagnostics)
     centerings = _column(block, "_space_group_symop_magn_centering.xyz")
     if not centerings:
         # magCIF's centring loop is not optional in practice, but a file that
@@ -990,7 +1073,7 @@ def read_magnetic_symmetry(block, text: str, path: str, *,
         bns_number=bns,
         og_number=og,
         symbol=symbol,
-        setting=_value(block, "_space_group_magn.transform_BNS_Pp_abc"),
+        setting=setting,
         uni_number=None if found is None else found.uni_number,
         parent=read_parent(block, text, path),
     )

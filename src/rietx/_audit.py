@@ -948,6 +948,21 @@ ROWS: tuple[Row, ...] = (
                   '(tests/test_magcif.py)'),
         grounds=("Arithmetic: two counts of one site's free moment components compared exactly; "
                  "the model always takes the operators' subspace.")),
+    Row("CIF_MAGNETIC_TRANSFORM_RESPELLED", "code", tier=1, ambiguity=1,
+        evidence=('read the raise site at magcif.py:923-975 (read_setting) and '
+                  '_one_reading_transform (magcif.py:895-920): fires exactly when a stated '
+                  '_space_group_magn.transform_BNS_Pp_abc does not parse and the one form '
+                  "recognised, a comma closing the basis part ('a,b,c,;0,0,0'), parses with "
+                  'that comma removed; the setting kept is the value minus the comma; every '
+                  'other unparseable value is refused (MagCifError) naming file and value '
+                  '(tests/test_magcif.py). 1 of 2447 held MAGNDATA magCIFs carries the form; '
+                  'the setting is a record and is never applied, so no model value moves.'),
+        grounds=('Arithmetic: a transform has three basis expressions, so a fourth, empty one '
+                 'before the semicolon has one reading, the value without it; a form with more '
+                 'than one reading, or none, is refused rather than read.'),
+        response='info',
+        responds=('note the value the file states and the value read; correct the file if it '
+                  'is to be shared')),
     Row("CIF_MAGNETIC_UNIDENTIFIED", "code", tier=1, ambiguity=1,
         evidence=('a record of an absence: read the raise site at magcif.py:2041-2048; fires '
                   'exactly when MagneticSymmetry.uni_number is None, i.e. operators.identify '
@@ -9814,6 +9829,9 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_MAGNETIC_SYMMFORM.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: on disagreement only, asks that the operator loop and the '
                   'symmform be checked against each other; ranks neither (magcif.py:2036-2038)')),
+    Row("CIF_MAGNETIC_TRANSFORM_RESPELLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=('arithmetic: names the one character to remove from the file, the comma the '
+                  'reading dropped (magcif.py:972)')),
     Row("CIF_SITE_LISTED_TWICE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names both readings, one site under two labels or two sites whose '
                   'coordinates need checking, and ranks neither (cif.py:531-533)')),
