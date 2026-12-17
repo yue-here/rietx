@@ -1388,8 +1388,9 @@
   const canFormula = $derived(!!editRow && !COORD.test(editRow.path)
     && !editRow.path.startsWith("vars.") && (!editRow.tie || !!editRow.tie.user));
   const formulaOn = $derived(isFormula(editorText));
-  /** the formula editor is wider, as the prototype's (round 10b) */
-  const editorWidth = $derived(editor ? (formulaOn ? Math.max(editor.width, 220) : editor.width) : 0);
+  /** the formula editor is wider, the prototype's 32ch (round 10b) at the
+   *  editor's own 8 px a character */
+  const editorWidth = $derived(editor ? (formulaOn ? Math.max(editor.width, 32 * 8) : editor.width) : 0);
   const userTied = $derived(!!editRow && (!!tieEdits.get(editRow.path)
     || (!!editRow.tie?.user && tieEdits.get(editRow.path) !== null)));
 
@@ -2444,7 +2445,7 @@
   /* formula mode shows (round 10b, 2026-11-08): wider and thicker-edged */
   .editor.fx {
     border-width: 2px;
-    background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
   }
 
   .fxb {
@@ -2454,7 +2455,8 @@
 
   .fxb.on {
     border-color: var(--accent);
-    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+    color: var(--accent-ink);
   }
 
   .grow {

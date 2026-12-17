@@ -170,8 +170,9 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       project with a pattern, so the row is read from the source.
 - [x] **Row 56, hovering a candidate draws its lines on the Pattern graph.** The walk's hover
       changed no pixel of the plot (`gui/src/next/Candidates.svelte`, the `cands` rows).
-- [ ] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
+- [x] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
       an expression tie, which the milestone lists as owed. Blocked, not this WP's to build.
+      Asked for 2026-12-17 and built: the item on the `=` button below.
 - [x] **Row 97, a Parameters group shows which plan stage frees it** (the stage badge in place of
       the box, in plan mode; `gui/src/next/Params.svelte`, the `.band` head).
 - [x] **Row 104, the plan menu's Save as new plan….** The menu holds Plan settings and Revert
@@ -228,6 +229,24 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       choice is the maintainer's. [WP-2382](2382-a-background-drawn-through-points-the-user-places.md)
       carries the practice survey, a measurement and the decision brief. Building it is that
       WP's, after the ruling, and it does not block the swap.
+- [x] **The value popover's `=` button and the user variables' Add line** (row 94). The
+      maintainer, 2026-12-17, on the review page's value popover: "What happened to the
+      equals button?" It makes a value follow a formula, as a spreadsheet cell does. Numbers
+      alone set the value; a straight sum is a linear tie (`= 1 - La.occ`); any other formula
+      reads user variables only (the 2026-11-07 ruling). A user tie opens as its formula, with
+      Untie beside the `=`. User variables get their own section (the 2026-11-08 ruling): an
+      Add user variable line under the last band, shown before the first variable too, and
+      Delete variable in a variable's popover. All of it is pending until Apply. Server:
+      `PATCH /api/params` arms `variables` and `ties`, `POST /api/params/formula` (a check on
+      a copy), `src/rietx/gui/formula.py` reading the text.
+- [ ] **The rest of the formula editor and the variables section** (row 94's prototype, round
+      10 and 10b; about a day of one runner's work, most of it in `gui/src/next/Params.svelte`).
+      Not built: the name list while typing (arrows, Tab or Enter inserts); clicking a value
+      to insert its name; dashed outlines on the values a formula names; `Create <name>` on an
+      unknown name and `Make La.biso a user variable` on a refused one; Make equal for several
+      picked values (`tie_equal`); the popover's "Followed by …" line; "used by N" on a
+      variable's row; a variable's limits (no verb sets a declared variable's bounds today, so
+      this needs `remove_variable` plus `add_variable` in one Apply, or a new verb).
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
