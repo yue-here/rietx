@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and stops at a run (ruling (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; the manual written for the new page; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; the manual written for the new page; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -170,8 +170,9 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       project with a pattern, so the row is read from the source.
 - [x] **Row 56, hovering a candidate draws its lines on the Pattern graph.** The walk's hover
       changed no pixel of the plot (`gui/src/next/Candidates.svelte`, the `cands` rows).
-- [ ] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
+- [x] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
       an expression tie, which the milestone lists as owed. Blocked, not this WP's to build.
+      Asked for 2026-12-17 and built: the item on the `=` button below.
 - [x] **Row 97, a Parameters group shows which plan stage frees it** (the stage badge in place of
       the box, in plan mode; `gui/src/next/Params.svelte`, the `.band` head).
 - [x] **Row 104, the plan menu's Save as new plan….** The menu holds Plan settings and Revert
@@ -239,6 +240,25 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       probably also note the crystal system next to it"). `GET /api/spacegroups` serves gemmi's
       table, every setting. Typing a number or a symbol fragment narrows the list, and each row
       gives the number, the symbol, any origin or axes choice, and the crystal system.
+- [x] **The ‹ › pan buttons sit in line with the x tick labels, at the plot's left and right
+      edges.** Yue, 2026-12-17: "I think the arrows should be in line with the tick labels and
+      sit at the left and right edge of the plot. … I think that it shouldn't sit outside the
+      plot. We don't want to shrink any plots to make room for this element." A tick label under
+      a shown button gives way (`gui/src/next/Pattern.svelte`, `pattern.ts:panCovered`).
+      Amends G1's placement, about 60 px in from the corner. The rule is in `gui/STYLE.md`
+      § Plots.
+- [x] **The Background graph's title says what the graph shows.** Yue, 2026-12-17: "The title
+      says background at the current v ... This isn't very informative." Now `Background and its
+      esd band`, whole at 1440 px (`gui/src/next/Background.svelte`, `TITLE`).
+- [x] **The Interactive tab's sliders open on ranges that visibly change the peaks.** Yue,
+      2026-12-17: "some of the ranges we've chosen don't really change the peak shape by very
+      much." Under a laboratory source each family opens on help.py's typical range
+      (`gui/src/lib/interactive.ts:TYPICAL`, `CELL_SHIFT`), held to help.py by
+      `tests/test_gui_slider_ranges.py`.
+- [x] **Peak picking's tickboxes match the rest of the interface.** Yue, 2026-12-17: "For peak
+      picking, it seems that some of the ticks are different from the ticks used in other parts
+      of the interface. Is there a reason for this?" No rule made them differ. Every tickbox on
+      the rebuilt page now takes the Parameters panel's drawing (`gui/src/next/next.css`).
 - [x] **Named plans live in rietx's settings folder** (row 104). The maintainer, 2026-12-17:
       "named plans: settings". One file, `plans.json` in the state directory
       (`src/rietx/gui/named_plans.py`), holds each plan as `PlanSpec` serialises it, under
@@ -248,8 +268,9 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       lists saved plans above the presets, with Save as new plan… (a taken name is refused)
       and Delete this plan. This lifts WP-2127 § Non-goals' named-plan line and WP-2231
       settled call 3.
-- [x] **⌘Z reaches past applied edits, never across a run** (rows 117 and 236). The
-      maintainer chose option (c) of the G3 question, 2026-12-17: "c sounds good (this seems
+- [x] **⌘Z reaches past applied edits, never across a run** (rows 117 and 236).
+      *Replaced by ruling (b), 2026-12-17: see the item "⌘Z steps back across a run and a
+      merge too".* The maintainer chose option (c) of the G3 question, 2026-12-17: "c sounds good (this seems
       to be the expected behaviour in normal software right?)". After the pending edits,
       ⌘Z checks out the parent of an applied edit, ⇧⌘Z the child again, and at a run the
       status bar says "Use History to undo past a refinement run." Built on the one list in
@@ -286,6 +307,51 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       otherwise, so `default` or `none` in a number box came out mono. A placeholder is always
       a word (§ Numbers and words on screen), so one rule in `gui/src/next/next.css` sets every
       placeholder in the words' face, `--sans-family`.
+- [x] **The value popover's `=` button and the user variables' Add line** (row 94). The
+      maintainer, 2026-12-17, on the review page's value popover: "What happened to the
+      equals button?" It makes a value follow a formula, as a spreadsheet cell does. Numbers
+      alone set the value; a straight sum is a linear tie (`= 1 - La.occ`); any other formula
+      reads user variables only (the 2026-11-07 ruling). A user tie opens as its formula, with
+      Untie beside the `=`. User variables get their own section (the 2026-11-08 ruling): an
+      Add user variable line under the last band, shown before the first variable too, and
+      Delete variable in a variable's popover. All of it is pending until Apply. Server:
+      `PATCH /api/params` arms `variables` and `ties`, `POST /api/params/formula` (a check on
+      a copy), `src/rietx/gui/formula.py` reading the text.
+- [ ] **The rest of the formula editor and the variables section** (row 94's prototype, round
+      10 and 10b; about a day of one runner's work, most of it in `gui/src/next/Params.svelte`).
+      Not built: the name list while typing (arrows, Tab or Enter inserts); clicking a value
+      to insert its name; dashed outlines on the values a formula names; `Create <name>` on an
+      unknown name and `Make La.biso a user variable` on a refused one; Make equal for several
+      picked values (`tie_equal`); the popover's "Followed by …" line; "used by N" on a
+      variable's row; a variable's limits (no verb sets a declared variable's bounds today, so
+      this needs `remove_variable` plus `add_variable` in one Apply, or a new verb).
+- [x] **⌘Z steps back across a run and a merge too** (rows 117 and 236; ruling (b), which
+      replaced (c)). Yue, 2026-12-17: "undo: let's do b, then." He chose it on learning that
+      most desktop software lets undo walk back through every operation, slow ones
+      included, and that a step back deletes nothing. After the pending edits, ⌘Z checks
+      out the node before each move of the head: an Apply, a run or a merge is one step
+      (`gui/src/next/undo.ts:forward`). ⇧⌘Z moves forward along the same path. Past the
+      recorded steps, ⌘Z walks the tree one node at a time (`stepBack`). At a merge it
+      takes the first parent, the node the merge was made on, as git's `HEAD^` does. A move
+      made in History is still not undone: History marks it a jump (`WindowUndo.moved`),
+      and ⌘Z steps back from where it landed. The stop and its status-bar sentence are
+      gone. Recorded in `gui/STYLE.md` interaction rule 10.
+- [x] **The Plan menu heads its two groups "Plans" and "rietx presets".** The plans
+      runner's question (1) of 2026-12-17; settled by the ghostshift lead under the
+      design-source rule, since the prototype answers it. `gui/src/next/Menu.svelte` gains a
+      heading line (`MenuHeading`): it names the rows under it as one `role="group"` for a
+      screen reader, and it is no row, so focus, Tab and a click pass it by. "Plans" shows
+      only while a saved plan exists. The heading replaces the rule between the groups, as
+      in the prototype.
+- [x] **The series browser test waits for the page's own save.** Found by a runner on
+      2026-12-17: `tests/test_gui_series_browser.py` failed on main after #2317, and its six
+      later tests failed with it, since they read the first test's run. The page shows a
+      group's tick, a sort and a pasted column at once, and sends the edit to the server
+      after. Since #2317 that request also saves the series into the project, so its answer
+      lands about 13 ms after the screen changes. The test read the server between the two.
+      The product was right, since Run series waits for every edit to land. The test now
+      waits for the request at all three edits that change the screen first
+      (`_put_lands`).
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -319,6 +385,50 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17, series browser** — The series browser test is green again on main's code
+  and build. Nothing in the GUI was wrong. The test read the server's copy of the series
+  a few milliseconds before the page's own save reached it. That gap opened when #2317
+  made each series edit also save into the project. The fix waits for the save in the
+  test, at the three edits that show on screen before the server answers. PR #2353
+  carries it.
+
+  *Done.*
+  - Reproduced on origin/main `6d7652980` with a fresh local build, which matched the
+    committed dist. The first test failed at the Zero shift tick: the checkbox showed
+    unticked, and `session.series()["settings"]["held"]` still read `[]`.
+  - Found the merge by running the file at each of today's dist rebuilds on main, each from
+    a `git archive` snapshot. After #2338 (`522e05103`) and after #2348 (`3566ab586`): 12
+    passed. After #2317 (`76daa81c3`) and after #2344 (`9c949c9ae`): 1 failed, the same
+    assertion. So #2317 introduced it.
+  - Cause: `Series.svelte`'s `setRefined`, `sort` and `pasteX` change the screen first,
+    then send the whole list as one PUT. The test waited on the screen, then read the
+    session. A probe timed it: the screen changed after 27-39 ms, and the PUT's answer
+    landed 13 ms later each time, with status 200 and the right held list. #2317's
+    `series_put` saves the series into the project before it answers
+    (`_series_save`), which is where the 13 ms goes.
+  - Test-stale, not product-wrong: a person sees the tick at once, and Run series awaits
+    `landed()` before it starts, so a run never starts from the list before the edit.
+  - The class: every place in the browser tests that reads server state after an edit the
+    page shows first. In this file there are three: the sort, the Zero shift loop, and the
+    pasted coordinate column. Each now sits inside `_put_lands`,
+    which waits for the series PUT's response. The carry and direction edits show the
+    server's answer, so their reads were already safe. No other `tests/*_browser.py` reads
+    session state after a page edit (grep for `session.` asserts: one, in
+    `test_gui_switch_browser.py`, made before the server starts).
+
+  *Measured* (darwin arm64, worktree venv `[dev]` plus playwright 1.66.0, node 24.22.1):
+  - `tests/test_gui_series_browser.py` alone: 14 passed, twice.
+  - `tests/*_browser.py` under `-n 4`: 246 passed, 1 failed. The failure was
+    `test_structure3d_browser.py`'s viewer row, a blank WebGL picture under load; that file
+    alone: 8 passed. `npm --prefix gui test`: 84 files, 1291 tests passed.
+    `npm --prefix gui run check`: 0 errors, 0 warnings. `test_gui_server.py`: 220 passed.
+    `test_docs_consistency.py` with `test_gui_manual.py`: 70 passed, 1 skipped. ruff clean.
+    `tests.reader_output`: unchanged. Vale: 0 errors.
+
+  *Review:* `/code-review high --fix` found nothing.
+
+  *Next:* none for this item.
 
 - **2026-12-17, model** — The maintainer's notes of 2026-12-17 on the atom table and the
   space-group dialog are built on the rebuilt page. An anisotropic atom now shows its U^ij as
@@ -456,7 +566,189 @@ npm --prefix gui test && npm --prefix gui run check
   page can show both if wanted.
   Next: wire the Interactive and History formatters to the Numbers choice, and the graph bar and
   action bar to density, when those files are free.
+- **2026-12-17** — equals (the value popover's `=` button, inventory row 94). A value in
+  the Parameters tab can now follow a formula, as a spreadsheet cell can. The popover's
+  `=` button, or a typed `=`, opens the formula. Numbers alone set the value. A straight
+  sum such as `= 1 - La.occ` ties the value to those parameters. Any other formula reads
+  user variables only. User variables have their own Add line under the last band, so a
+  person can declare one, tie values to it and refine it, all from the GUI. The rest of
+  the prototype's formula editor (the name list while typing, pointing at a value to
+  insert its name, Make equal) is an open item above, about a day's work. PR #2351 carries
+  this work.
+  *Done*: `src/rietx/gui/formula.py` reads a typed formula with the package's own grammar
+  (`params.expression`). A parameter's dotted name is swapped for a stand-in for the parse
+  and back. A straight sum becomes `Refinement.tie(path, {source: c}, offset=k)`, numbers
+  alone `set_values`, anything else `tie(expression=)`, whose verb refuses a name that is
+  not a variable. `PATCH /api/params` gains two arms: `variables` (`add_variable` first,
+  `remove_variable` last) and `ties` (a release before the values, a formula after the
+  positions; a formula typed over a user tie releases it first). `POST /api/params/formula`
+  runs one formula on `Refinement._trial(record=False)` and answers its kind, call and
+  value, nothing committed. `gui/src/next/formula.ts` writes a stored tie back as the
+  formula a person types (`tieFormula`, `formulaName`). `Params.svelte`: two pending maps
+  (`tieEdits`, `varEdits`) in the draft, so undo and recovery carry them; Enter on a
+  formula checks it on the server, keeps the editor open with the refusal, and shows the
+  value it gives; a user tie opens as its formula with Untie; the Add user variable line
+  shows even before the first variable; Delete variable in a variable's popover. The
+  popover now stays inside the window. At the atom table's right-hand columns it ran past
+  the edge, so its Untie could not be clicked (found by the walk; the limit rows had the
+  same overflow). The walk's row 94 ties La Biso to a new variable, sees it open as `= Bm`
+  with Untie, unties it and deletes the variable with real clicks; `GAPS` is empty.
+  `gui-guide.md` § Parameters and `gui-power.md`'s routes say all of it.
+  *Review*: `/code-review high --fix` on this branch's commits found seven defects and
+  fixed all seven (`72d546ee6`): a retyped tie was refused as already tied; `= 10^400`
+  was a 500; a number over a selection with one tied value was dropped; a variable deleted
+  and re-added in one Apply was refused; a draft's variable edits were not pruned against
+  the head; an unapplied variable left its pending edits behind; a label such as `O1'`
+  opened as a formula the server cannot read.
+  *Settled by Claude*: (1) the routes are two arms of `PATCH /api/params` plus a check
+  route, not three committing routes: `gui/STYLE.md` says an edit is pending until Apply,
+  and WP-2126 made Apply one all-or-nothing request. The alternative was a route per verb,
+  committing at once. (2) The names a formula takes are the prototype's round 10 list,
+  resolved on the server. (3) Visual values from the prototype: the formula editor at
+  least 32 characters wide with a 2 px edge and the accent at 12 % as its tint, the
+  pressed `=` in the same tint, the popover clamped to the window as the prototype's
+  `placeVp` does. (4) While a formula is typed the popover says "A straight sum may name
+  parameters. Any other formula reads user variables only." in place of the limit rows,
+  which the prototype hid. The prototype showed the live value there instead, which waits
+  on the name list.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright, macOS arm64, Python 3.12, this branch
+  with main merged, load average about 30 from other runners): vitest 1266 passed in 83
+  files; svelte-check 0 errors, 0 warnings; ruff clean; Vale 0 errors; reader output
+  unchanged (exit 0); `test_gui_server.py`, `test_gui_manual.py`, `test_docs_consistency.py`
+  and `test_gui_dist.py` 302 passed and 7 skipped; the 16 `tests/*_browser.py` files under
+  `-n 4` 240 passed and 1 failed. The failure was the walk's row 170 reaching a row it
+  expects to be out of reach, after this walk's row 94 had left La Biso at the variable's
+  0.9. Row 94 now declares the variable at La Biso's own value and checks the value is
+  unchanged at the end; the inventory file alone then passed 16 of 16. The full suite was
+  not run: the change moves no measured number, and CI's fast matrix is the gate.
+  *Next*: the open item above (the name list, point mode, Make equal, a variable's
+  limits), in that order, since the name list is what makes a formula discoverable.
+- **2026-12-17** — undo (⌘Z across a run, ruling (b)), and the Plan menu's two headings.
+  PR #2349. ⌘Z now steps back across a refinement run and a merge, as across any applied edit.
+  The stop at a run and its status-bar sentence are gone. Nothing leaves the history: each
+  step is a checkout. The Plan menu now heads its groups "Plans" and "rietx presets", the
+  prototype's words.
+  *Done*: `gui/src/next/undo.ts` (`forward` replaces `editChain` and takes any node kind;
+  `stepBack` returns the first parent of any node; `EDIT_KINDS` and `stopText` are gone;
+  `WindowUndo.moved` takes a `jump` mark, and `markJump` sets it on a move already
+  recorded); `Frame.svelte` (a run in flight is read as one
+  move when it ends; History's moves are marked `jump`; the stop note is gone, and the
+  status bar now shows only a refused checkout); `History.svelte` (its `onmoved` names the
+  node it moved from and the one it moved to); `Menu.svelte` (`MenuHeading`, `MenuLine`, `menuBlocks`: a heading and
+  the rows after it, up to the next separator or heading, render as one `role="group"`
+  named by the heading); `Plan.svelte`'s plan menu. Recorded: the ruling's item above,
+  `gui/STYLE.md` interaction rule 10 (ruling (c) marked replaced), `gui/CLAUDE.md`'s ⌘Z
+  rule, and the manual's `gui-guide.md` § Plan and `gui-power.md`'s key table.
+  *Settled by Claude* (each with its grounds):
+  (1) At a merge, ⌘Z goes to the first parent. `Refinement.merge` records `[ours, theirs]`,
+  so the first parent is the head the merge was made on. This is git's `HEAD^`. The
+  alternative, asking which parent, puts a question in the way of every press.
+  (2) A run made in the page is one ⌘Z step, however many stage nodes it makes. Undo takes
+  back one operation in desktop software, and a run is one press of Refine. Before this,
+  each stage node the run frame reported mid-run became its own step, so the count of
+  presses depended on timing. Past the recorded steps (a node made before the page
+  loaded), ⌘Z walks the tree one node at a time, since a node does not record which run
+  made it.
+  (3) A move made in History is still not undone; (b) does not make that rule wrong. Ruling
+  (b) is about which nodes ⌘Z may cross. A History move is navigation and makes no node.
+  ⌘Z steps back from where it landed, as before. Under (c) the rule held by the tree's
+  shape alone. Under (b) a run counts as a forward move, so a Make current onto a later node
+  would have looked like a run and been undone. History now marks its moves (`jump`), so
+  the rule holds by where the move came from. History passes both ends of its move, since
+  the run frame can report the new head before History's call returns
+  (`WindowUndo.markJump`), and a branch at the head moves nothing. The alternative is to
+  undo a Make current, which takes the head back to where History found it.
+  (4) The report's Undo is unchanged: it moves the head to an earlier node, which is not a
+  forward move, so ⌘Z steps back from there.
+  (5) The menu heading's look, from the prototype and `gui/STYLE.md`: the section-heading
+  type step (`--text-xs`) in the muted ink, no weight of its own, its words on the labels'
+  left edge. The heading replaces the rule the menu drew between the two groups, as in the
+  prototype. "Plans" shows only while a saved plan exists (the lead's brief). The heading is
+  no row: focus, Tab and a click pass it by. The menu has no arrow-key or type-ahead
+  navigation, so there was nothing there to skip.
+  *Review*: `/code-review high --fix` found one defect, and its fix is a commit of its own.
+  The run frame could report a History move before History said it made it, so the move
+  was recorded unmarked and ⌘Z took it back. The fix marks the recorded move. The review
+  noted one edge left: a branch at the head would mark the latest move. History now passes
+  the head it moved from, so a branch at the head marks nothing.
+  *Questions for the maintainer*: none.
+  *Counts* (local, `[dev]` venv plus playwright, darwin/arm64, on main merged in, other
+  runners working beside it): vitest 1266 passed in 83 files, 4 of them new (two in
+  `undo.test.ts` net, two in `menuheading.test.ts`); svelte-check 0 errors. Browser:
+  `test_gui_undo_browser.py` 2 passed (its run case added); the inventory walk and the
+  layout file 85 passed. The run case fails with the run-folding line switched off (the head
+  stops at a stage node, not at the run's start), and passes with it. pytest
+  `test_gui_manual.py`, `test_gui_dist.py` (`RIETX_STALE_DIST=skip`),
+  `test_docs_consistency.py` and `test_gui_server.py`: 300 passed, 7 skipped. The fast suite
+  was not run locally: this branch changes no Python under `src/`, and its Python test
+  edits are browser files, which CI does not run. CI's fast matrix is the gate. ruff clean;
+  `tests.reader_output` unchanged; vale 0 errors.
+  *Not covered*: past the recorded steps, a run made before the page loaded takes one ⌘Z
+  per stage node. The old page (`/`) has no menu headings.
+  Next: the other gap rows, the review page and the swap, as before. Nothing here waits on
+  a ruling.
 
+- **2026-12-17** — plot: four of Yue's review notes of 2026-12-17 are built on the rebuilt page.
+  The ‹ › pan buttons now sit in line with the x tick labels, at the plot area's two edges, and
+  no plot shrinks for them. A tick label under a shown button is not drawn. The Background
+  graph's title says what it shows. The Interactive tab's sliders, under a laboratory source,
+  now open on ranges that change the peaks visibly. Every tickbox on the page has one drawing.
+  Peak picking's boxes differed because nothing drew them, so the browser's own blue box showed.
+  PR #2339 carries this work.
+  *Done*: `gui/src/next/Pattern.svelte` and `pattern.ts:panCovered` (the buttons' place, the
+  labels giving way, the x hint ending where › begins, and every label drawn for a PNG or a
+  copied image); `Background.svelte`'s title; `lib/interactive.ts:TYPICAL` and `CELL_SHIFT`,
+  read under a lab anode (`labSource`, `next/instrument.ts:anodeOf`), with
+  `tests/test_gui_slider_ranges.py` holding each number to `rietx.help`; one checkbox drawing in
+  `next/next.css`, with the panels' own `accent-color` rules removed and a style test that
+  refuses one; `gui/STYLE.md` § Plots and § Components; the manual's slider table
+  (`reference/gui-guide.md`).
+  *Why peak picking's boxes differed* (Yue asked): WP-2240 (37c5e2476) styled each panel's
+  boxes in its own scoped CSS. The Parameters panel drew a pale box with an accent tick. The
+  peak list filled the browser's box in solid orange. The picking settings' two boxes had no
+  rule, so Chromium drew its default blue. No rule or ruling made them differ, and STYLE
+  principle 3 says one register has one drawing. Two other readings of "ticks" were checked.
+  The blue peak marks on the plot are ruled (STYLE § Plots, Yue 2026-11-08 and 11-09). The
+  Peaks graph's window labels are its own drawing (PeakFits, WP-2240), not uPlot's ticks.
+  *Measured* on the fluorapatite example after a fit, as the largest change of a peak window's
+  profile over the slider's full travel, as a share of the peak's height. Old range, then new:
+  U ×¼-×4 (3-24 %) to 0-0.05 (19-62 %); V ±0.41 (82-106 %, the peaks collapse) to -0.05-0
+  (22-39 %); W ×¼-×4 (24-54 %) to 0.001-0.02 (32-59 %); X ×½-×2 (2 %) to 0.001-0.05 (35-36 %);
+  Y ±0.64 (25-42 %) to 0-0.05 (13-32 %); zero shift ±1.28° (2.5 FWHM) to ±0.05° (0.6-0.8
+  FWHM, 68-97 %); displacement ±0.1 mm about the fit to -0.05-0.07 (29-81 %); axial S/L 0-0.05
+  unchanged (7-32 %), H/L 0-0.06 to 0-0.05 (7-34 %); cell ±5200 ppm (1.5-3.8 FWHM) to ±1000 ppm
+  (0.3-1.6 FWHM); Lorentzian size ×½-×2 (37-39 %) to 0-0.3 (108-113 %), Lorentzian strain
+  (16-49 %) to 0-0.3 (57-122 %); Gaussian size 0-0.41 to 0-0.05 (55-58 %), Gaussian strain
+  (50-68 %) to 0-0.05 (19-52 %); scale unchanged. On the NAC synchrotron example (FWHM about
+  0.007°) the lab ranges would widen a peak 5-60 times, so other sources keep the earlier
+  ranges. Gates (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12,
+  load 25-110 from other sessions): vitest 1272 passed in 82 files on the tree merged with
+  main; svelte-check 0 errors; ruff clean; vale 0 errors; `tests.reader_output` exit 0. The
+  fast suite, before main's last merge: 18887 passed, 565 skipped, 31 xfailed, 2 failed. One
+  was the manual's 50 000-character page cap, which `reference/gui-guide.md` crossed once
+  main's plan text landed; the slider text is now one table, and the page is 49 973. The
+  other was a layout browser test reading main's committed dist, which this branch does not
+  rebuild; on this branch's dist the layout, gui, apply and switch browser files gave 77
+  passed. The walk and the peaks files gave 17 passed and 1 failed (row 55, below). The two
+  added pytest cases take under 0.01 s.
+  *Review*: `/code-review high --fix` found three, all fixed. The layout browser test waited
+  for the old title. The title named a band where none is drawn; it now says `Background`
+  there. A PNG or copied image taken while zoomed lost the end tick labels.
+  *Gotchas*: the walk's row 55 (a peak row's hover lights the plot) passes on main by three
+  corner pixels one grey level apart. No code wires a row's hover to the plot, on main or
+  here, and on this branch the pixels match, so the check fails. Its premise needs a look
+  before the swap. Frame's `widestFwhm` reads 0.64° on fluorapatite, where the true FWHM is
+  about 0.14°, since merged lines inflate it; the non-lab ranges still use it.
+  *Settled by Claude*: the typical ranges apply under a laboratory anode only, since help.py
+  states them for a laboratory diffractometer. The cell travels ±1000 ppm, the top of help.py's
+  cell typical range. Axial S/L and H/L start at 0, their default. Scale keeps ×½-×2. A label
+  gives way when its ink comes within 4 px of a shown button, at 0.6 em a character. The x
+  hint now ends where › begins, so the button's hover border never crosses it.
+  *For the maintainer*: (1) the title words `Background and its esd band` are new words on the
+  main surface. (2) help.py's typical V, −0.05 to 0, narrows the low-angle peaks towards the
+  width floor at its low end on fluorapatite; help.py is unedited. (3) The Lorentzian size and
+  strain sliders run 0-0.3 on a linear track, so the first tenth does most of the visible work.
+  Next: the walk's row 55, then the remaining gap rows, the manual and the review page.
 - **2026-12-17** — file group: the File menu's two notes from the maintainer's review of screen 16.
   The File menu now has Show in Finder. It shows the project's folder in the platform's file
   manager. On Windows the row reads Show in File Explorer, and on Linux Open containing folder.
@@ -594,7 +886,6 @@ npm --prefix gui test && npm --prefix gui run check
   declined case); the old page (`/`) has no named plans.
   Next: the manual's screenshots of the plan menu (`plan-ladder`) are retaken with the
   swap; the other gap rows, the review page and the swap go on.
-
 - **2026-12-17** — design, the point background. Yue asked again for a background drawn
   through points the user places. It needs a decision before any build, so it is filed as
   WP-2382 with the practice survey, a measurement and the decision brief. Nothing on the page
@@ -603,7 +894,6 @@ npm --prefix gui test && npm --prefix gui run check
   `docs/wp/2382-probe/`; the task above; a pointer in the milestone record.
   *Settled*: none on the page. *Questions for Yue*: the three in WP-2382's brief (the option,
   linear or cubic, the names). Docs only, so no GUI gate ran. PR #2336.
-
 - **2026-12-17** — G3, the frame and app-wide behaviour. Seven of the walk's gap rows are closed on
   the rebuilt page: 6, 13, 117, 178, 236, 242 and 251. ⌘Z now takes back the newest edit in the
   window, whichever panel made it: a pending parameter value, a slider, the fitted range or an
@@ -833,7 +1123,8 @@ npm --prefix gui test && npm --prefix gui run check
   right margin is about 23 px, narrower than a button, so › stands just before the x axis's
   "° 2θ" hint, about 60 px in from the corner; ‹ is at the lower-left corner as drawn. Moving it
   to the corner means widening the right margin or shrinking the button. It is on the review
-  page with the rest.
+  page with the rest. *Amended 2026-12-17 by Yue's answer (the plot group's entry above): ‹ and ›
+  now sit in line with the tick labels, inside the plot area's edges.*
   *Gotchas*: a graph's picture needs the graph mounted, and every graph tab unmounts when it is
   not shown, so a request bumps a counter a tick after the switch; a request already standing
   when a graph mounts is an old one and saves nothing. The walk's row 54 needs the curves route

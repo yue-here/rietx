@@ -164,7 +164,7 @@ describe("the Background graph (rows 63-68)", () => {
     app = mount(Background, { target: document.body,
                               props: { head: "n1", holds: new Map([["refused.x", true]]) } });
     await settle(() => titleText().includes("Band refused"));
-    expect(titleText()).toBe("Background at the current values Band refused");
+    expect(titleText()).toBe("Background and its esd band Band refused");
   });
 
   it("offers no dimensionless stiffness stop on a λ in intensity units", async () => {
@@ -207,10 +207,22 @@ describe("the Background graph (rows 63-68)", () => {
     app = mount(Background, { target: document.body, props: { head: "n1" } });
     await settle(() => document.querySelectorAll(".chips .term").length === 3);
     expect(background).toHaveBeenLastCalledWith([]);
-    expect(titleText()).toBe("Background at the current values");
+    expect(titleText()).toBe("Background and its esd band");
     unmount(app);
     app = mount(Background, { target: document.body, props: { head: "n1", busy: true } });
     flushSync();
-    expect(titleText()).toBe("Background at the current values waiting for the run");
+    expect(titleText()).toBe("Background and its esd band waiting for the run");
+  });
+
+  it("names the curve alone when the answer has no band to draw", async () => {
+    const band = answer.arrays.band_esd;
+    (answer.arrays as any).band_esd = null;
+    try {
+      app = mount(Background, { target: document.body, props: { head: "n1" } });
+      await settle(() => document.querySelectorAll(".chips .term").length === 3);
+      expect(titleText()).toBe("Background");
+    } finally {
+      answer.arrays.band_esd = band;
+    }
   });
 });
