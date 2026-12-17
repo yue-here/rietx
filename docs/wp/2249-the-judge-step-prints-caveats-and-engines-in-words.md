@@ -1,6 +1,6 @@
 # WP-2249 — the Judge step prints caveats and engines in words, from `rietx.help`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-12 — task 5 (both volume caveats cap) in PR #2038; the iron case settled (ruling B stands); one question to Yue: the small side's label
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — claimed by @ghostshift runner; Yue ruled the small side's label "cell under 15 Å³"
 Depends on: —
 Priority: P3 2026-12-02 — a view over what the fit already knows: the code words are readable to an expert, and the manual's table translates them
 
