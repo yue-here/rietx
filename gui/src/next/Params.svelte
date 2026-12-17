@@ -160,6 +160,7 @@
   let preFormula: string | null = null;
   /** the popover's drawn width, so it stays inside the window */
   let popWidth = $state(0);
+  let popHeight = $state(0);
   let picked = $state(new Set<string>());
   let anchor = $state<{ key: string; column: string } | null>(null);
   let boxAnchor = $state<{ key: string; column: string } | null>(null);
@@ -1697,6 +1698,19 @@
   /** limits live on the model; a DOF (an ADP one too, whose positive-definiteness
    *  no box bound can hold), a coordinate and a user variable (which
    *  lives on the refinement, not the model) store none */
+  // the popover opens below its value when 180 px fit there; the formula's
+  // name list makes it taller, so a popover that then runs past the window's
+  // foot moves above the value, once, where it fits (found 2026-12-17: a
+  // value 200 px from the foot put the list's last lines off screen)
+  $effect(() => {
+    const e = editor;
+    if (!e || !e.below || !popHeight) return;
+    const foot = e.top + e.height + 4 + popHeight;
+    if (foot > window.innerHeight - 8 && e.top - 4 - popHeight >= 8) {
+      editor = { ...e, below: false };
+    }
+  });
+
   const hasLimits = $derived(!!editRow && !/\.(dof|adp)\.\d+$/.test(editRow.path)
     && !COORD.test(editRow.path) && !editRow.path.startsWith("vars.") && !editRow.tie);
   /** the `=` applies where a tie can go: not a coordinate, which its site
@@ -2290,6 +2304,7 @@
   <div id="value-popover" class="popover-panel" class:wide={formulaOn && nameEntries.length > 0}
     role="group" aria-label="value settings"
     bind:offsetWidth={popWidth}
+    bind:offsetHeight={popHeight}
     style:left="{Math.max(8, Math.min(editor.left, window.innerWidth - popWidth - 8))}px"
     style:top={editor.below ? `${editor.top + editor.height + 4}px` : null}
     style:bottom={editor.below ? null : `${window.innerHeight - editor.top + 4}px`}
@@ -2945,10 +2960,16 @@
     box-shadow: 0 6px 20px color-mix(in srgb, var(--fg) 18%, transparent);
   }
 
-  /* with the name list open the popover takes its full width, which a
-     fixed box at the window's edge would otherwise shrink from */
+  /* with the name list open the popover widens to 50em, so every line keeps
+     its name and its words whole (the maintainer, 2026-12-17: "You can
+     widen the popover"). The list's longest name, longest words and widest
+     value ask up to 45.0em together on the two-phase example. They ask
+     49.2em on fluorapatite, whose instrument paths are longer (measured at
+     every density, WP-2378). It is a width, not a fit to the list, so typing
+     never resizes it. The window clamps it */
   .popover-panel.wide {
-    width: min(420px, calc(100vw - 16px));
+    width: min(50em, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
   }
 
   .pp {

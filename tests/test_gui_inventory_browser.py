@@ -963,6 +963,16 @@ def params_probes(state):
         names = p.locator("#formula-names .name .nm")
         _see(names.first)
         assert "Bm" in names.all_inner_texts()
+        # the list is wide enough that no line's name or words are cut with
+        # two phases' full paths (the maintainer, 2026-12-17: "You can widen
+        # the popover"), and the popover stays inside the window
+        cut = p.locator("#formula-names").evaluate("""(list) => [...list.querySelectorAll('.nm, .what')]
+          .filter((e) => e.scrollWidth > e.clientWidth + 0.5).map((e) => e.textContent)""")
+        assert not cut, cut
+        assert any(t.startswith("phases.1.") for t in names.all_inner_texts())
+        box = p.locator("#value-popover").bounding_box()
+        assert 0 <= box["x"] and box["x"] + box["width"] <= p.viewport_size["width"], box
+        assert 0 <= box["y"] and box["y"] + box["height"] <= p.viewport_size["height"], box
         p.keyboard.type("B")
         assert names.first.inner_text() == "Bm", names.all_inner_texts()
         p.keyboard.press("Tab")
