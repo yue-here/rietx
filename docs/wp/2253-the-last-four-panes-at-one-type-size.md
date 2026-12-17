@@ -129,6 +129,9 @@ npm --prefix gui test && npm --prefix gui run check
     Vale (0 errors), `skill_caps`, `skill_surface`, `audit_delta`, `code_references --delta`,
     `rulebook_limits` and `reader_output --cap` all clean. The added python tests are all in
     the browser file, so the fast selection gains none.
+    Main was merged in a second time before the PR went ready, bringing only rulebook, docs
+    and test-file changes outside this diff (WP-2379, WP-2351, the analytics page); the docs
+    consistency, style-guide and analytics tests passed on that tree, 66 passed, 1 skipped.
   - *Gotchas.* A held font delays the page's load event, so the browser test waits for
     `domcontentloaded`. `document.fonts.check` answered true for a held Instrument Sans, so
     the test times each draw against the `loadingdone` events instead.
