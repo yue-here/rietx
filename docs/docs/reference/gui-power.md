@@ -157,7 +157,7 @@ Mac:
 | `/` | focus the Parameters filter |
 | `f` / `x` | free / fix every parameter the filter matches |
 | `⌘.` | stop the run |
-| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit, stopping at a run |
+| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
 | `⌘1` | hide or show the graphs |
 | `⌘2` | hide or show the model |
 | `⌘J` | hide or show the bottom panel |

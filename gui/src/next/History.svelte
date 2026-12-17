@@ -63,8 +63,9 @@
     oncompare: (compare: { id: string; label: string; tt: Float64Array; y: Float64Array } | null) => void;
     /** put a node's values into the pending edits */
     onrestore: (plan: RestorePlan) => void;
-    /** the head moved: the window re-reads the project */
-    onmoved: () => void;
+    /** the head moved to `node`: the window re-reads the project, and ⌘Z
+     *  does not take this move back (`undo.ts`) */
+    onmoved: (node: string) => void;
   } = $props();
 
   let payload = $state.raw<HistoryPayload | null>(null);
@@ -280,7 +281,7 @@
     try {
       await api.checkout(id);
       say("call", `ref.checkout(${JSON.stringify(id)})`);
-      onmoved();
+      onmoved(id);
     } catch (exc) {
       note = (exc as Error).message;
     }
@@ -356,7 +357,7 @@
         await api.branch(id, text);
         if (text) say("call", `p.history.tag(${call(id)}, ${JSON.stringify(text)})`);
         say("call", `ref.checkout(${call(id)})`);
-        onmoved();
+        onmoved(id);
       }
       return "";
     } catch (exc) {
