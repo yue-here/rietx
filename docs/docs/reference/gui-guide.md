@@ -102,22 +102,11 @@ projects are offered.
 
 ### Settings
 
-`Settings` holds three choices. Its foot is the About line, `rietx` and the
-package's version.
-
-| Setting | Choices | Does |
-|---|---|---|
-| Theme | `Match system` (the default), `Light`, `Dark` | sets the colours |
-| Density | `Reading`, `Default` (the default), `Compact` | moves the text size, the parameter rows, the bars and the tab strips together |
-| Numbers | `Scientific when small or large` (the default), `Plain` | writes a value under 0.01 or from 10 000 up with a power of ten, or every value plain |
-
-Under `Plain` the Parameters panel writes every value without a power of ten.
-The Interactive tab's sliders and History's comparison keep their own formats.
-
-These choices belong to you and not to the project. They live beside the
-recent list in the application's own settings, so they follow you across
-projects, ports and browser profiles. They also still work while a run is in
-flight, because they are not about the project.
+`Settings` holds the theme, the density and the number format. Density
+(`Reading`, `Default`, `Compact`) moves the text, the rows and the bars
+together. `Plain` numbers drop the power of ten in Parameters. The foot is
+`rietx` and the version. These choices are yours, not the project's. They
+follow you across projects, ports and browsers, even mid-run.
 
 ## The action bar
 

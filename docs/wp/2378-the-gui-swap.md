@@ -334,7 +334,18 @@ npm --prefix gui test && npm --prefix gui run check
   STYLE says so. Density does not reach the Pattern graph's title bar or the action bar, whose
   heights are literals in `Pattern.svelte` and `ActionBar.svelte`; the prototype moves its
   graph bar with density. The model panel's 360 px floor was not re-measured at Reading.
-  *Measured*: MEASURED
+  *Measured* (`[dev]` venv plus python `playwright`, darwin arm64; other sessions' suites
+  shared the machine, load 20-37): the fast selection on the tree merged with main at
+  `522e05103`, 1 failed, 18902 passed, 559 skipped, 31 xfailed, about 17 min. The failure was
+  the manual's 50 000-character page cap on `reference/gui-guide.md`, which main's own growth
+  and the new Settings words together passed; the section was shortened and the row passes.
+  No baseline was measured, so the count is not compared. The three added cases are the new
+  browser file, 5.7 s together. vitest on the merged tree: 1271 passed in 82 files.
+  svelte-check, ruff and vale clean (vale's 323 warnings are all on lines this branch did not
+  write); `tests.reader_output` unchanged. Under load 65-128 earlier, vitest timed out 3-5
+  cases in `App.test.ts` and `next/projectSwitch.test.ts`; main's own source timed out the
+  same case under the same load. Two inventory sections failed once at load 128 (rows 244 and
+  55) and passed alone.
   *Questions for Yue*: none new. The look of Reading and Compact is the prototype's; the review
   page can show both if wanted.
   Next: wire the Interactive and History formatters to the Numbers choice, and the graph bar and
