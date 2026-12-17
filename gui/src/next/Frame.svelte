@@ -316,6 +316,11 @@
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
   const runText = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
+  /** The Map's count while it has a saved series' fits recomputed (WP-2376;
+   *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
+   *  flight outranks it. */
+  let recomputeText = $state<string | null>(null);
+  const runSlot = $derived(runText || (project ? recomputeText ?? "" : ""));
   /** The workflow's steps across the model panel, or null for Refinement,
    *  which shows the model's tabs. */
   const wfSteps = $derived(workflow(wf).steps ?? null);
@@ -1611,6 +1616,7 @@
             <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark} bind:zoom={seriesZoom}
               against={seriesAgainst}
               onselect={(i) => seriesPanel?.select(i, "staged")}
+              onrecompute={(t) => (recomputeText = t)}
               onreadout={(r) => (reading = r)} {say} />
           {:else}
             <p class="unbuilt">Not built yet.</p>
@@ -1846,7 +1852,7 @@
     onclick={toggleBottom} aria-label={showBottom ? "Hide the console" : "Show the console"}
     title={toggleTitle(!!project, showBottom, mod)}
     >{@render sideIcon("bottom", !!project && showBottom)}Console</button>
-  <span class="run" role="status" title={runText}>{runText}</span>
+  <span class="run" role="status" title={runSlot}>{runSlot}</span>
   <!-- the slot is kept while no run is in flight, so Stop appearing moves nothing -->
   <span class="stopslot">
     <button class="ghost" class:gone={!busy} disabled={!busy} onclick={stop}

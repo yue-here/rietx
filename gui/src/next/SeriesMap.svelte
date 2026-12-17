@@ -41,6 +41,7 @@
   import { fontLoads } from "./fonts";
   import { deliver, IMAGE_ITEMS, IMAGE_SCALE, picture } from "./graphimage";
   import Menu, { type MenuAt } from "./Menu.svelte";
+  import { recomputeWords } from "../lib/statusbar";
   import type { StatusReadout } from "./readout";
   import {
     CUT_WIDTH, DIFF_LIMIT, bandRows, barPart, cividis, columnRanges, countLabel, cutValue, diverging,
@@ -78,6 +79,7 @@
     against = "x",
     onselect = () => {},
     onreadout = () => {},
+    onrecompute = () => {},
     say = () => {},
   }: {
     theme?: string;
@@ -96,6 +98,9 @@
     /** a click chose a row: the Series panel moves the selection */
     onselect?: (row: number) => void;
     onreadout?: (r: StatusReadout | null) => void;
+    /** the recompute's count for the status bar while fits are pending,
+     *  null once none is */
+    onrecompute?: (text: string | null) => void;
     say?: Say;
   } = $props();
 
@@ -193,12 +198,17 @@
     }
   }
 
-  /** "Recomputing fits 12 of 200…": a saved series holds no curves, so its
-   *  differences fill in as the server replays each fit (WP-2376 task 3) */
-  function recomputing(h: MapHeader): string {
+  /** "Recomputing fits (12/200)" while fits are pending, else null: a saved
+   *  series holds no curves, so its differences fill in as the server
+   *  replays each fit (WP-2376 task 3). The status bar says it. */
+  const recomputing = $derived.by(() => {
+    const h = answer?.header;
+    if (!h?.pending) return null;
     const done = h.fitted.filter(Boolean).length;
-    return `Recomputing fits ${done} of ${done + (h.pending ?? 0)}…`;
-  }
+    return recomputeWords(done, done + h.pending);
+  });
+  $effect(() => onrecompute(recomputing));
+  $effect(() => () => onrecompute(null));
 
   function fmtX(x: number): string {
     return String(Number(x.toPrecision(6)));
@@ -819,7 +829,6 @@
     <div class="gtitle">
       {#if header}
         <b>{titleLabel}</b>{#if titleX}<span>{titleX}</span>{/if}
-        {#if header.pending}<span>{recomputing(header)}</span>{/if}
       {:else if empty}<span>No patterns yet. Add them in the Patterns step.</span>
       {:else if failure}<span class="bad">{failure}</span>{/if}
     </div>
