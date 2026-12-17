@@ -597,7 +597,14 @@
   let offered = untrack(() => saveAt?.seq ?? 0);
   $effect(() => {
     const r = saveAt;
-    if (!r || r.seq === offered || !geo || unsupported || !viewButton) return;
+    if (!r || r.seq === offered) return;
+    // a load settled with nothing to draw drops the request: kept, the dialog
+    // would open unasked when a later load draws the structure
+    if (ready && (!geo || unsupported)) {
+      offered = r.seq;
+      return;
+    }
+    if (!geo || unsupported || !viewButton) return;
     offered = r.seq;
     untrack(() => choose("save"));
   });

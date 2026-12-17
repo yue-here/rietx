@@ -399,6 +399,7 @@
       oncurves(null);
       empty = exc instanceof ApiError && exc.empty;
       loadError = empty ? "" : (exc as Error).message;
+      savePicture();
       return;
     }
     if (seq !== fetchSeq || !host) return;
@@ -901,7 +902,13 @@
   let pictured = untrack(() => pictureAt?.seq ?? 0);
   function savePicture() {
     const r = pictureAt;
-    if (!r || r.seq === pictured || !chart) return;
+    if (!r || r.seq === pictured) return;
+    if (!chart) {
+      // a graph with nothing to draw drops the request: kept, it would save
+      // a picture unasked when a later run draws the pattern
+      if (empty || loadError) pictured = r.seq;
+      return;
+    }
     pictured = r.seq;
     // the panes paint in the frame after a build, and the picture is of them
     requestAnimationFrame(() => requestAnimationFrame(() => void exportAs("png")));

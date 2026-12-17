@@ -125,6 +125,9 @@
     extinction = null;
     pending = null;
     void choose(null);
+    // a row under a still pointer gets no pointerleave when its candidate
+    // is renumbered, so the old answer's dashed lines go here
+    void hover(null);
   }
 
   /** An engine event from the shell's stream: a search starting clears the
@@ -253,10 +256,15 @@
     }
     let got = linesOf.get(i);
     if (!got) {
+      const map = linesOf;
       got = api.candidateTicks(i).then(
         (t: any) => ({ label: `#${i + 1}`, two_theta: t.two_theta ?? [], hkl: t.hkl ?? [],
                        line: t.line, n_total: t.n_total ?? (t.two_theta?.length ?? 0) }),
-        () => null);
+        () => {
+          // a failure is not remembered: the next hover or click asks again
+          if (map.get(i) === got) map.delete(i);
+          return null;
+        });
       linesOf.set(i, got);
     }
     return got;
@@ -280,8 +288,12 @@
     const got = await lines(i);
     if (mine === hoverSeq) onhover(got);
   }
-  // the table leaving takes its hover with it
+  // the table leaving takes its hover with it: on unmount, and when a search
+  // replaces the table, since a removed row sends no pointerleave
   $effect(() => () => untrack(() => onhover(null)));
+  $effect(() => {
+    if (indexing) untrack(() => void hover(null));
+  });
 
   // -- the form (WP-1045) --------------------------------------------------
 
