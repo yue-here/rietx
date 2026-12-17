@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and stops at a run (ruling (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; the manual written for the new page; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; the manual written for the new page; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -258,8 +258,9 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       lists saved plans above the presets, with Save as new plan… (a taken name is refused)
       and Delete this plan. This lifts WP-2127 § Non-goals' named-plan line and WP-2231
       settled call 3.
-- [x] **⌘Z reaches past applied edits, never across a run** (rows 117 and 236). The
-      maintainer chose option (c) of the G3 question, 2026-12-17: "c sounds good (this seems
+- [x] **⌘Z reaches past applied edits, never across a run** (rows 117 and 236).
+      *Replaced by ruling (b), 2026-12-17: see the item "⌘Z steps back across a run and a
+      merge too".* The maintainer chose option (c) of the G3 question, 2026-12-17: "c sounds good (this seems
       to be the expected behaviour in normal software right?)". After the pending edits,
       ⌘Z checks out the parent of an applied edit, ⇧⌘Z the child again, and at a run the
       status bar says "Use History to undo past a refinement run." Built on the one list in
@@ -296,6 +297,24 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       otherwise, so `default` or `none` in a number box came out mono. A placeholder is always
       a word (§ Numbers and words on screen), so one rule in `gui/src/next/next.css` sets every
       placeholder in the words' face, `--sans-family`.
+- [x] **⌘Z steps back across a run and a merge too** (rows 117 and 236; ruling (b), which
+      replaced (c)). Yue, 2026-12-17: "undo: let's do b, then." He chose it on learning that
+      most desktop software lets undo walk back through every operation, slow ones
+      included, and that a step back deletes nothing. After the pending edits, ⌘Z checks
+      out the node before each move of the head: an Apply, a run or a merge is one step
+      (`gui/src/next/undo.ts:forward`). ⇧⌘Z moves forward along the same path. Past the
+      recorded steps, ⌘Z walks the tree one node at a time (`stepBack`). At a merge it
+      takes the first parent, the node the merge was made on, as git's `HEAD^` does. A move
+      made in History is still not undone: History marks it a jump (`WindowUndo.moved`),
+      and ⌘Z steps back from where it landed. The stop and its status-bar sentence are
+      gone. Recorded in `gui/STYLE.md` interaction rule 10.
+- [x] **The Plan menu heads its two groups "Plans" and "rietx presets".** The plans
+      runner's question (1) of 2026-12-17; settled by the ghostshift lead under the
+      design-source rule, since the prototype answers it. `gui/src/next/Menu.svelte` gains a
+      heading line (`MenuHeading`): it names the rows under it as one `role="group"` for a
+      screen reader, and it is no row, so focus, Tab and a click pass it by. "Plans" shows
+      only while a saved plan exists. The heading replaces the rule between the groups, as
+      in the prototype.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -466,6 +485,70 @@ npm --prefix gui test && npm --prefix gui run check
   page can show both if wanted.
   Next: wire the Interactive and History formatters to the Numbers choice, and the graph bar and
   action bar to density, when those files are free.
+- **2026-12-17** — undo (⌘Z across a run, ruling (b)), and the Plan menu's two headings.
+  PR #2349. ⌘Z now steps back across a refinement run and a merge, as across any applied edit.
+  The stop at a run and its status-bar sentence are gone. Nothing leaves the history: each
+  step is a checkout. The Plan menu now heads its groups "Plans" and "rietx presets", the
+  prototype's words.
+  *Done*: `gui/src/next/undo.ts` (`forward` replaces `editChain` and takes any node kind;
+  `stepBack` returns the first parent of any node; `EDIT_KINDS` and `stopText` are gone;
+  `WindowUndo.moved` takes a `jump` mark, and `markJump` sets it on a move already
+  recorded); `Frame.svelte` (a run in flight is read as one
+  move when it ends; History's moves are marked `jump`; the stop note is gone, and the
+  status bar now shows only a refused checkout); `History.svelte` (its `onmoved` names the
+  node it moved from and the one it moved to); `Menu.svelte` (`MenuHeading`, `MenuLine`, `menuBlocks`: a heading and
+  the rows after it, up to the next separator or heading, render as one `role="group"`
+  named by the heading); `Plan.svelte`'s plan menu. Recorded: the ruling's item above,
+  `gui/STYLE.md` interaction rule 10 (ruling (c) marked replaced), `gui/CLAUDE.md`'s ⌘Z
+  rule, and the manual's `gui-guide.md` § Plan and `gui-power.md`'s key table.
+  *Settled by Claude* (each with its grounds):
+  (1) At a merge, ⌘Z goes to the first parent. `Refinement.merge` records `[ours, theirs]`,
+  so the first parent is the head the merge was made on. This is git's `HEAD^`. The
+  alternative, asking which parent, puts a question in the way of every press.
+  (2) A run made in the page is one ⌘Z step, however many stage nodes it makes. Undo takes
+  back one operation in desktop software, and a run is one press of Refine. Before this,
+  each stage node the run frame reported mid-run became its own step, so the count of
+  presses depended on timing. Past the recorded steps (a node made before the page
+  loaded), ⌘Z walks the tree one node at a time, since a node does not record which run
+  made it.
+  (3) A move made in History is still not undone; (b) does not make that rule wrong. Ruling
+  (b) is about which nodes ⌘Z may cross. A History move is navigation and makes no node.
+  ⌘Z steps back from where it landed, as before. Under (c) the rule held by the tree's
+  shape alone. Under (b) a run counts as a forward move, so a Make current onto a later node
+  would have looked like a run and been undone. History now marks its moves (`jump`), so
+  the rule holds by where the move came from. History passes both ends of its move, since
+  the run frame can report the new head before History's call returns
+  (`WindowUndo.markJump`), and a branch at the head moves nothing. The alternative is to
+  undo a Make current, which takes the head back to where History found it.
+  (4) The report's Undo is unchanged: it moves the head to an earlier node, which is not a
+  forward move, so ⌘Z steps back from there.
+  (5) The menu heading's look, from the prototype and `gui/STYLE.md`: the section-heading
+  type step (`--text-xs`) in the muted ink, no weight of its own, its words on the labels'
+  left edge. The heading replaces the rule the menu drew between the two groups, as in the
+  prototype. "Plans" shows only while a saved plan exists (the lead's brief). The heading is
+  no row: focus, Tab and a click pass it by. The menu has no arrow-key or type-ahead
+  navigation, so there was nothing there to skip.
+  *Review*: `/code-review high --fix` found one defect, and its fix is a commit of its own.
+  The run frame could report a History move before History said it made it, so the move
+  was recorded unmarked and ⌘Z took it back. The fix marks the recorded move. The review
+  noted one edge left: a branch at the head would mark the latest move. History now passes
+  the head it moved from, so a branch at the head marks nothing.
+  *Questions for the maintainer*: none.
+  *Counts* (local, `[dev]` venv plus playwright, darwin/arm64, on main merged in, other
+  runners working beside it): vitest 1266 passed in 83 files, 4 of them new (two in
+  `undo.test.ts` net, two in `menuheading.test.ts`); svelte-check 0 errors. Browser:
+  `test_gui_undo_browser.py` 2 passed (its run case added); the inventory walk and the
+  layout file 85 passed. The run case fails with the run-folding line switched off (the head
+  stops at a stage node, not at the run's start), and passes with it. pytest
+  `test_gui_manual.py`, `test_gui_dist.py` (`RIETX_STALE_DIST=skip`),
+  `test_docs_consistency.py` and `test_gui_server.py`: 300 passed, 7 skipped. The fast suite
+  was not run locally: this branch changes no Python under `src/`, and its Python test
+  edits are browser files, which CI does not run. CI's fast matrix is the gate. ruff clean;
+  `tests.reader_output` unchanged; vale 0 errors.
+  *Not covered*: past the recorded steps, a run made before the page loaded takes one ⌘Z
+  per stage node. The old page (`/`) has no menu headings.
+  Next: the other gap rows, the review page and the swap, as before. Nothing here waits on
+  a ruling.
 
 - **2026-12-17** — plot: four of Yue's review notes of 2026-12-17 are built on the rebuilt page.
   The ‹ › pan buttons now sit in line with the x tick labels, at the plot area's two edges, and
