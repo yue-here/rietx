@@ -4443,8 +4443,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "scaled by s read about √s. A simulated pattern with no background, or "
             "crowded with peaks, can read above the threshold, so silence does not "
             "show that a scan was measured. The reader keeps the values "
-            "and the Poisson σ. A fit to such a scan gives a χ² and esds that measure "
-            "no counting error. A scan too short or too empty to judge, with fewer "
+            "and the Poisson σ. A fit to such a scan gives a χ² and GoF that measure "
+            "no counting error. The esds are scaled by χ², so a uniform scale cancels "
+            "from them, but those of a simulated or smoothed scan measure no counting "
+            "error either. A scan too short or too empty to judge, with fewer "
             "than about 100 points that have counts within two steps, is not checked."
         ),
     ),

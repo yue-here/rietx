@@ -126,10 +126,12 @@ MIN_Q_SPAN_PER_ANGSTROM = 1.0
 SUB_POISSON_RATIO = 0.25
 #: The fewest second-difference points the check speaks on, counting only
 #: those whose Poisson variance is above zero.  The median's own scatter is
-#: about 1.2/√n of the ratio, so at 100 the threshold sits six of those below
-#: 1; a shorter or emptier scan is not checked.  *(Chosen: WP-1316,
-#: 2026-12-17 — six median standard errors of margin; awaiting the
-#: maintainer's dated approval.)*
+#: about 1.2/√n of the ratio for independent points, so at 100 the threshold
+#: sits about five of those below 1 once the overlap of neighbouring stencils
+#: is allowed for; a shorter or emptier scan is not checked.  *(Chosen:
+#: WP-1316, 2026-12-17 — about five median standard errors of margin, and a
+#: measured null that never fell below 0.56; awaiting the maintainer's dated
+#: approval.)*
 SUB_POISSON_MIN_POINTS = 100
 #: The median of |z| for a standard normal z, which turns a median absolute
 #: deviation into a standard deviation.
@@ -683,14 +685,18 @@ def _sub_poisson(y: np.ndarray, *, path: Path, index: int,
                  f"{ratio:.2f} of what counts of its size give, where raw counts "
                  "give about 1. A simulated pattern carries no counting noise, "
                  "and counts smoothed, interpolated or scaled down before "
-                 "rounding carry less. Neither the χ² nor the esds of a fit to "
-                 "it then measure counting error."),
+                 "rounding carry less. The χ² and GoF of a fit to it then "
+                 "measure no counting error. Its esds are scaled by χ², so a "
+                 "uniform scale cancels from them, but a simulated or smoothed "
+                 "scan leaves them measuring no counting error either."),
         where=["sigma"],
         suggestion=("Check where the file came from. Quote no χ², GoF or esd "
-                    "from a fit to a simulated pattern. For counts that were "
-                    "smoothed or interpolated, write the esds the processing "
-                    "computed to the NXdata group's errors dataset, which the "
-                    "reader takes as σ."),
+                    "from a fit to a simulated pattern. For counts scaled before "
+                    "rounding, the esds stand and the χ² and GoF do not. For "
+                    "counts that were smoothed or interpolated, write the esds "
+                    "the processing computed to the NXdata group's errors "
+                    "dataset, which the reader takes as σ, or set pattern.sigma "
+                    "to them before the fit."),
         value=ratio))
 
 

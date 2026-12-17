@@ -2396,13 +2396,15 @@ ROWS: tuple[Row, ...] = (
                   "and the suggestion names each reading (issue #1618 item 1). "
                   "tests/test_reader_hdf5.py::test_a_noise_free_block_of_whole_numbers_is_read_and_reported, "
                   "::test_poisson_counts_at_any_level_read_silently"),
-        grounds=("The statistic is arithmetic on the counts and the package acts on "
-                 "nothing; it reports the number with its meaning (Rule 1, third kind)."),
+        grounds=("The Poisson scaling is arithmetic on the counts and the estimator is "
+                 "DER_SNR's; the package acts on nothing and reports the number with its "
+                 "meaning (Rule 1, third kind)."),
         response="warning",
-        responds=("quote no chi2, GoF, or esd of a cell, scale or fraction from a fit to "
-                  "the scan until the file is "
-                  "known to hold measured counts; for processed counts, supply the "
-                  "processing's esds in the NXdata errors dataset")),
+        responds=("quote no chi2 or GoF from a fit to the scan as counting error; quote "
+                  "no esd of a cell, scale or fraction from it while the scan may be "
+                  "simulated or smoothed (a uniform scale cancels from the chi2-scaled "
+                  "esds); for processed counts, supply the processing's esds in the "
+                  "NXdata errors dataset or as pattern.sigma")),
     Row("PATTERN_TOTAL_SCATTERING", "code", tier=3, ambiguity=1,
         evidence=("error; a refusal by file shape (issue #1240). It fires when the file's own "
                   "#L line labels its first two columns r and G/g, or Q and S/F; when its "
@@ -5624,11 +5626,12 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-17"),
     Row("rietx.io.formats.hdf5.SUB_POISSON_MIN_POINTS", "constant", tier=3, value=100,
         evidence=("the median's own scatter is about 1.2/sqrt(n) of the noise ratio for "
-                  "Poisson counts (the half-normal median's standard error), so at 100 "
-                  "second-difference points the 0.25 threshold sits about six of those "
-                  "below the ratio of 1 every measured scan has. Measured: Poisson scans "
-                  "with a peak, 22 mean counts from 0.02 to 1e4, 3000 draws each at 104 "
-                  "points, lowest ratio 0.56 (WP-1316 handover)"),
+                  "independent points (the half-normal median's standard error); "
+                  "neighbouring stencils share a value, so at 100 second-difference "
+                  "points the 0.25 threshold sits about five of those below the ratio "
+                  "of 1 every measured scan has. Measured: Poisson scans with a peak, "
+                  "22 mean counts from 0.02 to 1e4, 3000 draws each at 104 points "
+                  "(seed 1), lowest ratio 0.56 (WP-1316 handover, 2026-12-17)"),
         grounds=("A floor under which the check stays silent; a shorter scan is read "
                  "exactly as before. A wrong value costs a missed report on a short "
                  "scan, or a report the null measurement shows does not fire at 100, "
@@ -5647,8 +5650,11 @@ ROWS: tuple[Row, ...] = (
                   "fired on a measured pattern. Misses, measured: a noise-free pattern "
                   "with no background (12.7 sharp, 0.51 broad), one with 400 peaks (3.4), "
                   "a 3-point moving average of counts (0.45); a 5-point average reads 0.24 "
-                  "and counts scaled by s before rounding about sqrt(s). No Rietveld "
-                  "program runs such a check (recall, not searched); the estimator is "
+                  "and counts scaled by s before rounding about sqrt(s). The 26 files "
+                  "are development data: the value was chosen on them (0.5 was set "
+                  "aside because D1B fired), no held-out set exists, and no real HDF5 "
+                  "reel has been measured with this statistic. No Rietveld program "
+                  "runs such a check (recall, not searched); the estimator is "
                   "DER_SNR's (Stoehr et al. 2008)"),
         grounds=("Set a factor of four below raw counts' 1 and under the lowest real "
                  "file's 0.46, above the noise-free scan's 0, so a draw of counts "
