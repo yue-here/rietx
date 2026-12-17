@@ -494,10 +494,17 @@ npm --prefix gui test && npm --prefix gui run check
      what they drop is already named by their own `*_NOT_WRITTEN` warnings, which the dialog
      lists.
   *Measured* (rietx 1.15.0.dev0, `[dev]`, macOS arm64, Python 3.12):
-  `tests/test_export_loss.py` 24 passed; `tests/test_gui_file_menu.py` 32 passed; the audit,
+  `tests/test_gui_file_menu.py` 32 passed; the audit,
   help, skill, FullProf and file-menu files together 570 passed; vitest 1316 passed in 85
   files; svelte-check 0 errors; ruff clean; vale 0 errors; the reader output unchanged.
-  FAST_SUITE_LINE
+  The fast suite, once, under the serial lock, on the branch merged with main `8084aae29`
+  (before the review fixes): 18711 passed, 575 skipped, 31 xfailed, 5 failed in 16 min 40 s.
+  Two were `test_gui_dist.py`'s stale-dist rows, which CI skips since this PR carries no
+  dist. Three were this branch's and are fixed: a silence pair for the new warning
+  (`tests/silence.py`), `encoding=` in the new tests, and the help-key fixture. After the
+  review fixes, the writers', audit and silence files (`-k "fullprof or rhombohedral or
+  restate or topas or gsas or export or silence or audit"`, not slow) gave 2154 passed,
+  18 skipped, 1 xfailed; `tests/test_export_loss.py` 25 passed.
   Chromium with real clicks on `--scratch` copies, against a local build: fap at `/next`,
   nac at `/`. The row reads For another program…; each program shows its list; FullProf
   lists axial divergence on fap and nothing on nac (its K = 0.99 is now exact); Export
@@ -545,6 +552,12 @@ npm --prefix gui test && npm --prefix gui run check
   - **TOPAS transparency as `th2_offset`: holds on derivation; no run.** Sign and unit share
     the displacement line's TOPAS oracle; that two `th2_offset` lines add is recalled, not
     checked. What would change it: a TOPAS run with both terms showing another shift.
+  *Review*: `/code-review high --fix` found two faults and fixed both. A rhombohedral
+  phase's March-Dollase axis was written unchanged after the hexagonal restatement, so
+  FullProf textured the wrong plane; it is now restated ((111) becomes (001)). Under
+  `strict=False` a rhombohedral phase with an anisotropic site was still refused, because
+  the restatement refuses a tensor; the site now becomes its B(eq) first. Both are pinned by
+  `test_a_rhombohedral_phase_keeps_its_texture_axis_and_its_aniso_site`.
   *Gotchas*: the branch also adds four lines to closed WP-2133, from the earlier file-menu
   session: a correction to its own record (decision 13 amended), so it stays.
   Next: the maintainer answers (a) to (e); then the remaining gap rows, the manual and the
