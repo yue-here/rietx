@@ -306,3 +306,23 @@ def test_a_lost_setting_names_itself_for_the_dialog():
     with pytest.raises(TypeError, match="setting="):
         setting_changed(False, [], "refused", where="instrument.background",
                         message="m")
+
+
+@pytest.mark.parametrize("change", [
+    lambda g: setattr(g, "thickness_mm", 0.5),
+    lambda g: setattr(g, "kind", "flat_plate_transmission"),
+], ids=["thickness", "transmission"])
+def test_topas_names_the_absorption_rietx_infers_under_strict_false(tmp_path, change):
+    """An absorption rietx applies with no µR or µt stated has no TOPAS
+    statement; the GUI's export names it, so its list cannot say every setting
+    was exported (WP-2378's review). The default writes it as before, the
+    writers' default being an open question on the PR."""
+    inst = _xray(1.54)
+    change(inst.geometry)
+    write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
+                    pattern=_pattern(), diagnostics=[])
+    d = []
+    write_topas_inp(_cubic("Mn"), tmp_path / "b.inp", instrument=inst,
+                    pattern=_pattern(), diagnostics=d, strict=False)
+    assert [x.message for x in _changed(d)] == [
+        "Absorption correction. The file states none."]

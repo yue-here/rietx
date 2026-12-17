@@ -506,7 +506,8 @@
             <p class="muted">Checking…</p>
           {:else if dialog.lost.length}
             <h3>Not exported:</h3>
-            {#each dialog.lost as g (g.group)}
+            <!-- keyed by position: two phases may share a name -->
+            {#each dialog.lost as g, gi (gi)}
               <h4>{g.group}</h4>
               <ul>{#each g.items as it, i (i)}
                 <li><span>{it.setting}</span><span class="muted">{lostState(it)}</span></li>

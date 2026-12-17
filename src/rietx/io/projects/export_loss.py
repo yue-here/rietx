@@ -145,6 +145,11 @@ def policy(strict: bool, diagnostics: list | None):
         _POLICY.reset(token)
 
 
+def export_strict() -> bool:
+    """Whether the write :func:`policy` holds is strict (True outside one)."""
+    return _POLICY.get()[0]
+
+
 def lost(refusal: str, *, where: str, message: str, level: str = "warning",
          setting: str | None = None, instead: str | None = None) -> None:
     """:func:`setting_changed` under the policy :func:`policy` set (strict

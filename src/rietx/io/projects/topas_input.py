@@ -708,6 +708,30 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
                  + ". The file states none.",
                  setting=("Surface roughness" if name == "surface_roughness"
                           else "Absorption correction"))
+    from .export_loss import export_strict
+
+    # the absorption rietx applies with neither mu_r nor mu_t stated, as the
+    # FullProf writer's `_instrument_terms` names it: a mu_r estimated from a
+    # capillary radius, a finite thickness without a stated mu_t, and the
+    # transmission plate's sec(theta) volume factor
+    implied = None
+    if geom.kind == "flat_plate_transmission":
+        implied = "instrument.geometry.kind"
+    elif (geom.kind == "debye_scherrer" and geom.mu_r is None
+          and geom.capillary_radius_mm is not None):
+        implied = "instrument.geometry.capillary_radius_mm"
+    elif geom.mu_t is None and geom.thickness_mm is not None:
+        implied = "instrument.geometry.thickness_mm"
+    # under the default the writer has always written these silently, and
+    # whether it should refuse them is the open question on the writers'
+    # default (WP-2378); under strict=False the file is the GUI's export, so
+    # the loss is named
+    if implied is not None and not export_strict():
+        lost(f"{implied} makes rietx apply an absorption correction, which has "
+             f"no measured TOPAS mapping in this writer; refused rather than "
+             f"dropped", where=implied,
+             message="Absorption correction. The file states none.",
+             setting="Absorption correction")
     if getattr(source, "harmonics", None):
         lost("a λ/n harmonic has no TOPAS statement in this writer",
              where="instrument.source.harmonics",
