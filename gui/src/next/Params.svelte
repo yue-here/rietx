@@ -760,10 +760,11 @@
 
   /** Every U^ij DOF of an atom, filtered or not: exactly what the site
    *  symmetry lets move (`phases.i.atoms.j.adp.*`), which the matrix's one
-   *  box frees or fixes together. */
+   *  box frees or fixes together. A held DOF stays out, as a group head's
+   *  box leaves its held members alone. */
   function adpRows(atom: AtomRow): ParamRow[] {
     const prefix = `${atom.path}.adp.`;
-    return rows.filter((r) => r.path.startsWith(prefix) && (r.refinable || r.vary));
+    return rows.filter((r) => r.path.startsWith(prefix) && (r.refinable || r.vary) && !isHeld(r));
   }
 
   /** The free elements of an atom's matrix, each with the DOF it names. */
@@ -816,10 +817,16 @@
     if (m.kind === "adp") {
       // one row per free element, ticked while it refines; a menu of
       // checkboxes stays open while you tick (`gui/STYLE.md` § Components)
-      return adpCells(m.path).map(({ label, dof }) => ({
-        id: dof.path, label: `Refine ${label}`, checked: varyOf(dof, varyEdits),
-        disabled: busy || isHeld(dof), title: isHeld(dof) ? dof.held_because || "held" : undefined,
-      }));
+      // an element the table will not free (held, locked, fixed by the mode)
+      // is shown greyed with the server's reason, never as a live row that
+      // does nothing when ticked
+      return adpCells(m.path).map(({ label, dof }) => {
+        const stuck = isHeld(dof) || !(dof.refinable || dof.vary);
+        return {
+          id: dof.path, label: `Refine ${label}`, checked: varyOf(dof, varyEdits),
+          disabled: busy || stuck, title: stuck ? dof.held_because || "held" : undefined,
+        };
+      });
     }
     const aniso = siteOf(m.phase, m.atom)?.aniso ?? false;
     return [
@@ -1745,9 +1752,13 @@
   // value 200 px from the foot put the list's last lines off screen)
   $effect(() => {
     const e = editor;
+    // `popHeight` reruns this on a resize; the height itself is read live,
+    // since a popover reopened on another value keeps the element, and the
+    // binding holds the last value's height until its observer fires
     if (!e || !e.below || !popHeight) return;
-    const foot = e.top + e.height + 4 + popHeight;
-    if (foot > window.innerHeight - 8 && e.top - 4 - popHeight >= 8) {
+    const tall = document.getElementById("value-popover")?.offsetHeight ?? popHeight;
+    const foot = e.top + e.height + 4 + tall;
+    if (foot > window.innerHeight - 8 && e.top - 4 - tall >= 8) {
       editor = { ...e, below: false };
     }
   });
@@ -2227,7 +2238,7 @@
                   ?? adp.dofs[0]?.help_key ?? null)}>U<sub>ij</sub></Help>{/if}</td>
                 <td></td>
                 <td></td>
-                <td class="lk">{#if r === 0 && tensor.length}<input type="checkbox" class="vary"
+                <td class="lk">{#if r === 0 && tensor.length && staged}{@render badge(tensor, `${atom.label}'s whole Uij`)}{:else if r === 0 && tensor.length}<input type="checkbox" class="vary"
                   checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
                   aria-label="refine {atom.label}'s whole Uij"
                   onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)} />{/if}</td>

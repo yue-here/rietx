@@ -471,6 +471,32 @@ describe("the Parameters panel's menus", () => {
     expect(menuLabels()).toEqual(["Refine U₁₁", "Refine U₃₃"]);
   });
 
+  it("leaves a held or unfreeable element out of the tensor's box, and greys it in the menu", async () => {
+    withAdp = true;
+    // U₃₃'s DOF is held; U₁₁'s is fixed by the mode, so the table will not free it
+    ADP_ROWS[0].held = true;
+    ADP_ROWS[0].held_because = "held";
+    ADP_ROWS[1].refinable = false;
+    ADP_ROWS[1].held_because = "fixed by the intensity mode";
+    try {
+      await open();
+      // nothing left for the box to free: the matrix carries none
+      expect(document.querySelector(".atomtab tr.uij input.vary")).toBeNull();
+      named("F1 Uij actions")!.click();
+      flushSync();
+      const item = (label: string) => named(label)!;
+      expect(item("Refine U₁₁").getAttribute("aria-disabled") === "true"
+        || (item("Refine U₁₁") as HTMLButtonElement).disabled).toBe(true);
+      expect(item("Refine U₁₁").title).toBe("fixed by the intensity mode");
+      expect(item("Refine U₃₃").title).toBe("held");
+    } finally {
+      ADP_ROWS[0].held = false;
+      ADP_ROWS[0].held_because = "";
+      ADP_ROWS[1].refinable = true;
+      ADP_ROWS[1].held_because = "";
+    }
+  });
+
   it("takes a shift-range down the U^ij lines' values", async () => {
     withAdp = true;
     await open();

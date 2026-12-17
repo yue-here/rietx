@@ -1211,7 +1211,11 @@ def params_probes(state):
         assert heads.locator("tr.group th[colspan='3']").inner_text().strip().endswith("Position")
         assert matrix.first.locator('[data-u="U₁₁"] .ul').inner_text() == "U₁₁"
         assert matrix.nth(2).locator('[data-u="U₃₃"] .ul').inner_text() == "U₃₃"
-        # one box, the whole tensor: La's one ADP DOF goes free in one Apply
+        # one box, the whole tensor: La's one ADP DOF goes free in one Apply.
+        # A fresh page refines by the staged plan, where the matrix shows its
+        # stage as every group does; as ticked, the box is back
+        _see(matrix.first.locator("td.lk [data-stage-badge]"))
+        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
         tensor = p.get_by_role("checkbox", name="refine La's whole Uij", exact=True)
         tensor.click()
         _btn(p.locator(".actions"), "Apply").click()
