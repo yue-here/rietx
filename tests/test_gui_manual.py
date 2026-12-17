@@ -16,9 +16,9 @@ So the two vocabularies a GUI chapter is *about* are partitioned the way
 
 * every route in the server's table is named in a GUI chapter or excluded with
   a written reason — a new route fails this until one or the other is true;
-* every tab in the live tab strip is named in a GUI chapter, the strip arriving
-  as a committed corpus that vitest writes from the app's own `TABS`
-  (`tests/data/gui/panels.json`, the `test_gui_fnmatch.py` mechanism with the
+* every tab, workflow and step on the page is named in a GUI chapter, the
+  strips arriving as a committed corpus that vitest writes from the page's own
+  data (`tests/data/gui/panels.json`, the `test_gui_fnmatch.py` mechanism with the
   authorities swapped: TypeScript owns the strip, python proves the manual
   states it).
 
@@ -49,6 +49,9 @@ ROUTES_PAGE = DOCS_TREE / "reference" / "gui-power.md"
 PANELS_CORPUS = REPO_ROOT / "tests" / "data" / "gui" / "panels.json"
 SHOTS_DIR = DOCS_TREE / "screenshots"
 MAKE_SHOTS = DOCS_TREE / "make_screenshots.py"
+GUIDE = DOCS_TREE / "reference" / "gui-guide.md"
+#: Where the page's `?` boxes name the section of the guide they link to.
+HELPBOX = REPO_ROOT / "gui" / "src" / "next" / "helpbox.ts"
 
 IMAGE_REF = re.compile(r"^```\{image\}\s+(\S+)\s*$", re.M)
 
@@ -290,24 +293,53 @@ def test_nothing_gitignores_the_screenshots():
 
 
 def test_every_panel_is_named_in_a_chapter():
-    """Every tab in the live strip is named in a GUI chapter.
+    """Every tab, workflow and workflow step of the page is named in a GUI chapter.
 
-    The corpus is written by `gui/src/lib/tabs.test.ts` from the same `TABS`
-    the app renders, so this cannot be satisfied by a stale list: a renamed tab
-    rewrites the corpus, and the chapter that still uses the old word fails
-    here.
+    The corpus is written by `gui/src/lib/tabs.test.ts` from the same strips
+    the page renders (`gui/src/next/tabs.ts`, `gui/src/lib/workflows.ts`), so
+    this cannot be satisfied by a stale list: a renamed tab rewrites the
+    corpus, and the chapter that still uses the old word fails here.
     """
     assert PANELS_CORPUS.exists(), (
         f"{PANELS_CORPUS} missing — run `npm --prefix gui test` to write it"
     )
     panels = json.loads(PANELS_CORPUS.read_text(encoding="utf-8"))
-    # both strips: the panel tabs on the right and, since WP-2123, the graph
-    # tabs over the plot, which a reader meets as tabs just the same
-    labels = [entry["label"] for entry in panels["tabs"] + panels["graph_tabs"]]
+    # the three strips (the graphs, the model's tabs, the bottom panel), then
+    # each built workflow and its steps, which a reader meets as places too
+    labels = [entry["label"] for key in ("graph_tabs", "tabs", "bottom_tabs")
+              for entry in panels[key]]
+    labels += [flow["label"] for flow in panels["workflows"]]
+    labels += [step for flow in panels["workflows"] for step in flow["steps"]]
     assert labels, "the panel corpus carries no tabs"
     prose = "\n".join(page.read_text(encoding="utf-8") for page in GUI_PAGES)
     missing = [label for label in labels if not re.search(rf"\b{re.escape(label)}\b", prose)]
     assert not missing, (
-        f"tab(s) the GUI chapters never name: {missing} — the strip is "
-        f"{labels}"
+        f"tab(s), workflow(s) or step(s) the GUI chapters never name: {missing}"
+    )
+
+
+def _anchors(page: Path) -> set[str]:
+    """The anchors a page's built HTML carries: its headings to h3, as
+    `myst_heading_anchors = 3` slugs them, and its explicit `(label)=` targets."""
+    text = page.read_text(encoding="utf-8")
+    found = set(re.findall(r"^\(([a-z0-9-]+)\)=\s*$", text, re.M))
+    for heading in re.findall(r"^#{1,3} (.+)$", text, re.M):
+        slug = re.sub(r"[^\w\s-]", "", heading.lower().replace("`", "")).strip()
+        found.add(re.sub(r"[\s]+", "-", slug))
+    return found
+
+
+def test_every_help_box_links_a_section_of_the_guide():
+    """A `?` box's manual link lands on a section that exists.
+
+    The page builds the link from the entry's `anchor` (`HelpBox.svelte`), and
+    a browser follows an anchor that names nothing to the top of the page with
+    no error, so a renamed heading would break every box that named it in
+    silence.
+    """
+    anchors = set(re.findall(r'anchor:\s*"([^"]+)"', HELPBOX.read_text(encoding="utf-8")))
+    assert anchors, f"no anchor found in {_rel(HELPBOX)} — has its shape moved?"
+    missing = sorted(anchors - _anchors(GUIDE))
+    assert not missing, (
+        f"`?` box anchor(s) {missing} name no heading or label in {_rel(GUIDE)}"
     )
