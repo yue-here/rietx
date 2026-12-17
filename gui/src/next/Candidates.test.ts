@@ -221,6 +221,30 @@ describe("the Index step", () => {
     expect(button("Index again").classList.contains("ghost")).toBe(true);
   });
 
+  it("hands up a hovered row's lines, once per row, and none when the pointer leaves (WP-2378)", async () => {
+    doc = { indexing: indexing() };
+    answer = answered;
+    const hovered: any[] = [];
+    await boot({ onhover: (c: any) => hovered.push(c) });
+    const rows = [...document.querySelectorAll<HTMLElement>("table.cands tbody tr")];
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#2", two_theta: [11, 20] });
+    rows[1].dispatchEvent(new PointerEvent("pointerleave"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    // the click after a hover draws the same lines, asked for once
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    rows[1].click();
+    await settle();
+    expect(drawn.at(-1)).toMatchObject({ label: "#2" });
+    expect(candidateTicks).toHaveBeenCalledTimes(1);
+    // the table going takes its hover with it
+    unmount(app);
+    app = null;
+    expect(hovered.at(-1)).toBeNull();
+  });
+
   it("says what the run asked for, whatever the form says after it", async () => {
     doc = { indexing: indexing() };
     await boot();
