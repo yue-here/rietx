@@ -2032,8 +2032,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         anchor=_CONFIDENCE_GATE,
     ),
     "volume_too_small": HelpEntry(
-        title="Cell too small for one atom",
-        label="cell too small for one atom",
+        title="Cell under 15 Å³",
+        label="cell under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, the floor every search keeps unless the "
             "caller lowers it. Check the wavelength, which scales every volume by its "
@@ -3862,7 +3862,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "INDEX_VOLUME_TOO_SMALL": HelpEntry(
-        title="The cell is too small for one atom",
+        title="The cell is under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, so the grade is capped at medium. The "
             "search keeps that floor unless the caller lowers `min_volume`. A wrong "
