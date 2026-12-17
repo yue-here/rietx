@@ -49,7 +49,8 @@ name: Kernels
 # to numpy oracles written in the test, and the fogged rasteriser (1.5.0),
 # whose cases test_raster_kernels.py skips without it, and the monochromator
 # box's four kernels (1.6.0), which test_compiled_kernels.py holds to
-# src/rietx/model/profiles/box.py and skips without them.
+# src/rietx/model/profiles/box.py and skips without them.  It asserts too that
+# the wheel ships kernels/LICENSE-3RD-PARTY.md, the licences of the crates it links.
 # The numpy path itself lives in
 # src/rietx/model/forward.py.  ci.yml's fast suite tests a change there
 # against the published wheel, so it is not a trigger here.
@@ -178,6 +179,9 @@ jobs:
           assert all(hasattr(k, n) for n in ("omega_sym_box", "omega_fcj_box", "bases_sym_box",
                                              "bases_fcj_box", "box_erf")), \
               "this run's wheel has no box kernels, so test_compiled_kernels.py would skip them"
+          shipped = [str(f) for f in md.distribution("rietx-kernels").files or ()]
+          assert any(f.endswith("licenses/LICENSE-3RD-PARTY.md") for f in shipped), \
+              "this run's wheel does not ship the linked crates' licences, LICENSE-3RD-PARTY.md"
           PY
       - name: The refusals
         run: '"$PY" -m pytest tests/test_rietx_kernels.py'

@@ -441,6 +441,36 @@ def test_a_path_is_judged_by_what_a_commit_holds_never_the_disk(monkeypatch):
     assert len(found) == 1 and "no file" in found[0], found
 
 
+# Crates only the kernel crate's build scripts use: cargo-about leaves them out
+# of kernels/LICENSE-3RD-PARTY.md (`ignore-build-dependencies`), since the
+# wheel carries nothing of them.
+_KERNEL_BUILD_ONLY = {"autocfg", "pyo3-build-config", "target-lexicon"}
+
+
+def test_the_kernel_wheel_s_licences_name_every_locked_crate_at_its_version():
+    """`kernels/LICENSE-3RD-PARTY.md` is generated from `kernels/Cargo.lock` (its
+    header has the command), so a dependency added or bumped without
+    regenerating it would ship a wheel whose notices miss a crate or name
+    another version.  Every locked crate but the build-only ones is named in a
+    heading at its locked version, no heading names one the lock lacks, and the
+    wheel's metadata lists the file."""
+    import tomllib
+
+    kernels = ROOT / "kernels"
+    lock = tomllib.loads((kernels / "Cargo.lock").read_text(encoding="utf-8"))
+    locked = {(p["name"], p["version"]) for p in lock["package"]
+              if p["name"] != "rietx-kernels" and p["name"] not in _KERNEL_BUILD_ONLY}
+    text = (kernels / "LICENSE-3RD-PARTY.md").read_text(encoding="utf-8")
+    named = {(name, version) for head in re.findall(r"^## (.+) \([^)]+\)$", text, re.M)
+             for name, version in re.findall(r"`([^`]+)` ([^,\s]+)", head)}
+    assert named == locked, (
+        "regenerate kernels/LICENSE-3RD-PARTY.md (its header has the command): "
+        f"locked but not named {sorted(locked - named)}, named but not locked "
+        f"{sorted(named - locked)}")
+    project = tomllib.loads((kernels / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "LICENSE-3RD-PARTY.md" in project["project"]["license-files"]
+
+
 def test_template_declares_both_handover_entry_forms():
     """TEMPLATE.md is where a session learns the format; the hook and this test
     both depend on it saying the same thing."""
