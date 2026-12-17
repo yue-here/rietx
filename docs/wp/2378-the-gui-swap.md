@@ -148,7 +148,7 @@ No flag, threshold or automatic action. The inventory walk is a test.
       twelve starting states on a fresh page each, at 1440 and 700 px. Its skips are named in
       `SWEEP_SKIP`: the panel toggles, which ask for the move, and the run and checkout verbs,
       which have their own tests.
-- [ ] **File › Export › Pattern plot and Structure image** (inventory rows 36 and 79; row 225's
+- [x] **File › Export › Pattern plot and Structure image** (inventory rows 36 and 79; row 225's
       Pattern plot half is row 36;
       issue #1667 item 1): the File menu's Export lists both pictures, through the writers the
       Pattern and Structure graphs' context menus use (`gui/src/next/graphimage.ts`). Today
@@ -161,14 +161,14 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       holds the project path (`gui/src/panels/FileMenu.svelte`, the `fm-name` button's `title`).
 - [ ] **Row 13, every `?` box names ⌘K at its foot.** The foot has the manual link alone
       (`gui/src/next/HelpBox.svelte`, `.foot`). The palette lost its button on that promise.
-- [ ] **Row 38, a chosen indexing candidate gets a legend entry, `#n`.** The Pattern graph's key
+- [x] **Row 38, a chosen indexing candidate gets a legend entry, `#n`.** The Pattern graph's key
       lists curves and the comparison only (`gui/src/next/Pattern.svelte`, `layout`'s `key`).
-- [ ] **Row 49, ‹ › pan the Pattern graph while it is zoomed.** The graph's controls carry View
+- [x] **Row 49, ‹ › pan the Pattern graph while it is zoomed.** The graph's controls carry View
       and Show all (`gui/src/next/Pattern.svelte`, `.gctl`).
-- [ ] **Row 54, the Pattern graph's empty state offers Refine.** The `{#if empty}` branch of
+- [x] **Row 54, the Pattern graph's empty state offers Refine.** The `{#if empty}` branch of
       `gui/src/next/Pattern.svelte` has words and no button. The walk could not draw it on a
       project with a pattern, so the row is read from the source.
-- [ ] **Row 56, hovering a candidate draws its lines on the Pattern graph.** The walk's hover
+- [x] **Row 56, hovering a candidate draws its lines on the Pattern graph.** The walk's hover
       changed no pixel of the plot (`gui/src/next/Candidates.svelte`, the `cands` rows).
 - [ ] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
       an expression tie, which the milestone lists as owed. Blocked, not this WP's to build.
@@ -270,8 +270,9 @@ npm --prefix gui test && npm --prefix gui run check
   photographed a page whose Refine ran no fit; it now raises.
   *Left for the swap*: tutorial 03 (`examples/tutorials/03_peaks_indexing_pawley.py`) describes
   the old Peaks tab's gestures and links the stable manual, so it changes when the swap ships.
-  *Shots a gap PR may change*: `pattern-graph`, `first-fit` and `refit-pattern` (rows 38, 49, 54,
-  56: the legend, the pan arrows, the empty state); `parameters` (rows 97, 130, 131);
+  *Shots a gap PR may change*: G1 (#2319) merged after the shots were taken, and none of them
+  shows its rows (no candidate, no zoom, no empty pattern), so they stand; `parameters` (rows 97,
+  130, 131);
   `plan-ladder` and `refit-plan` (rows 104, 110); `empty-state` (row 6's tooltip does not show).
   No shot covers Series (row 178).
   *Gotchas*: the bottom panel opens 200 px tall, which shows three History rows, so the script
@@ -288,6 +289,62 @@ npm --prefix gui test && npm --prefix gui run check
   control has no field term, the chapters quote the page's own words and coin none.
   *For Yue*: none from this item.
 
+- **2026-12-17** — G1, the Pattern graph and File › Export. Six of the walk's gaps are built,
+  and the walk now reaches each of them with real clicks: 199 of the 233 live rows, up from 193,
+  with 13 gaps left. File › Export lists the Pattern graph's and the Structure graph's pictures,
+  so a person who never right-clicks a graph still finds them. The Pattern graph's key names a
+  chosen indexing candidate as `#n`, and hovering a candidate row draws that cell's lines before
+  the click. ‹ › move a zoomed pattern sideways, and the graph's empty state offers Refine.
+  PR #2319 carries this work.
+  *Done*: Export › Pattern plot (PNG)… and Structure image (PNG)… (rows 36, 79; row 225's Pattern
+  plot half), handed to the shared File menu as an optional list (`lib/filemenu.ts` `pictures`),
+  each saved by its graph's own writer after `Frame.svelte`'s `savePicture` brings that graph
+  forward, as the Report's framing does; the key's `#n` entry, a switch like the other curves
+  (row 38); ‹ › (row 49); the empty state's Refine (row 54); the hovered candidate's lines,
+  dashed in the chosen lines' grey, fetched once per row per answer (row 56). The walk's six
+  `GAPS` lines are gone and its probes act: Export › Pattern plot from the Peaks graph downloads
+  `pattern.png`, Export › Structure image from the Pattern graph opens Save image, › moves the
+  zoomed picture, and the empty state is made by answering the curves route with `NO_RESULT`.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12, load
+  average 33-60 from other sessions): the walk's pattern, graphs, fresh, keys and indexing
+  sections pass, rows 36, 38, 49, 54, 56 and 79 reached; row 244 failed once under that load
+  and passed alone on the rerun. vitest 1226 passed in 80 files (1217 before, 9 added); svelte-check 0
+  errors. Every `tests/*_browser.py` file, on the final tree at the same load:
+  the walk and the layout tests 84 passed and 1 failed, row 55 (a peak row's hover), which this
+  branch does not touch, and that section passed alone; the other twelve files 152 passed and
+  1 failed, today's 3D viewer drawing nothing, which passed alone. Browser tests do not run in
+  CI, so these are local counts. The fast suite did not run locally: the branch changes no
+  Python outside a browser file, which skips without playwright.
+  *Review*: `/code-review high --fix` found three faults and fixed each, with a test for
+  two: an Export request made while its graph had nothing to draw saved a picture unasked after
+  a later run; a hovered row's dashed lines outlived a search that replaced the table; a failed
+  lines fetch was remembered until the next answer.
+  *Settled by Claude* (under `gui/STYLE.md` and the prototype; the review page of precondition 4
+  shows each): the labels Pattern plot (PNG) (the prototype's) and Structure image (PNG) (the
+  same form), after the server's files behind a rule and ahead of the Console's script, as the
+  prototype orders them; choosing one brings its graph forward (`frameWindow`'s precedent), and
+  Structure image opens that graph's own Save image choices rather than saving at once; neither
+  waits on a run in flight, as the graphs' own items do not; Structure image is greyed with no
+  phase and outside Refinement, its tooltip saying why. The `#n` entry follows the compared
+  node and precedes Preview, its swatch a full-height line in `--line-strong`, the chosen lines'
+  ink; a newly chosen candidate arrives drawn, and Show only the data hides it. The hovered lines
+  are dashed (§ Interaction, rule 9: a hover previews the click). ‹ › take the icon-button
+  register, not the prototype's smaller bordered box (principle 9), pan by half the view as the
+  prototype's do, and stop at the pattern's ends; they keep their place hidden where they cannot
+  move. The empty state's Refine is an outlined button, since the action bar holds the window's
+  one primary, and a series member, which is no fit to refine, gets none. `panels/FileMenu.svelte`
+  is shared with today's page and gained optional props rather than moving under `next/`, as
+  WP-2212 and WP-2243 did; today's page passes none, and a vitest holds its list unchanged.
+  *For the maintainer*: the prototype puts › at the plot's lower-right corner. Here the plot's
+  right margin is about 23 px, narrower than a button, so › stands just before the x axis's
+  "° 2θ" hint, about 60 px in from the corner; ‹ is at the lower-left corner as drawn. Moving it
+  to the corner means widening the right margin or shrinking the button. It is on the review
+  page with the rest.
+  *Gotchas*: a graph's picture needs the graph mounted, and every graph tab unmounts when it is
+  not shown, so a request bumps a counter a tick after the switch; a request already standing
+  when a graph mounts is an old one and saves nothing. The walk's row 54 needs the curves route
+  intercepted, since a project with a pattern always draws it.
+  Next: G2 and G3's rows, then the manual, the review page and the swap.
 - **2026-12-17** — The rebuilt page can now be measured against the old one, row by row. A
   browser walk clicks through WP-2214's inventory on `/next` and finds 193 of its 233 live rows
   reachable. Nineteen are missing, and each is now a task above with the file that holds it.

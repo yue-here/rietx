@@ -30,7 +30,7 @@
   import Structure from "./Structure.svelte";
   import Recovery from "../panels/Recovery.svelte";
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
-  import { projectStem } from "../lib/filemenu";
+  import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft,
            type ModelDraft } from "../lib/recovery";
@@ -200,6 +200,8 @@
   let candidatesPanel: ReturnType<typeof Candidates> | undefined = $state();
   /** the candidate whose lines the Pattern graph draws (round 11, call 9) */
   let candidateLines = $state.raw<CandidateOverlay | null>(null);
+  /** the candidate row under the pointer, drawn dashed (inventory row 56) */
+  let candidateHover = $state.raw<CandidateOverlay | null>(null);
   /** the Fit peaks step's windows: the groups its list draws, the one chosen
    *  and how many the list holds (WP-2240 task 6) */
   let fitGroups = $state.raw<{ groups: number[]; focused: number | null; total: number }>(
@@ -437,6 +439,32 @@
     frameAt = { two_theta: (lo + hi) / 2, span: hi - lo, seq: (frameAt?.seq ?? 0) + 1 };
   }
 
+  /** The graphs' pictures under File › Export (WP-2378, inventory rows 36 and
+   *  79, the prototype's "Pattern plot (PNG)"). Each is saved by its graph's
+   *  own writer, the one its context menu uses, so the item brings that graph
+   *  forward first, as the Report frames a region (`frameWindow`). */
+  const pictures = $derived<Picture[]>([
+    { id: "pattern", label: "Pattern plot (PNG)" },
+    { id: "structure", label: "Structure image (PNG)",
+      disabled: noPhases || !graphTabs.some((t) => t.id === "structure"),
+      title: noPhases ? "No phase to draw"
+        : !graphTabs.some((t) => t.id === "structure") ? "The Structure graph is in the Refinement workflow"
+        : undefined },
+  ]);
+  /** A request to save a graph's picture, with a count so the same request
+   *  made twice saves twice; asked a tick after the graph is brought forward,
+   *  so a graph mounted by the switch takes it as new. */
+  let pictureAt = $state<{ seq: number } | null>(null);
+  let structureSaveAt = $state<{ seq: number } | null>(null);
+  async function savePicture(id: string) {
+    if (id !== "pattern" && id !== "structure") return;
+    if (!showGraphs) showGraphs = true;
+    graphTab = id;
+    await tick();
+    if (id === "pattern") pictureAt = { seq: (pictureAt?.seq ?? 0) + 1 };
+    else structureSaveAt = { seq: (structureSaveAt?.seq ?? 0) + 1 };
+  }
+
   /** The entry the lines written in this turn of the event loop share: one
    *  action's echoes land together, so they draw under one timestamp. */
   let entry = 0;
@@ -574,6 +602,7 @@
     applied = null;
     // the Fit and Index steps hand these up from panels `opens` starts over
     candidateLines = null;
+    candidateHover = null;
     fitGroups = { groups: [], focused: null, total: 0 };
     protocolError = "";
     baseCurves = null;
@@ -1225,7 +1254,8 @@
   <span class="proj">
     <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
-      onproject={(doc) => (project = doc)} onclosed={closed} />
+      onproject={(doc) => (project = doc)} onclosed={closed}
+      {pictures} onpicture={(id) => void savePicture(id)} />
   </span>
   <span class="gap"></span>
   <button class="ib" aria-label="Settings" title={`Settings\n${mod},`}
@@ -1278,6 +1308,8 @@
               peaksActive={wf === "index"} peaks={wf === "index" ? peaksPayload?.peaks ?? null : null}
               groups={wf === "index" ? peaksPayload?.groups ?? null : null}
               candidate={wf === "index" ? candidateLines : null}
+              candidateHover={wf === "index" ? candidateHover : null}
+              {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
               bind:selectedPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
               onpeakundo={() => indexingPanel?.undo() ?? Promise.resolve(false)} />
@@ -1296,7 +1328,7 @@
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
               onmoved={structureMoved} />
           {:else if graphTab === "structure"}
-            <Structure {head} {busy} {theme} {say} values={sliderValues}
+            <Structure saveAt={structureSaveAt} {head} {busy} {theme} {say} values={sliderValues}
               projectPath={project?.path ?? null} onreadout={(r) => (reading = r)} />
           {:else if graphTab === "trends" && wf === "series"}
             <SeriesTrends trends={seriesTrends} running={busy && run?.run?.kind === "series"}
@@ -1404,7 +1436,7 @@
             <Candidates bind:this={candidatesPanel} {step} {busy} {run} {capabilities} {corpus} {say}
               doc={project?.doc ?? null} nLines={peaksPayload?.peaks?.filter((p) => p.usable).length ?? 0}
               onstep={chooseStep} onproject={(doc) => (project = doc)}
-              oncandidate={(c) => (candidateLines = c)}
+              oncandidate={(c) => (candidateLines = c)} onhover={(c) => (candidateHover = c)}
               onadopted={() => { chooseWorkflow("refine"); void structureMoved(); }} />
           </div>
         {/if}

@@ -294,7 +294,7 @@ density, and the SVG is redrawn as vectors for a figure you will edit.
 `Copy data` copies every channel in view as tab-separated columns:
 `two_theta`, `y_obs`, `excluded` (1 for an excluded channel), `y_calc`,
 `y_background`, and the difference the axis shows. File › Export offers the
-picture as `Pattern plot`.
+picture as `Pattern plot (PNG)…`.
 
 ## The Peaks graph
 
@@ -473,7 +473,7 @@ draws one cell, so a ring that crosses the cell's boundary stays open; a block d
 a, b, c letters drawn in. That is a 17 cm figure at 300 dpi with room to crop.
 `Transparent background` leaves the background out, and the depth cue with it,
 since there is nothing to fade toward. File › Export offers the same picture as
-`Structure image`.
+`Structure image (PNG)…`.
 
 Two things here will mislead you if nobody says them:
 
