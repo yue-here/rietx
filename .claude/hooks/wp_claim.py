@@ -832,8 +832,8 @@ def _status(root: Path, here: Path, wp: Optional[str] = None) -> int:
     main = main_checkout(trees)
     # No exclusion: ``status`` is asked *for* the full picture, and this
     # session's own row is the one marked, never the one hidden.
-    holders = occupancy(trees, sibling("session_start").live_sessions(), set(),
-                        read_claims(root), main)
+    scan = sibling("session_start").live_sessions()
+    holders = occupancy(trees, scan or [], set(), read_claims(root), main)
     here = here.resolve()
     mine = next((h.wp for h in holders if h.worktree == here), None)
     # Both network reads first: a ghostshift claim naming a PR is live only
@@ -871,7 +871,8 @@ def _status(root: Path, here: Path, wp: Optional[str] = None) -> int:
         elif h.wp in ghost_held:
             state = f"held by ghostshift {ghost_held[h.wp].owner}"
         else:
-            state = "dormant"
+            # Dormant is a measurement: a scan that ran and found nobody.
+            state = "dormant" if scan is not None else sibling("session_start").UNSEEN
         branch = h.branch or "detached"
         print(f"{mark} WP-{h.wp}  {state}  in {where(h, main)} ({branch}, {h.provenance})")
     for clash in clashes(holders):

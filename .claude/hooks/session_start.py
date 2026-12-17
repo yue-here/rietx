@@ -269,9 +269,21 @@ def _session_rows(ps_out: str) -> list[tuple[int, str]]:
     return rows
 
 
-def live_sessions() -> list[Session]:
-    """Every ``claude`` session on this machine, with its shell's cwd."""
-    out = _run("ps", "-axwwo", "pid=,etime=,args=") or ""
+#: What a reader says where ``live_sessions`` could not look (WP-2385).
+UNSEEN = "unknown: this machine's ps cannot list claude sessions"
+
+
+def live_sessions() -> Optional[list[Session]]:
+    """Every ``claude`` session on this machine, with its shell's cwd.
+
+    ``None`` when the process table cannot be read at all: Windows, where the
+    ``ps`` on PATH is Git Bash's and takes none of these flags.  An empty list
+    there would say "no session is in that tree", which nothing measured, and
+    ``wp_claim`` would offer a live session's tree as dormant (WP-2385).
+    """
+    out = _run("ps", "-axwwo", "pid=,etime=,args=")
+    if out is None:
+        return None
     sessions = []
     for pid, age in _session_rows(out):
         cwd = _cwd_of(pid)
@@ -571,7 +583,8 @@ def claim_lines(
     ``wp_claim.held_elsewhere`` drops.  No glyph is read here — every row that
     survives it is *held*, and held outranks closed.
     """
-    sessions = live_sessions() if sessions is None else sessions
+    if sessions is None:
+        sessions = live_sessions() or []
     exclude = _ancestors() if exclude is None else exclude
     trees = wp_claim.worktree_branches(root)
     main = wp_claim.main_checkout(trees)
@@ -593,6 +606,9 @@ def render(root: Path) -> str:
     else:
         lines.append(f"⚠ {vflag}")
     sessions, excl = live_sessions(), _ancestors()  # one process scan, two flags
+    if sessions is None:  # on the first line, so a quiet machine still prints one
+        lines[0] += " · other sessions unseen (ps cannot list them here)"
+        sessions = []
     for s in sessions_sharing(root, sessions, worktree_roots(root), excl):
         lines.append(
             f"⚠ another claude session is in this tree (pid {s.pid}, up {s.age}) — {SHARED_HINT}"

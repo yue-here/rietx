@@ -1154,6 +1154,29 @@ def test_status_calls_a_runner_tree_held_rather_than_dormant(
     assert "a runner's own claim" in capsys.readouterr().out
 
 
+def test_a_process_table_nobody_can_read_is_never_called_empty(
+    ghost_origin, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """Windows' ps (Git Bash's) takes none of the scan's flags.  An empty list
+    there read every tree as dormant, so /wp-start would offer a tree a live
+    session sat in (WP-2385).  The scan says it could not look, and so does
+    every reader: the start report's first line and the claim table."""
+    main, _runner = ghost_origin
+    monkeypatch.setattr(hook, "_run", lambda *args: None)
+    assert hook.live_sessions() is None
+
+    monkeypatch.setattr(claim.sibling("session_start"), "live_sessions", lambda: None)
+    monkeypatch.setattr(claim, "_gh", lambda root, *a, **k: "[]")
+    claim._status(main, main)
+    (row,) = [line for line in capsys.readouterr().out.splitlines() if "WP-9101 " in line]
+    assert hook.UNSEEN in row and "dormant" not in row
+
+    monkeypatch.setattr(hook, "live_sessions", lambda: None)
+    (first, *_) = hook.render(main).splitlines()
+    assert "other sessions unseen" in first
+    assert hook.claim_lines(main) == []  # nothing seen, so nothing claimed
+
+
 # --------------------------------------------------------------------------- #
 # The contributor half (WP-1422): a clash with someone on another machine, which
 # no local process scan can see.
