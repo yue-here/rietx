@@ -102,7 +102,7 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 
 A monoclinic search now stays inside its declared ceiling and inside a memory bound on a laptop, and every task this WP set has landed. What kept it open after 2026-12-07 was two notes that reached `### Inherited` after the work was done. Neither is a defect against this WP's Goal, and both now sit with an open WP that will act on them. The caps' missing benchmark rows go to WP-2007, which tiers indexing's constants. So does the maintainer's open question on dichotomy's orthorhombic acceptance, which keeps issue #780 open. trial_error's in-loop dedup, which reads no budget, goes to a new WP-2383. Nothing in the package changed.
 
-*Done.* (Close only, a ghostshift runner on Windows 11; one PR with WP-1950's close, PR #PRNUM.)
+*Done.* (Close only, a ghostshift runner on Windows 11; one PR with WP-1950's close, PR #2355.)
 - Premises checked against `origin/main` at `6c39c8298`. All fourteen tasks are ticked. PRs #1373, #1700 and #2049 have merged.
 - `### Inherited` pruned and deleted, and the `Priority:` line with it (P2, a defect that fires wrongly; not P1, so no release is owed).
   - The 2026-11-16 bethanechol default-mode run (from WP-2007) was consumed. It is this WP's verdict that the default ranking is no worse (2026-12-07 entry).
