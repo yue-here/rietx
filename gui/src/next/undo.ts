@@ -120,6 +120,14 @@ export class WindowUndo {
     this.last = { owner: "", keys: "", at: -Infinity };
   }
 
+  /** Take `state` as what a state owner now holds, recording nothing: the
+   *  owner put a step back and kept less of it than the step held (a pending
+   *  edit on a path the rows no longer have), so the difference is not a new
+   *  edit, and redo stays. */
+  settle(owner: string, state: unknown): void {
+    if (this.now.has(owner)) this.now.set(owner, JSON.stringify(state ?? null));
+  }
+
   /** Drop the latest step of a stack owner, which the owner took back by
    *  itself (an Esc right after a drag, `gui/STYLE.md` interaction rule 2). */
   dropLatest(owner: string): void {

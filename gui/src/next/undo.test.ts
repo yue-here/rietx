@@ -81,6 +81,19 @@ describe("the window's undo", () => {
     expect(u.undo(yes)).toEqual([{ owner: "params", state: null }]);
   });
 
+  it("records no step when a restored state comes back short, and keeps redo", () => {
+    const u = new WindowUndo();
+    u.observe("params", null, 0);
+    u.observe("params", { edits: { a: "1", gone: "2" } }, 10);
+    u.observe("params", { edits: { a: "1" } }, 5000);
+    u.undo(yes);
+    // the panel dropped the edit on a path its rows no longer have
+    u.settle("params", { edits: { a: "1" } });
+    expect(u.observe("params", { edits: { a: "1" } }, 5010)).toBe(false);
+    expect(u.canRedo(yes)).toBe(true);
+    expect(u.undo(yes)).toEqual([{ owner: "params", state: null }]);
+  });
+
   it("records a verb's change with the states either side", () => {
     const u = new WindowUndo();
     u.change("protocol", { regions: [] }, { regions: [[10, 12]] }, 0);

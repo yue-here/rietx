@@ -81,6 +81,12 @@
     if (menuAt) return closeMenu();
     const r = trigger!.getBoundingClientRect();
     menuAt = { left: r.left, top: r.bottom + 4 };
+    await loadRecent();
+  }
+
+  /** Read the recent list again: the menu does on opening, and the palette,
+   *  which lists the menu's rows, does on opening too. */
+  export async function loadRecent() {
     try {
       recent = (await api.recent()).recent ?? [];
     } catch {

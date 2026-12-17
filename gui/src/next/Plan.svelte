@@ -269,6 +269,7 @@
       history.record(before);
       typing = "";
       undoTick += 1;
+      onedit();
     }
   }
 

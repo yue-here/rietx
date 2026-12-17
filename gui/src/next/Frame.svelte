@@ -294,7 +294,8 @@
     const ui = doc?.doc?.ui ?? {};
     const w = ui[UI_MODEL_WIDTH], h = ui[UI_BOTTOM_HEIGHT];
     sized = typeof w === "number" && w > 0;
-    modelWidth = sized ? w : MODEL_DEFAULT;
+    // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
+    modelWidth = sized ? w : opening(wf);
     bottomHeight = typeof h === "number" && h > 0 ? h : BOTTOM_DEFAULT;
   }
 
@@ -487,6 +488,9 @@
       if (t.owner === "params") {
         if (t.state) paramsPanel?.restoreDraft(t.state as any);
         else paramsPanel?.revert();
+        // a restored draft drops the edits on paths the rows no longer have;
+        // read as an edit, that would push a step and loop ⌘Z on it forever
+        undoHistory.settle("params", paramsPanel?.draft() ?? null);
       } else if (t.owner === "interactive") {
         if (t.state) interactivePanel?.restoreDraft(t.state as any);
         else interactivePanel?.revert();
@@ -1207,6 +1211,12 @@
                                       (id) => structurePanel?.runMenuRow(id)) : []),
   ]);
 
+  // the File menu reads its recent list only on opening, so the palette asks
+  // for it too, or its Open recent rows are empty until the menu has opened
+  $effect(() => {
+    if (paletteOpen) untrack(() => void fileMenuRef?.loadRecent());
+  });
+
   /** The stage `.` runs, for the palette's label. */
   const planStageName = $derived(planPanel?.selectedName() ?? "");
 
@@ -1326,7 +1336,8 @@
     const letter = LETTER_KEYS[event.key];
     // an open menu or a panel's own dialog (Instrument, Scans, Space group)
     // owns its keys, and neither is in `layered`
-    if (letter && isShortcutTarget(event)) {
+    // with a modifier the key is the browser's (⌘R reload, ⌘F find, ⌘X cut)
+    if (letter && !event.metaKey && !event.ctrlKey && !event.altKey && isShortcutTarget(event)) {
       const command = commands.find((c) => c.id === letter);
       const owned = (event.target as Element | null)?.closest?.(
         ".rx-menu, [role=menu], [role=dialog]");
@@ -1340,8 +1351,12 @@
     // under a dialog, whose fields are the person's to undo
     if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "z") {
       const target = event.target as HTMLElement | null;
-      if (layered || target?.isContentEditable
-          || target?.closest?.("input, textarea, select, .cm-editor, [role=dialog]")) return;
+      // a refine box or a slider keeps the focus after its edit and has no
+      // undo of its own, so only a field that takes typing keeps the key
+      const typed = target?.closest?.(
+        "input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]), "
+        + "textarea, select, .cm-editor, [role=dialog]");
+      if (layered || target?.isContentEditable || typed) return;
       event.preventDefault();
       if (event.shiftKey ? canRedo : canUndo) undoWindow(!event.shiftKey);
       return;
