@@ -1,6 +1,6 @@
 # WP-2374 — The agent-written tests, measured: can each fail, and whose number does it hold
 
-Milestone: unscheduled · Status: 🔄 2026-12-17 — measured and ruled: no guard, no stage 2; closes when the found gaps are filed
+Milestone: unscheduled · Status: 🔄 2026-12-17 — claimed by @yue-here: measured and ruled (no guard, no stage 2); this session files the found gaps and closes it
 Track: The repo's own process
 Depends on: —
 Priority: P2 2026-12-17 — measured and ruled; what remains is filing the gaps it found into the work packages that own the code
