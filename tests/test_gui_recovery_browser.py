@@ -92,7 +92,7 @@ def _type_value(page, text: str) -> None:
     number.evaluate("e => e.scrollIntoView({block: 'center'})")
     number.click()
     page.wait_for_selector("input.editor")
-    page.keyboard.press("Meta+A")
+    page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type(text)
     page.keyboard.press("Enter")
     page.wait_for_function(
@@ -218,7 +218,7 @@ def test_a_typed_text_buffer_survives_a_closed_tab_and_restores_dirty(served, br
     page.wait_for_function(
         "() => document.querySelector('.text .pill')?.textContent === 'in sync'")
     content.click()
-    page.keyboard.press("Meta+ArrowDown")
+    page.keyboard.press("ControlOrMeta+ArrowDown")
     page.keyboard.press("Enter")
     page.keyboard.type(NOTE)
     assert _until(lambda: (_kept(state, project) or {}).get("text") is not None)
@@ -240,7 +240,7 @@ def test_a_typed_text_buffer_survives_a_closed_tab_and_restores_dirty(served, br
     content.wait_for()
     # the editor draws only the lines in view, and the note is the last one
     content.click()
-    page.keyboard.press("Meta+ArrowDown")
+    page.keyboard.press("ControlOrMeta+ArrowDown")
     page.wait_for_function(
         f"() => document.querySelector('.text .cm-content')?.textContent.includes({NOTE!r})")
     # dirty against the rendering it was typed at, never stale; a comment
@@ -261,7 +261,7 @@ def test_a_typed_model_field_survives_a_restarted_server_and_restores(served, br
     name = page.locator('[data-field="phases.0.name"]')
     name.wait_for()
     name.click()
-    page.keyboard.press("Meta+A")
+    page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type("renamed")
     assert _until(lambda: (_kept(state, project) or {}).get("model") is not None)
     assert _kept(state, project)["model"]["edits"] == {"phases.0.name": "renamed"}

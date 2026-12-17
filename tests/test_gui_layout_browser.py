@@ -3143,7 +3143,7 @@ def test_the_peak_lines_on_the_pattern_answer_the_object_grammar(browser, tmp_pa
         _frames(page)
         assert rows.count() == n + 1
         with page.expect_response("**/api/peaks/undo"):
-            page.keyboard.press("Meta+z")
+            page.keyboard.press("ControlOrMeta+z")
         _frames(page)
         assert rows.count() == n
 

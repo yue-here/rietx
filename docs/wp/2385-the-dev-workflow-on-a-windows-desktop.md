@@ -52,6 +52,8 @@ threshold or automatic action to the package.
 - [x] GUI tests read files through `fileURLToPath` (a jsdom test strips `/@fs/` before a drive letter); `App.test.ts` takes its expected date from the formatter
 - [x] `Deadline` reads a clock fine enough for its smallest budget (`Budget` takes `perf_counter`)
 - [x] The live-session probe reports "could not look" where `ps` is absent, never `dormant`
+- [ ] The browser tests (`tests/*_browser.py`, never run by CI) pass on Windows, or each failure that is the GUI's
+  own behaviour there is named for the maintainer: clipboard `\r\n` and `ControlOrMeta` shortcuts done
 - [ ] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
 - [ ] Skill: none — nothing here reaches an agent driving rietx
 

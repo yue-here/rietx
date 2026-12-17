@@ -101,7 +101,7 @@ def test_todays_page_shows_the_next_project_after_an_open(served, browser):
     # the palette's "Open or create a project" lays the start screen over the
     # project, and b's row opens it in place
     page.get_by_role("button", name="Parameters", exact=True).click()
-    page.keyboard.press("Meta+k")
+    page.keyboard.press("ControlOrMeta+k")
     page.get_by_role("button", name="Open or create a project").click()
     page.locator('.start button.row[title$="/b.rex"]').click()
     page.wait_for_selector(".start", state="detached")
