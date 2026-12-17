@@ -224,8 +224,13 @@ export const api = {
   plan: () => call("GET", "/api/plan"),
   /** Either `{preset: name}` or `{plan: spec}` — a preset is stored *expanded
    *  through the mode*, so what comes back is what will actually run. */
-  putPlan: (body: { preset?: string; plan?: unknown }) => call("PUT", "/api/plan", body),
+  putPlan: (body: { preset?: string; saved?: string; plan?: unknown }) => call("PUT", "/api/plan", body),
   plans: () => call("GET", "/api/plans"),
+  /** The plans saved under a name, in the state directory (WP-2378 row 104). */
+  savedPlans: () => call("GET", "/api/plans/saved"),
+  savePlan: (name: string, plan: unknown, replace = false) =>
+    call("POST", "/api/plans/saved", { name, plan, replace }),
+  deleteSavedPlan: (name: string) => call("POST", "/api/plans/saved/delete", { name }),
   /** The stages resolved against the live parameter table (WP-1208): per stage
    *  what its globs reach, what it frees on top of the last, what it cannot
    *  free and why, and the Rwp of the node that ran it. */
