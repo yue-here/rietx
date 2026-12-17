@@ -114,6 +114,7 @@ The drawings live in `gui/src/app.css`, and the rebuilt page's own in `gui/src/n
 
 - Graphs sit on the left in tabs: Pattern, Peaks, Background and Structure. The model sits on the right in tabs: Parameters, Interactive, Plan and Text. The right-hand tabs switch mode, and two modes never show together. [Yue 2026-11-07]
 - The top bar holds, left to right, the graphs toggle, the workflow menu, the project name (which opens the File menu), Settings and the model toggle. The status bar holds the console toggle at its left. The bars never change, so no toggle moves. [Yue 2026-11-07 on the shape; inferred for the fixed bars]
+- Work the window does in the background reports its progress in the status bar, beside Stop, in a run's `(k/N)` form. A graph's title keeps its own text. [Yue 2026-12-17, WP-2376: "Status bar is the right place."; inferred for work other than a saved series' recompute]
 - Both side panels collapse, each from a button on its own side that never moves. Graphs and model cannot both be hidden. [Yue 2026-11-07]
 - The panels resize as in VS Code. The atom table is fully visible by default. [Yue 2026-11-07]
 - Below a width computed from the panels' minimums, the window is one column, graphs above the model. The page never scrolls sideways. [Yue 2026-11-07]
@@ -170,6 +171,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 - History's comparison gives each changed parameter twice. One column holds the change itself. A muted column beside it holds the change as a percentage of the earlier value's size, to three significant figures. [Yue 2026-12-17; inferred, WP-1217 for the muted column and the three figures]
 - Text in prose takes the minus sign −, and a number a person may copy takes the hyphen-minus -. [inferred, WP-1213]
 - Any sentence the GUI shows (help, empty states, error text) is written under the house documentation style (the `yue-docs-style` skill), in British spelling. [inferred, WP-1201]
+- Each sentence the GUI shows has one clause. A second idea takes a sentence of its own. [Yue 2026-12-17: "It's easier to read short sentences than long sentences with lots of clauses."]
 - The Refine choice that runs every ticked parameter together to convergence is called "As ticked", never "One cycle": in the field a cycle is one least-squares iteration. [Yue 2026-11-22]
 
 ## Plots
