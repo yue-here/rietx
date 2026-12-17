@@ -383,6 +383,14 @@ const ATOM_FIELDS = /^phases\.\d+\.atoms\.\d+\.(x|y|z|occ|biso|dof\.\d+|u(11|22|
 /** A U^ij component or an ADP DOF, with its atom's path. */
 const ADP_FIELD = /^(phases\.\d+\.atoms\.\d+)\.(u(11|22|33|12|13|23)|adp\.\d+)$/;
 
+/** What the page calls phase `i`: the model's own name, or "Phase 1" where it
+ *  has none. Every place that names a phase reads the structure through this,
+ *  never a fit's reflection ticks, which a checkout or an unfitted project
+ *  does not have (WP-2378, the second review). */
+export function phaseTitle(name: string | null | undefined, i: number): string {
+  return name || `Phase ${i + 1}`;
+}
+
 function phaseSection(i: number, rows: ParamRow[], info: TreeInfo): Section {
   const pinfo = info.phases[i];
   const prefix = `phases.${i}.`;
@@ -439,7 +447,7 @@ function phaseSection(i: number, rows: ParamRow[], info: TreeInfo): Section {
   const table = atomTable(i, atomRows, info);
   if (table) items.push(table);
   return {
-    key: `phases.${i}`, kind: "phase", title: pinfo?.name || `Phase ${i + 1}`,
+    key: `phases.${i}`, kind: "phase", title: phaseTitle(pinfo?.name, i),
     spaceGroup: pinfo?.space_group ?? "", system: pinfo?.crystal_system ?? "", items,
   };
 }

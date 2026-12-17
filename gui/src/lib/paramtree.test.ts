@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, cellFoldText, MATRIX, triState, type AtomAdp, type AtomTable,
+import { buildTree, cellFoldText, MATRIX, phaseTitle, triState, type AtomAdp, type AtomTable,
          type Group } from "./paramtree";
 import type { ParamRow } from "./table";
 
@@ -204,5 +204,13 @@ describe("an anisotropic atom's U^ij lines (WP-2378, inventory row 130)", () => 
 
   it("opens nothing under an isotropic atom", () => {
     expect((buildTree(ROWS, INFO)[0].items.at(-1) as AtomTable).atoms[0].adp).toBeNull();
+  });
+});
+
+describe("phaseTitle (WP-2378, the second review)", () => {
+  it("names a phase by the model's name, and by its place where it has none", () => {
+    expect(phaseTitle("fluorapatite", 0)).toBe("fluorapatite");
+    expect(phaseTitle("", 1)).toBe("Phase 2");
+    expect(phaseTitle(undefined, 0)).toBe("Phase 1");
   });
 });
