@@ -75,6 +75,19 @@ def _rows(page) -> list[list[str]]:
         " (td.querySelector('input')?.value ?? td.textContent).trim()))")
 
 
+def _put_lands(page):
+    """Wait, on leaving the block, for the series PUT an edit inside it sends.
+
+    The page shows a sort, a pasted column or a group's tick before the server
+    answers, and sends the list after (`Series.svelte`'s `put`). So a test that
+    reads the session's own state after such an edit waits for that PUT, never
+    for the screen. Since the PUT saves the series into the project (WP-2376)
+    its answer lands some milliseconds after the screen changes, and a read
+    between the two saw the list before the edit."""
+    return page.expect_response(lambda r: r.url.endswith("/api/series")
+                                and r.request.method == "PUT")
+
+
 def _gap_tails(session) -> list[str]:
     """What the Run step's Gap column prints for each pattern: the
     record's largest sized walk gap there (`seriesresults.ts:gapAt`), as
@@ -124,9 +137,10 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     assert not _moved(before, page.evaluate(SNAP, NEXT_LANDMARKS))
 
     sort = page.get_by_role("button", name="Sort by index")
-    sort.click()
-    page.wait_for_function(
-        "document.querySelector('table.rows tbody tr td.fname')?.textContent === 'ramp0.xye'")
+    with _put_lands(page):
+        sort.click()
+        page.wait_for_function(
+            "document.querySelector('table.rows tbody tr td.fname')?.textContent === 'ramp0.xye'")
     assert [r[2] for r in _rows(page)] == ["300", "400", "500"]
     assert sort.is_disabled()
     assert [m["label"] for m in session.series()["patterns"]] == ["ramp0", "ramp1", "ramp2"]
@@ -140,10 +154,11 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     boxes = page.locator("table.free input[type=checkbox]")
     assert all(boxes.nth(i).is_checked() for i in range(5))
     for held in (["instrument.zero_shift"], [], ["instrument.zero_shift"]):
-        free.nth(3).locator("td").nth(1).click()
-        page.wait_for_function(
-            "held => document.querySelectorAll('table.free input')[3].checked === !held",
-            arg=bool(held))
+        with _put_lands(page):
+            free.nth(3).locator("td").nth(1).click()
+            page.wait_for_function(
+                "held => document.querySelectorAll('table.free input')[3].checked === !held",
+                arg=bool(held))
         assert session.series()["settings"]["held"] == held
 
     # Run series moves the strip to Run, and the table fills from the events
@@ -818,9 +833,10 @@ def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser
         "document.querySelector('table.rows thead th:nth-child(3)')?.textContent === 'Cell voltage (V)'")
     page.evaluate("navigator.clipboard.writeText('3.9\\n3.4\\n3.1\\n')")
     page.locator("input.coord").first.click()
-    page.keyboard.press("ControlOrMeta+V")
-    page.wait_for_function(
-        "[...document.querySelectorAll('input.coord')].map(b => b.value).join() === '3.9,3.4,3.1'")
+    with _put_lands(page):
+        page.keyboard.press("ControlOrMeta+V")
+        page.wait_for_function(
+            "[...document.querySelectorAll('input.coord')].map(b => b.value).join() === '3.9,3.4,3.1'")
     assert [m["x"] for m in session.series()["patterns"]] == [3.9, 3.4, 3.1]
     # the name keeps both its words
     assert page.get_by_role("button", name="Sort by Cell voltage", exact=True).is_enabled()

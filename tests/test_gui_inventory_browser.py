@@ -58,10 +58,7 @@ REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175,
 
 #: Rows the probe ran on and did not reach, each with the WP-2378 task that
 #: builds its home. Delete a line when its row is reached.
-GAPS: dict[int, str] = {
-    94: "the value popover's = button, which waits on a route serving `add_variable` and an "
-        "expression tie (the milestone's owed list)",
-}
+GAPS: dict[int, str] = {}
 
 #: Rows whose home exists only in a state these fixtures do not make, with the
 #: reason. A Skip raised by a probe lands here; one not listed fails.
@@ -922,12 +919,77 @@ def params_probes(state):
         _see(p.locator("section.model button.ink.picked"))
 
     def r94(p):
+        """The popover's limits and its `=`: tie a value to a new user
+        variable, see it tied, untie it, and leave the model as found."""
         p.locator("section.model button.ink[data-path]").first.click()
         pop = p.locator("#value-popover")
         _see(pop)
         _see(pop.get_by_role("spinbutton", name="lower limit").or_(
             pop.get_by_role("textbox", name="lower limit")))
-        _see(_btn(pop, "="), timeout=1500)
+        p.keyboard.press("Escape")
+        apply = _btn(p.locator(".actions"), "Apply")
+
+        def applied():
+            apply.click()
+            # landed: nothing is pending, so Apply is disabled again
+            p.wait_for_function("[...document.querySelectorAll('.actions button')]"
+                                ".every((b) => b.textContent.trim() !== 'Apply' || b.disabled)",
+                                timeout=15_000)
+            _frames(p)
+
+        # a user variable at La Biso's own value, so the walk leaves the
+        # model as it found it, from the section's own line
+        start = next(r for r in client.get("/api/params")[1]["parameters"]
+                     if r["path"] == "phases.0.atoms.0.biso")["value"]
+        add = _btn(p.locator("section.model"), "Add user variable")
+        add.scroll_into_view_if_needed()
+        p.wait_for_timeout(900)
+        add.click()
+        p.get_by_role("textbox", name="variable name").fill("Bm")
+        p.get_by_role("textbox", name="variable value").fill(repr(start))
+        _btn(p.locator("section.model"), "Add").click()
+        _see(p.locator("section.model .row[data-row='vars.Bm']"))
+        # La's Biso follows it: the = button, the variable's name, Enter
+        open_band(p, "LaB6")
+        biso = p.locator("section.model button.ink[data-path='phases.0.atoms.0.biso']")
+        biso.scroll_into_view_if_needed()
+        p.wait_for_timeout(900)
+        biso.click()
+        _btn(p.locator("#value-popover"), "Use a formula").click()
+        editor = p.get_by_role("textbox", name="value")
+        assert editor.input_value().strip() == "="
+        p.keyboard.type("Bm")
+        p.keyboard.press("Enter")
+        p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
+        applied()
+        tie = next(r for r in client.get("/api/params")[1]["parameters"]
+                   if r["path"] == "phases.0.atoms.0.biso")["tie"]
+        assert tie and tie["user"] and tie["terms"] == [["vars.Bm", 1.0]], tie
+        # shown as tied: it opens as its formula, with Untie beside the =
+        biso.scroll_into_view_if_needed()
+        p.wait_for_timeout(900)
+        biso.click()
+        _see(p.locator("#value-popover"))
+        assert editor.input_value() == "= Bm"
+        assert _btn(p.locator("#value-popover"), "Back to a plain value").get_attribute(
+            "aria-pressed") == "true"
+        box = p.locator("#value-popover").bounding_box()
+        assert box["x"] + box["width"] <= p.viewport_size["width"], box   # inside the window
+        _btn(p.locator("#value-popover"), "Untie").click()
+        applied()
+        tie = next(r for r in client.get("/api/params")[1]["parameters"]
+                   if r["path"] == "phases.0.atoms.0.biso")["tie"]
+        assert tie is None, tie
+        # the variable goes too, from its own popover
+        var = p.locator("section.model button.ink[data-path='vars.Bm']")
+        var.scroll_into_view_if_needed()
+        p.wait_for_timeout(900)
+        var.click()
+        _btn(p.locator("#value-popover"), "Delete variable").click()
+        applied()
+        rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
+        assert "vars.Bm" not in rows
+        assert rows["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
 
     def r95(p):
         if not p.locator("section.model button.ink.cue-lo, section.model button.ink.cue-hi").count():

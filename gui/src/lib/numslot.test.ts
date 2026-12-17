@@ -171,6 +171,7 @@ const OWN_FORMAT: Record<string, [number, string]> = {
   "lib/wizard.ts": [7, "a pattern file's range and step, and an SVG path"],
   "next/ActionBar.svelte": [2, "Rwp and GoF"],
   "next/Candidates.svelte": [10, "indexing figures of merit and a candidate's cell volume"],
+  "next/formula.ts": [1, "a tie's constant and factors in formula text the server reads back"],
   "next/Frame.svelte": [1, "Rwp in the console"],
   "next/history.ts": [2, "Rwp and GoF"],
   "next/Indexing.svelte": [4, "peak groups' 2θ, χ² and d"],

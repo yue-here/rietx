@@ -170,8 +170,9 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       project with a pattern, so the row is read from the source.
 - [x] **Row 56, hovering a candidate draws its lines on the Pattern graph.** The walk's hover
       changed no pixel of the plot (`gui/src/next/Candidates.svelte`, the `cands` rows).
-- [ ] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
+- [x] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
       an expression tie, which the milestone lists as owed. Blocked, not this WP's to build.
+      Asked for 2026-12-17 and built: the item on the `=` button below.
 - [x] **Row 97, a Parameters group shows which plan stage frees it** (the stage badge in place of
       the box, in plan mode; `gui/src/next/Params.svelte`, the `.band` head).
 - [x] **Row 104, the plan menu's Save as new plan….** The menu holds Plan settings and Revert
@@ -297,6 +298,24 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       otherwise, so `default` or `none` in a number box came out mono. A placeholder is always
       a word (§ Numbers and words on screen), so one rule in `gui/src/next/next.css` sets every
       placeholder in the words' face, `--sans-family`.
+- [x] **The value popover's `=` button and the user variables' Add line** (row 94). The
+      maintainer, 2026-12-17, on the review page's value popover: "What happened to the
+      equals button?" It makes a value follow a formula, as a spreadsheet cell does. Numbers
+      alone set the value; a straight sum is a linear tie (`= 1 - La.occ`); any other formula
+      reads user variables only (the 2026-11-07 ruling). A user tie opens as its formula, with
+      Untie beside the `=`. User variables get their own section (the 2026-11-08 ruling): an
+      Add user variable line under the last band, shown before the first variable too, and
+      Delete variable in a variable's popover. All of it is pending until Apply. Server:
+      `PATCH /api/params` arms `variables` and `ties`, `POST /api/params/formula` (a check on
+      a copy), `src/rietx/gui/formula.py` reading the text.
+- [ ] **The rest of the formula editor and the variables section** (row 94's prototype, round
+      10 and 10b; about a day of one runner's work, most of it in `gui/src/next/Params.svelte`).
+      Not built: the name list while typing (arrows, Tab or Enter inserts); clicking a value
+      to insert its name; dashed outlines on the values a formula names; `Create <name>` on an
+      unknown name and `Make La.biso a user variable` on a refused one; Make equal for several
+      picked values (`tie_equal`); the popover's "Followed by …" line; "used by N" on a
+      variable's row; a variable's limits (no verb sets a declared variable's bounds today, so
+      this needs `remove_variable` plus `add_variable` in one Apply, or a new verb).
 - [x] **Settings' Numbers reaches every display of a refined value** (siblings). Yue,
       2026-12-17: "Can you look into the density and the number format?" The first build
       reached Parameters alone. The Interactive tab's sliders (`lib/interactive.ts:fixFormat`),
@@ -341,6 +360,15 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       screen reader, and it is no row, so focus, Tab and a click pass it by. "Plans" shows
       only while a saved plan exists. The heading replaces the rule between the groups, as
       in the prototype.
+- [x] **The series browser test waits for the page's own save.** Found by a runner on
+      2026-12-17: `tests/test_gui_series_browser.py` failed on main after #2317, and its six
+      later tests failed with it, since they read the first test's run. The page shows a
+      group's tick, a sort and a pasted column at once, and sends the edit to the server
+      after. Since #2317 that request also saves the series into the project, so its answer
+      lands about 13 ms after the screen changes. The test read the server between the two.
+      The product was right, since Run series waits for every edit to land. The test now
+      waits for the request at all three edits that change the screen first
+      (`_put_lands`).
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -375,6 +403,50 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-17, series browser** — The series browser test is green again on main's code
+  and build. Nothing in the GUI was wrong. The test read the server's copy of the series
+  a few milliseconds before the page's own save reached it. That gap opened when #2317
+  made each series edit also save into the project. The fix waits for the save in the
+  test, at the three edits that show on screen before the server answers. PR #2353
+  carries it.
+
+  *Done.*
+  - Reproduced on origin/main `6d7652980` with a fresh local build, which matched the
+    committed dist. The first test failed at the Zero shift tick: the checkbox showed
+    unticked, and `session.series()["settings"]["held"]` still read `[]`.
+  - Found the merge by running the file at each of today's dist rebuilds on main, each from
+    a `git archive` snapshot. After #2338 (`522e05103`) and after #2348 (`3566ab586`): 12
+    passed. After #2317 (`76daa81c3`) and after #2344 (`9c949c9ae`): 1 failed, the same
+    assertion. So #2317 introduced it.
+  - Cause: `Series.svelte`'s `setRefined`, `sort` and `pasteX` change the screen first,
+    then send the whole list as one PUT. The test waited on the screen, then read the
+    session. A probe timed it: the screen changed after 27-39 ms, and the PUT's answer
+    landed 13 ms later each time, with status 200 and the right held list. #2317's
+    `series_put` saves the series into the project before it answers
+    (`_series_save`), which is where the 13 ms goes.
+  - Test-stale, not product-wrong: a person sees the tick at once, and Run series awaits
+    `landed()` before it starts, so a run never starts from the list before the edit.
+  - The class: every place in the browser tests that reads server state after an edit the
+    page shows first. In this file there are three: the sort, the Zero shift loop, and the
+    pasted coordinate column. Each now sits inside `_put_lands`,
+    which waits for the series PUT's response. The carry and direction edits show the
+    server's answer, so their reads were already safe. No other `tests/*_browser.py` reads
+    session state after a page edit (grep for `session.` asserts: one, in
+    `test_gui_switch_browser.py`, made before the server starts).
+
+  *Measured* (darwin arm64, worktree venv `[dev]` plus playwright 1.66.0, node 24.22.1):
+  - `tests/test_gui_series_browser.py` alone: 14 passed, twice.
+  - `tests/*_browser.py` under `-n 4`: 246 passed, 1 failed. The failure was
+    `test_structure3d_browser.py`'s viewer row, a blank WebGL picture under load; that file
+    alone: 8 passed. `npm --prefix gui test`: 84 files, 1291 tests passed.
+    `npm --prefix gui run check`: 0 errors, 0 warnings. `test_gui_server.py`: 220 passed.
+    `test_docs_consistency.py` with `test_gui_manual.py`: 70 passed, 1 skipped. ruff clean.
+    `tests.reader_output`: unchanged. Vale: 0 errors.
+
+  *Review:* `/code-review high --fix` found nothing.
+
+  *Next:* none for this item.
+
 - **2026-12-17, siblings** — Three defects other runners found are now fixed as classes.
   Settings' Numbers choice reached only the Parameters panel. It now reaches every display of
   a refined value, and a test fails when a new display writes a number past the one
@@ -384,9 +456,9 @@ npm --prefix gui test && npm --prefix gui run check
   817 px by default, up from 742 px. Hovering a row in the peak list now rings its line on
   the pattern, and hovering a lens there lights its row. The walk's check for that row had
   passed on a few noisy pixels while nothing was wired. It and three other pixel checks now
-  assert a real change. Next: the review page and the swap, as above. Whichever of this PR
-  and #2351 lands second adds `next/formula.ts` to `lib/numslot.test.ts:OWN_FORMAT` (one
-  `toPrecision`, a number inside a typed formula). PR #2352 carries this work.
+  assert a real change. Next: the review page and the swap, as above. #2351 landed first, so
+  the merge with main adds `next/formula.ts` to `lib/numslot.test.ts:OWN_FORMAT` (one
+  `toPrecision`, a tie's constant and factors in formula text the server reads back). PR #2352 carries this work.
 
   *Done.* Four ticked checklist items above, quoting the maintainer's notes of 2026-12-17.
   - Numbers. `lib/numslot.ts` is the one place that decides how a refined value is written.
@@ -604,6 +676,63 @@ npm --prefix gui test && npm --prefix gui run check
   page can show both if wanted.
   Next: wire the Interactive and History formatters to the Numbers choice, and the graph bar and
   action bar to density, when those files are free.
+- **2026-12-17** — equals (the value popover's `=` button, inventory row 94). A value in
+  the Parameters tab can now follow a formula, as a spreadsheet cell can. The popover's
+  `=` button, or a typed `=`, opens the formula. Numbers alone set the value. A straight
+  sum such as `= 1 - La.occ` ties the value to those parameters. Any other formula reads
+  user variables only. User variables have their own Add line under the last band, so a
+  person can declare one, tie values to it and refine it, all from the GUI. The rest of
+  the prototype's formula editor (the name list while typing, pointing at a value to
+  insert its name, Make equal) is an open item above, about a day's work. PR #2351 carries
+  this work.
+  *Done*: `src/rietx/gui/formula.py` reads a typed formula with the package's own grammar
+  (`params.expression`). A parameter's dotted name is swapped for a stand-in for the parse
+  and back. A straight sum becomes `Refinement.tie(path, {source: c}, offset=k)`, numbers
+  alone `set_values`, anything else `tie(expression=)`, whose verb refuses a name that is
+  not a variable. `PATCH /api/params` gains two arms: `variables` (`add_variable` first,
+  `remove_variable` last) and `ties` (a release before the values, a formula after the
+  positions; a formula typed over a user tie releases it first). `POST /api/params/formula`
+  runs one formula on `Refinement._trial(record=False)` and answers its kind, call and
+  value, nothing committed. `gui/src/next/formula.ts` writes a stored tie back as the
+  formula a person types (`tieFormula`, `formulaName`). `Params.svelte`: two pending maps
+  (`tieEdits`, `varEdits`) in the draft, so undo and recovery carry them; Enter on a
+  formula checks it on the server, keeps the editor open with the refusal, and shows the
+  value it gives; a user tie opens as its formula with Untie; the Add user variable line
+  shows even before the first variable; Delete variable in a variable's popover. The
+  popover now stays inside the window. At the atom table's right-hand columns it ran past
+  the edge, so its Untie could not be clicked (found by the walk; the limit rows had the
+  same overflow). The walk's row 94 ties La Biso to a new variable, sees it open as `= Bm`
+  with Untie, unties it and deletes the variable with real clicks; `GAPS` is empty.
+  `gui-guide.md` § Parameters and `gui-power.md`'s routes say all of it.
+  *Review*: `/code-review high --fix` on this branch's commits found seven defects and
+  fixed all seven (`72d546ee6`): a retyped tie was refused as already tied; `= 10^400`
+  was a 500; a number over a selection with one tied value was dropped; a variable deleted
+  and re-added in one Apply was refused; a draft's variable edits were not pruned against
+  the head; an unapplied variable left its pending edits behind; a label such as `O1'`
+  opened as a formula the server cannot read.
+  *Settled by Claude*: (1) the routes are two arms of `PATCH /api/params` plus a check
+  route, not three committing routes: `gui/STYLE.md` says an edit is pending until Apply,
+  and WP-2126 made Apply one all-or-nothing request. The alternative was a route per verb,
+  committing at once. (2) The names a formula takes are the prototype's round 10 list,
+  resolved on the server. (3) Visual values from the prototype: the formula editor at
+  least 32 characters wide with a 2 px edge and the accent at 12 % as its tint, the
+  pressed `=` in the same tint, the popover clamped to the window as the prototype's
+  `placeVp` does. (4) While a formula is typed the popover says "A straight sum may name
+  parameters. Any other formula reads user variables only." in place of the limit rows,
+  which the prototype hid. The prototype showed the live value there instead, which waits
+  on the name list.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright, macOS arm64, Python 3.12, this branch
+  with main merged, load average about 30 from other runners): vitest 1266 passed in 83
+  files; svelte-check 0 errors, 0 warnings; ruff clean; Vale 0 errors; reader output
+  unchanged (exit 0); `test_gui_server.py`, `test_gui_manual.py`, `test_docs_consistency.py`
+  and `test_gui_dist.py` 302 passed and 7 skipped; the 16 `tests/*_browser.py` files under
+  `-n 4` 240 passed and 1 failed. The failure was the walk's row 170 reaching a row it
+  expects to be out of reach, after this walk's row 94 had left La Biso at the variable's
+  0.9. Row 94 now declares the variable at La Biso's own value and checks the value is
+  unchanged at the end; the inventory file alone then passed 16 of 16. The full suite was
+  not run: the change moves no measured number, and CI's fast matrix is the gate.
+  *Next*: the open item above (the name list, point mode, Make equal, a variable's
+  limits), in that order, since the name list is what makes a formula discoverable.
 - **2026-12-17** — undo (⌘Z across a run, ruling (b)), and the Plan menu's two headings.
   PR #2349. ⌘Z now steps back across a refinement run and a merge, as across any applied edit.
   The stop at a run and its status-bar sentence are gone. Nothing leaves the history: each
