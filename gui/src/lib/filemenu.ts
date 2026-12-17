@@ -46,25 +46,29 @@ export const EXPORT_KINDS = [
   { kind: "series_table", label: "Series table (CSV)", file: "series.csv", modelOnly: false,
     series: true },
   // another program's input (WP-2378, the maintainer's note of 2026-12-17:
-  // "other code. For example, Topaz GSAS for prof"). Each row is the
-  // program's own name and its file type; `ext` names the file after the
-  // project, and `tip` is what the writer refuses or leaves out, from its
-  // docstring (`io/projects/`), in short sentences
+  // "other code. For example, Topaz GSAS for prof"). One menu row opens one
+  // dialog, which picks among these (his ruling of 2026-12-17: "a single
+  // export to different format modal"). `ext` names the file after the
+  // project and `also` is the second file the writer puts beside it
   { kind: "topas", label: "TOPAS (.inp)", file: "refinement.inp", modelOnly: true,
     // `_topas`, so the data file beside it (`<stem>.xye`) is never the
     // measured `<project>.xye` the project was made from, in the same folder
-    program: "TOPAS", ext: "_topas.inp",
-    tip: "A whole input, with the data beside it as .xye. Absorption and transparency are refused. Preferred orientation is left out." },
+    program: "TOPAS", ext: "_topas.inp", also: ".xye" },
   { kind: "fullprof", label: "FullProf (.pcr)", file: "refinement.pcr", modelOnly: true,
-    program: "FullProf", ext: ".pcr",
-    tip: "Leaves out the background and the 2θ range. Refuses axial divergence, specimen displacement, absorption, texture, extinction and a polarised beam." },
+    program: "FullProf", ext: ".pcr", also: "" },
   { kind: "gsas2", label: "GSAS-II (.cif, .instprm)", file: "refinement_gsas2.cif",
-    modelOnly: true, program: "GSAS-II", ext: "_gsas2.cif",
-    tip: "The phases as a CIF, with the instrument beside it as .instprm. Leaves out the refine flags, the scale, the sample broadening and the background." },
+    modelOnly: true, program: "GSAS-II", ext: "_gsas2.cif", also: ".instprm" },
   { kind: "gsas", label: "GSAS (.EXP, .prm)", file: "refinement.EXP", modelOnly: true,
-    program: "GSAS", ext: ".EXP",
-    tip: "The phases as .EXP, with the instrument beside it as .prm. Leaves out the data, the background, the scale and the sample broadening." },
+    program: "GSAS", ext: ".EXP", also: ".prm" },
 ] as const;
+
+/** The programs the one "For another program…" dialog offers (WP-2378). */
+export const PROGRAMS = EXPORT_KINDS.filter(
+  (k): k is Extract<ExportKind, { program: string }> => "program" in k);
+
+/** The menu row that opens that dialog, and the label it carries. */
+export const FOREIGN_ROW = "export:foreign";
+export const FOREIGN_LABEL = "For another program";
 
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
@@ -152,13 +156,16 @@ export function fileMenu(s: MenuState): Entry[] {
 function exportItems(s: MenuState): Entry[] {
   const row = (k: ExportKind): MenuItem => {
     const reason = exportBlocked(k, s);
-    return { id: `export:${k.kind}`, label: `${k.label}…`, disabled: !!reason,
-             title: reason ?? ("tip" in k ? k.tip : undefined) };
+    return { id: `export:${k.kind}`, label: `${k.label}…`, disabled: !!reason, title: reason };
   };
   const files: Entry[] = EXPORT_KINDS
     .filter((k) => !("program" in k) && (k.kind !== "script" || s.scriptable)).map(row);
-  // the other programs' inputs last, after a rule (WP-2378)
-  const programs: Entry[] = ["-", ...EXPORT_KINDS.filter((k) => "program" in k).map(row)];
+  // the other programs' inputs last, after a rule, as one row opening one
+  // dialog (WP-2378, the maintainer's ruling of 2026-12-17); every program
+  // shares one gate, so the first one's reason is the row's
+  const reason = exportBlocked(PROGRAMS[0], s);
+  const programs: Entry[] = ["-", { id: FOREIGN_ROW, label: `${FOREIGN_LABEL}…`,
+                                    disabled: !!reason, title: reason }];
   if (!s.pictures?.length) return [...files, ...programs];
   const at = files.findIndex((e) => e !== "-" && e.id === "export:script");
   const cut = at < 0 ? files.length : at;

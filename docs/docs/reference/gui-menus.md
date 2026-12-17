@@ -43,11 +43,14 @@ profile, the Console as a Python script, the series table, and two pictures:
 the pattern plot and the structure image, through the same writers as the two
 graphs' own menus.
 
-Below a rule, `Export` writes the model as a TOPAS, FullProf, GSAS-II or GSAS
-input. TOPAS gets the data beside it as `.xye`. GSAS-II and GSAS get the
-instrument file beside the phases. Each row's tooltip says what its file leaves
-out. A writer refuses a field its format cannot state, and the dialog shows its
-words. These rows need a Rietveld project, because the files state atoms.
+Below a rule, `For another program…` opens one dialog that writes the model as
+a TOPAS, FullProf, GSAS-II or GSAS input. Choose the program at the top. The
+dialog then lists each setting that program's file cannot hold, and what the
+file holds instead: the closest statement the program has, or nothing. Notes
+below the list say what the file holds exactly but rietx will not read back.
+`Export` writes the file anyway. TOPAS gets the data beside it as `.xye`.
+GSAS-II and GSAS get the instrument file beside the phases. The row needs a
+Rietveld project, because the files state atoms.
 
 Under `rietx gui --scratch`, `Show in Finder` shows the scratch copy.
 

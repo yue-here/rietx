@@ -17,8 +17,9 @@
    * box is laid over the name for the same reason.
    */
   import { ApiError, api } from "../api";
-  import { EXPORT_KINDS, type Entry, type ExportKind, type MenuItem, type Picture,
-           fileMenu, folderOf, projectStem, projectTip, shortcut } from "../lib/filemenu";
+  import { EXPORT_KINDS, FOREIGN_LABEL, FOREIGN_ROW, PROGRAMS, type Entry, type ExportKind,
+           type MenuItem, type Picture, fileMenu, folderOf, projectStem, projectTip,
+           shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
 
   let {
@@ -68,9 +69,15 @@
   let renaming = $state(false);
   let renameText = $state("");
   let renameEl = $state<HTMLInputElement | null>(null);
-  /** the Save a copy and Export dialogs, which share one shape */
+  /** the Save a copy and Export dialogs, which share one shape. `foreign` is
+   *  the one dialog for another program's input (WP-2378): `notes` is what the
+   *  chosen program's writer says it cannot carry, `null` while it is asked */
+  type Note = { level: string; code: string; message: string; where: string[] };
   let dialog = $state<{ kind: "copy" | ExportKind; name: string; where: string;
-                        error: string; replace: boolean; working: boolean } | null>(null);
+                        error: string; replace: boolean; working: boolean;
+                        foreign?: boolean; notes?: Note[] | null } | null>(null);
+  /** the preview in flight, so an older program's answer is dropped */
+  let previewSeq = 0;
   /** the folder browser, and what it was opened for */
   let browse = $state<null | "open" | "move" | "where">(null);
   let toast = $state<{ text: string; left: number; top: number } | null>(null);
@@ -144,6 +151,7 @@
     else if (id === "rename") startRename();
     else if (id === "move") browse = "move";
     else if (id === "reveal") reveal();
+    else if (id === FOREIGN_ROW) startForeign();
     else if (id.startsWith("export:")) startExport(id.slice("export:".length));
     else if (id.startsWith("picture:")) onpicture(id.slice("picture:".length));
     else if (id === "close") close();
@@ -214,6 +222,43 @@
                error: "", replace: false, working: false };
   }
 
+  /** The one dialog for another program's input (the maintainer's ruling of
+   *  2026-12-17, WP-2378): pick the program, read what its file cannot hold,
+   *  and export anyway. The list is the writer's own, from a write the server
+   *  throws away, so it cannot say what the file does not do. */
+  export function startForeign(kind: string = PROGRAMS[0].kind) {
+    const k = PROGRAMS.find((e) => e.kind === kind);
+    if (!k || !path) return;
+    dialog = { kind: k, name: `${name}${k.ext}`, where: folderOf(path), error: "",
+               replace: false, working: false, foreign: true, notes: null };
+    preview();
+  }
+
+  function pickProgram(kind: string) {
+    const d = dialog;
+    const k = PROGRAMS.find((e) => e.kind === kind);
+    if (!d || !k || d.kind === "copy" || d.kind.kind === kind) return;
+    // a name still the program's own default follows the program
+    if ("ext" in d.kind && d.name === `${name}${d.kind.ext}`) d.name = `${name}${k.ext}`;
+    d.kind = k;
+    d.replace = false;
+    d.error = "";
+    preview();
+  }
+
+  async function preview() {
+    const d = dialog;
+    if (!d || d.kind === "copy") return;
+    const seq = ++previewSeq;
+    d.notes = null;
+    try {
+      const out = await api.export(d.kind.kind, { preview: true });
+      if (seq === previewSeq && dialog === d) d.notes = out.notes ?? [];
+    } catch (error) {
+      if (seq === previewSeq && dialog === d) { d.notes = []; d.error = refused(error); }
+    }
+  }
+
   async function submit() {
     if (!dialog || dialog.working) return;
     const d = dialog;
@@ -230,8 +275,8 @@
           directory: d.where, filename: d.name, overwrite: d.replace,
           ...(d.kind.kind === "script" && script ? { script: script() } : {}) });
         say(exportEcho(d.kind.kind, out.path));
-        // what the writer narrowed or left out, in its own words (WP-2378)
-        for (const note of out.notes ?? []) say(`# ${note}`);
+        // what the writer changed, narrowed or left out, in its own words (WP-2378)
+        for (const note of out.notes ?? []) say(`# ${note.message}`);
         dialog = null;
         flash(`Exported ${(out.files ?? [out.name]).join(" and ")}`);
       }
@@ -259,14 +304,17 @@
       series_table: `# the series written to "${to}" by SeriesResult.write_csv`,
       // the other programs' inputs (WP-2378), as `examples/guides/foreign.py`
       // writes them after a fit; `data` is the pattern cut to the limits
+      // `strict=False` writes what the format cannot state as its closest
+      // equivalent and lists it in `notes` (the dialog's list)
       topas: `rx.write_topas_inp(ref.structure, "${to}", free=ref, scale="topas", `
-        + `instrument=ref.instrument, pattern=data)`,
+        + `instrument=ref.instrument, pattern=data, strict=False, diagnostics=notes)`,
       fullprof: `rx.write_fullprof_pcr(ref.structure, "${to}", instrument=ref.instrument, `
-        + `write_zero_shift=True)`,
+        + `write_zero_shift=True, strict=False, diagnostics=notes)`,
       gsas2: `rx.write_gsas2_phase_cif(ref.structure, "${to}"); `
         + `rx.write_gsas2_instprm(ref.instrument, "${to.replace(/\.cif$/, ".instprm")}")`,
       gsas: `rx.write_gsas_exp(ref.structure, "${to}"); `
-        + `rx.write_gsas_prm(ref.instrument, "${to.replace(/\.EXP$/, ".prm")}")`,
+        + `rx.write_gsas_prm(ref.instrument, "${to.replace(/\.EXP$/, ".prm")}", `
+        + `strict=False, diagnostics=notes)`,
     };
     return calls[kind] ?? `# export ${kind} to ${to}`;
   }
@@ -415,8 +463,20 @@
     <div class="fm-dialog" role="dialog" aria-modal="true" aria-labelledby="fm-title">
     <form onsubmit={(e) => { e.preventDefault(); submit(); }}>
       <h2 id="fm-title">{dialog.kind === "copy" ? "Save a copy"
-        : "program" in dialog.kind ? `Export for ${dialog.kind.program}`
+        : dialog.foreign ? `Export ${lowerFirst(FOREIGN_LABEL)}`
         : `Export ${lowerFirst(dialog.kind.label.replace(/ \(.*\)$/, ""))}`}</h2>
+      {#if dialog.foreign && dialog.kind !== "copy"}
+        {@const chosen = dialog.kind.kind}
+        <div class="fld">
+          <span class="muted">Program</span>
+          <div class="segmented" role="radiogroup" aria-label="Program">
+            {#each PROGRAMS as k (k.kind)}
+              <button type="button" role="radio" aria-checked={chosen === k.kind}
+                class:on={chosen === k.kind} onclick={() => pickProgram(k.kind)}>{k.program}</button>
+            {/each}
+          </div>
+        </div>
+      {/if}
       <label class="fld">
         <span class="muted">Name</span>
         <span class="pjn">
@@ -434,10 +494,35 @@
           <button type="button" class="ghost" onclick={() => (browse = "where")}>Browse…</button>
         </span>
       </label>
+      {#if dialog.foreign && dialog.kind !== "copy" && "also" in dialog.kind}
+        {@const k = dialog.kind}
+        {#if k.also}
+          <p class="muted also">Also writes {dialog.name.replace(/\.[^.]*$/, "")}{k.also} beside it.</p>
+        {/if}
+        <section class="carry" aria-live="polite" aria-label="What the file can hold">
+          {#if !dialog.notes}
+            <p class="muted">Checking what the {k.program} file can hold…</p>
+          {:else}
+            {@const lost = dialog.notes.filter((n) => n.level !== "info")}
+            {@const info = dialog.notes.filter((n) => n.level === "info")}
+            {#if lost.length}
+              <h3>What the {k.program} file cannot hold</h3>
+              <ul>{#each lost as n, i (i)}<li>{n.message}</li>{/each}</ul>
+            {:else if !dialog.error}
+              <p class="muted">The {k.program} file holds every setting.</p>
+            {/if}
+            {#if info.length}
+              <h3>Notes</h3>
+              <ul class="muted">{#each info as n, i (i)}<li>{n.message}</li>{/each}</ul>
+            {/if}
+          {/if}
+        </section>
+      {/if}
       {#if dialog.error}<p class="bad">{dialog.error}</p>{/if}
       <footer>
         <button type="button" class="ghost" onclick={() => (dialog = null)}>Cancel</button>
-        <button type="submit" disabled={dialog.working || !dialog.name.trim()}>
+        <button type="submit"
+          disabled={dialog.working || !dialog.name.trim() || dialog.notes === null}>
           {dialog.kind === "copy" ? "Save" : dialog.replace ? "Replace" : "Export"}</button>
       </footer>
     </form>
@@ -617,6 +702,34 @@
   .bad {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* what another program's file cannot hold (WP-2378): the writer's own
+     sentences, scrolled when a model loses many */
+  .also {
+    margin: 0;
+  }
+
+  .carry {
+    max-height: 40vh;
+    overflow-y: auto;
+  }
+
+  .carry h3 {
+    margin: 4px 0 2px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .carry ul {
+    margin: 0;
+    padding-left: 1.2em;
+  }
+
+  .carry p {
+    margin: 0;
   }
 
   footer {

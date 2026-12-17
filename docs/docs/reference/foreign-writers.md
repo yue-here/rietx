@@ -202,16 +202,25 @@ A whole input states the sample widths once, folded into `pv_fwhm` and `pv_lor`,
 It writes the extinction, and a magnetic-only width as a nuclear `str` and a `mag_only` one.
 On a neutron pattern a moment-bearing site's species is written as its ion (`occ Fe+3` for species `Fe` with moment ion `Fe3+`), because TOPAS takes the magnetic form factor from the `occ` species, and a neutron's nuclear scattering length is the element's whatever the charge.
 
+On a Bragg-Brentano instrument a sample transparency t is written as `th2_offset = -Rad*(t)*Sin(2*Th);`, rietx's −t·sin 2θ radians in the form of the measured displacement line.
+
 A term with no TOPAS statement here is refused by name rather than dropped:
 
 - a peak shape other than the TCHZ pseudo-Voigt, such as the exact Voigt;
 - a Stephens anisotropic-strain block (write without `instrument=` to have it as `str`-level equations);
+- a monochromator box or a peak tail;
 - a background other than the Chebyshev and P-spline ones;
 - a polarisation K outside 1/2 to 1, which has no `LP_Factor` angle;
-- a sample transparency or a capillary offset;
+- a capillary offset;
 - an absorption correction (`mu_r`, `mu_t`) or surface roughness;
 - a λ/n harmonic, and a declared extra component;
 - a phase with both a magnetic-only width and extinction, since rietx's one Sabine factor on the summed |F|² has no two-`str` statement in TOPAS.
+
+With `strict=False` and `diagnostics=[]` the writer writes the file anyway, with the closest statement TOPAS has, and names each term in `diagnostics` as [`EXPORT_SETTING_CHANGED`](diagnostics-projects.md#export_setting_changed).
+An exact Voigt becomes the TCHZ pseudo-Voigt with the same widths.
+A polarisation outside the range becomes the nearest `LP_Factor`.
+Everything else on the list is left out.
+The magnetic-only width with extinction stays refused.
 
 ### Terms a TOPAS file omits
 
@@ -235,12 +244,15 @@ FullProf will not run a file without widths and a radiation, so these come from 
 Without `instrument=` the file states Cu Kα1 and Kα2 and a default `ProfileTCHZ()`'s widths, since zero widths stop FullProf.
 The dispersion is then taken at Cu Kα, so an element with an absorption edge there, such as Eu or Ho, is refused until an instrument with its own wavelength is passed.
 A dispersion override, or `dispersion=None`, is refused at write, because this module's reader would refuse the file.
+With `strict=False`, `dispersion=None` is written as f′ = f″ = 0 for every species, which FullProf computes with, and [`EXPORT_NOT_READ_BACK`](diagnostics-projects.md#export_not_read_back) says so.
 
 The fitted 2θ range, the background and every control and output switch are protocol that `to_structure` never reads into a `Structure`.
 The writer fills them with inert placeholders (a two-point flat background and one cycle) to keep the file complete.
 A `.pcr` is positional, so every line the reader expects has to exist even where a `Structure` carries nothing for it.
 
-FullProf's `Occ` is written from each site's multiplicity, which is the fully occupied value, so a partly occupied site is refused.
+FullProf's `Occ` is a site's occupancy times its multiplicity over the general position's (FullProf manual, p. 102).
+rietx's reader takes `Occ` as the fully occupied value, so by default a partly occupied site is refused.
+With `strict=False` it is written as occupancy × m/M, and `EXPORT_NOT_READ_BACK` says so.
 Each free parameter gets its own codeword number, `10·n + 1`.
 A value the space group ties to one free parameter shares that number, with the tie's coefficient as the multiplier.
 A tetragonal `b` shares `a`'s number, and a 4h site's `y` shares its `x`'s.
@@ -251,21 +263,32 @@ A bound no limit can carry is named by [`FULLPROF_LIMITS_NOT_WRITTEN`](diagnosti
 `write_zero_shift=True` writes `instrument.zero_shift` as the `.pcr`'s `Zero`, in degrees 2θ with rietx's sign, as measured against FullProf 8.20.
 Without it a non-zero zero shift is refused.
 
+Written in FullProf's own terms, each measured against FullProf 8.20 to the floor of the comparison:
+
+- on a Bragg-Brentano instrument, a sample displacement s as `SyCos` = −(2s/R)·(180/π) and a transparency t as `SySin` = −t·(180/π), in degrees 2θ (FullProf manual eq. 3.37 and 3.38); R is the goniometer radius, 217.5 mm when the instrument states none;
+- an X-ray polarisation K as `Ilo = 3`, `Cthm = 1` and `Rpolarz = 1 − K` (eq. 3.26), which is rietx's [K + (1 − K)cos²2θ]/(sin²θ cos θ) up to a constant;
+- preferred orientation as March-Dollase, `Nor = 1`, with `Pref1` = r and the axis as `Pr1`–`Pr3`.
+
 Refused by name, because the file would state a different profile from rietx's:
 
 - an exact Voigt shape, a Stephens strain block, axial divergence and harmonics;
-- a third emission line, a first line of weight 0, and a negative second weight (a negative `Ratio` is FullProf's flag for a second U, V, W block);
-- a non-finite wavelength, weight or width.
-
-Refused away from its off state, because the file writes the term at FullProf's identity:
-
-- a sample displacement or transparency, and a capillary offset;
+- a third emission line;
+- a sample displacement or transparency away from Bragg-Brentano, and a capillary offset;
 - absorption and surface roughness;
-- a polarisation other than K = 0.5;
 - a declared extra component, such as a hump or a peak;
-- preferred orientation with r ≠ 1, a spherical-harmonics texture, and extinction.
+- a spherical-harmonics texture, and extinction;
+- an anisotropic site, because `to_structure` declines to assume FullProf's convention for the anisotropic β values on the way in.
 
-The writer also refuses an anisotropic site, because `to_structure` declines to assume FullProf's convention for the anisotropic β values on the way in.
+With `strict=False` and `diagnostics=[]` the writer writes the file anyway and names each term in `diagnostics` as [`EXPORT_SETTING_CHANGED`](diagnostics-projects.md#export_setting_changed):
+
+- an exact Voigt becomes FullProf's TCH pseudo-Voigt with the same widths;
+- axial divergence is written as FullProf's `S_L` and `D_L` with `AsyLim` = 180°, so it acts at every angle. FullProf computes the asymmetry its own way, and on fluorapatite at S/L 0.03 and H/L 0.02 its peaks differ from rietx's by up to 3.6 % of the largest peak, below 40° 2θ;
+- an anisotropic site is written with its equivalent isotropic B, 8π²·U_eq;
+- the first two emission lines are kept;
+- a zero shift without `write_zero_shift=True` is written as zero;
+- every other term on the list is left out.
+
+These stay refused under `strict=False`: a first line of weight 0, a negative second weight (a negative `Ratio` is FullProf's flag for a second U, V, W block), and a non-finite wavelength, weight or width.
 A blank phase name, a line break in a name, a comment marker (`!`, `#` or `<--`) in a name, label or species, and whitespace in a label or species are refused, since each would shift every later field of the positional file.
 
 ## GSAS experiment files

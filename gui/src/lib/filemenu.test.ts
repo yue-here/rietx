@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXPORT_KINDS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
+import { EXPORT_KINDS, FOREIGN_ROW, PROGRAMS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
          folderOf, keyLabel, projectStem, projectTip, revealLabel, shortcut } from "./filemenu";
 
 const OPEN: MenuState = {
@@ -77,8 +77,9 @@ describe("the File menu", () => {
     const sub = item(fileMenu({ ...OPEN, nPhases: 1 }), "export").sub!
       .filter((e): e is MenuItem => e !== "-");
     // the Console's script is offered only by a page that keeps the calls (WP-2212)
-    const kinds = EXPORT_KINDS.map((e) => `export:${e.kind}`);
-    // the program rows sit last, after the menu's one rule (WP-2378)
+    const kinds = [...EXPORT_KINDS.filter((e) => !("program" in e)).map((e) => `export:${e.kind}`),
+                   FOREIGN_ROW];
+    // the other programs' row sits last, after the menu's one rule (WP-2378)
     expect(sub.map((e) => e.id)).toEqual(kinds.filter((id) => id !== "export:script"));
     expect(sub.find((e) => e.id === "export:qpa")!.disabled).toBe(true);
     const scripted = item(fileMenu({ ...OPEN, hasResult: false, scriptable: true }), "export").sub!
@@ -103,7 +104,7 @@ describe("the File menu", () => {
     // today's page hands in none: its one rule is the programs'
     const plain = item(fileMenu(OPEN), "export").sub!;
     expect(plain.filter((e) => e === "-").length).toBe(1);
-    expect(plain[plain.indexOf("-") + 1]).toMatchObject({ id: "export:topas" });
+    expect(plain[plain.indexOf("-") + 1]).toMatchObject({ id: FOREIGN_ROW });
   });
 
   it("names Show in Finder for each platform, and says when it shows a scratch copy (WP-2378)", () => {
@@ -119,22 +120,19 @@ describe("the File menu", () => {
       .toBe("Shows the scratch copy. /w/real.rex is not written to.");
   });
 
-  it("offers the other programs' inputs by name, each saying what it leaves out (WP-2378)", () => {
+  it("offers the other programs through one row and one dialog (WP-2378, ruling of 2026-12-17)", () => {
     const sub = item(fileMenu({ ...OPEN, hasResult: false }), "export").sub!;
     const rows = sub.slice(sub.indexOf("-") + 1) as MenuItem[];
-    expect(rows.map((r) => r.label)).toEqual(["TOPAS (.inp)…", "FullProf (.pcr)…",
-                                              "GSAS-II (.cif, .instprm)…", "GSAS (.EXP, .prm)…"]);
-    // they describe the model, so they need no fit, and each tooltip names
-    // what the writer refuses or leaves out
-    for (const r of rows) {
-      expect(r.disabled).toBe(false);
-      expect(r.title).toMatch(/Leaves out|left out/);
-    }
+    // one row, which describes the model, so it needs no fit
+    expect(rows).toEqual([{ id: FOREIGN_ROW, label: "For another program…",
+                            disabled: false, title: undefined }]);
+    // the dialog picks among the four, in this order
+    expect(PROGRAMS.map((k) => k.program)).toEqual(["TOPAS", "FullProf", "GSAS-II", "GSAS"]);
     const k = EXPORT_KINDS.find((e) => e.kind === "fullprof")!;
     expect(exportBlocked(k, { ...OPEN, mode: "pawley" })).toBe("Needs a Rietveld project");
     expect(exportBlocked(k, { ...OPEN, busy: true })).toBe("A run is in flight");
     expect(item(fileMenu({ ...OPEN, mode: "lebail" }), "export").sub!
-      .find((e) => e !== "-" && e.id === "export:topas")).toMatchObject({
+      .find((e) => e !== "-" && e.id === FOREIGN_ROW)).toMatchObject({
         disabled: true, title: "Needs a Rietveld project" });
   });
 
