@@ -111,6 +111,8 @@
   let readoutRoom = $state(0);
   /** The action bar's refine choice and the Parameters panel's pending edits. */
   let refineMode = $state<"cycle" | "plan">("plan");
+  /** The Plan tab's resolve answer for the stored plan, for the stage badges. */
+  let planResolved = $state.raw<any>(null);
   let pendingTouched = $state(0);
   let pendingInvalid = $state("");
   let paramsPanel = $state<any>(null);
@@ -835,6 +837,13 @@
     planPanel?.revert();
   }
 
+  /** A Parameters group's stage badge was pressed: the Plan tab, at that
+   *  stage. Switching the tab is the click's request (principle 4). */
+  function showStage(index: number) {
+    modelTab = "plan";
+    planPanel?.show(index);
+  }
+
   /** The Plan tab stored a plan: the document is read again, so the action
    *  bar's stage count names the plan the project now holds. */
   async function planSaved() {
@@ -1456,6 +1465,7 @@
         {/if}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
           <Params bind:this={paramsPanel} {head} {busy} {corpus} {say} onmoved={structureMoved}
+            staged={refineMode === "plan"} {planResolved} ongostage={showStage}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
             onholds={(h) => (pendingHolds = h)} />
@@ -1475,7 +1485,8 @@
         <div class="pane" class:gone={!!wfSteps || modelTab !== "plan"}>
           <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} {head} {busy}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
-            onpending={(edited) => (planEdited = edited)} onsaved={planSaved} />
+            onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
+            onresolved={(r) => (planResolved = r)} />
         </div>
         <!-- mounted while hidden too: an edited buffer is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "text"}>

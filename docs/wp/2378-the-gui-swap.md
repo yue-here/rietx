@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; 19 inventory gaps listed as tasks; the manual written for the new page; the gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 waits on the maintainer; the manual written for the new page; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -172,18 +172,20 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       changed no pixel of the plot (`gui/src/next/Candidates.svelte`, the `cands` rows).
 - [ ] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
       an expression tie, which the milestone lists as owed. Blocked, not this WP's to build.
-- [ ] **Row 97, a Parameters group shows which plan stage frees it** (the stage badge in place of
+- [x] **Row 97, a Parameters group shows which plan stage frees it** (the stage badge in place of
       the box, in plan mode; `gui/src/next/Params.svelte`, the `.band` head).
 - [ ] **Row 104, the plan menu's Save as new plan….** The menu holds Plan settings and Revert
-      (`gui/src/next/Plan.svelte`, `menuItems`).
-- [ ] **Row 110, the Fix row has its own + Add.** Only the Free row has one; the picker's Free |
+      (`gui/src/next/Plan.svelte`, `menuItems`). Waits on the maintainer: rietx keeps one plan
+      per project and has no store for named plans (WP-2127 § Non-goals, WP-2231 settled call
+      3), so the item needs a new stored file first. The G2 entry below sets out the choice.
+- [x] **Row 110, the Fix row has its own + Add.** Only the Free row has one; the picker's Free |
       Fix switch reaches Fix (`gui/src/next/Plan.svelte`, the stage's Fix line).
 - [ ] **Rows 117 and 236, ⌘Z and ⇧⌘Z undo every edit in the window.** They undo the plan's and
       the peaks' edits only (`gui/src/next/Frame.svelte`, the `plan-undo` and `peaks-undo`
       commands).
-- [ ] **Row 130, the U^ij rows open under the atom** when Anisotropic ADPs is ticked
+- [x] **Row 130, the U^ij rows open under the atom** when Anisotropic ADPs is ticked
       (`gui/src/next/Params.svelte`, the Atom menu's `aniso`).
-- [ ] **Row 131, the Delete key on a selected atom row deletes the atom**
+- [x] **Row 131, the Delete key on a selected atom row deletes the atom**
       (`gui/src/next/Params.svelte`, the atom rows).
 - [ ] **Row 178, the Series Patterns table shows each file's 2θ range and σ source.** Its columns
       are #, File, the axis and Points (`gui/src/next/Series.svelte`, `table.rows`). The
@@ -236,6 +238,69 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17** — G2 (Parameters, the plan and atoms), PR #2318. Four of the walk's gaps
+  are closed, and the fifth waits on a decision. Under Staged plan, a Parameters group now
+  shows the number of the plan stage that frees it where its box was, and a click on that
+  number opens the stage in the Plan tab. A stage's Fix row has its own + Add. Ticking
+  Anisotropic ADPs opens the atom's U^ij rows under it in the atom table, and the Delete key
+  on a selected atom row deletes the atom. Save as new plan… is not built: it needs somewhere
+  to keep named plans, and rietx has none. Next: the maintainer answers the two questions
+  below; the other gap groups (G1, G3) and the manual go on meanwhile.
+  *Done*: row 110 (`Plan.svelte`, the Fix row's `+ Add` opens the picker on Fix); row 131
+  (`Params.svelte`, `selectAtom` and `atomKey`: a click selects the row and focuses it,
+  Delete or Backspace runs the atom menu's own delete, one history node, and nothing while
+  edits are pending, with the reason in the panel's refusal line); row 130
+  (`lib/paramtree.ts:atomAdp`: the u11-u23 rows and the ADP DOFs leave the family group they
+  fell into and sit under their atom, one row per DOF labelled by the component it moves
+  with coefficient 1, the rest folded as `U₁₁ = U₂₂ = 2U₁₂, U₁₃ = U₂₃ = 0`); row 97
+  (`Params.svelte:stageBadge`, read off `GET /api/plan/resolve`'s `frees` and `fixes`,
+  which the Plan tab hands up through `onresolved`; the badge's drawing moved from
+  `Plan.svelte` to `next.css`, one register for both panes; a group no stage frees shows a
+  dashed dash whose reason opens through `Help`, never a tooltip). The walk's rows 97, 110,
+  130 and 131 move from gap to reached, each probe with real clicks; the 130 and 131 probes
+  now put the project back (the tensor off through the menu, the deletion by a checkout,
+  then a refit), where before they left it changed for later probes.
+  *Review*: `/code-review high` found four defects in rows 130 and 131 and all four are fixed
+  in one commit: Delete pressed in an atom row's own box or value deleted the atom; shift-click
+  across U^ij values threw; a U^ij fold under a search could call a component zero; and a U^ij
+  row could vanish before the site facts loaded. Nothing was declined.
+  *Measured* on the merged tree (this branch with main merged on 2026-12-17), `[dev]` venv,
+  darwin/arm64, under shared load (load average about 60-70, other suites running): vitest
+  1231 passed in 79 files; svelte-check 0 errors, 0 warnings; the browser files
+  (`tests/*_browser.py`, which CI does not run) 239 passed and 1 failed, the walk's keys
+  section on row 244 timing out waiting for a dialog, which passed alone (1 passed, 37 s);
+  the fast suite 18892 passed, 559 skipped, 31 xfailed, 1 error, the error being the manual
+  build's 300 s timeout in `test_help.py::test_every_anchor_resolves_in_the_built_manual`
+  under load (no file under `docs/docs` changed here). No pytest test was added: the walk's
+  rows moved from gap to reached inside existing cases, and vitest gained 12 cases. Reader
+  output unchanged.
+  *Gotchas*: with the default refine choice (Staged plan) the group boxes are badges, so a
+  browser case that ticks a group's box chooses As ticked first (two cases changed:
+  the walk's rows 86-88, and the background-group case in `test_gui_layout_browser.py`).
+  A symmetry-zero U^ij component is stored as round-off (−3.9×10⁻¹⁹ Å² on LaB6's La after
+  `AnisoU.isotropic`), so the fold's rows leave the zero components out and the fold's last
+  clause says they are 0.
+  *Settled by Claude*, each under a written rule: the badge replaces a group's box only (group
+  heads and the atom table's Position, Occ and Biso heads), since WP-2126, the milestone's
+  owed list and inventory row 97 all name the group toggles; the alternative is the
+  prototype's, which replaces every row's and cell's box too (question 2 below). Atom-row
+  selection takes the selection tint the Candidates and Series tables use. Delete on a
+  selected atom acts at once and History's Restore brings it back (`gui/STYLE.md`
+  interaction rules 10-12, as the menu's Delete already does); ⌘Z does not yet undo it,
+  which is row 117's work (G3). The U^ij rows are the panel's ordinary rows with the fold
+  the cell uses (`gui/STYLE.md` § Type, held rows fold into the crystallographer's
+  notation); the prototype draws no ADPs. An ADP DOF offers no limits, as a coordinate DOF
+  does not. The Fix row's `+ Add` exists only while the stage fixes something, as the
+  prototype draws the Fix row only then (principle 2).
+  *Questions for the maintainer*: (1) Row 104. Where should a plan saved under its own name
+  live: in rietx's state directory beside the settings (every project on the machine sees
+  it), or in the project? Either is a new stored file, so it is yours to choose. Lean: the
+  state directory, since a named plan is reused across projects, as TOPAS users reuse `.inp`
+  macros. (2) Row 97. Should the badge stand in for every box in plan mode, rows and atom
+  cells too, as the prototype draws it? Built narrower: with Staged plan the default refine
+  choice, the prototype's reading leaves the default Parameters panel with no checkboxes at
+  all. Lean: keep it to the groups.
 
 - **2026-12-17, manual** — The manual's GUI chapters now describe the rebuilt page as it will be
   served at `/`, a fourth chapter holds the two workflows, and every screenshot is retaken from

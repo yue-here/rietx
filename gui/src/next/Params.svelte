@@ -77,6 +77,9 @@
     onpending = (_touched: number, _invalid: string) => {},
     onholds = (_holds: ReadonlyMap<string, boolean>) => {},
     onmoved = () => {},
+    staged = false,
+    planResolved = null,
+    ongostage = (_index: number) => {},
   }: {
     head?: string | null;
     busy?: boolean;
@@ -92,6 +95,13 @@
     onholds?: (holds: ReadonlyMap<string, boolean>) => void;
     /** a structural edit landed: the head moved under the shell */
     onmoved?: () => void;
+    /** Refine runs the staged plan: each group's box gives way to the badge
+     *  of the stage that frees it (WP-2214 row 97, the prototype) */
+    staged?: boolean;
+    /** `GET /api/plan/resolve`'s answer for the plan the project holds */
+    planResolved?: any;
+    /** a stage badge was pressed: show that stage (0-based) in the Plan tab */
+    ongostage?: (index: number) => void;
   } = $props();
 
   type Limits = [number | null, number | null];
@@ -167,6 +177,43 @@
     keep: query.trim() ? (path) => matched.has(path) : undefined,
   }));
 
+  /** Per path, the stage of the plan the project holds that first frees it,
+   *  and the later one that fixes it again: the server's answer
+   *  (`GET /api/plan/resolve`'s `frees` and `fixes`), never the client's
+   *  matcher (gui/CLAUDE.md, the plan resolution is the real verb). */
+  const freedAt = $derived.by(() => {
+    const out = new Map<string, { at: number; fixedAt: number | null }>();
+    const steps: any[] = planResolved?.stages ?? [];
+    steps.forEach((step, i) => {
+      for (const path of step.frees ?? []) if (!out.has(path)) out.set(path, { at: i, fixedAt: null });
+    });
+    for (const [path, entry] of out) {
+      const j = steps.findIndex((step, k) => k > entry.at && (step.fixes ?? []).includes(path));
+      if (j >= 0) entry.fixedAt = j;
+    }
+    return out;
+  });
+
+  /** The badge a group's box gives way to in plan mode: the earliest stage
+   *  freeing any of its members, or `none` when no stage frees one. Null
+   *  while the plan's answer has not come, so the slot stays empty. */
+  function stageBadge(members: readonly ParamRow[]):
+      { index: number; title: string } | "none" | null {
+    if (!planResolved) return null;
+    const steps: any[] = planResolved.stages ?? [];
+    let best: { at: number; fixedAt: number | null } | null = null;
+    for (const m of members) {
+      const f = freedAt.get(m.path);
+      if (f && (!best || f.at < best.at)) best = f;
+    }
+    if (!best) return "none";
+    const name = (i: number) => steps[i]?.name ?? "";
+    const fixed = best.fixedAt === null ? ""
+      : `; fixed again at stage ${best.fixedAt + 1}, ${name(best.fixedAt)}`;
+    return { index: best.at,
+             title: `Freed at stage ${best.at + 1}, ${name(best.at)}${fixed}. Click to see the plan.` };
+  }
+
   /** the slots each column's numbers share, from the last fit's values */
   const slots = $derived.by(() => {
     const out = new Map<string, Slots>();
@@ -195,6 +242,12 @@
             .map((r) => ({ value: r.value, esd: r.esd }));
           out.set(`${item.key}:${field}`, slotsFor(values, false));
         }
+        // every U^ij number of the phase shares one column, plain as the
+        // atom table's numbers are
+        const us = item.atoms.flatMap((a) => a.adp
+          ? [...a.adp.lines.map((l) => l.dof), ...a.adp.folded.map((l) => l.row)] : [])
+          .map((r) => ({ value: r.value, esd: r.esd }));
+        if (us.length) out.set(`${item.key}:u`, slotsFor(us, false));
       }
     }
     return out;
@@ -676,6 +729,40 @@
       `structure.phases[${phase}].atoms.append(Atom(${JSON.stringify(label)}, ${JSON.stringify(species)}, ${xyz.join(", ")}))`);
   }
 
+  /** The atom row a click selected, by its path; Delete on it deletes the
+   *  atom (WP-2214 row 131, interaction rule 1). The row holds the keyboard
+   *  focus while it is selected, so a click elsewhere clears it. */
+  let selectedAtom = $state<string | null>(null);
+
+  function selectAtom(event: MouseEvent, path: string) {
+    // a value, a box or the padlock is a control of its own
+    if ((event.target as HTMLElement).closest("button, input, label")) return;
+    selectedAtom = path;
+    (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+  }
+
+  /** Delete (Backspace on a Mac keyboard) deletes the selected atom at once,
+   *  as the atom menu's Delete does (interaction rules 11 and 12); Esc
+   *  clears the selection (rule 2). */
+  function atomKey(event: KeyboardEvent, phase: number, atom: number, label: string) {
+    // a key pressed in one of the row's own controls (a box, the padlock, a
+    // value) bubbles here too, and is that control's, never the row's
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Escape") {
+      selectedAtom = null;
+      (event.currentTarget as HTMLElement).blur();
+      return;
+    }
+    if (event.key !== "Delete" && event.key !== "Backspace") return;
+    event.preventDefault();
+    if (structuralWait) {
+      refusal = `${label} is not deleted: ${structuralWait.charAt(0).toLowerCase()}${structuralWait.slice(1)}.`;
+      return;
+    }
+    selectedAtom = null;
+    void deleteAtom(phase, atom, label);
+  }
+
   /** Delete acts at once (interaction rule 12); History's Restore brings it back. */
   async function deleteAtom(phase: number, atom: number, label: string) {
     refusal = await editStructure((s) => { s.phases[phase].atoms.splice(atom, 1); },
@@ -868,6 +955,11 @@
         } else if (item.kind === "atoms" && column.startsWith(`${item.key}:`)) {
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
+            // the U^ij lines' column: every anisotropic atom's ADP DOFs
+            if (field === "u") {
+              out.push(...(atom.adp?.lines.map((l) => l.dof) ?? []));
+              continue;
+            }
             if (atomHeld(atom) && field !== "occ" && field !== "biso") continue;
             const cell = field === "occ" ? atom.occ : field === "biso" ? atom.biso
               : (atom as any)[field].dof;
@@ -921,6 +1013,11 @@
         } else if (item.kind === "atoms" && column.startsWith(`${item.key}:`)) {
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
+            if (field === "u") {
+              const us = atom.adp ? [...atom.adp.lines.map((l) => l.dof), ...atom.adp.folded.map((l) => l.row)] : [];
+              out.push(...us.filter((r) => editable(r)).map((r) => r.path));
+              continue;
+            }
             const row = field === "occ" ? atom.occ : field === "biso" ? atom.biso
               : (atom as any)[field].row;
             if (row && editable(row)) out.push(row.path);
@@ -1055,9 +1152,10 @@
   }
 
   const editRow = $derived(editor && editor.keys.length === 1 ? byPath.get(editor.keys[0]) ?? null : null);
-  /** limits live on the model; a DOF, a coordinate and a user variable (which
+  /** limits live on the model; a DOF (an ADP one too, whose positive-definiteness
+   *  no box bound can hold), a coordinate and a user variable (which
    *  lives on the refinement, not the model) store none */
-  const hasLimits = $derived(!!editRow && !/\.dof\.\d+$/.test(editRow.path)
+  const hasLimits = $derived(!!editRow && !/\.(dof|adp)\.\d+$/.test(editRow.path)
     && !COORD.test(editRow.path) && !editRow.path.startsWith("vars.") && !editRow.tie);
 
   function setLimit(side: 0 | 1, text: string) {
@@ -1186,14 +1284,29 @@
   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
 {/snippet}
 
-{#snippet rowLine(l: Line, top: boolean)}
+{#snippet badge(members: readonly ParamRow[], label: string)}
+  {@const b = stageBadge(members)}
+  {#if b === "none"}
+    <!-- why is an explanation, so it opens as a held row's reason does,
+         never as a tooltip (WP-1203) -->
+    <span class="badge none" data-stage-badge="none"><Help
+      text="No stage of the plan frees {label}, so it stays fixed while the plan runs."
+      title="No stage frees this" label="why no stage frees {label}">–</Help></span>
+  {:else if b}
+    <button class="badge" data-stage-badge={b.index + 1} title={b.title}
+      aria-label="stage {b.index + 1} frees {label}"
+      onclick={() => ongostage(b.index)}>{b.index + 1}</button>
+  {/if}
+{/snippet}
+
+{#snippet rowLine(l: Line, top: boolean, sci = true)}
   {@const row = l.row}
   <div class="row" class:top class:held={!row.refinable && !row.vary} data-row={row.path}>
     <span class="label">
       <Help for={paramKey(row.help_key)}>{l.label}</Help>
     </span>
     <span class="slot">{@render box(row, "r")}</span>
-    <span class="vc">{@render value(row, l.column, true)}<span class="unit muted">{unitOf(row)}</span></span>
+    <span class="vc">{@render value(row, l.column, sci)}<span class="unit muted">{unitOf(row)}</span></span>
   </div>
 {/snippet}
 
@@ -1205,7 +1318,9 @@
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
     <span class="slot">
-      {#if g.members.length}
+      {#if g.members.length && staged}
+        {@render badge(g.members.filter((m) => !isHeld(m)), `the ${g.title.toLowerCase()} group`)}
+      {:else if g.members.length}
         <input type="checkbox" class="vary" checked={state === true} disabled={busy}
           aria-label="refine the {g.title.toLowerCase()} group"
           use:indeterminate={state}
@@ -1253,19 +1368,19 @@
           <th>Wyckoff</th>
           <th class="lk" aria-label="hold"></th>
           <th colspan="3"><span class="thc">
-            <span class="slot">{#if allDofs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if allDofs.length && staged}{@render badge(allDofs, "every position")}{:else if allDofs.length}<input type="checkbox" class="vary"
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
               onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Position
           </span></th>
           <th><span class="thc">
-            <span class="slot">{#if occs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if occs.length && staged}{@render badge(occs, "every occupancy")}{:else if occs.length}<input type="checkbox" class="vary"
               checked={occState === true} use:indeterminate={occState} disabled={busy}
               aria-label="refine every occupancy"
               onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
-            <span class="slot">{#if bisos.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if bisos.length && staged}{@render badge(bisos, "every Biso")}{:else if bisos.length}<input type="checkbox" class="vary"
               checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
               aria-label="refine every Biso"
               onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Biso Å²
@@ -1274,7 +1389,12 @@
       </thead>
       <tbody>
         {#each item.atoms as atom (atom.key)}
-          <tr data-atom={atom.path} oncontextmenu={(e) => atomMenu(e, item.phase, atom.index)}>
+          <tr data-atom={atom.path} tabindex="-1" class:sel={selectedAtom === atom.path}
+            aria-selected={selectedAtom === atom.path}
+            onclick={(e) => selectAtom(e, atom.path)}
+            onkeydown={(e) => atomKey(e, item.phase, atom.index, atom.label)}
+            onfocusout={() => { if (selectedAtom === atom.path) selectedAtom = null; }}
+            oncontextmenu={(e) => atomMenu(e, item.phase, atom.index)}>
             <td class="aname">{atom.label}</td>
             <td>{atom.species}</td>
             <td class="site" title={atom.siteSymmetry ? `site symmetry ${atom.siteSymmetry}` : null}>{atom.wyckoff}</td>
@@ -1304,6 +1424,31 @@
               {#if atom.biso}{@render value(atom.biso, `${item.key}:biso`, false)}{/if}
             </span></td>
           </tr>
+          {#if atom.adp}
+            <!-- the U^ij lines open under an anisotropic atom (WP-2214 row
+                 130): one row per DOF, its box and number as any row's, and
+                 what symmetry ties or zeroes folded as the cell's is -->
+            <tr class="adp" data-adp={atom.path}><td colspan="9">
+              {#each atom.adp.lines as l (l.key)}
+                <div class="row" data-row={l.dof.path}>
+                  <span class="label">
+                    <Help for={paramKey(l.component?.help_key ?? l.dof.help_key)}>{l.label}</Help>
+                  </span>
+                  <span class="slot">{@render box(l.dof, `${item.key}:u`)}</span>
+                  <span class="vc">{@render value(l.dof, `${item.key}:u`, false)}<span class="unit muted">{unitOf(l.dof)}</span></span>
+                </div>
+              {/each}
+              {#if atom.adp.fold}
+                {@const key = `${atom.path}.adp`}
+                <button class="pick fold" aria-expanded={unfolded.has(key)} onclick={() => toggleFold(key)}>
+                  <span class="chev" class:down={unfolded.has(key)} aria-hidden="true">›</span>{atom.adp.fold}
+                </button>
+                {#if unfolded.has(key)}
+                  {#each atom.adp.folded as l (l.key)}{@render rowLine(l, false, false)}{/each}
+                {/if}
+              {/if}
+            </td></tr>
+          {/if}
         {/each}
       </tbody>
     </table>
@@ -1916,6 +2061,23 @@
     z-index: 1;
     padding-left: 26px;
     background: var(--bg);
+  }
+
+  /* a selected atom row takes the selection tint the other tables' rows do;
+     opaque, since the name cell is sticky over the scrolled ones */
+  .atomtab tr[data-atom] {
+    outline: none;
+  }
+
+  .atomtab tr.sel td {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  }
+
+  /* the U^ij lines span the table under their atom, indented once under
+     its name as a group's rows are under the group's */
+  .atomtab tr.adp td {
+    height: auto;
+    padding: 0;
   }
 
   .atomtab td.site {
