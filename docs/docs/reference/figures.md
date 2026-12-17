@@ -214,6 +214,35 @@ A site's `color` is `#rrggbb`, `"white"` or `"black"`.
 
 On an Apple M4 in October 2026, a render of the NAC cell took 35-41 ms at 1000 px and 89-117 ms at 3000 px.
 
+### How bonds and polyhedra are chosen
+
+The GUI's viewer and `render_structure` choose bonds and polyhedra by one rule.
+
+A centre is a metal, or a non-metal bonded to a more electronegative one, as P
+is in PO₄. A ligand is any other non-metal except hydrogen. A non-metal bonded
+to a metal and to one more electronegative atom is a ligand too, as the C of a
+cyanide or a carbonyl is. The ligands are searched out to three times the
+nearest one's distance. An atom bonded to one of the centre's own ligands, and
+lying behind it, is part of that ligand and is left out, as a cyanide's N is.
+The shell ends at the largest jump in the sorted distances. It is drawn only
+when that jump is at least 1.15 times, every ligand is a corner, and the centre
+is inside. On 21 test phases, from spinel to gypsum, this draws the picture a
+chemist would, and Prussian blue's C-bonded iron draws FeC₆. It does not cover
+three cases:
+
+- An intermetallic has no anions, so it draws no polyhedra.
+- A split site draws none. That is a shell holding two partly occupied ligands
+  closer to each other than to the centre.
+- A split pair can still get a stick. Two non-metals closer than 0.7 times
+  their radius sum are read as one atom over two positions: no stick joins
+  them, and neither makes the other a cation. With a metal in the pair, the
+  bound is 0.5, since uranyl's U=O sits at 0.67. Two partly occupied non-metals
+  further apart lose their stick when they sit closer to each other than to an
+  atom both are bonded to, as a disordered nitrate's O do round Na. A pair that
+  meets no test keeps its stick, as Prussian blue's C and a vacancy's water O
+  do, and Ag β-alumina's Ag and O4 do at 0.6 to 0.7 of their radius sum. A
+  file's disorder groups settle those, where it has them.
+
 ### Vector output
 
 A `path` ending `.svg` writes the same picture as vector shapes.

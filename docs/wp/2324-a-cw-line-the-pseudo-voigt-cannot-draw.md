@@ -73,6 +73,25 @@ measurement of an instrument's true line shape is held.
 
 ### Inherited
 
+- **2026-12-16, from WP-2351 (closed, PR #2311): a compiled tail kernel belongs with the
+  compiled box kernels.** The compiled tier declines a live tail to numpy as it does a box.
+  A residual on a lab pattern takes 0.6-0.9 s with a tail against 3 ms without, and one
+  Pawley fit with a tail took about 25 s. `model/profiles/tail.py` holds the closed form and
+  its small-extent series. Both kernels would ship in one `rietx-kernels` minor release, so
+  build them together, or say here why not.
+
+- **2026-12-15, from WP-2351 (branch `claude/vigilant-rubin-djxgua`).** Two box gaps found
+  while threading the exponential tail through the same seams. (1) Fixed there, not here:
+  `CompiledModel.instrument_equation_partials` gave an instrument `shift` coefficient an
+  exact column carrying ∂pos only, but the box width reads tanθ at the drawn position, so
+  with `box_b ≠ 0` that column was short with no error raised; it now declines its exact
+  form under a live box (and a tail), as `peak_equation_partials` already did for a phase
+  shift. No cross-backend config combines a box with an instrument equation, so add one.
+  (2) Fixed there too: `report/magnetic.py` `_line_profile` called `_reflection_profile`
+  without `box=`, so a live box on a magnetic phase raised `_need_box`'s AssertionError
+  there (loud, not silent); it now passes the box and WP-2351's `tail=` beside it. No test
+  yet drives the magnetic report with a live box, so add one.
+
 - **2026-12-08, from WP-2338 (PR #2092): the HRPT NAC fixture reads directly once that PR
   merges.** `read_pattern` claims PSI's `.dat` as `fullprof_ins8` and returns the counts with
   the file's own σ, `lambda` as `wavelength` metadata. The NAC8 file is not vendorable (PSI's

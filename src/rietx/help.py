@@ -855,9 +855,15 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "instrument.peak_equations.*.*": HelpEntry(
         title="Instrument peak equation coefficient",
         description=(
-            "A coefficient of the instrument's position equation, which adds a shift "
-            "in degrees 2θ to every phase's peaks as a function of the angle alone, "
-            "such as a calibration curve in `two_theta`. The equation may call a "
+            "A coefficient of one of the instrument's peak equations, which act on "
+            "every phase's peaks as a function of the angle alone. A `shift` adds "
+            "degrees 2θ to the position, such as a calibration curve in `two_theta`. "
+            "A `tail_extent` is the signed length m, in degrees 2θ, of a one-sided "
+            "exponential truncated at 0.001 that every line is convolved with, read "
+            "at the line's drawn 2θ; m < 0 puts the tail below the line, where "
+            "transparency and a beam footprint put it, and it moves the line's "
+            "centroid by about 0.14·m. A tail cannot sit beside a monochromator box "
+            "or under `shape='voigt'`. The equation may call a "
             "table from `Instrument.tables` by name, as in `z*G(two_theta)`. Its unit "
             "is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "
@@ -2026,8 +2032,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         anchor=_CONFIDENCE_GATE,
     ),
     "volume_too_small": HelpEntry(
-        title="Cell too small for one atom",
-        label="cell too small for one atom",
+        title="Cell under 15 Å³",
+        label="cell under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, the floor every search keeps unless the "
             "caller lowers it. Check the wavelength, which scales every volume by its "
@@ -3856,7 +3862,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "INDEX_VOLUME_TOO_SMALL": HelpEntry(
-        title="The cell is too small for one atom",
+        title="The cell is under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, so the grade is capped at medium. The "
             "search keeps that floor unless the caller lowers `min_volume`. A wrong "
@@ -4589,7 +4595,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Some reflections have no emission line centred inside the fitted data. They "
             "stay in the list so that a stage can move them onto the data. A restraint "
             "pulls their intensities towards zero, so the value and its esd come from "
-            "the restraint and not from the data. Do not export or use these "
+            "the restraint and not from the data, except that under an instrument tail "
+            "a line's tail can carry part of its area onto the data, which then share "
+            "in its value. Do not export or use these "
             "intensities. Widen the fitted range if you need them."
         ),
     ),
@@ -4774,7 +4782,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "can be told apart. On a refinement the census is compared with the fitted "
             "widths, size and strain included, so it fires only when no phase's widths "
             "came within the factor. A phase the data cannot see is left out of that "
-            "comparison."
+            "comparison. Under an instrument tail each line's width is the tailed "
+            "line's own full width at half maximum. On a refinement the check does not "
+            "run, and its absence says "
+            "nothing about the widths, where a phase's width is set per reflection (a "
+            "Stephens microstrain block or a width peak equation), where a "
+            "monochromator box is convolved with each line, on a "
+            "time-of-flight pattern, where the instrument's width law is not finite and "
+            "positive, or where the pattern has no line to measure."
         ),
         anchor="theory/profiles.html#the-instrument-sample-width-split",
     ),

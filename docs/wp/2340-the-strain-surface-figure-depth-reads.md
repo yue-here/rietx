@@ -100,8 +100,8 @@ the renderer's look is Yue's call.
 - [ ] Measure each: render time at the default size on numpy and compiled tiers (as a range),
       added install size, whether it runs on Linux CI headless, macOS and Pyodide, and which
       output formats survive (PNG, SVG, PDF, a notebook's inline figure).
-- [ ] Bring the pick to Yue as a review page, `docs/wp/2340-screenshots/README.md`, pinned to the
-      commit sha: `## What to decide` first, then A/B(/C) pairs at three views, light and dark,
+- [ ] Bring the pick to Yue as a review page in `yue-here/rietx-review`
+      (`docs/wp/TEMPLATE-screenshots.md`), pinned to the commit sha: `## What to decide` first, then A/B(/C) pairs at three views, light and dark,
       with the measurements in one table. Commit, push, and stop at the question.
 - [ ] Build the picked renderer, with tests: the surface's radius along each hkl unchanged
       against `directional_sigma2` (WP-1318's pin), the out-of-cone colour unchanged, and the
