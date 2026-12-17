@@ -919,6 +919,23 @@
     showModel = !showModel;
   }
 
+  /** `/`: the Parameters tab's filter box, with the model shown and the tab
+   *  chosen first, as today's page did (WP-2214 rows 83, 234). */
+  async function focusParamFilter() {
+    if (!showModel) showModel = true;
+    modelTab = "params";
+    await tick();
+    paramsPanel?.focusFilter();
+  }
+
+  /** `f` and `x`: the bulk verb on the filtered rows, with the model shown and
+   *  the Parameters tab chosen first, so the rows it changes are on screen. */
+  function bulkFromKey(vary: boolean) {
+    if (!showModel) showModel = true;
+    modelTab = "params";
+    void (vary ? paramsPanel?.freeSelection() : paramsPanel?.fixSelection());
+  }
+
   function toggleBottom() {
     if (!project) return;
     showBottom = !showBottom;
@@ -1003,6 +1020,17 @@
       echo: "ref.run_stage(Stage(…))", key: ".",
       disabled: !project || busy || noPhases || !!invalid || !planStageName,
       run: () => planPanel?.runStage() },
+    // the Parameters tab's filter and its bulk verbs (WP-2214 rows 83, 85,
+    // 233, 234): `f` and `x` act only while a filter is typed, the only time
+    // the tab draws them
+    { id: "filter", label: "Filter the parameters", echo: "ref.parameters()", key: "/",
+      disabled: !project || wf !== "refine", run: focusParamFilter },
+    { id: "free", label: "Free the filtered parameters", echo: "ref.set_vary(glob, True)", key: "f",
+      disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(true),
+      run: () => bulkFromKey(true) },
+    { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, False)", key: "x",
+      disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(false),
+      run: () => bulkFromKey(false) },
     { id: "plan-undo", label: "Undo the plan edit", echo: "",
       disabled: !planPanel?.canUndo(), run: () => planPanel?.undo() },
     { id: "plan-redo", label: "Redo the plan edit", echo: "",
@@ -1025,6 +1053,11 @@
       run: () => (paletteOpen = true) },
     { id: "keys", label: "Keyboard shortcuts", echo: "", key: "?", run: () => (keysOpen = true) },
   ]);
+
+  /** A single letter and the palette command it runs (WP-2214 rows 231, 233,
+   *  234). Pressed outside a text field only; `.` and `?` keep their own
+   *  branches, since neither is a command's whole run. */
+  const LETTER_KEYS: Record<string, string> = { r: "refine", "/": "filter", f: "free", x: "fix" };
 
   /** Whether a modal layer is up. A key never opens a second one over it:
    *  each layer takes Esc on the window, so two open at once close together. */
@@ -1056,6 +1089,21 @@
       if (layered || !project || busy || noPhases) return;
       event.preventDefault();
       planPanel?.runStage();
+      return;
+    }
+    // the single-letter verbs (WP-2214 rows 231, 233, 234): `r` refines,
+    // applying the edits first as ⌘Enter does; `/`, `f`, `x` are the
+    // Parameters tab's, each the palette command of that key
+    const letter = LETTER_KEYS[event.key];
+    // an open menu or a panel's own dialog (Instrument, Scans, Space group)
+    // owns its keys, and neither is in `layered`
+    if (letter && isShortcutTarget(event)) {
+      const command = commands.find((c) => c.id === letter);
+      const owned = (event.target as Element | null)?.closest?.(
+        ".rx-menu, [role=menu], [role=dialog]");
+      if (layered || owned || wf !== "refine" || !command || command.disabled) return;
+      event.preventDefault();
+      command.run();
       return;
     }
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
@@ -1168,7 +1216,7 @@
 <header class="topbar">
   <button class="ib" aria-pressed={showGraphs} disabled={!project || !showModel}
     onclick={toggleGraphs} aria-label={showGraphs ? "Hide the graphs" : "Show the graphs"}
-    title="{showGraphs ? 'Hide' : 'Show'} the graphs&#10;{mod}1"
+    title={`${showGraphs ? "Hide" : "Show"} the graphs\n${mod}1`}
     >{@render sideIcon(stacked ? "top" : "left", showGraphs)}</button>
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows}>
@@ -1180,14 +1228,14 @@
       onproject={(doc) => (project = doc)} onclosed={closed} />
   </span>
   <span class="gap"></span>
-  <button class="ib" aria-label="Settings" title="Settings&#10;{mod},"
+  <button class="ib" aria-label="Settings" title={`Settings\n${mod},`}
     aria-haspopup="dialog" aria-expanded={settingsOpen}
     onclick={() => (settingsOpen = !settingsOpen)}>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.61 3.51 6.95 1.89h2.1l.34 1.62.8.33 1.39-.9 1.48 1.48-.9 1.39.33.8 1.62.34v2.1l-1.62.34-.33.8.9 1.39-1.48 1.48-1.39-.9-.8.33-.34 1.62h-2.1l-.34-1.62-.8-.33-1.39.9-1.48-1.48.9-1.39-.33-.8-1.62-.34v-2.1l1.62-.34.33-.8-.9-1.39 1.48-1.48 1.39.9Z" /><circle cx="8" cy="8" r="2.1" /></svg>
   </button>
   <button class="ib" aria-pressed={showModel} disabled={!project || !showGraphs}
     onclick={toggleModel} aria-label={showModel ? "Hide the model" : "Show the model"}
-    title="{showModel ? 'Hide' : 'Show'} the model&#10;{mod}2"
+    title={`${showModel ? "Hide" : "Show"} the model\n${mod}2`}
     >{@render sideIcon(stacked ? "bottom" : "right", showModel)}</button>
 </header>
 
@@ -1481,7 +1529,7 @@
   <!-- the slot is kept while no run is in flight, so Stop appearing moves nothing -->
   <span class="stopslot">
     <button class="ghost" class:gone={!busy} disabled={!busy} onclick={stop}
-      title="Stop the run&#10;{mod}.">Stop</button>
+      title={`Stop the run\n${mod}.`}>Stop</button>
   </span>
   <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom}>
     {#if reading}
