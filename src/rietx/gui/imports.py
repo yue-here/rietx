@@ -40,7 +40,7 @@ import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -186,6 +186,14 @@ class UploadStore:
                         size=path.stat().st_size, sha256=sha256)
         self._items[token] = upload
         return upload
+
+    def relocate(self, source: Path, target: Path) -> None:
+        """Follow a folder that moved: each upload :meth:`adopt` named inside
+        ``source`` now sits at the same place under ``target``."""
+        for token, upload in list(self._items.items()):
+            if upload.path.is_relative_to(source):
+                self._items[token] = replace(
+                    upload, path=target / upload.path.relative_to(source))
 
     def get(self, token: str, kind: str | None = None) -> Upload:
         upload = self._items.get(token)

@@ -44,6 +44,7 @@ from ..schemas.sequential import SeriesResult, _pattern_name, _rejected
 from ..sequential import (
     DIRECTIONS,
     REFIT_MODES,
+    RUNGS,
     unique_labels,
 )
 from ..viz.packed import Packed, curve_arrays
@@ -204,6 +205,15 @@ def walk_key(setup: SeriesSetup) -> tuple:
 # ----------------------------------------------------------------------
 # the setup
 # ----------------------------------------------------------------------
+#: what a label may not hold, since it names a history file on every system
+#: a project is copied to (Windows refuses the last seven in a file name)
+_NOT_IN_A_FILE_NAME = "/\\\0:*?\"<>|"
+#: a file name's limit is 255 bytes; this leaves room for a log's suffixes
+_LABEL_MAX_BYTES = 200
+#: the suffixes a pattern's other logs take (``SequentialRefinement._history_spec``)
+_LOG_SUFFIXES = frozenset({"backward", "verify", *RUNGS})
+
+
 def members_from(entries: Any, uploads: UploadStore,
                  known: list[SeriesMember] | None = None) -> list[SeriesMember]:
     """Resolve ``[{upload, label?, x?}, …]`` against the session's staged files.
@@ -281,14 +291,32 @@ def members_from(entries: Any, uploads: UploadStore,
                 has_sigma=bool(preview["has_sigma"]), sha256=staged.sha256)
         out.append(replace(seen, label=label, x=x))
     # the names the run will use, shown before it runs (``unique_labels``)
+    folded: dict[str, int] = {}
     for i, (member, label) in enumerate(zip(out, unique_labels(raw_labels),
                                             strict=True)):
-        if any(c in label for c in "/\\\0"):
+        if (any(c in label for c in _NOT_IN_A_FILE_NAME)
+                or len(label.encode("utf-8")) > _LABEL_MAX_BYTES):
             # a label names the pattern's history log in the saved series
-            # (``SequentialRefinement._history_spec``, WP-2376)
+            # (``SequentialRefinement._history_spec``, WP-2376), and the
+            # project must open on every system it is copied to
             raise SeriesRefused(f"patterns[{i}].label={label!r}: a label names "
                                 "the pattern's history file, so it may not "
-                                "hold '/' or '\\'", f"patterns.{i}.label")
+                                "hold any of / \\ : * ? \" < > | or be over "
+                                f"{_LABEL_MAX_BYTES} bytes", f"patterns.{i}.label")
+        if label.rsplit(".", 1)[-1] in _LOG_SUFFIXES and "." in label:
+            # ``<label>.cold.jsonl`` is also pattern ``<label>``'s cold rung
+            raise SeriesRefused(f"patterns[{i}].label={label!r} ends in a name "
+                                "the series gives a pattern's other logs "
+                                f"({', '.join(sorted(_LOG_SUFFIXES))})",
+                                f"patterns.{i}.label")
+        # and a case-insensitive volume (the macOS and Windows default) holds
+        # ``A.jsonl`` and ``a.jsonl`` as one file, two trees in one log
+        j = folded.setdefault(label.casefold(), i)
+        if j != i:
+            raise SeriesRefused(f"patterns[{i}].label={label!r} differs from "
+                                f"patterns[{j}]'s only in case, and a label "
+                                "names the pattern's history file",
+                                f"patterns.{i}.label")
         member.label = label
     return out
 

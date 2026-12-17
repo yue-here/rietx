@@ -332,8 +332,9 @@
   function absorb(next: SeriesSetup) {
     setup = next;
     // the server compares the list with the run's, so a series saved in the
-    // project reads as changed after a reopen too (WP-2376)
-    if (next.changed_since_run != null) changed = next.changed_since_run;
+    // project reads as changed after a reopen too (WP-2376); while a run is
+    // in flight the record is still the run before it, so it is not asked
+    if (next.changed_since_run != null && !next.running) changed = next.changed_since_run;
     patterns = [...next.patterns];
     carryText = next.settings.carry.join(" ");
     heldAsked = null;
@@ -389,7 +390,9 @@
       if (mine === sent) absorb(next);
       else setup = next;
       onstaged();
-      if (ran) changed = true;
+      // the server's comparison where it has a run to compare with
+      if (next.changed_since_run != null) changed = next.changed_since_run;
+      else if (ran) changed = true;
       return true;
     } catch (error) {
       failure = (error as Error).message;

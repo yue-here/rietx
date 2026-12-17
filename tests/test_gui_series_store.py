@@ -322,15 +322,23 @@ def test_the_map_recomputes_a_saved_series_and_counts_what_is_left(
         _stop(session, httpd)
 
 
-def test_a_label_that_would_be_a_path_is_refused(tmp_path, ramp_files, state_dir):
-    """A label names its pattern's history log in the saved series."""
+@pytest.mark.parametrize("labels", [["a/b"], ["12:30"], ["x" * 201],
+                                    ["a", "a.cold"], ["T300", "t300"]])
+def test_a_label_that_cannot_name_its_own_log_is_refused(tmp_path, ramp_files,
+                                                         state_dir, labels):
+    """A label names its pattern's history log in the saved series, so it is
+    refused where it is no file name on every system, where it would be
+    another pattern's rung or walk log, and where it differs from another
+    only in case, which a case-insensitive volume holds as one file."""
     session = GuiSession(_project(tmp_path / "label.rex", ramp_files[0]),
                          state_dir=state_dir)
     try:
         token = session.uploads.stage("pattern", ramp_files[1].name,
                                       ramp_files[1].read_bytes()).token
-        with pytest.raises(GuiError, match="history file"):
-            session.series_put({"patterns": [{"upload": token, "label": "a/b"}]})
+        with pytest.raises(GuiError) as refused:
+            session.series_put({"patterns": [{"upload": token, "label": label}
+                                             for label in labels]})
+        assert refused.value.where == [f"patterns.{len(labels) - 1}.label"]
     finally:
         session.close()
 

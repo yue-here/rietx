@@ -841,6 +841,11 @@ class GuiSession:
             p.path = target
             p.history.path = target / p.doc.history_file
             self._peak_ed = None
+            # a saved series (WP-2376) holds the old place twice: its member
+            # files, registered in place, and the folder its logs replay from
+            self.uploads.relocate(source, target)
+            if self._series_run is not None and "root" in self._series_run:
+                self._series_run["root"] = target
             # the third place that holds the old path: the recovery copy's key
             # (WP-2209); a move made in the app takes the pending edits along
             try:
@@ -2313,6 +2318,9 @@ class GuiSession:
             # the user has already got right in this project
             first, stale = self._first_fit_state(p)
             seed = first if first is not None and stale is None else None
+            # refused before anything under ``series/`` is touched: a second
+            # click must not write over the files a run in flight is using
+            self._require_idle()
             # what this run uses, written beside its answer as ``run.json``
             # (WP-2376), and refused here, before the worker, where a series
             # saved by another major version must not be written over
@@ -2324,8 +2332,9 @@ class GuiSession:
                 backend=self.backend, solver=self.solver, carry=setup.carry,
                 # the per-pattern logs go into the project's saved series
                 # (WP-2376), in a folder swapped in whole once the run's
-                # answer is written beside them
-                history=series_store.begin_answer(p.path))
+                # answer is written beside them; emptied by the worker, once
+                # this run holds the run slot (``call``)
+                history=series_store.new_history_dir(p.path))
             # the groups left unticked under "Refined in each pattern" (task
             # 10), held on every pattern at the value the series starts from;
             # none held passes no declaration, the series call's default
@@ -2347,6 +2356,7 @@ class GuiSession:
                 # the running state, so no request sees a run in flight
                 # without its members
                 try:
+                    series_store.begin_answer(p.path)
                     result = runner.fit(
                         data, x=setup.x, x_label=setup.axis_label,
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
@@ -3667,19 +3677,24 @@ class GuiSession:
                 refit=doc.refit, direction=doc.direction, x_label=doc.x_label,
                 held=list(doc.held))
 
+        def unread(exc: Exception) -> str:
+            # a refusal is already a sentence; a disk error is named as one
+            return (str(exc) if isinstance(exc, series_store.StoredSeriesRefused)
+                    else f"the saved series could not be read ({exc})")
+
         notes, setup, run = [], series_mod.SeriesSetup(), None
         try:
             doc = series_store.read_setup(p.path)
             if doc is not None:
                 setup = setup_of(doc)
-        except series_store.StoredSeriesRefused as exc:
-            notes.append(str(exc))
+        except (series_store.StoredSeriesRefused, OSError) as exc:
+            notes.append(unread(exc))
         try:
             saved = series_store.read_answer(p.path)
-        except series_store.StoredSeriesRefused as exc:
+        except (series_store.StoredSeriesRefused, OSError) as exc:
             saved = None
-            if str(exc) not in notes:
-                notes.append(str(exc))
+            if unread(exc) not in notes:
+                notes.append(unread(exc))
         if saved is not None:
             run_doc, result, backward = saved
             ran = setup_of(run_doc)
@@ -4047,9 +4062,12 @@ class GuiSession:
                 raise GuiError("no series has run in this session yet",
                                code="NO_SERIES_RESULT", status=409)
             live = entry
-            res = next((self._series_fit(entry, j) for j, e
-                        in enumerate(entry["result"].entries)
-                        if e.index == pattern), None)
+            try:
+                res = next((self._series_fit(entry, j) for j, e
+                            in enumerate(entry["result"].entries)
+                            if e.index == pattern), None)
+            except GuiError:
+                res = None    # a saved fit that does not replay is drawn alone
         if not 0 <= pattern < len(live["members"]):
             raise GuiError(f"no series pattern {pattern}; the run has "
                            f"{len(live['members'])}", code="NOT_FOUND",

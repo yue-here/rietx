@@ -322,16 +322,27 @@ def prune(root: str | Path) -> None:
 # ----------------------------------------------------------------------
 # the answer
 # ----------------------------------------------------------------------
+def new_history_dir(root: str | Path) -> Path:
+    """Where a run's per-pattern logs go: ``answer.new/history``.
+
+    Only a path: :func:`begin_answer` empties it, and is called by the run's
+    worker, once the session has published that a run is in flight.
+    """
+    return series_dir(root) / _NEW / HISTORY_DIR
+
+
 def begin_answer(root: str | Path) -> Path:
     """An empty ``answer.new/history`` for a run's per-pattern logs.
 
     A leftover ``answer.new`` is a run that never finished, so it goes: the
-    library refuses a history folder already holding a log (WP-2031).
+    library refuses a history folder already holding a log (WP-2031).  Call
+    it only while this run holds the session's one run slot, or it deletes
+    the logs of a run in flight.
     """
     new = series_dir(root) / _NEW
     if new.exists():
         shutil.rmtree(new)
-    history = new / HISTORY_DIR
+    history = new_history_dir(root)
     history.mkdir(parents=True)
     return history
 
@@ -419,6 +430,10 @@ def load_tree(root: str | Path, label: str, node_id: str | None) -> RefinementTr
     folder = history_dir(root)
     for suffix in ("", *(f".{r}" for r in RUNGS)):
         path = folder / f"{label}{suffix}.jsonl"
+        # the label comes from a document a person can edit, so the log it
+        # names is checked by containment, as :func:`member_path` checks a file
+        if path.resolve().parent != folder.resolve():
+            return None
         if path.is_file():
             tree = RefinementTree.load(path)
             if node_id in tree:
