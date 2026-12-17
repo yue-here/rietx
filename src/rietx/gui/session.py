@@ -88,9 +88,9 @@ from ..viz import packed as _packed
 from ..viz import theme
 from ..viz.compare import decimation_index
 from ..viz.packed import Packed
+from . import named_plans, series_store, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
-from . import series_store, symmetry
 from .imports import (
     UPLOAD_KINDS,
     UploadRefused,
@@ -1333,21 +1333,23 @@ class GuiSession:
             spec = PlanSpec.from_plan(
                 resolve_plan(_as_plan_argument(body["preset"]), p.doc.mode,
                              p.refinement.instrument.geometry.kind))
+        elif "saved" in body:
+            # a plan saved under a name (WP-2378 row 104): copied in as it was
+            # saved, as a preset's stages are, and linked to nothing after
+            try:
+                spec = named_plans.find(self.state_dir, str(body["saved"])).plan
+            except named_plans.NamedPlansRefused as exc:
+                raise GuiError(str(exc), code="SAVED_PLANS_REFUSED",
+                               where=["saved"]) from None
+            except KeyError as exc:
+                raise GuiError(exc.args[0], code="NOT_FOUND", status=404,
+                               where=["saved"]) from None
+            _refuse_short_budget(spec)
         elif "plan" in body:
             spec = _validate(PlanSpec, body["plan"], "plan")
-            # a stored plan may hold a budget under one iteration (an old
-            # file opens), but new input does not: the run would refuse it
-            # at every conversion (WP-1947)
-            short = [i for i, st in enumerate(spec.stages) if st.max_iter < 1]
-            if short:
-                raise GuiError(
-                    f"plan failed validation: stage {spec.stages[short[0]].name!r} "
-                    f"has max_iter={spec.stages[short[0]].max_iter}; a stage "
-                    "takes at least one iteration at plan.stages."
-                    f"{short[0]}.max_iter",
-                    where=[f"plan.stages.{i}.max_iter" for i in short])
+            _refuse_short_budget(spec)
         else:
-            raise GuiError("send either {'preset': name} or {'plan': {...}}")
+            raise GuiError("send {'preset': name}, {'saved': name} or {'plan': {...}}")
         if not spec.stages:
             raise GuiError("a plan needs at least one stage", where=["plan.stages"])
         p.doc.plan = spec
@@ -1363,6 +1365,77 @@ class GuiSession:
         """
         return {"plans": [item.model_dump(mode="json")
                           for item in _capabilities().plans]}
+
+    # ------------------------------------------------------------------
+    # named plans (WP-2378 row 104; the maintainer's ruling of 2026-12-17)
+    # ------------------------------------------------------------------
+    def saved_plans(self) -> dict:
+        """The plans saved under a name, in the state directory beside the
+        settings, so every project on the machine sees them.
+
+        A file this build cannot read lists none and says why in ``refused``,
+        rather than failing the Plan tab's load.  Not behind the 409: the
+        file is the person's, as ``settings.json`` is.
+        """
+        try:
+            doc = named_plans.read(self.state_dir)
+        except named_plans.NamedPlansRefused as exc:
+            return {"plans": [], "refused": str(exc)}
+        return {"plans": [e.model_dump(mode="json") for e in doc.plans],
+                "refused": None}
+
+    def saved_plan_save(self, body: dict) -> dict:
+        """Save ``{name, plan}`` under the name.  A name already saved, or a
+        preset's, is refused unless ``replace`` is true (a preset's never is).
+
+        Saving writes nothing into the project: loading it is
+        ``PUT /api/plan {"saved": name}``.
+        """
+        unknown = set(body) - {"name", "plan", "replace"}
+        if unknown:
+            raise GuiError(f"unknown key(s): {sorted(unknown)}; a saved plan is "
+                           "{name, plan, replace}", where=sorted(unknown))
+        try:
+            name = named_plans.check_name(body.get("name"))
+        except ValueError as exc:
+            raise GuiError(str(exc), where=["name"]) from None
+        presets = {s for item in _capabilities().plans
+                   for s in (item.name.casefold(), item.title.casefold())}
+        if name.casefold() in presets:
+            raise GuiError(f"{name!r} is the name of a rietx preset; choose another",
+                           code="NAME_TAKEN", status=409, where=["name"])
+        spec = _validate(PlanSpec, body.get("plan"), "plan")
+        if not spec.stages:
+            raise GuiError("a plan needs at least one stage", where=["plan.stages"])
+        _refuse_short_budget(spec)
+        try:
+            named_plans.save(self.state_dir, name, spec,
+                             replace=bool(body.get("replace")))
+        except named_plans.NamedPlansRefused as exc:
+            raise GuiError(str(exc), code="SAVED_PLANS_REFUSED") from None
+        except FileExistsError as exc:
+            raise GuiError(f"{exc.args[0]}; choose another name",
+                           code="NAME_TAKEN", status=409, where=["name"]) from None
+        except OSError as exc:
+            raise GuiError(f"could not save the plan in {self.state_dir}: {exc}",
+                           code="SAVED_PLANS_ERROR") from None
+        return self.saved_plans()
+
+    def saved_plan_delete(self, body: dict) -> dict:
+        """Delete ``{name}`` from the saved plans.  A project that loaded it
+        keeps its copy."""
+        name = str(_need(body, "name"))
+        try:
+            named_plans.delete(self.state_dir, name)
+        except named_plans.NamedPlansRefused as exc:
+            raise GuiError(str(exc), code="SAVED_PLANS_REFUSED") from None
+        except KeyError as exc:
+            raise GuiError(exc.args[0], code="NOT_FOUND", status=404,
+                           where=["name"]) from None
+        except OSError as exc:
+            raise GuiError(f"could not change the saved plans in {self.state_dir}: "
+                           f"{exc}", code="SAVED_PLANS_ERROR") from None
+        return self.saved_plans()
 
     def plan_resolve(self) -> dict:
         """The plan's stages resolved against the live parameter table (WP-1208).
@@ -5148,6 +5221,24 @@ def _need(body: dict, key: str):
     if value in (None, ""):
         raise GuiError(f"{key!r} is required", where=[key])
     return value
+
+
+def _refuse_short_budget(spec: PlanSpec) -> None:
+    """Refuse a plan holding a stage budget under one iteration.
+
+    A stored plan may hold one (an old file opens), but new input does not:
+    the run would refuse it at every conversion (WP-1947).  A plan typed into
+    the editor, saved under a name, or loaded from the saved plans is new
+    input to the project.
+    """
+    short = [i for i, st in enumerate(spec.stages) if st.max_iter < 1]
+    if short:
+        raise GuiError(
+            f"plan failed validation: stage {spec.stages[short[0]].name!r} "
+            f"has max_iter={spec.stages[short[0]].max_iter}; a stage "
+            "takes at least one iteration at plan.stages."
+            f"{short[0]}.max_iter",
+            where=[f"plan.stages.{i}.max_iter" for i in short])
 
 
 def _validate(model, payload, where: str, context=None):

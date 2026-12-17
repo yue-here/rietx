@@ -18,7 +18,70 @@
  * step, so a slider's drag or a value retyped is undone in one go. Changes
  * made together (the action bar's Revert across panels) are one step when the
  * caller says so with `join`.
+ *
+ * Past the pending edits, ⌘Z reaches the history nodes (the maintainer's
+ * ruling (c) of 2026-12-17). Each move of the head is a step of the `HEAD`
+ * owner, in the order it was made, and taking it back is a checkout of the
+ * node the head left. Only a chain of applied edits is taken back
+ * (`EDIT_KINDS`); a run, a merge or a move made in History is a stop
+ * (`headStep`). Once this list holds no step, ⌘Z walks the tree from the
+ * head the same way (`stepBack`), so an edit applied before the page loaded
+ * is reached too. Every node stays in the history: a step back is a checkout.
  */
+
+/** The owner of a head move: its states are node ids. */
+export const HEAD = "head";
+
+/** The node kinds an applied edit makes, each one verb's node (`NodeKind` in
+ *  `schemas/history.py`). A `stage` is a run; a `merge` and the `root` are
+ *  neither, so ⌘Z stops at all three. */
+export const EDIT_KINDS: ReadonlySet<string> = new Set([
+  "set_vary", "set_value", "set_tie", "set_variable", "set_hold", "edit_model",
+]);
+
+/** The two facts of a history node ⌘Z reads (`GET /api/history`'s nodes). */
+export interface NodeFacts {
+  id: string;
+  kind: string;
+  parents: string[];
+}
+
+/** Where ⌘Z goes from the head: the node to check out, or why it stops. */
+export type NodeStep =
+  | { to: string }
+  | { stop: "run" | "merge" }
+  | null;
+
+/** ⌘Z on the tree, from `head`: an applied edit is taken back to its parent;
+ *  a run and a merge stop it; the root has nothing behind it. */
+export function stepBack(nodes: readonly NodeFacts[], head: string): NodeStep {
+  const node = nodes.find((n) => n.id === head);
+  if (!node || node.kind === "root" || !node.parents.length) return null;
+  if (node.kind === "stage") return { stop: "run" };
+  if (node.kind === "merge") return { stop: "merge" };
+  return EDIT_KINDS.has(node.kind) ? { to: node.parents[0] } : null;
+}
+
+/** Whether a recorded head move from `before` to `after` is applied edits
+ *  only, each the child of the one before: then ⌘Z checks `before` out. A
+ *  run on the way, or a move that is no such chain (History's Make current,
+ *  a branch, the report's Undo), is not taken back by this step. */
+export function editChain(nodes: readonly NodeFacts[], before: string, after: string): boolean {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  let at = byId.get(after);
+  for (let hops = 0; at && hops < nodes.length; hops++) {
+    if (!EDIT_KINDS.has(at.kind) || at.parents.length !== 1) return false;
+    if (at.parents[0] === before) return true;
+    at = byId.get(at.parents[0]);
+  }
+  return false;
+}
+
+/** The status bar's sentence at a stop: one clause, pointing to History. */
+export function stopText(stop: "run" | "merge"): string {
+  return stop === "run" ? "Use History to undo past a refinement run."
+    : "Use History to undo past a merge.";
+}
 
 /** A state to put back, or a stack owner's turn (no `state`). */
 export interface Turn {
@@ -108,6 +171,29 @@ export class WindowUndo {
     this.future = [];
   }
 
+  /** The head moved from `before` to `after`, by anything but this history's
+   *  own step: one step, never merged with another. */
+  moved(before: string, after: string): void {
+    this.push({ owner: HEAD, before: JSON.stringify(before), after: JSON.stringify(after) }, false);
+    this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
+  /** ⌘Z took the head back from `after` to `before` by walking the tree,
+   *  past every step this history holds: ⇧⌘Z brings it forward again. */
+  walked(before: string, after: string): void {
+    this.future.push([{ owner: HEAD, before: JSON.stringify(before), after: JSON.stringify(after) }]);
+    this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
+  /** The head step just taken back was not a chain of applied edits (a run,
+   *  a move made in History): drop it, and every step older than it, which
+   *  ⌘Z can reach only across it. */
+  forgetBehind(): void {
+    this.future.pop();
+    this.past = [];
+    this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
   /** Take `state` as the owner's baseline and drop its steps: its edits were
    *  applied and are history nodes now, or another project opened. */
   reset(owner: string, state?: unknown): void {
@@ -172,6 +258,11 @@ export class WindowUndo {
       this.last = { owner: "", keys: "", at: -Infinity };
       // a step joined across owners is put back last first
       return [...step].reverse().map((e) => {
+        // a head step carries both nodes: which one to check out depends on
+        // where the head stands when the step is taken
+        if (e.owner === HEAD) {
+          return { owner: HEAD, state: { before: JSON.parse(e.before!), after: JSON.parse(e.after!) } };
+        }
         const text = e[side];
         if (text === undefined) return { owner: e.owner };
         if (this.now.has(e.owner)) this.now.set(e.owner, text);
