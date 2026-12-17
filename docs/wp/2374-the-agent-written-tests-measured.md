@@ -307,8 +307,12 @@ arXiv:2606.20158 for shared failures between independent agents.
     stage (2218-03).
   - #2251: `unhold` of two holds at once (2251-03). #2278: a shift equation's Jacobian
     column beside a box or tail (2278-03).
-  - #2286: `_illinois` line 380 and `tailed_fwhm` lines 437 and 452, already in WP-2351's
-    Inherited.
+  - #2286, in `model/profiles/tail.py`: no test drives `_illinois` into its bisection
+    fallback (line 380, three faults), and `tailed_fwhm` is tested at one Γ, so a bracket
+    tolerance of `tol/Γ` in place of `tol·Γ` passes (lines 437 and 452). The first session
+    put these in WP-2351's Inherited. WP-2351 closed on main the same day without that
+    note, and no session reads a closed WP again, so the note is withdrawn from it and the
+    two gaps wait here with the rest.
   - Message text, 18 faults in 10 pull requests (#1477, #1480, #1482, #1607, #1644, #1806,
     #2011, #2188, #2200, #2251): a wrong plural, a wrong scan range in a refusal, a
     reversed advice sentence. The tests check that a message fires and seldom what it says.

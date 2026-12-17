@@ -367,19 +367,19 @@ with the Trends and Map graphs (ruled 2026-11-08).
 | 175 | The paragraph explaining a series | Series tab | removed; the `?` box | STYLE principle 5 | 4 |
 | 176 | Add patterns…, Sort by | Series tab | the Patterns step | prototype | |
 | 177 | Staging status, the mixed-σ warning | Series tab | the Patterns step, as a state and a warning | prototype | |
-| 178 | The pattern table (label, x, file, points, range, σ, reorder, remove) | Series tab | the Patterns step's table | prototype | |
+| 178 | The pattern table (label, x, file, points, range, σ, reorder, remove) | Series tab | the Patterns step's table; the label box and reorder removed (Yue, 2026-12-16; WP-2243 Q13) | prototype | |
 | 179 | "No patterns staged" | Series tab | a one-line empty state with Add files… | VS Code's empty views | 4 |
 | 180 | The direction, Run series | Series tab | the Patterns step's Order choice; the Run step | prototype | |
-| 181 | Refit mode, carry glob, x label (Advanced only) | Series tab | the Patterns step's More settings | prototype | |
+| 181 | Refit mode, carry glob, x label (Advanced only) | Series tab | the Patterns step's More settings and Walk; refit mode removed (Yue, 2026-12-16; WP-2243 Q13) | prototype | |
 | 182 | The trajectory's parameter, order and Show | Series tab | the Trends graph's Plot menu | prototype | |
 | 183 | The trajectory note | Series tab | the point's tooltip | prototype | |
 | 184 | The legend's switches | Series tab | the Trends legend gutter | prototype | |
-| 185 | The series figure's exports | Series tab | the Trends context menu; the Results step's Save table… | prototype; Origin | |
+| 185 | The series figure's exports | Series tab | the context menu of Trends and of Map (WP-2243 task 16); the Results step's Save table… | prototype; Origin | |
 | 186 | The trajectory's hover tip | Series tab | the Trends tooltip | prototype | |
 | 187 | The steps table | Series tab | the Results step's "Largest steps" disclosure | prototype | |
-| 188 | The per-pattern table, ▸ to open a pattern | Series tab | the Results step's table, with Open in Refinement | prototype | |
-| 189 | The iteration total | Series tab | the Results summary | prototype | |
-| 190 | A member's history | Series tab | the History table of a pattern opened from the series | WP-1016 | |
+| 188 | The per-pattern table, ▸ to open a pattern | Series tab | the Results step's table; a row selects its pattern on every graph. Open in Refinement is the First fit step's alone, as the prototype draws it | prototype | |
+| 189 | The iteration total | Series tab | removed (Yue, 2026-12-16; WP-2243 Q13); the First fit step shows its own | ruling | |
+| 190 | A member's history | Series tab | removed (Yue, 2026-12-16; WP-2243 Q13) | ruling | |
 | 191 | Fences | Series tab | the Results step's "Warnings across the series" | prototype | |
 | 192 | "Nothing has run yet" | Series tab | a one-line empty state | VS Code's empty views | 4 |
 

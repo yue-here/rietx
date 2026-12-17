@@ -12,9 +12,9 @@
    *   every stage below it, has none (`lib/plan.ts:resolvedPrefix`).
    * - **The plan's edits are the action bar's.** An edited plan is one pending
    *   edit there; Apply stores it (`save`), Revert drops it (`revert`).
-   * - **Every edit can be undone**: ⌘Z and ⇧⌘Z inside the tab, outside a text
-   *   field, on the panel's own stack, since a plan edit is a setting and makes
-   *   no history node.
+   * - **Every edit can be undone**, on the panel's own stack, since a plan edit
+   *   is a setting and makes no history node. The window's ⌘Z and ⇧⌘Z reach
+   *   it (`undo.ts`), told of each step through `onedit`.
    *
    * What the rebuild changes, from the prototype and WP-2214 rows 104-117: the
    * preset select becomes the plan menu on the plan's name; a glob is a named
@@ -51,6 +51,8 @@
     onrun = (_stage: any, _echo: string) => {},
     onpending = (_edited: boolean) => {},
     onsaved = () => {},
+    onedit = () => {},
+    onresolved = (_resolved: any) => {},
   }: {
     mode?: string;
     head?: string | null;
@@ -66,6 +68,11 @@
     onpending?: (edited: boolean) => void;
     /** the project now holds another plan (Apply, or a preset picked) */
     onsaved?: () => void;
+    /** a step went on the undo stack, so the window's undo knows its turn */
+    onedit?: () => void;
+    /** `GET /api/plan/resolve`'s answer for the plan the project holds, each
+     *  time it is read: the Parameters panel's stage badges read it */
+    onresolved?: (resolved: any) => void;
   } = $props();
 
   /** Every `StageSpec` field a stage's settings hold: all but its globs. */
@@ -152,6 +159,7 @@
     typing = key;
     history.record(snapshot());
     undoTick += 1;
+    onedit();
   }
 
   function restore(state: { stages: Stage[]; guard: number } | null) {
@@ -183,16 +191,6 @@
   export function canRedo(): boolean {
     void undoTick;
     return !busy && history.canRedo;
-  }
-
-  function keydown(event: KeyboardEvent) {
-    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z") return;
-    // a text field keeps its own undo, which is the one a person typing expects
-    const target = event.target as HTMLElement | null;
-    if (target?.closest?.("input, textarea, select")) return;
-    event.preventDefault();
-    if (event.shiftKey) redo();
-    else undo();
   }
 
   /* ---- the server's plan ----------------------------------------------- */
@@ -238,6 +236,19 @@
     load();
   });
 
+  $effect(() => {
+    onresolved(resolved);
+  });
+
+  /** A stage badge in the Parameters panel was pressed: select that stage
+   *  and bring it into view (the badge asks to jump, so the scroll may move). */
+  export async function show(index: number) {
+    if (index < 0 || index >= stages.length) return;
+    selected = index;
+    await tick();
+    list?.querySelector(`.stg[data-stage="${index}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+
   async function put(body: Record<string, unknown>): Promise<boolean> {
     ++generation;
     let payload: any;
@@ -275,6 +286,7 @@
       history.record(before);
       typing = "";
       undoTick += 1;
+      onedit();
     }
   }
 
@@ -600,18 +612,21 @@
   }
 
   /** The `+ Add` picker: one stage, one side, a search. */
-  let picker = $state<{ index: number; side: "free" | "fix"; query: string;
-                        left: number; top: number } | null>(null);
+  let picker = $state<{ index: number; side: "free" | "fix"; from: "free" | "fix";
+                        query: string; left: number; top: number } | null>(null);
   let pickerEl: HTMLDivElement | undefined = $state();
 
-  async function openPicker(event: MouseEvent, index: number) {
-    if (picker?.index === index) {
+  /** Open the picker on `side`: the Free row's `+ Add` opens it on Free, the
+   *  Fix row's on Fix (WP-2214 row 110). Pressing the `+ Add` that opened it
+   *  shuts it. */
+  async function openPicker(event: MouseEvent, index: number, side: "free" | "fix" = "free") {
+    if (picker?.index === index && picker.from === side) {
       picker = null;
       return;
     }
     const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const roomBelow = window.innerHeight - r.bottom > 400;
-    picker = { index, side: "free", query: "",
+    picker = { index, side, from: side, query: "",
                left: Math.max(8, Math.min(r.left, window.innerWidth - 330)),
                top: roomBelow ? r.bottom + 6 : Math.max(8, r.top - 396) };
     selected = index;
@@ -680,7 +695,7 @@
   function away(event: PointerEvent) {
     const target = event.target as Node | null;
     if (picker && target && !pickerEl?.contains(target)
-        && !(target as HTMLElement).closest?.(`[data-add="${picker.index}"]`)) picker = null;
+        && !(target as HTMLElement).closest?.(`[data-add="${picker.index}"], [data-add-fix="${picker.index}"]`)) picker = null;
     if (settings && target && !settingsEl?.contains(target)) settings = null;
   }
 
@@ -725,7 +740,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="plan" onkeydown={keydown} aria-label="plan">
+<section class="plan" aria-label="plan">
   <header>
     <button class="mbtn name" aria-haspopup="menu" aria-expanded={menu?.kind === "plan"}
       title={chosen && !edited ? chosen.description : "Choose a plan"}
@@ -784,13 +799,18 @@
             <span class="verb"><Help for="stage_fields:turn_on">Free</Help></span>
             {@render chips(index, "free", stage.turn_on, null)}
             <button class="ib words" data-add={index} disabled={busy} aria-haspopup="dialog"
-              aria-expanded={picker?.index === index} title="Free or fix more at this stage"
+              aria-expanded={picker?.index === index && picker.from === "free"}
+              title="Free or fix more at this stage"
               onclick={(e) => openPicker(e, index)}>+ Add</button>
           </div>
           {#if stage.turn_off?.length}
             <div class="stg2">
               <span class="verb"><Help for="stage_fields:turn_off">Fix</Help></span>
               {@render chips(index, "fix", stage.turn_off, step ? step.fixes ?? [] : null)}
+              <button class="ib words" data-add-fix={index} disabled={busy} aria-haspopup="dialog"
+                aria-expanded={picker?.index === index && picker.from === "fix"}
+                title="Fix more at this stage"
+                onclick={(e) => openPicker(e, index, "fix")}>+ Add</button>
             </div>
           {/if}
           {#if step && open.has(index)}
@@ -1082,27 +1102,6 @@
   .grip[aria-disabled="true"] {
     cursor: default;
     opacity: 0.45;
-  }
-
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    flex: none;
-    box-sizing: border-box;
-    border: 1px solid var(--accent-ink);
-    border-radius: 4px;
-    font-family: var(--mono-family);
-    font-size: var(--text-xs);
-    color: var(--accent-ink);
-  }
-
-  .badge.none {
-    border-color: var(--line-strong);
-    border-style: dashed;
-    color: var(--muted);
   }
 
   .sn {

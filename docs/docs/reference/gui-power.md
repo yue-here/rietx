@@ -1,6 +1,6 @@
 # The GUI as a text document and a wire
 
-This page describes the three surfaces under the GUI's panels: the `.rxt` text document, the keyboard and the HTTP routes.
+This page describes the surfaces under the GUI's window: the `.rxt` text document, the keyboard, the command palette and the HTTP routes.
 
 Each exists for the same reason. The GUI is a front end for
 the Python API, and none of what it does should be reachable only by pointing at
@@ -54,12 +54,12 @@ instrument
 
 ```{image} ../screenshots/text-document-light.png
 :class: only-light
-:alt: The text panel showing the rxt document with syntax highlighting, an in-sync badge, and Apply and Re-read buttons
+:alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
 
 ```{image} ../screenshots/text-document-dark.png
 :class: only-dark
-:alt: The text panel showing the rxt document with syntax highlighting, an in-sync badge, and Apply and Re-read buttons
+:alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
 
 ### Grammar
@@ -140,59 +140,69 @@ buffer, re-read and re-apply. Your stale buffer carries the old value of every
 row you did not touch, so applying it anyway would silently revert them.
 
 `⌥`-drag is a rectangular selection, and the format aligns its columns for it:
-one field down a hundred rows is a column you can select. `⌘⏎` applies.
+one field down a hundred rows is a column you can select. A changed document is
+a pending edit like any other: the action bar counts it, and its `Apply` applies
+it. Inside the editor `⌘⏎` applies the document and runs nothing.
 
 ## The keyboard
 
-Single-key shortcuts fire only when focus is not in a text field, so typing `r`
-into the filter box does not start a fit.
+`?` opens `Keyboard shortcuts`. The keys are these, with `Ctrl` for `⌘` off a
+Mac:
 
 | Key | Does |
 |---|---|
-| `r` | run the fit |
-| `.` | run the selected stage |
-| `f` / `x` | free / fix the parameters the filter glob matches |
-| `/` | focus the parameter filter |
-| `p` | the Peaks tab |
-| `m` | the Model tab |
-| `t` | the Text tab |
-| `?` | the Report tab |
-| `h` | the History tab |
-| `⌘K` / `Ctrl-K` | the command palette |
-| `⌘O` / `Ctrl-O` | the folder browser, to open a project |
-| `⇧⌘S` / `Ctrl-Shift-S` | `Save a copy…` |
-| `⌘S` / `Ctrl-S` | says `Saved`; the project is already saved |
-| `Esc` | close the File menu, its dialog or the help popover; otherwise cancel a running fit |
-| `⌘⏎` | apply the `.rxt` document, in the Text tab |
+| `⌘⏎` | `Refine`, or `Apply and refine` while edits wait |
+| `r` | the same, in the Refinement workflow |
+| `.` | run the Plan tab's selected stage |
+| `/` | focus the Parameters filter |
+| `f` / `x` | free / fix every parameter the filter matches |
+| `⌘.` | stop the run |
+| `⌘Z` / `⇧⌘Z` | undo / redo a plan edit; in the Peaks and indexing workflow, a peak edit |
+| `⌘1` | hide or show the graphs |
+| `⌘2` | hide or show the model |
+| `⌘J` | hide or show the bottom panel |
+| `⌘,` | Settings |
+| `⌘K` | the command palette |
+| `⌘O` | the folder browser, to open a project |
+| `⇧⌘S` | `Save a copy…` |
+| `⌘S` | says `Saved`; the project is already saved |
+| `?` | `Keyboard shortcuts` |
+| `↑` / `↓` | the previous or next pattern, in the Series workflow |
+| `Esc` | back out of the menu, dialog or gesture in progress |
 
-`Esc` is handled before the shortcut table, and its two meanings are in that
-order deliberately: cancelling a run because a popover happened to be open is
-not undone by pressing it again.
+A key with no `⌘` fires only when focus is not in a text field, so typing `r`
+into the filter box does not start a fit. `r`, `/`, `f` and `x` act in the
+Refinement workflow only, and `f` and `x` need a typed filter. `Esc` never stops
+a run. That is `⌘.`, as it is across macOS, so backing out of a popover cannot
+throw away a fit in flight.
 
 ## The command palette
 
 `⌘K` is the index of what the app can do, and it is executable. It lists every
-command with the Python call it makes:
+command with its key and the Python call it makes:
 
 ```text
-Run the fit                        r     ref.fit(data, plan=…)
-Run one stage — cell               .     ref.run_stage(stage)
-Free the filtered parameters       f     ref.set_vary(glob, True)
-Show the fit report                ?     ref.report()
-Edit the project as text           t     print(rietx.gui.textdoc.render(project))
+Refine                             ⌘Enter  ref.fit(data, plan=…)
+Run the stage “cell”               .       ref.run_stage(Stage(…))
+Free the filtered parameters       f       ref.set_vary(glob, True)
+Show the report                            ref.report()
+Stop the run                       ⌘.      token.cancel()
 ```
 
-A command that cannot run right now is shown greyed and sorted last, and never
-hidden. So the palette lists everything the app can do, rather than what it can
-do at this moment.
+Type to narrow the list, move with the arrow keys, and press `Enter` to run the
+command. A command that cannot run right now is shown greyed and sorted last,
+and never hidden. So the palette lists everything the app can do, rather than
+what it can do at this moment. The workflows and the three themes are commands
+too.
 
-The same echo prints in the console when you click a control. Anything you did
+The same echo prints in the Console when you click a control. Anything you did
 by pointing, you can look up as the call that did it. When a call warns, a
 `warning:` line under it says what Python would have printed. The usual case
 is a pattern that matches no parameter. A session of clicking
 leaves a console you can read top to bottom as the script you could have
 written, and the objects it names are the ones [](../concepts/fit.md) and
-[](../guides/branch.md) describe.
+[](../guides/branch.md) describe. File › Export › `Console as a Python script`
+writes it to a file.
 
 The transition is meant to be gradual. The project the GUI made is an ordinary
 `.rex` directory ([](../concepts/project.md)), so open it from Python and the history the GUI

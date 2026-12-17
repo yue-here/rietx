@@ -17,8 +17,8 @@
    * box is laid over the name for the same reason.
    */
   import { ApiError, api } from "../api";
-  import { EXPORT_KINDS, type Entry, type ExportKind, type MenuItem,
-           fileMenu, folderOf, projectStem, shortcut } from "../lib/filemenu";
+  import { EXPORT_KINDS, type Entry, type ExportKind, type MenuItem, type Picture,
+           fileMenu, folderOf, projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
 
   let {
@@ -32,6 +32,8 @@
     onproject = (_doc: any) => {},
     onclosed = () => {},
     script = null,
+    pictures = [],
+    onpicture = (_id: string) => {},
   }: {
     /** `GET /api/project`, or null on the start screen */
     project?: any;
@@ -47,6 +49,11 @@
     onclosed?: () => void;
     /** the session as a script, where the page keeps its calls (WP-2212) */
     script?: (() => string) | null;
+    /** the graphs' pictures, listed under Export where a page draws them
+     *  (the rebuilt page, WP-2378); today's page hands in none */
+    pictures?: readonly Picture[];
+    /** one of `pictures` was chosen: the page's graph saves it */
+    onpicture?: (id: string) => void;
   } = $props();
 
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "");
@@ -72,7 +79,7 @@
   const name = $derived(path ? projectStem(path) : "");
   const items = $derived(fileMenu({
     hasProject: !!project, busy, hasResult, hasSeries, nPhases: project?.n_phases ?? 0,
-    mode: project?.doc?.mode ?? "", recent, current: path, mac, scriptable: !!script,
+    mode: project?.doc?.mode ?? "", recent, current: path, mac, scriptable: !!script, pictures,
   }));
   const subItems = $derived<Entry[]>(
     sub ? ((items.find((e) => e !== "-" && e.id === sub!.id) as MenuItem)?.sub ?? []) : []);
@@ -81,6 +88,12 @@
     if (menuAt) return closeMenu();
     const r = trigger!.getBoundingClientRect();
     menuAt = { left: r.left, top: r.bottom + 4 };
+    await loadRecent();
+  }
+
+  /** Read the recent list again: the menu does on opening, and the palette,
+   *  which lists the menu's rows, does on opening too. */
+  export async function loadRecent() {
     try {
       recent = (await api.recent()).recent ?? [];
     } catch {
@@ -129,6 +142,7 @@
     else if (id === "rename") startRename();
     else if (id === "move") browse = "move";
     else if (id.startsWith("export:")) startExport(id.slice("export:".length));
+    else if (id.startsWith("picture:")) onpicture(id.slice("picture:".length));
     else if (id === "close") close();
   }
 
@@ -151,6 +165,26 @@
    *  proper name in it (Python) keeps its capital. */
   function lowerFirst(label: string): string {
     return label.charAt(0).toLowerCase() + label.slice(1);
+  }
+
+  /** The menu's rows, for the palette (WP-2214 row 242: the palette holds
+   *  every command), and a row's verb by its id, as a click on it runs it. */
+  export function rows(): Entry[] {
+    return items;
+  }
+
+  export function runRow(id: string) {
+    const find = (entries: Entry[]): MenuItem | null => {
+      for (const e of entries) {
+        if (e === "-") continue;
+        if (e.id === id) return e;
+        const inner = e.sub ? find(e.sub) : null;
+        if (inner) return inner;
+      }
+      return null;
+    };
+    const item = find(items);
+    if (item) choose(item);
   }
 
   /** Open the Export dialog for one kind. Exported so a panel's own button
@@ -298,7 +332,7 @@
 
 <span class="fm">
   <button class="pick fm-name" bind:this={trigger} aria-haspopup="menu"
-    aria-expanded={!!menuAt} title={path ?? "File"} onclick={openMenu}
+    aria-expanded={!!menuAt} title={projectTip(project)} onclick={openMenu}
     class:muted={!project} class:hidden={renaming}
     >{project ? name : "No project"}<span class="caret" aria-hidden="true">▾</span></button>
   {#if renaming}
