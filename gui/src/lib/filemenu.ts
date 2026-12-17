@@ -4,8 +4,9 @@
  * The maintainer's save model A (2026-11-07): work saves itself, so the menu
  * has no Save, and ⌘S only says "Saved". The items are the round-6 design's,
  * less what a browser cannot do (Show in Finder, ⌘N and ⌘W, which the browser
- * keeps) and the two exports with no server writer (the plot's own PNG/SVG
- * buttons hold the picture). Kept pure so the enabled states are asserted
+ * keeps). The graphs' pictures have no server writer: today's page leaves them
+ * to the plot's own PNG/SVG buttons, and the rebuilt page hands them in as
+ * `pictures`, which its graphs draw (WP-2378). Kept pure so the enabled states are asserted
  * without a DOM.
  */
 import { lastSeparator } from "./wizard";
@@ -61,8 +62,15 @@ export type MenuState = {
   scriptable?: boolean;
   /** whether a series answer is loaded, so its table can be exported (WP-2243 task 12) */
   hasSeries?: boolean;
+  /** the graphs' own pictures, which the page draws rather than the server
+   *  writes (WP-2378, inventory rows 36 and 79): listed after the server's
+   *  files, as the prototype lists its Pattern plot */
+  pictures?: readonly Picture[];
   mac: boolean;
 };
+
+/** A picture a graph draws, offered under Export as `picture:<id>`. */
+export type Picture = { id: string; label: string; disabled?: boolean; title?: string };
 
 const BUSY = "A run is in flight";
 
@@ -96,13 +104,30 @@ export function fileMenu(s: MenuState): Entry[] {
     { id: "move", label: "Move to…", disabled: held, title: why },
     "-",
     { id: "export", label: "Export", disabled: none, title: none ? why : undefined,
-      sub: EXPORT_KINDS.filter((k) => k.kind !== "script" || s.scriptable).map((k) => {
-        const reason = exportBlocked(k, s);
-        return { id: `export:${k.kind}`, label: `${k.label}…`, disabled: !!reason, title: reason };
-      }) },
+      sub: exportItems(s) },
     "-",
     { id: "close", label: "Close project", disabled: held, title: why },
   ];
+}
+
+/** Export's submenu: the server's files, then the graphs' pictures after a
+ *  rule, ahead of the page's own record (the prototype's order). */
+function exportItems(s: MenuState): Entry[] {
+  const files: Entry[] = EXPORT_KINDS.filter((k) => k.kind !== "script" || s.scriptable).map((k) => {
+    const reason = exportBlocked(k, s);
+    return { id: `export:${k.kind}`, label: `${k.label}…`, disabled: !!reason, title: reason };
+  });
+  if (!s.pictures?.length) return files;
+  const at = files.findIndex((e) => e !== "-" && e.id === "export:script");
+  const cut = at < 0 ? files.length : at;
+  const pictures: Entry[] = s.pictures.map((p) => ({
+    id: `picture:${p.id}`, label: `${p.label}…`,
+    // a picture is of the graph as drawn, so a run in flight holds it back no
+    // more than it does the graph's own Save image…
+    disabled: !s.hasProject || !!p.disabled,
+    title: !s.hasProject ? "No project is open" : p.title,
+  }));
+  return [...files.slice(0, cut), "-", ...pictures, ...files.slice(cut)];
 }
 
 /** Why an export kind cannot be written now, or `undefined` when it can. */
@@ -124,6 +149,21 @@ export function shortcut(event: { key: string; metaKey: boolean; ctrlKey: boolea
   if (k === "o" && !event.shiftKey) return "open";
   if (k === "s") return event.shiftKey ? "copy" : "saved";
   return null;
+}
+
+/** The project name's tooltip (WP-2214 row 6): the whole path the button
+ *  cuts short, then the data file it reads and its point count, which the
+ *  first GUI's header showed and the rebuilt bar drops ("infoslop"). Commas
+ *  and plain words separate the facts, as in every tooltip (`gui/STYLE.md`). */
+export function projectTip(project: { path?: string | null;
+                                      data?: { filename?: string | null; n_points?: number | null } | null }
+                           | null): string {
+  if (!project?.path) return "File";
+  const file = project.data?.filename;
+  const n = project.data?.n_points;
+  const facts = [file, typeof n === "number" ? `${n} point${n === 1 ? "" : "s"}` : null]
+    .filter(Boolean).join(", ");
+  return facts ? `${project.path}\n${facts}` : project.path;
 }
 
 /** A project's name without its suffix: `/a/b/sample.rex` → `sample`. */

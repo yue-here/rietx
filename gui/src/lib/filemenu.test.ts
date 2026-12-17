@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXPORT_KINDS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
-         folderOf, keyLabel, projectStem, shortcut } from "./filemenu";
+         folderOf, keyLabel, projectStem, projectTip, shortcut } from "./filemenu";
 
 const OPEN: MenuState = {
   hasProject: true, busy: false, hasResult: true, nPhases: 2, mode: "rietveld",
@@ -87,6 +87,22 @@ describe("the File menu", () => {
     expect(scripted.find((e) => e.id === "export:script")!.disabled).toBe(false);
   });
 
+  it("lists the graphs' pictures after the server's files, ahead of the script (WP-2378)", () => {
+    const pictures = [{ id: "pattern", label: "Pattern plot (PNG)" },
+                      { id: "structure", label: "Structure image (PNG)", disabled: true,
+                        title: "No phase to draw" }];
+    const sub = item(fileMenu({ ...OPEN, scriptable: true, busy: true, pictures }), "export").sub!;
+    const ids = sub.map((e) => (e === "-" ? "-" : e.id));
+    expect(ids.slice(ids.indexOf("export:instrument_profile"), ids.indexOf("export:script") + 1))
+      .toEqual(["export:instrument_profile", "-", "picture:pattern", "picture:structure",
+                "export:script"]);
+    // a picture is of the graph as drawn, so a run in flight holds back no picture
+    expect(item(sub, "picture:pattern")).toMatchObject({ label: "Pattern plot (PNG)…", disabled: false });
+    expect(item(sub, "picture:structure")).toMatchObject({ disabled: true, title: "No phase to draw" });
+    // today's page hands in none, and its list is unchanged
+    expect(item(fileMenu(OPEN), "export").sub!.some((e) => e === "-")).toBe(false);
+  });
+
   it("reads ⌘O, ⇧⌘S and ⌘S, and leaves ⌘N, ⌘W and ⌥ to the browser", () => {
     const ev = (key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "shiftKey" | "altKey", boolean>>) =>
       ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...mods });
@@ -105,5 +121,15 @@ describe("the File menu", () => {
     // a project at the root sits in the root, not in itself
     expect(folderOf("/sample.rex")).toBe("/");
     expect(projectStem("C:\\w\\x.rex")).toBe("x");
+  });
+
+  it("names the data file and its point count under the path (row 6)", () => {
+    const project = { path: "/a/b/sample.rex", data: { filename: "synth.xye", n_points: 4001 } };
+    expect(projectTip(project)).toBe("/a/b/sample.rex\nsynth.xye, 4001 points");
+    expect(projectTip({ path: "/a/x.rex", data: { filename: "one.xy", n_points: 1 } }))
+      .toBe("/a/x.rex\none.xy, 1 point");
+    // what the document does not carry is left out, never guessed
+    expect(projectTip({ path: "/a/x.rex", data: null })).toBe("/a/x.rex");
+    expect(projectTip(null)).toBe("File");
   });
 });

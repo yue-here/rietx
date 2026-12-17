@@ -1,0 +1,511 @@
+# WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
+
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 waits on the maintainer; the manual written for the new page; the other gaps, the review page and the swap remain
+Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
+Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
+
+## Goal
+
+`rietx gui` opens the rebuilt page at `/`. Today's page, its shell and every panel nothing else
+imports are deleted, and `--new` goes. The manual's GUI chapters describe the rebuilt page, with
+screenshots retaken from it. The milestone's acceptance rows 2 and 13 hold on that tree.
+
+## Context
+
+### What the swap is
+
+The maintainer ruled on 2026-11-11 to rebuild the GUI's front end from the prototype beside
+today's, and to replace today's page once the new one reaches parity. WP-2214 § The swap names
+four conditions, all on one tree:
+
+1. every inventory row whose home is not "removed" can be reached on the new page, checked by a
+   browser pass that walks the inventory and is recorded in the swap's PR;
+2. the layout-shift browser test (acceptance row 1) passes on the new page for every control;
+3. the manual's GUI chapters are rewritten for the new page, and their screenshots retaken;
+4. the maintainer has looked at every screen.
+
+The swap deletes today's shell and its panels, so its PR waits on the maintainer's approval
+(WP-2214 § The swap). A deletion is one of the maintainer's own triggers too.
+
+The inventory is WP-2214 § The inventory: 254 rows, one per feature a person could see or use in
+today's GUI on `origin/main` at 68fd06973, each with its home in the new design. WP-2243 later
+removed rows 189 and 190 and parts of 178 and 181 (Yue, 2026-12-16, its Q13).
+
+### Where the two pages live today
+
+- **Pages.** `gui/index.html` and `gui/src/main.ts` mount today's `gui/src/App.svelte`.
+  `gui/next.html` and `gui/src/next/main.ts` mount the rebuilt `gui/src/next/Frame.svelte`.
+  `gui/vite.config.ts` builds them in two passes; the second (`--mode next`) writes `next.html`,
+  `assets/next.js` and `assets/next.css` beside the first's output.
+- **Server.** `src/rietx/gui/server.py` serves today's page at `/` and the rebuilt one at
+  `NEXT_PAGES` (`/next`, `/next/`). `rietx gui --new` (`server.py`'s `--new`, the `new`
+  argument of the launcher, and its line in `src/rietx/cli.py`'s usage text) opens `/next`.
+- **What `/next` imports from today's tree.** Six panels: `panels/Browse.svelte`,
+  `panels/FileMenu.svelte`, `panels/NewProject.svelte`, `panels/Palette.svelte`,
+  `panels/Recovery.svelte`, `panels/Splitter.svelte`. Six root components: `Facts.svelte`,
+  `HeldMark.svelte`, `Help.svelte`, `HelpPopover.svelte`, `Padlock.svelte`,
+  `SpaceGroup.svelte`. These stay. Measured with
+  `grep -rhoE "from ['\"][^'\"]+\.svelte['\"]" gui/src/next` and the same over each kept panel,
+  2026-12-16.
+
+### What the swap deletes
+
+Re-measure the import graph on the tree the deletion lands on, since a piece merged after this
+list may import one more panel.
+
+- `gui/index.html`, `gui/src/main.ts`, `gui/src/App.svelte`, `gui/src/App.test.ts`.
+- Every panel under `gui/src/panels/` but the six above: `ActionBar`, `Background`,
+  `Checklist`, `Console`, `Exports` (with `Exports.test.ts`), `History`, `Interactive`, `Model`,
+  `Params`, `Peaks`, `PeakWindows`, `Plan`, `Plot`, `Report`, `Series`, `Start`,
+  `Structure3D`, `Stubs`, `Text`.
+- Each `gui/src/lib` module only those panels import, found by the same grep after the panels
+  go. Three lib tests read a deleted panel's source and lose that case:
+  `lib/history.test.ts` (reads `panels/History.svelte`), `lib/resize.test.ts`
+  (`panels/Model.svelte`), `lib/help.test.ts` (its list of `panels/*` help keys).
+- The first build pass in `gui/vite.config.ts`, so one pass builds the page served at `/`.
+- `NEXT_PAGES` and `--new`. Decide whether `/next` redirects to `/` for a while or simply goes.
+  Nobody outside the project bookmarks it, since rietx has few users, all in direct contact.
+- The recovery copy's Model arm (`src/rietx/gui/recovery.py`), which WP-2213 added for today's
+  Model panel. The milestone record says it goes with that panel.
+- `gui/CLAUDE.md`'s sections on deleted panels (WP-2214 § Tests and the manual: "Its sections on
+  deleted panels are pruned at the swap"). Another runner may be editing that file; merge, never
+  overwrite.
+
+### The tests that move from `/` to the new page
+
+CI installs no playwright, so every `tests/*_browser.py` skips there. Each PR of this WP runs them
+all locally, by glob, and quotes the counts.
+
+- `tests/test_gui_layout_browser.py`. Its first twenty tests (to `test_the_file_menu_moves_nothing`)
+  and `test_today_s_terms_box_leaves_no_stale_hold` drive `/`. The rest drive `/next`. At the
+  swap the `/` cases go and every `url + "next"` becomes `url`.
+- `tests/test_gui_browser.py` (four tests, the inks the pattern panel paints) drives `/`. Port it
+  to the new Pattern graph, since what it checks is the chart's ink and the chart module stays.
+- `tests/test_gui_peaks_browser.py` (two tests: the coverage said beside the candidates, Adopt on
+  every row) drives `/`. Both behaviours live in the Index and Judge steps now; port or fold into
+  the steps' cases in `test_gui_layout_browser.py`.
+- `tests/test_structure3d_browser.py` opens the viewer through today's Model tab. Point `_open`
+  at the Structure graph tab instead. Its viewer and renderer cases stay.
+- `tests/test_gui_recovery_browser.py` waits for `.actions button.refine` on `/`, and its last case
+  types into today's Model form. Move the first four to the new page; the Model case goes with
+  the Model arm.
+- `tests/test_gui_switch_browser.py` has one case per page. Today's goes.
+- `tests/test_gui_inventory_browser.py` (this WP) walks the inventory on `/next`. At the swap its
+  URL becomes `/`.
+- `tests/test_gui_dist.py`, `tests/test_gui_server.py`, `tests/test_gui_manual.py` name `/next`
+  or the two-pass dist. Each follows the server.
+
+### The manual
+
+WP-2214 § Tests and the manual holds this, restated here. `docs/docs/reference/gui-guide.md`,
+`docs/docs/reference/gui-power.md` and `docs/docs/start/gui-quickstart.md` are rewritten for the
+new page. `docs/docs/make_screenshots.py` drives `/`, and every GUI screenshot under
+`docs/docs/screenshots/` is retaken. The manual's figures and screenshots stay in the repository
+(WP-2377 § Non-goals), unlike review pictures, which never land in it.
+
+Two things the rewrite must say, each placed at the swap by an earlier WP:
+
+- `reference/gui-guide.md` § History: the History tab's plain menu words and its Graph and Table
+  views (WP-2211 ruling 5; the maintainer placed it at the swap, 2026-11-22).
+- How a Refine ran (WP-2227): the words beside Rwp on the Pattern graph's title line, the
+  one-stage row in the Plan tab, the Console's plan line, and that Refine re-fits a converged
+  model in one stage.
+
+`tests/test_gui_manual.py` partitions the routes and the tab strip against the chapters. The
+new page's tab names join `tests/data/gui/panels.json` at the swap, and the `/next` route leaves
+its exclusions.
+
+### File › Export gains the structure image
+
+Inventory row 79 puts the structure's picture under the canvas's context menu *and* File ›
+Export. R3 built the context menu only, since the File menu was today's panel then (milestone
+record, Swap row). Issue #1667 item 1 asks for the structure image among the exports, with the
+POV-Ray, glTF and SVG writers as they land. The File menu is `panels/FileMenu.svelte`, which the
+new page already imports, so this lands before or with the swap.
+
+### The tier of what this WP adds
+
+No flag, threshold or automatic action. The inventory walk is a test.
+
+## Non-goals
+
+- Named themes (Solarized and the rest): after the swap, by the milestone record.
+- The desktop app and the browser build: later milestones.
+- Any redesign. A row the walk finds unbuilt is built to its written home; a home that needs a
+  design call goes to the maintainer as a whole screen, never as a single value.
+
+## Tasks
+
+- [x] **File the WP** and fill the milestone's Swap row with it.
+- [x] **The inventory walk** (precondition 1, acceptance row 13): `tests/test_gui_inventory_browser.py`
+      walks WP-2214's inventory on `/next` with real clicks and records each row reachable or not.
+      Each row it cannot reach becomes a task below. Of 254 rows, 21 are removed by ruling, 193
+      are reached, 19 are gaps (the tasks below), and 21 need a state the walk's projects do not
+      produce (its `STATES` table names each).
+- [x] **The layout-shift sweep covers every control** (precondition 2, acceptance row 1):
+      `tests/test_gui_layout_browser.py`'s `/next` tests covered named controls only, so
+      `test_no_control_on_the_rebuilt_page_moves_the_layout` presses every visible control in
+      twelve starting states on a fresh page each, at 1440 and 700 px. Its skips are named in
+      `SWEEP_SKIP`: the panel toggles, which ask for the move, and the run and checkout verbs,
+      which have their own tests.
+- [x] **File › Export › Pattern plot and Structure image** (inventory rows 36 and 79; row 225's
+      Pattern plot half is row 36;
+      issue #1667 item 1): the File menu's Export lists both pictures, through the writers the
+      Pattern and Structure graphs' context menus use (`gui/src/next/graphimage.ts`). Today
+      Export lists only the server's kinds (`gui/src/lib/filemenu.ts` `EXPORT_KINDS`).
+
+The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. The walk's
+`GAPS` table quotes these, so a fix turns its row red until the table moves it to reached.
+
+- [x] **Row 6, the project name's tooltip names the data file and its point count.** Today it
+      holds the project path (`gui/src/panels/FileMenu.svelte`, the `fm-name` button's `title`).
+- [x] **Row 13, every `?` box names ⌘K at its foot.** The foot has the manual link alone
+      (`gui/src/next/HelpBox.svelte`, `.foot`). The palette lost its button on that promise.
+- [x] **Row 38, a chosen indexing candidate gets a legend entry, `#n`.** The Pattern graph's key
+      lists curves and the comparison only (`gui/src/next/Pattern.svelte`, `layout`'s `key`).
+- [x] **Row 49, ‹ › pan the Pattern graph while it is zoomed.** The graph's controls carry View
+      and Show all (`gui/src/next/Pattern.svelte`, `.gctl`).
+- [x] **Row 54, the Pattern graph's empty state offers Refine.** The `{#if empty}` branch of
+      `gui/src/next/Pattern.svelte` has words and no button. The walk could not draw it on a
+      project with a pattern, so the row is read from the source.
+- [x] **Row 56, hovering a candidate draws its lines on the Pattern graph.** The walk's hover
+      changed no pixel of the plot (`gui/src/next/Candidates.svelte`, the `cands` rows).
+- [ ] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
+      an expression tie, which the milestone lists as owed. Blocked, not this WP's to build.
+- [x] **Row 97, a Parameters group shows which plan stage frees it** (the stage badge in place of
+      the box, in plan mode; `gui/src/next/Params.svelte`, the `.band` head).
+- [ ] **Row 104, the plan menu's Save as new plan….** The menu holds Plan settings and Revert
+      (`gui/src/next/Plan.svelte`, `menuItems`). Waits on the maintainer: rietx keeps one plan
+      per project and has no store for named plans (WP-2127 § Non-goals, WP-2231 settled call
+      3), so the item needs a new stored file first. The G2 entry below sets out the choice.
+- [x] **Row 110, the Fix row has its own + Add.** Only the Free row has one; the picker's Free |
+      Fix switch reaches Fix (`gui/src/next/Plan.svelte`, the stage's Fix line).
+- [x] **Rows 117 and 236, ⌘Z and ⇧⌘Z undo every edit in the window.** They undo the plan's and
+      the peaks' edits only (`gui/src/next/Frame.svelte`, the `plan-undo` and `peaks-undo`
+      commands).
+- [x] **Row 130, the U^ij rows open under the atom** when Anisotropic ADPs is ticked
+      (`gui/src/next/Params.svelte`, the Atom menu's `aniso`).
+- [x] **Row 131, the Delete key on a selected atom row deletes the atom**
+      (`gui/src/next/Params.svelte`, the atom rows).
+- [x] **Row 178, the Series Patterns table shows each file's 2θ range and σ source.** Its columns
+      are #, File, the axis and Points (`gui/src/next/Series.svelte`, `table.rows`). The
+      2026-12-16 ruling removed the label box and reorder only.
+- [x] **Row 242, the palette holds every command.** It lacks run indexing, history, text,
+      instrument, space group, one cycle, open, save, and the view and context menus' entries
+      (`gui/src/next/Frame.svelte`, `commands`; the walk's `PALETTE` list).
+- [x] **Row 251, the layout kept with the project** (the model width and the console height).
+      They are session state (`gui/src/next/Frame.svelte`, `modelWidth` and `bottomHeight`).
+      `gui/CLAUDE.md` § Shell and layout keeps a splitter's size in `ProjectDoc.ui` on the verb
+      (WP-1029); only the panels' collapsed state is session-local (WP-2123).
+- [ ] **The manual rewritten** (precondition 3): `start/gui-quickstart.md`,
+      `reference/gui-guide.md`, `reference/gui-power.md` for the new page, including History's
+      Graph and Table views (WP-2211 ruling 5) and how a Refine ran (WP-2227);
+      `make_screenshots.py` driving `/`; every GUI screenshot retaken; the new tab names in
+      `tests/data/gui/panels.json`.
+- [ ] **The maintainer looks at every screen** (precondition 4): one review page in
+      `yue-here/rietx-review` (`docs/wp/TEMPLATE-screenshots.md`), whole windows at 1440 × 900,
+      light and dark, each screen of the new page beside the prototype. No PNG lands in rietx.
+- [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
+      `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
+      `gui/CLAUDE.md` pruned; the dist rebuilt.
+- [ ] Skill: none expected. The agent skill drives the Python API, and the GUI's pages are not in
+      it. Check `docs/skill/rietx/` for `--new` or `/next` before closing.
+
+## Acceptance
+
+Milestone rows 2 and 13, and row 1 on the page served at `/`:
+
+| # | Row | How it is measured |
+|---|---|---|
+| 1 | No click moves the layout unless it asks to | the layout-shift browser test clicks every control on a fresh page in each starting state |
+| 2 | Every panel and route of the GUI before the milestone stays reachable | `tests/test_gui_manual.py`'s partitions, plus a browser pass that opens every tab |
+| 13 | Every inventory row whose home is not "removed" can be reached on the new page | the inventory walk, recorded in the swap's PR |
+
+```sh
+.venv/bin/python -m pytest -n auto --dist loadgroup tests/test_gui_inventory_browser.py tests/test_gui_layout_browser.py
+.venv/bin/python -m pytest -n auto --dist loadgroup tests/ -k browser
+.venv/bin/python -m pytest tests/test_gui_manual.py tests/test_gui_dist.py tests/test_docs_consistency.py
+npm --prefix gui test && npm --prefix gui run check
+```
+
+## References
+
+- [WP-2214](2214-the-gui-rebuild-plan-and-inventory.md) § The inventory, § The swap, § Tests and
+  the manual, piece by piece; the milestone record [gui-overhaul](../milestones/gui-overhaul.md)
+  § Acceptance.
+- [WP-2211](2211-the-history-table.md) ruling 5; [WP-2227](2227-the-gui-shows-how-a-refine-ran.md);
+  [WP-2243](2243-the-series-workflow.md) Q13; [WP-2377](2377-no-screenshots-in-the-repository.md).
+- Issue #1667 item 1.
+
+## Handover log
+
+- **2026-12-17** — G3, the frame and app-wide behaviour. Seven of the walk's gap rows are closed on
+  the rebuilt page: 6, 13, 117, 178, 236, 242 and 251. ⌘Z now takes back the newest edit in the
+  window, whichever panel made it: a pending parameter value, a slider, the fitted range or an
+  excluded region, a plan edit or a peak edit. ⇧⌘Z makes it again. An edit that has been applied
+  is a history node and leaves this undo; History's Restore takes it back, as before. The palette
+  now holds the first GUI's commands that had no home, a command per tab, and the File menu's and
+  the shown graph's menu rows. The model width and the console height are kept with the project,
+  the project name's tooltip names its data file and point count, every `?` box names ⌘K at its
+  foot, and the Series Patterns table shows each file's 2θ range and σ source. One question is
+  left for the maintainer, below. PR #2320 carries this work.
+  *Done*: `gui/src/next/undo.ts` (one time-ordered history; pending-edit panels watched through
+  the recovery copy's `draft()`, the Plan tab and the peak list telling it of each step through
+  `onedit`, the fitted range and regions recorded by their verb); Plan's and Indexing's own ⌘Z
+  handlers removed, the window's keydown in `Frame.svelte` taking both keys outside a text field,
+  the Text editor and a dialog; `lib/palette.ts:menuCommands` and the `menuRows`/`runMenuRow`
+  exports on FileMenu, Pattern and Structure; `Params.svelte` exports for the space-group and
+  instrument commands; `Candidates.svelte:index`; `readLayout` and the two splitters' saves in
+  `Frame.svelte`; `lib/filemenu.ts:projectTip`; the `HelpBox` foot; two Series columns. Two
+  standing rules went into `gui/CLAUDE.md` § Shell and layout.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
+  the walk's gap list went from 19 rows to 12; eight browser files (the walk, layout, recovery,
+  series, peaks, apply, switch, console) 109 passed in one run, three workers, about 12 min,
+  before the review's fixes; after them the walk's keys, plan and frame sections and the layout
+  file 72 passed in one run (three workers, about 12 min); vitest 1234 passed in 81 files on the
+  tree merged with main (one earlier run timed out two tests at a load average of 35; alone they pass); svelte-check 0 errors; ruff clean; the reader
+  output unchanged. Browser tests do not run in CI, so these are local counts. The fast Python
+  suite did not run locally: the branch adds Python lines only in a browser file, which skips
+  without playwright, so CI's fast matrix is its run.
+  *Review*: `/code-review high --fix` found seven faults and fixed six. A letter key acted
+  under ⌘, Ctrl or Alt, so ⌘R started a refinement instead of reloading. A plan preset pick did
+  not reach ⌘Z. ⌘Z did nothing with focus on a checkbox or slider. A Parameters step that came
+  back short (an edit on a path the rows no longer have) recorded itself again, so ⌘Z stuck.
+  A project with no stored width opened at 785 px, not the workflow's width. The palette's
+  Open recent rows were empty until the File menu had opened. Declined: a peak edit applied
+  from the Text tab is still undone out of order, since the fix needs the text-apply response
+  to say it touched the peaks. Only the stuck-step fix has its own test (`undo.test.ts`); the
+  others rest on the walk and the existing Frame tests.
+  *Gotchas*: with two phases the space-group command is one per phase ("Change space group of
+  second…"), so the walk's `PALETTE` entry is the prefix "Change space group". The phase names
+  arrive after the page draws, so the walk waits for the parameter table before reading the
+  palette. The peak list's stack is the server's and outlives a reload, so with no step in the
+  window's history ⌘Z in the indexing workflow still reaches it.
+  *Settled by Claude* (from the prototype, `gui/STYLE.md` or the first GUI; listed for review):
+  the tooltip is the path, then "file, N points" on a second line; the ? box foot reads "Show
+  all commands ⌘K" in the muted colour, reusing the palette command's own label; the layout
+  keys are the first GUI's `side_width` and `console_height`, saved when a drag ends and dropped
+  by a double-click reset; the Series columns are "2θ" ("5.0–49.9°", the existing `rangeText`)
+  and "σ" ("file" or "Poisson", the first GUI's words); palette labels follow VS Code's
+  "File: Open…" prefix form, and a graph's commands are listed only while that graph is shown;
+  there is no Save command, since `gui/STYLE.md` has no Save (settings persist on the verb);
+  one Undo and one Redo command replace the four plan and peak ones; drag steps on one key
+  within a second merge into one undo step, and a Revert across panels is one step.
+  *Question for the maintainer* (not built): should ⌘Z also take back an edit already committed
+  as a history node (a structure-menu edit, Apply, a Refine or stage run, a background change, a
+  report action) by checking out its parent node, as the report's toast Undo does? Options: (a)
+  stop at pending edits, as built; (b) check out the parent node, ⇧⌘Z checking the child out
+  again; (c) as (b) but never across a run. The WP and `gui/STYLE.md` do not settle it, and (b)
+  or (c) would make ⌘Z move the history head.
+  *Not covered*: the Series list's edits (another runner's files); object-level context-menu
+  entries (atom, history node, peak line, plan stage, Trends and Map menus) are not in the
+  palette, since each needs a target the palette cannot name.
+  Next: the remaining gap tasks (G1's and G2's), then the manual and the review page.
+
+- **2026-12-17** — G2 (Parameters, the plan and atoms), PR #2318. Four of the walk's gaps
+  are closed, and the fifth waits on a decision. Under Staged plan, a Parameters group now
+  shows the number of the plan stage that frees it where its box was, and a click on that
+  number opens the stage in the Plan tab. A stage's Fix row has its own + Add. Ticking
+  Anisotropic ADPs opens the atom's U^ij rows under it in the atom table, and the Delete key
+  on a selected atom row deletes the atom. Save as new plan… is not built: it needs somewhere
+  to keep named plans, and rietx has none. Next: the maintainer answers the two questions
+  below; the other gap groups (G1, G3) and the manual go on meanwhile.
+  *Done*: row 110 (`Plan.svelte`, the Fix row's `+ Add` opens the picker on Fix); row 131
+  (`Params.svelte`, `selectAtom` and `atomKey`: a click selects the row and focuses it,
+  Delete or Backspace runs the atom menu's own delete, one history node, and nothing while
+  edits are pending, with the reason in the panel's refusal line); row 130
+  (`lib/paramtree.ts:atomAdp`: the u11-u23 rows and the ADP DOFs leave the family group they
+  fell into and sit under their atom, one row per DOF labelled by the component it moves
+  with coefficient 1, the rest folded as `U₁₁ = U₂₂ = 2U₁₂, U₁₃ = U₂₃ = 0`); row 97
+  (`Params.svelte:stageBadge`, read off `GET /api/plan/resolve`'s `frees` and `fixes`,
+  which the Plan tab hands up through `onresolved`; the badge's drawing moved from
+  `Plan.svelte` to `next.css`, one register for both panes; a group no stage frees shows a
+  dashed dash whose reason opens through `Help`, never a tooltip). The walk's rows 97, 110,
+  130 and 131 move from gap to reached, each probe with real clicks; the 130 and 131 probes
+  now put the project back (the tensor off through the menu, the deletion by a checkout,
+  then a refit), where before they left it changed for later probes.
+  *Review*: `/code-review high` found four defects in rows 130 and 131 and all four are fixed
+  in one commit: Delete pressed in an atom row's own box or value deleted the atom; shift-click
+  across U^ij values threw; a U^ij fold under a search could call a component zero; and a U^ij
+  row could vanish before the site facts loaded. Nothing was declined.
+  *Measured* on the merged tree (this branch with main merged on 2026-12-17), `[dev]` venv,
+  darwin/arm64, under shared load (load average about 60-70, other suites running): vitest
+  1231 passed in 79 files; svelte-check 0 errors, 0 warnings; the browser files
+  (`tests/*_browser.py`, which CI does not run) 239 passed and 1 failed, the walk's keys
+  section on row 244 timing out waiting for a dialog, which passed alone (1 passed, 37 s);
+  the fast suite 18892 passed, 559 skipped, 31 xfailed, 1 error, the error being the manual
+  build's 300 s timeout in `test_help.py::test_every_anchor_resolves_in_the_built_manual`
+  under load (no file under `docs/docs` changed here). No pytest test was added: the walk's
+  rows moved from gap to reached inside existing cases, and vitest gained 12 cases. Reader
+  output unchanged.
+  *Gotchas*: with the default refine choice (Staged plan) the group boxes are badges, so a
+  browser case that ticks a group's box chooses As ticked first (two cases changed:
+  the walk's rows 86-88, and the background-group case in `test_gui_layout_browser.py`).
+  A symmetry-zero U^ij component is stored as round-off (−3.9×10⁻¹⁹ Å² on LaB6's La after
+  `AnisoU.isotropic`), so the fold's rows leave the zero components out and the fold's last
+  clause says they are 0.
+  *Settled by Claude*, each under a written rule: the badge replaces a group's box only (group
+  heads and the atom table's Position, Occ and Biso heads), since WP-2126, the milestone's
+  owed list and inventory row 97 all name the group toggles; the alternative is the
+  prototype's, which replaces every row's and cell's box too (question 2 below). Atom-row
+  selection takes the selection tint the Candidates and Series tables use. Delete on a
+  selected atom acts at once and History's Restore brings it back (`gui/STYLE.md`
+  interaction rules 10-12, as the menu's Delete already does); ⌘Z does not yet undo it,
+  which is row 117's work (G3). The U^ij rows are the panel's ordinary rows with the fold
+  the cell uses (`gui/STYLE.md` § Type, held rows fold into the crystallographer's
+  notation); the prototype draws no ADPs. An ADP DOF offers no limits, as a coordinate DOF
+  does not. The Fix row's `+ Add` exists only while the stage fixes something, as the
+  prototype draws the Fix row only then (principle 2).
+  *Questions for the maintainer*: (1) Row 104. Where should a plan saved under its own name
+  live: in rietx's state directory beside the settings (every project on the machine sees
+  it), or in the project? Either is a new stored file, so it is yours to choose. Lean: the
+  state directory, since a named plan is reused across projects, as TOPAS users reuse `.inp`
+  macros. (2) Row 97. Should the badge stand in for every box in plan mode, rows and atom
+  cells too, as the prototype draws it? Built narrower: with Staged plan the default refine
+  choice, the prototype's reading leaves the default Parameters panel with no checkboxes at
+  all. Lean: keep it to the groups.
+
+- **2026-12-17, manual** — The manual's GUI chapters now describe the rebuilt page as it will be
+  served at `/`, a fourth chapter holds the two workflows, and every screenshot is retaken from
+  it. The manual item stays open for
+  two things: `make_screenshots.py` drives `/next` until the swap (`PAGE = "next"`, one line the
+  swap's PR sets to `""`), and the text already describes the gap tasks above as built, so the
+  shots they change are retaken when they land. Next: each gap PR that changes a shot listed
+  below reruns `make_screenshots.py`; the swap's PR sets `PAGE = ""`, retakes, and ticks the item.
+  PR #2321 carries this work.
+  *Done*: `start/gui-quickstart.md`, `reference/gui-guide.md` and `reference/gui-power.md`
+  rewritten, and a fourth chapter, `reference/gui-workflows.md`, for the Peaks and indexing and
+  Series workflows, since the guide passed the manual's 50 000-character page cap with them (History's Graph and Table views with the menu words; § How a Refine ran with the
+  title-line words, the status bar, the Console's plan line and the Plan tab's one-stage row;
+  the Peaks and indexing and Series workflows step by step; the keyboard and the command
+  palette); the panel corpus written from `next/tabs.ts` and the built workflows, so the
+  partition test names every graph tab, model tab, bottom tab, workflow and step; three `?`
+  box anchors moved to the new headings (`next/helpbox.ts`, held by `HelpBox.test.ts`); eight other pages
+  that described the old shell; `make_screenshots.py` rewritten for the new page (15 shots
+  in four phases: empty, fitted, refitted, forked); 30 PNGs retaken, eight old ones removed.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
+  `test_gui_manual.py`, `test_manual_api.py`, `test_docs_consistency.py` and `test_manual.py`
+  154 passed, 1 skipped, on the final tree; vitest 1214 passed and 5 failed under the
+  screenshot run's load, the five passing alone (73 passed in their five files), and
+  `HelpBox.test.ts` and `tabs.test.ts` 6 passed after the anchor change; svelte-check 0 errors;
+  the manual builds under `-W`; Vale 0 errors; reader output unchanged; after the review,
+  `test_gui_series_trace.py` and `test_gui_manual.py` 22 passed. The fast suite started through
+  the machine-wide queue but reached 11 % in 15 minutes at a load average of 28 (other
+  runners' browsers and builds), so it was stopped and CI's fast matrix is its run.
+  *Review*: `/code-review high --fix` found two faults and fixed both. The quickstart's rewrite
+  had dropped the series strip's table of marks, which `test_gui_series_trace.py` reads; it is
+  back in the workflows chapter under § The trace. The screenshot script would have
+  photographed a page whose Refine ran no fit; it now raises.
+  *Left for the swap*: tutorial 03 (`examples/tutorials/03_peaks_indexing_pawley.py`) describes
+  the old Peaks tab's gestures and links the stable manual, so it changes when the swap ships.
+  *Shots a gap PR may change*: G1 (#2319) merged after the shots were taken, and none of them
+  shows its rows (no candidate, no zoom, no empty pattern), so they stand; `parameters` (rows 97,
+  130, 131);
+  `plan-ladder` and `refit-plan` (rows 104, 110); `empty-state` (row 6's tooltip does not show).
+  No shot covers Series (row 178).
+  *Gotchas*: the bottom panel opens 200 px tall, which shows three History rows, so the script
+  drags its sash to 520 px for the bottom panel's shots; the Report fetches on first show, so its
+  shot waits for the loading line to go.
+  *Settled by Claude*: the `?` boxes for Peaks, Structure and the Peaks and indexing workflow
+  link `the-peaks-graph`, `the-structure-graph` and `peaks-and-indexing`, the headings the
+  sections now carry; `(peaks)=` stays as a label, since tutorial 03 links it on the stable
+  manual. The guide keeps a short Peaks and indexing section and a Series section, so those
+  boxes land on a link to the workflows page. The rule choosing polyhedra and bonds moved from
+  the guide to `reference/figures.md`, which `render_structure` shares with the viewer. The guide
+  stands at 49 168 characters, close to the cap. The chapters name
+  the gap tasks' features as built, since the WP describes the page complete. Where a
+  control has no field term, the chapters quote the page's own words and coin none.
+  *For Yue*: none from this item.
+
+- **2026-12-17** — G1, the Pattern graph and File › Export. Six of the walk's gaps are built,
+  and the walk now reaches each of them with real clicks: 199 of the 233 live rows, up from 193,
+  with 13 gaps left. File › Export lists the Pattern graph's and the Structure graph's pictures,
+  so a person who never right-clicks a graph still finds them. The Pattern graph's key names a
+  chosen indexing candidate as `#n`, and hovering a candidate row draws that cell's lines before
+  the click. ‹ › move a zoomed pattern sideways, and the graph's empty state offers Refine.
+  PR #2319 carries this work.
+  *Done*: Export › Pattern plot (PNG)… and Structure image (PNG)… (rows 36, 79; row 225's Pattern
+  plot half), handed to the shared File menu as an optional list (`lib/filemenu.ts` `pictures`),
+  each saved by its graph's own writer after `Frame.svelte`'s `savePicture` brings that graph
+  forward, as the Report's framing does; the key's `#n` entry, a switch like the other curves
+  (row 38); ‹ › (row 49); the empty state's Refine (row 54); the hovered candidate's lines,
+  dashed in the chosen lines' grey, fetched once per row per answer (row 56). The walk's six
+  `GAPS` lines are gone and its probes act: Export › Pattern plot from the Peaks graph downloads
+  `pattern.png`, Export › Structure image from the Pattern graph opens Save image, › moves the
+  zoomed picture, and the empty state is made by answering the curves route with `NO_RESULT`.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12, load
+  average 33-60 from other sessions): the walk's pattern, graphs, fresh, keys and indexing
+  sections pass, rows 36, 38, 49, 54, 56 and 79 reached; row 244 failed once under that load
+  and passed alone on the rerun. vitest 1226 passed in 80 files (1217 before, 9 added); svelte-check 0
+  errors. Every `tests/*_browser.py` file, on the final tree at the same load:
+  the walk and the layout tests 84 passed and 1 failed, row 55 (a peak row's hover), which this
+  branch does not touch, and that section passed alone; the other twelve files 152 passed and
+  1 failed, today's 3D viewer drawing nothing, which passed alone. Browser tests do not run in
+  CI, so these are local counts. The fast suite did not run locally: the branch changes no
+  Python outside a browser file, which skips without playwright.
+  *Review*: `/code-review high --fix` found three faults and fixed each, with a test for
+  two: an Export request made while its graph had nothing to draw saved a picture unasked after
+  a later run; a hovered row's dashed lines outlived a search that replaced the table; a failed
+  lines fetch was remembered until the next answer.
+  *Settled by Claude* (under `gui/STYLE.md` and the prototype; the review page of precondition 4
+  shows each): the labels Pattern plot (PNG) (the prototype's) and Structure image (PNG) (the
+  same form), after the server's files behind a rule and ahead of the Console's script, as the
+  prototype orders them; choosing one brings its graph forward (`frameWindow`'s precedent), and
+  Structure image opens that graph's own Save image choices rather than saving at once; neither
+  waits on a run in flight, as the graphs' own items do not; Structure image is greyed with no
+  phase and outside Refinement, its tooltip saying why. The `#n` entry follows the compared
+  node and precedes Preview, its swatch a full-height line in `--line-strong`, the chosen lines'
+  ink; a newly chosen candidate arrives drawn, and Show only the data hides it. The hovered lines
+  are dashed (§ Interaction, rule 9: a hover previews the click). ‹ › take the icon-button
+  register, not the prototype's smaller bordered box (principle 9), pan by half the view as the
+  prototype's do, and stop at the pattern's ends; they keep their place hidden where they cannot
+  move. The empty state's Refine is an outlined button, since the action bar holds the window's
+  one primary, and a series member, which is no fit to refine, gets none. `panels/FileMenu.svelte`
+  is shared with today's page and gained optional props rather than moving under `next/`, as
+  WP-2212 and WP-2243 did; today's page passes none, and a vitest holds its list unchanged.
+  *For the maintainer*: the prototype puts › at the plot's lower-right corner. Here the plot's
+  right margin is about 23 px, narrower than a button, so › stands just before the x axis's
+  "° 2θ" hint, about 60 px in from the corner; ‹ is at the lower-left corner as drawn. Moving it
+  to the corner means widening the right margin or shrinking the button. It is on the review
+  page with the rest.
+  *Gotchas*: a graph's picture needs the graph mounted, and every graph tab unmounts when it is
+  not shown, so a request bumps a counter a tick after the switch; a request already standing
+  when a graph mounts is an old one and saves nothing. The walk's row 54 needs the curves route
+  intercepted, since a project with a pattern always draws it.
+  Next: G2 and G3's rows, then the manual, the review page and the swap.
+
+- **2026-12-17** — The rebuilt page can now be measured against the old one, row by row. A
+  browser walk clicks through WP-2214's inventory on `/next` and finds 193 of its 233 live rows
+  reachable. Nineteen are missing, and each is now a task above with the file that holds it.
+  Twenty-one need a project state the walk cannot build, such as a Le Bail fit that stops
+  alternating; the walk records them, unreached. A second test presses every visible control in
+  twelve starting states and found no click that moves the layout. The walk found four missing
+  keys (`r`, `/`, `f`, `x`), now built, and four tooltips whose shortcut line had collapsed into
+  the first, now fixed. Next: build the gap tasks, then the manual, then the review page; the
+  swap waits on all three and on the maintainer. PR #2309 carries this work.
+  *Done*: the walk (`tests/test_gui_inventory_browser.py`, 15 sections plus a test that every
+  row 1-254 is removed or walked exactly once); the sweep
+  (`test_no_control_on_the_rebuilt_page_moves_the_layout`); the keys and their palette entries
+  (`gui/src/next/Frame.svelte`, `Params.filtered`); the tooltip fix; the dist rebuilt.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
+  the walk 16 passed (two workers, 5 min); the sweep 2 passed, 176 controls pressed at each
+  width (12 min); vitest 1217 passed in 79 files; svelte-check 0 errors. Browser tests do not run
+  in CI, so these are local counts. The fast suite did not run locally: the machine's
+  suite lock was held by another runner's suite for over 35 minutes, so CI's fast matrix is its
+  only run. The branch adds Python tests only in browser files, which skip without playwright.
+  *Review*: `/code-review high --fix` found three faults in the new keys and fixed each: a
+  letter key acted under an open menu or dialog; `f` or `x` acted with the model hidden; and
+  either committed an empty history node when no filtered row would change.
+  *Gotchas*: the sweep finds each control by a signature on every fresh page, because a panel
+  fills in after its fetch and an index read on one page names another control on the next.
+  A press that edits the model (a background family, a vary box) is checked out and refitted,
+  or every later state starts from a different model. The walk refits its shared project where
+  an earlier section left it without a result. Both tests skip without playwright, so the
+  coverage test does not run in CI.
+  *Settled by Claude*: `r`, `/`, `f` and `x` act in the Refinement workflow only and never from a
+  text field, and `f` and `x` need a typed filter (`gui/CLAUDE.md` § Parameters: the filter box
+  is the selection). The Keys dialog still lists ⌘⏎ for Refine, not `r`. Rows 159 (an empty
+  History) and 214 (Back to the project from Start) are states the rebuilt page cannot reach by
+  construction, recorded as such rather than as gaps.
+- **2026-12-16** — created by a ghostshift runner. No open WP owned the swap: the milestone's
+  Swap row read "WP —", and WP-2214 holds the plan but closed when R1 was filed.
