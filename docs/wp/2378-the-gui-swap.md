@@ -437,7 +437,7 @@ npm --prefix gui test && npm --prefix gui run check
 ## Handover log
 
 - **2026-12-17, manual** — The manual's GUI chapters were checked against the page as it
-  stands after the day's merges, and brought up to date. PR #PRNUM carries it. The item
+  stands after the day's merges, and brought up to date. PR #2359 carries it. The item
   "The manual rewritten" stays open on two things: the swap's PR sets
   `make_screenshots.py`'s `PAGE = ""`, and the screenshots wait on the maintainer's
   question in the checklist.
