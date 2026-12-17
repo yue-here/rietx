@@ -63,9 +63,9 @@
     oncompare: (compare: { id: string; label: string; tt: Float64Array; y: Float64Array } | null) => void;
     /** put a node's values into the pending edits */
     onrestore: (plan: RestorePlan) => void;
-    /** the head moved to `node`: the window re-reads the project, and ⌘Z
-     *  does not take this move back (`undo.ts`) */
-    onmoved: (node: string) => void;
+    /** the head moved from `from` to `node`: the window re-reads the
+     *  project, and ⌘Z does not take this move back (`undo.ts`) */
+    onmoved: (node: string, from: string | null) => void;
   } = $props();
 
   let payload = $state.raw<HistoryPayload | null>(null);
@@ -278,10 +278,12 @@
 
   async function makeCurrent(id: string) {
     note = "";
+    // read before the call: the run frame may report the move first
+    const from = head;
     try {
       await api.checkout(id);
       say("call", `ref.checkout(${JSON.stringify(id)})`);
-      onmoved(id);
+      onmoved(id, from);
     } catch (exc) {
       note = (exc as Error).message;
     }
@@ -354,10 +356,11 @@
         say("call", `p.history.tag(${call(id)}, ${JSON.stringify(text)})`);
         await load();
       } else {
+        const from = head;
         await api.branch(id, text);
         if (text) say("call", `p.history.tag(${call(id)}, ${JSON.stringify(text)})`);
         say("call", `ref.checkout(${call(id)})`);
-        onmoved(id);
+        onmoved(id, from);
       }
       return "";
     } catch (exc) {

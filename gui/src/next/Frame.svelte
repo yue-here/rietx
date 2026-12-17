@@ -486,9 +486,15 @@
     });
   });
 
-  /** History moved the head to `node`: a jump, which ⌘Z does not take back. */
-  function historyMoved(node: string) {
-    jumpTo = node;
+  /** History moved the head from `from` to `node`: a jump, which ⌘Z does
+   *  not take back. The run frame may have reported the move first, so the
+   *  move is recorded already, and is marked; else it is still to come. A
+   *  branch at the head moves nothing, and marks nothing. */
+  function historyMoved(node: string, from: string | null) {
+    if (from !== node) {
+      if (headWas?.head === node) undoHistory.markJump(node);
+      else jumpTo = node;
+    }
     return structureMoved();
   }
 

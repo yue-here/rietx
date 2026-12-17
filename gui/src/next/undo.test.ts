@@ -152,6 +152,15 @@ describe("⌘Z past the pending edits: the history nodes", () => {
     expect(u.canUndo(yes)).toBe(false);               // the Apply belongs to where the head was
   });
 
+  it("marks a History move the run frame reported before History did", () => {
+    const u = new WindowUndo();
+    u.moved("n2", "n4");
+    u.moved("n4", "n5");                              // recorded unmarked
+    u.markJump("n3");                                 // not the latest move: no mark
+    u.markJump("n5");
+    expect(u.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n4", after: "n5", jump: true } }]);
+  });
+
   it("orders head moves with the panels' steps, and carries both nodes", () => {
     const u = new WindowUndo();
     u.edited("plan");

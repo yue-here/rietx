@@ -166,6 +166,16 @@ export class WindowUndo {
     this.last = { owner: "", keys: "", at: -Infinity };
   }
 
+  /** The latest step, a head move to `after`, was made in History: mark it a
+   *  jump. The run frame can report History's checkout before History says
+   *  it made it, so `moved` has already recorded the move unmarked. */
+  markJump(after: string): void {
+    const top = this.past[this.past.length - 1];
+    if (top?.length === 1 && top[0].owner === HEAD && top[0].after === JSON.stringify(after)) {
+      top[0].jump = true;
+    }
+  }
+
   /** ⌘Z took the head back from `after` to `before` by walking the tree,
    *  past every step this history holds: ⇧⌘Z brings it forward again. */
   walked(before: string, after: string): void {
