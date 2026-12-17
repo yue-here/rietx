@@ -19,6 +19,7 @@ import type { HelpCorpus } from "./help";
 import { paramKey, resolve } from "./help";
 import { fnmatch } from "./fnmatch";
 import { wantsSci } from "./numslot";
+import { phaseTitle } from "./paramtree";
 import type { ParamRow } from "./table";
 
 /** How a slider's default range is built (WP-2128 § Context, the prototype's rules). */
@@ -353,7 +354,7 @@ export function buildSliders(rows: readonly ParamRow[], corpus: HelpCorpus | nul
       if (!row.refinable || !fnmatch(row.path, family.glob)) continue;
       const entry = resolve(corpus, paramKey(row.help_key) ?? "");
       const phase = /^phases\.(\d+)\./.exec(row.path);
-      const group = phase ? phaseNames[+phase[1]] ?? `Phase ${+phase[1] + 1}` : "Instrument";
+      const group = phase ? phaseTitle(phaseNames[+phase[1]], +phase[1]) : "Instrument";
       const bound: [number, number] = [row.lo, row.hi];
       const old = prior.get(row.path);
       const range = old?.custom ? { lo: old.lo, hi: old.hi, track: old.track }
