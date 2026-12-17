@@ -2280,6 +2280,41 @@ refined polynomial on top. TOPAS has no point background and lets points restrai
 FullProf's own manual is the only source to warn about the flexibility of refined points. No
 source gives a rule for how many points to place.
 
+### Outside diffraction
+
+Surveyed 2026-12-17 for WP-2382's second round, after the maintainer asked how other fields draw a
+line through points a user picks. A subagent read the docs; each cell says what was read. Two
+questions per tool. Does the curve pass through the points exactly, or is it fitted to them? Which
+curves are offered, and which is the default?
+
+| Tool | How the user chooses | Exact or fitted | Curves offered | Default | Source |
+|---|---|---|---|---|---|
+| Origin, Peak Analyzer | anchor points on the plot, added, moved or deleted by hand, or found automatically | "Interpolation" passes through the points; "Fit with Function" (OriginPro) fits them | Line, Spline, BSpline. Akima not found on the page | not stated; the tutorial picks Spline | checked (docs): docs.originlab.com/origin-help/peakanalyzer-createbaseline |
+| Igor Pro, Baselines package | nodes placed with the mouse, cursors, or regions selected with a marquee | nodes and cursors: through the points; regions: least squares | cubic spline (natural ends), smoothing spline, PCHIP, Akima, Chebyshev, polynomial, line, any fit function | not stated | checked (docs): wavemetrics.com/node/348, Baselines help file |
+| Fityk (spectra and powder) | points placed in the baseline mode | through the points | Spline (natural cubic), Polyline (straight). Polyline has derivatives, so its heights can be fitted; Spline has none, so the default fitter cannot refine it | not stated | checked (docs): fityk.nieto.pl/model.html. Holding or freeing a height: not checked |
+| Unicorn (Cytiva chromatography) | curve points clicked, dragged or deleted | the spline is "guided by the points, but does not necessarily pass through them" | spline, or straight to the next point per segment | spline | checked (docs): Unicorn user manual, "How to edit the baseline manually" |
+| HORIBA LabSpec 6 (Raman) | baseline points clicked; "Attach to curve" snaps them onto the spectrum | fitted: "fits a polynomial curve through the baseline points" | polynomial of a chosen degree, or straight lines | the manual says "based on a 20th degree polynomial" and suggests starting near degree 4 | checked (docs): LabSpec 6 Reference Manual, Processing, "Baseline correction" |
+| Thermo OMNIC Paradigm (IR) | points clicked and dragged; "Lock points to curve" | not stated | not stated | not stated | checked (docs): Thermo knowledge base, Correct Spectral Baseline |
+| CasaXPS (XPS) | a region's two end points | through the end points, each averaged over "Average Width" channels | linear, Shirley, Tougaard, a constant | not stated | checked (docs): CasaXPS user guide |
+| IRAF `continuum`, `sfit` (astronomy) | sample regions, typed or marked with the cursor | fitted to the data in the regions, with iterative sigma rejection | `spline3`, `spline1`, `legendre`, `chebyshev`, of a chosen order | `spline3` of one piece; `continuum` rejects below 2σ over 10 passes | checked (docs): iraf.readthedocs.io, `continuum` and `sfit` pages. The two pages' rejection defaults differ and were not reconciled |
+| astropy specutils | windows to fit, or regions to exclude | fitted | any astropy model | `Chebyshev1D` of order 3 | checked (docs): specutils `fit_generic_continuum` |
+| pybaselines `interp_pts` | (x, y) points a user interface supplies | through the points | any SciPy `interp1d` kind | linear | checked (docs): pybaselines.readthedocs.io, `Baseline.interp_pts` |
+| SciPy, MATLAB `interp1` | programmatic | through the points | linear, natural or not-a-knot cubic spline, PCHIP, Akima (MATLAB also `makima`) | linear (`interp1d`, `interp1`); `CubicSpline` ends "not-a-knot" | checked (docs): docs.scipy.org; MathWorks `interp1` from search summaries |
+| Spectragryph | no manual-point baseline found; the documented ones are algorithmic | none | none | none | checked (docs): Spectragryph help, Process |
+| Bruker OPUS, Renishaw WiRE, Chromeleon, Empower | not found online | not checked | not checked | not checked | not checked. Recall: the two chromatography systems draw straight baselines between chosen start and end points |
+
+**What practice outside diffraction adds up to.** Where a user clicks anchor points, the curve
+mostly passes through them: Origin, Igor, Fityk, pybaselines and the programmatic interpolators.
+Fitting appears in two other forms. LabSpec fits a polynomial of chosen degree to the clicked
+points. Astronomy marks regions of the trace and fits a spline or a Chebyshev to the data in them,
+rejecting outliers. The commonest curve for clicked points is a cubic spline, natural in Fityk and
+Igor. Straight lines are always offered beside it. Of the point-clicking programs, only Unicorn
+states a default, and it is a spline. The programmatic interpolators default to linear. Igor, MATLAB and SciPy offer monotone curves (PCHIP, Akima) to stop
+overshoot; SciPy's docs say PCHIP "does not overshoot". No tool found fits one polynomial exactly
+through every point (degree N − 1). No manual found warns about the oscillation one makes. Among
+the tools read, only Fityk lets a fit move the heights of a user's points, and only on its
+straight-line form.
+
 ## Inner threads in a process pool
 
 Surveyed 2026-11-18 for WP-1464 (whether a rietx process inside a pool of fits should
