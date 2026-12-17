@@ -816,6 +816,9 @@
             >Sort by {axisWord(axis)}</button>
         {/if}
       </div>
+      <!-- why the saved series did not come back, above the list it would
+           have filled (WP-2376; Yue 2026-12-17, question 5: option B) -->
+      {#if setup?.saved_note}<p class="warn saved">{setup.saved_note}</p>{/if}
       {#if patterns.length}
         <div class="list" use:boxed>
         <table class="rows places">
@@ -921,7 +924,6 @@
             >Edit in Refinement</button>
         </div>
       </details>
-      {#if setup?.saved_note}<p class="warn">{setup.saved_note}</p>{/if}
       {#if failure}<p class="bad">{failure}</p>{/if}
     </div>
     <div class="foot">

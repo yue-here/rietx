@@ -82,7 +82,12 @@ SERIES_FORMAT_VERSION = "1"
 
 
 class StoredSeriesRefused(ValueError):
-    """The saved series does not read in this build; the message says why.
+    """The saved series does not read in this build.
+
+    The message is one short sentence saying why, about "it": the saved
+    series, or the last run's answer in it.  The session puts it between
+    "could not be read" and what was left open (``GuiSession._series_restore``;
+    Yue's ruling of 2026-12-17 on short sentences).
 
     ``foreign`` marks a document of another major version.  Such a series is
     another build's, so this one writes nothing over it.  Any other refusal
@@ -155,23 +160,26 @@ def _replace_text(path: Path, text: str) -> None:
 def _load(path: Path, model: type[Base]):
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise StoredSeriesRefused(
-            f"the saved series' {path.name} does not read ({exc}); stage the "
-            "series again") from None
+    except OSError:
+        raise StoredSeriesRefused(f"Its file {path.name} could not be opened.") from None
+    except ValueError:
+        raise StoredSeriesRefused(f"Its file {path.name} is damaged.") from None
     version = str(raw.get("format_version", "")) if isinstance(raw, dict) else ""
-    if version.split(".")[0] != SERIES_FORMAT_VERSION.split(".")[0]:
+    major, ours = version.split(".")[0], SERIES_FORMAT_VERSION.split(".")[0]
+    if major != ours:
+        # each case in its own words, and no format number on screen (Yue,
+        # 2026-12-17); a missing or unparsable version is a damaged file
+        newer = major.isdigit() and int(major) > int(ours)
+        older = major.isdigit() and int(major) < int(ours)
         raise StoredSeriesRefused(
-            f"the saved series is in series format {version or '(none)'}, "
-            f"written by another version of rietx; this one reads "
-            f"{SERIES_FORMAT_VERSION}. The rest of the project is open, and the "
-            "series is left on disk as it is", foreign=True)
+            "A newer version of rietx wrote it." if newer
+            else "An older version of rietx wrote it." if older
+            else f"Its file {path.name} is damaged.", foreign=True)
     try:
         return model.model_validate(raw)
-    except ValidationError as exc:
+    except ValidationError:
         raise StoredSeriesRefused(
-            f"the saved series' {path.name} does not read in this version of "
-            f"rietx ({exc.errors()[0]['msg']}); stage the series again") from None
+            f"Its file {path.name} does not match this version of rietx.") from None
 
 
 def member_path(root: str | Path, member: StoredMember) -> Path:
@@ -184,8 +192,7 @@ def member_path(root: str | Path, member: StoredMember) -> Path:
     path = (series_dir(root) / member.data.filename).resolve()
     if path.parent != data:
         raise StoredSeriesRefused(
-            f"the saved series names {member.data.filename!r} for {member.label!r}, "
-            f"which is not a file in {SERIES_DIR}/{DATA_DIR}/")
+            f"It names the pattern file {member.data.filename} outside its folder.")
     return path
 
 
@@ -196,15 +203,12 @@ def _check_files(root: str | Path, members: list[StoredMember]) -> None:
         path = member_path(root, member)
         if not path.is_file():
             raise StoredSeriesRefused(
-                f"the saved series' file {member.data.filename} for "
-                f"{member.label!r} is missing; stage the series again")
+                f"Its pattern file {Path(member.data.filename).name} is missing.")
         if path not in seen:
             seen[path] = _sha256(path)
         if seen[path] != member.data.sha256:
             raise StoredSeriesRefused(
-                f"the saved series' file {member.data.filename} has changed since "
-                f"it was saved (sha256 {seen[path][:8]}, recorded "
-                f"{member.data.sha256[:8]}); stage the series again")
+                f"Its pattern file {Path(member.data.filename).name} has changed since the save.")
 
 
 # ----------------------------------------------------------------------
@@ -399,16 +403,18 @@ def read_answer(root: str | Path
             continue
         try:
             out.append(SeriesResult.model_validate_json(path.read_text(encoding="utf-8")))
-        except (OSError, ValueError) as exc:
-            msg = exc.errors()[0]["msg"] if isinstance(exc, ValidationError) else exc
+        except ValidationError as exc:
+            # pydantic reports text that is not JSON as a validation error too
+            damaged = exc.errors()[0]["type"] == "json_invalid"
             raise StoredSeriesRefused(
-                f"the saved series' answer ({name}) does not read in this version "
-                f"of rietx ({msg}); its list is kept, and a run makes a new "
-                "answer") from None
+                f"Its file {name} is damaged." if damaged
+                else f"Its file {name} does not match this version of rietx.") from None
+        except OSError:
+            raise StoredSeriesRefused(f"Its file {name} could not be opened.") from None
+        except ValueError:
+            raise StoredSeriesRefused(f"Its file {name} is damaged.") from None
     if out[0] is None:
-        raise StoredSeriesRefused(
-            f"the saved series' answer has no {RESULT_FILE}; its list is kept, "
-            "and a run makes a new answer")
+        raise StoredSeriesRefused(f"Its file {RESULT_FILE} is missing.")
     return run, out[0], out[1]
 
 

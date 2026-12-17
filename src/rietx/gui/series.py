@@ -299,24 +299,24 @@ def members_from(entries: Any, uploads: UploadStore,
             # a label names the pattern's history log in the saved series
             # (``SequentialRefinement._history_spec``, WP-2376), and the
             # project must open on every system it is copied to
-            raise SeriesRefused(f"patterns[{i}].label={label!r}: a label names "
-                                "the pattern's history file, so it may not "
-                                "hold any of / \\ : * ? \" < > | or be over "
-                                f"{_LABEL_MAX_BYTES} bytes", f"patterns.{i}.label")
+            raise SeriesRefused(f"patterns[{i}].label={label!r} cannot name the "
+                                "pattern's history file. A label holds none of "
+                                "/ \\ : * ? \" < > |. It is at most "
+                                f"{_LABEL_MAX_BYTES} bytes long.", f"patterns.{i}.label")
         if label.rsplit(".", 1)[-1] in _LOG_SUFFIXES and "." in label:
             # ``<label>.cold.jsonl`` is also pattern ``<label>``'s cold rung
-            raise SeriesRefused(f"patterns[{i}].label={label!r} ends in a name "
-                                "the series gives a pattern's other logs "
-                                f"({', '.join(sorted(_LOG_SUFFIXES))})",
+            raise SeriesRefused(f"patterns[{i}].label={label!r} ends in a reserved "
+                                "suffix. The series names its own logs with "
+                                f"{', '.join('.' + x for x in sorted(_LOG_SUFFIXES))}.",
                                 f"patterns.{i}.label")
         # and a case-insensitive volume (the macOS and Windows default) holds
         # ``A.jsonl`` and ``a.jsonl`` as one file, two trees in one log
         j = folded.setdefault(label.casefold(), i)
         if j != i:
             raise SeriesRefused(f"patterns[{i}].label={label!r} differs from "
-                                f"patterns[{j}]'s only in case, and a label "
-                                "names the pattern's history file",
-                                f"patterns.{i}.label")
+                                f"patterns[{j}]'s only in case. A label names the "
+                                "pattern's history file. Some systems ignore case "
+                                "in file names.", f"patterns.{i}.label")
         member.label = label
     return out
 

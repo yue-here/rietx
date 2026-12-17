@@ -87,9 +87,10 @@ series = rx.SeriesResult.model_validate_json(answer)
 
 The curves are not stored.
 The GUI recomputes a pattern's curves from its history log by replaying the node the run kept, against the file read with the run's own excluded regions.
+While the Map graph waits for them, the status bar counts the fits recomputed so far.
 
 Opening the project in the GUI checks each pattern file's sha256, and its fingerprint when the file is first read.
-A mismatch, a document that does not validate, or a `series.json` of another major version leaves the series on disk, opens the rest of the project, and names the reason in the Series panel.
+A mismatch, a document that does not validate, or a `series.json` of another major version leaves the series on disk, opens the rest of the project, and names the reason above the Series panel's Patterns list.
 A rerun writes its answer to `answer.new/` and swaps it in only when it is complete, so a crash leaves the previous answer whole.
 
 ## A project with no structure

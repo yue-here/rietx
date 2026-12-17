@@ -1008,8 +1008,10 @@ def test_a_reopened_project_brings_back_its_series_and_redraws_its_fits(browser,
     for k in range(3):
         page.wait_for_function(drawn, arg=[(frame["L"] + frame["R"]) / 2,
                                            frame["T"] + rh * (k + 0.5), unfit])
+    # the count is the status bar's (Yue 2026-12-17), and clears once all are in
     page.wait_for_function(
-        "!document.querySelector('.mapgraph .gtitle')?.textContent.includes('Recomputing')")
+        "!document.querySelector('.statusbar .run')?.textContent.includes('Recomputing')")
+    assert "Recomputing" not in page.locator(".mapgraph .gtitle").inner_text()
     assert len(session._series_run["replayed"]) == 3
     assert not page.errors, page.errors
     page.close()
@@ -1057,7 +1059,14 @@ def test_a_refused_saved_series_draws_what_no_series_draws(browser, refused_gui)
     page.locator("button.mbtn.wf").click()
     page.get_by_role("menuitemradio", name="Series", exact=True).click()
     page.wait_for_function(
-        "document.querySelector('.warn')?.textContent.includes('does not read')")
+        "document.querySelector('.warn.saved')?.textContent.includes('could not be read')")
+    # above the empty list it would have filled (Yue 2026-12-17, question 5)
+    note = page.locator(".warn.saved").bounding_box()
+    empty = page.locator("p.empty").bounding_box()
+    assert note["y"] + note["height"] <= empty["y"], (note, empty)
+    assert page.locator(".warn.saved").inner_text() == (
+        "The saved series could not be read. Its file series.json is damaged. "
+        "The rest of the project is open. The series files stay on disk unchanged.")
     # the answer, were it brought back, is read after the list: give it time
     page.wait_for_timeout(1500)
     assert page.locator("table.rows tbody tr").count() == 0

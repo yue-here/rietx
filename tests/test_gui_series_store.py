@@ -206,6 +206,7 @@ def test_an_older_reader_opens_the_project_and_a_newer_series_is_left_alone(
     assert len(opened.doc.patterns) == 1 and opened.refinement.structure.phases
 
     path = root / store.SERIES_DIR / store.SERIES_FILE
+    original = path.read_bytes()
     newer = json.loads(path.read_text(encoding="utf-8"))
     newer["format_version"] = str(int(SERIES_FORMAT_VERSION.split(".")[0]) + 1)
     path.write_text(json.dumps(newer), encoding="utf-8")
@@ -214,8 +215,12 @@ def test_an_older_reader_opens_the_project_and_a_newer_series_is_left_alone(
     try:
         setup = client.get("/api/series")[1]
         assert setup["patterns"] == []
-        assert newer["format_version"] in setup["saved_note"]
-        assert SERIES_FORMAT_VERSION in setup["saved_note"]
+        # short sentences of one clause each, and no format number (Yue's
+        # ruling of 2026-12-17 on the review page's question 5)
+        assert setup["saved_note"] == (
+            "The saved series could not be read. A newer version of rietx wrote "
+            "it. The rest of the project is open. The series files stay on disk "
+            "unchanged.")
         _no_answer(client, setup)
         token = client.upload("pattern", ramp_files[1].read_bytes(),
                               filename=ramp_files[1].name)[1]["upload"]
@@ -232,8 +237,25 @@ def test_an_older_reader_opens_the_project_and_a_newer_series_is_left_alone(
     session, httpd, client = _session(rx.Project.open(root), state_dir)
     try:
         setup = client.get("/api/series")[1]
-        assert setup["patterns"] == [] and "does not read" in setup["saved_note"]
+        assert setup["patterns"] == []
+        assert "Its file series.json is damaged." in setup["saved_note"]
         _no_answer(client, setup)
+    finally:
+        _stop(session, httpd)
+
+    # an answer that does not read leaves the list, and says so in its words
+    path.write_bytes(original)
+    (root / store.SERIES_DIR / store.ANSWER_DIR / store.RESULT_FILE).write_text(
+        "{", encoding="utf-8")
+    session, httpd, client = _session(rx.Project.open(root), state_dir)
+    try:
+        setup = client.get("/api/series")[1]
+        assert setup["patterns"]
+        assert setup["saved_note"] == (
+            "The last run's answer could not be read. Its file result.json is "
+            "damaged. The patterns and the rest of the project are open. The "
+            "answer's files stay on disk unchanged.")
+        assert setup["has_result"] is False
     finally:
         _stop(session, httpd)
 
@@ -265,7 +287,7 @@ def test_a_changed_file_keeps_the_project_open_and_says_so(tmp_path, ramp_files,
     try:
         setup = session.series()
         assert setup["patterns"] == []
-        assert "has changed since it was saved" in setup["saved_note"]
+        assert f"Its pattern file {victim.name} has changed since the save." in setup["saved_note"]
     finally:
         session.close()
 

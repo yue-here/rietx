@@ -2383,7 +2383,8 @@ class GuiSession:
                     # the answer stands in this session; only its copy on
                     # disk is lost, and the page says so
                     series_store.discard_answer(p.path)
-                    note = f"the series' answer was not saved in the project: {exc}"
+                    note = (f"The series answer could not be saved in the project "
+                            f"({exc}). It is kept in this session only.")
                 with self._cond:
                     # one block, so a member is served from the live fits or
                     # from the record and never from neither
@@ -3559,11 +3560,10 @@ class GuiSession:
             actual = fingerprint(data.x(), data.intensity)
             if expected is not None and actual != expected:
                 raise GuiError(
-                    f"{member.filename}: the saved series' file has the bytes it "
-                    f"was saved with, but this version parses them differently "
-                    f"(fingerprint {actual[:8]}, recorded {expected[:8]}); a "
-                    "reader change, not a damaged project. Its reader was "
-                    f"{member.reader!r} with options {member.options}",
+                    f"{member.filename} reads differently in this version of "
+                    "rietx. Its bytes are as saved. The pattern reader has "
+                    f"changed. It was read with {member.reader!r} and options "
+                    f"{member.options}.",
                     code="SERIES_READER_CHANGED", status=409, where=["patterns"])
             self._series_reads[key] = data
         return data
@@ -3581,9 +3581,9 @@ class GuiSession:
 
         if series_store.foreign_version(p.path):
             raise GuiError(
-                "the series saved in this project was written by another "
-                "version of rietx, so this one leaves it as it is; open the "
-                "project in that version to change it", code="SERIES_FOREIGN",
+                "Another version of rietx saved the series in this project. "
+                "This version leaves that series unchanged. Open the project "
+                "in that version to change it.", code="SERIES_FOREIGN",
                 status=409, where=["patterns"])
         files = series_store.store_files(
             p.path, [(self.uploads.get(m.token, "pattern").path, m.filename,
@@ -3620,7 +3620,7 @@ class GuiSession:
                 refit=setup.refit, direction=setup.direction,
                 held=list(setup.held)))
         except OSError as exc:
-            raise GuiError(f"the series could not be saved in the project: {exc}",
+            raise GuiError(f"The series could not be saved in the project ({exc}).",
                            code="SERIES_NOT_SAVED", status=500,
                            where=["patterns"]) from None
 
@@ -3678,18 +3678,25 @@ class GuiSession:
                 refit=doc.refit, direction=doc.direction, x_label=doc.x_label,
                 held=list(doc.held))
 
-        def unread(exc: Exception) -> str:
-            # a refusal is already a sentence; a disk error is named as one
-            return (str(exc) if isinstance(exc, series_store.StoredSeriesRefused)
-                    else f"the saved series could not be read ({exc})")
+        def why(exc: Exception) -> str:
+            # a refusal is already its sentence; a disk error is named as one
+            if isinstance(exc, series_store.StoredSeriesRefused):
+                return str(exc)
+            name = getattr(exc, "filename", None)
+            return (f"Its file {Path(name).name} could not be opened." if name
+                    else "Its files could not be opened.")
 
+        # short sentences of one clause each (Yue, 2026-12-17: "It's easier
+        # to read short sentences than long sentences with lots of clauses.")
         notes, setup, run, saved = [], series_mod.SeriesSetup(), None, None
         try:
             doc = series_store.read_setup(p.path)
             if doc is not None:
                 setup = setup_of(doc)
         except (series_store.StoredSeriesRefused, OSError) as exc:
-            notes.append(unread(exc))
+            notes.append(f"The saved series could not be read. {why(exc)} The rest "
+                         "of the project is open. The series files stay on disk "
+                         "unchanged.")
         # a refused list refuses the series whole (WP-2376 § The stored
         # format): its answer stays on disk unread, so every view shows what
         # an empty list shows, as in a project with no series
@@ -3697,7 +3704,9 @@ class GuiSession:
             try:
                 saved = series_store.read_answer(p.path)
             except (series_store.StoredSeriesRefused, OSError) as exc:
-                notes.append(unread(exc))
+                notes.append(f"The last run's answer could not be read. {why(exc)} "
+                             "The patterns and the rest of the project are open. "
+                             "The answer's files stay on disk unchanged.")
         if saved is not None:
             run_doc, result, backward = saved
             ran = setup_of(run_doc)
@@ -3774,8 +3783,9 @@ class GuiSession:
                 # once: after it the pattern is one without curves
                 with self._cond:
                     cache[k] = None
-                raise GuiError(f"the saved fit of {row.label} does not replay: "
-                               f"{exc}", code="NO_RESULT", status=409) from None
+                raise GuiError(f"The saved fit of {row.label} could not be "
+                               f"recomputed ({exc}).", code="NO_RESULT",
+                               status=409) from None
             with self._cond:
                 cache[k] = res
         return cache[k]
