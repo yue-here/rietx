@@ -18,7 +18,7 @@
    */
   import { ApiError, api } from "../api";
   import { EXPORT_KINDS, type Entry, type ExportKind, type MenuItem,
-           fileMenu, folderOf, projectStem, shortcut } from "../lib/filemenu";
+           fileMenu, folderOf, projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
 
   let {
@@ -298,7 +298,7 @@
 
 <span class="fm">
   <button class="pick fm-name" bind:this={trigger} aria-haspopup="menu"
-    aria-expanded={!!menuAt} title={path ?? "File"} onclick={openMenu}
+    aria-expanded={!!menuAt} title={projectTip(project)} onclick={openMenu}
     class:muted={!project} class:hidden={renaming}
     >{project ? name : "No project"}<span class="caret" aria-hidden="true">▾</span></button>
   {#if renaming}

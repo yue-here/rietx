@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXPORT_KINDS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
-         folderOf, keyLabel, projectStem, shortcut } from "./filemenu";
+         folderOf, keyLabel, projectStem, projectTip, shortcut } from "./filemenu";
 
 const OPEN: MenuState = {
   hasProject: true, busy: false, hasResult: true, nPhases: 2, mode: "rietveld",
@@ -105,5 +105,15 @@ describe("the File menu", () => {
     // a project at the root sits in the root, not in itself
     expect(folderOf("/sample.rex")).toBe("/");
     expect(projectStem("C:\\w\\x.rex")).toBe("x");
+  });
+
+  it("names the data file and its point count under the path (row 6)", () => {
+    const project = { path: "/a/b/sample.rex", data: { filename: "synth.xye", n_points: 4001 } };
+    expect(projectTip(project)).toBe("/a/b/sample.rex\nsynth.xye, 4001 points");
+    expect(projectTip({ path: "/a/x.rex", data: { filename: "one.xy", n_points: 1 } }))
+      .toBe("/a/x.rex\none.xy, 1 point");
+    // what the document does not carry is left out, never guessed
+    expect(projectTip({ path: "/a/x.rex", data: null })).toBe("/a/x.rex");
+    expect(projectTip(null)).toBe("File");
   });
 });

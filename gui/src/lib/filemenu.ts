@@ -126,6 +126,21 @@ export function shortcut(event: { key: string; metaKey: boolean; ctrlKey: boolea
   return null;
 }
 
+/** The project name's tooltip (WP-2214 row 6): the whole path the button
+ *  cuts short, then the data file it reads and its point count, which the
+ *  first GUI's header showed and the rebuilt bar drops ("infoslop"). Commas
+ *  and plain words separate the facts, as in every tooltip (`gui/STYLE.md`). */
+export function projectTip(project: { path?: string | null;
+                                      data?: { filename?: string | null; n_points?: number | null } | null }
+                           | null): string {
+  if (!project?.path) return "File";
+  const file = project.data?.filename;
+  const n = project.data?.n_points;
+  const facts = [file, typeof n === "number" ? `${n} point${n === 1 ? "" : "s"}` : null]
+    .filter(Boolean).join(", ");
+  return facts ? `${project.path}\n${facts}` : project.path;
+}
+
 /** A project's name without its suffix: `/a/b/sample.rex` → `sample`. */
 export function projectStem(path: string): string {
   return path.slice(lastSeparator(path) + 1).replace(/\.rex$/, "");

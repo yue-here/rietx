@@ -58,7 +58,6 @@ REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175,
 #: Rows the probe ran on and did not reach, each with the WP-2378 task that
 #: builds its home. Delete a line when its row is reached.
 GAPS: dict[int, str] = {
-    6: "the project name's tooltip names the data file and its point count",
     13: "every ? box names ⌘K at its foot",
     36: "File › Export › Pattern plot",
     38: "a chosen candidate's legend entry, #n",
