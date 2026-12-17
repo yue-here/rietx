@@ -77,6 +77,9 @@
     onpending = (_touched: number, _invalid: string) => {},
     onholds = (_holds: ReadonlyMap<string, boolean>) => {},
     onmoved = () => {},
+    staged = false,
+    planResolved = null,
+    ongostage = (_index: number) => {},
   }: {
     head?: string | null;
     busy?: boolean;
@@ -92,6 +95,13 @@
     onholds?: (holds: ReadonlyMap<string, boolean>) => void;
     /** a structural edit landed: the head moved under the shell */
     onmoved?: () => void;
+    /** Refine runs the staged plan: each group's box gives way to the badge
+     *  of the stage that frees it (WP-2214 row 97, the prototype) */
+    staged?: boolean;
+    /** `GET /api/plan/resolve`'s answer for the plan the project holds */
+    planResolved?: any;
+    /** a stage badge was pressed: show that stage (0-based) in the Plan tab */
+    ongostage?: (index: number) => void;
   } = $props();
 
   type Limits = [number | null, number | null];
@@ -166,6 +176,43 @@
     },
     keep: query.trim() ? (path) => matched.has(path) : undefined,
   }));
+
+  /** Per path, the stage of the plan the project holds that first frees it,
+   *  and the later one that fixes it again: the server's answer
+   *  (`GET /api/plan/resolve`'s `frees` and `fixes`), never the client's
+   *  matcher (gui/CLAUDE.md, the plan resolution is the real verb). */
+  const freedAt = $derived.by(() => {
+    const out = new Map<string, { at: number; fixedAt: number | null }>();
+    const steps: any[] = planResolved?.stages ?? [];
+    steps.forEach((step, i) => {
+      for (const path of step.frees ?? []) if (!out.has(path)) out.set(path, { at: i, fixedAt: null });
+    });
+    for (const [path, entry] of out) {
+      const j = steps.findIndex((step, k) => k > entry.at && (step.fixes ?? []).includes(path));
+      if (j >= 0) entry.fixedAt = j;
+    }
+    return out;
+  });
+
+  /** The badge a group's box gives way to in plan mode: the earliest stage
+   *  freeing any of its members, or `none` when no stage frees one. Null
+   *  while the plan's answer has not come, so the slot stays empty. */
+  function stageBadge(members: readonly ParamRow[]):
+      { index: number; title: string } | "none" | null {
+    if (!planResolved) return null;
+    const steps: any[] = planResolved.stages ?? [];
+    let best: { at: number; fixedAt: number | null } | null = null;
+    for (const m of members) {
+      const f = freedAt.get(m.path);
+      if (f && (!best || f.at < best.at)) best = f;
+    }
+    if (!best) return "none";
+    const name = (i: number) => steps[i]?.name ?? "";
+    const fixed = best.fixedAt === null ? ""
+      : `; fixed again at stage ${best.fixedAt + 1}, ${name(best.fixedAt)}`;
+    return { index: best.at,
+             title: `Freed at stage ${best.at + 1}, ${name(best.at)}${fixed}. Click to see the plan.` };
+  }
 
   /** the slots each column's numbers share, from the last fit's values */
   const slots = $derived.by(() => {
@@ -1224,6 +1271,18 @@
   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
 {/snippet}
 
+{#snippet badge(members: readonly ParamRow[], label: string)}
+  {@const b = stageBadge(members)}
+  {#if b === "none"}
+    <span class="badge none" data-stage-badge="none"
+      title="No stage of the plan frees {label}, so it stays fixed">–</span>
+  {:else if b}
+    <button class="badge" data-stage-badge={b.index + 1} title={b.title}
+      aria-label="stage {b.index + 1} frees {label}"
+      onclick={() => ongostage(b.index)}>{b.index + 1}</button>
+  {/if}
+{/snippet}
+
 {#snippet rowLine(l: Line, top: boolean, sci = true)}
   {@const row = l.row}
   <div class="row" class:top class:held={!row.refinable && !row.vary} data-row={row.path}>
@@ -1243,7 +1302,9 @@
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
     <span class="slot">
-      {#if g.members.length}
+      {#if g.members.length && staged}
+        {@render badge(g.members.filter((m) => !isHeld(m)), `the ${g.title.toLowerCase()} group`)}
+      {:else if g.members.length}
         <input type="checkbox" class="vary" checked={state === true} disabled={busy}
           aria-label="refine the {g.title.toLowerCase()} group"
           use:indeterminate={state}
@@ -1291,19 +1352,19 @@
           <th>Wyckoff</th>
           <th class="lk" aria-label="hold"></th>
           <th colspan="3"><span class="thc">
-            <span class="slot">{#if allDofs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if allDofs.length && staged}{@render badge(allDofs, "every position")}{:else if allDofs.length}<input type="checkbox" class="vary"
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
               onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Position
           </span></th>
           <th><span class="thc">
-            <span class="slot">{#if occs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if occs.length && staged}{@render badge(occs, "every occupancy")}{:else if occs.length}<input type="checkbox" class="vary"
               checked={occState === true} use:indeterminate={occState} disabled={busy}
               aria-label="refine every occupancy"
               onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
-            <span class="slot">{#if bisos.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if bisos.length && staged}{@render badge(bisos, "every Biso")}{:else if bisos.length}<input type="checkbox" class="vary"
               checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
               aria-label="refine every Biso"
               onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Biso Å²

@@ -51,6 +51,7 @@
     onrun = (_stage: any, _echo: string) => {},
     onpending = (_edited: boolean) => {},
     onsaved = () => {},
+    onresolved = (_resolved: any) => {},
   }: {
     mode?: string;
     head?: string | null;
@@ -66,6 +67,9 @@
     onpending?: (edited: boolean) => void;
     /** the project now holds another plan (Apply, or a preset picked) */
     onsaved?: () => void;
+    /** `GET /api/plan/resolve`'s answer for the plan the project holds, each
+     *  time it is read: the Parameters panel's stage badges read it */
+    onresolved?: (resolved: any) => void;
   } = $props();
 
   /** Every `StageSpec` field a stage's settings hold: all but its globs. */
@@ -237,6 +241,19 @@
     void head;
     load();
   });
+
+  $effect(() => {
+    onresolved(resolved);
+  });
+
+  /** A stage badge in the Parameters panel was pressed: select that stage
+   *  and bring it into view (the badge asks to jump, so the scroll may move). */
+  export async function show(index: number) {
+    if (index < 0 || index >= stages.length) return;
+    selected = index;
+    await tick();
+    list?.querySelector(`.stg[data-stage="${index}"]`)?.scrollIntoView({ block: "nearest" });
+  }
 
   async function put(body: Record<string, unknown>): Promise<boolean> {
     ++generation;
@@ -1090,27 +1107,6 @@
   .grip[aria-disabled="true"] {
     cursor: default;
     opacity: 0.45;
-  }
-
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    flex: none;
-    box-sizing: border-box;
-    border: 1px solid var(--accent-ink);
-    border-radius: 4px;
-    font-family: var(--mono-family);
-    font-size: var(--text-xs);
-    color: var(--accent-ink);
-  }
-
-  .badge.none {
-    border-color: var(--line-strong);
-    border-style: dashed;
-    color: var(--muted);
   }
 
   .sn {

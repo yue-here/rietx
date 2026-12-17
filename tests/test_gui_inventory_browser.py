@@ -68,7 +68,6 @@ GAPS: dict[int, str] = {
     79: "File › Export › Structure image",
     94: "the value popover's = button, which waits on a route serving `add_variable` and an "
         "expression tie (the milestone's owed list)",
-    97: "a Parameters group shows which plan stage frees it",
     104: "plan menu › Save as new plan…",
     117: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's",
     178: "the Patterns step's table shows each file's 2θ range and σ source",
@@ -867,6 +866,8 @@ def params_probes(state):
     def r86_88(p):
         _see(p.locator("section.model .band[data-section] button.bt[aria-expanded]"))
         open_band(p, "LaB6")
+        # a group's box shows as ticked; the staged plan puts its badge there (row 97)
+        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
         _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
         _see(p.locator("section.model .row[data-row] .label"))
 
@@ -910,8 +911,19 @@ def params_probes(state):
     def r97(p):
         p.get_by_role("group", name="Refine").get_by_role(
             "button", name=re.compile(r"^Staged plan")).click()
-        _see(p.locator("section.model .band .stagebadge, section.model [data-stage-badge]"),
-             timeout=1500)
+        open_band(p, "LaB6")
+        badge = p.locator("section.model button.badge[data-stage-badge]").first
+        _see(badge, timeout=5000)
+        n = int(badge.inner_text())
+        # the badge jumps to its stage in the Plan tab
+        badge.scroll_into_view_if_needed()
+        badge.click()
+        _see(p.locator(f"section[aria-label=plan] .stg.selected[data-stage='{n - 1}']"))
+        # as ticked, the group's box is back
+        _model(p, "Parameters")
+        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
+        assert not p.locator("section.model [data-stage-badge]").count()
 
     def phase_menu(p, item):
         _btn(p, "LaB6 actions").click()
