@@ -121,6 +121,42 @@ def test_density_and_numbers_move_the_page_and_are_kept(browser, gui):
     page.close()
 
 
+#: The two panels side by side: each box, whether the frame stacked, and
+#: whether the page scrolls sideways.
+PANELS = """() => {
+  const box = (s) => document.querySelector(s).getBoundingClientRect();
+  const g = box('section.graphs'), m = box('section[aria-label="Model"]');
+  return {stacked: !!document.querySelector('.app.stacked'), graphsRight: g.right,
+          modelLeft: m.left, modelRight: m.right, strip: document.querySelector(
+            'section.graphs .tabs').scrollWidth, stripBox: g.width,
+          sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth};
+}"""
+
+
+def test_reading_density_moves_the_frames_floor_with_its_words(browser, gui):
+    """Reading's larger words widen the graph strip, so the frame stacks at a
+    wider window than the default's, and nothing spills past the window."""
+    url, client = gui
+    client.post("/api/settings", {"ui": {"density": None, "numbers": None}})
+    page = _open(browser, url)
+    page.get_by_role("button", name="Settings", exact=True).click()
+    _choose(page, "Density", "Reading")
+    page.keyboard.press("Escape")
+    for width, stacks in ((760, False), (750, True)):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.wait_for_timeout(400)
+        look = page.evaluate(PANELS)
+        assert look["stacked"] is stacks, (width, look)
+        assert not look["sideways"], (width, look)
+        assert look["strip"] <= look["stripBox"] + 1, (width, look)
+        if not stacks:
+            assert look["graphsRight"] <= look["modelLeft"] + 1, (width, look)
+            assert look["modelRight"] <= width + 1, (width, look)
+    client.post("/api/settings", {"ui": {"density": None}})
+    assert not page.errors, page.errors
+    page.close()
+
+
 def test_a_placeholder_is_set_in_the_words_face_in_a_number_box(browser, gui):
     url, _ = gui
     page = _open(browser, url)
