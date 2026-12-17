@@ -294,7 +294,7 @@ npm --prefix gui test && npm --prefix gui run check
   opens that menu and no longer adds a value to the selection. The Change space group dialog
   now searches every setting gemmi knows by number or symbol, and names each one's crystal
   system. The stage-badge ruling (question 2, A) is recorded as built. Three small questions
-  are left for the maintainer, below. PR #PRNUM carries this work.
+  are left for the maintainer, below. PR #2344 carries this work.
 
   *Done.* Items 2 to 5 of the maintainer's notes, each a ticked checklist item above.
   - The matrix: `lib/paramtree.ts:atomAdp` reads the relation off the site's live
