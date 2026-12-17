@@ -54,7 +54,7 @@
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
-  import { buildTree, triState, type AtomRow, type Group, type Line,
+  import { buildTree, MATRIX, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { ParamsDraft } from "../lib/recovery";
   import { asGlob, editState, matches, normalize, selection,
@@ -243,15 +243,38 @@
           out.set(`${item.key}:${field}`, slotsFor(values, false));
         }
         // every U^ij number of the phase shares one column, plain as the
-        // atom table's numbers are
-        const us = item.atoms.flatMap((a) => a.adp
-          ? [...a.adp.lines.map((l) => l.dof), ...a.adp.folded.map((l) => l.row)] : [])
+        // atom table's numbers are, each at the element's own scale
+        const us = item.atoms.flatMap((a) => a.adp?.cells ?? [])
+          .filter((c) => c.dof).map((c) => scaled(c.dof!, c.factor))
           .map((r) => ({ value: r.value, esd: r.esd }));
         if (us.length) out.set(`${item.key}:u`, slotsFor(us, false));
       }
     }
     return out;
   });
+
+  /** A free U^ij element is `factor` times its DOF (U₁₁ = 2·DOF on a
+   *  three-fold axis, where the integer basis names U₁₂), so what it shows,
+   *  what its editor opens on and what a typed number sets all convert
+   *  through that factor. The pending edit stays in the DOF's own units,
+   *  which is what `PATCH /api/params` sets. */
+  const scaleOf = $derived.by(() => {
+    const out = new Map<string, number>();
+    for (const section of tree) {
+      for (const item of section.items) {
+        if (item.kind !== "atoms") continue;
+        for (const atom of item.atoms) {
+          for (const c of atom.adp?.cells ?? []) if (c.dof && c.factor !== 1) out.set(c.dof.path, c.factor);
+        }
+      }
+    }
+    return out;
+  });
+
+  function scaled(row: ParamRow, factor: number): ParamRow {
+    return factor === 1 ? row : { ...row, value: row.value * factor,
+                                   esd: row.esd === null ? null : row.esd * Math.abs(factor) };
+  }
 
   /** one value-box width for every scalar row, so units form one column
    *  (round 6, 2026-11-07) */
@@ -834,14 +857,16 @@
 
   function partsFor(row: ParamRow, sci: boolean): { parts: NumParts; edited: boolean; bad: string } {
     const text = pendingText(row.path);
+    const factor = scaleOf.get(row.path) ?? 1;
     if (text !== undefined) {
       const bad = COORD.test(row.path)
         ? (Number.isFinite(Number(text)) && text.trim() !== "" ? "" : "not a number")
         : validateEdit(limitedByPath.get(row.path) ?? row, text);
-      if (!bad) return { parts: numParts(Number(text), null, sci), edited: true, bad };
+      if (!bad) return { parts: numParts(Number(text) * factor, null, sci), edited: true, bad };
       return { parts: { int: text, frac: "", tail: "", exp: null }, edited: true, bad };
     }
-    return { parts: numParts(row.value, row.esd, sci), edited: false, bad: "" };
+    const shown = scaled(row, factor);
+    return { parts: numParts(shown.value, shown.esd, sci), edited: false, bad: "" };
   }
 
   function unitOf(row: ParamRow): string {
@@ -974,9 +999,10 @@
         } else if (item.kind === "atoms" && column.startsWith(`${item.key}:`)) {
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
-            // the U^ij lines' column: every anisotropic atom's ADP DOFs
+            // the U^ij column: every anisotropic atom's free elements, read
+            // along the matrix's rows
             if (field === "u") {
-              out.push(...(atom.adp?.lines.map((l) => l.dof) ?? []));
+              out.push(...(atom.adp?.dofs ?? []));
               continue;
             }
             if (atomHeld(atom) && field !== "occ" && field !== "biso") continue;
@@ -1033,8 +1059,7 @@
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
             if (field === "u") {
-              const us = atom.adp ? [...atom.adp.lines.map((l) => l.dof), ...atom.adp.folded.map((l) => l.row)] : [];
-              out.push(...us.filter((r) => editable(r)).map((r) => r.path));
+              out.push(...(atom.adp?.dofs ?? []).filter((r) => editable(r)).map((r) => r.path));
               continue;
             }
             const row = field === "occ" ? atom.occ : field === "biso" ? atom.biso
@@ -1047,8 +1072,13 @@
     return out;
   }
 
+  /** ⌘ adds to a selection on a Mac and Ctrl elsewhere (`gui/STYLE.md`
+   *  § Interaction). On a Mac, Control-click is the context menu, so it picks
+   *  nothing here and the row's menu opens. */
+  const mac = typeof navigator !== "undefined" && /Mac|iP/.test(navigator.platform ?? "");
+
   function valueDown(event: MouseEvent, row: ParamRow, column: string) {
-    const meta = event.metaKey || event.ctrlKey;
+    const meta = mac ? event.metaKey : event.ctrlKey;
     if (!meta && !event.shiftKey) return;
     event.preventDefault();
     skipClick = true;
@@ -1082,10 +1112,14 @@
 
   function currentText(key: string): string {
     const pending = pendingText(key);
-    if (pending !== undefined) return pending;
+    const factor = scaleOf.get(key) ?? 1;
+    if (pending !== undefined) {
+      return factor === 1 || pending.trim() === "" || !Number.isFinite(Number(pending))
+        ? pending : String(Number(pending) * factor);
+    }
     const row = byPath.get(key);
     if (!row) return "";
-    return editText(row.value);
+    return editText(row.value * factor);
   }
 
   function openEditor(target: HTMLElement, keys: string[]) {
@@ -1117,7 +1151,12 @@
     for (const key of editor.keys) {
       const row = byPath.get(key);
       if (!row) continue;
-      const same = text !== "" && Number(text) === row.value;
+      // a U^ij element's number is typed at the element's scale and kept at
+      // the DOF's (`scaleOf`); text that is not a number is kept as typed
+      const factor = scaleOf.get(key) ?? 1;
+      const own = factor !== 1 && text !== "" && Number.isFinite(Number(text))
+        ? String(Number(text) / factor) : text;
+      const same = own !== "" && Number(own) === row.value;
       const m = COORD.exec(key);
       if (m) {
         const fields = { ...(nextPositions.get(m[1]) ?? {}) };
@@ -1129,7 +1168,7 @@
       } else {
         nextEdits = new Map(nextEdits);
         if (same) nextEdits.delete(key);
-        else nextEdits.set(key, text);
+        else nextEdits.set(key, own);
       }
     }
     edits = nextEdits;
@@ -1404,6 +1443,7 @@
               aria-label="refine every Biso"
               onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Biso Å²
           </span></th>
+          <th class="more" aria-label="actions"></th>
         </tr>
       </thead>
       <tbody>
@@ -1442,31 +1482,50 @@
               <span class="slot">{#if atom.biso}{@render box(atom.biso, `${item.key}:biso`)}{/if}</span>
               {#if atom.biso}{@render value(atom.biso, `${item.key}:biso`, false)}{/if}
             </span></td>
+            <!-- the row's menu, as a Start row's and a phase band's ⋯: shown
+                 on hover, on selection and while open, its slot always kept so
+                 showing it moves nothing; right-click and Control-click open
+                 the same menu (the maintainer's question of 2026-12-17) -->
+            <td class="more">
+              <button class="ib" aria-label="{atom.label} actions" aria-haspopup="menu"
+                aria-expanded={menu?.kind === "atom" && menu.phase === item.phase && menu.atom === atom.index}
+                title="Rename, change the species, anisotropic ADPs, delete"
+                onclick={(e) => toggleMenu({ kind: "atom", phase: item.phase, atom: atom.index,
+                  at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
+            </td>
           </tr>
           {#if atom.adp}
-            <!-- the U^ij lines open under an anisotropic atom (WP-2214 row
-                 130): one row per DOF, its box and number as any row's, and
-                 what symmetry ties or zeroes folded as the cell's is -->
-            <tr class="adp" data-adp={atom.path}><td colspan="9">
-              {#each atom.adp.lines as l (l.key)}
-                <div class="row" data-row={l.dof.path}>
-                  <span class="label">
-                    <Help for={paramKey(l.component?.help_key ?? l.dof.help_key)}>{l.label}</Help>
-                  </span>
-                  <span class="slot">{@render box(l.dof, `${item.key}:u`)}</span>
-                  <span class="vc">{@render value(l.dof, `${item.key}:u`, false)}<span class="unit muted">{unitOf(l.dof)}</span></span>
-                </div>
-              {/each}
-              {#if atom.adp.fold}
-                {@const key = `${atom.path}.adp`}
-                <button class="pick fold" aria-expanded={unfolded.has(key)} onclick={() => toggleFold(key)}>
-                  <span class="chev" class:down={unfolded.has(key)} aria-hidden="true">›</span>{atom.adp.fold}
-                </button>
-                {#if unfolded.has(key)}
-                  {#each atom.adp.folded as l (l.key)}{@render rowLine(l, false, false)}{/each}
-                {/if}
-              {/if}
-            </td></tr>
+            {@const adp = atom.adp}
+            <!-- the U^ij matrix opens under an anisotropic atom (WP-2214 row
+                 130), its rows and columns under x, y and z. The upper
+                 triangle only, since U is symmetric by definition. A free
+                 element carries its box and number as a coordinate does; an
+                 element the site ties is greyed and names what it equals
+                 (the maintainer's ruling of 2026-12-17) -->
+            {#each MATRIX as line, r (r)}
+              <tr class="uij" data-adp={r === 0 ? atom.path : undefined}>
+                <td class="aname">{#if r === 0}<Help for={paramKey(adp.cells[0].component?.help_key
+                  ?? adp.dofs[0]?.help_key ?? null)}>U<sub>ij</sub></Help>{/if}</td>
+                <td></td>
+                <td></td>
+                <td class="lk"></td>
+                {#each line as at, j (j)}
+                  <td class="v">{#if at !== null}
+                    {@const cell = adp.cells[at]}
+                    <span class="cv" data-u={cell.label} data-row={cell.dof?.path}>
+                      <span class="sr">{cell.label}</span>
+                      <span class="slot">{#if cell.dof}{@render box(cell.dof, `${item.key}:u`)}{/if}</span>
+                      {#if cell.dof}{@render value(cell.dof, `${item.key}:u`, false)}
+                      {:else if cell.relation}<span class="rel">{cell.relation}</span>
+                      {:else if cell.component}{@render value(cell.component, `${item.key}:u`, false)}{/if}
+                    </span>
+                  {/if}</td>
+                {/each}
+                <td>{#if r === 0}<span class="muted">Å²</span>{/if}</td>
+                <td></td>
+                <td class="more"></td>
+              </tr>
+            {/each}
           {/if}
         {/each}
       </tbody>
@@ -2074,6 +2133,10 @@
     padding-right: 12px;
   }
 
+  .atomtab .more {
+    padding-right: 4px;
+  }
+
   .atomtab .aname {
     position: sticky;
     left: 0;
@@ -2092,11 +2155,28 @@
     background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   }
 
-  /* the U^ij lines span the table under their atom, indented once under
-     its name as a group's rows are under the group's */
-  .atomtab tr.adp td {
-    height: auto;
-    padding: 0;
+  /* a tied U^ij element names what it equals, greyed as a held value is */
+  .atomtab .rel {
+    color: var(--muted);
+  }
+
+  /* the atom row's ⋯: its cell always holds the button's room, and the
+     button shows on hover, on selection, on keyboard focus and while its
+     menu is open, by opacity, so its appearing moves nothing */
+  .atomtab .more .ib {
+    opacity: 0;
+  }
+
+  .atomtab tr.sel .more .ib,
+  .atomtab .more .ib:focus-visible,
+  .atomtab .more .ib[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .atomtab tr[data-atom]:hover .more .ib {
+      opacity: 1;
+    }
   }
 
   .atomtab td.site {
