@@ -288,7 +288,7 @@ npm --prefix gui test && npm --prefix gui run check
   user variables only. User variables have their own Add line under the last band, so a
   person can declare one, tie values to it and refine it, all from the GUI. The rest of
   the prototype's formula editor (the name list while typing, pointing at a value to
-  insert its name, Make equal) is an open item above, about a day's work. PR #PRNUM carries
+  insert its name, Make equal) is an open item above, about a day's work. PR #2351 carries
   this work.
   *Done*: `src/rietx/gui/formula.py` reads a typed formula with the package's own grammar
   (`params.expression`). A parameter's dotted name is swapped for a stand-in for the parse
