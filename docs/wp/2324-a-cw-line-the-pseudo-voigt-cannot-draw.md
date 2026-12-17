@@ -73,6 +73,13 @@ measurement of an instrument's true line shape is held.
 
 ### Inherited
 
+- **2026-12-16, from WP-2351 (closed, PR #2311): a compiled tail kernel belongs with the
+  compiled box kernels.** The compiled tier declines a live tail to numpy as it does a box.
+  A residual on a lab pattern takes 0.6-0.9 s with a tail against 3 ms without, and one
+  Pawley fit with a tail took about 25 s. `model/profiles/tail.py` holds the closed form and
+  its small-extent series. Both kernels would ship in one `rietx-kernels` minor release, so
+  build them together, or say here why not.
+
 - **2026-12-15, from WP-2351 (branch `claude/vigilant-rubin-djxgua`).** Two box gaps found
   while threading the exponential tail through the same seams. (1) Fixed there, not here:
   `CompiledModel.instrument_equation_partials` gave an instrument `shift` coefficient an
