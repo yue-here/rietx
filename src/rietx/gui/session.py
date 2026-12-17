@@ -1328,19 +1328,10 @@ class GuiSession:
             except KeyError as exc:
                 raise GuiError(exc.args[0], code="NOT_FOUND", status=404,
                                where=["saved"]) from None
+            _refuse_short_budget(spec)
         elif "plan" in body:
             spec = _validate(PlanSpec, body["plan"], "plan")
-            # a stored plan may hold a budget under one iteration (an old
-            # file opens), but new input does not: the run would refuse it
-            # at every conversion (WP-1947)
-            short = [i for i, st in enumerate(spec.stages) if st.max_iter < 1]
-            if short:
-                raise GuiError(
-                    f"plan failed validation: stage {spec.stages[short[0]].name!r} "
-                    f"has max_iter={spec.stages[short[0]].max_iter}; a stage "
-                    "takes at least one iteration at plan.stages."
-                    f"{short[0]}.max_iter",
-                    where=[f"plan.stages.{i}.max_iter" for i in short])
+            _refuse_short_budget(spec)
         else:
             raise GuiError("send {'preset': name}, {'saved': name} or {'plan': {...}}")
         if not spec.stages:
@@ -1400,6 +1391,7 @@ class GuiSession:
         spec = _validate(PlanSpec, body.get("plan"), "plan")
         if not spec.stages:
             raise GuiError("a plan needs at least one stage", where=["plan.stages"])
+        _refuse_short_budget(spec)
         try:
             named_plans.save(self.state_dir, name, spec,
                              replace=bool(body.get("replace")))
@@ -4881,6 +4873,24 @@ def _need(body: dict, key: str):
     if value in (None, ""):
         raise GuiError(f"{key!r} is required", where=[key])
     return value
+
+
+def _refuse_short_budget(spec: PlanSpec) -> None:
+    """Refuse a plan holding a stage budget under one iteration.
+
+    A stored plan may hold one (an old file opens), but new input does not:
+    the run would refuse it at every conversion (WP-1947).  A plan typed into
+    the editor, saved under a name, or loaded from the saved plans is new
+    input to the project.
+    """
+    short = [i for i, st in enumerate(spec.stages) if st.max_iter < 1]
+    if short:
+        raise GuiError(
+            f"plan failed validation: stage {spec.stages[short[0]].name!r} "
+            f"has max_iter={spec.stages[short[0]].max_iter}; a stage "
+            "takes at least one iteration at plan.stages."
+            f"{short[0]}.max_iter",
+            where=[f"plan.stages.{i}.max_iter" for i in short])
 
 
 def _validate(model, payload, where: str, context=None):

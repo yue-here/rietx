@@ -127,14 +127,17 @@
   const setAside = $derived((resolved?.set_aside ?? []) as string[]);
   const neverFreed = $derived((resolved?.never_freed ?? []) as string[]);
   const chosen = $derived(presets.find((p) => p.name === preset) ?? null);
-  /** The saved plan the project holds a copy of, when no preset matches: the
-   *  same stages and guard, compared as the server serialises them. */
+  /** The saved plan the project holds a copy of, when no preset matches: every
+   *  field of it, compared as the server serialises them, so two plans that
+   *  differ only in a setting this tab has no control for are two plans. */
   const named = $derived(chosen ? null : savedPlans.find((p) => sameAsSaved(p.plan)) ?? null);
   const planName = $derived(chosen ? chosen.title : named ? named.name : "This project's plan");
 
   function sameAsSaved(plan: any): boolean {
-    return JSON.stringify(plan?.stages) === JSON.stringify(saved)
-      && plan?.correlation_guard === savedGuard;
+    if (!plan) return false;
+    const held: Record<string, unknown> = { ...extra, stages: saved, correlation_guard: savedGuard };
+    const keys = new Set([...Object.keys(plan), ...Object.keys(held)]);
+    return [...keys].every((k) => JSON.stringify(plan[k] ?? null) === JSON.stringify(held[k] ?? null));
   }
 
   /** What no stage frees, one read-only chip per family: its name, its count
@@ -227,6 +230,7 @@
 
   async function load() {
     const mine = ++generation;
+    const listAt = savedGeneration;
     try {
       const [plan, registry, answer, params, stored] = await Promise.all([
         api.plan(), api.plans(), api.planResolve(), api.params(),
@@ -235,7 +239,9 @@
         Promise.resolve().then(() => api.savedPlans()).catch(() => null),
       ]);
       presets = registry.plans;
-      takeSaved(stored);
+      // a save or a delete answered while this load was in flight holds the
+      // newer list; a list that could not be fetched keeps the one on screen
+      if (stored && listAt === savedGeneration) takeSaved(stored);
       if (mine !== generation) return;
       adopt(plan);
       resolved = answer;
@@ -295,6 +301,10 @@
     return true;
   }
 
+  /** Bumped by each save and delete, so a load that set out before one never
+   *  puts the older list back. */
+  let savedGeneration = 0;
+
   function takeSaved(payload: any) {
     savedPlans = payload?.plans ?? [];
     savedRefused = payload?.refused ?? null;
@@ -322,7 +332,9 @@
     if (!name) return "A plan needs a name.";
     const plan = { ...extra, stages: $state.snapshot(stages), correlation_guard: guard };
     try {
-      takeSaved(await api.savePlan(name, plan));
+      const answer = await api.savePlan(name, plan);
+      savedGeneration += 1;
+      takeSaved(answer);
     } catch (exc) {
       return (exc as Error).message;
     }
@@ -336,7 +348,9 @@
     const name = named?.name;
     if (!name) return;
     try {
-      takeSaved(await api.deleteSavedPlan(name));
+      const answer = await api.deleteSavedPlan(name);
+      savedGeneration += 1;
+      takeSaved(answer);
       say("comment", `# saved plan ${JSON.stringify(name)} deleted; this project keeps its copy`);
     } catch (exc) {
       error = (exc as Error).message;

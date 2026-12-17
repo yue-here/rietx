@@ -493,6 +493,8 @@
   /** One node step in flight: a second ⌘Z waits for it, so two presses
    *  never check out from a head the first has already moved. */
   let stepping = false;
+  /** An Apply in flight (`applyPending`). */
+  let applying = false;
 
   /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
    *  and the head's move is this step's, never a new one. */
@@ -569,12 +571,16 @@
 
   // past the list, ⌘Z still walks the tree from the head (`nodeStep`)
   const canUndo = $derived((void undoTick, undoHistory.canUndo((o) => canAct(o, true))
-    || peaksFallback(true) || (!!project && !busy)));
+    || peaksFallback(true) || (!!project && !busy && !applying)));
   const canRedo = $derived((void undoTick, undoHistory.canRedo((o) => canAct(o, false)) || peaksFallback(false)));
 
   /** ⌘Z and ⇧⌘Z: the latest step any owner of which can act now, put back,
    *  its tab brought forward so what changed is on screen. */
   function undoWindow(back: boolean) {
+    // a node step or an Apply in flight: the press waits, rather than taking
+    // a step off the list that `nodeStep` would then drop, or checking a node
+    // out between the nodes an Apply is still writing
+    if (stepping || applying) return;
     const turns = back ? undoHistory.undo((o) => canAct(o, true))
       : undoHistory.redo((o) => canAct(o, false));
     undoTick += 1;
@@ -1045,7 +1051,6 @@
       settleUndo();
     }
   }
-  let applying = false;
 
   async function applyAll(): Promise<boolean> {
     if (!(await applyText())) return false;

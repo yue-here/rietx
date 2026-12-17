@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -58,6 +59,10 @@ PLANS_FORMAT_VERSION = "1"
 #: The longest name a plan takes, in characters.  A name is a menu row's
 #: label, and a longer one is cut there.
 NAME_MAX = 80
+
+#: Saves and deletes in one process take turns: the GUI server is a
+#: ``ThreadingHTTPServer``, and each is a read, a change and a write.
+_WRITING = threading.Lock()
 
 
 class NamedPlansRefused(ValueError):
@@ -148,36 +153,44 @@ def save(state_dir: str | Path, name: str, plan: PlanSpec, *,
     """Save ``plan`` as ``name``.  A name already saved is refused unless
     ``replace``, which puts the new plan in the old one's place."""
     text = check_name(name)
-    doc = read(state_dir)
     entry = NamedPlan(name=text, plan=plan,
                       saved_utc=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
-    at = next((i for i, e in enumerate(doc.plans) if _key(e.name) == _key(text)), None)
-    if at is not None and not replace:
-        raise FileExistsError(f"a plan named {doc.plans[at].name!r} is saved already")
-    plans = list(doc.plans)
-    if at is None:
-        plans.append(entry)
-    else:
-        plans[at] = entry
-    out = NamedPlansDoc(plans=plans)
-    _write(state_dir, out)
+    with _WRITING:
+        doc = read(state_dir)
+        at = next((i for i, e in enumerate(doc.plans) if _key(e.name) == _key(text)), None)
+        if at is not None and not replace:
+            raise FileExistsError(f"a plan named {doc.plans[at].name!r} is saved already")
+        plans = list(doc.plans)
+        if at is None:
+            plans.append(entry)
+        else:
+            plans[at] = entry
+        out = NamedPlansDoc(plans=plans)
+        _write(state_dir, out)
     return out
 
 
 def delete(state_dir: str | Path, name: str) -> NamedPlansDoc:
     """Delete the plan saved as ``name``; ``KeyError`` if none is."""
-    doc = read(state_dir)
-    kept = [e for e in doc.plans if _key(e.name) != _key(name)]
-    if len(kept) == len(doc.plans):
-        find(state_dir, name)  # raises, naming the saved ones
-    out = NamedPlansDoc(plans=kept)
-    _write(state_dir, out)
+    with _WRITING:
+        doc = read(state_dir)
+        kept = [e for e in doc.plans if _key(e.name) != _key(name)]
+        if len(kept) == len(doc.plans):
+            find(state_dir, name)  # raises, naming the saved ones
+        out = NamedPlansDoc(plans=kept)
+        _write(state_dir, out)
     return out
 
 
 def _write(state_dir: str | Path, doc: NamedPlansDoc) -> None:
     path = plans_path(state_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(doc.model_dump(mode="json"), indent=1), encoding="utf-8")
-    os.replace(tmp, path)  # a crash leaves the previous file, not half of one
+    # the temporary name carries the process and the thread, as
+    # ``recovery._replace``'s does: two writers never share one
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(json.dumps(doc.model_dump(mode="json"), indent=1), encoding="utf-8")
+        os.replace(tmp, path)  # a crash leaves the previous file, not half of one
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
