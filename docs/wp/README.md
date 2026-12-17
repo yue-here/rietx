@@ -576,6 +576,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2329](2329-absent-lines-as-tick-indices-and-an-overrule-kept.md) | The candidate check's absent lines as tick indices, and an overrule the refits keep | ✅ 2026-12-02 | — | — |
 | [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | 🔄 2026-12-16 | P2 | — ([2243](2243-the-series-workflow.md) soft) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 🔄 2026-12-17 | P2 | [2214](2214-the-gui-rebuild-plan-and-inventory.md), [2243](2243-the-series-workflow.md) |
+| [2379](2379-the-gui-rulebooks-visual-rules-move-to-the-style-guide.md) | The GUI rulebook's visual rules move to the style guide | ✅ 2026-12-17 | — | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 
