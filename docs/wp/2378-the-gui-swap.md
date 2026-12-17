@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; 19 inventory gaps listed as tasks; the manual, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; 19 inventory gaps listed as tasks; the manual written for the new page; the gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -236,6 +236,58 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17, manual** — The manual's GUI chapters now describe the rebuilt page as it will be
+  served at `/`, a fourth chapter holds the two workflows, and every screenshot is retaken from
+  it. The manual item stays open for
+  two things: `make_screenshots.py` drives `/next` until the swap (`PAGE = "next"`, one line the
+  swap's PR sets to `""`), and the text already describes the gap tasks above as built, so the
+  shots they change are retaken when they land. Next: each gap PR that changes a shot listed
+  below reruns `make_screenshots.py`; the swap's PR sets `PAGE = ""`, retakes, and ticks the item.
+  PR #2321 carries this work.
+  *Done*: `start/gui-quickstart.md`, `reference/gui-guide.md` and `reference/gui-power.md`
+  rewritten, and a fourth chapter, `reference/gui-workflows.md`, for the Peaks and indexing and
+  Series workflows, since the guide passed the manual's 50 000-character page cap with them (History's Graph and Table views with the menu words; § How a Refine ran with the
+  title-line words, the status bar, the Console's plan line and the Plan tab's one-stage row;
+  the Peaks and indexing and Series workflows step by step; the keyboard and the command
+  palette); the panel corpus written from `next/tabs.ts` and the built workflows, so the
+  partition test names every graph tab, model tab, bottom tab, workflow and step; three `?`
+  box anchors moved to the new headings (`next/helpbox.ts`, held by `HelpBox.test.ts`); eight other pages
+  that described the old shell; `make_screenshots.py` rewritten for the new page (15 shots
+  in four phases: empty, fitted, refitted, forked); 30 PNGs retaken, eight old ones removed.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
+  `test_gui_manual.py`, `test_manual_api.py`, `test_docs_consistency.py` and `test_manual.py`
+  154 passed, 1 skipped, on the final tree; vitest 1214 passed and 5 failed under the
+  screenshot run's load, the five passing alone (73 passed in their five files), and
+  `HelpBox.test.ts` and `tabs.test.ts` 6 passed after the anchor change; svelte-check 0 errors;
+  the manual builds under `-W`; Vale 0 errors; reader output unchanged; after the review,
+  `test_gui_series_trace.py` and `test_gui_manual.py` 22 passed. The fast suite started through
+  the machine-wide queue but reached 11 % in 15 minutes at a load average of 28 (other
+  runners' browsers and builds), so it was stopped and CI's fast matrix is its run.
+  *Review*: `/code-review high --fix` found two faults and fixed both. The quickstart's rewrite
+  had dropped the series strip's table of marks, which `test_gui_series_trace.py` reads; it is
+  back in the workflows chapter under § The trace. The screenshot script would have
+  photographed a page whose Refine ran no fit; it now raises.
+  *Left for the swap*: tutorial 03 (`examples/tutorials/03_peaks_indexing_pawley.py`) describes
+  the old Peaks tab's gestures and links the stable manual, so it changes when the swap ships.
+  *Shots a gap PR may change*: G1 (#2319) merged after the shots were taken, and none of them
+  shows its rows (no candidate, no zoom, no empty pattern), so they stand; `parameters` (rows 97,
+  130, 131);
+  `plan-ladder` and `refit-plan` (rows 104, 110); `empty-state` (row 6's tooltip does not show).
+  No shot covers Series (row 178).
+  *Gotchas*: the bottom panel opens 200 px tall, which shows three History rows, so the script
+  drags its sash to 520 px for the bottom panel's shots; the Report fetches on first show, so its
+  shot waits for the loading line to go.
+  *Settled by Claude*: the `?` boxes for Peaks, Structure and the Peaks and indexing workflow
+  link `the-peaks-graph`, `the-structure-graph` and `peaks-and-indexing`, the headings the
+  sections now carry; `(peaks)=` stays as a label, since tutorial 03 links it on the stable
+  manual. The guide keeps a short Peaks and indexing section and a Series section, so those
+  boxes land on a link to the workflows page. The rule choosing polyhedra and bonds moved from
+  the guide to `reference/figures.md`, which `render_structure` shares with the viewer. The guide
+  stands at 49 168 characters, close to the cap. The chapters name
+  the gap tasks' features as built, since the WP describes the page complete. Where a
+  control has no field term, the chapters quote the page's own words and coin none.
+  *For Yue*: none from this item.
 
 - **2026-12-17** — G1, the Pattern graph and File › Export. Six of the walk's gaps are built,
   and the walk now reaches each of them with real clicks: 199 of the 233 live rows, up from 193,
