@@ -181,7 +181,7 @@ def test_topas_states_transparency_as_a_th2_offset_equation(tmp_path):
     d = []
     write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
                     pattern=_pattern(), diagnostics=d)
-    text = (tmp_path / "a.inp").read_text()
+    text = (tmp_path / "a.inp").read_text(encoding="utf-8")
     assert "th2_offset = -Rad*(0.002)*Sin(2*Th);" in text
     assert _changed(d) == []
 
@@ -197,7 +197,7 @@ def test_topas_names_what_it_leaves_out(tmp_path):
                     pattern=_pattern(), diagnostics=d, strict=False)
     assert sorted(x.where[0] for x in _changed(d)) == [
         "instrument.geometry.mu_t", "instrument.source.polarization"]
-    assert "LP_Factor(0)" in (tmp_path / "a.inp").read_text()   # K = 1/2
+    assert "LP_Factor(0)" in (tmp_path / "a.inp").read_text(encoding="utf-8")   # K = 1/2
 
 
 def test_gsas_states_the_zero_shift_in_centidegrees_and_says_so(tmp_path):
@@ -208,7 +208,7 @@ def test_gsas_states_the_zero_shift_in_centidegrees_and_says_so(tmp_path):
     d = []
     write_gsas_prm(inst, tmp_path / "a.prm", diagnostics=d, strict=False)
     assert [x.where for x in _changed(d)] == [["instrument.zero_shift"]]
-    icons = next(line for line in (tmp_path / "a.prm").read_text("latin-1").splitlines()
+    icons = next(line for line in (tmp_path / "a.prm").read_text(encoding="latin-1").splitlines()
                  if "ICONS" in line)
     # GSAS-II reads columns 21-30 of the payload over 100 (GSASIIfiles.py)
     assert float(icons[12:][20:30]) / 100.0 == pytest.approx(0.012)
@@ -244,7 +244,7 @@ def test_topas_states_no_lorentzian_strain_under_a_stephens_block(tmp_path):
         st.phases[0].microstrain = block
         write_topas_inp(st, tmp_path / "s.inp", instrument=_xray(1.54),
                         pattern=_pattern(), diagnostics=[], strict=False)
-        return (tmp_path / "s.inp").read_text()
+        return (tmp_path / "s.inp").read_text(encoding="utf-8")
 
     assert "0.0371" in written(None)
     assert "0.0371" not in written(StephensStrain.from_values([0.0] * 15))
