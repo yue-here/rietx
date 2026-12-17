@@ -50,10 +50,13 @@ describe("the rebuilt page's stylesheets", () => {
   // The counts are what each file declared on 2026-12-02 (WP-2211), and they
   // may only fall: a file going down lowers its line here, and a file not
   // listed declares none. The sweep behind them is in WP-2211's handover.
+  // `Lockup.svelte` joined on 2026-12-17 with the wordmark's semibold, the
+  // brand's own weight, when Yue brought the lockup back to the start screen.
   const ROLE_DECLARATIONS: Record<string, number> = {
     "ActionBar.svelte": 1, "Ask.svelte": 1, "Background.svelte": 2, "Candidates.svelte": 2,
     "Console.svelte": 1, "Frame.svelte": 1, "HelpBox.svelte": 1, "Indexing.svelte": 1,
-    "Instrument.svelte": 2, "Interactive.svelte": 2, "Keys.svelte": 1, "Params.svelte": 3,
+    "Instrument.svelte": 2, "Interactive.svelte": 2, "Keys.svelte": 1, "Lockup.svelte": 1,
+    "Params.svelte": 3,
     "Pattern.svelte": 2, "PeakFits.svelte": 3, "Peaks.svelte": 2, "Plan.svelte": 6,
     "Series.svelte": 1, "SeriesMap.svelte": 1, "SeriesTrends.svelte": 2, "Settings.svelte": 1,
     "Start.svelte": 2, "Structure.svelte": 4,

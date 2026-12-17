@@ -211,6 +211,14 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       choice is the maintainer's. [WP-2382](2382-a-background-drawn-through-points-the-user-places.md)
       carries the practice survey, a measurement and the decision brief. Building it is that
       WP's, after the ruling, and it does not block the swap.
+- [x] **The start screen's lockup and version** (inventory row 213, amended). Yue, 2026-12-17:
+      "Why did we drop the word mark … I think it's okay to have the lockup and the version
+      number on the start screen." The 2026-11-10 ruling ("drop the wordmark and other random
+      infoslop") was given on the header; WP-2214 row 213 extended it to the start screen under
+      the 2026-11-11 audit ruling ("work it out as you go"). Row 213 is marked amended there. The
+      site's mark and the `rietx` wordmark head the left column, the version under them, as the
+      prototype draws them (`gui/src/next/Lockup.svelte`, its mark held to
+      `docs/landing/src/favicon.svg` by `tests/test_manual.py`). The version stays in Settings.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.

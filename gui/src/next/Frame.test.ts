@@ -112,15 +112,20 @@ describe("the top bar", () => {
     expect(byLabel("Show the console")!.disabled).toBe(true);
   });
 
-  it("frames the start screen with no project, without the wordmark or the version", async () => {
+  // Yue, 2026-12-17: "it's okay to have the lockup and the version number on
+  // the start screen", amending the 2026-11-10 ruling as WP-2214 row 213 read it
+  it("frames the start screen with no project, headed by the lockup and the version", async () => {
     project = null;
     await boot();
     const start = document.querySelector('section[aria-label="Start"]')!;
     expect(start).not.toBeNull();
     expect(document.querySelector('section[aria-label="Graphs"]')).toBeNull();
     expect(start.textContent).toContain("New project…");
-    expect(start.textContent).not.toContain("9.9.9");
-    expect(start.querySelector(".wordmark")).toBeNull();
+    const brand = start.querySelector(".left .brand")!;
+    expect(brand.querySelector('[role="img"][aria-label="rietx"] svg[viewBox="0 0 32 32"]')).not.toBeNull();
+    expect(brand.textContent).toContain("Version 9.9.9");
+    // above New project…, as the prototype draws it
+    expect(brand.nextElementSibling!.textContent).toBe("New project…");
   });
 });
 
