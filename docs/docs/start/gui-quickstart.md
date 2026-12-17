@@ -38,8 +38,9 @@ temporary directory.
 ## Start with an example
 
 `rietx gui` with no project named reopens the project you had open last, unless
-you closed it from the File menu. Otherwise it shows the start screen. On the
-left are `New project…`, `Open…`, and links to this manual and its tutorials. On
+you closed it from the File menu. Otherwise it shows the start screen. The left
+column opens with the rietx name and the version you are running. Under them are
+`New project…`, `Open…`, and links to this manual and its tutorials. On
 the right are the projects you opened recently and the example projects included
 in the package. A first run has no recent list, so it shows the examples alone.
 Start from an example if you have no data of your own.
@@ -182,7 +183,7 @@ Press `Refine` a second time. The model has converged, so the package re-fits
 it in one stage instead of walking the plan again, and the title line says
 `One stage: the model had converged`. A Refine after you free something the
 last fit held runs the plan in stages again, and the title line names what was
-held. [How a Refine ran](../reference/gui-guide.md#how-a-refine-ran) lists each
+held. [How a Refine ran](../reference/gui-menus.md#how-a-refine-ran) lists each
 case.
 
 ## Then your own data

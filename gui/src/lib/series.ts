@@ -91,6 +91,11 @@ export interface SeriesSetup {
   refined?: RefinedGroup[];
   /** held globs this model has no parameter for, which the run drops */
   held_unmatched?: string[];
+  /** the staged list or walk is not the last run's (WP-2376), which holds
+   *  across a reopen; null with no run to compare with */
+  changed_since_run?: boolean | null;
+  /** why the series saved in the project did not come back whole, or null */
+  saved_note?: string | null;
 }
 
 /** The walk's first pattern fitted alone, and what it is fitted with
