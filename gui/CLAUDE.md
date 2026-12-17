@@ -302,8 +302,8 @@ Each was found in a browser, and jsdom cannot see it.
   only while the Peaks tab is up, so `peaksActive` is a drawing input of the repaint.
 - **A peak lens's height is `lib/plot.ts:LENS_HEIGHT`** (WP-2240). Today's Peaks tab keeps
   WP-1210's shapes until the swap: hollow for unusable, diamond for human-placed.
-- **A curve that cannot be drawn is listed, disabled, with its reason** (WP-1210):
-  `CurveToggle.absent`; `dataOnlyHidden` covers absent ids too.
+- **A greyed key entry is `CurveToggle.absent`, its reason the tooltip** (WP-1210);
+  `dataOnlyHidden` covers absent ids too.
 - **A hover link never repaints the pattern** (WP-1032): the ring is a DOM mark.
 - **The chart takes neither of uPlot's boxes**, held by `App.test.ts`, and the readout
   strip's values are sized in `ch` (WP-1213).
@@ -564,8 +564,7 @@ Each was found in a browser, and jsdom cannot see it.
   `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`. The widths
   are stated once in TypeScript as `--w-val`/`--w-pct`/`--w-path`. Below the sidebar's
   clamp the row scrolls; the path column gives, drawn `rtl` so its leaf survives.
-- **A difference is given twice and the percentage is of |a|**, at three significant
-  figures (WP-1217).
+- **The percentage column is `formatPercent`'s**, of |a| (WP-1217).
 
 ## Series
 
