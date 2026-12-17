@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 waits on the maintainer; the manual written for the new page; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and stops at a run (ruling (c)); the manual written for the new page; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -261,6 +261,78 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17** — plans (named plans and ⌘Z), the maintainer's rulings of the day. A plan can
+  now be saved under a name and reused in any project on the computer. The Plan menu lists the
+  saved plans above the presets, saves the plan on screen under a typed name, loads one as
+  picking a preset does, and deletes the one the project holds a copy of. ⌘Z now goes past the
+  pending edits: it checks out the node before an applied edit, ⇧⌘Z checks it out again, and
+  at a refinement run it stops and the status bar says to use History. Nothing leaves the
+  history. PR #PRNUM carries this work.
+  *Done*: `src/rietx/gui/named_plans.py` (the store: `plans.json` in the state directory,
+  `{"format_version": "1", "plans": [{"name", "saved_utc", "plan"}]}`, `plan` exactly as
+  `PlanSpec.model_dump(mode="json")` writes it; another major version or an unreadable file
+  is refused and never written over; names compare without case or edge spaces; a preset's
+  name or title is refused; writes take turns under a lock, each through its own temporary
+  file and `os.replace`); `GuiSession.saved_plans`, `saved_plan_save`, `saved_plan_delete`
+  and `plan_put`'s `{saved}` arm, with the routes in `gui-power.md`'s table; `Plan.svelte`'s
+  menu rows, the name form (`Ask`) and `named`, the saved plan whose copy the project holds,
+  matched on every field; `undo.ts`'s `HEAD` steps (`moved`, `walked`, `forgetBehind`),
+  `editChain` and `stepBack`; `Frame.svelte`'s head watcher, `nodeStep` and the status
+  bar's sentence. The walk's row 104 now saves, loads and deletes a plan with real clicks
+  and leaves the gap list; `tests/test_gui_undo_browser.py` applies an edit, undoes it,
+  redoes it and stops at the run with real keys. The manual (`gui-guide.md`,
+  `gui-power.md`), `gui/STYLE.md` interaction rule 10 and `gui/CLAUDE.md` § Shell and
+  layout say how ⌘Z behaves now.
+  *What ⌘Z does at each kind of node*: a pending edit is taken back first, newest first, as
+  before. An applied edit (a `set_value`, `set_vary`, `set_tie`, `set_variable`,
+  `set_hold` or `edit_model` node) is taken back by checking out its parent; one Apply
+  that wrote several nodes is one step while the page saw it happen, and one node per
+  press after a reload. A run (a `stage` node) and a merge stop ⌘Z, and the status bar
+  says "Use History to undo past a refinement run." (or "… past a merge.") for five
+  seconds. A branch point is passed like any node: ⌘Z steps back onto it, ⇧⌘Z returns to
+  the child it came from, never to another branch, and a new edit there starts a new
+  branch and clears the way forward. A move made in History (Make current, Branch here,
+  the report's Undo) is not itself undone; ⌘Z steps back from where it landed.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12, on
+  this branch merged with main, load average 100-120 from other runners): vitest 1260 passed
+  and 2 failed in 82 files, the two being `projectSwitch.test.ts` timeouts that pass alone
+  (2 passed); svelte-check 0 errors, 0 warnings; ruff clean; Vale 0 errors; reader output
+  unchanged; `test_gui_named_plans.py` 6 passed (new), with `test_gui_manual.py`,
+  `test_docs_consistency.py` and `test_gui_server.py` 295 passed, 1 skipped; browser files
+  BROWSERCOUNTS. Browser tests do not run in CI, so these are local counts. vitest gained
+  7 cases (3 in `Plan.test.ts`, 4 in `undo.test.ts`); pytest gained 7 (6 server cases, 1
+  browser case). The fast suite did not run locally: the machine was at a load average over
+  100, and CI's fast matrix is its run.
+  *Review*: `/code-review high --fix` found six faults and fixed all six in one commit. A
+  second ⌘Z during a checkout used up a step. ⌘Z during an Apply could check out a node
+  between the Apply's own nodes. A saved plan could carry a stage budget under one iteration
+  past the refusal a typed plan meets. Two saves at once could publish a half-written file.
+  Two saved plans differing only in a setting the tab has no box for were matched as one.
+  A load that started before a save put the older list back. None has its own new test.
+  *Settled by Claude* (listed for review): the store is one file rather than one file per
+  plan, since names then need no filename rules; a saved plan's name is refused when it is
+  taken, rather than offering to replace it (the route takes `replace`, the menu does not
+  use it); the saved plans sit above the presets behind a rule, the prototype's order,
+  without the prototype's two headings, since `Menu.svelte` draws no heading row; the
+  form's default name is the prototype's "My plan"; Delete this plan acts at once and
+  cannot be undone, as the project keeps its copy and Save as new plan… brings it back;
+  "Revert to the saved plan" now reads `Revert to “<plan name>”`, the prototype's words,
+  since "saved plan" now names something else; loading a saved plan echoes
+  `p.doc.plan = rx.PlanSpec.model_validate_json(...)` in the Console, as Apply does, and
+  saving or deleting one echoes a comment, since no Python verb does either; ⌘Z's stop
+  sentence goes in the status bar's run slot, empty at rest, for five seconds; a move made
+  in History is a stop for the step that recorded it and not undone, so ⌘Z never moves the
+  head forward. The alternative for the last is to undo a Make current by checking out the
+  node it left, which can carry the head back across a run.
+  *Questions for the maintainer*: (1) the plan menu draws no heading over the saved plans
+  and the presets, where the prototype has "Plans" and "rietx presets"; should the shared
+  menu gain a heading row? (2) The stop sentence's words, "Use History to undo past a
+  refinement run.", are new on the surface.
+  *Not covered*: a peak edit applied from the Text tab is still undone out of order (G3's
+  declined case); the old page (`/`) has no named plans.
+  Next: the manual's screenshots of the plan menu (`plan-ladder`) are retaken with the
+  swap; the other gap rows, the review page and the swap go on.
 
 - **2026-12-17** — design, the point background. Yue asked again for a background drawn
   through points the user places. It needs a decision before any build, so it is filed as
