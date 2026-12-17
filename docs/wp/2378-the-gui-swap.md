@@ -293,8 +293,9 @@ npm --prefix gui test && npm --prefix gui run check
     space_group_table`). `next/spacegroups.ts:matchGroups` matches a number exactly then by
     prefix, and a symbol ignoring spaces and case, exact then prefix then substring. Both
     settings of a two-origin group are listed, each named (origin choice 1 or 2, hexagonal or
-    rhombohedral axes). Picking one fills the field and previews it, so no setting is chosen
-    silently.
+    rhombohedral axes). Picking one fills the field and previews it. Typed text that names one
+    row previews that row's full symbol. Text that names two settings (`227`, `Fd-3m`)
+    previews nothing and asks for a pick, so no setting is chosen silently.
   - `gui/STYLE.md` gains two rules: the matrix, and a row's ⋯ with Control-click on a Mac.
     The manual's model-edit table (`reference/gui-guide.md`) and the route table
     (`reference/gui-power.md`) say the same.
@@ -305,10 +306,21 @@ npm --prefix gui test && npm --prefix gui run check
   in the gutter rather than in a column of its own, because a column side-scrolled the table.
   The dialog lists a setting in words ("origin choice 2") rather than gemmi's `:2`.
 
+  *Review.* `/code-review high` found one defect, fixed in its own commit: Enter on `227`
+  previewed gemmi's origin choice 1 with no word about origin choice 2, while the list showed
+  both.
+
   *Measured.* Over 3010 site-symmetry instances in all 230 groups (29 distinct ADP bases), no
   element is moved by more than one DOF, so every tied element is one term or zero. In
   Chromium on macOS a Control-click fires mousedown with ctrlKey, then contextmenu, and no
-  click. Gates: GATES.
+  click. Gates, on this branch merged with main of 2026-12-17, `.venv` CPython 3.12 arm64,
+  macOS: vitest 83 files, 1264 passed before the review fix, 8 passed in the dialog's file
+  after it; svelte-check 0 errors and 0 warnings; ruff clean; vale 0 errors on the touched
+  pages; `tests.reader_output` exit 0; the docs, manual, style-guide and server tests 294
+  passed and 1 skipped. Every browser file (playwright installed locally): 239 passed and 1
+  failed under load (the 3D viewer's picture); the layout and inventory files rerun after
+  the ⋯ moved: 91 passed and 2 failed under load. The three red rows pass alone (3 passed).
+  The fast suite did not run: the shared suite lock was held for over 30 minutes.
 
   *Gotchas.* Showing the ⋯ is by opacity, so it moves nothing. A pointer left on the row by
   an earlier right-click keeps it shown, which is why the layout test moves the mouse away
