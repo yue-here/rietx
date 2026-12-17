@@ -212,6 +212,9 @@
   let fitGroups = $state.raw<{ groups: number[]; focused: number | null; total: number }>(
     { groups: [], focused: null, total: 0 });
   let selectedPeak = $state<number | null>(null);
+  /** the line under a pointer, on its lens or its row; each lights the
+   *  other (inventory row 55) */
+  let hoveredPeak = $state<number | null>(null);
   /** the Pattern and Structure graphs, whose menus the palette lists while
    *  each is up (WP-2214 row 242) */
   let patternPanel: ReturnType<typeof Pattern> | undefined = $state();
@@ -891,6 +894,7 @@
     // their chosen line and a frame request are not this one's
     peaksPayload = null;
     selectedPeak = null;
+    hoveredPeak = null;
     frameAt = null;
     // another project's applied suggestion: its Undo names a node of that one
     applied = null;
@@ -1723,7 +1727,7 @@
               candidate={wf === "index" ? candidateLines : null}
               candidateHover={wf === "index" ? candidateHover : null}
               {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
-              bind:selectedPeak {frameAt}
+              bind:selectedPeak bind:hoveredPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
               onpeakundo={() => {
                 // the drag's own Esc takes its step back by itself
@@ -1859,7 +1863,7 @@
           <div class="pane wfsteps">
             <Indexing bind:this={indexingPanel} {step} steps={wfSteps ?? []} {busy} {corpus} {say}
               onedit={() => undoEdited("peaks")}
-              bind:selected={selectedPeak}
+              bind:selected={selectedPeak} bind:hovered={hoveredPeak}
               onpeaks={(p) => (peaksPayload = p)} onframe={framePeak} onstep={chooseStep}
               onfitgroups={(groups, focused, total) => (fitGroups = { groups, focused, total })} />
             <Candidates bind:this={candidatesPanel} {step} {busy} {run} {capabilities} {corpus} {say}

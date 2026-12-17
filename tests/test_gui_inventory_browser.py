@@ -1657,12 +1657,31 @@ def indexing_probes(state):
         _see(_btn(lens, "Delete the line"))
 
     def r55(p):
+        # the highlight itself, read off the DOM: a pixel comparison passed here
+        # while nothing was wired, on three corner pixels one grey level apart
         picked(p)
         _graph(p, "Pattern")
-        before = _picture(p, ".pattern .host")
-        p.locator("table.lines tbody tr").nth(2).hover()
-        _frames(p, 4)
-        assert _picture(p, ".pattern .host") != before, "hovering a row lights nothing on the plot"
+        lit = p.locator(".pattern .lensmark.lit, .pattern .litline")
+        assert not lit.count(), "a line is lit before any hover"
+        # a used line, so it has a lens; the chosen line has its own ring
+        row = p.locator("table.lines tbody tr:not(.off):not(.sel)").nth(1)
+        row.hover()
+        _frames(p, 2)
+        _see(lit, timeout=1500)
+        assert "lit" in (row.get_attribute("class") or ""), "the hovered row is not lit"
+        # a used line at the whole view has a lens, so its ring is the mark
+        ring = p.locator(".pattern .lensmark.lit")
+        assert ring.count() == 1, "the hovered line's lens has no ring"
+        # and back: the pointer on that lens lights its row
+        box = ring.first.bounding_box()
+        p.mouse.move(2, 2)
+        _frames(p, 2)
+        assert not lit.count(), "the ring stayed after the pointer left the row"
+        p.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=4)
+        _frames(p, 2)
+        assert p.locator("table.lines tbody tr.lit").count() == 1, "hovering a lens lights no row"
+        _see(ring, timeout=1500)
+        p.mouse.move(2, 2)
 
     def searched(p):
         picked(p)

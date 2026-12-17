@@ -314,6 +314,14 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       panel keeps whole, the action bar's right-hand group: 435 px by default, 458 at Reading,
       411 at Compact (`gui/src/lib/resize.ts:MODEL_MIN_BY_DENSITY`). The window stacks below
       817 px at the default density, where it stacked below 742.
+- [x] **Row 55, a hovered peak lit on the plot and in its row** (siblings). WP-2214 kept the
+      row ("the maintainer, 2026-11-07 (hkl highlighting comes over)"). Nothing wired it at
+      `/next`, and the walk's check passed on three corner pixels one grey level apart. Hovering
+      a row in the Pick step's list now rings its line's lens on the Pattern graph, as the
+      chosen line's ring is drawn, or draws the line a click frames it with where it has no
+      lens. Hovering a lens lights its row (`gui/src/next/Pattern.svelte`, `litPeak`;
+      `Indexing.svelte`, `hovered`). Both are DOM marks, so a hover repaints no pane. The walk
+      now asserts the ring and the lit row themselves.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.

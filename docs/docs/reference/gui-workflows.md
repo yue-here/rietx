@@ -23,7 +23,8 @@ where to go whenever the ticks say a line is missing or extra.
 step, one row a line: a box that uses the line in the search, its 2θ, d, its
 intensity as a percentage of the strongest, and a note. `All`, `Used` and
 `Not used` filter the list, each with its count. A click on a row frames its
-line on the pattern.
+line on the pattern. Hovering a row rings its line's mark on the pattern, and
+hovering a mark there lights its row.
 
 The note says why a line is as it is, in words that each open their
 explanation: `added by you`, `σ assumed`, `shoulder`, `Kβ ghost`,
