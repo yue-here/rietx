@@ -356,6 +356,15 @@ class GuiSession:
             raise GuiError(str(exc), code="NOT_FOUND", status=404,
                            where=["space_group"]) from None
 
+    def spacegroups(self) -> dict:
+        """Every space-group setting, for the Change space group dialog's list.
+
+        Project-free beside :meth:`spacegroup`: a fact about the tables, not
+        about a model.  :func:`~rietx.gui.symmetry.space_group_table` builds it
+        from gemmi, so the client holds no copy of the table.
+        """
+        return {"space_groups": list(symmetry.space_group_table())}
+
     def version(self) -> dict:
         return {"package_version": _VERSION, "pid": os.getpid(),
                 "backend": self.backend, "solver": self.solver,

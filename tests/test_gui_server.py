@@ -873,6 +873,36 @@ def test_spacegroup_route_names_the_free_cell_parameters(blank):
     assert "unknown space group symbol" in payload["error"]["message"]
 
 
+def test_spacegroups_route_lists_every_setting_from_gemmi(blank):
+    """The space-group dialog's list is gemmi's table, settings and all.
+
+    Project-free like the lookup.  Every row resolves through the same
+    ``get_spacegroup`` the change verb uses, to the ``xhm`` the row carries,
+    so a row the list offers is a symbol the dialog accepts.  A symbol with
+    two origin choices or two choices of axes is two rows, each saying which,
+    so the list never settles the setting for the person (design Rule 1).
+    """
+    import gemmi
+
+    from rietx.crystallography.symmetry import get_spacegroup
+
+    _, client = blank
+    status, payload = client.get("/api/spacegroups")
+    assert status == 200, payload
+    rows = payload["space_groups"]
+    assert len(rows) == len(list(gemmi.spacegroup_table()))
+    assert {r["number"] for r in rows} == set(range(1, 231))
+    for r in rows:
+        assert get_spacegroup(r["xhm"]).xhm() == r["xhm"], r
+    by = {r["xhm"]: r for r in rows}
+    assert by["P 63/m"] == {"number": 176, "xhm": "P 63/m", "short": "P63/m",
+                            "system": "hexagonal", "setting": ""}
+    assert [by[f"F d -3 m:{o}"]["setting"] for o in "12"] == ["origin choice 1", "origin choice 2"]
+    assert [by[f"R -3 m:{a}"]["setting"] for a in "HR"] == ["hexagonal axes", "rhombohedral axes"]
+    assert by["R -3 m:H"]["system"] == "trigonal"
+    assert by["P 1 21/c 1"]["short"] == "P21/c"
+
+
 def test_the_wizard_carries_the_files_optics_into_the_source(blank, tmp_path):
     """The form has no field for ``Source.kbeta``; the file's own optics fill it (WP-1539)."""
     session, client = blank

@@ -10,12 +10,21 @@
    * the setting and is not blocked; the server re-runs the preview and gates
    * on it, so the button is a convenience and never the check.
    *
-   * Enter previews the typed symbol. Esc closes the dialog (interaction rule
-   * 2), as a click on the scrim does.
+   * The field searches gemmi's table as it is typed (the maintainer's ruling
+   * of 2026-12-17): a number or a symbol fragment narrows the list, and each
+   * row gives the number, the typeset symbol, any origin or axes choice and
+   * the crystal system. A symbol the tables hold in two settings is two rows,
+   * each naming its setting, so a pick never settles the setting silently
+   * (design Rule 1). A click on a row previews it; ↓ and ↑ walk the list.
+   * Enter previews the row walked to, or else the typed symbol, so a setting
+   * typed in full still works. Esc closes the dialog (interaction rule 2), as
+   * a click on the scrim does.
    */
   import { type Say } from "./console";
   import { api } from "../api";
   import { entryLines, noteTone, siteLines, symbolChanged } from "../lib/symmetry";
+  import SymbolText from "../SpaceGroup.svelte";
+  import { matchGroups, type SpaceGroupRow } from "./spacegroups";
 
   let {
     phase,
@@ -41,6 +50,17 @@
   let error = $state("");
   let busy = $state(false);
   let field: HTMLInputElement | undefined = $state();
+  let table = $state.raw<SpaceGroupRow[]>([]);
+  /** the row ↓ and ↑ walked to, or -1 for the typed text */
+  let active = $state(-1);
+  let list: HTMLElement | undefined = $state();
+
+  const matches = $derived(matchGroups(table, typed));
+
+  $effect(() => {
+    void api.spacegroups().then((r: any) => { table = r.space_groups ?? []; })
+      .catch(() => { table = []; });
+  });
 
   const changed = $derived(symbolChanged(typed, current));
   /** a preview answers the symbol it was asked about, and no other */
@@ -52,6 +72,27 @@
     field?.focus({ preventScroll: true });
     field?.select();
   });
+
+  function pick(row: SpaceGroupRow) {
+    typed = row.xhm;
+    active = -1;
+    void previewIt();
+  }
+
+  function fieldKey(event: KeyboardEvent) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    if (!matches.length) return;
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    active = Math.max(-1, Math.min(matches.length - 1, active + step));
+    queueMicrotask(() => list?.querySelector(`[data-index="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" }));
+  }
+
+  function submit() {
+    if (active >= 0 && matches[active]) pick(matches[active]);
+    else void previewIt();
+  }
 
   async function previewIt() {
     const wanted = typed.trim();
@@ -100,11 +141,29 @@
 <div class="scrim" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && onclose()}>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sg-title">
     <h2 id="sg-title">Change the space group of {name}</h2>
-    <form class="row" onsubmit={(e) => { e.preventDefault(); void previewIt(); }}>
+    <form class="row" onsubmit={(e) => { e.preventDefault(); submit(); }}>
       <input class="mono" bind:this={field} bind:value={typed} aria-label="Space group"
-        autocomplete="off" spellcheck="false" disabled={busy} />
+        placeholder="Number or symbol" role="combobox" aria-expanded={matches.length > 0}
+        aria-controls="sg-list" aria-autocomplete="list"
+        aria-activedescendant={active >= 0 ? `sg-row-${active}` : undefined}
+        autocomplete="off" spellcheck="false" disabled={busy}
+        oninput={() => (active = -1)} onkeydown={fieldKey} />
       <button type="submit" class="ghost" disabled={busy || !typed.trim()}>Preview</button>
     </form>
+    <div class="list" id="sg-list" role="listbox" aria-label="Space groups" bind:this={list}>
+      {#each matches as row, i (row.xhm)}
+        <button class="pick sgrow" id="sg-row-{i}" data-index={i} role="option"
+          aria-selected={i === active} class:active={i === active} tabindex="-1"
+          disabled={busy} onclick={() => pick(row)}>
+          <span class="num mono">{row.number}</span>
+          <span class="sym"><SymbolText symbol={row.xhm.split(":")[0]} /></span>
+          <span class="muted set">{row.setting}</span>
+          <span class="muted sys">{row.system}</span>
+        </button>
+      {:else}
+        {#if table.length}<p class="muted none">No space group matches.</p>{/if}
+      {/each}
+    </div>
     {#if error}<p class="bad">{error}</p>{/if}
     {#if fresh}
       <div class="preview">
@@ -171,6 +230,45 @@
     border: 1px solid var(--line-strong);
     background: var(--bg);
     color: var(--fg);
+  }
+
+  /* the search's rows: number, symbol, setting and system in four columns,
+     the list a fixed height so typing never moves the preview below it */
+  .list {
+    height: 220px;
+    margin-top: 8px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
+    background: var(--bg);
+  }
+
+  .sgrow {
+    display: grid;
+    grid-template-columns: 4ch minmax(0, 1fr) auto 10ch;
+    gap: 12px;
+    align-items: baseline;
+    width: 100%;
+    padding: 4px 8px;
+    text-align: left;
+  }
+
+  .sgrow.active {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  }
+
+  @media (hover: hover) {
+    .sgrow:hover:not(:disabled) {
+      background: var(--hover);
+    }
+  }
+
+  .num {
+    text-align: right;
+  }
+
+  .none {
+    padding: 4px 8px;
   }
 
   .preview {
