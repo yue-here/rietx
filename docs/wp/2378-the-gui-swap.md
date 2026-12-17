@@ -279,7 +279,7 @@ npm --prefix gui test && npm --prefix gui run check
   tooltip says what its file leaves out. A writer that cannot state a field refuses, and the
   dialog shows its words. Show in Finder was absent because WP-2133 (its decision 13) judged it
   impossible from a web page. The server is on the same machine, so it can run the command. PR
-  carries this work: see the PR line below.
+  #2347 carries this work.
   *Done*: `POST /api/project/reveal` (`src/rietx/gui/session.py:GuiSession.project_reveal`,
   `reveal_command`): `open -R` on macOS, `explorer /select,` on Windows, `xdg-open` on the
   folder holding the project elsewhere. It takes no path from the request and a run does not
