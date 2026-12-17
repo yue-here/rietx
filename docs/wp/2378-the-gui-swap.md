@@ -479,7 +479,7 @@ npm --prefix gui test && npm --prefix gui run check
   The formula hint now says a Biso may be twice another atom's, with examples. The name
   list's popover is wide enough for two phases' full paths. The atom row's ⋯ was measured
   against the wall and the name in every case, and moved where it was too close. Four
-  visual choices made here wait on the maintainer (below). PR #PRNUM carries this work.
+  visual choices made here wait on the maintainer (below). PR #2362 carries this work.
   *Done.*
   (Q1) The atom row's ⋯, measured with real clicks in chromium at 1440 × 900 on the
   fluorapatite example, light and dark (identical), at each density, for a short name
