@@ -333,7 +333,8 @@ and indexing workflow the same tab draws the peak fits instead
 The `Background` graph draws the background on its own. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
-from. The title line says `Background and its esd band`.
+from. The title line says `Background and its esd band`, or `Background` where
+no band can be drawn.
 
 The shaded band is where the curve may move when the free parameters refine.
 It is the curve's esd at each channel, taken through the whole covariance of

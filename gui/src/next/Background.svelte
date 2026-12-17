@@ -206,10 +206,12 @@
    *  background at the current v ... This isn't very informative"). The curve
    *  is at the working values; the manual says so. */
   const TITLE = "Background and its esd band";
+  /** An answer that says no band can be drawn names the curve alone. */
+  const title = $derived(header && !esd ? "Background" : TITLE);
 
   const titleTip = $derived(
     (previewing ? `Background preview: the band once ${drawnHolds.length} pending hold`
-      + `${drawnHolds.length === 1 ? "" : "s"} apply` : TITLE)
+      + `${drawnHolds.length === 1 ? "" : "s"} apply` : title)
     + (error ? `. Edit refused: ${error}` : "")
     + (loadError ? `. Band refused: ${loadError}` : ""));
 
@@ -313,7 +315,7 @@
   <div class="ghead">
     <!-- the whole line as its tooltip, since the title is what gives way (B1) -->
     <div class="gtitle" title={titleTip}>
-      {#if previewing}<b class="pv">Background preview</b>{:else}<b>{TITLE}</b>{/if}
+      {#if previewing}<b class="pv">Background preview</b>{:else}<b>{title}</b>{/if}
       {#if loadError}<span class="bad">Band refused</span>
       {:else if error}<span class="bad">Edit refused</span>
       {:else if busy}<span>waiting for the run</span>{/if}
