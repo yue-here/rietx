@@ -453,7 +453,7 @@ npm --prefix gui test && npm --prefix gui run check
 
 - **2026-12-17, review fixes** — Two defects from the maintainer's second review page. The
   Interactive tab's "Phase 1" is fixed as a class. The atom table's overflow with the U^ij
-  matrix open is measured, and its fix waits on a layout call. PR #PRNUM carries this work.
+  matrix open is measured, and its fix waits on a layout call. PR #2361 carries this work.
   *Done.* Every tab on the rebuilt page now names a phase from the structure. The cause:
   `next/Frame.svelte` built the names the Interactive and Plan tabs read from the last fit's
   reflection ticks. A History checkout leaves no fit, so the Pattern graph draws the data
