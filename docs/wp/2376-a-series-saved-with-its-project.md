@@ -1,6 +1,6 @@
 # WP-2376 — a series saved with its project
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — tasks 2-5 in PR #2317; two stored-format details and two visual items wait on Yue
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — tasks 2-5 in PR #2317; two stored-format details (Q1, Q2) wait on Yue
 Depends on: 2243 soft (the workflow that stages and shows a series)
 Priority: P2 2026-12-16 — a run of minutes to half an hour is lost on closing the project, and every program surveyed keeps it
 
@@ -64,6 +64,15 @@ departs from that for a single fit, where a history node stores state and never 
 - ~~The layout inside the `.rex` directory and its version.~~ Ruled 2026-12-17: option B,
   in Yue's word "B" (relayed by the shift lead). The layout is § The stored format,
   proposed (task 1), with its four details as stated there.
+- ~~Where the recompute's count goes (review page question 4).~~ Ruled 2026-12-17, in Yue's
+  words: "Status bar is the right place." The count leaves the Map title for the status bar,
+  in a running series' form.
+- ~~Where the saved-series note goes, and its words (review page question 5).~~ Ruled
+  2026-12-17, in Yue's words: "Whatever your lean is for the position, but this text is very
+  difficult to parse. Can you write it in a much clearer way? use much fewer clauses than you
+  currently do. It's easier to read short sentences than long sentences with lots of
+  clauses." The note sits above the Patterns list (option B, the lean), in sentences of one
+  clause each. Every message this WP adds follows the same rule.
 
 ## The stored format, proposed (task 1)
 
@@ -301,6 +310,25 @@ reopen there.
 
 ## Handover log
 
+- **2026-12-17** — Yue's rulings on the review page's questions 4 and 5, in PR #2317 (a
+  ghostshift runner). The recompute's count is in the status bar now. The saved-series note
+  sits above the Patterns list in short sentences.
+  *Done.* `lib/statusbar.ts:recomputeWords` words the count as a running series does:
+  "Recomputing fits (5/13)". `SeriesMap.svelte` hands it up through `onrecompute`, null once
+  no fit is pending or the graph goes. `Frame.svelte` shows it in the run slot while no run
+  is in flight, and the Map title keeps its own text. `series_store.StoredSeriesRefused`
+  now carries one sentence saying why, about "it". `GuiSession._series_restore` puts it
+  between "could not be read" and what was left open. A newer and an older version get their
+  own words, and no format number is shown. The other new messages were rewritten in the
+  same way: the label refusals, the reader-change refusal, `SERIES_FOREIGN`, the save
+  failures and the replay failure. `gui/STYLE.md` takes both rules.
+  *Measured.* See the PR's gate counts; this entry's runner quotes them in its report.
+  *Settled here.* (1) The note has four sentences, one more than the brief's two or three.
+  It must state four facts, and joining any two needs a second clause. (2) A missing or
+  unreadable format version is worded as a damaged file. Its refusal still blocks writes,
+  since Q2 is open. (3) The status-bar rule in `gui/STYLE.md` is widened, marked inferred,
+  to any background work.
+  Next: Yue's answers to Q1 and Q2; then close the WP.
 - **2026-12-17** — tasks 2-5, in PR #2317 (a ghostshift runner). A series staged in the GUI
   now survives closing its project. Opening the project brings back the patterns with their
   labels and coordinates, the walk's settings and the last run's answer. Each pattern's curves
