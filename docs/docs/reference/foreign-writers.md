@@ -259,6 +259,8 @@ A tetragonal `b` shares `a`'s number, and a 4h site's `y` shares its `x`'s.
 A bound on a free lattice parameter or a free `Biso` is written as an `Nre` hard limit on that codeword number, in Å, degrees and Å² as rietx holds them.
 FullProf holds the parameter inside the limit in least squares, and `to_structure` reads it back as the same `min` and `max`.
 A bound no limit can carry is named by [`FULLPROF_LIMITS_NOT_WRITTEN`](diagnostics-projects.md#fullprof_limits_not_written): one on a held parameter, a one-sided bound, a bound on a cell entry the space group ties or fixes, and a bound on a rhombohedral cell restated on hexagonal axes.
+Parameters of one kind in one phase that share a bound and a reason are named in one row.
+Its `where` lists each parameter, and its message names them in words, such as the lattice parameter a, b, c of fluorapatite.
 
 `write_zero_shift=True` writes `instrument.zero_shift` as the `.pcr`'s `Zero`, in degrees 2θ with rietx's sign, as measured against FullProf 8.20.
 Without it a non-zero zero shift is refused.

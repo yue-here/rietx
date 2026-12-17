@@ -458,6 +458,38 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-17, export dialog words** — The export dialog's two lists now name each
+  setting in words. Yue's review page showed `phases.0.cell.a` in the list, and one
+  note for each cell length. A FullProf line on fluorapatite read "The bound [1, inf] on
+  phases.0.cell.a is not written to the .pcr", three times. It now reads "The bound
+  [1, inf] on the lattice parameter a, b, c of fluorapatite is not written to the .pcr",
+  once. PR #2347.
+  *Done*: the words are made in Python, at the writers, since a Python caller reads the
+  same messages. `help._setting_words` names a parameter by its `help.py` title. It
+  names an atom by its label and a phase by its name, and names one family in one
+  phase once. Each diagnostic keeps its dot-paths in `where`. Fixed at the writer:
+  `FULLPROF_LIMITS_NOT_WRITTEN` is one row per family, phase, bound and reason;
+  `GSAS_EXP_VALUE_NARROWED` and `GSAS_EXP_REFINE_FLAG_MERGED` name their parameters in
+  words; `GSAS_PRM_VALUE_NARROWED` names the parameter and the file's own field ("the
+  Caglioti W, written as GW"), and its `where` is now dot-paths, not `PRCF GW`. The
+  `.prm` and `.instprm` notes lost `debye_scherrer`, `'voigt'`,
+  `instrument.profile.box_a`, `tail_extent` and `vary=False`. The FullProf and TOPAS
+  geometry notes take `help.py`'s titles, so "Sample transparency" is now "Specimen
+  transparency".
+  *Test*: `test_gui_file_menu.py::test_the_export_dialog_names_settings_in_words` asks
+  the dialog's preview for all four programs on fap, nac and fap with every lossy setting
+  switched on. It fails on a dot-path, a snake_case name or `vary`, and on a family in a
+  phase named twice under one code. All three cases fail on the previous head.
+  *Measured*: real clicks in chromium on scratch copies of fap (`/next`) and nac (`/`),
+  temporary state directory: every program's list, an export, and the Replace refusal.
+  No list line holds an internal name.
+  *Settled by Claude*: a parameter family's words are its `help.py` title, since the
+  parameter arm has no `label`. So three cell lengths read "lattice parameter a, b, c",
+  not "the cell lengths". The alternative was a new label per family, which would be new
+  words on the surface.
+  *Left*: a writer's refusal, shown in the dialog's red line, can still spell a dot-path
+  (an anisotropic site in a `.EXP`). No example raises one.
+
 - **2026-12-17, export modal** — File › Export now offers another program's input through
   one row and one dialog, as the maintainer ruled on 2026-12-17: "For the exports, my idea
   is that we should have a single export to different format modal. The user can select the
@@ -598,7 +630,6 @@ npm --prefix gui test && npm --prefix gui run check
   session: a correction to its own record (decision 13 amended), so it stays.
   Next: the maintainer answers (a) to (e); then the remaining gap rows, the manual and the
   review page, as the entries below say.
-
 
 - **2026-12-17, manual** — The manual's GUI chapters were checked against the page as it
   stands after the day's merges, and brought up to date. PR #2359 carries it. The item

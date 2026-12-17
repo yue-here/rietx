@@ -679,9 +679,7 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     from .export_loss import lost
     geom = instrument.geometry
     bb = geom.kind == "bragg_brentano"
-    labels = {"sample_transparency": "Sample transparency",
-              "capillary_offset_along_beam": "Capillary offset along the beam",
-              "capillary_offset_across_beam": "Capillary offset across the beam"}
+    from ...help import _setting_words
     for name in ("sample_transparency", "capillary_offset_along_beam",
                  "capillary_offset_across_beam"):
         if name == "sample_transparency" and bb:
@@ -691,7 +689,8 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
             lost(f"instrument.geometry.{name} = {p.value!r} has no measured TOPAS "
                  f"mapping in this writer; refused rather than dropped",
                  where=f"instrument.geometry.{name}",
-                 message=f"{labels[name]} {p.value:g}. The file states none.")
+                 message=(f"{_setting_words([f'instrument.geometry.{name}'])} "
+                          f"{p.value:g}. The file states none."))
     for name in ("mu_r", "mu_t", "surface_roughness"):
         if getattr(geom, name, None) is not None:
             lost(f"instrument.geometry.{name} is set; the absorption corrections "

@@ -2039,23 +2039,29 @@ def from_structure(structure: Structure, *, title: str = "",
     cards.append(write_record(TERMINATOR, "  Last EXP file record"))
 
     if diagnostics is not None:
+        from ...help import _setting_words
+
         if narrowed:
             what, value, written = max(
                 narrowed, key=lambda row: abs(row[2] - row[1]) / (abs(row[1]) or 1.0))
+            # `what` is a dot-path, kept in `where`; the message names it in
+            # words, as the export dialog shows it (WP-2378)
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS_EXP_VALUE_NARROWED",
                 message=(
                     f"{len(narrowed)} value(s) need more than "
                     f"{_WRITE_NUMBER} characters and were narrowed to fit "
-                    f"the fixed columns of a .EXP. The largest change is "
-                    f"{what} {value!r} → {written!r}."),
+                    f"the fixed columns of a .EXP. The largest change is the "
+                    f"{_setting_words([what], structure, start=False)}: "
+                    f"{value!r} → {written!r}."),
                 where=[row[0] for row in narrowed]))
         if merged:
             diagnostics.append(Diagnostic(
                 level="warning", code="GSAS_EXP_REFINE_FLAG_MERGED",
                 message=(
                     f"{len(merged)} group(s) hold some members and free "
-                    f"others ({', '.join(merged)}). They were written free, "
+                    f"others ({_setting_words(merged, structure, start=False)}). "
+                    f"They were written free, "
                     f"so the file frees a parameter this structure holds."),
                 suggestion="Hold or free the whole group before you write.",
                 where=list(merged)))

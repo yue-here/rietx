@@ -4476,15 +4476,16 @@ def _instrument_terms(instrument: Instrument | None, *,
         terms["sycos"] = -2.0 * s / radius * 180.0 / math.pi + 0.0
         terms["sysin"] = -t * 180.0 / math.pi + 0.0
     held = [] if bb else [
-        ("instrument.geometry.sample_displacement", s, "Specimen displacement"),
-        ("instrument.geometry.sample_transparency", t, "Sample transparency")]
+        ("instrument.geometry.sample_displacement", s),
+        ("instrument.geometry.sample_transparency", t)]
     held += [("instrument.geometry.capillary_offset_along_beam",
-              geometry.capillary_offset_along_beam.value,
-              "Capillary offset along the beam"),
+              geometry.capillary_offset_along_beam.value),
              ("instrument.geometry.capillary_offset_across_beam",
-              geometry.capillary_offset_across_beam.value,
-              "Capillary offset across the beam")]
-    for what, value, label in held:
+              geometry.capillary_offset_across_beam.value)]
+    from ...help import _setting_words
+    for what, value in held:
+        # the words the GUI uses for the parameter (WP-2378)
+        label = _setting_words([what])
         if value != 0.0:
             lost(f"{what} is {value!r}, and this writer does not map it onto "
                  f"the .pcr's own term, so the file would place every peak "
@@ -4496,7 +4497,7 @@ def _instrument_terms(instrument: Instrument | None, *,
              f"{geometry.surface_roughness.kind!r} model, which this writer "
              f"does not map, so the file would state intensities rietx does "
              f"not compute", "instrument.geometry.surface_roughness",
-             f"Surface roughness ({geometry.surface_roughness.kind}). "
+             f"Surface roughness ({geometry.surface_roughness.kind.capitalize()}). "
              f"The file states none.")
     absorbing = None
     if geometry.kind == "debye_scherrer":
@@ -4739,6 +4740,37 @@ def _limit_not_written(param: Parameter, number: int | None, entry: tuple,
     return None
 
 
+def _limits_not_written(unwritten: list[tuple], structure: Structure) -> list[Diagnostic]:
+    """One ``FULLPROF_LIMITS_NOT_WRITTEN`` per family, phase, bound and reason.
+
+    ``where`` lists every path; the message names them in words
+    (``help._setting_words``), so a phase's three bounded cell lengths are one
+    row reading "the lattice parameter a, b, c of fluorapatite" rather than
+    three rows spelling dot-paths (WP-2378, the export dialog lists these).
+    """
+    from ...help import _setting_words, help_for
+
+    groups: dict[tuple, list] = {}
+    for path, param, why in unwritten:
+        parts = path.split(".")
+        key = (id(help_for(path)), parts[1], param.min, param.max, why)
+        groups.setdefault(key, []).append((path, param))
+    out = []
+    for (_, _, lo, hi, why), rows in groups.items():
+        paths = [p for p, _ in rows]
+        words = _setting_words(paths, structure, start=False)
+        several = len(paths) > 1
+        if several and why.startswith("it is held"):
+            why = "they are held" + why[len("it is held"):]
+        out.append(Diagnostic(
+            level="info", code="FULLPROF_LIMITS_NOT_WRITTEN", where=paths,
+            value=None if several else rows[0][1].value,
+            message=(f"The bound [{lo:g}, {hi:g}] on the {words} is not "
+                     f"written to the .pcr: {why}. Read back, "
+                     f"{'they have' if several else 'it has'} no bound.")))
+    return out
+
+
 def from_structure(structure: Structure, *,
                    instrument: Instrument | None = None,
                    diagnostics: list[Diagnostic] | None = None,
@@ -4832,8 +4864,9 @@ def from_structure(structure: Structure, *,
     limit to, so a ``Structure`` that reader bounded, written and read back,
     has the same bounds (FullProf holds them in least squares too:
     ``docs/practice.md`` § Limits a control file declares). A bound a limit
-    cannot carry is named, one ``FULLPROF_LIMITS_NOT_WRITTEN`` (info) each
-    when ``diagnostics=`` is a list (:func:`_limit_not_written`): on a held
+    cannot carry is named in ``FULLPROF_LIMITS_NOT_WRITTEN`` (info), one row
+    per family, phase, bound and reason, when ``diagnostics=`` is a list
+    (:func:`_limit_not_written`, :func:`_limits_not_written`): on a held
     parameter, which has no codeword number; a one-sided bound; a cell entry
     rietx ties or fixes by the space group, where the reader would bind
     nothing with it; and a rhombohedral cell restated on hexagonal axes. A
@@ -5326,13 +5359,7 @@ def from_structure(structure: Structure, *,
         lines.append("! Limits for selected parameters:")
         lines.extend(limits)
     if diagnostics is not None:
-        for path, param, why in unwritten:
-            diagnostics.append(Diagnostic(
-                level="info", code="FULLPROF_LIMITS_NOT_WRITTEN", where=[path],
-                value=param.value,
-                message=(f"The bound [{param.min:g}, {param.max:g}] on {path} "
-                         f"is not written to the .pcr: {why}. Read back, the "
-                         f"parameter has no bound.")))
+        diagnostics.extend(_limits_not_written(unwritten, structure))
     if diagnostics is not None and rhombohedral:
         diagnostics.append(rhombohedral_restated_diagnostic(
             rhombohedral, code="FULLPROF_RHOMBOHEDRAL_RESTATED", program="FullProf"))

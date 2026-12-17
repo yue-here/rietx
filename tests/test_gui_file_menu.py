@@ -503,3 +503,65 @@ def test_an_export_for_another_program_needs_a_rietveld_project(served):
         status, payload = client.post(f"/api/export/{kind}", {
             "directory": str(root / "data"), "filename": f"x.{kind}"})
         assert status == 409 and payload["error"]["code"] == "EXPORT_UNAVAILABLE", (kind, payload)
+
+
+#: What the export dialog must never show (WP-2378, the maintainer's review of
+#: 2026-12-17): a dot-path, a snake_case name or a keyword, none of which a
+#: scientist reading the list knows. ``.pcr``, ``S/L`` and ``LP_Factor`` are
+#: the other program's own words and stay.
+_INTERNAL_NAME = r"\b[a-z_]+\.[a-z_0-9*]+|\b[a-z]+_[a-z0-9_]+\b|\bvary\b"
+
+
+def _lossy(structure, instrument):
+    """Every setting at least one of the four formats cannot hold."""
+    instrument.profile.shape = "voigt"
+    instrument.zero_shift = rx.Parameter(value=0.01)
+    instrument.source.polarization = rx.Parameter(value=0.3, min=0.0, max=1.0)
+    instrument.profile.box_a = rx.Parameter(value=0.01)
+    phase = structure.phases[0]
+    phase.extinction = rx.Parameter(value=50.0, min=0.0)
+    phase.preferred_orientation = rx.PreferredOrientation(
+        axis=(0, 0, 1), r=rx.Parameter(value=0.9))
+    phase.atoms[0].occ.value = 0.5
+    # one bound on every Biso, held: FullProf states none of them, and the
+    # dialog says so in one line
+    for atom in phase.atoms:
+        atom.biso.vary = False
+        atom.biso.min, atom.biso.max = 0.0, 25.0
+
+
+@pytest.mark.parametrize("example, change", [
+    ("fap", None), ("nac", None), ("fap", _lossy)], ids=["fap", "nac", "fap-lossy"])
+def test_the_export_dialog_names_settings_in_words(example, change, tmp_path):
+    """Every line the export dialog lists names the setting as the GUI does,
+    and one note covers a family in a phase once. Yue's review of the dialog
+    found ``phases.0.cell.a`` and one note per cell length."""
+    import re
+
+    from rietx.examples import build_example
+    from rietx.help import help_for
+
+    path = build_example(example, tmp_path / "ex").path
+    session = GuiSession(state_dir=tmp_path / "state")
+    try:
+        session.project_open({"path": str(path)})
+        if change is not None:
+            ref = session.project.refinement
+            change(ref.structure, ref.instrument)
+        lines = 0
+        for kind in ("topas", "fullprof", "gsas2", "gsas"):
+            notes = session.export(kind, {"preview": True})["notes"]
+            seen: dict[str, set] = {}
+            for note in notes:
+                lines += 1
+                assert not re.search(_INTERNAL_NAME, note["message"]), (kind, note)
+                # a family in a phase is named by one note per code, so a
+                # bound on three cell lengths is one line, not three (two
+                # different bounds would be two notes; these examples have one)
+                families = {(id(help_for(p)), p.split(".")[1]) for p in note["where"]
+                            if p.startswith("phases.") and help_for(p) is not None}
+                assert not families & seen.get(note["code"], set()), (kind, note)
+                seen.setdefault(note["code"], set()).update(families)
+        assert lines >= 5
+    finally:
+        session.close()
