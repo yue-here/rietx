@@ -40,7 +40,7 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
 - **The rebuild is `gui/src/next/`, a second page built in a second pass**
   (`vite build --mode next`, served at `/next`, WP-2215): one multi-entry pass makes
   today's page load a shared chunk. A shared panel the new page must change moves
-  into `gui/src/next/` first; its tabs stay out of `panels.json` until the swap.
+  into `gui/src/next/` first. `panels.json` carries this page's strips (WP-2378).
 - `npm run build` needs `python3`. `vitest` needs `resolve.conditions: ["browser"]`, or
   `mount()` comes from svelte's server build. `@sveltejs/vite-plugin-svelte` must be v7
   for Vite 8 (WP-1010).
@@ -248,8 +248,9 @@ Each was found in a browser, and jsdom cannot see it.
 
 `gui/src/App.svelte`, `lib/resize.ts`, `lib/tabs.ts`, `panels/Splitter.svelte`.
 
-- **The tab strips are data in `lib/tabs.ts`** (`TABS`, nine panels; `GRAPH_TABS`,
-  WP-2123), written into the panel corpus so the manual must name each.
+- **The tab strips are data in `next/tabs.ts`** (`GRAPH_TABS`, `MODEL_TABS`,
+  `BOTTOM_TABS`) and the workflows in `lib/workflows.ts`, written into the panel corpus so
+  the manual must name each (WP-1017, WP-2378).
 - **The side panels' collapsed state is session-local and unpersisted** (WP-2123): a view
   choice, not a setting.
 - **`Model` is mounted exactly once in `App.svelte`**, never per branch of
