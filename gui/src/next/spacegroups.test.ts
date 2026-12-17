@@ -5,7 +5,7 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { matchGroups, type SpaceGroupRow } from "./spacegroups";
+import { matchGroups, namedRows, type SpaceGroupRow } from "./spacegroups";
 
 /** a slice of `GET /api/spacegroups`, in the table's order */
 const ROWS: SpaceGroupRow[] = [
@@ -38,6 +38,21 @@ describe("matchGroups", () => {
     expect(names("F d -3 m:2")).toEqual(["F d -3 m:2"]);
     expect(names("")).toHaveLength(ROWS.length);
     expect(names("Q 9")).toEqual([]);
+  });
+});
+
+describe("namedRows", () => {
+  const named = (q: string) => namedRows(ROWS, q).map((r) => r.xhm);
+  it("names one setting by its full symbol, and every setting a bare one could mean", () => {
+    expect(named("F d -3 m:2")).toEqual(["F d -3 m:2"]);
+    expect(named("227")).toEqual(["F d -3 m:1", "F d -3 m:2"]);
+    expect(named("Fd-3m")).toEqual(["F d -3 m:1", "F d -3 m:2"]);
+    expect(named("R -3 m")).toEqual(["R -3 m:H", "R -3 m:R"]);
+    expect(named("p21/c")).toEqual(["P 1 21/c 1"]);
+    expect(named("176")).toEqual(["P 63/m"]);
+    expect(named("P 63")).toEqual(["P 63"]);
+    expect(named("-P 2ybc")).toEqual([]);
+    expect(named("")).toEqual([]);
   });
 });
 
@@ -108,11 +123,39 @@ describe("the Change space group dialog's list", () => {
     expect(preview).toHaveBeenCalledWith(0, "F d -3 m:2");
   });
 
-  it("previews a typed symbol on Enter when no row is walked to", async () => {
+  it("previews the row a typed symbol names on Enter, in its full symbol", async () => {
     const field = await open();
     await type(field, "P 21/c");
     field.form!.requestSubmit();
     await settle();
-    expect(preview).toHaveBeenCalledWith(0, "P 21/c");
+    expect(field.value).toBe("P 1 21/c 1");
+    expect(preview).toHaveBeenCalledWith(0, "P 1 21/c 1");
+  });
+
+  it("sends text the table does not hold to the server as typed", async () => {
+    const field = await open();
+    await type(field, "-P 2ybc");
+    field.form!.requestSubmit();
+    await settle();
+    expect(preview).toHaveBeenCalledWith(0, "-P 2ybc");
+  });
+
+  it("asks for a pick, and previews nothing, when the text names two settings", async () => {
+    // Enter on "227" once previewed gemmi's origin choice 1 with no word
+    // about origin choice 2 (design Rule 1)
+    const field = await open();
+    for (const text of ["227", "Fd-3m"]) {
+      await type(field, text);
+      field.form!.requestSubmit();
+      await settle();
+      expect(preview).not.toHaveBeenCalled();
+      expect(document.querySelector(".warn")!.textContent).toContain("more than one setting");
+      expect(rows()[0].getAttribute("aria-selected")).toBe("true");
+    }
+    await type(field, "F d -3 m:2");
+    expect(document.querySelector(".warn")).toBeNull();
+    field.form!.requestSubmit();
+    await settle();
+    expect(preview).toHaveBeenCalledWith(0, "F d -3 m:2");
   });
 });

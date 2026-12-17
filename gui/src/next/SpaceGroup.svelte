@@ -16,15 +16,17 @@
    * the crystal system. A symbol the tables hold in two settings is two rows,
    * each naming its setting, so a pick never settles the setting silently
    * (design Rule 1). A click on a row previews it; ↓ and ↑ walk the list.
-   * Enter previews the row walked to, or else the typed symbol, so a setting
-   * typed in full still works. Esc closes the dialog (interaction rule 2), as
+   * Enter previews the row walked to, or else the row the typed text names.
+   * Text that names two settings (`227`, `Fd-3m`) previews nothing: Enter
+   * walks to the list and asks for a pick. Text the table does not hold goes
+   * to the server as typed, which judges it. Esc closes the dialog (interaction rule 2), as
    * a click on the scrim does.
    */
   import { type Say } from "./console";
   import { api } from "../api";
   import { entryLines, noteTone, siteLines, symbolChanged } from "../lib/symmetry";
   import SymbolText from "../SpaceGroup.svelte";
-  import { matchGroups, type SpaceGroupRow } from "./spacegroups";
+  import { matchGroups, namedRows, type SpaceGroupRow } from "./spacegroups";
 
   let {
     phase,
@@ -54,6 +56,8 @@
   /** the row ↓ and ↑ walked to, or -1 for the typed text */
   let active = $state(-1);
   let list: HTMLElement | undefined = $state();
+  /** set when the typed text names several settings and Enter asked for one */
+  let choose = $state(false);
 
   const matches = $derived(matchGroups(table, typed));
 
@@ -76,6 +80,7 @@
   function pick(row: SpaceGroupRow) {
     typed = row.xhm;
     active = -1;
+    choose = false;
     void previewIt();
   }
 
@@ -90,8 +95,16 @@
   }
 
   function submit() {
-    if (active >= 0 && matches[active]) pick(matches[active]);
-    else void previewIt();
+    if (active >= 0 && matches[active]) return pick(matches[active]);
+    const named = namedRows(table, typed);
+    if (named.length === 1) return pick(named[0]);
+    if (named.length > 1) {
+      preview = null;
+      choose = true;
+      active = matches.indexOf(named[0]);
+      return;
+    }
+    void previewIt();
   }
 
   async function previewIt() {
@@ -147,7 +160,7 @@
         aria-controls="sg-list" aria-autocomplete="list"
         aria-activedescendant={active >= 0 ? `sg-row-${active}` : undefined}
         autocomplete="off" spellcheck="false" disabled={busy}
-        oninput={() => (active = -1)} onkeydown={fieldKey} />
+        oninput={() => { active = -1; choose = false; }} onkeydown={fieldKey} />
       <button type="submit" class="ghost" disabled={busy || !typed.trim()}>Preview</button>
     </form>
     <div class="list" id="sg-list" role="listbox" aria-label="Space groups" bind:this={list}>
@@ -164,6 +177,7 @@
         {#if table.length}<p class="muted none">No space group matches.</p>{/if}
       {/each}
     </div>
+    {#if choose}<p class="warn">This names more than one setting. Pick one from the list.</p>{/if}
     {#if error}<p class="bad">{error}</p>{/if}
     {#if fresh}
       <div class="preview">

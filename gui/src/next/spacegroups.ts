@@ -46,3 +46,19 @@ export function matchGroups(rows: readonly SpaceGroupRow[], query: string): Spac
   ranked.sort((a, b) => a.k - b.k || a.i - b.i);
   return ranked.map((x) => x.r);
 }
+
+/** The rows a query names outright: the one setting whose full symbol it is
+ *  (`F d -3 m:2`), or else every row whose number, bare symbol or short
+ *  symbol it is. More than one row means the text leaves the setting open,
+ *  so the dialog asks for a pick instead of letting gemmi choose (design
+ *  Rule 1). None means the text is not in the table, and the server judges
+ *  it. */
+export function namedRows(rows: readonly SpaceGroupRow[], query: string): SpaceGroupRow[] {
+  const q = query.trim();
+  if (!q) return [];
+  if (/^\d+$/.test(q)) return rows.filter((r) => String(r.number) === q);
+  const n = squash(q);
+  const full = rows.filter((r) => squash(r.xhm) === n);
+  if (full.length) return full;
+  return rows.filter((r) => squash(r.xhm.split(":")[0]) === n || squash(r.short) === n);
+}
