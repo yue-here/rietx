@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; 19 inventory gaps listed as tasks; the manual, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; 19 inventory gaps listed as tasks; the manual written for the new page; the gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -237,11 +237,14 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
-- **2026-12-17, manual** — The manual's three GUI chapters now describe the rebuilt page as it
-  will be served at `/`, and every screenshot is retaken from it. The manual item stays open for
+- **2026-12-17, manual** — The manual's GUI chapters now describe the rebuilt page as it will be
+  served at `/`, a fourth chapter holds the two workflows, and every screenshot is retaken from
+  it. The manual item stays open for
   two things: `make_screenshots.py` drives `/next` until the swap (`PAGE = "next"`, one line the
   swap's PR sets to `""`), and the text already describes the gap tasks above as built, so the
-  shots they change are retaken when they land. PR #PRNUM carries this work.
+  shots they change are retaken when they land. Next: each gap PR that changes a shot listed
+  below reruns `make_screenshots.py`; the swap's PR sets `PAGE = ""`, retakes, and ticks the item.
+  PR #PRNUM carries this work.
   *Done*: `start/gui-quickstart.md`, `reference/gui-guide.md` and `reference/gui-power.md`
   rewritten, and a fourth chapter, `reference/gui-workflows.md`, for the Peaks and indexing and
   Series workflows, since the guide passed the manual's 50 000-character page cap with them (History's Graph and Table views with the menu words; § How a Refine ran with the
