@@ -82,6 +82,7 @@ async function planMenu(): Promise<HTMLElement[]> {
 }
 
 const row = (rows: HTMLElement[], words: string) => rows.find((b) => text(b) === words)!;
+const headings = () => [...document.querySelectorAll('[role="menu"] .heading')].map(text);
 
 describe("plans saved under a name (WP-2378 row 104)", () => {
   it("lists a saved plan above the presets and loads it as a preset pick does", async () => {
@@ -94,6 +95,8 @@ describe("plans saved under a name (WP-2378 row 104)", () => {
     const rows = await planMenu();
     const labels = rows.map(text);
     expect(labels.indexOf("Cell only")).toBeLessThan(labels.indexOf("McCusker default"));
+    // the prototype's two groups, each under its heading
+    expect(headings()).toEqual(["Plans", "rietx presets"]);
     expect(row(rows, "Cell only").getAttribute("aria-checked")).toBe("false");
     row(rows, "Cell only").click();
     await settle();
@@ -116,6 +119,8 @@ describe("plans saved under a name (WP-2378 row 104)", () => {
     app = mount(Plan, { target: document.body, props: {} });
     await settle();
     const rows = await planMenu();
+    // no plan is saved, so no "Plans" heading
+    expect(headings()).toEqual(["rietx presets"]);
     // a preset is not a saved plan, so there is nothing to delete
     expect((row(rows, "Delete this plan") as HTMLButtonElement).disabled).toBe(true);
     row(rows, "Save as new plan…").click();
