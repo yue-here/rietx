@@ -4308,6 +4308,13 @@ class GuiSession:
             target = self._export_target(filename)
         companion = (target.with_name(target.stem + _EXPORT_COMPANION[kind])
                      if kind in _EXPORT_COMPANION else None)
+        if companion is not None and companion.name.lower() == target.name.lower():
+            # `x.xye` for TOPAS, `x.instprm` for GSAS-II, `x.prm` for GSAS: the
+            # second file would be written over the first (case-blind, as the
+            # macOS default volume is)
+            raise GuiError(
+                f"{target.name!r} is the name of the {companion.suffix} file "
+                f"written beside it; choose another name", where=["filename"])
         if body.get("directory") and not body.get("overwrite"):
             _refuse_existing(target, "filename")
             if companion is not None:
@@ -4909,7 +4916,14 @@ def _write_foreign(kind: str, project: Project, target: Path,
             write_gsas2_phase_cif(ref.structure, main, diagnostics=notes)
             write_gsas2_instprm(ref.instrument, second, diagnostics=notes)
         else:
-            write_gsas_exp(ref.structure, main, title=target.stem,
+            # the file's name as DESCR, a card's 66 latin-1 columns: a name
+            # that does not fit leaves the title empty rather than refusing
+            # the export over a field the person never set
+            title = target.stem
+            if len(title) > 66 or not all(ord(c) < 256 and c.isprintable()
+                                          for c in title):
+                title = ""
+            write_gsas_exp(ref.structure, main, title=title,
                            diagnostics=notes)
             write_gsas_prm(ref.instrument, second, diagnostics=notes)
         os.replace(main, target)

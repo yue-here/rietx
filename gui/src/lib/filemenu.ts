@@ -51,7 +51,9 @@ export const EXPORT_KINDS = [
   // project, and `tip` is what the writer refuses or leaves out, from its
   // docstring (`io/projects/`), in short sentences
   { kind: "topas", label: "TOPAS (.inp)", file: "refinement.inp", modelOnly: true,
-    program: "TOPAS", ext: ".inp",
+    // `_topas`, so the data file beside it (`<stem>.xye`) is never the
+    // measured `<project>.xye` the project was made from, in the same folder
+    program: "TOPAS", ext: "_topas.inp",
     tip: "A whole input, with the data beside it as .xye. Absorption and transparency are refused. Preferred orientation is left out." },
   { kind: "fullprof", label: "FullProf (.pcr)", file: "refinement.pcr", modelOnly: true,
     program: "FullProf", ext: ".pcr",

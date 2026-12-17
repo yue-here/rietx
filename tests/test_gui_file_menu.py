@@ -431,6 +431,28 @@ def test_an_export_for_another_program_writes_its_files(served, kind, files, rea
     assert not (out / files[0]).exists()
 
 
+@pytest.mark.parametrize("kind, filename", [
+    ("topas", "sample.xye"), ("gsas2", "sample.INSTPRM"), ("gsas", "sample.prm")])
+def test_an_export_named_as_its_companion_is_refused(served, kind, filename):
+    """A first file named as the second would be written over by it."""
+    session, client, root = served
+    status, payload = client.post(f"/api/export/{kind}", {
+        "directory": str(root / "data"), "filename": filename})
+    assert status == 400 and payload["error"]["where"] == ["filename"], payload
+    assert sorted(p.name for p in (root / "data").iterdir()) == ["synth.xye"]
+
+
+@pytest.mark.parametrize("filename", ["α-Fe2O3.EXP", "x" * 70 + ".EXP"])
+def test_a_gsas_file_name_the_title_cannot_spell_is_still_written(served, filename):
+    """The file's name is the `.EXP` title, a 66-column latin-1 card: a name
+    it cannot hold is written untitled rather than refused."""
+    session, client, root = served
+    status, payload = client.post("/api/export/gsas", {
+        "directory": str(root / "data"), "filename": filename})
+    assert status == 200, payload
+    assert (root / "data" / filename).is_file()
+
+
 def test_a_writers_refusal_leaves_no_file(served):
     """A writer refuses what its format cannot state, naming the field; the
     refusal reaches the dialog as a 409, and neither file is left behind."""
