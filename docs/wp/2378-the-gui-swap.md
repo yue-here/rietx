@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow waits on a layout call; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; params round 2 (x, y, z heads, the U^ij tensor's one box, the formula hint, the wider name list, the ⋯'s clearances) is built and four of its visual choices wait on the maintainer; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow waits on a layout call; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -417,6 +417,28 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       2026-12-17: "with the matrix open, the Biso column runs past the window's right edge.
       The table scrolls sideways."). Measured, not built: it waits on the maintainer's call
       in the "review fixes" handover entry below.
+- [x] **The atom row's ⋯ sits clear of the wall and the name** (params round 2). The
+      maintainer approved the ⋯ in the name gutter on 2026-12-17, then asked: "Can you just
+      confirm that we don't run into any cases where the button ends up too close to the
+      wall or the text? What is the best practice for this type of thing? I feel like this
+      exists outside of diffraction software." Measured with real clicks; the ⋯ moved
+      inside the splitter's reach and shrank to fit a compact row. The handover entry
+      carries the table, the practice and one question.
+- [x] **x, y and z head their columns, and the U^ij matrix reads as one tensor with one
+      box** (params round 2). The maintainer, 2026-12-17: "our atom positions don't state
+      where x, y, z is. I know that it's contextually available, but I think we should
+      explicitly show them on the columns. For the ADPs, we should also then show the name
+      of each ADP. Can you think about the best way to convey the fact that the UIJ values
+      are part of the same tensor? We'd also want the ability to refine the whole ADP with
+      a single click. I think that's what people would usually do rather than refining
+      individual tensor values."
+- [x] **The formula hint says a linear formula may name parameters** (params round 2). The
+      maintainer, 2026-12-17: "Can we not do things like this BISO equals 2 times the other
+      BISO?" It can: the server ties any formula linear in its names. The hint, the
+      refusal, Make equal's tooltip and the manual now say so, with examples.
+- [x] **The name list's popover is wider** (params round 2). The maintainer, 2026-12-17:
+      "You can widen the popover." No line's name or words are cut with two phases' full
+      paths, and the window clamps it.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -451,6 +473,98 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-17, params round 2** — Four of the maintainer's answers to the second review
+  page, built. The atom table now heads its position columns x, y and z, names each U^ij
+  element, sets the six as one bracketed matrix, and frees the whole tensor with one box.
+  The formula hint now says a Biso may be twice another atom's, with examples. The name
+  list's popover is wide enough for two phases' full paths. The atom row's ⋯ was measured
+  against the wall and the name in every case, and moved where it was too close. Four
+  visual choices made here wait on the maintainer (below). PR #2362 carries this work.
+  *Done.*
+  (Q1) The atom row's ⋯, measured with real clicks in chromium at 1440 × 900 on the
+  fluorapatite example, light and dark (identical), at each density, for a short name
+  (F4), the longest shipped (CA2), a 27-character name (O7 renamed), a selected row, a
+  hovered row, the U^ij matrix's own ⋯ and a scrolled table. No case nests further. Before
+  (the 28 px icon button at the gutter's edge): its first 4-5 px lay under the splitter's
+  grip, which reaches 4 px into the panel, so a click on its left edge moved the splitter;
+  its box overlapped the name's by 1 px, with 7.5 px between the dots' ink and the name's;
+  and it overhung a compact row by 2 px. After (20 × 24 px from the grip's edge), in every
+  case: 0 px from the grip with 4.5 px to the dots' ink, 2 px clear of the name's box with
+  6.5 px ink to ink, 8, 4 and 0 px inside the row at reading, default and compact, and a
+  real click on its centre and on each edge opens the menu. Names are never cut, since a
+  long name widens the column. Practice: WCAG 2.2 SC 2.5.8 asks 24 × 24 CSS px, or 24 px
+  spacing between target centres; Apple's HIG gives macOS 28 × 28 pt as the default and
+  20 × 20 pt as the minimum, and asks for spacing around a control as for its size;
+  Material asks 48 × 48 dp touch targets 8 dp apart. Notion's help says its block handle
+  "appears in the left margin whenever you hover over a new line or content block", the
+  shape built here. VS Code's tree views show inline actions on hover and ask for at most
+  three (recall for the hover, its UX guidelines for the cap); Finder's disclosure
+  triangles sit in the same gutter (recall).
+  (Q2) x, y and z head their columns. The head is two rows: `Position` and its box span
+  the three axes, and every column's own head sits below. Each U^ij element is named in
+  muted ink, U₁₁ to U₂₃, before its value or what it equals. A thin bracket in the strong
+  rule stands at each side of the three rows, drawn in the columns' padding. One box,
+  left of the bracket in the padlock column, frees or fixes exactly that atom's
+  `phases.*.atoms.*.adp.*` DOFs, and shows a dash when only some are free. The
+  per-element boxes are gone, since STYLE.md and the prototype give them no place: one
+  element alone is freed from the matrix's own ⋯ or its right-click menu, a menu of
+  checkboxes that stays open. Practice, all recall except where named: GSAS-II's atom
+  table has one refine column of letters, F, X and U, and U flags the whole Uiso or Uij
+  of that atom; SHELXL's ANIS refines all six; FullProf and Jana2006 code each element;
+  VESTA lists U11 to U23 with no refinement. Width, the table's max-content width with
+  CA1's matrix open, reading/default/compact: 876.3/841.5/806.9 px before, 881.7/843.4/805.2
+  after, so +5.4/+1.9/−1.7 px. With no matrix open, 822.3/791.1/760.1 before and after.
+  (Q7) The hint reads "A linear formula may name parameters, such as `2*CA2.biso` or
+  `1 - CA2.occ`. Any other formula may name user variables only." The examples name
+  another atom of the same phase, or the phase's first atom for any other value
+  (`next/formula.ts:formulaExamples`). The server's refusal now reads "… is a parameter.
+  A formula that is not linear may name user variables only." Make equal's tooltip is in
+  three short sentences. The manual's Parameters text gains `= 2*La.biso`. The row 94
+  walk types `= 2*phases.0.atoms.1.biso` into another atom's Biso and reads the tie,
+  `[["phases.0.atoms.1.biso", 2.0]]`, from the server.
+  (Q8) With the name list open the popover is 50em wide, clamped to the window as
+  before. At 420 px, on the two-phase example, 5 or 6 of 54 lines had their words cut;
+  on fluorapatite, up to 24 of 50. The list's longest name, words and value ask up to
+  45.0em together on the two-phase example and 49.2em on fluorapatite, whose instrument
+  paths are longer. At 50em: 0 lines cut on either, at every density and at a 1024 px
+  window. 50em is 700 px at the default density, 750 at reading, 650 at compact. Found
+  while measuring: a taller popover opened 200 px from the window's foot ran 19 px past
+  it, so a popover that would run past the foot now opens above its value.
+  *Settled.* The element names in muted ink, by analogy with the table's muted column
+  heads (`gui/STYLE.md` § Type, secondary text). Per-element refine moved to the
+  matrix's menu, under the brief, since the prototype has no anisotropic atom. The ⋯ at
+  20 px wide, Apple's macOS minimum, since 24 px does not fit the gutter less the grip.
+  50em for the popover, from the measurement above. Q1 and Q2 share one commit, since the
+  matrix's ⋯ shares the row ⋯'s drawing and one browser probe checks both.
+  *Questions for the maintainer.* (1) The ⋯'s width. The gutter is 26 px, and the grip
+  takes 4, so a 24 px target does not fit: (A) widen the atom table's gutter by 4 px, which
+  adds 4 px to the table; (B) take 4 px from the name column's right padding, which costs
+  no width but moves the names off the panel's shared left edge; (C) narrow the splitter's
+  reach into the panel (VS Code's sash is 4 px wide, rietx's grip 7 px), which touches the
+  frame; (D) keep 20 px, which meets Apple's minimum and not WCAG AA. Lean D for now, A if
+  WCAG AA is the bar. (2) The brackets around the matrix, a new drawing in the strong rule.
+  (3) The two-row head, with `Position` over x, y and z. (4) The tensor box's place, in the
+  padlock column left of the bracket. Each is built and reversible in one CSS or markup
+  change. The atom table's overflow with the matrix open is the review fixes entry's
+  question, and this work adds +1.9 px to it at the default density.
+  *Measured.* Venv `[dev]` + playwright, Python 3.12.10, macOS arm64, on the tree
+  merged with main at 1797053c8. vitest 86 files, 1337 passed (7 added this round: 3 for
+  the hint's examples, 4 in the menu file); svelte-check 0 errors; ruff clean; vale 0
+  errors; `tests.reader_output` unchanged. `tests/test_gui_*_browser.py` by glob under
+  `-n 4`: 121 passed, 1 failed, `test_gui_undo_browser.py`'s step-back test (the head
+  one node late), which passed 2 of 2 run alone, beside another runner's suite. The
+  params walk passed again after the review's fixes. test_gui_server, test_gui_manual,
+  test_gui_style_guide, test_docs_consistency and test_gui_dist (`RIETX_STALE_DIST=skip`):
+  316 passed, 1 skipped. The full suite did not run: the change is GUI code and one
+  refusal's words, so it cannot move a measured number, and another runner held the
+  suite lock. `gui-guide.md` is 47 970 bytes, under the 50 000 cap.
+  *Review.* `/code-review high --fix` found four defects, all fixed in one commit: the
+  tensor's box freed held DOFs; in Staged plan the matrix showed a box where every group
+  shows its stage; the matrix's menu offered live rows for elements the table will not
+  free; and the popover's move above read a stale height. A vitest pins the first and
+  third, and the params walk the second.
+  Next: the maintainer answers the four questions above. Then the remaining gaps, the
+  review page and the swap.
 - **2026-12-17, review fixes** — Two defects from the maintainer's second review page. The
   Interactive tab's "Phase 1" is fixed as a class. The atom table's overflow with the U^ij
   matrix open is measured, and its fix waits on a layout call. PR #2361 carries this work.

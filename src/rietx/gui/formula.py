@@ -64,7 +64,7 @@ class FormulaRefused(ValueError):
     ``target`` is the path the fix makes.  ``UNKNOWN_VARIABLE`` is a bare
     name nothing defines, offered as ``Create <name>`` (``target`` the
     ``vars.`` path it would declare); ``PARAMETER_IN_FORMULA`` is a parameter
-    named in a formula that is not a straight sum, offered as ``Make <name> a
+    named in a formula that is not linear in its names, offered as ``Make <name> a
     user variable`` (``target`` that parameter's path).  Every other refusal
     has neither.
     """
@@ -285,8 +285,8 @@ def read(ref, path: str, text: str) -> Reading:
     if params:
         typed = [shown[n] for n in params]
         raise FormulaRefused(
-            "Only user variables can appear in a formula like this one, and "
-            f"{' and '.join(typed)} {'are parameters' if len(typed) > 1 else 'is a parameter'}.",
+            f"{' and '.join(typed)} {'are parameters' if len(typed) > 1 else 'is a parameter'}. "
+            "A formula that is not linear may name user variables only.",
             code="PARAMETER_IN_FORMULA", target=stand_in[params[0]])
     return Reading(path, "expression", expression=body)
 
