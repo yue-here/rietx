@@ -5632,8 +5632,8 @@ ROWS: tuple[Row, ...] = (
         grounds=("A floor under which the check stays silent; a shorter scan is read "
                  "exactly as before. A wrong value costs a missed report on a short "
                  "scan, or a report the null measurement shows does not fire at 100, "
-                 "and never a value or a sigma."),
-        approved="2026-12-17", approved_by="checked"),
+                 "and never a value or a sigma. Sets when a warning can fire, so its "
+                 "dated approval is the maintainer's (WP-1316 handover, 2026-12-17).")),
     Row("rietx.io.formats.hdf5.SUB_POISSON_RATIO", "constant", tier=3, value=0.25,
         evidence=("a measured scan has a noise ratio of 1 or more and a noise-free one 0. "
                   "Measured (WP-1316 handover): the noise-free test reel, a broad-peak "
@@ -5645,8 +5645,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("Set a factor of four below the measured scan's 1 and above the "
                  "noise-free scan's 0, so a draw of counts cannot reach it. It decides "
                  "only whether a warning prints: the values and the Poisson sigma are "
-                 "kept either way. A smoothed scan between 0.25 and 1 is not reported."),
-        approved="2026-12-17", approved_by="checked"),
+                 "kept either way. A smoothed scan between 0.25 and 1 is not reported. "
+                 "A warning's threshold, so its dated approval is the maintainer's "
+                 "(WP-1316 handover, 2026-12-17).")),
     Row("rietx.io.formats.hdf5._HALF_NORMAL_MEDIAN", "constant", tier=1,
         value=0.6744897501960817,
         evidence=("arithmetic: the median of |z| for a standard normal z, the 0.75 "
