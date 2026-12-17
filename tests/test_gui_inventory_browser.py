@@ -963,6 +963,16 @@ def params_probes(state):
         names = p.locator("#formula-names .name .nm")
         _see(names.first)
         assert "Bm" in names.all_inner_texts()
+        # the list is wide enough that no line's name or words are cut with
+        # two phases' full paths (the maintainer, 2026-12-17: "You can widen
+        # the popover"), and the popover stays inside the window
+        cut = p.locator("#formula-names").evaluate("""(list) => [...list.querySelectorAll('.nm, .what')]
+          .filter((e) => e.scrollWidth > e.clientWidth + 0.5).map((e) => e.textContent)""")
+        assert not cut, cut
+        assert any(t.startswith("phases.1.") for t in names.all_inner_texts())
+        box = p.locator("#value-popover").bounding_box()
+        assert 0 <= box["x"] and box["x"] + box["width"] <= p.viewport_size["width"], box
+        assert 0 <= box["y"] and box["y"] + box["height"] <= p.viewport_size["height"], box
         p.keyboard.type("B")
         assert names.first.inner_text() == "Bm", names.all_inner_texts()
         p.keyboard.press("Tab")
@@ -1058,7 +1068,7 @@ def params_probes(state):
         _revert(p)
         assert not p.locator("section.model .row[data-row='vars.Bq']").count()
 
-        # a parameter in a formula that is not a straight sum: made a
+        # a parameter in a formula that is not linear: made a
         # user variable, tied, and the formula reads the variable
         click_value("phases.0.atoms.1.biso")
         _btn(pop, "Use a formula").click()
@@ -1089,6 +1099,28 @@ def params_probes(state):
         applied()
         assert rows()[follower]["tie"] is None
         assert rows()[follower]["value"] == pytest.approx(was)
+
+        # a Biso twice another atom's is a tie (the maintainer asked whether
+        # one could be, 2026-12-17): the hint says a linear formula may name
+        # parameters, with an example, and the formula it gives is a tie
+        click_value(follower)
+        _btn(pop, "Use a formula").click()
+        hint = pop.locator(".fxhint")
+        _see(hint)
+        assert hint.inner_text().startswith("A linear formula may name parameters, such as 2*"), \
+            hint.inner_text()
+        assert "Any other formula may name user variables only." in hint.inner_text()
+        p.keyboard.type("2*phases.0.atoms.1.biso")
+        p.keyboard.press("Enter")
+        p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
+        applied()
+        tie = rows()[follower]["tie"]
+        assert tie and tie["user"] and tie["terms"] == [["phases.0.atoms.1.biso", 2.0]], tie
+        click_value(follower)
+        editor.fill(repr(was))
+        p.keyboard.press("Enter")
+        applied()
+        assert rows()[follower]["tie"] is None
 
     def r95(p):
         if not p.locator("section.model button.ink.cue-lo, section.model button.ink.cue-hi").count():
@@ -1159,6 +1191,7 @@ def params_probes(state):
             _see(matrix.first.locator('[data-u="U₁₁"] button.ink'), timeout=5000)
             _see(matrix.nth(1).locator('[data-u="U₂₂"] .rel').filter(has_text="= U₁₁"))
             _see(matrix.first.locator('[data-u="U₁₂"] .rel').filter(has_text="0"))
+            _matrix_round_2(p, matrix)
         finally:
             # back to isotropic, through the menu that turned it on
             atom_menu(p)
@@ -1166,6 +1199,63 @@ def params_probes(state):
             p.wait_for_function("!document.querySelector('table.atomtab tr.uij')", timeout=5000)
             _wait_idle(client)
             _refit(client)
+
+    def _matrix_round_2(p, matrix):
+        """The maintainer's answers of 2026-12-17: x, y and z head their
+        columns; each U^ij element is named; one box frees the whole tensor
+        and the matrix's own ⋯ frees one element; and the row's ⋯ sits
+        clickable inside its gutter, clear of the name, no taller than the
+        row (each measured with a real click)."""
+        heads = p.locator("table.atomtab thead").first
+        assert [t.strip() for t in heads.locator("th.axis").all_inner_texts()] == ["x", "y", "z"]
+        assert heads.locator("tr.group th[colspan='3']").inner_text().strip().endswith("Position")
+        assert matrix.first.locator('[data-u="U₁₁"] .ul').inner_text() == "U₁₁"
+        assert matrix.nth(2).locator('[data-u="U₃₃"] .ul').inner_text() == "U₃₃"
+        # one box, the whole tensor: La's one ADP DOF goes free in one Apply.
+        # A fresh page refines by the staged plan, where the matrix shows its
+        # stage as every group does; as ticked, the box is back
+        _see(matrix.first.locator("td.lk [data-stage-badge]"))
+        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        tensor = p.get_by_role("checkbox", name="refine La's whole Uij", exact=True)
+        tensor.click()
+        _btn(p.locator(".actions"), "Apply").click()
+        p.wait_for_function("[...document.querySelectorAll('.actions button')]"
+                            ".every((b) => b.textContent.trim() !== 'Apply' || b.disabled)",
+                            timeout=15_000)
+        _wait_idle(client)
+        free = {r["path"]: r["vary"] for r in client.get("/api/params")[1]["parameters"]
+                if r["path"].startswith("phases.0.atoms.0.adp.")}
+        assert free and all(free.values()), free
+        # the matrix's ⋯ lists the free element; unticking it fixes the tensor
+        more = _btn(p, "La Uij actions")
+        matrix.first.hover()
+        more.click()
+        item = p.get_by_role("menuitemcheckbox", name="Refine U₁₁", exact=True)
+        assert item.get_attribute("aria-checked") == "true"
+        item.click()
+        assert item.get_attribute("aria-checked") == "false"
+        p.keyboard.press("Escape")
+        assert not tensor.is_checked()
+        _revert(p)
+        # the row's ⋯: both edges take a real click, inside the panel and its
+        # row, clear of the name's box
+        row = p.locator("table.atomtab tr[data-atom]").first
+        row.hover()
+        dots = _btn(row, "La actions")
+        box, rbox = dots.bounding_box(), row.bounding_box()
+        # the name is the cell's text: its ink, read off a range
+        name = row.locator("td.aname").evaluate("""(td) => {
+          const t = [...td.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+          const r = document.createRange(); r.selectNodeContents(t);
+          const b = r.getBoundingClientRect(); return { x: b.x, width: b.width }; }""")
+        panel = p.locator("section.model").bounding_box()
+        assert box["x"] >= panel["x"] + 4 and box["height"] <= rbox["height"], (box, rbox, panel)
+        assert box["x"] + box["width"] <= name["x"], (box, name)
+        for x in (box["x"] + 0.5, box["x"] + box["width"] - 0.5):
+            p.mouse.click(x, box["y"] + box["height"] / 2)
+            _see(p.locator('[role=menu][aria-label="Atom"]'))
+            p.keyboard.press("Escape")
+            row.hover()
 
     def r131(p):
         atom_menu(p)

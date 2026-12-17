@@ -393,7 +393,8 @@ the user variables come last. The links under the filter jump to a band.
 Inside a phase, single parameters such as `Scale` come first. The groups follow
 in the order a refinement frees them: `Cell`, then `Size and strain`. The atoms
 come last, in a table with one row per atom: the label, the species, the
-Wyckoff letter, x, y and z, the occupancy and Biso. The instrument band lists
+Wyckoff letter, x, y and z under one `Position` heading, the occupancy and
+Biso. The instrument band lists
 the zero shift and the specimen-position terms first (displacement,
 transparency and the capillary offsets). Then come `Background`, `Peak shape`,
 `Axial divergence` and `Source and geometry`.
@@ -407,7 +408,9 @@ heading has a box that frees or fixes every member at once; it shows a dash when
 only some are free. The atom table's column headings carry the same kind of box
 for every position, every occupancy and every Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
-With `Staged plan` chosen in the action bar, a group shows the plan stage that
+An anisotropic atom's displacement matrix has one box, left of its brackets.
+It frees or fixes every element the site symmetry allows. To refine one element
+alone, use the matrix's own `⋯` or its right-click menu. With `Staged plan` chosen in the action bar, a group shows the plan stage that
 frees it in place of its box.
 
 A row that cannot be freed has no box. It carries a mark naming the reason it is
@@ -430,9 +433,9 @@ of its limits is drawn in another colour, with a mark on that side.
 A value can follow a formula, as a spreadsheet cell can. Press `=` on the
 popover's `Formula` line, or type `=` in the value, then the formula. `Enter` checks it
 and shows the value it gives. A formula of numbers alone sets the value. A
-straight sum ties the value to the parameters it names: `= La.biso` or
-`= 1 - La.occ`. Any other formula reads user variables only, such as
-`= B0 * exp(B0)`. A parameter is named by its atom's label and field
+linear formula ties the value to the parameters it names, such as `= La.biso`,
+`= 2*La.biso` or `= 1 - La.occ`. Any other formula may name user variables
+only, such as `= B0 * exp(B0)`. A parameter is named by its atom's label and field
 (`La.biso`), by its path inside the only phase (`cell.a`), or by its full
 path. A tied value opens as its formula, and `Untie` beside the `=` releases
 it. The value then stays where the tie left it, and stays fixed until you free
@@ -446,7 +449,7 @@ type. The arrow keys move through it, and `Tab` or `Enter` inserts a name.
 insert its name, scrolling to it first if you need to. The values a formula
 names are outlined with a dashed line. A name nothing defines is refused with
 `Create <name>`, which adds that user variable. A parameter in a formula that
-is not a straight sum is refused with `Make <name> a user variable`. That adds
+is not linear is refused with `Make <name> a user variable`. That adds
 a variable at the parameter's value, ties the parameter to it, and writes the
 variable into your formula. A value others follow says so in its popover, as
 `Followed by …`.
@@ -505,7 +508,8 @@ whole validated model and is offered on a menu.
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
 | an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Rename…`, `Change species…` | the atom's label and species |
-| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
+| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom, in brackets. Each element is named, from U₁₁ to U₂₃. A free element shows its value, and an element the site ties names what it equals |
+| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
 | the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
 
