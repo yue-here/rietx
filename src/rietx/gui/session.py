@@ -64,6 +64,8 @@ from ..history.events import EventStream
 from ..io.readers import read_pattern
 from ..optimize.cancel import CancelToken, RefinementCancelled
 from ..optimize.least_squares import DEFAULT_SOLVER
+from ..params.expression import FUNCTIONS, REFLECTION_FUNCTIONS
+from ..params.vector import VAR_PREFIX
 from ..project import PROJECT_JSON, Project
 from ..refine import (
     _VERSION,
@@ -1241,6 +1243,8 @@ class GuiSession:
             rows.append(item)
         return {"parameters": rows,
                 "n_free": sum(1 for r in rows if r["vary"]),
+                # the functions a typed formula may call, for its name list
+                "functions": [f for f in FUNCTIONS if f not in REFLECTION_FUNCTIONS],
                 "mode": p.doc.mode,
                 "head": p.refinement._head_id,
                 "live": self._state != "idle"}
@@ -1285,6 +1289,10 @@ class GuiSession:
         set after the values) or ``null`` (``untie``, run before the values,
         so a released value can be typed in the same Apply).
         ``changed.ties`` gives each formula's reading, its ``call`` included.
+        A declaration may carry ``min`` and ``max``; one for a name already
+        declared changes that variable's limits (:func:`_redeclare_variable`).
+        ``equal`` is the popover's Make equal: a list of groups, each a source
+        path and the paths that follow it (``tie_equal``, after the ties).
 
         ``warnings`` lists what the verbs warned on the real run
         (:func:`_warned`), such as a ``vary`` or ``hold`` glob that matched no
@@ -1304,15 +1312,21 @@ class GuiSession:
         names = ("values", "vary", "hold", "limits", "restraints", "positions",
                  "variables", "ties")
         arms = tuple(body.get(name) or {} for name in names)
+        equal = body.get("equal") or []
+        if not isinstance(equal, list) or not all(
+                isinstance(g, list) and len(g) >= 2 and all(isinstance(p, str) for p in g)
+                for g in equal):
+            raise GuiError("'equal' lists groups of dot-paths, each source first "
+                           "and at least one value to follow it")
         if not all(isinstance(arm, dict) for arm in arms):
             raise GuiError("'values' maps dot-path → number, 'vary' and 'hold' "
                            "map dot-path glob → bool, 'limits' maps dot-path → "
                            "[lower, upper], 'restraints' maps dot-path → "
                            "{target, sigma} or null, 'positions' maps an "
                            "atom path → [x, y, z], 'variables' maps a name → "
-                           "{value} or null and 'ties' maps dot-path → a "
-                           "formula or null")
-        return arms
+                           "{value, min?, max?} or null and 'ties' maps dot-path "
+                           "→ a formula or null")
+        return (*arms, equal)
 
     def params_formula(self, body: dict) -> dict:
         """What a typed formula would do, without doing it (WP-2378 row 94).
@@ -5507,23 +5521,92 @@ def _position_values(ref, path: str, xyz: Any, *, where_atom: str) -> dict:
         raise GuiError(str(exc), code="MODEL_REFUSED", where=[path, "xyz"]) from None
 
 
-def _declare_variables(ref, variables: dict) -> list[str]:
-    """``add_variable`` for each name the ``variables`` arm declares."""
-    declared = []
+def _number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _declare_variables(ref, variables: dict) -> dict[str, Any]:
+    """``add_variable`` for each name the ``variables`` arm declares.
+
+    A spec is ``{value, min?, max?}``, a missing or ``null`` limit meaning
+    none.  A name the refinement already declares, sent with ``min`` or
+    ``max``, is its limits changing
+    (WP-2378 row 94): no verb sets a declared variable's bounds, so
+    :func:`_redeclare_variable` takes it out and puts it back.  Returns, per
+    name, ``True`` for a new one and the calls made for a redeclared one.
+    """
+    declared: dict[str, Any] = {}
     with _arm("variables"):
         for name, spec in variables.items():
             if spec is None:
                 continue
-            if not isinstance(spec, dict) or not isinstance(
-                    spec.get("value"), (int, float)) or isinstance(spec.get("value"), bool):
-                raise GuiError(f"a user variable is declared as {{value}}; got {spec!r}",
-                               where=[str(name)])
+            if not isinstance(spec, dict) or not _number(spec.get("value")) or any(
+                    spec.get(k) is not None and not _number(spec[k]) for k in ("min", "max")):
+                raise GuiError("a user variable is declared as {value, min?, max?}; "
+                               f"got {spec!r}", where=[str(name)])
+            lo = -math.inf if spec.get("min") is None else float(spec["min"])
+            hi = math.inf if spec.get("max") is None else float(spec["max"])
             try:
-                ref.add_variable(str(name), float(spec["value"]))
-            except ValueError as exc:
-                raise GuiError(str(exc), where=[str(name)]) from None
-            declared.append(str(name))
+                # a redeclaration names its limits; one without them is a
+                # second declaration of the name, refused by ``add_variable``
+                # rather than silently dropping the stored limits
+                if str(name) in ref._variables and ("min" in spec or "max" in spec):
+                    declared[str(name)] = {"calls": _redeclare_variable(
+                        ref, str(name), float(spec["value"]), lo, hi)}
+                    continue
+                ref.add_variable(str(name), float(spec["value"]), min=lo, max=hi)
+            except (ValueError, TypeError) as exc:
+                raise GuiError(str(exc), where=[f"vars.{name}"]) from None
+            declared[str(name)] = True
     return declared
+
+
+def _redeclare_variable(ref, name: str, value: float, lo: float, hi: float) -> list[str]:
+    """A declared variable's limits changed, through the public verbs alone.
+
+    No verb sets a declared variable's bounds, and a new one is the
+    maintainer's call (a new API name), so this is ``remove_variable`` and
+    ``add_variable`` in one Apply.  ``remove_variable`` refuses while a tie
+    reads the variable and drops a tie onto it, so every such tie is
+    released first and declared again after, in the form it was stored in;
+    the variable keeps its free flag and unit.  The value is ``value``, the
+    one the Apply leaves it at.  Every step is a history node, so the record
+    says what happened.  Returns the calls, for the console.
+    """
+    path = f"{VAR_PREFIX}{name}"
+    prm = ref._variables[name]
+    vary = next((r.vary for r in ref.parameters() if r.path == path), prm.vary)
+    readers = {p: spec.model_copy(deep=True) for p, spec in ref._ties.items()
+               if path in spec.sources}
+    own = ref._ties.get(path)
+    own = None if own is None else own.model_copy(deep=True)
+    calls: list[str] = []
+    if readers:
+        ref.untie(sorted(readers))
+        calls.append(f"ref.untie({sorted(readers)!r})".replace("'", '"'))
+    ref.remove_variable(name)
+    calls.append(f'ref.remove_variable("{name}")')
+    ref.add_variable(name, value, vary=prm.vary, min=lo, max=hi, unit=prm.unit)
+    bounds = "".join(f", {k}={v!r}" for k, v in (("min", lo), ("max", hi))
+                     if math.isfinite(v))
+    calls.append(f'ref.add_variable("{name}", {value!r}'
+                 f'{", vary=True" if prm.vary else ""}{bounds})')
+    if vary != next(r.vary for r in ref.parameters() if r.path == path):
+        # ``set_vary`` does not write the declaration, so the flag can differ
+        # either way: freed after it was declared (the removal took it out of
+        # the free set), or fixed after a ``vary=True`` declaration
+        ref.set_vary(path, vary)
+        calls.append(f'ref.set_vary("{path}", {vary})')
+    for target, spec in ([(path, own)] if own is not None else []) + sorted(readers.items()):
+        if spec.expression is not None:
+            ref.tie(target, expression=spec.expression)
+            calls.append(f'ref.tie("{target}", expression="{spec.expression}")')
+        else:
+            ref.tie(target, [(p, c) for p, c in spec.terms], offset=spec.const)
+            terms = ", ".join(f'"{p}": {c!r}' for p, c in spec.terms)
+            offset = "" if spec.const == 0.0 else f", offset={spec.const!r}"
+            calls.append(f'ref.tie("{target}", {{{terms}}}{offset})')
+    return calls
 
 
 def _formula_tie(ref, path: str, text: str) -> "formula_mod.Reading":
@@ -5533,14 +5616,18 @@ def _formula_tie(ref, path: str, text: str) -> "formula_mod.Reading":
         formula_mod.apply(ref, reading)
     except (ValueError, TypeError, ArithmeticError) as exc:
         # a formula the text cannot carry, or the verb's own refusal (a chain,
-        # a locked target, a value off its limits): each in its own words
-        raise GuiError(str(exc), code="MODEL_REFUSED", where=[path]) from None
+        # a locked target, a value off its limits): each in its own words.
+        # Two readings name a fix the popover offers, and the path it makes
+        code = getattr(exc, "code", None) or "MODEL_REFUSED"
+        target = getattr(exc, "target", None)
+        raise GuiError(str(exc), code=code,
+                       where=[path] + ([target] if target else [])) from None
     return reading
 
 
 def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                       restraints: dict, positions: dict, variables: dict | None = None,
-                      ties: dict | None = None) -> dict:
+                      ties: dict | None = None, equal: list | None = None) -> dict:
     """``PATCH /api/params``'s arms applied to ``ref``, in the route's order.
 
     Returns the ``changed`` map.  Called twice per request: on a rehearsal copy
@@ -5554,8 +5641,7 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                                "variables": {}, "ties": {}}
     # a declared variable first, so a vary flag, a value or a formula in the
     # same Apply can name it
-    for name in _declare_variables(ref, variables):
-        changed["variables"][name] = True
+    changed["variables"].update(_declare_variables(ref, variables))
     # a literal vary key the model lacks is a typo, refused before the
     # values or any earlier key commit a node (WP-1951)
     for name, arm in (("vary", vary), ("hold", hold)):
@@ -5638,6 +5724,22 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
             # ``untied``: the old tie this one replaced went first, for the echo
             changed["ties"][path] = {**_formula_tie(ref, path, text).as_json(),
                                      "untied": path in retied}
+    # Make equal: each group follows its first path, ``tie_equal``'s
+    # ``source``, after the values, so the group takes the source's new one
+    changed["equal"] = []
+    with _arm("equal"):
+        for group in equal or []:
+            source, *followers = group
+            again = [p for p in followers if p in ref._ties]
+            try:
+                if again:
+                    # a value already following a formula follows the group now
+                    ref.untie(again)
+                ref.tie_equal(followers, source=source)
+            except ValueError as exc:
+                raise GuiError(str(exc), where=list(group)) from None
+            changed["equal"].append({"source": source, "followers": followers,
+                                     "untied": again})
     with _arm("vary"):
         for glob, flag in vary.items():
             try:
