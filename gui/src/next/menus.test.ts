@@ -309,11 +309,15 @@ describe("the Parameters panel's menus", () => {
     // U₁₁ is free at twice its DOF (the basis is (2, 2, 0, 1, 0, 0)), U₃₃ free
     expect(cell("U₁₁").querySelector("button.ink")!.getAttribute("data-path")).toBe("phases.0.atoms.1.adp.1");
     expect(cell("U₁₁").querySelector("button.ink")!.textContent!.replace(/\s/g, "")).toBe("2");
-    expect(cell("U₃₃").querySelector("input.vary")).not.toBeNull();
+    // each element is named on screen, and no element carries a box of its
+    // own: the matrix's one box frees the tensor (2026-12-17)
+    expect(cell("U₃₃").querySelector(".ul")!.textContent).toBe("U₃₃");
+    expect(cell("U₂₂").querySelector(".ul")!.textContent).toBe("U₂₂");
+    expect(document.querySelector(".atomtab tr.uij input.vary:not([aria-label*='whole'])")).toBeNull();
     expect(cell("U₂₂").querySelector(".rel")!.textContent).toBe("= U₁₁");
     expect(cell("U₁₂").querySelector(".rel")!.textContent).toBe("= ½U₁₁");
     expect(cell("U₂₃").querySelector(".rel")!.textContent).toBe("0");
-    // tied elements carry no box and no value to edit
+    // tied elements carry no value to edit
     expect(cell("U₂₂").querySelector("input, button")).toBeNull();
     // the lower triangle is empty: three rows of three cells under x, y, z
     const rows = [...document.querySelectorAll<HTMLTableRowElement>("tr.uij")];
@@ -415,7 +419,59 @@ describe("the Parameters panel's menus", () => {
     expect(patchStructure.mock.calls[0][1]).toBe("removed F1");
   });
 
-  it("takes a shift-range down the U^ij lines, values and boxes alike", async () => {
+  it("heads the position's three columns x, y and z under Position", async () => {
+    await open();
+    const head = document.querySelector(".atomtab thead")!;
+    const rows = [...head.querySelectorAll("tr")];
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent!.trim()).toBe("Position");
+    expect([...rows[1].querySelectorAll("th.axis")].map((th) => th.textContent!.trim()))
+      .toEqual(["x", "y", "z"]);
+    expect([...rows[1].querySelectorAll("th")].map((th) => th.textContent!.trim()))
+      .toEqual(["Atom", "Species", "Wyckoff", "", "x", "y", "z", "Occ", "Biso Å²"]);
+  });
+
+  it("frees or fixes the whole tensor with the matrix's one box", async () => {
+    withAdp = true;
+    await open();
+    const box = () => document.querySelector<HTMLInputElement>('.atomtab tr.uij input[aria-label="refine F1\'s whole Uij"]')!;
+    expect(box().checked).toBe(false);
+    box().click();
+    flushSync();
+    expect(box().checked).toBe(true);
+    const params = app as unknown as { apply: () => Promise<boolean> };
+    await params.apply();
+    // exactly the site's DOFs, phases.0.atoms.1.adp.*, and nothing else
+    expect(Object.keys((patchParams.mock.calls[0][0] as any).vary).sort())
+      .toEqual(ADP_ROWS.map((r) => r.path).sort());
+    expect(Object.values((patchParams.mock.calls[0][0] as any).vary).every((v) => v === true)).toBe(true);
+  });
+
+  it("frees one element at a time from the matrix's own menu", async () => {
+    withAdp = true;
+    await open();
+    const more = named("F1 Uij actions")!;
+    expect(more.getAttribute("aria-haspopup")).toBe("menu");
+    more.click();
+    flushSync();
+    expect(menuLabels()).toEqual(["Refine U₁₁", "Refine U₃₃"]);
+    named("Refine U₃₃")!.click();
+    flushSync();
+    // a menu of checkboxes stays open while you tick
+    expect(named("Refine U₃₃")!.getAttribute("aria-checked")).toBe("true");
+    expect(named("Refine U₁₁")!.getAttribute("aria-checked")).toBe("false");
+    const box = document.querySelector<HTMLInputElement>('.atomtab tr.uij input.vary')!;
+    expect(box.indeterminate).toBe(true);
+    // a right-click on any of the matrix's rows opens the same menu
+    more.click();
+    flushSync();
+    document.querySelectorAll("tr.uij")[2].dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    flushSync();
+    expect(menuLabels()).toEqual(["Refine U₁₁", "Refine U₃₃"]);
+  });
+
+  it("takes a shift-range down the U^ij lines' values", async () => {
     withAdp = true;
     await open();
     const ink = (k: number) => document.querySelector<HTMLElement>(`button.ink[data-path="phases.0.atoms.1.adp.${k}"]`)!;
@@ -426,14 +482,6 @@ describe("the Parameters panel's menus", () => {
     ink(1).dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true, cancelable: true }));
     flushSync();
     expect(ink(0).classList.contains("picked") && ink(1).classList.contains("picked")).toBe(true);
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    const box = (k: number) => document.querySelector<HTMLInputElement>(`[data-row="phases.0.atoms.1.adp.${k}"] input.vary`)!;
-    box(0).click();
-    flushSync();
-    box(1).dispatchEvent(new MouseEvent("mousedown", { shiftKey: true, bubbles: true, cancelable: true }));
-    box(1).dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true, cancelable: true }));
-    flushSync();
-    expect([box(0).checked, box(1).checked]).toEqual([true, true]);
   });
 
   it("leaves a key pressed in a row's own control to that control", async () => {

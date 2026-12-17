@@ -705,12 +705,14 @@
   // ---------------------------------------------------------------- menus
 
   /** The menu open: the filter row's, a phase band's, the Instrument band's,
-   *  or an atom row's. */
+   *  an atom row's, or an atom's U^ij matrix's. */
   type Open =
     | { kind: "filter"; at: MenuAt; anchor: HTMLElement }
     | { kind: "instrument"; at: MenuAt; anchor: HTMLElement }
     | { kind: "phase"; phase: number; at: MenuAt; anchor: HTMLElement }
-    | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null };
+    | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null }
+    | { kind: "adp"; phase: number; atom: number; path: string; at: MenuAt;
+        anchor: HTMLElement | null };
   let menu = $state<Open | null>(null);
   /** The small form a menu row opened, and the space-group dialog. */
   let ask = $state<{ at: { x: number; y: number }; label: string; fields: AskField[];
@@ -747,6 +749,38 @@
     menu = { kind: "atom", phase, atom, at, anchor: null };
   }
 
+  /** The matrix's own menu, opened by a right-click on its rows, as the
+   *  atom row's is. */
+  function adpMenu(event: MouseEvent, phase: number, atom: number, path: string) {
+    event.preventDefault();
+    const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY }
+      : below(event.currentTarget as HTMLElement);
+    menu = { kind: "adp", phase, atom, path, at, anchor: null };
+  }
+
+  /** Every U^ij DOF of an atom, filtered or not: exactly what the site
+   *  symmetry lets move (`phases.i.atoms.j.adp.*`), which the matrix's one
+   *  box frees or fixes together. */
+  function adpRows(atom: AtomRow): ParamRow[] {
+    const prefix = `${atom.path}.adp.`;
+    return rows.filter((r) => r.path.startsWith(prefix) && (r.refinable || r.vary));
+  }
+
+  /** The free elements of an atom's matrix, each with the DOF it names. */
+  function adpCells(path: string): { label: string; dof: ParamRow }[] {
+    for (const section of tree) {
+      for (const item of section.items) {
+        if (item.kind !== "atoms") continue;
+        const atom = item.atoms.find((a) => a.path === path);
+        if (atom) {
+          return (atom.adp?.cells ?? []).filter((c) => c.dof)
+            .map((c) => ({ label: c.label, dof: c.dof! }));
+        }
+      }
+    }
+    return [];
+  }
+
   const bulkLabel = (verb: string, n: number) =>
     query.trim() ? `${verb} ${n} matching` : `${verb} all ${n}`;
 
@@ -779,6 +813,14 @@
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
       ];
     }
+    if (m.kind === "adp") {
+      // one row per free element, ticked while it refines; a menu of
+      // checkboxes stays open while you tick (`gui/STYLE.md` § Components)
+      return adpCells(m.path).map(({ label, dof }) => ({
+        id: dof.path, label: `Refine ${label}`, checked: varyOf(dof, varyEdits),
+        disabled: busy || isHeld(dof), title: isHeld(dof) ? dof.held_because || "held" : undefined,
+      }));
+    }
     const aniso = siteOf(m.phase, m.atom)?.aniso ?? false;
     return [
       { id: "rename", label: "Rename…", ...gate },
@@ -792,6 +834,11 @@
   function chooseMenu(id: string) {
     const m = menu;
     if (!m) return;
+    if (m.kind === "adp") {
+      const cell = adpCells(m.path).find((c) => c.dof.path === id);
+      if (cell) setVary([cell.dof], !varyOf(cell.dof, varyEdits));
+      return;
+    }
     // the Anisotropic ADPs row is a checkbox, which keeps a menu open; this
     // one acts on the model and the panel reloads, so every row closes it
     menu = null;
@@ -1123,12 +1170,6 @@
         } else if (item.kind === "atoms" && column.startsWith(`${item.key}:`)) {
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
-            // the U^ij column: every anisotropic atom's free elements, read
-            // along the matrix's rows
-            if (field === "u") {
-              out.push(...(atom.adp?.dofs ?? []));
-              continue;
-            }
             if (atomHeld(atom) && field !== "occ" && field !== "biso") continue;
             const cell = field === "occ" ? atom.occ : field === "biso" ? atom.biso
               : (atom as any)[field].dof;
@@ -2073,18 +2114,33 @@
   {@const bisoState = triState(bisos.map((d) => varyOf(d, varyEdits)))}
   <div class="atomsw">
     <table class="atomtab">
+      <!-- two header rows, as a table with grouped heads sets them: the
+           group's head and its box span the three axes above, and every
+           column's own head sits on the lower row, so x, y and z each name
+           their column (the maintainer, 2026-12-17) -->
       <thead>
-        <tr>
-          <th class="aname">Atom</th>
-          <th>Species</th>
-          <th>Wyckoff</th>
-          <th class="lk" aria-label="hold"></th>
+        <tr class="group">
+          <th class="aname"></th>
+          <th></th>
+          <th></th>
+          <th class="lk"></th>
           <th colspan="3"><span class="thc">
             <span class="slot">{#if allDofs.length && staged}{@render badge(allDofs, "every position")}{:else if allDofs.length}<input type="checkbox" class="vary"
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
               onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Position
           </span></th>
+          <th></th>
+          <th></th>
+        </tr>
+        <tr>
+          <th class="aname">Atom</th>
+          <th>Species</th>
+          <th>Wyckoff</th>
+          <th class="lk" aria-label="hold"></th>
+          {#each AXES as axis (axis)}
+            <th class="axis"><span class="thc"><span class="slot"></span>{axis}</span></th>
+          {/each}
           <th><span class="thc">
             <span class="slot">{#if occs.length && staged}{@render badge(occs, "every occupancy")}{:else if occs.length}<input type="checkbox" class="vary"
               checked={occState === true} use:indeterminate={occState} disabled={busy}
@@ -2147,25 +2203,40 @@
           </tr>
           {#if atom.adp}
             {@const adp = atom.adp}
+            {@const tensor = adpRows(atom)}
+            {@const tensorState = groupState(tensor)}
             <!-- the U^ij matrix opens under an anisotropic atom (WP-2214 row
                  130), its rows and columns under x, y and z. The upper
-                 triangle only, since U is symmetric by definition. A free
-                 element carries its box and number as a coordinate does; an
-                 element the site ties is greyed and names what it equals
-                 (the maintainer's ruling of 2026-12-17) -->
+                 triangle only, since U is symmetric by definition. Each
+                 element is named, a free one carries its number and a tied
+                 one names what it equals (the maintainer's rulings of
+                 2026-12-17). Brackets set the six as one matrix, and one box
+                 at its left frees or fixes the whole tensor, as GSAS-II's
+                 per-atom U flag does; one element at a time is the matrix's
+                 own menu -->
             {#each MATRIX as line, r (r)}
-              <tr class="uij" data-adp={r === 0 ? atom.path : undefined}>
-                <td class="aname">{#if r === 0}<Help for={paramKey(adp.cells[0].component?.help_key
+              <tr class="uij" data-adp={r === 0 ? atom.path : undefined}
+                oncontextmenu={(e) => adpMenu(e, item.phase, atom.index, atom.path)}>
+                <td class="aname">{#if r === 0}<button class="ib more" aria-label="{atom.label} Uij actions"
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.kind === "adp" && menu.path === atom.path}
+                    title="Refine one element at a time"
+                    onclick={(e) => toggleMenu({ kind: "adp", phase: item.phase, atom: atom.index,
+                      path: atom.path, at: below(e.currentTarget), anchor: e.currentTarget })}
+                    >{@render dots()}</button><Help for={paramKey(adp.cells[0].component?.help_key
                   ?? adp.dofs[0]?.help_key ?? null)}>U<sub>ij</sub></Help>{/if}</td>
                 <td></td>
                 <td></td>
-                <td class="lk"></td>
+                <td class="lk">{#if r === 0 && tensor.length}<input type="checkbox" class="vary"
+                  checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
+                  aria-label="refine {atom.label}'s whole Uij"
+                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)} />{/if}</td>
                 {#each line as at, j (j)}
-                  <td class="v">{#if at !== null}
+                  <td class="v m" class:top={r === 0} class:end={r === 2} class:open={j === 0}
+                    class:shut={j === 2}>{#if at !== null}
                     {@const cell = adp.cells[at]}
                     <span class="cv" data-u={cell.label} data-row={cell.dof?.path}>
-                      <span class="sr">{cell.label}</span>
-                      <span class="slot">{#if cell.dof}{@render box(cell.dof, `${item.key}:u`)}{/if}</span>
+                      <span class="ul">{cell.label}</span>
                       {#if cell.dof}{@render value(cell.dof, `${item.key}:u`, false)}
                       {:else if cell.relation}<span class="rel" class:mono={cell.relation === "0"}>{cell.relation}</span>
                       {:else if cell.component}{@render value(cell.component, `${item.key}:u`, false)}{/if}
@@ -2886,11 +2957,22 @@
 
   /* the atom row's ⋯ hangs in the name's gutter, over the sticky cell's
      own left padding, and shows on hover, on selection, on keyboard focus
-     and while its menu is open, by opacity, so its appearing moves nothing */
+     and while its menu is open, by opacity, so its appearing moves nothing.
+     The splitter's grip reaches 4 px into the panel, so the button starts
+     there and stops 2 px short of the name, and it is no taller than a
+     compact row (measured 2026-12-17, WP-2378). At the icon button's 28 px
+     its first 4 px were the grip's, it covered the name's first pixel and
+     it overhung a compact row by 2 px. 20 px is Apple's macOS minimum; WCAG
+     2.2's 24 px (SC 2.5.8) does not fit the gutter, a question for the
+     maintainer */
   .atomtab .more {
     position: absolute;
-    left: -1px;
+    left: 4px;
     top: 50%;
+    min-width: 20px;
+    width: 20px;
+    height: 24px;
+    padding: 0;
     transform: translateY(-50%);
     opacity: 0;
   }
@@ -2901,10 +2983,67 @@
     opacity: 1;
   }
 
+  /* the matrix's ⋯ sits on its first row and shows while any of its three
+     rows is under the pointer */
   @media (hover: hover) {
-    .atomtab tr[data-atom]:hover .more {
+    .atomtab tr[data-atom]:hover .more,
+    .atomtab tr.uij:hover .more,
+    .atomtab tr.uij:has(+ tr.uij:hover) .more,
+    .atomtab tr.uij:has(+ tr.uij + tr.uij:hover) .more {
       opacity: 1;
     }
+  }
+
+  /* the group head's row carries only Position; the columns' own heads sit
+     on the row below, x, y and z over their numbers */
+  .atomtab thead tr.group th {
+    height: auto;
+    padding-top: 6px;
+  }
+
+  /* an element's name, muted as the table's heads are */
+  .atomtab .ul {
+    color: var(--muted);
+  }
+
+  /* square brackets set the six elements as one matrix (the maintainer asked
+     for the tensor to read as one, 2026-12-17). Drawn in the columns'
+     padding, so they cost the table no width */
+  .atomtab td.m {
+    position: relative;
+  }
+
+  .atomtab td.m.open::before,
+  .atomtab td.m.shut::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    border: 0 solid var(--line-strong);
+    pointer-events: none;
+  }
+
+  .atomtab td.m.open::before {
+    left: -6px;
+    border-left-width: 1px;
+  }
+
+  .atomtab td.m.shut::after {
+    right: 8px;
+    border-right-width: 1px;
+  }
+
+  .atomtab td.m.top::before,
+  .atomtab td.m.top::after {
+    top: 4px;
+    border-top-width: 1px;
+  }
+
+  .atomtab td.m.end::before,
+  .atomtab td.m.end::after {
+    bottom: 4px;
+    border-bottom-width: 1px;
   }
 
   .atomtab td.site {
