@@ -228,6 +228,31 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       choice is the maintainer's. [WP-2382](2382-a-background-drawn-through-points-the-user-places.md)
       carries the practice survey, a measurement and the decision brief. Building it is that
       WP's, after the ruling, and it does not block the swap.
+- [x] **The start screen's lockup and version** (inventory row 213, amended). Yue, 2026-12-17:
+      "Why did we drop the word mark … I think it's okay to have the lockup and the version
+      number on the start screen." The 2026-11-10 ruling ("drop the wordmark and other random
+      infoslop") was given on the header; WP-2214 row 213 extended it to the start screen under
+      the 2026-11-11 audit ruling ("work it out as you go"). Row 213 is marked amended there. The
+      site's mark and the `rietx` wordmark head the left column, the version under them, as the
+      prototype draws them (`gui/src/next/Lockup.svelte`, its mark held to
+      `docs/landing/src/favicon.svg` by `tests/test_manual.py`). The version stays in Settings.
+- [x] **Settings' Density and Numbers.** Yue, 2026-12-17: "Can you look into the density and
+      the number format?" No ruling dropped them. The maintainer ruled the dialog holds theme,
+      density and number format (2026-11-07), and density's three stops (2026-11-06). WP-2215
+      built the theme alone and deferred the other two "with the first piece that draws what
+      they change" (its settled call). No later piece took them up. Both are built as the
+      prototype defines them, each defaulting to today's look. Density stamps `data-density`
+      on the root, and `gui/src/next/next.css` moves the type steps, `--row-h`, the bars and
+      the tab strips. Numbers is read by `gui/src/lib/numslot.ts`, the Parameters panel's
+      formatter. Both are `ui` keys in `state_dir/settings.json` through `/api/settings`
+      (`gui/src/lib/prefs.svelte.ts`), beside the theme. They need no `viz/theme.py` function,
+      because no Python page reads them.
+- [x] **A placeholder in the words' face.** Yue, 2026-12-17: "the placeholder text in the text
+      fields is in monospace font. Why is that?" A number box sets its value in IBM Plex Mono,
+      as numbers are (`gui/STYLE.md` § Type). A placeholder takes its box's face unless told
+      otherwise, so `default` or `none` in a number box came out mono. A placeholder is always
+      a word (§ Numbers and words on screen), so one rule in `gui/src/next/next.css` sets every
+      placeholder in the words' face, `--sans-family`.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -261,6 +286,70 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17** — frame, the start screen and Settings. The start screen shows the rietx
+  lockup and the version again, above New project…. Settings now offers Density and Numbers
+  beside the theme, as the prototype draws them. Density moves the words, the parameter rows,
+  the bars and the tab strips together. Numbers can write every Parameters value plain. Both
+  are kept with the person's settings, and both default to today's look. A placeholder in a
+  number box is now set in the words' face, not in mono. PR #2348 carries this work.
+  *Answers to Yue's three questions.* (1) The wordmark: on 2026-11-10 the maintainer said
+  "drop the wordmark and other random infoslop (this comment could be generalised to more of
+  the gui)". That was said of the header (WP-2214 row 3). Row 213 extended it to the start
+  screen under the 2026-11-11 audit ruling, "Yes, work it out as you go". Row 213 is now
+  marked amended, dated 2026-12-17; row 3 stands for the header. (2) Density and number
+  format: no ruling dropped them. The maintainer ruled the dialog holds both (2026-11-07).
+  WP-2215 built the theme alone and deferred the other two "with the first piece that draws
+  what they change". No later piece took them up. (3) The monospace placeholder: a number box
+  sets its value in IBM Plex Mono, as every number is. A placeholder takes its box's face
+  unless a rule says otherwise, and none did.
+  *Done*: `gui/src/next/Lockup.svelte` (the favicon's mark, held to it by
+  `tests/test_manual.py`, beside app.css's `.wordmark`); the version under it in
+  `Start.svelte`; inventory row 213 walked again (`tests/test_gui_inventory_browser.py`).
+  `gui/src/lib/prefs.svelte.ts` (the choices, their words and readers); Settings' two rows;
+  `Frame.svelte` reads and saves both through `/api/settings`; `next.css`'s
+  `:root[data-density]` stops; `--row-h` lifted from `Params.svelte` to `next.css` (one line);
+  `lib/numslot.ts` reads the Numbers choice; `lib/resize.ts:GRAPHS_MIN_BY_DENSITY`. The
+  placeholder rule and `--sans-family` in `next.css`. STYLE.md § Type, § Spacing and density
+  and § Numbers and words on screen; the manual's Settings section and the quickstart's start
+  screen. `tests/test_gui_settings_browser.py` (3 cases, real clicks).
+  *Settled by Claude*: (a) the choices are `ui` keys in `state_dir/settings.json` beside the
+  theme, since they are about the person (WP-1044's rule); no `viz/theme.py` function, since no
+  Python page reads them. (b) Each stop takes the prototype's values for the words, the rows,
+  the top and status bars and the tab strips. (c) `--text-sm` and `--text-band` move one pixel
+  a stop. STYLE says the steps scale with density, and it wins over the prototype, which holds
+  its small text still. (d) `--text-xs` stays, since it sets a number inside a fixed 18 px ring.
+  (e) Buttons and spacing keep their size, as the prototype's do. (f) Plain spells a tiny or
+  huge value digit for digit, and an esd past twelve places sets the last place. (g) The
+  version reads "Version X" in the muted ink under the lockup, as the prototype writes it.
+  (h) Every placeholder takes the words' face, because STYLE makes every placeholder a word;
+  the new page has no number-pattern placeholder.
+  *Review* (`/code-review high --fix`): two findings, both fixed. Plain drew a value with a
+  sub-1e-12 esd as zero (fixed by the review). Reading's wider graph strip (397 px) passed the
+  382 px floor the frame stacks by, so a 742-758 px window overflowed; the floor is now
+  measured per stop.
+  *Not done, for a later piece*: Numbers reaches the Parameters panel only. The Interactive
+  sliders (`lib/interactive.ts:fixFormat`) and History's comparison (`lib/history.ts:formatSide`)
+  have formatters of their own; both sit in other runners' areas, so they were left and
+  STYLE says so. Density does not reach the Pattern graph's title bar or the action bar, whose
+  heights are literals in `Pattern.svelte` and `ActionBar.svelte`; the prototype moves its
+  graph bar with density. The model panel's 360 px floor was not re-measured at Reading.
+  *Measured* (`[dev]` venv plus python `playwright`, darwin arm64; other sessions' suites
+  shared the machine, load 20-37): the fast selection on the tree merged with main at
+  `522e05103`, 1 failed, 18902 passed, 559 skipped, 31 xfailed, about 17 min. The failure was
+  the manual's 50 000-character page cap on `reference/gui-guide.md`, which main's own growth
+  and the new Settings words together passed; the section was shortened and the row passes.
+  No baseline was measured, so the count is not compared. The three added cases are the new
+  browser file, 5.7 s together. vitest on the merged tree: 1271 passed in 82 files.
+  svelte-check, ruff and vale clean (vale's 323 warnings are all on lines this branch did not
+  write); `tests.reader_output` unchanged. Under load 65-128 earlier, vitest timed out 3-5
+  cases in `App.test.ts` and `next/projectSwitch.test.ts`; main's own source timed out the
+  same case under the same load. Two inventory sections failed once at load 128 (rows 244 and
+  55) and passed alone.
+  *Questions for Yue*: none new. The look of Reading and Compact is the prototype's; the review
+  page can show both if wanted.
+  Next: wire the Interactive and History formatters to the Numbers choice, and the graph bar and
+  action bar to density, when those files are free.
 
 - **2026-12-17** — plans (named plans and ⌘Z), the maintainer's rulings of the day. A plan can
   now be saved under a name and reused in any project on the computer. The Plan menu lists the

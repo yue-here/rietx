@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { editText, expWidth, numParts, slotWidth, slotsFor, wantsSci } from "./numslot";
+import { numberFormat } from "./prefs.svelte";
 
 describe("number slots (WP-2126)", () => {
   it("writes scientific below 0.01 and from 10 000 up, plain between", () => {
@@ -60,5 +61,38 @@ describe("number slots (WP-2126)", () => {
       expect(Number(editText(v))).toBe(v);
     }
     expect(editText(Infinity)).toBe("");
+  });
+});
+
+describe("Settings' Numbers choice (Yue, 2026-12-17: \"look into … the number format\")", () => {
+  afterEach(() => {
+    numberFormat.value = "sci";
+  });
+
+  it("is scientific when small or large by default, today's look", () => {
+    expect(numberFormat.value).toBe("sci");
+    expect(numParts(0.00152, 0.00003).exp).toBe(-3);
+  });
+
+  it("writes every slotted number plain under Plain, and reserves no exponent", () => {
+    numberFormat.value = "plain";
+    expect(wantsSci(0.0099)).toBe(false);
+    expect(wantsSci(25_000)).toBe(false);
+    expect(numParts(0.00152, 0.00003)).toEqual({ int: "0", frac: "00152", tail: "(3)", exp: null });
+    expect(numParts(25000, 300)).toEqual({ int: "25000", frac: "", tail: "(300)", exp: null });
+    expect(slotsFor([{ value: 0.05, esd: null }, { value: 0.005, esd: null }]).exp).toBe(0);
+  });
+
+  it("spells out a magnitude JavaScript would print in e-form", () => {
+    numberFormat.value = "plain";
+    expect(numParts(2.7725887e-7, null)).toEqual({ int: "0", frac: "000000277259", tail: "", exp: null });
+    expect(numParts(1.23456e21, null)).toEqual(
+      { int: "1234560000000000000000", frac: "", tail: "", exp: null });
+  });
+
+  it("keeps a tiny value's digits when its esd is past twelve places", () => {
+    numberFormat.value = "plain";
+    expect(numParts(1.5e-13, 2e-15)).toEqual(
+      { int: "0", frac: "000000000000150", tail: "(2)", exp: null });
   });
 });

@@ -418,7 +418,7 @@ frame as they are.
 | # | Feature | Today | Home | Rests on | F |
 |---|---|---|---|---|---|
 | 212 | The start screen | Start | kept | WP-2131 | |
-| 213 | Its wordmark and version | Start | removed | the maintainer, 2026-11-10 | 4 |
+| 213 | Its wordmark and version | Start | ~~removed~~ kept: the lockup (mark and wordmark) and the version head the left column, as the prototype draws them; the version stays in Settings too | the maintainer, 2026-11-10; **amended 2026-12-17** (Yue: "I think it's okay to have the lockup and the version number on the start screen"; WP-2378) | 4 |
 | 214 | New project…, Open…, Back to the project | Start | kept | WP-2131 | |
 | 215 | Manual and Tutorials links | Start | kept | WP-2131 | |
 | 216 | Recent projects, their ⋯ and right-click menus, Locate… | Start | kept | WP-2131 | |
