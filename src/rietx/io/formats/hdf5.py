@@ -54,6 +54,22 @@ d-spacing, an ω rocking curve, a φ ring) is refused naming it, and an
 unrecognisable one reads as 2θ and says so.  Q is refused rather than
 converted, since the conversion needs a wavelength the reader must not assume.
 
+**A declared flight time is the rule's second row**: an ``@axes`` dataset whose
+``@units`` state microseconds reads onto ``PatternData.tof``.  The unit is the
+declaration; a flight-time *name* with no unit, or another one, is refused
+(the container holds µs, and which unit the file meant is not the reader's to
+assume), and a µs unit on an axis whose name says another quantity is a
+contradiction, refused.  The search tier never reads one: a found axis is
+inference, and a flight time is read only where a group declares it.
+
+**The intensity basis of a flight-time pattern comes from the signal's**
+``@units`` **and nothing else** (:func:`base.basis_from_unit`, ``xy``'s
+reading): a count per µs is ``'density'``, any other count ``'counts'``.  No
+other ``NXdata`` field states it, so with no such unit the basis is ``None``,
+``PATTERN_INTENSITY_BASIS_UNKNOWN`` says so, and a fit refuses until the caller
+declares it (:func:`~rietx.schemas.pattern.require_intensity_basis`), the shape
+``gsas`` and ``xy`` have.
+
 **σ, in the tiers the other formats use**: the ``errors`` dataset where the
 group declares one (structural, trusted); the Poisson fallback where every
 intensity in the scan is a whole number (counts); and otherwise **withheld**
@@ -77,11 +93,12 @@ import numpy as np
 
 from ..._about import DIST_NAME, HDF5_EXTRA
 from ...schemas.common import Diagnostic
-from ...schemas.pattern import PatternData
+from ...schemas.pattern import AxisKind, PatternData
 from .base import (
     PatternFormat,
     ScanInfo,
     ascending,
+    basis_from_unit,
     check_axis,
     head,
     pattern_data,
@@ -106,7 +123,8 @@ MIN_Q_SPAN_PER_ANGSTROM = 1.0
 
 
 def _norm(text: str) -> str:
-    return re.sub(r"[^a-z0-9å]", "", text.lower())
+    # the micro sign and the Greek mu both spell the prefix: ``µs`` is ``us``
+    return re.sub(r"[^a-z0-9å]", "", re.sub("[µμ]", "u", text.lower()))
 
 
 #: Axis names that are 2θ, normalised.  ``polar_angle`` is the NeXus name for
@@ -123,22 +141,24 @@ _OTHER_NAMES: dict[str, str] = {
              "at one fixed 2θ",
     "phi": "a φ rotation — one ring of a pole figure",
     "chi": "a χ tilt — one arc of a pole figure",
-    "tof": "a neutron flight time, which this reader does not read",
-    "timeofflight": "a neutron flight time, which this reader does not read",
     "energy": "a photon energy — an energy-dispersive scan",
 }
 #: Units that say what an axis is when its name does not, normalised.
 _OTHER_UNITS: dict[str, str] = {
     **{u: _Q for u in ("1angstrom", "angstrom1", "1å", "å1", "1a", "a1",
                        "1nm", "nm1", "invangstrom")},
-    **{u: "a neutron flight time, which this reader does not read"
-       for u in ("us", "µs", "microsecond", "microseconds")},
     **{u: "a photon energy — an energy-dispersive scan" for u in ("ev", "kev")},
     **{u: "an angle in radians, which this reader does not convert to degrees"
        for u in ("rad", "radian", "radians", "mrad")},
     **{u: "a d-spacing" for u in ("a", "å", "ang", "angstrom", "angstroms",
                                   "nm", "nanometre", "nanometer")},
 }
+#: Axis names that are a neutron flight time, normalised.  Read as one only
+#: with a unit in :data:`_MICROSECOND_UNITS` (:func:`_classify`).
+_TOF_NAMES = frozenset({"tof", "timeofflight"})
+#: Units of a flight time in µs, normalised (``µs`` and ``μs`` normalise to
+#: ``us``): the one unit ``PatternData.tof`` holds.
+_MICROSECOND_UNITS = frozenset({"us", "usec", "microsecond", "microseconds"})
 #: Series-axis names that are the specimen temperature, normalised.
 _TEMPERATURE_NAMES = frozenset({"temperature", "temp", "sampletemperature"})
 #: Units of a temperature, normalised (``°C`` normalises to ``c``).
@@ -208,29 +228,44 @@ def _names(value: Any) -> list[str] | None:
     return [n.strip() for n in re.split(r"[:,]", one)]
 
 
-def _classify(name: str, units: str | None) -> tuple[bool, str | None]:
-    """``(is 2θ, what else it is)`` from the axis's own name and units.
+def _classify(name: str, units: str | None) -> tuple[AxisKind | None, str | None]:
+    """``(the axis it is, what else it is)`` from the axis's own name and units.
 
     A unit that says what the axis is outranks the name, so ``two_theta`` in
     radians is refused rather than read as degrees.  A name carrying its unit
     as a suffix (pyFAI writes ``2th_deg``, ``q_nm^-1``; other writers
     ``two_theta_rad``) is split at the last ``_`` that leaves a vocabulary word
-    before it, when the whole name is not already one."""
+    before it, when the whole name is not already one.
+
+    A flight time is the unit's to declare: a µs unit reads as ``"tof"``
+    unless the name says another quantity, which contradicts it; a flight-time
+    name in no unit or another is refused, the container holding µs only."""
     raw = name.rsplit("/", 1)[-1]
     key = _norm(raw)
-    known = _TWO_THETA_NAMES | set(_OTHER_NAMES)
+    known = _TWO_THETA_NAMES | _TOF_NAMES | set(_OTHER_NAMES)
     if key not in known:
         cuts = [i for i, c in enumerate(raw) if c == "_"]
         for i in reversed(cuts):
             if _norm(raw[:i]) in known:
                 key, units = _norm(raw[:i]), units or raw[i + 1:]
                 break
-    said = _OTHER_UNITS.get(_norm(units or ""))
+    unit = _norm(units or "")
+    if unit in _MICROSECOND_UNITS:
+        if key in known and key not in _TOF_NAMES:
+            return None, ("a flight time by its unit and not by its name, a "
+                          "declaration that contradicts itself")
+        return "tof", None
+    said = _OTHER_UNITS.get(unit)
     if said is not None:
-        return False, said
+        return None, said
+    if key in _TOF_NAMES:
+        return None, ("a neutron flight time "
+                      + (f"in {units!r}" if units else "with no unit stated")
+                      + ", and a pattern holds flight times in µs only, so "
+                      "which unit the file meant is not the reader's to assume")
     if key in _TWO_THETA_NAMES:
-        return True, None
-    return False, _OTHER_NAMES.get(key)
+        return "two_theta", None
+    return None, _OTHER_NAMES.get(key)
 
 
 def _is_temperature(f: Any, axis: str) -> bool:
@@ -390,7 +425,8 @@ def _declared_reel(f: Any, gname: str, *, path: Path, h5py: Any) -> _Reel | None
 def _x_dim(f: Any, by_dim: dict[int, str], ndim: int, *, path: Path,
            gname: str) -> int:
     """Which declared axis is the pattern's abscissa, the other being the
-    series coordinate.  A temperature never is; a 2θ name decides; failing one,
+    series coordinate.  A temperature never is; a 2θ name or a µs unit decides;
+    failing one,
     a name the axis rule refuses (so the refusal is reached).  Failing both,
     an unclassified axis is taken only where nothing else could be the
     abscissa — a 1-D signal's, or the one declared on a 2-D signal's last
@@ -406,13 +442,15 @@ def _x_dim(f: Any, by_dim: dict[int, str], ndim: int, *, path: Path,
             "as an axis, a temperature — the series coordinate of a reel, not the "
             "abscissa its points were measured against")
     kinds = {d: _classify(a, _attr(f[a], "units")) for d, a in candidates.items()}
-    two_theta = [d for d, (tt, _) in kinds.items() if tt]
-    if len(two_theta) == 2:
+    read = [d for d, (kind, _) in kinds.items() if kind is not None]
+    if len(read) == 2:
+        shown = " and ".join(_stated(f, candidates[d]) for d in sorted(read))
         raise ValueError(
-            f"{path.name}: {gname} declares a 2θ axis on both dimensions, so its "
-            "signal is a two-angle map, not a reel of powder patterns")
-    if two_theta:
-        return two_theta[0]
+            f"{path.name}: {gname} declares {shown}, an abscissa on both "
+            "dimensions, so its signal is a two-axis map, not a reel of powder "
+            "patterns")
+    if read:
+        return read[0]
     named = [d for d, (_, other) in kinds.items() if other is not None]
     if len(named) == 1:
         return named[0]
@@ -521,15 +559,23 @@ def _reel(f: Any, *, path: Path, h5py: Any) -> _Reel:
 
 
 def _check_axis(f: Any, reel: _Reel, *, path: Path,
-                diagnostics: list[Diagnostic] | None) -> str:
+                diagnostics: list[Diagnostic] | None) -> tuple[AxisKind, str]:
+    """``(the axis the pattern is read on, the axis as stated)``, or a refusal."""
     stated = _stated(f, reel.axis)
-    two_theta, other = _classify(reel.axis, _attr(f[reel.axis], "units"))
+    kind, other = _classify(reel.axis, _attr(f[reel.axis], "units"))
     if reel.declared:
+        if kind == "tof":
+            return "tof", stated
         check_axis(stated, path=path, field=f"the axis {reel.group}/@axes names",
-                   two_theta=two_theta, other=other,
-                   remedy="Export the pattern against 2θ instead.",
+                   two_theta=kind == "two_theta", other=other,
+                   remedy=("Export the pattern against 2θ, or against a flight "
+                           "time whose @units is microsecond, instead."),
                    diagnostics=diagnostics)
-        return stated
+        return "two_theta", stated
+    if kind == "tof":
+        other = ("a neutron flight time by its unit, which is read only where "
+                 "an NXdata group declares it as the axis")
+    two_theta = kind == "two_theta"
     both = ""
     if other is None and not two_theta:
         x = np.asarray(f[reel.axis][()], dtype=np.float64)
@@ -554,7 +600,7 @@ def _check_axis(f: Any, reel: _Reel, *, path: Path,
                      "dimension of the block with a span a 2θ scan can have, "
                      "which is inference." + both),
                diagnostics=diagnostics)
-    return stated
+    return "two_theta", stated
 
 
 def _entry_text(f: Any, block: str, h5py: Any) -> tuple[str | None, str | None]:
@@ -630,7 +676,7 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
         with h5py.File(p, "r") as f:
             reel = _reel(f, path=p, h5py=h5py)
             n_scans = _n_scans(f, reel)
-            axis = _check_axis(f, reel, path=p, diagnostics=diagnostics)
+            kind, axis = _check_axis(f, reel, path=p, diagnostics=diagnostics)
             require_scan(n_scans, scan, path=p,
                          scans=lambda: list_hdf5_scans(p))
             index = 0 if scan is None else scan
@@ -650,14 +696,48 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
                                             diagnostics=diagnostics)
             _, temperature = _series_value(f, reel, index)
             title, sample = _entry_text(f, reel.block, h5py)
-        tt, y, sig = ascending(x, y, sigma, path=p, fmt=HDF5,
+        # the signal's unit is the one NXdata field that can state it; the
+        # constant-wavelength arm ignores the field, as it does from ``xy``
+        basis = basis_from_unit(units or "")
+        if kind == "tof" and basis is None:
+            _no_basis_diagnostic(p, reel, units, diagnostics)
+        xs, y, sig = ascending(x, y, sigma, path=p, fmt=HDF5, axis=kind,
                                diagnostics=diagnostics)
-        return pattern_data(p, tt, y, sig, source_file=p.name, format="hdf5",
+        return pattern_data(p, xs, y, sig, axis=kind, intensity_basis=basis,
+                            source_file=p.name, format="hdf5",
                             scan=index, scan_count=n_scans, scan_axis=axis,
                             title=title, sample=sample, intensity_unit=units,
                             temperature_k=temperature)
 
     return _guarded(p, work)
+
+
+def _no_basis_diagnostic(p: Path, reel: _Reel, units: str | None,
+                         diagnostics: list[Diagnostic] | None) -> None:
+    """Say that a flight-time pattern's ordinate basis is undetermined, and
+    name both answers (``gsas``'s code, in this format's terms)."""
+    if diagnostics is None:
+        return
+    said = (f"its unit is {units!r}, which names neither a count nor a count "
+            "per µs" if units else "it states no unit")
+    diagnostics.append(Diagnostic(
+        level="warning", code="PATTERN_INTENSITY_BASIS_UNKNOWN",
+        where=["intensity_basis"],
+        message=(f"{p.name}: this is a flight-time pattern, and the signal "
+                 f"{reel.block} is the one field that could say whether a "
+                 f"channel holds the counts it recorded ('counts') or those "
+                 f"counts already divided by the channel width ('density'): "
+                 f"{said}. The two differ by W(T), a slope in flight time "
+                 f"that a displacement parameter pays for, not a scale a "
+                 f"refinement absorbs. The pattern is read with "
+                 f"intensity_basis None, and a fit of it is refused until one "
+                 f"is declared"),
+        suggestion=("set pattern.intensity_basis to 'counts' or to 'density' "
+                    "from how the data were reduced — 'counts' if a channel "
+                    "holds what it recorded, 'density' if it holds counts per "
+                    "µs; until then Refinement.fit, run_stage, predict and "
+                    "suggest raise a ValueError naming the argument rather "
+                    "than guess")))
 
 
 def list_hdf5_scans(path: str | Path) -> list[ScanInfo]:
@@ -702,8 +782,9 @@ HDF5 = PatternFormat(
     title="NeXus / HDF5 reel (.nxs, .h5)",
     extensions=(".nxs", ".h5", ".hdf5", ".hdf"),
     sniff=("the HDF5 signature at offset 0; the patterns are the NXdata group's "
-           "declared @signal against its @axes, or, with none declared, the one "
-           "2-D block a monotonic 2θ-like axis matches. Reading needs the "
+           "declared @signal against its @axes (2θ, or a flight time in µs), or, "
+           "with none declared, the one 2-D block a monotonic 2θ-like axis "
+           "matches. Reading needs the "
            f"'{HDF5_EXTRA}' extra (h5py)"),
     sigma=("the NXdata group's errors dataset where it declares one; the Poisson "
            "fallback for a scan of whole numbers, which are counts; otherwise "

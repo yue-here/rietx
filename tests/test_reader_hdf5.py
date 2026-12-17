@@ -515,16 +515,6 @@ def test_every_exception_a_parser_can_raise_leaves_as_a_value_error(error,
     assert type(r.value) is ValueError
 
 
-def test_a_declared_flight_time_axis_is_refused_by_name(tmp_path):
-    """The reader's choice, written in ``io/CLAUDE.md``'s ``hdf5`` row: a bank
-    fit needs an intensity basis no NXdata field states."""
-    tt, block = reel(n_scans=1)
-    path = write_nexus(tmp_path / "t.nxs", np.linspace(1000.0, 20000.0, len(tt)),
-                       block[0], axis_name="tof", axis_units="us")
-    with pytest.raises(ValueError, match="neutron flight time"):
-        rx.read_pattern(path)
-
-
 def test_a_found_span_that_fits_both_2theta_and_q_is_read_and_names_q(tmp_path):
     """One reading kept and the other named (Rule 1): a span of 5-25 is a scan
     of 2θ or a Q axis in Å⁻¹, read as 2θ with the warning saying so; a span only
@@ -543,3 +533,140 @@ def test_a_found_span_that_fits_both_2theta_and_q_is_read_and_names_q(tmp_path):
                                      axis_name="x"), scan=0)
     assert [d.code for d in found] == ["PATTERN_X_AXIS_ASSUMED"]
     assert "momentum transfer" not in found[0].message
+
+
+# ------------------------------------------------------ a declared flight time
+#: A flight-time axis in µs, as an NXdata group declares one (``tof`` against
+#: ``@units``), for the block :func:`reel` writes.
+_TOF = np.linspace(2000.0, 20000.0, 300)
+
+
+def _silicon_and_bank():
+    from rietx.schemas.structure import Atom, Cell, Phase, Structure
+    P = rx.Parameter
+    a = 5.4311946
+    cell = Cell(a=P(value=a), b=P(value=a), c=P(value=a), alpha=P(value=90.0),
+                beta=P(value=90.0), gamma=P(value=90.0))
+    si = Structure(phases=[Phase(
+        name="Si", space_group="F d -3 m :2", cell=cell, scale=P(value=1.0),
+        atoms=[Atom(label="Si", species="Si", x=P(value=0.125),
+                    y=P(value=0.125), z=P(value=0.125), biso=P(value=0.5))])])
+    profile = rx.ProfileTOF(alpha1=P(value=0.45), beta0=P(value=0.055),
+                            beta1=P(value=0.003), sig1=P(value=300.0))
+    return si, rx.Instrument.tof_neutron_bank(
+        difc=12000.0, tzero=-5.0, two_theta_bank_deg=90.0, profile=profile)
+
+
+def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
+    """A declared µs axis reads onto ``PatternData.tof``, silently as to the
+    axis (the policy's second row).  No NXdata field but the signal's unit can
+    state the intensity basis, and this signal states none, so the basis is
+    ``None``, the reader says so, and a fit refuses until the caller declares
+    it, the shape ``gsas`` and ``xy`` have (``require_intensity_basis``)."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name="tof",
+                       axis_units="microsecond")
+    pat, found = _read(path)
+    assert pat.axis == "tof" and pat.two_theta is None
+    assert pat.tof == list(_TOF) and pat.intensity == list(block[0])
+    assert pat.intensity_basis is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_BASIS_UNKNOWN"]
+    assert "states no unit" in found[0].message
+    assert pat.metadata["scan_axis"] == "tof [microsecond]"
+
+    si, bank = _silicon_and_bank()
+    ref = rx.Refinement(si, bank, history=False)
+    with pytest.raises(ValueError, match="intensity_basis is None") as err:
+        ref.fit(pat)
+    assert str(err.value).startswith("Refinement.fit(): ")
+    # the caller's declaration is the way past it
+    from rietx.schemas.pattern import require_intensity_basis
+    require_intensity_basis(pat.model_copy(update={"intensity_basis": "counts"}),
+                            "Refinement.fit()")
+
+
+@pytest.mark.parametrize("units,basis", [
+    ("counts", "counts"), ("Counts", "counts"),
+    ("counts/us", "density"), ("counts per microsecond", "density"),
+    ("counts/µs", "density")])
+def test_a_stated_signal_unit_sets_the_basis(units, basis, tmp_path):
+    """The signal's ``@units`` is read as ``xy``'s y unit is
+    (``base.basis_from_unit``): a count per µs is a density, any other count
+    a count per channel; and then nothing is reported."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name="tof",
+                       axis_units="us", signal_units=units)
+    pat, found = _read(path)
+    assert pat.axis == "tof" and pat.intensity_basis == basis
+    assert found == []
+
+
+def test_a_signal_unit_naming_neither_leaves_the_basis_unknown(tmp_path):
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name="tof",
+                       axis_units="us", signal_units="arbitrary units")
+    pat, found = _read(path)
+    assert pat.intensity_basis is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_BASIS_UNKNOWN"]
+    assert "'arbitrary units'" in found[0].message
+
+
+@pytest.mark.parametrize("name,units", [
+    ("tof", "µs"), ("tof", "μs"), ("time_of_flight", "microseconds"),
+    ("x", "us"), ("tof_us", None)])
+def test_a_microsecond_unit_is_the_declaration(name, units, tmp_path):
+    """The unit declares the flight time, whatever spells the prefix, on an
+    axis whose name says nothing or says a flight time, and as a name suffix."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name=name,
+                       axis_units=units)
+    pat, _ = _read(path)
+    assert pat.axis == "tof" and pat.tof[0] == pytest.approx(2000.0)
+
+
+@pytest.mark.parametrize("name,units,what", [
+    ("tof", None, "no unit stated"), ("tof", "ms", "in 'ms'"),
+    ("two_theta", "us", "contradicts itself"), ("q", "microsecond",
+                                                 "contradicts itself")])
+def test_a_flight_time_without_a_microsecond_unit_is_refused(name, units, what,
+                                                             tmp_path):
+    """A flight-time name in no unit or another is not read (the container
+    holds µs, and the reader does not pick the file's unit), and a µs unit on
+    an axis named for another quantity contradicts itself."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name=name,
+                       axis_units=units)
+    with pytest.raises(ValueError, match=what) as refusal:
+        rx.read_pattern(path)
+    assert "t.nxs" in str(refusal.value)
+
+
+def test_a_flight_time_reel_reads_by_scan_against_its_temperatures(tmp_path):
+    _, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "r.nxs", _TOF, block, axis_name="tof",
+                       axis_units="us", signal_units="counts",
+                       series=("temperature", [10.0, 20.0, 30.0], "K"))
+    pat, found = _read(path, scan=2)
+    assert pat.axis == "tof" and pat.intensity == list(block[2])
+    assert pat.metadata["temperature_k"] == "30.0" and found == []
+    assert [s.temperature_k for s in list_scans(path)] == [10.0, 20.0, 30.0]
+
+
+def test_a_flight_time_on_both_dimensions_is_a_map_and_refused(tmp_path):
+    _, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "m.nxs", _TOF, block, axis_name="tof",
+                       axis_units="us", series=("two_theta", [30.0, 60.0, 90.0],
+                                                "degrees"))
+    with pytest.raises(ValueError, match="two-axis map"):
+        rx.read_pattern(path, scan=0)
+
+
+def test_a_found_flight_time_is_refused_only_a_declared_one_reads(tmp_path):
+    """The search tier reads no flight time: a found axis is inference."""
+    _, block = reel(n_scans=2)
+    path = write_bare_hdf5(tmp_path / "b.h5", np.linspace(5.0, 25.0, 300),
+                           block, axis_name="tof")
+    with h5py.File(path, "a") as f:
+        f["entry1/data/tof"].attrs["units"] = "us"
+    with pytest.raises(ValueError, match="declares it as the axis"):
+        rx.read_pattern(path, scan=0)

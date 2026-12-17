@@ -709,6 +709,41 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
     return stated or None
 
 
+#: A stated y unit that is a count **per unit flight time**: the file has
+#: already divided by the channel width and the flight-time forward model owes
+#: it no factor of W (``schemas.pattern.PatternData.intensity_basis``).  The
+#: time unit is required — this is the whole discrimination, and it is why
+#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Both of
+#: those divide by a **scalar** (an integrated proton charge, a counting time),
+#: which is exactly degenerate with the phase scale; only a division by the
+#: channel's own width has a shape in flight time.
+_DENSITY_UNIT_RE = re.compile(
+    r"per\s*(?:micro\s*second|microsec|µs|us\b|usec)"
+    r"|/\s*(?:µs|us\b|microsecond)"
+    r"|counts?\s*[/·]\s*(?:µs|us\b)", re.I)
+
+#: …and one that is a count per channel, however else it is normalised.  Read
+#: after :data:`_DENSITY_UNIT_RE`, so "Counts per microsecond" is a density and
+#: "Counts per microAmp.hour" is a count.
+_COUNTS_UNIT_RE = re.compile(r"\bcounts?\b", re.I)
+
+
+def basis_from_unit(unit: str) -> IntensityBasis | None:
+    """The intensity basis a **stated** intensity unit declares, or ``None``.
+
+    One reading for every reader that has a unit to read: ``xy``'s y-axis
+    unit line and an ``hdf5`` signal's ``@units`` (``io/CLAUDE.md`` § The
+    intensity basis is never inferred).  A count per unit flight time is a
+    density; any other count is a count per channel, however else it is
+    normalised; a unit naming neither leaves the basis undetermined.
+    """
+    if _DENSITY_UNIT_RE.search(unit):
+        return "density"
+    if _COUNTS_UNIT_RE.search(unit):
+        return "counts"
+    return None
+
+
 #: The header line of an APS 11-BM file, ``# Temp (K) =              6.778``.
 _TEMP_K_RE = re.compile(r"[\s#]*Temp \(K\)\s*=\s*(\S+)\s*$")
 

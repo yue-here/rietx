@@ -2217,7 +2217,10 @@ ROWS: tuple[Row, ...] = (
                   "a channel holds (a SaveGSS header stating the bin-width multiplication, "
                   "an STD raw-histogram layout, a TIME_MAP bintype; an ESD layout is not one, "
                   "#1980; "
-                  "io/formats/gsas.py _intensity_basis) and leaves intensity_basis None; "
+                  "io/formats/gsas.py _intensity_basis), and the HDF5 reader when a "
+                  "declared flight-time pattern's signal states no unit naming a count or a "
+                  "count per us (io/formats/base.py basis_from_unit), and leaves "
+                  "intensity_basis None; "
                   "it tests no value, a count per channel and a count per us being both "
                   "plausible positive reals, and changes nothing in the read: which one the "
                   "bank holds is how it was reduced, a fact outside the file (DESIGN.md "
@@ -10087,8 +10090,9 @@ ROWS: tuple[Row, ...] = (
                   "scaled, background-subtracted or rebinned is the writer's fact, not "
                   "the pattern's. It moves nothing by itself")),
     Row("PATTERN_INTENSITY_BASIS_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=3,
-        value=1,
-        evidence=("arithmetic: names the field a fit of the bank refuses to run without "
+        value=2,
+        evidence=("two sites, the same advice (gsas.py and hdf5.py _no_basis_diagnostic). "
+                  "arithmetic: names the field a fit of the bank refuses to run without "
                   "and both of its values, with what tells them apart (whether the export "
                   "multiplied by the bin width); ranks neither, the answer being how the "
                   "bank was reduced, and moves nothing")),
