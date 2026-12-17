@@ -326,8 +326,16 @@ npm --prefix gui test && npm --prefix gui run check
   parameters. Any other formula reads user variables only." in place of the limit rows,
   which the prototype hid. The prototype showed the live value there instead, which waits
   on the name list.
-  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright, macOS arm64, Python 3.12, this
-  branch with main merged, load average about 30 from other runners): vitest 1266 passed in 83 files; svelte-check 0 errors, 0 warnings; ruff clean; Vale 0 errors; reader output unchanged (exit 0); `test_gui_server.py`, `test_gui_manual.py`, `test_docs_consistency.py` and `test_gui_dist.py` 302 passed and 7 skipped; the 16 `tests/*_browser.py` files under `-n 4` 240 passed and 1 failed. The failure was the walk's row 170 reaching a row it expects to be out of reach, after this walk's row 94 had left La Biso at the variable's 0.9. Row 94 now declares the variable at La Biso's own value and checks the value is unchanged at the end; the inventory file alone then passed 16 of 16. The full suite was not run: the change moves no measured number, and CI's fast matrix is the gate.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright, macOS arm64, Python 3.12, this branch
+  with main merged, load average about 30 from other runners): vitest 1266 passed in 83
+  files; svelte-check 0 errors, 0 warnings; ruff clean; Vale 0 errors; reader output
+  unchanged (exit 0); `test_gui_server.py`, `test_gui_manual.py`, `test_docs_consistency.py`
+  and `test_gui_dist.py` 302 passed and 7 skipped; the 16 `tests/*_browser.py` files under
+  `-n 4` 240 passed and 1 failed. The failure was the walk's row 170 reaching a row it
+  expects to be out of reach, after this walk's row 94 had left La Biso at the variable's
+  0.9. Row 94 now declares the variable at La Biso's own value and checks the value is
+  unchanged at the end; the inventory file alone then passed 16 of 16. The full suite was
+  not run: the change moves no measured number, and CI's fast matrix is the gate.
   *Next*: the open item above (the name list, point mode, Make equal, a variable's
   limits), in that order, since the name list is what makes a formula discoverable.
 
