@@ -308,14 +308,17 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       Delete variable in a variable's popover. All of it is pending until Apply. Server:
       `PATCH /api/params` arms `variables` and `ties`, `POST /api/params/formula` (a check on
       a copy), `src/rietx/gui/formula.py` reading the text.
-- [ ] **The rest of the formula editor and the variables section** (row 94's prototype, round
+- [x] **The rest of the formula editor and the variables section** (row 94's prototype, round
       10 and 10b; about a day of one runner's work, most of it in `gui/src/next/Params.svelte`).
-      Not built: the name list while typing (arrows, Tab or Enter inserts); clicking a value
-      to insert its name; dashed outlines on the values a formula names; `Create <name>` on an
-      unknown name and `Make La.biso a user variable` on a refused one; Make equal for several
-      picked values (`tie_equal`); the popover's "Followed by …" line; "used by N" on a
-      variable's row; a variable's limits (no verb sets a declared variable's bounds today, so
-      this needs `remove_variable` plus `add_variable` in one Apply, or a new verb).
+      Built: the name list while typing (arrows, Tab or Enter inserts, Esc puts it away);
+      clicking a value to insert its name, the pane scrolling under an open formula; dashed
+      outlines on the values a formula names; `Create <name>` on an unknown name and
+      `Make La.biso a user variable` on a refused one (the check route's two refusals carry a
+      code and the path the fix makes); Make equal for several picked values (`tie_equal`,
+      the `equal` arm of `PATCH /api/params`); the popover's "Followed by …" line; "used by
+      N" on a variable's row; a variable's limits, as `remove_variable` plus `add_variable`
+      in one Apply (`session._redeclare_variable`), the ties that read it released and
+      declared again. A test holds the whole working state equal but for the bounds.
 - [x] **⌘Z steps back across a run and a merge too** (rows 117 and 236; ruling (b), which
       replaced (c)). Yue, 2026-12-17: "undo: let's do b, then." He chose it on learning that
       most desktop software lets undo walk back through every operation, slow ones
