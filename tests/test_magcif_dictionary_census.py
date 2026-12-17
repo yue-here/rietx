@@ -14,7 +14,8 @@ A stance is exactly one of:
   they count as one stance);
 * read past on purpose: in ``IGNORED_TAGS``, with its reason;
 * refused by name: under a ``REFUSED_TAGS`` or ``DRAFT_TAGS`` prefix, or a
-  ``REFUSED_SPELLINGS`` item;
+  ``REFUSED_SPELLINGS`` item (refused where it is the file's only statement of
+  the setting transform, read past beside ``transform_BNS_Pp_abc``);
 * open: in :data:`OPEN_ITEMS` below, which names what the reader does with the
   item today and who owns the call.  An open item has no stance in ``src/`` yet;
   listing it here is what keeps it from being forgotten.
@@ -393,33 +394,45 @@ def _read_cr2wo6(path):
     return structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
 
 
+def _read_with_codes(path):
+    seen: list = []
+    read = structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"],
+                              diagnostics=seen)
+    return read.model_dump(mode="json"), [d.code for d in seen]
+
+
 @pytest.mark.parametrize("tag", [*_SPELLINGS,
                                  "_space_group_magn_transform_BNS_Pp",
                                  "_SPACE_GROUP_MAGN_TRANSFORMS.PP_ABC"])
-def test_a_bns_transform_in_a_spelling_not_read_is_refused(tmp_path, tag):
+def test_a_bns_transform_only_in_a_spelling_not_read_is_refused(tmp_path, tag):
     """The BNS transform is read from ``transform_BNS_Pp_abc`` alone.  A file
-    stating it, or any setting transform, in one of the dictionary's other
-    spellings is refused naming the file and the item and the spelling that
-    reads, alone or beside ``transform_BNS_Pp_abc``; read past it would leave
-    ``setting=None`` and a rewrite stating no transform."""
-    stated = _read_cr2wo6(_cr2wo6(tmp_path, _TRANSFORM_LINE, "stated"))
-    assert stated.phases[0].magnetic_symmetry.setting == "b,-a,c;0,0,0"
+    whose only statement of a setting transform is one of the dictionary's
+    other spellings is refused, naming the file, the item and the spelling
+    that reads; read past it would leave ``setting=None`` and a rewrite stating
+    no transform.  Beside ``transform_BNS_Pp_abc`` the same item is read past:
+    the file reads to the same phase and the same diagnostics as with
+    ``transform_BNS_Pp_abc`` alone."""
+    stated_path = _cr2wo6(tmp_path, _TRANSFORM_LINE, "stated")
+    stated = _read_with_codes(stated_path)
+    assert stated[0]["phases"][0]["magnetic_symmetry"]["setting"] == \
+        "b,-a,c;0,0,0"
     value = _SPELLINGS.get(tag) or _SPELLINGS.get(
         "_space_group_magn.transform_BNS_Pp" if "BNS" in tag
         else "_space_group_magn_transforms.Pp_abc")
-    for name, replacement in (("alone", f"{tag}  {value}"),
-                              ("beside", f"{_TRANSFORM_LINE}\n{tag}  {value}")):
-        path = _cr2wo6(tmp_path, replacement, name)
-        with pytest.raises(magcif.MagCifError) as err:
-            _read_cr2wo6(path)
-        message = str(err.value)
-        assert str(path) in message and tag in message
-        assert "_space_group_magn.transform_BNS_Pp_abc" in message
+    alone = _cr2wo6(tmp_path, f"{tag}  {value}", "alone")
+    with pytest.raises(magcif.MagCifError) as err:
+        _read_cr2wo6(alone)
+    message = str(err.value)
+    assert str(alone) in message and tag in message
+    assert "_space_group_magn.transform_BNS_Pp_abc" in message
+    beside = _cr2wo6(tmp_path, f"{_TRANSFORM_LINE}\n{tag}  {value}", "beside")
+    assert _read_with_codes(beside) == stated
 
 
 def test_the_transforms_loop_is_refused_naming_every_column(tmp_path):
     """The dictionary's own example shape: a loop of transforms, one row
-    sourced BNS.  Each of its columns is named."""
+    sourced BNS, with no ``transform_BNS_Pp_abc``.  Each of its columns is
+    named; the same loop beside ``transform_BNS_Pp_abc`` reads."""
     loop = ("loop_\n_space_group_magn_transforms.id\n"
             "_space_group_magn_transforms.Pp_abc\n"
             "_space_group_magn_transforms.source\n"
@@ -429,3 +442,6 @@ def test_the_transforms_loop_is_refused_naming_every_column(tmp_path):
         _read_cr2wo6(path)
     for column in ("id", "Pp_abc", "source"):
         assert f"_space_group_magn_transforms.{column}" in str(err.value)
+    beside = _cr2wo6(tmp_path, f"{_TRANSFORM_LINE}\n{loop}", "loop_beside")
+    assert (_read_with_codes(beside)
+            == _read_with_codes(_cr2wo6(tmp_path, _TRANSFORM_LINE, "stated")))

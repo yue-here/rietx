@@ -277,14 +277,16 @@ _SUPERSPACE_GROUP_PREFIXES = frozenset({
     "_space_group_magn.ssg", "_space_group_magn_ssg"})
 
 #: ``cif_mag.dic`` items that state the magnetic group's setting transform in a
-#: spelling this reader does not take, each refused **by name** when a file
-#: states it.  The reader takes the transform from
+#: spelling this reader does not take, refused **by name** where they are the
+#: file's only statement of a transform.  The reader takes the transform from
 #: ``_space_group_magn.transform_BNS_Pp_abc`` alone (into
-#: ``MagneticSymmetry.setting``, written back on a round trip); read past, one
-#: of these would leave ``setting = None`` and a rewrite stating no transform,
-#: a setting the file states lost in silence.  Matched as whole items, in the
-#: dotted and the flat spelling and case-blind, because
-#: ``transform_BNS_Pp`` is a prefix of the item that is read.
+#: ``MagneticSymmetry.setting``, written back on a round trip).  Read past with
+#: no ``transform_BNS_Pp_abc`` beside them, one of these would leave
+#: ``setting = None`` and a rewrite stating no transform, a setting the file
+#: states lost in silence; beside it, the setting is read from it and these
+#: are read past, as they always were.  Matched as whole items, in the dotted
+#: and the flat spelling and case-blind, because ``transform_BNS_Pp`` is a
+#: prefix of the item that is read.
 REFUSED_SPELLINGS: tuple[tuple[str, str], ...] = (
     ("_space_group_magn.transform_BNS_Pp",
      "the BNS setting transform as a matrix"),
@@ -852,18 +854,23 @@ def refuse_modulation(text: str, path: str) -> None:
         f"chapter.")
 
 
-def refuse_other_transform_spellings(text: str, path: str) -> None:
-    """Raise naming every :data:`REFUSED_SPELLINGS` item the file states.
+def refuse_other_transform_spellings(block, text: str, path: str) -> None:
+    """Raise naming every :data:`REFUSED_SPELLINGS` item the file states, where
+    no ``transform_BNS_Pp_abc`` is stated beside them.
 
     The magnetic group's setting transform is read from
     ``_space_group_magn.transform_BNS_Pp_abc`` into
     ``MagneticSymmetry.setting``.  ``cif_mag.dic`` also lets a file state it as
     a matrix (``transform_BNS_Pp``) or as rows of a
     ``_space_group_magn_transforms`` loop, and this reader takes neither, so a
-    file using them would read with no setting and be rewritten stating no
-    transform.  Refused rather than read past, naming each item and the
-    spelling that reads.
+    file stating its transform only in those would read with no setting and be
+    rewritten stating no transform.  Such a file is refused rather than read
+    past, naming each item and the spelling that reads.  A file that also
+    states ``transform_BNS_Pp_abc`` has its setting read from it, and the
+    other spellings are read past.
     """
+    if _value(block, "_space_group_magn.transform_BNS_Pp_abc") is not None:
+        return
     plain = _without_text_fields(text)
     found = []
     for tag, _what in REFUSED_SPELLINGS:
@@ -876,13 +883,13 @@ def refuse_other_transform_spellings(text: str, path: str) -> None:
         return
     stated = sorted(set(found))
     raise MagCifError(
-        f"{path} states the magnetic group's setting transform in a spelling "
-        f"this reader does not take: {', '.join(stated)}. The transform is "
-        f"read from _space_group_magn.transform_BNS_Pp_abc alone (the (P,p) "
-        f"to the BNS setting, as 'a,b,c;0,0,0'), the one transform a phase "
-        f"keeps; read past, these items would leave the phase with no setting "
-        f"and a rewrite stating none. State the BNS transform once, as "
-        f"_space_group_magn.transform_BNS_Pp_abc, and remove these items.")
+        f"{path} states the magnetic group's setting transform only in a "
+        f"spelling this reader does not take: {', '.join(stated)}. The "
+        f"transform is read from _space_group_magn.transform_BNS_Pp_abc alone "
+        f"(the (P,p) to the BNS setting, as 'a,b,c;0,0,0'), the one transform "
+        f"a phase keeps; read past, these items would leave the phase with no "
+        f"setting and a rewrite stating none. State the BNS transform as "
+        f"_space_group_magn.transform_BNS_Pp_abc.")
 
 
 def refuse_draft_tags(text: str, path: str) -> None:
