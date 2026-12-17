@@ -90,6 +90,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-12 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | 2026-12-16 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-17 | P2 | [gui-overhaul](#gui-overhaul) |
+| [2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) | The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind | 2026-12-17 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
 
 ## Next, by priority
 
@@ -905,6 +906,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2343](2343-disordered-pore-content-as-a-model-term.md) | Disordered pore content as a model term, for the solve cost and the fit | 🔄 2026-12-10 | P3 | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 | [2345](2345-a-solve-scored-against-several-patterns.md) | A solve scored against several patterns at once, X-ray and neutron | ⬜ | P3 | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 | [2346](2346-symmetry-descent-in-the-solve.md) | Symmetry descent in the solve, from a parent solution | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) |
+| [2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) | The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind | 🔄 2026-12-17 | P3 | — ([1993](1993-nw3-satellites-at-a-real-q.md) soft) |
 
 ### <a id="unscheduled-a-large-cell"></a>A large cell
 
