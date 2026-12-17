@@ -49,7 +49,8 @@ Bail" under it contradicts the heading. The candidates say "whole-pattern" inste
 | `search_incomplete` | search stopped early | prototype |
 | `shift_allowance_assumed` | zero shift not measured | ruled by Yue 2026-12-03 (B) |
 | `bravais_ambiguous` | lattice symmetry unclear | prototype |
-| `volume_unphysical` | implausible volume | ruled by Yue 2026-12-03 (B) |
+| `volume_too_small` | cell under 15 Å³ | ruled by Yue 2026-12-17, replacing his 2026-12-03 "cell too small for one atom", which is false for a real one-atom cell under 15 Å³ |
+| `volume_too_large` | predicts many more peaks than observed | ruled by Yue 2026-12-03, splitting `volume_unphysical` ("implausible volume", his ruling B of the same day) |
 | `supercell_refuted` | a smaller cell explains it | prototype |
 | `dichotomy` | dichotomy | prototype |
 | `svd` | SVD | prototype |
@@ -57,11 +58,11 @@ Bail" under it contradicts the heading. The candidates say "whole-pattern" inste
 
 **The volume caveat splits in two** (task 4). Yue asked what "implausible volume" means, and the
 fourth session's answer was that one name covers two tests. A cell under 15 Å³
-(`engines.DEFAULT_MIN_VOLUME`) is too small to hold an atom. A cell over 1.5 times Smith's (1977)
+(`engines.DEFAULT_MIN_VOLUME`) is below the search's default volume floor. A cell over 1.5 times Smith's (1977)
 estimate (`quality.VOLUME_ENVELOPE_SLACK` × `quality.volume_envelope`) predicts many more lines than
 the pattern shows down to its 20th line's d-spacing. *Ruled by Yue, 2026-12-03:* split the caveat
 into one member per cause, labelled "cell too small for one atom" and "predicts many more peaks than
-observed". The split reaches past the Judge step: `IndexCaveat`, `INDEX_REFUTING_CAVEATS`,
+observed". The small side's label is "cell under 15 Å³" since Yue's ruling of 2026-12-17. The split reaches past the Judge step: `IndexCaveat`, `INDEX_REFUTING_CAVEATS`,
 `consensus.caveats_for`, the `INDEX_VOLUME_UNPHYSICAL` diagnostic, `rietx.help`, `_audit.py`, the
 manual's gate table and the agent skill's diagnostic rows.
 
@@ -75,7 +76,8 @@ whether each should refute or cap. His answer is recorded in WP-2007 § Inherite
 > so the follow-up brings Yue a corrected label with the change.
 
 So a candidate whose only shortfall is its volume reads `medium` at best, never `low` for that
-reason alone. The labels stay as ruled until Yue picks a corrected small-side label.
+reason alone. Yue picked the corrected small-side label on 2026-12-17: "cell under 15 Å³", the only
+option true on every cell the caveat can fire on (§ Handover log, 2026-12-17).
 
 **Where the words live.** `rietx.help` is the one home for what a name is (root CLAUDE.md
 § Conventions). Each arm is crossed against its live vocabulary both ways by `tests/test_help.py`,
@@ -121,6 +123,8 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
   § Context, "Both volume caveats cap"): the gate, its tests, `rietx.help`, `_audit.py`, the
   indexing-thresholds note, the manual's gate table and the skill rows. A corrected small-side
   label goes to Yue as a brief.
+- [x] 6. The small side's label becomes "cell under 15 Å³" (Yue, 2026-12-17): the caveat's label
+  and title and the `INDEX_VOLUME_TOO_SMALL` title in `rietx.help`, and the table above.
 - [x] Skill: none. An agent reads `confidence_caveats` and `found_by` as names through the API,
   and the reference row it needs is already the manual's table.
 
