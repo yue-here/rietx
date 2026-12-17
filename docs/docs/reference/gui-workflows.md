@@ -209,6 +209,10 @@ jump is (a transition, a sample shift, a beam dump, a wrong model) depends on
 the sample's history, which no pattern records. `Save table…` writes one row
 per pattern, as File › Export's series table does.
 
+A series does not persist. Its patterns are staged uploads and its answer lives
+in the session, so closing the project loses the staged list and the results.
+`Save table…` before you close it.
+
 ### The series graphs
 
 While the Series workflow is up, `Pattern` draws the selected pattern and its
@@ -228,16 +232,22 @@ row by (observed − calculated)/esd: red where the model is too low, blue where
 it is too high. Drag across to zoom in 2θ, or down to show a window of rows.
 With `Cuts` on, a click sets a cut: under the map is the selected pattern,
 beside it each pattern at the cut. The map has data as soon as patterns are
-added, before any run.
+added, before any run. Right-click `Trends` or `Map` to save or copy the
+picture.
+
+### The trace
 
 Under all three is a strip along the series. Drag along it, or use `←` and `→`,
 to step through the patterns. A pattern that failed,
 stayed unrecovered or was reseeded draws a line through the strip, solid,
 dashed or dotted, and a row counts each fit's warnings. Its axis label switches
 the graphs between the series axis and the pattern's place in the list. `⌃`
-opens every number per pattern. Right-click `Trends` or `Map` to save or copy
-the picture.
+opens every number per pattern. Its marks come from the series answer:
 
-A series does not persist. Its patterns are staged uploads and its answer lives
-in the session, so closing the project loses the staged list and the results.
-`Save table…` before you close it.
+| mark | label | meaning |
+|---|---|---|
+| `SERIES_PATTERN_FAILED` | failed | no fit |
+| `SEQUENTIAL_UNRECOVERED` | unrecovered | diverged |
+| `SEQUENTIAL_RESEED` | reseeded | fit cold |
+| `findings` | findings | bar: codes raised |
+| `largest_step` | largest step | a rank, no verdict |

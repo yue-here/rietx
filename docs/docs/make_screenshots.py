@@ -295,29 +295,37 @@ def _set_theme(page, url: str, theme: str) -> None:
     page.wait_for_timeout(600)
 
 
-def _wait_idle(page, url: str) -> None:
+def _wait_idle(page, url: str, head_before: str | None) -> None:
     """Wait for the run the last click started to finish.
 
     The server's run state is the authority; the status bar only echoes it.
+    A run that never finishes, or a click that committed no node, raises
+    rather than photographing the page as it stands.
     """
     import time
 
     started = time.monotonic()
     seen_running = False
-    while time.monotonic() - started < 900:
-        state = page.request.get(f"{url}api/run/state").json()["state"]
-        seen_running = seen_running or state == "running"
-        if state != "running" and (seen_running or time.monotonic() - started > 5):
+    while True:
+        frame = page.request.get(f"{url}api/run/state").json()
+        seen_running = seen_running or frame["state"] == "running"
+        if frame["state"] != "running" and (
+                seen_running or time.monotonic() - started > 5):
             break
+        if time.monotonic() - started > 900:
+            raise TimeoutError("the run did not finish within 900 s")
         page.wait_for_timeout(500)
+    if frame["head"] == head_before:
+        raise RuntimeError("Refine committed no node: the click did not run a fit")
     # the curves arrive on the run's own reload, one fetch after the state
     page.wait_for_timeout(2_500)
 
 
 def _refine(page, url: str) -> None:
     """Press Refine in the action bar, with its default choice."""
+    head = page.request.get(f"{url}api/run/state").json()["head"]
     page.click(".actions button.refine")
-    _wait_idle(page, url)
+    _wait_idle(page, url, head)
 
 
 #: How tall the bottom panel is drawn for its shots.  It opens at 200 px, a
