@@ -270,6 +270,59 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-17** — frame, the start screen and Settings. The start screen shows the rietx
+  lockup and the version again, above New project…. Settings now offers Density and Numbers
+  beside the theme, as the prototype draws them. Density moves the words, the parameter rows,
+  the bars and the tab strips together. Numbers can write every Parameters value plain. Both
+  are kept with the person's settings, and both default to today's look. A placeholder in a
+  number box is now set in the words' face, not in mono. PR #PRNUM carries this work.
+  *Answers to Yue's three questions.* (1) The wordmark: on 2026-11-10 the maintainer said
+  "drop the wordmark and other random infoslop (this comment could be generalised to more of
+  the gui)". That was said of the header (WP-2214 row 3). Row 213 extended it to the start
+  screen under the 2026-11-11 audit ruling, "Yes, work it out as you go". Row 213 is now
+  marked amended, dated 2026-12-17; row 3 stands for the header. (2) Density and number
+  format: no ruling dropped them. The maintainer ruled the dialog holds both (2026-11-07).
+  WP-2215 built the theme alone and deferred the other two "with the first piece that draws
+  what they change". No later piece took them up. (3) The monospace placeholder: a number box
+  sets its value in IBM Plex Mono, as every number is. A placeholder takes its box's face
+  unless a rule says otherwise, and none did.
+  *Done*: `gui/src/next/Lockup.svelte` (the favicon's mark, held to it by
+  `tests/test_manual.py`, beside app.css's `.wordmark`); the version under it in
+  `Start.svelte`; inventory row 213 walked again (`tests/test_gui_inventory_browser.py`).
+  `gui/src/lib/prefs.svelte.ts` (the choices, their words and readers); Settings' two rows;
+  `Frame.svelte` reads and saves both through `/api/settings`; `next.css`'s
+  `:root[data-density]` stops; `--row-h` lifted from `Params.svelte` to `next.css` (one line);
+  `lib/numslot.ts` reads the Numbers choice; `lib/resize.ts:GRAPHS_MIN_BY_DENSITY`. The
+  placeholder rule and `--sans-family` in `next.css`. STYLE.md § Type, § Spacing and density
+  and § Numbers and words on screen; the manual's Settings section and the quickstart's start
+  screen. `tests/test_gui_settings_browser.py` (3 cases, real clicks).
+  *Settled by Claude*: (a) the choices are `ui` keys in `state_dir/settings.json` beside the
+  theme, since they are about the person (WP-1044's rule); no `viz/theme.py` function, since no
+  Python page reads them. (b) Each stop takes the prototype's values for the words, the rows,
+  the top and status bars and the tab strips. (c) `--text-sm` and `--text-band` move one pixel
+  a stop. STYLE says the steps scale with density, and it wins over the prototype, which holds
+  its small text still. (d) `--text-xs` stays, since it sets a number inside a fixed 18 px ring.
+  (e) Buttons and spacing keep their size, as the prototype's do. (f) Plain spells a tiny or
+  huge value digit for digit, and an esd past twelve places sets the last place. (g) The
+  version reads "Version X" in the muted ink under the lockup, as the prototype writes it.
+  (h) Every placeholder takes the words' face, because STYLE makes every placeholder a word;
+  the new page has no number-pattern placeholder.
+  *Review* (`/code-review high --fix`): two findings, both fixed. Plain drew a value with a
+  sub-1e-12 esd as zero (fixed by the review). Reading's wider graph strip (397 px) passed the
+  382 px floor the frame stacks by, so a 742-758 px window overflowed; the floor is now
+  measured per stop.
+  *Not done, for a later piece*: Numbers reaches the Parameters panel only. The Interactive
+  sliders (`lib/interactive.ts:fixFormat`) and History's comparison (`lib/history.ts:formatSide`)
+  have formatters of their own; both sit in other runners' areas, so they were left and
+  STYLE says so. Density does not reach the Pattern graph's title bar or the action bar, whose
+  heights are literals in `Pattern.svelte` and `ActionBar.svelte`; the prototype moves its
+  graph bar with density. The model panel's 360 px floor was not re-measured at Reading.
+  *Measured*: MEASURED
+  *Questions for Yue*: none new. The look of Reading and Compact is the prototype's; the review
+  page can show both if wanted.
+  Next: wire the Interactive and History formatters to the Numbers choice, and the graph bar and
+  action bar to density, when those files are free.
+
 - **2026-12-17** — design, the point background. Yue asked again for a background drawn
   through points the user places. It needs a decision before any build, so it is filed as
   WP-2382 with the practice survey, a measurement and the decision brief. Nothing on the page
