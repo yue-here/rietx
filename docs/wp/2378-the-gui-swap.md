@@ -244,7 +244,7 @@ npm --prefix gui test && npm --prefix gui run check
   swap's PR sets to `""`), and the text already describes the gap tasks above as built, so the
   shots they change are retaken when they land. Next: each gap PR that changes a shot listed
   below reruns `make_screenshots.py`; the swap's PR sets `PAGE = ""`, retakes, and ticks the item.
-  PR #PRNUM carries this work.
+  PR #2321 carries this work.
   *Done*: `start/gui-quickstart.md`, `reference/gui-guide.md` and `reference/gui-power.md`
   rewritten, and a fourth chapter, `reference/gui-workflows.md`, for the Peaks and indexing and
   Series workflows, since the guide passed the manual's 50 000-character page cap with them (History's Graph and Table views with the menu words; § How a Refine ran with the
