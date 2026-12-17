@@ -158,7 +158,7 @@ describe("the formula editor (WP-2378 row 94)", () => {
     await open("phases.0.scale");
     checkFormula.mockRejectedValueOnce(new ApiError(400, { error: {
       code: "PARAMETER_IN_FORMULA",
-      message: "Only user variables can appear in a formula like this one, and La.biso is a parameter.",
+      message: "La.biso is a parameter. A formula that is not linear may name user variables only.",
       where: ["phases.0.scale", "phases.0.atoms.0.biso"] } }));
     await type("= La.biso * La.biso");
     await key("Enter");
