@@ -32,9 +32,8 @@ panel under both, and a status bar along the foot.
   flight, the run's state and `Stop`. Its right end counts the last fit's
   findings, and reads values off the plot while the pointer is over one.
 
-Every tab stays mounted while another is up. A filter you typed, an edit you
-have not applied and a text buffer you are half way through all survive a look
-at another tab.
+A filter you typed, an edit you have not applied and a half-typed text buffer
+all survive a look at another tab.
 
 `⌘1` hides or shows the graphs, `⌘2` the model and `⌘J` the bottom panel
 (`Ctrl` off a Mac). One of the graphs and the model always stays, so the toggle
@@ -109,10 +108,6 @@ to the project. It lives beside the recent list in the application's own
 settings, so it follows you across projects, ports and browser profiles. It
 also still works while a run is in flight, because it is not about the project.
 
-What this build of the package can do (its backends, solvers, plans and the
-formats it opens) is `rietx.capabilities()` in Python, and
-`GET /api/capabilities` on the wire.
-
 ## The action bar
 
 One row under the model, in the Refinement workflow.
@@ -143,31 +138,21 @@ held again under `Staged plan`. The Plan tab lists those.
 While the graphs are hidden, `Rwp` and `GoF` sit in the action bar, so the
 answer stays in sight.
 
-There is no Save command. Settings persist on the verb. The moment you tick a
-box or drag a region it is written to the project, so there is nothing to save
-on close.
-
 ### Edits not yet applied
 
 An edit in the action bar's count stays pending until `Apply`. The window keeps
-the pending edits in a recovery copy, in the application's own state directory
-beside the recent list and apart from the project, as editors such as VS Code
-keep theirs. The copy is written half a second after each change, and again
-before the project closes. So closing the project, opening another, closing the
-browser tab or stopping the server keeps them. The Text document is kept as you
-typed it, comments included.
+the pending edits in a recovery copy in the application's own state directory,
+beside the recent list, as editors such as VS Code keep theirs. It is written
+half a second after each change and again before the project closes, so closing
+the project, the browser tab or the server keeps them, the Text document as you
+typed it.
 
-Opening the project again shows `Unapplied edits`, naming each part by where it
-lives: "Not applied when the project closed on Nov 17, 2026, 12:44 AM: 1 edit
-waiting at Apply, and the Text document." Only the parts present are named.
+Opening the project again shows `Unapplied edits`, naming each part kept.
 `Restore` puts them back as pending edits, and `Discard` deletes them. `Esc`
-closes the dialog and keeps the copy without restoring it, and offers it again
-at the next open. Edits you make before then are not kept.
-
-If the project has been refined or edited since, for example by a fit run from
-Python, the dialog adds "The project has been refined or edited since. Restored
-values will replace the current ones." A Text document adds "The Text document
-comes back marked out of date. Copy what you need from it, then re-read."
+keeps the copy and offers it again at the next open. If the project has been
+refined or edited since, for example from Python, the dialog says the restored
+values will replace the current ones, and a Text document comes back marked out
+of date.
 
 The copy is deleted once the edits are applied, reverted or discarded. It
 follows the project through `Rename…` and `Move to…`. `Save a copy…`, and a
@@ -193,12 +178,12 @@ The words beside `GoF` on the Pattern graph's title line say which happened:
 
 ```{image} ../screenshots/refit-pattern-light.png
 :class: only-light
-:alt: The Pattern graph's title line reading Last fit, Rwp, GoF and One stage: the model had converged, over the fitted pattern
+:alt: The Pattern graph's title line reading One stage: the model had converged
 ```
 
 ```{image} ../screenshots/refit-pattern-dark.png
 :class: only-dark
-:alt: The Pattern graph's title line reading Last fit, Rwp, GoF and One stage: the model had converged, over the fitted pattern
+:alt: The Pattern graph's title line reading One stage: the model had converged
 ```
 
 The status bar reads the same words while the run is in flight. After each fit
@@ -215,12 +200,12 @@ a row of reflection ticks per phase, and the difference curve underneath.
 
 ```{image} ../screenshots/pattern-graph-light.png
 :class: only-light
-:alt: The Pattern graph after a staged run: the title line with Rwp, GoF and In stages, the legend at the plot's right, the difference strip and a row of fluorapatite ticks under the pattern
+:alt: The Pattern graph after a staged run, with its title line, legend, difference strip and ticks
 ```
 
 ```{image} ../screenshots/pattern-graph-dark.png
 :class: only-dark
-:alt: The Pattern graph after a staged run: the title line with Rwp, GoF and In stages, the legend at the plot's right, the difference strip and a row of fluorapatite ticks under the pattern
+:alt: The Pattern graph after a staged run, with its title line, legend, difference strip and ticks
 ```
 
 ### The title line
@@ -269,8 +254,7 @@ way that no whole-pattern number can.
 
 ### Reading under the pointer
 
-There is no tooltip box over the data; a box that covered the data was worse
-than no box. While the pointer is over the plot, the status bar's right half
+While the pointer is over the plot, the status bar's right half
 reads 2θ, d, then the observed, last-fit, background and difference values in
 the legend's words, then the nearest reflection of each phase with its hkl and
 its offset, such as `fluorapatite (2 1 1) +0.012°`. A narrow window drops the
@@ -282,10 +266,6 @@ These change what is fitted, move Rwp, and are written to the project the
 moment you set them. Choose `Set the fitted range…` or `Exclude a region…`
 from the view menu or the plot's right-click menu. A note over the plot says
 what the next drag does, and `Esc` cancels. One drag sets it and disarms.
-
-They have to be modes because a region drag and a zoom drag are the same
-gesture at every distance. There is no radius at which the app could tell them
-apart.
 
 The range and each region are then objects on the plot. Click the shading to
 select one. A bar over it holds its bounds as two boxes you can type in, the
@@ -308,23 +288,13 @@ so.
 ### Saving the picture
 
 Right-click the plot for `Copy image`, `Copy data`, `Save as PNG…` and
-`Save as SVG…`. Each takes the plot as it is now, at your zoom, and the two
-pictures leave your hidden curves out. File › Export offers the same picture
-as `Pattern plot`.
-
-| Item | Gives |
-|---|---|
-| `Copy image` | the PNG, on the clipboard |
-| `Copy data` | every channel in view as tab-separated columns, which a spreadsheet pastes |
-| `Save as PNG…` | the plot as a PNG file, at your screen's pixel density |
-| `Save as SVG…` | the plot redrawn as vectors, for a figure you will edit |
-
-The columns are `two_theta`, `y_obs`, `excluded` (1 for an excluded channel),
-`y_calc`, `y_background`, and the difference the axis shows, and a hidden curve
-keeps its column. A note beside the plot says what each press did, and says so
-when a browser refuses the clipboard.
-
-(single-peaks)=
+`Save as SVG…`. Each takes the plot as it is now, at your zoom, and the
+pictures leave your hidden curves out. The PNG is at your screen's pixel
+density, and the SVG is redrawn as vectors for a figure you will edit.
+`Copy data` copies every channel in view as tab-separated columns:
+`two_theta`, `y_obs`, `excluded` (1 for an excluded channel), `y_calc`,
+`y_background`, and the difference the axis shows. File › Export offers the
+picture as `Pattern plot`.
 
 ## The Peaks graph
 
@@ -346,16 +316,16 @@ are trying to see.
 
 Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
-([Fit peaks](#fit-peaks)).
+([Fit peaks](gui-workflows.md#fit-peaks)).
 
 ```{image} ../screenshots/peaks-graph-light.png
 :class: only-light
-:alt: The Peaks graph: a strip of the whole pattern with shaded windows, then windows on single reflections, each with observed crosses, the fitted curve, a residual strip and arrows beside its title
+:alt: The Peaks graph: an overview strip, then windows on single reflections
 ```
 
 ```{image} ../screenshots/peaks-graph-dark.png
 :class: only-dark
-:alt: The Peaks graph: a strip of the whole pattern with shaded windows, then windows on single reflections, each with observed crosses, the fitted curve, a residual strip and arrows beside its title
+:alt: The Peaks graph: an overview strip, then windows on single reflections
 ```
 
 ## The background
@@ -380,12 +350,12 @@ behind it is `GET /api/background`.
 
 ```{image} ../screenshots/background-graph-light.png
 :class: only-light
-:alt: The Background graph after one fit: the greyed pattern behind a falling background curve with a narrow band, Chebyshev and the band's multiplier on the title line, and the terms slider and Hold at last fit chips under the plot
+:alt: The Background graph with its band, Type, Terms and Hold at last fit
 ```
 
 ```{image} ../screenshots/background-graph-dark.png
 :class: only-dark
-:alt: The Background graph after one fit: the greyed pattern behind a falling background curve with a narrow band, Chebyshev and the band's multiplier on the title line, and the terms slider and Hold at last fit chips under the plot
+:alt: The Background graph with its band, Type, Terms and Hold at last fit
 ```
 
 `Type` on the title line chooses `Chebyshev` or `P-spline`. The controls under
@@ -403,24 +373,21 @@ term is a pending edit, so the band redraws at once as the hold would leave it
 `Refinement.hold`, and a release `Refinement.unhold`. The Parameters tab offers
 no switch per coefficient, since one coefficient alone means little.
 
-(the-3d-view)=
-
 ## The Structure graph
 
-The `Structure` graph draws the cell in 3D. The server computes the geometry,
-and the browser draws it with rietx's own WebGL2 renderer, so every sphere,
-ellipsoid and stick is exact at any zoom. The title line reads
+The `Structure` graph draws the cell in 3D, with rietx's own WebGL2 renderer,
+so every sphere, ellipsoid and stick is exact at any zoom. The title line reads
 `Structure at the current values`, or `Preview, not refined` while the
 Interactive tab moves a position or the cell.
 
 ```{image} ../screenshots/structure-graph-light.png
 :class: only-light
-:alt: The Structure graph: fluorapatite's cell in balls with PO4 tetrahedra, Look down a b c and Balls or Ellipsoids on the title line, and the colour key with a switch per species and per polyhedron formula
+:alt: The Structure graph: fluorapatite in balls with PO4 tetrahedra and the colour key
 ```
 
 ```{image} ../screenshots/structure-graph-dark.png
 :class: only-dark
-:alt: The Structure graph: fluorapatite's cell in balls with PO4 tetrahedra, Look down a b c and Balls or Ellipsoids on the title line, and the colour key with a switch per species and per polyhedron formula
+:alt: The Structure graph: fluorapatite in balls with PO4 tetrahedra and the colour key
 ```
 
 On the title line, `Look down` `a`, `b` or `c` turns the view down that axis,
@@ -442,11 +409,9 @@ two are on the right-click menu.
 
 In ellipsoid mode each anisotropic site also shows its three principal
 ellipses, the rings of an ORTEP drawing. An isotropic site shows none, because
-its axes point nowhere in particular. Where a site displaces equally in two
-directions, as on a threefold or higher axis, two of its rings could sit at any
-angle round the third. One of them is drawn through the lattice vector nearest
-their plane, and each symmetry copy of the site shows the copy of those rings.
-Every machine draws the same picture.
+its axes point nowhere in particular. Where two principal values are equal, the
+rings are pinned to the lattice vector nearest their plane, so every machine
+draws the same picture.
 
 Ball mode also draws coordination polyhedra: the shape the nearest anions make
 around a cation, such as SiO₄ or AlF₆. Shells of four to six ligands are drawn
@@ -466,30 +431,9 @@ names it too, as `next gap ×1.15 after 4`. Brunner and Schwarzenbach (1971)
 call two such gaps approximately equal, and the shell drawn is then a choice
 the data barely makes.
 
-A centre is a metal, or a non-metal bonded to a more electronegative one, as P
-is in PO₄. A ligand is any other non-metal except hydrogen. A non-metal bonded
-to a metal and to one more electronegative atom is a ligand too, as the C of a
-cyanide or a carbonyl is. The ligands are searched out to three times the
-nearest one's distance. An atom bonded to one of the centre's own ligands, and
-lying behind it, is part of that ligand and is left out, as a cyanide's N is.
-The shell ends at the largest jump in the sorted distances. It is drawn only
-when that jump is at least 1.15 times, every ligand is a corner, and the centre
-is inside. On 21 test phases, from spinel to gypsum, this draws the picture a
-chemist would, and Prussian blue's C-bonded iron draws FeC₆. It does not cover
-three cases:
-
-- An intermetallic has no anions, so it draws no polyhedra.
-- A split site draws none. That is a shell holding two partly occupied ligands
-  closer to each other than to the centre.
-- A split pair can still get a stick. Two non-metals closer than 0.7 times
-  their radius sum are read as one atom over two positions: no stick joins
-  them, and neither makes the other a cation. With a metal in the pair, the
-  bound is 0.5, since uranyl's U=O sits at 0.67. Two partly occupied non-metals
-  further apart lose their stick when they sit closer to each other than to an
-  atom both are bonded to, as a disordered nitrate's O do round Na. A pair that
-  meets no test keeps its stick, as Prussian blue's C and a vacancy's water O
-  do, and Ag β-alumina's Ag and O4 do at 0.6 to 0.7 of their radius sum. A
-  file's disorder groups settle those, where it has them.
+Which atoms are centres, which are corners and where a shell ends follow one rule, which
+[How bonds and polyhedra are chosen](figures.md#how-bonds-and-polyhedra-are-chosen)
+states with the cases it does not cover.
 
 `Drawing…` opens the drawing choices:
 
@@ -614,12 +558,12 @@ counts them.
 
 ```{image} ../screenshots/parameters-light.png
 :class: only-light
-:alt: The Parameters tab: a band for fluorapatite with its space group, the Scale row, the Cell group with its folded symmetry line, Size and strain, and the atom table with one row per atom
+:alt: The Parameters tab: the fluorapatite band, its Cell and Size and strain groups, and the atom table
 ```
 
 ```{image} ../screenshots/parameters-dark.png
 :class: only-dark
-:alt: The Parameters tab: a band for fluorapatite with its space group, the Scale row, the Cell group with its folded symmetry line, Size and strain, and the atom table with one row per atom
+:alt: The Parameters tab: the fluorapatite band, its Cell and Size and strain groups, and the atom table
 ```
 
 ### Changing the model
@@ -713,12 +657,12 @@ back at the last fit, and the mark on the track shows where that is.
 
 ```{image} ../screenshots/interactive-light.png
 :class: only-light
-:alt: The Interactive tab, with sliders grouped under the phase name and Instrument, each showing its parameter name, its value and a track with the last fit marked
+:alt: The Interactive tab's sliders, each with the last fit marked on its track
 ```
 
 ```{image} ../screenshots/interactive-dark.png
 :class: only-dark
-:alt: The Interactive tab, with sliders grouped under the phase name and Instrument, each showing its parameter name, its value and a track with the last fit marked
+:alt: The Interactive tab's sliders, each with the last fit marked on its track
 ```
 
 ## Plan
@@ -768,22 +712,22 @@ visit them.
 
 ```{image} ../screenshots/plan-ladder-light.png
 :class: only-light
-:alt: The Plan tab after a staged run: the plan's name, then one row per stage with a handle, its name, its count of free parameters, its Rwp and its Free row, and the closing stage last
+:alt: The Plan tab after a staged run: one row per stage with its count and Rwp
 ```
 
 ```{image} ../screenshots/plan-ladder-dark.png
 :class: only-dark
-:alt: The Plan tab after a staged run: the plan's name, then one row per stage with a handle, its name, its count of free parameters, its Rwp and its Free row, and the closing stage last
+:alt: The Plan tab after a staged run: one row per stage with its count and Rwp
 ```
 
 ```{image} ../screenshots/refit-plan-light.png
 :class: only-light
-:alt: The Plan tab after a one-stage re-fit: the stage rows with their counts and no Rwp, then a One stage row carrying the Rwp, then the closing stage
+:alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
 ```{image} ../screenshots/refit-plan-dark.png
 :class: only-dark
-:alt: The Plan tab after a one-stage re-fit: the stage rows with their counts and no Rwp, then a One stage row carrying the Rwp, then the closing stage
+:alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
 The plan's name at the top opens the plan menu: the presets, `Save as new
@@ -857,9 +801,7 @@ nodes. `Graph` opens first.
 
 `Graph` draws the tree as lanes beside the rows. A lane is where the tree
 divided: an edge runs down its lane, and a branch leaves it with a rounded
-corner. There are no named branches here and no moving refs. With more lanes
-than the palette has hues a colour repeats, and that repeat is a collision you
-can see. Each row gives the node, its step and its Rwp.
+corner. Each row gives the node, its step and its Rwp.
 
 `Table` lists the same rows with their numbers: `Node`, `Step`, `Rwp`, `GoF`,
 `Free` and `When`.
@@ -870,26 +812,25 @@ The current node is marked `current`.
 
 ```{image} ../screenshots/history-graph-light.png
 :class: only-light
-:alt: The History tab's Graph view: rows of nodes with a second lane leaving the first with a rounded corner, each row with its step, Rwp, Compare and Restore, and the selected node's details at the right
+:alt: The History tab's Graph view, with two lanes and the selected node's details
 ```
 
 ```{image} ../screenshots/history-graph-dark.png
 :class: only-dark
-:alt: The History tab's Graph view: rows of nodes with a second lane leaving the first with a rounded corner, each row with its step, Rwp, Compare and Restore, and the selected node's details at the right
+:alt: The History tab's Graph view, with two lanes and the selected node's details
 ```
 
 ```{image} ../screenshots/history-table-light.png
 :class: only-light
-:alt: The History tab's Table view of the same tree: columns Node, Step, Rwp, GoF, Free and When, with Compare and Restore on each row
+:alt: The History tab's Table view of the same tree
 ```
 
 ```{image} ../screenshots/history-table-dark.png
 :class: only-dark
-:alt: The History tab's Table view of the same tree: columns Node, Step, Rwp, GoF, Free and When, with Compare and Restore on each row
+:alt: The History tab's Table view of the same tree
 ```
 
-The pictures above are the state this section is about. The plan was run, then
-run again from the `disp` node, and the two lineages sit side by side.
+In the pictures the plan was run, then run again from the `disp` node.
 
 ### Compare, Restore and the details
 
@@ -946,12 +887,10 @@ Branching turns that into an experiment you can run twice:
 - Before a decision you are not sure of, branch, try it, and compare against the
   state you left. Freeing anisotropic displacement parameters, adopting a
   candidate cell and turning on preferred orientation are all that kind of
-  decision. The comparison is the point: a correction that improves Rwp while
-  moving a cell by 1000 ppm has told you something, and you can only see it
-  beside the other answer.
-- When two explanations both fit, run both. The report will already have told
-  you it could not separate them; a branch each is how you find out whether they
-  disagree about anything you care about.
+  decision. A correction that improves Rwp while moving a cell by 1000 ppm has
+  told you something you can only see beside the other answer.
+- When the report could not separate two explanations, run a branch each and
+  see whether they disagree about anything you care about.
 - Before anything irreversible in the model, such as a space-group change or a
   replaced structure, because `Make current` restores the parameter count and
   not only the values.
@@ -966,12 +905,12 @@ tab will otherwise be misread.
 
 ```{image} ../screenshots/report-light.png
 :class: only-light
-:alt: The Report tab: the summary sentence, the head line with Rwp, GoF and the region count, the diagnostics folded to their codes, and the suggestions with their Apply buttons
+:alt: The Report tab: the summary, the head line, the diagnostics and the worst regions
 ```
 
 ```{image} ../screenshots/report-dark.png
 :class: only-dark
-:alt: The Report tab: the summary sentence, the head line with Rwp, GoF and the region count, the diagnostics folded to their codes, and the suggestions with their Apply buttons
+:alt: The Report tab: the summary, the head line, the diagnostics and the worst regions
 ```
 
 The tab opens with the summary sentence and a head line: Rwp, GoF, how many
@@ -1011,236 +950,14 @@ graph. Trends, attribution, texture and strain sit under `Advanced`.
 ## Peaks and indexing
 
 The workflow for a pattern with no structure yet: pick its lines, fit them,
-search for a cell, judge the candidates, and adopt one. Choose
-`Peaks and indexing` from the workflow menu. The model shows four steps,
-`Pick peaks`, `Fit peaks`, `Index` and `Judge`, and the graphs show `Pattern`
-and `Peaks`. `↺ iterate` at the strip's right goes back to `Pick peaks`, which is
-where to go whenever the ticks say a line is missing or extra.
-
-### Pick peaks
-
-`Pick peaks` runs the picker over the pattern. Its settings are the 2θ range,
-`Look for shoulders` and `Flag Kβ and tungsten lines`. The list then fills the
-step, one row a line: a box that uses the line in the search, its 2θ, d, its
-intensity as a percentage of the strongest, and a note. `All`, `Used` and
-`Not used` filter the list, each with its count. A click on a row frames its
-line on the pattern.
-
-The note says why a line is as it is, in words that each open their
-explanation: `added by you`, `σ assumed`, `shoulder`, `Kβ ghost`,
-`not separable` and the rest. A line the fitter could not resolve is drawn
-differently rather than hidden, and its note says why. That is the fitter
-explaining the shape of a strong peak. A pasted position list is `σ assumed`,
-and its σ is a stated assumption rather than a property of your data.
-
-While this workflow is up, the pattern is an editing surface, and every pointer
-verb has a typed twin:
-
-| On the pattern | Does | Typed route |
-|---|---|---|
-| click empty space | adds a line; a dashed mark shows where it would land | the 2θ box at the foot of the list, and `Add` |
-| drag a line | moves it; `Esc` puts it back | the Text tab's `2theta` column |
-| click a line | selects it; its bar holds `Used`, `Not used` and a bin | the line's box in the list |
-| `Option`-click a line | removes it | the bin, or `Delete` on a selected line |
-| right-click a line | `Leave out of the search`, `Delete the line` | |
-
-A pointer is not available to everyone, and a position typed to four decimals
-is not a position aimed at with a mouse. A click near an unused line selects it
-rather than adding a twin. `⌘Z` and `⇧⌘Z` undo and redo a peak edit.
-
-`Picking settings`, under the list, runs the picker again. Picking again
-replaces the list, so where you have added, moved or ruled on lines it says
-first how many of your edits it replaces. `Notes from the picker` holds what the
-picker reported.
-
-### Fit peaks
-
-Each group of overlapping lines fitted in its own window, with its own esd. The
-step lists the groups: their 2θ range, how many lines, χ²ᵣ (the reduced χ²) and
-a note. `To look at` shows the groups worth a look, those above a χ²ᵣ of 10 or
-carrying a flag such as `shoulder` or `not separable`, and `All groups` shows
-the rest. The `Peaks` graph draws the fits from the chosen group on, each window
-with a switch per line and `Refit`.
-
-(indexing)=
-
-### Index
-
-The short form asks three things: `Crystal systems`, `Largest volume`, and a
-`Time limit`. `More settings` holds the rest of the search: engines, centrings,
-axis and volume bounds, line counts, budgets, a seed, `Check the best cells by a
-Pawley fit`, the formula and temperature, and two editors for what you already
-know, `Analogue cells` and `Analogue space groups`. The form is the project's
-indexing settings, and its vocabularies come from the build's own capabilities,
-so a fourth engine would appear here with no new control written.
-
-Three things to understand before reading an answer:
-
-- The default is a bounded search. A time limit puts a ceiling on the whole run,
-  and `Found so far` lists the cells the engines report as they go, so the first
-  `Index` gives an answer in bounded time. A `low` grade from a run that hit its
-  ceiling means unconfirmed rather than bad, and the full search is one rerun
-  away.
-- A list with no high-confidence entry is a result. The whole module is built
-  so that "the data cannot distinguish these" is an answer it can give, and
-  there is no setting that forces an answer.
-- State what you already know. A prior cell or space group narrows the search
-  honestly, where widening the tolerances does not.
-
-`Formula` takes the specimen's chemical formula and `Temperature (K)` the
-temperature the pattern was measured at, and the project stores both. The
-temperature waits for a formula, since a temperature only scales the formula's
-volumes, and emptying the formula clears it. A run with a formula adds a `Z`
-column to the candidates: the formula units each cell's volume holds by
-Hofmann's average atomic volumes. Z moves no search and no rank. A correct
-inorganic cell reads 0.4 to 0.9 of its true Z, so read it as a guide.
-
-While the search runs, the step lists each crystal system as `waiting`,
-`searching…` or `searched`, then `Found so far`, and `Stop` with the time left.
-Above the answer the step says what the search covered: the systems not
-searched, those whose search stopped early, and whether the time limit ran out.
-A short list there is not evidence that no cell exists in a system it never
-reached.
-
-The candidates come ranked by rietx, one row each: the lengths and angles, the
-lattice, the volume, Z, M₂₀, how many lines are unindexed, how many predicted
-lines are absent, the Pawley check's Rwp, and the grade. A mark beside the
-number relates a row to another: `≡` the same cell under another lattice label,
-`2×` a supercell, `⊇` one that indexes every line the other does and predicts
-more. Hover a row to draw its lines on the pattern; choose it and they stay,
-with `#n` in the legend. `Judge #n ›` takes it to the next step.
-
-### Judge
-
-One candidate at a time, with `‹` and `›` to step: its cell with esds, its grade
-and caveats in words, the Pawley check, the figures of merit, and the engines
-that found it. A cell with a geometric partner says
-`Geometrically indistinguishable from …`, and `Collect to 2θ ≈ …° to tell this
-cell from its partner` says how much more pattern would separate them.
-
-`Screen extinctions` fills the `Space group` table: one row per extinction class,
-its ΔBIC, how many groups were tested, and its groups. A class the data refutes
-stays, muted, and its `refuted` names the reflections that refute it. The class
-the gate picks carries `rietx's pick`. The teaching point is the package's own.
-The extinction symbol is what a powder measures, and a single space group out of
-a class is a convention you choose rather than a measurement the table made.
-Choose a class, then a group in it under `Adopt in`.
-
-`Adopt as a Pawley start` turns the candidate into a structure-free scaffold in
-Pawley mode. Every candidate can be adopted. Beside the button is
-`rietx's pick` with its grade, or, for any other row, its grade and caveats,
-which the adoption writes into the history node's label. `Apply` adopts it and
-returns to the Refinement workflow.
+search for a cell, judge the candidates, and adopt one as a Pawley start.
+Choose `Peaks and indexing` from the workflow menu. Its four steps are
+`Pick peaks`, `Fit peaks`, `Index` and `Judge`, and
+[Peaks and indexing](gui-workflows.md#peaks-and-indexing) describes each.
 
 ## Series
 
 N separate refinements chained by a warm start: a temperature ramp, an in-situ
-run, a tray of related specimens. Its trajectory is N answers in order. Reading
-it as one joint fit with a time axis through it is the mistake to avoid. Choose
-`Series` from the workflow menu. The model shows four steps, `Patterns`,
-`First fit`, `Run` and `Results`, and the graphs show `Pattern`, `Trends` and
-`Map`.
-
-It runs under this project's protocol: the mode, the plan, the fitted range and
-the excluded regions. The workflow states those rather than offering them,
-because one protocol over N specimens is what makes their trajectories
-comparable.
-
-### Patterns
-
-`Add files…` adds patterns; a file holding several scans first asks which. The
-table lists each file in series order: its number, its name, its value of the
-series axis, which you type (a pasted column fills several rows), its point
-count, its 2θ range and where its σ comes from. `Sort by` puts the files in the
-order of that axis. A click selects a pattern on every graph, and `↑` and `↓`
-move the selection. Under the table the step warns about what the files
-disagree on: the 2θ range, the step, the wavelength, or files that carry esds
-beside files that do not, which fits the series under two weightings.
-
-`Walk` sets the axis's name and the `Order`: `First to last`, `Last to first`, or
-`Both, and compare`. `Refined in each pattern` lists the groups the plan refines;
-clear one to hold it on every pattern at the value the series starts from.
-`More settings` sets what is carried from one pattern to the next, and quotes
-the fitted range and excluded regions, which are set in the Refinement
-workflow.
-
-Run it both ways once. `Both, and compare` refines the chain forwards and
-backwards and records how far the two walks differ. It is the only check that
-separates a measured trajectory from an ordering artefact, and a smooth curve is
-exactly what a poisoned chain produces. No parameter is called path-dependent,
-because no gap size separates a real dependence from chance across many
-parameters and patterns. You decide which size matters for your specimen. Then
-decide whether you need to keep paying for the second walk.
-
-### First fit
-
-Refine the walk's first pattern alone, and the series starts from that result.
-The step names the model, the plan and the 2θ range, and after the fit its Rwp,
-GoF, iterations and warnings. It says when the fit no longer matches the first
-pattern, the model or the settings. `Open in Refinement` opens the first pattern
-in the Refinement workflow, where it is the project's own pattern.
-
-### Run
-
-Each fit as it lands, with a progress bar and the fit in flight. The table
-gives each pattern's Rwp, the second walk's Rwp, what it started from
-(`first fit`, `previous`, or `previous, whole plan`), and the largest gap
-between the walks in esd. `Stop` keeps the patterns already fitted.
-
-A warm fit that diverged, raised or carries an error-level diagnostic is tried
-again a rung at a time, keeping the best attempt. `previous, whole plan` is the
-second rung, still from the neighbour's answer. `starting model` on a later
-pattern is the last, a cold start from the project's own values. A pattern
-still rejected after its last attempt is unrecovered: it seeded no successor and
-joined no median.
-
-### Results
-
-`Converged` counts the fits. `Largest walk gap` gives the largest disagreement
-between the two walks in esds (the two walks' esds combined), with the value and
-pattern it sits at, and `Largest step` the largest change between neighbours.
-`Plot` beside either draws it on `Trends`. The `Patterns` table gives each
-pattern's Rwp, GoF, start and warning count, and a row selects that pattern on
-every graph.
-
-`Plot` lists every refined value and fit statistic, grouped by phase, atom and
-instrument; a tick draws it on `Trends`. `Warnings across the series` lists each
-code with the patterns it fired on. `Largest steps between neighbours` lists
-the change in each value between neighbouring patterns, later minus earlier,
-with its size in esds, largest first. No step is called a jump, because what a
-jump is (a transition, a sample shift, a beam dump, a wrong model) depends on
-the sample's history, which no pattern records. `Save table…` writes one row
-per pattern, as File › Export's series table does.
-
-### The series graphs
-
-While the Series workflow is up, `Pattern` draws the selected pattern and its
-fit, with `‹` and `›` to step; a selection of several draws their observed
-patterns together.
-
-`Trends` draws one small panel per value you plot, sharing the series axis, each
-point with its esd bar. With two walks, filled dots are the first walk and rings
-the second, and a panel's caption says how far the walks differ. The legend's
-`First walk`, `Second walk` and `Lines` are switches. A value refined on only
-some patterns says so, as `7 of 17`, and has points only there. `Plot` adds a
-value, and `×` removes a panel. A click on a point selects its pattern.
-
-`Map` draws every pattern as one row, the first at the top, coloured by its
-counts on a log scale, or as a `Waterfall`. `Difference` colours each fitted
-row by (observed − calculated)/esd: red where the model is too low, blue where
-it is too high. Drag across to zoom in 2θ, or down to show a window of rows.
-With `Cuts` on, a click sets a cut: under the map is the selected pattern,
-beside it each pattern at the cut. The map has data as soon as patterns are
-added, before any run.
-
-Under all three is a strip along the series. Drag along it, or use `←` and `→`,
-to step through the patterns. A pattern that failed,
-stayed unrecovered or was reseeded draws a line through the strip, solid,
-dashed or dotted, and a row counts each fit's warnings. Its axis label switches
-the graphs between the series axis and the pattern's place in the list. `⌃`
-opens every number per pattern. Right-click `Trends` or `Map` to save or copy
-the picture.
-
-A series does not persist. Its patterns are staged uploads and its answer lives
-in the session, so closing the project loses the staged list and the results.
-`Save table…` before you close it.
+run, a tray of related specimens. Choose `Series` from the workflow menu. Its four
+steps are `Patterns`, `First fit`, `Run` and `Results`, and its graphs are
+`Pattern`, `Trends` and `Map`. [Series](gui-workflows.md#series) describes each.

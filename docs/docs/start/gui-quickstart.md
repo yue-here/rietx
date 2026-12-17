@@ -204,7 +204,7 @@ four rows:
    a tetragonal symbol is not a value you can get wrong. With no phase the
    project starts from the pattern alone, which is the right start when the
    cell is what you are looking for. See
-   [Peaks and indexing](../reference/gui-guide.md#peaks-and-indexing).
+   [Peaks and indexing](../reference/gui-workflows.md#peaks-and-indexing).
 3. `Instrument`. One line says the geometry and the source, and a tag says
    where that came from: the data file's header, a saved instrument profile, or
    `assumed`. `Change…` opens the form.
@@ -229,8 +229,10 @@ has it in full.
 
 ## Where to go next
 
-- [](../reference/gui-guide.md): every part of the window, the two other
-  workflows, and when to branch the history.
+- [](../reference/gui-guide.md): every part of the window, and when to branch
+  the history.
+- [](../reference/gui-workflows.md): the Peaks and indexing and Series
+  workflows, step by step.
 - [](../reference/gui-power.md): the `.rxt` text document, the keyboard, the
   command palette and the routes.
 - [](tutorials.md): the same fluorapatite pattern fitted in Python, one step a notebook cell.

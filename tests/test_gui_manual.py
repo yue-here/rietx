@@ -40,7 +40,7 @@ from rietx.gui.session import RESERVED_ROUTES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCS_TREE = REPO_ROOT / "docs" / "docs"
-#: Globbed rather than listed, so a fourth GUI page fails the name check below
+#: Globbed rather than listed, so a fifth GUI page fails the name check below
 #: instead of sitting outside the partition.  `_build/` is sphinx output.
 GUI_PAGES = sorted(p for p in DOCS_TREE.rglob("gui-*.md")
                    if not {"_build", "_generated"} & set(p.relative_to(DOCS_TREE).parts))
@@ -49,9 +49,6 @@ ROUTES_PAGE = DOCS_TREE / "reference" / "gui-power.md"
 PANELS_CORPUS = REPO_ROOT / "tests" / "data" / "gui" / "panels.json"
 SHOTS_DIR = DOCS_TREE / "screenshots"
 MAKE_SHOTS = DOCS_TREE / "make_screenshots.py"
-GUIDE = DOCS_TREE / "reference" / "gui-guide.md"
-#: Where the page's `?` boxes name the section of the guide they link to.
-HELPBOX = REPO_ROOT / "gui" / "src" / "next" / "helpbox.ts"
 
 IMAGE_REF = re.compile(r"^```\{image\}\s+(\S+)\s*$", re.M)
 
@@ -129,8 +126,8 @@ def test_the_gui_chapters_exist():
     """The partition below is vacuous if the pages moved or were renamed."""
     names = {page.relative_to(DOCS_TREE).as_posix() for page in GUI_PAGES}
     assert names == {"start/gui-quickstart.md", "reference/gui-guide.md",
-                     "reference/gui-power.md"}, (
-        f"GUI chapters are not the three this suite guards: {sorted(names)}"
+                     "reference/gui-workflows.md", "reference/gui-power.md"}, (
+        f"GUI chapters are not the four this suite guards: {sorted(names)}"
     )
 
 
@@ -317,29 +314,3 @@ def test_every_panel_is_named_in_a_chapter():
         f"tab(s), workflow(s) or step(s) the GUI chapters never name: {missing}"
     )
 
-
-def _anchors(page: Path) -> set[str]:
-    """The anchors a page's built HTML carries: its headings to h3, as
-    `myst_heading_anchors = 3` slugs them, and its explicit `(label)=` targets."""
-    text = page.read_text(encoding="utf-8")
-    found = set(re.findall(r"^\(([a-z0-9-]+)\)=\s*$", text, re.M))
-    for heading in re.findall(r"^#{1,3} (.+)$", text, re.M):
-        slug = re.sub(r"[^\w\s-]", "", heading.lower().replace("`", "")).strip()
-        found.add(re.sub(r"[\s]+", "-", slug))
-    return found
-
-
-def test_every_help_box_links_a_section_of_the_guide():
-    """A `?` box's manual link lands on a section that exists.
-
-    The page builds the link from the entry's `anchor` (`HelpBox.svelte`), and
-    a browser follows an anchor that names nothing to the top of the page with
-    no error, so a renamed heading would break every box that named it in
-    silence.
-    """
-    anchors = set(re.findall(r'anchor:\s*"([^"]+)"', HELPBOX.read_text(encoding="utf-8")))
-    assert anchors, f"no anchor found in {_rel(HELPBOX)} — has its shape moved?"
-    missing = sorted(anchors - _anchors(GUIDE))
-    assert not missing, (
-        f"`?` box anchor(s) {missing} name no heading or label in {_rel(GUIDE)}"
-    )

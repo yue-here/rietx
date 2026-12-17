@@ -146,8 +146,8 @@ it. Inside the editor `⌘⏎` applies the document and runs nothing.
 
 ## The keyboard
 
-`?` opens `Keyboard shortcuts`, the list of every command that has a key. The
-keys are these, with `Ctrl` for `⌘` off a Mac:
+`?` opens `Keyboard shortcuts`. The keys are these, with `Ctrl` for `⌘` off a
+Mac:
 
 | Key | Does |
 |---|---|
