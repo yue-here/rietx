@@ -204,6 +204,11 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       Graph and Table views (WP-2211 ruling 5) and how a Refine ran (WP-2227);
       `make_screenshots.py` driving `/`; every GUI screenshot retaken; the new tab names in
       `tests/data/gui/panels.json`.
+      *State on 2026-12-17 (manual runner, round 2):* the chapters describe the built page,
+      checked by a browser walk; `make_screenshots.py` drives the new page at `PAGE = "next"`;
+      `panels.json` holds the new tab names. Left: the swap's PR sets `PAGE = ""`, and the
+      screenshots wait on the maintainer's question below. Five of the fifteen committed shots
+      no longer match the page.
 - [ ] **The maintainer looks at every screen** (precondition 4): one review page in
       `yue-here/rietx-review` (`docs/wp/TEMPLATE-screenshots.md`), whole windows at 1440 × 900,
       light and dark, each screen of the new page beside the prototype. No PNG lands in rietx.
@@ -372,6 +377,34 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       The product was right, since Run series waits for every edit to land. The test now
       waits for the request at all three edits that change the screen first
       (`_put_lands`).
+- [x] **The chapters checked against the built page** (round 2, after the day's merges). A
+      playwright walk of `/next` on the fluorapatite example opened every graph, model and
+      bottom tab, the menus, the dialogs, the value popover and both workflows' steps, and
+      harvested every visible word and tooltip. Every control name the five chapters quote
+      exists on the page or in its source (a state the walk did not reach, such as a series
+      run). Updated for the day's merges: the `?` box's foot, the Background graph's title,
+      the plan menu's two headings, Settings' Theme and Numbers, the filter's `Free all` and
+      `Fix all`, the `Formula` line, the instrument band's position terms and the Series
+      steps' buttons. The guide gains § Common jobs, and ⌘Z moves there from § Plan.
+- [ ] **TODO for the file runner (#2347):** `reference/gui-menus.md`'s File menu table row
+      `Export` and the paragraph under it describe one export at a time. Once the single
+      "Export for another program…" window lands, that runner rewrites both; the manual
+      runner left them alone.
+- [ ] **Question for the maintainer: may the swap retake the manual's screenshots?** WP-2377
+      § Non-goals keeps the manual's figures ("They ship to readers and stay"), and this
+      WP's § The manual reads that as leave to retake them. `gui/CLAUDE.md` states the
+      ruling as "No screenshot goes in this repository", and the 2026-12-16 ruling says "We
+      shouldn't add any more screenshots to the repository." A retake replaces files, but
+      git keeps the old ones. Measured 2026-12-17: `docs/docs/screenshots` holds 30 PNGs,
+      2.7 MB; git history holds 282 versions of them, 30.8 MB, of a 473 MB pack. One full
+      retake adds about 2.7 MB. Stale against the page today, by a pixel comparison of a
+      fresh light set in scratch: `empty-state` (no rietx mark or version), `background-graph`
+      (the old title), `parameters` and `first-fit` (stage badges and the atom table),
+      `interactive` (slider ranges). Options: (a) retake at the swap and commit, about 2.7 MB
+      a retake; (b) keep the files and never retake, so the pictures drift from the page;
+      (c) drop the GUI screenshots from the manual and describe in words; (d) serve them
+      from outside the repository, which breaks the offline manual build. The manual
+      runner committed no PNG.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -405,6 +438,40 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17, manual** — The manual's GUI chapters were checked against the page as it
+  stands after the day's merges, and brought up to date. PR #2359 carries it. The item
+  "The manual rewritten" stays open on two things: the swap's PR sets
+  `make_screenshots.py`'s `PAGE = ""`, and the screenshots wait on the maintainer's
+  question in the checklist.
+  *Done*: a playwright walk of `/next` (fluorapatite example, 1440 × 900, scratch state
+  directory) opened every tab, menu, dialog, the value popover and both workflows' steps,
+  and harvested every visible word, tooltip and label. Each control name the five chapters
+  quote (`start/gui-quickstart.md`, `reference/gui-guide.md`, `gui-menus.md`,
+  `gui-power.md`, `gui-workflows.md`) is on the page, or in the rebuilt page's source where
+  the walk reached no such state (a series run, a Report still loading). Changed:
+  `gui-guide.md` (the `?` box's foot names `Show all commands ⌘K`; the Background graph's
+  title; the plan menu's `Plans` and `rietx presets`; the filter's `Free all` and `Fix all`;
+  the `Formula` line; the instrument band's position terms; a new § Common jobs table with
+  § Undo, moved there from § Plan since ⌘Z acts across the window); `gui-menus.md`
+  (Settings' `Theme` and `Numbers` choices, and `Plain` reaching every refined value);
+  `gui-workflows.md` (`Fit the first pattern`, `Run series`). Page sizes, in characters:
+  guide 45 938, menus 7 781, quickstart 11 772, power 21 086, workflows 13 951; the cap is
+  50 000. After the merge with #2360's § Parameters text: guide 47 283, power 21 236.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
+  `test_gui_manual.py`, `test_manual_api.py`, `test_docs_consistency.py` and
+  `test_manual.py` 154 passed, 1 skipped. A fresh light screenshot set, taken into scratch
+  and compared pixel by pixel, found five committed shots stale (the question's list).
+  *Settled by Claude*: § Common jobs sits after § The shape of the window, since the brief
+  asked for what each panel is for, then the common jobs; a table of links keeps the guide
+  under its cap. ⌘Z's paragraph moved from § Plan to § Undo, as the key undoes edits in
+  every tab.
+  *Left alone*: the File menu's `Export` row and paragraph in `gui-menus.md`, which the file
+  runner's PR #2347 rewrites (TODO in the checklist). The formula editor's paragraphs in
+  § Parameters (the name list, pressing a value to insert its name, Make equal,
+  `Followed by …`, a variable's use count and limits) are #2360's, kept whole in the
+  merge with main.
+  *For Yue*: the screenshot question in the checklist. No PNG was committed.
 
 - **2026-12-17, formula editor** — The rebuilt Parameters tab now has the whole formula
   editor of row 94's prototype. While you type a formula a list offers the names you can

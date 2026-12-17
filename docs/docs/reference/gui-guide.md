@@ -10,8 +10,9 @@ their own explanation. A tooltip says what a button does, with its key on a
 second line. A dotted underline means a definition is one click away, and the
 popover it opens is generated from the same help corpus as the
 [parameter map](parameters.md) and the [diagnostic codes](diagnostics.md). Each
-tab strip ends in a `?`, which opens a short note on the tab that is up and
-links to its section here. What is written here is the part no tooltip can
+tab strip ends in a `?`, which opens a short note on the tab that is up. Its
+foot holds `Open in the manual`, which links to the tab's section here, and
+`Show all commands ⌘K`, the command palette's key. What is written here is the part no tooltip can
 hold: why a control behaves as it does, and when you should reach for it.
 
 ## The shape of the window
@@ -51,6 +52,29 @@ below 777 px.
 
 [The GUI's menus and action bar](gui-menus.md) covers the top bar, its
 File menu and Settings, and the action bar under the model.
+
+## Common jobs
+
+| Job | Where | How |
+|---|---|---|
+| Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
+| Set up the model | [Parameters](#parameters) | a phase band's `⋯` changes the space group or adds an atom; the instrument band's `⋯` opens `Source and geometry…` |
+| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes for one cycle under `As ticked`; stages under `Staged plan` |
+| Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
+| Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
+| Undo | anywhere outside a text field | `⌘Z`, described below |
+| Try something and compare | [History](#history) | `Branch from here…`, then `Compare` |
+| Export | the File menu | `Export`, described in [The File menu](gui-menus.md#the-file-menu) |
+
+### Undo
+
+`⌘Z` and `⇧⌘Z` undo and redo while the cursor is outside a text field. `⌘Z`
+takes back the pending edits first, newest first. After them it takes back
+applied edits and refinement runs, one at a time. Each step checks out the node
+before the edit or the run, so the project goes back to where it stood. `⇧⌘Z`
+checks the later node out again. Nothing leaves the history. At a merge, `⌘Z`
+goes to the node the merge was made on. A move you make in History is not
+undone. `⌘Z` steps back from the node History moved to.
 
 ## The pattern
 
@@ -189,7 +213,8 @@ and indexing workflow the same tab draws the peak fits instead
 
 ## The background
 
-The `Background` graph draws the background on its own. The observed pattern is
+The `Background` graph draws the background on its own, under the title
+`Background and its esd band`. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
 from.
@@ -369,7 +394,8 @@ Inside a phase, single parameters such as `Scale` come first. The groups follow
 in the order a refinement frees them: `Cell`, then `Size and strain`. The atoms
 come last, in a table with one row per atom: the label, the species, the
 Wyckoff letter, x, y and z, the occupancy and Biso. The instrument band lists
-the zero shift and the displacement first, then `Background`, `Peak shape`,
+the zero shift and the specimen-position terms first (displacement,
+transparency and the capillary offsets). Then come `Background`, `Peak shape`,
 `Axial divergence` and `Source and geometry`.
 
 The `Cell` group shows only the edges and angles the space group leaves free.
@@ -401,8 +427,8 @@ edit. Below the editor, `Limits` sets the value's lower and upper limit, and
 `Restrain` adds a restraint toward a target with a σ. A value at or near one
 of its limits is drawn in another colour, with a mark on that side.
 
-A value can follow a formula, as a spreadsheet cell can. Press the `=` button
-in the popover, or type `=` in the value, then the formula. `Enter` checks it
+A value can follow a formula, as a spreadsheet cell can. Press `=` on the
+popover's `Formula` line, or type `=` in the value, then the formula. `Enter` checks it
 and shows the value it gives. A formula of numbers alone sets the value. A
 straight sum ties the value to the parameters it names: `= La.biso` or
 `= 1 - La.occ`. Any other formula reads user variables only, such as
@@ -447,9 +473,10 @@ goes to all of them.
 
 The filter box (`/`) narrows the tab. Type a word, or a glob such as
 `phases.*.cell.*`; a bare word matches anywhere in a name. The count beside it,
-such as `20 free of 81`, counts what is shown. `⋯` beside it frees or fixes
-everything the filter matches in one `set_vary` call, which is one history
-node, and so do `f` and `x`.
+such as `20 free of 81`, counts what is shown. `⋯` beside it holds `Free all`
+and `Fix all`, each with its count. Each frees or fixes everything the filter
+matches in one `set_vary` call, which is one history node, and so do `f` and
+`x`.
 
 Edits wait until `Apply`, or until a refine applies them first. The action bar
 counts them.
@@ -626,8 +653,9 @@ visit them.
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
-The plan's name at the top opens the plan menu. It lists the plans you saved,
-then the presets. Below them are `Save as new plan…`, `Revert to` the plan the
+The plan's name at the top opens the plan menu. It lists the plans you saved
+under the heading `Plans`, shown once you have saved one, then the presets
+under `rietx presets`. Below them are `Save as new plan…`, `Revert to` the plan the
 project holds, `Delete this plan`, and `Plan settings…`, which holds the
 correlation guard's threshold. A preset that does not fit the project's mode is
 greyed, with the reason. `+ Stage` adds an empty stage at the end.
@@ -648,15 +676,8 @@ the plan`.
 
 The counts describe the plan the server holds. After an edit, the stages above
 the first change keep theirs, and every stage from that change down reads `not
-applied` until you apply. `⌘Z` and `⇧⌘Z` undo and redo while the cursor is
-outside a text field.
-
-`⌘Z` takes back the pending edits first, newest first. After them it takes back
-applied edits and refinement runs, one at a time. Each step checks out the node
-before the edit or the run, so the project goes back to where it stood. `⇧⌘Z`
-checks the later node out again. Nothing leaves the history. At a merge, `⌘Z`
-goes to the node the merge was made on. A move you make in History is not
-undone. `⌘Z` steps back from the node History moved to.
+applied` until you apply. `⌘Z` takes a plan edit back as it takes any other
+([Undo](#undo)).
 
 ## Text
 

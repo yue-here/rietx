@@ -60,10 +60,13 @@ projects are offered.
 
 ### Settings
 
-`Settings` holds the theme, the density and the number format. Density
-(`Reading`, `Default`, `Compact`) moves the text, the rows and the bars
-together. `Plain` numbers drop the power of ten in Parameters. The foot is
-`rietx` and the version. These choices are yours, not the project's. They
+`Settings` holds the theme, the density and the number format. `Theme` is
+`Match system`, `Light` or `Dark`. `Density` (`Reading`, `Default`,
+`Compact`) moves the text, the rows and the bars together. `Numbers` is
+`Scientific when small or large` or `Plain`. `Plain` drops the power of ten
+from every refined value on screen: Parameters, the Interactive sliders,
+History's comparison and a series' values. The foot is `rietx` and the
+version. These choices are yours, not the project's. They
 follow you across projects, ports and browsers, even mid-run.
 
 ## The action bar
