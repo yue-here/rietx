@@ -292,7 +292,7 @@ npm --prefix gui test && npm --prefix gui run check
   beside the theme, as the prototype draws them. Density moves the words, the parameter rows,
   the bars and the tab strips together. Numbers can write every Parameters value plain. Both
   are kept with the person's settings, and both default to today's look. A placeholder in a
-  number box is now set in the words' face, not in mono. PR #PRNUM carries this work.
+  number box is now set in the words' face, not in mono. PR #2348 carries this work.
   *Answers to Yue's three questions.* (1) The wordmark: on 2026-11-10 the maintainer said
   "drop the wordmark and other random infoslop (this comment could be generalised to more of
   the gui)". That was said of the header (WP-2214 row 3). Row 213 extended it to the start
