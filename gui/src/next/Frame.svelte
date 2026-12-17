@@ -39,7 +39,7 @@
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
-  import { FRAME_MIN, FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, frameStacks } from "../lib/resize";
+  import { FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, MODEL_MIN_BY_DENSITY, frameStacks } from "../lib/resize";
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
@@ -212,6 +212,9 @@
   let fitGroups = $state.raw<{ groups: number[]; focused: number | null; total: number }>(
     { groups: [], focused: null, total: 0 });
   let selectedPeak = $state<number | null>(null);
+  /** the line under a pointer, on its lens or its row; each lights the
+   *  other (inventory row 55) */
+  let hoveredPeak = $state<number | null>(null);
   /** the Pattern and Structure graphs, whose menus the palette lists while
    *  each is up (WP-2214 row 242) */
   let patternPanel: ReturnType<typeof Pattern> | undefined = $state();
@@ -278,13 +281,14 @@
   let density = $state<Density>("default");
   /** the graph strip's floor, which grows with the words' size */
   const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
+  const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);
   /** the workflow's opening width, leaving the graphs their floor */
   const opening = (id: WorkflowId) =>
     panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin);
   /** The window's width, and whether it has dropped to one column, the graphs
    *  above the model (WP-2214 row 250; the maintainer, 2026-12-02). */
   let windowWidth = $state(0);
-  const stacked = $derived(frameStacks(windowWidth, graphsMin));
+  const stacked = $derived(frameStacks(windowWidth, graphsMin, modelMin));
   /** The model's height while stacked, or `null` for half the frame. The grip
    *  turns with the layout and keeps a size per arrangement, so a height chosen
    *  in a narrow window leaves the width chosen in a wide one alone. A stored
@@ -908,6 +912,7 @@
     // their chosen line and a frame request are not this one's
     peaksPayload = null;
     selectedPeak = null;
+    hoveredPeak = null;
     frameAt = null;
     // another project's applied suggestion: its Undo names a node of that one
     applied = null;
@@ -1740,7 +1745,7 @@
               candidate={wf === "index" ? candidateLines : null}
               candidateHover={wf === "index" ? candidateHover : null}
               {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
-              bind:selectedPeak {frameAt}
+              bind:selectedPeak bind:hoveredPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
               onpeakundo={() => {
                 // the drag's own Esc takes its step back by itself
@@ -1802,14 +1807,14 @@
         style:flex={!showGraphs ? "1 1 auto"
           : stacked ? (modelHeight === null ? null
             : `0 1 min(${modelHeight}px, calc(100% - ${FRAME_MIN_HEIGHT}px))`)
-          : `0 1 ${modelWidth}px`}>
+          : `0 1 ${Math.max(modelWidth, modelMin)}px`}>
         {#if showGraphs && project}
           <!-- one grip, turned by the layout: along the model's left edge side
                by side, along its top edge stacked, as today's page turns its
                sash (WP-2123); each arrangement keeps its own size -->
           <Splitter size={stacked ? modelShownHeight : modelShown || modelWidth}
             grow={stacked ? "up" : "left"}
-            min={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.model}
+            min={stacked ? FRAME_MIN_HEIGHT : modelMin}
             keep={stacked ? FRAME_MIN_HEIGHT : graphsMin}
             extent={() => (stacked ? appEl?.clientHeight : appEl?.clientWidth) ?? 0}
             onsize={(size, done) => {
@@ -1876,7 +1881,7 @@
           <div class="pane wfsteps">
             <Indexing bind:this={indexingPanel} {step} steps={wfSteps ?? []} {busy} {corpus} {say}
               onedit={() => undoEdited("peaks")}
-              bind:selected={selectedPeak}
+              bind:selected={selectedPeak} bind:hovered={hoveredPeak}
               onpeaks={(p) => (peaksPayload = p)} onframe={framePeak} onstep={chooseStep}
               onfitgroups={(groups, focused, total) => (fitGroups = { groups, focused, total })} />
             <Candidates bind:this={candidatesPanel} {step} {busy} {run} {capabilities} {corpus} {say}

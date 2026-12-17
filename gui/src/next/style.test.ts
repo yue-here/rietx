@@ -154,3 +154,28 @@ describe("the rebuilt page's stylesheets", () => {
     expect(own).toEqual([]);
   });
 });
+
+describe("density reaches every bar (WP-2378)", () => {
+  // `gui/STYLE.md` § Spacing and density: the type, the rows and the bars move
+  // together. A bar whose height is a literal stays put at every stop, as the
+  // graph title bar and the action bar did until 2026-12-17.
+  const css = sheets();
+  const next = css.find(([n]) => n === "next.css")![1];
+  const block = (sel: string) => new RegExp(`${sel.replace(/[[\]"=]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(next)?.[1] ?? "";
+  const tokens = (body: string) => [...body.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]).sort();
+
+  it("sets each height token at every stop", () => {
+    const root = tokens(block(":root")).filter((t) => /-h$/.test(t));
+    expect(root).toEqual(expect.arrayContaining(["--actions-h", "--bar-h", "--row-h", "--tab-h"]));
+    for (const stop of ["reading", "compact"]) {
+      const here = tokens(block(`:root[data-density="${stop}"]`)).filter((t) => /-h$/.test(t));
+      expect(here, stop).toEqual(root);
+    }
+  });
+
+  it("sizes the graph title bar and the action bar by those tokens", () => {
+    expect(block(".ghead")).toMatch(/min-height:\s*var\(--bar-h\)/);
+    const bar = css.find(([n]) => n === "ActionBar.svelte")![1];
+    expect(/\.actions\s*\{([^}]*)\}/.exec(bar)?.[1]).toMatch(/min-height:\s*var\(--actions-h\)/);
+  });
+});
