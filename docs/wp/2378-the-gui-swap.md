@@ -246,7 +246,7 @@ npm --prefix gui test && npm --prefix gui run check
   the shown graph's menu rows. The model width and the console height are kept with the project,
   the project name's tooltip names its data file and point count, every `?` box names ⌘K at its
   foot, and the Series Patterns table shows each file's 2θ range and σ source. One question is
-  left for the maintainer, below. PR #PRNUM carries this work.
+  left for the maintainer, below. PR #2320 carries this work.
   *Done*: `gui/src/next/undo.ts` (one time-ordered history; pending-edit panels watched through
   the recovery copy's `draft()`, the Plan tab and the peak list telling it of each step through
   `onedit`, the fitted range and regions recorded by their verb); Plan's and Indexing's own ⌘Z
