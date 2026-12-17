@@ -1274,8 +1274,11 @@
 {#snippet badge(members: readonly ParamRow[], label: string)}
   {@const b = stageBadge(members)}
   {#if b === "none"}
-    <span class="badge none" data-stage-badge="none"
-      title="No stage of the plan frees {label}, so it stays fixed">–</span>
+    <!-- why is an explanation, so it opens as a held row's reason does,
+         never as a tooltip (WP-1203) -->
+    <span class="badge none" data-stage-badge="none"><Help
+      text="No stage of the plan frees {label}, so it stays fixed while the plan runs."
+      title="No stage frees this" label="why no stage frees {label}">–</Help></span>
   {:else if b}
     <button class="badge" data-stage-badge={b.index + 1} title={b.title}
       aria-label="stage {b.index + 1} frees {label}"
