@@ -343,7 +343,7 @@ npm --prefix gui test && npm --prefix gui run check
   and build. Nothing in the GUI was wrong. The test read the server's copy of the series
   a few milliseconds before the page's own save reached it. That gap opened when #2317
   made each series edit also save into the project. The fix waits for the save in the
-  test, at the three edits that show on screen before the server answers. PR #PRNUM
+  test, at the three edits that show on screen before the server answers. PR #2353
   carries it.
 
   *Done.*
