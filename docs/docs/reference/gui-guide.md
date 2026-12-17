@@ -755,6 +755,12 @@ the first change keep theirs, and every stage from that change down reads `not
 applied` until you apply. `⌘Z` and `⇧⌘Z` undo and redo while the cursor is
 outside a text field.
 
+`⌘Z` takes back the pending edits first, newest first. After them it takes back
+applied edits. Each step checks out the node before the edit, so the project
+goes back to where it stood. `⇧⌘Z` checks the edit's node out again. Nothing
+leaves the history. `⌘Z` stops at a refinement run, and the status bar says to
+use History to go further back.
+
 ## Text
 
 The whole project as one text document: settings, plan, and every parameter

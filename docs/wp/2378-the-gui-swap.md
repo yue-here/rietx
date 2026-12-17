@@ -174,10 +174,11 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       an expression tie, which the milestone lists as owed. Blocked, not this WP's to build.
 - [x] **Row 97, a Parameters group shows which plan stage frees it** (the stage badge in place of
       the box, in plan mode; `gui/src/next/Params.svelte`, the `.band` head).
-- [ ] **Row 104, the plan menu's Save as new plan….** The menu holds Plan settings and Revert
+- [x] **Row 104, the plan menu's Save as new plan….** The menu holds Plan settings and Revert
       (`gui/src/next/Plan.svelte`, `menuItems`). Waits on the maintainer: rietx keeps one plan
       per project and has no store for named plans (WP-2127 § Non-goals, WP-2231 settled call
       3), so the item needs a new stored file first. The G2 entry below sets out the choice.
+      Ruled 2026-12-17 and built: the item on named plans below.
 - [x] **Row 110, the Fix row has its own + Add.** Only the Free row has one; the picker's Free |
       Fix switch reaches Fix (`gui/src/next/Plan.svelte`, the stage's Fix line).
 - [x] **Rows 117 and 236, ⌘Z and ⇧⌘Z undo every edit in the window.** They undo the plan's and
@@ -205,6 +206,22 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [ ] **The maintainer looks at every screen** (precondition 4): one review page in
       `yue-here/rietx-review` (`docs/wp/TEMPLATE-screenshots.md`), whole windows at 1440 × 900,
       light and dark, each screen of the new page beside the prototype. No PNG lands in rietx.
+- [x] **Named plans live in rietx's settings folder** (row 104). The maintainer, 2026-12-17:
+      "named plans: settings". One file, `plans.json` in the state directory
+      (`src/rietx/gui/named_plans.py`), holds each plan as `PlanSpec` serialises it, under
+      its own `format_version` "1"; another major version is refused and left on disk, as
+      WP-2376's `series.json` is. Routes `GET`/`POST /api/plans/saved`,
+      `POST /api/plans/saved/delete`, and `PUT /api/plan {saved}` to load one. The Plan menu
+      lists saved plans above the presets, with Save as new plan… (a taken name is refused)
+      and Delete this plan. This lifts WP-2127 § Non-goals' named-plan line and WP-2231
+      settled call 3.
+- [x] **⌘Z reaches past applied edits, never across a run** (rows 117 and 236). The
+      maintainer chose option (c) of the G3 question, 2026-12-17: "c sounds good (this seems
+      to be the expected behaviour in normal software right?)". After the pending edits,
+      ⌘Z checks out the parent of an applied edit, ⇧⌘Z the child again, and at a run the
+      status bar says "Use History to undo past a refinement run." Built on the one list in
+      `gui/src/next/undo.ts` (`HEAD`, `editChain`, `stepBack`); recorded in `gui/STYLE.md`
+      interaction rule 10.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.

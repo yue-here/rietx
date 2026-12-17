@@ -276,7 +276,11 @@ Each was found in a browser, and jsdom cannot see it.
   No panel binds them. A panel with pending edits is watched through its recovery
   `draft()`; a panel with its own stack calls `onedit` for each step it pushes (Plan,
   the peak list); a verb's change is recorded by `WindowUndo.change`. Applied edits leave
-  the history (`next/Frame.svelte:settleUndo`). A text field and the Text editor keep their own.
+  the list as pending steps (`next/Frame.svelte:settleUndo`) and return as the head's
+  move (`WindowUndo.moved`): ⌘Z checks out the node it left, only across applied edits
+  (`next/undo.ts:EDIT_KINDS`), and past the list walks the tree from the head
+  (`next/undo.ts:stepBack`); a run stops it (the maintainer's ruling (c), 2026-12-17,
+  WP-2378). A text field and the Text editor keep their own.
 - **Every menu's rows reach the palette through `lib/palette.ts:menuCommands`**
   (WP-2378): a panel exports its rows and their verb (`menuRows`/`runMenuRow`), and the
   frame lists a graph's while that graph is up. A new menu joins the same way.
