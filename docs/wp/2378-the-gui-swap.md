@@ -268,7 +268,7 @@ npm --prefix gui test && npm --prefix gui run check
   picking a preset does, and deletes the one the project holds a copy of. ⌘Z now goes past the
   pending edits: it checks out the node before an applied edit, ⇧⌘Z checks it out again, and
   at a refinement run it stops and the status bar says to use History. Nothing leaves the
-  history. PR #PRNUM carries this work.
+  history. PR #2338 carries this work.
   *Done*: `src/rietx/gui/named_plans.py` (the store: `plans.json` in the state directory,
   `{"format_version": "1", "plans": [{"name", "saved_utc", "plan"}]}`, `plan` exactly as
   `PlanSpec.model_dump(mode="json")` writes it; another major version or an unreadable file
@@ -300,7 +300,7 @@ npm --prefix gui test && npm --prefix gui run check
   (2 passed); svelte-check 0 errors, 0 warnings; ruff clean; Vale 0 errors; reader output
   unchanged; `test_gui_named_plans.py` 6 passed (new), with `test_gui_manual.py`,
   `test_docs_consistency.py` and `test_gui_server.py` 295 passed, 1 skipped; browser files
-  BROWSERCOUNTS. Browser tests do not run in CI, so these are local counts. vitest gained
+  eight files on the rebuilt page (the walk, layout, undo, apply, recovery, switch, console and peaks files) 97 passed and 1 failed in one run (three workers, about 19 min). The failure was the new undo case: its first ⌘Z came while Apply was still in flight, when ⌘Z waits. The case now waits for Apply to end, and passed alone (1 passed). Browser tests do not run in CI, so these are local counts. vitest gained
   7 cases (3 in `Plan.test.ts`, 4 in `undo.test.ts`); pytest gained 7 (6 server cases, 1
   browser case). The fast suite did not run locally: the machine was at a load average over
   100, and CI's fast matrix is its run.

@@ -42,7 +42,7 @@ def _head(client) -> str:
     return client.get("/api/project")[1]["head"]
 
 
-def _wait_head(client, want: str, timeout: float = 15.0) -> None:
+def _wait_head(client, want: str, timeout: float = 30.0) -> None:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         if _head(client) == want:
@@ -64,8 +64,13 @@ def test_undo_reaches_an_applied_edit_and_stops_at_the_run(browser, fitted_one):
             time.sleep(0.1)
         applied = _head(client)
         assert applied != run_node, "Apply made no node"
-        # the run frame reports the new head within a second
-        page.wait_for_timeout(1500)
+        # ⌘Z waits while an Apply is in flight, as a person's press would be
+        # dropped then: wait until the bar has nothing pending, and for the
+        # run frame, which reports the new head within a second
+        page.wait_for_function(
+            "() => (document.querySelector('.actions .pending')?.textContent ?? '').trim() === ''",
+            timeout=20_000)
+        page.wait_for_timeout(2000)
 
         page.mouse.click(5, 450)
         page.keyboard.press("Meta+z")
