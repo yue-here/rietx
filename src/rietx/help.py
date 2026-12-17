@@ -5756,7 +5756,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_PROFILE_ADJUSTED": HelpEntry(
         title="A TOPAS profile value or its box was adjusted",
         description=(
-            "Reading a TCHZ_Peak_Type call into an instrument changed one profile "
+            "Reading a `TCHZ_Peak_Type` call into an instrument changed one profile "
             "parameter in one of two ways. A W between 0 and 1e-8 was raised to 1e-8, the "
             "smallest Gaussian variance this package holds, as it does for a stored W. Or "
             "the instrument you passed had a min or max the file's value lies outside, "
