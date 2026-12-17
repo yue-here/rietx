@@ -1,6 +1,6 @@
 # WP-2374 — The agent-written tests, measured: can each fail, and whose number does it hold
 
-Milestone: unscheduled · Status: 🔄 2026-12-17 — three of five measurements are done on all 30; the fault run and its rulings are part done
+Milestone: unscheduled · Status: 🔄 2026-12-17 — stage 1 is measured on all 30; the guard decision waits on the maintainer
 Track: The repo's own process
 Depends on: —
 Priority: P2 2026-12-16 — a scoping measurement the maintainer asked for; the decision on test guards waits on it
@@ -102,7 +102,7 @@ within rietx. The Rust crate in `kernels/` is not reached by a Python fault.
 - [x] Critical review of the first plan; the revised stage 1 above
 - [x] The cost check: the whole of stage 1 on one pull request, with the measured machine time and agent tokens reported (approved 2026-12-16; #2286, handover log)
 - [x] The maintainer approves the other 29 against the measured cost (2026-12-16, at 40 faults a pull request; the two thresholds are parked by his word the same day)
-- [ ] Stage 1 on the other 29
+- [x] Stage 1 on the other 29 (2026-12-17; 698 faults, counts in the handover log)
 - [ ] The results against the read-outs, and the guard decision brought to the maintainer
 - [ ] Stage 2, if stage 1 points to it
 - [ ] Skill: none. Nothing here changes how an agent drives rietx
@@ -127,14 +127,14 @@ arXiv:2606.20158 for shared failures between independent agents.
 
 ## Handover log
 
-- **2026-12-17** — third session, interim entry written at 00:40 while the fault run was on
-  its 20th pull request. Three of stage 1's five measurements are done on all 30. The fault
-  run and its rulings are part done. Everything below is a count so far.
+- **2026-12-17** — third session. Stage 1 is measured on all 30 pull requests, and every
+  read-out below has a count, its sample size and its interval. The two 10 % cut-offs stay
+  parked by the maintainer's word, so no guard is read off the counts here. The guard
+  decision is the next step and it is his.
 
   **Ruled by the maintainer (2026-12-16).** "Start at cap 40": the other 29 are approved at
   40 faults a pull request. "Leave the cutoffs for now. see what the actual findings are":
-  the two 10 % read-outs are parked, so the results are reported as counts and no guard is
-  read off them yet.
+  the two 10 % read-outs are parked, so the results are reported as counts.
 
   **Where the new tests get their expected values** (12 Sonnet judges, one reader a test, no
   second judge). 339 tests in 30 pull requests: `contract` 181 (53 %), `identity` 110 (32 %),
@@ -170,67 +170,192 @@ arXiv:2606.20158 for shared failures between independent agents.
   stay `identity`. Not checked: the 36 copied and the 20 program outputs. The problem
   writer saw the answers, and the solver is of the authors' model family.
 
-  **Fault run, so far.** 19 of the 29 are complete (#2278 to #2189 in `prs.json` order);
-  #1598 is running; #1482, #2058, #1998, #1607, #2210, #2202, #2201, #2200, #2206, #2102
-  wait. Raw over the 19: 304 caught, 67 survived, 10 uncovered (jax or torch lines), 1
-  timeout. The timeout is `while name in seen` negated in `sequential.py`: an endless loop,
-  counted as caught.
+  **Fault run.** 698 faults: up to 40 on each of the 29, and the 93 of the cost check on
+  #2286. It ran from about 13:00 on 12-16 to 09:00 on 12-17, about 20 hours, with other
+  sessions' pytest on the machine for part of it. First outcomes: 572 caught, 107 survived,
+  16 uncovered (lines only jax or torch run), 3 timeouts.
 
-  **Survivors ruled** (three Opus judges, 49 survivors from 16 pull requests; #1480's 18 are
-  with a fourth judge). 10 equivalent. 14 real in a value or a behaviour. 14 real in message
-  text only. 3 uncertain. 8 artefacts of the measurement:
-  - 3 behind a cache (1477-03, 1477-08, 1806-01): the coverage map charged a memoised fit
-    or an `lru_cache`d parser to one test, so the tests that would fail were not selected.
-    The judges named the tests. Not yet confirmed by running.
-  - 3 on jax or torch only (2025-05, 2278-01, 2278-02): numpy is bit-identical, and the
-    cross-backend rows that would fail self-skip in this `[dev]` venv.
-  - 2 a defect in `inject.py` (1640-01, 1640-03): the fault breaks `import rietx`, pytest
-    collected nothing, and the tool recorded `survived` with 0 tests run. Line 328 takes exit
-    code 5 with `ran == 0` as a survival. Both are catches. Fix the line before any rerun.
-  - The 3 uncertain are all in #2244's `_niggli_violation`: each fault deletes one Niggli
-    condition, and about 55 000 random and near-tie cells showed no change in output. This
-    is the function the test above now imports as its oracle.
-  - Two planted faults can be one change (2011-01 and 2011-03 are the same wrong plural).
-    Merge such pairs before the final count.
+  **Survivors ruled.** Six Opus judges read the 91 survivors of the 29, without running a
+  test (`2374-measure/rulings/`, protocol and one record a fault). 15 equivalent, 3
+  uncertain, 73 real. #2286's 16 were ruled by the first session's lead: 11 equivalent, 5
+  real.
 
-  The 14 real value or behaviour gaps: 1477-05, 1477-06 (the `conditional_on` list of a QPA
-  row on the replay path and in a joint fit); 2025-03, 2025-04, 2025-06 (window sizing with
-  the monochromator box on); 2011-04, 2011-05, 2011-06 (distortion modes: one species, a
-  large displacement, a child with third or quarter translations); 1806-05 (a lattice point
-  within 0.2 % of the d limit dropped); 2218-02 (origin-hold renumbering after an edit),
-  2218-03 (`lebail_settled` on a refitted stage); 2278-03 (a shift equation's Jacobian
-  column beside a box or tail); 2251-03 (`unhold` of two holds at once); 1640-02
-  (`background()` after a cancelled refit). Each ruling, with what a user would see and the
-  test that would catch it, is in `rulings-{A,B,C}.json`.
+  **Confirming pass** (`2374-measure/confirm.py`, about 2 h 50 min). The coverage map
+  charges a cached function, a module memo or a module-scoped fixture to the first test
+  that ran it, so the tests that read the result later were never selected. Each of the 107
+  survivors and 2 of the timeouts was run again against every fast test in the files that
+  hold its covering tests, plus the files a judge named. A failing test was run on the
+  unfaulted tree too and dropped if it failed there. Result:
+  - 6 survivors are caught: 1477-03 and 1477-08 by two `tests/test_qpa.py` tests,
+    1480-07, 1480-12 and 1480-15 by
+    `test_c8_half_of_420_is_outside_at_its_centre_and_more_below_it`, 1806-01 by three
+    `tests/test_magnetic_form_factor_range.py` tests. The judges had named all six as
+    selection artefacts.
+  - Both #2202 timeouts are caught, in 68 s and 139 s. The first run was slow under load.
+  - 1640-01 and 1640-03 break `import rietx`. pytest collected nothing and `inject.py`
+    recorded `survived` with 0 tests run. Both are catches. Line 328 is fixed in this
+    branch: no test reported after a baseline that ran them is `caught-no-report`.
+  - The third timeout (#1786, `name in seen` negated in `sequential.py`) is an endless
+    loop, counted as caught.
+  - No fault ruled equivalent was caught. That is 26 rulings checked by running, and none
+    overturned. The other 99 survived again.
 
-  **Interim rates** over the 16 ruled pull requests, artefacts moved to their proper side:
-  28 real survivors of about 306 real faults, 9 %; 14 of 306, under 5 %, without the
-  message-text cases. With #2286: 33 of 385 and 19 of 385.
+  **Final counts** (`2374-measure/tally.py`; one row a fault in
+  `2374-measure/results/stage1-faults.json`).
 
-  **Caught only by `own_output` tests.** 1 of 346 catches settled so far: in #1579 one of
-  its two caught faults fails only the picker's own-output tests. 54 catches fail only
-  older tests that no judge has classed; 12 tests cover all of them
-  (`~/rietx-local-data/wp2374/scripts/catchers.py` prints the list). 34 of the 54 are #2286's, settled at 0 in the
-  first session.
+  | Pull request | Faults | Caught | Real, value or behaviour | Real, text | Equivalent | Uncertain | Not runnable here |
+  |---|---|---|---|---|---|---|---|
+  | #1473 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
+  | #1477 | 40 | 34 | 2 | 4 | 0 | 0 | 0 |
+  | #1480 | 40 | 25 | 14 | 1 | 0 | 0 | 0 |
+  | #1482 | 40 | 33 | 5 | 1 | 1 | 0 | 0 |
+  | #1579 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+  | #1598 | 40 | 37 | 1 | 0 | 0 | 0 | 2 |
+  | #1607 | 40 | 35 | 2 | 2 | 1 | 0 | 0 |
+  | #1640 | 15 | 14 | 1 | 0 | 0 | 0 | 0 |
+  | #1644 | 17 | 15 | 0 | 2 | 0 | 0 | 0 |
+  | #1786 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
+  | #1806 | 40 | 33 | 1 | 1 | 3 | 0 | 2 |
+  | #1998 | 12 | 7 | 2 | 0 | 3 | 0 | 0 |
+  | #2011 | 25 | 14 | 3 | 3 | 1 | 0 | 4 |
+  | #2025 | 40 | 33 | 3 | 0 | 2 | 0 | 2 |
+  | #2058 | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
+  | #2102 | 14 | 13 | 1 | 0 | 0 | 0 | 0 |
+  | #2188 | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
+  | #2189 | 10 | 10 | 0 | 0 | 0 | 0 | 0 |
+  | #2200 | 16 | 13 | 1 | 1 | 0 | 0 | 1 |
+  | #2201 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
+  | #2202 | 40 | 38 | 2 | 0 | 0 | 0 | 0 |
+  | #2206 | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
+  | #2210 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+  | #2216 | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
+  | #2218 | 30 | 27 | 2 | 0 | 1 | 0 | 0 |
+  | #2244 | 40 | 37 | 0 | 0 | 0 | 3 | 0 |
+  | #2250 | 7 | 5 | 0 | 0 | 2 | 0 | 0 |
+  | #2251 | 13 | 10 | 1 | 2 | 0 | 0 | 0 |
+  | #2278 | 40 | 33 | 1 | 0 | 1 | 0 | 5 |
+  | #2286 | 93 | 74 | 5 | 0 | 11 | 0 | 3 |
+  | all 30 | 698 | 583 | 48 | 19 | 26 | 3 | 19 |
 
-  **Load.** Another session ran pytest on this machine from about 23:55 on 12-16, during
-  #1598. A fault there took 750 to 1 160 s against a 1 200 s cap. Read #1598's timeouts, if
-  any, with that in mind.
+  Three pairs are one change or one effect reached twice (2011-03 with 2011-01, 1482-06
+  with 1482-03, 2202-02 with 2202-01). With each pair counted once, 64 real faults are
+  uncaught: 46 change a value or a behaviour and 18 change message text only.
+  - **Real faults uncaught: 64 of 647, 9.9 %** (Wilson interval 7.8 to 12.4). The
+    denominator is caught plus real uncaught. Equivalent, uncertain and not-runnable faults
+    are outside it.
+  - Without the text-only faults: 46 of 647, 7.1 % (5.4 to 9.4).
+  - With the 3 uncertain counted as real: 67 of 650, 10.3 % (8.2 to 12.9).
+  - Without #1480: 49 of 607, 8.1 %.
+  - The parked 10 % line falls inside the interval of the first figure. The counts cannot
+    say which side of it the suite is on.
 
-  **Where things are.** The run writes `~/rietx-local-data/wp2374/cap40/pr<N>.json` and
-  `run.log`. Judges' inputs and outputs: `~/rietx-local-data/wp2374/judges/` (briefs,
-  `all-tests.json`, `edits.json`), `derive/` (triage, problems, key, answers), `rulings/`
-  (protocol, `survivors-*.json`, `rulings-*.json`). The run's driver is this worktree's
-  venv, which has `coverage==7.18.0` added by hand.
+  **Where the misses are.** They cluster. The 64 sit in 40 functions, and the 46 value or
+  behaviour ones in 28. `_pv_cdf` in `report/fit_range.py` (#1480) holds 11: one test
+  asserts its output, between 0.4 and 0.6 at the centre and above 0.75 half a width below.
+  Ten pull requests have no real uncaught fault (#1473, #1579, #1786, #2189, #2201, #2206,
+  #2210, #2216, #2244, #2250). Why each was missed, by the judges' reading: the value is
+  not asserted 27, no test reaches the input 22, the change is under the test's tolerance
+  15.
 
-  **To finish.** (1) When the run ends, check for `error`, `timeout` and
-  `caught-no-report`, and for `survived` with `ran == 0`. (2) Opus rulings on the
-  survivors of #1598 and the ten after it, with the protocol in `rulings/protocol.md`.
-  (3) A Sonnet judge classes the older sole-catcher tests. (4) Run the named tests against
-  the three cache artefacts, and the jax rows in a `[dev,jax]` venv against the three
-  backend ones. (5) Final counts with Wilson intervals, slim records into
-  `2374-measure/results/`. (6) The findings and the list of concrete gaps to the
-  maintainer, who then sets or drops the read-outs.
+  **Small faults** (a float constant scaled by 1.01). 12 of 59 real ones are uncaught,
+  20 % (12 to 32). The other kinds: arithmetic 21 of 185 (11 %), comparison 15 of 150
+  (10 %), negation 16 of 253 (6 %). So a 1 % error in a constant passes the tests about one
+  time in five.
+
+  **Caught only by `own_output` tests: 1 of 583**, 0.2 % (0.0 to 1.0). It is one of #1579's
+  two faults, which fails only the picker's own-output tests. 578 catches have a classed
+  catcher that is not `own_output`. The 18 older tests that were sole catchers were classed
+  by a Sonnet judge (`rulings/older-tests-classified.json`): identity 7, contract 9, wiring
+  2, `own_output` 0. For 3 the question does not apply (the endless loop and the two import
+  breaks). For 2202-T2 the rerun stopped at its first five failures, all older tests that
+  no judge classed. 145 of the first run's 572 catches rest on one test function.
+
+  **The gaps, by pull request.** Each has its ruling, what a user would see and the test
+  that would catch it in `rulings/rulings-{A..F}.json`, keyed by the id.
+  - #1480: the `_pv_cdf` block (11 faults, lines 175 to 180) and `fit_range_record`,
+    `_ratio`, `describe_outside` (1480-03, -10, -17). All feed
+    `ReflectionOutside.fraction_outside`.
+  - #1477: the `conditional_on` list of a QPA row on the replay path and in a joint fit
+    (1477-05, -06).
+  - #1482, the GSAS-II project reader: the histogram's title is ignored (1482-03, -06), a
+    refined wavelength is read at its old value (1482-07), an excluded region can start
+    tens of degrees below the scan (1482-05), σ of excluded near-zero points moves 0.5 %
+    (1482-04, medium confidence).
+  - #1607, the HDF5 reader: which axes the search accepts as 2θ (1607-04, -05).
+  - #1598: the full-occupancy window moves from [0.98, 1.02] to [0.99, 1.03] and no test
+    puts an occupancy in an edge band (1598-01).
+  - #1640: `background()` after a cancelled refit (1640-02).
+  - #1806: a lattice point within 0.2 % of the d limit dropped (1806-05).
+  - #1998: `ModeDecomposition.pairing_margin` reads 0.1 to 0.3 Å too large on a child cell
+    in a skewed setting (1998-02, -05; two different missing inputs).
+  - #2011, distortion modes: one species, a large displacement, a child with third or
+    quarter translations (2011-04, -05, -06).
+  - #2025: window sizing with the monochromator box on (2025-03, -04, -06).
+  - #2058: `DistortionTotal.primary` can be inverted and no test reads its value (2058-01).
+  - #2102: a parent k-vector stated only under the draft magCIF tag is dropped (2102-01).
+    Magnetic reading is the contributor's area.
+  - #2200: Pawley overlap groups stop merging in a two-phase fit (2200-02), and the advice
+    on which summed intensity is a datum is reversed in the text (2200-01).
+  - #2202: `structure_factors_squared_columns` with an empty `PhaseSites` raises (2202-01,
+    -02, medium confidence). No fit can reach it, so through a fit only speed changes. It
+    is counted real because the judge ruled it so under the protocol as written. Reading it
+    as equivalent moves the first figure to 63 of 646.
+  - #2218: origin-hold renumbering after an edit (2218-02), `lebail_settled` on a refitted
+    stage (2218-03).
+  - #2251: `unhold` of two holds at once (2251-03). #2278: a shift equation's Jacobian
+    column beside a box or tail (2278-03).
+  - #2286: `_illinois` line 380 and `tailed_fwhm` lines 437 and 452, already in WP-2351's
+    Inherited.
+  - Message text, 18 faults in 10 pull requests (#1477, #1480, #1482, #1607, #1644, #1806,
+    #2011, #2188, #2200, #2251): a wrong plural, a wrong scan range in a refusal, a
+    reversed advice sentence. The tests check that a message fires and seldom what it says.
+  - #2244: the 3 uncertain faults each delete one Niggli condition in `_niggli_violation`,
+    and about 55 000 random and near-tie cells showed no change in output. This is the
+    function `tests/test_indexing_reduce.py` now imports as its oracle.
+
+  **What the measurement could not settle.**
+  - 19 faults sit on lines only jax or torch run. This `[dev]` venv has neither, so the
+    cross-backend rows that would fail self-skip. A `[dev,jax]` venv would settle them.
+  - The first run capped a fault at 1 500 tests. 1598-01 ran 1 500 of 1 554 there and all
+    of its files in the confirming pass.
+  - The confirming pass selects by file. A test in a file with no covering test is still
+    never run against the fault.
+  - Two faults on one line can be two operators or one weak assertion seen twice. Only the
+    three pairs above were merged. The function count is the nearer measure of distinct
+    gaps.
+  - Every judge is a Claude model, as § Context says.
+
+  **Against the four read-outs.** This is the lead's reading, for the maintainer to accept
+  or reject.
+  - *Real faults uncaught.* 9.9 %, with the parked line inside the interval. The misses
+    are concentrated: 15 of the 64 are #1480's, and a third of the pull requests miss
+    nothing. A guard that runs fault injection on a diff would have found each cluster at
+    its own handover. The cost measured here is about 2 minutes a fault under load.
+  - *Caught only by `own_output` tests.* 1 of 583. Nothing here asks for a reference-source
+    field on pinned numbers.
+  - *Blind derivation.* 0 disagreements in 51. Nothing here asks for tests written by an
+    agent that has not seen the code.
+  - *Unanchored weakening.* 1 of 55 edits, in #2244, and it removed a test's independent
+    oracle. A check on the diff for a deleted test helper would have seen it.
+  - Outside the four: only 20 of 339 new tests compare with an outside source, and 18 of
+    those are in two pull requests. The suite's strength is identities and contracts.
+
+  **Where things are.** In this branch: `2374-measure/` holds `inject.py` (fixed),
+  `confirm.py`, `tally.py`, `catchers.py`, `make_survivors.py`, the rulings and the fault
+  table. The scripts read the run's records from `WP2374_DATA`, by default
+  `~/rietx-local-data/wp2374/`, which is on the maintainer's machine only and holds about
+  5 MB: `cap40/pr<N>.json` and `run.log`, the coverage map, `judges/` (briefs,
+  `all-tests.json`, `edits.json`), `derive/` (triage, problems, key, answers), `rulings/`,
+  `confirm/` (`results.json`, two logs). `confirm.py` needs `WP2374_TREE`, a scratch copy
+  made by `git archive 4e4e190eb`, and a venv with `coverage` installed.
+
+  **To pick up.** (1) The maintainer sets or drops the two cut-offs and rules on each
+  candidate guard. A new session opens with that brief. (2) Whether the gaps above are
+  filed into the work packages that own the code. This WP changes no test. (3) Stage 2
+  waits on his answer about the session transcripts, asked 2026-12-16. The lead's lean is
+  that stage 1 gives no reason to read them: it found one unanchored edit and one fault
+  caught only by a test of the code's own output. (4) The 19 jax or torch faults, if a
+  number for those backends is wanted.
 
 - **2026-12-16** — second session: a costing and one ruling, no measurement run. Stage 1's
   judges are now split by task, and the token cost of the other 29 is estimated from the

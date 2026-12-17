@@ -325,7 +325,9 @@ def main() -> None:
                 finally:
                     open(full, "w", encoding="utf-8").write(original)
                 failed = [t for t in r["failed"] if t not in baseline_failed]
-                outcome = "caught" if failed else ("timeout" if r["exit"] == -9 else ("caught-no-report" if r["exit"] not in (0, 5) and r["ran"] == 0 else "survived"))
+                # The baseline ran these ids, so a fault run that reports no test at all broke
+                # collection (an `import rietx` that raises exits 5, "no tests ran"): a catch.
+                outcome = "caught" if failed else ("timeout" if r["exit"] == -9 else ("caught-no-report" if r["ran"] == 0 else "survived"))
                 f.update(outcome=outcome, failed=failed, seconds=r["seconds"], ran=r["ran"], tail=r["tail"])
             result["faults"].append(f)
             json.dump(result, open(dest, "w", encoding="utf-8"), indent=1)
