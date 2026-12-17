@@ -808,14 +808,14 @@ class Progress:
         self.total = int(total)
         self.done = 0
         self.deadline = deadline
-        self._t0 = time.monotonic()
+        self._t0 = time.perf_counter()  # Budget's clock, so one fake drives both
 
     def add(self, n: int) -> None:
         """Revise the total: ``n`` more units now known to be coming."""
         self.total += int(n)
 
     def _facts(self) -> dict:
-        facts = {"elapsed_seconds": round(time.monotonic() - self._t0, 2)}
+        facts = {"elapsed_seconds": round(time.perf_counter() - self._t0, 2)}
         if self.deadline is not None:
             remaining = self.deadline.remaining
             if remaining != float("inf"):
