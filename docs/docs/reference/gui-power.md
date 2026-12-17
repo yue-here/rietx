@@ -157,7 +157,7 @@ Mac:
 | `/` | focus the Parameters filter |
 | `f` / `x` | free / fix every parameter the filter matches |
 | `⌘.` | stop the run |
-| `⌘Z` / `⇧⌘Z` | undo / redo a plan edit; in the Peaks and indexing workflow, a peak edit |
+| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit, stopping at a run |
 | `⌘1` | hide or show the graphs |
 | `⌘2` | hide or show the model |
 | `⌘J` | hide or show the bottom panel |
@@ -264,7 +264,8 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
 | `GET /api/params` · `PATCH /api/params` | every parameter row; value, vary, hold, limit, restraint and position edits |
-| `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it; the presets |
+| `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it with `{preset}`, `{saved}` or `{plan}`; the presets |
+| `GET /api/plans/saved` · `POST /api/plans/saved` · `POST /api/plans/saved/delete` | the plans saved under a name, kept in the state directory so every project sees them; save `{name, plan}`, which refuses a name already saved unless `replace` is true; delete `{name}`; not behind the 409 |
 | `GET /api/plan/resolve` | the ladder: per stage, what it frees and what stays held |
 | `GET /api/structure` · `PATCH /api/structure` | the model, its sites and its symmetry; a whole validated replacement |
 | `POST /api/structure/aniso` | switch one atom between isotropic and anisotropic displacement |

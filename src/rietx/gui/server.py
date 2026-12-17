@@ -280,6 +280,11 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/plan"): lambda s, q, b: s.plan(),
     ("PUT", "/api/plan"): lambda s, q, b: s.plan_put(b),
     ("GET", "/api/plans"): lambda s, q, b: s.plans(),
+    # plans saved under a name, in the state directory beside the settings and,
+    # like them, not behind the 409; loading one is `PUT /api/plan {saved}`
+    ("GET", "/api/plans/saved"): lambda s, q, b: s.saved_plans(),
+    ("POST", "/api/plans/saved"): lambda s, q, b: s.saved_plan_save(b),
+    ("POST", "/api/plans/saved/delete"): lambda s, q, b: s.saved_plan_delete(b),
     ("GET", "/api/plan/resolve"): lambda s, q, b: s.plan_resolve(),
     ("GET", "/api/structure"): lambda s, q, b: s.structure(),
     ("GET", "/api/structure3d"): _structure3d,

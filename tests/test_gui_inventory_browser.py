@@ -60,7 +60,6 @@ REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175,
 GAPS: dict[int, str] = {
     94: "the value popover's = button, which waits on a route serving `add_variable` and an "
         "expression tie (the milestone's owed list)",
-    104: "plan menu › Save as new plan…",
 }
 
 #: Rows whose home exists only in a state these fixtures do not make, with the
@@ -1093,11 +1092,38 @@ def plan_probes(state):
         _see(p.locator("section[aria-label=plan] li.stage, section[aria-label=plan] .stg"))
 
     def r104(p):
+        # Save as new plan…, kept in the state directory (the maintainer's
+        # ruling of 2026-12-17): save an edited plan under a name, load it,
+        # delete it, then put the preset the project held back
         enter(p)
-        p.locator("section[aria-label=plan] header button.mbtn").first.click()
+        name = p.locator("section[aria-label=plan] header button.mbtn").first
+        preset = name.inner_text().strip()
+        name.click()
         _see(_item(p, "Plan settings"))
-        _see(_item(p, "Revert to the saved plan"))
-        _see(_item(p, "Save as new plan"), timeout=1500)
+        _see(_item(p, "Revert to"))
+        p.keyboard.press("Escape")
+        _btn(p, "+ Stage").click()
+        name.click()
+        _item(p, "Save as new plan").first.click()
+        form = p.locator('form[aria-label="Save as new plan"]')
+        box = form.get_by_role("textbox", name="Name")
+        box.fill("Walk plan")
+        box.press("Enter")
+        form.wait_for(state="hidden")
+        _revert(p)
+        name.click()
+        _item(p, "Walk plan").first.click()
+        p.wait_for_function(
+            "[...document.querySelectorAll('section[aria-label=plan] header button.mbtn')]"
+            ".some((b) => b.textContent.includes('Walk plan'))", timeout=10_000)
+        name.click()
+        _item(p, "Delete this plan").first.click()
+        p.wait_for_function(
+            "[...document.querySelectorAll('section[aria-label=plan] header button.mbtn')]"
+            ".some((b) => b.textContent.includes(\"This project's plan\"))", timeout=10_000)
+        name.click()
+        _item(p, preset).first.click()
+        _frames(p)
 
     def r105_108(p):
         enter(p)
