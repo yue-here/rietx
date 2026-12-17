@@ -30,6 +30,13 @@ const ROWS = [
   { path: "instrument.zero_shift", help_key: "instrument.zero_shift", refinable: true },
 ];
 const putPlan = vi.fn(async (body: any) => ({ plan: { ...body.plan }, preset: null }));
+/** the plans saved in rietx's settings (WP-2378 row 104); a case sets them */
+let savedAnswer: any = { plans: [], refused: null };
+const savePlan = vi.fn(async (name: string, plan: any) => {
+  if (name === "Taken") throw new Error("a plan named 'Taken' is saved already. Choose another name");
+  return { plans: [{ name, saved_utc: "", plan }], refused: null };
+});
+const deleteSavedPlan = vi.fn(async (_name: string) => ({ plans: [], refused: null }));
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; empty = false; busy = false; },
@@ -40,6 +47,9 @@ vi.mock("../api", () => ({
     planResolve: async () => resolveAnswer,
     params: async () => ({ parameters: ROWS, n_free: 0 }),
     putPlan: (body: any) => putPlan(body),
+    savedPlans: async () => savedAnswer,
+    savePlan: (name: string, plan: any) => savePlan(name, plan),
+    deleteSavedPlan: (name: string) => deleteSavedPlan(name),
   },
 }));
 
@@ -59,7 +69,83 @@ afterEach(() => {
   app = null;
   document.body.innerHTML = "";
   putPlan.mockClear();
+  savePlan.mockClear();
+  deleteSavedPlan.mockClear();
   resolveAnswer = RESOLVE;
+  savedAnswer = { plans: [], refused: null };
+});
+
+async function planMenu(): Promise<HTMLElement[]> {
+  (document.querySelector(".mbtn.name") as HTMLButtonElement).click();
+  await settle();
+  return [...document.querySelectorAll<HTMLElement>('[role="menu"] button')];
+}
+
+const row = (rows: HTMLElement[], words: string) => rows.find((b) => text(b) === words)!;
+
+describe("plans saved under a name (WP-2378 row 104)", () => {
+  it("lists a saved plan above the presets and loads it as a preset pick does", async () => {
+    const other = { stages: [STAGES[1]], correlation_guard: 0.9 };
+    savedAnswer = { plans: [{ name: "Cell only", saved_utc: "", plan: other }], refused: null };
+    putPlan.mockImplementationOnce(async () => ({ plan: other, preset: null }));
+    const edit = vi.fn();
+    app = mount(Plan, { target: document.body, props: { onedit: edit } });
+    await settle();
+    const rows = await planMenu();
+    const labels = rows.map(text);
+    expect(labels.indexOf("Cell only")).toBeLessThan(labels.indexOf("McCusker default"));
+    expect(row(rows, "Cell only").getAttribute("aria-checked")).toBe("false");
+    row(rows, "Cell only").click();
+    await settle();
+    expect(putPlan).toHaveBeenCalledWith({ saved: "Cell only" });
+    // the project now holds a copy of it, so the plan's name is the saved one's
+    expect(text(document.querySelector(".mbtn.name"))).toBe("Cell only");
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(app.canUndo()).toBe(true);
+    const again = await planMenu();
+    expect(row(again, "Cell only").getAttribute("aria-checked")).toBe("true");
+    expect((row(again, "Delete this plan") as HTMLButtonElement).disabled).toBe(false);
+    row(again, "Delete this plan").click();
+    await settle();
+    expect(deleteSavedPlan).toHaveBeenCalledWith("Cell only");
+    // the project keeps its copy, under no saved name now
+    expect(text(document.querySelector(".mbtn.name"))).toBe("This project's plan");
+  });
+
+  it("saves the plan on screen under a typed name, and a taken name stays in the form", async () => {
+    app = mount(Plan, { target: document.body, props: {} });
+    await settle();
+    const rows = await planMenu();
+    // a preset is not a saved plan, so there is nothing to delete
+    expect((row(rows, "Delete this plan") as HTMLButtonElement).disabled).toBe(true);
+    row(rows, "Save as new plan…").click();
+    await settle();
+    const box = document.querySelector<HTMLInputElement>('form[aria-label="Save as new plan"] input')!;
+    box.value = "Taken";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    (box.form as HTMLFormElement).requestSubmit();
+    await settle();
+    expect(text(box.form)).toContain("saved already");
+    box.value = "Mine";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    (box.form as HTMLFormElement).requestSubmit();
+    await settle();
+    expect(document.querySelector('form[aria-label="Save as new plan"]')).toBeNull();
+    expect(savePlan.mock.calls[1][0]).toBe("Mine");
+    expect(savePlan.mock.calls[1][1].stages.map((st: any) => st.name)).toEqual(["scale_bkg", "cell"]);
+    // saving writes nothing into the project
+    expect(putPlan).not.toHaveBeenCalled();
+    expect(row(await planMenu(), "Mine")).toBeTruthy();
+  });
+
+  it("offers no save while the saved plans cannot be read", async () => {
+    savedAnswer = { plans: [], refused: "the saved plans are in format 2" };
+    app = mount(Plan, { target: document.body, props: {} });
+    await settle();
+    const save = row(await planMenu(), "Save as new plan…") as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(save.title).toContain("format 2");
+  });
 });
 
 describe("the Plan tab", () => {
