@@ -108,7 +108,7 @@ PALETTE = ["Refine", "Run the stage", "Undo", "Redo",
            "Stop the run", "Free the filtered parameters", "Fix the filtered parameters",
            "Filter the parameters", "Workflow: Peaks and indexing", "Run indexing",
            "Workflow: Series", "Show the report", "Show the history", "Show the Text tab",
-           "Edit the instrument…", "Change space group…", "Hide the graphs",
+           "Edit the instrument…", "Change space group", "Hide the graphs",
            "Hide the model", "Refine as ticked", "File: Open…", "Theme: Dark",
            "File: Save a copy…", "Pattern graph: Show only the data",
            "Pattern graph: Copy image"]
@@ -1343,7 +1343,8 @@ def keys_probes(state):
 
     def r242(p):
         # a phase's command is named from the structure, which Parameters
-        # reads after the page draws; a person opens the palette later than this
+        # reads after the page draws; a person opens the palette later than this.
+        # Two phases name one command each ("Change space group of second…").
         _see(p.locator("section.model button.ink[data-path]").first)
         labels = palette(p)
         missing = [c for c in PALETTE if not any(label.startswith(c) for label in labels)]
