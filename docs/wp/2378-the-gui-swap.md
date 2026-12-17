@@ -303,6 +303,17 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       (`next/seriesresults.ts`) now ask `gui/src/lib/numslot.ts`. Under Plain no slider, history
       cell or series value takes an exponent. `lib/numslot.test.ts:OWN_FORMAT` lists every other
       file that writes a number itself, with its reason, and a new one fails.
+- [x] **Density reaches the graph title bar and the action bar** (siblings). Yue, 2026-12-17:
+      "Can you look into the density and the number format?" Both bars had literal heights. They
+      now take `--bar-h` and `--actions-h` (`gui/src/next/next.css`), at 40 and 44 px by default
+      and the prototype's step of 4 px a stop. The action bar's buttons keep their height, so at
+      Compact it stands at its buttons, 43 px.
+- [x] **The model panel's floor, measured per density** (siblings). At the old 360 px floor
+      the action bar's Refine button sat 62 px past the panel's edge at every density, and at
+      Reading the tab strip's `?` box sat 2 px past it too. The floor is now the widest thing the
+      panel keeps whole, the action bar's right-hand group: 435 px by default, 458 at Reading,
+      411 at Compact (`gui/src/lib/resize.ts:MODEL_MIN_BY_DENSITY`). The window stacks below
+      817 px at the default density, where it stacked below 742.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.

@@ -24,6 +24,11 @@
   --frame-h: 36px;
   --status-h: 24px;
   --tab-h: 36px;
+  /* a graph's title bar and the action bar under the model (the
+     prototype's --barh, a step of 4 px a stop, from the page's own 40 and
+     44 at the default) */
+  --bar-h: 40px;
+  --actions-h: 44px;
   /* a parameter row (the prototype's --row) */
   --row-h: 32px;
   /* the words' face, Greek from Plex Sans (`gui/STYLE.md` § Type) */
@@ -36,10 +41,10 @@
 
 /* Settings' Density (`gui/STYLE.md` § Spacing and density, Yue 2026-11-06;
    `lib/prefs.svelte.ts`): three stops, the default between the other two.
-   The type steps, the parameter rows, the top and status bars and the tab
-   strips move together, at the prototype's values for each stop. The default
-   stop is the `:root` values above, so nothing changes until a person picks
-   another. A step below the words moves with them. A number in a ring keeps
+   The type steps, the parameter rows, the top and status bars, the graph
+   title bar, the action bar and the tab strips move together, at the
+   prototype's values for each stop. The default stop is the `:root` values
+   above, so nothing changes until a person picks another. A step below the words moves with them. A number in a ring keeps
    its size, since the ring does not grow. */
 :root[data-density="reading"] {
   --text: 15px;
@@ -48,6 +53,8 @@
   --frame-h: 40px;
   --status-h: 28px;
   --tab-h: 42px;
+  --bar-h: 44px;
+  --actions-h: 48px;
   --row-h: 40px;
 }
 
@@ -58,6 +65,8 @@
   --frame-h: 32px;
   --status-h: 22px;
   --tab-h: 32px;
+  --bar-h: 36px;
+  --actions-h: 40px;
   --row-h: 24px;
 }
 
@@ -401,7 +410,7 @@ input[type="checkbox"]:disabled {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 40px;
+  min-height: var(--bar-h);
   padding: 2px 16px;
 }
 
