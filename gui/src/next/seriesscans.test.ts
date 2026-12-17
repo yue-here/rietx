@@ -2,7 +2,7 @@
 // option each is read with, and the File column's words.
 import { describe, expect, it } from "vitest";
 
-import { fileText, scanMembers, type ScanFacts } from "./seriesscans";
+import { fileText, scanMembers, sigmaText, type ScanFacts } from "./seriesscans";
 
 const scan = (index: number, label: string): ScanFacts => ({
   index, label, n_points: 10, two_theta_range: [5, 50], temperature_k: null, axis: null,
@@ -27,5 +27,12 @@ describe("scans as members", () => {
 
   it("says the file alone for a file of one scan", () => {
     expect(fileText({ ...scanMembers(preview("a.xye", "xy"), [scan(0, "x")])[0], reader_options: {} })).toBe("a.xye");
+  });
+});
+
+describe("the Patterns table's file facts (WP-2214 row 178)", () => {
+  it("says where each file's σ comes from", () => {
+    expect(sigmaText({ has_sigma: true })).toBe("file");
+    expect(sigmaText({ has_sigma: false })).toBe("Poisson");
   });
 });

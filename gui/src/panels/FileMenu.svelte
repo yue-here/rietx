@@ -18,7 +18,7 @@
    */
   import { ApiError, api } from "../api";
   import { EXPORT_KINDS, type Entry, type ExportKind, type MenuItem, type Picture,
-           fileMenu, folderOf, projectStem, shortcut } from "../lib/filemenu";
+           fileMenu, folderOf, projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
 
   let {
@@ -88,6 +88,12 @@
     if (menuAt) return closeMenu();
     const r = trigger!.getBoundingClientRect();
     menuAt = { left: r.left, top: r.bottom + 4 };
+    await loadRecent();
+  }
+
+  /** Read the recent list again: the menu does on opening, and the palette,
+   *  which lists the menu's rows, does on opening too. */
+  export async function loadRecent() {
     try {
       recent = (await api.recent()).recent ?? [];
     } catch {
@@ -159,6 +165,26 @@
    *  proper name in it (Python) keeps its capital. */
   function lowerFirst(label: string): string {
     return label.charAt(0).toLowerCase() + label.slice(1);
+  }
+
+  /** The menu's rows, for the palette (WP-2214 row 242: the palette holds
+   *  every command), and a row's verb by its id, as a click on it runs it. */
+  export function rows(): Entry[] {
+    return items;
+  }
+
+  export function runRow(id: string) {
+    const find = (entries: Entry[]): MenuItem | null => {
+      for (const e of entries) {
+        if (e === "-") continue;
+        if (e.id === id) return e;
+        const inner = e.sub ? find(e.sub) : null;
+        if (inner) return inner;
+      }
+      return null;
+    };
+    const item = find(items);
+    if (item) choose(item);
   }
 
   /** Open the Export dialog for one kind. Exported so a panel's own button
@@ -306,7 +332,7 @@
 
 <span class="fm">
   <button class="pick fm-name" bind:this={trigger} aria-haspopup="menu"
-    aria-expanded={!!menuAt} title={path ?? "File"} onclick={openMenu}
+    aria-expanded={!!menuAt} title={projectTip(project)} onclick={openMenu}
     class:muted={!project} class:hidden={renaming}
     >{project ? name : "No project"}<span class="caret" aria-hidden="true">▾</span></button>
   {#if renaming}

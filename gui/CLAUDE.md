@@ -272,6 +272,14 @@ Each was found in a browser, and jsdom cannot see it.
   source only while a run is in flight.
 - A `colspan` cell's grid is part of the table's min-content: floor a track there with
   `min(210px, 100%)` (WP-1215).
+- **⌘Z and ⇧⌘Z are the window's, one history across panels** (WP-2378, `next/undo.ts`).
+  No panel binds them. A panel with pending edits is watched through its recovery
+  `draft()`; a panel with its own stack calls `onedit` for each step it pushes (Plan,
+  the peak list); a verb's change is recorded by `WindowUndo.change`. Applied edits leave
+  the history (`next/Frame.svelte:settleUndo`). A text field and the Text editor keep their own.
+- **Every menu's rows reach the palette through `lib/palette.ts:menuCommands`**
+  (WP-2378): a panel exports its rows and their verb (`menuRows`/`runMenuRow`), and the
+  frame lists a graph's while that graph is up. A new menu joins the same way.
 
 ## Plot
 
