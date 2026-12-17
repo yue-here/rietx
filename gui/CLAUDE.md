@@ -549,6 +549,15 @@ Each was found in a browser, and jsdom cannot see it.
 - **A first-show time is read off screenshots, never off the draw call** (WP-1462):
   Firefox presents after compiling the shaders.
 
+## Numbers
+
+- **`lib/numslot.ts` decides how a refined value is written, for every display**
+  (WP-2378). Settings' Numbers choice is read there alone: a display with its own
+  format asks `sciAllowed`/`wantsSci`, or writes through `numText`/`plainFigures`.
+  `lib/numslot.test.ts:OWN_FORMAT` lists each file under `lib/` and `next/` that
+  writes a number itself (`toFixed`, `toPrecision`, `formatValue` …), with a
+  ceiling and the reason its number is not a refined value; a new one fails.
+
 ## History and report
 
 `panels/History.svelte`, `lib/history.ts`, `panels/Report.svelte`,
@@ -575,7 +584,8 @@ Each was found in a browser, and jsdom cannot see it.
   lightness and chroma per theme in `app.css`, the distance in `test_gui_palette.py`.
 - **A format is declared per family and its width is a promise the formatter keeps**
   (WP-1217). `PLACES` is keyed by `rietx.help.PARAMETER_HELP`'s globs and crossed against
-  `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`. The widths
+  `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`, and under
+  Settings' Plain it writes plain and the width gives way (WP-2378). The widths
   are stated once in TypeScript as `--w-val`/`--w-pct`/`--w-path`. Below the sidebar's
   clamp the row scrolls; the path column gives, drawn `rtl` so its leaf survives.
 - **The percentage column is `formatPercent`'s**, of |a| (WP-1217).

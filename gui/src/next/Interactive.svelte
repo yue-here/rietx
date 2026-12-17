@@ -59,6 +59,7 @@
   } from "../lib/interactive";
   // the box opens as a Parameters cell does: one editor rule (WP-2223)
   import { editText } from "../lib/numslot";
+  import { numberFormat } from "../lib/prefs.svelte";
   import type { InteractiveDraft } from "../lib/recovery";
   import { normalize, type ParamRow } from "../lib/table";
   import { anodeOf, type Anode } from "./instrument";
@@ -147,11 +148,13 @@
   const namesKey = $derived(phaseNames.join("\n"));
 
   // the sliders follow the rows and the curves the ranges are measured on; a
-  // range the person set is kept (`prior`)
+  // range the person set is kept (`prior`). Settings' Numbers choice fixes
+  // each slider's format (`fixFormat`), so a change rebuilds them too.
   $effect(() => {
     const r = rows, c = corpus;
     void contextKey;
     void namesKey;
+    void numberFormat.value;
     untrack(() => {
       const ctx = ranges, names = phaseNames;
       const prior = new Map(sliders.map((s) => [s.path, s]));
