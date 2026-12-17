@@ -196,6 +196,18 @@ describe("the Pick step", () => {
     expect(document.querySelector(".why")).toBeNull();
   });
 
+  it("leads each note with its own level's word, so an error never says Warning", async () => {
+    // WP-2253: an error was drawn in the error's ink under the word "Warning."
+    stored = { ...listed(), diagnostics: [
+      { level: "info", code: "PEAK_NOTE", message: "Eleven lines are weak." },
+      { level: "warning", code: "PEAK_WARN", message: "Two lines overlap." },
+      { level: "error", code: "PEAK_FAIL", message: "The fit failed." }] } as PeaksPayload;
+    await boot();
+    const words = [...document.querySelectorAll("details.notes .dg .lvl")]
+      .map((el) => [el.getAttribute("data-level"), text(el)]);
+    expect(words).toEqual([["info", "Note."], ["warning", "Warning."], ["error", "Error."]]);
+  });
+
   it("reads an overrule off the stored list, so a reopened project still says it", async () => {
     // WP-2329: the note was a per-session map, lost on a reload; the server
     // serves each row's overruled flags, and a line no longer used says none
