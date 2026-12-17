@@ -134,12 +134,12 @@ shift those effects also cause.
 
 | Program | One-sided tail on a CW line | The shift alone |
 |---|---|---|
-| rietx | none; FCJ axial asymmetry only | displacement (cosθ) and transparency (sin 2θ) shifts on `bragg_brentano` |
+| rietx | an instrument `tail_extent` equation, TOPAS's `exp_conv_const` kernel (WP-2351, since 1.14.0). `circles_conv` needs none of its own: it is FCJ at S/L = H/L (`tests/test_lab_instrument.py::test_fcj_at_equal_apertures_is_the_circles_kernel`) | displacement (cosθ) and transparency (sin 2θ) shifts on `bragg_brentano` |
 | TOPAS | `exp_conv_const` and `circles_conv`, each with an extent written as an equation (Technical Reference, as WP-2351's Context records it; not re-read this session) | yes, by equation |
 | GSAS-II 5.8.4 | none for a monochromatic lab or synchrotron histogram: its type `C` draws the FCJ pseudo-Voigt only (`GSASIIpwd.py:1698-1703`). Rise and decay exponentials exist for the pink-beam types `A` and `B` only (`getExpFCJVoigt3`, `getEpsVoigt`) (checked (source)) | `Shift` (cosθ) and `Transparency` (sin 2θ) on Bragg-Brentano (`GSASIIstrMath.py:3560-3565`, checked (source)) |
 | FullProf | not checked | `SyCos`, `SySin` (the "Zero and displacement" row below, checked (manual)) |
 
-Of the programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
+Of the other programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
 fundamental-parameters route. GSAS-II models only the shift that transparency causes.
 
 ## Reflections past the fitted range
@@ -2984,7 +2984,7 @@ Measured on rietx at `8627f7915`:
 - Of the last 400 merged pull requests, 183 touched the numerical core and 217 did not.
 - Reading a file two directories below a nested `CLAUDE.md` loaded that file, in the main
   session and in an ordinary subagent on Haiku (ran, once each). Both files were in the
-  checkout the session started in.
+  checkout the session works in.
 - For a file in another checkout the nested file did not load. A subagent in its own
   worktree is the common case. In stored transcripts since 2026-11-16, 0 of 387 subagents
   touching such a file received it, against 19 of 19 inside the parent's checkout (replayed
@@ -2995,6 +2995,12 @@ Measured on rietx at `8627f7915`:
 - A hook's `additionalContext` did reach a subagent in another checkout, 359 of them in the
   stored transcripts. The hooks reference cuts that text at 10 000 characters (not measured).
   `.claude/hooks/folder_rulebook.py` uses it to name the nested file the app left out.
+- In the desktop app a hook's `CLAUDE_PROJECT_DIR` was the main checkout for a session working
+  in a worktree, and for its subagents (live test, 2026-12-16, seven agents). The checkout
+  whose nested files load is the session's working directory. The transcript path names it:
+  `projects/<that directory, each non-alphanumeric as a hyphen>/`. In that test the hook's
+  text reached a subagent in its own worktree, and the subagent read the nested file before
+  it wrote (1 of 1, Sonnet).
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the

@@ -40,6 +40,7 @@
    * the controls keep their rows, and a refusal is the title's state.
    */
   import { instrumentScript, type Say } from "./console";
+  import { fontLoads } from "./fonts";
   import { ApiError, api } from "../api";
   import {
     BAND_MULTIPLIERS,
@@ -212,6 +213,7 @@
 
   $effect(() => {
     void theme;
+    void fontLoads();
     void width;
     void height;
     void multiplier;

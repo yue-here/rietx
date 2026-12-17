@@ -280,7 +280,7 @@ A reader refuses to write any other key, because the GUI's import wizard and a p
 | `intensity_item` | the pdCIF intensity item read, where its definition says more than a count (`_pd_proc_intensity_net`, defined as background-subtracted); a label, not a measurement |
 | `intensity_unit` | the intensity unit the file declares, a claim the reader checks before trusting |
 | `count_time_s` | seconds per step, where the file gives enough to derive it |
-| `temperature_k` | the specimen temperature the scan records; the series coordinate of an in-situ run |
+| `temperature_k` | the specimen temperature in kelvin that the file states: a Bruker `.raw` version 3 range header, the `TEMP` line of a FullProf `XYDATA` file, `T` in an `Ins = 8` file, an HDF5 file's temperature, or the `# Temp (K) =` line of an APS 11-BM `.fxye` or `.xye` file. It is the series coordinate of an in-situ run. A value of zero or below is dropped |
 | `goniometer_radius_mm` | the goniometer radius the file records, in mm |
 | `beam_optics` | the optic elements the file lists in its beam paths, named only |
 | `diffracted_beam_optics` | the part of `beam_optics` after the sample, which sets `Source.kbeta` in the GUI's import wizard |

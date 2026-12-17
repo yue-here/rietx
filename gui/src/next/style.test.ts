@@ -54,7 +54,7 @@ describe("the rebuilt page's stylesheets", () => {
     "ActionBar.svelte": 1, "Ask.svelte": 1, "Background.svelte": 2, "Candidates.svelte": 2,
     "Console.svelte": 1, "Frame.svelte": 1, "HelpBox.svelte": 1, "Indexing.svelte": 1,
     "Instrument.svelte": 2, "Interactive.svelte": 2, "Keys.svelte": 1, "Params.svelte": 3,
-    "Pattern.svelte": 2, "PeakFits.svelte": 3, "Peaks.svelte": 2, "Plan.svelte": 7,
+    "Pattern.svelte": 2, "PeakFits.svelte": 3, "Peaks.svelte": 2, "Plan.svelte": 6,
     "Series.svelte": 1, "SeriesMap.svelte": 1, "SeriesTrends.svelte": 2, "Settings.svelte": 1,
     "Start.svelte": 2, "Structure.svelte": 4,
   };
