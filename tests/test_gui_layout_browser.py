@@ -1915,11 +1915,23 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     page.wait_for_selector(".rangepop")
     _frames(page)
     failures += [f"pop-up: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
-    # the ends read in the value box's digits, never at full precision (WP-2218)
-    for end in ("Lowest value", "Highest value"):
-        text = page.get_by_label(end, exact=True).input_value()
-        assert len(text) <= 12, f"{end} reads {text!r}"
     page.keyboard.press("Escape")
+    # the ends beside each track read in a few figures, never at full
+    # precision (WP-2218), and a typed one moves nothing (Yue, 2026-12-17)
+    ends = page.locator("section.model .interactive input.end")
+    for text in ends.evaluate_all("(es) => es.map((e) => e.value)"):
+        assert len(text) <= 11, f"an end reads {text!r}"
+    high = page.locator("section.model .interactive input.end.hi").first
+    text = high.input_value()
+    mantissa, _, power = text.partition("×10")
+    power = power.translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")) or "0"
+    high.click()
+    # the field selects its text on focus, so typing replaces it
+    page.keyboard.type(f"{2 * abs(float(mantissa)) + 1:g}e{power}")
+    page.keyboard.press("Enter")
+    _frames(page)
+    assert high.input_value() != text, high.input_value()
+    failures += [f"end field: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
 
     redraws = page.evaluate(REDRAWS)
     page.locator(".actions button", has_text="Revert").click()
@@ -2058,7 +2070,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
         page.wait_for_selector(".chips .term:not([disabled])")
         page.wait_for_function(
-            "document.querySelector('.gtitle b')?.textContent === 'Background and its esd band'")
+            "document.querySelector('.gtitle b')?.textContent === 'Background (±3 esd)'")
         page.wait_for_selector('[aria-label="Band drawn"] button:not([disabled])')
         _frames(page, 4)
         before = page.evaluate(SNAP, NEXT_GRAPHS)
@@ -2080,8 +2092,9 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         assert page.evaluate(PAINTED)[0] > 0
 
         page.locator(".actions button", has_text="Revert").click()
+        # the title follows the band as drawn, still at ×5 (Yue, 2026-12-17)
         page.wait_for_function(
-            "document.querySelector('.gtitle b')?.textContent === 'Background and its esd band'")
+            "document.querySelector('.gtitle b')?.textContent === 'Background (±15 esd)'")
 
         # A preview up while the Pattern graph is built again draws, at the
         # last fit's view: a graph tab's trip once left it empty.

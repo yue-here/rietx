@@ -417,6 +417,36 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       2026-12-17: "with the matrix open, the Biso column runs past the window's right edge.
       The table scrolls sideways."). Measured, not built: it waits on the maintainer's call
       in the "review fixes" handover entry below.
+- [x] **The Background graph's title gives the band's width** (second review page, question 3,
+      Yue, 2026-12-17: "Can we just say background (+-n esd)? Obviously clean up the symbols.").
+      The title reads `Background (±3 esd)`. The number is the band's half-width as drawn, so
+      `Band drawn` at ×5 reads ±15 and at ×20 ±60. With no band it reads `Background` alone.
+      The manual's § The background says so.
+- [x] **Each slider opens around its value, with comparable change at each end** (question 4,
+      Yue, 2026-12-17: "What I kind of want is for the user to be able to get a visual change
+      of approximately equal magnitude on each side. Are you saying that in some cases on one
+      side we just hit the wall? If so, that's fine. But otherwise, we should leave sufficient
+      slack on each side of the slider for the user to play with."). `lib/interactive.ts:
+      measuredRange` sets each end where a full drag reaches its family's `TARGET`, unless a
+      hard limit stops it first. help.py's typical ranges stay the fallback where no fit drew
+      curves. The measurement is in the "sliders round 2" entry below.
+- [x] **Lorentzian sliders stay linear** (question 5, Yue, 2026-12-17: "Go with your lean on
+      this one."). Every measured range opens on a linear track.
+- [x] **Narrower sliders with their ends as fields** (question 5, Yue, 2026-12-17: "But I think
+      what we should do is reduce the size of the sliders a little bit and add the values of
+      the left and right extremes as editable fields on the left and right of the slider.").
+      Each end is a field beside the track. A lowest value at or above the highest is refused
+      in place, in red, and Esc puts it back. The scale pop-up keeps the unit, Scale and
+      Default. `gui/STYLE.md` § Interaction amends the 2026-11-07 rule that put the range in
+      the pop-up.
+- [x] **Keep the three densities** (question 6, Yue, 2026-12-17: "Keep the 3 densities.").
+      Recorded only.
+- [ ] **The Plan menu's headings: style fixed, words proposed** (question 10, Yue, 2026-12-17:
+      "I don't like the small text for the plans and rietx preset headings. Did this pass
+      against our style guide? What is the standard style practice here? I also don't like
+      the wording. Does plans indicate all plans or just user plans?"). The style failed
+      `gui/STYLE.md` § Type and is fixed. The words wait on the maintainer: the
+      "sliders round 2" entry below has the survey and three wordings.
 - [x] **The atom row's ⋯ sits clear of the wall and the name** (params round 2). The
       maintainer approved the ⋯ in the name gutter on 2026-12-17, then asked: "Can you just
       confirm that we don't run into any cases where the button ends up too close to the
@@ -472,6 +502,146 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17, sliders round 2** — Five of the maintainer's answers on his second review page
+  (yue-here/rietx-review, `2378/round-2/README.md` at `00542bc8`, questions 3, 4, 5, 6 and 10).
+  Each is quoted in a checklist item above. PR #2363 carries this work.
+
+  *Built.* (1) The Background graph's title is `Background (±3 esd)`, its number the band's
+  half-width as drawn. (2) Each Interactive slider opens on a range measured by its effect
+  (below). (3) Every measured range opens on a linear track. Each range end is a field beside the track, typed like
+  the value box. A lowest value at or above the highest is refused in place. The scale
+  pop-up lost its From and To, since the ends now sit on the track. (4) Densities: recorded
+  only. (5) The Plan menu's group headings were checked against `gui/STYLE.md` and failed it,
+  so their style is fixed. Their words are unchanged and wait on the maintainer.
+
+  *How a range is measured.* `lib/interactive.ts:effect` computes what a value does from the
+  parameter rows. It looks at 64 angles across the last fit's 2θ range and every phase the
+  parameter reaches. A width term changes the most-changed peak's TCH FWHM, read as
+  |ln(new/old)|. A zero shift, displacement or cell length moves the most-moved peak, in units
+  of that peak's FWHM. An axial term changes how far a peak's FCJ tail reaches, in the same
+  units. A scale changes every intensity. `reach` walks out from the value each way until the
+  change reaches `TARGET`: ln 1.5 for a width, 2 widths for a shift or tail, one half for a
+  scale. A hard limit stops it first where one comes sooner: the row's bound, Γ_G² at the
+  model's floor, or Γ_L below zero. A displacement needs the goniometer radius, which the tab
+  now reads from `GET /api/instrument`. With no curves the old rules apply, help.py's typical
+  ranges first.
+
+  *The check.* The measure of "visual change" is the RMS change of the calculated curve at
+  an end. It is a share of the RMS of the curve's Bragg part (y_calc minus background) at the
+  last fit. It was computed with `rietx.gui.preview.evaluate` on both shipped examples after
+  a default fit. The ranges are as computed. The tab then rounds each end outward by at most
+  1 % of the span. "At" is where the last fit sits on the track, 0 at the left end.
+
+  | Example | Slider | Range | At | Change, low end | Change, high end | Wall |
+  |---|---|---|---|---|---|---|
+  | fap | `profile.u` | -8.604e-05 to 0.006495 | 0.18 | 0.011 | 0.037 | low |
+  | fap | `profile.v` | -0.003507 to 0.007926 | 0.21 | 0.050 | 0.110 | low |
+  | fap | `profile.w` | 0.0008222 to 0.007722 | 0.28 | 0.150 | 0.149 | none |
+  | fap | `profile.x` | 0 to 0.04232 | 0.02 | 0.008 | 0.231 | low |
+  | fap | `profile.y` | -0.0343 to 0.0456 | 0.43 | 0.101 | 0.099 | none |
+  | fap | `zero_shift` | -0.139 to 0.139 | 0.50 | 1.144 | 1.145 | none |
+  | fap | `sample_displacement` | -0.1968 to 0.3355 | 0.50 | 1.127 | 1.127 | none |
+  | fap | `axial_sl` | 0 to 0.03134 | 0.54 | 0.060 | 0.120 | low |
+  | fap | `axial_hl` | 0 to 0.03456 | 0.58 | 0.085 | 0.136 | low |
+  | fap | `phases.0.scale` | 0.0004821 to 0.001446 | 0.50 | 0.500 | 0.500 | none |
+  | fap | `phases.0.cell.a` | 9.359 to 9.386 | 0.50 | 0.515 | 0.516 | none |
+  | fap | `phases.0.cell.c` | 6.877 to 6.896 | 0.50 | 0.299 | 0.299 | none |
+  | fap | `phases.0.lor_size` | 0 to 0.06594 | 0.37 | 0.249 | 0.231 | low |
+  | fap | `phases.0.lor_strain` | 0.002629 to 0.08252 | 0.43 | 0.101 | 0.099 | none |
+  | fap | `phases.0.gauss_size` | 0 to 0.004411 | 0.00 | 0.000 | 0.150 | low |
+  | fap | `phases.0.gauss_strain` | 0 to 0.005386 | 0.00 | 0.000 | 0.037 | low |
+  | nac | `profile.u` | 0.0006983 to 0.002003 | 0.28 | 0.081 | 0.123 | none |
+  | nac | `profile.v` | -0.0003188 to -6.813e-05 | 0.28 | 0.147 | 0.188 | none |
+  | nac | `profile.w` | 1.705e-05 to 5.125e-05 | 0.28 | 0.220 | 0.239 | none |
+  | nac | `profile.x` | 0 to 0.005248 | 0.38 | 0.412 | 0.338 | low |
+  | nac | `profile.y` | -0.009576 to 0.02555 | 0.42 | 0.286 | 0.232 | low |
+  | nac | `zero_shift` | -0.01025 to 0.009772 | 0.50 | 1.343 | 1.343 | none |
+  | nac | `axial_sl` | 0 to 0.003795 | 0.00 | 0.000 | 0.238 | low |
+  | nac | `axial_hl` | 0 to 0.003795 | 0.00 | 0.000 | 0.238 | low |
+  | nac | `phases.0.scale` | 1.099e-05 to 3.297e-05 | 0.50 | 0.500 | 0.500 | none |
+  | nac | `phases.0.cell.a` | 10.25 to 10.26 | 0.50 | 1.139 | 1.140 | none |
+  | nac | `phases.0.lor_size` | 0 to 0.003257 | 0.00 | 0.000 | 0.338 | low |
+  | nac | `phases.0.lor_strain` | 0 to 0.02031 | 0.00 | 0.000 | 0.231 | low |
+  | nac | `phases.0.gauss_size` | 0 to 2.448e-05 | 0.00 | 0.000 | 0.238 | low |
+  | nac | `phases.0.gauss_strain` | 0 to 0.0009407 | 0.00 | 0.000 | 0.123 | low |
+  | nac | `phases.1.scale` | 6.175e-06 to 1.853e-05 | 0.50 | 0.019 | 0.019 | none |
+  | nac | `phases.1.cell.a` | 5.462 to 5.468 | 0.50 | 0.044 | 0.044 | none |
+  | nac | `phases.1.lor_size` | 0 to 0.003257 | 0.00 | 0.000 | 0.013 | low |
+  | nac | `phases.1.lor_strain` | 0 to 0.02031 | 0.00 | 0.000 | 0.009 | low |
+  | nac | `phases.1.gauss_size` | 0 to 2.448e-05 | 0.00 | 0.000 | 0.009 | low |
+  | nac | `phases.1.gauss_strain` | 0 to 0.0009407 | 0.00 | 0.000 | 0.005 | low |
+
+  Read: every end a limit does not stop changes the curve by a comparable amount. The worst
+  pair is nac's U, 0.081 against 0.123, a ratio of 1.5. Shifts and scales agree to the third
+  figure, since the curve moves the same either way. The walls are these. Every size and
+  strain term sits at 0 on nac, and fap's Gaussian ones too. fap's Lorentzian size reaches 0
+  before its peak narrows by 1.5. Both axial terms start at 0 on nac. fap's X sits near its
+  0 floor. fap's U and V stop where Γ_G² reaches the model's floor at
+  the highest angle. fap's axial terms stop at 0. nac's Y stops where Γ_L would go negative.
+  nac's second phase (CaF₂, a minor phase) changes the whole curve by 0.5-4.4 %, because its
+  peaks carry little of the pattern. Its own peaks move by the same factor as the main
+  phase's. The width target was chosen between two shapes with this measure. ±50 % of the
+  FWHM left fap's Y at 0.179 against 0.099 (1.8:1). A factor of 1.5 either way gave 0.101
+  against 0.099. The scale's linear ±50 % gives 0.500 against 0.500. The old ×½ to ×2 gave
+  0.5 against 1.0.
+
+  *Q10, the Plan menu headings against the style guide.* Measured in chromium on the built
+  page, the headings were 10.5 px at all three densities. They were weight 400, muted ink and
+  sentence case, under rows of 13, 14 and 15 px. Two rules failed. `gui/STYLE.md` § Type
+  says "Steps scale with density, one pixel a stop". The step below the words is the first
+  GUI's 10.5 px, and no stop moves it. § Type also sets a heading apart by weight. The
+  maintainer's ruling of 2026-12-03 ("We should strive for consistency on font sizes") puts a
+  pane's words at one size. Fixed: each heading is an `h3`, so it takes the page's heading
+  role, the words' size at weight 600. It keeps the muted ink. Measured after: 13, 14 and
+  15 px at weight 600, the rows' size at each stop. Case passed, and no rule governs the
+  colour.
+
+  Practice, read on 2026-12-17. macOS 14 has `NSMenuItem.sectionHeader(title:)`, "a section
+  header for a logical grouping of menu commands". Apple's docs and the HIG Menus page state
+  no size, weight or colour for it. WinUI's MenuFlyout has no header element. Windows groups
+  with `MenuFlyoutSeparator` only (learn.microsoft.com, "Menus and context menus"). In GNOME
+  a GMenu section's `label` is "a user-visible string to use as section heading". GTK draws
+  it under a rule. libadwaita styles it bold and dimmed, at the items' size (`_menus.scss`,
+  `gtkmenusectionbox.c`). VS Code's Quick Pick has `QuickPickItemKind.Separator`, "a divider
+  and label". Its guide states no typography. Office's modern font picker heads its groups
+  "Most Recently Used", "Pinned Fonts" and "Office Fonts". Its typography is not documented.
+  GTK is the one documented drawing: the items' size, bold and dimmed. The fix gives the
+  same. No documented source uses a smaller size. On wording, every source names what the
+  group holds, in a short noun phrase.
+
+  The wording. "Plans" holds only the person's saved plans. "rietx presets" holds the
+  built-in ones. Three proposals, each a noun phrase naming the group's source:
+  (a) `Saved plans` and `Built-in plans`. They are parallel, and both say plan. Lean.
+  (b) `Your plans` and `rietx presets`, the smallest change.
+  (c) `Custom` and `Built-in`, the words Word heads its style and table galleries with
+  (recall, not checked).
+
+  *Settled under rules and measurement.* (i) The title's number is the band's half-width as
+  drawn, ±15 at ×5, on Yue's "+-n esd". The alternative was ±3 at every multiplier, since
+  `lib/background.ts` states the level and the multiplier apart. The multiplier still stands
+  beside the title as `Band drawn ×5`. (ii) The ± is closed up to its number, as the band's
+  tooltip and the Peaks residual's "±3 esd band" write it. (iii) A scale's range is ±50 % on a
+  linear track, chosen by the RMS measure over the old ×½ to ×2. (iv) The width factor of
+  1.5, chosen by the same measure over ±50 %. (v) The pop-up's From and To are removed. The
+  end fields hold the same two numbers (`gui/STYLE.md` principle 2). (vi) A computed end is
+  rounded outward to a hundredth of the span's leading digit, so a field reads in two to four
+  figures. Zero is written `0`. (vii) The end fields are tinted value cells in the muted ink.
+  Every slider's fields take one width, so the tracks align. (viii) The menu heading takes the
+  page's heading role. The alternative was a new small step that moves with density.
+
+  *Questions for the maintainer.* (1) The Plan menu's words: (a), (b) or (c) above. (2) A
+  number to look at, not a defect: fap's displacement now opens at −0.197 to 0.336 mm. That
+  is wider than help.py's "|s| < 0.05 mm". Two peak widths at 15° 2θ are that far on a
+  217.5 mm goniometer.
+
+  *Gates.* Run on macOS arm64 in the worktree's `[dev]` venv. Fast suite with `RIETX_STALE_DIST=skip` and no playwright, as CI runs it: 18676 passed, 581 skipped, 31 xfailed. Another session's suite ran beside it. vitest: 86 files, 1341 tests passed. svelte-check: 0 errors, 0 warnings. ruff clean. vale on the manual: 0 errors. `tests.reader_output`: unchanged. Every `tests/*_browser.py` against a local build: 249 passed and 2 failed under shared load; the two (`test_gui_inventory_browser.py`'s frame and keys rows, 60 s timeouts) passed alone. The layout and inventory files ran again after the review's fixes: 87 passed and 1 failed with a "Failed to fetch" under load, which passed alone.
+
+  *Review.* `/code-review high --fix` found three. (1) Building the sliders blocked the page for 85-471 ms on one to six phases. The unmoved widths are now cached and the bisection stops at a relative 1e-9: 31-142 ms. (2) A typed end could widen every end field and so move every track. The width is now set only where the sliders are rebuilt. (3) The manual said every track is linear, but with no fit a non-laboratory source's scale and width terms still open logarithmic. The manual now says so.
+
+  *Not generalised.* The old page (`panels/Interactive.svelte`) keeps its ranges and pop-up.
+  The swap deletes it. TOF instruments and peak equations add widths `effect` does not model.
+  A slider there opens on a range measured without them.
 
 - **2026-12-17, params round 2** — Four of the maintainer's answers to the second review
   page, built. The atom table now heads its position columns x, y and z, names each U^ij
