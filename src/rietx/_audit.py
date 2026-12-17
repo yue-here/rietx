@@ -3407,6 +3407,19 @@ ROWS: tuple[Row, ...] = (
         responds=("note which phase terms were read from prm names; where a name is the "
                   "file's own and means something else, set the term back on the built "
                   "Structure")),
+    Row("TOPAS_PROFILE_ADJUSTED", "code", tier=1, ambiguity=1,
+        evidence=("info; io.projects.topas.to_instrument, one per profile parameter the "
+                  "read moved: a W from 0 up to caglioti._MIN_GAMMA_G2 raised to it (that "
+                  "floor is its own row; the schema raises a stored W the same way), or a "
+                  "min or max of the caller's instrument moved to take the file's value "
+                  "(instrument_profile._hold_width's rule). Fires exactly when the stored "
+                  "value or a bound differs from what the file or the caller stated, and on "
+                  "nothing else; no number of this code's own decides it "
+                  "(tests/test_topas_tchz.py::test_each_adjustment_is_reported_on_the_channel)"),
+        grounds="A record of a change the read made; it chooses nothing.",
+        response="info",
+        responds=("nothing, unless a later stage frees the parameter: the widened bound "
+                  "is then its box")),
     Row("TOPAS_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the site at topas.py:3700: a record of a respelling the format fixes: '
                   "the file's species token is one this program spells its own way, and the "

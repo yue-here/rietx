@@ -4904,7 +4904,8 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
 
 def to_instrument(model: TopasModel, instrument, *,
                   phase: str | None = None, dataset: int | None = None,
-                  radius_mm: float | None = None):
+                  radius_mm: float | None = None,
+                  diagnostics: list[Diagnostic] | None = None):
     """The ``Instrument`` a ``.inp``'s TCHZ profile and radius state (WP-1455).
 
     Returns a copy of ``instrument`` whose ``profile`` U, V, W, X, Y are the
@@ -4958,7 +4959,11 @@ def to_instrument(model: TopasModel, instrument, *,
     A W from 0 up to the Γ_G² clamp (``caglioti._MIN_GAMMA_G2``) is raised to
     it, as the schema raises a stored one. A value outside ``instrument``'s own
     box widens the box rather than being clipped, as the ``.instprm`` reader
-    does.
+    does. ``diagnostics``, when a list is passed, collects one
+    ``TOPAS_PROFILE_ADJUSTED`` (``info``) per profile parameter either change
+    touched, naming the file's value and what was moved, as
+    :func:`to_structure` reports its repairs; pass none and the read is silent
+    and returns the same instrument.
     """
     from ...model.profiles.caglioti import _MIN_GAMMA_G2, lorentzian_negative_above
     from ...schemas.instrument import ProfileTCHZ
@@ -5076,18 +5081,34 @@ def to_instrument(model: TopasModel, instrument, *,
             f"{type(out.profile).__name__} profile, and a TCHZ profile reads "
             f"into a ProfileTCHZ")
     for name in ("u", "v", "w", "x", "y"):
-        value = widths[name]
-        if name == "w":
-            value = max(value, _MIN_GAMMA_G2)
+        stated = value = widths[name]
+        moved: list[str] = []
+        if name == "w" and value < _MIN_GAMMA_G2:
+            value = _MIN_GAMMA_G2
+            moved.append(f"raised to {value:g}, the floor this package holds "
+                         f"the Gaussian variance Γ_G² at, as a stored W is")
         param = getattr(out.profile, name)
         if value < param.min:
             # W and X sit on their floors at worst (refused below them above),
             # so the box opens to the value itself and never past a floor
+            was = param.min
             param.min = value if name in ("w", "x") else value - abs(value) - 1.0
+            moved.append(f"below the passed instrument's min {was:g}, so the "
+                         f"min was lowered to {param.min:g}")
         if value > param.max:
+            was = param.max
             param.max = value + abs(value) + 1.0
+            moved.append(f"above the passed instrument's max {was:g}, so the "
+                         f"max was raised to {param.max:g}")
         param.value = value
         param.vary = False
+        if moved and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="TOPAS_PROFILE_ADJUSTED",
+                where=[f"instrument.profile.{name}"],
+                message=(f"{where}: TCHZ_Peak_Type gives {name.upper()} = "
+                         f"{stated:g}, " + "; and ".join(moved) + ". The value "
+                         "is held (vary=False), never clipped.")))
     if radius is not None:
         out.geometry.goniometer_radius_mm = radius
     return out

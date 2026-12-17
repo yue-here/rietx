@@ -8,7 +8,7 @@ Freeing the zero shift or a bank's DIFC beside a free cell reopens the correlati
 [The instrument](instrument.md) gives the fields each reader fills.
 [How to calibrate an instrument on a standard and reuse it](../guides/calibrate.md) gives the procedure the profile file serves.
 
-Each reader and writer takes `diagnostics=`, except the TOPAS profile (`topas.to_instrument`), which has no such channel: it reads a value or refuses, and it raises a W between 0 and 1e-8 to the Γ_G² floor and widens the caller's min/max box to take a value, saying so only in its docstring and this page.
+Each reader and writer takes `diagnostics=`, the TOPAS profile (`topas.to_instrument`) included: where it raises a W between 0 and 1e-8 to the Γ_G² floor, or widens the min/max box of the instrument you pass to take a value, it says so as [`TOPAS_PROFILE_ADJUSTED`](diagnostics-projects.md#topas_profile_adjusted).
 Pass a list and the reader's assumptions and dropped fields come back in it.
 Pass none and the read is silent and returns the same instrument.
 [Diagnostics: reading files](diagnostics-files.md) gives every code this page names.

@@ -320,6 +320,39 @@ def test_the_caller_box_opens_no_further_than_the_value(tmp_path):
     assert base.profile.x.min == 0.002 and base.profile.x.value == 0.01
 
 
+def test_each_adjustment_is_reported_on_the_channel(tmp_path):
+    """W raised to the Γ_G² floor and a min/max box widened each come back as
+    one ``TOPAS_PROFILE_ADJUSTED`` per parameter moved, naming the file's
+    value; a read that moves nothing reports nothing, and the list changes
+    nothing about the instrument returned."""
+    model = _with_call(tmp_path, "TCHZ_Peak_Type(!a, 0.004, !b, -0.002, !c, 0.0, "
+                                 "!d, 0.0, !e, 0.008, !f, 0.0)")
+    ref, _ = case_nacl_xray()
+    base = ref.fitted_instrument.model_copy(deep=True)
+    base.profile.x.value = 0.01
+    base.profile.x.min = 0.002
+    base.profile.w.value = 0.01
+    base.profile.w.min = 0.005
+    base.profile.u.value = 0.0
+    base.profile.u.max = 0.001
+    found = []
+    inst = topas.to_instrument(model, base, diagnostics=found)
+    by_path = {d.where[0]: d for d in found}
+    assert set(by_path) == {"instrument.profile.u", "instrument.profile.w",
+                            "instrument.profile.x"}
+    assert {(d.level, d.code) for d in found} == {("info", "TOPAS_PROFILE_ADJUSTED")}
+    w = by_path["instrument.profile.w"].message
+    assert "W = 0," in w and "raised to 1e-08" in w and "min 0.005" in w
+    assert "max 0.001" in by_path["instrument.profile.u"].message
+    assert "min 0.002" in by_path["instrument.profile.x"].message
+    assert topas.to_instrument(model, base).model_dump() == inst.model_dump()
+
+    quiet = []
+    topas.to_instrument(topas.read_topas_inp(DATA / "topas_tchz_nacl_xray_run10.inp"),
+                        ref.fitted_instrument, diagnostics=quiet)
+    assert quiet == []
+
+
 def _dataset_level(text):
     """``text`` with run 10's call moved from the phase to the dataset."""
     call = TCHZ_LINE.search(RUN10).group(0)
