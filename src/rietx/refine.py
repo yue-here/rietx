@@ -8990,7 +8990,8 @@ class Refinement:
         elif deliverable == "calibration":
             lines += _calibration_lines(result)
         elif deliverable == "magnetic":
-            lines += _magnetic_lines(result, self.structure)
+            lines += _magnetic_lines(result, self._fitted_structure(),
+                                     self._model)
         elif deliverable == "series":
             # A series deliverable is decided one rank up and this is the
             # honest thing one pattern can say about it: no single fit carries
@@ -9010,6 +9011,16 @@ class Refinement:
                 f"unknown deliverable {deliverable!r}; one of "
                 f"{', '.join(repr(d) for d in DELIVERABLES)}")
         return lines
+
+    def _fitted_structure(self) -> Structure | None:
+        """The structure the last fit ended on, as its own history node
+        records it (``result_.node_id``), or ``None`` when the fit ran with
+        history disabled.  Not ``self.structure``: that is the working state,
+        which an ``edit`` after the fit can have moved on."""
+        node_id = None if self.result_ is None else self.result_.node_id
+        if self.history is None or node_id is None:
+            return None
+        return self.history[node_id].state.structure
 
     def _plan_line(self) -> str | None:
         """The ``plan:`` line of :meth:`summary`: the stages the last run ran,
@@ -9614,24 +9625,36 @@ def _calibration_lines(result: RefinementResult) -> list[str]:
     return lines
 
 
-def _magnetic_group_lines(structure: Structure) -> list[str]:
+def _magnetic_group_lines(fitted: Structure | None, model) -> list[str]:
     """One line per phase that carries a magnetic group, naming it by the BNS,
-    OG and UNI numbers stored on ``Phase.magnetic_symmetry``.
+    OG and serial numbers stored on ``Phase.magnetic_symmetry``.
 
-    A bare integer is read as the UNI serial, so ``136`` is BNS 21.38 and not
-    the 136.499 of a nuclear P4₂/mnm: this line is where that reading becomes
-    visible.  It projects the stored fields and identifies nothing, so a number
-    nothing recorded (an operator list typed by hand, a magCIF spglib did not
-    match) is said to be absent rather than looked up here."""
+    A bare integer is read as the serial (``uni_number``, 1 to 1651), so
+    ``136`` is BNS 21.38 and not the 136.499 of a nuclear P4₂/mnm: this line
+    is where that reading becomes visible.  It projects the stored fields and
+    identifies nothing, so a number nothing recorded (an operator list typed by
+    hand, a magCIF spglib did not match) is said to be absent rather than
+    looked up here.
+
+    ``fitted`` is the structure at the result's own history node, so the line
+    describes the fit as the rest of the block does, never a later ``edit``.
+    With history disabled there is none; a fit whose compiled model carries a
+    magnetic phase then says the group was not read, rather than printing
+    nothing that would read as "no magnetic group"."""
+    if fitted is None:
+        if model is not None and any(cp.magnetic is not None for cp in model.phases):
+            return ["    magnetic group: not read (history disabled, so the "
+                    "result records no fitted structure)"]
+        return []
     lines = []
-    for i, phase in enumerate(structure.phases):
+    for i, phase in enumerate(fitted.phases):
         ms = phase.magnetic_symmetry
         if ms is None:
             continue
         numbers = (("BNS", ms.bns_number), ("OG", ms.og_number),
-                   ("UNI", ms.uni_number))
+                   ("serial", ms.uni_number))
         if all(value is None for _, value in numbers):
-            text = "no BNS, OG or UNI number recorded"
+            text = "no BNS, OG or serial number recorded"
         else:
             text = ", ".join(f"{name} {'not recorded' if value is None else value}"
                              for name, value in numbers)
@@ -9639,11 +9662,12 @@ def _magnetic_group_lines(structure: Structure) -> list[str]:
     return lines
 
 
-def _magnetic_lines(result: RefinementResult, structure: Structure) -> list[str]:
+def _magnetic_lines(result: RefinementResult, fitted: Structure | None,
+                    model) -> list[str]:
     """``magnetic``: the group each magnetic phase was fitted in, each site's
     moment rows (the modulus carries the esd) and what the stages held or
     turned because a powder average cannot see it."""
-    groups = _magnetic_group_lines(structure)
+    groups = _magnetic_group_lines(fitted, model)
     rows = [p for p in result.parameters
             if fnmatch.fnmatchcase(p.path, "phases.*.atoms.*.moment.*")
             or fnmatch.fnmatchcase(p.path, "phases.*.magnetic_lor_*")]
