@@ -444,8 +444,8 @@ npm --prefix gui test && npm --prefix gui run check
   width, not 38 %: with two phases a name is a full path. The popover takes its full
   420 px while the list shows. A dotted unknown name says "There is no parameter called
   X." and a bare one "There is no user variable called X.", both the prototype's.
-  `hintValue` prints the list's values at 4 significant figures; once #2352 lands it goes
-  through numslot or into `OWN_FORMAT`.
+  The list's values are refined values, so they go through `lib/numslot.ts` at 4
+  significant figures, by Settings' Numbers choice (#2352 landed while this was open).
 
   *New wording for Yue* (no prototype sentence): "{X} is fixed by the model, so it can't
   follow a user variable." (adapted from the prototype's "… can't be a source");
@@ -460,8 +460,15 @@ npm --prefix gui test && npm --prefix gui run check
   is) truncates to "User …" or "Lattic…" when names are full paths. Wider popover, or
   drop that column when the names are long?
 
-  *Measured* ([dev] + playwright, macOS arm64, Python 3.12, rietx 1.15.0.dev0, alone on
-  the machine): MEASURED
+  *Measured* ([dev] + playwright, macOS arm64, Python 3.12, rietx 1.15.0.dev0). The fast
+  selection, on this branch before the last merge of main (`f4d9aa92a` plus the entry):
+  18928 passed, 559 skipped, 31 xfailed, 1 failed. The failure was the walk's row 55,
+  which failed on main's own tree too and which main has since fixed. Another session's
+  suite ran beside it for most of the run, so its wall clock is not quoted. The three
+  added server tests take 0.54 s together. On the merged tree: vitest 1328 passed
+  (86 files); svelte-check 0 errors; ruff clean; `tests.reader_output` exit 0; the GUI
+  server, manual, docs-consistency and dist files 312 passed, 1 skipped; the browser files
+  250 passed (all `tests/*_browser.py`, run locally since CI runs none).
 
   Next: the other gaps of § The inventory's gaps, then the review page and the swap.
 
