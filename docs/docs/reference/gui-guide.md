@@ -333,7 +333,7 @@ and indexing workflow the same tab draws the peak fits instead
 The `Background` graph draws the background on its own. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
-from, and the title line says `Background at the current values`.
+from. The title line says `Background and its esd band`.
 
 The shaded band is where the curve may move when the free parameters refine.
 It is the curve's esd at each channel, taken through the whole covariance of
@@ -630,7 +630,28 @@ newest position waits, so a fast drag never queues behind itself. On a pattern
 past 150 000 channels the preview is drawn on the same thinned channels as the
 pattern.
 
-Each slider opens on a range set by the last fit:
+Under a laboratory source, whose lines are an anode's, a slider opens on the
+typical range its help entry gives. The range widens to take in the last fit
+where that sits outside it. Every track is linear.
+
+| Parameter | Range |
+|---|---|
+| Caglioti U | 0 to 0.05 deg² |
+| Caglioti V | −0.05 to 0 deg² |
+| Caglioti W | 0.001 to 0.02 deg² |
+| Lorentzian X | 0.001 to 0.05 deg |
+| Lorentzian Y | 0 to 0.05 deg |
+| the zero shift | −0.05 to 0.05 deg |
+| the specimen displacement | −0.05 to 0.05 mm |
+| the axial apertures | 0 to 0.05 |
+| a phase's Lorentzian size or strain | 0 to 0.3 deg |
+| a phase's Gaussian size or strain | 0 to 0.05 deg² |
+| a lattice parameter a, b or c | 1000 ppm either way |
+| a phase scale | half to double, on a logarithmic track |
+
+These are a laboratory diffractometer's values. Any other source, such as a
+synchrotron, has narrower peaks, so there the ranges are measured from the
+last fit:
 
 | Parameter | Range | Track |
 |---|---|---|
@@ -647,7 +668,7 @@ half to double the peak width. A term at zero opens on a linear track one peak
 width wide. Every range stops at the parameter's own bounds. Click the
 parameter's name to set `From`, `To` and the `Scale` (`Linear` or
 `Logarithmic`) yourself. A range you set is kept when a fit moves the values,
-and `Default` gives the measured one back.
+and `Default` gives the default range back.
 
 Click the number to type a value, which opens in full. `Enter` takes a change
 and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter's

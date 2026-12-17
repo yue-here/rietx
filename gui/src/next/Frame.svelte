@@ -1743,7 +1743,7 @@
         <!-- mounted while hidden too: its slider values are pending edits -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "interactive"}>
           <Interactive bind:this={interactivePanel} {head} {busy} {corpus} {say}
-            context={rangeContext} {phaseNames}
+            context={rangeContext} anodes={capabilities?.anodes ?? []} {phaseNames}
             onpending={(n) => (sliderTouched = n)}
             onvalues={(v) => (sliderValues = v)}
             onpreview={(answer, why) => {
