@@ -44,10 +44,12 @@ the pattern plot and the structure image, through the same writers as the two
 graphs' own menus.
 
 Below a rule, `For another program…` opens one dialog that writes the model as
-a TOPAS, FullProf, GSAS-II or GSAS input. Choose the program at the top. The
-dialog then lists each setting that program's file cannot hold, and what the
-file holds instead: the closest statement the program has, or nothing. Notes
-below the list say what the file holds exactly but rietx will not read back.
+a TOPAS, FullProf, GSAS-II or GSAS input. Choose the program at the top. Under
+`Not exported:` the dialog lists each setting that program's file leaves out
+or states approximately, grouped under the instrument and each phase. A line
+reads `not exported`, or `partly:` with the closest statement the file holds.
+`Details in the manual` opens that program's part of
+[What an export keeps](foreign-writers.md#what-an-export-keeps).
 `Export` writes the file anyway. TOPAS gets the data beside it as `.xye`.
 GSAS-II and GSAS get the instrument file beside the phases. The row needs a
 Rietveld project, because the files state atoms.

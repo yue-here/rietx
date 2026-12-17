@@ -179,6 +179,20 @@ _EXPORT_FOREIGN = frozenset({"topas", "fullprof", "gsas2", "gsas"})
 #: refusal of an existing file covers it too.
 _EXPORT_COMPANION = {"topas": ".xye", "gsas2": ".instprm", "gsas": ".prm"}
 
+#: The manual section on what each program's export keeps, relative to the
+#: manual's root (WP-2378): the export dialog's link.  Each anchor is a
+#: heading of ``reference/foreign-writers.md``, checked by a test.
+_EXPORT_MANUAL = {
+    "topas": "reference/foreign-writers.html#an-export-to-topas",
+    "fullprof": "reference/foreign-writers.html#an-export-to-fullprof",
+    "gsas2": "reference/foreign-writers.html#an-export-to-gsas-ii",
+    "gsas": "reference/foreign-writers.html#an-export-to-gsas",
+}
+
+#: How many atom labels a line of the export dialog lists by name; past it
+#: the line counts the atoms, so it stays short.
+_EXPORT_ATOMS_LISTED = 2
+
 #: Exports that describe the **model** rather than a fit, and are therefore
 #: gated on a project alone.  Declared as the exception, so the default for a
 #: new kind is the stricter gate: an export of a fit written before one has run
@@ -4847,8 +4861,11 @@ class GuiSession:
         """
         import tempfile
 
+        from ..io.projects.export_loss import collecting
+
         notes: list = []
-        with tempfile.TemporaryDirectory(prefix="rietx-export-preview-") as tmp:
+        with (tempfile.TemporaryDirectory(prefix="rietx-export-preview-") as tmp,
+              collecting() as losses):
             target = Path(tmp) / EXPORT_DEFAULTS[kind]
             companion = (target.with_name(target.stem + _EXPORT_COMPANION[kind])
                          if kind in _EXPORT_COMPANION else None)
@@ -4857,7 +4874,9 @@ class GuiSession:
             except ValueError as exc:
                 raise GuiError(str(exc), code="EXPORT_UNAVAILABLE",
                                status=409) from None
-        return {"kind": kind, "preview": True, "notes": _export_notes(notes)}
+        return {"kind": kind, "preview": True, "notes": _export_notes(notes),
+                "lost": _export_lost(losses, p.refinement.structure),
+                "manual": f"{_about.docs_base(_VERSION)}/{_EXPORT_MANUAL[kind]}"}
 
     def _need_series_answer(self) -> Any:
         """The last completed series answer, or the refusal ``series_result`` gives.
@@ -5382,6 +5401,49 @@ def _project_name(name: str) -> str:
         raise GuiError(f"{name!r} is not a project name: give one folder name, "
                        "with no separator and no leading dot", where=["name"])
     return f"{text}{_about.PROJECT_SUFFIX}"
+
+
+def _export_lost(losses: list, structure: Structure) -> list[dict]:
+    """The export dialog's "Not exported:" list (WP-2378, the maintainer's
+    ruling of 2026-12-17): the writers' :class:`~rietx.io.projects.export_loss.Loss`
+    records, grouped under the instrument and then each phase, as the
+    parameter table groups them.
+
+    One line per setting and equivalent in a group: two records of one
+    setting (three bounded Biso in one note, two in another) merge, and their
+    atoms are listed by label.  ``instead`` is ``None`` for a setting the file
+    leaves out and a short phrase for one it states approximately.
+    """
+    groups: dict[int, dict[tuple, list[str]]] = {}
+    for loss in losses:
+        for path in loss.where:
+            m = re.match(r"phases\.(\d+)(?:\.|$)", path)
+            rows = groups.setdefault(int(m[1]) if m else -1, {})
+            paths = rows.setdefault((loss.setting, loss.instead), [])
+            if path not in paths:
+                paths.append(path)
+    phases = structure.phases
+    out = []
+    for index in sorted(groups):
+        phase = phases[index] if 0 <= index < len(phases) else None
+        if index < 0:
+            name = "Instrument"
+        else:
+            name = f"Phase: {phase.name if phase is not None else index + 1}"
+        items = []
+        for (setting, instead), paths in groups[index].items():
+            atoms = list(dict.fromkeys(
+                int(m[1]) for path in paths
+                if (m := re.match(r"phases\.\d+\.atoms\.(\d+)(?:\.|$)", path))))
+            if atoms and phase is not None:
+                labels = [phase.atoms[j].label if j < len(phase.atoms)
+                          else f"atom {j + 1}" for j in atoms]
+                listed = (f"{len(labels)} atoms" if len(labels) > _EXPORT_ATOMS_LISTED
+                          else " and ".join(labels))
+                setting = f"{setting} of {listed}"
+            items.append({"setting": setting, "instead": instead})
+        out.append({"group": name, "items": items})
+    return out
 
 
 def _export_notes(notes: list) -> list[dict]:

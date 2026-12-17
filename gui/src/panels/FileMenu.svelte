@@ -18,8 +18,8 @@
    */
   import { ApiError, api } from "../api";
   import { EXPORT_KINDS, FOREIGN_LABEL, FOREIGN_ROW, PROGRAMS, type Entry, type ExportKind,
-           type MenuItem, type Picture, fileMenu, folderOf, projectStem, projectTip,
-           shortcut } from "../lib/filemenu";
+           type LostGroup, type MenuItem, type Picture, fileMenu, folderOf, lostState,
+           projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
 
   let {
@@ -70,12 +70,13 @@
   let renameText = $state("");
   let renameEl = $state<HTMLInputElement | null>(null);
   /** the Save a copy and Export dialogs, which share one shape. `foreign` is
-   *  the one dialog for another program's input (WP-2378): `notes` is what the
-   *  chosen program's writer says it cannot carry, `null` while it is asked */
-  type Note = { level: string; code: string; message: string; where: string[] };
+   *  the one dialog for another program's input (WP-2378): `lost` is what the
+   *  chosen program's file does not state, `null` while it is asked, and
+   *  `manual` the manual's section on that program */
   let dialog = $state<{ kind: "copy" | ExportKind; name: string; where: string;
                         error: string; replace: boolean; working: boolean;
-                        foreign?: boolean; notes?: Note[] | null } | null>(null);
+                        foreign?: boolean; lost?: LostGroup[] | null;
+                        manual?: string } | null>(null);
   /** the preview in flight, so an older program's answer is dropped */
   let previewSeq = 0;
   /** the folder browser, and what it was opened for */
@@ -230,7 +231,7 @@
     const k = PROGRAMS.find((e) => e.kind === kind);
     if (!k || !path) return;
     dialog = { kind: k, name: `${name}${k.ext}`, where: folderOf(path), error: "",
-               replace: false, working: false, foreign: true, notes: null };
+               replace: false, working: false, foreign: true, lost: null };
     preview();
   }
 
@@ -250,12 +251,13 @@
     const d = dialog;
     if (!d || d.kind === "copy") return;
     const seq = ++previewSeq;
-    d.notes = null;
+    d.lost = null;
+    d.manual = undefined;
     try {
       const out = await api.export(d.kind.kind, { preview: true });
-      if (seq === previewSeq && dialog === d) d.notes = out.notes ?? [];
+      if (seq === previewSeq && dialog === d) { d.lost = out.lost ?? []; d.manual = out.manual; }
     } catch (error) {
-      if (seq === previewSeq && dialog === d) { d.notes = []; d.error = refused(error); }
+      if (seq === previewSeq && dialog === d) { d.lost = []; d.error = refused(error); }
     }
   }
 
@@ -499,22 +501,22 @@
         {#if k.also}
           <p class="muted also">Also writes {dialog.name.replace(/\.[^.]*$/, "")}{k.also} beside it.</p>
         {/if}
-        <section class="carry" aria-live="polite" aria-label="What the file can hold">
-          {#if !dialog.notes}
-            <p class="muted">Checking what the {k.program} file can hold…</p>
-          {:else}
-            {@const lost = dialog.notes.filter((n) => n.level !== "info")}
-            {@const info = dialog.notes.filter((n) => n.level === "info")}
-            {#if lost.length}
-              <h3>What the {k.program} file cannot hold</h3>
-              <ul>{#each lost as n, i (i)}<li>{n.message}</li>{/each}</ul>
-            {:else if !dialog.error}
-              <p class="muted">The {k.program} file holds every setting.</p>
-            {/if}
-            {#if info.length}
-              <h3>Notes</h3>
-              <ul class="muted">{#each info as n, i (i)}<li>{n.message}</li>{/each}</ul>
-            {/if}
+        <section class="carry" aria-live="polite" aria-label="Not exported">
+          {#if !dialog.lost}
+            <p class="muted">Checking…</p>
+          {:else if dialog.lost.length}
+            <h3>Not exported:</h3>
+            {#each dialog.lost as g (g.group)}
+              <h4>{g.group}</h4>
+              <ul>{#each g.items as it, i (i)}
+                <li><span>{it.setting}</span><span class="muted">{lostState(it)}</span></li>
+              {/each}</ul>
+            {/each}
+          {:else if !dialog.error}
+            <p class="muted">Every setting is exported.</p>
+          {/if}
+          {#if dialog.manual}
+            <a href={dialog.manual} target="_blank" rel="noreferrer">Details in the manual</a>
           {/if}
         </section>
       {/if}
@@ -522,7 +524,7 @@
       <footer>
         <button type="button" class="ghost" onclick={() => (dialog = null)}>Cancel</button>
         <button type="submit"
-          disabled={dialog.working || !dialog.name.trim() || dialog.notes === null}>
+          disabled={dialog.working || !dialog.name.trim() || dialog.lost === null}>
           {dialog.kind === "copy" ? "Save" : dialog.replace ? "Replace" : "Export"}</button>
       </footer>
     </form>
@@ -704,8 +706,9 @@
     overflow-wrap: anywhere;
   }
 
-  /* what another program's file cannot hold (WP-2378): the writer's own
-     sentences, scrolled when a model loses many */
+  /* what another program's file does not state (WP-2378): one short line a
+     setting, grouped as the parameter table groups them, scrolled when a
+     model loses many */
   .also {
     margin: 0;
   }
@@ -715,7 +718,8 @@
     overflow-y: auto;
   }
 
-  .carry h3 {
+  .carry h3,
+  .carry h4 {
     margin: 4px 0 2px;
     font-size: var(--text-sm);
     font-weight: 600;
@@ -723,9 +727,26 @@
     letter-spacing: normal;
   }
 
+  .carry h4 {
+    font-weight: normal;
+  }
+
+  /* a flex row draws no bullet, so the group's items are set in by an indent */
   .carry ul {
     margin: 0;
-    padding-left: 1.2em;
+    padding-left: 1em;
+    list-style: none;
+  }
+
+  /* the setting, then how the file states it, on one line */
+  .carry li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.5em;
+  }
+
+  .carry a {
+    color: var(--accent-ink);
   }
 
   .carry p {

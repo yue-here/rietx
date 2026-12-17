@@ -269,6 +269,11 @@ def restate_in_hexagonal_axes(phase, fmt: str):
 def rhombohedral_restated_diagnostic(where: list[str], code: str,
                                      program: str) -> Diagnostic:
     """The report a writer makes for each phase :func:`restate_in_hexagonal_axes` moved."""
+    from ..io.projects.export_loss import record
+
+    for path in where:
+        # the export dialog's line (WP-2378): every value crosses, held
+        record(path, "Rhombohedral axes", "as hexagonal, all held")
     return Diagnostic(
         level="warning", code=code, where=list(where),
         message=(f"{len(where)} phase(s) were on rhombohedral axes and are "

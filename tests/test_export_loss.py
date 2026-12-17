@@ -273,3 +273,36 @@ def test_a_rhombohedral_phase_keeps_its_texture_axis_and_its_aniso_site(tmp_path
     d = []
     write_fullprof_pcr(rx.Structure(phases=[phase]), out, diagnostics=d, strict=False)
     assert ["phases.0.atoms.0.aniso"] in [x.where for x in _changed(d)]
+
+
+# --- the export dialog's compact form (WP-2378) -------------------------------
+
+def test_a_lost_setting_is_recorded_for_the_dialog_only_while_collecting():
+    """The dialog's line rides beside the diagnostic, recorded only inside
+    ``collecting``, so a Python caller's diagnostics are all it gets."""
+    from rietx.io.projects.export_loss import Loss, collecting, setting_changed
+
+    notes: list = []
+    setting_changed(False, notes, "refused", where="instrument.profile.shape",
+                    message="m", setting="Exact Voigt peak shape",
+                    instead="as TCH pseudo-Voigt")
+    with collecting() as losses:
+        setting_changed(False, notes, "refused", where="instrument.profile.shape",
+                        message="m", setting="Exact Voigt peak shape",
+                        instead="as TCH pseudo-Voigt")
+        # exact for the other program, declined only by rietx's reader: no line
+        setting_changed(False, notes, "refused", where="phases.0.atoms.0.occ",
+                        message="m", level="info")
+    assert losses == [Loss(("instrument.profile.shape",), "Exact Voigt peak shape",
+                           "as TCH pseudo-Voigt")]
+    assert [n.code for n in notes] == [CODE, CODE, CODE_READ_BACK]
+
+
+def test_a_lost_setting_names_itself_for_the_dialog():
+    """A warning without its dialog words is a programming error, raised at
+    the site rather than leaving the dialog's list short."""
+    from rietx.io.projects.export_loss import setting_changed
+
+    with pytest.raises(TypeError, match="setting="):
+        setting_changed(False, [], "refused", where="instrument.background",
+                        message="m")

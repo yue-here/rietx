@@ -62,6 +62,17 @@ export const EXPORT_KINDS = [
     program: "GSAS", ext: ".EXP", also: ".prm" },
 ] as const;
 
+/** One line of the export dialog's "Not exported:" list, as the server
+ *  groups them (WP-2378, the maintainer's ruling of 2026-12-17): the setting,
+ *  and the closest equivalent the file holds, `null` when it leaves it out. */
+export type LostItem = { setting: string; instead: string | null };
+export type LostGroup = { group: string; items: LostItem[] };
+
+/** How the file states a setting it does not state as rietx computes it. */
+export function lostState(item: LostItem): string {
+  return item.instead ? `partly: ${item.instead}` : "not exported";
+}
+
 /** The programs the one "For another program…" dialog offers (WP-2378). */
 export const PROGRAMS = EXPORT_KINDS.filter(
   (k): k is Extract<ExportKind, { program: string }> => "program" in k);

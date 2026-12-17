@@ -8061,7 +8061,8 @@ _PROPER_START = ("Caglioti", "Gaussian", "Lorentzian", "March-Dollase",
 _ATOMS_LISTED = 4
 
 
-def _setting_words(paths, structure=None, *, start: bool = True) -> str:
+def _setting_words(paths, structure=None, *, start: bool = True,
+                   place: bool = True) -> str:
     """Name parameter dot-paths in the words a person reads (WP-2378).
 
     A diagnostic keeps its paths in ``where``; its message names the same
@@ -8074,9 +8075,10 @@ def _setting_words(paths, structure=None, *, start: bool = True) -> str:
     are joined by "; ".
 
     ``start=False`` lower-cases the first letter for a phrase set inside a
-    sentence, unless the title starts with a name (Caglioti, Stephens).  A
-    path no family claims is named by its last word, so no message spells a
-    dot-path.
+    sentence, unless the title starts with a name (Caglioti, Stephens).
+    ``place=False`` leaves out the atoms and the phase, for a list that
+    already groups by them (the export dialog's).  A path no family claims is
+    named by its last word, so no message spells a dot-path.
     """
     groups: dict[tuple, dict] = {}
     for path in paths:
@@ -8095,14 +8097,15 @@ def _setting_words(paths, structure=None, *, start: bool = True) -> str:
             group["leaves"].append(parts[-1])
         if atom is not None and atom not in group["atoms"]:
             group["atoms"].append(atom)
-    phrases = [_group_words(g, structure) for g in groups.values()]
+    phrases = list(dict.fromkeys(_group_words(g, structure, place)
+                                 for g in groups.values()))
     text = "; ".join(phrases)
     if not start and text and not text.startswith(_PROPER_START):
         text = text[0].lower() + text[1:]
     return text
 
 
-def _group_words(group: dict, structure) -> str:
+def _group_words(group: dict, structure, place: bool = True) -> str:
     """One family in one phase, for :func:`_setting_words`."""
     entry = group["entry"]
     if entry is None:
@@ -8121,7 +8124,7 @@ def _group_words(group: dict, structure) -> str:
             words = f"{stem} {', '.join(shown)}"
     phases = getattr(structure, "phases", None) or []
     phase = group["phase"]
-    if phase is None:
+    if phase is None or not place:
         return words
     ph = phases[phase] if phase < len(phases) else None
     phase_name = ph.name if ph is not None else f"phase {phase + 1}"

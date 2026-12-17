@@ -381,13 +381,15 @@ def _profile_items(instrument, ip, phase, refined: RefinedSet, *, magnetic: bool
              f"rietx's width laws). Write the structure alone (no instrument=)",
              where="instrument.profile.shape",
              message="Exact Voigt peak shape. The file states the "
-                     "Thompson-Cox-Hastings pseudo-Voigt with the same widths.")
+                     "Thompson-Cox-Hastings pseudo-Voigt with the same widths.",
+             setting="Exact Voigt peak shape", instead="as TCH pseudo-Voigt")
     if getattr(phase, "microstrain", None) is not None:
         lost(f"phase {phase.name!r} carries a Stephens microstrain block, which "
              f"this writer does not state in TOPAS; write without instrument=",
              where=f"phases.{ip}.microstrain",
              message=f"Anisotropic strain on {phase.name}. The file states "
-                     f"the phase's other widths, with no Lorentzian strain.")
+                     f"the phase's other widths, with no Lorentzian strain.",
+             setting="Anisotropic strain")
     from ...schemas.instrument import box_in_use, tail_in_use
 
     if box_in_use(prof) and ip == 0:
@@ -395,12 +397,13 @@ def _profile_items(instrument, ip, phase, refined: RefinedSet, *, magnetic: bool
              "box_b), which this writer does not state in TOPAS; write without "
              "instrument=", where="instrument.profile.box_a",
              message="Monochromator box width. The file states the peak shape "
-                     "without it.")
+                     "without it.", setting="Monochromator box")
     if tail_in_use(instrument) and ip == 0:
         lost("instrument declares a tail_extent peak equation (the one-sided "
              "exponential tail), which this writer does not state in TOPAS; "
              "write without instrument=", where="instrument.profile.tail_extent",
-             message="Peak tail. The file states the peak shape without it.")
+             message="Peak tail. The file states the peak shape without it.",
+             setting="Peak tail")
 
     def aff(path, param):
         return refined.affine(path, param.value)
@@ -574,7 +577,8 @@ def background_items(instrument, tt, mask, sigma, refined: RefinedSet,
              f"write the structure alone (no instrument=)",
              where="instrument.background",
              message=f"{type(bkg).__name__} background. The file states none, "
-                     f"so TOPAS fits the pattern with no background.")
+                     f"so TOPAS fits the pattern with no background.",
+             setting="Background")
         return []
     items: list = []
     for k, c in enumerate(bkg.coefficients):
@@ -662,7 +666,9 @@ def _lp_factor(instrument) -> str:
         lost(f"a polarisation K = {k!r} has no TOPAS LP_Factor (cos² c = (1-K)/K "
              f"needs 1/2 <= K <= 1)", where="instrument.source.polarization",
              message=f"Polarisation K = {k:g}. The file states the nearest "
-                     f"LP_Factor can, K = {min(max(k, 0.5), 1.0):g}.")
+                     f"LP_Factor can, K = {min(max(k, 0.5), 1.0):g}.",
+             setting="Polarisation factor",
+             instead=f"as K = {min(max(k, 0.5), 1.0):g}")
         k = min(max(k, 0.5), 1.0)
     c = math.degrees(math.acos(math.sqrt((1.0 - k) / k)))
     return f"LP_Factor({number(c)})"
@@ -690,7 +696,8 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
                  f"mapping in this writer; refused rather than dropped",
                  where=f"instrument.geometry.{name}",
                  message=(f"{_setting_words([f'instrument.geometry.{name}'])} "
-                          f"{p.value:g}. The file states none."))
+                          f"{p.value:g}. The file states none."),
+                 setting=_setting_words([f"instrument.geometry.{name}"]))
     for name in ("mu_r", "mu_t", "surface_roughness"):
         if getattr(geom, name, None) is not None:
             lost(f"instrument.geometry.{name} is set; the absorption corrections "
@@ -698,16 +705,20 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
                  f"than dropped", where=f"instrument.geometry.{name}",
                  message=("Surface roughness" if name == "surface_roughness"
                           else "Absorption correction")
-                 + ". The file states none.")
+                 + ". The file states none.",
+                 setting=("Surface roughness" if name == "surface_roughness"
+                          else "Absorption correction"))
     if getattr(source, "harmonics", None):
         lost("a λ/n harmonic has no TOPAS statement in this writer",
              where="instrument.source.harmonics",
-             message="Harmonic contamination. The file states none.")
+             message="Harmonic contamination. The file states none.",
+             setting="Harmonic contamination")
     if instrument.extra_components:
         lost("Instrument.extra_components have no TOPAS statement here",
              where="instrument.extra_components",
              message=f"{len(instrument.extra_components)} extra background "
-                     f"component(s). The file states none.")
+                     f"component(s). The file states none.",
+             setting="Extra background peaks")
     if any(ch in data_name for ch in '"\r\n'):
         raise ValueError(
             f"data file name {data_name!r} cannot be written to a TOPAS `.inp`: "

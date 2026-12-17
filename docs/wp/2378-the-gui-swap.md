@@ -405,7 +405,17 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       the plan menu's two headings, Settings' Theme and Numbers, the filter's `Free all` and
       `Fix all`, the `Formula` line, the instrument band's position terms and the Series
       steps' buttons. The guide gains § Common jobs, and ⌘Z moves there from § Plan.
-- [ ] **TODO for the file runner (#2347):** `reference/gui-menus.md`'s File menu table row
+- [x] **The export dialog lists, it does not narrate** (the maintainer's answer on the
+      review page, question 9, 2026-12-17: "The export dialogue's words are much too wordy.
+      I was envisaging something like "Not exported:" then a clearly structured list of
+      things that are not exported or partially exported. My feeling is that users will not
+      read a large amount of prose like this. we could include manual links or something
+      like that if we wanted to give more information."). Under `Not exported:` the dialog
+      lists one short line per setting, grouped under Instrument and each phase, marked
+      `not exported` or `partly:` with the closest equivalent. A link opens the program's
+      part of the manual's new § What an export keeps. The writers' sentences stay in the
+      Python diagnostics and the Console. PR #2347.
+- [x] **TODO for the file runner (#2347):** `reference/gui-menus.md`'s File menu table row
       `Export` and the paragraph under it describe one export at a time. Once the single
       "Export for another program…" window lands, that runner rewrites both; the manual
       runner left them alone.

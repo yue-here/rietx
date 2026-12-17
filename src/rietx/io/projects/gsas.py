@@ -2038,6 +2038,24 @@ def from_structure(structure: Structure, *, title: str = "",
 
     cards.append(write_record(TERMINATOR, "  Last EXP file record"))
 
+    # a .EXP with no histogram holds no histogram-phase record, so the phase
+    # scale and every term GSAS keeps there (the sample broadening, preferred
+    # orientation, extinction) are left out; the export dialog lists each in
+    # use (WP-2378)
+    from .export_loss import record
+    for i, phase in enumerate(structure.phases):
+        record(f"phases.{i}.scale", "Phase scale")
+        if any(getattr(phase, name).value for name in (
+                "lor_size", "lor_strain", "gauss_size", "gauss_strain")) \
+                or phase.microstrain is not None:
+            record(f"phases.{i}", "Sample broadening")
+        po = phase.preferred_orientation
+        if po is not None and po.r.value != 1.0:
+            record(f"phases.{i}.preferred_orientation.r", "Preferred orientation")
+        if phase.texture is not None:
+            record(f"phases.{i}.texture", "Spherical-harmonics texture")
+        if phase.extinction is not None and phase.extinction.value != 0.0:
+            record(f"phases.{i}.extinction", "Extinction")
     if diagnostics is not None:
         from ...help import _setting_words
 
@@ -2056,6 +2074,10 @@ def from_structure(structure: Structure, *, title: str = "",
                     f"{value!r} → {written!r}."),
                 where=[row[0] for row in narrowed]))
         if merged:
+            # the export dialog's line per group (WP-2378)
+            for group in merged:
+                record(group, f"Refine flags of {_setting_words([group], start=False, place=False)}",
+                       "all freed")
             diagnostics.append(Diagnostic(
                 level="warning", code="GSAS_EXP_REFINE_FLAG_MERGED",
                 message=(

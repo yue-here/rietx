@@ -11,12 +11,23 @@ one in ``diagnostics=`` as :data:`CODE`, the way a pattern reader names a
 repair.
 
 The keyword name is provisional: new API names are the maintainer's.
+
+The GUI's export dialog lists the same settings in a compact form (the
+maintainer's ruling of 2026-12-17: "Not exported:" then a structured list).
+Each site that names a setting also states it as a :class:`Loss`: the setting
+in a few words, and the closest equivalent the file holds, if any.  A
+:class:`Loss` is recorded only inside :func:`collecting`, which the GUI opens
+around one write, so a Python caller's diagnostics are unchanged.  The words
+sit beside the message they shorten, at the site, rather than in a table read
+back from the message.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 
 from ...schemas.common import Diagnostic
 
@@ -28,6 +39,48 @@ CODE = "EXPORT_SETTING_CHANGED"
 #: form rietx's own reader of that format refuses (info): a different
 #: consequence, so a different code rather than a level on one.
 CODE_READ_BACK = "EXPORT_NOT_READ_BACK"
+
+
+@dataclass(frozen=True)
+class Loss:
+    """One setting a file does not state as rietx computes it, as the export
+    dialog lists it (WP-2378).
+
+    ``where`` holds the setting's dot-paths: the first one places the line
+    under the instrument or under a phase, and atom paths add the atoms'
+    labels.  ``setting`` names it in a few words, without the phase or the
+    atoms.  ``instead`` is the closest equivalent the file holds, as a short
+    phrase ("as TCH pseudo-Voigt"); ``None`` means the file leaves it out.
+    """
+
+    where: tuple[str, ...]
+    setting: str
+    instead: str | None = None
+
+
+_LOSSES: ContextVar[list | None] = ContextVar("export_losses", default=None)
+
+
+@contextmanager
+def collecting() -> Iterator[list]:
+    """Collect every :class:`Loss` the writers record during the block."""
+    losses: list = []
+    token = _LOSSES.set(losses)
+    try:
+        yield losses
+    finally:
+        _LOSSES.reset(token)
+
+
+def record(where, setting: str, instead: str | None = None) -> None:
+    """Record one :class:`Loss` inside :func:`collecting`; outside it, nothing.
+
+    A site calls it beside the diagnostic that names the same setting in full.
+    """
+    losses = _LOSSES.get()
+    if losses is not None:
+        paths = (where,) if isinstance(where, str) else tuple(where)
+        losses.append(Loss(paths, setting, instead))
 
 
 def check_strict(strict: bool, diagnostics: list | None) -> None:
@@ -46,16 +99,26 @@ def check_strict(strict: bool, diagnostics: list | None) -> None:
 
 
 def setting_changed(strict: bool, diagnostics: list | None, refusal: str, *,
-                    where: str, message: str, level: str = "warning") -> None:
+                    where: str, message: str, level: str = "warning",
+                    setting: str | None = None,
+                    instead: str | None = None) -> None:
     """Raise ``refusal`` under ``strict``, else record ``message`` and return.
 
     ``message`` names the setting with its value, then what the file holds
-    instead, in short sentences: the GUI's export dialog lists it as written.
-    The caller then writes the substitute it names.
+    instead, in short sentences.  ``setting`` and ``instead`` are the same
+    fact in the export dialog's compact form (:class:`Loss`).  A warning
+    always carries ``setting``.  An info note does not: the other program
+    computes the file exactly, and only rietx's own reader declines it, so the
+    dialog does not list it.  The caller then writes the substitute it names.
     """
     if strict:
         raise ValueError(refusal)
     assert diagnostics is not None  # check_strict ran first
+    if level != "info":
+        if setting is None:
+            raise TypeError("a lost setting names itself for the export "
+                            "dialog: pass setting=")
+        record(where, setting, instead)
     if level == "info":
         diagnostics.append(Diagnostic(level="info", code="EXPORT_NOT_READ_BACK",
                                       where=[where], message=message))
@@ -82,9 +145,10 @@ def policy(strict: bool, diagnostics: list | None):
         _POLICY.reset(token)
 
 
-def lost(refusal: str, *, where: str, message: str, level: str = "warning") -> None:
+def lost(refusal: str, *, where: str, message: str, level: str = "warning",
+         setting: str | None = None, instead: str | None = None) -> None:
     """:func:`setting_changed` under the policy :func:`policy` set (strict
     outside one, so a helper called directly keeps refusing)."""
     strict, diagnostics = _POLICY.get()
     setting_changed(strict, diagnostics, refusal, where=where, message=message,
-                    level=level)
+                    level=level, setting=setting, instead=instead)

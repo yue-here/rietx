@@ -481,6 +481,10 @@ def test_the_export_dialog_lists_what_the_file_will_not_carry(served):
     assert [n["where"] for n in changed if n["level"] == "warning"] == [
         ["instrument.profile.shape"]], changed
     assert "pseudo-Voigt" in changed[0]["message"]
+    # the dialog's list: the same setting, short, under the instrument
+    assert {"setting": "Exact Voigt peak shape", "instead": "as TCH pseudo-Voigt"} in [
+        item for g in payload["lost"] if g["group"] == "Instrument" for item in g["items"]]
+    assert payload["manual"].endswith("reference/foreign-writers.html#an-export-to-fullprof")
     assert sorted(p.name for p in out.iterdir()) == ["synth.xye"]
     # the synchrotron beam (K = 0.99) is FullProf's own Ilo = 3 statement,
     # so it is no loss and the file carries it
@@ -510,6 +514,26 @@ def test_an_export_for_another_program_needs_a_rietveld_project(served):
 #: scientist reading the list knows. ``.pcr``, ``S/L`` and ``LP_Factor`` are
 #: the other program's own words and stay.
 _INTERNAL_NAME = r"\b[a-z_]+\.[a-z_0-9*]+|\b[a-z]+_[a-z0-9_]+\b|\bvary\b"
+
+#: The longest line the export dialog's list may show: a setting and how the
+#: file states it ("partly: as TCH pseudo-Voigt"), joined by a space (the
+#: maintainer's ruling of 2026-12-17: "users will not read a large amount of
+#: prose"). Chosen to hold one line of the dialog's width at the default type
+#: size; the longest line on the three examples below is 67.
+_LOST_LINE_MAX = 72
+
+
+def _lost_lines(payload) -> list[str]:
+    """Every line the dialog's "Not exported:" list shows, as the page
+    renders it (``lib/filemenu.ts:lostState``), with its group's name."""
+    lines = []
+    for group in payload["lost"]:
+        lines.append(group["group"])
+        for item in group["items"]:
+            state = (f"partly: {item['instead']}" if item["instead"]
+                     else "not exported")
+            lines.append(f"{item['setting']} {state}")
+    return lines
 
 
 def _lossy(structure, instrument):
@@ -550,7 +574,15 @@ def test_the_export_dialog_names_settings_in_words(example, change, tmp_path):
             change(ref.structure, ref.instrument)
         lines = 0
         for kind in ("topas", "fullprof", "gsas2", "gsas"):
-            notes = session.export(kind, {"preview": True})["notes"]
+            payload = session.export(kind, {"preview": True})
+            for line in _lost_lines(payload):
+                assert not re.search(_INTERNAL_NAME, line), (kind, line)
+                assert len(line) <= _LOST_LINE_MAX, (kind, line)
+            # a warning is a loss, so it has a line in the list; an info
+            # note (rietx's own reader, a narrowed value) need not
+            if any(n["level"] == "warning" for n in payload["notes"]):
+                assert payload["lost"], (kind, payload["notes"])
+            notes = payload["notes"]
             seen: dict[str, set] = {}
             for note in notes:
                 lines += 1
@@ -565,3 +597,21 @@ def test_the_export_dialog_names_settings_in_words(example, change, tmp_path):
         assert lines >= 5
     finally:
         session.close()
+
+
+def test_the_export_dialogs_manual_links_name_headings():
+    """The dialog's "Details in the manual" link lands on that program's part
+    of the manual (WP-2378): each anchor is the slug of a heading on the page
+    it names, as MyST builds it (``myst_heading_anchors``)."""
+    import re
+
+    from rietx.gui.session import _EXPORT_MANUAL
+
+    docs = Path(__file__).resolve().parents[1] / "docs" / "docs"
+    assert set(_EXPORT_MANUAL) == {"topas", "fullprof", "gsas2", "gsas"}
+    for kind, link in _EXPORT_MANUAL.items():
+        page, anchor = link.split("#")
+        text = (docs / page.replace(".html", ".md")).read_text(encoding="utf-8")
+        slugs = {re.sub(r"[^a-z0-9 -]", "", m[1].lower()).replace(" ", "-")
+                 for m in re.finditer(r"^#{2,3} (.+)$", text, re.M)}
+        assert anchor in slugs, (kind, anchor)

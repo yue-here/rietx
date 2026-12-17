@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXPORT_KINDS, FOREIGN_ROW, PROGRAMS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
-         folderOf, keyLabel, projectStem, projectTip, revealLabel, shortcut } from "./filemenu";
+         folderOf, keyLabel, lostState, projectStem, projectTip, revealLabel, shortcut } from "./filemenu";
 
 const OPEN: MenuState = {
   hasProject: true, busy: false, hasResult: true, nPhases: 2, mode: "rietveld",
@@ -164,5 +164,15 @@ describe("the File menu", () => {
     // what the document does not carry is left out, never guessed
     expect(projectTip({ path: "/a/x.rex", data: null })).toBe("/a/x.rex");
     expect(projectTip(null)).toBe("File");
+  });
+});
+
+describe("the export dialog's list", () => {
+  it("marks a setting left out, and one stated approximately with its equivalent", () => {
+    // the maintainer's ruling of 2026-12-17 (WP-2378): "Not exported:" then a
+    // structured list of what is not exported or partly exported
+    expect(lostState({ setting: "Background", instead: null })).toBe("not exported");
+    expect(lostState({ setting: "Exact Voigt peak shape", instead: "as TCH pseudo-Voigt" }))
+      .toBe("partly: as TCH pseudo-Voigt");
   });
 });

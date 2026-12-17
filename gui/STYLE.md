@@ -174,6 +174,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 - Text in prose takes the minus sign −, and a number a person may copy takes the hyphen-minus -. [inferred, WP-1213]
 - Any sentence the GUI shows (help, empty states, error text) is written under the house documentation style (the `yue-docs-style` skill), in British spelling. [inferred, WP-1201]
 - Each sentence the GUI shows has one clause. A second idea takes a sentence of its own. [Yue 2026-12-17: "It's easier to read short sentences than long sentences with lots of clauses."]
+- A dialog that reports several findings lists them, one short line each, under a heading that says what the list is, grouped by what each finding is about. Each line names the thing and its state in a few words. Detail goes behind a link to the manual, never into the dialog. The export dialog's "Not exported:" list is the first. [Yue 2026-12-17: "I was envisaging something like "Not exported:" then a clearly structured list of things that are not exported or partially exported. My feeling is that users will not read a large amount of prose like this. we could include manual links or something like that if we wanted to give more information."]
 - The Refine choice that runs every ticked parameter together to convergence is called "As ticked", never "One cycle": in the field a cycle is one least-squares iteration. [Yue 2026-11-22]
 
 ## Plots

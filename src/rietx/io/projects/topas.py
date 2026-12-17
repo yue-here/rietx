@@ -5374,6 +5374,16 @@ _PHASE_TERMS_NOT_WRITTEN = (
 )
 
 
+#: A term's words in the export dialog's list (WP-2378).
+_TERM_WORDS = {
+    "the magnetic Lorentzian size width": "Magnetic size broadening",
+    "the magnetic Lorentzian strain width": "Magnetic strain broadening",
+    "the extinction coefficient": "Extinction",
+    "the March-Dollase preferred orientation": "Preferred orientation",
+    "the spherical-harmonics texture": "Spherical-harmonics texture",
+}
+
+
 def _not_written_diagnostics(structure: Structure, *,
                              whole: bool = False) -> list[Diagnostic]:
     """``TOPAS_FIELD_NOT_WRITTEN``: each phase term away from its identity that
@@ -5389,6 +5399,8 @@ def _not_written_diagnostics(structure: Structure, *,
     per file; ``where`` names each term by its parameter-table path
     (``…preferred_orientation.r``, not the block).
     """
+    from .export_loss import record
+
     where, named = [], []
     for i, phase in enumerate(structure.phases):
         here = []
@@ -5406,6 +5418,10 @@ def _not_written_diagnostics(structure: Structure, *,
                      if c.value != 0.0]
         if here:
             where += [f"phases.{i}.{name}" for name, _ in here]
+            # the export dialog's lines (WP-2378), one per term
+            for what in dict.fromkeys(w for _, w in here):
+                record([f"phases.{i}.{n}" for n, w in here if w == what],
+                       _TERM_WORDS[what])
             # one texture names several paths and one term
             named.append(f"{phase.name!r}: "
                          + ", ".join(dict.fromkeys(w for _, w in here)))

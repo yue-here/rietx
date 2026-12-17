@@ -4375,7 +4375,8 @@ def _radiation(instrument: Instrument | None, *, strict: bool = True,
             f"and no lambda/n contamination, so the file would compute a "
             f"different pattern from rietx's",
             where="instrument.source.harmonics",
-            message=f"Harmonic contamination ({orders}). The file states none.")
+            message=f"Harmonic contamination ({orders}). The file states none.",
+            setting="Harmonic contamination")
     if source.kind == "neutron_cw":
         lam = _finite(source.wavelength.value, "instrument.source.wavelength")
         return 1, lam, lam, 0.0
@@ -4407,7 +4408,8 @@ def _radiation(instrument: Instrument | None, *, strict: bool = True,
         f"instrument's source has {len(lines)} emission lines, and a .pcr's "
         f"LINE 8 states at most two (Lambda1, Lambda2 and their intensity "
         f"Ratio)", where="instrument.source.lines",
-        message=f"{len(lines)} emission lines. The file states the first two.")
+        message=f"{len(lines)} emission lines. The file states the first two.",
+        setting="Emission lines", instead="first two only")
     return _radiation(instrument.model_copy(update={"source": source.model_copy(
         update={"lines": list(lines[:2]), "harmonics": []})}))
 
@@ -4453,9 +4455,14 @@ def _instrument_terms(instrument: Instrument | None, *,
     if instrument is None:
         return terms
 
-    def lost(refusal, where, message, level="warning"):
+    def lost(refusal, where, message, setting):
         setting_changed(strict, diagnostics, refusal, where=where,
-                        message=message, level=level)
+                        message=message, setting=setting)
+
+    from ...help import _setting_words
+
+    def label_of(path):
+        return _setting_words([path])
 
     geometry = instrument.geometry
     if write_zero_shift:
@@ -4466,7 +4473,8 @@ def _instrument_terms(instrument: Instrument | None, *,
              f"file would place every peak where rietx does not; set it to 0 "
              f"and let FullProf refine its own",
              "instrument.zero_shift",
-             f"Zero shift {instrument.zero_shift.value:g}°. The file states 0.")
+             f"Zero shift {instrument.zero_shift.value:g}°. The file states 0.",
+             label_of("instrument.zero_shift"))
     bb = geometry.kind == "bragg_brentano"
     s = geometry.sample_displacement.value
     t = geometry.sample_transparency.value
@@ -4482,23 +4490,22 @@ def _instrument_terms(instrument: Instrument | None, *,
               geometry.capillary_offset_along_beam.value),
              ("instrument.geometry.capillary_offset_across_beam",
               geometry.capillary_offset_across_beam.value)]
-    from ...help import _setting_words
     for what, value in held:
         # the words the GUI uses for the parameter (WP-2378)
-        label = _setting_words([what])
+        label = label_of(what)
         if value != 0.0:
             lost(f"{what} is {value!r}, and this writer does not map it onto "
                  f"the .pcr's own term, so the file would place every peak "
                  f"where rietx does not; set it to 0 and let FullProf refine "
                  f"its own", what,
-                 f"{label} {value:g}. The file states none.")
+                 f"{label} {value:g}. The file states none.", label)
     if geometry.surface_roughness is not None:
         lost(f"instrument.geometry.surface_roughness is a "
              f"{geometry.surface_roughness.kind!r} model, which this writer "
              f"does not map, so the file would state intensities rietx does "
              f"not compute", "instrument.geometry.surface_roughness",
              f"Surface roughness ({geometry.surface_roughness.kind.capitalize()}). "
-             f"The file states none.")
+             f"The file states none.", "Surface roughness")
     absorbing = None
     if geometry.kind == "debye_scherrer":
         if geometry.mu_r:
@@ -4517,7 +4524,7 @@ def _instrument_terms(instrument: Instrument | None, *,
              f"correction, so the file would state intensities rietx does not "
              f"compute", "instrument.geometry",
              "Absorption correction. The file states muR = 0, "
-             "with no absorption correction.")
+             "with no absorption correction.", "Absorption correction")
     source = instrument.source
     if source.kind == "xray_cw" and source.polarization.value != 0.5:
         k = float(source.polarization.value)
@@ -4529,7 +4536,7 @@ def _instrument_terms(instrument: Instrument | None, *,
              f"would state a pattern without them",
              "instrument.extra_components",
              f"{len(instrument.extra_components)} extra background "
-             f"component(s). The file states none.")
+             f"component(s). The file states none.", "Extra background peaks")
     return terms
 
 
@@ -4651,7 +4658,8 @@ def _widths(phase, instrument: Instrument | None, *, strict: bool = True,
             f"profile. Write it from a 'tchz_pv' instrument"),
             where="instrument.profile.shape",
             message="Exact Voigt peak shape. The file states the "
-                    "Thompson-Cox-Hastings pseudo-Voigt with the same widths.")
+                    "Thompson-Cox-Hastings pseudo-Voigt with the same widths.",
+            setting="Exact Voigt peak shape", instead="as TCH pseudo-Voigt")
     if box_in_use(profile):
         setting_changed(
             strict, diagnostics,
@@ -4662,7 +4670,7 @@ def _widths(phase, instrument: Instrument | None, *, strict: bool = True,
             "from an instrument without the box term",
             where="instrument.profile.box_a",
             message="Monochromator box width. The file states the peak "
-                    "shape without it.")
+                    "shape without it.", setting="Monochromator box")
     if tail_in_use(instrument):
         setting_changed(
             strict, diagnostics,
@@ -4672,7 +4680,8 @@ def _widths(phase, instrument: Instrument | None, *, strict: bool = True,
             "symmetric lines where rietx computes tailed ones. Write from an "
             "instrument without the tail",
             where="instrument.profile.tail_extent",
-            message="Peak tail. The file states the peak shape without it.")
+            message="Peak tail. The file states the peak shape without it.",
+            setting="Peak tail")
     if phase.microstrain is not None:
         setting_changed(
             strict, diagnostics,
@@ -4682,7 +4691,8 @@ def _widths(phase, instrument: Instrument | None, *, strict: bool = True,
             f"narrower lines than rietx computes",
             where=f"phases.{index}.microstrain",
             message=f"Anisotropic strain on {phase.name}. The file states no "
-                    f"strain broadening for this phase.")
+                    f"strain broadening for this phase.",
+            setting="Anisotropic strain")
         # a block replaces lor_strain, whose stored value rietx then ignores
         # (CompiledModel.lor_strain_term), so the file states it as zero too
         strain_block = True
@@ -4749,6 +4759,7 @@ def _limits_not_written(unwritten: list[tuple], structure: Structure) -> list[Di
     three rows spelling dot-paths (WP-2378, the export dialog lists these).
     """
     from ...help import _setting_words, help_for
+    from .export_loss import record
 
     groups: dict[tuple, list] = {}
     for path, param, why in unwritten:
@@ -4762,6 +4773,8 @@ def _limits_not_written(unwritten: list[tuple], structure: Structure) -> list[Di
         several = len(paths) > 1
         if several and why.startswith("it is held"):
             why = "they are held" + why[len("it is held"):]
+        record(paths, "Limits on " + _setting_words(paths, start=False,
+                                                    place=False))
         out.append(Diagnostic(
             level="info", code="FULLPROF_LIMITS_NOT_WRITTEN", where=paths,
             value=None if several else rows[0][1].value,
@@ -4973,7 +4986,8 @@ def from_structure(structure: Structure, *,
                     f"FullProf computes the asymmetry its own way, so peak "
                     f"heights differ: by up to 3.6 % of the largest peak on "
                     f"the fluorapatite example, and more at low angle or "
-                    f"wider slits.")
+                    f"wider slits.",
+            setting="Axial divergence", instead="as FullProf's S_L, D_L")
         axial = (sl, hl)
     nor = 0
     for phase in structure.phases:
@@ -5003,7 +5017,8 @@ def from_structure(structure: Structure, *,
                 f"extinction term, so the file would state stronger low-angle "
                 f"lines than rietx computes", where=f"phases.{ip}.extinction",
                 message=f"Extinction on {phase.name} "
-                        f"({phase.extinction.value:g}). The file states none.")
+                        f"({phase.extinction.value:g}). The file states none.",
+                setting="Extinction")
         po = phase.preferred_orientation
         if po is not None and po.r.value != 1.0:
             # March-Dollase as Nor = 1, Pref1 = r along Pr1 Pr2 Pr3, the
@@ -5022,7 +5037,8 @@ def from_structure(structure: Structure, *,
                 f"writes no texture, so the file would state intensities "
                 f"rietx does not compute", where=f"phases.{ip}.texture",
                 message=f"Spherical-harmonics texture on {phase.name} (order "
-                        f"{texture.order}). The file states none.")
+                        f"{texture.order}). The file states none.",
+                setting="Spherical-harmonics texture")
         if not phase.name.strip():
             raise ValueError(
                 f"phase name {phase.name!r} cannot be written to a FullProf "
@@ -5066,7 +5082,8 @@ def from_structure(structure: Structure, *,
                     where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.aniso",
                     message=f"Anisotropic displacement of {atom.label} in "
                             f"{phase.name}. The file states its isotropic "
-                            f"equivalent, B = 8π²·U_eq.")
+                            f"equivalent, B = 8π²·U_eq.",
+                    setting="Anisotropic displacement", instead="as isotropic B")
             if any(ch.isspace() for ch in atom.label) or any(
                     ch.isspace() for ch in atom.species):
                 raise ValueError(
@@ -5339,6 +5356,11 @@ def from_structure(structure: Structure, *,
                  thmin=5.0, step=0.02, thmax=100.0, psd=0.0, sent0=0.0)
     lines.append(" ".join(repr(cycles[k]) for k in _CYCLE_FIELDS))
     # Nba = 2, a flat two-point background — the minimum this reader accepts.
+    # It is a placeholder, so the export dialog lists the background as left
+    # out (WP-2378); the docstring says so for a Python caller
+    if instrument is not None:
+        from .export_loss import record
+        record("instrument.background", "Background")
     lines.append("5.0 10.0 0.0")
     lines.append("155.0 10.0 0.0")
     # LINE 12 (Nsc > 0), NAM DFP DFPP ITY. Neutron: an isotope's b as a user

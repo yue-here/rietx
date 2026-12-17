@@ -1275,7 +1275,8 @@ def from_instrument(instrument: Instrument, *, header: str = "",
              f"hand back an instrument with a different spectrum under a file "
              f"that looks complete", where="instrument.source.lines",
              message=f"{len(source.lines)} emission lines. The file states "
-                     f"the first two.")
+                     f"the first two.", setting="Emission lines",
+             instead="first two only")
         source = source.model_copy(update={"lines": list(source.lines[:2])})
     zero = 0.0
     if instrument.zero_shift.value != 0.0:
@@ -1295,7 +1296,8 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             f"receiving program refine it", where="instrument.zero_shift",
             message=f"Zero shift {instrument.zero_shift.value:g}°. The file "
                     f"states ZERO = {zero:g} centidegrees, the unit GSAS-II "
-                    f"reads it in. GSAS itself has not confirmed that unit.")
+                    f"reads it in. GSAS itself has not confirmed that unit.",
+            setting="Zero-point shift", instead="as ZERO, unit unconfirmed")
     second = source.lines[1] if len(source.lines) > 1 else None
     if second is not None and not 0.0 < second.weight.value <= 2.0:
         raise ValueError(
@@ -1403,6 +1405,9 @@ def from_instrument(instrument: Instrument, *, header: str = "",
                     f".prm's fixed columns hold and were written to what fits. "
                     f"The largest change is {named}: {value!r} -> {written!r}."),
                 where=[row[0] for row in narrowed]))
+        # the .EXP beside a .prm holds no histogram, so the pair states no
+        # background either
+        _record_not_written(instrument, background=True)
         clauses = [
             "The geometry, the specimen displacement and transparency and "
             "the specimen absorption were not written, so reading this file "
@@ -2040,11 +2045,50 @@ def from_instrument_gsas2(instrument: Instrument, *,
     return write_instprm(items)
 
 
+def _record_not_written(instrument: Instrument, *, background: bool = False) -> None:
+    """The export dialog's lines for what a ``.prm`` or an ``.instprm`` does
+    not state (WP-2378): each setting in use, one line each, in the order the
+    writer's message names them.  ``background``: the file has no background
+    item (an ``.instprm``; a ``.prm`` has none to lose, as it never holds one).
+    """
+    from ..help import _setting_words
+    from .projects.export_loss import record
+    geometry, profile = instrument.geometry, instrument.profile
+    if background and instrument.background is not None:
+        record("instrument.background", "Background")
+    absorbing = (geometry.kind == "flat_plate_transmission"
+                 or bool(geometry.mu_r) or geometry.mu_t is not None
+                 or geometry.thickness_mm is not None
+                 or (geometry.kind == "debye_scherrer"
+                     and geometry.capillary_radius_mm is not None))
+    if absorbing:
+        record("instrument.geometry", "Absorption correction")
+    for name in ("sample_displacement", "sample_transparency"):
+        p = getattr(geometry, name)
+        if p.value != 0.0 or p.vary:
+            record(f"instrument.geometry.{name}",
+                   _setting_words([f"instrument.geometry.{name}"]))
+    if profile.shape != "tchz_pv":
+        # `_SHAPE_WORDS` has one shape besides the TCHZ pseudo-Voigt
+        record("instrument.profile.shape", "Exact Voigt peak shape", "widths only")
+    if box_in_use(profile):
+        record("instrument.profile.box_a", "Monochromator box")
+    if tail_in_use(instrument):
+        record("instrument.profile.tail_extent", "Peak tail")
+    if instrument.extra_components:
+        record("instrument.extra_components", "Extra background peaks")
+    if any(p.vary for p in _iter_parameters(instrument)):
+        record("instrument", "Refine flags")
+
+
 def _instprm_write_reports(instrument: Instrument, shl: float,
                            diagnostics: list[Diagnostic]) -> None:
     """What this instrument carries that an ``.instprm`` cannot state."""
+    from .projects.export_loss import record
     geometry, profile = instrument.geometry, instrument.profile
     if geometry.axial_sl.value != geometry.axial_hl.value:
+        record(["instrument.geometry.axial_sl", "instrument.geometry.axial_hl"],
+               "Axial divergence", "as one SH/L")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_INSTPRM_VALUE_MERGED",
             message=(
@@ -2056,6 +2100,8 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
                    "instrument.geometry.axial_hl"],
             value=shl))
     if shl < INSTPRM_SHL_FLOOR:
+        record("instrument.geometry.axial_sl", "Axial divergence",
+               f"floored at {INSTPRM_SHL_FLOOR} by GSAS-II")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_INSTPRM_VALUE_FLOORED",
             message=(
@@ -2063,6 +2109,7 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
                 f"it at {INSTPRM_SHL_FLOOR} when it evaluates a profile."),
             where=["instrument.geometry.axial_sl"],
             value=shl))
+    _record_not_written(instrument, background=True)
     clauses = [
         "An .instprm has no items for the background, the specimen "
         "absorption, the specimen displacement or the transparency.",
