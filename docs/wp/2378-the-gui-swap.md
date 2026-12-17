@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; the manual written for the new page; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; the manual written for the new page; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -379,6 +379,65 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17, formula editor** — The rebuilt Parameters tab now has the whole formula
+  editor of row 94's prototype. While you type a formula a list offers the names you can
+  use, and clicking another value writes its name in. The values a formula names are
+  outlined. A refused formula offers the fix: create the missing user variable, or turn a
+  parameter into one. Several picked values can be made equal in one step. A value says
+  which others follow it, and a user variable says how many values use it. A variable's
+  limits can be changed. No Python verb does that, so Apply removes the variable and
+  declares it again, and a test shows nothing else in the working state moves. No new
+  public Python name was added.
+
+  *Done* (PR #PRNUM): `PATCH /api/params` gains an `equal` arm (`tie_equal`, one node per
+  group), and its `variables` arm takes `{value, min?, max?}`. A known name sent with a
+  limit is a limits change (`session._redeclare_variable`): it unties what reads the
+  variable, calls `remove_variable` and `add_variable`, restores the free flag, and ties
+  everything again. `GET /api/params` serves the functions a formula may call. The check
+  route's two refusals carry a code (`UNKNOWN_VARIABLE`, `PARAMETER_IN_FORMULA`) and the
+  path the offered fix makes. In `gui/src/next/`: `formula.ts`'s name list, resolver
+  twin and renaming; `Params.svelte`'s list, point mode, outlines, offers, Make equal,
+  "Followed by", "used by N" and the limits inputs. A formula being typed stays open while
+  the pane scrolls and follows its row, so a value off screen can be clicked. Row 94's
+  walk does each piece with real clicks and leaves the model as it found it.
+  `/code-review high --fix` found seven defects, all fixed in `f4d9aa92a`: a fixed
+  variable came back free after a limits change; a second declaration without limits
+  silently dropped the stored ones; "Make … a user variable" renamed one spelling only,
+  and accepted a value no tie may set; Enter on a whole name could swap in a longer one;
+  the highlight survived a caret move into a shorter list; a pending limits change
+  resent a stale value.
+
+  *Settled* (by Claude, on the grounds named): Make equal is one `tie_equal` per group,
+  not N `tie` calls, because the verb exists and records one node (practice of the
+  package). A limits change records several history nodes (untie, remove, add, a
+  `set_vary` when needed, one tie per reader); the brief allowed this route and the test
+  shows no state is lost. "used by N" takes the words' size, quiet by colour only, under
+  the 2026-12-03 one-size ruling (`style.test.ts` ONE_SIZE), where the prototype had 13 px.
+  The name list keeps the prototype's grid but gives the name column up to half the
+  width, not 38 %: with two phases a name is a full path. The popover takes its full
+  420 px while the list shows. A dotted unknown name says "There is no parameter called
+  X." and a bare one "There is no user variable called X.", both the prototype's.
+  `hintValue` prints the list's values at 4 significant figures; once #2352 lands it goes
+  through numslot or into `OWN_FORMAT`.
+
+  *New wording for Yue* (no prototype sentence): "{X} is fixed by the model, so it can't
+  follow a user variable." (adapted from the prototype's "… can't be a source");
+  "{A} already follow {B}." (Make equal over values that already do); the Make equal
+  button's tooltip "The first in table order carries the freedom; the others follow it";
+  the console comment "# {X} now follows the user variable {name}"; the manual's new
+  paragraphs in `gui-guide.md` § Parameters.
+
+  *Questions for Yue*: (1) a limits change shows up as several History nodes, not one.
+  Acceptable, or should a verb that sets a declared variable's limits exist? A new verb
+  is a new API name, so it is your call. (2) The name list's middle column (what a name
+  is) truncates to "User …" or "Lattic…" when names are full paths. Wider popover, or
+  drop that column when the names are long?
+
+  *Measured* ([dev] + playwright, macOS arm64, Python 3.12, rietx 1.15.0.dev0, alone on
+  the machine): MEASURED
+
+  Next: the other gaps of § The inventory's gaps, then the review page and the swap.
 
 - **2026-12-17, series browser** — The series browser test is green again on main's code
   and build. Nothing in the GUI was wrong. The test read the server's copy of the series
