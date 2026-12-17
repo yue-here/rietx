@@ -224,6 +224,12 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       picking, it seems that some of the ticks are different from the ticks used in other parts
       of the interface. Is there a reason for this?" No rule made them differ. Every tickbox on
       the rebuilt page now takes the Parameters panel's drawing (`gui/src/next/next.css`).
+- [x] **A background through points the user places, filed for a decision.** Yue, 2026-12-17,
+      on the Background graph: "We should also offer a manual point-based backgrounding
+      option." rietx has no such background, and a new kind is a stored-format change, so the
+      choice is the maintainer's. [WP-2382](2382-a-background-drawn-through-points-the-user-places.md)
+      carries the practice survey, a measurement and the decision brief. Building it is that
+      WP's, after the ruling, and it does not block the swap.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -313,6 +319,14 @@ npm --prefix gui test && npm --prefix gui run check
   width floor at its low end on fluorapatite; help.py is unedited. (3) The Lorentzian size and
   strain sliders run 0-0.3 on a linear track, so the first tenth does most of the visible work.
   Next: the walk's row 55, then the remaining gap rows, the manual and the review page.
+- **2026-12-17** — design, the point background. Yue asked again for a background drawn
+  through points the user places. It needs a decision before any build, so it is filed as
+  WP-2382 with the practice survey, a measurement and the decision brief. Nothing on the page
+  changes, and the swap does not wait on it.
+  *Done*: WP-2382; a section in `docs/practice.md` (seven programs); the probe in
+  `docs/wp/2382-probe/`; the task above; a pointer in the milestone record.
+  *Settled*: none on the page. *Questions for Yue*: the three in WP-2382's brief (the option,
+  linear or cubic, the names). Docs only, so no GUI gate ran. PR #2336.
 - **2026-12-17** — G3, the frame and app-wide behaviour. Seven of the walk's gap rows are closed on
   the rebuilt page: 6, 13, 117, 178, 236, 242 and 251. ⌘Z now takes back the newest edit in the
   window, whichever panel made it: a pending parameter value, a slider, the fitted range or an
