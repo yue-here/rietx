@@ -363,6 +363,7 @@ TOPAS itself generates the atoms from those operators.
 A `mag_space_group` written as a BNS number (`62.448`, `1.1`) or an OG number (three integers) is used as the group.
 It resolves to the operators of that number's standard setting, reported as [`TOPAS_MAGNETIC_GROUP_READ`](diagnostics-projects.md#topas_magnetic_group_read).
 One of the [nine numbers that name two settings](#writing-a-magcif) is refused here too, and the group is then given to `to_structure(magnetic_symmetry=...)` as an operator list.
+A phase that states one of the nine with no moment and no `space_group` is read in the family group, which is the same in both settings.
 A Shubnikov symbol is kept as metadata alone, because nothing here parses one.
 The build refuses a phase that states moments under a symbol until you pass `to_structure(model, magnetic_symmetry=...)`.
 That argument takes a number as a string, a `MagneticSymmetry`, an operator mapping, or a mapping from phase name to any of those.
@@ -408,6 +409,7 @@ The group's symbol rides as a comment and is not read back.
 Whatever the `str` cannot state is refused by name:
 
 - a group in a setting other than its number's standard one, since TOPAS generates the standard operators;
+- one of the [nine numbers that name two settings](#writing-a-magcif), in either setting, since which one TOPAS generates for the number is not established (the message prints both operator lists);
 - a group with no tabulated number;
 - a nuclear group larger than the magnetic group's own family group, since TOPAS would generate only part of each parent orbit;
 - a magnetic group on a phase with no moment;
@@ -434,7 +436,7 @@ With `free=`, `scale=`, `instrument=` or `pattern=`, the copies are tied instead
 Each copy is an equation over the parameter it copies (`mly = -0.1099*Fe1_moment_dof0;`, the moment a `prm` in μ<sub>B</sub>), so the file refines as the model does.
 The anti-translation partners of a supercell, and a `tie_equal` across copies, come out as one name.
 
-`p1_expand="auto"` restates only a phase TOPAS cannot name as it stands (a k ≠ 0 supercell, a family group with no tabulated number, a non-standard setting, a larger nuclear parent) and writes every other phase in its own group.
+`p1_expand="auto"` restates only a phase TOPAS cannot name as it stands (a k ≠ 0 supercell, a family group with no tabulated number, a non-standard setting, one of the nine numbers that name two settings, a larger nuclear parent) and writes every other phase in its own group.
 When it restates a phase it writes the tied form, and names each phase it restated with [`TOPAS_PHASE_RESTATED_IN_P1`](diagnostics-projects.md#topas_phase_restated_in_p1).
 When nothing needs restating it writes the plain form.
 It does not lift the refusal of a magnetic group with no moment or of a phase's own k.

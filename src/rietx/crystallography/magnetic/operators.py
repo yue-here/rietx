@@ -1059,6 +1059,23 @@ _AXES_EXCHANGED_BNS = {
 }
 
 
+def _two_settings(group: MagneticGroup):
+    """For one of the nine of :data:`_AXES_EXCHANGED_BNS`: its symbol, the
+    transform from the database's setting to the published one, the two axes
+    it exchanges (``"a and b"``), and the operations of the published and of
+    the database setting as xyz strings with time reversal.  ``None`` for any
+    other group.  Every text that names both settings takes them from here,
+    so the lists agree wherever they are printed."""
+    row = _AXES_EXCHANGED_BNS.get(group.bns_number)
+    if row is None:
+        return None
+    symbol, transform = row
+    pair = "b and c" if transform.startswith("a,c,b") else "a and b"
+    database, _ = group.xyz_strings()
+    published, _ = group.transformed(transform).xyz_strings()
+    return symbol, transform, pair, list(published), list(database)
+
+
 def _number_with_two_settings(group: MagneticGroup, spec) -> str | None:
     """Why the number ``spec`` cannot stand for ``group`` alone, or ``None``.
 
@@ -1074,13 +1091,10 @@ def _number_with_two_settings(group: MagneticGroup, spec) -> str | None:
     database's setting, as its docstring says; it is what both lists are
     built from.
     """
-    row = _AXES_EXCHANGED_BNS.get(group.bns_number)
-    if row is None:
+    lists = _two_settings(group)
+    if lists is None:
         return None
-    symbol, transform = row
-    pair = "b and c" if transform.startswith("a,c,b") else "a and b"
-    database, _ = group.xyz_strings()
-    published, _ = group.transformed(transform).xyz_strings()
+    symbol, transform, pair, published, database = lists
     return (
         f"magnetic_symmetry={spec!r} names BNS {group.bns_number} ({symbol}; "
         f"OG {group.og_number}, UNI {group.uni_number}), one of nine "

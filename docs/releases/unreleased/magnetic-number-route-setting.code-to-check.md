@@ -13,3 +13,11 @@
   through `to_structure(magnetic_symmetry=...)`. A magCIF is read by its own operator loops, and
   a saved structure or project keeps its operator list, so neither is affected; one saved from
   a number keeps the database's setting.
+- `write_topas_inp` now refuses a magnetic phase whose group is one of those nine, in either
+  setting, where through 1.14.0 it wrote `mag_space_group <number>` for the database's setting.
+  Which setting TOPAS generates for that number is not established, so the file would not say
+  which magnetic structure the moments are in. The message prints both operator lists and names
+  the two exports that keep the setting: a magCIF (`Structure.to_cif`), or
+  `p1_expand="auto"`, which writes the phase in P 1 (`mag_space_group 1.1`) with every atom of
+  the cell and its moment, each copy tied to the parameter it copies. A TOPAS phase that states
+  one of the nine with no moment and no `space_group` is still read in its family group.
