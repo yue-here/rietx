@@ -937,13 +937,22 @@ def params_probes(state):
         _btn(p.locator("#value-popover"), "Use a formula").click()
         editor = p.get_by_role("textbox", name="value")
         assert editor.input_value().strip() == "="
-        p.keyboard.type("Bm")
+        # the name list shows every name right after the =; typing filters
+        # it, and Tab inserts the highlighted one
+        names = p.locator("#formula-names .name .nm")
+        _see(names.first)
+        assert "Bm" in names.all_inner_texts()
+        p.keyboard.type("B")
+        assert names.first.inner_text() == "Bm", names.all_inner_texts()
+        p.keyboard.press("Tab")
+        assert editor.input_value() == "= Bm"
         p.keyboard.press("Enter")
         p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
         applied()
         tie = next(r for r in client.get("/api/params")[1]["parameters"]
                    if r["path"] == "phases.0.atoms.0.biso")["tie"]
         assert tie and tie["user"] and tie["terms"] == [["vars.Bm", 1.0]], tie
+        _formula_editor(p, applied, start)
         # shown as tied: it opens as its formula, with Untie beside the =
         biso.scroll_into_view_if_needed()
         p.wait_for_timeout(900)
@@ -969,6 +978,96 @@ def params_probes(state):
         rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
         assert "vars.Bm" not in rows
         assert rows["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
+
+    def _formula_editor(p, applied, start):
+        """Row 94's rest (the prototype's rounds 10 and 10b), with La Biso
+        following Bm: "used by" and "Followed by", Bm's limits, a click on
+        a value inserting its name with the named values outlined, the two
+        offers a refusal makes, and Make equal. Each leaves the model as it
+        found it."""
+        pop = p.locator("#value-popover")
+        editor = p.get_by_role("textbox", name="value")
+        rows = lambda: {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}  # noqa: E731
+
+        def click_value(path):
+            ink = p.locator(f"section.model button.ink[data-path='{path}']")
+            ink.scroll_into_view_if_needed()
+            p.wait_for_timeout(900)
+            ink.click()
+            return ink
+
+        # the variable's row says how many follow it, its popover which
+        assert p.locator("section.model .row[data-row='vars.Bm'] .why").inner_text() == "used by 1"
+        click_value("vars.Bm")
+        _see(pop.get_by_text("Followed by La Biso"))
+        # its limits, through a removal and a declaration the server makes
+        pop.get_by_role("textbox", name="lower limit").fill("0")
+        pop.get_by_role("textbox", name="upper limit").click()
+        pop.get_by_role("textbox", name="upper limit").fill("10")
+        p.keyboard.press("Tab")
+        p.keyboard.press("Escape")
+        applied()
+        now = rows()
+        assert (now["vars.Bm"]["lo"], now["vars.Bm"]["hi"]) == (0.0, 10.0), now["vars.Bm"]
+        assert now["phases.0.atoms.0.biso"]["tie"]["terms"] == [["vars.Bm", 1.0]]
+        assert now["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
+
+        # point mode: a click on another value inserts its name, and the
+        # values the formula names are outlined
+        click_value("phases.0.atoms.1.biso")
+        _btn(pop, "Use a formula").click()
+        p.keyboard.type("2*")
+        # the pane scrolls to the value, and the formula stays open
+        scale = click_value("phases.1.scale")
+        assert editor.input_value() == "= 2*phases.1.scale", editor.input_value()
+        assert "ref" in (scale.get_attribute("class") or "")
+        p.keyboard.press("Escape")
+        p.keyboard.press("Escape")
+        _frames(p)
+        assert not p.locator("section.model button.ink.ref").count()
+
+        # Create on a name nothing defines: it is declared, pending
+        click_value("phases.0.atoms.1.biso")
+        _btn(pop, "Use a formula").click()
+        p.keyboard.type("Bq")
+        p.keyboard.press("Enter")
+        _btn(pop, "Create Bq").click()
+        p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
+        _see(p.locator("section.model .row[data-row='vars.Bq']"))
+        _revert(p)
+        assert not p.locator("section.model .row[data-row='vars.Bq']").count()
+
+        # a parameter in a formula that is not a straight sum: made a
+        # user variable, tied, and the formula reads the variable
+        click_value("phases.0.atoms.1.biso")
+        _btn(pop, "Use a formula").click()
+        p.keyboard.type("exp(phases.0.scale)")
+        p.keyboard.press("Enter")
+        _btn(pop, "Make phases.0.scale a user variable").click()
+        p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
+        _see(p.locator("section.model .row[data-row='vars.phases_0_scale']"))
+        _revert(p)
+
+        # Make equal: two values picked with ⌘, one popover, one tie_equal
+        follower = "phases.1.atoms.1.biso"
+        was = rows()[follower]["value"]
+        for path in ("phases.0.atoms.1.biso", follower):
+            ink = p.locator(f"section.model button.ink[data-path='{path}']")
+            ink.scroll_into_view_if_needed()
+            p.wait_for_timeout(900)
+            ink.click(modifiers=["Meta"])
+        click_value(follower)
+        _see(pop.get_by_text("2 values"))
+        _btn(pop, "Make equal").click()
+        applied()
+        assert rows()[follower]["tie"]["terms"] == [["phases.0.atoms.1.biso", 1.0]]
+        # a number typed over the tie unties it and puts the value back
+        click_value(follower)
+        editor.fill(repr(was))
+        p.keyboard.press("Enter")
+        applied()
+        assert rows()[follower]["tie"] is None
+        assert rows()[follower]["value"] == pytest.approx(was)
 
     def r95(p):
         if not p.locator("section.model button.ink.cue-lo, section.model button.ink.cue-hi").count():

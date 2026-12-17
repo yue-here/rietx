@@ -1657,9 +1657,19 @@
   }
 
   /** A real scroll of the pane commits an open editor, which floats and would
-   *  otherwise be left over the wrong row. */
+   *  otherwise be left over the wrong row. A formula being written stays
+   *  open, since a person scrolls to the value to click (point mode): the
+   *  editor and its popover follow the row, kept inside the pane. */
   function scrolled() {
-    if (editor) closeEditor(true);
+    if (!editor) return;
+    const cell = formulaOn && editor.keys.length === 1
+      ? scroller?.querySelector<HTMLElement>(`.ink[data-path="${CSS.escape(editor.keys[0])}"]`) : null;
+    if (!cell || !scroller) {
+      closeEditor(true);
+      return;
+    }
+    const box = scroller.getBoundingClientRect();
+    editor.top = Math.min(Math.max(cell.getBoundingClientRect().top, box.top), box.bottom - editor.height);
   }
 
   const editRow = $derived(editor && editor.keys.length === 1 ? byPath.get(editor.keys[0]) ?? null : null);
@@ -2254,7 +2264,8 @@
     onkeydown={editorKey} onblur={editorBlur} oninput={editorInputEvent}
     onkeyup={editorMoved} onclick={editorMoved} aria-label="value" />
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div id="value-popover" class="popover-panel" role="group" aria-label="value settings"
+  <div id="value-popover" class="popover-panel" class:wide={formulaOn && nameEntries.length > 0}
+    role="group" aria-label="value settings"
     bind:offsetWidth={popWidth}
     style:left="{Math.max(8, Math.min(editor.left, window.innerWidth - popWidth - 8))}px"
     style:top={editor.below ? `${editor.top + editor.height + 4}px` : null}
@@ -2905,6 +2916,12 @@
     box-shadow: 0 6px 20px color-mix(in srgb, var(--fg) 18%, transparent);
   }
 
+  /* with the name list open the popover takes its full width, which a
+     fixed box at the window's edge would otherwise shrink from */
+  .popover-panel.wide {
+    width: min(420px, calc(100vw - 16px));
+  }
+
   .pp {
     display: flex;
     align-items: center;
@@ -2967,10 +2984,12 @@
   }
 
   /* the name list under the formula editor: name, what it is, its value,
-     eight rows before it scrolls (the prototype's) */
+     eight rows before it scrolls (the prototype's). The name may take up to
+     half where the prototype gave it 38 %: with two phases a name is a full
+     path, and the name is what a person picks by */
   .names {
     display: grid;
-    grid-template-columns: fit-content(38%) minmax(0, 1fr) max-content;
+    grid-template-columns: fit-content(50%) minmax(0, 1fr) max-content;
     column-gap: 14px;
     align-content: start;
     max-height: calc(8 * 28px);
