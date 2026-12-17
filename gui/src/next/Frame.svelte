@@ -320,7 +320,6 @@
    *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
    *  flight outranks it. */
   let recomputeText = $state<string | null>(null);
-  const runSlot = $derived(runText || undoNote || (project ? recomputeText ?? "" : ""));
   /** The workflow's steps across the model panel, or null for Refinement,
    *  which shows the model's tabs. */
   const wfSteps = $derived(workflow(wf).steps ?? null);
@@ -488,6 +487,9 @@
   /** The status bar's sentence when ⌘Z stops at a run, until the next step
    *  or a few seconds pass. */
   let undoNote = $state("");
+  /** The status bar's run slot: a run in flight, then a note answering ⌘Z,
+   *  then the Map's recompute count. */
+  const runSlot = $derived(runText || undoNote || (project ? recomputeText ?? "" : ""));
   let undoNoteTimer: ReturnType<typeof setTimeout> | undefined;
   function noteUndo(text: string) {
     undoNote = text;

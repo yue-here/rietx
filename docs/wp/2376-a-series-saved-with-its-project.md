@@ -1,6 +1,6 @@
 # WP-2376 — a series saved with its project
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — tasks 2-5 in PR #2317; two stored-format details (Q1, Q2) wait on Yue
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — tasks 2-5 in PR #2317; every question answered, the skill line left
 Depends on: 2243 soft (the workflow that stages and shows a series)
 Priority: P2 2026-12-16 — a run of minutes to half an hour is lost on closing the project, and every program surveyed keeps it
 
@@ -73,6 +73,12 @@ departs from that for a single fit, where a history node stores state and never 
   currently do. It's easier to read short sentences than long sentences with lots of
   clauses." The note sits above the Patterns list (option B, the lean), in sentences of one
   clause each. Every message this WP adds follows the same rule.
+- ~~(Q1) Keep `run.json`'s `first_fit` flag?~~ Ruled 2026-12-17, in Yue's words: "Q1: A".
+  The flag stays, as built. Without it a reopened answer could not say whether the walk's
+  first pattern started from the First fit's models.
+- ~~(Q2) Keep refusing to write over a `series.json` of another major version?~~ Ruled
+  2026-12-17, in Yue's words: "Q2: A". The refusal stays, as built: an older build never
+  writes over a newer series, and staging a new one there is refused with `SERIES_FOREIGN`.
 
 ## The stored format, proposed (task 1)
 
@@ -322,13 +328,26 @@ reopen there.
   own words, and no format number is shown. The other new messages were rewritten in the
   same way: the label refusals, the reader-change refusal, `SERIES_FOREIGN`, the save
   failures and the replay failure. `gui/STYLE.md` takes both rules.
-  *Measured.* See the PR's gate counts; this entry's runner quotes them in its report.
+  *Measured* (arm64 macOS, worktree `.venv` `[dev]` plus playwright, load average about 75).
+  vitest, full run: 1253 of 1259 passed. The six failures were in files this change does not
+  touch (`App.test.ts`, `menus.test.ts`, `projectSwitch.test.ts`, `structure3d.test.ts`), five
+  of them 5 s timeouts. Those files passed alone with a 30 s timeout (21 and 275 tests). After
+  the last merge of main, the touched files' vitests passed (77). svelte-check 0 errors. ruff
+  clean. vale 0 errors. Reader output unchanged. `test_gui_series_store.py`,
+  `test_gui_series_trace.py`, `test_gui_dist.py` (`RIETX_STALE_DIST=skip`),
+  `test_gui_manual.py` and `test_docs_consistency.py`: 108 passed, 7 skipped.
+  `test_gui_series_browser.py` on a local, uncommitted dist build: 14 passed.
   *Settled here.* (1) The note has four sentences, one more than the brief's two or three.
   It must state four facts, and joining any two needs a second clause. (2) A missing or
   unreadable format version is worded as a damaged file. Its refusal still blocks writes,
   since Q2 is open. (3) The status-bar rule in `gui/STYLE.md` is widened, marked inferred,
   to any background work.
-  Next: Yue's answers to Q1 and Q2; then close the WP.
+  *Rulings recorded.* Yue answered the two stored-format questions on 2026-12-17, relayed by
+  the shift lead, in his words: "Q1: A Q2: A". `run.json` keeps its `first_fit` flag. An
+  older build keeps refusing to write over a series of another major version. Both were
+  already built that way, so no code changed.
+  Next: close the WP once the PR merges (the skill line needs nothing, since the Python API
+  gained no verb).
 - **2026-12-17** — tasks 2-5, in PR #2317 (a ghostshift runner). A series staged in the GUI
   now survives closing its project. Opening the project brings back the patterns with their
   labels and coordinates, the walk's settings and the last run's answer. Each pattern's curves
