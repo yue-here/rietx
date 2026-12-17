@@ -400,4 +400,4 @@ npm --prefix gui test && npm --prefix gui run check
   background's height between points. The held-point check separates broad from sharp cleanly (11 of 12
   points below −3 against none). *Settled*: the check's window (21 channels, the click's own
   averaging width) and threshold (−3) as candidates for the probe only; the build sets them.
-  *Next*: Yue's ruling on the brief's four recommendations and the names.
+  *PR*: #2346. *Next*: Yue's ruling on the brief's four recommendations and the names.
