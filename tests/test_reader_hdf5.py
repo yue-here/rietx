@@ -618,3 +618,26 @@ def test_a_scan_too_short_to_judge_is_not_checked(tmp_path):
                      noise=False)
     _, found = _read(write_nexus(tmp_path / "enough.nxs", tt, block[0]))
     assert [d.code for d in found] == ["PATTERN_SUB_POISSON"]
+
+
+@pytest.mark.parametrize("name", [
+    "srm1976a_corundum_xpert.xy",          # lab X-ray, PANalytical
+    "rigaku_zno_counts.rasx",              # lab X-ray, Rigaku
+    "gsas2_d1b_ba6co6.xye",                # neutrons, D1B: the lowest, 0.46
+    "gsas2_llb3t2_prsrmno_10K.gda",        # neutrons, LLB
+])
+def test_measured_whole_count_patterns_stay_under_the_threshold(name):
+    """The threshold against real counts: whole-count patterns from other
+    readers, put through the same check, never report.  The two neutron
+    patterns read 0.46 and 0.57, below raw counts' 1, which is why the
+    threshold sits at a quarter and not a half."""
+    from pathlib import Path
+
+    from rietx.io.formats import hdf5
+
+    pat = rx.read_pattern(Path(__file__).parent / "data" / name, diagnostics=[])
+    assert pat.sigma is None
+    found = []
+    hdf5._sub_poisson(np.asarray(pat.intensity), path=Path(name), index=0,
+                      diagnostics=found)
+    assert found == []

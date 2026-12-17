@@ -658,6 +658,11 @@ def _sub_poisson(y: np.ndarray, *, path: Path, index: int,
     The adjacent-channel standard deviation against √(2·mean), the prototype's
     form (issue #135), lets peak flanks dominate: on a noise-free test reel with
     peaks 1.6 steps wide it reads 2.2, where this estimate reads 0 (WP-1316).
+
+    It misses as well as finds.  A noise-free pattern with no background, or one
+    crowded with peaks, leaves the median on peak points and reads above the
+    threshold, so silence does not show that a scan was measured.  Counts scaled
+    by s before rounding read about √s.
     """
     if diagnostics is None:
         return
@@ -675,11 +680,11 @@ def _sub_poisson(y: np.ndarray, *, path: Path, index: int,
         level="warning", code="PATTERN_SUB_POISSON",
         message=(f"{path.name} scan {index} holds whole numbers, so it was read "
                  "as counts with Poisson σ. Its point-to-point noise is "
-                 f"{ratio:.2f} of what counts of its size give, where a measured "
-                 "scan gives about 1. A simulated pattern carries no counting "
-                 "noise, and a smoothed or interpolated one carries less. "
-                 "Neither the χ² nor the esds of a fit to it then measure "
-                 "counting error."),
+                 f"{ratio:.2f} of what counts of its size give, where raw counts "
+                 "give about 1. A simulated pattern carries no counting noise, "
+                 "and counts smoothed, interpolated or scaled down before "
+                 "rounding carry less. Neither the χ² nor the esds of a fit to "
+                 "it then measure counting error."),
         where=["sigma"],
         suggestion=("Check where the file came from. Quote no χ², GoF or esd "
                     "from a fit to a simulated pattern. For counts that were "
