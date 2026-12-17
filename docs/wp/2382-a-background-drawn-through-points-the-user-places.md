@@ -253,4 +253,4 @@ npm --prefix gui test && npm --prefix gui run check
   swap and points here. *Done*: the practice section in `docs/practice.md`; the probe in
   `docs/wp/2382-probe/`; a pointer from WP-2378's tasks and the milestone record. *Settled*: the
   number (2380 and 2381 are taken by PR #2333); the milestone (gui-overhaul, which deferred it);
-  P3. *Next*: Yue's ruling on the option, the interpolation and the names.
+  P3. *PR*: #2336. *Next*: Yue's ruling on the option, the interpolation and the names.

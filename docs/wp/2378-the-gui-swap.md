@@ -252,7 +252,7 @@ npm --prefix gui test && npm --prefix gui run check
   *Done*: WP-2382; a section in `docs/practice.md` (seven programs); the probe in
   `docs/wp/2382-probe/`; the task above; a pointer in the milestone record.
   *Settled*: none on the page. *Questions for Yue*: the three in WP-2382's brief (the option,
-  linear or cubic, the names). Docs only, so no GUI gate ran.
+  linear or cubic, the names). Docs only, so no GUI gate ran. PR #2336.
 
 - **2026-12-17** — G3, the frame and app-wide behaviour. Seven of the walk's gap rows are closed on
   the rebuilt page: 6, 13, 117, 178, 236, 242 and 251. ⌘Z now takes back the newest edit in the
