@@ -88,6 +88,7 @@ from ..viz import packed as _packed
 from ..viz import theme
 from ..viz.compare import decimation_index
 from ..viz.packed import Packed
+from . import formula as formula_mod
 from . import named_plans, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
@@ -1250,6 +1251,16 @@ class GuiSession:
         refusal there names its arm's path and leaves the model, the head and
         the history as they were.
 
+        ``variables`` and ``ties`` (WP-2378 row 94) are the value popover's
+        ``=``.  ``variables`` maps a name to ``{value}`` (``add_variable``,
+        run first, so every later arm can name it) or ``null``
+        (``remove_variable``, run last, after the ties that read it are
+        released).  ``ties`` maps a path to a typed formula
+        (:mod:`rietx.gui.formula`: a value, a linear tie or a formula tie,
+        set after the values) or ``null`` (``untie``, run before the values,
+        so a released value can be typed in the same Apply).
+        ``changed.ties`` gives each formula's reading, its ``call`` included.
+
         ``warnings`` lists what the verbs warned on the real run
         (:func:`_warned`), such as a ``vary`` or ``hold`` glob that matched no
         parameter (WP-2303).  A request that landed can still have done
@@ -1263,22 +1274,50 @@ class GuiSession:
         return {"changed": changed, "warnings": said, **self.params()}
 
     @staticmethod
-    def _param_arms(body: dict) -> tuple[dict, dict, dict, dict, dict, dict]:
-        """``PATCH /api/params``'s six arms, each checked to be a map."""
-        values = body.get("values") or {}
-        vary = body.get("vary") or {}
-        hold = body.get("hold") or {}
-        limits = body.get("limits") or {}
-        restraints = body.get("restraints") or {}
-        positions = body.get("positions") or {}
-        if not all(isinstance(arm, dict)
-                   for arm in (values, vary, hold, limits, restraints, positions)):
+    def _param_arms(body: dict) -> tuple[dict, ...]:
+        """``PATCH /api/params``'s eight arms, each checked to be a map."""
+        names = ("values", "vary", "hold", "limits", "restraints", "positions",
+                 "variables", "ties")
+        arms = tuple(body.get(name) or {} for name in names)
+        if not all(isinstance(arm, dict) for arm in arms):
             raise GuiError("'values' maps dot-path → number, 'vary' and 'hold' "
                            "map dot-path glob → bool, 'limits' maps dot-path → "
                            "[lower, upper], 'restraints' maps dot-path → "
-                           "{target, sigma} or null and 'positions' maps an "
-                           "atom path → [x, y, z]")
-        return values, vary, hold, limits, restraints, positions
+                           "{target, sigma} or null, 'positions' maps an "
+                           "atom path → [x, y, z], 'variables' maps a name → "
+                           "{value} or null and 'ties' maps dot-path → a "
+                           "formula or null")
+        return arms
+
+    def params_formula(self, body: dict) -> dict:
+        """What a typed formula would do, without doing it (WP-2378 row 94).
+
+        ``{path, formula, variables?}``: the formula is read and applied on a
+        history-free copy (:func:`rehearse`'s), after the pending
+        ``variables`` declarations, so the popover can refuse at Enter in the
+        verb's own words and show the value the formula gives.  Answers the
+        reading (``kind``, ``call``) and ``value``, the path's value after it.
+        Nothing is committed.
+        """
+        self._require_idle()
+        p = self._need_project()
+        path = body.get("path")
+        text = body.get("formula")
+        variables = body.get("variables") or {}
+        if not isinstance(path, str) or not isinstance(text, str) \
+                or not isinstance(variables, dict):
+            raise GuiError("send {path, formula, variables?}")
+        import warnings
+
+        # the copy ``rehearse`` runs on, kept here to read the value after
+        trial = p.refinement._trial(record=False)
+        with _WARNINGS_STATE, warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            _declare_variables(trial, variables)
+            reading = _formula_tie(trial, path, text)
+        row = next((r for r in trial.parameters() if r.path == path), None)
+        return {**reading.as_json(),
+                "value": None if row is None else row.value}
 
     # ------------------------------------------------------------------
     # plan
@@ -5108,16 +5147,55 @@ def _position_values(ref, path: str, xyz: Any, *, where_atom: str) -> dict:
         raise GuiError(str(exc), code="MODEL_REFUSED", where=[path, "xyz"]) from None
 
 
+def _declare_variables(ref, variables: dict) -> list[str]:
+    """``add_variable`` for each name the ``variables`` arm declares."""
+    declared = []
+    with _arm("variables"):
+        for name, spec in variables.items():
+            if spec is None:
+                continue
+            if not isinstance(spec, dict) or not isinstance(
+                    spec.get("value"), (int, float)) or isinstance(spec.get("value"), bool):
+                raise GuiError(f"a user variable is declared as {{value}}; got {spec!r}",
+                               where=[str(name)])
+            try:
+                ref.add_variable(str(name), float(spec["value"]))
+            except ValueError as exc:
+                raise GuiError(str(exc), where=[str(name)]) from None
+            declared.append(str(name))
+    return declared
+
+
+def _formula_tie(ref, path: str, text: str) -> "formula_mod.Reading":
+    """One typed formula read and applied, its refusal addressed to ``path``."""
+    try:
+        reading = formula_mod.read(ref, path, text)
+        formula_mod.apply(ref, reading)
+    except (ValueError, TypeError) as exc:
+        # a formula the text cannot carry, or the verb's own refusal (a chain,
+        # a locked target, a value off its limits): each in its own words
+        raise GuiError(str(exc), code="MODEL_REFUSED", where=[path]) from None
+    return reading
+
+
 def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
-                      restraints: dict, positions: dict) -> dict:
+                      restraints: dict, positions: dict, variables: dict | None = None,
+                      ties: dict | None = None) -> dict:
     """``PATCH /api/params``'s arms applied to ``ref``, in the route's order.
 
     Returns the ``changed`` map.  Called twice per request: on a rehearsal copy
     (:func:`rehearse`) and then on the project's refinement.
     """
     values = dict(values)   # a limit's value is taken out of it below
+    variables = variables or {}
+    ties = ties or {}
     changed: dict[str, Any] = {"values": [], "vary": {}, "hold": {},
-                               "limits": [], "restraints": [], "positions": {}}
+                               "limits": [], "restraints": [], "positions": {},
+                               "variables": {}, "ties": {}}
+    # a declared variable first, so a vary flag, a value or a formula in the
+    # same Apply can name it
+    for name in _declare_variables(ref, variables):
+        changed["variables"][name] = True
     # a literal vary key the model lacks is a typo, refused before the
     # values or any earlier key commit a node (WP-1951)
     for name, arm in (("vary", vary), ("hold", hold)):
@@ -5148,6 +5226,16 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
             # this and free it" and "untick this and hold it" both land
             if not flag:
                 changed["hold"][glob] = _holding(ref.unhold, glob)
+    released = [path for path, text in ties.items() if text is None]
+    if released:
+        # before the values, so a released value can be typed in this Apply
+        with _arm("ties"):
+            try:
+                ref.untie(released)
+            except ValueError as exc:
+                raise GuiError(str(exc), where=released) from None
+        for path in released:
+            changed["ties"][path] = None
     if values:
         with _arm("values"):
             try:
@@ -5176,6 +5264,14 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                     # a locked DOF, or a bound: the message travels intact
                     raise GuiError(str(exc), where=sorted(flat)) from None
         changed["positions"] = moves
+    with _arm("ties"):
+        # after the values, so a formula reads the sources as this Apply left them
+        for path, text in ties.items():
+            if text is None:
+                continue
+            if not isinstance(text, str):
+                raise GuiError(f"a tie is a typed formula; got {text!r}", where=[path])
+            changed["ties"][path] = _formula_tie(ref, path, text).as_json()
     with _arm("vary"):
         for glob, flag in vary.items():
             try:
@@ -5191,6 +5287,17 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
         for glob, flag in hold.items():
             if flag:
                 changed["hold"][glob] = _holding(ref.hold, glob)
+    with _arm("variables"):
+        # last: a variable goes once nothing follows it, and the ties this
+        # Apply released are released by now
+        for name, spec in variables.items():
+            if spec is not None:
+                continue
+            try:
+                ref.remove_variable(str(name))
+            except ValueError as exc:
+                raise GuiError(str(exc), where=[str(name)]) from None
+            changed["variables"][str(name)] = None
     return changed
 
 

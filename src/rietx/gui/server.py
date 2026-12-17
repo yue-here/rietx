@@ -274,6 +274,7 @@ ROUTES: dict[tuple[str, str], Any] = {
 
     ("GET", "/api/params"): lambda s, q, b: s.params(),
     ("PATCH", "/api/params"): lambda s, q, b: s.params_patch(b),
+    ("POST", "/api/params/formula"): lambda s, q, b: s.params_formula(b),
     ("GET", "/api/plan"): lambda s, q, b: s.plan(),
     ("PUT", "/api/plan"): lambda s, q, b: s.plan_put(b),
     ("GET", "/api/plans"): lambda s, q, b: s.plans(),

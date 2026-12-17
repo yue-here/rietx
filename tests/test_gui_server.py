@@ -6161,3 +6161,94 @@ def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
         atom_i=0, atom_j=last + 3, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
     status, payload = client.patch("/api/structure", {"structure": structure})
     assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload
+
+
+# ----------------------------------------------------------------------
+# the value popover's `=` (WP-2378 row 94)
+# ----------------------------------------------------------------------
+def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
+        blank, tmp_path, pattern_file):
+    """The three readings of `gui.formula.read`, each through its own verb.
+
+    Names are a user variable, a full path, a path in the only phase and an
+    atom's label with a field; a straight sum is a linear tie, numbers alone
+    a value, and anything else a formula over user variables.
+    """
+    from rietx.gui import formula
+
+    session, _ = blank
+    project = _open(session, tmp_path / "formula.rex", pattern_file)
+    ref = project.refinement
+    ref.add_variable("B0", 0.7)
+    read = formula.read
+
+    assert read(ref, "phases.0.atoms.1.biso", "= 2*0.25").kind == "value"
+    one = read(ref, "phases.0.atoms.1.biso", "= La.biso")
+    assert (one.kind, one.terms, one.offset) == (
+        "linear", {"phases.0.atoms.0.biso": 1.0}, 0.0)
+    assert read(ref, "phases.0.atoms.1.occ", "1 - phases.0.atoms.0.occ").terms == {
+        "phases.0.atoms.0.occ": -1.0}
+    assert read(ref, "phases.0.atoms.1.biso", "= 2*B0 + 0.1").terms == {"vars.B0": 2.0}
+    assert read(ref, "phases.0.atoms.1.occ", "= scale").terms == {"phases.0.scale": 1.0}
+    curve = read(ref, "phases.0.atoms.1.biso", "= B0 * exp(B0)")
+    assert (curve.kind, curve.expression) == ("expression", "B0 * exp(B0)")
+    assert curve.call() == 'ref.tie("phases.0.atoms.1.biso", expression="B0 * exp(B0)")'
+
+    for text, words in [("= La.biso * La.biso", "user variables only"),
+                        ("= nothing", "no user variable or parameter called nothing"),
+                        ("= B0 +", "Can't read the formula at character 7"),
+                        ("= La.occ + )", "Can't read the formula at character 12"),
+                        ("=", "Type a formula"),
+                        ("= B.biso + 1", "can't follow itself")]:
+        with pytest.raises(formula.FormulaRefused, match=words):
+            read(ref, "phases.0.atoms.1.biso", text)
+
+
+def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
+        blank, tmp_path, pattern_file):
+    """`PATCH /api/params`'s `variables` and `ties` arms, one Apply each way.
+
+    The variable is declared first, so the tie in the same Apply can read
+    it, and each verb commits its own node.  Untie and remove come back in
+    one Apply too: the tie is released before the variable goes.  A refused
+    formula leaves the model and the history as they were.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "tiearms.rex", pattern_file)
+    nodes = len(project.history.nodes)
+
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= Bm",
+        "variables": {"Bm": {"value": 0.9}}})
+    assert status == 200, payload
+    assert payload["kind"] == "linear" and payload["value"] == pytest.approx(0.9)
+    assert len(project.history.nodes) == nodes   # nothing committed
+
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.9}},
+        "ties": {"phases.0.atoms.1.biso": "= Bm"},
+        "vary": {"vars.Bm": True}})
+    assert status == 200, payload
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert rows["vars.Bm"]["vary"]
+    tie = rows["phases.0.atoms.1.biso"]["tie"]
+    assert tie["user"] and tie["terms"] == [["vars.Bm", 1.0]]
+    assert rows["phases.0.atoms.1.biso"]["value"] == pytest.approx(0.9)
+    assert payload["changed"]["ties"]["phases.0.atoms.1.biso"]["call"] == (
+        'ref.tie("phases.0.atoms.1.biso", "vars.Bm")')
+    kinds = [n.action.kind for n in project.history.nodes.values()][nodes:]
+    assert kinds[:2] == ["set_variable", "set_tie"], kinds
+
+    head = project.refinement._head_id
+    status, payload = client.patch("/api/params", {
+        "ties": {"phases.0.atoms.0.biso": "= Bm * Bm + phases.0.atoms.0.occ"}})
+    assert status == 400, payload
+    assert "user variables only" in payload["error"]["message"]
+    assert payload["error"]["where"] == ["phases.0.atoms.0.biso"]
+    assert project.refinement._head_id == head
+
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": None}, "ties": {"phases.0.atoms.1.biso": None}})
+    assert status == 200, payload
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert "vars.Bm" not in rows and rows["phases.0.atoms.1.biso"]["tie"] is None
