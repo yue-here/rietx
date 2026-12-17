@@ -895,11 +895,6 @@
     color: var(--fg);
   }
 
-  .vg input[type="checkbox"] {
-    margin: 0;
-    accent-color: var(--accent);
-  }
-
   .width {
     position: absolute;
     display: inline-flex;
