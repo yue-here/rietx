@@ -1,6 +1,6 @@
 # WP-1316 — a NeXus/HDF5 multi-scan reader, behind an extra
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — reader, extra and σ tiers merged as PR #1607 (`d8f4ad502`); the Poisson self-check and follow-ups in #1618
+Milestone: unscheduled · Status: 🔄 2026-12-17 — claimed by @yue-here (ghostshift runner): the Poisson self-check, #1618 item 1
 Track: One file, many patterns
 Depends on: —
 Priority: P3 2026-09-23 — a reader nobody is waiting for; the reel exports as files
