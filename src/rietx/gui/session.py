@@ -5529,7 +5529,8 @@ def _declare_variables(ref, variables: dict) -> dict[str, Any]:
     """``add_variable`` for each name the ``variables`` arm declares.
 
     A spec is ``{value, min?, max?}``, a missing or ``null`` limit meaning
-    none.  A name the refinement already declares is its limits changing
+    none.  A name the refinement already declares, sent with ``min`` or
+    ``max``, is its limits changing
     (WP-2378 row 94): no verb sets a declared variable's bounds, so
     :func:`_redeclare_variable` takes it out and puts it back.  Returns, per
     name, ``True`` for a new one and the calls made for a redeclared one.
@@ -5546,7 +5547,10 @@ def _declare_variables(ref, variables: dict) -> dict[str, Any]:
             lo = -math.inf if spec.get("min") is None else float(spec["min"])
             hi = math.inf if spec.get("max") is None else float(spec["max"])
             try:
-                if str(name) in ref._variables:
+                # a redeclaration names its limits; one without them is a
+                # second declaration of the name, refused by ``add_variable``
+                # rather than silently dropping the stored limits
+                if str(name) in ref._variables and ("min" in spec or "max" in spec):
                     declared[str(name)] = {"calls": _redeclare_variable(
                         ref, str(name), float(spec["value"]), lo, hi)}
                     continue
@@ -5587,10 +5591,12 @@ def _redeclare_variable(ref, name: str, value: float, lo: float, hi: float) -> l
                      if math.isfinite(v))
     calls.append(f'ref.add_variable("{name}", {value!r}'
                  f'{", vary=True" if prm.vary else ""}{bounds})')
-    if vary and not next(r.vary for r in ref.parameters() if r.path == path):
-        # freed after it was declared: the removal took it out of the free set
-        ref.set_vary(path, True)
-        calls.append(f'ref.set_vary("{path}", True)')
+    if vary != next(r.vary for r in ref.parameters() if r.path == path):
+        # ``set_vary`` does not write the declaration, so the flag can differ
+        # either way: freed after it was declared (the removal took it out of
+        # the free set), or fixed after a ``vary=True`` declaration
+        ref.set_vary(path, vary)
+        calls.append(f'ref.set_vary("{path}", {vary})')
     for target, spec in ([(path, own)] if own is not None else []) + sorted(readers.items()):
         if spec.expression is not None:
             ref.tie(target, expression=spec.expression)

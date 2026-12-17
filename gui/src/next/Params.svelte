@@ -67,7 +67,7 @@
   // the typeset symbol, named apart from the symmetry editor above
   import SymbolText from "../SpaceGroup.svelte";
   import { shortTitle, unitText } from "./words";
-  import { formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renameIn,
+  import { formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
 
@@ -1404,6 +1404,20 @@
   function makeOffered(path: string) {
     if (!editor) return;
     const typed = formulaName(path, names);
+    const row = byPath.get(path);
+    // a value no formula may set (canFormula's test) cannot follow a variable
+    // either: the tie would be refused at Apply, with the edits left pending
+    // the prototype's words for a coordinate and a symmetry tie
+    const why = !row ? `There is no parameter called ${typed}.`
+      : COORD.test(path) ? "A position is a step from where the fit began, so a formula can't set it."
+      : row.tie && !row.tie.user ? `${describe(path)} is tied by symmetry, so it carries no freedom of its own.`
+      : row.locked ? `${describe(path)} is fixed by the model, so it can't follow a user variable.`
+      : "";
+    if (why) {
+      editor.error = why;
+      editor.offer = null;
+      return;
+    }
     if (sourcesOf(path).size || readers.get(path)?.length) {
       editor.error = `${describe(path)} is already part of a tie; untie it first.`;
       editor.offer = null;
@@ -1412,7 +1426,9 @@
     const name = variableFor(typed, names.variables, new Set(functions));
     varEdits = new Map(varEdits).set(name, { value: byPath.get(path)?.value ?? 1 });
     tieEdits = new Map(tieEdits).set(path, `= ${name}`);
-    editorText = renameIn(editorText, typed, name);
+    // every spelling that means the parameter, not only the one the list
+    // writes: `zero_shift` for `instrument.zero_shift`, `la.biso` for `La.biso`
+    editorText = renamePath(editorText, path, name, resolveCtx);
     editor.offer = null;
     editor.error = "";
     say("comment", `# ${describe(path)} now follows the user variable ${name}`);
@@ -1600,7 +1616,12 @@
 
   /** The editor's text or caret moved: the name list reads the new name. */
   function editorMoved() {
-    caret = editorInput?.selectionStart ?? editorText.length;
+    const at = editorInput?.selectionStart ?? editorText.length;
+    if (at === caret) return;
+    caret = at;
+    // a caret moved to another name reads another list, which can be shorter
+    // than the entry highlighted in the old one
+    nameAt = 0;
   }
 
   function editorInputEvent() {
@@ -1813,13 +1834,15 @@
   /** The `variables` arm as Apply sends it. A declared variable whose limits
    *  change is declared again at the value this Apply leaves it at, the
    *  pending one where it is typed, so the new limits are checked against
-   *  that. */
+   *  that, else the stored one as it stands now: the value taken when the
+   *  limit was typed is stale once a run or a checkout has moved it. */
   function variablesBody(): Record<string, VariableSpec | null> {
     return Object.fromEntries([...varEdits].map(([name, spec]) => {
+      const stored = served.find((r) => r.path === `vars.${name}`);
+      if (!spec || !stored) return [name, spec];
       const typed = edits.get(`vars.${name}`);
-      const moved = spec && served.some((r) => r.path === `vars.${name}`)
-        && typed !== undefined && typed.trim() !== "" && Number.isFinite(Number(typed));
-      return [name, moved ? { ...spec, value: Number(typed) } : spec];
+      const moved = typed !== undefined && typed.trim() !== "" && Number.isFinite(Number(typed));
+      return [name, { ...spec, value: moved ? Number(typed) : stored.value }];
     }));
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formulaName, fragmentAt, hintValue, insertName, isFormula, nameList, namedPaths,
-         renameIn, resolveName, tieFormula, tieSources, variableFor,
+         renamePath, resolveName, tieFormula, tieSources, variableFor,
          variableNameProblem } from "./formula";
 
 const one = { labels: [["La", "B"]], variables: new Set(["Bm"]) };
@@ -96,6 +96,10 @@ describe("the formula editor's names (WP-2378, the prototype's round 10b)", () =
     expect(nameList("= B", 3, all).map((c) => c.insert)).toEqual(["Bm", "B.biso", "La.biso"]);
     // a list holding only what is typed is no list
     expect(nameList("= Bm", 4, all)).toEqual([]);
+    // a name typed whole comes first, so Enter keeps it
+    const xs = [{ insert: "xa", what: "User variable", value: 1 },
+                { insert: "x", what: "User variable", value: 2 }];
+    expect(nameList("= 2*x", 5, xs).map((c) => c.insert)).toEqual(["x", "xa"]);
     expect(fragmentAt("= 2*La.bi + 1", 9)).toEqual({ start: 4, fragment: "La.bi" });
   });
 
@@ -108,8 +112,11 @@ describe("the formula editor's names (WP-2378, the prototype's round 10b)", () =
     expect(variableFor("La.biso", new Set(), new Set())).toBe("La_biso");
     expect(variableFor("La.biso", new Set(["La_biso"]), new Set())).toBe("La_biso_");
     expect(variableFor("exp", new Set(), new Set(["exp"]))).toBe("exp_");
-    expect(renameIn("= La.biso * La.biso + La.biso2", "La.biso", "La_biso"))
-      .toBe("= La_biso * La_biso + La.biso2");
+    // every spelling of the parameter, never a longer name nor a function
+    expect(renamePath("= La.biso * la.biso + phases.0.atoms.0.biso + La.biso2",
+                      "phases.0.atoms.0.biso", "La_biso", ctx))
+      .toBe("= La_biso * La_biso + La_biso + La.biso2");
+    expect(renamePath("= exp(Bm)", "vars.Bm", "x", ctx)).toBe("= exp(x)");
     expect(hintValue(0.312345)).toBe("0.3123");
     expect(hintValue(null)).toBe("");
   });

@@ -176,7 +176,11 @@ export function nameList(text: string, caret: number, all: readonly Candidate[])
   if (!fragment && !/^\s*=\s*$/.test(text.slice(0, start))) return [];
   if (!fragment) return [...all];
   const q = fragment.toLowerCase();
-  const first = all.filter((c) => c.insert.toLowerCase().startsWith(q));
+  // a name typed whole comes first, so Enter commits it rather than
+  // swapping it for a longer name that starts the same way
+  const starts = all.filter((c) => c.insert.toLowerCase().startsWith(q));
+  const first = [...starts.filter((c) => c.insert === fragment),
+                 ...starts.filter((c) => c.insert !== fragment)];
   const rest = all.filter((c) => !c.insert.toLowerCase().startsWith(q)
     && (c.insert.toLowerCase().includes(q) || c.what.toLowerCase().includes(q)));
   const list = [...first, ...rest];
@@ -207,8 +211,12 @@ export function variableFor(name: string, taken: ReadonlySet<string>,
   return out;
 }
 
-/** Every whole-word `name` in `text`, written as `other`. */
-export function renameIn(text: string, name: string, other: string): string {
-  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`(?<![\\w.])${esc}(?![\\w.])`, "g"), other);
+/** Every name in a formula that means `path` here, however it was typed
+ *  (the full path, a label without case, the instrument's short name),
+ *  written as `other`. A name followed by `(` is a function's. */
+export function renamePath(text: string, path: string, other: string,
+                           ctx: ResolveContext): string {
+  return text.replace(WORD, (word, offset: number) =>
+    text.slice(offset + word.length).trimStart().startsWith("(")
+      || resolveName(word, ctx) !== path ? word : other);
 }

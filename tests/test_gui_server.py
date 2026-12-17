@@ -6420,4 +6420,17 @@ def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_
     assert status == 400, payload
     assert payload["error"]["where"] == ["vars.Bm"]
     assert ref._head_id == head
+    # a second declaration without limits is no limits change: refused, as
+    # before, never a silent drop of the stored ones
+    status, payload = client.patch("/api/params", {"variables": {"Bo": {"value": 0.3}}})
+    assert status == 400 and "already exists" in payload["error"]["message"], payload
+    assert ref._head_id == head
+
+    # declared free and fixed since: it stays fixed through a limits change
+    ref.add_variable("Bf", 0.2, vary=True)
+    ref.set_vary("vars.Bf", False)
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bf": {"value": 0.2, "min": 0.0}}})
+    assert status == 200, payload
+    assert not {r["path"]: r for r in payload["parameters"]}["vars.Bf"]["vary"]
 
