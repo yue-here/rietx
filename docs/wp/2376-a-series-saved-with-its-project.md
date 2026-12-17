@@ -342,7 +342,16 @@ reopen there.
   `test_a_reopened_project_brings_back_its_series_and_redraws_its_fits`. vitest 1217 tests,
   1216 passed in the full run; the one failure (`App.test.ts`, the text pane's typed buffer,
   untouched here) passed alone. svelte-check 0 errors. Reader output unchanged.
-  FASTSUITE
+  Fast suite (`-m "not slow"`, through the machine's serial queue, playwright not installed, load
+  average about 60): 4 failed, 18663 passed, 571 skipped, 31 xfailed, 1 error. Two failures were
+  this branch's and are fixed after it: a comment citing `series/series.json` as a path, and the GUI
+  guide over its 50 000-character cap (main stood 11 under it, so the Series paragraph there is now
+  three lines and the detail is in the project reference page); both checks then passed (95 passed,
+  1 skipped with `test_gui_manual.py` and `test_docs_consistency.py`). The two `test_gui_dist.py`
+  failures are the uncommitted dist, which `GUI_DIST_PUBLISH` leaves to main. The error is a manual
+  build timing out at 300 s under that load. Not counted against a baseline, since none was taken.
+  The added tests took 81 s in one xdist group under that load (the round trip 31 s for its three
+  modes); they stay in the fast tier as this WP's acceptance.
   *Gotchas.* `GUI_DIST_PUBLISH` is on, so the dist is not committed; a browser check of this
   branch needs `npm --prefix gui run build` first. The browser tests need playwright in the venv,
   which also adds them to the fast suite's count.

@@ -268,7 +268,7 @@ class GuiSession:
         #: tab's is (WP-2127), and it belongs to one ``Project`` object
         self._peak_steps: tuple[Any, list, list] | None = None
         #: the staged series and its chain settings (WP-1016), saved in the
-        #: project's ``series/series.json`` on each PUT and brought back when
+        #: project's series folder on each PUT and brought back when
         #: the project opens (WP-2376, ``_series_restore``)
         self._series = series_mod.SeriesSetup()
         #: the last completed series run: the ``SequentialRefinement`` (which

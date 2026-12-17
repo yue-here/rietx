@@ -73,6 +73,7 @@ my_ramp.rex/
 Each pattern in `series.json` and `run.json` is recorded as the project records its own pattern: the file name, the sha256 of its bytes, a fingerprint of the numbers read from it, and the reader and its options.
 A file of several scans is stored once and named by each pattern read from it.
 `series.json` carries its own `format_version`, `"1"` in this release.
+Each history log is named after its pattern's label. So the GUI refuses a label that is not a file name on every system, or that differs from another label only in case.
 
 The answer reads without the GUI:
 

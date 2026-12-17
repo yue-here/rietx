@@ -800,17 +800,9 @@ records. When the series ran with `verify_steps`, a column gives the cold ratio
 of the largest steps: the same two patterns refitted cold and independently,
 over the step. Near 1 the step is in the data, and near 0 the chain made it.
 
-A series is saved with its project as you edit it. Opening the project again
-brings back the patterns, their labels and coordinates, the walk's settings and
-the last run's answer. The curves are not stored. A pattern's curves are
-recomputed from its saved history when you show it, in about a tenth of a
-second. The Map recomputes every pattern's fit when it first draws a reopened
-series, so its title counts the fits done while the differences fill in. "Changed
-since the last run" compares the staged list with the one the run used, and it
-survives a reopen too. If the saved series cannot be read, for example because a
-file in it was edited, the project still opens and the Patterns step says why
-the series did not come back. [Project and run directories](project.md) lists
-the files.
+A series is saved with its project as you edit it, and opening the project
+brings it back with its last run's answer. [Project and run
+directories](project.md) says what is kept.
 
 ## Report
 
