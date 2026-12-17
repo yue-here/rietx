@@ -613,10 +613,11 @@ def test_a_signal_unit_naming_neither_leaves_the_basis_unknown(tmp_path):
 
 @pytest.mark.parametrize("name,units", [
     ("tof", "µs"), ("tof", "μs"), ("time_of_flight", "microseconds"),
-    ("x", "us"), ("tof_us", None)])
+    ("x", "us"), ("tof_us", None), ("axis1", "TOF")])
 def test_a_microsecond_unit_is_the_declaration(name, units, tmp_path):
     """The unit declares the flight time, whatever spells the prefix, on an
-    axis whose name says nothing or says a flight time, and as a name suffix."""
+    axis whose name says nothing or says a flight time, and as a name suffix;
+    Mantid's unit word ``TOF`` (on its ``axis1``) is µs, as ``xy`` reads it."""
     _, block = reel(n_scans=1)
     path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name=name,
                        axis_units=units)

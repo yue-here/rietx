@@ -55,7 +55,8 @@ unrecognisable one reads as 2θ and says so.  Q is refused rather than
 converted, since the conversion needs a wavelength the reader must not assume.
 
 **A declared flight time is the rule's second row**: an ``@axes`` dataset whose
-``@units`` state microseconds reads onto ``PatternData.tof``.  The unit is the
+``@units`` state microseconds (or Mantid's unit word ``TOF``, which is µs, read
+as ``xy`` reads ``Time-of-flight``) reads onto ``PatternData.tof``.  The unit is the
 declaration; a flight-time *name* with no unit, or another one, is refused
 (the container holds µs, and which unit the file meant is not the reader's to
 assume), and a µs unit on an axis whose name says another quantity is a
@@ -157,8 +158,11 @@ _OTHER_UNITS: dict[str, str] = {
 #: with a unit in :data:`_MICROSECOND_UNITS` (:func:`_classify`).
 _TOF_NAMES = frozenset({"tof", "timeofflight"})
 #: Units of a flight time in µs, normalised (``µs`` and ``μs`` normalise to
-#: ``us``): the one unit ``PatternData.tof`` holds.
-_MICROSECOND_UNITS = frozenset({"us", "usec", "microsecond", "microseconds"})
+#: ``us``): the one unit ``PatternData.tof`` holds.  Mantid writes its unit
+#: word, ``TOF``, in the unit's place, and that unit is µs; ``xy`` reads its
+#: ``Time-of-flight`` the same way, so both spellings are here too.
+_MICROSECOND_UNITS = frozenset({"us", "usec", "microsecond", "microseconds",
+                                "tof", "timeofflight"})
 #: Series-axis names that are the specimen temperature, normalised.
 _TEMPERATURE_NAMES = frozenset({"temperature", "temp", "sampletemperature"})
 #: Units of a temperature, normalised (``°C`` normalises to ``c``).
