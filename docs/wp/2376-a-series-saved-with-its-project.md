@@ -289,7 +289,7 @@ reopen there.
 - [x] 3. Curves recomputed on demand for Pattern, and for the Map with a visible wait.
 - [x] 4. A round trip on a Rietveld, a Le Bail and a Pawley series, each replayed curve against
   the fit's own.
-- [ ] 5. The manual's GUI chapter and the compatibility page.
+- [x] 5. The manual's GUI chapter and the compatibility page.
 - [ ] Skill: none expected; re-check if the Python API gains a verb for it.
 
 ## Acceptance
