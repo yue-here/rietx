@@ -60,12 +60,6 @@ REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175,
 GAPS: dict[int, str] = {
     6: "the project name's tooltip names the data file and its point count",
     13: "every ? box names ⌘K at its foot",
-    36: "File › Export › Pattern plot",
-    38: "a chosen candidate's legend entry, #n",
-    49: "‹ › pan the Pattern graph while it is zoomed",
-    54: "the Pattern graph's empty state offers Refine",
-    56: "a hovered candidate draws its lines on the Pattern graph",
-    79: "File › Export › Structure image",
     94: "the value popover's = button, which waits on a route serving `add_variable` and an "
         "expression tie (the milestone's owed list)",
     104: "plan menu › Save as new plan…",
@@ -562,9 +556,14 @@ def pattern_probes(state):
         for item in ("Copy image", "Copy data", "Save as PNG", "Save as SVG"):
             _see(_item(p, item))
         p.keyboard.press("Escape")
+        # from another graph: the item brings the Pattern graph forward to save it
+        _graph(p, "Peaks")
         p.locator("header .fm-name").click()
         _item(p, "Export").first.hover()
-        _see(_item(p, "Pattern plot"), timeout=2000)
+        with p.expect_download(timeout=15_000) as got:
+            _item(p, "Pattern plot").first.click()
+        assert got.value.suggested_filename == "pattern.png", got.value.suggested_filename
+        _see(p.locator("section.graphs .tabs [role=tab][aria-selected=true]", has_text="Pattern"))
 
     def drag(p, f0, f1):
         over, box = _over(p)
@@ -667,15 +666,24 @@ def pattern_probes(state):
         show_all.click()
 
     def r49(p):
+        left, right = (_btn(p.locator(".pattern"), f"Scroll {d}") for d in ("left", "right"))
+        assert not left.is_visible() and not right.is_visible(), "‹ › shown over the whole pattern"
         over, box = _over(p)
         p.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
         p.mouse.wheel(0, -300)
         _frames(p)
-        pan = p.locator(".pattern .gctl button").filter(has_text=re.compile(r"^[‹›]$"))
         try:
-            _see(pan, timeout=1500)
+            _see(left, timeout=1500)
+            p.mouse.move(2, 2)
+            _frames(p)
+            before = _picture(p, ".pattern .host")
+            right.click()
+            _frames(p, 4)
+            assert _picture(p, ".pattern .host") != before, "› moved nothing"
         finally:
             _btn(p.locator(".pattern .gctl"), "Show all").click()
+        _frames(p)
+        assert not left.is_visible() and not right.is_visible(), "‹ › stayed after Show all"
 
     def r53(p):
         view(p, "Exclude a region…")
@@ -800,9 +808,13 @@ def graphs_probes(state):
         p.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5, button="right")
         _see(_item(p, "Save image"))
         p.keyboard.press("Escape")
+        # from another graph: the item brings the Structure graph forward and
+        # opens its Save image choices, as its own View menu does
+        _graph(p, "Pattern")
         p.locator("header .fm-name").click()
         _item(p, "Export").first.hover()
-        _see(_item(p, "Structure image"), timeout=2000)
+        _item(p, "Structure image").first.click()
+        _see(p.get_by_role("dialog", name="Save image"), timeout=15_000)
 
     def r80(p):
         structure(p)
@@ -1346,9 +1358,21 @@ def fresh_probes(state):
     url, client = state
 
     def r54(p):
-        empty = p.locator(".pattern p.empty, .pattern .empty")
-        _see(empty, timeout=3000)
-        _see(_btn(empty, "Refine"), timeout=1500)
+        # a project with a pattern always draws it, so the state the line is
+        # for is made here: the curves route answers that there is no result
+        body = json.dumps({"error": {"code": "NO_RESULT", "message": "no result"}})
+        route = "**/api/result/curves*"
+        p.route(route, lambda r: r.fulfill(status=409, content_type="application/json", body=body))
+        try:
+            _graph(p, "Peaks")
+            _graph(p, "Pattern")
+            empty = p.locator(".pattern p.empty")
+            _see(empty, timeout=5000)
+            refine = _btn(empty, "Refine")
+            _see(refine, timeout=1500)
+            assert refine.is_enabled(), "the empty state's Refine is refused"
+        finally:
+            p.unroute(route)
 
     def r34(p):
         _see(p.locator(".legend .key button.gut"))
