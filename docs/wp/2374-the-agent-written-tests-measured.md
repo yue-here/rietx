@@ -127,8 +127,11 @@ arXiv:2606.20158 for shared failures between independent agents.
 
 ## Handover log
 
-- **2026-12-17** — third session. Stage 1 is measured on all 30 pull requests, and every
-  read-out below has a count, its sample size and its interval. The two 10 % cut-offs stay
+- **2026-12-17** — third session. The 30 most recent feature pull requests now have a
+  measured answer to both worries. The tests were not gamed and they do not enshrine the
+  code: no test was loosened to pass a change, and 1 caught error in 583 was caught only by
+  a test that records the code's own output. The tests do miss about one real error in
+  ten, and the misses sit in a few thinly tested functions. The two 10 % cut-offs stay
   parked by the maintainer's word, so no guard is read off the counts here. The guard
   decision is the next step and it is his.
 
