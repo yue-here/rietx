@@ -31,6 +31,10 @@ const row = (path: string, vary = false) => ({
 });
 const ROWS = [row("phases.0.scale", true), row("phases.0.atoms.0.biso"), row("phases.0.atoms.1.biso"),
               row("instrument.zero_shift")];
+/** F1 anisotropic on its 6-fold axis: two ADP DOFs (U33; U11 = U22 = 2U12) */
+let withAdp = false;
+const ADP_ROWS = [row("phases.0.atoms.1.adp.0"), row("phases.0.atoms.1.adp.1")];
+const rowsNow = () => (withAdp ? [...ROWS, ...ADP_ROWS] : ROWS);
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; empty = false; busy = false; },
@@ -40,10 +44,12 @@ vi.mock("../api", () => ({
                              { two_theta: [10, 20, 30], y_obs: [5, 9, 4], kept: i32([0, 1, 2]),
                                fitted: i32([0, 1, 2]), y_calc: [5, 8, 4], delta: [0, 1, 0],
                                delta_raw: [0, 1, 0], cumulative_chi2: [0, 1, 1] }),
-    params: async () => ({ parameters: ROWS, n_free: 1 }),
+    params: async () => ({ parameters: rowsNow(), n_free: 1 }),
     patchParams: (b: unknown) => patchParams(b),
     structure: async () => ({ structure: STRUCTURE, sites: [
-      { path: "phases.0.atoms.0", aniso: false }, { path: "phases.0.atoms.1", aniso: true }],
+      { path: "phases.0.atoms.0", aniso: false }, { path: "phases.0.atoms.1", aniso: true,
+        ...(withAdp ? { adp_paths: ADP_ROWS.map((r) => r.path),
+                        adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] } : {}) }],
       symmetry: [] }),
     symmetry: async () => ({ letters: [] }),
     patchStructure: (s: unknown, label?: string) => patchStructure(s, label),
@@ -79,6 +85,7 @@ const menuLabels = () => [...document.querySelectorAll(".rx-menu [role^=menuitem
 
 beforeEach(() => {
   weighted = true;
+  withAdp = false;
   patchStructure.mockClear();
   aniso.mockClear();
   patchParams.mockClear();
@@ -347,6 +354,36 @@ describe("the Parameters panel's menus", () => {
     const sent = patchStructure.mock.calls[0][0] as any;
     expect(sent.phases[0].atoms.map((a: any) => a.label)).toEqual(["Ca1"]);
     expect(patchStructure.mock.calls[0][1]).toBe("removed F1");
+  });
+
+  it("takes a shift-range down the U^ij lines, values and boxes alike", async () => {
+    withAdp = true;
+    await open();
+    const ink = (k: number) => document.querySelector<HTMLElement>(`button.ink[data-path="phases.0.atoms.1.adp.${k}"]`)!;
+    ink(0).click();
+    flushSync();
+    // a real shift-click: the press, then the click it swallows
+    ink(1).dispatchEvent(new MouseEvent("mousedown", { shiftKey: true, bubbles: true, cancelable: true }));
+    ink(1).dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true, cancelable: true }));
+    flushSync();
+    expect(ink(0).classList.contains("picked") && ink(1).classList.contains("picked")).toBe(true);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const box = (k: number) => document.querySelector<HTMLInputElement>(`[data-row="phases.0.atoms.1.adp.${k}"] input.vary`)!;
+    box(0).click();
+    flushSync();
+    box(1).dispatchEvent(new MouseEvent("mousedown", { shiftKey: true, bubbles: true, cancelable: true }));
+    box(1).dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true, cancelable: true }));
+    flushSync();
+    expect([box(0).checked, box(1).checked]).toEqual([true, true]);
+  });
+
+  it("leaves a key pressed in a row's own control to that control", async () => {
+    await open();
+    const row = document.querySelectorAll<HTMLTableRowElement>("tr[data-atom]")[1];
+    const control = row.querySelector<HTMLElement>("input, button")!;
+    control.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchStructure).not.toHaveBeenCalled();
   });
 
   it("deletes no atom by key while edits are pending, and says why", async () => {

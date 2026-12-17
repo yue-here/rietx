@@ -156,6 +156,29 @@ describe("an anisotropic atom's U^ij lines (WP-2378, inventory row 130)", () => 
     expect(general.atom.adp!.fold).toBe("");
   });
 
+  it("calls no component zero that a filtered-out DOF moves", () => {
+    const base = "phases.0.atoms.0";
+    const rows = [...ROWS.filter((x) => !x.path.startsWith(`${base}.biso`)),
+                  r(`${base}.biso`, locked), ...tensor(base, 2, ["u13", "u23"])];
+    const info = { ...INFO, keep: (p: string) => !p.endsWith(".adp.0"), sites: [{ ...INFO.sites[0],
+      adp_paths: [`${base}.adp.0`, `${base}.adp.1`],
+      adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] }] };
+    const atom = (buildTree(rows, info)[0].items.at(-1) as AtomTable).atoms[0];
+    expect(atom.adp!.fold).toBe("U₁₁ = U₂₂ = 2U₁₂, U₁₃ = U₂₃ = 0");
+  });
+
+  it("places the tensor's rows by family while the site's ADP facts are absent", () => {
+    const base = "phases.0.atoms.0";
+    const rows = [...ROWS, ...tensor(base, 1, ["u12", "u13", "u23"])];
+    const tree = buildTree(rows, INFO);
+    expect((tree[0].items.at(-1) as AtomTable).atoms[0].adp).toBeNull();
+    const shown = tree.flatMap((s) => s.items).filter((it) => it.kind !== "atoms")
+      .flatMap((it) => (it.kind === "row" ? [it.row.path] : it.kind === "group"
+        ? [...it.lines, ...(it.fold?.lines ?? [])].map((l) => l.row.path) : []));
+    expect(shown).toContain(`${base}.adp.0`);
+    expect(shown).toContain(`${base}.u11`);
+  });
+
   it("opens nothing under an isotropic atom", () => {
     expect((buildTree(ROWS, INFO)[0].items.at(-1) as AtomTable).atoms[0].adp).toBeNull();
   });

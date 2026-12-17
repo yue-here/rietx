@@ -290,8 +290,10 @@ export function atomAdp(path: string, fields: Map<string, ParamRow>,
     const dof = fields.get(dofPath.slice(path.length + 1));
     const pattern = patterns[k] ?? [];
     const nonzero = pattern.map((c, i) => (c !== 0 ? i : -1)).filter((i) => i >= 0);
-    if (!dof || !nonzero.length) return;
+    // a DOF the search filtered out still moves its components, so the fold
+    // never calls them zero
     nonzero.forEach((i) => used.add(i));
+    if (!dof || !nonzero.length) return;
     const at = nonzero.find((i) => pattern[i] === 1) ?? nonzero[0];
     labelled.add(at);
     lines.push({ key: dofPath, label: U_LABELS[at], component: fields.get(U_LEAVES[at]) ?? null,
@@ -381,6 +383,8 @@ function atomTable(phase: number, rows: ParamRow[], info: TreeInfo): AtomTable |
 /** The atom table's own fields, the U^ij lines under an anisotropic atom
  *  among them; anything else under an atom is placed by family. */
 const ATOM_FIELDS = /^phases\.\d+\.atoms\.\d+\.(x|y|z|occ|biso|dof\.\d+|u(11|22|33|12|13|23)|adp\.\d+)$/;
+/** A U^ij component or an ADP DOF, with its atom's path. */
+const ADP_FIELD = /^(phases\.\d+\.atoms\.\d+)\.(u(11|22|33|12|13|23)|adp\.\d+)$/;
 
 function phaseSection(i: number, rows: ParamRow[], info: TreeInfo): Section {
   const pinfo = info.phases[i];
@@ -420,7 +424,16 @@ function phaseSection(i: number, rows: ParamRow[], info: TreeInfo): Section {
       groups.push(group(key, spec.title, titledLines(members, info, key), members));
     }
   }
-  const atomRows = kept.filter((r) => ATOM_FIELDS.test(r.path));
+  // a U^ij or ADP DOF row sits under its atom only while the atom opens its
+  // U^ij lines; else (no site facts yet, or the search kept no DOF) it is
+  // placed by family, as it was before row 130
+  const candidates = kept.filter((r) => ATOM_FIELDS.test(r.path));
+  const opened = new Set((atomTable(i, candidates, info)?.atoms ?? [])
+    .filter((a) => a.adp).map((a) => a.path));
+  const atomRows = candidates.filter((r) => {
+    const m = ADP_FIELD.exec(r.path);
+    return !m || opened.has(m[1]);
+  });
   atomRows.forEach((r) => placed.add(r.path));
   const rest = kept.filter((r) => !placed.has(r.path));
   const extra = families(rest, prefix, info);

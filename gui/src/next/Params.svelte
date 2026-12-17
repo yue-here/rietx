@@ -745,6 +745,9 @@
    *  as the atom menu's Delete does (interaction rules 11 and 12); Esc
    *  clears the selection (rule 2). */
   function atomKey(event: KeyboardEvent, phase: number, atom: number, label: string) {
+    // a key pressed in one of the row's own controls (a box, the padlock, a
+    // value) bubbles here too, and is that control's, never the row's
+    if (event.target !== event.currentTarget) return;
     if (event.key === "Escape") {
       selectedAtom = null;
       (event.currentTarget as HTMLElement).blur();
@@ -952,6 +955,11 @@
         } else if (item.kind === "atoms" && column.startsWith(`${item.key}:`)) {
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
+            // the U^ij lines' column: every anisotropic atom's ADP DOFs
+            if (field === "u") {
+              out.push(...(atom.adp?.lines.map((l) => l.dof) ?? []));
+              continue;
+            }
             if (atomHeld(atom) && field !== "occ" && field !== "biso") continue;
             const cell = field === "occ" ? atom.occ : field === "biso" ? atom.biso
               : (atom as any)[field].dof;
@@ -1005,6 +1013,11 @@
         } else if (item.kind === "atoms" && column.startsWith(`${item.key}:`)) {
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
+            if (field === "u") {
+              const us = atom.adp ? [...atom.adp.lines.map((l) => l.dof), ...atom.adp.folded.map((l) => l.row)] : [];
+              out.push(...us.filter((r) => editable(r)).map((r) => r.path));
+              continue;
+            }
             const row = field === "occ" ? atom.occ : field === "biso" ? atom.biso
               : (atom as any)[field].row;
             if (row && editable(row)) out.push(row.path);
