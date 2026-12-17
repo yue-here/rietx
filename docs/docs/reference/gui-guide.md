@@ -85,17 +85,13 @@ profile, the Console as a Python script, the series table, and two pictures:
 the pattern plot and the structure image, through the same writers as the two
 graphs' own menus.
 
-Below a rule, `Export` writes the model as another program's input. Each row
-names the program and its file type. `TOPAS (.inp)` writes a whole input. The
-data go beside it as `.xye`. `FullProf (.pcr)` writes the phases and the
-profile. `GSAS-II (.cif, .instprm)` and `GSAS (.EXP, .prm)` write the phases,
-with the instrument file beside them. Each row's tooltip says what its file
-leaves out. A writer refuses a field its format cannot state, and the dialog
-shows its words. The Console lists what each writer left out. These rows need
-a Rietveld project, because the files state atoms.
+Below a rule, `Export` writes the model as a TOPAS, FullProf, GSAS-II or GSAS
+input. TOPAS gets the data beside it as `.xye`. GSAS-II and GSAS get the
+instrument file beside the phases. Each row's tooltip says what its file leaves
+out. A writer refuses a field its format cannot state, and the dialog shows its
+words. These rows need a Rietveld project, because the files state atoms.
 
-Under `rietx gui --scratch`, `Show in Finder` shows the scratch copy. Its
-tooltip names the project the copy was made from.
+Under `rietx gui --scratch`, `Show in Finder` shows the scratch copy.
 
 The folders come from the folder browser, which lists only your home directory
 and the working directory. A page in a browser cannot open the system's own

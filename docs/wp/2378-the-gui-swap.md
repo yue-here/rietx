@@ -248,6 +248,72 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-17** — file group: the File menu's two notes from the maintainer's review of screen 16.
+  The File menu now has Show in Finder. It shows the project's folder in the platform's file
+  manager. On Windows the row reads Show in File Explorer, and on Linux Open containing folder.
+  Under `rietx gui --scratch` it shows the scratch copy and says so. File › Export now writes the
+  model as a TOPAS, FullProf, GSAS-II or GSAS input, through the package's own writers. Each row's
+  tooltip says what its file leaves out. A writer that cannot state a field refuses, and the
+  dialog shows its words. Show in Finder was absent because WP-2133 (its decision 13) judged it
+  impossible from a web page. The server is on the same machine, so it can run the command. PR
+  carries this work: see the PR line below.
+  *Done*: `POST /api/project/reveal` (`src/rietx/gui/session.py:GuiSession.project_reveal`,
+  `reveal_command`): `open -R` on macOS, `explorer /select,` on Windows, `xdg-open` on the
+  folder holding the project elsewhere. It takes no path from the request and a run does not
+  refuse it. `project_doc` gained `scratch_of`, set by `server.main` on `--scratch` and keyed on
+  the session's `Project` object, so a rename keeps it and opening another project ends it.
+  Four export kinds, `topas`, `fullprof`, `gsas2` and `gsas`, each answered from the model
+  (`_EXPORT_MODEL_ONLY`) and refused for a Le Bail or Pawley project. They call
+  `write_topas_inp` (a whole input with `free=` the refinement, TOPAS's scale, the data cropped
+  to the project's limits and written beside it as `.xye`), `write_fullprof_pcr` (with
+  `write_zero_shift=True`), `write_gsas2_phase_cif` with `write_gsas2_instprm`, and
+  `write_gsas_exp` with `write_gsas_prm`, as `examples/guides/foreign.py` does after a fit. Both
+  files are written into a temporary folder beside the target and moved into place together, so
+  a refusal leaves neither. The answer carries `files` and the writers' `notes`; the Console
+  prints the notes. `lib/filemenu.ts` holds the rows, each tooltip from its writer's docstring;
+  the manual's File menu and route tables name them.
+  *Settled* (each a call a reviewer could make the other way):
+  1. The row's words: "Show in Finder" on macOS (the prototype's row, Apple's own wording);
+     "Show in File Explorer" on Windows (the prototype's verb with Windows' name for the
+     program, as VS Code's "Reveal in File Explorer" names it); "Open containing folder" on
+     Linux (VS Code's Linux label, and what `xdg-open` does, since it selects nothing).
+     Alternative: the prototype's "Show in Explorer" and "Show in folder".
+  2. One row per program, the second file written beside the first under its stem.
+     Alternative: two rows each for GSAS-II and GSAS.
+  3. The program rows need a Rietveld project. The writers state atoms and none has a form for
+     Le Bail or Pawley intensities, so the file would compute a Rietveld model on the
+     placeholder atoms. Alternative: write the structure anyway.
+  4. FullProf is written with its zero shift (`write_zero_shift=True`), whose convention is
+     measured against FullProf 8.20 in the writer's docstring. Alternative: the writer's
+     default, which refuses a non-zero zero shift.
+  5. TOPAS's file is named `<project>_topas.inp` by default (the review's fix), so its data
+     file is never the measured `<project>.xye` beside the project.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright-core in the scratch folder, macOS arm64,
+  Python 3.12): `tests/test_gui_file_menu.py` 31 passed, 17 of them added (28 s in one local run); vitest 1257 passed in 82 files; svelte-check 0
+  errors; ruff clean; vale 0 errors; the reader output unchanged. The fast suite ran once on the tree merged with main, under the serial lock at a load average of 30 to 53, in 1 h 9 min: 18641 passed, 573 skipped, 6 failed, 23 errors. One failure was this branch's: `reference/gui-guide.md` crossed the manual's 50 000-character page cap by 45, and the paragraph was cut. The 23 errors were the manual build's 300 s timeout under that load; the manual rows passed when rerun (the manual, help, API, GUI-manual and docs-consistency files: 195 passed, 1 skipped, two workers). The other five failures passed alone (the two `test_gui_dist.py` rows under CI's `RIETX_STALE_DIST=skip`).
+  One chromium pass with real clicks on a `--scratch` copy of the fap example, the reveal
+  command stubbed: the Export submenu lists the four rows with their tooltips; TOPAS wrote
+  `fap.inp` and `fap.xye`; FullProf refused, naming axial divergence; Show in Finder ran
+  `open -R` on the scratch copy and the toast said "Showing the scratch copy". Browser tests do
+  not run in CI, and this branch adds none.
+  *Review*: `/code-review high --fix` found three faults and fixed all three. A first file
+  named as its companion (`x.xye` for TOPAS) was written over by it. TOPAS's default name put
+  the measured pattern one Replace away from being overwritten. A GSAS file name the `.EXP`
+  title card cannot hold (`α-Fe2O3`) refused the export over a field nobody set.
+  *Gotchas*: the brief's premise that TOPAS has no writer was stale. `write_topas_inp`
+  (`src/rietx/io/projects/topas.py`) writes a whole input, so the TOPAS row is built and no
+  writer WP is owed. The FullProf writer refuses both shipped examples: fap for its axial
+  divergence, nac for its synchrotron polarisation (0.99). The row stays, and its refusal is
+  the writer's honest answer. The File menu is `gui/src/panels/FileMenu.svelte`, not under `gui/src/next/`. It is
+  shared with today's page, so today's page gains the rows too until the swap.
+  *Questions for the maintainer*: (a) the program rows sit last in Export, after a rule; the
+  prototype has no such rows, so the place is a layout choice. (b) Should FullProf export
+  stay offered when its writer refuses most lab and synchrotron projects (axial divergence,
+  polarisation)? Mapping rietx's axial divergence onto FullProf's S_L/D_L pair is writer work,
+  not GUI work.
+  WP-2133 is closed. Its decision 13 and its Non-goals line gained an *amended 2026-12-17*
+  mark: a correction to its own record, which asks for no work.
+  Next: the maintainer answers (a) and (b); nothing else in this group is open.
 - **2026-12-17** — G3, the frame and app-wide behaviour. Seven of the walk's gap rows are closed on
   the rebuilt page: 6, 13, 117, 178, 236, 242 and 251. ⌘Z now takes back the newest edit in the
   window, whichever panel made it: a pending parameter value, a slider, the fitted range or an
