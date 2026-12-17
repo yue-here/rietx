@@ -172,7 +172,8 @@ decide whether you need to keep paying for the second walk.
 
 ### First fit
 
-Refine the walk's first pattern alone, and the series starts from that result.
+`Fit the first pattern` refines the walk's first pattern alone, and the series
+starts from that result.
 The step names the model, the plan and the 2θ range, and after the fit its Rwp,
 GoF, iterations and warnings. It says when the fit no longer matches the first
 pattern, the model or the settings. `Open in Refinement` opens the first pattern
@@ -180,7 +181,8 @@ in the Refinement workflow, where it is the project's own pattern.
 
 ### Run
 
-Each fit as it lands, with a progress bar and the fit in flight. The table
+`Run series` starts the chain. It needs two patterns or more. The step shows
+each fit as it lands, with a progress bar and the fit in flight. The table
 gives each pattern's Rwp, the second walk's Rwp, what it started from
 (`first fit`, `previous`, or `previous, whole plan`), and the largest gap
 between the walks in esd. `Stop` keeps the patterns already fitted.
