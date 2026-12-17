@@ -493,6 +493,8 @@
 
   export const freeSelection = () => bulkVary(true);
   export const fixSelection = () => bulkVary(false);
+  /** A filter is typed, so `f` and `x` have rows to act on (WP-2214 row 85). */
+  export const filtered = () => query.trim() !== "";
 
   // ---------------------------------------------------------------- menus
 
