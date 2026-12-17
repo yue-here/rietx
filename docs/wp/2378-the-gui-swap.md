@@ -487,7 +487,7 @@ npm --prefix gui test && npm --prefix gui run check
 
   *Built.* (1) The Background graph's title is `Background (±3 esd)`, its number the band's
   half-width as drawn. (2) Each Interactive slider opens on a range measured by its effect
-  (below). (3) Every track is linear. Each range end is a field beside the track, typed like
+  (below). (3) Every measured range opens on a linear track. Each range end is a field beside the track, typed like
   the value box. A lowest value at or above the highest is refused in place. The scale
   pop-up lost its From and To, since the ends now sit on the track. (4) Densities: recorded
   only. (5) The Plan menu's group headings were checked against `gui/STYLE.md` and failed it,
@@ -613,7 +613,9 @@ npm --prefix gui test && npm --prefix gui run check
   is wider than help.py's "|s| < 0.05 mm". Two peak widths at 15° 2θ are that far on a
   217.5 mm goniometer.
 
-  *Gates.* GATES
+  *Gates.* Run on macOS arm64 in the worktree's `[dev]` venv. Fast suite with `RIETX_STALE_DIST=skip` and no playwright, as CI runs it: 18676 passed, 581 skipped, 31 xfailed. Another session's suite ran beside it. vitest: 86 files, 1341 tests passed. svelte-check: 0 errors, 0 warnings. ruff clean. vale on the manual: 0 errors. `tests.reader_output`: unchanged. Every `tests/*_browser.py` against a local build: 249 passed and 2 failed under shared load; the two (`test_gui_inventory_browser.py`'s frame and keys rows, 60 s timeouts) passed alone. The layout and inventory files ran again after the review's fixes: 87 passed and 1 failed with a "Failed to fetch" under load, which passed alone.
+
+  *Review.* `/code-review high --fix` found three. (1) Building the sliders blocked the page for 85-471 ms on one to six phases. The unmoved widths are now cached and the bisection stops at a relative 1e-9: 31-142 ms. (2) A typed end could widen every end field and so move every track. The width is now set only where the sliders are rebuilt. (3) The manual said every track is linear, but with no fit a non-laboratory source's scale and width terms still open logarithmic. The manual now says so.
 
   *Not generalised.* The old page (`panels/Interactive.svelte`) keeps its ranges and pop-up.
   The swap deletes it. TOF instruments and peak equations add widths `effect` does not model.
