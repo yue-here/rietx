@@ -437,7 +437,9 @@ same reason. Rules the pattern readers do not need:
   state only a symbol, so they
   cannot be read this way and raise `SPACE_GROUP_SETTING_ASSUMED` **at read**
   instead — from `symmetry.setting_diagnostics`, the one builder a fit uses too,
-  since a reader and a fit are reporting one fact. The next reader answers which
+  since a reader and a fit are reporting one fact. So does a CIF that states a
+  bare two-origin symbol with no operators and no Hall symbol: gemmi reads it as
+  origin choice 2, and the builder's `taken=` names that reading. The next reader answers which
   of the two it is before it is written; `.m50` states operators
   ([1314](../../../docs/wp/1314-mfile-reader.md)).
 

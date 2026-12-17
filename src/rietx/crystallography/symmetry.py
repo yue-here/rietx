@@ -622,10 +622,10 @@ def setting_alternatives(symbol: str) -> tuple[str, tuple[str, ...]]:
     """The setting a **bare** symbol resolves to, and the ones it passed over.
 
     Returns ``("", ())`` when the caller named a setting (the symbol carries a
-    ``:`` suffix) or when the tables hold only one — so the CIF and TOPAS
-    routes, which both carry a setting, stay silent: ``cif.py`` prefers gemmi's
-    own reading of the file, and the ``.inp`` reader maps TOPAS's trailing
-    ``Z`` to ``:2`` (WP-1118).
+    ``:`` suffix) or when the tables hold only one — so a route that stores a
+    qualified symbol stays silent from then on: ``cif.py`` stores gemmi's
+    reading of the file (and reports at read when that reading was assumed),
+    and the ``.inp`` reader maps TOPAS's trailing ``Z`` to ``:2`` (WP-1118).
 
     A bare symbol is not an error and this does not make it one — gemmi's
     choice of the first setting has to be made and is defensible.  What it
@@ -1623,7 +1623,8 @@ def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
 
 
 def setting_diagnostics(symbol: str, *, source: str, where: list[str],
-                        cell=None, sites=None) -> list[Diagnostic]:
+                        cell=None, sites=None,
+                        taken: str | None = None) -> list[Diagnostic]:
     """``SPACE_GROUP_SETTING_ASSUMED`` for a bare symbol the tables hold twice.
 
     ``source`` names what the symbol belongs to and opens the message (``"phase
@@ -1644,6 +1645,11 @@ def setting_diagnostics(symbol: str, *, source: str, where: list[str],
     Empty when the symbol names its setting, when the tables hold only one, or
     when the caller already pinned it.
 
+    ``taken`` is the setting the caller resolved the bare symbol to, for a
+    reader whose route takes another than :func:`get_spacegroup`'s first: a
+    CIF with neither operators nor a Hall symbol reads as origin choice 2
+    (``structure_from_cif``).  ``None`` is the first setting.
+
     **The composition is quoted only where it separates the settings.**  It
     usually does, which is why it leads: spinel's A and B multiplicities swap,
     so ``F d -3 m:1`` reads AB₂O₄ as A₂BO₄.  Where the swapping sites carry the
@@ -1654,9 +1660,16 @@ def setting_diagnostics(symbol: str, *, source: str, where: list[str],
     message falls back to the multiplicities themselves and the suggestion stops
     claiming a ZMV that has not moved (WP-1118).
     """
-    taken, others = setting_alternatives(symbol)
+    first, others = setting_alternatives(symbol)
     if not others:
         return []
+    if taken is None:
+        taken = first
+    elif taken != first:
+        if taken not in others:
+            raise ValueError(f"{taken!r} is not a setting of {symbol!r}: "
+                             f"{(first, *others)!r}")
+        others = tuple(s for s in (first, *others) if s != taken)
     # An origin choice keeps the axes, so one coordinate list means something
     # under each setting and the compositions are comparable — that comparison
     # is the whole point.  ``:H`` against ``:R`` changes the axes themselves, so
