@@ -260,9 +260,14 @@ npm --prefix gui test && npm --prefix gui run check
   154 passed, 1 skipped, on the final tree; vitest 1214 passed and 5 failed under the
   screenshot run's load, the five passing alone (73 passed in their five files), and
   `HelpBox.test.ts` and `tabs.test.ts` 6 passed after the anchor change; svelte-check 0 errors;
-  the manual builds under `-W`; Vale 0 errors; reader output unchanged. The fast suite did not
-  run locally: the change is docs, one test file and three anchor strings, so CI's fast matrix
-  is its run.
+  the manual builds under `-W`; Vale 0 errors; reader output unchanged; after the review,
+  `test_gui_series_trace.py` and `test_gui_manual.py` 22 passed. The fast suite started through
+  the machine-wide queue but reached 11 % in 15 minutes at a load average of 28 (other
+  runners' browsers and builds), so it was stopped and CI's fast matrix is its run.
+  *Review*: `/code-review high --fix` found two faults and fixed both. The quickstart's rewrite
+  had dropped the series strip's table of marks, which `test_gui_series_trace.py` reads; it is
+  back in the workflows chapter under § The trace. The screenshot script would have
+  photographed a page whose Refine ran no fit; it now raises.
   *Left for the swap*: tutorial 03 (`examples/tutorials/03_peaks_indexing_pawley.py`) describes
   the old Peaks tab's gestures and links the stable manual, so it changes when the swap ships.
   *Shots a gap PR may change*: `pattern-graph`, `first-fit` and `refit-pattern` (rows 38, 49, 54,
