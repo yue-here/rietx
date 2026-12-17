@@ -230,6 +230,25 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       probably also note the crystal system next to it"). `GET /api/spacegroups` serves gemmi's
       table, every setting. Typing a number or a symbol fragment narrows the list, and each row
       gives the number, the symbol, any origin or axes choice, and the crystal system.
+- [x] **The ‹ › pan buttons sit in line with the x tick labels, at the plot's left and right
+      edges.** Yue, 2026-12-17: "I think the arrows should be in line with the tick labels and
+      sit at the left and right edge of the plot. … I think that it shouldn't sit outside the
+      plot. We don't want to shrink any plots to make room for this element." A tick label under
+      a shown button gives way (`gui/src/next/Pattern.svelte`, `pattern.ts:panCovered`).
+      Amends G1's placement, about 60 px in from the corner. The rule is in `gui/STYLE.md`
+      § Plots.
+- [x] **The Background graph's title says what the graph shows.** Yue, 2026-12-17: "The title
+      says background at the current v ... This isn't very informative." Now `Background and its
+      esd band`, whole at 1440 px (`gui/src/next/Background.svelte`, `TITLE`).
+- [x] **The Interactive tab's sliders open on ranges that visibly change the peaks.** Yue,
+      2026-12-17: "some of the ranges we've chosen don't really change the peak shape by very
+      much." Under a laboratory source each family opens on help.py's typical range
+      (`gui/src/lib/interactive.ts:TYPICAL`, `CELL_SHIFT`), held to help.py by
+      `tests/test_gui_slider_ranges.py`.
+- [x] **Peak picking's tickboxes match the rest of the interface.** Yue, 2026-12-17: "For peak
+      picking, it seems that some of the ticks are different from the ticks used in other parts
+      of the interface. Is there a reason for this?" No rule made them differ. Every tickbox on
+      the rebuilt page now takes the Parameters panel's drawing (`gui/src/next/next.css`).
 - [x] **Named plans live in rietx's settings folder** (row 104). The maintainer, 2026-12-17:
       "named plans: settings". One file, `plans.json` in the state directory
       (`src/rietx/gui/named_plans.py`), holds each plan as `PlanSpec` serialises it, under
@@ -531,6 +550,67 @@ npm --prefix gui test && npm --prefix gui run check
   Next: the other gap rows, the review page and the swap, as before. Nothing here waits on
   a ruling.
 
+- **2026-12-17** — plot: four of Yue's review notes of 2026-12-17 are built on the rebuilt page.
+  The ‹ › pan buttons now sit in line with the x tick labels, at the plot area's two edges, and
+  no plot shrinks for them. A tick label under a shown button is not drawn. The Background
+  graph's title says what it shows. The Interactive tab's sliders, under a laboratory source,
+  now open on ranges that change the peaks visibly. Every tickbox on the page has one drawing.
+  Peak picking's boxes differed because nothing drew them, so the browser's own blue box showed.
+  PR #2339 carries this work.
+  *Done*: `gui/src/next/Pattern.svelte` and `pattern.ts:panCovered` (the buttons' place, the
+  labels giving way, the x hint ending where › begins, and every label drawn for a PNG or a
+  copied image); `Background.svelte`'s title; `lib/interactive.ts:TYPICAL` and `CELL_SHIFT`,
+  read under a lab anode (`labSource`, `next/instrument.ts:anodeOf`), with
+  `tests/test_gui_slider_ranges.py` holding each number to `rietx.help`; one checkbox drawing in
+  `next/next.css`, with the panels' own `accent-color` rules removed and a style test that
+  refuses one; `gui/STYLE.md` § Plots and § Components; the manual's slider table
+  (`reference/gui-guide.md`).
+  *Why peak picking's boxes differed* (Yue asked): WP-2240 (37c5e2476) styled each panel's
+  boxes in its own scoped CSS. The Parameters panel drew a pale box with an accent tick. The
+  peak list filled the browser's box in solid orange. The picking settings' two boxes had no
+  rule, so Chromium drew its default blue. No rule or ruling made them differ, and STYLE
+  principle 3 says one register has one drawing. Two other readings of "ticks" were checked.
+  The blue peak marks on the plot are ruled (STYLE § Plots, Yue 2026-11-08 and 11-09). The
+  Peaks graph's window labels are its own drawing (PeakFits, WP-2240), not uPlot's ticks.
+  *Measured* on the fluorapatite example after a fit, as the largest change of a peak window's
+  profile over the slider's full travel, as a share of the peak's height. Old range, then new:
+  U ×¼-×4 (3-24 %) to 0-0.05 (19-62 %); V ±0.41 (82-106 %, the peaks collapse) to -0.05-0
+  (22-39 %); W ×¼-×4 (24-54 %) to 0.001-0.02 (32-59 %); X ×½-×2 (2 %) to 0.001-0.05 (35-36 %);
+  Y ±0.64 (25-42 %) to 0-0.05 (13-32 %); zero shift ±1.28° (2.5 FWHM) to ±0.05° (0.6-0.8
+  FWHM, 68-97 %); displacement ±0.1 mm about the fit to -0.05-0.07 (29-81 %); axial S/L 0-0.05
+  unchanged (7-32 %), H/L 0-0.06 to 0-0.05 (7-34 %); cell ±5200 ppm (1.5-3.8 FWHM) to ±1000 ppm
+  (0.3-1.6 FWHM); Lorentzian size ×½-×2 (37-39 %) to 0-0.3 (108-113 %), Lorentzian strain
+  (16-49 %) to 0-0.3 (57-122 %); Gaussian size 0-0.41 to 0-0.05 (55-58 %), Gaussian strain
+  (50-68 %) to 0-0.05 (19-52 %); scale unchanged. On the NAC synchrotron example (FWHM about
+  0.007°) the lab ranges would widen a peak 5-60 times, so other sources keep the earlier
+  ranges. Gates (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12,
+  load 25-110 from other sessions): vitest 1272 passed in 82 files on the tree merged with
+  main; svelte-check 0 errors; ruff clean; vale 0 errors; `tests.reader_output` exit 0. The
+  fast suite, before main's last merge: 18887 passed, 565 skipped, 31 xfailed, 2 failed. One
+  was the manual's 50 000-character page cap, which `reference/gui-guide.md` crossed once
+  main's plan text landed; the slider text is now one table, and the page is 49 973. The
+  other was a layout browser test reading main's committed dist, which this branch does not
+  rebuild; on this branch's dist the layout, gui, apply and switch browser files gave 77
+  passed. The walk and the peaks files gave 17 passed and 1 failed (row 55, below). The two
+  added pytest cases take under 0.01 s.
+  *Review*: `/code-review high --fix` found three, all fixed. The layout browser test waited
+  for the old title. The title named a band where none is drawn; it now says `Background`
+  there. A PNG or copied image taken while zoomed lost the end tick labels.
+  *Gotchas*: the walk's row 55 (a peak row's hover lights the plot) passes on main by three
+  corner pixels one grey level apart. No code wires a row's hover to the plot, on main or
+  here, and on this branch the pixels match, so the check fails. Its premise needs a look
+  before the swap. Frame's `widestFwhm` reads 0.64° on fluorapatite, where the true FWHM is
+  about 0.14°, since merged lines inflate it; the non-lab ranges still use it.
+  *Settled by Claude*: the typical ranges apply under a laboratory anode only, since help.py
+  states them for a laboratory diffractometer. The cell travels ±1000 ppm, the top of help.py's
+  cell typical range. Axial S/L and H/L start at 0, their default. Scale keeps ×½-×2. A label
+  gives way when its ink comes within 4 px of a shown button, at 0.6 em a character. The x
+  hint now ends where › begins, so the button's hover border never crosses it.
+  *For the maintainer*: (1) the title words `Background and its esd band` are new words on the
+  main surface. (2) help.py's typical V, −0.05 to 0, narrows the low-angle peaks towards the
+  width floor at its low end on fluorapatite; help.py is unedited. (3) The Lorentzian size and
+  strain sliders run 0-0.3 on a linear track, so the first tenth does most of the visible work.
+  Next: the walk's row 55, then the remaining gap rows, the manual and the review page.
 - **2026-12-17** — plans (named plans and ⌘Z), the maintainer's rulings of the day. A plan can
   now be saved under a name and reused in any project on the computer. The Plan menu lists the
   saved plans above the presets, saves the plan on screen under a typed name, loads one as
@@ -602,7 +682,6 @@ npm --prefix gui test && npm --prefix gui run check
   declined case); the old page (`/`) has no named plans.
   Next: the manual's screenshots of the plan menu (`plan-ladder`) are retaken with the
   swap; the other gap rows, the review page and the swap go on.
-
 - **2026-12-17** — design, the point background. Yue asked again for a background drawn
   through points the user places. It needs a decision before any build, so it is filed as
   WP-2382 with the practice survey, a measurement and the decision brief. Nothing on the page
@@ -611,7 +690,6 @@ npm --prefix gui test && npm --prefix gui run check
   `docs/wp/2382-probe/`; the task above; a pointer in the milestone record.
   *Settled*: none on the page. *Questions for Yue*: the three in WP-2382's brief (the option,
   linear or cubic, the names). Docs only, so no GUI gate ran. PR #2336.
-
 - **2026-12-17** — G3, the frame and app-wide behaviour. Seven of the walk's gap rows are closed on
   the rebuilt page: 6, 13, 117, 178, 236, 242 and 251. ⌘Z now takes back the newest edit in the
   window, whichever panel made it: a pending parameter value, a slider, the fitted range or an
@@ -841,7 +919,8 @@ npm --prefix gui test && npm --prefix gui run check
   right margin is about 23 px, narrower than a button, so › stands just before the x axis's
   "° 2θ" hint, about 60 px in from the corner; ‹ is at the lower-left corner as drawn. Moving it
   to the corner means widening the right margin or shrinking the button. It is on the review
-  page with the rest.
+  page with the rest. *Amended 2026-12-17 by Yue's answer (the plot group's entry above): ‹ and ›
+  now sit in line with the tick labels, inside the plot area's edges.*
   *Gotchas*: a graph's picture needs the graph mounted, and every graph tab unmounts when it is
   not shown, so a request bumps a counter a tick after the switch; a request already standing
   when a graph mounts is an old one and saves nothing. The walk's row 54 needs the curves route

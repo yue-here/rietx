@@ -2009,7 +2009,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
         page.wait_for_selector(".chips .term:not([disabled])")
         page.wait_for_function(
-            "document.querySelector('.gtitle b')?.textContent === 'Background at the current values'")
+            "document.querySelector('.gtitle b')?.textContent === 'Background and its esd band'")
         page.wait_for_selector('[aria-label="Band drawn"] button:not([disabled])')
         _frames(page, 4)
         before = page.evaluate(SNAP, NEXT_GRAPHS)
@@ -2032,7 +2032,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
 
         page.locator(".actions button", has_text="Revert").click()
         page.wait_for_function(
-            "document.querySelector('.gtitle b')?.textContent === 'Background at the current values'")
+            "document.querySelector('.gtitle b')?.textContent === 'Background and its esd band'")
 
         # A preview up while the Pattern graph is built again draws, at the
         # last fit's view: a graph tab's trip once left it empty.
