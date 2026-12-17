@@ -58,13 +58,14 @@ async function settle() {
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 function open(props: Record<string, unknown> = {}) {
-  const calls = { count: 0, compared: undefined as any, restored: null as any, moved: 0, said: [] as string[] };
+  const calls = { count: 0, compared: undefined as any, restored: null as any, moved: 0, said: [] as string[],
+                  movedArgs: [] as unknown[] };
   app = mount(History, { target: document.body, props: {
     head: "n0004", say: (_kind: string, l: string) => calls.said.push(l),
     oncount: (n: number) => (calls.count = n),
     oncompare: (c: any) => (calls.compared = c),
     onrestore: (p: any) => (calls.restored = p),
-    onmoved: () => (calls.moved += 1),
+    onmoved: (...args: unknown[]) => { calls.moved += 1; calls.movedArgs = args; },
     ...props,
   } });
   return calls;
@@ -164,6 +165,8 @@ describe("the History tab", () => {
     expect(checkout).toHaveBeenCalledWith("n0001");
     expect(calls.said).toContain('ref.checkout("n0001")');
     expect(calls.moved).toBe(1);
+    // the window's ⌘Z needs both ends, to mark the move a jump (`undo.ts`)
+    expect(calls.movedArgs).toEqual(["n0001", "n0004"]);
   });
 
   it("opens the node's menu on right-click, in plain words", async () => {

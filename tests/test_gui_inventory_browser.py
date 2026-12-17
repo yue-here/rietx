@@ -1123,6 +1123,10 @@ def plan_probes(state):
         name.click()
         _see(_item(p, "Plan settings"))
         _see(_item(p, "Revert to"))
+        # the prototype's two groups: "Plans" only once a plan is saved
+        menu = p.get_by_role("menu")
+        _see(menu.get_by_role("group", name="rietx presets").get_by_role("menuitemradio").first)
+        assert menu.get_by_role("group", name="Plans").count() == 0
         p.keyboard.press("Escape")
         _btn(p, "+ Stage").click()
         name.click()
@@ -1134,6 +1138,8 @@ def plan_probes(state):
         form.wait_for(state="hidden")
         _revert(p)
         name.click()
+        _see(p.get_by_role("menu").get_by_role("group", name="Plans")
+             .get_by_role("menuitemradio", name="Walk plan"))
         _item(p, "Walk plan").first.click()
         p.wait_for_function(
             "[...document.querySelectorAll('section[aria-label=plan] header button.mbtn')]"

@@ -14,7 +14,34 @@
     /** a short fact after the label, in the muted ink: a count */
     note?: string;
   };
+  /** A group's heading: the rows after it, up to the next separator or
+   *  heading, are one group, which a screen reader announces by this name.
+   *  It is not a row: no click, Tab or focus lands on it. */
+  export type MenuHeading = { heading: string };
   export type MenuEntry = MenuItem | "-";
+  /** A line of a menu: a row, a separator or a group's heading. A panel's
+   *  rows that also reach the palette are `MenuEntry`s, which hold no heading. */
+  export type MenuLine = MenuEntry | MenuHeading;
+  export const isItem = (e: MenuLine): e is MenuItem => e !== "-" && !("heading" in e);
+  /** The rows as the menu draws them: a heading gathers the rows after it,
+   *  up to the next separator or heading, into one group. */
+  export type MenuBlock = MenuItem | "-" | { heading: string; rows: MenuItem[] };
+  export function menuBlocks(list: readonly MenuLine[]): MenuBlock[] {
+    const out: MenuBlock[] = [];
+    let group: { heading: string; rows: MenuItem[] } | null = null;
+    for (const e of list) {
+      if (e === "-") {
+        group = null;
+        out.push(e);
+      } else if ("heading" in e) {
+        group = { heading: e.heading, rows: [] };
+        out.push(group);
+      } else if (group) group.rows.push(e);
+      else out.push(e);
+    }
+    return out;
+  }
+  let menus = 0;
   /** Where the menu opens: `x` is its left edge, or its right edge under `align: "right"`. */
   export type MenuAt = { x: number; y: number; align?: "left" | "right" };
 </script>
@@ -45,7 +72,7 @@
     onclose,
   }: {
     at: MenuAt;
-    items: MenuEntry[];
+    items: MenuLine[];
     label: string;
     /** the button that opened the menu: a click on it toggles, never re-opens */
     anchor?: HTMLElement | null;
@@ -53,6 +80,8 @@
     onclose: () => void;
   } = $props();
 
+  /** names each group heading's id, unique on the page */
+  const uid = `rx-menu-${menus++}`;
   let el: HTMLDivElement | undefined = $state();
   let width = $state(0);
   let height = $state(0);
@@ -62,7 +91,7 @@
   let subEl: HTMLDivElement | undefined = $state();
   let subWidth = $state(0);
   let subHeight = $state(0);
-  const subRow = $derived(items.find((e): e is MenuItem => e !== "-" && e.id === openSub) ?? null);
+  const subRow = $derived(items.find((e): e is MenuItem => isItem(e) && e.id === openSub) ?? null);
   const subItems = $derived(subRow?.sub ?? null);
   const subLabel = $derived(subRow?.label ?? "");
   /** The submenu's left edge: right of its row, or left of the menu where
@@ -114,8 +143,8 @@
   function keydown(event: KeyboardEvent) {
     const target = event.target as HTMLElement | null;
     if (event.key === "ArrowRight" && target?.dataset.sub) {
-      const item = items.find((e) => e !== "-" && e.id === target.dataset.sub);
-      if (item && item !== "-") showSub(item, target, true);
+      const item = items.find((e): e is MenuItem => isItem(e) && e.id === target.dataset.sub);
+      if (item) showSub(item, target, true);
       event.preventDefault();
       return;
     }
@@ -161,35 +190,49 @@
   </div>
 {/if}
 
-{#snippet rows(list: MenuEntry[], inSub: boolean)}
-  {#each list as entry, i (entry === "-" ? `-${i}` : entry.id)}
-    {#if entry === "-"}
+{#snippet rows(list: MenuLine[], inSub: boolean)}
+  {#each menuBlocks(list) as block, i (block === "-" ? `-${i}` : "heading" in block ? `h${i}` : block.id)}
+    {#if block === "-"}
       <div class="sep" role="separator"></div>
-    {:else if entry.sub}
-      <button class="pick item" class:open={openSub === entry.id} disabled={entry.disabled}
-        title={entry.title} role="menuitem" aria-haspopup="menu" aria-expanded={openSub === entry.id}
-        data-sub={entry.id}
-        onpointerenter={(ev) => showSub(entry, ev.currentTarget)}
-        onclick={(ev) => choose(entry, ev.currentTarget)}>
-        <span class="mark" aria-hidden="true"></span>
-        <span class="label">{entry.label}</span>
-        {#if entry.note}<span class="note">{entry.note}</span>{/if}
-        <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
-      </button>
+    {:else if "heading" in block}
+      <!-- the heading names the group for a screen reader, and is no row -->
+      <div class="group" role="group" aria-labelledby="{uid}-{inSub ? 's' : ''}{i}">
+        <div class="heading" id="{uid}-{inSub ? 's' : ''}{i}" aria-hidden="true">{block.heading}</div>
+        {#each block.rows as entry (entry.id)}
+          {@render row(entry, inSub)}
+        {/each}
+      </div>
     {:else}
-      <button class="pick item" disabled={entry.disabled} title={entry.title}
-        role={entry.checked === undefined ? "menuitem"
-          : entry.radio ? "menuitemradio" : "menuitemcheckbox"}
-        aria-checked={entry.checked === undefined ? undefined : entry.checked}
-        onpointerenter={() => { if (!inSub && openSub) closeSub(); }}
-        onclick={() => choose(entry)}>
-        <span class="mark" aria-hidden="true">{#if entry.checked}<svg viewBox="0 0 16 16"
-          ><path d="M3.5 8.5l3 3 6-7" /></svg>{/if}</span>
-        <span class="label">{entry.label}</span>
-        {#if entry.note}<span class="note">{entry.note}</span>{/if}
-      </button>
+      {@render row(block, inSub)}
     {/if}
   {/each}
+{/snippet}
+
+{#snippet row(entry: MenuItem, inSub: boolean)}
+  {#if entry.sub}
+    <button class="pick item" class:open={openSub === entry.id} disabled={entry.disabled}
+      title={entry.title} role="menuitem" aria-haspopup="menu" aria-expanded={openSub === entry.id}
+      data-sub={entry.id}
+      onpointerenter={(ev) => showSub(entry, ev.currentTarget)}
+      onclick={(ev) => choose(entry, ev.currentTarget)}>
+      <span class="mark" aria-hidden="true"></span>
+      <span class="label">{entry.label}</span>
+      {#if entry.note}<span class="note">{entry.note}</span>{/if}
+      <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
+    </button>
+  {:else}
+    <button class="pick item" disabled={entry.disabled} title={entry.title}
+      role={entry.checked === undefined ? "menuitem"
+        : entry.radio ? "menuitemradio" : "menuitemcheckbox"}
+      aria-checked={entry.checked === undefined ? undefined : entry.checked}
+      onpointerenter={() => { if (!inSub && openSub) closeSub(); }}
+      onclick={() => choose(entry)}>
+      <span class="mark" aria-hidden="true">{#if entry.checked}<svg viewBox="0 0 16 16"
+        ><path d="M3.5 8.5l3 3 6-7" /></svg>{/if}</span>
+      <span class="label">{entry.label}</span>
+      {#if entry.note}<span class="note">{entry.note}</span>{/if}
+    </button>
+  {/if}
 {/snippet}
 
 <style>
@@ -268,6 +311,21 @@
 
   .item.open {
     background: var(--hover);
+  }
+
+  .group {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* a group's heading: a label on the rows below it, so the section
+     heading's step in the muted ink, its words on the labels' edge (the
+     tick's column, 16px, and the row's gap and padding, 6px each) */
+  .heading {
+    padding: 6px 10px 2px 28px;
+    font-size: var(--text-xs);
+    color: var(--muted);
+    white-space: nowrap;
   }
 
   .sep {
