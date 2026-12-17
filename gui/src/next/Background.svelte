@@ -201,9 +201,15 @@
       `instrument.background.lambda_smooth = ${next}`);
   }
 
+  /** What the graph shows, in words short enough that the title keeps them
+   *  whole beside its controls at 1440 px (Yue, 2026-12-17: "The title says
+   *  background at the current v ... This isn't very informative"). The curve
+   *  is at the working values; the manual says so. */
+  const TITLE = "Background and its esd band";
+
   const titleTip = $derived(
     (previewing ? `Background preview: the band once ${drawnHolds.length} pending hold`
-      + `${drawnHolds.length === 1 ? "" : "s"} apply` : "Background at the current values")
+      + `${drawnHolds.length === 1 ? "" : "s"} apply` : TITLE)
     + (error ? `. Edit refused: ${error}` : "")
     + (loadError ? `. Band refused: ${loadError}` : ""));
 
@@ -307,7 +313,7 @@
   <div class="ghead">
     <!-- the whole line as its tooltip, since the title is what gives way (B1) -->
     <div class="gtitle" title={titleTip}>
-      {#if previewing}<b class="pv">Background preview</b>{:else}<b>Background at the current values</b>{/if}
+      {#if previewing}<b class="pv">Background preview</b>{:else}<b>{TITLE}</b>{/if}
       {#if loadError}<span class="bad">Band refused</span>
       {:else if error}<span class="bad">Edit refused</span>
       {:else if busy}<span>waiting for the run</span>{/if}
