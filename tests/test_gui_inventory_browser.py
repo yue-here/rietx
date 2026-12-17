@@ -51,16 +51,14 @@ PAGE = "next"
 OUTPUT = Path(__file__).parent / "output" / "gui-inventory"
 
 #: Rows whose home is "removed" or "dropped" (WP-2214 § The inventory, and
-#: WP-2243 Q13 for 189 and 190). Nothing to reach.
+#: WP-2243 Q13 for 189 and 190). Nothing to reach. Row 213, the start screen's
+#: lockup and version, came back on Yue's word of 2026-12-17.
 REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175, 189,
-           190, 211, 213, 247}
+           190, 211, 247}
 
 #: Rows the probe ran on and did not reach, each with the WP-2378 task that
 #: builds its home. Delete a line when its row is reached.
-GAPS: dict[int, str] = {
-    94: "the value popover's = button, which waits on a route serving `add_variable` and an "
-        "expression tie (the milestone's owed list)",
-}
+GAPS: dict[int, str] = {}
 
 #: Rows whose home exists only in a state these fixtures do not make, with the
 #: reason. A Skip raised by a probe lands here; one not listed fails.
@@ -319,6 +317,26 @@ def _over(page):
 
 def _picture(page, selector: str) -> bytes:
     return page.locator(selector).first.screenshot()
+
+
+#: Fewer pixels than this changing by more than a few grey levels is rendering
+#: noise, never a drawn change. Row 55's first check passed on three corner
+#: pixels one grey level apart while nothing was wired (WP-2378). The rows below
+#: measured 5245 (a candidate's dashed lines), 69019 (a pan) and 150104 (a
+#: rotation) pixels on 2026-12-17 (chromium, 1440 x 900).
+CHANGED_PIXELS = 200
+
+
+def _changed(before: bytes, after: bytes) -> int:
+    """How many pixels two screenshots of one element differ in, past a few grey levels."""
+    from io import BytesIO
+
+    from PIL import Image, ImageChops
+
+    a, b = (Image.open(BytesIO(x)).convert("RGB") for x in (before, after))
+    if a.size != b.size:
+        return a.size[0] * a.size[1]
+    return sum(1 for v in ImageChops.difference(a, b).convert("L").getdata() if v > 8)
 
 
 def _tidy(page) -> None:
@@ -675,7 +693,7 @@ def pattern_probes(state):
             before = _picture(p, ".pattern .host")
             right.click()
             _frames(p, 4)
-            assert _picture(p, ".pattern .host") != before, "› moved nothing"
+            assert _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS, "› moved nothing"
         finally:
             _btn(p.locator(".pattern .gctl"), "Show all").click()
         _frames(p)
@@ -761,7 +779,8 @@ def graphs_probes(state):
         p.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.55, steps=8)
         p.mouse.up()
         _frames(p, 6)
-        assert _picture(p, ".structgraph canvas") != before, "a drag did not rotate the view"
+        assert _changed(before, _picture(p, ".structgraph canvas")) >= CHANGED_PIXELS, \
+            "a drag did not rotate the view"
 
     def r73(p):
         structure(p)
@@ -900,12 +919,77 @@ def params_probes(state):
         _see(p.locator("section.model button.ink.picked"))
 
     def r94(p):
+        """The popover's limits and its `=`: tie a value to a new user
+        variable, see it tied, untie it, and leave the model as found."""
         p.locator("section.model button.ink[data-path]").first.click()
         pop = p.locator("#value-popover")
         _see(pop)
         _see(pop.get_by_role("spinbutton", name="lower limit").or_(
             pop.get_by_role("textbox", name="lower limit")))
-        _see(_btn(pop, "="), timeout=1500)
+        p.keyboard.press("Escape")
+        apply = _btn(p.locator(".actions"), "Apply")
+
+        def applied():
+            apply.click()
+            # landed: nothing is pending, so Apply is disabled again
+            p.wait_for_function("[...document.querySelectorAll('.actions button')]"
+                                ".every((b) => b.textContent.trim() !== 'Apply' || b.disabled)",
+                                timeout=15_000)
+            _frames(p)
+
+        # a user variable at La Biso's own value, so the walk leaves the
+        # model as it found it, from the section's own line
+        start = next(r for r in client.get("/api/params")[1]["parameters"]
+                     if r["path"] == "phases.0.atoms.0.biso")["value"]
+        add = _btn(p.locator("section.model"), "Add user variable")
+        add.scroll_into_view_if_needed()
+        p.wait_for_timeout(900)
+        add.click()
+        p.get_by_role("textbox", name="variable name").fill("Bm")
+        p.get_by_role("textbox", name="variable value").fill(repr(start))
+        _btn(p.locator("section.model"), "Add").click()
+        _see(p.locator("section.model .row[data-row='vars.Bm']"))
+        # La's Biso follows it: the = button, the variable's name, Enter
+        open_band(p, "LaB6")
+        biso = p.locator("section.model button.ink[data-path='phases.0.atoms.0.biso']")
+        biso.scroll_into_view_if_needed()
+        p.wait_for_timeout(900)
+        biso.click()
+        _btn(p.locator("#value-popover"), "Use a formula").click()
+        editor = p.get_by_role("textbox", name="value")
+        assert editor.input_value().strip() == "="
+        p.keyboard.type("Bm")
+        p.keyboard.press("Enter")
+        p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
+        applied()
+        tie = next(r for r in client.get("/api/params")[1]["parameters"]
+                   if r["path"] == "phases.0.atoms.0.biso")["tie"]
+        assert tie and tie["user"] and tie["terms"] == [["vars.Bm", 1.0]], tie
+        # shown as tied: it opens as its formula, with Untie beside the =
+        biso.scroll_into_view_if_needed()
+        p.wait_for_timeout(900)
+        biso.click()
+        _see(p.locator("#value-popover"))
+        assert editor.input_value() == "= Bm"
+        assert _btn(p.locator("#value-popover"), "Back to a plain value").get_attribute(
+            "aria-pressed") == "true"
+        box = p.locator("#value-popover").bounding_box()
+        assert box["x"] + box["width"] <= p.viewport_size["width"], box   # inside the window
+        _btn(p.locator("#value-popover"), "Untie").click()
+        applied()
+        tie = next(r for r in client.get("/api/params")[1]["parameters"]
+                   if r["path"] == "phases.0.atoms.0.biso")["tie"]
+        assert tie is None, tie
+        # the variable goes too, from its own popover
+        var = p.locator("section.model button.ink[data-path='vars.Bm']")
+        var.scroll_into_view_if_needed()
+        p.wait_for_timeout(900)
+        var.click()
+        _btn(p.locator("#value-popover"), "Delete variable").click()
+        applied()
+        rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
+        assert "vars.Bm" not in rows
+        assert rows["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
 
     def r95(p):
         if not p.locator("section.model button.ink.cue-lo, section.model button.ink.cue-hi").count():
@@ -970,16 +1054,17 @@ def params_probes(state):
         _item(p, "Anisotropic ADPs").first.click()
         _frames(p)
         try:
-            lines = p.locator("table.atomtab tr.adp")
-            _see(lines.filter(has_text="U₁₁"), timeout=5000)
-            # the fold opens the components symmetry ties or zeroes
-            lines.first.locator("button.fold").click()
-            _see(lines.first.locator(".row").filter(has_text="U₃₃"))
+            # the matrix (the maintainer's ruling of 2026-12-17): La on its
+            # cubic site has one free element, and the rest name it or read 0
+            matrix = p.locator("table.atomtab tr.uij")
+            _see(matrix.first.locator('[data-u="U₁₁"] button.ink'), timeout=5000)
+            _see(matrix.nth(1).locator('[data-u="U₂₂"] .rel').filter(has_text="= U₁₁"))
+            _see(matrix.first.locator('[data-u="U₁₂"] .rel').filter(has_text="0"))
         finally:
             # back to isotropic, through the menu that turned it on
             atom_menu(p)
             _item(p, "Anisotropic ADPs").first.click()
-            p.wait_for_function("!document.querySelector('table.atomtab tr.adp')", timeout=5000)
+            p.wait_for_function("!document.querySelector('table.atomtab tr.uij')", timeout=5000)
             _wait_idle(client)
             _refit(client)
 
@@ -1100,6 +1185,10 @@ def plan_probes(state):
         name.click()
         _see(_item(p, "Plan settings"))
         _see(_item(p, "Revert to"))
+        # the prototype's two groups: "Plans" only once a plan is saved
+        menu = p.get_by_role("menu")
+        _see(menu.get_by_role("group", name="rietx presets").get_by_role("menuitemradio").first)
+        assert menu.get_by_role("group", name="Plans").count() == 0
         p.keyboard.press("Escape")
         _btn(p, "+ Stage").click()
         name.click()
@@ -1111,6 +1200,8 @@ def plan_probes(state):
         form.wait_for(state="hidden")
         _revert(p)
         name.click()
+        _see(p.get_by_role("menu").get_by_role("group", name="Plans")
+             .get_by_role("menuitemradio", name="Walk plan"))
         _item(p, "Walk plan").first.click()
         p.wait_for_function(
             "[...document.querySelectorAll('section[aria-label=plan] header button.mbtn')]"
@@ -1655,12 +1746,31 @@ def indexing_probes(state):
         _see(_btn(lens, "Delete the line"))
 
     def r55(p):
+        # the highlight itself, read off the DOM: a pixel comparison passed here
+        # while nothing was wired, on three corner pixels one grey level apart
         picked(p)
         _graph(p, "Pattern")
-        before = _picture(p, ".pattern .host")
-        p.locator("table.lines tbody tr").nth(2).hover()
-        _frames(p, 4)
-        assert _picture(p, ".pattern .host") != before, "hovering a row lights nothing on the plot"
+        lit = p.locator(".pattern .lensmark.lit, .pattern .litline")
+        assert not lit.count(), "a line is lit before any hover"
+        # a used line, so it has a lens; the chosen line has its own ring
+        row = p.locator("table.lines tbody tr:not(.off):not(.sel)").nth(1)
+        row.hover()
+        _frames(p, 2)
+        _see(lit, timeout=1500)
+        assert "lit" in (row.get_attribute("class") or ""), "the hovered row is not lit"
+        # a used line at the whole view has a lens, so its ring is the mark
+        ring = p.locator(".pattern .lensmark.lit")
+        assert ring.count() == 1, "the hovered line's lens has no ring"
+        # and back: the pointer on that lens lights its row
+        box = ring.first.bounding_box()
+        p.mouse.move(2, 2)
+        _frames(p, 2)
+        assert not lit.count(), "the ring stayed after the pointer left the row"
+        p.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=4)
+        _frames(p, 2)
+        assert p.locator("table.lines tbody tr.lit").count() == 1, "hovering a lens lights no row"
+        _see(ring, timeout=1500)
+        p.mouse.move(2, 2)
 
     def searched(p):
         picked(p)
@@ -1695,7 +1805,8 @@ def indexing_probes(state):
         before = _picture(p, ".pattern .host")
         p.locator("table.cands tbody tr").nth(1).hover()
         _frames(p, 4)
-        assert _picture(p, ".pattern .host") != before, "hovering a candidate draws no lines"
+        assert _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS, \
+            "hovering a candidate draws no lines"
 
     def r207_210(p):
         searched(p)
@@ -1824,6 +1935,11 @@ def start_probes(url):
         more.first.click()
         _see(_item(p, "Open a fresh copy"))
 
+    def r213(p):
+        start = p.locator('section[aria-label="Start"]')
+        _see(start.get_by_role("img", name="rietx"))
+        _see(start.get_by_text(re.compile(r"^Version \S+$")))
+
     def r219_220(p):
         _btn(p, "New project…").click()
         dialog = p.get_by_role("dialog", name="New project")
@@ -1835,7 +1951,7 @@ def start_probes(url):
         _btn(p, "Open…").click()
         _see(p.get_by_role("dialog", name="browse the filesystem"))
 
-    return url, [(212, r212_217), (215, r212_217), (216, r212_217),
+    return url, [(212, r212_217), (213, r213), (215, r212_217), (216, r212_217),
                  (217, r212_217), (219, r219_220), (220, r219_220), (224, r224),
                  (218, _skip(218)), (214, _skip(214))]
 

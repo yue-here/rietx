@@ -61,16 +61,18 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 - Space-group symbols are typeset in a serif face, with italics, subscripts and overbars, and take no comma. [Yue 2026-11-06, 2026-11-07]
 - Identifiers that are words, such as Wyckoff letters, use the text face. [Yue 2026-11-07]
 - Every font is served by the app itself. No built file names a remote host, which `tests/test_gui_dist.py` checks. [inferred, WP-1010]
-- A type size is a role. Each step names what it sets: prose; a control and everything on its row; a chip and a section heading. Steps scale with density once the Settings dialog piece adds it. Mono is a family and sets no size of its own. `gui/src/lib/style.test.ts` fails a size that is not a step. [Yue, WP-1201, for the principle; inferred, WP-1201, for the roles]
+- A type size is a role. Each step names what it sets: prose; a control and everything on its row; a chip and a section heading. Steps scale with density, one pixel a stop. A number set in a ring keeps its size, because the ring does not grow. Mono is a family and sets no size of its own. `gui/src/lib/style.test.ts` fails a size that is not a step. [Yue, WP-1201, for the principle; inferred, WP-1201, for the roles; inferred 2026-12-17, WP-2378, for the pixel a stop and the ring]
 - Secondary text, such as a unit or a caption, is marked by the muted ink alone. It takes its neighbours' size. [Yue 2026-12-16]
 - Headings are sentence case app-wide, with weight setting them apart. No heading, column head or label is uppercase or tracked. Today's `h2, h3` rule in `app.css` is uppercase, and the sentence-case piece moves it. [Yue 2026-11-06, 2026-11-09; inferred for column heads]
 - A selected item never changes weight. A bolder word is wider, so it re-wraps its line and moves what is under it. Today's `.tab.on` sets a heavier weight, and the piece that next touches tabs drops it. [inferred, from principle 4 and the site]
 - Held rows fold into one line in the crystallographer's notation, such as `a = b = c, α = β = γ = 90°`, built from the symmetry. Only rows that cannot be freed fold. [Yue 2026-11-06]
+- An anisotropic atom's U^ij is a 3 × 3 matrix under the atom, in the x, y and z columns. Only the upper triangle is drawn, since U is symmetric by definition. A free element shows its value and its box. An element the site symmetry ties is greyed and names what it equals, such as `= U₁₁`, `= ½U₁₁` or `0`. The element named is the first of U₁₁, U₂₂, U₃₃, U₁₂, U₁₃, U₂₃ that the DOF moves, so the diagonal comes first. This amends the fold line the U^ij rows took on 2026-12-17 (WP-2378, G2). [Yue 2026-12-17 for the matrix and the named elements; inferred for the triangle and the naming order, from the site-symmetry tables]
 
 ## Spacing and density
 
 - Density has three stops: reading, default and compact. The default sits between the other two. Row height, bar heights and type size move together, and Settings offers the choice. [Yue 2026-11-06]
-- Until the Settings dialog piece adds density tokens, spacing uses `--s1`, `--s2` and `--s3`, and every control's padding is two of them. [inferred, WP-1201]
+- Density is the person's choice, kept with the theme, and the default stop is the page as it was before Settings offered it. It moves the type steps, the parameter rows, the top and status bars, the graph title bar, the action bar and the tab strips, at the prototype's values. A bar the prototype leaves to its contents moves by the prototype's step between stops, held in a bar-height token per bar in the rebuilt page's stylesheet. Buttons keep their height, as the prototype's do. [Yue 2026-11-07 for the dialog; built on Yue's note of 2026-12-17; inferred, WP-2378, for where it is kept and for the two bars]
+- Spacing uses `--s1`, `--s2` and `--s3`, and every control's padding is two of them. Spacing does not move with density. [inferred, WP-1201; inferred 2026-12-17 for density, from the prototype]
 - Bars earn their height. No bar is empty and no bar is crowded. The graph title shares a row with the view's controls, and the action bar is one row. [Yue 2026-11-07]
 - Space separates groups. A gap sits above each group and each table. Rows inside a section carry no rules, and a rule sits above a group or a table. [Yue 2026-11-07]
 - A family of parameters for one effect is a group, and a single parameter is a row. Groups follow the refinement order. [Yue 2026-11-07]
@@ -91,7 +93,7 @@ The drawings live in `gui/src/app.css`, and the rebuilt page's own in `gui/src/n
 | Segmented choice | One of N views or modes | A sunken track with one raised option, so a choice never looks like an action (`.segmented`) | [Yue 2026-11-07] |
 | Tab | One of N panels | A word over a rule. The current word is ink over an accent underline | [inferred, from the site] |
 | Row pick | Select this row (a history node, a group header, a recent project) | A button that gave up its box, because the whole row is the target. It keeps the row's type and ink, and the row carries its own hover ground, or it reads as prose (`.pick`) | [inferred, WP-1201, WP-1204] |
-| Checkbox | A parameter refines | A pale accent tint with an accent tick. It sits by the parameter it controls, never by a follower | [Yue 2026-11-07] |
+| Checkbox | A parameter refines, or anything else is on (a peak used, a setting chosen) | A pale accent tint with an accent tick, the same drawing on every panel and never the platform's own box. It sits by the parameter it controls, never by a follower | [Yue 2026-11-07; Yue 2026-12-17 asked why peak picking's boxes differed, and principle 3 answers it] |
 | Padlock | A parameter is held | The one stroked padlock, never an emoji, the same on every row. A cell with a checkbox cell's geometry, so locking moves no number. No column heading | [Yue 2026-11-07; Yue 2026-11-22 for one padlock] |
 | Editable value | A number you can change | A tinted cell, the whole cell the target. Its editor floats over the cell and shows the whole number | [Yue 2026-11-07] |
 | Dialog field | A value typed into a form | A bordered box, because it is a control. The label column fits the longest label | [inferred; Yue 2026-11-08 on the overlapping label] |
@@ -113,6 +115,7 @@ The drawings live in `gui/src/app.css`, and the rebuilt page's own in `gui/src/n
 
 - Graphs sit on the left in tabs: Pattern, Peaks, Background and Structure. The model sits on the right in tabs: Parameters, Interactive, Plan and Text. The right-hand tabs switch mode, and two modes never show together. [Yue 2026-11-07]
 - The top bar holds, left to right, the graphs toggle, the workflow menu, the project name (which opens the File menu), Settings and the model toggle. The status bar holds the console toggle at its left. The bars never change, so no toggle moves. [Yue 2026-11-07 on the shape; inferred for the fixed bars]
+- Work the window does in the background reports its progress in the status bar, beside Stop, in a run's `(k/N)` form. A graph's title keeps its own text. [Yue 2026-12-17, WP-2376: "Status bar is the right place."; inferred for work other than a saved series' recompute]
 - Both side panels collapse, each from a button on its own side that never moves. Graphs and model cannot both be hidden. [Yue 2026-11-07]
 - The panels resize as in VS Code. The atom table is fully visible by default. [Yue 2026-11-07]
 - Below a width computed from the panels' minimums, the window is one column, graphs above the model. The page never scrolls sideways. [Yue 2026-11-07]
@@ -136,10 +139,11 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 7. A control never covers what it is about. The view leaves room above the data for marks and the selection bar. [Yue 2026-11-08]
 8. No click moves the layout unless it asks to (principle 4). [Yue 2026-11-08]
 9. Hover previews the click. A dashed outline shows where a click would place something, and a mark shows the danger colour while Option is held over it. [Yue 2026-11-08]
-10. Every edit can be undone. [Yue 2026-11-08] ⌘Z takes back pending edits first, then applied edits, each by checking out the node before it. ⇧⌘Z goes forward again. ⌘Z never steps back across a refinement run: there it stops and the status bar points to History. [Yue 2026-12-17, ruling (c)]
+10. Every edit can be undone. [Yue 2026-11-08] ⌘Z takes back pending edits first. Then it takes back applied edits, refinement runs and merges, each by checking out the node before it. At a merge that is the first parent, the node the merge was made on. ⇧⌘Z goes forward again. A step back deletes nothing: every node stays in the history. A move made in History is not undone; ⌘Z steps back from where it landed. [Yue 2026-12-17, ruling (b): "let's do b, then." It replaced ruling (c) of the same day, under which ⌘Z stopped at a run.]
 11. Ask when the program cannot tell which of several things you mean, and offer the candidates. An action aimed at one object happens at once. An action that reaches past what you pointed at warns first, unless undo can bring the work back. [Yue 2026-11-08]
 12. Right-click opens a context menu holding the object's bar actions, and Delete there acts at once. This replaces the first GUI's right-click that removed a peak. [Yue 2026-11-08]
 
+- A table row that has a context menu shows a ⋯ button while the row is hovered or selected, and the ⋯ opens the same menu. A one-button trackpad then has a visible way in. On a Mac, Control-click opens the menu too, and only ⌘ adds to a selection. [Yue 2026-12-17 asked for the clue; inferred for the form, from the start screen's rows]
 - Modifier keys keep one meaning each: Option removes, Shift extends a range, and ⌘ (Ctrl elsewhere) adds to a selection. [inferred, from the rounds on selection and peaks]
 - Selecting several values and typing one number sets them all. A selection of differing values reads "Mixed". [Yue 2026-11-07 asked for it; inferred for the word]
 - Work saves itself, and there is no Save command. ⌘S answers with a short "Saved". [Yue 2026-11-07]
@@ -155,18 +159,21 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 ## Numbers and words on screen
 
 - Numbers are aligned on the decimal point. A number from 0.01 up to below 10 000 is written plain, and one outside that range in scientific notation. Atom-table numbers are always plain. [Yue 2026-11-07 for scientific by default; Yue 2026-11-09 for the range]
+- Settings' Numbers offers "Scientific when small or large", the default, and "Plain". Plain writes every number plain. The choice is the person's, kept with the theme. It reaches every display of a refined value: Parameters, the Interactive tab's sliders, History's comparison and a series' values. `gui/src/lib/numslot.ts` decides the form, and `gui/src/lib/numslot.test.ts` lists each file that writes a number itself and why. [Yue 2026-11-07 for the dialog; the prototype for the words; built on Yue's note of 2026-12-17; inferred 2026-12-17, WP-2378, for every display]
 - Switching a number between plain and scientific moves nothing. Each number slot reserves room for an exponent, and the slots come from the last fit, never from an edit. A column a reader scans keeps fixed decimal places. [Yue 2026-11-07; inferred for the slots, and for scanned columns from WP-1209]
 - Units follow the value, on the number side, in one column. Sliders are the exception: their units live in the range pop-up. [Yue 2026-11-07]
 - Groups such as cell parameters align on the decimal point. [Yue 2026-11-06]
 - No caption or readout restates what the plot shows. [Yue 2026-11-07]
 - Labels are few and plain, in sentence case, and use the field's term: "user variables" for the values a person defines. [Yue 2026-11-08 for the name; inferred for the rest]
 - A placeholder is a word, such as `default`, never a plausible number. A box with no default has no placeholder. [inferred, WP-1206]
+- A placeholder is set in the words' face, even in a number box whose value is mono. [Yue 2026-12-17, who asked why it was mono]
 - No centre dot separates facts. Where there is room, each fact takes a label or a column (`Facts.svelte`). In a tooltip, a readout or a one-line status, commas and plain words separate them. A dot inside a product or a hydrate's formula is a symbol and stays. `gui/src/lib/style.test.ts` checks it. [Yue 2026-12-09 for the dots and the structure; inferred for where commas do]
 - No tab label is shortened, and no button grows to fill its row. [inferred, WP-1034]
 - What a name means is a `rietx.help` entry, and a short label comes from that entry's label field. [inferred, WP-1203, WP-1209]
 - History's comparison gives each changed parameter twice. One column holds the change itself. A muted column beside it holds the change as a percentage of the earlier value's size, to three significant figures. [Yue 2026-12-17; inferred, WP-1217 for the muted column and the three figures]
 - Text in prose takes the minus sign −, and a number a person may copy takes the hyphen-minus -. [inferred, WP-1213]
 - Any sentence the GUI shows (help, empty states, error text) is written under the house documentation style (the `yue-docs-style` skill), in British spelling. [inferred, WP-1201]
+- Each sentence the GUI shows has one clause. A second idea takes a sentence of its own. [Yue 2026-12-17: "It's easier to read short sentences than long sentences with lots of clauses."]
 - The Refine choice that runs every ticked parameter together to convergence is called "As ticked", never "One cycle": in the field a cycle is one least-squares iteration. [Yue 2026-11-22]
 
 ## Plots
@@ -177,6 +184,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 - Horizontal gridlines run from the intensity ticks across the pattern, as the prototype draws them. No vertical gridlines, no title inside the plot, no shadow. [Yue 2026-11-07, adopting rietx's plot conventions; Yue 2026-11-21 for the horizontal gridlines]
 - A scale's mark (√, log, Δ/σ) sits in its axis's tick-label column over the top labelled tick, never in a column of its own and never on a label. [Yue 2026-11-21]
 - Every curve and mark stays inside the plot area at any zoom. Nothing is drawn into the axis margins. [inferred, WP-2200]
+- No plot shrinks to make room for a control. A control on a plot stays within the plot area's width, and a mark under it gives way. The ‹ › pan buttons sit in line with the x tick labels, at the plot area's left and right edges, and a tick label under a shown button is not drawn. This amends the first placement, which set ‹ outside the plot area and › well in from its corner, under the tick labels. [Yue 2026-12-17]
 - A legend puts its symbols in one column on the left, with the labels aligned after them. A colour key goes in empty space inside the plot, never in a margin of its own. [Yue 2026-11-08]
 - The hover readout is a strip under the plot, never a box that follows the pointer. A new fact about a mark goes in the strip. The strip's shape follows the data, the tab and the curve toggles, and never the pointer. A slot that varies as the pointer sweeps keeps its place and empties, so the plot above never resizes. [inferred, WP-1213]
 - The pointer line is solid text ink (`--fg`), because a dotted muted line is an excluded region's edge. A mark that carries no quantity takes chrome ink and never borrows the muted ink. [inferred, WP-1210, WP-1213]

@@ -44,6 +44,7 @@
     defaults,
     fixFormat,
     formatParts,
+    labSource,
     maxDecimals,
     parseTyped,
     posFrac,
@@ -58,8 +59,10 @@
   } from "../lib/interactive";
   // the box opens as a Parameters cell does: one editor rule (WP-2223)
   import { editText } from "../lib/numslot";
+  import { numberFormat } from "../lib/prefs.svelte";
   import type { InteractiveDraft } from "../lib/recovery";
   import { normalize, type ParamRow } from "../lib/table";
+  import { anodeOf, type Anode } from "./instrument";
   import { unitText } from "./words";
 
   let {
@@ -67,6 +70,7 @@
     busy = false,
     corpus = null,
     context,
+    anodes = [],
     phaseNames = [],
     say = () => {},
     onpending = () => {},
@@ -78,6 +82,9 @@
     corpus?: HelpCorpus | null;
     /** the last fit's widest window peak and highest angle, the ranges' unit */
     context: RangeContext;
+    /** `GET /api/capabilities`'s anodes: a source that is one opens the
+     *  sliders on help.py's typical ranges (`lib/interactive.ts:TYPICAL`) */
+    anodes?: readonly Anode[];
     phaseNames?: readonly string[];
     say?: Say;
     /** how many slider values are pending */
@@ -135,17 +142,21 @@
   // keyed by value: the shell builds a new context and name list on every
   // curves fetch, and an unchanged one must not rebuild the sliders or send
   // the preview again
-  const contextKey = $derived(`${context.fwhm} ${context.thetaMaxDeg}`);
+  const lab = $derived(labSource(rows, (w) => anodeOf(anodes, w) !== ""));
+  const ranges = $derived<RangeContext>({ ...context, lab });
+  const contextKey = $derived(`${context.fwhm} ${context.thetaMaxDeg} ${lab}`);
   const namesKey = $derived(phaseNames.join("\n"));
 
   // the sliders follow the rows and the curves the ranges are measured on; a
-  // range the person set is kept (`prior`)
+  // range the person set is kept (`prior`). Settings' Numbers choice fixes
+  // each slider's format (`fixFormat`), so a change rebuilds them too.
   $effect(() => {
     const r = rows, c = corpus;
     void contextKey;
     void namesKey;
+    void numberFormat.value;
     untrack(() => {
-      const ctx = context, names = phaseNames;
+      const ctx = ranges, names = phaseNames;
       const prior = new Map(sliders.map((s) => [s.path, s]));
       // a computed range reads in the value box's digits (WP-2218)
       sliders = buildSliders(r, c, ctx, names, prior).map((s) => (s.custom ? s : roundRange(s)));
@@ -312,7 +323,7 @@
   }
 
   function restoreDefault(s: Slider) {
-    const raw = defaults(s.kind, s.ref, s.bound, context);
+    const raw = defaults(s.kind, s.ref, s.bound, ranges, s.path);
     const d = roundRange({ ...s, ...raw, ...fixFormat(raw.lo, raw.hi, s.ref) });
     replace(s, { lo: d.lo, hi: d.hi, track: d.track, custom: false });
     showRange(d);
@@ -647,7 +658,7 @@
     height: 22px;
   }
 
-  .track input {
+  .track input[type="range"] {
     width: 100%;
     margin: 0;
     accent-color: var(--accent);

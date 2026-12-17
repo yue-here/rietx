@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  buildSliders, channelIndex, defaults, fixFormat, formatParts, parseTyped,
+  buildSliders, channelIndex, defaults, fixFormat, formatParts, labSource, parseTyped,
   plainText, posFrac, PreviewQueue, rangeText, readNumber, roundRange, STEPS, valueAt,
 } from "./interactive";
 import { editText } from "./numslot";
@@ -51,6 +51,54 @@ describe("the range a slider opens on (WP-2128)", () => {
     expect([r.lo, r.hi]).toEqual([-0.05, 0.05]);
     const s = defaults("scale", 0, [0, Infinity], CTX);
     expect(s.track).toBe("lin");
+  });
+});
+
+describe("the range under a laboratory source (WP-2378)", () => {
+  const LAB = { ...CTX, lab: true };
+
+  it("opens a width term on help.py's typical range, however small the last fit", () => {
+    // ×¼ to ×4 of U = 0.0011 moved the fluorapatite peak at 31.9° by 3 % of its height
+    expect(defaults("gauss", 0.0011, [-Infinity, Infinity], LAB, "instrument.profile.u"))
+      .toEqual({ lo: 0, hi: 0.05, track: "lin" });
+    expect(defaults("lor", 0.001, [0, 180], LAB, "instrument.profile.x"))
+      .toEqual({ lo: 0.001, hi: 0.05, track: "lin" });
+    expect(defaults("lor", 0.02, [0, Infinity], LAB, "phases.1.lor_size"))
+      .toEqual({ lo: 0, hi: 0.3, track: "lin" });
+  });
+
+  it("widens the typical range to take in a last fit outside it", () => {
+    const r = defaults("disp", 0.0693, OPEN, LAB, "instrument.geometry.sample_displacement");
+    expect([r.lo, r.hi]).toEqual([-0.05, 0.0693]);
+  });
+
+  it("moves a cell length by help.py's 1000 ppm either way", () => {
+    const r = defaults("cell", 10, OPEN, LAB, "phases.0.cell.a");
+    expect(r.lo).toBeCloseTo(9.99, 12);
+    expect(r.hi).toBeCloseTo(10.01, 12);
+  });
+
+  it("keeps the measured ranges for a scale, and for every family off a laboratory source", () => {
+    expect(defaults("scale", 3, [0, Infinity], LAB, "phases.0.scale")).toEqual({ lo: 1.5, hi: 6, track: "log" });
+    expect(defaults("gauss", 0.01, [0, Infinity], CTX, "instrument.profile.u"))
+      .toEqual({ lo: 0.0025, hi: 0.04, track: "log" });
+  });
+
+  it("calls a source laboratory when its lines, in order, are an anode's", () => {
+    const cu = [1.5405929, 1.5444274];
+    const match = (w: number[]) => w.length === cu.length && w.every((x, i) => Math.abs(x - cu[i]) < 2e-4);
+    const lines = [row("instrument.source.lines.1.wavelength", 1.5443),
+                   row("instrument.source.lines.0.wavelength", 1.5405), row("instrument.zero_shift", 0)];
+    expect(labSource(lines, match)).toBe(true);
+    expect(labSource([row("instrument.source.lines.0.wavelength", 0.413909)], match)).toBe(false);
+    expect(labSource([row("instrument.zero_shift", 0)], match)).toBe(false);
+  });
+
+  it("builds every slider of a laboratory pattern on its typical range", () => {
+    const rows = [row("instrument.profile.w", 0.0028, { lo: 1e-8, hi: 32400 }), row("phases.0.gauss_size", 0)];
+    const [w, g] = buildSliders(rows, null, LAB);
+    expect([w.lo, w.hi, w.track]).toEqual([0.001, 0.02, "lin"]);
+    expect([g.lo, g.hi]).toEqual([0, 0.05]);
   });
 });
 

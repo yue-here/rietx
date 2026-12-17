@@ -53,10 +53,11 @@ screenshots come from `docs/manual/make_screenshots.py`.
 
 ### Inherited
 
-- **2026-12-16, from WP-2376 task 1 (PR #2307).** The external annotations wait on a saved
-  series, and WP-2376 now proposes its stored format to Yue. Under either layout proposed
-  there, annotations would be one more list in the series settings document. Whether they are
-  a library field or GUI-only stays this WP's question.
+- **2026-12-17, from WP-2376 tasks 2-5 (PR #2317).** The saved series exists once that PR
+  merges: Yue ruled the `series/` folder on 2026-12-17, and `series/series.json` (its own
+  `format_version` "1", `src/rietx/gui/series_store.py`) is where GUI-only annotations would
+  be one more list. Adding one is a stored-format change, so it bumps that version and comes
+  to Yue. Whether they are a library field or GUI-only stays this WP's question.
 - **2026-11-22, from the issue triage (#133, #141): both issues' asks have
   landed, so the round's batch proposes closing them now.** Checked at
   `f590981ab`. #133 asked for a trace on the experiment's own axis with the

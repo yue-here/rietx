@@ -18,6 +18,7 @@ import type { Curves } from "rxplot";
 import type { HelpCorpus } from "./help";
 import { paramKey, resolve } from "./help";
 import { fnmatch } from "./fnmatch";
+import { wantsSci } from "./numslot";
 import type { ParamRow } from "./table";
 
 /** How a slider's default range is built (WP-2128 § Context, the prototype's rules). */
@@ -52,6 +53,44 @@ export const DISPLACEMENT_SPAN_MM = 0.1;
 /** The peak width the ranges are built from when the last fit has none to measure. */
 export const FALLBACK_FWHM_DEG = 0.1;
 
+/**
+ * The range a slider opens on under a laboratory source: `rietx.help`'s
+ * `typical` for the family, in its own units (help.py is the one authority for
+ * what a parameter is). Those ranges are a laboratory diffractometer's: help.py
+ * says so for U, W, X and Y, quotes sizes at Cu Kα, and an aligned
+ * diffractometer for the zero shift. So they apply only where the source's
+ * lines are an anode's (`RangeContext.lab`); elsewhere the ranges are measured
+ * from the last fit's peaks (`defaults`). A low end of 0 is the family's
+ * default where help.py's typical range starts above it: the axial terms are
+ * off at 0. `tests/test_gui_slider_ranges.py` holds every number to help.py.
+ *
+ * *(Chosen: WP-2378, 2026-12-17 — Yue: "some of the ranges we've chosen don't
+ * really change the peak shape by very much". On the fluorapatite example the
+ * old ×¼ to ×4 of U changed the peak at 31.9° by 3 % of its height and ×½ to ×2
+ * of X by 2 % at every angle; over these ranges every family changes one of the
+ * Peaks graph's three windows by 32 % to 122 %, WP-2378 § Plot group.)*
+ */
+export const TYPICAL: Readonly<Record<string, readonly [number, number]>> = {
+  "instrument.profile.u": [0, 0.05],
+  "instrument.profile.v": [-0.05, 0],
+  "instrument.profile.w": [0.001, 0.02],
+  "instrument.profile.x": [0.001, 0.05],
+  "instrument.profile.y": [0, 0.05],
+  "instrument.zero_shift": [-0.05, 0.05],
+  "instrument.geometry.sample_displacement": [-0.05, 0.05],
+  "instrument.geometry.axial_sl": [0, 0.05],
+  "instrument.geometry.axial_hl": [0, 0.05],
+  "phases.*.lor_size": [0, 0.3],
+  "phases.*.lor_strain": [0, 0.3],
+  "phases.*.gauss_size": [0, 0.05],
+  "phases.*.gauss_strain": [0, 0.05],
+};
+
+/** A cell length's typical refined shift, as a fraction: help.py's "refined
+ *  shifts are 10-1000 ppm", whose top end the slider spans either way under a
+ *  laboratory source. *(Chosen: WP-2378, 2026-12-17 — as `TYPICAL`.)* */
+export const CELL_SHIFT = 1000e-6;
+
 export type Track = "lin" | "log";
 
 export interface Slider {
@@ -82,12 +121,18 @@ export interface Slider {
 export interface RangeContext {
   fwhm: number;
   thetaMaxDeg: number;
+  /** the source's lines are a laboratory anode's, so `TYPICAL` applies */
+  lab?: boolean;
 }
 
 const RAD = Math.PI / 180;
 
 /**
- * The range a slider opens on, from the last fit (WP-2128 § Context).
+ * The range a slider opens on. Under a laboratory source (`ctx.lab`) a family
+ * in `TYPICAL` opens on help.py's typical range, widened to take in the last
+ * fit, on a linear track, and a cell length on ±`CELL_SHIFT` (WP-2378). The
+ * rest, and every family under any other source, open on a range measured
+ * from the last fit (WP-2128 § Context):
  *
  * A scale ×½ to ×2 on a logarithmic track; a zero shift ±2 FWHM; a cell length
  * the relative change that moves the highest-angle peak by 2 FWHM; a width term
@@ -99,10 +144,13 @@ const RAD = Math.PI / 180;
  * or below is linear.
  */
 export function defaults(kind: Kind, x: number, bound: [number, number],
-                         ctx: RangeContext): { lo: number; hi: number; track: Track } {
+                         ctx: RangeContext, path = ""): { lo: number; hi: number; track: Track } {
   const G = ctx.fwhm > 0 ? ctx.fwhm : FALLBACK_FWHM_DEG;
-  let lo: number, hi: number, track: Track = "lin";
-  switch (kind) {
+  let lo = 0, hi = 0, track: Track = "lin";
+  const typical = ctx.lab ? typicalOf(path) : null;
+  if (typical) [lo, hi] = [Math.min(typical[0], x), Math.max(typical[1], x)];
+  else if (ctx.lab && kind === "cell") [lo, hi] = [x * (1 - CELL_SHIFT), x * (1 + CELL_SHIFT)];
+  else switch (kind) {
     case "scale":
       [lo, hi, track] = x > 0 ? [x / 2, 2 * x, "log"] : [0, 1, "lin"];
       break;
@@ -137,6 +185,24 @@ export function defaults(kind: Kind, x: number, bound: [number, number],
   return { lo, hi, track };
 }
 
+/** The `TYPICAL` range of the family `path` is in, or null. */
+function typicalOf(path: string): readonly [number, number] | null {
+  for (const [glob, range] of Object.entries(TYPICAL)) if (fnmatch(path, glob)) return range;
+  return null;
+}
+
+/**
+ * The source is a laboratory tube's: every line's wavelength (the rows'
+ * `instrument.source.lines.N.wavelength`, in order) is the lines of one anode
+ * `match` names, as the instrument dialog names it (`next/instrument.ts`).
+ */
+export function labSource(rows: readonly Pick<ParamRow, "path" | "value">[],
+                          match: (wavelengths: number[]) => boolean): boolean {
+  const lines = rows.map((r) => [/^instrument\.source\.lines\.(\d+)\.wavelength$/.exec(r.path), r] as const)
+    .filter(([m]) => m).sort(([a], [b]) => +a![1] - +b![1]).map(([, r]) => r.value);
+  return lines.length > 0 && match(lines);
+}
+
 /**
  * The number's one format, fixed when the range is set, so a drag never
  * switches between plain and scientific and no digit moves (ruled 2026-11-07).
@@ -144,14 +210,18 @@ export function defaults(kind: Kind, x: number, bound: [number, number],
  * Scientific where the range or the last fit sits under 0.01 or from 10 000 up,
  * with the exponent of the last fit and four decimals; plain otherwise, with as
  * many decimals as leave five significant figures at the range's largest value.
+ * Which of the two is `lib/numslot.ts`'s call (`wantsSci`), so Settings'
+ * Numbers choice reaches the sliders: under Plain every slider is plain, and
+ * a small range takes the decimals its five figures need, as a Parameters
+ * slot does (`numslot.ts:plainParts`).
  */
 export function fixFormat(lo: number, hi: number, ref: number): { exp: number | null; decimals: number } {
   const m = Math.max(Math.abs(lo), Math.abs(hi), Math.abs(ref));
-  if (m !== 0 && (m < 0.01 || m >= 1e4)) {
+  if (wantsSci(m)) {
     const r = Math.abs(ref) || m;
     return { exp: Math.floor(Math.log10(r)), decimals: 4 };
   }
-  return { exp: null, decimals: Math.max(0, Math.min(6, 4 - Math.floor(Math.log10(m || 1)))) };
+  return { exp: null, decimals: Math.max(0, Math.min(100, 4 - Math.floor(Math.log10(m || 1)))) };
 }
 
 /** A value split into the three slots it is drawn in: the integer part with its
@@ -179,7 +249,7 @@ const SUPER = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 export function rangeText(s: Pick<Slider, "exp" | "decimals">, v: number): string {
   if (!Number.isFinite(v)) return "";
   let text = "";
-  for (let d = s.decimals; d <= 15; d++) {
+  for (let d = s.decimals; d <= Math.max(15, s.decimals); d++) {
     text = fixedText(s.exp, v, d);
     if (readNumber(text) === v) break;
   }
@@ -287,7 +357,7 @@ export function buildSliders(rows: readonly ParamRow[], corpus: HelpCorpus | nul
       const bound: [number, number] = [row.lo, row.hi];
       const old = prior.get(row.path);
       const range = old?.custom ? { lo: old.lo, hi: old.hi, track: old.track }
-        : defaults(family.kind, row.value, bound, ctx);
+        : defaults(family.kind, row.value, bound, ctx, row.path);
       out.push({
         path: row.path, kind: family.kind, group, bound, ref: row.value,
         // the corpus has one entry for a, b and c, so two cell sliders in one

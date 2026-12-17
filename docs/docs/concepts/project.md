@@ -19,6 +19,7 @@ Each fact has one file, and no value is stored twice.
 | `project.json` | the settings for the next fit: the plan, the mode, the angular limits, the excluded regions, and the GUI's own settings | `Project.save` and the GUI |
 | `history.jsonl` | every state of the model, one node a line | every fit and every edit, as it happens |
 | `peaks.json` | the peak list from the peak picker in the GUI (`rietx gui`) | the GUI |
+| `series/` | a series staged in the GUI, its pattern files and its last run's answer | the GUI |
 | `live/` | one directory for each recorded fit, which `rietx watch` shows live | each fit |
 | `exports/` | CIFs, reflection tables and other exports | the GUI's export commands |
 

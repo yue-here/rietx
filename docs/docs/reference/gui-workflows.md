@@ -23,7 +23,8 @@ where to go whenever the ticks say a line is missing or extra.
 step, one row a line: a box that uses the line in the search, its 2θ, d, its
 intensity as a percentage of the strongest, and a note. `All`, `Used` and
 `Not used` filter the list, each with its count. A click on a row frames its
-line on the pattern.
+line on the pattern. Hovering a row rings its line's mark on the pattern, and
+hovering a mark there lights its row.
 
 The note says why a line is as it is, in words that each open their
 explanation: `added by you`, `σ assumed`, `shoulder`, `Kβ ghost`,
@@ -209,9 +210,9 @@ jump is (a transition, a sample shift, a beam dump, a wrong model) depends on
 the sample's history, which no pattern records. `Save table…` writes one row
 per pattern, as File › Export's series table does.
 
-A series does not persist. Its patterns are staged uploads and its answer lives
-in the session, so closing the project loses the staged list and the results.
-`Save table…` before you close it.
+A series is saved with its project as you edit it, and opening the project
+brings it back with its last run's answer. [Project and run
+directories](project.md) says what is kept.
 
 ### The series graphs
 
