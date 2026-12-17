@@ -315,9 +315,15 @@ npm --prefix gui test && npm --prefix gui run check
   (50-68 %) to 0-0.05 (19-52 %); scale unchanged. On the NAC synchrotron example (FWHM about
   0.007°) the lab ranges would widen a peak 5-60 times, so other sources keep the earlier
   ranges. Gates (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12,
-  load 25-110 from other sessions): vitest 1265 in 82 files, 1263 passed and 2 timed out in
-  `projectSwitch.test.ts` under load, which pass alone; svelte-check 0 errors; ruff clean;
-  vale 0 errors; `tests.reader_output` exit 0. Browser counts are in the PR.
+  load 25-110 from other sessions): vitest 1272 passed in 82 files on the tree merged with
+  main; svelte-check 0 errors; ruff clean; vale 0 errors; `tests.reader_output` exit 0. The
+  fast suite, before main's last merge: 18887 passed, 565 skipped, 31 xfailed, 2 failed. One
+  was the manual's 50 000-character page cap, which `reference/gui-guide.md` crossed once
+  main's plan text landed; the slider text is now one table, and the page is 49 973. The
+  other was a layout browser test reading main's committed dist, which this branch does not
+  rebuild; on this branch's dist the layout, gui, apply and switch browser files gave 77
+  passed. The walk and the peaks files gave 17 passed and 1 failed (row 55, below). The two
+  added pytest cases take under 0.01 s.
   *Review*: `/code-review high --fix` found three, all fixed. The layout browser test waited
   for the old title. The title named a band where none is drawn; it now says `Background`
   there. A PNG or copied image taken while zoomed lost the end tick labels.
