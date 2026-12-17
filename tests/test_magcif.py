@@ -3391,6 +3391,7 @@ def _magnetic_vocabulary() -> set[str]:
     tags |= {tag for tag, _what in magcif.REFUSED_TAGS}
     tags |= {tag for tag, _why in magcif.IGNORED_TAGS}
     tags |= {tag for tag, _what in magcif.DRAFT_TAGS}
+    tags |= {tag for tag, _what in magcif.REFUSED_SPELLINGS}
     keywords = {kw for feat in coverage.FEATURES for kw in feat.keywords
                 if kw.startswith("mag") or kw in ("mlx", "mly", "mlz", "mg")}
     return tags | keywords

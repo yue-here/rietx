@@ -13,7 +13,8 @@ A stance is exactly one of:
 * taken: in ``READ_TAGS`` or ``WRITTEN_TAGS`` (the two overlap by design, so
   they count as one stance);
 * read past on purpose: in ``IGNORED_TAGS``, with its reason;
-* refused by name: under a ``REFUSED_TAGS`` or ``DRAFT_TAGS`` prefix;
+* refused by name: under a ``REFUSED_TAGS`` or ``DRAFT_TAGS`` prefix, or a
+  ``REFUSED_SPELLINGS`` item;
 * open: in :data:`OPEN_ITEMS` below, which names what the reader does with the
   item today and who owns the call.  An open item has no stance in ``src/`` yet;
   listing it here is what keeps it from being forgotten.
@@ -58,39 +59,6 @@ OPEN_ITEMS: dict[str, str] = {
     "_atom_site_moment.Cartn_su": _K_NONZERO,
     "_atom_site_moment.crystalaxis": _K_NONZERO,
     "_atom_site_moment.crystalaxis_su": _K_NONZERO,
-    # component su columns: today a column su is dropped where the same su
-    # written inline on the value is carried (Cartesian) or reported
-    # (spherical, CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED)
-    **{f"_atom_site_moment.{c}_su": (
-        "awaiting a design call: the column is read past without a word, "
-        "where the same su written inline on the value is carried "
-        "(Cartesian) or reported (spherical)")
-       for c in ("Cartn_x", "Cartn_y", "Cartn_z", "spherical_modulus",
-                 "spherical_polar", "spherical_azimuthal")},
-    # the superspace group: the modulation itself is under REFUSED_TAGS
-    # prefixes; these name the group and its setting
-    **{tag: ("awaiting a design call: read past without a word; a file that "
-             "states it and no refused modulation item reads as the "
-             "commensurate structure its operator loops state")
-       for tag in ("_space_group_magn.ssg_name",
-                   "_space_group_magn.ssg_number",
-                   "_space_group_magn_ssg_transforms.description",
-                   "_space_group_magn_ssg_transforms.id",
-                   "_space_group_magn_ssg_transforms.Pp",
-                   "_space_group_magn_ssg_transforms.Pp_superspace",
-                   "_space_group_magn_ssg_transforms.source",
-                   "_space_group_magn_ssg_transforms.space_group_magn_id")},
-    # the BNS transform in its other spellings
-    **{tag: ("awaiting a design call: read past without a word; a file that "
-             "states the BNS transform only in this spelling reads with no "
-             "setting, and a rewrite states none")
-       for tag in ("_space_group_magn.transform_BNS_Pp",
-                   "_space_group_magn_transforms.description",
-                   "_space_group_magn_transforms.id",
-                   "_space_group_magn_transforms.Pp",
-                   "_space_group_magn_transforms.Pp_abc",
-                   "_space_group_magn_transforms.source",
-                   "_space_group_magn_transforms.space_group_magn_id")},
 }
 
 
@@ -114,7 +82,8 @@ def _dictionary_items(path: Path = _DICTIONARY) -> list[str]:
 
 
 def _stances(item: str, *, read=None, written=None, ignored=None,
-             refused=None, draft=None, open_items=None) -> list[str]:
+             refused=None, draft=None, spellings=None,
+             open_items=None) -> list[str]:
     """Every stance ``item`` has; the census asks for exactly one.
 
     The keyword arguments replace one list for the removal arm; by default
@@ -125,6 +94,7 @@ def _stances(item: str, *, read=None, written=None, ignored=None,
     ignored = magcif.IGNORED_TAGS if ignored is None else ignored
     refused = magcif.REFUSED_TAGS if refused is None else refused
     draft = magcif.DRAFT_TAGS if draft is None else draft
+    spellings = magcif.REFUSED_SPELLINGS if spellings is None else spellings
     open_items = OPEN_ITEMS if open_items is None else open_items
     low = item.lower()
     found = []
@@ -136,6 +106,10 @@ def _stances(item: str, *, read=None, written=None, ignored=None,
         found.append("refused")
     if any(low.startswith(p.lower()) for p, _what in draft):
         found.append("draft")
+    # whole items, not prefixes: transform_BNS_Pp is a prefix of the read
+    # transform_BNS_Pp_abc
+    if low in {t.lower() for t, _what in spellings}:
+        found.append("spelling")
     if low in {t.lower() for t in open_items}:
         found.append("open")
     return found
@@ -244,3 +218,214 @@ def test_a_group_name_read_past_changes_nothing_that_is_built(tmp_path, extra):
                                diagnostics=seen["with"])
     assert named.model_dump(mode="json") == plain.model_dump(mode="json")
     assert ([d.code for d in seen["with"]] == [d.code for d in seen["base"]])
+
+
+def test_removing_a_superspace_prefix_or_a_spelling_fails_the_census():
+    """The removal arm for the two stances the superspace-group items and the
+    BNS-transform spellings took: each item is placed by its own entry only."""
+    for item, prefix in (("_space_group_magn.ssg_name", "_space_group_magn.ssg"),
+                         ("_space_group_magn_ssg_transforms.Pp_superspace",
+                          "_space_group_magn_ssg")):
+        assert _stances(item) == ["refused"]
+        refused = [(p, w) for p, w in magcif.REFUSED_TAGS if p != prefix]
+        assert _stances(item, refused=refused) == [], item
+    for tag, _what in magcif.REFUSED_SPELLINGS:
+        assert _stances(tag) == ["spelling"], tag
+        spellings = [(t, w) for t, w in magcif.REFUSED_SPELLINGS if t != tag]
+        assert _stances(tag, spellings=spellings) == [], tag
+    # the read spelling keeps exactly its own stance: a prefix match on
+    # transform_BNS_Pp would have given it two
+    assert _stances("_space_group_magn.transform_BNS_Pp_abc") == ["taken"]
+
+
+# ---------------------------------------------------------------------------
+# what the three families do to a file
+# ---------------------------------------------------------------------------
+
+def _hexagonal(tmp_path, rows, tags, name="YMnO3"):
+    """YMnO3 (120-degree axes, so a Cartesian su mixes into two components)
+    with its moment loop replaced."""
+    from tests.test_magcif import _moment_loop
+    loop = _moment_loop(rows, tags=tags)
+    path = _fixture(tmp_path, "YMnO3", moment_loop=loop)
+    return path.rename(tmp_path / f"{name}.mcif")
+
+
+def _moment(path, diagnostics=None):
+    read = structure_from_cif(str(path), moment_ions=_IONS["YMnO3"],
+                              diagnostics=diagnostics)
+    return [a.moment for a in read.phases[0].atoms if a.moment][0]
+
+
+def test_a_cartesian_su_column_reads_as_the_same_su_written_inline(tmp_path):
+    """``Cartn_*_su`` is the dictionary's own spelling of the su that
+    ``0.0000(3)`` writes inline, and the two read to one result: the same
+    propagated crystal-axis esds and the same diagnostics."""
+    inline = _hexagonal(tmp_path, [("Mn1", "0.0000(3)", "2.9098(5)", "0.0000")],
+                        ("Cartn_x", "Cartn_y", "Cartn_z"), name="inline")
+    column = _hexagonal(tmp_path, [("Mn1", "0.0000", "2.9098", "0.0000",
+                                    "0.0003", "0.0005", ".")],
+                        ("Cartn_x", "Cartn_y", "Cartn_z", "Cartn_x_su",
+                         "Cartn_y_su", "Cartn_z_su"), name="column")
+    seen: dict[str, list] = {"inline": [], "column": []}
+    one = _moment(inline, seen["inline"])
+    two = _moment(column, seen["column"])
+    assert one.crystalaxis_x.stderr is not None       # the positive arm
+    assert two.model_dump(mode="json") == one.model_dump(mode="json")
+    assert ([d.code for d in seen["column"]]
+            == [d.code for d in seen["inline"]])
+
+
+def test_a_su_written_both_ways_must_agree(tmp_path):
+    """Written inline and in the column, one su is stated twice; agreeing,
+    the file reads, and disagreeing it is refused naming both, in the
+    Cartesian form as the crystal-axis form always was."""
+    tags = ("Cartn_x", "Cartn_y", "Cartn_z", "Cartn_x_su")
+    same = _hexagonal(tmp_path, [("Mn1", "0.0000(3)", "2.9098(5)", "0.0000",
+                                  "0.0003")], tags, name="same")
+    assert _moment(same).crystalaxis_x.stderr is not None
+    other = _hexagonal(tmp_path, [("Mn1", "0.0000(3)", "2.9098(5)", "0.0000",
+                                   "0.0009")], tags, name="other")
+    with pytest.raises(magcif.MagCifError,
+                       match=r"Cartn_x = '0.0000\(3\)'.*Cartn_x_su = '0.0009'"):
+        _moment(other)
+
+
+def test_a_spherical_su_column_is_reported_as_the_inline_su_is(tmp_path):
+    """The spherical form's su is not propagated, inline or in a column, and
+    ``CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED`` names it either way, so a
+    component's ``stderr=None`` does not read as "not refined"."""
+    inline = _hexagonal(tmp_path, [("Mn1", "2.910(5)", "90.0(3)", "90.0")],
+                        ("spherical_modulus", "spherical_polar",
+                         "spherical_azimuthal"), name="inline")
+    column = _hexagonal(tmp_path, [("Mn1", "2.910", "90.0", "90.0",
+                                    "0.005", "0.3", ".")],
+                        ("spherical_modulus", "spherical_polar",
+                         "spherical_azimuthal", "spherical_modulus_su",
+                         "spherical_polar_su", "spherical_azimuthal_su"),
+                        name="column")
+    seen: dict[str, list] = {"inline": [], "column": []}
+    one = _moment(inline, seen["inline"])
+    two = _moment(column, seen["column"])
+    assert two.model_dump(mode="json") == one.model_dump(mode="json")
+    assert ([d.code for d in seen["column"]]
+            == [d.code for d in seen["inline"]])
+    (named,) = [d for d in seen["column"]
+                if d.code == "CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED"]
+    assert "spherical_modulus_su = 0.005" in named.message
+    assert "spherical_polar_su = 0.3" in named.message
+    assert "azimuthal" not in named.message        # no su, nothing dropped
+
+
+_SUPERSPACE = {
+    "_space_group_magn.ssg_name": "\"P6_3cm.1'(0,0,g)0000\"",
+    "_space_group_magn.ssg_number": "185.1.13.1.m197.1",
+    "_space_group_magn_ssg_transforms.id": "1",
+    "_space_group_magn_ssg_transforms.Pp_superspace": "'a1,a2,a3,a4;0,0,0,0'",
+    "_space_group_magn_ssg_transforms.Pp": "'[[1 0 0 0][0 1 0 0][0 0 1 0][0 0 0 1]]'",
+    "_space_group_magn_ssg_transforms.source": "BNS",
+    "_space_group_magn_ssg_transforms.description": "'a superspace setting'",
+    "_space_group_magn_ssg_transforms.space_group_magn_id": "1",
+}
+
+
+@pytest.mark.parametrize("tag", [*_SUPERSPACE,
+                                 "_space_group_magn_ssg_number"])
+def test_a_commensurate_file_naming_a_superspace_group_is_refused(tmp_path,
+                                                                  tag):
+    """A file stating a superspace group and no modulation says its structure
+    is a section of a modulated one while its operator loops state a
+    commensurate one.  Refused, naming the file and the item, in either
+    spelling; without the item the same file reads."""
+    base = _fixture(tmp_path, "YMnO3")
+    _moment(base)                                  # the positive arm
+    value = _SUPERSPACE.get(tag, _SUPERSPACE["_space_group_magn.ssg_number"])
+    bad = tmp_path / "ssg.mcif"
+    bad.write_text(base.read_text(encoding="utf-8") + f"\n{tag} {value}\n",
+                   encoding="utf-8")
+    with pytest.raises(magcif.MagCifError) as err:
+        _moment(bad)
+    message = str(err.value)
+    assert str(bad) in message and tag in message
+    assert "states no modulation" in message
+
+
+def test_a_superspace_group_beside_a_modulation_is_refused_as_modulated(
+        tmp_path):
+    """With a modulation item present the file is a modulated structure and
+    is refused as one, the superspace group named beside it."""
+    base = _fixture(tmp_path, "YMnO3")
+    bad = tmp_path / "modulated.mcif"
+    bad.write_text(base.read_text(encoding="utf-8")
+                   + "\n_space_group_magn.ssg_number 185.1.13.1.m197.1\n"
+                   + "_cell_wave_vector.seq_id 1\n", encoding="utf-8")
+    with pytest.raises(magcif.MagCifError,
+                       match=r"states a modulated magnetic structure.*"
+                             r"_space_group_magn\.ssg\*"):
+        _moment(bad)
+
+
+_TRANSFORM_LINE = "_space_group_magn.transform_BNS_Pp_abc  'b,-a,c;0,0,0'"
+_SPELLINGS = {
+    "_space_group_magn.transform_BNS_Pp":
+        "'[[0 1 0 0][-1 0 0 0][0 0 1 0][0 0 0 1]]'",
+    "_space_group_magn_transforms.id": "1",
+    "_space_group_magn_transforms.Pp": "'[[0 1 0][-1 0 0][0 0 1]]'",
+    "_space_group_magn_transforms.Pp_abc": "'b,-a,c;0,0,0'",
+    "_space_group_magn_transforms.source": "BNS",
+    "_space_group_magn_transforms.description": "'the BNS setting'",
+    "_space_group_magn_transforms.space_group_magn_id": "1",
+}
+
+
+def _cr2wo6(tmp_path, replacement: str, name: str):
+    from tests.test_magcif import _CR2WO6, _magcif
+    path = _magcif(tmp_path, "Cr2WO6", **_CR2WO6)
+    text = path.read_text(encoding="utf-8")
+    assert text.count(_TRANSFORM_LINE) == 1
+    out = tmp_path / f"{name}.mcif"
+    out.write_text(text.replace(_TRANSFORM_LINE, replacement),
+                   encoding="utf-8")
+    return out
+
+
+def _read_cr2wo6(path):
+    return structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+
+
+@pytest.mark.parametrize("tag", [*_SPELLINGS,
+                                 "_space_group_magn_transform_BNS_Pp",
+                                 "_SPACE_GROUP_MAGN_TRANSFORMS.PP_ABC"])
+def test_a_bns_transform_in_a_spelling_not_read_is_refused(tmp_path, tag):
+    """The BNS transform is read from ``transform_BNS_Pp_abc`` alone.  A file
+    stating it, or any setting transform, in one of the dictionary's other
+    spellings is refused naming the file and the item and the spelling that
+    reads, alone or beside ``transform_BNS_Pp_abc``; read past it would leave
+    ``setting=None`` and a rewrite stating no transform."""
+    stated = _read_cr2wo6(_cr2wo6(tmp_path, _TRANSFORM_LINE, "stated"))
+    assert stated.phases[0].magnetic_symmetry.setting == "b,-a,c;0,0,0"
+    value = _SPELLINGS.get(tag) or _SPELLINGS.get(
+        "_space_group_magn.transform_BNS_Pp" if "BNS" in tag
+        else "_space_group_magn_transforms.Pp_abc")
+    for name, replacement in (("alone", f"{tag}  {value}"),
+                              ("beside", f"{_TRANSFORM_LINE}\n{tag}  {value}")):
+        path = _cr2wo6(tmp_path, replacement, name)
+        with pytest.raises(magcif.MagCifError) as err:
+            _read_cr2wo6(path)
+        message = str(err.value)
+        assert str(path) in message and tag in message
+        assert "_space_group_magn.transform_BNS_Pp_abc" in message
+
+
+def test_the_transforms_loop_is_refused_naming_every_column(tmp_path):
+    """The dictionary's own example shape: a loop of transforms, one row
+    sourced BNS.  Each of its columns is named."""
+    loop = ("loop_\n_space_group_magn_transforms.id\n"
+            "_space_group_magn_transforms.Pp_abc\n"
+            "_space_group_magn_transforms.source\n"
+            "1 'b,-a,c;0,0,0' BNS\n")
+    path = _cr2wo6(tmp_path, loop, "loop")
+    with pytest.raises(magcif.MagCifError) as err:
+        _read_cr2wo6(path)
+    for column in ("id", "Pp_abc", "source"):
+        assert f"_space_group_magn_transforms.{column}" in str(err.value)

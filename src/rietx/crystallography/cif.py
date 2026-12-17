@@ -1081,7 +1081,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                            "_atom_site_fract_z", "_atom_site_occupancy"],
                           label=site.label)
 
-    # The magnetic arm's two refusals run **before** anything is built and
+    # The magnetic arm's refusals run **before** anything is built and
     # whether or not the file also states an ordinary space group: a magCIF
     # from ISODISTORT can carry both, and a refusal that fires only on the
     # branch where the nuclear symbol is missing is a construct dropped
@@ -1091,6 +1091,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     if _magnetic_content(text):
         block = source
         magcif.refuse_modulation(text, path)
+        magcif.refuse_other_transform_spellings(text, path)
         magcif.refuse_a_magnetic_supercell(block, text, path)
         magnetic_symmetry = magcif.read_magnetic_symmetry(
             block, text, path, diagnostics=diagnostics)
