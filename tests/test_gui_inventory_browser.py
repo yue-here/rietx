@@ -72,7 +72,6 @@ GAPS: dict[int, str] = {
     117: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's",
     130: "the U^ij rows open under the atom",
     131: "Delete on a selected atom row deletes the atom",
-    178: "the Patterns step's table shows each file's 2θ range and σ source",
     236: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's and the peaks'",
     242: "the palette holds every command, the view and context menus' entries among them",
 }
