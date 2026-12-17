@@ -35,6 +35,7 @@ path-dependent: the 3σ verdict that once set ``path_dependent`` is gone.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -42,7 +43,7 @@ from typing import Any
 import numpy as np
 
 from ..schemas.pattern import PatternData
-from ..schemas.sequential import SeriesResult, _rejected
+from ..schemas.sequential import SeriesResult, _pattern_name, _rejected
 from ..sequential import (
     DIRECTIONS,
     REFIT_MODES,
@@ -247,8 +248,9 @@ def members_from(entries: Any, uploads: UploadStore,
         if seen is None:
             preview = preview_pattern(staged, reader_options=requested)
             if preview["scan_required"]:
-                # a member reads one scan, and this list has no control to
-                # name it, so the file is refused rather than read as scan 0
+                # a member reads one scan, named by its ``scan`` option (the
+                # page's scan list sends one member a scan, WP-2243 Q12), so
+                # none named is refused rather than read as scan 0
                 raise SeriesRefused(
                     f"patterns[{i}]: {staged.filename} holds "
                     f"{len(preview['scans'])} scans and none was named; a "
@@ -302,8 +304,9 @@ def check_settings(carry: Any, refit: Any, direction: Any,
         raise SeriesRefused(f"direction must be one of {DIRECTIONS}", "direction")
 
 
-def read_members(setup: SeriesSetup,
-                 excluded_regions: list[tuple[float, float]]) -> list[PatternData]:
+def read_members(setup: SeriesSetup, excluded_regions: list[tuple[float, float]],
+                 read: Callable[[SeriesMember], PatternData] | None = None,
+                 ) -> list[PatternData]:
     """Read the staged files as the chain will fit them.
 
     The project's excluded regions are applied to **every** member: a series is
@@ -312,13 +315,15 @@ def read_members(setup: SeriesSetup,
     other half and travel as ``fit``'s own argument, since that is where the
     library takes them.  A member's own exclusions (a pdCIF's zero-weight
     points) stay: the project's regions are added to them, never put in place
-    of them.
+    of them.  ``read`` hands over a member's pattern already read; the regions
+    go on a copy, so what it keeps stays the file's.
     """
     from ..io.readers import read_pattern
 
     out = []
     for member in setup.members:
-        data = read_pattern(member.path, **member.options)
+        data = (read(member).model_copy() if read
+                else read_pattern(member.path, **member.options))
         data.excluded_regions = list(data.excluded_regions) + [
             tuple(r) for r in excluded_regions
             if tuple(r) not in data.excluded_regions]
@@ -406,7 +411,8 @@ def setup_payload(setup: SeriesSetup, *, running: bool, has_result: bool,
 #:
 #: - a **series verdict on a pattern**: a ``SeriesResult.diagnostics`` row whose
 #:   ``where`` names one pattern, as the per-pattern fences all do
-#:   (``where=[entry.label or str(entry.index)]``).  The codes are an open
+#:   (``schemas.sequential._pattern_name``, a name the series refuses to
+#:   give two patterns).  The codes are an open
 #:   vocabulary (root ``CLAUDE.md``, Guards), so a code this table has no row for
 #:   is still drawn, with :data:`OTHER_MARK` and its own name.  A series-level
 #:   row with no pattern in ``where`` (``SEQUENTIAL_PERSISTENT_FINDING``,
@@ -479,7 +485,7 @@ def trace(series: SeriesResult,
             "rwp": stats.rwp if stats is not None else None,
             "marks": [],
             "findings": [{"code": c, "level": v} for c, v in sorted(levels.items())]}
-        names[entry.label or str(entry.index)] = entry.index
+        names[_pattern_name(entry.index, entry.label)] = entry.index
     for failure in series.failures:
         at = (coordinates[failure.index]
               if coordinates is not None and failure.index < len(coordinates)
@@ -487,7 +493,7 @@ def trace(series: SeriesResult,
         points.setdefault(failure.index, {
             "index": failure.index, "label": failure.label, "x": at,
             "status": "failed", "rwp": None, "marks": [], "findings": []})
-        names.setdefault(failure.label or str(failure.index), failure.index)
+        names.setdefault(_pattern_name(failure.index, failure.label), failure.index)
     for d in series.diagnostics:
         if d.where and d.where[0] in names:
             point = points[names[d.where[0]]]

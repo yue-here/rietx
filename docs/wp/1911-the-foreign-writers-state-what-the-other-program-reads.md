@@ -213,6 +213,22 @@ a `tests/data/README.md` row.
 
 ### Inherited
 
+- **2026-12-16, from WP-2375: a Lorentzian width that goes negative is
+  written into a `.pcr` and a TOPAS input unchecked, and what either program
+  does with it is not measured.** Since WP-2002 `instrument.profile.y` has no
+  floor, so a fit can end on an (x, y) pair whose width X/cosθ + Y·tanθ is
+  negative above some 2θ past the fitted range
+  (`caglioti.lorentzian_negative_above` gives that 2θ). rietx's GSAS readers
+  refuse such a pair, and WP-2375 made the `.prm` and `.instprm` writers
+  refuse it too. `fullprof._widths` (LINE 27's X and Y) and
+  `topas_input._profile_items` write it as it stands. No rietx reader reads
+  an instrument profile out of a `.pcr` or an `.inp`, so no round trip shows
+  it and the io rulebook's "refuse what the reader refuses" does not reach
+  it. It is this WP's kind of fact: how the target reads the file. GSAS-II
+  clamps the width at a floor. FullProf's and TOPAS's behaviour needs a
+  black-box run. Until one exists, the writers could report the pair
+  (the 2θ where the width turns negative) in their diagnostics.
+
 - **2026-11-28, from the issue triage (#1853, a bug): with no `free=`, the
   TOPAS writer frees what the parameter table ties or force-fixes.** The
   default path, `stored_free_paths` (`io/projects/topas_refined.py:188`), reads

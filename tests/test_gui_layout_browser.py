@@ -2291,6 +2291,10 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # pending flags on the free terms, c4 among them, by the Parameters
         # panel's Background group box (its terms are drawn on the graph)
         page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
+        # a group's box shows as ticked; under the staged plan its stage's
+        # badge stands in its place (WP-2378, inventory row 97)
+        page.get_by_role("group", name="Refine").get_by_role(
+            "button", name="As ticked", exact=True).click()
         page.locator('section.model input[aria-label="refine the background group"]').click()
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '4 pending'")
@@ -3287,3 +3291,147 @@ def test_no_report_control_moves_the_window(browser, tmp_path_factory):
     finally:
         page.close()
         httpd.shutdown()
+
+
+# -- every control on the rebuilt page (WP-2378, the milestone's row 1) -----------
+
+#: The places no click may move, on every pane of the rebuilt page: the frame,
+#: the Pattern graph's head and plot, the action bar and the status bar.
+SWEEP_LANDMARKS = WINDOW_LANDMARKS + ["section.bottom", "section.bottom > .tabs"]
+
+#: Each starting state: its label, how a fresh page reaches it, and the region
+#: whose controls are pressed there. A control is pressed in one state only.
+SWEEP_STATES = [
+    ("frame", [], "header.topbar, footer.statusbar"),
+    ("Pattern graph", [("graph", "Pattern")], "section.graphs"),
+    ("Peaks graph", [("graph", "Peaks")], "section.graphs"),
+    ("Background graph", [("graph", "Background")], "section.graphs"),
+    ("Structure graph", [("graph", "Structure")], "section.graphs"),
+    ("Parameters tab", [("model", "Parameters")], "section.model"),
+    ("Interactive tab", [("model", "Interactive")], "section.model"),
+    ("Plan tab", [("model", "Plan")], "section.model"),
+    ("Text tab", [("model", "Text")], "section.model"),
+    ("Console", [("bottom", "Console")], "section.bottom"),
+    ("History", [("bottom", "History")], "section.bottom"),
+    ("Report", [("bottom", "Report")], "section.bottom"),
+]
+
+#: Controls a sweep does not press, each with why. A collapse toggle and the
+#: findings count open or close a panel, which asks for the move (row 1's own
+#: exception). A control that starts a run has its own test of what a run moves
+#: (`test_a_refine_moves_nothing_while_it_runs_or_after`). One that moves the
+#: project's head (a checkout, an apply) would change every later state's page.
+SWEEP_SKIP = re.compile(
+    r"^(Hide the graphs|Show the graphs|Hide the model|Show the model|Hide the console|"
+    r"Show the console|No findings|\d+ findings?|Stop|Refine.*|Apply.*|Run.*|Pick.*|"
+    r"Refit.*|Index.*|Check out.*|Restore.*|Branch.*|Adopt.*)$")
+
+#: Every pressable control in a region, visible and enabled, with an index into
+#: one query a playwright locator repeats, and a signature: a table's repeated
+#: rows (every value, every refine box) share one, and two of each are pressed.
+SWEEP_CONTROLS = """(root) => {
+  const q = 'button, [role=tab], [role=button], input[type=checkbox], input[type=radio], select, summary';
+  const all = [...document.querySelectorAll(root)].flatMap((r) => [...r.querySelectorAll(q)]);
+  return all.map((e, i) => {
+    const name = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\\s+/g, ' ');
+    const shown = e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+    const sig = e.tagName + '.' + [...e.classList].sort().join('.') + ':' + name.replace(/[\\d.,−+×-]+/g, '#');
+    return { i, name: name.slice(0, 60), sig, tab: e.getAttribute('role') === 'tab',
+             ok: !!shown && !e.disabled && !e.closest('[inert]') };
+  });
+}"""
+
+SWEEP_QUERY = ("button, [role=tab], [role=button], input[type=checkbox], input[type=radio], "
+               "select, summary")
+
+
+def _sweep_find(page, root: str, sig: str, nth: int):
+    """The index of the ``nth`` control carrying ``sig`` on this page, once the
+    page has drawn it: a panel fills in after its fetch, so an index read on
+    one page names another control on the next."""
+    for _ in range(30):
+        same = [c for c in page.evaluate(SWEEP_CONTROLS, root) if c["sig"] == sig]
+        if len(same) > nth and same[nth]["ok"]:
+            return same[nth]["i"]
+        _frames(page, 6)
+    return None
+
+
+def _sweep_open(browser, url: str, steps, width: int = 1440):
+    page = _open_window(browser, url) if width == 1440 else _open_next(browser, url, width)
+    for kind, name in steps:
+        if kind == "bottom":
+            page.get_by_role("button", name="Show the console", exact=True).click()
+            page.locator("section.bottom .tabs [role=tab]").filter(
+                has_text=re.compile(rf"^{name}")).first.click()
+        else:
+            section = "section.graphs" if kind == "graph" else "section.model"
+            page.locator(f"{section} .tabs [role=tab]").filter(
+                has_text=re.compile(rf"^{name}")).first.click()
+        _frames(page, 6)
+    return page
+
+
+@pytest.mark.parametrize("width", [1440, 700])
+def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_factory, width):
+    """Every control of the rebuilt page, pressed with a real click on a fresh
+    page in each starting state, moves no place in the window (WP-2378; the
+    milestone's acceptance row 1 for the swap). At 700 px the window is one
+    column, the stacked layout (row 250)."""
+    httpd, client = _serve(tmp_path_factory, f"sweep-{width}")
+    head = lambda: client.get("/api/project")[1]["head"]  # noqa: E731
+    start = head()
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    failures, pressed, seen = [], 0, {}
+    try:
+        for label, steps, root in SWEEP_STATES:
+            page = _sweep_open(browser, url, steps, width)
+            controls = page.evaluate(SWEEP_CONTROLS, root)
+            page.close()
+            occurrence: dict[str, int] = {}
+            for c in controls:
+                nth = occurrence.get(c["sig"], 0)
+                occurrence[c["sig"]] = nth + 1
+                if not c["ok"] or SWEEP_SKIP.match(c["name"]) or seen.get(c["sig"], 0) >= 2:
+                    continue
+                seen[c["sig"]] = seen.get(c["sig"], 0) + 1
+                # a tab asks for its own pane to change, so only the frame is held
+                marks = NEXT_LANDMARKS if c["tab"] else SWEEP_LANDMARKS
+                page = _sweep_open(browser, url, steps, width)
+                try:
+                    i = _sweep_find(page, root, c["sig"], nth)
+                    assert i is not None, "not drawn on a fresh page"
+                    target = page.locator(root).locator(SWEEP_QUERY).nth(i)
+                    target.scroll_into_view_if_needed(timeout=3000)
+                    _frames(page)
+                    before = page.evaluate(SNAP, marks)
+                    target.click(timeout=3000)
+                    _frames(page, 4)
+                    moved = _moved(before, page.evaluate(SNAP, marks))
+                    pressed += 1
+                    if moved:
+                        failures.append(f"{label} › {c['name']!r}: " + "; ".join(moved[:3]))
+                    if page.errors:
+                        failures.append(f"{label} › {c['name']!r}: page error {page.errors[0]}")
+                except Exception as exc:  # noqa: BLE001 - a control a person cannot press is a finding
+                    failures.append(f"{label} › {c['name']!r}: not pressable: "
+                                    + str(exc).strip().splitlines()[0][:120])
+                finally:
+                    page.close()
+                    # a press that edits the model (a background family, a vary
+                    # box) is put back, so every later state starts where this one did
+                    _wait_idle(client)
+                    if head() != start:
+                        status, answer = client.post("/api/history/checkout", {"node_id": start})
+                        assert status == 200, answer
+                        # a checkout clears the result, so the fit is run again
+                        status, answer = client.post("/api/run", {"kind": "stage", "stage": {
+                            "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
+                        assert status == 200, answer
+                        _wait_idle(client)
+                        start = head()
+    finally:
+        httpd.shutdown()
+    print(f"pressed {pressed} controls in {len(SWEEP_STATES)} states at {width} px")
+    assert pressed > 100, pressed
+    assert not failures, "\n".join(failures)

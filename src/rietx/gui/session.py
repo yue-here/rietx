@@ -100,6 +100,7 @@ from .imports import (
     preview_cif,
     preview_instrument,
     preview_pattern,
+    read_upload,
     scan_facts,
     scrub,
     unknown_species,
@@ -1292,7 +1293,11 @@ class GuiSession:
         "nothing chose, and ``fit`` would default".
         """
         p = self._need_project()
-        effective = PlanSpec.from_plan(self._effective_plan())
+        # the stored spec as it stands, not converted to a runnable plan and
+        # back: an old project may hold a stage budget of 0 that a run refuses
+        # but that the editor must still show, so it can be corrected (WP-1947)
+        effective = (p.doc.plan if p.doc.plan is not None
+                     else PlanSpec.from_plan(self._effective_plan()))
         return {"plan": effective.model_dump(mode="json"),
                 "selected": p.doc.plan is not None,
                 "preset": effective.preset_name(
@@ -1314,6 +1319,17 @@ class GuiSession:
                              p.refinement.instrument.geometry.kind))
         elif "plan" in body:
             spec = _validate(PlanSpec, body["plan"], "plan")
+            # a stored plan may hold a budget under one iteration (an old
+            # file opens), but new input does not: the run would refuse it
+            # at every conversion (WP-1947)
+            short = [i for i, st in enumerate(spec.stages) if st.max_iter < 1]
+            if short:
+                raise GuiError(
+                    f"plan failed validation: stage {spec.stages[short[0]].name!r} "
+                    f"has max_iter={spec.stages[short[0]].max_iter}; a stage "
+                    "takes at least one iteration at plan.stages."
+                    f"{short[0]}.max_iter",
+                    where=[f"plan.stages.{i}.max_iter" for i in short])
         else:
             raise GuiError("send either {'preset': name} or {'plan': {...}}")
         if not spec.stages:
@@ -2219,7 +2235,7 @@ class GuiSession:
             plan = self._effective_plan(body.get("plan"))
             data = series_mod.read_members(
                 series_mod.SeriesSetup(members=[member]),
-                p.doc.excluded_regions)[0]
+                p.doc.excluded_regions, self._series_read)[0]
             limits = (tuple(p.doc.two_theta_limits)
                       if p.doc.two_theta_limits else None)
             head = p.refinement._head_id
@@ -2277,7 +2293,8 @@ class GuiSession:
                     "all compare a pattern with its neighbours.",
                     code="NO_SERIES", status=409, where=["patterns"])
             plan = self._effective_plan(body.get("plan"))
-            data = series_mod.read_members(setup, p.doc.excluded_regions)
+            data = series_mod.read_members(setup, p.doc.excluded_regions,
+                                           self._series_read)
             limits = (tuple(p.doc.two_theta_limits)
                       if p.doc.two_theta_limits else None)
             # the first fit's models while it still applies (task 9), else the
@@ -3436,6 +3453,8 @@ class GuiSession:
         info = PLAN_INFO.get(preset) if preset else None
         return {"at": at, "own": own,
                 "phases": [ph.name for ph in p.refinement.structure.phases],
+                "intensities": [ph.intensities
+                                for ph in p.refinement.structure.phases],
                 "plan": None if info is None else info.title,
                 "limits": (list(p.doc.two_theta_limits)
                            if p.doc.two_theta_limits else None),
@@ -3479,7 +3498,8 @@ class GuiSession:
         key = _member_key(member)
         data = self._series_reads.get(key)
         if data is None:
-            data = self._series_reads[key] = read_pattern(member.path, **member.options)
+            data = self._series_reads[key] = read_upload(
+                self.uploads.get(member.token, "pattern"), member.options)[0]
         return data
 
     def series_put(self, body: dict) -> dict:
@@ -3743,7 +3763,7 @@ class GuiSession:
             # read as the chain will read it, the project's regions added
             data = series_mod.read_members(
                 series_mod.SeriesSetup(members=[member]),
-                p.doc.excluded_regions)[0]
+                p.doc.excluded_regions, self._series_read)[0]
             limits = (tuple(p.doc.two_theta_limits)
                       if p.doc.two_theta_limits else None)
             return curve_arrays(
@@ -3796,8 +3816,7 @@ class GuiSession:
             entry = self._series_run
             running = self._state != "idle" and self._run.get("kind") == "series"
         keys = [(m.token, tuple(sorted(m.options.items()))) for m in setup.members]
-        reads = {k: self._series_reads.get(k) or read_pattern(m.path, **m.options)
-                 for k, m in zip(keys, setup.members)}
+        reads = {k: self._series_read(m) for k, m in zip(keys, setup.members)}
         self._series_reads = reads
         data = [reads[k] for k in keys]
         fits, rwp = {}, {}

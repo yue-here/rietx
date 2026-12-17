@@ -2210,6 +2210,36 @@ def test_plan_selection_and_the_preset_it_matches(blank, tmp_path, pattern_file)
     assert client.get("/api/plans")[1]["plans"][0]["when_to_use"]
 
 
+def test_a_plan_with_no_iteration_budget_is_refused_at_input_not_on_read(
+        blank, tmp_path, pattern_file):
+    """New input meets the refusal where it enters (WP-1947, review of #1640).
+
+    ``StageSpec`` takes a stored ``max_iter`` of 0 so that an old project
+    opens, which leaves the plan route as the place a new plan is refused:
+    4xx at the stage's own path, with nothing stored.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "plan.rex", pattern_file)
+    before = client.get("/api/plan")[1]["plan"]
+    edited = {**before, "stages": [
+        {**before["stages"][0], "max_iter": 0}, *before["stages"][1:]]}
+    status, payload = client.put("/api/plan", {"plan": edited})
+    assert status == 400, payload
+    assert payload["error"]["where"] == ["plan.stages.0.max_iter"]
+    assert "max_iter=0" in payload["error"]["message"]
+    assert project.doc.plan.stages[0].max_iter == before["stages"][0]["max_iter"]
+    assert client.get("/api/plan")[1]["plan"] == before
+
+    # an old project holding a budget of 0 still shows its plan, so the editor
+    # can correct it, and a corrected plan is stored
+    project.doc.plan = type(project.doc.plan).model_validate(
+        {**project.doc.plan.model_dump(mode="json"), "stages": edited["stages"]})
+    status, payload = client.get("/api/plan")
+    assert status == 200, payload
+    assert payload["plan"]["stages"][0]["max_iter"] == 0
+    assert client.put("/api/plan", {"plan": before})[0] == 200
+
+
 # ----------------------------------------------------------------------
 # the plan resolved against the live table (WP-1208)
 # ----------------------------------------------------------------------
@@ -4132,6 +4162,26 @@ def test_the_refined_groups_are_what_the_plan_frees(blank, tmp_path, pattern_fil
     assert client.get("/api/series")[1]["held_unmatched"] == ["phases.1.cell.*"]
 
 
+def test_a_staged_file_is_read_once(blank, tmp_path, pattern_file, series_files, monkeypatch):
+    """Its bytes never change, so the upload's preview, the list, the checks,
+    the graphs and the run all take one read. At 300 files the list took 19 s
+    to accept and the graph of them all 13 s more (WP-2243)."""
+    from rietx.io import readers
+
+    session, _client = blank
+    _open(session, tmp_path / "once.rex", pattern_file)
+    calls = []
+    real = readers.read_pattern
+    monkeypatch.setattr(readers, "read_pattern",
+                        lambda path, **kw: calls.append(str(path)) or real(path, **kw))
+    staged = [session.upload("pattern", data=f.read_bytes(), filename=f.name) for f in series_files]
+    session.series_put({"patterns": [{"upload": u["upload"]} for u in staged]})
+    for i in range(len(staged)):
+        session.series_pattern_curves(i, "staged")
+    session.series_put({"direction": "both"})
+    assert len(calls) == len(staged)
+
+
 def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
                                                       pattern_file, state_dir):
     """One pattern is a fit, and every fence a series has needs a neighbour."""
@@ -4173,6 +4223,7 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     # the project's own pattern is the ramp's first, so Refinement fits it
     assert first["at"] == 0 and first["own"] is True and first["fit"] is None
     assert first["phases"] == [ph.name for ph in project.refinement.structure.phases]
+    assert first["intensities"] == ["structure"] * len(first["phases"])
 
     status, run = client.post("/api/run", {"kind": "series_first", "plan": SERIES_PLAN})
     assert status == 200 and run["run"]["kind"] == "series_first", run
@@ -5181,8 +5232,8 @@ def test_a_file_of_several_scans_previews_as_a_choice_with_none_made(blank):
 
 
 def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
-    """A series list has no scan control, so a multi-scan member with no
-    ``scan`` option is refused, naming the field, rather than read as scan 0."""
+    """A multi-scan member with no ``scan`` option is refused, naming the
+    field, rather than read as scan 0."""
     from rietx.gui.imports import UploadStore
     from rietx.gui.series import SeriesRefused, members_from
 
@@ -5196,6 +5247,29 @@ def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
     [member] = members_from([{"upload": staged.token,
                               "reader_options": {"scan": "1"}}], store)
     assert member.two_theta_range == (20.0, 21.0)
+
+
+def test_the_scans_of_one_file_stage_as_members_with_their_own_temperatures(
+        blank, tmp_path, series_files, state_dir):
+    """WP-2243 Q12: the page sends one member a scan, all on one upload token.
+    Each is read with its own ``scan`` and takes its own range's temperature,
+    and a scan left out is not a member."""
+    from tests.writers_xrd import write_raw3
+
+    session, client = blank
+    _open(session, tmp_path / "reel.rex", series_files[0])
+    reel = write_raw3(tmp_path / "reel.raw", [
+        dict(start=10.0, step=0.02, intensity=[100.0 + i] * 60, temperature=t)
+        for i, t in enumerate((318.0, 323.0, 333.0))])
+    _, staged = client.upload("pattern", reel.read_bytes(), filename="reel.raw")
+    assert staged["scan_required"] is True
+    status, setup = client.put("/api/series", {"patterns": [
+        {"upload": staged["upload"], "label": f"reel scan {i + 1}",
+         "reader_options": {"scan": str(i)}} for i in (0, 2)]})
+    assert status == 200, setup
+    assert [(m["label"], m["x"], m["reader_options"]) for m in setup["patterns"]] == [
+        ("reel scan 1", 318.0, {"scan": "0"}), ("reel scan 3", 333.0, {"scan": "2"})]
+    assert setup["settings"]["x_label"] == "Temperature (K)"
 
 
 def test_listing_the_scans_of_a_format_that_has_none_is_refused_by_name(blank):

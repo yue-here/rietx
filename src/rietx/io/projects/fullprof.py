@@ -4551,7 +4551,7 @@ def _widths(phase, instrument: Instrument | None) -> list[float]:
     file ("Zero half-width parameters ... and NO resolution-file provided!",
     issue #557).
     """
-    from ...schemas.instrument import ProfileTCHZ, box_in_use
+    from ...schemas.instrument import ProfileTCHZ, box_in_use, tail_in_use
     profile = ProfileTCHZ() if instrument is None else instrument.profile
     if profile.shape != "tchz_pv":
         raise ValueError(
@@ -4568,6 +4568,13 @@ def _widths(phase, instrument: Instrument | None) -> list[float]:
             "pseudo-Voigt convolved with a box; writing the widths without it "
             "would state narrower, rounder lines than rietx computes. Write "
             "from an instrument without the box term")
+    if tail_in_use(instrument):
+        raise ValueError(
+            "instrument declares a tail_extent peak equation, and this writer "
+            "has no FullProf statement for a pseudo-Voigt convolved with a "
+            "one-sided exponential; writing the widths without it would state "
+            "symmetric lines where rietx computes tailed ones. Write from an "
+            "instrument without the tail")
     if phase.microstrain is not None:
         raise ValueError(
             f"phase {phase.name!r} carries a Stephens anisotropic-strain "
