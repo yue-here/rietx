@@ -12,9 +12,9 @@
    *   every stage below it, has none (`lib/plan.ts:resolvedPrefix`).
    * - **The plan's edits are the action bar's.** An edited plan is one pending
    *   edit there; Apply stores it (`save`), Revert drops it (`revert`).
-   * - **Every edit can be undone**: ⌘Z and ⇧⌘Z inside the tab, outside a text
-   *   field, on the panel's own stack, since a plan edit is a setting and makes
-   *   no history node.
+   * - **Every edit can be undone**, on the panel's own stack, since a plan edit
+   *   is a setting and makes no history node. The window's ⌘Z and ⇧⌘Z reach
+   *   it (`undo.ts`), told of each step through `onedit`.
    *
    * What the rebuild changes, from the prototype and WP-2214 rows 104-117: the
    * preset select becomes the plan menu on the plan's name; a glob is a named
@@ -51,6 +51,7 @@
     onrun = (_stage: any, _echo: string) => {},
     onpending = (_edited: boolean) => {},
     onsaved = () => {},
+    onedit = () => {},
   }: {
     mode?: string;
     head?: string | null;
@@ -66,6 +67,8 @@
     onpending?: (edited: boolean) => void;
     /** the project now holds another plan (Apply, or a preset picked) */
     onsaved?: () => void;
+    /** a step went on the undo stack, so the window's undo knows its turn */
+    onedit?: () => void;
   } = $props();
 
   /** Every `StageSpec` field a stage's settings hold: all but its globs. */
@@ -152,6 +155,7 @@
     typing = key;
     history.record(snapshot());
     undoTick += 1;
+    onedit();
   }
 
   function restore(state: { stages: Stage[]; guard: number } | null) {
@@ -183,16 +187,6 @@
   export function canRedo(): boolean {
     void undoTick;
     return !busy && history.canRedo;
-  }
-
-  function keydown(event: KeyboardEvent) {
-    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z") return;
-    // a text field keeps its own undo, which is the one a person typing expects
-    const target = event.target as HTMLElement | null;
-    if (target?.closest?.("input, textarea, select")) return;
-    event.preventDefault();
-    if (event.shiftKey) redo();
-    else undo();
   }
 
   /* ---- the server's plan ----------------------------------------------- */
@@ -725,7 +719,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="plan" onkeydown={keydown} aria-label="plan">
+<section class="plan" aria-label="plan">
   <header>
     <button class="mbtn name" aria-haspopup="menu" aria-expanded={menu?.kind === "plan"}
       title={chosen && !edited ? chosen.description : "Choose a plan"}

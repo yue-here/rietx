@@ -1118,6 +1118,19 @@
     ...rangeItems().filter((e) => e === "-" || e.id !== "whole"),
   ]);
 
+  /** The View menu's rows and the plot menu's, for the palette (WP-2214 row
+   *  242: every view-menu and context-menu entry joins it). With no menu open
+   *  the plot menu holds only the rows that need no line or region under the
+   *  pointer. `runMenuRow` is what a click on the row runs. */
+  export function menuRows(): MenuEntry[] {
+    return [...viewItems, ...ctxItems];
+  }
+
+  export function runMenuRow(id: string) {
+    if (id === "data") toggleDataOnly();
+    else act(id);
+  }
+
   function keydown(ev: KeyboardEvent) {
     if (ev.key === "Alt") altHeld = true;
     if (!isShortcutTarget(ev)) return;

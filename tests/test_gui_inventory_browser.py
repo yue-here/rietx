@@ -69,11 +69,8 @@ GAPS: dict[int, str] = {
     97: "a Parameters group shows which plan stage frees it",
     104: "plan menu › Save as new plan…",
     110: "the Fix row has its own + Add",
-    117: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's",
     130: "the U^ij rows open under the atom",
     131: "Delete on a selected atom row deletes the atom",
-    236: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's and the peaks'",
-    242: "the palette holds every command, the view and context menus' entries among them",
 }
 
 #: Rows whose home exists only in a state these fixtures do not make, with the
@@ -104,13 +101,17 @@ STATES: dict[int, str] = {
     218: "an open the server refuses",
 }
 
-#: The palette's commands row 242 names, each in its new words.
-PALETTE = ["Refine", "Run the stage", "Undo the plan edit", "Redo the plan edit",
+#: The palette's commands row 242 names, each in its new words, and a row of
+#: each menu that joins it. "Save" became Save a copy…: work saves itself and
+#: there is no Save command (`gui/STYLE.md` § Interaction).
+PALETTE = ["Refine", "Run the stage", "Undo", "Redo",
            "Stop the run", "Free the filtered parameters", "Fix the filtered parameters",
            "Filter the parameters", "Workflow: Peaks and indexing", "Run indexing",
-           "Workflow: Series", "Show the report", "Show the history", "Show the text",
+           "Workflow: Series", "Show the report", "Show the history", "Show the Text tab",
            "Edit the instrument…", "Change space group…", "Hide the graphs",
-           "Hide the model", "As ticked", "Open…", "Theme: Dark", "Save"]
+           "Hide the model", "Refine as ticked", "File: Open…", "Theme: Dark",
+           "File: Save a copy…", "Pattern graph: Show only the data",
+           "Pattern graph: Copy image"]
 
 
 class Skip(Exception):  # noqa: N818 - a probe's outcome, not an error
@@ -1341,6 +1342,9 @@ def keys_probes(state):
         _see(p.locator(".backdrop .panel li.on"))
 
     def r242(p):
+        # a phase's command is named from the structure, which Parameters
+        # reads after the page draws; a person opens the palette later than this
+        _see(p.locator("section.model button.ink[data-path]").first)
         labels = palette(p)
         missing = [c for c in PALETTE if not any(label.startswith(c) for label in labels)]
         assert not missing, f"the palette lacks {missing}"
@@ -1461,14 +1465,35 @@ def keys_probes(state):
 
 
 def _undo_everything(p):
-    """Row 236: ⌘Z undoes a value edit as it undoes a plan edit."""
-    _edit_a_value(p)
-    p.mouse.click(5, 450)
-    p.keyboard.press("Meta+z")
-    _frames(p)
-    pending = p.locator(".actions .pending").inner_text().strip()
-    _revert(p)
-    assert pending == "", "⌘Z did not undo a value edit"
+    """Rows 117 and 236: ⌘Z takes back every edit in the window, the newest
+    first whichever panel made it, and ⇧⌘Z makes it again."""
+    def pending():
+        return p.locator(".actions .pending").inner_text().strip()
+
+    def stages():
+        return p.locator("section[aria-label=plan] input[aria-label^='Name of stage']").count()
+
+    try:
+        _edit_a_value(p)
+        assert pending(), "the value edit is not pending"
+        _model(p, "Plan")
+        n = stages()
+        _btn(p, "+ Stage").click()
+        _frames(p)
+        assert stages() == n + 1
+        p.mouse.click(5, 450)
+        p.keyboard.press("Meta+z")
+        _frames(p)
+        assert stages() == n, "⌘Z did not take back the newest edit, the plan's"
+        assert pending(), "⌘Z took back the value edit with the plan's"
+        p.keyboard.press("Meta+z")
+        _frames(p)
+        assert pending() == "", "⌘Z did not undo a value edit"
+        p.keyboard.press("Meta+Shift+z")
+        _frames(p)
+        assert pending(), "⇧⌘Z did not make the value edit again"
+    finally:
+        _revert(p)
 
 
 def bare_probes(state):

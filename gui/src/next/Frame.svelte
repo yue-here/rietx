@@ -35,7 +35,7 @@
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft,
            type ModelDraft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
-  import { isShortcutTarget, type Command } from "../lib/palette";
+  import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
@@ -68,6 +68,7 @@
   import Plan from "./Plan.svelte";
   import Report from "./Report.svelte";
   import Text from "./Text.svelte";
+  import { WindowUndo } from "./undo";
   import Pattern from "./Pattern.svelte";
   import { dropsFor, type StatusReadout } from "./readout";
   import Settings from "./Settings.svelte";
@@ -205,6 +206,10 @@
   let fitGroups = $state.raw<{ groups: number[]; focused: number | null; total: number }>(
     { groups: [], focused: null, total: 0 });
   let selectedPeak = $state<number | null>(null);
+  /** the Pattern and Structure graphs, whose menus the palette lists while
+   *  each is up (WP-2214 row 242) */
+  let patternPanel: ReturnType<typeof Pattern> | undefined = $state();
+  let structurePanel: ReturnType<typeof Structure> | undefined = $state();
   /** the workflow panel, whose verbs the plot's peak gestures call */
   let indexingPanel: ReturnType<typeof Indexing> | undefined = $state();
   /** the series workflow's panel, which folds the run's events (WP-2243) */
@@ -388,6 +393,124 @@
     const at = head;
     untrack(() => recoveryWriter.schedule(path, at, draft));
   });
+
+  /* ---- the window's undo (WP-2214 rows 117 and 236) ------------------- */
+
+  /** One history for every edit in the window, in the order made (`undo.ts`).
+   *  The Parameters panel's and the sliders' pending edits are watched through
+   *  the drafts the recovery copy reads; the fitted range and the excluded
+   *  regions are recorded by their verb; the Plan tab and the peak list keep
+   *  their own stacks and say when they push. An applied edit is a history
+   *  node, so its steps leave this history when Apply lands: taking a node back
+   *  is History's Restore. The Text tab is a text field and keeps its editor's
+   *  own undo, as every text field does. */
+  let undoHistory = new WindowUndo();
+  let undoTick = $state(0);
+  /** Edits made in one turn of the event loop are one step: the action bar's
+   *  Revert takes back every panel's edits at once, and ⌘Z brings them all. */
+  let stepOpen = false;
+  function openStep() {
+    if (stepOpen) return;
+    stepOpen = true;
+    queueMicrotask(() => (stepOpen = false));
+  }
+
+  $effect(() => {
+    const states: [string, unknown][] = [["params", paramsPanel?.draft() ?? null],
+                                         ["interactive", interactivePanel?.draft() ?? null]];
+    const mounted = !!paramsPanel && !!interactivePanel;
+    untrack(() => {
+      if (!mounted) return;
+      const at = performance.now();
+      let moved = false;
+      for (const [owner, state] of states) {
+        if (undoHistory.observe(owner, state, at, stepOpen)) {
+          openStep();
+          moved = true;
+        }
+      }
+      if (moved) undoTick += 1;
+    });
+  });
+
+  /** A stack owner pushed a step onto its own stack. */
+  function undoEdited(owner: string) {
+    undoHistory.edited(owner, stepOpen);
+    openStep();
+    undoTick += 1;
+  }
+
+  /** The pending edits that just applied are history nodes now: their steps
+   *  leave the window's history, and what is left is the new baseline. */
+  function settleUndo() {
+    for (const [owner, panel] of [["params", paramsPanel], ["interactive", interactivePanel]] as const) {
+      const draft = panel?.draft() ?? null;
+      if (!draft) undoHistory.reset(owner, null);
+    }
+    undoTick += 1;
+  }
+
+  /** Whether an owner can take a step now, back or forward. A pending edit
+   *  waits for a run, as Apply does; the peak list's step waits for its
+   *  workflow, which is where the list is drawn. */
+  function canAct(owner: string, back: boolean): boolean {
+    if (owner === "params") return !!paramsPanel && !busy;
+    if (owner === "interactive") return !!interactivePanel && !busy;
+    if (owner === "protocol") return !!project && !busy;
+    if (owner === "plan") return !!planPanel && (back ? planPanel.canUndo() : planPanel.canRedo());
+    if (owner === "peaks") {
+      return wf === "index" && !!indexingPanel
+        && (back ? indexingPanel.canUndo() : indexingPanel.canRedo());
+    }
+    return false;
+  }
+
+  /** The peak list's stack is the server's and outlives the page, so a step
+   *  made before a reload is still the workflow's to take back. */
+  const peaksFallback = (back: boolean) => wf === "index" && !!indexingPanel
+    && (back ? indexingPanel.canUndo() : indexingPanel.canRedo());
+
+  const canUndo = $derived((void undoTick, undoHistory.canUndo((o) => canAct(o, true)) || peaksFallback(true)));
+  const canRedo = $derived((void undoTick, undoHistory.canRedo((o) => canAct(o, false)) || peaksFallback(false)));
+
+  /** ⌘Z and ⇧⌘Z: the latest step any owner of which can act now, put back,
+   *  its tab brought forward so what changed is on screen. */
+  function undoWindow(back: boolean) {
+    const turns = back ? undoHistory.undo((o) => canAct(o, true))
+      : undoHistory.redo((o) => canAct(o, false));
+    undoTick += 1;
+    if (!turns) {
+      if (peaksFallback(back)) void (back ? indexingPanel?.undo() : indexingPanel?.redo());
+      return;
+    }
+    for (const t of turns) {
+      if (t.owner === "params") {
+        if (t.state) paramsPanel?.restoreDraft(t.state as any);
+        else paramsPanel?.revert();
+      } else if (t.owner === "interactive") {
+        if (t.state) interactivePanel?.restoreDraft(t.state as any);
+        else interactivePanel?.revert();
+      } else if (t.owner === "protocol") {
+        void setProtocol(t.state as Record<string, unknown>, false);
+      } else if (t.owner === "plan") {
+        if (back) planPanel?.undo();
+        else planPanel?.redo();
+      } else if (t.owner === "peaks") {
+        void (back ? indexingPanel?.undo() : indexingPanel?.redo());
+      }
+    }
+    const tab = turns.map((t) => t.owner).find((o) => o === "params" || o === "interactive" || o === "plan");
+    if (tab && wf === "refine") {
+      showModel = true;
+      modelTab = tab as ModelTab;
+    }
+  }
+
+  /** The fitted range and the excluded regions, as one undo state. */
+  function protocolState(doc: any) {
+    return { two_theta_limits: doc?.doc?.two_theta_limits ?? null,
+             excluded_regions: doc?.doc?.excluded_regions ?? [] };
+  }
 
   function say(kind: LineKind, text: string, script?: string | null) {
     write(makeLine(kind, text, script));
@@ -618,6 +741,9 @@
     project = doc;
     readLayout(doc);
     opens += 1;
+    // another project's edits are not this one's to take back
+    undoHistory = new WindowUndo();
+    undoTick += 1;
     result = fit;
     plotKey += 1;
     openError = "";
@@ -715,10 +841,16 @@
   }
 
   /** A range or a region from the Pattern graph, persisted on the verb (WP-1033). */
-  async function setProtocol(patch: Record<string, unknown>) {
+  async function setProtocol(patch: Record<string, unknown>, record = true) {
     if (!project || busy) return;
+    const before = protocolState(project);
     try {
       project = await api.patchProject(patch);
+      if (record) {
+        undoHistory.change("protocol", before, protocolState(project), performance.now(), stepOpen);
+        openStep();
+        undoTick += 1;
+      }
       if ("two_theta_limits" in patch) {
         const limits = patch.two_theta_limits as number[] | null;
         say("call", `p.doc.two_theta_limits = ${limits ? `(${limits.join(", ")})` : "None"}`);
@@ -773,6 +905,7 @@
       return await applyAll();
     } finally {
       applying = false;
+      settleUndo();
     }
   }
   let applying = false;
@@ -863,6 +996,7 @@
       say("refusal", `refused: ${(error as Error).message}`);
     } finally {
       refining = false;
+      settleUndo();
     }
   }
 
@@ -1014,6 +1148,65 @@
     frameAt = { two_theta: row.two_theta, seq: (frameAt?.seq ?? 0) + 1 };
   }
 
+  /** The palette's tab commands: the model's tabs show in the Refinement
+   *  workflow only, so each waits for it, as the filter does. */
+  function showModelTab(id: ModelTab) {
+    if (!showModel) showModel = true;
+    modelTab = id;
+  }
+
+  function showGraphTab(id: GraphTab) {
+    if (!showGraphs) showGraphs = true;
+    graphTab = id;
+  }
+
+  /** The History tab, as the report's command opens the Report tab. */
+  function toggleHistory() {
+    if (!project) return;
+    if (showBottom && bottomTab === "history") {
+      showBottom = false;
+      return;
+    }
+    bottomTab = "history";
+    showBottom = true;
+  }
+
+  /** The palette's Run indexing: the Index step's own verb, from wherever the
+   *  window is, the workflow and the step brought up first. */
+  async function runIndexing() {
+    if (wf !== "index") chooseWorkflow("index");
+    const at = (workflow("index").steps ?? []).findIndex((s) => s.name === "Index");
+    chooseStep(at < 0 ? 0 : at);
+    await tick();
+    candidatesPanel?.index();
+  }
+
+  /** The palette's commands for one phase's space group each: the first
+   *  GUI's "model" command became Edit the instrument… and Change space
+   *  group… (WP-2214 row 242). With several phases each is named. */
+  const spaceGroupCommands = $derived.by<Command[]>(() => {
+    const names: string[] = paramsPanel?.phaseNames() ?? [];
+    const wait = !project || wf !== "refine" || !!paramsPanel?.structureWait();
+    return names.map((name, i): Command => ({
+      id: `spacegroup:${i}`,
+      label: names.length === 1 ? "Change space group…" : `Change space group of ${name}…`,
+      echo: "ref.edit(structure=…)", disabled: wait,
+      run: () => { showModelTab("params"); paramsPanel?.changeSpaceGroup(i); } }));
+  });
+
+  /** The menus' rows as commands (WP-2214 row 242): the File menu's always,
+   *  and a graph's View and context menus while that graph is up, as VS Code
+   *  lists an editor's commands while the editor is open. New project… is
+   *  the frame's own command already. */
+  const menuRowCommands = $derived<Command[]>([
+    ...menuCommands("File", fileMenuRef?.rows() ?? [], (id) => fileMenuRef?.runRow(id))
+      .filter((c) => c.id !== "File:new"),
+    ...(patternPanel ? menuCommands("Pattern graph", patternPanel.menuRows(),
+                                    (id) => patternPanel?.runMenuRow(id)) : []),
+    ...(structurePanel ? menuCommands("Structure graph", structurePanel.menuRows(),
+                                      (id) => structurePanel?.runMenuRow(id)) : []),
+  ]);
+
   /** The stage `.` runs, for the palette's label. */
   const planStageName = $derived(planPanel?.selectedName() ?? "");
 
@@ -1052,16 +1245,31 @@
     { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, False)", key: "x",
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(false),
       run: () => bulkFromKey(false) },
-    { id: "plan-undo", label: "Undo the plan edit", echo: "",
-      disabled: !planPanel?.canUndo(), run: () => planPanel?.undo() },
-    { id: "plan-redo", label: "Redo the plan edit", echo: "",
-      disabled: !planPanel?.canRedo(), run: () => planPanel?.redo() },
-    { id: "peaks-undo", label: "Undo the peak edit", echo: "",
-      disabled: wf !== "index" || !indexingPanel?.canUndo(), run: () => void indexingPanel?.undo() },
-    { id: "peaks-redo", label: "Redo the peak edit", echo: "",
-      disabled: wf !== "index" || !indexingPanel?.canRedo(), run: () => void indexingPanel?.redo() },
+    // every edit in the window, the plan's and the peaks' among them (rows 117, 236)
+    { id: "undo", label: "Undo", echo: "", key: `${mod}Z`, disabled: !canUndo,
+      run: () => undoWindow(true) },
+    { id: "redo", label: "Redo", echo: "", key: mod === "⌘" ? "⇧⌘Z" : "Ctrl+Shift+Z",
+      disabled: !canRedo, run: () => undoWindow(false) },
+    { id: "cycle", label: "Refine as ticked", echo: 'p.run_stage(rx.Stage("cycle", turn_on=[]))',
+      disabled: !project || busy || noPhases || !!invalid, run: () => refine("cycle") },
+    { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
+      echo: "", disabled: !project, run: toggleHistory },
+    ...MODEL_TABS.map((t): Command => ({
+      id: `model:${t.id}`, label: `Show the ${t.label} tab`, echo: "",
+      disabled: !project || wf !== "refine", run: () => showModelTab(t.id) })),
+    ...graphTabs.map((t): Command => ({
+      id: `graph:${t.id}`, label: `Show the ${t.label} graph`, echo: "",
+      disabled: !project, run: () => showGraphTab(t.id) })),
+    { id: "instrument", label: "Edit the instrument…", echo: "ref.edit(instrument=…)",
+      disabled: !project || wf !== "refine" || !!paramsPanel?.structureWait(),
+      run: () => { showModelTab("params"); paramsPanel?.openInstrument(); } },
+    ...spaceGroupCommands,
+    { id: "index", label: "Run indexing", echo: "rx.index_pattern(peaks, data=data, instrument=instrument)",
+      disabled: !project || busy || (wf === "index" && !peaksPayload?.peaks?.some((p) => p.usable)),
+      run: () => void runIndexing() },
     { id: "new", label: "New project…", echo: "rx.Project.create(…)", disabled: busy,
       run: () => (newOpen = true) },
+    ...menuRowCommands,
     ...WORKFLOWS.map((w): Command => ({
       id: `wf:${w.id}`, label: `Workflow: ${menuLabel(w)}`, echo: "", disabled: !project,
       run: () => chooseWorkflow(w.id) })),
@@ -1125,6 +1333,17 @@
       if (layered || owned || wf !== "refine" || !command || command.disabled) return;
       event.preventDefault();
       command.run();
+      return;
+    }
+    // ⌘Z and ⇧⌘Z take back every edit in the window (rows 117, 236), except
+    // in a text field or the Text editor, which keep their own undo, and
+    // under a dialog, whose fields are the person's to undo
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "z") {
+      const target = event.target as HTMLElement | null;
+      if (layered || target?.isContentEditable
+          || target?.closest?.("input, textarea, select, .cm-editor, [role=dialog]")) return;
+      event.preventDefault();
+      if (event.shiftKey ? canRedo : canUndo) undoWindow(!event.shiftKey);
       return;
     }
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
@@ -1287,7 +1506,7 @@
             <!-- while Series is up the graph draws its selected member, not
                  the project's fit (WP-2243 task 5): no preview, no compared
                  node, and the sliders keep the project's curves -->
-            <Pattern result={seriesShown ? null : result} {plotKey} {theme} {protocol} {extent} {wavelengths} {busy}
+            <Pattern bind:this={patternPanel} result={seriesShown ? null : result} {plotKey} {theme} {protocol} {extent} {wavelengths} {busy}
               {protocolError} onprotocol={setProtocol} onreadout={(r) => (reading = r)}
               projectPath={project?.path ?? null} ui={project?.doc?.ui ?? null} onui={saveUi}
               preview={seriesShown ? null : previewAnswer} previewError={seriesShown ? "" : previewError}
@@ -1301,7 +1520,12 @@
               candidate={wf === "index" ? candidateLines : null}
               bind:selectedPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
-              onpeakundo={() => indexingPanel?.undo() ?? Promise.resolve(false)} />
+              onpeakundo={() => {
+                // the drag's own Esc takes its step back by itself
+                undoHistory.dropLatest("peaks");
+                undoTick += 1;
+                return indexingPanel?.undo() ?? Promise.resolve(false);
+              }} />
           {:else if graphTab === "peaks" && wf === "index"}
             <!-- while the peaks-and-indexing workflow is up, the Peaks graph
                  holds the picker's group fits (round 11, call 1) -->
@@ -1317,7 +1541,7 @@
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
               onmoved={structureMoved} />
           {:else if graphTab === "structure"}
-            <Structure {head} {busy} {theme} {say} values={sliderValues}
+            <Structure bind:this={structurePanel} {head} {busy} {theme} {say} values={sliderValues}
               projectPath={project?.path ?? null} onreadout={(r) => (reading = r)} />
           {:else if graphTab === "trends" && wf === "series"}
             <SeriesTrends trends={seriesTrends} running={busy && run?.run?.kind === "series"}
@@ -1427,6 +1651,7 @@
         {#if wf === "index"}
           <div class="pane wfsteps">
             <Indexing bind:this={indexingPanel} {step} steps={wfSteps ?? []} {busy} {corpus} {say}
+              onedit={() => undoEdited("peaks")}
               bind:selected={selectedPeak}
               onpeaks={(p) => (peaksPayload = p)} onframe={framePeak} onstep={chooseStep}
               onfitgroups={(groups, focused, total) => (fitGroups = { groups, focused, total })} />
@@ -1471,6 +1696,7 @@
         <!-- mounted while hidden too: an edited plan is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "plan"}>
           <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} {head} {busy}
+            onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved} />
         </div>

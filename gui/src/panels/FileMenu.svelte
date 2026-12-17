@@ -153,6 +153,26 @@
     return label.charAt(0).toLowerCase() + label.slice(1);
   }
 
+  /** The menu's rows, for the palette (WP-2214 row 242: the palette holds
+   *  every command), and a row's verb by its id, as a click on it runs it. */
+  export function rows(): Entry[] {
+    return items;
+  }
+
+  export function runRow(id: string) {
+    const find = (entries: Entry[]): MenuItem | null => {
+      for (const e of entries) {
+        if (e === "-") continue;
+        if (e.id === id) return e;
+        const inner = e.sub ? find(e.sub) : null;
+        if (inner) return inner;
+      }
+      return null;
+    };
+    const item = find(items);
+    if (item) choose(item);
+  }
+
   /** Open the Export dialog for one kind. Exported so a panel's own button
    *  reaches the same dialog: the Series panel's Save table… (WP-2243 task 12). */
   export function startExport(kind: string) {

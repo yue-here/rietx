@@ -580,6 +580,14 @@
     else if (id === "coord") coordination();
   }
 
+  /** The View menu's rows and the context menu's, for the palette (WP-2214
+   *  row 242), run as a click on the row runs them. */
+  export function menuRows(): MenuEntry[] {
+    return [...viewItems, ...ctxItems];
+  }
+
+  export const runMenuRow = (id: string) => choose(id);
+
   function context(event: MouseEvent) {
     event.preventDefault();
     const atom = atomAt(event);

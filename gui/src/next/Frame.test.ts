@@ -365,7 +365,15 @@ describe("the palette and the keys", () => {
     expect(labels).toEqual(expect.arrayContaining([
       "Hide the graphs", "Hide the model", "Show the console", "Stop the run",
       "New project…", "Settings…", "Theme: Match system", "Keyboard shortcuts",
-      "Workflow: Series"]));
+      "Workflow: Series",
+      // every command (WP-2214 row 242): the first GUI's that had no home yet,
+      // each tab, the File menu's rows and the shown graph's menus
+      "Refine as ticked", "Run indexing", "Show the history", "Show the Text tab",
+      "Show the Parameters tab", "Show the Pattern graph", "Edit the instrument…",
+      "File: Open…", "File: Save a copy…", "File: Close project",
+      "Pattern graph: Show only the data", "Pattern graph: Copy image"]));
+    // New project… is the frame's own, so the File menu's copy is not listed twice
+    expect(labels.filter((l) => l === "New project…" || l === "File: New project…")).toEqual(["New project…"]);
     const console_ = [...document.querySelectorAll(".panel li")]
       .find((li) => li.querySelector(".label")!.textContent === "Show the console")!;
     expect(console_.querySelector("kbd")!.textContent).toMatch(/J$/);
