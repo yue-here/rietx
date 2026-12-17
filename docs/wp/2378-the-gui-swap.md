@@ -193,9 +193,8 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       (`gui/src/next/Frame.svelte`, `commands`; the walk's `PALETTE` list).
 - [ ] **Row 251, the layout kept with the project** (the model width and the console height).
       They are session state (`gui/src/next/Frame.svelte`, `modelWidth` and `bottomHeight`).
-      `gui/CLAUDE.md` § Shell and layout says the layout is "session-local and unpersisted"
-      (WP-2123), and the inventory says "kept" (WP-1029). Settle which rule holds before
-      building.
+      `gui/CLAUDE.md` § Shell and layout keeps a splitter's size in `ProjectDoc.ui` on the verb
+      (WP-1029); only the panels' collapsed state is session-local (WP-2123).
 - [ ] **The manual rewritten** (precondition 3): `start/gui-quickstart.md`,
       `reference/gui-guide.md`, `reference/gui-power.md` for the new page, including History's
       Graph and Table views (WP-2211 ruling 5) and how a Refine ran (WP-2227);
@@ -270,8 +269,6 @@ npm --prefix gui test && npm --prefix gui run check
   text field, and `f` and `x` need a typed filter (`gui/CLAUDE.md` § Parameters: the filter box
   is the selection). The Keys dialog still lists ⌘⏎ for Refine, not `r`. Rows 159 (an empty
   History) and 214 (Back to the project from Start) are states the rebuilt page cannot reach by
-  construction, recorded as such rather than as gaps. Row 251 is a gap whose two rules disagree;
-  its task says so.
-
+  construction, recorded as such rather than as gaps.
 - **2026-12-16** — created by a ghostshift runner. No open WP owned the swap: the milestone's
   Swap row read "WP —", and WP-2214 holds the plan but closed when R1 was filed.
