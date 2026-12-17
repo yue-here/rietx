@@ -169,17 +169,11 @@
     return { fwhm: fwhm > 0 ? fwhm : FALLBACK_FWHM_DEG,
              thetaMaxDeg: tt?.length ? tt[tt.length - 1] / 2 : 45 };
   });
-  /** One name per phase, in order, read off the tick rows: a magnetic
-   *  phase's row and the declared peaks' row are not phases (today's
-   *  `App.svelte:phaseNames`). */
-  const phaseNames = $derived.by(() => {
-    const out: string[] = [];
-    for (const key of Object.keys(baseCurves?.header?.ticks ?? {})) {
-      if (key === "(extra)" || (out.length && key === `${out[out.length - 1]} (magnetic)`)) continue;
-      out.push(key);
-    }
-    return out;
-  });
+  /** One name per phase, in order, read off the structure Parameters holds,
+   *  so the Interactive and Plan tabs name a phase as Parameters does. The
+   *  last fit's tick rows were the source until the second review
+   *  (2026-12-17): a checkout leaves no fit, so the sliders read "Phase 1". */
+  const phaseNames = $derived<string[]>(paramsPanel?.phaseNames() ?? []);
 
   let showGraphs = $state(true);
   let showModel = $state(true);

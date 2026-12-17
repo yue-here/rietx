@@ -111,12 +111,15 @@
   let opened = "";
 
   const decimals = $derived(maxDecimals(sliders));
+  // a band is one phase (or the instrument), keyed by the phase's index:
+  // two phases may carry one name, and must not merge into one band
   const groups = $derived.by(() => {
-    const out: { title: string; items: Slider[] }[] = [];
+    const out: { key: string; title: string; items: Slider[] }[] = [];
     for (const s of sliders) {
+      const key = /^phases\.(\d+)\./.exec(s.path)?.[1] ?? "instrument";
       const last = out[out.length - 1];
-      if (last && last.title === s.group) last.items.push(s);
-      else out.push({ title: s.group, items: [s] });
+      if (last && last.key === key) last.items.push(s);
+      else out.push({ key, title: s.group, items: [s] });
     }
     return out;
   });
@@ -391,7 +394,7 @@
   {#if !sliders.length && !loadError}
     <p class="muted empty">No value here can be moved by hand.</p>
   {/if}
-  {#each groups as group (group.title)}
+  {#each groups as group (group.key)}
     <h3 class="grp">{group.title}</h3>
     {#each group.items as s (s.path)}
       {@const v = current(s)}

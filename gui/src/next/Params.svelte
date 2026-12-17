@@ -54,7 +54,7 @@
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
-  import { buildTree, MATRIX, triState, type AtomRow, type Group, type Line,
+  import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { ParamsDraft, VariableSpec } from "../lib/recovery";
   import { asGlob, editState, matches, normalize, selection,
@@ -673,7 +673,7 @@
    *  242: the first GUI's "model" command became Edit the instrument… and
    *  Change space group…). Each waits as its menu row does. */
   export function phaseNames(): string[] {
-    return (structure?.phases ?? []).map((p: any) => String(p.name ?? ""));
+    return (structure?.phases ?? []).map((p: any, i: number) => phaseTitle(p.name, i));
   }
 
   export function structureWait(): string {

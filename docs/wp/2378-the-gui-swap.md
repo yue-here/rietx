@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; File › Export's one dialog for another program is built (#2347); the manual written for the new page; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow waits on a layout call; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -434,6 +434,18 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       (c) drop the GUI screenshots from the manual and describe in words; (d) serve them
       from outside the repository, which breaks the offline manual build. The manual
       runner committed no PNG.
+- [x] **The Interactive tab names a phase as Parameters does** (second review page, screen 09b,
+      2026-12-17: "here the phase is headed "Phase 1" where Parameters says fluorapatite. This
+      picture was taken after a History checkout."). The Interactive and Plan tabs read phase
+      names off the last fit's reflection ticks. A checkout leaves no fit, so the names fell
+      back to "Phase 1". Both now read the structure Parameters holds
+      (`next/Frame.svelte:phaseNames`), and `lib/paramtree.ts:phaseTitle` is the one fallback
+      for a phase with no name. `tests/test_gui_phase_name_browser.py` checks a node out with
+      a real right-click and reads the heading.
+- [ ] **The atom table overflows with the U^ij matrix open** (second review page, question 2,
+      2026-12-17: "with the matrix open, the Biso column runs past the window's right edge.
+      The table scrolls sideways."). Measured, not built: it waits on the maintainer's call
+      in the "review fixes" handover entry below.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -707,6 +719,66 @@ npm --prefix gui test && npm --prefix gui run check
   session: a correction to its own record (decision 13 amended), so it stays.
   Next: the maintainer answers (a) to (e); then the remaining gap rows, the manual and the
   review page, as the entries below say.
+
+- **2026-12-17, review fixes** — Two defects from the maintainer's second review page. The
+  Interactive tab's "Phase 1" is fixed as a class. The atom table's overflow with the U^ij
+  matrix open is measured, and its fix waits on a layout call. PR #2361 carries this work.
+  *Done.* Every tab on the rebuilt page now names a phase from the structure. The cause:
+  `next/Frame.svelte` built the names the Interactive and Plan tabs read from the last fit's
+  reflection ticks. A History checkout leaves no fit, so the Pattern graph draws the data
+  alone and there are no ticks. `lib/interactive.ts` then fell back to "Phase 1". Parameters
+  reads the structure, so it still said "fluorapatite". Frame now reads the names Parameters
+  holds (`Params.svelte:phaseNames`). `lib/paramtree.ts:phaseTitle` is the one fallback for an
+  unnamed phase, used by the Parameters band, the sliders and the palette's space-group
+  commands. Plan's chips and picker read the same list. After a checkout a two-phase plan's
+  chips lost their phase names and its picker lost its per-phase groups; both are back. `tests/test_gui_phase_name_browser.py` checks a node out through History's
+  right-click menu and reads the heading. It failed before the fix with `['Instrument',
+  'Phase 1']`. Not generalised: the Pattern graph's legend and tick labels still read the
+  fit's own names, since they label that fit's curves. A series names phases from its saved
+  answer (`next/seriesresults.ts`), a record of its own. The old page (`App.svelte`,
+  `panels/Interactive.svelte`) has the same tick source and is left alone, since the swap
+  deletes it.
+  *Measured: the atom table with the matrix open.* Fluorapatite example after the default
+  fit, window 1440 × 900, model panel at its 785 px default, chromium. The table's rightmost
+  ink (the Biso column) against the right edge of its scroll box, in px, plain then with
+  CA1's matrix open: Reading +17 then +62, default −5 then +29, Compact −12 then −5. A
+  positive number is ink cut off and a sideways scroll. The matrix adds 33 px at the default
+  density. Its cause: a free U^ij element shows 6 significant figures with no esd,
+  `0.00481271`, two characters wider than a coordinate, `0.333333`. The x and z columns each
+  widen by those two characters. At Reading the plain table already overflows, matrix or not.
+  At each density's floor (458, 435 and 411 px) the plain table is 822, 791 and 760 px wide.
+  So no atom table fits at the floor. It scrolls sideways under its sticky Atom column there,
+  by design, as the prototype's does.
+  *What the prototype implies.* Its model panel opens at the width the atom table needs,
+  measured once with every section open, and the person drags it narrower or wider. Narrower
+  than the table, the table scrolls sideways under its sticky name column. The rebuilt page
+  opens at a fixed 785 px instead (`MODEL_DEFAULT`, WP-2215). That width fits fluorapatite's
+  plain table at the default density only.
+  *Question for the maintainer.* How should the atom table fit with the U^ij matrix open?
+  (A) As the prototype: the panel opens at the width its atom table needs, measured with every
+  section open. Opening the matrix later moves no layout, so the table scrolls sideways until
+  the next open. At 1440 px the graphs give up 6 to 73 px, by density. This also ends the
+  overflow at Reading with no matrix. (B) Keep 785 px, and let a wider table scroll sideways
+  under its sticky Atom column, as it does today. (C) Write U^ij at fewer places, such as six
+  decimals (`0.004813`), so the matrix fits the coordinates' columns. This is a number-format
+  rule, and it leaves the Reading overflow. Lean: A, because it is the prototype's, and gui/STYLE.md
+  already says the atom table is fully visible by default. No layout was built, as the brief
+  asked.
+  *Review.* `/code-review high` found one defect, fixed in its own commit. With names read
+  from the structure, two phases may share a name. The Interactive tab merged its bands by
+  title, and the plan picker kept one offer per name. So the second phase lost its band and its
+  own picker groups. Both now key on the phase's index. `next/planwords.test.ts` covers the
+  picker and fails without the fix. The band key has no test of its own: no vitest mounts the
+  Interactive tab.
+  *Gates*, on this branch merged with main of 2026-12-17, `.venv` CPython 3.12 arm64, macOS,
+  `[dev]` plus playwright: vitest 86 files, 1330 passed; svelte-check 0 errors and 0 warnings;
+  ruff clean; vale 0 errors; `tests.reader_output` exit 0. Every browser file under `-n 4` at a
+  load average near 11: 249 passed and 2 failed (the 3D viewer's picture and the inventory's
+  keys row). Both pass alone (2 passed). The fast and full suites did not run: the change is
+  GUI-only and moves no measured number, so CI's fast matrix is its run.
+  *Settled by Claude.* The Interactive heading, Plan's chips and the palette read the structure,
+  never the fit. The alternative kept the ticks and fell back to the structure only without a
+  fit. It loses because two sources can disagree after a rename, before the next fit.
 
 - **2026-12-17, manual** — The manual's GUI chapters were checked against the page as it
   stands after the day's merges, and brought up to date. PR #2359 carries it. The item
