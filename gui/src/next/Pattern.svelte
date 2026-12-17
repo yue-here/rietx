@@ -257,10 +257,15 @@
    *  (10 px) and its label gap (5 px), neither of which the chart changes. */
   const LABEL_INSET = 15;
   const X_STRIP = 18;
-  /** ‹ › at the plot's corners: an icon button's width (`next.css` `.ib`),
-   *  and their gap from the plot area's edge, the prototype's 18 px. */
+  /** ‹ › in line with the x tick labels, inside the plot area's two edges
+   *  (Yue, 2026-12-17): an icon button's width (`next.css` `.ib`), and the
+   *  middle of the tick labels' line below the plot, which uPlot sets
+   *  `LABEL_INSET` down in 11 px type. A label under a shown button gives
+   *  way (`pattern.ts:panCovered`), so no plot shrinks to make room. */
   const PAN_WIDTH = 28;
-  const PAN_GAP = 18;
+  const X_LABEL_MID = 15 + 11 / 2;
+  /** The axis type's advance per character: IBM Plex Mono at 11 px is 0.6 em. */
+  const X_CHAR = 11 * 0.6;
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
   let rowTipTimer: ReturnType<typeof setTimeout> | undefined;
   /** An SVG export redraws the panes from their spec, and a figure that
@@ -430,6 +435,27 @@
       const xAxis = chart.fig.panes.ticks?.axes?.[0];
       if (xAxis) {
         xAxis.label = () => (exporting ? "2θ (°)" : "");
+        // a tick label and its tick under a shown ‹ or › give way, on screen
+        // only: an exported figure has no buttons
+        const values = xAxis.values, ticks = xAxis.ticks?.filter;
+        const covered = (u: any, splits: number[], rest: unknown[]): boolean[] => {
+          const labels: unknown[] = values(u, splits, ...rest);
+          const ends = spanned(), sc = u.scales.x;
+          if (exporting || !ends || !sc) return splits.map(() => false);
+          return mod.panCovered(splits.map((v) => u.valToPos(v, "x")),
+            labels.map((l) => (l == null ? 0 : String(l).length)), u.bbox.width / devicePixelRatio,
+            { left: sc.min > ends[0] + 1e-9, right: sc.max < ends[1] - 1e-9 }, PAN_WIDTH, X_CHAR);
+        };
+        xAxis.values = (u: any, splits: number[], ...rest: unknown[]) => {
+          const hit = covered(u, splits, rest);
+          return values(u, splits, ...rest).map((l: unknown, i: number) => (hit[i] ? null : l));
+        };
+        if (ticks) {
+          xAxis.ticks.filter = (u: any, splits: number[], ...rest: unknown[]) => {
+            const hit = covered(u, splits, rest);
+            return ticks(u, splits, ...rest).map((v: unknown, i: number) => (hit[i] ? null : v));
+          };
+        }
         chart.fig.panes.ticks.redraw(false, false);
       }
       applied = untrack(() => ({ kind, scale, theme }));
@@ -1152,8 +1178,6 @@
   });
   let barWidth = $state(0);
   let hostWidth = $state(0);
-  /** the x axis's hint, which › stands before */
-  let xhintWidth = $state(0);
   let peakBarWidth = $state(0);
   const peakBarLeft = $derived(peakSpot
     ? Math.max(peakBarWidth / 2, Math.min(hostWidth - peakBarWidth / 2, peakSpot.left)) : 0);
@@ -1502,24 +1526,24 @@
             <span class="hint" style:top="{markTop(geom.resid)}px">{hints.resid}</span>
           </button>
         {/if}
+        <!-- the axis's hint ends where › begins, so the button's hover
+             border never crosses it; always, so a zoom moves nothing -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <span class="hint xhint" bind:clientWidth={xhintWidth}
+        <span class="hint xhint"
           style:top="{geom.ticks.top + geom.ticks.height + X_TICKS}px"
-          style:height="{X_STRIP}px" style:right="calc(100% - {plotX.left + plotX.width}px)"
+          style:height="{X_STRIP}px" style:right="calc(100% - {plotX.left + plotX.width - PAN_WIDTH}px)"
           onpointerenter={(e) => showTip("x", e.currentTarget, false)} onpointerleave={hideTip}
           >{hints.x}</span>
-        <!-- ‹ › pan while zoomed (inventory row 49), the prototype's: in the x
-             axis's strip at the plot's two lower corners, hidden where they
-             cannot move, so their coming and going moves nothing. The right
-             margin is narrower than a button here, so › stands just inside
-             the corner, before the axis's hint -->
+        <!-- ‹ › pan while zoomed (inventory row 49): in line with the x tick
+             labels, inside the plot area's two edges, hidden where they
+             cannot move, so their coming and going moves nothing (Yue,
+             2026-12-17: "it shouldn't sit outside the plot") -->
         {#each [-1, 1] as const as dir (dir)}
           <button class="ib pz" aria-label={dir < 0 ? "Scroll left" : "Scroll right"}
             title={`${dir < 0 ? "Scroll left" : "Scroll right"}\nScrolling sideways on the plot does the same`}
             disabled={dir < 0 ? !panRoom.left : !panRoom.right}
-            style:top="{geom.ticks.top + geom.ticks.height + X_TICKS + X_STRIP / 2}px"
-            style:left="{dir < 0 ? plotX.left - PAN_GAP - PAN_WIDTH
-              : plotX.left + plotX.width - xhintWidth - PAN_GAP / 4 - PAN_WIDTH}px"
+            style:top="{geom.ticks.top + geom.ticks.height + X_LABEL_MID}px"
+            style:left="{dir < 0 ? plotX.left : plotX.left + plotX.width - PAN_WIDTH}px"
             onclick={() => pan(dir)}>{dir < 0 ? "‹" : "›"}</button>
         {/each}
       {/if}
@@ -1788,8 +1812,8 @@
     cursor: default;
   }
 
-  /* ‹ › centred on the x axis's strip; a button that cannot move the view
-     keeps its place, unseen (the prototype's) */
+  /* ‹ › centred on the x tick labels' line; a button that cannot move the
+     view keeps its place, unseen (the prototype's) */
   .pz {
     position: absolute;
     z-index: 1;
