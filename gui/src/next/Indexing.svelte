@@ -21,9 +21,10 @@
    * The peak list is a project artifact (`peaks.json`, WP-1027), so the panel
    * reads it from `GET /api/peaks` and every verb answers with the new list,
    * which is handed up for the Pattern graph's marks. The panel owns the
-   * verbs: the plot's gestures reach them through `edit`, and ⌘Z and ⇧⌘Z
-   * step through the server's stack of stored lists (interaction rule 10),
-   * since the list lives outside the history tree.
+   * verbs: the plot's gestures reach them through `edit`, and the window's
+   * ⌘Z and ⇧⌘Z (`undo.ts`) step through the server's stack of stored lists
+   * (interaction rule 10), since the list lives outside the history tree;
+   * `onedit` tells the window of each step pushed.
    */
   import { onMount } from "svelte";
 
@@ -48,6 +49,7 @@
     onframe = () => {},
     onstep = () => {},
     onfitgroups = () => {},
+    onedit = () => {},
     selected = $bindable(null),
   }: {
     step?: number;
@@ -64,6 +66,9 @@
     /** the Fit step's windows: the groups to draw, the one chosen, and how
      *  many the list holds */
     onfitgroups?: (groups: number[], focused: number | null, total: number) => void;
+    /** an edit went on the server's undo stack, so the window's undo knows
+     *  its turn (`undo.ts`) */
+    onedit?: () => void;
     /** the row chosen in the table, bound to the shell, which marks its line
      *  on the Pattern graph; a pick clears it, as the rows are renumbered */
     selected?: number | null;
@@ -153,7 +158,7 @@
    *  `gone` a removed line. */
   function verb(run: () => Promise<unknown>, follow?: number | null,
                 { moved, gone }: { moved?: { index: number; to: number }; gone?: number } = {},
-  ): Promise<boolean> {
+                step = true): Promise<boolean> {
     working = true;
     const at = new Map(rows?.map((r) => [r.index, r.two_theta]) ?? []);
     if (moved) at.set(moved.index, moved.to);
@@ -169,6 +174,8 @@
           if (j != null) kept.add(j);
         }
         keep = kept;
+        // every verb but a step along the stack pushes a step onto it
+        if (step) onedit();
         return true;
       } catch (exc) {
         say("refusal", `refused: ${(exc as Error).message}`);
@@ -242,7 +249,7 @@
    *  own overrules. */
   async function travel(back: boolean): Promise<boolean> {
     if (busy || working) return false;
-    const ok = await verb(back ? api.undoPeaks : api.redoPeaks);
+    const ok = await verb(back ? api.undoPeaks : api.redoPeaks, undefined, {}, false);
     if (ok) keep = new Set();
     return ok;
   }
@@ -261,18 +268,6 @@
 
   export function canRedo(): boolean {
     return !busy && !working && (payload?.redo ?? 0) > 0;
-  }
-
-  /** ⌘Z and ⇧⌘Z while the workflow is up, outside a text field, which keeps
-   *  its own undo (as the Plan tab's keys do). */
-  function keydown(event: KeyboardEvent) {
-    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "z") return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest?.("input, textarea, select, .cm-editor, [role=dialog]")) return;
-    event.preventDefault();
-    // past either end of the stack the key does nothing, as in an editor,
-    // rather than asking the server for a refusal
-    if (event.shiftKey ? canRedo() : canUndo()) void travel(!event.shiftKey);
   }
 
   const addAt = $derived(addText.trim() === "" ? null : Number(addText));
@@ -367,8 +362,6 @@
   </div>
   {#if range === "bad"}<p class="bad">Type both ends of the 2θ range, or neither.</p>{/if}
 {/snippet}
-
-<svelte:window onkeydown={keydown} />
 
 <div class="steppane" class:gone={step >= 2}>
   {#if !steps[step]?.built}

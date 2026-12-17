@@ -41,3 +41,10 @@ export function fileText(p: SeriesPattern): string {
   if (scan === undefined) return p.filename;
   return p.reader === ARCHIVE ? p.label : `${p.filename}, scan ${Number(scan) + 1}`;
 }
+
+/** What the σ column says (row 178): whether the file carries its own esds
+ *  or the fit falls back on Poisson's √max(y, 1), in today's page's words.
+ *  The weights are a correctness property invisible once a file is read. */
+export function sigmaText(p: Pick<SeriesPattern, "has_sigma">): string {
+  return p.has_sigma ? "file" : "Poisson";
+}

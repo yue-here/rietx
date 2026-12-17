@@ -540,6 +540,25 @@
     holdEdits = next;
   }
 
+  /** The phases' names, and the two dialogs the palette opens (WP-2214 row
+   *  242: the first GUI's "model" command became Edit the instrument… and
+   *  Change space group…). Each waits as its menu row does. */
+  export function phaseNames(): string[] {
+    return (structure?.phases ?? []).map((p: any) => String(p.name ?? ""));
+  }
+
+  export function structureWait(): string {
+    return structuralWait || "";
+  }
+
+  export function openInstrument() {
+    if (!structuralWait) instrumentOpen = true;
+  }
+
+  export function changeSpaceGroup(phase: number) {
+    if (!structuralWait && structure?.phases?.[phase]) sgFor = phase;
+  }
+
   export function focusFilter() {
     document.querySelector<HTMLInputElement>("#param-filter")?.focus();
   }

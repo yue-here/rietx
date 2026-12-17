@@ -415,6 +415,9 @@
    *  edited afterwards does not change what the coverage line says about it;
    *  a run started before a reload falls back to the form */
   let runAsked = $state<string[] | null>(null);
+  /** The palette's Run indexing (WP-2214 row 242): the Index button's verb. */
+  export const index = () => startIndex();
+
   async function startIndex() {
     failure = "";
     try {
