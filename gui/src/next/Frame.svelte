@@ -928,6 +928,14 @@
     paramsPanel?.focusFilter();
   }
 
+  /** `f` and `x`: the bulk verb on the filtered rows, with the model shown and
+   *  the Parameters tab chosen first, so the rows it changes are on screen. */
+  function bulkFromKey(vary: boolean) {
+    if (!showModel) showModel = true;
+    modelTab = "params";
+    void (vary ? paramsPanel?.freeSelection() : paramsPanel?.fixSelection());
+  }
+
   function toggleBottom() {
     if (!project) return;
     showBottom = !showBottom;
@@ -1018,11 +1026,11 @@
     { id: "filter", label: "Filter the parameters", echo: "ref.parameters()", key: "/",
       disabled: !project || wf !== "refine", run: focusParamFilter },
     { id: "free", label: "Free the filtered parameters", echo: "ref.set_vary(glob, True)", key: "f",
-      disabled: !project || busy || wf !== "refine" || !paramsPanel?.filtered(),
-      run: () => { modelTab = "params"; void paramsPanel?.freeSelection(); } },
+      disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(true),
+      run: () => bulkFromKey(true) },
     { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, False)", key: "x",
-      disabled: !project || busy || wf !== "refine" || !paramsPanel?.filtered(),
-      run: () => { modelTab = "params"; void paramsPanel?.fixSelection(); } },
+      disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(false),
+      run: () => bulkFromKey(false) },
     { id: "plan-undo", label: "Undo the plan edit", echo: "",
       disabled: !planPanel?.canUndo(), run: () => planPanel?.undo() },
     { id: "plan-redo", label: "Redo the plan edit", echo: "",
@@ -1087,9 +1095,13 @@
     // applying the edits first as ⌘Enter does; `/`, `f`, `x` are the
     // Parameters tab's, each the palette command of that key
     const letter = LETTER_KEYS[event.key];
+    // an open menu or a panel's own dialog (Instrument, Scans, Space group)
+    // owns its keys, and neither is in `layered`
     if (letter && isShortcutTarget(event)) {
       const command = commands.find((c) => c.id === letter);
-      if (layered || wf !== "refine" || !command || command.disabled) return;
+      const owned = (event.target as Element | null)?.closest?.(
+        ".rx-menu, [role=menu], [role=dialog]");
+      if (layered || owned || wf !== "refine" || !command || command.disabled) return;
       event.preventDefault();
       command.run();
       return;

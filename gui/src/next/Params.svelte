@@ -493,8 +493,12 @@
 
   export const freeSelection = () => bulkVary(true);
   export const fixSelection = () => bulkVary(false);
-  /** A filter is typed, so `f` and `x` have rows to act on (WP-2214 row 85). */
-  export const filtered = () => query.trim() !== "";
+  /** A filter is typed and it matches a row the verb would change, so `f` or
+   *  `x` has rows to act on (WP-2214 row 85). The filter menu's Free and Fix
+   *  rows are disabled on the same counts, since `set_vary` commits a node
+   *  even when it changes nothing. */
+  export const bulkable = (vary: boolean) =>
+    query.trim() !== "" && (vary ? bulk.toFree : bulk.toFix) > 0;
 
   // ---------------------------------------------------------------- menus
 

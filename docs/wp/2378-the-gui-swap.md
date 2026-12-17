@@ -246,7 +246,7 @@ npm --prefix gui test && npm --prefix gui run check
   twelve starting states and found no click that moves the layout. The walk found four missing
   keys (`r`, `/`, `f`, `x`), now built, and four tooltips whose shortcut line had collapsed into
   the first, now fixed. Next: build the gap tasks, then the manual, then the review page; the
-  swap waits on all three and on the maintainer.
+  swap waits on all three and on the maintainer. PR #2309 carries this work.
   *Done*: the walk (`tests/test_gui_inventory_browser.py`, 15 sections plus a test that every
   row 1-254 is removed or walked exactly once); the sweep
   (`test_no_control_on_the_rebuilt_page_moves_the_layout`); the keys and their palette entries
