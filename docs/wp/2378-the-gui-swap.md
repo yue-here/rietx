@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — claimed by a ghostshift runner
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; 19 inventory gaps listed as tasks; the manual, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -137,15 +137,65 @@ No flag, threshold or automatic action. The inventory walk is a test.
 ## Tasks
 
 - [x] **File the WP** and fill the milestone's Swap row with it.
-- [ ] **The inventory walk** (precondition 1, acceptance row 13): `tests/test_gui_inventory_browser.py`
+- [x] **The inventory walk** (precondition 1, acceptance row 13): `tests/test_gui_inventory_browser.py`
       walks WP-2214's inventory on `/next` with real clicks and records each row reachable or not.
-      Each row it cannot reach becomes a task below.
-- [ ] **The layout-shift sweep covers every control** (precondition 2, acceptance row 1): confirm
-      `tests/test_gui_layout_browser.py` clicks every control on `/next`, extend it where it does
-      not, and run it.
-- [ ] **File › Export › Structure image** (inventory row 79, issue #1667 item 1): the File menu's
-      Export lists the structure's picture beside Pattern plot, through the same writer the
-      Structure graph's context menu uses.
+      Each row it cannot reach becomes a task below. Of 254 rows, 21 are removed by ruling, 193
+      are reached, 19 are gaps (the tasks below), and 21 need a state the walk's projects do not
+      produce (its `STATES` table names each).
+- [x] **The layout-shift sweep covers every control** (precondition 2, acceptance row 1):
+      `tests/test_gui_layout_browser.py`'s `/next` tests covered named controls only, so
+      `test_no_control_on_the_rebuilt_page_moves_the_layout` presses every visible control in
+      twelve starting states on a fresh page each, at 1440 and 700 px. Its skips are named in
+      `SWEEP_SKIP`: the panel toggles, which ask for the move, and the run and checkout verbs,
+      which have their own tests.
+- [ ] **File › Export › Pattern plot and Structure image** (inventory rows 36 and 79; row 225's
+      Pattern plot half is row 36;
+      issue #1667 item 1): the File menu's Export lists both pictures, through the writers the
+      Pattern and Structure graphs' context menus use (`gui/src/next/graphimage.ts`). Today
+      Export lists only the server's kinds (`gui/src/lib/filemenu.ts` `EXPORT_KINDS`).
+
+The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. The walk's
+`GAPS` table quotes these, so a fix turns its row red until the table moves it to reached.
+
+- [ ] **Row 6, the project name's tooltip names the data file and its point count.** Today it
+      holds the project path (`gui/src/panels/FileMenu.svelte`, the `fm-name` button's `title`).
+- [ ] **Row 13, every `?` box names ⌘K at its foot.** The foot has the manual link alone
+      (`gui/src/next/HelpBox.svelte`, `.foot`). The palette lost its button on that promise.
+- [ ] **Row 38, a chosen indexing candidate gets a legend entry, `#n`.** The Pattern graph's key
+      lists curves and the comparison only (`gui/src/next/Pattern.svelte`, `layout`'s `key`).
+- [ ] **Row 49, ‹ › pan the Pattern graph while it is zoomed.** The graph's controls carry View
+      and Show all (`gui/src/next/Pattern.svelte`, `.gctl`).
+- [ ] **Row 54, the Pattern graph's empty state offers Refine.** The `{#if empty}` branch of
+      `gui/src/next/Pattern.svelte` has words and no button. The walk could not draw it on a
+      project with a pattern, so the row is read from the source.
+- [ ] **Row 56, hovering a candidate draws its lines on the Pattern graph.** The walk's hover
+      changed no pixel of the plot (`gui/src/next/Candidates.svelte`, the `cands` rows).
+- [ ] **Row 94, the value popover's `=` button.** It waits on a route serving `add_variable` and
+      an expression tie, which the milestone lists as owed. Blocked, not this WP's to build.
+- [ ] **Row 97, a Parameters group shows which plan stage frees it** (the stage badge in place of
+      the box, in plan mode; `gui/src/next/Params.svelte`, the `.band` head).
+- [ ] **Row 104, the plan menu's Save as new plan….** The menu holds Plan settings and Revert
+      (`gui/src/next/Plan.svelte`, `menuItems`).
+- [ ] **Row 110, the Fix row has its own + Add.** Only the Free row has one; the picker's Free |
+      Fix switch reaches Fix (`gui/src/next/Plan.svelte`, the stage's Fix line).
+- [ ] **Rows 117 and 236, ⌘Z and ⇧⌘Z undo every edit in the window.** They undo the plan's and
+      the peaks' edits only (`gui/src/next/Frame.svelte`, the `plan-undo` and `peaks-undo`
+      commands).
+- [ ] **Row 130, the U^ij rows open under the atom** when Anisotropic ADPs is ticked
+      (`gui/src/next/Params.svelte`, the Atom menu's `aniso`).
+- [ ] **Row 131, the Delete key on a selected atom row deletes the atom**
+      (`gui/src/next/Params.svelte`, the atom rows).
+- [ ] **Row 178, the Series Patterns table shows each file's 2θ range and σ source.** Its columns
+      are #, File, the axis and Points (`gui/src/next/Series.svelte`, `table.rows`). The
+      2026-12-16 ruling removed the label box and reorder only.
+- [ ] **Row 242, the palette holds every command.** It lacks run indexing, history, text,
+      instrument, space group, one cycle, open, save, and the view and context menus' entries
+      (`gui/src/next/Frame.svelte`, `commands`; the walk's `PALETTE` list).
+- [ ] **Row 251, the layout kept with the project** (the model width and the console height).
+      They are session state (`gui/src/next/Frame.svelte`, `modelWidth` and `bottomHeight`).
+      `gui/CLAUDE.md` § Shell and layout says the layout is "session-local and unpersisted"
+      (WP-2123), and the inventory says "kept" (WP-1029). Settle which rule holds before
+      building.
 - [ ] **The manual rewritten** (precondition 3): `start/gui-quickstart.md`,
       `reference/gui-guide.md`, `reference/gui-power.md` for the new page, including History's
       Graph and Table views (WP-2211 ruling 5) and how a Refine ran (WP-2227);
@@ -187,6 +237,36 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17** — The rebuilt page can now be measured against the old one, row by row. A
+  browser walk clicks through WP-2214's inventory on `/next` and finds 193 of its 233 live rows
+  reachable. Nineteen are missing, and each is now a task above with the file that holds it.
+  Twenty-one need a project state the walk cannot build, such as a Le Bail fit that stops
+  alternating; the walk records them, unreached. A second test presses every visible control in
+  twelve starting states and found no click that moves the layout. The walk found four missing
+  keys (`r`, `/`, `f`, `x`), now built, and four tooltips whose shortcut line had collapsed into
+  the first, now fixed. Next: build the gap tasks, then the manual, then the review page; the
+  swap waits on all three and on the maintainer.
+  *Done*: the walk (`tests/test_gui_inventory_browser.py`, 15 sections plus a test that every
+  row 1-254 is removed or walked exactly once); the sweep
+  (`test_no_control_on_the_rebuilt_page_moves_the_layout`); the keys and their palette entries
+  (`gui/src/next/Frame.svelte`, `Params.filtered`); the tooltip fix; the dist rebuilt.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
+  the walk 16 passed (two workers, 5 min); the sweep 2 passed, 176 controls pressed at each
+  width (12 min); vitest 1217 passed in 79 files; svelte-check 0 errors. Browser tests do not run
+  in CI, so these are local counts.
+  *Gotchas*: the sweep finds each control by a signature on every fresh page, because a panel
+  fills in after its fetch and an index read on one page names another control on the next.
+  A press that edits the model (a background family, a vary box) is checked out and refitted,
+  or every later state starts from a different model. The walk refits its shared project where
+  an earlier section left it without a result. Both tests skip without playwright, so the
+  coverage test does not run in CI.
+  *Settled by Claude*: `r`, `/`, `f` and `x` act in the Refinement workflow only and never from a
+  text field, and `f` and `x` need a typed filter (`gui/CLAUDE.md` § Parameters: the filter box
+  is the selection). The Keys dialog still lists ⌘⏎ for Refine, not `r`. Rows 159 (an empty
+  History) and 214 (Back to the project from Start) are states the rebuilt page cannot reach by
+  construction, recorded as such rather than as gaps. Row 251 is a gap whose two rules disagree;
+  its task says so.
 
 - **2026-12-16** — created by a ghostshift runner. No open WP owned the swap: the milestone's
   Swap row read "WP —", and WP-2214 holds the plan but closed when R1 was filed.
