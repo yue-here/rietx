@@ -127,7 +127,11 @@ Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 c
      a more elegant one than the first draft. The marker keeps the ruling of 2026-12-03
      for the Preview label and adds `Yue 2026-12-17 for the key holding still and its
      greyed curves`. The rulebook keeps one code bullet: a greyed entry is
-     `CurveToggle.absent`, and `dataOnlyHidden` covers absent ids.
+     `CurveToggle.absent`, and `dataOnlyHidden` covers absent ids. Later the same day
+     Yue ruled "also do the cut": the Preview label's clause "and never waits as a blank
+     row" is gone. It was false while a preview exists and the plot shows the last fit,
+     since `Pattern.svelte` keeps the Preview row reserved and empty then. "The key holds
+     still" covers that case.
 
   *Done.* The rulebook is 40 731 bytes, against 44 944 on `main`. The milestone's owed
   item for this move is gone, since nothing is owed. The budget in
