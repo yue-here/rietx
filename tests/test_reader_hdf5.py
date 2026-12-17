@@ -569,13 +569,18 @@ def test_a_noise_free_block_of_whole_numbers_is_read_and_reported(tmp_path):
 
 @pytest.mark.parametrize("mean", [0.05, 0.5, 2.0, 30.0, 1e4])
 def test_poisson_counts_at_any_level_read_silently(mean, tmp_path):
-    """The null: measured counts sit at a noise ratio of 1 or above, from an
+    """The null: measured counts sit at a noise ratio near 1, from an
     almost empty scan to a strong one, so none of them is reported."""
     rng = np.random.default_rng(7)
-    n = SUB_POISSON_MIN_POINTS + 4
+    # an almost empty scan needs more points for the check to speak at all:
+    # a stencil of three zero counts is no evidence and is left out
+    n = SUB_POISSON_MIN_POINTS + 4 if mean >= 2.0 else 1200
     tt = np.linspace(10.0, 80.0, n)
     expected = mean * (1.0 + 5.0 * np.exp(-0.5 * ((tt - 40.0) / 0.2) ** 2))
     block = rng.poisson(expected, size=(50, n)).astype(np.float64)
+    # the null is tested only where the check runs, so most scans must reach it
+    stencil = 4.0 * block[:, 2:-2] + block[:, :-4] + block[:, 4:]
+    assert np.mean((stencil > 0).sum(axis=1) >= SUB_POISSON_MIN_POINTS) > 0.8
     path = write_nexus(tmp_path / "counts.nxs", tt, block)
     for scan in range(len(block)):
         _, found = _read(path, scan=scan)
@@ -591,6 +596,17 @@ def test_a_block_with_esds_or_a_rate_is_not_checked(tmp_path):
     assert found == []
     _, found = _read(write_nexus(tmp_path / "rate.nxs", tt, block[0] / 3.7))
     assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+
+
+def test_an_errors_dataset_with_no_positive_entry_is_checked(tmp_path):
+    """An errors dataset of zeros states no weight, so read_pattern drops it
+    and the Poisson σ applies: the self-check runs as it does with none."""
+    tt, block = reel(n_scans=1, noise=False)
+    pat, found = _read(write_nexus(tmp_path / "zero.nxs", tt, block[0],
+                                   errors=np.zeros_like(block[0])))
+    assert pat.sigma is None
+    assert sorted(d.code for d in found) == ["PATTERN_SIGMA_NONPOSITIVE",
+                                             "PATTERN_SUB_POISSON"]
 
 
 def test_a_scan_too_short_to_judge_is_not_checked(tmp_path):

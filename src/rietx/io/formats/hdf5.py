@@ -65,8 +65,8 @@ check only ever reports.  A whole-number block is counts by the arithmetic
 above, but a simulated pattern rounded to integers passes that test too, and
 the Poisson σ then claims a noise the data does not carry.  The point-to-point
 noise is measured as DER_SNR measures it (:func:`_sub_poisson`), against what
-Poisson counts of the same size give.  A measured scan sits at 1 or above, and
-peaks only raise it.  A scan below :data:`SUB_POISSON_RATIO` reports
+Poisson counts of the same size give.  A measured scan sits near 1, and peaks
+only raise it.  A scan below :data:`SUB_POISSON_RATIO` reports
 ``PATTERN_SUB_POISSON``.  The σ is kept, since a smoothed or interpolated
 measurement fails the check too, and only the file's history says which.
 
@@ -117,13 +117,19 @@ MAX_Q_PER_ANGSTROM = 30.0
 MIN_Q_SPAN_PER_ANGSTROM = 1.0
 #: The noise ratio below which a scan read as counts reports
 #: ``PATTERN_SUB_POISSON``: its point-to-point noise over what Poisson counts
-#: of its size give.  A measured scan sits at 1 or above; a noise-free one at 0.
-#: Poisson scans drawn at 22 mean counts from 0.02 to 10⁴, 3000 at each,
-#: never fell below 0.56 at :data:`SUB_POISSON_MIN_POINTS` points (WP-1316).
+#: of its size give.  A measured scan sits near 1, peaks raising it; a
+#: noise-free one at 0.  Poisson scans drawn at 22 mean counts from 0.02 to
+#: 10⁴, 3000 at each, never fell below 0.56 at :data:`SUB_POISSON_MIN_POINTS`
+#: points (WP-1316).  *(Chosen: WP-1316, 2026-12-17 — a factor of four below
+#: a measured scan's 1, above the noise-free 0; awaiting the maintainer's
+#: dated approval.)*
 SUB_POISSON_RATIO = 0.25
-#: The fewest second-difference points the check speaks on.  The median's own
-#: scatter is about 1.2/√n of the ratio, so at 100 the threshold sits six of
-#: those below 1; a shorter scan is not checked.
+#: The fewest second-difference points the check speaks on, counting only
+#: those whose Poisson variance is above zero.  The median's own scatter is
+#: about 1.2/√n of the ratio, so at 100 the threshold sits six of those below
+#: 1; a shorter or emptier scan is not checked.  *(Chosen: WP-1316,
+#: 2026-12-17 — six median standard errors of margin; awaiting the
+#: maintainer's dated approval.)*
 SUB_POISSON_MIN_POINTS = 100
 #: The median of |z| for a standard normal z, which turns a median absolute
 #: deviation into a standard deviation.
@@ -645,7 +651,7 @@ def _sub_poisson(y: np.ndarray, *, path: Path, index: int,
     the correlation a rebinning puts between neighbours.  For Poisson counts the
     difference has variance 4yᵢ + yᵢ₋₂ + yᵢ₊₂, so each point is divided by that
     root, and the median of the quotient over the half-normal median (0.6745)
-    is 1 for a measured scan.  Peaks and structure only raise it.  A point
+    is about 1 for a measured scan.  Peaks and structure only raise it.  A point
     whose variance would be zero or below is left out, so an empty stretch of
     a low-count scan reads as no evidence, never as no noise.
 
@@ -670,7 +676,7 @@ def _sub_poisson(y: np.ndarray, *, path: Path, index: int,
         message=(f"{path.name} scan {index} holds whole numbers, so it was read "
                  "as counts with Poisson σ. Its point-to-point noise is "
                  f"{ratio:.2f} of what counts of its size give, where a measured "
-                 "scan gives 1 or more. A simulated pattern carries no counting "
+                 "scan gives about 1. A simulated pattern carries no counting "
                  "noise, and a smoothed or interpolated one carries less. "
                  "Neither the χ² nor the esds of a fit to it then measure "
                  "counting error."),
@@ -730,6 +736,11 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             counts = reel.errors is None and integral(y)
         tt, y, sig = ascending(x, y, sigma, path=p, fmt=HDF5,
                                diagnostics=diagnostics)
+        # an errors dataset with no positive entry states no weight, and
+        # read_pattern's σ ≤ 0 rule then applies the Poisson σ, so it is checked
+        # as a block with no errors dataset is
+        if sig is not None and not np.any(sig > 0):
+            counts = integral(y)
         if counts:
             _sub_poisson(y, path=p, index=index, diagnostics=diagnostics)
         return pattern_data(p, tt, y, sig, source_file=p.name, format="hdf5",

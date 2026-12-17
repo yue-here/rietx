@@ -5635,7 +5635,7 @@ ROWS: tuple[Row, ...] = (
                  "and never a value or a sigma. Sets when a warning can fire, so its "
                  "dated approval is the maintainer's (WP-1316 handover, 2026-12-17).")),
     Row("rietx.io.formats.hdf5.SUB_POISSON_RATIO", "constant", tier=3, value=0.25,
-        evidence=("a measured scan has a noise ratio of 1 or more and a noise-free one 0. "
+        evidence=("a measured scan has a noise ratio near 1 and a noise-free one 0. "
                   "Measured (WP-1316 handover): the noise-free test reel, a broad-peak "
                   "simulation, and linear and quadratic backgrounds at 1e4 counts all "
                   "read 0.000; Poisson scans with a peak, 22 mean counts from 0.02 to "
