@@ -1,0 +1,5 @@
+- `reduce_cell` raises `ValueError` when the cell's six numbers no longer fix a lattice in
+  float64 (#2283): its volume is not finite and positive, or the reduction comes back as a
+  cell whose volume is not. It returned the cell unreduced, or one thousands of Å long, with
+  nothing said. `standard_setting` raises `ValueError` naming the re-set to make first,
+  `change_basis(phase, P)` with P printed, where it said "this is a bug".

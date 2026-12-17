@@ -98,6 +98,7 @@ from .representation.subgroups import (
     _metric,
     _mm,
     _mv,
+    _NoExactSettingInEitherBasis,
     _NotIntegral,
     _q,
     _standardise,
@@ -505,6 +506,29 @@ def _niggli(G: np.ndarray):
     return P
 
 
+def _too_oblique(phase) -> str:
+    """:func:`standard_setting`'s refusal when the probe failed in the phase's own
+    axes and on a reduced basis (#2283), naming the re-set that is the fix.
+
+    The re-set is read off the phase's own cell, not the metric averaged over
+    its group: measured on three synthetic re-sets (C 1 2/c 1, P m m m, I m m m,
+    basis elements 37 to 336), the cell reduces correctly while the averaged
+    metric, written back as six numbers, has a volume of NaN.
+    """
+    head = (f"standard_setting: no exact standard setting for {phase.space_group!r}: the "
+            f"phase's basis is too oblique for the setting search in float64 (the "
+            f"probe failed in its axes and on a reduced basis of its lattice). ")
+    try:
+        P = _niggli(_phase_metric(phase))
+    except ValueError:  # reduce_cell refused these six numbers too
+        return head + ("Its six cell numbers have no finite, positive volume, so they describe "
+                       "no lattice in float64: restate the phase from its source in a less "
+                       "oblique basis.")
+    P = [[int(v) for v in row] for row in P]
+    return head + (f"Re-set the phase to its reduced basis first: "
+                   f"standard_setting(change_basis(phase, {P})).")
+
+
 def _reset_monoclinic(G: np.ndarray):
     """a, c the shortest translations ⊥ b (Gauss reduction in that plane), a ≤ c, β ≥ 90°."""
     eps = _eps(G)
@@ -679,7 +703,10 @@ def standard_setting(phase, *, origin_choice: int = 2, smaller_screw: bool = Fal
     """
     group = _group_of_phase(phase)
     G0 = _symmetrised(_phase_metric(phase), group)
-    number = _type_number(group, G0)
+    try:
+        number = _type_number(group, G0)
+    except _NoExactSettingInEitherBasis as error:
+        raise ValueError(_too_oblique(phase)) from error
     inverted = False
     target_number = number
     if smaller_screw:
@@ -696,7 +723,11 @@ def standard_setting(phase, *, origin_choice: int = 2, smaller_screw: bool = Fal
     work = group.transformed(P, p)
     if work.key() != target_key:
         Pf = _floats(P)
-        _, _, (P2, p2) = _standardise(work, Pf.T @ G0 @ Pf, 1, hall_number=_hall_number(target.xhm()))
+        try:
+            _, _, (P2, p2) = _standardise(work, Pf.T @ G0 @ Pf, 1,
+                                          hall_number=_hall_number(target.xhm()))
+        except _NoExactSettingInEitherBasis as error:
+            raise ValueError(_too_oblique(phase)) from error
         P, p = _compose(P, p, P2, p2)
     if group.transformed(P, p).key() != target_key:  # pragma: no cover - _standardise checked it
         raise RuntimeError(f"no exact standard setting for {phase.space_group!r}; this is a bug")
