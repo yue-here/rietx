@@ -239,7 +239,7 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
-- **2026-12-17** — G2 (Parameters, the plan and atoms), PR #G2PR. Four of the walk's gaps
+- **2026-12-17** — G2 (Parameters, the plan and atoms), PR #2318. Four of the walk's gaps
   are closed, and the fifth waits on a decision. Under Staged plan, a Parameters group now
   shows the number of the plan stage that frees it where its box was, and a click on that
   number opens the stage in the Plan tab. A stage's Fix row has its own + Add. Ticking
@@ -261,7 +261,20 @@ npm --prefix gui test && npm --prefix gui run check
   130 and 131 move from gap to reached, each probe with real clicks; the 130 and 131 probes
   now put the project back (the tensor off through the menu, the deletion by a checkout,
   then a refit), where before they left it changed for later probes.
-  *Measured*: see the PR; the counts are this branch's, local, quoted there.
+  *Review*: `/code-review high` found four defects in rows 130 and 131 and all four are fixed
+  in one commit: Delete pressed in an atom row's own box or value deleted the atom; shift-click
+  across U^ij values threw; a U^ij fold under a search could call a component zero; and a U^ij
+  row could vanish before the site facts loaded. Nothing was declined.
+  *Measured* on the merged tree (this branch with main merged on 2026-12-17), `[dev]` venv,
+  darwin/arm64, under shared load (load average about 60-70, other suites running): vitest
+  1231 passed in 79 files; svelte-check 0 errors, 0 warnings; the browser files
+  (`tests/*_browser.py`, which CI does not run) 239 passed and 1 failed, the walk's keys
+  section on row 244 timing out waiting for a dialog, which passed alone (1 passed, 37 s);
+  the fast suite 18892 passed, 559 skipped, 31 xfailed, 1 error, the error being the manual
+  build's 300 s timeout in `test_help.py::test_every_anchor_resolves_in_the_built_manual`
+  under load (no file under `docs/docs` changed here). No pytest test was added: the walk's
+  rows moved from gap to reached inside existing cases, and vitest gained 12 cases. Reader
+  output unchanged.
   *Gotchas*: with the default refine choice (Staged plan) the group boxes are badges, so a
   browser case that ticks a group's box chooses As ticked first (two cases changed:
   the walk's rows 86-88, and the background-group case in `test_gui_layout_browser.py`).
