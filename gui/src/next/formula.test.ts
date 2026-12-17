@@ -1,11 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { numberFormat } from "../lib/prefs.svelte";
-import { formulaName, fragmentAt, hintValue, insertName, isFormula, nameList, namedPaths,
+import { formulaExamples, formulaName, fragmentAt, hintValue, insertName, isFormula, nameList, namedPaths,
          renamePath, resolveName, tieFormula, tieSources, variableFor,
          variableNameProblem } from "./formula";
 
 const one = { labels: [["La", "B"]], variables: new Set(["Bm"]) };
 const two = { labels: [["La", "O1"], ["O1", "Si"]], variables: new Set<string>() };
+
+describe("the hint's examples (the maintainer's question of 2026-12-17)", () => {
+  it("names another atom of the phase, since a value cannot follow itself", () => {
+    expect(formulaExamples("phases.0.atoms.0.biso", one)).toEqual(["2*B.biso", "1 - B.occ"]);
+    expect(formulaExamples("phases.0.atoms.1.occ", one)).toEqual(["2*La.biso", "1 - La.occ"]);
+  });
+
+  it("names the phase's first atom for any other value, as the reader names it", () => {
+    expect(formulaExamples("phases.0.cell.a", one)).toEqual(["2*La.biso", "1 - La.occ"]);
+    expect(formulaExamples("phases.1.atoms.0.biso", two))
+      .toEqual(["2*Si.biso", "1 - Si.occ"]);
+  });
+
+  it("gives none where there is no other atom to name", () => {
+    expect(formulaExamples("phases.0.atoms.0.biso", { labels: [["La"]], variables: new Set<string>() }))
+      .toBeNull();
+    expect(formulaExamples("instrument.zero", { labels: [], variables: new Set<string>() })).toBeNull();
+  });
+});
 
 describe("the names a formula uses (WP-2378 row 94)", () => {
   it("writes the shortest name the server's reader takes back", () => {

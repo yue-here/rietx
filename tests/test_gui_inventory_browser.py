@@ -1058,7 +1058,7 @@ def params_probes(state):
         _revert(p)
         assert not p.locator("section.model .row[data-row='vars.Bq']").count()
 
-        # a parameter in a formula that is not a straight sum: made a
+        # a parameter in a formula that is not linear: made a
         # user variable, tied, and the formula reads the variable
         click_value("phases.0.atoms.1.biso")
         _btn(pop, "Use a formula").click()
@@ -1089,6 +1089,28 @@ def params_probes(state):
         applied()
         assert rows()[follower]["tie"] is None
         assert rows()[follower]["value"] == pytest.approx(was)
+
+        # a Biso twice another atom's is a tie (the maintainer asked whether
+        # one could be, 2026-12-17): the hint says a linear formula may name
+        # parameters, with an example, and the formula it gives is a tie
+        click_value(follower)
+        _btn(pop, "Use a formula").click()
+        hint = pop.locator(".fxhint")
+        _see(hint)
+        assert hint.inner_text().startswith("A linear formula may name parameters, such as 2*"), \
+            hint.inner_text()
+        assert "Any other formula may name user variables only." in hint.inner_text()
+        p.keyboard.type("2*phases.0.atoms.1.biso")
+        p.keyboard.press("Enter")
+        p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
+        applied()
+        tie = rows()[follower]["tie"]
+        assert tie and tie["user"] and tie["terms"] == [["phases.0.atoms.1.biso", 2.0]], tie
+        click_value(follower)
+        editor.fill(repr(was))
+        p.keyboard.press("Enter")
+        applied()
+        assert rows()[follower]["tie"] is None
 
     def r95(p):
         if not p.locator("section.model button.ink.cue-lo, section.model button.ink.cue-hi").count():

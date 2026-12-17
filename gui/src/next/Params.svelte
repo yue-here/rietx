@@ -67,7 +67,7 @@
   // the typeset symbol, named apart from the symmetry editor above
   import SymbolText from "../SpaceGroup.svelte";
   import { shortTitle, unitText } from "./words";
-  import { formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
+  import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
 
@@ -2296,7 +2296,7 @@
     onmousedown={popoverDown} onkeydown={popoverKey}>
     {#if editor.keys.length > 1}
       <div class="pp"><span class="muted">{editor.keys.length} values</span><span class="grow"></span>
-        <button class="ghost" title="The first in table order carries the freedom; the others follow it"
+        <button class="ghost" title="Make these values equal. The first in table order stays free. The others follow it."
           onclick={makeEqual}>Make equal</button></div>
     {:else if editRow}
       {#if canFormula}
@@ -2347,7 +2347,13 @@
           <button class="ghost" onclick={() => removeVariable(editRow!.path)}>Delete variable</button>
         </div>
       {:else if formulaOn}
-        <div class="pp muted">A straight sum may name parameters. Any other formula reads user variables only.</div>
+        <!-- the formula's rule in short sentences, with examples built from
+             the phase's own atoms (the maintainer read "a straight sum" as
+             barring 2 × another Biso, 2026-12-17) -->
+        {@const examples = formulaExamples(editRow.path, names)}
+        <div class="pp muted fxhint">{#if examples}<span>A linear formula may name parameters, such as <span
+          class="mono">{examples[0]}</span> or <span class="mono">{examples[1]}</span>.</span>{:else}<span>A
+          linear formula may name parameters.</span>{/if} <span>Any other formula may name user variables only.</span></div>
       {:else if hasLimits}
         {@const pair = limitsOf(editRow)}
         {@const restraint = restraintOf(editRow.path)}
@@ -3054,6 +3060,16 @@
 
   .name .hint {
     text-align: right;
+  }
+
+  /* the formula's rule runs as text, an example never broken across lines */
+  .pp.fxhint {
+    display: block;
+    padding: 4px 0;
+  }
+
+  .fxhint .mono {
+    white-space: nowrap;
   }
 
   .pp.bad .link {

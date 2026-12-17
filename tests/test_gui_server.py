@@ -6201,7 +6201,7 @@ def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
     """The three readings of `gui.formula.read`, each through its own verb.
 
     Names are a user variable, a full path, a path in the only phase and an
-    atom's label with a field; a straight sum is a linear tie, numbers alone
+    atom's label with a field; a formula linear in its names is a tie, numbers alone
     a value, and anything else a formula over user variables.
     """
     from rietx.gui import formula
@@ -6224,7 +6224,7 @@ def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
     assert (curve.kind, curve.expression) == ("expression", "B0 * exp(B0)")
     assert curve.call() == 'ref.tie("phases.0.atoms.1.biso", expression="B0 * exp(B0)")'
 
-    for text, words in [("= La.biso * La.biso", "Only user variables can appear"),
+    for text, words in [("= La.biso * La.biso", "may name user variables only"),
                         ("= nothing", "no user variable called nothing"),
                         ("= nothing.biso", "no parameter called nothing.biso"),
                         ("= B0 +", "Can't read the formula at character 7"),
@@ -6288,7 +6288,7 @@ def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
     status, payload = client.patch("/api/params", {
         "ties": {"phases.0.atoms.0.biso": "= Bm * Bm + phases.0.atoms.0.occ"}})
     assert status == 400, payload
-    assert "Only user variables can appear" in payload["error"]["message"]
+    assert "may name user variables only" in payload["error"]["message"]
     # the parameter it names is the second path at fault, the one the
     # popover's "Make … a user variable" makes a variable
     assert payload["error"]["code"] == "PARAMETER_IN_FORMULA"
