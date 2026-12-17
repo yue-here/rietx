@@ -1244,7 +1244,7 @@ def interactive_probes(state):
         enter(p)
         name = p.locator("section.model .interactive button.pname").first
         name.click()
-        dialog = p.get_by_role("dialog", name=re.compile(r"^Range and scale for"))
+        dialog = p.get_by_role("dialog", name=re.compile(r"^Scale for"))
         _see(dialog)
         _see(dialog.get_by_role("group", name="Scale"))
         _see(_btn(dialog, "Default"))

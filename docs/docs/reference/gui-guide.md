@@ -553,25 +553,30 @@ drawn in the preview until it is applied.
 A fast drag never queues previews behind itself. On a pattern past 150 000
 channels the preview is drawn on the pattern's thinned channels.
 
-A laboratory source's ranges are typical values, widened to take in the last
-fit. Another source's ranges, such as a synchrotron's, are measured from the
-last fit. A track is linear unless the table says not.
+Each slider opens on a range around the last fit. A full drag to either end
+changes the pattern by about the same amount. Each end stops early only at a
+hard limit, such as a size at zero or a width at its floor. The amount depends
+on what the parameter does.
 
-| Parameter | Laboratory source | Other source |
-|---|---|---|
-| a phase scale | half to double, logarithmic | the same |
-| a lattice parameter a, b or c | 1000 ppm either way | moves the last peak two widths |
-| the zero shift | 0.05° either way | two widths either way |
-| the specimen displacement | 0.05 mm either way | 0.1 mm either way |
-| the axial apertures | 0 to 0.05 | 0 to three times the value, or to 0.05 |
-| a Gaussian width term (U, V, W, size, strain) | the help entry's typical range | a quarter to four times, logarithmic |
-| a Lorentzian width term (X, Y, size, strain) | the help entry's typical range | half to double, logarithmic |
+| Parameter | A full drag either way |
+|---|---|
+| a phase scale | every intensity by half |
+| a peak-width term (U, V, W, X, Y, size, strain) | the most-changed peak's width by a factor of 1.5 |
+| the zero shift, the specimen displacement, a lattice parameter | the most-moved peak by two of its own widths |
+| the axial apertures | how far the most-changed peak's low-angle tail reaches, by two widths |
 
-A Gaussian term is in squared degrees, so a quarter to four times is half to
-double the peak width. A term at zero opens one peak width wide. Every range
-stops at the parameter's own bounds. Click the parameter's name to set `From`,
-`To` and the `Scale` (`Linear` or `Logarithmic`) yourself. A range you set is kept when a fit moves the values,
-and `Default` gives the default range back.
+Each is measured over the last fit's 2θ range, from the parameter table's
+values. With no fit drawn yet, a laboratory source's ranges are the help
+entries' typical values, and another source's are measured from a fallback
+peak width. Every range stops at the parameter's own bounds, and every track
+is linear.
+
+The range's ends sit in the fields at either end of the track. Type in one to
+move that end, and `Enter` takes it. An end that would pass the other end, or
+the parameter's bound, is refused in red, and `Esc` puts it back. A range you
+set is kept when a fit moves the values. Click the parameter's name for its
+unit, the `Scale` (`Linear` or `Logarithmic`) and `Default`, which gives the
+default range back.
 
 Click the number to type a value, which opens in full. `Enter` takes a change
 and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter's
