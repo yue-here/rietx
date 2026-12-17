@@ -265,15 +265,15 @@ Without it a non-zero zero shift is refused.
 
 Written in FullProf's own terms, each measured against FullProf 8.20 to the floor of the comparison:
 
-- on a Bragg-Brentano instrument, a sample displacement s as `SyCos` = −(2s/R)·(180/π) and a transparency t as `SySin` = −t·(180/π), in degrees 2θ (FullProf manual eq. 3.37 and 3.38); R is the goniometer radius, 217.5 mm when the instrument states none;
-- an X-ray polarisation K as `Ilo = 3`, `Cthm = 1` and `Rpolarz = 1 − K` (eq. 3.26), which is rietx's [K + (1 − K)cos²2θ]/(sin²θ cos θ) up to a constant;
+- on a Bragg-Brentano instrument, a specimen displacement s as `SyCos` = −(2s/R)·(180/π) and a transparency t as `SySin` = −t·(180/π), in degrees 2θ (FullProf manual, equations 3.37 and 3.38); R is the goniometer radius, 217.5 mm when the instrument states none;
+- an X-ray polarisation K as `Ilo = 3`, `Cthm = 1` and `Rpolarz = 1 − K` (equation 3.26), which is rietx's [K + (1 − K)cos²2θ]/(sin²θ cos θ) up to a constant;
 - preferred orientation as March-Dollase, `Nor = 1`, with `Pref1` = r and the axis as `Pr1`–`Pr3`.
 
 Refused by name, because the file would state a different profile from rietx's:
 
 - an exact Voigt shape, a Stephens strain block, axial divergence and harmonics;
 - a third emission line;
-- a sample displacement or transparency away from Bragg-Brentano, and a capillary offset;
+- a specimen displacement or transparency away from Bragg-Brentano, and a capillary offset;
 - absorption and surface roughness;
 - a declared extra component, such as a hump or a peak;
 - a spherical-harmonics texture, and extinction;
@@ -283,7 +283,7 @@ With `strict=False` and `diagnostics=[]` the writer writes the file anyway and n
 
 - an exact Voigt becomes FullProf's TCH pseudo-Voigt with the same widths;
 - axial divergence is written as FullProf's `S_L` and `D_L` with `AsyLim` = 180°, so it acts at every angle. FullProf computes the asymmetry its own way, and on fluorapatite at S/L 0.03 and H/L 0.02 its peaks differ from rietx's by up to 3.6 % of the largest peak, below 40° 2θ;
-- an anisotropic site is written with its equivalent isotropic B, 8π²·U_eq;
+- an anisotropic site is written with its equivalent isotropic B, 8π² times U(eq);
 - the first two emission lines are kept;
 - a zero shift without `write_zero_shift=True` is written as zero;
 - every other term on the list is left out.
