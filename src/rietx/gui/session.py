@@ -4861,7 +4861,7 @@ class GuiSession:
         """
         import tempfile
 
-        from ..io.projects.export_loss import collecting
+        from ..io.projects.export_loss import Loss, collecting
 
         notes: list = []
         with (tempfile.TemporaryDirectory(prefix="rietx-export-preview-") as tmp,
@@ -4874,6 +4874,14 @@ class GuiSession:
             except ValueError as exc:
                 raise GuiError(str(exc), code="EXPORT_UNAVAILABLE",
                                status=409) from None
+        if kind != "topas":
+            # the project's own settings, which only TOPAS's whole input
+            # carries (its data cropped to the limits, `exclude` inside them);
+            # the other writers take no pattern, so the session names them
+            if p.doc.two_theta_limits is not None:
+                losses.append(Loss(("pattern",), "2θ range"))
+            if p.doc.excluded_regions:
+                losses.append(Loss(("pattern",), "Excluded regions"))
         return {"kind": kind, "preview": True, "notes": _export_notes(notes),
                 "lost": _export_lost(losses, p.refinement.structure),
                 "manual": f"{_about.docs_base(_VERSION)}/{_EXPORT_MANUAL[kind]}"}
@@ -5406,8 +5414,9 @@ def _project_name(name: str) -> str:
 def _export_lost(losses: list, structure: Structure) -> list[dict]:
     """The export dialog's "Not exported:" list (WP-2378, the maintainer's
     ruling of 2026-12-17): the writers' :class:`~rietx.io.projects.export_loss.Loss`
-    records, grouped under the instrument and then each phase, as the
-    parameter table groups them.
+    records, grouped under the pattern, the instrument and then each phase, as
+    the parameter table groups the last two.  A record at ``pattern`` is the
+    project's own setting, which the session names.
 
     One line per setting and equivalent in a group: two records of one
     setting (three bounded Biso in one note, two in another) merge, and their
@@ -5418,7 +5427,8 @@ def _export_lost(losses: list, structure: Structure) -> list[dict]:
     for loss in losses:
         for path in loss.where:
             m = re.match(r"phases\.(\d+)(?:\.|$)", path)
-            rows = groups.setdefault(int(m[1]) if m else -1, {})
+            index = int(m[1]) if m else -2 if path == "pattern" else -1
+            rows = groups.setdefault(index, {})
             paths = rows.setdefault((loss.setting, loss.instead), [])
             if path not in paths:
                 paths.append(path)
@@ -5426,7 +5436,9 @@ def _export_lost(losses: list, structure: Structure) -> list[dict]:
     out = []
     for index in sorted(groups):
         phase = phases[index] if 0 <= index < len(phases) else None
-        if index < 0:
+        if index == -2:
+            name = "Pattern"
+        elif index < 0:
             name = "Instrument"
         else:
             name = f"Phase: {phase.name if phase is not None else index + 1}"

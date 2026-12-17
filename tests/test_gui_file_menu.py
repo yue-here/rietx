@@ -615,3 +615,27 @@ def test_the_export_dialogs_manual_links_name_headings():
         slugs = {re.sub(r"[^a-z0-9 -]", "", m[1].lower()).replace(" ", "-")
                  for m in re.finditer(r"^#{2,3} (.+)$", text, re.M)}
         assert anchor in slugs, (kind, anchor)
+
+
+def test_the_export_dialog_names_the_range_and_regions_only_topas_carries(served):
+    """The fitted 2θ range and the excluded regions are the project's, and only
+    TOPAS's whole input states them (its data cropped, ``exclude`` inside).
+    For the other three the session names them under Pattern (WP-2378)."""
+    session, client, root = served
+    tt = session.project.data.two_theta
+    lo, hi = float(tt[0]), float(tt[-1])
+    session.project.doc.two_theta_limits = (lo + 1.0, hi - 1.0)
+    session.project.doc.excluded_regions = [(lo + 2.0, lo + 3.0)]
+    for kind, named in (("topas", False), ("fullprof", True), ("gsas2", True),
+                        ("gsas", True)):
+        status, payload = client.post(f"/api/export/{kind}", {"preview": True})
+        assert status == 200, payload
+        pattern = [g for g in payload["lost"] if g["group"] == "Pattern"]
+        if named:
+            # the first group, ahead of the instrument and the phases
+            assert payload["lost"][0]["group"] == "Pattern"
+            assert pattern[0]["items"] == [
+                {"setting": "2θ range", "instead": None},
+                {"setting": "Excluded regions", "instead": None}], kind
+        else:
+            assert pattern == [], kind

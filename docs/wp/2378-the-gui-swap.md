@@ -468,6 +468,56 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-17, export dialog terse** — The export dialog for another program now shows
+  a short list in place of the writers' sentences, as Yue asked on the review page
+  (question 9). Under `Not exported:` each line names a setting and says `not exported`,
+  or `partly:` with the closest equivalent in a few words. Lines are grouped under
+  Instrument and each phase. A link opens the program's part of a new manual section,
+  § What an export keeps (`reference/foreign-writers.md`). The writers' full sentences
+  stay in the Python diagnostics and in the Console after an export. PR #2347.
+  *Done*: each writer site that names a lost setting also records a short form
+  (`export_loss.Loss`: the setting's words, and the equivalent or none). The form is
+  recorded only inside `export_loss.collecting()`, which the GUI opens around one write.
+  So a Python caller's diagnostics are unchanged, and nothing parses a message. A
+  warning without its short form raises `TypeError` at the site. The session groups the
+  records (`session._export_lost`) and the preview answers `lost` and `manual` beside
+  `notes`. Three writers' notes covered several settings in one sentence (the `.instprm`,
+  the `.prm`, the GSAS-II CIF); each now records one line per setting in use.
+  *Settled by Claude*: (1) Notes that are exact for the other program leave the dialog:
+  `EXPORT_NOT_READ_BACK` (a partial occupancy, dispersion off), a value narrowed to the
+  columns, the setting restated in operators, deuterium as D. They are not losses, and
+  the heading says `Not exported:`; the manual section names the first two. (2) The
+  dialog lists losses no writer reported before: FullProf's background (a flat
+  two-point placeholder), and the GSAS `.EXP`'s phase scale, sample broadening, preferred
+  orientation and extinction (no histogram). The list would otherwise call them exported.
+  (3) The `.prm`'s "geometry" clause gives no line: the geometry kind is not a GSAS
+  setting, and the displacement, transparency and absorption it carries get their own
+  lines when in use. (4) Past two atoms a line counts them ("of 7 atoms"). (5) A line is
+  at most 72 characters, setting and state; the longest on fap, nac and a lossy fap is
+  67. (6) Group headings at the dialog's text size, `Not exported:` at weight 600 and the
+  groups at normal weight; the state right-aligned, wrapping under a long setting. (7)
+  Phases head as `Phase: <name>`, since nac's phase name is a number. (8) The fitted 2θ
+  range and the excluded regions are the project's, and only TOPAS's whole input states
+  them. For the other three the session names them under a first group, `Pattern`.
+  *Strings the dialog shows*: `Export for another program`; `Program`; `TOPAS`,
+  `FullProf`, `GSAS-II`, `GSAS`; `Name`; `Where`; `Browse…`; `Also writes <stem><ext>
+  beside it.`; `Checking…`; `Not exported:`; `Pattern`; `Instrument`; `Phase: <name>`; each line's
+  setting; `not exported`; `partly: <equivalent>`; `Every setting is exported.`;
+  `Details in the manual`; `Cancel`; `Export` or `Replace`; a refusal in red.
+  *Test*: `test_gui_file_menu.py::test_the_export_dialog_names_settings_in_words` now
+  also reads each list line on fap, nac and a lossy fap: no internal name, none over 72
+  characters, and a list wherever a writer warns. `test_the_export_dialogs_manual_links_name_headings`
+  holds each link to a heading, and `…_names_the_range_and_regions_only_topas_carries`
+  the Pattern group. `test_export_loss.py` gains two (recorded only while
+  collecting; a warning names itself). `lib/filemenu.test.ts` gains `lostState`.
+  *Measured*: real clicks in chromium on scratch copies of fap (`/next`) and nac (`/`),
+  temporary state directory: all four programs' lists, a FullProf export, and the
+  Replace refusal. No line wraps on `/next`. On `/`, whose dialog sets mono, nac's
+  longest line wraps its state under it.
+  *Questions for Yue*: none new. The open ones on this PR stand (`strict`, the two code
+  names, the writers' default).
+  Next: Yue reads the list on the review page.
+
 - **2026-12-17, export dialog words** — The export dialog's two lists now name each
   setting in words. Yue's review page showed `phases.0.cell.a` in the list, and one
   note for each cell length. A FullProf line on fluorapatite read "The bound [1, inf] on

@@ -367,7 +367,7 @@ A whole input, with the data beside it from the first to the last fitted point.
 
 - Exact: the phases, cells, sites, B and refine flags as codewords; two emission lines and their ratio; the zero shift; the widths as TCH pseudo-Voigt (`Npr = 7`); on Bragg-Brentano, the displacement and the transparency as `SyCos` and `SySin` (FullProf manual, equations 3.37 and 3.38); the polarisation as `Rpolarz` (equation 3.26); a March-Dollase preferred orientation; rietx's anomalous dispersion; a bound on a free lattice parameter or B as a hard limit.
 - Approximate: axial divergence, as `S_L` and `D_L`, which FullProf computes its own way; an exact Voigt, as TCH pseudo-Voigt; an anisotropic site, as its isotropic B; more than two emission lines, as the first two; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held.
-- Left out: the background, which the file holds as a flat two-point placeholder; a harmonic; a displacement or transparency away from Bragg-Brentano; a capillary offset; absorption; surface roughness; an extra component; a monochromator box; a peak tail; a Stephens strain block; extinction; a texture; a bound on a held parameter (manual p. 126).
+- Left out: the fitted 2θ range and the excluded regions; the background, which the file holds as a flat two-point placeholder; a harmonic; a displacement or transparency away from Bragg-Brentano; a capillary offset; absorption; surface roughness; an extra component; a monochromator box; a peak tail; a Stephens strain block; extinction; a texture; a bound on a held parameter (manual p. 126).
 
 A partly occupied site is written as `Occ` = occupancy × m/M (manual p. 102), and dispersion turned off as f′ = f″ = 0.
 FullProf computes both as rietx does, so the window does not list them.
@@ -379,7 +379,7 @@ A phase CIF and an `.instprm` beside it.
 
 - Exact: the phases, cells and sites, with B, and an anisotropic site as `Uani`; the setting, stated three ways; the wavelengths and the doublet ratio; the polarisation; the zero shift; the widths `U`, `V`, `W`, `X` and `Y`; the geometry.
 - Approximate: axial divergence, as one `SH/L` where S/L and H/L differ; an `SH/L` below 0.002, which GSAS-II floors there; an exact Voigt, whose widths are written and whose shape is not; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held.
-- Left out: the refine flags, the phase scale and the sample broadening, which a CIF cannot state; a Stephens strain block, a preferred orientation, a texture, extinction and restraints; the background, absorption, the displacement and the transparency, which an `.instprm` has no items for; a monochromator box, a peak tail and an extra component.
+- Left out: the fitted 2θ range and the excluded regions; the refine flags, the phase scale and the sample broadening, which a CIF cannot state; a Stephens strain block, a preferred orientation, a texture, extinction and restraints; the background, absorption, the displacement and the transparency, which an `.instprm` has no items for; a monochromator box, a peak tail and an extra component.
 
 ### An export to GSAS
 
@@ -387,4 +387,4 @@ A `.EXP` with no histogram and a `.prm` beside it.
 
 - Exact: the phases, cells and sites, with `Uiso` from B to about seven significant figures; the cell and coordinate refine flags; two emission lines and their ratio; the polarisation; the widths as `PRCF` type 3; S/L and H/L.
 - Approximate: the zero shift, as `ICONS` `ZERO` in centidegrees, the unit GSAS-II reads (`GSASIIfiles.py`, 5.8.4), which GSAS itself has not confirmed; a cell or coordinate group whose flags disagree, freed whole; an exact Voigt, whose widths are written and whose shape is not; more than two emission lines, as the first two; an ion rietx's table lacks, as the neutral atom rietx computes.
-- Left out: the phase scale, the sample broadening, a preferred orientation, a texture and extinction, which GSAS keeps per histogram; the background; the displacement, the transparency and absorption; a monochromator box, a peak tail and an extra component; the instrument's refine flags.
+- Left out: the fitted 2θ range and the excluded regions; the phase scale, the sample broadening, a preferred orientation, a texture and extinction, which GSAS keeps per histogram; the background; the displacement, the transparency and absorption; a monochromator box, a peak tail and an extra component; the instrument's refine flags.
