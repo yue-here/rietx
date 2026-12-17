@@ -230,6 +230,12 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       formatter. Both are `ui` keys in `state_dir/settings.json` through `/api/settings`
       (`gui/src/lib/prefs.svelte.ts`), beside the theme. They need no `viz/theme.py` function,
       because no Python page reads them.
+- [x] **A placeholder in the words' face.** Yue, 2026-12-17: "the placeholder text in the text
+      fields is in monospace font. Why is that?" A number box sets its value in IBM Plex Mono,
+      as numbers are (`gui/STYLE.md` § Type). A placeholder takes its box's face unless told
+      otherwise, so `default` or `none` in a number box came out mono. A placeholder is always
+      a word (§ Numbers and words on screen), so one rule in `gui/src/next/next.css` sets every
+      placeholder in the words' face, `--sans-family`.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
