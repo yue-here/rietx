@@ -405,6 +405,28 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       (c) drop the GUI screenshots from the manual and describe in words; (d) serve them
       from outside the repository, which breaks the offline manual build. The manual
       runner committed no PNG.
+- [x] **The atom row's ⋯ sits clear of the wall and the name** (params round 2). The
+      maintainer approved the ⋯ in the name gutter on 2026-12-17, then asked: "Can you just
+      confirm that we don't run into any cases where the button ends up too close to the
+      wall or the text? What is the best practice for this type of thing? I feel like this
+      exists outside of diffraction software." Measured with real clicks; the ⋯ moved
+      inside the splitter's reach and shrank to fit a compact row. The handover entry
+      carries the table, the practice and one question.
+- [x] **x, y and z head their columns, and the U^ij matrix reads as one tensor with one
+      box** (params round 2). The maintainer, 2026-12-17: "our atom positions don't state
+      where x, y, z is. I know that it's contextually available, but I think we should
+      explicitly show them on the columns. For the ADPs, we should also then show the name
+      of each ADP. Can you think about the best way to convey the fact that the UIJ values
+      are part of the same tensor? We'd also want the ability to refine the whole ADP with
+      a single click. I think that's what people would usually do rather than refining
+      individual tensor values."
+- [x] **The formula hint says a linear formula may name parameters** (params round 2). The
+      maintainer, 2026-12-17: "Can we not do things like this BISO equals 2 times the other
+      BISO?" It can: the server ties any formula linear in its names. The hint, the
+      refusal, Make equal's tooltip and the manual now say so, with examples.
+- [x] **The name list's popover is wider** (params round 2). The maintainer, 2026-12-17:
+      "You can widen the popover." No line's name or words are cut with two phases' full
+      paths, and the window clamps it.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
