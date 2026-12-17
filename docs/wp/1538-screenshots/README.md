@@ -13,8 +13,8 @@ light theme. They are written by `docs/wp/1538-measure/measure.py --pairs`, and 
 
 | | |
 |---|---|
-| <img src="CsCl.png" width="420"> | <img src="quartz_SiO2.png" width="420"> |
-| <img src="garnet_grossular.png" width="420"> | <img src="NAC.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/CsCl.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/quartz_SiO2.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/garnet_grossular.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/NAC.png" width="420"> |
 
    Captions, left to right and top to bottom: `CsCl`, `quartz_SiO2`, `garnet_grossular`, `NAC`.
 
@@ -25,15 +25,15 @@ light theme. They are written by `docs/wp/1538-measure/measure.py --pairs`, and 
 
 | | |
 |---|---|
-| <img src="LaB6.png" width="420"> | <img src="andalusite_Al2SiO5.png" width="420"> |
-| <img src="baryte_BaSO4.png" width="420"> | <img src="calcite_CaCO3.png" width="420"> |
-| <img src="corundum_Al2O3.png" width="420"> | <img src="fluorapatite.png" width="420"> |
-| <img src="fluorite_CaF2.png" width="420"> | <img src="gypsum_CaSO4_2H2O.png" width="420"> |
-| <img src="high_cristobalite_SiO2.png" width="420"> | <img src="olivine_Mg0_9Fe0_1_2SiO4.png" width="420"> |
-| <img src="olivine_forsterite.png" width="420"> | <img src="perovskite_SrTiO3.png" width="420"> |
-| <img src="pyrite_FeS2.png" width="420"> | <img src="rutile_TiO2.png" width="420"> |
-| <img src="spinel_MgAl2O4.png" width="420"> | <img src="wurtzite_ZnO.png" width="420"> |
-| <img src="zircon_ZrSiO4.png" width="420"> |  |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/LaB6.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/andalusite_Al2SiO5.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/baryte_BaSO4.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/calcite_CaCO3.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/corundum_Al2O3.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/fluorapatite.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/fluorite_CaF2.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/gypsum_CaSO4_2H2O.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/high_cristobalite_SiO2.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/olivine_Mg0_9Fe0_1_2SiO4.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/olivine_forsterite.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/perovskite_SrTiO3.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/pyrite_FeS2.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/rutile_TiO2.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/spinel_MgAl2O4.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/wurtzite_ZnO.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/zircon_ZrSiO4.png" width="420"> |  |
 
    Captions, left to right and top to bottom: `LaB6`, `andalusite_Al2SiO5`, `baryte_BaSO4`, `calcite_CaCO3`, `corundum_Al2O3`, `fluorapatite`, `fluorite_CaF2`, `gypsum_CaSO4_2H2O`, `high_cristobalite_SiO2`, `olivine_Mg0_9Fe0_1_2SiO4`, `olivine_forsterite`, `perovskite_SrTiO3`, `pyrite_FeS2`, `rutile_TiO2`, `spinel_MgAl2O4`, `wurtzite_ZnO`, `zircon_ZrSiO4`.
 

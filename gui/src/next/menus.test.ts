@@ -31,6 +31,10 @@ const row = (path: string, vary = false) => ({
 });
 const ROWS = [row("phases.0.scale", true), row("phases.0.atoms.0.biso"), row("phases.0.atoms.1.biso"),
               row("instrument.zero_shift")];
+/** F1 anisotropic on its 6-fold axis: two ADP DOFs (U33; U11 = U22 = 2U12) */
+let withAdp = false;
+const ADP_ROWS = [row("phases.0.atoms.1.adp.0"), row("phases.0.atoms.1.adp.1")];
+const rowsNow = () => (withAdp ? [...ROWS, ...ADP_ROWS] : ROWS);
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; empty = false; busy = false; },
@@ -40,10 +44,12 @@ vi.mock("../api", () => ({
                              { two_theta: [10, 20, 30], y_obs: [5, 9, 4], kept: i32([0, 1, 2]),
                                fitted: i32([0, 1, 2]), y_calc: [5, 8, 4], delta: [0, 1, 0],
                                delta_raw: [0, 1, 0], cumulative_chi2: [0, 1, 1] }),
-    params: async () => ({ parameters: ROWS, n_free: 1 }),
+    params: async () => ({ parameters: rowsNow(), n_free: 1 }),
     patchParams: (b: unknown) => patchParams(b),
     structure: async () => ({ structure: STRUCTURE, sites: [
-      { path: "phases.0.atoms.0", aniso: false }, { path: "phases.0.atoms.1", aniso: true }],
+      { path: "phases.0.atoms.0", aniso: false }, { path: "phases.0.atoms.1", aniso: true,
+        ...(withAdp ? { adp_paths: ADP_ROWS.map((r) => r.path),
+                        adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] } : {}) }],
       symmetry: [] }),
     symmetry: async () => ({ letters: [] }),
     patchStructure: (s: unknown, label?: string) => patchStructure(s, label),
@@ -79,6 +85,7 @@ const menuLabels = () => [...document.querySelectorAll(".rx-menu [role^=menuitem
 
 beforeEach(() => {
   weighted = true;
+  withAdp = false;
   patchStructure.mockClear();
   aniso.mockClear();
   patchParams.mockClear();
@@ -290,6 +297,112 @@ describe("the Parameters panel's menus", () => {
     for (let i = 0; i < 8; i++) await tick();
     const sent = patchStructure.mock.calls[0][0] as any;
     expect(sent.phases[0].atoms.map((a: any) => a.label)).toEqual(["F1"]);
+  });
+
+  it("puts the stage that frees a group in place of its box, in plan mode (row 97)", async () => {
+    const ongostage = vi.fn();
+    const planResolved = { stages: [
+      { name: "scale", frees: ["phases.0.scale"], fixes: [] },
+      { name: "biso", frees: ["phases.0.atoms.1.biso"], fixes: [] },
+      { name: "tidy", frees: [], fixes: ["phases.0.atoms.1.biso"] }] };
+    app = mount(Params, { target: document.body,
+      props: { head: "n1", onmoved, staged: true, planResolved, ongostage } });
+    await settle();
+    const head = document.querySelector(".atomtab thead")!;
+    // the Biso column's group: the earliest stage freeing any of its atoms
+    const biso = head.querySelector<HTMLButtonElement>('button.badge[data-stage-badge="2"]')!;
+    expect(biso.textContent).toBe("2");
+    expect(biso.title).toBe("Freed at stage 2, biso; fixed again at stage 3, tidy. Click to see the plan.");
+    expect(head.querySelector('input[aria-label="refine every Biso"]')).toBeNull();
+    biso.click();
+    expect(ongostage).toHaveBeenCalledWith(1);
+    // a single row keeps its box: the badge stands in for a group's alone
+    expect(document.querySelector('[data-row="phases.0.scale"] input.vary')).not.toBeNull();
+  });
+
+  it("draws a dash where no stage frees the group, and the box as ticked", async () => {
+    app = mount(Params, { target: document.body, props: { head: "n1", onmoved, staged: true,
+      planResolved: { stages: [{ name: "scale", frees: ["phases.0.scale"], fixes: [] }] } } });
+    await settle();
+    expect(document.querySelector('.atomtab thead .badge.none')!.textContent).toBe("–");
+    unmount(app!);
+    document.body.innerHTML = "";
+    app = mount(Params, { target: document.body, props: { head: "n1", onmoved, staged: false,
+      planResolved: { stages: [] } } });
+    await settle();
+    expect(document.querySelector(".atomtab thead .badge")).toBeNull();
+    expect(document.querySelector('input[aria-label="refine every Biso"]')).not.toBeNull();
+  });
+
+  it("selects an atom row on a click, and Delete deletes that atom (row 131)", async () => {
+    await open();
+    const rows = () => document.querySelectorAll<HTMLTableRowElement>("tr[data-atom]");
+    rows()[1].querySelector<HTMLElement>("td.aname")!.click();
+    flushSync();
+    expect(rows()[1].classList.contains("sel")).toBe(true);
+    expect(document.activeElement).toBe(rows()[1]);
+    // Esc clears the selection, and Delete on no selection deletes nothing
+    rows()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
+    expect(rows()[1].classList.contains("sel")).toBe(false);
+    rows()[1].querySelector<HTMLElement>("td.aname")!.click();
+    flushSync();
+    // a Mac keyboard's delete key sends Backspace
+    rows()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
+    for (let i = 0; i < 8; i++) await tick();
+    expect(patchStructure).toHaveBeenCalledTimes(1);
+    const sent = patchStructure.mock.calls[0][0] as any;
+    expect(sent.phases[0].atoms.map((a: any) => a.label)).toEqual(["Ca1"]);
+    expect(patchStructure.mock.calls[0][1]).toBe("removed F1");
+  });
+
+  it("takes a shift-range down the U^ij lines, values and boxes alike", async () => {
+    withAdp = true;
+    await open();
+    const ink = (k: number) => document.querySelector<HTMLElement>(`button.ink[data-path="phases.0.atoms.1.adp.${k}"]`)!;
+    ink(0).click();
+    flushSync();
+    // a real shift-click: the press, then the click it swallows
+    ink(1).dispatchEvent(new MouseEvent("mousedown", { shiftKey: true, bubbles: true, cancelable: true }));
+    ink(1).dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true, cancelable: true }));
+    flushSync();
+    expect(ink(0).classList.contains("picked") && ink(1).classList.contains("picked")).toBe(true);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const box = (k: number) => document.querySelector<HTMLInputElement>(`[data-row="phases.0.atoms.1.adp.${k}"] input.vary`)!;
+    box(0).click();
+    flushSync();
+    box(1).dispatchEvent(new MouseEvent("mousedown", { shiftKey: true, bubbles: true, cancelable: true }));
+    box(1).dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true, cancelable: true }));
+    flushSync();
+    expect([box(0).checked, box(1).checked]).toEqual([true, true]);
+  });
+
+  it("leaves a key pressed in a row's own control to that control", async () => {
+    await open();
+    const row = document.querySelectorAll<HTMLTableRowElement>("tr[data-atom]")[1];
+    const control = row.querySelector<HTMLElement>("input, button")!;
+    control.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchStructure).not.toHaveBeenCalled();
+  });
+
+  it("deletes no atom by key while edits are pending, and says why", async () => {
+    await open();
+    document.querySelector<HTMLButtonElement>("button.ink")!.click();
+    flushSync();
+    const editor = document.querySelector<HTMLInputElement>("input.editor")!;
+    editor.value = "3";
+    editor.dispatchEvent(new Event("input"));
+    editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    flushSync();
+    const atom = document.querySelector<HTMLTableRowElement>("tr[data-atom]")!;
+    atom.querySelector<HTMLElement>("td.aname")!.click();
+    flushSync();
+    atom.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchStructure).not.toHaveBeenCalled();
+    expect(document.querySelector(".params p.bad")!.textContent)
+      .toBe("Ca1 is not deleted: apply or revert the pending edits first.");
   });
 
   it("waits while edits are pending, and says why", async () => {

@@ -53,6 +53,10 @@ screenshots come from `docs/manual/make_screenshots.py`.
 
 ### Inherited
 
+- **2026-12-16, from WP-2376 task 1 (PR #2307).** The external annotations wait on a saved
+  series, and WP-2376 now proposes its stored format to Yue. Under either layout proposed
+  there, annotations would be one more list in the series settings document. Whether they are
+  a library field or GUI-only stays this WP's question.
 - **2026-11-22, from the issue triage (#133, #141): both issues' asks have
   landed, so the round's batch proposes closing them now.** Checked at
   `f590981ab`. #133 asked for a trace on the experiment's own axis with the

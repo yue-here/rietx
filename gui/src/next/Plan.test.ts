@@ -131,6 +131,31 @@ describe("the Plan tab", () => {
     expect(document.querySelectorAll('.stg[data-stage="1"] .stg2')[0].querySelectorAll(".pt")).toHaveLength(1);
   });
 
+  it("gives the Fix row its own + Add, which opens the picker on Fix (row 110)", async () => {
+    app = mount(Plan, { target: document.body, props: {} });
+    await settle();
+    // stage 2 fixes the zero shift, so it has a Fix row; stage 1 has none
+    const rows = (i: number) => [...document.querySelectorAll(`.stg[data-stage="${i}"] .stg2`)];
+    expect(rows(0).map((r) => text(r.querySelector(".verb")))).toEqual(["Free"]);
+    const fix = rows(1).find((r) => text(r.querySelector(".verb")) === "Fix")!;
+    const add = fix.querySelector("button[data-add-fix]") as HTMLButtonElement;
+    expect(text(add)).toBe("+ Add");
+    add.click();
+    await settle();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.getAttribute("aria-label")).toBe("Add to stage 2");
+    expect(dialog.querySelector('[role="radio"][aria-checked="true"]')!.textContent).toBe("Fix");
+    expect(add.getAttribute("aria-expanded")).toBe("true");
+    // the Free row's + Add opens the same stage's picker on Free instead
+    (document.querySelector('[data-add="1"]') as HTMLButtonElement).click();
+    await settle();
+    expect(document.querySelector('[role="dialog"] [role="radio"][aria-checked="true"]')!.textContent).toBe("Free");
+    // and pressing it again shuts it
+    (document.querySelector('[data-add="1"]') as HTMLButtonElement).click();
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it("takes a typed stage setting, which a number box holds as a number", async () => {
     app = mount(Plan, { target: document.body, props: {} });
     await settle();
