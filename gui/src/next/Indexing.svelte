@@ -604,7 +604,6 @@
 
   .lines .ck input {
     margin: 0;
-    accent-color: var(--accent-ink);
   }
 
   .lines tbody tr {

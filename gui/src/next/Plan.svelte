@@ -36,7 +36,7 @@
   import type { PlanDraft } from "../lib/recovery";
   import { STAGE_INT_WORDS, STAGE_NULLABLE_WORDS, STAGE_WORDS } from "../lib/rxt";
   import Ask from "./Ask.svelte";
-  import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
+  import Menu, { type MenuAt, type MenuLine } from "./Menu.svelte";
   import {
     type PickOption, type PlanRow, freeBy, globName, matchesQuery, namedIn, pct, pickOptions, withGlob,
   } from "./plan";
@@ -578,19 +578,21 @@
 
   const runWhy = $derived(busy ? "A run is in flight" : noPhasesReason ?? "");
 
-  const menuItems = $derived.by<MenuEntry[]>(() => {
+  const menuItems = $derived.by<MenuLine[]>(() => {
     const m = menu;
     if (!m) return [];
     if (m.kind === "plan") {
       const fits = (p: any) => !p.modes || p.modes.includes(mode);
-      const mine: MenuEntry[] = savedPlans.map((p) => ({
+      const mine: MenuLine[] = savedPlans.map((p) => ({
         id: `saved:${p.name}`, label: p.name, radio: true,
         checked: !edited && named?.name === p.name, disabled: busy,
         title: `A plan you saved, with ${p.plan.stages.length} stage${p.plan.stages.length === 1 ? "" : "s"}`,
       }));
+      // the prototype's two groups, each under its heading; "Plans" only
+      // while a saved plan exists
       return [
-        ...mine,
-        ...(mine.length ? ["-" as const] : []),
+        ...(mine.length ? [{ heading: "Plans" }, ...mine] : []),
+        { heading: "rietx presets" },
         ...presets.map((p) => ({
           id: `preset:${p.name}`, label: p.title, radio: true,
           checked: !edited && preset === p.name, disabled: busy,

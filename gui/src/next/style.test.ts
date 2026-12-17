@@ -140,4 +140,17 @@ describe("the rebuilt page's stylesheets", () => {
     const selected = /\.tab\[aria-selected="true"\][^{]*\{([^}]*)\}/.exec(next)![1];
     expect(selected).not.toMatch(/font-weight/);
   });
+
+  // Yue, 2026-12-17: the peak-picking settings' tickboxes differed from the
+  // rest of the interface. They were native, so the platform filled them blue.
+  it("draw every tickbox once, in next.css, and no panel tints its own", () => {
+    const next = sheets().find(([n]) => n === "next.css")![1];
+    expect(next).toMatch(/input\[type="checkbox"\]\s*\{[^}]*appearance:\s*none/);
+    const own: string[] = [];
+    for (const [name, text] of sheets()) {
+      for (const m of text.matchAll(/([^{}]*)\{([^}]*)\}/g))
+        if (/accent-color/.test(m[2]) && !/type="range"|type=range/.test(m[1])) own.push(`${name}: ${m[1].trim()}`);
+    }
+    expect(own).toEqual([]);
+  });
 });
