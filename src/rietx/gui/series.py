@@ -132,6 +132,10 @@ class SeriesMember:
     #: files disagree is a weighting inconsistency (CLAUDE.md, Weights) that is
     #: invisible once every pattern is read — see :func:`setup_payload`.
     has_sigma: bool
+    #: the sha256 of the file's bytes, the upload's own: what a saved series
+    #: names the file by (``DataRef.sha256``, WP-2376) and what "changed
+    #: since this run" compares (:func:`walk_key`)
+    sha256: str
 
     def as_dict(self) -> dict:
         return {"upload": self.token, "filename": self.filename,
@@ -183,6 +187,21 @@ class SeriesSetup:
         plotted axis may never do.
         """
         return self.x_label if self.x is not None else "index"
+
+
+def walk_key(setup: SeriesSetup) -> tuple:
+    """The list and the walk as one comparable value (WP-2376).
+
+    "Changed since this run" is this value staged now against the one the
+    run took.  A member is the same when it names the same bytes read the same
+    way, under the same label and coordinate, so a saved series compares equal
+    across a reopen, where every member has a new upload token.  The project
+    protocol is not part of it: the series quotes ``project.json``'s.
+    """
+    return ([(m.label, m.x, m.sha256, sorted(m.options.items()))
+             for m in setup.members],
+            setup.x_label, list(setup.carry), setup.refit, setup.direction,
+            list(setup.held))
 
 
 # ----------------------------------------------------------------------
@@ -262,10 +281,17 @@ def members_from(entries: Any, uploads: UploadStore,
                 options=dict(preview["reader_options"]),
                 n_points=int(preview["n_points"]),
                 two_theta_range=tuple(preview["two_theta_range"]),
-                has_sigma=bool(preview["has_sigma"]))
+                has_sigma=bool(preview["has_sigma"]), sha256=staged.sha256)
         out.append(replace(seen, label=label, x=x))
     # the names the run will use, shown before it runs (``unique_labels``)
-    for member, label in zip(out, unique_labels(raw_labels), strict=True):
+    for i, (member, label) in enumerate(zip(out, unique_labels(raw_labels),
+                                            strict=True)):
+        if any(c in label for c in "/\\\0"):
+            # a label names the pattern's history log in the saved series
+            # (``SequentialRefinement._history_spec``, WP-2376)
+            raise SeriesRefused(f"patterns[{i}].label={label!r}: a label names "
+                                "the pattern's history file, so it may not "
+                                "hold '/' or '\\'", f"patterns.{i}.label")
         member.label = label
     return out
 
@@ -649,6 +675,13 @@ def result_payload(series: SeriesResult, backward: SeriesResult | None, *,
 #: and the browser's binning per row stays a loop over 1.5 M floats.)*
 MAP_CELLS = 1_500_000
 
+#: How long one map answer spends recomputing a saved series' fits before it
+#: answers with the rest counted as pending (WP-2376 task 3). A replay costs
+#: about 0.1 s a pattern, so 200 patterns arrive in about 20 answers.
+#: *(Chosen: WP-2376, 2026-12-17 — the counts draw within about a second of
+#: opening, and each answer after shows the fill moving.)*
+MAP_REPLAY_SECONDS = 1.0
+
 
 def map_grid(grids: list[np.ndarray], n_rows: int,
              cells: int = MAP_CELLS) -> tuple[np.ndarray, np.ndarray]:
@@ -699,7 +732,7 @@ def binned(tt: np.ndarray, values: np.ndarray, edges: np.ndarray) -> np.ndarray:
 
 def map_payload(setup: SeriesSetup, data: list[PatternData],
                 fits: dict[int, Any], *, running: bool,
-                rwp: dict[int, float | None]) -> Packed:
+                rwp: dict[int, float | None], pending: int = 0) -> Packed:
     """Every staged member's counts, and each fitted one's difference, on one grid.
 
     The Map graph draws each pattern as a row (WP-2243 task 7), and before a
@@ -715,7 +748,9 @@ def map_payload(setup: SeriesSetup, data: list[PatternData],
     none does.
 
     ``fits`` maps a member's position to its result. ``rwp`` maps it to the
-    Rwp its entry records, for the hover readout.
+    Rwp its entry records, for the hover readout. ``pending`` counts the
+    fitted rows whose fit a saved series has not yet recomputed (WP-2376),
+    so the page asks again while it is above zero.
     """
     tts = [d.tt() for d in data]
     grid, edges = map_grid(tts, len(data))
@@ -737,4 +772,5 @@ def map_payload(setup: SeriesSetup, data: list[PatternData],
         "rwp": [rwp.get(i) for i in range(len(data))],
         "channels": [len(tt) for tt in tts],
         "running": running,
+        "pending": pending,
     }, arrays)

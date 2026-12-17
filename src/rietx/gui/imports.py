@@ -173,6 +173,20 @@ class UploadStore:
         self._items[token] = upload
         return upload
 
+    def adopt(self, kind: str, path: Path, sha256: str) -> Upload:
+        """A file already on this machine, registered under a fresh token.
+
+        A saved series' member files sit in the project (WP-2376), so they
+        are named in place and never copied: :meth:`close` removes only this
+        store's own directory, so it leaves them alone.  ``sha256`` is the
+        digest the caller has checked the bytes against.
+        """
+        token = uuid.uuid4().hex[:16]
+        upload = Upload(token=token, kind=kind, filename=path.name, path=path,
+                        size=path.stat().st_size, sha256=sha256)
+        self._items[token] = upload
+        return upload
+
     def get(self, token: str, kind: str | None = None) -> Upload:
         upload = self._items.get(token)
         if upload is None:

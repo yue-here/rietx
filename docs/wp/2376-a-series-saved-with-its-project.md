@@ -285,9 +285,9 @@ reopen there.
 ## Tasks
 
 - [x] 1. The format, proposed with one written example, to Yue.
-- [ ] 2. Write and read it; the series staged and answered again after a reopen.
+- [x] 2. Write and read it; the series staged and answered again after a reopen.
 - [ ] 3. Curves recomputed on demand for Pattern, and for the Map with a visible wait.
-- [ ] 4. A round trip on a Rietveld, a Le Bail and a Pawley series, each replayed curve against
+- [x] 4. A round trip on a Rietveld, a Le Bail and a Pawley series, each replayed curve against
   the fit's own.
 - [ ] 5. The manual's GUI chapter and the compatibility page.
 - [ ] Skill: none expected; re-check if the Python API gains a verb for it.
@@ -295,7 +295,7 @@ reopen there.
 ## Acceptance
 
 ```sh
-.venv/bin/python -m pytest tests/test_gui_server.py tests/test_gui_series_trace.py tests/test_project.py
+.venv/bin/python -m pytest -n auto --dist loadgroup tests/test_gui_series_store.py tests/test_gui_server.py tests/test_gui_series_trace.py tests/test_project.py
 .venv/bin/python -m pytest tests/test_gui_series_browser.py   # local: CI runs no browser test
 ```
 
