@@ -917,8 +917,16 @@ def _grid_step(strata: Sequence[KStratum], searched: Sequence[str],
     return max(s.grid_step for s in ([s for s in strata if s.name in scored] or strata))
 
 
-def _expired(budget) -> bool:
-    return budget is not None and bool(budget.expired())
+def _expired(budget, n_scored: int = 0) -> bool:
+    if budget is None:
+        return False
+    cap = getattr(budget, "max_k", None)
+    return (cap is not None and n_scored >= cap) or bool(budget.expired())
+
+
+def _budget_seconds(budget) -> float | None:
+    seconds = None if budget is None else getattr(budget, "seconds", None)
+    return None if seconds is None else float(seconds)
 
 
 # --------------------------------------------------------------------------
@@ -1033,7 +1041,10 @@ def score_kgrid(peaks, parent: KParent, strata, *, radius: float, band_deg: floa
     the deadline adds no block size of its own); ``None`` sets no cap.  A
     budget that expires stops the search at the next block boundary, so a
     deadline also bounds a stratum of tens of thousands of k, overshooting it
-    by at most one block's scoring.  A stratum stopped part-way is reported in
+    by at most one block's scoring.  A budget carrying ``max_k`` (the
+    k-search's evaluation count) also stops at the first block boundary at
+    which that many k have been scored: a count, so one input stops at the same
+    k on any machine and under any load.  A stratum stopped part-way is reported in
     ``strata_cut`` with the points it scored, ``strata_left`` names every
     stratum not started, as ``INDEX_BUDGET_EXHAUSTED`` does for a cell search,
     and ``coverage`` says both in words.  With no cut the rows are those of an
@@ -1056,7 +1067,7 @@ def score_kgrid(peaks, parent: KParent, strata, *, radius: float, band_deg: floa
     for i, st in enumerate(strata_):
         pos = None
         for c in range(0, st.n_points, _CHUNK):
-            if _expired(budget):
+            if _expired(budget, len(rows)):
                 if c:
                     cut.append((st.name, c, st.n_points))
                     left.extend(s.name for s in strata_[i + 1:])
@@ -1084,7 +1095,7 @@ def score_kgrid(peaks, parent: KParent, strata, *, radius: float, band_deg: floa
         denominators=tuple(s.denominator for s in strata_ if s.name in set(searched)),
         strata_searched=tuple(searched), strata_cut=tuple(cut), strata_left=tuple(left),
         coverage=_coverage(strata_, searched, left, cut),
-        budget_seconds=None if budget is None else float(budget.seconds),
+        budget_seconds=_budget_seconds(budget),
         budget_expired=bool(left or cut), elapsed_seconds=time.perf_counter() - t0)
 
 

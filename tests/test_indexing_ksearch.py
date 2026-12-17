@@ -264,10 +264,11 @@ def test_the_radius_says_where_it_came_from():
     assert search_kvector(pos, PNMA, 0.1, strata=strata).radius_source == "caller"
     broad = KPeaks(two_theta=pos, fwhm=(0.48,) * len(pos))
     res = search_kvector(broad, PNMA, nuclear_fwhm=0.30, strata=strata)
-    assert res.radius_source == "residual census" and res.radius == pytest.approx(0.4 * 0.48)
+    # the k-search's own factor, 0.25, not the report's validity radius, 0.4
+    assert res.radius_source == "residual census" and res.radius == pytest.approx(0.12)
     sharp = KPeaks(two_theta=pos, fwhm=(0.10,) * len(pos))
     res = search_kvector(sharp, PNMA, nuclear_fwhm=0.30, strata=strata)
-    assert res.radius_source == "nuclear lines" and res.radius == pytest.approx(0.4 * 0.30)
+    assert res.radius_source == "nuclear lines" and res.radius == pytest.approx(0.075)
     with pytest.raises(ValueError, match="no width"):
         search_kvector(pos, PNMA, strata=strata)
     with pytest.raises(ValueError, match="positive"):
@@ -346,10 +347,17 @@ def test_a_cut_search_abstains_with_its_own_reason_and_a_caller_restriction_does
     assert [(r.k, r.score) for r in restricted.rows] == [(r.k, r.score) for r in cut.rows]
     full = search_kvector(pk, PNMA, RADIUS, budget="full", strata=strata, nuclear_fwhm=FWHM)
     assert full.preset == "full" and full.strata_left == () and full.budget_seconds is None
-    quick = search_kvector(pk, PNMA, RADIUS, strata=strata, nuclear_fwhm=FWHM)
-    assert quick.preset == "quick" and quick.budget_seconds == 120.0
+    default = search_kvector(pk, PNMA, RADIUS, strata=strata, nuclear_fwhm=FWHM)
+    assert default.preset == "count" and default.budget_k == ksearch.K_SEARCH_BUDGET_K
+    assert default.budget_seconds is None and default.strata_left == ()
+    quick = search_kvector(pk, PNMA, RADIUS, budget="quick", strata=strata, nuclear_fwhm=FWHM)
+    assert quick.preset == "quick" and quick.budget_seconds == 120.0 and quick.budget_k is None
     with pytest.raises(ValueError, match="unknown budget"):
         search_kvector(pk, PNMA, RADIUS, budget="slow", strata=strata)
+    with pytest.raises(ValueError, match="at least 1"):
+        search_kvector(pk, PNMA, RADIUS, budget=0, strata=strata)
+    with pytest.raises(TypeError, match="count of k"):
+        search_kvector(pk, PNMA, RADIUS, budget=True, strata=strata)
     with pytest.raises(RuntimeError, match="nothing was"):
         search_kvector(pk, PNMA, RADIUS, budget=Budget(3600.0, cancel=_FlipAfter(0)),
                        strata=strata)
@@ -367,6 +375,46 @@ def test_a_budget_inside_a_stratum_is_passed_to_the_scorer(monkeypatch):
                          strata=strata, nuclear_fwhm=FWHM)
     assert cut.strata_cut == ((big.name, 14, big.n_points),)
     assert "search_cut" in cut.withheld and "K_SEARCH_CUT" in _codes(cut)
+
+
+class _LoadedClock:
+    """A clock for the wall-clock budgets that runs 1000 s a read: a machine so
+    loaded that any deadline has passed by its first read."""
+
+    def __init__(self):
+        self.t = 0.0
+
+    def monotonic(self):
+        self.t += 1000.0
+        return self.t
+
+
+def _answer(res):
+    return ([(r.k, r.score) for r in res.rows], res.p_adjusted, res.strata_searched,
+            res.strata_cut, res.strata_left, res.withheld, sorted(_codes(res)))
+
+
+def test_one_input_searched_under_two_machine_loads_gives_one_answer(monkeypatch):
+    """The default budget is a count of k, not a clock: the same input gives the
+    same answer whatever the machine's load.  Under the 120 s wall clock it
+    replaced, the loaded search expired before its first block and raised."""
+    from rietx.indexing import engines, kvector
+    strata = kgrid_strata("P n m a", denominator=8)
+    pk = _planted(PNMA, (F(0), F(3, 8), F(0)), 6, 6)
+    clock = engines.time
+    idle = search_kvector(pk, PNMA, RADIUS, strata=strata, nuclear_fwhm=FWHM)
+    monkeypatch.setattr(engines, "time", _LoadedClock())
+    loaded = search_kvector(pk, PNMA, RADIUS, strata=strata, nuclear_fwhm=FWHM)
+    assert _answer(loaded) == _answer(idle) and loaded.strata_left == () == loaded.strata_cut
+    # a count that cuts cuts at the same k under either clock
+    monkeypatch.setattr(kvector, "_CHUNK", 7)
+    loaded_cut = search_kvector(pk, PNMA, RADIUS, budget=20, strata=strata, nuclear_fwhm=FWHM)
+    monkeypatch.setattr(engines, "time", clock)
+    idle_cut = search_kvector(pk, PNMA, RADIUS, budget=20, strata=strata, nuclear_fwhm=FWHM)
+    assert _answer(loaded_cut) == _answer(idle_cut)
+    # the count stops at the first block boundary with at least 20 k scored
+    assert 20 <= len(idle_cut.rows) < 20 + 7 and idle_cut.budget_k == 20
+    assert "search_cut" in idle_cut.withheld and "K_SEARCH_CUT" in _codes(idle_cut)
 
 
 # ================================================================ few peaks
@@ -681,3 +729,43 @@ def test_the_default_grid_ranks_k1as_planted_line_k_first():
     assert ksearch._steps_apart("P n m a", res.rows[0].equivalents, K_LINE64, 64) == 0
     assert res.p_adjusted[0] < res.alpha and res.margin > 1.0
     assert res.bound.n_total == len(res.rows) and res.best_or_none() is None
+
+
+# ================================================ the default radius, pinned
+
+TRIG = KParent("R -3 c", (5.12, 5.12, 13.68, 90.0, 90.0, 120.0), LAMBDA, 10.0, 140.0)
+K_TRIG_LINE = (F(0), F(0), F(18, 64))
+
+
+def _broad_satellites(parent, k, seed, scatter):
+    """The 2026-12-09 radius arm: the ten lowest satellites of k more than 0.12°
+    from every nuclear line, each 1.6 nuclear FWHM wide (carried on ``fwhm``),
+    moved by ``scatter`` × that width."""
+    fw = 1.6 * FWHM
+    rng = np.random.default_rng(seed)
+    tt = _satellites(parent, k)
+    nuc = _nuclear(parent)
+    off = tt[np.min(np.abs(tt[:, None] - nuc[None, :]), axis=1) > RADIUS][:10]
+    obs = np.sort(np.clip(off + rng.normal(0.0, scatter * fw, len(off)),
+                          parent.two_theta_min, parent.two_theta_max))
+    return KPeaks(two_theta=tuple(obs), fwhm=(fw,) * len(obs))
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("kvector-trig64")
+def test_the_default_radius_names_the_planted_k_where_the_census_rule_named_a_neighbour():
+    """Pins development data and validates nothing.  On the R-3c development
+    cell (seed 1, clean satellites at scatter 1/15 FWHM) the default radius,
+    0.25 census FWHM (0.12°), ranks the planted k first and clears alpha; the
+    0.4 census radius it replaced (0.192°) ranks a k one grid step away first
+    and clears it.  Over the 180 searches of the three cells' radius arms that
+    wrong clear happened once at 0.25 and five times at 0.4."""
+    kp = _broad_satellites(TRIG, K_TRIG_LINE, 1, 1 / 15)
+    grid = kgrid_positions(TRIG, kgrid_strata("R -3 c", denominator=64))
+    res = search_kvector(kp, TRIG, nuclear_fwhm=FWHM, strata=grid)
+    assert res.radius == pytest.approx(0.12) and res.radius_source == "residual census"
+    assert ksearch._steps_apart("R -3 c", res.rows[0].equivalents, K_TRIG_LINE, 64) == 0
+    assert res.p_adjusted[0] < res.alpha
+    census = search_kvector(kp, TRIG, 0.4 * 1.6 * FWHM, nuclear_fwhm=FWHM, strata=grid)
+    assert ksearch._steps_apart("R -3 c", census.rows[0].equivalents, K_TRIG_LINE, 64) == 1
+    assert census.p_adjusted[0] < census.alpha

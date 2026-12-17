@@ -1111,8 +1111,10 @@ pointer, this field, single sites) are his.
 Mike approved nine of the eleven tier-3 rows of Yue's review item 3 on 2026-12-09:
 `K_SEARCH_AT_CHANCE`, `K_SEARCH_CROWDED`, `K_SEARCH_UNCONFIRMED`, `K_SEARCH_PARTNER_TOL`,
 `K_SEARCH_PARTNER_STEPS` and the `exclude`, `band_deg`, `alpha` and `weighting` defaults of
-`search_kvector`. The `radius` and `budget` rows stay undated, held on two questions to Yue in
-the pull request. The evidence of the four measured rows now quotes a pre-registered
+`search_kvector`. The `radius` and `budget` rows were Mike's to decide (Yue's round 2): on
+2026-12-15 he gave the radius a constant of its own, `K_SEARCH_RADIUS_FWHM` = 0.25 (dated), and
+made the budget a count of k scored, whose value, `K_SEARCH_BUDGET_K` = 137 312, waits for his
+date. The evidence of the four measured rows now quotes a pre-registered
 re-measure on synthetic lists of three cells (Pnma, R-3c and P2₁/c, 20 seeds per planted arm,
 60 per random arm, at `b6026907f`).
 
@@ -1301,7 +1303,8 @@ tier-3 approvals and the window's constant. Ruled on 2026-12-10 (Yue's round 2 o
 maintainer's answers to his two questions): decision 3, `KSearchResult` and `KCrowding` become
 pydantic schemas, with an "Also in 0.63" note in `docs/contracts/schema.md`; decision 4, K3 is
 in this WP and K4, K6 and K7 are out. The nine dated tier-3 rows name the ruling on #1912. The
-`radius` and `budget` rows and the window's constant are still open.
+`radius` and `budget` rows were ruled by Mike on 2026-12-15 (above); the window's row keeps its
+2026-12-09 date, and whether the window takes a constant of its own was not ruled.
 
 ### 2026-11-29 — the k-search gets an analytic chance level, `kgrid_bound` (PR #1734)
 

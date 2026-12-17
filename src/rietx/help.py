@@ -3938,7 +3938,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "K_SEARCH_CUT": HelpEntry(
         title="The budget stopped the k-search before it covered the grid",
         description=(
-            "The k-search reads its time budget before every block of vectors, and the "
+            "The k-search reads its budget (a count of vectors scored by default, or a "
+            "time limit the caller chose) before every block of vectors, and the "
             "budget ran out first: one stratum was cut part-way, or some strata were not "
             "started. The rows and the chance level cover exactly the vectors scored. A "
             "vector in the part not searched could score above every row listed, so the "

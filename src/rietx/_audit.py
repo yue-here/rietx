@@ -5549,6 +5549,23 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-21"),
     Row("rietx.indexing.fom._AGGREGATE_FLOOR_RTOL", "constant", value=1e-06),
     Row("rietx.indexing.fom._BOUNDARY_RTOL", "constant", value=1e-09),
+    Row("rietx.indexing.ksearch.K_SEARCH_BUDGET_K", "constant", tier=3, value=137312,
+        evidence=("the largest 1/64 grid of the 230 space groups in their standard settings "
+                  "(kgrid_strata, 2026-12-17): 137 312 k for F222, Fmm2, Fdd2, Fmmm and Fddd; "
+                  "median 33 857, smallest 6 544; the three development cells' grids hold "
+                  "35 936 (Pnma), 68 672 (R-3c) and 67 649 (P2_1/c) k, so no default search "
+                  "of a standard-setting grid is cut and a caller's finer strata can be "
+                  "(65 536 cuts the P2_1/c grid at 65 663 k); the time it allows is not "
+                  "bounded by it: on one arm64 core (2026-12-17) building the grid's "
+                  "positions took 16-53 s (Pnma to Fddd) and scoring it 0.6-11 s, the most "
+                  "for a 285-peak misfit residue under +- 0.12 deg windows; no default "
+                  "search of the three cells' clean, random and misfit lists or of Fddd was "
+                  "cut"),
+        grounds=("Sets where a search larger than the count stops, so which k are ranked "
+                 "and how many the bound counts; a cut fires K_SEARCH_CUT. A count, so one "
+                 "input gives one answer under any load (search_kvector:budget). The value "
+                 "is rietx's own, chosen so that the default grid is never cut, and waits "
+                 "for Mike's dated approval.")),
     Row("rietx.indexing.ksearch.K_SEARCH_GRID_DENOMINATOR", "constant", tier=1, value=64,
         evidence=("definition: the commensurate bound K_MAX_DENOMINATOR of "
                   "crystallography.representation.irreps, with no factor of its own; its use as "
@@ -5592,6 +5609,25 @@ ROWS: tuple[Row, ...] = (
                  "it withholds nothing and removes no row. Four is rietx's own (issue #795, "
                  "K1b), measured on three cell families. Ruled by Mike on PR #1912."),
         approved="2026-12-09"),
+    Row("rietx.indexing.ksearch.K_SEARCH_RADIUS_FWHM", "constant", tier=3, value=0.25,
+        evidence=("the default match radius in FWHM of the residual census (the peaks' median "
+                  "width), floored at the nuclear FWHM; three synthetic CW-neutron "
+                  "development cells (Pnma 5.74 x 7.70 x 5.54 A, R-3c 5.12 x 13.68 A, "
+                  "P2_1/c 6.10 x 4.70 x 9.30 A beta 92 deg; 2.41 A; satellites 1.6 x a "
+                  "0.30 deg nuclear FWHM, so 0.12 deg; 20 seeds per arm, 2026-12-09): a k "
+                  "other than the planted one cleared alpha on 1 of 180 radius searches at "
+                  "0.25 and on 5 of 180 at 0.4 (all on R-3c, one grid step from the planted "
+                  "k); clean satellites on P2_1/c cleared 20/20 at 0.25 and 0/20 at 0.4; at "
+                  "position scatter 0.15-0.25 FWHM 0.25 ranked the planted k first on up to "
+                  "2 fewer seeds of 20 and matched about one fewer peak; "
+                  "tests/test_indexing_ksearch.py pins one R-3c seed both ways"),
+        grounds=("Moves which peaks a k matches, so its score and adjusted p; recorded as "
+                 "KSearchResult.radius and overridden by radius=. 0.25 is rietx's own, "
+                 "measured on three synthetic development cells and untested beyond them; "
+                 "provisional, to be measured again when the multi-k machinery lands. "
+                 "VALIDITY_RADIUS_FWHM, the report's validity radius, stays 0.4. Ruled by "
+                 "Mike on PR #1912."),
+        approved="2026-12-15"),
     Row("rietx.indexing.kvector._BLOCK", "constant", tier="invariant", value=2000.0,
         evidence=("answer-invariant layout: the degrees each k's windows are shifted by so one "
                   "searchsorted locates a peak in every k's list; any value past the 2θ axis and "
@@ -9787,32 +9823,38 @@ ROWS: tuple[Row, ...] = (
                   "or 3k as its own hypothesis (issue #795, K1a)")),
     Row("rietx.indexing.ksearch.search_kvector:radius", "default", tier=3, ambiguity=2,
         value=None,
-        evidence=("radius=None reads VALIDITY_RADIUS_FWHM (0.4) x the median FWHM the peaks "
+        evidence=("radius=None reads K_SEARCH_RADIUS_FWHM (0.25) x the median FWHM the peaks "
                   "carry (the residual census), floored at the median nuclear FWHM at the "
-                  "peaks when nuclear_fwhm is given, and raises with no width anywhere; K1b arm H5, "
-                  "satellites 1.6 x the nuclear FWHM, under the bound: at position scatter "
-                  "0.15 FWHM the planted k ranked first 20/20 with the census radius (0.192 "
-                  "deg) and 19/20 with 0.12 deg, cleared on 12 and 13 of 20, and the census "
-                  "radius matched a median 9 planted peaks against 8, and 7 against 6 at "
-                  "0.25 FWHM; no difference at 1/15 FWHM; radius_source records which bound"),
+                  "peaks when nuclear_fwhm is given, and raises with no width anywhere; "
+                  "radius_source records which bound; the factor's measurement on three "
+                  "development cells is K_SEARCH_RADIUS_FWHM's row"),
         grounds=("Moves which peaks a k matches, so its score; recorded on every result and "
-                 "overridden by radius=. The census rule is rietx's own (issue #795, K1b), "
-                 "and its home is a question to the maintainer in the K1b pull request.")),
+                 "overridden by radius=. The census rule and its factor are rietx's own "
+                 "(issue #795, K1b), the factor a constant of the k-search's own, measured on "
+                 "three synthetic development cells and untested beyond them; provisional, "
+                 "to be measured again when the multi-k machinery lands. Ruled by Mike on "
+                 "PR #1912."),
+        approved="2026-12-15"),
     Row("rietx.indexing.ksearch.search_kvector:harmonics", "default", tier=1, ambiguity=1,
         value=(1,),
         evidence=("definition: (1,) is the first-order hypothesis H ± k; another order is "
                   "another hypothesis the caller names (issue #795, K1a)")),
     Row("rietx.indexing.ksearch.search_kvector:budget", "default", tier=3, ambiguity=1,
         value=None,
-        evidence=("budget=None is the indexing package's quick preset, a whole-run Deadline of "
-                  "SEARCH_PRESETS['quick'] (120 s), read before every block of k inside a "
-                  "stratum by score_kgrid (#1732), so it bounds the search; a cut is reported "
-                  "as strata_cut and strata_left, K_SEARCH_CUT and withheld's search_cut; in "
-                  "the K1b re-measure under the bound quick cut no H1-H6 search (24-31 s each "
-                  "on one core) and 6 of 191 H7 searches, at 128-171 s"),
-        grounds=("A cut search ranks fewer k and says so; it never calls a smaller search "
-                 "complete. The 120 s is the indexing package's own quick preset (WP-1042), "
-                 "shared rather than a second number.")),
+        evidence=("budget=None is K_SEARCH_BUDGET_K k scored, read before every block of k "
+                  "by score_kgrid (a count, not a clock); a cut is reported as strata_cut and "
+                  "strata_left, K_SEARCH_CUT and withheld's search_cut; "
+                  "tests/test_indexing_ksearch.py searches one input twice, once under a "
+                  "clock that runs 1000 s a read, and gets one answer. The 120 s wall-clock "
+                  "default it replaces, on three development cells at load ~31 (2026-12-09): "
+                  "70 of 2 260 searches cut, and 12 of those 70 gave another top row or "
+                  "clear than the same seed searched whole (9 cleared only because the cut "
+                  "scored fewer k)"),
+        grounds=("A count, not wall clock, so one input gives one answer under any load "
+                 "(ruled by Mike 2026-12-15 on PR #1912); a cut search ranks fewer k and "
+                 "says so, never calling itself complete, and the bound then counts only the "
+                 "k scored, so a cut can add a clear as well as lose one. The count's value is "
+                 "K_SEARCH_BUDGET_K's and waits for Mike's dated approval.")),
     Row("rietx.indexing.ksearch.search_kvector:nuclear_fwhm", "default", tier="caller",
         ambiguity=1, value=None,
         evidence=("opt-in: nuclear_fwhm=None reads no nuclear width; a number or a function of "

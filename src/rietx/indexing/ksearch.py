@@ -89,9 +89,8 @@ from ..crystallography.satellites import (
     reciprocal_lattice_mask,
 )
 from ..crystallography.symmetry import get_spacegroup
-from ..report.schemas import VALIDITY_RADIUS_FWHM
 from ..schemas.common import Base, Diagnostic
-from .engines import DEFAULT_SEARCH_PRESET, SEARCH_PRESETS, Budget, Deadline
+from .engines import SEARCH_PRESETS, Budget, Deadline
 from .fom import RESOLUTION_FWHM
 from .kvector import (
     KBound,
@@ -136,6 +135,27 @@ K_SEARCH_GRID_DENOMINATOR: int = K_MAX_DENOMINATOR
 #: *(Chosen: WP-1418, 2026-12-09 — 2 FWHM over 1, the window's own edge, which
 #: counts no kept peak)*
 K_SEARCH_NEAR_FWHM: float = 2.0
+
+#: The default match radius, in FWHM: with ``radius=None`` a peak matches a
+#: satellite within this many of the peaks' median FWHM (the residual census),
+#: floored at the median nuclear FWHM at the peaks.  The k-search's own number,
+#: not the report's validity radius
+#: (:data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM`, 0.4), which stays.
+#: *(Chosen: WP-1418, 2026-12-15 — 0.25 over 0.4: on three synthetic
+#: constant-wavelength neutron cells, Pnma, R-3c and P2_1/c, with satellites
+#: 1.6 nuclear FWHM wide, it is 0.12°; it cleared a k other than the planted one
+#: on 1 of 180 searches against 5 of 180 at 0.4, and cleared clean satellites on
+#: the P2_1/c cell 20 of 20 against 0 of 20; untested beyond those cells)*
+K_SEARCH_RADIUS_FWHM: float = 0.25
+
+#: The default budget: the number of k scored, read before every block of k
+#: (:func:`~rietx.indexing.kvector.score_kgrid`).  A count and not a clock, so
+#: one input gives one answer on any machine and under any load.  It is the
+#: largest 1/:data:`K_SEARCH_GRID_DENOMINATOR` grid of the 230 space groups in
+#: their standard settings (137 312 k, the F-centred orthorhombic groups), so a
+#: default search of the whole grid is never cut; a caller's finer ``strata``
+#: can be.
+K_SEARCH_BUDGET_K: int = 137_312
 
 #: The metric tolerance at which the top k's near-symmetric partners are listed
 #: (``K_SEARCH_PARTNER``, :func:`~rietx.indexing.kvector.kvector_equivalents`).
@@ -237,8 +257,10 @@ class KSearchResult(Base):
     ``"nuclear lines"``).  The grid facts are K1a's: ``grid_step``,
     ``strata_searched``, ``strata_cut``, ``strata_left`` and ``coverage``, which
     claims nothing about any k off the grid and names the windows' blind zone.
-    ``preset`` is ``"quick"``, ``"full"`` or ``"custom"`` (a caller's own
-    budget).
+    ``preset`` is ``"count"`` (a count of k: the default
+    :data:`K_SEARCH_BUDGET_K`, or a caller's int, recorded in ``budget_k``),
+    ``"quick"`` or ``"full"`` (the indexing package's presets, by name) or
+    ``"custom"`` (a caller's own :class:`~rietx.indexing.engines.Budget`).
 
     ``partners`` are the top k's
     :func:`~rietx.indexing.kvector.kvector_equivalents` at
@@ -289,6 +311,7 @@ class KSearchResult(Base):
     strata_left: tuple[str, ...]
     coverage: str
     preset: str
+    budget_k: int | None
     budget_seconds: float | None
     budget_expired: bool
     elapsed_seconds: float
@@ -414,19 +437,39 @@ def _resolve_radius(kp: KPeaks, radius, width, lines) -> tuple[float, str]:
             "their fitted fwhm (a PeakList carries it), or pass nuclear_fwhm=, the nuclear "
             "lines' FWHM (a number or a function of 2θ)")
     if census is not None and (nuclear is None or census >= nuclear):
-        return VALIDITY_RADIUS_FWHM * census, "residual census"
-    return VALIDITY_RADIUS_FWHM * nuclear, "nuclear lines"
+        return K_SEARCH_RADIUS_FWHM * census, "residual census"
+    return K_SEARCH_RADIUS_FWHM * nuclear, "nuclear lines"
 
 
-def _resolve_budget(budget) -> tuple[Budget | None, str]:
-    if budget is None or isinstance(budget, str):
-        name = DEFAULT_SEARCH_PRESET if budget is None else budget
-        check_choice("budget", name, SEARCH_PRESETS)
-        seconds = SEARCH_PRESETS[name]
-        return (None if seconds is None else Deadline(seconds)), name
+class _KCount:
+    """A budget of k scored, read by :func:`~rietx.indexing.kvector.score_kgrid`
+    before every block of k; it never expires on the clock."""
+
+    __slots__ = ("max_k",)
+    seconds = None
+
+    def __init__(self, max_k: int) -> None:
+        self.max_k = max_k
+
+    def expired(self) -> bool:
+        return False
+
+
+def _resolve_budget(budget) -> tuple[Budget | _KCount | None, str]:
+    if budget is None:
+        return _KCount(K_SEARCH_BUDGET_K), "count"
+    if isinstance(budget, str):
+        check_choice("budget", budget, SEARCH_PRESETS)
+        seconds = SEARCH_PRESETS[budget]
+        return (None if seconds is None else Deadline(seconds)), budget
     if isinstance(budget, Budget):
         return budget, "custom"
-    raise TypeError(f"budget is None, a preset name or a Budget, got {type(budget).__name__}")
+    if isinstance(budget, (int, np.integer)) and not isinstance(budget, bool):
+        if budget < 1:
+            raise ValueError(f"budget as a count of k must be at least 1, got {budget!r}")
+        return _KCount(int(budget)), "count"
+    raise TypeError("budget is None, a count of k (an int), a preset name or a Budget, "
+                    f"got {type(budget).__name__}")
 
 
 def _windows(parent: KParent, exclude, width, kp: KPeaks, radius: float,
@@ -550,7 +593,7 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
 
     Defaults, each recorded on the result:
 
-    * ``radius=None``: :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` ×
+    * ``radius=None``: :data:`K_SEARCH_RADIUS_FWHM` (0.25) ×
       the median FWHM the peaks themselves carry (the residual census), floored
       at the median nuclear FWHM at the peaks when ``nuclear_fwhm`` is given;
       ``radius_source`` says which bound.  With no width anywhere it raises.
@@ -573,10 +616,12 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
       caller's ``strata`` is a restriction, not a cut; the bound counts only
       the k scored, so a restriction chosen from a ranking makes every
       adjusted p too small.
-    * ``budget=None``: the indexing package's ``"quick"`` preset, a whole-run
-      :class:`~rietx.indexing.engines.Deadline` of ``SEARCH_PRESETS["quick"]``
-      seconds; ``"full"`` is unbounded and a
-      :class:`~rietx.indexing.engines.Budget` is the caller's.  It is read
+    * ``budget=None``: :data:`K_SEARCH_BUDGET_K` k scored, a count and not a
+      clock, so the same input gives the same answer under any machine load; it
+      covers the whole default grid of every space group.  An int is the
+      caller's own count; ``"full"`` is unbounded, ``"quick"`` the indexing
+      package's 120 s wall-clock preset, and a
+      :class:`~rietx.indexing.engines.Budget` the caller's.  It is read
       before every block of k inside a stratum
       (:func:`~rietx.indexing.kvector.score_kgrid`), so it bounds the search;
       a cut is reported in ``strata_cut`` and ``strata_left`` and by
@@ -759,7 +804,8 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
         peak_distance_fwhm=distance, crowding=crowding, grid_step=grid.grid_step,
         strata_searched=grid.strata_searched, strata_cut=grid.strata_cut,
         strata_left=grid.strata_left, coverage=coverage, preset=preset,
-        budget_seconds=grid.budget_seconds, budget_expired=grid.budget_expired,
+        budget_k=_budget_k(deadline), budget_seconds=grid.budget_seconds,
+        budget_expired=grid.budget_expired,
         elapsed_seconds=grid.elapsed_seconds, partners=partners, partner_tie=tie,
         withheld=withheld, diagnostics=tuple(diags))
 
@@ -806,10 +852,15 @@ def _no_peaks_kept(parent: KParent, kp: KPeaks, out: tuple[int, ...],
         harmonics=harmonics, exclude=exclude, exclude_source=ex_source,
         peak_distance_fwhm=None if fw is None else (), crowding=None,
         grid_step=bound.grid_step, strata_searched=(), strata_cut=(), strata_left=(),
-        coverage=coverage, preset=preset,
-        budget_seconds=None if deadline is None else float(deadline.seconds),
+        coverage=coverage, preset=preset, budget_k=_budget_k(deadline),
+        budget_seconds=(None if deadline is None or deadline.seconds is None
+                        else float(deadline.seconds)),
         budget_expired=False, elapsed_seconds=time.perf_counter() - t0, partners=None,
         partner_tie=None, withheld=("no_peaks_kept",), diagnostics=(diag,))
+
+
+def _budget_k(budget) -> int | None:
+    return budget.max_k if isinstance(budget, _KCount) else None
 
 
 def _window_words(source: str) -> str:
