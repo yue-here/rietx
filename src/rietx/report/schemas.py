@@ -1716,11 +1716,18 @@ class MomentEvidence(Base):
     #: is non-empty, |Σ occ_j·m_j| over the group, the form factors taken at
     #: Q → 0 (unequal ones leave a weak Q-dependence the combination does not
     #: carry), with its esd propagated through the fit's own covariance of
-    #: every modulus, angle and occupancy in the group.  The esd is ``None``
+    #: every modulus, angle and occupancy in the group except the angles
+    #: :attr:`cosited_esd_excludes` names.  The esd is ``None``
     #: where that covariance was not in hand, or a modulus of the group has
     #: none; the magnitude is ``None`` for an atom alone on its position.
     cosited_magnitude: float | None = None
     cosited_magnitude_esd: float | None = None
+    #: the dot-paths of the group's moment angles that
+    #: :attr:`cosited_magnitude_esd` leaves out, read at their fitted values:
+    #: those the covariance left out at a symmetry-fixed direction
+    #: (``MOMENT_ANGLE_STATIONARY``, issue #1692).  Empty where no angle of the
+    #: group was left out, where the esd is ``None``, and for a lone atom.
+    cosited_esd_excludes: list[str] = Field(default_factory=list)
     #: the statistic a co-sited row's :attr:`supported` is read on: how far the
     #: data χ² rises when the position's moment is held at zero and everything
     #: else the fit freed is refitted (from a fresh copy of the fitted model,

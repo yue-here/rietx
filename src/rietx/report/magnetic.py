@@ -156,13 +156,17 @@ class CositedMoment:
     ``magnitude`` |Σ occ_j·m_j| in μ_B and ``esd`` its esd, ``None`` where it
     could not be propagated (:func:`cosited_moments`).  ``null`` is the fit's
     zero-moment refit of the position (:class:`PositionNull`), ``None`` where
-    none was run.
+    none was run.  ``excludes`` are the group's moment angles that ``esd``
+    leaves out, at their fitted values: those the stage's covariance left out
+    at a symmetry-fixed direction (``MOMENT_ANGLE_STATIONARY``); empty where
+    there is no ``esd`` or no such angle.
     """
 
     paths: tuple[str, ...]
     magnitude: float
     esd: float | None
     null: PositionNull | None = None
+    excludes: tuple[str, ...] = ()
 
     @property
     def supported(self) -> bool | None:
@@ -332,6 +336,7 @@ def cosited_moments(model, values, esd: dict[str, float],
             magnitude = float(np.linalg.norm(total))
             dof0 = [f"{site}.moment.dof0" for site, *_ in parts]
             sigma = None
+            excluded: list[str] = []
             if covariance is not None and magnitude > 0.0:
                 unit = total / magnitude
                 paths: list[str] = []
@@ -340,6 +345,7 @@ def cosited_moments(model, values, esd: dict[str, float],
                     jac = _coefficient_jacobian(d)
                     for k in range(n):
                         if f"{site}.moment.dof{k}" in stationary:
+                            excluded.append(f"{site}.moment.dof{k}")
                             continue
                         paths.append(f"{site}.moment.dof{k}")
                         grad.append(occ * float(unit @ jac[:, k]))
@@ -348,7 +354,8 @@ def cosited_moments(model, values, esd: dict[str, float],
                 sigma = _cosited_sigma(covariance, esd, dof0, paths,
                                        np.asarray(grad))
             out.append(CositedMoment(tuple(dof0), magnitude, sigma,
-                                     (nulls or {}).get(tuple(dof0))))
+                                     (nulls or {}).get(tuple(dof0)),
+                                     tuple(excluded) if sigma is not None else ()))
     return out
 
 
@@ -448,7 +455,8 @@ def _fold_cosited(rows: list[MomentEvidence],
             i = by_path[p]
             updated[i] = updated[i].model_copy(update={
                 "cosited_with": others, "cosited_magnitude": c.magnitude,
-                "cosited_magnitude_esd": c.esd, "supported": c.supported,
+                "cosited_magnitude_esd": c.esd,
+                "cosited_esd_excludes": list(c.excludes), "supported": c.supported,
                 "cosited_delta_chi2_zero": (None if c.null is None
                                             else c.null.delta),
                 "note": note})

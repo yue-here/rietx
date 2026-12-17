@@ -41,6 +41,7 @@ from rietx.report.magnetic import (
     cosited_moments,
     moment_unsupported_diagnostics,
     position_supported,
+    stationary_angle_paths,
 )
 from rietx.report.schemas import COSITED_SUPPORT_DELTA_CHI2, MOMENT_SUPPORT_SIGMA
 from rietx.schemas.common import Parameter
@@ -513,6 +514,27 @@ def test_a_position_on_a_crystal_axis_with_free_angles_keeps_its_esd(axis_fe_cr)
     trial = _trial(axis_fe_cr)
     assert trial.supported
     assert _rank([trial], 6.0)[2] != "nothing to solve"
+
+
+def test_the_position_names_the_angles_its_esd_leaves_out(axis_fe_cr, weak_fe_cr):
+    """The position's esd is read with the stationary angles at their fitted
+    values, and each co-sited row names exactly those angles (the paths the
+    stage's stationary-angle test zeroed), on ``MomentEvidence`` and on the
+    solver's ``MomentRow``.  A fit with no free angle names none, and nor does a
+    position with no esd.  Red where the row carries no such field."""
+    flat = sorted(stationary_angle_paths(axis_fe_cr.result_.stages[-1]))
+    assert len(flat) == 4  # every angle of the group is stationary here
+    rows = _rows(axis_fe_cr)
+    for p in PAIR:
+        assert rows[p].cosited_magnitude_esd is not None
+        assert sorted(rows[p].cosited_esd_excludes) == flat
+    trial_rows = _moment_rows(axis_fe_cr, axis_fe_cr.result_, axis_fe_cr.structure)[0]
+    assert [sorted(r.cosited_esd_excludes) for r in trial_rows] == [flat, flat]
+    assert all(_rows(weak_fe_cr)[p].cosited_esd_excludes == [] for p in PAIR)
+    values = axis_fe_cr._answer["values"]
+    (no_cov,) = cosited_moments(axis_fe_cr._model, values, {}, None,
+                                stationary=flat)
+    assert no_cov.esd is None and no_cov.excludes == ()
 
 
 def test_a_position_never_tested_is_said_untested_not_below_the_floor():

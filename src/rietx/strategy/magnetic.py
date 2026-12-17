@@ -366,6 +366,9 @@ class MomentRow:
     #: covariance, when :attr:`cosited_with` is non-empty; ``None`` otherwise
     cosited_magnitude: float | None = None
     cosited_magnitude_esd: float | None = None
+    #: the moment angles that esd leaves out at their fitted values
+    #: (``MomentEvidence.cosited_esd_excludes``); empty where none was
+    cosited_esd_excludes: tuple[str, ...] = ()
     #: the rise of χ² when the position's moment is held at zero, in units of
     #: χ²_red·f², which a co-sited :attr:`supported` is read on
     #: (``MomentEvidence.cosited_delta_chi2_zero``)
@@ -1859,6 +1862,7 @@ def _moment_rows(ref, result, structure
                   cosited_with=tuple(e.cosited_with),
                   cosited_magnitude=e.cosited_magnitude,
                   cosited_magnitude_esd=e.cosited_magnitude_esd,
+                  cosited_esd_excludes=tuple(e.cosited_esd_excludes),
                   cosited_delta_chi2_zero=e.cosited_delta_chi2_zero)
         for e in evidence]
     return tuple(rows), n_moment, tuple(moment_pair_diagnostics(evidence))
