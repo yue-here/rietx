@@ -7783,10 +7783,13 @@ ROWS: tuple[Row, ...] = (
                   "averaged over; with it the check put 11 of 12 held points below -3 on "
                   "broad peaks (median -12.5) and none on sharp ones (median -0.4); one "
                   "synthetic structure and background shape, own data only"),
-        grounds=("Some window is forced, since one channel's residual is noise; the click's "
-                 "own averaging width is the scale on which a placed height is a claim. "
-                 "A count of channels, so the window's width in 2θ follows the step."),
-        approved="2026-12-18", approved_by="checked"),
+        grounds=("Ruled with the check by the maintainer on 2026-12-17 (WP-2382: the "
+                 "held-point check is the brief's, whose statistic is the mean over the 21 "
+                 "channels around the point). Some window is forced, since one channel's "
+                 "residual is noise; the click's own averaging width is the scale on which a "
+                 "placed height is a claim. A count of channels, so its width in 2θ follows "
+                 "the step."),
+        approved="2026-12-17"),
     Row("rietx.refine.BACKGROUND_POINT_Z", "constant", tier=3, value=-3.0,
         evidence=("WP-2382's probe, as BACKGROUND_POINT_WINDOW: broad peaks 11 of 12 held "
                   "points at or below -3, sharp peaks none; refined points read about zero; "
