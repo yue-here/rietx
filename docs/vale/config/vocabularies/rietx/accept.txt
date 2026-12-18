@@ -90,6 +90,7 @@ Conograph
 [cC]oset
 [cC]ovalency
 [cC]ovariances
+Cowan
 Cracknell
 [cC]ryostat
 [cC]rystallite
