@@ -258,6 +258,11 @@ def test_every_dialog_field_takes_the_new_project_fields_drawing(page):
     page.get_by_role("button", name="Browse…", exact=True).first.click()
     browse = page.get_by_role("dialog", name="browse the filesystem")
     check("folder", browse.locator("input"))
+    # beside a long path the pick button keeps its words on one line: it
+    # neither shrinks nor wraps, and the path wraps instead. Read off the
+    # computed style, since how long a path squeezes it depends on the machine
+    use = browse.get_by_role("button", name="Use this directory", exact=True)
+    assert (_style(use, "flexShrink"), _style(use, "whiteSpace")) == ("0", "nowrap")
     page.keyboard.press("Escape")
     browse.wait_for(state="detached")
     page.keyboard.press("Escape")

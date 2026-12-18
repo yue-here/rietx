@@ -219,4 +219,15 @@
     padding: var(--s3);
     border-top: 1px solid var(--line);
   }
+
+  /* the button keeps its words on one line, and a long path wraps beside it */
+  .pick-here button {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .pick-here span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 </style>
