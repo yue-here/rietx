@@ -43,7 +43,7 @@ ERRORS_CSV = HERE / "brown_fit_errors.csv"
 A0 = 0.529177  # bohr in angstrom
 S = np.round(np.arange(601) * 0.01, 2)  # s = 0-6 at 0.01 (the data file's grid)
 S_D32 = np.round(np.arange(1201) * 0.005, 3)  # the ten D32 tables, 0-6 at 0.005
-S_END = {"3d": 1.5, "4d": 1.5, "4f": 1.2, "5f": 1.5}
+S_END = {"3d": 1.5, "4d": 1.5, "4f": 1.2, "5d": 1.5, "5f": 1.5}
 BLEND_WIDTH = 0.2
 
 #: Brown's fitting grid per family (ITC Vol. C sec. 4.4.5, p. 461): 3d/4d at
@@ -56,12 +56,13 @@ BROWN_GRID = {
     "5f": np.round(np.r_[np.arange(10) * 0.05, 0.5 + np.arange(11) * 0.1], 2),
 }
 
-ROMAN = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII"}
+ROMAN = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII"}
 SYMBOL = {21: "Sc", 22: "Ti", 23: "V", 24: "Cr", 25: "Mn", 26: "Fe", 27: "Co",
           28: "Ni", 29: "Cu", 39: "Y", 40: "Zr", 41: "Nb", 42: "Mo", 43: "Tc",
           44: "Ru", 45: "Rh", 46: "Pd", 58: "Ce", 59: "Pr", 60: "Nd", 62: "Sm",
           63: "Eu", 64: "Gd", 65: "Tb", 66: "Dy", 67: "Ho", 68: "Er", 69: "Tm",
-          70: "Yb", 92: "U", 93: "Np", 94: "Pu", 95: "Am"}
+          70: "Yb", 72: "Hf", 73: "Ta", 74: "W", 75: "Re", 76: "Os",
+          77: "Ir", 78: "Pt", 79: "Au", 92: "U", 93: "Np", 94: "Pu", 95: "Am"}
 
 
 def load_curves(path: Path = CURVES_CSV) -> dict[str, dict]:
@@ -396,6 +397,21 @@ def brown7(coef, s, order: int):
     return v * s2 if order > 0 else v
 
 
+#: Kobayashi, Nagao & Ito (2011) fitted their 5d rows over s = 0-1.5 at 0.01
+#: (Acta Cryst. A 67, p. 475), finer than Brown's grid.
+KOBAYASHI_GRID = np.round(np.arange(151) * 0.01, 2)
+
+
+def kobayashi9(coef, s, order: int):
+    """Kobayashi, Nagao & Ito's form (2011, eqs 8-9): A e^{-a s^2} + B e^{-b s^2}
+    + C e^{-c s^2} + D e^{-d s^2} + E, times s^2 for <j2>."""
+    A, a, B, b, C, c, D, d, E = coef
+    s2 = np.asarray(s) ** 2
+    v = (A * np.exp(-a * s2) + B * np.exp(-b * s2) + C * np.exp(-c * s2)
+         + D * np.exp(-d * s2) + E)
+    return v * s2 if order > 0 else v
+
+
 def smoothstep(t):
     """C2 quintic 10t^3 - 15t^4 + 6t^5 on [0, 1]."""
     t = np.clip(t, 0.0, 1.0)
@@ -417,6 +433,8 @@ def family_of(label: str) -> str:
         return "4d"
     if el in ("Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu"):
         return "3d"
+    if el in ("Hf", "Ta", "W", "Re", "Os", "Ir", "Pt", "Au"):
+        return "5d"
     return "4f"
 
 

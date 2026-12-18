@@ -5,7 +5,8 @@ or GRASP2018 inputs, run the code in ``--work``, read the radial functions,
 transform them to <j0>, <j2>, <j4> and write the long CSVs that
 ``write_data_file.py`` reads into ``--out``:
 
-* ``tails_3d.csv``, ``tails_4d.csv``, ``tails_4f.csv``, ``tails_5f.csv``,
+* ``tails_3d.csv``, ``tails_4d.csv``, ``tails_4f.csv``, ``tails_5d.csv``,
+  ``tails_5f.csv``,
   ``neutral_4d.csv`` (label, order, s, value, footing, code, config; s = 0-6
   at 0.01) and ``bare_rows.csv`` (label, verdict);
 * ``d32/<ion>_HFR.csv`` for the ten high-charge 4d ions (s = 0-6 at 0.005).
