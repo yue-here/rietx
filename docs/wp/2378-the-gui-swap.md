@@ -480,12 +480,13 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       the pop-up.
 - [x] **Keep the three densities** (question 6, Yue, 2026-12-17: "Keep the 3 densities.").
       Recorded only.
-- [ ] **The Plan menu's headings: style fixed, words proposed** (question 10, Yue, 2026-12-17:
+- [x] **The Plan menu's headings: style fixed, words ruled** (question 10, Yue, 2026-12-17:
       "I don't like the small text for the plans and rietx preset headings. Did this pass
       against our style guide? What is the standard style practice here? I also don't like
       the wording. Does plans indicate all plans or just user plans?"). The style failed
-      `gui/STYLE.md` § Type and is fixed. The words wait on the maintainer: the
-      "sliders round 2" entry below has the survey and three wordings.
+      `gui/STYLE.md` § Type and is fixed. The "sliders round 2" entry below has the survey
+      and three wordings. *Ruled 2026-12-18* (plan menu): Yue took (a), `Saved plans` and
+      `Built-in plans`, the lead's lean, quoted with the next item. The style #2363 set stays.
 - [x] **The atom row's ⋯ sits clear of the wall and the name** (params round 2). The
       maintainer approved the ⋯ in the name gutter on 2026-12-17, then asked: "Can you just
       confirm that we don't run into any cases where the button ends up too close to the
@@ -508,6 +509,32 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [x] **The name list's popover is wider** (params round 2). The maintainer, 2026-12-17:
       "You can widen the popover." No line's name or words are cut with two phases' full
       paths, and the window clamps it.
+- [x] **The Plan menu's headings read `Saved plans` and `Built-in plans`** (plan menu). Yue,
+      2026-12-18, answering the wordings above: "a. we should order the plans by usefulness.
+      general-purpose first, then lab only, then series, then magnetic. can we auto-hide
+      plans that aren't applicable to the loaded data/instrument?" Option (a) is the two
+      headings. `Saved plans` shows only once a plan is saved, as `Plans` did.
+- [x] **The built-in plans are ordered by usefulness** (plan menu; Yue, 2026-12-18, quoted
+      above). General-purpose first, then lab only, then series, then magnetic. Within a
+      group a preset keeps the place it had, `capabilities()`'s order by name. The groups
+      are data in `rietx/gui/plan_menu.py`, held equal to `PLAN_PRESETS` by
+      `tests/test_gui_plan_menu.py`, so `capabilities()` is unchanged.
+- [x] **A built-in plan the open project cannot use is greyed, says why, and is refused**
+      (plan menu; Yue, 2026-12-18, quoted above: "can we auto-hide plans that aren't
+      applicable to the loaded data/instrument?"). Greyed rather than hidden: Yue confirmed
+      on 2026-12-18, "dim unavailable items". Hiding stays one switch,
+      `next/plan.ts:UNAVAILABLE_PLANS`, set to `dim`. `GET /api/plans` carries each reason. The rule per
+      group is in the "plan menu" entry below.
+- [x] **A user variable's limits keep the remove-plus-add route** (Yue, 2026-12-18, on the
+      formula editor entry's question 1: "keep it."). A limits change stays `remove_variable` plus
+      `add_variable` in one Apply (PR #2360), and no new verb is added. Recorded only.
+- [x] **The atom row's ⋯ stays 20 px wide** (Yue, 2026-12-18, on the params round 2
+      entry's question 1: "ok"). Option D: Apple's macOS minimum. Recorded only.
+- [x] **A lab plan greys only when the source is certainly no X-ray tube** (plan menu;
+      Yue, 2026-12-18, on the "plan menu" entry's questions 2 and 3: "only when certain").
+      A neutron source greys the three lab plans. Any X-ray source keeps them, whatever its
+      wavelength, since the schema states no synchrotron. `lab_bragg_brentano` still greys
+      on a stated capillary or transmission geometry.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -541,6 +568,111 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-18, plan menu** — Yue's three rulings of 2026-12-18, each quoted in a checklist
+  item above. The Plan menu's built-in plans now come in order of use: general-purpose,
+  then lab, then series, then magnetic. A plan the open project cannot use is greyed. Its
+  hover says why, and a click refuses it with the same words. On fap every lab plan stays
+  live. On nac, a synchrotron capillary, only `lab_bragg_brentano` of the lab plans greys,
+  for its stated capillary (amended under Yue's "only when certain", below). Both grey the
+  series plan and the two magnetic plans. Yue confirmed greying over hiding the same day: "dim
+  unavailable items".
+  PR #2368 carries this work.
+
+  *Built.* (1) The headings read `Saved plans` and `Built-in plans`, in the style #2363 set.
+  (2) `GET /api/plans` lists the presets in the menu's order. Each row adds `group` and
+  `unavailable`, a reason or `null` (`rietx/gui/plan_menu.py`). (3) The menu greys a row with
+  a reason. The row stays focusable (`aria-disabled`, WAI-ARIA's menu pattern), and a click
+  puts the reason in the panel's refusal line and stores nothing. The menu asks the route
+  again each time it opens, since staging a series moves no node. (4) The manual's plan menu
+  moved from `gui-guide.md` to `gui-menus.md` § The plan menu, with a table of what greys
+  each plan. `gui-guide.md` fell from 48 328 to 47 739 characters. The old text said a
+  preset for another mode is greyed. It only gains a `Not for` tooltip, and the page now
+  says so. (5) The two record-only rulings are ticked items above.
+
+  *Where the group lives.* No field of `PLAN_INFO` separates the groups: `modes` does not,
+  and the titles are prose. So the group is data, `plan_menu.PLAN_GROUPS`, keyed by preset
+  name and held equal to `PLAN_PRESETS` by a pytest. It sits in the GUI server rather than
+  in `PLAN_INFO`, so `capabilities()` and its meta-tests do not move. It sits in Python
+  rather than TypeScript because the applicability tests read the model and the package's
+  anode table, and one table then carries both facts.
+
+  *What decides each preset.*
+
+  | Group | Presets | Greyed when |
+  |---|---|---|
+  | general | `mccusker_default`, `mccusker_structural`, `pawley_default`, `profile_only` | never |
+  | lab | `lab_bragg_brentano`, `lab_calibrate`, `lab_sample_refine` | a neutron source (CW or TOF). Any X-ray source keeps them, whatever its wavelength. *Amended 2026-12-18* under Yue's "only when certain": the first build also greyed one X-ray line that `background.identify_anode` matches to no tabulated Kα1 |
+  | lab | `lab_bragg_brentano` only | also a geometry stated as `debye_scherrer` or `flat_plate_transmission`; `unstated` is no evidence |
+  | series | `series_sample_refine` | fewer than two patterns staged under Series, the count the Series panel needs to run |
+  | magnetic | `magnetic_structural`, `magnetic_width` | no atom with `moment` set |
+
+  A mode mismatch still greys nothing. `resolve_plan` runs `mccusker_default` as
+  `profile_only` or `pawley_default` in the other modes, so "not for this mode" is not
+  "cannot use". Its tooltip keeps the `Not for <mode>` prefix.
+
+  *Measured.* fap greys `series_sample_refine`, `magnetic_structural`, `magnetic_width`.
+  nac greys those and `lab_bragg_brentano`, with "For a Bragg-Brentano flat plate. This
+  project's geometry is a Debye-Scherrer capillary." (After the amendment below; the first
+  build greyed all three lab plans on nac.) Read off both examples by
+  `tests/test_gui_plan_menu_browser.py`, with real clicks in chromium. Tab reaches a greyed
+  row. A mouse click on one shows its reason and leaves `GET /api/plan` unchanged.
+  Playwright's own `click()` waits for an `aria-disabled` element to become enabled, so the
+  test clicks the row's centre with the mouse.
+
+  *Settled under rules and practice.* (i) Refuse a greyed plan rather than allow it with a
+  warning: `gui/STYLE.md` is silent, and the brief said refuse where it is. (ii) A greyed row
+  draws as a disabled one does, the muted ink at 0.45 opacity (`app.css`'s
+  `button:disabled`), so the menu has one grey. The first build had muted ink alone, which
+  read darker than `Revert to`. (iii) A greyed row stays focusable, from WAI-ARIA's menu
+  pattern. (iv) The preset the project holds is never greyed, refused or hidden, edited or
+  not, since the project already uses it. (v) The
+  reason is two short sentences: what the plan is for, then what the project has.
+  (vi) `gui/STYLE.md` § Components gains the greying rule, marked as waiting on Yue.
+
+  *Questions for the maintainer.* (1) Grey or hide: answered, "dim unavailable items"
+  (Yue, 2026-12-18). (2) The lab test calls any single X-ray wavelength that is no tabulated
+  Kα1 a synchrotron. A Ga or In metal-jet tube, or a W tube, reads the same and is refused.
+  Acceptable, or should those plans grey without refusing? (3) `lab_sample_refine` and
+  `lab_calibrate` are sound on a synchrotron with a calibrated instrument. Greying them there
+  follows your "lab only" grouping. Confirm. *Questions 2 and 3 answered* (Yue,
+  2026-12-18): "only when certain". A plan greys only when the package is certain it does
+  not apply. So the lab plans grey for a neutron source (CW or TOF), and would for a source
+  the project states is synchrotron, but the schema has no such statement. A single X-ray
+  wavelength greys nothing. `lab_calibrate` and `lab_sample_refine` never grey for an X-ray
+  source. `lab_bragg_brentano` keeps its geometry test. Built in the same PR:
+  `plan_menu._not_a_tube` tests the source kind alone, and `identify_anode` is no longer
+  read. nac now greys `lab_bragg_brentano`, the series plan and the two magnetic plans. (4) The series plan greys until two patterns are
+  staged. A person who chooses the plan before staging the files meets the refusal. Keep, or
+  leave the series plan live? (5) The groups have no separator or subheading between them.
+  Add one?
+
+  *Gates.* Run on macOS arm64, Python 3.12, in the worktree's `[dev]` venv with playwright
+  installed, on main merged in, a local dist built and `RIETX_STALE_DIST=skip`. Load average
+  about 26, with another session's suite running. Fast suite: 18990 passed, 559 skipped, 31
+  xfailed, 3 failed. The two `test_the_file_menu_moves_nothing` rows were the stale test
+  fixed after the run; both pass alone. `test_gui_inventory_browser.py`'s keys row passed
+  alone (2 passed with its plan row). The added tests cost 10.5 s on that run, 7.4 s of it
+  the browser file's two cases. vitest: 87 files, 1356 tests passed. svelte-check: 0 errors,
+  0 warnings. ruff clean. vale over the manual and tutorials: 0 errors. `tests.reader_output`:
+  unchanged. *Generality*: not dispatched. `gui/plan_menu.py` moves no fitted value, verdict
+  or file read. It greys a menu row, and `gui/` is outside the audit's walk beyond its import
+  and symmetry files. The one judgement in it, the single-wavelength lab test, is question 2.
+
+  *Review.* `/code-review high --fix origin/main..HEAD` found two. (1) Fixed: the preset
+  the project holds could show greyed, and a click back to it after an edit was refused.
+  (2) Declined, and carried as question 3: the two-step lab plans are sound on a synchrotron
+  standard, so greying them there is a call on the grouping Yue ruled.
+
+  *Also fixed.* `tests/test_gui_layout_browser.py::test_the_file_menu_moves_nothing` had
+  gone stale on main, and CI runs no browser test. The File menu gained `Show in Finder`
+  (its words follow the platform), and #2347 folded the four program rows into
+  `For another program…`. The test now pins the menu as built. No other browser test or
+  vitest names an old program row; `lib/filemenu.test.ts` names the programs only as the
+  dialog's list.
+
+  Next: Yue answers questions 2 to 5. Each answer is one line or one predicate in
+  `rietx/gui/plan_menu.py` or `next/plan.ts`.
 
 - **2026-12-18, panel width** — The model panel now opens at the width the project's atom
   table needs. This answers the U^ij overflow item above. PR #2366 carries this work.
