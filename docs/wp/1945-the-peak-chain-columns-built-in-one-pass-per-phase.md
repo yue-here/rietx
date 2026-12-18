@@ -208,6 +208,24 @@ first.
 
 ### Inherited
 
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): `structure_factors_squared_columns` with an empty
+  `PhaseSites` is reached by no test.** WP-2374 planted small errors, one at a time, in the
+  lines PR #2202 wrote and ran every fast test that executes each line. Each error below
+  changes a result or a message, and no test fails. These are missing tests: no defect was
+  found in the code. The judge's reading of each, and the test that would catch it, are in
+  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
+  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
+  there and none is caught by a test changed since (how: WP-2374's handover entry of that
+  date).
+  - `structure_factors_squared_columns` (`crystallography/structure_factor.py`, 2202-01 and
+    -02, one change; medium confidence). The early return for `sites.n_asym == 0` can be
+    inverted. No fit reaches it, so through a fit only speed changes. A direct call with an
+    empty `PhaseSites` then raises where it should return zeros. WP-2374 counted it real
+    under its protocol and noted that it reads as equivalent through any fit. Missing: the
+    call the ruling gives, asserting a (2, 1) array of zeros, in
+    `tests/test_batched_columns.py`.
+
 - **2026-12-13, from WP-2314's acceptance measurement (PR #2211): PR #2202's effect,
   interleaved.** On `bigcell-structural`, main just before PR #2202 (2f563411e) against the
   merge (60f209a67), three runs each on one Mac: one Jacobian of the 117-column stage

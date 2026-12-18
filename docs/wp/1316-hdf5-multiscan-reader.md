@@ -89,6 +89,26 @@ through axis discovery and `nexus` would describe less than it reads. The
 
 ### Inherited
 
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): the HDF5 reader of PR #1607 has two results no
+  fast test checks, and two messages.** WP-2374 planted small errors, one at a time, in the
+  lines PR #1607 wrote and ran every fast test that executes each line. Each error below
+  changes a result or a message, and no test fails. These are missing tests: no defect was
+  found in the code. The judge's reading of each, and the test that would catch it, are in
+  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
+  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
+  there and none is caught by a test changed since (how: WP-2374's handover entry of that
+  date).
+  - `_span` (`io/formats/hdf5.py`, 1607-04, -05): which found axis the search accepts as 2θ.
+    The test is a span over 5°. `hi + lo` for `hi - lo` passes, because the one narrow-span
+    test uses 0.5 to 3.0, whose sum is under 5 too. An undeclared file whose axis runs from
+    10 to 12 is then read as 2θ, where it should be refused as "Q or a narrow 2θ window".
+    Missing: a bare block with `linspace(10, 12)` asserting the refusal; and a block with a
+    2θ axis and a short 1-D line `linspace(0.6, 1.2)`, asserting it reads.
+  - Message text (1607-02, -03). The singular in the `two_theta_indices` refusal, and the
+    scan numbers in the out-of-range `scan=` refusal on the three-scan reel ("numbered 0 to
+    2").
+
 - **2026-12-02, from the issue triage (#1618): the follow-ups to the first slice, PR
   #1607.** Mike's issue lists seven pieces the slice leaves: the Poisson self-check as a
   diagnostic (this WP's third task; a new code with an audit row), a reader option naming
