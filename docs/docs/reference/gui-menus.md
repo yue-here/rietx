@@ -166,7 +166,8 @@ plan the project holds, `Delete this plan` and `Plan settings…`.
 
 A built-in plan the open project cannot use is greyed. Its tooltip says why.
 Choosing it shows the same words under the plan's name, and the project's plan
-stays as it was.
+stays as it was. The built-in plan the project holds is never greyed, even after
+an edit.
 
 | Plan | Greyed when |
 |---|---|

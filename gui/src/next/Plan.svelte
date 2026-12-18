@@ -39,7 +39,7 @@
   import Menu, { type MenuAt, type MenuLine } from "./Menu.svelte";
   import {
     type PickOption, type PlanRow, type PresetRow, freeBy, globName, matchesQuery, namedIn, pct, pickOptions,
-    presetItems, withGlob,
+    presetItems, presetRefusal, withGlob,
   } from "./plan";
 
   let {
@@ -606,7 +606,7 @@
       return [
         ...(mine.length ? [{ heading: "Saved plans" }, ...mine] : []),
         { heading: "Built-in plans" },
-        ...presetItems(presets, { mode, busy, current: edited ? null : preset }),
+        ...presetItems(presets, { mode, busy, current: edited ? null : preset, held: preset }),
         "-",
         { id: "save-as", label: "Save as new plan…", disabled: !!savedRefused,
           title: savedRefused ?? "Keep the plan on screen under a name, for every project" },
@@ -635,7 +635,7 @@
       if (id.startsWith("preset:")) {
         const name = id.slice("preset:".length);
         // a greyed plan is refused with the reason its hover gave
-        const why = presets.find((p) => p.name === name)?.unavailable;
+        const why = presetRefusal(presets, name, preset);
         if (why) error = why;
         else void pick(name);
       }

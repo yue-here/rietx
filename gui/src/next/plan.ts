@@ -208,17 +208,27 @@ export interface PresetRow {
  *  recommendation pending his answer). */
 export const UNAVAILABLE_PLANS: "dim" | "hide" = "dim";
 
+/** Why the Plan menu refuses preset `name`, or null. The preset the project
+ *  holds is never refused, edited or not: the project already uses it. */
+export function presetRefusal(presets: readonly PresetRow[], name: string, held: string | null) {
+  return name === held ? null : presets.find((p) => p.name === name)?.unavailable ?? null;
+}
+
 /** The Plan menu's rows for the built-in plans, in the route's order.
- *  `current` is the preset the project holds unedited, or null. */
-export function presetItems(presets: readonly PresetRow[], { mode, busy, current, show = UNAVAILABLE_PLANS }: {
-  mode: string; busy: boolean; current: string | null; show?: "dim" | "hide";
+ *  `current` is the preset the project holds unedited, or null; `held` is the
+ *  preset it holds, edited or not, which is never greyed or hidden. */
+export function presetItems(presets: readonly PresetRow[], {
+  mode, busy, current, held = current, show = UNAVAILABLE_PLANS,
+}: {
+  mode: string; busy: boolean; current: string | null; held?: string | null; show?: "dim" | "hide";
 }) {
   return presets
-    .filter((p) => !(show === "hide" && p.unavailable && p.name !== current))
-    .map((p) => ({
+    .map((p) => ({ p, why: presetRefusal(presets, p.name, held) }))
+    .filter(({ why }) => !(show === "hide" && why))
+    .map(({ p, why }) => ({
       id: `preset:${p.name}`, label: p.title, radio: true,
-      checked: p.name === current, disabled: busy, dimmed: !!p.unavailable,
-      title: p.unavailable ? p.unavailable
+      checked: p.name === current, disabled: busy, dimmed: !!why,
+      title: why ? why
         : !p.modes || p.modes.includes(mode) ? p.description : `Not for ${mode}: ${p.description}`,
     }));
 }

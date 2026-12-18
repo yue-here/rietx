@@ -8,7 +8,7 @@
 // the one switch.
 import { describe, expect, it } from "vitest";
 
-import { type PresetRow, UNAVAILABLE_PLANS, presetItems } from "./plan";
+import { type PresetRow, UNAVAILABLE_PLANS, presetItems, presetRefusal } from "./plan";
 
 const SERIES = "For a series. Stage two patterns or more under Series first.";
 const TUBE = "For an X-ray tube. This project's one wavelength, 0.4139 Å, is no tube's Kα1.";
@@ -42,6 +42,15 @@ describe("the Plan menu's built-in plans", () => {
     // a plan for another mode keeps its description, prefixed
     expect(items[1].title).toBe("Not for rietveld: Pawley");
     expect(items[0].checked).toBe(true);
+  });
+
+  it("never greys or refuses the preset the project holds, edited or not", () => {
+    const held = presetItems(ROUTE, { ...at, current: null, held: "lab_calibrate" });
+    const row = held.find((i) => i.id === "preset:lab_calibrate")!;
+    expect(row.dimmed).toBe(false);
+    expect(row.title).toBe("Step 1");
+    expect(presetRefusal(ROUTE, "lab_calibrate", "lab_calibrate")).toBeNull();
+    expect(presetRefusal(ROUTE, "lab_calibrate", "mccusker_default")).toBe(TUBE);
   });
 
   it("hides it under the other setting of the switch, unless the project holds it", () => {
