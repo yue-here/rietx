@@ -260,8 +260,26 @@ def _read(tmp_path, key, **overrides):
                               moment_ions=_IONS[key])
 
 
+def _without_parent(structure):
+    """``structure`` with every phase's ``MagneticSymmetry.parent`` cleared.
+
+    The parent record (WP-1918 I-b) is read from a magCIF and not yet written
+    back: WP-1911's C-f writes it.  Until then it is the one field a round
+    trip loses, pinned by
+    ``test_the_parent_record_is_read_as_stated_and_not_yet_written``.
+    """
+    return structure.model_copy(update={"phases": [
+        phase.model_copy(update={"magnetic_symmetry": (
+            None if phase.magnetic_symmetry is None
+            else phase.magnetic_symmetry.model_copy(update={"parent": None}))})
+        for phase in structure.phases]})
+
+
 def _stored(phase) -> str:
     """The magnetic half of a phase, as a canonical JSON blob to hash.
+
+    Less ``MagneticSymmetry.parent``, which a round trip does not carry yet
+    (:func:`_without_parent`).
 
     "Every stored field", spelled out rather than left to a model dump of the
     whole phase: the claim this file makes about a round trip is about the
@@ -269,7 +287,8 @@ def _stored(phase) -> str:
     when a field is added.
     """
     return json.dumps({
-        "magnetic_symmetry": phase.magnetic_symmetry.model_dump(mode="json"),
+        "magnetic_symmetry": phase.magnetic_symmetry.model_dump(
+            mode="json", exclude={"parent"}),
         "moments": {a.label: a.moment.model_dump(mode="json")
                     for a in phase.atoms if a.moment is not None},
     }, sort_keys=True)
@@ -943,6 +962,99 @@ def test_a_magnetic_supercell_is_refused_naming_what_would_be_needed(tmp_path):
 
 
 
+def test_the_parent_record_is_read_as_stated_and_not_yet_written(tmp_path):
+    """WP-1918 I-b: ``_parent_space_group`` and ``_parent_propagation_vector``
+    are read into one ``MagneticSymmetry.parent`` record, each as stated, and
+    no k is reduced: a decimal Γ keeps its spelling.  The writer does not
+    write the record back yet; WP-1911's C-f does, and inverts the last
+    assertion."""
+    from rietx.schemas.structure import MagneticParent
+
+    structure = _read(tmp_path, "LaMnO3")
+    assert structure.phases[0].magnetic_symmetry.parent == MagneticParent(
+        space_group="P n m a", child_transform_Pp_abc="a,b,c;0,0,0",
+        propagation_vectors=(("0", "0", "0"),))
+    stated = _read(tmp_path, "LaMnO3", k="0.0 1 -1.00").phases[0]
+    assert stated.magnetic_symmetry.parent.propagation_vectors == (
+        ("0.0", "1", "-1.00"),)
+    path = tmp_path / "out.mcif"
+    structure.to_cif(str(path))
+    assert structure_from_cif(str(path)).phases[0].magnetic_symmetry.parent is None
+
+
+def test_an_integer_k_in_a_centred_parent_is_kept_not_read_as_gamma(tmp_path):
+    """WP-1918 I-b and its acceptance: an integer k in an F-centred parent is a
+    zone-boundary vector, not Γ.  The file is stated in the parent's own cell
+    (|det| = 1), so it reads there as it did, and the record keeps
+    k = (1, 0, 0) as the file wrote it, never (0, 0, 0)."""
+    phase = _read(tmp_path, "LaMnO3", parent="F m -3 m", k="1 0 0").phases[0]
+    assert phase.magnetic_symmetry.parent.space_group == "F m -3 m"
+    assert phase.magnetic_symmetry.parent.propagation_vectors == (("1", "0", "0"),)
+
+
+def test_every_parent_k_is_kept_in_file_order(tmp_path):
+    """WP-1918 I-b (ruled by Mike, 2026-12-08): the record keeps every k the
+    file states, in its order, so a read and a write keep them all.
+    cif_mag.dic's own example, the star of X in an F-centred parent (k1
+    [0 0 1], k2 [0 1 0], k3 [1 0 0]), keeps all three and none reads as Γ;
+    before this record the file's k was read for the refusal alone and then
+    forgotten.  The structure reads exactly as it did with one k.  One k stated
+    under both tags is kept once."""
+    structure = _read(tmp_path, "LaMnO3", parent="F m -3 m",
+                      k="0 0 1]\nk2 [0 1 0]\nk3 [1 0 0")
+    parent = structure.phases[0].magnetic_symmetry.parent
+    assert parent.space_group == "F m -3 m"
+    assert parent.propagation_vectors == (
+        ("0", "0", "1"), ("0", "1", "0"), ("1", "0", "0"))
+    assert _stored(structure.phases[0]) == _stored(
+        _read(tmp_path, "LaMnO3", parent="F m -3 m", k="1 0 0").phases[0])
+    twice = _read(tmp_path, "LaMnO3", k="0 0 0",
+                  extra="\n_magnetic_propagation_vector_kxkykz '0 0 0'\n")
+    assert twice.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("0", "0", "0"),)
+    # two rows of the dictionary's own loop are two statements, both kept
+    rows = _read(tmp_path, "LaMnO3", k="1 0 0]\nk2 [1 0 0")
+    assert rows.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("1", "0", "0"), ("1", "0", "0"))
+
+
+def test_a_document_with_propagation_vector_parent_opens(tmp_path):
+    """WP-1918 I-b: ``propagation_vector_parent`` vanished with no alias, and a
+    document written before still opens, its k the one entry of
+    ``parent.propagation_vectors``.  An explicit new-name value wins."""
+    from rietx.schemas.structure import MagneticParent, MagneticSymmetry
+
+    old = {"operations": ["x,y,z,+1"], "propagation_vector_parent": ["1/2", "0", "0"]}
+    assert MagneticSymmetry.model_validate(old).parent == MagneticParent(
+        propagation_vectors=(("1/2", "0", "0"),))
+    both = {**old, "parent": {"space_group": "P n m a",
+                              "propagation_vectors": [["0", "0", "1/2"]]}}
+    assert MagneticSymmetry.model_validate(both).parent == MagneticParent(
+        space_group="P n m a", propagation_vectors=(("0", "0", "1/2"),))
+    partial = {**old, "parent": {"space_group": "P n m a"}}
+    assert MagneticSymmetry.model_validate(partial).parent == MagneticParent(
+        space_group="P n m a", propagation_vectors=(("1/2", "0", "0"),))
+    assert MagneticSymmetry.model_validate(
+        {**old, "propagation_vector_parent": None}).parent is None
+    # through a whole saved Structure, as a project's JSON stores it
+    structure = _read(tmp_path, "LaMnO3")
+    blob = json.loads(structure.model_dump_json())
+    blob["phases"][0]["magnetic_symmetry"].pop("parent")
+    blob["phases"][0]["magnetic_symmetry"]["propagation_vector_parent"] = ["0", "0", "1/2"]
+    back = rx.Structure.model_validate(blob)
+    assert back.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("0", "0", "1/2"),)
+    with pytest.raises(ValueError, match="child_transform_Pp_abc"):
+        MagneticParent(child_transform_Pp_abc="2a,b")
+    with pytest.raises(ValueError, match="propagation_vectors=None"):
+        MagneticParent(propagation_vectors=())
+    # an instance takes the old k too, never drops it
+    assert MagneticSymmetry(
+        operations=["x,y,z,+1"], parent=MagneticParent(space_group="P n m a"),
+        propagation_vector_parent=("1/2", "0", "0")).parent == MagneticParent(
+        space_group="P n m a", propagation_vectors=(("1/2", "0", "0"),))
+
+
 def test_the_manual_describes_the_transform_tag_the_writer_writes():
     """Review of #628, item 1: ``using/exports.md`` still said a supercell's
     ``setting`` prose was copied into ``transform_BNS_Pp_abc``, which this
@@ -966,7 +1078,7 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
     above does not fire: it reads back as a k = 0 structure in that cell.
 
     Operators, moments, positions and the predicted pattern survive.  What does
-    not is ``propagation_vector_parent``, the record of which parent k the
+    not is ``MagneticSymmetry.parent``, the record of which parent and k the
     cell came from: writing it as magCIF does, beside a child transform, is
     exactly what the fence refuses.
     """
@@ -1002,8 +1114,8 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
             if a.moment is not None} == {
         a.label: (a.moment.values(), a.moment.ion) for a in phase.atoms
         if a.moment is not None}
-    assert phase.magnetic_symmetry.propagation_vector_parent is not None
-    assert back.magnetic_symmetry.propagation_vector_parent is None
+    assert phase.magnetic_symmetry.parent.propagation_vectors is not None
+    assert back.magnetic_symmetry.parent is None
 
     # the phase scale is a fit quantity a magCIF does not carry, and the
     # statement's is the parent's over |det P|², so the read-back takes it
@@ -1658,7 +1770,7 @@ def test_a_setting_no_tabulated_symbol_names_is_read_as_its_operation_list(
     out = tmp_path / "shifted_p1bar_out.cif"
     structure.to_cif(str(out))
     again = structure_from_cif(str(out))
-    assert again.model_dump() == structure.model_dump()
+    assert again.model_dump() == _without_parent(structure).model_dump()
 
 
 def test_a_tier_3_phase_predicts_as_its_origin_shifted_standard_setting(
@@ -1704,7 +1816,8 @@ def test_a_tier_3_phase_predicts_as_its_origin_shifted_standard_setting(
     (back,) = structure_from_cif(str(out)).phases
     assert back.space_group == phase.space_group
     assert back.symmetry_operations == phase.symmetry_operations
-    assert back.magnetic_symmetry == phase.magnetic_symmetry
+    assert back.magnetic_symmetry == phase.magnetic_symmetry.model_copy(
+        update={"parent": None})
     assert back.atoms[0].moment == ref.fitted_structure.phases[0].atoms[0].moment
 
 
@@ -2489,38 +2602,35 @@ def test_other_magnetic_spellings_beside_the_dictionary_items_still_read(
 # 5. what the reader says it did
 # ===========================================================================
 
-def test_an_uncharged_type_symbol_is_reported_not_guessed(tmp_path):
+def test_an_uncharged_type_symbol_is_read_as_the_census_ion_and_warned(tmp_path):
     """MAGNDATA writes a bare ``Mn`` for a site that is chemically Mn3+, and
-    <j0> for the two is a different curve. So the neutral atom is used, the
-    substitution is reported, and the diagnostic names the ions of that element
-    the table does carry."""
+    <j0> for the two is a different curve.  A bare label is read as the
+    element's most common ICSD oxidation state (the #1806 ruling), Mn2+ here, which
+    is wrong for LaMnO3: so the read warns, naming the pick, its share and the
+    alternatives, and stating the ion silences it."""
     diagnostics: list = []
-    structure_from_cif(str(_fixture(tmp_path, "LaMnO3")),
-                       diagnostics=diagnostics)
-    (hit,) = [d for d in diagnostics
-              if d.code == "CIF_MAGNETIC_ION_UNCHARGED"]
+    structure = structure_from_cif(str(_fixture(tmp_path, "LaMnO3")),
+                                   diagnostics=diagnostics)
+    assert structure.phases[0].atoms[1].moment.ion == "Mn2+"
+    (hit,) = [d for d in diagnostics if d.code == "MAGNETIC_ION_ASSUMED"]
+    assert hit.level == "warning"
     assert "Mn1" in hit.message and "'Mn'" in hit.message
-    assert "Mn3+" in hit.suggestion
+    assert "Mn2+, the most common Mn oxidation state in the ICSD" in hit.message
+    assert "Mn3+ 22%" in hit.message
+    assert "moment_ions" in hit.suggestion
     assert hit.where == ["phases.0.atoms.1.moment.ion"]
     # ...and stating it silences the diagnostic
     quiet: list = []
-    structure_from_cif(str(_fixture(tmp_path, "LaMnO3")),
-                       moment_ions={"Mn1": "Mn3+"}, diagnostics=quiet)
-    assert not [d for d in quiet if d.code == "CIF_MAGNETIC_ION_UNCHARGED"]
+    stated = structure_from_cif(str(_fixture(tmp_path, "LaMnO3")),
+                                moment_ions={"Mn1": "Mn3+"}, diagnostics=quiet)
+    assert stated.phases[0].atoms[1].moment.ion == "Mn3+"
+    assert not [d for d in quiet if d.code == "MAGNETIC_ION_ASSUMED"]
 
 
 def test_a_bare_lanthanide_with_no_neutral_row_defaults_to_its_majority_ion(
         tmp_path):
-    """WP-1327 D1 / issue-magnetic-form-factor option (b).
-
-    A bare ``Mn`` degrades to the *neutral atom's* form factor
-    (``CIF_MAGNETIC_ION_UNCHARGED``, tested above) because this table carries
-    a neutral ``Mn`` row. No lanthanide or actinide has one — Brown's table
-    (ITC Vol C) carries only ionic curves for them — so a bare ``Dy`` refused
-    outright before this fix. It now defaults one step further, to the
-    majority oxidation state that is magnetic, and reports
-    ``MAGNETIC_ION_ASSUMED`` rather than ``CIF_MAGNETIC_ION_UNCHARGED``, since
-    this is a stronger substitution than the neutral-atom one.
+    """WP-1327 D1; the #1806 ruling (2026-11-24).  A bare ``Dy`` is read as Dy3+, the census's
+    Dy ion, and reported as ``MAGNETIC_ION_ASSUMED``, as a bare ``Mn`` is.
 
     LaMnO3's own real, cited geometry and operator list are reused verbatim
     (only the magnetic site's type symbol and label are swapped to a bare
@@ -2546,11 +2656,9 @@ def test_a_bare_lanthanide_with_no_neutral_row_defaults_to_its_majority_ion(
     assert atom.moment.ion == "Dy3+"
     (hit,) = [d for d in diagnostics if d.code == "MAGNETIC_ION_ASSUMED"]
     assert "Dy1" in hit.message and "'Dy'" in hit.message and "Dy3+" in hit.message
-    assert hit.level == "info"
+    assert hit.level == "warning"
     assert hit.where == ["phases.0.atoms.1.moment.ion"]
     assert "Dy1" in hit.suggestion and "moment_ions" in hit.suggestion
-    # never both: the stronger diagnostic fires, not the neutral-atom one too
-    assert not [d for d in diagnostics if d.code == "CIF_MAGNETIC_ION_UNCHARGED"]
 
     # ...and stating the ion explicitly beats the default, exactly as it beats
     # the neutral-atom fallback above
@@ -2561,18 +2669,24 @@ def test_a_bare_lanthanide_with_no_neutral_row_defaults_to_its_majority_ion(
     assert not [d for d in quiet if d.code == "MAGNETIC_ION_ASSUMED"]
 
 
-def test_the_lanthanide_default_does_not_change_a_fixture_that_already_resolves(
-        tmp_path):
-    """Bit-identity: LaMnO3's own Mn site keeps resolving through the
-    neutral-atom fallback, unchanged, because this table already carries a
-    neutral ``Mn`` row — the new default only fires where today's code
-    refuses outright."""
-    diagnostics: list = []
-    structure = structure_from_cif(str(_fixture(tmp_path, "LaMnO3")),
-                                   diagnostics=diagnostics)
-    assert structure.phases[0].atoms[1].moment.ion == "Mn"
-    assert not [d for d in diagnostics if d.code == "MAGNETIC_ION_ASSUMED"]
-    assert [d for d in diagnostics if d.code == "CIF_MAGNETIC_ION_UNCHARGED"]
+def test_a_bare_d0_label_on_a_moment_is_refused_naming_the_ions(tmp_path):
+    """The #1806 ruling (2026-11-24): a bare ``Ti`` reads as Ti4+, the census's Ti ion,
+    which is 3d0 and carries no moment, so a moment on it is refused at read,
+    naming the ions to state and the neutral curve ``Ti0``."""
+    sites = ("La1 La 0.54900 0.25000 0.01000 1",
+             "Ti1 Ti 0.00000 0.00000 0.00000 1",
+             "O1 O 0.98600 0.25000 0.93000 1",
+             "O2 O 0.30900 0.03900 0.22400 1")
+    moment_loop = _moment_loop([("Ti1", "3.7(1)", "0.0(5)", "0.00000",
+                                 "mx,my,mz")])
+    path = _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(path))
+    text = str(err.value)
+    for part in ("'Ti1'", "Ti4+", "3d0", "Ti3+", "'Ti0'", "moment_ions"):
+        assert part in text, (part, text)
+    stated = structure_from_cif(str(path), moment_ions={"Ti1": "Ti3+"})
+    assert stated.phases[0].atoms[1].moment.ion == "Ti3+"
 
 
 def test_an_element_with_no_declared_default_still_refuses_exactly_as_before(
@@ -2589,7 +2703,7 @@ def test_an_element_with_no_declared_default_still_refuses_exactly_as_before(
     moment_loop = _moment_loop([("Re1", "3.7(1)", "0.0(5)", "0.00000",
                                  "mx,my,mz")])
     path = _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
-    with pytest.raises(ValidationError,
+    with pytest.raises(magcif.MagCifError,
                        match=r"no magnetic form factor for 'Re'"):
         structure_from_cif(str(path))
 
@@ -2713,7 +2827,7 @@ def test_the_lande_g_default_does_not_change_a_fixture_that_already_resolves(
         tmp_path):
     """Bit-identity: LaMnO3's own Mn3+ site needs no g at all (Mn is a 3d
     ion, spin-only g = 2, ``needs_explicit_g`` is False for it), so this
-    fix — which only ever fires for an ion :func:`resolve_assumed_ion`
+    fix — which only ever fires for an ion :func:`read_bare_label`
     itself produced — never touches it. Same fixture and assertion shape as
     ``test_the_lanthanide_default_does_not_change_a_fixture_that_already_resolves``
     one rank up, for the g field specifically."""
@@ -2907,7 +3021,6 @@ def test_a_topas_magnetic_phase_reads_with_the_moments_in_place(tmp_path):
     assert out.atoms[0].moment.vary is True
     codes = [d.code for d in built]
     assert "TOPAS_MOMENT_CONVENTION" in codes
-    assert "TOPAS_MOMENT_ION_UNCHARGED" not in codes    # the file wrote Cr+3
     assert "TOPAS_MOMENT_G_HELD" not in codes           # the file states no mg
 
 

@@ -1,9 +1,11 @@
 <script lang="ts">
   /**
    * The start screen (WP-2131): what the window shows with no project open.
-   * Moved into the rebuild by WP-2215, which drops its wordmark and version
-   * (the maintainer, 2026-11-10; WP-2214 row 213): the version is Settings'
-   * About line.
+   * Moved into the rebuild by WP-2215, which dropped its wordmark and version
+   * (WP-2214 row 213). Yue brought them back on 2026-12-17: "I think it's okay
+   * to have the lockup and the version number on the start screen." The
+   * lockup and the version head the left column, where the prototype draws
+   * them. The version stays in Settings' About line too.
    *
    * The maintainer's round-9 design of 2026-11-08, after the four-part screen
    * of VS Code, JetBrains, Xcode and Blender: New, Open, a recent list and a
@@ -21,6 +23,7 @@
    * folder.
    */
   import SpaceGroup from "../SpaceGroup.svelte";
+  import Lockup from "./Lockup.svelte";
   import { lastSeparator } from "../lib/wizard";
   import Browse from "../panels/Browse.svelte";
 
@@ -31,6 +34,7 @@
     docsUrl = null,
     error = "",
     hasProject = false,
+    version = "",
     onnew = () => {},
     onopen = async (_path: string) => "",
     onexample = async (_name: string, _reset?: boolean) => "",
@@ -48,6 +52,8 @@
     error?: string;
     /** shown over an open project, from the header's Open… */
     hasProject?: boolean;
+    /** the package's version, `GET /api/version`; "" until it answers */
+    version?: string;
     onnew?: () => void;
     onopen?: (path: string) => Promise<string>;
     onexample?: (name: string, reset?: boolean) => Promise<string>;
@@ -134,6 +140,10 @@
 <section class="start" aria-label="Start">
   <div class="cols">
     <div class="left">
+      <div class="brand">
+        <Lockup />
+        {#if version}<span class="muted">Version <span class="mono">{version}</span></span>{/if}
+      </div>
       <button disabled={busy} onclick={onnew}>New project…</button>
       <button class="ghost" disabled={busy} onclick={() => (browse = { locate: null })}
         >Open…</button>
@@ -237,6 +247,17 @@
     display: flex;
     flex-direction: column;
     gap: var(--s3);
+  }
+
+  /* the prototype's: the version 10 px under the wordmark, in the muted ink
+     at the secondary size, and 20 px clear of New project… */
+  .brand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 20px;
+    font-size: var(--text-sm);
   }
 
   .left > button {
@@ -389,8 +410,13 @@
       align-items: center;
     }
 
+    .brand,
     .links {
       flex-basis: 100%;
+    }
+
+    .brand {
+      margin-bottom: 4px;
     }
 
 

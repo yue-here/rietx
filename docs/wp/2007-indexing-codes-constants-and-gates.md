@@ -40,6 +40,27 @@ ranking over one population and is the regression gate, not a family.
 
 ### Inherited
 
+- **2026-12-17, from [1924](1924-a-monoclinic-search-inside-its-ceiling.md) (closed): two
+  dichotomy caps with no benchmark row, and an acceptance nobody has judged.**
+  (1) `dichotomy.MAX_HARVEST` (20 000 accepted leaves a unit) and `dichotomy.MAX_GRID_BYTES`
+  (1 GiB of survivor lists a grid stage) carry tier 3 and `approved="2026-10-31"`. That date has
+  only WP-1924's handover lines behind it. WP-2238 (2026-11-29) placed both under
+  `generality.md` § The rule's "A search heuristic closes on a benchmark", so the generality
+  judge's `holds` can approve them in place of the maintainer once each has a benchmark row.
+  Neither has one yet. Each needs: how often the cap fires on cases with known cells, what it
+  saves, a synthetic case that reaches it, and held-out cases if the benchmark chose the
+  value. The evidence so far: `MAX_HARVEST` is about three times the largest finished harvest
+  measured (a bethanechol unit's 7 000 leaves), and `MAX_GRID_BYTES` holds #780's monoclinic
+  grid at about a third of the cap. WP-2066 (closed) found `MAX_GRID_BYTES` stopping 5 of 11
+  monoclinic #780 grids before they reached a truth leaf: a firing on a known cell that the
+  row must count.
+  (2) Issue #780's orthorhombic acceptance. On the reporter's private 276-line pattern (a
+  triclinic truth), dichotomy's orthorhombic unit accepted 6 402 distinct lattices in 300 s.
+  Their best M₂₀ was 6.18, against 2243 for the truth. Whether that acceptance is too loose was
+  left as the maintainer's judgement (WP-1924 § Unbounded routes, 2026-10-31), and it is what
+  keeps #780 open. The acceptance rests on `SearchSpec.miss_budget` and
+  `dichotomy.ACCEPT_SPACING_FRAC`. The pattern is private and was not re-run.
+
 - **2026-12-03, from WP-2249 task 4: the two volume refutations and the 15 Å³ floor.** WP-2249
   split `volume_unphysical` into `volume_too_small` and `volume_too_large`, keeping both
   refuting. CI's audit check made the two new codes enter tiered, and the generality judge

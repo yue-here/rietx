@@ -180,7 +180,10 @@ then does a Rietveld fit (`mode="rietveld"`, the default) face a fair question.
 This is the IUCr guidelines' own advice for a partial or uncertain model
 {cite}`mccusker1999`. The profile it reaches can then be held for the Rietveld
 fit. `mode="lebail"` is the other structure-free fit, with the intensities
-extracted between solves instead of refined.
+extracted between solves instead of refined. On lab data with Lorentzian peaks
+a Le Bail fit can stop far from the minimum and still report itself usable
+([Le Bail passes](../reference/refinement.md#le-bail-passes)), so fit Pawley
+there.
 
 There is a second reason to run one. A Pawley report flags observed peaks the
 model does not account for, so an impurity phase shows up as unmatched peaks at
@@ -224,9 +227,9 @@ look at, and crowding rather than low symmetry is what drives it.
 ### With no structure at all
 
 A Pawley fit computes no structure factors, so it does not need a structure.
-A space group and a unit cell are enough. In the GUI, step 2 of the new-project
-wizard takes either a CIF or a typed cell, and choosing the second sets the mode
-to `pawley`. Type the symbol first. The form then asks for the cell parameters
+A space group and a unit cell are enough. In the GUI, the `Phases` row of the New
+project dialog takes either a CIF or a typed cell, and choosing the second sets
+the mode to `pawley`. Type the symbol first. The form then asks for the cell parameters
 that symbol leaves free, which for `R -3 c` is `a` and `c`. The rest follow from
 the symmetry.
 
@@ -271,8 +274,8 @@ how you find the cell. Pick the peaks, index them and adopt a candidate, and the
 project becomes a Pawley one with a scaffold structure.
 [Tutorial notebook 03](tutorials/03_peaks_indexing_pawley.ipynb) walks that
 loop, and [the indexing chapter](../theory/indexing.md) is its theory. Until the
-project has a phase, refining it raises `NoPhasesError` and the GUI's Run button
-is disabled. With no phase there is nothing but the background to fit, and a
+project has a phase, refining it raises `NoPhasesError` and the GUI's `Refine`
+button is disabled. With no phase there is nothing but the background to fit, and a
 plan run over one would converge on the background and report success.
 `Refinement.predict` still works, because evaluating the background as it
 stands is not a refinement.

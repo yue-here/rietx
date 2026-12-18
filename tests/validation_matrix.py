@@ -315,6 +315,21 @@ DATASETS: dict[str, Dataset] = {
         "every row referenced to it is cross-code",
         "cross_code",
         state="development"),
+    "pbso4_rr": Dataset(
+        "gsas2_pbso4.gpx",
+        "The IUCr CPD Rietveld round robin on PbSO4, Hill (1992) J. Appl. "
+        "Cryst. 25, 589-610 (doi:10.1107/S0021889892003649): one ILL D1A "
+        "neutron pattern (lambda 1.909 A as given to the participants) and one "
+        "Cu Ka Bragg-Brentano pattern of one specimen, the two histograms of "
+        "the vendored GSAS-II tutorial project, read through the gsas2_gpx "
+        "pattern reader.  The only published inter-laboratory spread of "
+        "Rietveld parameters: 23 participants' 18 X-ray and 20 neutron "
+        "refinements with 11 programs, each parameter's range, weighted mean "
+        "(over 16 and 17 of them) and sigma_ext "
+        "(Tables 7-9, hill1992_pbso4_round_robin.json).  Every reference is "
+        "other programs' answers to the same data, so it is cross-code",
+        "cross_code",
+        state="development"),
     "acridine_ix": Dataset(
         "cod_2242872.cif",
         "Acridine form IX, C13H9N, P2_1/n, Stephens, Schur, Lapidus & "
@@ -1321,6 +1336,21 @@ CLAIMS: tuple[Claim, ...] = (
                  "closing stage (#1085)",
         features=("capillary_absorption",),
         reference_kind="own_arithmetic",
+    ),
+    Claim(
+        "test_acceptance_capillary",
+        "test_the_result_records_both_cuts_and_the_lines_above_60_degrees",
+        "srm660a_capillary", ("identity", "characterisation"),
+        "the result's fit_range restates the suite's own limits against the "
+        "file's range, and the stretch above the upper limit is reported with "
+        "its share of the counts and its largest excess (WP-2075)",
+        reference="the file's own first and last channels and the suite's "
+                  "limits (identity); the fitted count against "
+                  "len(result.two_theta); the largest excess above 60 deg "
+                  "against the same statistic below 2 deg and against the "
+                  "refined cell's LaB6 lines (characterisation)",
+        measured="116001 of 132992 points; above 60 deg: share 0.030, an "
+                 "11.6 sigma excess at 62.82 deg",
     ),
     Claim(
         "test_acceptance_capillary", "test_fit_quality_and_the_circular_cell",
@@ -3072,6 +3102,20 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     # ---- SRM 1976a plate: the spherical-harmonics texture against TOPAS --
     Claim(
+        "test_acceptance_srm1976a_texture",
+        "test_the_result_records_the_range_cut_below_20_degrees",
+        "srm1976a_plate", ("identity", "characterisation"),
+        "the result's fit_range restates the suite's limits (the upper one "
+        "clipped to the scan's end) and reports the stretch below 20 deg with "
+        "its share of the counts and its level at the cut (WP-2075)",
+        reference="the file's own first and last channels and the suite's "
+                  "limits (identity); statistics.n_points; the level at the "
+                  "cut against the fitted channels' median, and no corundum "
+                  "reflection listed below the cut (characterisation)",
+        measured="11793 of 13528 points; below 20 deg: share 0.225, level "
+                 "at the cut 2.80x the fitted median",
+    ),
+    Claim(
         "test_acceptance_srm1976a_texture", "test_the_protocol_matches_before_any_number_is_compared",
         "srm1976a_plate", ("cross_code", "ceiling"),
         "Rexp reproduces TOPAS's, so both codes fitted the same channels under "
@@ -3283,6 +3327,64 @@ CLAIMS: tuple[Claim, ...] = (
         measured="1.4153 A against 1.4154 A, 7e-5 A apart (bar 1e-3 A)",
         starts=2,
     ),
+    # ---- IUCr CPD round robin on PbSO4 (Hill 1992): WP-1943 ---------------
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_every_table7_value_lies_inside_the_participants_envelope",
+        "pbso4_rr", ("characterisation", "ceiling"),
+        "a single-radiation refinement from the published single-crystal "
+        "model, neutron and X-ray each, puts every cell edge, coordinate and B "
+        "of Hill's Table 7 inside the participants' range and within 3 spreads "
+        "of their weighted mean",
+        reference="Hill (1992) Table 7 p. 601: the range and the weighted mean "
+                  "of 16 X-ray and 17 neutron refinements; a spread is "
+                  "sigma_ext*sqrt(n) (Table 8), the participants' own standard "
+                  "deviation, so 3 spreads passes a participant-like fit on all "
+                  "19 values with probability ~95 %.  The participants' "
+                  "protocols varied, so the bar is their spread and the "
+                  "comparison is a characterisation, not a validation",
+        measured="neutron 19/19 inside, worst 1.52 spreads (O3 x); X-ray 19/19 "
+                 "inside, worst 1.26 spreads (B O1); bar 3 spreads",
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_the_agreement_indices_are_a_participants",
+        "pbso4_rr", ("ceiling",),
+        "Rwp and GoF of each single-radiation fit inside Table 5's participant "
+        "ranges",
+        measured="neutron Rwp 4.27 % in 2.4-12.3, GoF 2.20 in 1.0-3.1; X-ray "
+                 "Rwp 9.36 % in 8.2-20.0, GoF 1.94 in 1.3-7.4",
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_an_axial_model_raises_the_neutron_cell_towards_the_xray_cell",
+        "pbso4_rr", ("characterisation",),
+        "freeing the FCJ axial model (one SH/L) on the neutron pattern raises "
+        "every cell edge toward, and not past, the X-ray mean cell, while the "
+        "values stay inside the neutron range: Hill's Simpson's-rule finding",
+        reference="Hill (1992) p. 605: the participants who modelled the "
+                  "detector-height asymmetry physically reported larger "
+                  "neutron cells, nearer the X-ray ones; the X-ray mean cell "
+                  "of Table 7 is the ceiling.  The participants' protocols "
+                  "varied, so the bar is their spread and the comparison is a "
+                  "characterisation, not a validation",
+        measured="each edge +0.08 %; b and c then 5.5 spreads above the "
+                 "neutron mean, still inside its range",
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_the_joint_fit_finds_the_wavelength_hill_back_calculated",
+        "pbso4_rr", ("characterisation",),
+        "a joint neutron + X-ray fit with the X-ray wavelength held and the "
+        "neutron one free measures lambda_N inside the band Hill's own cells "
+        "imply, and above the nominal 1.909 A by more than 10 esd",
+        reference="Hill (1992) p. 605 ('closer to 1.912 A'); the band is "
+                  "1.909 * (X-ray mean edge) / (neutron edge) over every "
+                  "neutron edge in Table 7's range, 1.91083-1.91290 A.  The "
+                  "participants' protocols varied, so the bar is their spread "
+                  "and the comparison is a characterisation, not a validation",
+        measured="lambda_N 1.91252(5) A",
+    ),
 )
 
 
@@ -3339,6 +3441,14 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         "test_instrument_tof.py::test_the_default_type_three_block_is_read_in_the_manuals_order",
         "test_profile_tof.py::test_a_zero_gaussian_width_is_the_pure_exponential_pair",
         "test_tof_intensity_basis.py::test_leaving_out_the_channel_width_biases_biso_and_costs_rwp",
+    ),
+    "monochromator_box": (
+        "test_monochromator_box.py::test_closed_form_is_the_box_mean_of_the_pseudo_voigt",
+        "test_monochromator_box.py::test_a_planted_box_is_recovered_in_one_stage",
+    ),
+    "exponential_tail": (
+        "test_exponential_tail.py::test_the_kernel_is_the_convolution",
+        "test_exponential_tail.py::test_tail_columns_alone_are_live_and_match_fd",
     ),
     "bragg_intensities": (
         "test_crystallography.py::test_structure_factor_against_reference",
@@ -3703,6 +3813,22 @@ SUITE_INTROS: dict[str, str] = {
     "test_acceptance_nac":
         "The synchrotron vertical slice, and the FitReport's impurity claim: "
         "CaF2 is found from unmatched peaks rather than declared.",
+    "test_acceptance_pbso4_round_robin": (
+        "WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the "
+        "**inter-laboratory reference** for refined parameters.  Both "
+        "round-robin patterns, read from the vendored GSAS-II project through "
+        "the gsas2_gpx pattern reader, are refined from the published "
+        "single-crystal model under a protocol frozen in the module docstring, "
+        "and every cell edge, coordinate and B is asserted against the "
+        "envelope the 16 X-ray and 17 neutron refinements bracket: inside "
+        "their range and within 3 of their own standard deviations of their "
+        "mean.  Two of Hill's qualitative findings ride on top: a physical "
+        "axial model raises the neutron cell toward the X-ray cell, and a "
+        "joint fit measures the neutron wavelength above the nominal 1.909 A, "
+        "where Hill's cells put it.  No esd is compared with the spread: "
+        "Hill's spread is one dataset refined many ways, not replicate "
+        "measurements."
+    ),
     "test_acceptance_qpa_roundrobin":
         "Quantitative phase analysis against weighed truth, at tolerances "
         "referenced to what the round robin's participants achieved.",
