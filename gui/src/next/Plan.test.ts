@@ -36,14 +36,16 @@ const savePlan = vi.fn(async (name: string, plan: any) => {
   if (name === "Taken") throw new Error("a plan named 'Taken' is saved already. Choose another name");
   return { plans: [{ name, saved_utc: "", plan }], refused: null };
 });
+/** the built-in plans the route lists; a case sets them */
+const PRESETS = [{ name: "mccusker_default", title: "McCusker default", description: "", modes: ["rietveld"] }];
+let presetsAnswer: any = { plans: PRESETS };
 const deleteSavedPlan = vi.fn(async (_name: string) => ({ plans: [], refused: null }));
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; empty = false; busy = false; },
   api: {
     plan: async () => ({ plan: { stages: STAGES, correlation_guard: 0.98 }, preset: "mccusker_default" }),
-    plans: async () => ({ plans: [{ name: "mccusker_default", title: "McCusker default",
-                                    description: "", modes: ["rietveld"] }] }),
+    plans: async () => presetsAnswer,
     planResolve: async () => resolveAnswer,
     params: async () => ({ parameters: ROWS, n_free: 0 }),
     putPlan: (body: any) => putPlan(body),
@@ -73,6 +75,7 @@ afterEach(() => {
   deleteSavedPlan.mockClear();
   resolveAnswer = RESOLVE;
   savedAnswer = { plans: [], refused: null };
+  presetsAnswer = { plans: PRESETS };
 });
 
 async function planMenu(): Promise<HTMLElement[]> {
@@ -96,7 +99,7 @@ describe("plans saved under a name (WP-2378 row 104)", () => {
     const labels = rows.map(text);
     expect(labels.indexOf("Cell only")).toBeLessThan(labels.indexOf("McCusker default"));
     // the prototype's two groups, each under its heading
-    expect(headings()).toEqual(["Plans", "rietx presets"]);
+    expect(headings()).toEqual(["Saved plans", "Built-in plans"]);
     expect(row(rows, "Cell only").getAttribute("aria-checked")).toBe("false");
     row(rows, "Cell only").click();
     await settle();
@@ -119,8 +122,8 @@ describe("plans saved under a name (WP-2378 row 104)", () => {
     app = mount(Plan, { target: document.body, props: {} });
     await settle();
     const rows = await planMenu();
-    // no plan is saved, so no "Plans" heading
-    expect(headings()).toEqual(["rietx presets"]);
+    // no plan is saved, so no "Saved plans" heading
+    expect(headings()).toEqual(["Built-in plans"]);
     // a preset is not a saved plan, so there is nothing to delete
     expect((row(rows, "Delete this plan") as HTMLButtonElement).disabled).toBe(true);
     row(rows, "Save as new plan…").click();
@@ -320,5 +323,26 @@ describe("the Plan tab", () => {
     await settle();
     expect(app.canUndo()).toBe(false);
     expect(app.draft()).toBeNull();
+  });
+});
+
+describe("a built-in plan the project cannot use (WP-2378, plan menu)", () => {
+  const WHY = "For a magnetic structure. No atom in this project carries a moment.";
+
+  it("is greyed and reachable, and a click refuses it with the reason", async () => {
+    app = mount(Plan, { target: document.body, props: {} });
+    await settle();
+    // staged since the tab loaded: the menu asks the route again as it opens
+    presetsAnswer = { plans: [...PRESETS, { name: "magnetic_width", title: "Magnetic broadening",
+                                            description: "", modes: ["rietveld"], unavailable: WHY }] };
+    const rows = await planMenu();
+    const grey = row(rows, "Magnetic broadening") as HTMLButtonElement;
+    expect(grey.getAttribute("aria-disabled")).toBe("true");
+    expect(grey.disabled).toBe(false);
+    expect(grey.title).toBe(WHY);
+    grey.click();
+    await settle();
+    expect(putPlan).not.toHaveBeenCalled();
+    expect(text(document.querySelector(".plan .bad"))).toBe(WHY);
   });
 });
