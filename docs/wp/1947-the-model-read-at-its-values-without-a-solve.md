@@ -105,6 +105,26 @@ still accepted. `cherry_pick` now passes `max_iter` and `lebail_cycles`
 through unchanged, an explicit 0 included (`refine.py:4895`). The
 displacement tick defect is fixed (WP-1908, ✅).
 
+### Inherited
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): `Refinement.background()` after a cancelled refit
+  is reached by no test.** WP-2374 planted small errors, one at a time, in the lines PR
+  #1640 wrote and ran every fast test that executes each line. Each error below changes a
+  result or a message, and no test fails. These are missing tests: no defect was found in
+  the code. The judge's reading of each, and the test that would catch it, are in
+  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
+  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
+  there and none is caught by a test changed since (how: WP-2374's handover entry of that
+  date).
+  - `background` (`refine.py`, 1640-02, medium confidence). With no grid it reads the frozen
+    answer of the last completed fit. Negating `self._answer is not None` passes every test,
+    because after an ordinary fit the live models equal the answer. They differ after a
+    later fit that is cancelled past a completed stage: the result stays the earlier fit's
+    and the models hold the cancelled run's values, so `background()` would disagree with
+    `result_.y_background`. Missing: fit, start a second fit that moves the background,
+    cancel it after its first stage, and assert the two are equal.
+
 ## Non-goals
 
 - A public objective and gradient for an outside optimiser (issue #899):
