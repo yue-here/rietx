@@ -161,13 +161,14 @@
   /** Why Apply and Refine are refused: the Parameters panel's reason first. */
   const invalid = $derived(pendingInvalid || textWhy);
   /** The curves the Pattern graph last fetched: the sliders' ranges are
-   *  measured from its widest peak and its highest angle. */
+   *  measured over its angles, from its widest peak where they fall back. */
   let baseCurves = $state.raw<any>(null);
   const rangeContext = $derived.by((): RangeContext => {
     const tt = baseCurves?.arrays?.two_theta;
     const fwhm = baseCurves ? widestFwhm(peakWindows(baseCurves)) : 0;
     return { fwhm: fwhm > 0 ? fwhm : FALLBACK_FWHM_DEG,
-             thetaMaxDeg: tt?.length ? tt[tt.length - 1] / 2 : 45 };
+             thetaMaxDeg: tt?.length ? tt[tt.length - 1] / 2 : 45,
+             thetaMinDeg: tt?.length ? tt[0] / 2 : undefined };
   });
   /** One name per phase, in order, read off the structure Parameters holds,
    *  so the Interactive and Plan tabs name a phase as Parameters does. The

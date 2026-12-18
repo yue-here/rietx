@@ -195,9 +195,12 @@
     {#if block === "-"}
       <div class="sep" role="separator"></div>
     {:else if "heading" in block}
-      <!-- the heading names the group for a screen reader, and is no row -->
+      <!-- the heading names the group for a screen reader, and is no row. It is
+           an h3 for the page's heading role, and hidden so it is read once,
+           as the group's name -->
+      <!-- svelte-ignore a11y_hidden -->
       <div class="group" role="group" aria-labelledby="{uid}-{inSub ? 's' : ''}{i}">
-        <div class="heading" id="{uid}-{inSub ? 's' : ''}{i}" aria-hidden="true">{block.heading}</div>
+        <h3 class="heading" id="{uid}-{inSub ? 's' : ''}{i}" aria-hidden="true">{block.heading}</h3>
         {#each block.rows as entry (entry.id)}
           {@render row(entry, inSub)}
         {/each}
@@ -318,12 +321,15 @@
     flex-direction: column;
   }
 
-  /* a group's heading: a label on the rows below it, so the section
-     heading's step in the muted ink, its words on the labels' edge (the
-     tick's column, 16px, and the row's gap and padding, 6px each) */
+  /* a group's heading: the page's heading role (`h3`, the words' size and
+     the heading weight, which move with density; gui/STYLE.md § Type) in the
+     muted ink, its words on the labels' edge (the tick's column, 16px, and
+     the row's gap and padding, 6px each). It was the step below the words,
+     which no density moved (Yue, 2026-12-17: "I don't like the small text
+     for the plans and rietx preset headings") */
   .heading {
+    margin: 0;
     padding: 6px 10px 2px 28px;
-    font-size: var(--text-xs);
     color: var(--muted);
     white-space: nowrap;
   }

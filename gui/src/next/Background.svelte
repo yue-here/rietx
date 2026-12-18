@@ -43,6 +43,7 @@
   import { fontLoads } from "./fonts";
   import { ApiError, api } from "../api";
   import {
+    BAND_LEVEL,
     BAND_MULTIPLIERS,
     bandTitle,
     coefficientTerms,
@@ -201,13 +202,14 @@
       `instrument.background.lambda_smooth = ${next}`);
   }
 
-  /** What the graph shows, in words short enough that the title keeps them
-   *  whole beside its controls at 1440 px (Yue, 2026-12-17: "The title says
-   *  background at the current v ... This isn't very informative"). The curve
-   *  is at the working values; the manual says so. */
-  const TITLE = "Background and its esd band";
-  /** An answer that says no band can be drawn names the curve alone. */
-  const title = $derived(header && !esd ? "Background" : TITLE);
+  /** What the graph shows, with the band's half-width as drawn: the level
+   *  times the multiplier `Band drawn` names beside it (Yue, 2026-12-17: "Can
+   *  we just say background (+-n esd)? Obviously clean up the symbols."). The
+   *  ± is closed up to its number, as the band's tooltip writes it. The curve
+   *  is at the working values; the manual says so. An answer that says no band
+   *  can be drawn names the curve alone. */
+  const title = $derived(header && !esd ? "Background"
+    : `Background (±${BAND_LEVEL * multiplier} esd)`);
 
   const titleTip = $derived(
     (previewing ? `Background preview: the band once ${drawnHolds.length} pending hold`
