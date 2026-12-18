@@ -424,10 +424,10 @@ def test_a_transform_with_no_transform_reading_is_refused_by_name(
 def test_a_transform_stated_as_unknown_reads_as_no_setting(tmp_path, stated):
     """``?`` and ``.`` state no transform: the file reads with no setting,
     as on the base."""
-    text = _fixture(tmp_path, "Cr2WO6").read_text().replace(
-        "'b,-a,c;0,0,0'", stated)
+    text = _fixture(tmp_path, "Cr2WO6").read_text(
+        encoding="utf-8").replace("'b,-a,c;0,0,0'", stated)
     path = tmp_path / "unknown.mcif"
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     structure = structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
     assert structure.phases[0].magnetic_symmetry.setting is None
 
