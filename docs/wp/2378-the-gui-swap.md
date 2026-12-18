@@ -646,9 +646,9 @@ npm --prefix gui test && npm --prefix gui run check
   highlighted one. Typed past the list, it is now refused by name.
 
   *Review.* `/code-review high --fix` over this branch found two defects, both fixed. A
-  space-group row walked to with ↑ landed under the sticky heads, 28 px hidden; the
+  space-group row walked to with ↑ landed under the sticky heads, 28 px hidden. The
   list's scroll padding now clears them, and the browser walk presses the keys. A
-  case-folded match refused a new variable such as `b` in LaB6; only a label in its own
+  case-folded match refused a new variable such as `b` in LaB6. Only a label in its own
   case is refused now.
 
   *Settled under the style guide and design Rule 1.*
