@@ -1023,3 +1023,26 @@ def test_the_highlighter_quotes_the_parsers_words():
     # and from both because it is the property the whole design rests on)
     tokens = words("TOKENS")
     assert tokens and "error" not in tokens
+
+
+def test_a_manual_background_renders_its_heights_as_rows(tmp_path, pattern_file):
+    """A manual background's heights reach the document as ordinary rows,
+    and the document round-trips them (WP-2382)."""
+    structure, ins = perturbed_models()
+    ins.background = rx.BackgroundManual.from_points(
+        [3.0, 9.0, 16.0, 24.0], [10.0, 12.0, 11.0, 9.0])
+    project = rx.Project.create(tmp_path / "manual.rex", pattern=pattern_file,
+                                structure=structure, instrument=ins,
+                                plan="mccusker_default")
+    text = td.render(project)
+    rows = {row.path: row for row in td.parse(text).rows}
+    assert [p for p in rows if p.startswith("instrument.background.")] == [
+        f"instrument.background.h{k}" for k in range(4)]
+    delta, errors = td.changes(td.parse(text), project)
+    assert (errors, delta.is_empty()) == ([], True)
+
+    edited = _edit(text, "background.h2", "  background.h2 @ 13.5")
+    delta, errors = _changes(edited, project)
+    assert errors == []
+    td.apply(project, delta)
+    assert project.refinement.instrument.background.heights[2].value == 13.5
