@@ -278,3 +278,37 @@ def test_every_dialog_field_takes_the_new_project_fields_drawing(page):
     page.keyboard.press("Escape")
     assert not bad, "\n".join(bad)
 
+
+def test_the_folder_list_draws_rows_not_boxes(page):
+    """Yue, 2026-12-18: "for choose a folder, does every existing folder get a
+    edge-connected rounded rectangle? this feels inconsistent with our
+    aesthetics." Each folder is a row as the start screen's Recent list draws
+    one: no rule round it, no ground at rest, the hover ground under the
+    pointer."""
+    _file_menu(page)
+    page.get_by_role("menuitem", name="Save a copy…").first.click()
+    page.get_by_role("button", name="Browse…", exact=True).first.click()
+    browse = page.get_by_role("dialog", name="browse the filesystem")
+    browse.get_by_role("button", name="Home", exact=True).click()
+    rows = browse.locator("ul li button")
+    rows.first.wait_for()
+    assert rows.count() >= 2
+    for i in range(min(rows.count(), 4)):
+        row = rows.nth(i)
+        assert _style(row, "borderTopWidth") == "0px", row.inner_text()
+        assert _style(row, "backgroundColor") == "rgba(0, 0, 0, 0)", row.inner_text()
+    # the hover ground appears under a real pointer, and only on that row
+    box = _box(rows.nth(1))
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.wait_for_timeout(100)
+    assert _style(rows.nth(1), "backgroundColor") != "rgba(0, 0, 0, 0)"
+    assert _style(rows.nth(0), "backgroundColor") == "rgba(0, 0, 0, 0)"
+    # a click on a row still goes into the folder
+    name = rows.nth(1).inner_text().strip().rstrip("/")
+    rows.nth(1).click()
+    page.wait_for_function(
+        "(n) => document.querySelector('[aria-label=\"browse the filesystem\"] input')"
+        "?.value.endsWith('/' + n)", arg=name)
+    page.keyboard.press("Escape")
+    browse.wait_for(state="detached")
+    page.keyboard.press("Escape")
