@@ -21,13 +21,25 @@ from 17 kB to 49 kB.
 
 Three choices a reader could make the other way:
 
-* **Which checkout the app serves is read off ``CLAUDE_PROJECT_DIR``.**  It is
-  the directory the session started in, and it stays that for a helper in its
-  own worktree (ten stored hook errors show a runner's command expanded from
-  its parent's directory).  A session that moved with ``EnterWorktree`` keeps
-  the old value while the app serves the new tree, so there the pointer is
-  redundant.  The text claims only where the file is and says "unless that
-  rulebook's contents are already in your context", which covers that case.
+* **Which checkout the app serves is read off the transcript's folder.**  The
+  app files a session's transcript under a folder named after the directory
+  the session works in, every character that is not a letter or a digit turned
+  into ``-``, and a helper's transcript sits under its parent's.  That directory
+  is the one whose folder rulebooks the app loads.  ``CLAUDE_PROJECT_DIR`` is
+  not it: in the app it is the main checkout, whatever worktree the session
+  runs in, and the first version of this hook read it and was wrong both ways
+  (live test, 2026-12-16: a redundant pointer in a worktree session's own tree,
+  and silence for a file in the main checkout).  A transcript folder that
+  parses is the whole answer, and ``cwd`` is not consulted beside it: a
+  ``cd`` moves ``cwd`` and not what the app serves.  A session that moved with
+  ``EnterWorktree`` keeps its transcript folder, so in its new tree it gets a
+  spare pointer.  Whether the app serves that tree is not measured since
+  2026-11-16 (before then, 79 of 92 such sessions were served), and a spare
+  pointer costs a line where a missing one costs the rulebook.  The text
+  claims only where the file is and says "unless that rulebook's contents are
+  already in your context", which covers that case.  Only with no transcript
+  folder at all is the main thread judged by its ``cwd``, and a helper is
+  given the pointer.
 * **Once per agent and rulebook**, in a file under the temp directory keyed by
   session, read and appended without a lock: two reads in one message can each
   get the pointer, and none can lose it.  A compaction can drop the pointer and
@@ -57,7 +69,7 @@ STATE_DIR = Path(tempfile.gettempdir()) / "rietx-folder-rulebook"
 
 PROMPT = (
     "`{path}` holds the rules for work under `{folder}/`. The app loads a folder's "
-    "CLAUDE.md only for a file in the checkout the session started in, and "
+    "CLAUDE.md only for a file in the checkout the session works in, and "
     "`{touched}` is outside it. Unless that rulebook's contents are already in your "
     "context, read it now with the Read tool, before your next change under that "
     "folder."
@@ -95,16 +107,41 @@ def rulebooks(touched: Path) -> list[Path]:
     return found
 
 
-def app_serves(touched: Path, project_dir: Optional[str]) -> bool:
-    """True when ``touched`` is in the checkout the session started in.
+def _slug(path: object) -> str:
+    return re.sub(r"[^A-Za-z0-9]", "-", str(path))
 
-    No ``project_dir`` means no claim, and the pointer is given: an extra pointer
-    costs a line, a missing one costs the rulebook.
+
+def session_folder(transcript_path: Optional[str]) -> Optional[str]:
+    """The transcript folder's name: the session's working directory, slugged.
+
+    ``.../projects/<slug>/<session>.jsonl`` for a session and
+    ``.../projects/<slug>/<session>/subagents/agent-<id>.jsonl`` for a helper,
+    so the name is read as the part after ``projects`` and never by depth.
     """
-    if not project_dir:
+    if not transcript_path:
+        return None
+    parts = Path(transcript_path).parts
+    for i in range(len(parts) - 2, -1, -1):
+        if parts[i] == "projects":
+            return parts[i + 1]
+    return None
+
+
+def app_serves(given: Path, payload: dict) -> bool:
+    """True when the app loads the folder rulebooks above ``given`` by itself.
+
+    That is a file in the checkout the session works in.  ``given`` is compared
+    as written and resolved, since the app names the folder after the path it
+    was started with.
+    """
+    roots = {checkout_root(given.parent), checkout_root(given.resolve().parent)} - {None}
+    folder = session_folder(payload.get("transcript_path"))
+    if folder is not None:
+        return any(_slug(root) == _slug(folder) for root in roots)
+    if payload.get("agent_id") or not payload.get("cwd"):
         return False
-    home = checkout_root(Path(project_dir).resolve())
-    return home is not None and home == checkout_root(touched.parent)
+    here = checkout_root(Path(payload["cwd"]))
+    return here is not None and (here in roots or here.resolve() in roots)
 
 
 def _state_file(session_id: str, state_dir: Path) -> Path:
@@ -133,7 +170,7 @@ def unseen(keys: list[str], session_id: str, state_dir: Path) -> list[str]:
     return new
 
 
-def pointer(payload: dict, project_dir: Optional[str], state_dir: Path = STATE_DIR) -> Optional[str]:
+def pointer(payload: dict, state_dir: Path = STATE_DIR) -> Optional[str]:
     """The text to hand the agent after this tool call, or None."""
     if payload.get("tool_name") not in FILE_TOOLS:
         return None
@@ -141,9 +178,10 @@ def pointer(payload: dict, project_dir: Optional[str], state_dir: Path = STATE_D
     target = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not target:
         return None
-    touched = Path(payload.get("cwd") or os.getcwd(), target).resolve()
-    if app_serves(touched, project_dir):
+    given = Path(payload.get("cwd") or os.getcwd(), target)
+    if app_serves(given, payload):
         return None
+    touched = given.resolve()
     agent = str(payload.get("agent_id") or "")
     session = str(payload.get("session_id") or "")
     if touched.name == RULEBOOK:
@@ -164,7 +202,7 @@ def pointer(payload: dict, project_dir: Optional[str], state_dir: Path = STATE_D
 def main() -> int:
     try:
         payload = json.loads(sys.stdin.buffer.read())
-        text = pointer(payload, os.environ.get("CLAUDE_PROJECT_DIR"))
+        text = pointer(payload)
     except Exception as exc:  # fail open, visibly
         print(f"folder_rulebook hook failed open: {exc!r}", file=sys.stderr)
         return 1

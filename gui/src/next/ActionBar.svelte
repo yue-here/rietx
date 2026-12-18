@@ -88,7 +88,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 12px;
-    min-height: 44px;
+    min-height: var(--actions-h);
     padding: 6px 12px;
     border-top: 1px solid var(--line);
     white-space: nowrap;

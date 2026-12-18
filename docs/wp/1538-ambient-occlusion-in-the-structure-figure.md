@@ -118,6 +118,11 @@ bound on what sticks add. The multishadow number is the WP's to measure.
 
 ### Inherited
 
+- **2026-12-16, from WP-2377: PR #1641's 21 pictures leave the branch before it merges, and it
+  merges by squash.** `main` refuses a picture under `docs/wp/` once PR #2302 lands
+  (`test_no_picture_is_tracked_under_docs_wp`). Its page can keep them by pointing at
+  `https://github.com/yue-here/rietx/raw/9c19229d6d796ab85e2c32346da301a08f3eb4a2/docs/wp/1538-screenshots/<name>.png`.
+  A merge commit would bring 3.1 MB into `main`'s history.
 - **2026-12-07, from the issue triage (issue #1647, the follow-ups PR #1641 files).**
   Checked against the tree at `cbd3f05d1`: PR #1641 (this WP's ambient occlusion,
   `render_structure(..., ambient_occlusion=True)` and the GUI toggle, both off by default)

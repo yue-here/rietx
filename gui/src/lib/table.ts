@@ -15,9 +15,17 @@
  */
 
 export interface TieSpec {
-  sources: string[];
+  sources?: string[];
   coefficients?: number[];
   offset?: number;
+  /** `schemas.params.TieSpec` as the server sends it: value = Σ c·path +
+   *  const, or `expression` over user variables (WP-2118) */
+  terms?: [string, number][];
+  const?: number;
+  /** declared by `Refinement.tie`, so `untie` can release it; a symmetry
+   *  tie is not */
+  user?: boolean;
+  expression?: string | null;
 }
 
 /** One row of `GET /api/params` — `ParameterRow` plus the two properties the
