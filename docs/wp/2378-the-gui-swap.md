@@ -941,6 +941,44 @@ npm --prefix gui test && npm --prefix gui run check
   screens clear the swap?
   Next: merge #2368 and the WP-2382 branch into this one as each lands, re-run the browser
   tests, and mark the PR ready once both are in and the maintainer has approved.
+
+  *Second runner, 2026-12-18 (afternoon).* Main's #2364, #2366, #2368 and #2370 merged in,
+  then #2371. Two conflicts, both mechanical. The WP file kept both sides, with the swap's
+  item ticked. The layout test's old-page cases that main and #2371 edited stay deleted with
+  the old page, and so does `App.test.ts`, which #2371 also edited; its New project checks
+  live on in #2371's browser test. Two new browser tests opened `/next` and now open `/`.
+  *Built.* (1) Every dialog's text field takes #2371's `textfield` drawing: Plan settings,
+  the instrument dialog, the space-group search, the folder browser, and the small form
+  behind Rename…, Change species…, Add atom… and Save as new plan. Each dialog's own drawing
+  rule went. Settled by Claude under Yue's round-3 note 2 and Rule 5's convention test; the
+  checklist item above quotes it, and `gui/STYLE.md`'s Dialog field row lists the dialogs. The
+  small form's widths add the box's padding back, so its text room stays 16ch and 7ch.
+  (2) Photographing the folder browser found its Use this directory button wrapping onto two
+  lines beside a long path, cut by its own height. It no longer shrinks or wraps; the path
+  wraps. (3) The manual's 30 screenshots were retaken at `/`; 12 changed (Background,
+  Structure, Parameters, first fit, both History views, each light and dark). Each was looked
+  at. Together they are 1.7 MB, as before.
+  *Round-4 review page*:
+  https://github.com/yue-here/rietx-review/blob/9e56e067098b717255bb619ae917fbed8e8cd46e/2378/round-4/README.md
+  It shows the 21 screens changed since round 3, light and dark, beside their round-3
+  pictures, with each note quoted.
+  *Seen, not fixed*: at 1440 × 900 the Background graph's title is now cut, "Background (±3
+  e…". The Type choice gained Manual (#2364) and the Band choice gained `esd` (#2371), which
+  widened its row. The fix is a layout choice, so it is on the review page for Yue.
+  *Gates* (`[dev]` + playwright 1.66 venv, CPython 3.12 arm64, macOS; the GUI built from
+  source): vitest 86 files, 1146 passed; svelte-check 0 errors, 0 warnings,
+  516 files; every `tests/*_browser.py` under `-n 4`: 231 passed, 1 failed, the polyhedra
+  test; after it took #2370's checkbox its file passed alone, 8 of 8; fast selection through the shared
+  lock 19 023 passed, 563 skipped, 31 xfailed, 1 failed: the inventory walk's `keys` row
+  timed out at 5 s waiting for a dialog under `-n auto`, and passes alone and under `-n 4`;
+  ruff clean; Vale 0 errors; `tests.reader_output` unchanged.
+  The merged tree's browser run found one semantic conflict: the swap had moved the
+  polyhedra test onto the Structure graph, and #2370 then made Polyhedra a checkbox. Fixed.
+  *For Yue*, on the round-4 page: do these screens clear the swap; may `gui/STYLE.md`'s
+  findings-list rule be amended so a wholly lost setting shows its name alone under
+  "Cannot be exported:"; should the formula name list show an instrument value by its short
+  accepted name.
+  Next: Yue answers the round-4 page. The PR merges on his approval; it is ready for CI now.
 - **2026-12-18, panel width** — The model panel now opens at the width the project's atom
   table needs. This answers the U^ij overflow item above. PR #2366 carries this work.
 
