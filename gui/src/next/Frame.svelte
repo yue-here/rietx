@@ -309,6 +309,20 @@
     if (measureOpen && measures(at)) takeTable(need);
   }
 
+  /** A project is being read: its atom table is measured afresh, when
+   *  Parameters draws it, and its kept width says whether that moves the
+   *  panel. `opened` calls this before its first await too, since the server's
+   *  next run frame can reload Parameters on the new project before the shell
+   *  reads it, and that table must draw at its own width. */
+  function aimAt(doc: any) {
+    const w = doc?.doc?.ui?.[UI_MODEL_WIDTH];
+    sized = typeof w === "number" && w > 0;
+    tableNeed = 0;
+    measureOpen = true;
+    measuring = doc?.head ?? null;
+    reads += 1;
+  }
+
   /** whether a report at `at` measured the project read last */
   const measures = (at: string | null) =>
     reads === 0 || at === measuring || (at === null && reads === 1);
@@ -340,12 +354,7 @@
   function readLayout(doc: any) {
     const ui = doc?.doc?.ui ?? {};
     const w = ui[UI_MODEL_WIDTH], h = ui[UI_BOTTOM_HEIGHT];
-    sized = typeof w === "number" && w > 0;
-    // a new project's atom table is measured afresh, when Parameters draws it
-    tableNeed = 0;
-    measureOpen = true;
-    measuring = doc?.head ?? null;
-    reads += 1;
+    aimAt(doc);
     // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
     modelWidth = sized ? w : opening(wf);
     if (lastTable && measures(lastTable.head)) takeTable(lastTable.need);
@@ -939,6 +948,7 @@
    *  is the session's on purpose: the theme, the panels' collapsed state, the
    *  tab and workflow choices, the refine choice, the Console. */
   async function opened(doc: any) {
+    aimAt(doc);
     // after the edits are kept, so a pending value is saved for the project
     // it was typed in before its panel goes
     await leaveEdits();

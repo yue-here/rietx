@@ -39,8 +39,9 @@ window.__frames = [];
 const tick = () => {
   const m = document.querySelector('section.model');
   const t = document.querySelector('section.model table.atomtab tbody tr[data-atom]');
-  window.__frames.push([m ? m.getBoundingClientRect().width : null, !!t]);
-  if (window.__frames.length < 600) requestAnimationFrame(tick);
+  window.__frames.push([m ? m.getBoundingClientRect().width : null, !!t,
+                        t ? t.querySelector('td.aname').textContent.trim() : null]);
+  if (window.__frames.length < 1200) requestAnimationFrame(tick);
 };
 requestAnimationFrame(tick);
 """
@@ -132,7 +133,7 @@ def test_the_atom_table_opens_whole_and_the_graphs_keep_their_floor(browser, fap
         # the panel took its width in the frame the table first drew in, so
         # no frame showed the table at another width
         frames = page.evaluate("window.__frames")
-        drawn = [w for w, table in frames if table]
+        drawn = [w for w, table, _ in frames if table]
         assert drawn and max(drawn) - min(drawn) <= 0.5, sorted(set(drawn))
         assert not page.errors, page.errors
         page.close()
@@ -182,3 +183,50 @@ def test_a_dragged_width_wins_over_the_measured_one(browser, tmp_path_factory):
     finally:
         client.post("/api/settings", {"ui": {"density": None}})
         httpd.shutdown()
+
+
+def test_a_second_project_opens_at_its_own_table_width(browser, tmp_path):
+    """Opened from the File menu, the next project's atom table sets the width (WP-2378).
+
+    The run frame named the last project's head until the server's next frame, so
+    Parameters loaded the new project at the old head and the shell refused that
+    report. The panel stayed at 785 px with fluorapatite's Biso column cut at Reading.
+    Here the first project stands past its root node, so the two heads differ.
+    """
+    from tests.test_gui_server import _project, _wait_idle
+    from tests.test_project import _write_xye
+    from tests.test_refine_synthetic import synthesize
+
+    session = GuiSession(state_dir=tmp_path / "state")
+    session.example_open({"name": "fap"})
+    data = _write_xye(tmp_path / "synth.xye", synthesize())
+    first = _project(tmp_path / "first.rex", data).path
+    session.project_open({"path": str(first)})
+    httpd = _start(session)
+    client = Client(httpd.server_address[1])
+    status, run = client.post("/api/run", {"kind": "stage", "stage": {
+        "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
+    assert status == 200, run
+    _wait_idle(client)
+    assert client.get("/api/history")[1]["head"] != "n0000"
+    client.post("/api/settings", {"ui": {"density": "reading"}})
+    try:
+        page = _open(browser, f"http://127.0.0.1:{httpd.server_address[1]}/next")
+        page.locator("header .proj button").first.click()
+        page.get_by_role("menuitem", name="Open recent").click()
+        page.get_by_role("menuitem", name="fap", exact=True).click()
+        page.locator("section.model table.atomtab tbody tr[data-atom]").filter(
+            has_text="CA1").first.wait_for()
+        _frames(page, 10)
+        got = page.evaluate(MEASURE)
+        # fluorapatite's table drew at one width only: the shell took its report
+        drawn = [w for w, _, name in page.evaluate("window.__frames") if name == "CA1"]
+        assert drawn and max(drawn) - min(drawn) <= 0.5, sorted(set(drawn))
+        assert got["model"] > MODEL_DEFAULT, got
+        assert got["ink"] <= got["box"] + 0.5, got
+        assert not page.errors, page.errors
+        page.close()
+    finally:
+        session.close()
+        httpd.shutdown()
+        httpd.server_close()
