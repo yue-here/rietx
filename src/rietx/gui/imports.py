@@ -40,7 +40,7 @@ import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -172,6 +172,28 @@ class UploadStore:
                         size=len(data), sha256=hashlib.sha256(data).hexdigest())
         self._items[token] = upload
         return upload
+
+    def adopt(self, kind: str, path: Path, sha256: str) -> Upload:
+        """A file already on this machine, registered under a fresh token.
+
+        A saved series' member files sit in the project (WP-2376), so they
+        are named in place and never copied: :meth:`close` removes only this
+        store's own directory, so it leaves them alone.  ``sha256`` is the
+        digest the caller has checked the bytes against.
+        """
+        token = uuid.uuid4().hex[:16]
+        upload = Upload(token=token, kind=kind, filename=path.name, path=path,
+                        size=path.stat().st_size, sha256=sha256)
+        self._items[token] = upload
+        return upload
+
+    def relocate(self, source: Path, target: Path) -> None:
+        """Follow a folder that moved: each upload :meth:`adopt` named inside
+        ``source`` now sits at the same place under ``target``."""
+        for token, upload in list(self._items.items()):
+            if upload.path.is_relative_to(source):
+                self._items[token] = replace(
+                    upload, path=target / upload.path.relative_to(source))
 
     def get(self, token: str, kind: str | None = None) -> Upload:
         upload = self._items.get(token)

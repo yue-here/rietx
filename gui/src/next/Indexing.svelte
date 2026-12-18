@@ -51,6 +51,7 @@
     onfitgroups = () => {},
     onedit = () => {},
     selected = $bindable(null),
+    hovered = $bindable(null),
   }: {
     step?: number;
     steps: readonly Step[];
@@ -72,6 +73,9 @@
     /** the row chosen in the table, bound to the shell, which marks its line
      *  on the Pattern graph; a pick clears it, as the rows are renumbered */
     selected?: number | null;
+    /** the row under the pointer, bound to the shell: the Pattern graph rings
+     *  its line, and a pointer on a lens there lights the row (row 55) */
+    hovered?: number | null;
   } = $props();
 
   let payload = $state.raw<PeaksPayload | null>(null);
@@ -168,6 +172,8 @@
       try {
         took(await run() as PeaksPayload);
         selected = rowAt(follow === undefined ? was : follow);
+        // the hovered line follows its 2θ too, or the plot rings another line
+        if (hovered != null) hovered = rowAt(at.get(hovered));
         const kept = new Set<number>();
         for (const i of keep) {
           const j = rowAt(at.get(i));
@@ -436,7 +442,10 @@
         </thead>
         <tbody>
           {#each shown as row (row.index)}
-            <tr class:off={!row.usable} class:sel={selected === row.index} data-row={row.index}
+            <tr class:off={!row.usable} class:sel={selected === row.index}
+              class:lit={hovered === row.index} data-row={row.index}
+              onpointerenter={() => (hovered = row.index)}
+              onpointerleave={() => { if (hovered === row.index) hovered = null; }}
               onclick={(ev) => { if (!(ev.target as HTMLElement).closest("label")) frame(row); }}>
               <td class="ck"><label><input type="checkbox" checked={row.usable} {disabled}
                 aria-label="Use {formatPosition(row.two_theta, null).value}° in the search"
@@ -604,7 +613,6 @@
 
   .lines .ck input {
     margin: 0;
-    accent-color: var(--accent-ink);
   }
 
   .lines tbody tr {
@@ -616,6 +624,11 @@
     .lines tbody tr:hover td {
       background: var(--hover);
     }
+  }
+
+  /* the row whose lens the pointer is over on the Pattern graph (row 55) */
+  .lines tbody tr.lit td {
+    background: var(--hover);
   }
 
   .lines tr.add td {
