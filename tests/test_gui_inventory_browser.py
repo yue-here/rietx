@@ -806,7 +806,9 @@ def graphs_probes(state):
     def r76_77(p):
         structure(p)
         key = p.get_by_role("group", name="Colour key")
-        _see(_btn(key, "Polyhedra"))
+        # the polyhedra are a group of their own, switched by a box (round 3)
+        _see(key.get_by_role("group", name="Polyhedra").get_by_role(
+            "checkbox", name="Polyhedra", exact=True))
         entries = key.locator("button")
         assert entries.count() >= 3, entries.all_inner_texts()
 
@@ -970,10 +972,24 @@ def params_probes(state):
           .filter((e) => e.scrollWidth > e.clientWidth + 0.5).map((e) => e.textContent)""")
         assert not cut, cut
         assert any(t.startswith("phases.1.") for t in names.all_inner_texts())
+        # the popover sizes to its list, then places itself by that size
+        _frames(p)
         box = p.locator("#value-popover").bounding_box()
         assert 0 <= box["x"] and box["x"] + box["width"] <= p.viewport_size["width"], box
         assert 0 <= box["y"] and box["y"] + box["height"] <= p.viewport_size["height"], box
+        # ...and no wider: the words' column is as wide as its longest words,
+        # so a value stands right after them (the maintainer, round 3,
+        # 2026-12-18: "Can we auto-scale the width up to a maximum?")
+        slack = p.locator("#formula-names").evaluate("""(list) => {
+          const ink = (e) => { const r = document.createRange(); r.selectNodeContents(e);
+                               return r.getBoundingClientRect().width; };
+          const words = [...list.querySelectorAll('.sizer > span:nth-child(2)')].map(ink);
+          return list.querySelector('.name .what').getBoundingClientRect().width - Math.max(...words);
+        }""")
+        assert -0.5 <= slack <= 1, slack
         p.keyboard.type("B")
+        # typing narrows the list and never the popover
+        assert p.locator("#value-popover").bounding_box()["width"] == box["width"]
         assert names.first.inner_text() == "Bm", names.all_inner_texts()
         p.keyboard.press("Tab")
         assert editor.input_value() == "= Bm"
@@ -1168,7 +1184,41 @@ def params_probes(state):
 
     def r125(p):
         phase_menu(p, "Change space group")
-        _see(p.get_by_role("dialog", name=re.compile(r"^Change the space group")))
+        dialog = p.get_by_role("dialog", name=re.compile(r"^Change the space group"))
+        _see(dialog)
+        # the list's columns are headed (round 3, 2026-12-18), and the heads
+        # stay at its top while it scrolls, covering no row a click is aimed at
+        field = dialog.get_by_role("combobox", name="Space group")
+        field.fill("P")
+        listing = dialog.locator("#sg-list")
+        head = listing.locator(".head")
+        _see(head)
+        assert head.inner_text().split() == ["No.", "Symbol", "Crystal", "system"], head.inner_text()
+        listing.evaluate("(l) => { l.scrollTop = 400; }")
+        p.wait_for_timeout(300)
+        assert abs(head.bounding_box()["y"] - listing.bounding_box()["y"]) < 1
+        below = listing.evaluate("""(l) => {
+          const edge = l.querySelector('.head').getBoundingClientRect().bottom;
+          return [...l.querySelectorAll('[role=option]')]
+            .findIndex((o) => o.getBoundingClientRect().top >= edge - 0.5); }""")
+        option = listing.locator("[role=option]").nth(below)
+        number = option.locator(".num").inner_text()
+        option.click()
+        p.wait_for_function("(f) => f.value !== 'P'", arg=field.element_handle())
+        from rietx.gui.symmetry import space_group_table
+        numbers = {r["xhm"]: str(r["number"]) for r in space_group_table()}
+        assert numbers[field.input_value()] == number, (field.input_value(), number)
+        # a row the arrow keys walk to above the view lands clear of the heads
+        field.fill("P")
+        field.focus()
+        for key in ["ArrowDown"] * 20 + ["ArrowUp"] * 8:
+            p.keyboard.press(key)
+        _frames(p)
+        hidden = listing.evaluate("""(l) => {
+          const edge = l.querySelector('.head').getBoundingClientRect().bottom;
+          return l.querySelector('[role=option][aria-selected=true]').getBoundingClientRect().top
+            - edge; }""")
+        assert hidden >= -0.5, hidden
 
     def atom_menu(p):
         open_band(p, "LaB6")
