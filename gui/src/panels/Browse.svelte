@@ -91,7 +91,7 @@
           {i === 0 ? "Home" : "Current directory"}
         </button>
       {/each}
-      <input class="mono wide" bind:value={typed}
+      <input class="textfield mono wide" bind:value={typed}
         onkeydown={(e) => { if (e.key === "Enter") go(typed); }}
         placeholder="/path/to/a/directory" />
       <button class="ghost" disabled={busy} onclick={() => go(typed)}>Go</button>

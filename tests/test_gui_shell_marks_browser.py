@@ -193,3 +193,72 @@ def test_the_export_dialog_leads_with_what_is_lost(page):
         partial = [li.locator(".muted").count() > 0 for li in ul.locator("li").all()]
         assert partial == sorted(partial), partial
     dialog.get_by_role("button", name="Cancel", exact=True).click()
+
+
+#: What makes a dialog field one drawing (`textfield`, next/next.css)
+FIELD_LOOK = ("borderTopColor", "borderTopWidth", "borderTopLeftRadius", "height", "paddingLeft")
+
+
+def test_every_dialog_field_takes_the_new_project_fields_drawing(page):
+    """Settled by Claude under Yue's note 2 and the convention rule (2026-12-18):
+    every text field in a dialog or a small form takes New project's one
+    drawing. Each dialog is opened with real clicks, and each field it shows
+    is read against New project's Name field."""
+    _file_menu(page)
+    page.get_by_role("menuitem", name="New project…").first.click()
+    dialog = page.get_by_role("dialog", name="New project")
+    name = dialog.get_by_role("textbox").first
+    name.wait_for()
+    want = {prop: _style(name, prop) for prop in FIELD_LOOK}
+    page.keyboard.press("Escape")
+    dialog.wait_for(state="detached")
+    bad: list[str] = []
+
+    def check(where: str, fields) -> None:
+        fields.first.wait_for()
+        for i in range(fields.count()):
+            got = {prop: _style(fields.nth(i), prop) for prop in FIELD_LOOK}
+            bad.extend(f"{where} #{i} {p}: {got[p]} != {want[p]}" for p in FIELD_LOOK
+                       if got[p] != want[p])
+
+    def close(locator) -> None:
+        page.keyboard.press("Escape")
+        locator.first.wait_for(state="detached")
+
+    model_tab = page.locator("section.model .tabs [role=tab]")
+    model_tab.filter(has_text="Plan").first.click()
+    page.locator("section[aria-label=plan] header button.mbtn").first.click()
+    page.get_by_role("menuitem", name="Plan settings…").first.click()
+    form = page.locator('form[aria-label="Plan settings"]')
+    check("Plan settings", form.locator("input"))
+    close(form)
+
+    model_tab.filter(has_text="Parameters").first.click()
+    page.locator('section.model button[aria-label="Instrument actions"]').first.click()
+    page.get_by_role("menuitem", name="Source and geometry…").first.click()
+    fields = page.locator(".fld input")
+    check("instrument", fields)
+    close(fields)
+
+    phase = 'section.model button[aria-label="fluorapatite actions"]'
+    page.locator(phase).first.click()
+    page.get_by_role("menuitem", name="Change space group…").first.click()
+    field = page.get_by_role("combobox", name="Space group")
+    check("space group", field)
+    close(field)
+
+    page.locator(phase).first.click()
+    page.get_by_role("menuitem", name="Rename…").first.click()
+    ask = page.locator("form.ask")
+    check("Rename…", ask.locator("input"))
+    close(ask)
+
+    _file_menu(page)
+    page.get_by_role("menuitem", name="Save a copy…").first.click()
+    page.get_by_role("button", name="Browse…", exact=True).first.click()
+    browse = page.get_by_role("dialog", name="browse the filesystem")
+    check("folder", browse.locator("input"))
+    page.keyboard.press("Escape")
+    browse.wait_for(state="detached")
+    page.keyboard.press("Escape")
+    assert not bad, "\n".join(bad)

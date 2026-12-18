@@ -599,6 +599,13 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       is still quite difficult to parse. Can you have a think about how to make it more
       aesthetically pleasing? It looks like a lot of similar text, and there's not enough to
       distinguish where the eye should be drawn."
+- [x] **Every dialog's text field takes the one `textfield` drawing** (round-3 note 2;
+      Yue, 2026-12-18: "just to confirm, are the text fields for project consistent with our
+      other text field formats?"). Plan settings, the instrument dialog, the space-group
+      search, the folder browser and the small forms (Rename…, Change species…, Add atom…,
+      Save as new plan) now take it, beside New project, export and Save a copy. Settled by
+      Claude under that question and Rule 5's convention test: one drawing serves one job.
+      Built in PR #2369.
 - [x] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -686,6 +693,8 @@ npm --prefix gui test && npm --prefix gui run check
      `textfield` too? Each is a class and a deleted rule, and each dialog's rows grow a little.
      The code review found that a rule applied to every dialog gave these a mix of two
      drawings, so the class is opt-in.
+     *Settled 2026-12-18 by Claude in the swap's PR #2369*: yes, every one of them, and the
+     small forms too (the checklist item above).
   2. The STYLE rule on findings lists said each line names the thing **and its state**. A
      wholly lost setting now names the thing alone, since the heading states it. The rule is
      marked amended 2026-12-18 and waits on Yue.
