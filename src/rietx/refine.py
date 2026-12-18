@@ -12767,6 +12767,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     diagnostics = diagnostics + _air_scatter_undeclared_diagnostics(
         model, values, y_calc, stats)
 
+    # A manual background's held heights: what the absorption screen left out,
+    # and each held point read against the data (WP-2382).
+    diagnostics = diagnostics + _background_point_diagnostics(model, table, y_calc)
+
     # What a declared sharp peak did, once the fit has an answer about it
     # (WP-1103).  Built after ``ticks`` because "is this component sitting on a
     # reflection" is asked against the same predicted positions Layer 0 uses,
@@ -14487,6 +14491,103 @@ def _air_scatter_undeclared_diagnostics(model: CompiledModel,
     )]
 
 
+#: Channels in the window the held-point check averages over, centred on the
+#: channel nearest each held point of a manual background: the width a
+#: person's click averages over in WP-2382's probe (21 channels at 0.01°).
+BACKGROUND_POINT_WINDOW = 21
+
+#: The held-point check's threshold, in standard errors of the window's mean
+#: of (obs − calc)/σ.  At or below it the held curve sits above the data
+#: there.  The maintainer ruled that the check never fire on a correct point
+#: (2026-12-18), so the cut sits below every correct held point measured on
+#: WP-2382's synthetic LaB₆ (``probe5.py``, 16 seeds): the lowest read −12.6,
+#: with the Lorentzian width held 30 % too wide.  On broad peaks it still
+#: names 5 or 6 of 12 clicked points.  *(Chosen: WP-2382, 2026-12-18 — the
+#: worst correct reading less more than two standard errors, rounded to 15.)*
+BACKGROUND_POINT_Z = -15.0
+
+
+def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
+    """``BACKGROUND_POINTS_HELD`` and ``BACKGROUND_POINT_ABOVE_DATA``: the
+    heights of a manual background that the fit left where the user put them.
+
+    A placed point is an estimate, and holding it is the user's act (WP-2382,
+    the maintainer's ruling of 2026-12-17).  Whether the point is background
+    depends on facts outside the pattern, so the package reports and acts on
+    nothing (Rule 1, the third kind).
+
+    A height is held here when the last stage could not move it
+    (``ParameterTable.moving_paths``): a hold, or a plan that never freed it.
+    ``BACKGROUND_POINTS_HELD`` names every one, because the background-
+    absorption screen measures only refined background terms and so left them
+    out.  ``BACKGROUND_POINT_ABOVE_DATA`` reads each held point against the
+    data: the mean of (obs − calc)/σ over :data:`BACKGROUND_POINT_WINDOW`
+    channels centred on it, in standard errors of that mean (√n times the
+    mean, the channels being independent), and names each at or below
+    :data:`BACKGROUND_POINT_Z`.  It sees only the points; a curve wrong between
+    them shows in the difference curve and in Rwp.
+    """
+    points = getattr(model, "bkg_points", None)
+    if not points:
+        return []
+    # held means the user's hold on the height (``Entry.held``), never "not
+    # free in the last stage": a lone run_stage freeing the zero shift leaves
+    # every height still but holds none (code review, WP-2382)
+    by_path = {e.path: e for e in table.entries}
+    held = [(k, float(tt)) for k, tt in enumerate(points)
+            if getattr(by_path.get(f"instrument.background.h{k}"), "held", False)]
+    if not held:
+        return []
+    tt = np.asarray(model.tt, dtype=np.float64)
+    z = (np.asarray(model.y_obs, dtype=np.float64)
+         - np.asarray(y_calc, dtype=np.float64)) / np.asarray(model.sigma)
+    half = BACKGROUND_POINT_WINDOW // 2
+    readings = []
+    for k, x in held:
+        i = int(np.argmin(np.abs(tt - x)))
+        w = z[max(i - half, 0):i + half + 1]
+        readings.append((k, x, float(w.mean() * np.sqrt(w.size))))
+    # every held point's reading rides on the info line, so one the warning
+    # passes over still leaves its statistic (DESIGN-RULES Rule 1)
+    out = [Diagnostic(
+        level="info", code="BACKGROUND_POINTS_HELD",
+        where=[f"instrument.background.h{k}" for k, _ in held],
+        value=float(len(held)),
+        message=(
+            f"The fit held {len(held)} of the manual background's "
+            f"{len(points)} heights where they were placed: "
+            + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in readings)
+            + f" (the mean of (obs − calc)/σ over the {BACKGROUND_POINT_WINDOW} "
+            "channels around the point, in standard errors). The "
+            "background-absorption screen measures only refined background "
+            "terms, so it left these heights out. The warning fires at "
+            f"{BACKGROUND_POINT_Z:.0f} or below. A point reading several units "
+            "below zero but above that is not named, and it can still raise "
+            "Biso. The difference curve between peaks shows it."))]
+    low = [(k, x, r) for k, x, r in readings if r <= BACKGROUND_POINT_Z]
+    if low:
+        out.append(Diagnostic(
+            level="warning", code="BACKGROUND_POINT_ABOVE_DATA",
+            where=[f"instrument.background.h{k}" for k, _, _ in low],
+            value=min(r for _, _, r in low),
+            message=(
+                f"{len(low)} held point{'s' if len(low) > 1 else ''} of the "
+                "manual background sit above the data: "
+                + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in low)
+                + " (the mean of (obs − calc)/σ over the "
+                f"{BACKGROUND_POINT_WINDOW} channels around the point, in "
+                "standard errors). Either the held curve sits above the "
+                "background there, which lowers the scale and raises Biso, or "
+                "the calculated peak tails run above the data there; the "
+                "difference curve between peaks tells which."),
+            suggestion=(
+                "Refine these heights ("
+                + ", ".join(f"instrument.background.h{k}" for k, _, _ in low)
+                + ": release a hold with unhold, or free them in a stage) and "
+                "refit, or move the points down to the background.")))
+    return out
+
+
 def _pawley_phase_indices(model, structure=None) -> set[int]:
     """The phases with no Z·M·V (WP-2321): fitted by Pawley beside Rietveld
     ones, or holding extracted intensities with no calibrated cell mass."""
@@ -15521,7 +15622,6 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     isotropic law alone would under-read it; WP-2107), a live monochromator
     box (the line is a pseudo-Voigt convolved with a box of its own width,
     which the census's FWHM reads and the Caglioti law leaves out; WP-2324),
-    an instrument tail (the same, with a one-sided exponential; WP-2351),
     a time-of-flight pattern (the census reads a width in deg 2θ), a width
     law that is not finite and positive on the grid, or a pattern with no
     census (too few points, or no line clears detection:
@@ -15529,6 +15629,12 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     and listed in the code's help entry, since a screen that does not run on
     the model the caller declared tells no fit from another (WP-2351, a
     blind-checked call).
+    An instrument tail is compared, not declined: each line's width is the
+    tailed line's own FWHM at the census line's angle
+    (:func:`~rietx.model.profiles.tail.tailed_fwhm`), which is what the
+    census's half-height crossings read (WP-2351: the census-to-model ratio
+    held at 1.13-1.17 for m from 0 to -0.6° on a Cu Kα lab pattern, where the
+    untailed law's drifted to 2.18).
     Only phases the data can see (``significance`` at or above
     :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, with a line in range)
     take part: an invisible phase's width explains no line of the census.
@@ -15543,7 +15649,7 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     # constant wavelength only: the census reads the Caglioti instrument
     # width in deg 2θ, which a bank's profile_tof is not
     if (not model.phases or _is_tof(model) or getattr(model, "box", False)
-            or getattr(model, "inst_tail", None) is not None or any(
+            or any(
                 ph.microstrain is not None
                 or any(eq.target in WIDTH_TARGETS for eq in ph.peak_equations)
                 for ph in structure.phases)):
@@ -15557,6 +15663,9 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     if census is None:
         return []
     positions, measured = census
+    tail = (None if getattr(model, "inst_tail", None) is None
+            else np.broadcast_to(model._tail_extent_at(positions, values),
+                                 np.shape(positions)))
     # only a phase the data can see is a candidate for "the closest width": a
     # phase at its scale floor contributes nothing to the lines measured, so
     # its width — a seeded or runaway lor_size — would otherwise be free to
@@ -15569,7 +15678,7 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
         if line_counts[ip] == 0 or support[ip] < sigma:
             continue
         (w1, w2), = model._width_block(ip, values, [positions], 0.0)
-        fw = np.asarray(model.peak_fwhm(w1, w2), dtype=np.float64)
+        fw = np.asarray(model.peak_fwhm(w1, w2, tail=tail), dtype=np.float64)
         if np.all(np.isfinite(fw)):
             modelled[ip] = (structure.phases[ip].name, float(np.median(fw)))
     return refinement_width_diagnostics(measured, modelled)

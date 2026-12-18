@@ -104,6 +104,20 @@ approval. Candidates, from what rietx already has:
 
 ### Inherited
 
+- **2026-12-16, from WP-2351: Pawley's off-data ridge biases a phase's strongest line
+  once the range end cuts it, with or without a tail.** On `docs/wp/2351-measure/`'s
+  synthetic three-phase Cu Kα pattern (30-60°, `pawley_default`, no tail drawn or
+  modelled), fluorite (2 2 0) at 47.0° is that phase's strongest line in range. On the
+  whole range it fits at 1612 (5.7); cut 0.05, 0.15, 0.30 and 0.50° below it, it comes
+  back as 1491 (65), 40 (3.1), 8.3 (13) and 1.2 (8.7): `ridge_reach.py untailed fluorite`,
+  output in its docstring. With the ridge off (the tailed arm) it stays within 1.2 esd. A
+  corundum line, whose phase keeps its strongest line on the data, stays within 1.3 esd.
+  The ridge's width s is the phase's largest *on-data* intensity, which falls when that
+  line leaves. The esd then claims a precision the data do not hold, against
+  `CompiledModel.build_pawley_restraint`'s docstring. At the 0.15° cut the line is still
+  flagged on the data and lands at 40 (3.1), a cause not traced. Same range-end
+  reflection as this WP's, on the Pawley path rather than the window: trace both,
+  pin the bias in a test beside `tests/test_pawley.py`'s off-data tests, and fix or flag it.
 - **2026-12-04, from the funnel pass (Claude): the blocking PbSO₄ question is
   withdrawn as stale.** Settled by Claude under a fact of the tree, checked
   blind (agreed, a clear call). The question named

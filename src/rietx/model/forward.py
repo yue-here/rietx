@@ -53,6 +53,7 @@ from ..background.models import (
     chebyshev_design_matrix,
     hump_curve,
     interpolate_fixed,
+    manual_design_matrix,
     pspline_penalty_scale,
     second_difference_matrix,
 )
@@ -121,6 +122,7 @@ from ..schemas.instrument import (
     PEAK_FIELDS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
+    BackgroundManual,
     BackgroundPSpline,
     Instrument,
 )
@@ -1578,6 +1580,11 @@ class CompiledModel:
     # untouched; the peak sum is added after it.  A test asserts the two path
     # sets are disjoint.
     component_paths: tuple[tuple[str, str, str], ...] = ()
+    #: A manual background's placed points, °2θ, in the order of its heights'
+    #: paths in ``bkg_paths``; ``None`` for every other kind.  Read by the
+    #: report's held-point check (``refine._background_point_diagnostics``),
+    #: which needs where each height sits and holds only the compiled model.
+    bkg_points: tuple[float, ...] | None = None
     # Declared sharp peaks (schemas.instrument.PeakComponent), the *other* half
     # of the same seam.  They are here and not in ``component_paths`` because
     # the two members land in different places and that difference is the
@@ -1911,9 +1918,7 @@ class CompiledModel:
         if self.inst_tail is not None:
             # the compile's tail reach (WP-2351), at ``values``
             def tail(tt):
-                tt = np.asarray(tt, dtype=np.float64)
-                return evaluate_angle(self.inst_tail, values,
-                                      theta=np.radians(0.5 * tt), two_theta=tt)
+                return self._tail_extent_at(tt, values)
         return generation_window(
             self.tt_min, self.tt_max, values["instrument.zero_shift"],
             self.line_lambdas(values),
@@ -2956,6 +2961,24 @@ class CompiledModel:
                                two_theta=safe)
             out.append(xp.where(finite & xp.isfinite(m), m, 0.0))
         return out
+
+    def _tail_extent_at(self, two_theta, values: dict[str, float]
+                       ) -> np.ndarray | None:
+        """The instrument's ``tail_extent`` equation at drawn angles
+        ``two_theta`` (deg 2θ), or ``None`` where none is declared (WP-2351).
+
+        :meth:`tail_extents` reads the same equation at the positions
+        :meth:`phase_peaks` draws, for the residual; this reads it at angles
+        a caller already holds, where no reflection list is in hand: the
+        generation window's reach and the width census's lines.  Evaluate-only
+        numpy, never in the hot loop.
+        """
+        if self.inst_tail is None:
+            return None
+        tt = np.asarray(two_theta, dtype=np.float64)
+        return np.asarray(evaluate_angle(self.inst_tail, values,
+                                         theta=np.radians(0.5 * tt), two_theta=tt),
+                          dtype=np.float64)
 
     def _gather_tail(self, lay: "BatchLayout", values: dict[str, float],
                      peaks: list[tuple]) -> np.ndarray | None:
@@ -5825,6 +5848,15 @@ def compile_background(bkg, grid: np.ndarray, x_min: float, x_max: float,
                 weight *= pspline_penalty_scale(sigma, n_coef)
             penalty = np.hstack([weight * d2,
                                  np.zeros((d2.shape[0], n_air))])  # air term unpenalised
+    elif isinstance(bkg, BackgroundManual):
+        # A height at each placed point; the curve through them is linear in
+        # the heights, so the cardinal rows are the exact Jacobian columns and
+        # ``_make_jacobian``'s background branch takes them by path, as it
+        # takes the Chebyshev's.  The point *count* and positions are frozen
+        # per stage; a height is read from θ on every call.
+        bkg_paths = tuple(f"instrument.background.h{n}"
+                          for n in range(len(bkg.heights)))
+        design = manual_design_matrix(grid, np.asarray(bkg.two_theta), bkg.curve)
     else:  # pragma: no cover - schema exhausts the union
         raise TypeError(f"unsupported background model {type(bkg).__name__}")
     return bkg_paths, design, fixed, penalty, sigma
@@ -6644,6 +6676,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                             # docs/wp/2351-measure/grouping_width.py)
                             fwhm_primary = tailed_fwhm(gamma_est, eta_est,
                                                        _tail_est(pos))
+                    # the drawn position, never the line's support: a line
+                    # whose tail alone reaches the data is a margin line, and
+                    # the ridge leaves it within 0.73 esd with 56 % of its
+                    # tail on the data while its phase's strongest line
+                    # stays on (WP-2351, docs/wp/2351-measure/ridge_reach.py)
                     on_data[:] |= (pos >= tt_min) & (pos <= tt_max)
                 if move_families is None:
                     slack = (WINDOW_MIN_DEG if window_slack_deg is None
@@ -6881,6 +6918,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         mode=mode, phases=phases,
         fixed_background=fixed,
         bkg_paths=bkg_paths, bkg_design=design, bkg_penalty=penalty,
+        bkg_points=(tuple(float(t) for t in instrument.background.two_theta)
+                    if isinstance(instrument.background, BackgroundManual)
+                    else None),
         component_paths=component_paths,
         peak_components=peak_components,
         shape=instrument.profile.shape,
