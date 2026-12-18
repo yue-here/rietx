@@ -1171,6 +1171,30 @@ ROWS: tuple[Row, ...] = (
         responds=("decide whether the parameter it names should be held inside the "
                   "limit, and set that Parameter's min and max if so"),
         scope=("all",)),
+    Row("EXPORT_SETTING_CHANGED", "code", tier=1, ambiguity=1,
+        evidence=("a record of what a write did: fires only under a writer's "
+                  "strict=False (io/projects/export_loss.py), once per model setting "
+                  "the format has no exact statement for, where strict=True would "
+                  "refuse, so the other program computes a different pattern from "
+                  "the file; each site and its message are "
+                  "tests/test_export_loss.py's; acts on nothing"),
+        grounds=("The maintainer's ruling of 2026-12-17 (WP-2378): export anyway, "
+                 "without those settings, closest equivalent offered."),
+        response="warning",
+        responds=("hold back a cell, width, intensity or occupancy the other "
+                  "program refines from this file until the named setting is set "
+                  "there, since its pattern differs from rietx's")),
+    Row("EXPORT_NOT_READ_BACK", "code", tier=1, ambiguity=1,
+        evidence=("a record of what a write did: fires only under a writer's "
+                  "strict=False (io/projects/export_loss.py) where the file states a "
+                  "setting exactly in the other program's own terms (FullProf's "
+                  "Occ = occ*m/M, manual p. 102; zero f', f'' under ITY = 2) that "
+                  "rietx's reader of that format refuses on the way in; "
+                  "tests/test_export_loss.py; acts on nothing"),
+        grounds=("The maintainer's ruling of 2026-12-17 (WP-2378), and the format's "
+                 "own definition of the field."),
+        response="info",
+        responds="nothing in the other program; keep the rietx project as the record"),
     Row("FULLPROF_LIMITS_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=("info; a record of what a write did not carry: from_structure writes "
                   "each cell edge's and Biso's finite two-sided bound as a LINE-47 hard "
@@ -2382,6 +2406,29 @@ ROWS: tuple[Row, ...] = (
                   "the software that wrote the column, and where the points are zero counts "
                   "read the file with nonpositive_sigma='poisson'; RefinementResult.sigma_rule "
                   "counts what the fit weighted by which rule")),
+    Row("PATTERN_SUB_POISSON", "code", tier=1, ambiguity=3,
+        evidence=("warning; the NeXus/HDF5 reader raises it on a scan it read as counts "
+                  "with the Poisson sigma (no errors dataset, every value whole) whose "
+                  "noise ratio is under SUB_POISSON_RATIO (hdf5.py _sub_poisson). The "
+                  "ratio is the median of |2y_i - y_(i-2) - y_(i+2)| / sqrt(4y_i + "
+                  "y_(i-2) + y_(i+2)) over the half-normal median, the DER_SNR noise "
+                  "estimate (Stoehr et al. 2008, ASP Conf. Ser. 394, 505) put on a "
+                  "Poisson scale: for counts the quotient has unit variance, and peaks "
+                  "and structure only raise it. It changes nothing: the values and the "
+                  "Poisson sigma are kept. Whether the scan was simulated, smoothed or "
+                  "interpolated is the file's history, so the message states the ratio "
+                  "and the suggestion names each reading (issue #1618 item 1). "
+                  "tests/test_reader_hdf5.py::test_a_noise_free_block_of_whole_numbers_is_read_and_reported, "
+                  "::test_poisson_counts_at_any_level_read_silently"),
+        grounds=("The Poisson scaling is arithmetic on the counts and the estimator is "
+                 "DER_SNR's; the package acts on nothing and reports the number with its "
+                 "meaning (Rule 1, third kind)."),
+        response="warning",
+        responds=("quote no chi2 or GoF from a fit to the scan as counting error; quote "
+                  "no esd of a cell, scale or fraction from it while the scan may be "
+                  "simulated or smoothed (a uniform scale cancels from the chi2-scaled "
+                  "esds); for processed counts, supply the processing's esds in the "
+                  "NXdata errors dataset or as pattern.sigma")),
     Row("PATTERN_TOTAL_SCATTERING", "code", tier=3, ambiguity=1,
         evidence=("error; a refusal by file shape (issue #1240). It fires when the file's own "
                   "#L line labels its first two columns r and G/g, or Q and S/F; when its "
@@ -2464,7 +2511,10 @@ ROWS: tuple[Row, ...] = (
                   "its sigma")),
     Row("PAWLEY_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: a Pawley reflection with no emission line centred inside the "
-                  "fitted data has no data column, so only the ridge sets its intensity; "
+                  "fitted data has no data column, so only the ridge sets its intensity, "
+                  "except where an instrument tail carries part of its area onto the data "
+                  "(WP-2351): such a line has a data column and is ridged by choice, not by "
+                  "arithmetic, and the data then share in its value; "
                   "fires exactly when such reflections exist; the ridge's floor "
                   "(model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shapes the ridge and "
                   "decides nothing here")),
@@ -5608,6 +5658,50 @@ ROWS: tuple[Row, ...] = (
         evidence=("the maintainer's prototype rules (issue #135), measured on one archive family from one lab; no independent reference"),
         grounds=("The narrowest span a found axis may have and still be taken for a powder 2θ scan; a declared axis is never held to it. Every reading it lets through raises PATTERN_X_AXIS_ASSUMED. A span that fits both 2θ and Q is read as 2θ, and the warning names Q; a span that fits only Q is refused. So a wrong value costs a refusal or a warning and never misreads a file in silence (accepted 2026-11-17)."),
         approved="2026-11-17"),
+    Row("rietx.io.formats.hdf5.SUB_POISSON_MIN_POINTS", "constant", tier=3, value=100,
+        evidence=("the median's own scatter is about 1.2/sqrt(n) of the noise ratio for "
+                  "independent points (the half-normal median's standard error); "
+                  "neighbouring stencils share a value, so at 100 second-difference "
+                  "points the 0.25 threshold sits about five of those below the ratio "
+                  "of 1 every measured scan has. Measured: Poisson scans with a peak, "
+                  "22 mean counts from 0.02 to 1e4, 3000 draws each at 104 points "
+                  "(seed 1), lowest ratio 0.56 (WP-1316 handover, 2026-12-18)"),
+        grounds=("A floor under which the check stays silent; a shorter scan is read "
+                 "exactly as before. A wrong value costs a missed report on a short "
+                 "scan, or a report the null measurement shows does not fire at 100, "
+                 "and never a value or a sigma (accepted 2026-12-18, WP-1316)."),
+        approved="2026-12-18"),
+    Row("rietx.io.formats.hdf5.SUB_POISSON_RATIO", "constant", tier=3, value=0.25,
+        evidence=("a measured scan has a noise ratio near 1 and a noise-free one 0. "
+                  "Measured (WP-1316 handover, 2026-12-18): the noise-free test reel, a broad-peak "
+                  "simulation, and linear and quadratic backgrounds at 1e4 counts all "
+                  "read 0.000; Poisson scans with a peak, 22 mean counts from 0.02 to "
+                  "1e4, 3000 draws each at 104, 300 and 1000 points, never read below "
+                  "0.56. Real whole-count patterns, 26 files under tests/data from about "
+                  "eight instruments (lab X-ray from PANalytical, Rigaku, Philips and "
+                  "the QARR round robin; D1B and LLB neutrons), read 0.46 to 1.51; the two "
+                  "neutron files read 0.46 and 0.57, so a threshold of 0.5 would have "
+                  "fired on a measured pattern. Misses, measured: a noise-free pattern "
+                  "with no background (12.7 sharp, 0.51 broad), one with 400 peaks (3.4), "
+                  "a 3-point moving average of counts (0.45); a 5-point average reads 0.24 "
+                  "and counts scaled by s before rounding about sqrt(s). The 26 files "
+                  "are development data: the value was chosen on them (0.5 was set "
+                  "aside because D1B fired), no held-out set exists, and no real HDF5 "
+                  "reel has been measured with this statistic. No Rietveld program "
+                  "runs such a check (recall, not searched); the estimator is "
+                  "DER_SNR's (Stoehr et al. 2008)"),
+        grounds=("Set a factor of four below raw counts' 1 and under the lowest real "
+                 "file's 0.46, above the noise-free scan's 0, so a draw of counts "
+                 "cannot reach it. It decides "
+                 "only whether a warning prints: the values and the Poisson sigma are "
+                 "kept either way. A smoothed scan between 0.25 and 1 is not reported "
+                 "(accepted 2026-12-18, WP-1316)."),
+        approved="2026-12-18"),
+    Row("rietx.io.formats.hdf5._HALF_NORMAL_MEDIAN", "constant", tier=1,
+        value=0.6744897501960817,
+        evidence=("arithmetic: the median of |z| for a standard normal z, the 0.75 "
+                  "quantile, which turns a median absolute value into a standard "
+                  "deviation (DER_SNR's 1.482602 is its reciprocal)")),
     Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
@@ -6121,8 +6215,12 @@ ROWS: tuple[Row, ...] = (
                   "11-BM NAC as well: there the cell moves at most 0.036 esd from both rows "
                   "at 1, and the off-data ratio is unchanged.  WP-1459's ten-pattern FAP series converges at 0.01, 0.1, "
                   "1 and 10 with the same cell (docs/wp/2062-probe/lambda_series.py).  Failing "
-                  "case: none measured; a scan ending inside a strong reflection's window would "
-                  "ridge an intensity the data partly see.  Data status: development data"),
+                  "case, measured since (WP-2351, docs/wp/2351-measure/ridge_reach.py, one "
+                  "synthetic three-phase family): a scan ending 0.05-0.5 deg below a phase's "
+                  "strongest line ridges it 24-500 esd low, with or without a tail, where the "
+                  "same line with no ridge stays within 1.2 esd; a line whose phase keeps its "
+                  "strongest line on the data stays within 1.3 esd.  Filed to WP-2228.  "
+                  "Data status: development data"),
         grounds=("The ridge acts only on intensities the data barely reach and is named on the "
                  "result (PAWLEY_OFF_DATA_RIDGED); no surveyed program has one, and GSAS-II's "
                  "help says not to refine reflections outside the limits, so the ridge is "
@@ -6565,6 +6663,50 @@ ROWS: tuple[Row, ...] = (
         evidence="arithmetic: that rule's weights (322 +- 13 sqrt 70)/900, halved so the five sum to 1 (a mean over the box)"),
     Row("rietx.model.profiles.box._GAUSS_Z", "constant", tier=1, value=1.6651092223153954,
         evidence="arithmetic: 2 sqrt(ln 2), the Gaussian CDF's erf argument per unit x/G for the FWHM-parameterised Gaussian"),
+    Row("rietx.model.profiles.tail.TAIL_TRUNCATION", "constant", tier=2, value=0.001,
+        evidence=("practice: TOPAS truncates exp_conv_const where the exponential has fallen to "
+                  "0.001 of its value at the line (Technical Reference v8, the convolution "
+                  "keywords; docs/practice.md, 'A one-sided tail on a constant-wavelength line'); "
+                  "a refined extent is read in that convention, so an extent ported from a TOPAS "
+                  "fit means the same kernel here (WP-2351)")),
+    Row("rietx.model.profiles.tail._TAIL_MASS", "constant", tier=1, value=0.999,
+        evidence="arithmetic: 1 - TAIL_TRUNCATION, the truncated exponential's area before normalising"),
+    Row("rietx.model.profiles.tail.TAIL_DECAY", "constant", tier=1, value=6.907755278982137,
+        evidence="arithmetic: ln(1/TAIL_TRUNCATION), the decay rate times the extent"),
+    Row("rietx.model.profiles.tail.TAIL_MEAN_FRACTION", "constant", tier=1, value=0.14376382630008294,
+        evidence=("arithmetic: <t> of the weight exp(-ln1000 t) on [0, 1], 1/ln1000 - 0.001/0.999; "
+                  "the centroid moves by this fraction of m (tests/test_exponential_tail.py)")),
+    Row("rietx.model.profiles.tail.TAIL_SERIES_RATIO", "constant", tier=1, value=0.15,
+        evidence=("arithmetic: dOmega/dm from the closed form keeps 8.7e-12 of its peak at |m| = "
+                  "0.1 G and 4.3e-11 at 0.15 G, the six-point rule 2.2e-14, 2.8e-12 and 6.5e-11 at "
+                  "0.1, 0.15 and 0.2 G, against 40-digit convolution (eta 0 and 1); 0.15 sits below "
+                  "the worst crossing, about 0.18 G, and Omega is within 2e-14 of its peak either "
+                  "side (tests/test_exponential_tail.py; WP-2351)")),
+    Row("rietx.model.profiles.tail.TAIL_GAUSS_ORDER", "constant", tier=1, value=6,
+        evidence=("arithmetic: an n-point Gauss rule is exact to degree 2n-1, so six points leave "
+                  "O((m/G)^12); five would put the crossing lower, where the closed form keeps "
+                  "fewer digits (WP-2351)")),
+    Row("rietx.model.profiles.tail._FWHM_BRACKET_TOL", "constant", tier=1, value=1e-12,
+        evidence=("arithmetic: tailed_fwhm's root finds stop on brackets 1e-12 G wide (the "
+                  "maximum's on 1e-6 G, which moves the height by about its square), so the "
+                  "tailed FWHM is good to 1e-12 G; measured 1.6e-13 relative against a "
+                  "brute-force FWHM over eta 0, 1/2, 1 and |m|/G to 10, asserted at 1e-9 "
+                  "(tests/test_exponential_tail.py; WP-2351)")),
+    Row("rietx.model.profiles.tail._FWHM_MAX_STEPS", "constant", tier="invariant", value=200,
+        evidence=("answer-invariant: caps each of tailed_fwhm's root finds and step "
+                  "doublings, which stop on their brackets within 35 steps for the "
+                  "maximum and 15 for a crossing, doublings included, over eta 0, 1/2, 1 "
+                  "and |m|/G from 1e-3 to 100 (WP-2351)")),
+    Row("rietx.model.profiles.tail._GAUSS_T", "constant", tier=1,
+        value=(0.02129301872005612, 0.11154823092851192, 0.27043984597615073, 0.4876511752604062,
+               0.7342886397684969, 0.939724581244918),
+        evidence=("arithmetic: the nodes of the six-point Gauss rule of the weight exp(-ln1000 t) on "
+                  "[0, 1], 60-digit Stieltjes and Golub-Welsch, derived again by "
+                  "tests/test_exponential_tail.py")),
+    Row("rietx.model.profiles.tail._GAUSS_W", "constant", tier=1,
+        value=(0.32577140666428933, 0.40152369580120817, 0.20366668365522622, 0.05697812726007271,
+               0.010515615798135428, 0.0015444708210681302),
+        evidence="arithmetic: that rule's weights, normalised to sum to 1 (a mean over the kernel)"),
     Row("rietx.model.profiles.pseudovoigt._4LN2", "constant", tier=1, value=2.772588722239781,
         evidence="arithmetic: exp(-4 ln2 x^2/G^2) puts the half maximum at x = G/2"),
     Row("rietx.model.profiles.pseudovoigt._SQRT_LN2_PI", "constant", tier=1, value=0.46971863934982566,
@@ -10079,6 +10221,11 @@ ROWS: tuple[Row, ...] = (
                   'weights) and a real uniform esd (re-export with the esd where the reader '
                   "looks), conditional on each ('If the column is a placeholder... Otherwise'); "
                   'prescribes neither and takes no action (readers.py:206-213)')),
+    Row("PATTERN_SUB_POISSON.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names each reading conditionally, a simulated pattern (quote no chi2, "
+                  "GoF or esd from it) and smoothed or interpolated counts (write the "
+                  "processing's esds to the errors dataset the reader takes as sigma); "
+                  "prescribes neither and takes no action (hdf5.py _sub_poisson)")),
     Row("PATTERN_UNDERSAMPLED.suggestion", "suggestion", value=1),
     Row("PATTERN_X_AXIS_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("says 'Check <field> in the file', the field the message names; takes no "

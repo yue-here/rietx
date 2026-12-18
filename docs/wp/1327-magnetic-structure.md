@@ -140,6 +140,21 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): the stationary-angle finding's wording is
+  asserted by no test (message text).** PR #2188 came from outside and names no work
+  package. This is the open one that owns the magnetic report. WP-2374 planted small errors,
+  one at a time, in the lines PR #2188 wrote and ran every fast test that executes each
+  line. Each error below changes a result or a message, and no test fails. These are missing
+  tests: no defect was found in the code. The judge's reading of each, and the test that
+  would catch it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line
+  numbers are those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every
+  faulted line is still there and none is caught by a test changed since (how: WP-2374's
+  handover entry of that date).
+  - `moment_angle_stationary_diagnostics` (`report/magnetic.py`, 2188-01, -02). It writes
+    "Moving it onto" for one zeroed angle and "Moving them" for several, and the tests
+    assert neither. Missing: the pronoun for one angle and for two.
+
 - **2026-12-08, from [2347](2347-a-cost-grows-no-faster-than-its-problem.md):
   `_partition_into_child_orbits` is O(N²) in Python.** WP-2347's scaling audit
   (inventory row B6) timed `crystallography/magnetic/supercell.py`'s partition
