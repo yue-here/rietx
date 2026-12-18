@@ -110,12 +110,31 @@ def _terms(project) -> list[dict[str, Any]]:
     return out
 
 
-def _kind(instrument) -> dict[str, Any]:
+def _kind(instrument, terms: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the graph needs to draw the background's own controls, by kind.
+
+    A manual background (WP-2382) serves its curve and its points: each
+    point's path, 2θ and height at the working values, and whether the hold
+    register holds it, read off ``terms`` so the two never disagree. A
+    Chebyshev's terms and a P-spline's coefficients are ``terms`` alone. Every
+    kind of ``Background`` is named here, so a new kind fails
+    ``test_every_background_kind_is_served`` until it is given its branch.
+    """
     bkg = instrument.background
     info: dict[str, Any] = {"kind": bkg.kind}
     if bkg.kind == "pspline":
         info["lambda_smooth"] = bkg.lambda_smooth
         info["lambda_units"] = bkg.lambda_units
+    elif bkg.kind == "manual":
+        held = {t["path"]: t["held"] for t in terms}
+        info["curve"] = bkg.curve
+        info["points"] = [
+            {"path": f"instrument.background.h{k}", "two_theta": tt,
+             "height": h.value, "held": held.get(f"instrument.background.h{k}", False)}
+            for k, (tt, h) in enumerate(zip(bkg.two_theta, bkg.heights))]
+    elif bkg.kind not in ("chebyshev", "fixed_plus_chebyshev"):
+        raise ValueError(f"the Background graph has no controls for a {bkg.kind!r} "
+                         "background")
     return info
 
 
@@ -176,9 +195,10 @@ def answer(project, hold: list[str] | None = None) -> Packed:
               "y_background": y_bkg}
     if esd is not None:
         arrays["band_esd"] = esd
+    terms = _terms(project)
     header = {"head": state[0], "pending_holds": list(holds),
-              **_kind(project.refinement.instrument),
-              "terms": _terms(project), **facts}
+              **_kind(project.refinement.instrument, terms),
+              "terms": terms, **facts}
     packed = Packed(header, arrays)
     with _CACHE_LOCK:
         hit = _CACHE.get(project)

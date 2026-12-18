@@ -115,6 +115,11 @@ export interface InstrumentEdit {
   fixed: string[];
   /** the release ran after the edit: the old model built no table (WP-2212) */
   release_after?: boolean;
+  /** a manual background's renumbered points the register held, held again
+   *  at their new paths after the edit (WP-2382) */
+  held?: string[];
+  /** each renumbered point's old path → its new one (WP-2382) */
+  renamed?: Record<string, string>;
   ended: string[];
 }
 

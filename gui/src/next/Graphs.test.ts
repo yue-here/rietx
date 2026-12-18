@@ -141,7 +141,7 @@ describe("the Background graph (rows 63-68)", () => {
     chips[0].click();
     expect(onhold).toHaveBeenCalledWith("instrument.background.c0", true, false);
     expect([...document.querySelectorAll('[aria-label="Type"] button')].map((b) => b.getAttribute("aria-pressed")))
-      .toEqual(["true", "false"]);
+      .toEqual(["true", "false", "false"]);
     expect(document.querySelector<HTMLInputElement>('input[aria-label="Terms"]')!.value).toBe("3");
   });
 
@@ -226,6 +226,75 @@ describe("the Background graph (rows 63-68)", () => {
     times("×20").click();
     flushSync();
     expect(titleText()).toBe("Background (±60 esd)");
+  });
+
+  it("switches Type to a manual background through five points on the current curve (WP-2382)", async () => {
+    const lines: string[] = [];
+    const saved = answer.arrays;
+    const tt = Float64Array.from({ length: 9 }, (_, i) => 10 + 5 * i);
+    (answer as any).arrays = { ...saved, two_theta: tt, y_obs: tt, y_background: tt.map((t) => 100 - t),
+                               band_esd: tt.map(() => 0.1) };
+    try {
+      app = mount(Background, { target: document.body, props: {
+        head: "n1", say: (_kind: string, line: string) => lines.push(line) } });
+      await settle(() => document.querySelectorAll(".chips .term").length === 3);
+      const manual = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Type"] button')]
+        .find((b) => b.textContent === "Manual")!;
+      manual.click();
+      await settle(() => patchInstrument.mock.calls.length > 0);
+      const [sent, label] = patchInstrument.mock.calls[0];
+      expect(label).toBe("background: manual");
+      expect(sent.background).toEqual({
+        kind: "manual", curve: "cubic", two_theta: [10, 20, 30, 40, 50],
+        heights: [90, 80, 70, 60, 50].map((value) => ({ value, vary: true })) });
+      await settle(() => lines.length > 1);
+      expect(lines).toContain(
+        "instrument.background = BackgroundManual.from_points([10.0, 20.0, 30.0, 40.0, 50.0], [90.0, 80.0, 70.0, 60.0, 50.0])");
+    } finally {
+      (answer as any).arrays = saved;
+    }
+  });
+
+  it("offers a manual background's curve and carries a renumbered pending hold (WP-2382)", async () => {
+    const saved = answer.header;
+    const points = [10, 15, 20].map((two_theta, k) => ({
+      path: `instrument.background.h${k}`, two_theta, height: 4, held: k === 1 }));
+    answer.header = { ...saved, kind: "manual", curve: "cubic", points,
+      terms: points.map((p) => ({ path: p.path, value: 4, esd: 0.1, vary: !p.held, held: p.held,
+                                  refinable: true, held_because: null })) } as any;
+    patchInstrument.mockImplementationOnce(async () => ({
+      node_id: "n2", instrument: {}, released: ["instrument.background.h1"], freed: [],
+      held: ["instrument.background.h2"],
+      renamed: { "instrument.background.h1": "instrument.background.h2" },
+      ended: ["instrument.background.h1", "instrument.background.h2"] }) as any);
+    const lines: string[] = [];
+    const onhold = vi.fn();
+    const ondropped = vi.fn();
+    try {
+      app = mount(Background, { target: document.body, props: {
+        head: "n1", holds: new Map([["instrument.background.h1", false]]), onhold, ondropped,
+        say: (_kind: string, line: string) => lines.push(line) } });
+      await settle(() => !!document.querySelector('[aria-label="Curve"]'));
+      // a manual background offers no term chips, and its Type reads Manual
+      expect(document.querySelector(".chips")).toBeNull();
+      const pressed = document.querySelector<HTMLButtonElement>('[aria-label="Type"] [aria-pressed="true"]')!;
+      expect(pressed.textContent).toBe("Manual");
+      const words = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Curve"] button')];
+      expect(words.map((b) => b.textContent)).toEqual(["Cubic spline", "Straight lines"]);
+      expect(words[0].getAttribute("aria-pressed")).toBe("true");
+      words[1].click();
+      await settle(() => onhold.mock.calls.length > 0);
+      const [sent, label] = patchInstrument.mock.calls[0];
+      expect([sent.background.curve, label]).toEqual(["linear", "background: linear curve"]);
+      expect(lines).toEqual(['ref.unhold(["instrument.background.h1"])',
+                             'instrument.background.curve = "linear"',
+                             'ref.hold(["instrument.background.h2"])']);
+      // the pending release on h1 follows its point to h2, after the drop
+      expect(ondropped).toHaveBeenCalledTimes(1);
+      expect(onhold).toHaveBeenCalledWith("instrument.background.h2", false, true);
+    } finally {
+      answer.header = saved;
+    }
   });
 
   it("names the curve alone when the answer has no band to draw", async () => {

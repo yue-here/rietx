@@ -42,6 +42,9 @@ export interface BackgroundHeader {
   kind: string;
   lambda_smooth?: number;
   lambda_units?: string;
+  /** a manual background's curve and points (WP-2382) */
+  curve?: "cubic" | "linear";
+  points?: { path: string; two_theta: number; height: number; held: boolean }[];
   terms: Term[];
   n_free: number;
   n_background_free: number;

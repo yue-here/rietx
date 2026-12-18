@@ -2079,8 +2079,9 @@ class GuiSession:
         (:func:`rehearse`), so a refusal from any leaves the holds, the model
         and the history as they were.
 
-        The answer carries ``released``, ``freed`` and ``fixed`` for the
-        console, and ``ended``: the paths whose old parameter the edit removed
+        The answer carries ``released``, ``held``, ``freed`` and ``fixed`` for
+        the console, ``renamed`` for a manual background's renumbered points
+        (:func:`_register_arms`, WP-2382), and ``ended``: the paths whose old parameter the edit removed
         or redefined, so a client drops its pending edits on them. ``freed``
         and ``fixed`` are what ``set_vary`` returned, never the lists offered
         to it: it can refuse a locked or force-fixed path, and the console
@@ -2101,7 +2102,7 @@ class GuiSession:
         def apply(ref) -> str | None:
             if arms is None:  # no table: the edit's own refusal says why
                 return _edit_on(ref, instrument=instrument, label=label)
-            release, free, fix, _, tableless = arms
+            release, free, fix, _, tableless, hold, _ = arms
             changed["freed"], changed["fixed"] = [], []
             try:
                 # a release is a register verb, which builds the table: on an
@@ -2112,6 +2113,9 @@ class GuiSession:
                 if release and tableless:
                     ref.unhold(release)
                     node = ref._head_id
+                if hold:  # a renumbered point keeps its hold (WP-2382)
+                    ref.hold(hold)
+                    node = ref._head_id
                 if free:
                     changed["freed"] = sorted(ref.set_vary(free, True))
                     node = ref._head_id
@@ -2119,15 +2123,17 @@ class GuiSession:
                     changed["fixed"] = sorted(ref.set_vary(fix, False))
                     node = ref._head_id
             except ValueError as exc:  # a register verb's refusal, in its words
-                raise GuiError(str(exc), where=release + free + fix) from None
+                raise GuiError(str(exc), where=release + free + fix + hold) from None
             return node
 
-        if arms and (arms[0] or arms[1] or arms[2]):
+        if arms and (arms[0] or arms[1] or arms[2] or arms[5]):
             rehearse(p.refinement, apply)
         node = apply(p.refinement)
-        release, _, _, ended, tableless = arms or ([], [], [], [], False)
+        release, _, _, ended, tableless, hold, renamed = (
+            arms or ([], [], [], [], False, [], {}))
         return {"node_id": node, "released": release, "freed": changed["freed"],
                 "fixed": changed["fixed"], "release_after": tableless,
+                "held": hold, "renamed": renamed,
                 "ended": ended, **self.instrument()}
 
     def structure_position(self, body: dict) -> dict:
@@ -5332,13 +5338,42 @@ def _validate(model, payload, where: str, context=None):
 _LEADING_PATH = re.compile(r"\b((?:phases|instrument)\.[\w.]*[\w])")
 
 
+def _manual_moves(before, after) -> dict[str, str] | None:
+    """Where each kept point of a manual background goes, old path → new path.
+
+    ``None`` unless both backgrounds are manual (WP-2382). A height's path is
+    its point's place in 2θ order, so adding or deleting a point renumbers every
+    point after it, and a hold on ``h3`` would land on another point. The Background
+    graph adds or deletes one point an edit, and a move keeps its neighbours, so
+    a point is told by these two rules:
+
+    - the same number of points: point k is point k (a move, or a height typed);
+    - another number: a point is the one at the same 2θ, exactly, since every
+      point the edit did not touch is sent back as the server served it.
+
+    A point with no partner in the new list was deleted, and a new point with
+    none was added.
+    """
+    if before.kind != "manual" or after.kind != "manual":
+        return None
+    old, new = list(before.two_theta), list(after.two_theta)
+    if len(old) == len(new):
+        pairs = {k: k for k in range(len(old))}
+    else:
+        at = {tt: j for j, tt in enumerate(new)}
+        pairs = {k: at[tt] for k, tt in enumerate(old) if tt in at}
+    return {f"instrument.background.h{k}": f"instrument.background.h{j}"
+            for k, j in pairs.items()}
+
+
 def _register_arms(refinement, instrument: Instrument
-                   ) -> tuple[list[str], list[str], list[str], list[str], bool] | None:
+                   ) -> tuple[list[str], list[str], list[str], list[str], bool,
+                              list[str], dict[str, str]] | None:
     """What replacing the instrument asks of the hold and free registers (WP-2229).
 
-    Returns ``(release, free, fix, ended, tableless)``, or ``None`` when the
-    new model builds no parameter table, whose refusal ``Refinement.edit``
-    gives. ``tableless`` says the old model builds none.
+    Returns ``(release, free, fix, ended, tableless, hold, renamed)``, or
+    ``None`` when the new model builds no parameter table, whose refusal
+    ``Refinement.edit`` gives. ``tableless`` says the old model builds none.
 
     When only the *old* model builds none (a free capillary offset with no
     ``goniometer_radius_mm``, which a ``vary`` set after construction lets
@@ -5371,6 +5406,13 @@ def _register_arms(refinement, instrument: Instrument
     - ``ended``: every path whose old parameter the edit removed or
       redefined, where a pending edit typed against the old model no longer
       applies.
+    - ``hold`` and ``renamed`` (WP-2382): a manual background's point keeps
+      its identity across a renumbering (:func:`_manual_moves`). ``renamed``
+      maps each renumbered point's old path to its new one, so a client moves
+      its pending edits with it. Its old path is *ended* and its new one
+      *built*, as above, and ``hold`` lists the new paths of the points the
+      register held, held again after the edit. A held point stays out of
+      ``free`` and ``fix``, since a hold outranks a vary flag.
 
     Instrument paths only. A structure edit carries its holds through a
     renumbering of atoms (``Refinement.edit``, #1264), which a comparison by
@@ -5385,24 +5427,33 @@ def _register_arms(refinement, instrument: Instrument
     before, after = refinement.instrument.background, instrument.background
     rebased = (before.kind != after.kind
                or getattr(before, "breakpoints", None) != getattr(after, "breakpoints", None))
+    moves = _manual_moves(before, after)
+    renamed = {a: b for a, b in (moves or {}).items() if a != b}
     try:
         old = {e.path for e in ParameterTable(refinement.structure,
                                               refinement.instrument).entries}
     except ValueError:
         release = sorted(h for h in refinement._user_holds if h.startswith("instrument.")
                          and (h not in new
-                              or (rebased and h.startswith("instrument.background."))))
-        return release, [], [], release, True
+                              or ((rebased or renamed)
+                                  and h.startswith("instrument.background."))))
+        return release, [], [], release, True, [], {}
     redefined: set[str] = set()
     if rebased:
         redefined = {p for p in old if p.startswith("instrument.background.")}
+    elif moves is not None:
+        # a manual background's height is redefined where its point is not the
+        # one that held the path before: deleted, added or renumbered
+        redefined = {p for p in old & new.keys()
+                     if p.startswith("instrument.background.h") and moves.get(p) != p}
     ended = (old - new.keys()) | redefined
     built = {p for p in new if p not in old or p in redefined}
     release = sorted(refinement._user_holds & (ended | built))
-    free = sorted(p for p in built if new[p].vary)
+    hold = sorted(renamed[p] for p in refinement._user_holds if p in renamed)
+    free = sorted(p for p in built if new[p].vary and p not in hold)
     declared = set(refinement._free_paths)
-    fix = sorted(p for p in built if not new[p].vary and p in declared)
-    return release, free, fix, sorted(ended), False
+    fix = sorted(p for p in built if not new[p].vary and p in declared and p not in hold)
+    return release, free, fix, sorted(ended), False, hold, renamed
 
 
 def rehearse(refinement, apply: Callable[[Any], Any]) -> None:
