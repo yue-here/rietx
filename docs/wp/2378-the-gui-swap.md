@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; params round 2 (x, y, z heads, the U^ij tensor's one box, the formula hint, the wider name list, the ⋯'s clearances) is built and four of its visual choices wait on the maintainer; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow waits on a layout call; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; params round 2 (x, y, z heads, the U^ij tensor's one box, the formula hint, the wider name list, the ⋯'s clearances) is built and four of its visual choices wait on the maintainer; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow is fixed (the panel opens at the atom table's width); the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -413,10 +413,14 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       (`next/Frame.svelte:phaseNames`), and `lib/paramtree.ts:phaseTitle` is the one fallback
       for a phase with no name. `tests/test_gui_phase_name_browser.py` checks a node out with
       a real right-click and reads the heading.
-- [ ] **The atom table overflows with the U^ij matrix open** (second review page, question 2,
+- [x] **The atom table overflows with the U^ij matrix open** (second review page, question 2,
       2026-12-17: "with the matrix open, the Biso column runs past the window's right edge.
-      The table scrolls sideways."). Measured, not built: it waits on the maintainer's call
-      in the "review fixes" handover entry below.
+      The table scrolls sideways."). Yue, 2026-12-18, on the three options: "uij is going to
+      be quite rare, factor that in and make your decision." Settled by Claude under Yue's
+      2026-12-18 instruction: the model panel opens at the width this project's atom table
+      needs as it first draws, never narrower than 785 px. A U^ij matrix counts only where an
+      atom has one. The graphs keep their floor, and a dragged width wins. Built; the
+      "panel width" handover entry below has the widths.
 - [x] **The Background graph's title gives the band's width** (second review page, question 3,
       Yue, 2026-12-17: "Can we just say background (+-n esd)? Obviously clean up the symbols.").
       The title reads `Background (±3 esd)`. The number is the band's half-width as drawn, so
@@ -502,6 +506,74 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-18, panel width** — The model panel now opens at the width the project's atom
+  table needs. This answers the U^ij overflow item above. PR #PRNUM carries this work.
+
+  *The answer and the decision.* The "review fixes" entry below offered three options: (A)
+  open the panel at the atom table's width, (B) keep 785 px and scroll, (C) fewer U^ij
+  digits. Yue, 2026-12-18: "uij is going to be quite rare, factor that in and make your
+  decision." The ghostshift lead decided, under that instruction: open the panel at the
+  width this project's atom table needs as it opens, never narrower than today's 785 px
+  default. A U^ij block counts only when an atom in the project has one. Settled by Claude
+  under Yue's 2026-12-18 instruction. It differs from the prototype in one way. The
+  prototype measures with every section open, so a project with no anisotropic atom would
+  pay for a matrix it never draws. Here the table is measured as it draws.
+
+  *Built.* `next/Params.svelte` measures each atom table as the structure lands. It lays the
+  table out once at `max-content`, reads its width against its box, and puts it back in the
+  same task, so nothing is painted in between. It reports the widest table's excess and
+  the head it loaded at (`onatomwidth`). `next/Frame.svelte` adds the panel's own chrome
+  and opens the panel there, through `lib/workflows.ts:panelWidth`, which now takes the
+  table's need. That function already floors at 785 px and leaves the graphs their
+  density's floor. One report is taken per project read. A later table change, such as
+  ticking Anisotropic ADPs or a fit's esds, scrolls sideways and moves no layout, under
+  the 2026-11-07 rule that a click never moves a region. A width kept in the project's
+  `ui` (`side_width`) wins. Double-clicking the sash returns to the measured width.
+
+  *No visible jump.* Each painted frame was recorded from before the page's first script.
+  The first version reported after the Wyckoff letters loaded, so the table drew at 785 px
+  for a frame or two and then the panel widened. The report now goes as the structure
+  lands. The panel takes its width in the frame the table first draws in. The one move
+  left is from 785 px with the table still loading to the measured width; the graphs have
+  not drawn yet at that point. A report at head null, from Parameters' load at mount, is
+  taken for the page's first project, since the shell has no head yet then.
+
+  *Measured.* Fluorapatite example at first open, 1440 × 900, chromium, no fit. The model
+  panel's width, and what the graphs give up against 785 px (they had 655 px):
+
+  | density | plain | with CA1 anisotropic |
+  |---|---|---|
+  | Reading | 824 px, −39 | 827 px, −42 |
+  | Default | 793 px, −8 | 795 px, −10 |
+  | Compact | 785 px, 0 | 785 px, 0 |
+
+  The Biso column's ink now sits 12 px inside its box in every cell: that is the last
+  column's own padding. Before, it was cut by 26 px (plain) and 29 px (anisotropic) at
+  Reading. At Default the ink fitted, but the table was 7 px wider than its box, so it
+  scrolled sideways by its padding. That is why Default now costs 8 px. After a fit the
+  esds shorten the coordinates: reopened after the default fit, plain fap opens at 815 px
+  at Reading and 785 px at Default. The graphs' floors (398, 382 and 366 px) are far from
+  binding at 1440.
+
+  *Test.* `tests/test_gui_panel_width_browser.py` opens fap plain and with CA1 anisotropic,
+  at each density, and reads the Biso column's ink against its box and the panel. It checks
+  the graphs keep their floor, and that no painted frame shows the table at a second width.
+  A real drag on the sash, a reload, and the dragged width opens; a double-click returns to
+  the measured one. Without the fix three of the seven fail: both Reading rows and the
+  dragged-width row. `lib/workflows.test.ts` covers `panelWidth`'s clamp.
+
+  *Settled.* (1) The need is the table's own box, its last column's 12 px padding included,
+  never the ink alone. The ink fits at Default with 5 px to spare, but the box scrolled.
+  (2) Measured once per project read, never again on a density change in Settings. A
+  density change keeps the open width, as it keeps a dragged one. (3) A hidden Parameters
+  tab at open (a recovered Interactive draft, a workflow's steps) measures nothing; the
+  panel opens at 785 px or the workflow's own width.
+
+  *Not generalised.* The Peaks and indexing workflow keeps its declared 952 px rather than a
+  measured candidate table.
+
+  *Questions for the maintainer.* None.
 
 - **2026-12-17, sliders round 2** — Five of the maintainer's answers on his second review page
   (yue-here/rietx-review, `2378/round-2/README.md` at `00542bc8`, questions 3, 4, 5, 6 and 10).
