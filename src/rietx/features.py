@@ -445,6 +445,15 @@ FEATURES: dict[str, Feature] = {
             "background § A measured background",
         ),
     ),
+    "manual_background": Feature(
+        "A manual background through user-placed points",
+        parameters=(
+            "instrument.background.h*",
+        ),
+        theory=(
+            "background § A manual background",
+        ),
+    ),
     "background_estimation": Feature(
         "Model-free background estimate (auto_background)",
         theory=(

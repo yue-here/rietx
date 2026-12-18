@@ -315,7 +315,9 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   an order of magnitude with its K and beside its separability verdict.
 - **Weights**: the file's esd column when present (readers), Poisson √max(y,1) only as fallback; a
   σ ≤ 0 is no weight and leaves the fit, never a floor (WP-1952). Subtract no background: hold a
-  measured blank (`BackgroundFixedPlusChebyshev`), co-refine an estimate (`BackgroundPSpline`); a held one biases Biso (#1657).
+  measured blank (`BackgroundFixedPlusChebyshev`), co-refine an estimate (`BackgroundPSpline`); a held one biases Biso (#1657). A user may
+  hold a placed point of a manual background (`BackgroundManual`, WP-2382), and the report
+  reads each held one against the data (`BACKGROUND_POINT_ABOVE_DATA`).
 - **The observation count is reflections, not points — and it gates nothing** (WP-1071).
   `n_points` is the algorithm's N, and refining against it outruns the data in silence (McCusker
   §9). `optimize.statistics` is the one authority: `count_unique_reflections`,
