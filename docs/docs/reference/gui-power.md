@@ -262,6 +262,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/project/copy` | copy the `.rex` folder, history included, to a `directory` under a `name`; the session stays on the original |
 | `POST /api/project/rename` · `POST /api/project/move` | rename the folder in place; move it into another `directory` |
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
+| `POST /api/project/reveal` | show the project's folder in the file manager, with the platform's own command; it takes no path, and a run does not refuse it |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
 | `GET /api/params` · `PATCH /api/params` | every parameter row, and the functions a formula may call; value, vary, hold, limit, restraint and position edits, user variables (a declared one's limits too), ties, and Make equal's groups (`equal`, `tie_equal`) |
 | `POST /api/params/formula` | what a value typed as a formula would do, without doing it: `{path, formula, variables}` answers its kind (a value, a linear tie or a formula tie), the call it makes and the value it gives |
@@ -324,6 +325,8 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/export/reflections` · `POST /api/export/result_json` | the reflection list; the whole result |
 | `POST /api/export/instrument_profile` | the instrument, answered from the project because it needs no result |
 | `POST /api/export/script` | the console as a Python script; the page holds the session's calls, so the body carries the text as `script` and the route only writes it |
+| `POST /api/export/topas` · `POST /api/export/fullprof` | the working model as another program's input, through `write_topas_inp` (a whole input, the data beside it as `.xye`) and `write_fullprof_pcr`, both under `strict=False`; refused for a Le Bail or Pawley project. `notes` lists each setting the file changed or left out, as `level`, `code`, `message` and `where`. With `"preview": true` the route writes nothing and answers `notes`, `lost` and `manual`: `lost` is the export dialog's list, groups of `setting` and `instead` (`null` for a setting left out), and `manual` the link to that program's part of the manual |
+| `POST /api/export/gsas2` · `POST /api/export/gsas` | the phases with the instrument file beside them: `write_gsas2_phase_cif` and `write_gsas2_instprm`, or `write_gsas_exp` and `write_gsas_prm` (under `strict=False`); the answer lists both files, `notes` holds what each writer left out, and `"preview": true` answers `notes`, `lost` and `manual` as above |
 | `POST /api/export/series_table` | the last series answer, one row per pattern, as `SeriesResult.write_csv` writes it; refused with `NO_SERIES_RESULT` until a series has completed |
 | `POST /api/upload/pattern` · `POST /api/upload/cif` · `POST /api/upload/instrument` | the three routes whose body is raw bytes rather than JSON: a file goes up as itself, with its name and reader options in the query string |
 | `GET /api/upload/pattern/scans` | what each scan in a multi-scan file is, fetched when the picker is opened |

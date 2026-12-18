@@ -201,6 +201,8 @@ export const api = {
   renameProject: (name: string) => call("POST", "/api/project/rename", { name }),
   moveProject: (directory: string) => call("POST", "/api/project/move", { directory }),
   closeProject: () => call("POST", "/api/project/close"),
+  /** Show the project's folder in the platform's file manager (WP-2378). */
+  revealProject: () => call("POST", "/api/project/reveal"),
 
   params: () => call("GET", "/api/params"),
   /** Values, vary flags and (WP-2126) holds, limits and value restraints, in
@@ -441,7 +443,7 @@ export const api = {
   /** One export kind; with `directory` it is written there rather than into
    *  `exports/`, and an existing file is refused unless `overwrite` (WP-2133). */
   export: (kind: string, body: { directory?: string; filename?: string; overwrite?: boolean;
-                                 script?: string } = {}) =>
+                                 script?: string; preview?: boolean } = {}) =>
     call("POST", `/api/export/${kind}`, body),
   events: (since: number) => call("GET", `/api/events?poll=1&since=${since}`),
 };
