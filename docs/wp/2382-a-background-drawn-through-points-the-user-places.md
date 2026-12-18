@@ -523,9 +523,19 @@ npm --prefix gui test && npm --prefix gui run check
   `Instrument`; § What was measured); the Si 640c and Kapton validation; a live curve preview
   during a drag (a visual question for Yue); the magnetic width stage frees `c*` only, so it
   never frees `h*` (Mike's area).
+  *Code review* (`/code-review high --fix`): two fixes landed. Held now means the user's hold
+  on the height, not "left still by the last stage", so a lone stage freeing the zero shift no
+  longer reports every height held (test added); and a failed reload after a point edit no
+  longer locks the graph. Two findings are declined here as design calls: the magnetic plans
+  free `instrument.background.c*` and so never a manual height (Mike's area; the report then
+  names the heights as unrefined, so it is not silent), and `Refinement.edit` keeps holds and
+  ties by path, so inserting or deleting a point through the python API moves a hold onto a
+  neighbouring point (the GUI carries them itself). The second wants a carry or a refusal in
+  `edit`, as atom renumbering has (#1264).
   *Gotchas*: deleting a point or switching kind prints a harmless "restored parameter path(s)
   no longer exist" warning from `refine.py`.
-  *Next*: Yue answers the question above; then the Si 640c validation row.
+  *Next*: Yue answers the question above; then `Refinement.edit`'s hold carry for a renumbered
+  point; then the Si 640c validation row.
 
 - **2026-12-17** — Filed for a decision. A point background has been asked for twice, and the
   question is what the points do in the fit. Practice splits: GSAS-II starts a function from them,
