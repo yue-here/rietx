@@ -15629,7 +15629,19 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     isotropic law alone would under-read it; WP-2107), a live monochromator
     box (the line is a pseudo-Voigt convolved with a box of its own width,
     which the census's FWHM reads and the Caglioti law leaves out; WP-2324),
-    or a width law that is not finite and positive on the grid.
+    a time-of-flight pattern (the census reads a width in deg 2θ), a width
+    law that is not finite and positive on the grid, or a pattern with no
+    census (too few points, or no line clears detection:
+    :func:`~rietx.indexing.peaks.width_census`).  Each decline is silent here
+    and listed in the code's help entry, since a screen that does not run on
+    the model the caller declared tells no fit from another (WP-2351, a
+    blind-checked call).
+    An instrument tail is compared, not declined: each line's width is the
+    tailed line's own FWHM at the census line's angle
+    (:func:`~rietx.model.profiles.tail.tailed_fwhm`), which is what the
+    census's half-height crossings read (WP-2351: the census-to-model ratio
+    held at 1.13-1.17 for m from 0 to -0.6° on a Cu Kα lab pattern, where the
+    untailed law's drifted to 2.18).
     Only phases the data can see (``significance`` at or above
     :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, with a line in range)
     take part: an invisible phase's width explains no line of the census.
@@ -15643,10 +15655,11 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
 
     # constant wavelength only: the census reads the Caglioti instrument
     # width in deg 2θ, which a bank's profile_tof is not
-    if not model.phases or _is_tof(model) or getattr(model, "box", False) or any(
-            ph.microstrain is not None
-            or any(eq.target in WIDTH_TARGETS for eq in ph.peak_equations)
-            for ph in structure.phases):
+    if (not model.phases or _is_tof(model) or getattr(model, "box", False)
+            or any(
+                ph.microstrain is not None
+                or any(eq.target in WIDTH_TARGETS for eq in ph.peak_equations)
+                for ph in structure.phases)):
         return []
     tt = np.asarray(model.tt, dtype=np.float64)
     fwhm_inst = np.asarray(model.instrument_fwhm_deg(tt, values), dtype=np.float64)
@@ -15657,6 +15670,9 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     if census is None:
         return []
     positions, measured = census
+    tail = (None if getattr(model, "inst_tail", None) is None
+            else np.broadcast_to(model._tail_extent_at(positions, values),
+                                 np.shape(positions)))
     # only a phase the data can see is a candidate for "the closest width": a
     # phase at its scale floor contributes nothing to the lines measured, so
     # its width — a seeded or runaway lor_size — would otherwise be free to
@@ -15669,7 +15685,7 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
         if line_counts[ip] == 0 or support[ip] < sigma:
             continue
         (w1, w2), = model._width_block(ip, values, [positions], 0.0)
-        fw = np.asarray(model.peak_fwhm(w1, w2), dtype=np.float64)
+        fw = np.asarray(model.peak_fwhm(w1, w2, tail=tail), dtype=np.float64)
         if np.all(np.isfinite(fw)):
             modelled[ip] = (structure.phases[ip].name, float(np.median(fw)))
     return refinement_width_diagnostics(measured, modelled)

@@ -291,6 +291,7 @@ describe("one filled primary per view", () => {
       "next/Indexing.svelte": 2,
       "next/Instrument.svelte": 1,
       "next/Plan.svelte": 1,
+      "next/Scans.svelte": 1,
       "next/Series.svelte": 5,
       "next/SpaceGroup.svelte": 1,
       "next/Start.svelte": 1,

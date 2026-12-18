@@ -79,6 +79,12 @@ from rietx.model.geometry import (
 from rietx.model.microstructure import BOUND_QUANTILE
 from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.box import BOX_GL_ORDER, BOX_SERIES_RATIO
+from rietx.model.profiles.tail import (
+    TAIL_GAUSS_ORDER,
+    TAIL_MEAN_FRACTION,
+    TAIL_SERIES_RATIO,
+    TAIL_TRUNCATION,
+)
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
     CLOSING_SKIP_EXTENT_FWHM_RATIO,
@@ -343,6 +349,12 @@ MYST_SUBSTITUTIONS = {
     # the monochromator box's small-box quadrature switch and order (WP-2324)
     "BOX_SERIES_RATIO": f"{BOX_SERIES_RATIO:g}",
     "BOX_GL_ORDER": BOX_GL_ORDER,
+    # the exponential tail's truncation, centroid fraction and small-extent
+    # rule (WP-2351)
+    "TAIL_TRUNCATION": f"{TAIL_TRUNCATION:g}",
+    "TAIL_MEAN_FRACTION": f"{TAIL_MEAN_FRACTION:.4f}",
+    "TAIL_SERIES_RATIO": f"{TAIL_SERIES_RATIO:g}",
+    "TAIL_GAUSS_ORDER": TAIL_GAUSS_ORDER,
     "NODES_PER_FWHM": NODES_PER_FWHM,
     "CLOSING_NODES_PER_FWHM": CLOSING_NODES_PER_FWHM,
     "CLOSING_SKIP_EXTENT_FWHM_RATIO": CLOSING_SKIP_EXTENT_FWHM_RATIO,

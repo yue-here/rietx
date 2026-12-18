@@ -381,7 +381,8 @@ def test_the_build_clears_only_its_own_output(tmp_path):
 def test_the_suite_stays_out_of_the_wheel_and_the_sdist():
     cfg = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["hatch"]["build"]["targets"]
     assert cfg["wheel"]["packages"] == ["src/rietx"]
-    assert "/tests" in cfg["sdist"]["exclude"]
+    assert "exclude" not in cfg["sdist"]  # an include list, so a new directory stays out
+    assert not [p for p in cfg["sdist"]["only-include"] if p.strip("/").split("/")[0] in ("tests", ".", "")]
     assert not any("eval_skill" in str(v) for v in cfg["wheel"].get("force-include", {}).values())
 
 
