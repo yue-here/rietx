@@ -1812,6 +1812,12 @@ only when a session opened it. The budget is its bytes as WP-2307 landed it;
 the ceiling takes `REFERENCE_GAP_BYTES`, since no merge has grown it. The row
 needs the file on the tree, so it lands after the file, alone.
 
+### `docs/DESIGN-RULES.md` re-pinned  13 328 B (WP-2370  2026-12-15)
+
+Three passages left the rules, each said a second time in the same file or computed
+by `tests/validation_matrix.py`: 13 666 -> 13 328 B. The budget is the landed bytes and
+the ceiling falls by the same 352 B, as WP-2009's pass did it.
+
 ## What a session's reading costs
 
 Measured 2026-09-30 for `/pr-review`
@@ -2099,6 +2105,8 @@ lanes, the ten trial sessions first:
 | 2026-11-12 | d64d4e39 | 2 | 0 | 0K | 9 | 19K | 1.44 | 0 / 0 | -0.72 | -3% |
 | 2026-11-13 | 3f3ab8ac | 1 | 4 | 0K | 5 | 6K | 1.00 | 1 / 0 | +0.28 | +5% |
 | 2026-11-21 | 58fcb0cd | 4 | 0 | 0K | 4 | 7K | 0.75 | 0 / 0 | +2.33 | +14% |
+| 2026-12-15 | e62fee0f | 1 | 0 | 0K | 6 | 19K | 2.31 | 0 / 0 | +3.41 | +19% |
+| 2026-12-15 | ec4c08dc | 2 | 2 | 0K | 9 | 15K | 2.34 | 1 / 0 | +3.80 | +13% |
 
 Session 38257a74 (WP-1523) resumed its one lane by `SendMessage` with a
 revised design after the first report. The tool counts that as no redo, and the

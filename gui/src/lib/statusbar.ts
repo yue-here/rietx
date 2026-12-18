@@ -25,6 +25,14 @@ export function runWords(run: RunState | null): string {
   return text;
 }
 
+/** A reopened project's saved series has no curves, so the Map has the
+ *  server replay each fit (WP-2376 task 3). Its count is said in the status
+ *  bar as a running series' is, `(k/N)` after the words (Yue 2026-12-17:
+ *  "Status bar is the right place."). */
+export function recomputeWords(done: number, of: number): string {
+  return `Recomputing fits (${done}/${of})`;
+}
+
 /** The modifier a shortcut is written with on this platform. */
 export function modifier(platform: string): string {
   return /Mac|iPhone|iPad/.test(platform) ? "⌘" : "Ctrl+";

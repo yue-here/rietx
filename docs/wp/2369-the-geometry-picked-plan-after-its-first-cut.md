@@ -1,0 +1,132 @@
+# WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
+
+Milestone: generality · Status: ⬜
+Track: The audits
+Depends on: —
+Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
+
+## Goal
+
+The geometry-picked default plan that WP-2015 shipped reaches every path that runs a plan,
+and each question it left open has a ruling or a recorded answer. A joint fit picks each
+histogram's position correction from that histogram's declared geometry and records what it
+held at package defaults, and the importers, presets and stored plans read the geometry the
+way the ruling on item 2 says.
+
+## Context
+
+**What WP-2015 shipped** (PR #1405, merged 2026-12-11, `d49eaadb9`). `Geometry.kind` has an
+`unstated` member, the default for a hand-built instrument, and a fit on it raises
+`GEOMETRY_UNSTATED`. On a declared Bragg-Brentano instrument the default plan frees the
+specimen displacement in place of the zero, in all three modes (the maintainer's ruling of
+2026-11-16; never both). `RefinementResult.instrument_at_defaults` lists the instrument
+values held at a package default (`refine._instrument_at_defaults`, named by the ruling of
+2026-12-09). The closed WP's file holds the measured families and both review rounds.
+
+**Where the leftovers are recorded.** Issue #1409 holds the ten leftovers of PR #1405 in
+full, by number, written by Michael Gaultois's agent; the maintainer's triage comment
+(2026-11-05) says which are stale in part. Every item below is carried undecided from
+WP-2015's `### Inherited`, which the close consumed. None was ruled here.
+
+### Inherited
+
+- **2026-12-13, from WP-2015's close (the bookkeeping PR #2217): carried undecided.** Each
+  item was checked against the tree at `a38968482` only as far as the note says.
+  - **Issue #1409 items 1 and 6, joint fits.** Item 1 is stale in part: WP-2102 (#1413)
+    moved both `multi.py` call sites to `resolve_plan(plan, mode)`, so a joint fit takes the
+    mode substitution. Still open: the geometry addition, a per-histogram fact whose
+    displacement path differs per histogram, so routing it needs a design first; and item 6,
+    `instrument_at_defaults`, which `multi.py` never writes (no occurrence in the file at
+    `a38968482`), so a joint fit's result leaves it at `None`, read as "not recorded".
+    WP-2103 (a joint fit's verbs) edits the same call sites.
+  - **Issue #1409 item 2, waits on a ruling.** The importers that state a geometry: the
+    `.instprm` reader with no `Diff-type` (GSAS-II's fallback, Bragg-Brentano if a Kα2 line
+    exists), the `.prm` reader, `io/recipe.py` (`debye_scherrer`, K = 0.99), `rietx index
+    --geometry` (default `debye_scherrer`), the neutron presets, the GSAS TOF readers and
+    `gui/imports.suggest_instrument`. Whether they read `unstated` instead changes what a
+    stored calibration opens as. In review round 1 of PR #1405 Claude settled that they
+    keep their stated fallbacks (WP-2015's question 6); that settlement is evidence, not a
+    ruling.
+  - **Issue #1409 item 8, waits on a ruling.** The geometry addition is keyed on the name the
+    caller typed: on Bragg-Brentano, `fit(plan="mccusker_default", mode="lebail")` runs
+    `profile_only` plus the displacement, while `fit(plan="profile_only", mode="lebail")`
+    runs it without. Whether every preset that frees the zero gains the displacement on
+    Bragg-Brentano is the question.
+  - **Issue #1555, waits on a ruling: whether an X-ray plan frees axial asymmetry by
+    default.** The maintainer's ruling of 2026-11-16 keeps it a separate question. The
+    reporter proposes a last stage freeing FCJ S/L and H/L, tied equal, started at 0.02, on
+    X-ray Bragg-Brentano and capillary data. Measured by the reporter at `a23d06e14`, never
+    rerun: χ²_red falls on five X-ray families (SRM 660c 7.540 → 4.052, with
+    `RESOLUTION_NOT_POSITIVE` appearing; SRM 1976a 5.430 → 4.139; FAP 2.798 → 2.551; 11-BM
+    Si 640c 1.532 → 1.336; NAC + CaF₂ 9.402 → 7.884), and a synthetic null and HB-2A
+    neutron data do not move. The 11-BM cells move: Si 640c 5.430877 → 5.431093 Å (+40 ppm,
+    5-29× the FCJ fit's esd), NAC +46 ppm. A χ² table cannot be a new default's evidence
+    (root CLAUDE.md, Rules 1 and 4); the cell shift can, once someone says which cell is
+    nearer a certificate independent of the 11-BM wavelength calibration. WP-2015's B7
+    keeps a calibrated instrument's axial terms fixed. McCusker et al. (1999), *J. Appl.
+    Cryst.* 32, 36-50, p. 41, call an axial-divergence asymmetry function essential.
+    Checked at `98d7ba8e3` (2026-11-15): `mccusker_structural` frees no axial path,
+    `lab_bragg_brentano` and `lab_calibrate` free `axial_sl`, neither frees `axial_hl`.
+  - **Issue #1409 items 3, 4, 5, 7, 9 and 10, open on the tree.** Not named by the triage
+    that ordered this close; carried so the close loses none. Item 3: the preset goniometer
+    radius (`BRAGG_BRENTANO_RADIUS_MM`, 217.5 mm) rescales a reported displacement by
+    R/217.5 on any other goniometer and is not in `instrument_at_defaults` (the function
+    lists the geometry, polarisation and Kα2 ratio only, read at `a38968482`). Item 4: a
+    calibrated profile is still freed by `mccusker_default`; WP-2365 (closed) made the
+    loaders return every term `vary=False`, but a plan replaces vary flags, so only a hold
+    keeps them (not re-measured here). Item 5: a QPA minor phase's structure is freed by
+    the default plans. Item 7: a stored plan keeps the geometry it was stored under; PR
+    #1405 made such a plan read as edited, and re-resolving it on a geometry change stays
+    open. Item 9: `instrument_at_defaults` lists a held polarisation in Le Bail and Pawley
+    fits, where the answer does not rest on K (no mode condition in the function at
+    `a38968482`). Item 10: texture on an unstated geometry is refused at compile, not at
+    build (`model/preferred_orientation.py`'s `TEXTURE_SAMPLE_PSI_DEG` comment, at
+    `a38968482`). Items 3, 4 and 5 are cases (4), (1) and (2) of Michael Gaultois's second
+    read of WP-2002's batch (PR #1050, 2026-10-20, agreed by the maintainer that day); his
+    case (3), the `debye_scherrer` preset's polarisation K = 0.99 against a lab capillary
+    with a Cu tube, now shows in `instrument_at_defaults` when held and is otherwise open.
+  - **Issue #1233's two remaining suggestions.** Its main finding, a Bragg-Brentano plan
+    freeing the zero where the displacement belongs, is what PR #1405 changed, in all three
+    modes. Still open: a report finding when the free offset's angular form does not match
+    the declared geometry, and manual text saying a cell's accuracy from a standard needs
+    the instrument's aberration model. The issue stays open; nothing here closes it.
+
+## Non-goals
+
+- Re-deciding WP-2015's rulings: Bragg-Brentano frees the displacement in place of the
+  zero, the name `unstated`, the field name `instrument_at_defaults`.
+- A geometry inferred from the data or the file (WP-2015's non-goal).
+
+## Tasks
+
+- [ ] Bring items 2 and 8 and issue #1555 to the maintainer as one brief, each with its
+      measurement (the #1555 cell shift against a certificate, not χ²).
+- [ ] Joint fits: the per-histogram geometry addition and `instrument_at_defaults` (items 1
+      and 6), designed with WP-2103's owner of the same call sites.
+- [ ] Items 3, 4, 5, 7, 9 and 10 and the K = 0.99 case: each built, ruled, or recorded as
+      declined with its reason.
+- [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
+- [ ] Skill: the row an agent driving rietx needs from whatever lands, or "none" and why.
+
+## Acceptance
+
+```sh
+.venv/bin/python -m pytest tests/test_geometry_unstated.py tests/test_audit_table.py -q
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
+.venv/bin/python -m ruff check src tests examples
+```
+
+## References
+
+- WP-2015's file (closed 2026-12-13): the measured families, both review rounds, the rulings.
+- Issue #1409 (the ten leftovers), issue #1555 (axial asymmetry), issue #1233 (the offset a
+  preset frees).
+- McCusker, L. B. et al. (1999). J. Appl. Cryst. 32, 36-50, § 5 and p. 41.
+
+## Handover log
+
+- **2026-12-13** — filed at WP-2015's close (bookkeeping PR #2217), carrying its
+  `### Inherited` undecided. No open WP owns the geometry-picked plan's seam: WP-2103 owns
+  a joint fit's verbs (hold, tie, set values) on the parametric milestone and edits the same
+  `multi.py` call sites, so it is named in the joint-fit item rather than folded into. Next:
+  the first task, since its three rulings decide the shape of the rest.
