@@ -106,8 +106,16 @@ describe("the formula editor (WP-2378 row 94)", () => {
     // the variables, the values a tie may follow, the functions; never the
     // edited value itself, nor a value that already follows a tie
     expect(names()).toEqual(["Bm", "La.biso", "B.occ", "exp( )", "sqrt( )"]);
+    // the sizer rows hold every name whatever is typed, so the list's width
+    // is the whole list's (round 3, 2026-12-18), and no one reads them
+    const sized = () => [...document.querySelectorAll("#formula-names .sizer")]
+      .map((s) => s.firstElementChild!.textContent);
+    expect(sized()).toEqual(["Bm", "La.biso", "B.occ", "exp( )", "sqrt( )"]);
     await type("= b");
     expect(names()).toEqual(["Bm", "B.occ", "La.biso"]);
+    expect(sized()).toEqual(["Bm", "La.biso", "B.occ", "exp( )", "sqrt( )"]);
+    expect([...document.querySelectorAll("#formula-names .sizer")]
+      .every((s) => s.getAttribute("aria-hidden") === "true" && !s.hasAttribute("role"))).toBe(true);
     await key("ArrowDown");
     expect(document.querySelector("#formula-names .name.on .nm")!.textContent).toBe("B.occ");
     await key("Tab");
