@@ -737,6 +737,27 @@ def test_an_errors_dataset_with_no_positive_entry_is_checked(tmp_path):
                                              "PATTERN_SUB_POISSON"]
 
 
+@pytest.mark.parametrize("units,codes", [
+    ("counts", ["PATTERN_SUB_POISSON"]),
+    (None, ["PATTERN_INTENSITY_BASIS_UNKNOWN", "PATTERN_SUB_POISSON"])])
+def test_a_flight_time_block_of_whole_numbers_is_checked_as_counts(units, codes,
+                                                                   tmp_path):
+    """The check follows the σ, not the axis: a flight-time block of whole
+    numbers takes the same Poisson σ a 2θ one does, so a noise-free one is
+    reported whatever its basis, and Poisson counts on it read silently."""
+    _, block = reel(n_scans=1, noise=False)
+    pat, found = _read(write_nexus(tmp_path / "sim.nxs", _TOF, block[0],
+                                   axis_name="tof", axis_units="us",
+                                   signal_units=units))
+    assert pat.axis == "tof" and pat.sigma is None
+    assert sorted(d.code for d in found) == codes
+    _, block = reel(n_scans=1)
+    _, found = _read(write_nexus(tmp_path / "counts.nxs", _TOF, block[0],
+                                 axis_name="tof", axis_units="us",
+                                 signal_units=units))
+    assert [d.code for d in found] == codes[:-1]
+
+
 def test_a_scan_too_short_to_judge_is_not_checked(tmp_path):
     tt, block = reel(n_scans=1, n_points=SUB_POISSON_MIN_POINTS + 3,
                      noise=False)
