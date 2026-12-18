@@ -53,6 +53,7 @@ from ..background.models import (
     chebyshev_design_matrix,
     hump_curve,
     interpolate_fixed,
+    manual_design_matrix,
     pspline_penalty_scale,
     second_difference_matrix,
 )
@@ -121,6 +122,7 @@ from ..schemas.instrument import (
     PEAK_FIELDS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
+    BackgroundManual,
     BackgroundPSpline,
     Instrument,
 )
@@ -5841,6 +5843,15 @@ def compile_background(bkg, grid: np.ndarray, x_min: float, x_max: float,
                 weight *= pspline_penalty_scale(sigma, n_coef)
             penalty = np.hstack([weight * d2,
                                  np.zeros((d2.shape[0], n_air))])  # air term unpenalised
+    elif isinstance(bkg, BackgroundManual):
+        # A height at each placed point; the curve through them is linear in
+        # the heights, so the cardinal rows are the exact Jacobian columns and
+        # ``_make_jacobian``'s background branch takes them by path, as it
+        # takes the Chebyshev's.  The point *count* and positions are frozen
+        # per stage; a height is read from θ on every call.
+        bkg_paths = tuple(f"instrument.background.h{n}"
+                          for n in range(len(bkg.heights)))
+        design = manual_design_matrix(grid, np.asarray(bkg.two_theta), bkg.curve)
     else:  # pragma: no cover - schema exhausts the union
         raise TypeError(f"unsupported background model {type(bkg).__name__}")
     return bkg_paths, design, fixed, penalty, sigma

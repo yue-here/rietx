@@ -1613,6 +1613,11 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
             np.repeat(np.arange(n, dtype=np.int64), np.maximum(widths, 0)),
         ))
 
+    _require(instrument.background.kind != "manual",
+             "compile_tof_model(): a manual background's points are placed in "
+             "2θ on a constant-wavelength pattern, and a time-of-flight bank has "
+             "no 2θ axis to place them on. Use a Chebyshev background on a "
+             "time-of-flight bank.")
     # Same gating/widening rule as ``compile_model`` (WP-1309): ``sigma`` may
     # widen here if the background carries its own counting statistics, and
     # the returned array is what ``CompiledTOFModel.sigma`` below must use.
