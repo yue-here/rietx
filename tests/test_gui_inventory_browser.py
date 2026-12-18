@@ -806,7 +806,9 @@ def graphs_probes(state):
     def r76_77(p):
         structure(p)
         key = p.get_by_role("group", name="Colour key")
-        _see(_btn(key, "Polyhedra"))
+        # the polyhedra are a group of their own, switched by a box (round 3)
+        _see(key.get_by_role("group", name="Polyhedra").get_by_role(
+            "checkbox", name="Polyhedra", exact=True))
         entries = key.locator("button")
         assert entries.count() >= 3, entries.all_inner_texts()
 
