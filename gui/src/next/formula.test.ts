@@ -14,9 +14,18 @@ describe("the hint's examples (the maintainer's question of 2026-12-17)", () => 
   });
 
   it("names the phase's first atom for any other value, as the reader names it", () => {
-    expect(formulaExamples("phases.0.cell.a", one)).toEqual(["2*La.biso", "1 - La.occ"]);
+    expect(formulaExamples("phases.0.cell.a", one))
+      .toEqual(["2*La.biso", "(La.biso + B.biso)/2", "1 - La.occ"]);
     expect(formulaExamples("phases.1.atoms.0.biso", two))
       .toEqual(["2*Si.biso", "1 - Si.occ"]);
+  });
+
+  it("shows a sum of two parameters where the phase has two other atoms (round 3)", () => {
+    const three = { labels: [["CA1", "CA2", "P3"]], variables: new Set<string>() };
+    expect(formulaExamples("phases.0.atoms.2.biso", three))
+      .toEqual(["2*CA1.biso", "(CA1.biso + CA2.biso)/2", "1 - CA1.occ"]);
+    expect(formulaExamples("phases.0.atoms.0.occ", three))
+      .toEqual(["2*CA2.biso", "(CA2.biso + P3.biso)/2", "1 - CA2.occ"]);
   });
 
   it("gives none where there is no other atom to name", () => {
