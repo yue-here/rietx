@@ -177,6 +177,15 @@ FEATURES: dict[str, Feature] = {
         ),
         theory=("profiles § Monochromator box (flat-topped lines)",),
     ),
+    "exponential_tail": Feature(
+        "One-sided tail: the pseudo-Voigt convolved with a truncated exponential whose length is a peak equation",
+        theory=(
+            "tail § The kernel and its extent",
+            "tail § The convolved line",
+            "tail § Near zero extent",
+            "tail § What a tail changes beside the line",
+        ),
+    ),
     "bragg_intensities": Feature(
         "Bragg intensities: structure factor, X-ray f0, occupancy, Lorentz-polarisation, Rietveld mode",
         parameters=(

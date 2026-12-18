@@ -359,6 +359,30 @@ def test_fcj_quadrature_matches_direct_singular_integral(sl, hl):
     assert np.max(np.abs(quad - direct)) < 0.01 * np.max(direct)
 
 
+@pytest.mark.parametrize("two_theta", [25.0, 40.0, 65.0, 115.0, 140.0])
+def test_fcj_at_equal_apertures_is_the_circles_kernel(two_theta):
+    """At S/L = H/L = a the FCJ density is √(E/x) − 1 on [0, E], with
+    E = −½·(180/π)·(2a)²/tan 2θ: the trapezoid is then the triangle 2a − ξ,
+    and x ∝ ξ² to first order in ξ² (WP-2351).  It is the kernel TOPAS calls
+    `circles_conv`, so `docs/docs/switching/topas.md` sends that keyword here.
+    Both sides are computed: the kernel by its own quadrature, in x = E·u²,
+    where its weight is 2(1 − u)."""
+    a, gamma, eta = 0.036, 0.1, 0.4
+    extent = -0.5 * np.degrees((2 * a) ** 2) / np.tan(np.radians(two_theta))
+    node, weight = np.polynomial.legendre.leggauss(200)
+    u, weight = 0.5 * (node + 1.0), 0.5 * weight
+    x = np.arange(two_theta - 1.5, two_theta + 1.5, 0.005)
+    circles = (weight * 2.0 * (1.0 - u)) @ pseudo_voigt(
+        x[None, :] - two_theta - extent * u[:, None] ** 2, gamma, eta)
+
+    fcj = _fcj_composite(x, two_theta, gamma, eta, a, a, 256)
+    symmetric = pseudo_voigt(x - two_theta, gamma, eta)
+    gap = np.max(np.abs(fcj - circles)) / circles.max()
+    assert gap < 0.002  # measured 5.5e-4 at 25°, 6e-5 elsewhere
+    # the kernel is doing something the bar can see
+    assert np.max(np.abs(symmetric - circles)) > 0.05 * circles.max()
+
+
 def test_fcj_residual_smooth_in_axial_parameters():
     """The frozen-node design must give a smooth response to S/L (no jumps),
     or FD Jacobians break.  Probe the low-angle tail, where the aberration

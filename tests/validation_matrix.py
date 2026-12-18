@@ -3460,6 +3460,10 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         "test_monochromator_box.py::test_closed_form_is_the_box_mean_of_the_pseudo_voigt",
         "test_monochromator_box.py::test_a_planted_box_is_recovered_in_one_stage",
     ),
+    "exponential_tail": (
+        "test_exponential_tail.py::test_the_kernel_is_the_convolution",
+        "test_exponential_tail.py::test_tail_columns_alone_are_live_and_match_fd",
+    ),
     "bragg_intensities": (
         "test_crystallography.py::test_structure_factor_against_reference",
         "test_lorentz_polarization.py::test_the_factor_matches_the_published_form_at_both_polarisations",

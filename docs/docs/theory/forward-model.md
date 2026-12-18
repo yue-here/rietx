@@ -258,6 +258,7 @@ Pawley fit's do. It has no weight fraction,
 since no structure gives its $Z M V$, so the other fractions are relative
 among the phases in $\mathcal R$ {cite}`hill1987`.
 
+(sec-peak-equations)=
 ## Peak equations
 
 A peak equation adds a term written by the user to reflection $k$ of phase $p$
@@ -287,7 +288,9 @@ built-in terms already follow, and $f$ multiplies the intensity of
 Gaussian sum is floored as the built-in one is, so a negative $q$ is legal while
 the total stays above zero. An instrument-level `shift` reads the angle alone and
 is added to every phase's position before the phase's own `shift`, whose
-`two_theta` is that drawn position. Each coefficient $c$ of an equation is a
+`two_theta` is that drawn position. An instrument-level `tail_extent` sets the
+length of the one-sided tail each line is convolved with, read at the drawn
+position ({ref}`the tail <sec-prof-tail>`). Each coefficient $c$ of an equation is a
 parameter, and its Jacobian column is exact: the chain rule through the
 equation's own derivative $\partial v/\partial c$ and the peak function's
 partials in position, Γ and η, with the TCH partials
