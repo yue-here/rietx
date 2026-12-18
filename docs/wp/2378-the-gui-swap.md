@@ -639,8 +639,13 @@ npm --prefix gui test && npm --prefix gui run check
   passed. vitest 86 files, 1349 passed; svelte-check 0 errors and 0 warnings; ruff
   clean; vale 0 errors; `tests.reader_output` exit 0, unchanged.
 
-  Next: the maintainer looks at the opening width on the next review page. The other
-  open items above are unchanged by this entry.
+  On the tree merged with main of 2026-12-18, `test_gui_layout_browser.py`'s
+  `test_the_file_menu_moves_nothing` fails at both widths: its File menu list predates
+  main's export-dialog change, and this branch does not touch the File menu. CI runs no
+  browser test, so main's own run did not see it.
+
+  Next: the File menu test's list follows the export dialog's menu, in whichever runner
+  owns that dialog. The maintainer looks at the opening width on the next review page.
 
   *Questions for the maintainer.* None.
 - **2026-12-17, export dialog terse** — The export dialog for another program now shows
