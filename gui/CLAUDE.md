@@ -276,7 +276,12 @@ Each was found in a browser, and jsdom cannot see it.
   No panel binds them. A panel with pending edits is watched through its recovery
   `draft()`; a panel with its own stack calls `onedit` for each step it pushes (Plan,
   the peak list); a verb's change is recorded by `WindowUndo.change`. Applied edits leave
-  the history (`next/Frame.svelte:settleUndo`). A text field and the Text editor keep their own.
+  the list as pending steps (`next/Frame.svelte:settleUndo`) and return as the head's
+  move (`WindowUndo.moved`): ⌘Z checks out the node it left, across a run or a merge too
+  (`next/undo.ts:forward`), and past the list walks first parents from the head
+  (`next/undo.ts:stepBack`). A move History makes is marked `jump` and not taken back
+  (the maintainer's ruling (b), 2026-12-17, WP-2378). A text field and the Text editor
+  keep their own.
 - **Every menu's rows reach the palette through `lib/palette.ts:menuCommands`**
   (WP-2378): a panel exports its rows and their verb (`menuRows`/`runMenuRow`), and the
   frame lists a graph's while that graph is up. A new menu joins the same way.
@@ -544,6 +549,15 @@ Each was found in a browser, and jsdom cannot see it.
 - **A first-show time is read off screenshots, never off the draw call** (WP-1462):
   Firefox presents after compiling the shaders.
 
+## Numbers
+
+- **`lib/numslot.ts` decides how a refined value is written, for every display**
+  (WP-2378). Settings' Numbers choice is read there alone: a display with its own
+  format asks `sciAllowed`/`wantsSci`, or writes through `numText`/`plainFigures`.
+  `lib/numslot.test.ts:OWN_FORMAT` lists each file under `lib/` and `next/` that
+  writes a number itself (`toFixed`, `toPrecision`, `formatValue` …), with a
+  ceiling and the reason its number is not a refined value; a new one fails.
+
 ## History and report
 
 `panels/History.svelte`, `lib/history.ts`, `panels/Report.svelte`,
@@ -570,7 +584,8 @@ Each was found in a browser, and jsdom cannot see it.
   lightness and chroma per theme in `app.css`, the distance in `test_gui_palette.py`.
 - **A format is declared per family and its width is a promise the formatter keeps**
   (WP-1217). `PLACES` is keyed by `rietx.help.PARAMETER_HELP`'s globs and crossed against
-  `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`. The widths
+  `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`, and under
+  Settings' Plain it writes plain and the width gives way (WP-2378). The widths
   are stated once in TypeScript as `--w-val`/`--w-pct`/`--w-path`. Below the sidebar's
   clamp the row scrolls; the path column gives, drawn `rtl` so its leaf survives.
 - **The percentage column is `formatPercent`'s**, of |a| (WP-1217).
@@ -579,8 +594,11 @@ Each was found in a browser, and jsdom cannot see it.
 
 `src/rietx/gui/series.py`, `panels/Series.svelte`, `lib/series.ts`, `lib/stream.ts`.
 
-- **A series lives beside the project, not inside it** (WP-1016). Its protocol is quoted
-  from `project.json`, never offered. A persisted series needs a document (WP-1003's).
+- **A series lives beside the project's own pattern, never in `project.json`** (WP-1016,
+  WP-2376). Its protocol is quoted from `project.json`, never offered. It is saved on the
+  verb in a folder of the project, its own document versioned apart
+  (`src/rietx/gui/series_store.py`, the maintainer's ruling of 2026-12-17), and a curve is
+  replayed from its log, never stored.
 - **The order is the series** (WP-1016): every edit is a whole-list `PUT`, each new file
   read there; a member already described is not re-read.
 - **The walks' disagreement is the record's number, read and never recomputed** (WP-2003):
