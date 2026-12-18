@@ -97,6 +97,18 @@ jobs:
       - name: twine check
         run: uvx twine check dist/*
 
+      - name: Each artifact is well under PyPI's 100 MB per file
+        # PyPI refused 1.14.0's 131 MB sdist after its wheel was already up, so
+        # the size is checked here, before anyone approves.  Both files are
+        # about 7.5 MB.  *(Chosen: WP-2377, 2026-12-16 — 50 MB: the most one
+        # release has added is 42 MB, so a file that passes still uploads after
+        # another release like that one.)*
+        run: |
+          ls -l dist
+          big=$(find dist -type f -size +50M)
+          test -z "$big" \
+            || { echo "::error::over 50 MB: $big. Find what grew (pyproject.toml, the sdist's only-include)"; exit 1; }
+
       - uses: actions/upload-artifact@v7
         with:
           name: dist
