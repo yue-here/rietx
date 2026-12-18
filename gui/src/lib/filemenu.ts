@@ -62,15 +62,28 @@ export const EXPORT_KINDS = [
     program: "GSAS", ext: ".EXP", also: ".prm" },
 ] as const;
 
-/** One line of the export dialog's "Not exported:" list, as the server
+/** One line of the export dialog's "Cannot be exported:" list, as the server
  *  groups them (WP-2378, the maintainer's ruling of 2026-12-17): the setting,
  *  and the closest equivalent the file holds, `null` when it leaves it out. */
 export type LostItem = { setting: string; instead: string | null };
 export type LostGroup = { group: string; items: LostItem[] };
 
-/** How the file states a setting it does not state as rietx computes it. */
+/** The list's heading (Yue, 2026-12-18: "Instead of not exported, should we
+ *  say cannot be exported?"). */
+export const LOST_HEADING = "Cannot be exported:";
+
+/** How the file states a setting it does not state as rietx computes it: ""
+ *  for one it leaves out, since the heading already says so, and the closest
+ *  equivalent for one it states in part. */
 export function lostState(item: LostItem): string {
-  return item.instead ? `partly: ${item.instead}` : "not exported";
+  return item.instead ? `partly: ${item.instead}` : "";
+}
+
+/** A group's lines, those the file leaves out wholly first, so what is lost
+ *  leads and an approximation follows (Yue, 2026-12-18: "not enough to
+ *  distinguish where the eye should be drawn"). Stable within each kind. */
+export function lostFirst(items: readonly LostItem[]): LostItem[] {
+  return [...items.filter((it) => !it.instead), ...items.filter((it) => it.instead)];
 }
 
 /** The programs the one "For another program…" dialog offers (WP-2378). */
