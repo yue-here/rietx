@@ -116,11 +116,13 @@ def test_j0_is_one_at_the_origin_for_every_ion():
     0.0023).  It is still the check that catches a mistranscribed leading
     digit, which is the failure mode a transcription actually has.  Since
     #1691 the table serves 89 Brown rows and 17 computed tables, whose
-    ⟨j₀⟩(0) is 1 to the data file's 5e-8 rounding.
+    ⟨j₀⟩(0) is 1 to the data file's 5e-8 rounding; since #1824 also the 44
+    5d rows of Kobayashi, Nagao & Ito (2011), whose served rows sum to 1
+    within 5e-4.
     """
     worst = max((abs(float(j0(ion, 0.0)) - 1.0), ion) for ion in magnetic_ions())
     assert worst[0] < 3e-3, worst
-    assert len(magnetic_ions()) == 106
+    assert len(magnetic_ions()) == 150
 
 
 def test_j2_carries_its_s_squared_factor():
@@ -339,7 +341,8 @@ def test_a_bare_label_reads_as_its_most_common_icsd_ion():
     picks = {"Cr": "Cr3+", "Mn": "Mn2+", "Fe": "Fe3+", "Co": "Co2+", "Ni": "Ni2+",
              "Cu": "Cu2+", "Ru": "Ru4+", "Ce": "Ce3+", "Pr": "Pr3+", "Nd": "Nd3+",
              "Sm": "Sm3+", "Gd": "Gd3+", "Tb": "Tb3+", "Dy": "Dy3+", "Ho": "Ho3+",
-             "Er": "Er3+", "Tm": "Tm3+", "Yb": "Yb3+", "Np": "Np5+", "Pu": "Pu4+"}
+             "Er": "Er3+", "Tm": "Tm3+", "Yb": "Yb3+", "Np": "Np5+", "Pu": "Pu4+",
+             "Re": "Re3+", "Os": "Os4+", "Ir": "Ir4+"}
     for element, ion in picks.items():
         reading = read_bare_label(element)
         assert reading.ion == ion and has_ion(ion), element
@@ -352,7 +355,7 @@ def test_a_bare_label_reads_as_its_most_common_icsd_ion():
     assert float(j0("Fe", 0.3)) == float(j0("Fe3+", 0.3)) != float(j0("Fe0", 0.3))
 
     # an element the census or the table does not cover keeps its refusal
-    for element in ("Re", "Ga", "La"):
+    for element in ("Pt", "Ga", "La"):
         with pytest.raises(KeyError, match="no magnetic form factor"):
             read_bare_label(element)
 

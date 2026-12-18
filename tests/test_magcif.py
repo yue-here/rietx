@@ -2695,16 +2695,17 @@ def test_an_element_with_no_declared_default_still_refuses_exactly_as_before(
     a neutral row nor a declared majority-ion default for (a 5d element, not
     a lanthanide/actinide) is refused by exactly the same message as before
     this fix — the new fallback table only widens the fallback that already
-    existed, never adds a new one where none was designed."""
+    existed, never adds a new one where none was designed.  Pt, since #1824
+    gave bare Re, Os and Ir a census reading and left Pt without one."""
     sites = ("La1 La 0.54900 0.25000 0.01000 1",
-             "Re1 Re 0.00000 0.00000 0.00000 1",
+             "Pt1 Pt 0.00000 0.00000 0.00000 1",
              "O1 O 0.98600 0.25000 0.93000 1",
              "O2 O 0.30900 0.03900 0.22400 1")
-    moment_loop = _moment_loop([("Re1", "3.7(1)", "0.0(5)", "0.00000",
+    moment_loop = _moment_loop([("Pt1", "3.7(1)", "0.0(5)", "0.00000",
                                  "mx,my,mz")])
     path = _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
     with pytest.raises(magcif.MagCifError,
-                       match=r"no magnetic form factor for 'Re'"):
+                       match=r"no magnetic form factor for 'Pt'"):
         structure_from_cif(str(path))
 
 
