@@ -1785,6 +1785,16 @@ class JointRefinement:
         instruments = list(instruments)
         if len(instruments) < 1:
             raise ValueError("joint needs at least one instrument")
+        # A manual background's held-point check reads one pattern's own fit
+        # (WP-2382), and a joint fit builds its report elsewhere, so the kind
+        # is refused here rather than run with its check missing.
+        if manual := [h for h, ins in enumerate(instruments)
+                      if ins.background.kind == "manual"]:
+            raise ValueError(
+                f"pattern {manual[0]}'s instrument has a manual background, which a "
+                "joint fit does not take: its held-point check reads one pattern's "
+                "fit. Fit each pattern alone, or give the joint fit a Chebyshev or "
+                "P-spline background")
         # one structure for every pattern, or one per pattern (WP-1325); each
         # distinct one is a caller's statement and is judged as one
         starts = ([structure] * len(instruments) if isinstance(structure, Structure)

@@ -69,6 +69,10 @@ What they settle, as built:
    a coefficient of a function, so it takes its own family and its own help entry rather than
    reading as a Chebyshev coefficient. The alternative was `c<n>`, which every plan glob already
    frees; `instrument.background.*`, which every preset frees, covers `h<n>` too.
+7. Prose (Yue, 2026-12-18, relayed by the shift's coordinator): the manual, help text,
+   diagnostic messages and the GUI's help always write "manual background" in full, never a
+   bare "manual", so that it cannot be read as the documentation. The Type list's label and
+   `kind: "manual"` stay as ruled.
 
 ### The decision brief (second round)
 

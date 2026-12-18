@@ -1224,6 +1224,11 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"pattern is a time of flight in microseconds. The flight time of "
              f"a reflection comes from the bank's DIFC/DIFA/TZERO/DIFB, which "
              f"only a neutron_tof source carries.")
+    _require(instrument.background.kind != "manual",
+             "compile_tof_model(): a manual background's points are placed in "
+             "2θ on a constant-wavelength pattern, and a time-of-flight bank has "
+             "no 2θ axis to place them on. Use a Chebyshev background on a "
+             "time-of-flight bank.")
     require_intensity_basis(pattern, "compile_tof_model()")
     _require(restraint_weight_scale >= 0.0,
              f"restraint_weight_scale must be >= 0 "
@@ -1613,11 +1618,6 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
             np.repeat(np.arange(n, dtype=np.int64), np.maximum(widths, 0)),
         ))
 
-    _require(instrument.background.kind != "manual",
-             "compile_tof_model(): a manual background's points are placed in "
-             "2θ on a constant-wavelength pattern, and a time-of-flight bank has "
-             "no 2θ axis to place them on. Use a Chebyshev background on a "
-             "time-of-flight bank.")
     # Same gating/widening rule as ``compile_model`` (WP-1309): ``sigma`` may
     # widen here if the background carries its own counting statistics, and
     # the returned array is what ``CompiledTOFModel.sigma`` below must use.
