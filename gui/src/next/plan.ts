@@ -105,10 +105,12 @@ export function pickOptions(rows: readonly PlanRow[], corpus: HelpCorpus | null,
   const reach = (glob: string) => live.filter((r) => fnmatch(r.path, glob)).length;
   const groups: PickOption[] = [];
   const taken = new Set<string>();
-  const offer = (glob: string, name: string) => {
+  // one offer per name, except that each phase's own groups are kept apart by
+  // index: two phases may carry one name
+  const offer = (glob: string, name: string, key: string = name) => {
     const count = reach(glob);
-    if (count < 2 || taken.has(name)) return;
-    taken.add(name);
+    if (count < 2 || taken.has(key)) return;
+    taken.add(key);
     groups.push({ glob, name, detail: "", count });
   };
   const families = [...new Set(live.map((r) => r.help_key).filter((k): k is string => !!k))];
@@ -122,7 +124,8 @@ export function pickOptions(rows: readonly PlanRow[], corpus: HelpCorpus | null,
       for (const glob of generals) {
         if (!glob.startsWith("phases.*.")) continue;
         const name = generalName(glob, corpus);
-        if (name !== null) offer(`phases.${i}.${glob.slice("phases.*.".length)}`, `${title}: ${name}`);
+        if (name !== null) offer(`phases.${i}.${glob.slice("phases.*.".length)}`, `${title}: ${name}`,
+                                 `${i}:${name}`);
       }
     });
   }

@@ -1,0 +1,112 @@
+[
+ {
+  "id": "1998-01",
+  "verdict": "equivalent",
+  "effect": "performance",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "The second-pass search reach in _nearest_other becomes ceil(R*|a_i*| + 0.505) instead of ceil(R*|a_i*| + 0.5), so it is one cell wider when R*|a_i*| + 0.5 falls just below an integer and unchanged otherwise. The original reach already contains every image within R (|n_i + delta_i| <= R*|a_i*| with |delta_i| <= 0.5), and every atom's nearest other image is within R, so the extra cells only hold images farther than R and cannot lower any minimum. Only the number of cells searched changes; checked in memory with a patched copy on six child cells built with test_mode_pairing's skewed helper (reduced, b+7a, b+9a, b+12a, b-7a, a re-based cell): pairing_margin identical.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": true,
+  "confidence": "high"
+ },
+ {
+  "id": "1998-02",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "The second-pass reach becomes ceil(R/|a_i*| + 0.5) instead of ceil(R*|a_i*| + 0.5). Wherever |a_i*| < 1/Å (every child axis whose plane spacing d_100 exceeds 1 Å) this is a larger, harmless search; on a strongly skewed child cell with a plane spacing below 1 Å it is smaller than the bound, so the far nearest-other image is missed and pairing_margin comes out too large. Checked in memory by patching a copy of _nearest_other: the test's b+7a cell (d_100 = 1.13 Å) gives 3.4 Å either way, while the same construction on a b+12a cell gives 3.711 Å under the fault against the true 3.4 Å.",
+  "user_sees": "On a child cell given in a strongly skewed (far from reduced) setting, ModeDecomposition.pairing_margin overstates how unambiguous the atom pairing is, by about 0.3 Å in the measured case, so a pairing near a tie can read as safe.",
+  "test_that_would_catch": "Add a [[2, 12, 0], [0, 1, 0], [0, 0, 1]] ('b+12a') row to test_the_margin_is_the_geometrys_on_a_child_cell_far_from_reduced, which then expects 3.4 Å and gets 3.711 Å under the fault; files: tests/test_mode_pairing.py, tests/test_distortion_modes.py, tests/test_distortion_totals.py, tests/test_distortion_complex_irrep.py, tests/test_distortion_centred_parent.py, tests/test_distortion_wrapped_readout.py",
+  "checked_by_running": true,
+  "confidence": "high"
+ },
+ {
+  "id": "1998-03",
+  "verdict": "equivalent",
+  "effect": "performance",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "The second-pass reach becomes ceil(R*|a_i*| - 0.5). For non-integer R*|a_i*| - 0.5 this equals floor(R*|a_i*| + 0.5), the exact integer bound on |n_i|, so it is a tighter but still complete search; where it is smaller, the cells it drops have |n_i + delta_i| >= R*|a_i*|, so their images are at distance >= R, which is at least every atom's current nearest, and cannot lower a minimum (a reach of 0 or less only repeats first-pass cells, which are skipped as seen). The result is identical for every input; checked in memory with a patched copy on the skewed-cell constructions, margin unchanged.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": true,
+  "confidence": "high"
+ },
+ {
+  "id": "1998-04",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "The image displacement becomes delta - n instead of delta + n. Both passes run over sets of n symmetric under n -> -n (cubes range(-k, k+1) per axis, minus a symmetric seen set), the n == (0,0,0) partner exclusion is unchanged, and delta - n is bit-identical to delta + (-n) in IEEE arithmetic, so the same set of distances enters each minimum. Nothing observable changes.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": true,
+  "confidence": "high"
+ },
+ {
+  "id": "1998-05",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "Each axis range becomes range(-k, k - 1): the first pass visits only the cell n = (-1,-1,-1), and the second pass, sized from that cell's usually large distance, covers -k..k-2 and so misses positive offsets k-1 and k. On ordinary and on the test's skewed cells the inflated radius still covers the true nearest image, which is why the tests pass. On a child cell given in a re-based setting whose nearest other image sits at a positive offset near the edge, it is missed. Checked in memory with a patched copy: a one-atom child of the 4 Å cubic parent on axes (1,1,0), (0,-1,1), (0,0,-1) with the atom moved 0.1 Å along -x gives pairing_margin 3.901 Å under the fault against the true 3.800 Å (78 of the cell/displacement combinations tried differed).",
+  "user_sees": "For some child cells in a non-reduced setting, ModeDecomposition.pairing_margin is too large, by about 0.1 Å in the measured case, so the reported safety of the atom pairing is overstated.",
+  "test_that_would_catch": "A one-atom P 1 child of the a = 4 Å cubic Fe parent on child axes (1,1,0), (0,-1,1), (0,0,-1), the atom displaced 0.1 Å along -x, asserting pairing_margin == 3.8 Å (gets 3.901 under the fault); files: tests/test_mode_pairing.py, tests/test_distortion_modes.py, tests/test_distortion_totals.py, tests/test_distortion_complex_irrep.py, tests/test_distortion_centred_parent.py, tests/test_distortion_wrapped_readout.py",
+  "checked_by_running": true,
+  "confidence": "high"
+ },
+ {
+  "id": "2200-01",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "In _pawley_unresolved_diagnostics, when the group's summed intensity has an esd, the suggestion is chosen on (not own): a single phase's own overlap group gets the cross-phase advice ('Quote the group's summed intensity with both phases named: it is a datum for neither phase alone.') and a two-phase group gets 'Use the group's summed intensity as the datum.'. Only the suggestion string of PAWLEY_OVERLAP_UNRESOLVED changes; code, level, where and message are unchanged.",
+  "user_sees": "A Pawley user (or agent) reading the overlap diagnostic is told a one-phase group is a datum for neither phase and that a two-phase mixed sum is usable as a datum, i.e. the advice on which sum to use is reversed.",
+  "test_that_would_catch": "In test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation assert flagged[0].suggestion == \"Use the group's summed intensity as the datum.\" (and in test_reflections_of_two_phases_at_one_position_come_back_flagged assert the cross-phase wording); files: tests/test_pawley.py, tests/test_held_phase.py, tests/test_parametric_series.py",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2200-02",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "PawleyBlock.overlap_groups takes the merge branch for an own group that touches no cross group and keeps as own a group that does. In a one-phase fit (no cross groups) every group comes back with own = False, so the diagnostic gives the two-phase suggestion text (the same visible change as 2200-01 for own groups, not a duplicate of it); in a two-phase fit an own group sharing a column with a cross group is no longer merged, so that column is reported in two PAWLEY_OVERLAP_UNRESOLVED diagnostics with two different sums, which the docstring forbids. group_sum_stderr follows the same order, so sums stay consistent with their groups.",
+  "user_sees": "A Pawley fit's overlap diagnostics give the wrong advice on which summed intensity is a usable datum, and in a two-phase fit a reflection can be listed in two overlapping groups with two different quoted sums.",
+  "test_that_would_catch": "Assert in test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation that overlap_groups() returns the pair with own = True (or the own-group suggestion text), and in the two-phase test that no column appears in more than one overlap_groups() entry; files: tests/test_pawley.py, tests/test_held_phase.py, tests/test_parametric_series.py",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2202-01",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "structure_factors_squared_columns builds the shared orbit sum only when the phase has no sites, and passes orbit=None otherwise. For every phase with atoms (all that a Phase can produce, since Phase refuses an empty atom list) each column recomputes the identical _site_orbits(h, sites, xyz, None, None, axes) inside _structure_factors_ab, so the result is bit-identical and only slower (the WP-1945 saving is lost). For a hand-built empty PhaseSites passed to this public-named module function, the original returns zeros and the faulted code calls _site_orbits on no sites and raises ValueError ('max() iterable argument is empty', checked by calling _site_orbits on the original tree).",
+  "user_sees": "Through any fit nothing changes but the cell-column Jacobian slows down; only a direct call of structure_factors_squared_columns with an empty PhaseSites raises instead of returning zero intensities.",
+  "test_that_would_catch": "Call structure_factors_squared_columns(np.array([[1,0,0]]), np.array([[2.0],[2.1]]), PhaseSites(ops=[], species=[], aniso=[]), np.zeros((0,3)), np.zeros(0), np.zeros(0)) and assert it returns a (2,1) array of zeros (the original does; checked); files: tests/test_batched_columns.py",
+  "checked_by_running": true,
+  "confidence": "medium"
+ },
+ {
+  "id": "2202-02",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "Duplicate of 2202-01: not (sites.n_asym == 0) is the same code as sites.n_asym != 0 for an integer. Every fit is unchanged except for speed (the orbit sum is recomputed per cell column, bit-identically); only an empty, hand-built PhaseSites passed directly to structure_factors_squared_columns raises ValueError instead of returning zeros.",
+  "user_sees": "Through any fit nothing changes but speed; only a direct call with an empty PhaseSites raises instead of returning zero intensities.",
+  "test_that_would_catch": "The same empty-PhaseSites call as 2202-01, asserting a zero (K, N) array; files: tests/test_batched_columns.py",
+  "checked_by_running": true,
+  "confidence": "medium"
+ },
+ {
+  "id": "1598-01",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "partial_occupancy_sites treats an occupancy as full when it lies within 0.02 of 1.01 instead of 1.0, so the full-site window moves from [0.98, 1.02] to [0.99, 1.03]. An occupancy in [0.98, 0.99) is now reported as a partial site, setting ZMV.z_resolved False, which withholds mole_fraction_formula_unit with a 'mixed or partially occupied site' reason; an occupancy in (1.02, 1.03] goes the other way. No test places an occupancy in either window (searched); occupancy 1.0 still sits within tolerance, so the 1 500 tests run all see the original answer.",
+  "user_sees": "A phase with a refined or CIF occupancy of e.g. 0.985 loses its per-formula-unit mole fractions in QPA and is told it has a partially occupied site, while one refined to 1.025 is wrongly treated as a full site.",
+  "test_that_would_catch": "assert partial_occupancy_sites([('Fe', 0, 0, 0, 0.985)]) == () and partial_occupancy_sites([('Fe', 0, 0, 0, 1.025)]) != (); only 1 500 of the 1 554 covering tests were run (cap), but the line runs in every fit's QPA and no test file sets an occupancy near 0.98-0.99 or 1.02-1.03, so the 54 unrun ones are most likely more ordinary full-site fits that would also pass; files: tests/test_qpa.py, tests/test_qpa_multimodal.py, tests/test_held_phase.py, tests/test_absent_phase.py",
+  "checked_by_running": false,
+  "confidence": "high"
+ }
+]
