@@ -186,7 +186,7 @@ No obtainable `.ras` or `.rasx` file has a varying attenuator, so those two read
 Whichever way it goes, σ goes through the same factor.
 
 The package never subtracts an estimated background from the intensities.
-Hold a measured background additively with `BackgroundFixedPlusChebyshev`, or refine it under a smoothness penalty with `BackgroundPSpline` ([Background](instrument.md#background)).
+Hold a measured background additively with `BackgroundFixedPlusChebyshev`, or refine it under a smoothness penalty with `BackgroundPSpline` ([Background models](background.md)).
 
 ## The scanned axis
 
