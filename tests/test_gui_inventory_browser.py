@@ -975,7 +975,19 @@ def params_probes(state):
         box = p.locator("#value-popover").bounding_box()
         assert 0 <= box["x"] and box["x"] + box["width"] <= p.viewport_size["width"], box
         assert 0 <= box["y"] and box["y"] + box["height"] <= p.viewport_size["height"], box
+        # ...and no wider: the words' column is as wide as its longest words,
+        # so a value stands right after them (the maintainer, round 3,
+        # 2026-12-18: "Can we auto-scale the width up to a maximum?")
+        slack = p.locator("#formula-names").evaluate("""(list) => {
+          const ink = (e) => { const r = document.createRange(); r.selectNodeContents(e);
+                               return r.getBoundingClientRect().width; };
+          const words = [...list.querySelectorAll('.sizer > span:nth-child(2)')].map(ink);
+          return list.querySelector('.name .what').getBoundingClientRect().width - Math.max(...words);
+        }""")
+        assert -0.5 <= slack <= 1, slack
         p.keyboard.type("B")
+        # typing narrows the list and never the popover
+        assert p.locator("#value-popover").bounding_box()["width"] == box["width"]
         assert names.first.inner_text() == "Bm", names.all_inner_texts()
         p.keyboard.press("Tab")
         assert editor.input_value() == "= Bm"

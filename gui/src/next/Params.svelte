@@ -1869,11 +1869,13 @@
       .map((r) => ({ insert: formulaName(r.path, names), what: describe(r.path), value: r.value })),
     ...functions.map((f) => ({ insert: `${f}(`, what: "Function", value: null })),
   ]);
-  /** the list under the formula editor, the edited value itself left out */
+  /** every name the list may show for this value, the edited value itself
+   *  left out: the list's width is set from these, so typing never resizes it */
+  const allNames = $derived(editor && editor.keys.length === 1
+    ? candidates.filter((c) => c.insert !== formulaName(editor!.keys[0], names)) : []);
+  /** the list under the formula editor */
   const nameEntries = $derived(editor && editor.keys.length === 1 && formulaOn && !namesHidden
-    ? nameList(editorText, caret, candidates.filter((c) =>
-        c.insert !== formulaName(editor!.keys[0], names)))
-    : []);
+    ? nameList(editorText, caret, allNames) : []);
   /** the values the formula being typed names, outlined (Excel colours the
    *  cells a formula refers to) */
   const refs = $derived(editor && formulaOn ? namedPaths(editorText, resolveCtx) : new Set<string>());
@@ -2471,6 +2473,13 @@
               <span class="what">{entry.what}</span>
               <span class="mono hint">{hintValue(entry.value)}</span>
             </div>
+          {/each}
+          <!-- every name at no height: the columns, and so the popover, take
+               the width the whole list needs, never the width of what the
+               typing has left (the maintainer, round 3, 2026-12-18) -->
+          {#each allNames as entry (entry.insert)}
+            <div class="sizer" aria-hidden="true"><span class="mono">{entry.insert.replace(/\($/, "( )")}</span><span
+              >{entry.what}</span><span class="mono">{hintValue(entry.value)}</span></div>
           {/each}
         </div>
       {/if}
@@ -3164,16 +3173,22 @@
     box-shadow: 0 6px 20px color-mix(in srgb, var(--fg) 18%, transparent);
   }
 
-  /* with the name list open the popover widens to 50em, so every line keeps
-     its name and its words whole (the maintainer, 2026-12-17: "You can
-     widen the popover"). The list's longest name, longest words and widest
-     value ask up to 45.0em together on the two-phase example. They ask
-     49.2em on fluorapatite, whose instrument paths are longer (measured at
-     every density, WP-2378). It is a width, not a fit to the list, so typing
-     never resizes it. The window clamps it */
+  /* with the name list open the popover takes the width its whole list
+     needs, up to 50em (the maintainer, round 3, 2026-12-18: "Can we
+     auto-scale the width up to a maximum? Otherwise, the value is very far
+     from the name"). The list's longest name, longest words and widest value
+     ask 42.2em together on the two-phase example and 48.9em on fluorapatite,
+     whose instrument paths are longer (measured 2026-12-18, WP-2378). The
+     list's sizer rows hold every name, so typing never resizes it. Its other
+     lines take the list's width and never set it. The window clamps it */
   .popover-panel.wide {
-    width: min(50em, calc(100vw - 16px));
-    max-width: calc(100vw - 16px);
+    width: max-content;
+    max-width: min(50em, calc(100vw - 16px));
+  }
+
+  .popover-panel.wide > :not(.names) {
+    width: 0;
+    min-width: 100%;
   }
 
   .pp {
@@ -3243,7 +3258,7 @@
      path, and the name is what a person picks by */
   .names {
     display: grid;
-    grid-template-columns: fit-content(50%) minmax(0, 1fr) max-content;
+    grid-template-columns: fit-content(50%) minmax(0, max-content) max-content;
     column-gap: 14px;
     align-content: start;
     max-height: calc(8 * 28px);
@@ -3264,6 +3279,17 @@
 
   .name:hover {
     background: var(--hover);
+  }
+
+  .sizer {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    height: 0;
+    padding: 0 8px;
+    overflow: hidden;
+    visibility: hidden;
+    white-space: nowrap;
   }
 
   .name.on {
