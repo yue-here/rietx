@@ -21,6 +21,7 @@
    */
   import { curveColors, lens } from "../lib/plot";
   import type { GroupCurve, PeakRow, PeaksPayload } from "../lib/peaks";
+  import { fontLoads } from "./fonts";
 
   let {
     peaks = null,
@@ -92,7 +93,7 @@
   let width = $state(0);
 
   $effect(() => {
-    void theme; void width; void windows; void hidden; void lit;
+    void theme; void fontLoads(); void width; void windows; void hidden; void lit;
     // one microtask: the frame stamps the theme in an effect of the same flush
     void Promise.resolve().then(() =>
       canvases.forEach((cv, i) => cv && windows[i] && draw(cv, windows[i].g, windows[i].members)));

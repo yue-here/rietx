@@ -123,8 +123,9 @@ The term is opt-in and off when no `tail_extent` equation is declared. Off,
 the model compiles the earlier code path, so every earlier number is
 reproduced bit for bit. A declared tail is drawn whatever its value. Its
 windows widen by $|m|$ each way, as the axial-divergence smear's do, and by the stage's movement slack
-when a coefficient is free. The Pawley overlap grouping and the observation
-count's interval read the tailed line's own FWHM, found numerically on
+when a coefficient is free. The Pawley overlap grouping, the observation
+count's interval and the width check against the data's measured widths read
+the tailed line's own FWHM, found numerically on
 $\Omega_m$; it grows far more slowly than $\Gamma + |m|$, reaching about
 $2\Gamma$ to $2.5\Gamma$ at $|m| = 10\,\Gamma$.
 

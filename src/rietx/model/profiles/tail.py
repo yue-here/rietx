@@ -403,8 +403,9 @@ def tailed_fwhm(gamma, eta, m):
     0.1 of its extent, so the convolved FWHM grows far more slowly than
     Γ + |m|: 1.95Γ at |m| = 10Γ for η = 0 and 2.45Γ for η = 1, against 11Γ
     (``docs/wp/2351-measure/grouping_width.py``).  This is the width the
-    compile's Pawley overlap grouping and Altomare's census interval read
-    for a tailed line (WP-2351).
+    compile's Pawley overlap grouping, Altomare's census interval and the
+    refinement's width census (``PEAK_WIDTH_LAW_MISMATCH``) read for a tailed
+    line (WP-2351).
 
     Numerical, since the line has no closed-form FWHM.  By the mirror
     (module docstring) the width of Ω_m is that of Ω_{|m|}, whose maximum

@@ -1177,7 +1177,17 @@ held on a pattern, how far a fit freeing that path alone would move it, in
 its own esds.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
 older build refuses an entry carrying the key.
 
-Also in 0.63 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
+0.63 → 0.64 (WP-2382, the maintainer's rulings of 2026-12-17 and 2026-12-18):
+``BackgroundManual``, a fourth member of the ``Background`` union,
+``kind: "manual"``: a curve through points the user places, with
+``two_theta`` (°, strictly increasing, at least two), a ``Parameter`` height
+per point (paths ``instrument.background.h0``, ``h1``, …) and
+``curve: "cubic" | "linear"`` (the natural cubic spline by default). A
+consumer that switched exhaustively on the background's ``kind`` now has a
+case it has never seen. Nothing existing changes meaning, and an older build
+refuses a document carrying the new kind.
+
+Also in 0.64 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
 the covariance of the scales the fractions were formed from, and
 ``QuantitativePhaseAnalysis.scale_cov_paths``, the scale path of each of its
 rows. Additive and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` where

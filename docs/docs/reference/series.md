@@ -84,7 +84,7 @@ temperatures = [float(p.metadata["temperature_k"]) for p in patterns]
 `PatternData.metadata` holds strings, so the conversion is yours.
 Read the key with `dict.get` and refuse to go on when it is missing.
 An absent key is a file that recorded nothing, and not a specimen at ambient temperature.
-As of rietx 1.10, the Bruker `.raw` version 3 range header is the only format here with such a field.
+Bruker `.raw` version 3, FullProf `XYDATA` and `Ins = 8`, HDF5 and APS 11-BM headers can hold one.
 A reader does not guess a temperature from an axis named for something else.
 
 `rietx.io.readers.list_scans` answers the same question without reading the patterns.

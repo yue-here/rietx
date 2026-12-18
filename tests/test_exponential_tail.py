@@ -801,7 +801,7 @@ def test_gsas_instrument_writers_say_the_tail_was_not_written(which):
         diagnostics = []
         write(ins, diagnostics=diagnostics)
         (row,) = [d for d in diagnostics if d.code == code]
-        assert ("tail_extent" in row.message) is tail
+        assert ("peak tail" in row.message) is tail
 
 
 def test_a_saved_profile_keeps_the_tail_frozen(tmp_path):
@@ -1010,3 +1010,53 @@ def test_the_observation_interval_is_two_tailed_fwhm():
                           pos[k] + EFFECTIVE_OBS_ALPHA * f))
         assert lo == pytest.approx(min(e[0] for e in edges), abs=1e-12)
         assert hi == pytest.approx(max(e[1] for e in edges), abs=1e-12)
+
+
+def _census_pattern(m0):
+    """The lab state cut at 60°, drawn with a constant tail ``m0`` at peaks
+    near 2·10⁴ counts over 200, Poisson noise; then compiled *on* that draw,
+    so the census reads its counts."""
+    structure, ins, pattern = _tailed("m0", hi=60.0, m0=m0)
+    model, table = _model(ins, structure, pattern)
+    y = np.asarray(model.evaluate(table.decode(table.x0())))
+    y = y / np.max(y) * 2.0e4 + 200.0
+    obs = np.random.default_rng(5).poisson(y).astype(float)
+    data = rx.PatternData(two_theta=model.tt.tolist(), intensity=obs.tolist(),
+                          sigma=np.sqrt(np.maximum(obs, 1.0)).tolist())
+    model, table = _model(ins, structure, data)
+    return structure, model, table.decode(table.x0())
+
+
+def test_the_width_census_reads_the_tailed_lines_width():
+    """WP-2351 lifted the census's tail decline: under a tail each phase's
+    width is the tailed line's FWHM at the census lines, which is what the
+    census's half-height crossings measure.  At m = -1.2° the untailed law
+    is over :data:`WIDTH_MISMATCH_RATIO` below the census, so a check
+    reading it would call the declared instrument wrong; the tailed width
+    sits within 20 % of it, and the check is quiet.  Declaring a tail a
+    hundredth of the drawn one fires it, so with a tail declared the
+    comparison runs rather than declines.  (Not a tail four times too long:
+    a tailed line's FWHM grows by about 0.1·|m|, so that stays inside the
+    factor.)"""
+    from rietx.indexing.diagnostics import WIDTH_MISMATCH_RATIO
+    from rietx.indexing.peaks import width_census
+    from rietx.refine import _width_census_diagnostics
+
+    m0 = -1.2
+    structure, model, v = _census_pattern(m0)
+    tt = np.asarray(model.tt)
+    positions, measured = width_census(
+        tt, np.asarray(model.y_obs), np.asarray(model.sigma),
+        np.asarray(model.instrument_fwhm_deg(tt, v)))
+    (w1, w2), = model._width_block(0, v, [positions], 0.0)
+    plain = float(np.median(model.peak_fwhm(w1, w2)))
+    tailed = float(np.median(model.peak_fwhm(
+        w1, w2, tail=model._tail_extent_at(positions, v) + 0.0 * positions)))
+    assert measured / plain > WIDTH_MISMATCH_RATIO
+    assert 1.0 < measured / tailed < 1.2
+    seen = np.array([1e9])                   # the phase is plainly visible
+    assert _width_census_diagnostics(model, v, structure, significance=seen) == []
+
+    short = dict(v, **{"instrument.peak_equations.0.m0": m0 / 100.0})
+    (fired,) = _width_census_diagnostics(model, short, structure, significance=seen)
+    assert fired.code == "PEAK_WIDTH_LAW_MISMATCH"
