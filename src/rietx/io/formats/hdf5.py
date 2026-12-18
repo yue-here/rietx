@@ -77,6 +77,16 @@ intensity in the scan is a whole number (counts); and otherwise **withheld**
 with ``PATTERN_INTENSITY_SCALED`` (:func:`base.sigma_by_arithmetic`), since a
 normalised block's scale cannot be verified from the file.
 
+**A scan read as counts is checked for counting noise** (issue #1618), and the
+check only ever reports.  A whole-number block is counts by the arithmetic
+above, but a simulated pattern rounded to integers passes that test too, and
+the Poisson σ then claims a noise the data does not carry.  The point-to-point
+noise is measured as DER_SNR measures it (:func:`_sub_poisson`), against what
+Poisson counts of the same size give.  A measured scan sits near 1, and peaks
+only raise it.  A scan below :data:`SUB_POISSON_RATIO` reports
+``PATTERN_SUB_POISSON``.  The σ is kept, since a smoothed or interpolated
+measurement fails the check too, and only the file's history says which.
+
 **A series coordinate is surfaced only where the file names it** (WP-1110 item
 17): the ``NXdata`` axis declared for the reel's other dimension labels each
 scan, and becomes ``temperature_k`` only when it is a temperature in kelvin.
@@ -88,6 +98,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any
 
 import numpy as np
@@ -102,6 +113,7 @@ from .base import (
     basis_from_unit,
     check_axis,
     head,
+    integral,
     pattern_data,
     require_scan,
     sigma_by_arithmetic,
@@ -121,6 +133,27 @@ MIN_TWO_THETA_SPAN_DEG = 5.0
 MAX_Q_PER_ANGSTROM = 30.0
 #: The narrowest span a found axis may have and still be taken for a Q axis.
 MIN_Q_SPAN_PER_ANGSTROM = 1.0
+#: The noise ratio below which a scan read as counts reports
+#: ``PATTERN_SUB_POISSON``: its point-to-point noise over what Poisson counts
+#: of its size give.  A measured scan sits near 1, peaks raising it; a
+#: noise-free one at 0.  Poisson scans drawn at 22 mean counts from 0.02 to
+#: 10⁴, 3000 at each, never fell below 0.56 at :data:`SUB_POISSON_MIN_POINTS`
+#: points (WP-1316).  *(Chosen: WP-1316, 2026-12-17 — a factor of four below
+#: a measured scan's 1, above the noise-free 0; approved by the maintainer
+#: 2026-12-18.)*
+SUB_POISSON_RATIO = 0.25
+#: The fewest second-difference points the check speaks on, counting only
+#: those whose Poisson variance is above zero.  The median's own scatter is
+#: about 1.2/√n of the ratio for independent points, so at 100 the threshold
+#: sits about five of those below 1 once the overlap of neighbouring stencils
+#: is allowed for; a shorter or emptier scan is not checked.  *(Chosen:
+#: WP-1316, 2026-12-17 — about five median standard errors of margin, and a
+#: measured null that never fell below 0.56; approved by the maintainer
+#: 2026-12-18.)*
+SUB_POISSON_MIN_POINTS = 100
+#: The median of |z| for a standard normal z, which turns a median absolute
+#: deviation into a standard deviation.
+_HALF_NORMAL_MEDIAN = NormalDist().inv_cdf(0.75)
 
 
 def _norm(text: str) -> str:
@@ -656,6 +689,67 @@ def _row(ds: Any, reel: _Reel, index: int) -> np.ndarray:
     return np.asarray(picked, dtype=np.float64)
 
 
+def _sub_poisson(y: np.ndarray, *, path: Path, index: int,
+                 diagnostics: list[Diagnostic] | None) -> None:
+    """Report ``PATTERN_SUB_POISSON`` where a scan read as counts carries less
+    point-to-point noise than counting allows.
+
+    The noise is estimated as DER_SNR estimates it (Stoehr, F. et al. 2008,
+    *ASP Conference Series* 394, 505): the second difference
+    2yᵢ − yᵢ₋₂ − yᵢ₊₂ across every other point, and the median of its absolute
+    value.  The difference cancels any background or peak flank that is linear
+    over four steps, and the median ignores the minority of points on a peak,
+    so the estimate is of the noise alone.  Two steps rather than one leave out
+    the correlation a rebinning puts between neighbours.  For Poisson counts the
+    difference has variance 4yᵢ + yᵢ₋₂ + yᵢ₊₂, so each point is divided by that
+    root, and the median of the quotient over the half-normal median (0.6745)
+    is about 1 for a measured scan.  Peaks and structure only raise it.  A point
+    whose variance would be zero or below is left out, so an empty stretch of
+    a low-count scan reads as no evidence, never as no noise.
+
+    The adjacent-channel standard deviation against √(2·mean), the prototype's
+    form (issue #135), lets peak flanks dominate: on a noise-free test reel with
+    peaks 1.6 steps wide it reads 2.2, where this estimate reads 0 (WP-1316).
+
+    It misses as well as finds.  A noise-free pattern with no background, or one
+    crowded with peaks, leaves the median on peak points and reads above the
+    threshold, so silence does not show that a scan was measured.  Counts scaled
+    by s before rounding read about √s.
+    """
+    if diagnostics is None:
+        return
+    y = np.asarray(y, dtype=np.float64)
+    left, centre, right = y[:-4], y[2:-2], y[4:]
+    variance = 4.0 * centre + left + right
+    keep = variance > 0
+    if int(keep.sum()) < SUB_POISSON_MIN_POINTS:
+        return
+    z = np.abs(2.0 * centre - left - right)[keep] / np.sqrt(variance[keep])
+    ratio = float(np.median(z)) / _HALF_NORMAL_MEDIAN
+    if ratio >= SUB_POISSON_RATIO:
+        return
+    diagnostics.append(Diagnostic(
+        level="warning", code="PATTERN_SUB_POISSON",
+        message=(f"{path.name} scan {index} holds whole numbers, so it was read "
+                 "as counts with Poisson σ. Its point-to-point noise is "
+                 f"{ratio:.2f} of what counts of its size give, where raw counts "
+                 "give about 1. A simulated pattern carries no counting noise, "
+                 "and counts smoothed, interpolated or scaled down before "
+                 "rounding carry less. The χ² and GoF of a fit to it then "
+                 "measure no counting error. Its esds are scaled by χ², so a "
+                 "uniform scale cancels from them, but a simulated or smoothed "
+                 "scan leaves them measuring no counting error either."),
+        where=["sigma"],
+        suggestion=("Check where the file came from. Quote no χ², GoF or esd "
+                    "from a fit to a simulated pattern. For counts scaled before "
+                    "rounding, the esds stand and the χ² and GoF do not. For "
+                    "counts that were smoothed or interpolated, write the esds "
+                    "the processing computed to the NXdata group's errors "
+                    "dataset, which the reader takes as σ, or set pattern.sigma "
+                    "to them before the fit."),
+        value=ratio))
+
+
 def _guarded(path: Path, work: Any) -> Any:
     """Run ``work``, converting what h5py raises into a refusal naming the file."""
     try:
@@ -700,6 +794,7 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
                                             diagnostics=diagnostics)
             _, temperature = _series_value(f, reel, index)
             title, sample = _entry_text(f, reel.block, h5py)
+            counts = reel.errors is None and integral(y)
         # the signal's unit is the one NXdata field that can state it; the
         # constant-wavelength arm ignores the field, as it does from ``xy``
         basis = basis_from_unit(units or "")
@@ -707,6 +802,13 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             _no_basis_diagnostic(p, reel, units, diagnostics)
         xs, y, sig = ascending(x, y, sigma, path=p, fmt=HDF5, axis=kind,
                                diagnostics=diagnostics)
+        # an errors dataset with no positive entry states no weight, and
+        # read_pattern's σ ≤ 0 rule then applies the Poisson σ, so it is checked
+        # as a block with no errors dataset is
+        if sig is not None and not np.any(sig > 0):
+            counts = integral(y)
+        if counts:
+            _sub_poisson(y, path=p, index=index, diagnostics=diagnostics)
         return pattern_data(p, xs, y, sig, axis=kind, intensity_basis=basis,
                             source_file=p.name, format="hdf5",
                             scan=index, scan_count=n_scans, scan_axis=axis,

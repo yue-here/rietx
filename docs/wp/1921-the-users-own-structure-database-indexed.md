@@ -70,6 +70,23 @@ cell 0.2 s. Phase keys at 0.5 % cell tolerance: 149 373 for 136 727
 
 ### Inherited
 
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): `_niggli_violation` has three conditions no test
+  could be shown to need, and its test lost its independent check (PR #2244).** No open work
+  package owns `indexing/reduce.py`. This one reaches it through `find(cell=)` (task 1b), so
+  the note is left here. WP-2374 planted small errors in the lines PR #2244 wrote and ran
+  every fast test that executes each line. Three survived and a judge could not rule them
+  (2244-01, -02, -03; `rulings-*.json` under those ids, low confidence). Each flips a sign
+  in one Niggli condition of `_niggli_violation` (lines 324, 330 and 332 at `4e4e190eb`),
+  and about 55 000 random and near-tie cells showed no change in the reduced cell. Either
+  the three conditions are redundant after the reduction loop, or no test cell reaches them.
+  Separately, PR #2244 deleted the copy of `_niggli_violation` that
+  `tests/test_indexing_reduce.py` had written from Gruber (1973) and Křivý & Gruber (1976).
+  The test now imports the one in `rietx.indexing.reduce`, which the reduction loop itself
+  calls, so a wrong condition there passes both. Missing: the test's own check restored from
+  the two papers, and a cell built to sit on each of the three conditions. Checked on main
+  at `28b7054f2` (2026-12-17): the three lines and the test are unchanged.
+
 - **2026-11-16, from [1933](1933-the-cif-module-beyond-the-structure-block.md)
   (#913 items 1-3, PR #1587): the core CIF reader now refuses two shapes a
   database export writes, so an adapter reading such files in bulk meets

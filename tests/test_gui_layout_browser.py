@@ -989,9 +989,15 @@ def test_the_file_menu_moves_nothing(browser, filemenu, state):
     assert not page.errors, page.errors
     page.close()
 
-    assert labels == ["New project…", "Open…", "Open recent", "Save a copy…", "Rename…",
-                      "Move to…", "Export", "Close project"], labels
-    assert len(kinds) == 7, kinds          # the series table joined (WP-2243 task 12)
+    # the reveal row names the platform's file manager (`lib/filemenu.ts:revealLabel`)
+    assert labels[6] in ("Show in Finder", "Show in File Explorer", "Open containing folder"), labels
+    assert labels[:6] + labels[7:] == ["New project…", "Open…", "Open recent", "Save a copy…",
+                                       "Rename…", "Move to…", "Export", "Close project"], labels
+    # the series table joined (WP-2243 task 12), and one row opens the dialog for
+    # another program's input (WP-2378, PR #2347)
+    assert kinds == ["Refined structure (CIF)…", "Reflections (CSV)…", "Phase fractions (CSV)…",
+                     "Fit report (HTML)…", "Result (JSON)…", "Instrument profile (JSON)…",
+                     "Series table (CSV)…", "For another program…"], kinds
     assert fields[0] == "sample copy", fields
     assert status == 200 and doc["path"].endswith("sample2.rex"), doc
     assert not moved, moved
@@ -1278,6 +1284,55 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     assert page.evaluate(STRIP_OVERRUN) == []
     assert not page.errors, page.errors
     page.close()
+
+
+def _floors_by_density() -> dict[str, dict[str, int]]:
+    """Each Settings density's two floors as ``lib/resize.ts`` states them."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "gui/src/lib/resize.ts").read_text(encoding="utf-8")
+    base = _frame_min()
+    out: dict[str, dict[str, int]] = {}
+    for panel, name in (("graphs", "GRAPHS_MIN_BY_DENSITY"), ("model", "MODEL_MIN_BY_DENSITY")):
+        m = re.search(name + r" = \{\s*reading: (\d+), default: FRAME_MIN\.\w+, compact: (\d+),", text)
+        assert m, f"{name} moved in lib/resize.ts"
+        for stop, value in (("reading", int(m[1])), ("default", base[panel]), ("compact", int(m[2]))):
+            out.setdefault(stop, {})[panel] = value
+    return out
+
+
+#: Every element of the model's tab strip and action bar that crosses the
+#: panel's right edge, by its words.
+MODEL_OVERRUN = """() => { const m = document.querySelector('section.model'), R = m.getBoundingClientRect().right;
+  return [...m.querySelectorAll(':scope > .tabs *, .actions *')].filter(e => {
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.right > R + 0.5; })
+    .map(e => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 30)); }"""
+
+
+@pytest.mark.parametrize("density", ["reading", "default", "compact"])
+def test_the_model_at_its_floor_keeps_its_tabs_and_refine_whole(browser, gui, density):
+    """At a window of the two floors' sum, the model panel keeps every tab, its ``?`` box and
+    the action bar's buttons inside its edge, at every Settings density (WP-2378).
+
+    The floor was the grip's 360 px. At 360 the Refine button sat 62 px past the panel's
+    edge at the default density, and at Reading the strip's ``?`` box sat 2 px past it too.
+    The floor is now measured per density in ``lib/resize.ts`` and read here.
+    """
+    url, client = gui
+    floors = _floors_by_density()[density]
+    status, out = client.post("/api/settings", {"ui": {"density": density}})
+    assert status == 200, out
+    try:
+        page = _open_next(browser, url, floors["graphs"] + floors["model"])
+        assert page.evaluate("document.documentElement.dataset.density") == density
+        assert page.locator(".app.stacked").count() == 0
+        assert abs(_box(page, "section.model")["width"] - floors["model"]) <= 1
+        assert page.evaluate(MODEL_OVERRUN) == []
+        assert page.locator(".actions .refine").is_visible()
+        assert not page.errors, page.errors
+        page.close()
+    finally:
+        client.post("/api/settings", {"ui": {"density": None}})
 
 
 def test_a_window_under_the_graphs_floor_scrolls_to_the_help_box(browser, gui):
@@ -1796,6 +1851,30 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     assert items() == ["Rename…", "Change species…", "Anisotropic ADPs", "Delete"], items()
     check("atom menu")
     closes("atom menu")
+    # the clue a one-button trackpad needs (the maintainer's question of
+    # 2026-12-17): a ⋯ that shows while the row is hovered opens the same
+    # menu, and showing it moves nothing
+    row = page.locator("tr[data-atom]").first
+    more = row.locator("td.aname button.more")
+    page.mouse.move(2, 2)   # the right-click above left the pointer on the row
+    _frames(page)
+    assert more.evaluate("e => getComputedStyle(e).opacity") == "0"
+    row.locator("td.aname").hover()
+    _frames(page)
+    assert more.evaluate("e => getComputedStyle(e).opacity") == "1"
+    check("atom row hovered")
+    more.click()
+    assert items() == ["Rename…", "Change species…", "Anisotropic ADPs", "Delete"], items()
+    check("atom menu from its ⋯")
+    closes("atom menu from its ⋯")
+    # Control-click is the Mac's secondary click, on the name and on a value
+    # alike; on a value it picks nothing, since ⌘ is the Mac's add-to-selection
+    if page.evaluate("/Mac/.test(navigator.platform)"):
+        for cell in ("td:nth-child(2)", "button.ink"):
+            row.locator(cell).first.click(modifiers=["Control"])
+            assert items() == ["Rename…", "Change species…", "Anisotropic ADPs", "Delete"], (cell, items())
+            assert page.locator(".atomtab button.ink.picked").count() == 0, cell
+            closes(f"atom menu from a Control-click on {cell}")
     page.get_by_role("button", name="Difference axis", exact=True).hover()
     page.wait_for_selector("#axis-tip")
     assert "σ from the file." in page.locator("#axis-tip").inner_text()
@@ -1842,11 +1921,23 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     page.wait_for_selector(".rangepop")
     _frames(page)
     failures += [f"pop-up: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
-    # the ends read in the value box's digits, never at full precision (WP-2218)
-    for end in ("Lowest value", "Highest value"):
-        text = page.get_by_label(end, exact=True).input_value()
-        assert len(text) <= 12, f"{end} reads {text!r}"
     page.keyboard.press("Escape")
+    # the ends beside each track read in a few figures, never at full
+    # precision (WP-2218), and a typed one moves nothing (Yue, 2026-12-17)
+    ends = page.locator("section.model .interactive input.end")
+    for text in ends.evaluate_all("(es) => es.map((e) => e.value)"):
+        assert len(text) <= 11, f"an end reads {text!r}"
+    high = page.locator("section.model .interactive input.end.hi").first
+    text = high.input_value()
+    mantissa, _, power = text.partition("×10")
+    power = power.translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")) or "0"
+    high.click()
+    # the field selects its text on focus, so typing replaces it
+    page.keyboard.type(f"{2 * abs(float(mantissa)) + 1:g}e{power}")
+    page.keyboard.press("Enter")
+    _frames(page)
+    assert high.input_value() != text, high.input_value()
+    failures += [f"end field: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
 
     redraws = page.evaluate(REDRAWS)
     page.locator(".actions button", has_text="Revert").click()
@@ -1985,7 +2076,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
         page.wait_for_selector(".chips .term:not([disabled])")
         page.wait_for_function(
-            "document.querySelector('.gtitle b')?.textContent === 'Background at the current values'")
+            "document.querySelector('.gtitle b')?.textContent === 'Background (±3 esd)'")
         page.wait_for_selector('[aria-label="Band drawn"] button:not([disabled])')
         _frames(page, 4)
         before = page.evaluate(SNAP, NEXT_GRAPHS)
@@ -2007,8 +2098,9 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         assert page.evaluate(PAINTED)[0] > 0
 
         page.locator(".actions button", has_text="Revert").click()
+        # the title follows the band as drawn, still at ×5 (Yue, 2026-12-17)
         page.wait_for_function(
-            "document.querySelector('.gtitle b')?.textContent === 'Background at the current values'")
+            "document.querySelector('.gtitle b')?.textContent === 'Background (±15 esd)'")
 
         # A preview up while the Pattern graph is built again draws, at the
         # last fit's view: a graph tab's trip once left it empty.
