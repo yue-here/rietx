@@ -456,6 +456,14 @@ A measured (blank) background and its scale.
 
 **State:** not yet validated.
 
+### `manual_background`
+
+A manual background through user-placed points.
+
+**Verified by:** unit tests `tests/test_background_manual.py::test_the_cubic_rows_are_the_natural_spline_of_the_derivation`, `tests/test_background_manual.py::test_a_hundred_percent_step_reproduces_each_height_column`, `tests/test_background_manual.py::test_refined_points_recover_the_structure_on_broad_peaks`
+
+**State:** not yet validated.
+
 ### `background_estimation`
 
 Model-free background estimate (auto_background).
