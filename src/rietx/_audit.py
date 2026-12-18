@@ -656,6 +656,29 @@ ROWS: tuple[Row, ...] = (
                   "2026-10-19); the pick verb is the caller's (auto_background); the code "
                   "tiers its own part and the threshold keeps its row, as STAGE_SLOW_DESCENT "
                   "does; settled by Claude 2026-11-17 (WP-2005)")),
+    Row("BACKGROUND_POINTS_HELD", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("nothing: the message names the manual background's heights the fit held, "
+                  "which the background-absorption screen did not measure"),
+        evidence=("arithmetic: fires exactly when a manual background's height "
+                  "(instrument.background.h<n>) carries the user's hold (Entry.held), and "
+                  "names each with its 2θ and reading; no threshold; "
+                  "the absorption screen's block is the free background columns "
+                  "(optimize.statistics.background_absorption), so a held height is outside "
+                  "it by construction; acts on nothing (WP-2382, the maintainer's ruling of "
+                  "2026-12-17)")),
+    Row("BACKGROUND_POINT_ABOVE_DATA", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("treat the scale and every Biso as biased by a held background curve "
+                  "above the data until the named heights are refined, or moved down, and "
+                  "the fit rerun"),
+        evidence=("arithmetic: fires exactly when a held height's reading, √n times the "
+                  "mean of (obs − calc)/σ over BACKGROUND_POINT_WINDOW channels centred on "
+                  "its point, is at or below BACKGROUND_POINT_Z (both tier 3, their own "
+                  "rows); the code tiers its own part as BACKGROUND_ORDER_AT_CAP does. "
+                  "Whether a placed point is background depends on facts outside the "
+                  "pattern, so it reports and frees nothing (Rule 1's third kind; the "
+                  "maintainer's ruling of 2026-12-17, WP-2382)")),
     Row("BACKGROUND_SMOOTHING_AT_FLEXIBLE_END", "code", tier=1, ambiguity=1,
         evidence=("a reading of the scan's own record: fires exactly when no candidate of "
                   "select_arpls_lambda's grid reached its Durbin-Watson floor, so the "
@@ -1171,6 +1194,16 @@ ROWS: tuple[Row, ...] = (
         responds=("decide whether the parameter it names should be held inside the "
                   "limit, and set that Parameter's min and max if so"),
         scope=("all",)),
+    Row("FULLPROF_BACKGROUND_STRAIGHTENED", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("nothing, or switch the manual background to straight lines before "
+                  "writing: the .pcr's curve between points differs from rietx's spline"),
+        evidence=("info; a record of what a write changed: from_structure writes a manual "
+                  "background's points as Nba >= 2 linear interpolation (FullProf manual "
+                  "p. 69) with each height's codeword, and fires exactly when the curve was "
+                  "the cubic spline, since read_fullprof_pcr refuses Nba below -5, where the "
+                  "manual's spline code and the release notes' -4 and -5 cannot both hold; "
+                  "acts on nothing (WP-2382)")),
     Row("EXPORT_SETTING_CHANGED", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write did: fires only under a writer's "
                   "strict=False (io/projects/export_loss.py), once per model setting "
@@ -2414,6 +2447,29 @@ ROWS: tuple[Row, ...] = (
                   "the software that wrote the column, and where the points are zero counts "
                   "read the file with nonpositive_sigma='poisson'; RefinementResult.sigma_rule "
                   "counts what the fit weighted by which rule")),
+    Row("PATTERN_SUB_POISSON", "code", tier=1, ambiguity=3,
+        evidence=("warning; the NeXus/HDF5 reader raises it on a scan it read as counts "
+                  "with the Poisson sigma (no errors dataset, every value whole) whose "
+                  "noise ratio is under SUB_POISSON_RATIO (hdf5.py _sub_poisson). The "
+                  "ratio is the median of |2y_i - y_(i-2) - y_(i+2)| / sqrt(4y_i + "
+                  "y_(i-2) + y_(i+2)) over the half-normal median, the DER_SNR noise "
+                  "estimate (Stoehr et al. 2008, ASP Conf. Ser. 394, 505) put on a "
+                  "Poisson scale: for counts the quotient has unit variance, and peaks "
+                  "and structure only raise it. It changes nothing: the values and the "
+                  "Poisson sigma are kept. Whether the scan was simulated, smoothed or "
+                  "interpolated is the file's history, so the message states the ratio "
+                  "and the suggestion names each reading (issue #1618 item 1). "
+                  "tests/test_reader_hdf5.py::test_a_noise_free_block_of_whole_numbers_is_read_and_reported, "
+                  "::test_poisson_counts_at_any_level_read_silently"),
+        grounds=("The Poisson scaling is arithmetic on the counts and the estimator is "
+                 "DER_SNR's; the package acts on nothing and reports the number with its "
+                 "meaning (Rule 1, third kind)."),
+        response="warning",
+        responds=("quote no chi2 or GoF from a fit to the scan as counting error; quote "
+                  "no esd of a cell, scale or fraction from it while the scan may be "
+                  "simulated or smoothed (a uniform scale cancels from the chi2-scaled "
+                  "esds); for processed counts, supply the processing's esds in the "
+                  "NXdata errors dataset or as pattern.sigma")),
     Row("PATTERN_TOTAL_SCATTERING", "code", tier=3, ambiguity=1,
         evidence=("error; a refusal by file shape (issue #1240). It fires when the file's own "
                   "#L line labels its first two columns r and G/g, or Q and S/F; when its "
@@ -5657,6 +5713,50 @@ ROWS: tuple[Row, ...] = (
         evidence=("the maintainer's prototype rules (issue #135), measured on one archive family from one lab; no independent reference"),
         grounds=("The narrowest span a found axis may have and still be taken for a powder 2θ scan; a declared axis is never held to it. Every reading it lets through raises PATTERN_X_AXIS_ASSUMED. A span that fits both 2θ and Q is read as 2θ, and the warning names Q; a span that fits only Q is refused. So a wrong value costs a refusal or a warning and never misreads a file in silence (accepted 2026-11-17)."),
         approved="2026-11-17"),
+    Row("rietx.io.formats.hdf5.SUB_POISSON_MIN_POINTS", "constant", tier=3, value=100,
+        evidence=("the median's own scatter is about 1.2/sqrt(n) of the noise ratio for "
+                  "independent points (the half-normal median's standard error); "
+                  "neighbouring stencils share a value, so at 100 second-difference "
+                  "points the 0.25 threshold sits about five of those below the ratio "
+                  "of 1 every measured scan has. Measured: Poisson scans with a peak, "
+                  "22 mean counts from 0.02 to 1e4, 3000 draws each at 104 points "
+                  "(seed 1), lowest ratio 0.56 (WP-1316 handover, 2026-12-18)"),
+        grounds=("A floor under which the check stays silent; a shorter scan is read "
+                 "exactly as before. A wrong value costs a missed report on a short "
+                 "scan, or a report the null measurement shows does not fire at 100, "
+                 "and never a value or a sigma (accepted 2026-12-18, WP-1316)."),
+        approved="2026-12-18"),
+    Row("rietx.io.formats.hdf5.SUB_POISSON_RATIO", "constant", tier=3, value=0.25,
+        evidence=("a measured scan has a noise ratio near 1 and a noise-free one 0. "
+                  "Measured (WP-1316 handover, 2026-12-18): the noise-free test reel, a broad-peak "
+                  "simulation, and linear and quadratic backgrounds at 1e4 counts all "
+                  "read 0.000; Poisson scans with a peak, 22 mean counts from 0.02 to "
+                  "1e4, 3000 draws each at 104, 300 and 1000 points, never read below "
+                  "0.56. Real whole-count patterns, 26 files under tests/data from about "
+                  "eight instruments (lab X-ray from PANalytical, Rigaku, Philips and "
+                  "the QARR round robin; D1B and LLB neutrons), read 0.46 to 1.51; the two "
+                  "neutron files read 0.46 and 0.57, so a threshold of 0.5 would have "
+                  "fired on a measured pattern. Misses, measured: a noise-free pattern "
+                  "with no background (12.7 sharp, 0.51 broad), one with 400 peaks (3.4), "
+                  "a 3-point moving average of counts (0.45); a 5-point average reads 0.24 "
+                  "and counts scaled by s before rounding about sqrt(s). The 26 files "
+                  "are development data: the value was chosen on them (0.5 was set "
+                  "aside because D1B fired), no held-out set exists, and no real HDF5 "
+                  "reel has been measured with this statistic. No Rietveld program "
+                  "runs such a check (recall, not searched); the estimator is "
+                  "DER_SNR's (Stoehr et al. 2008)"),
+        grounds=("Set a factor of four below raw counts' 1 and under the lowest real "
+                 "file's 0.46, above the noise-free scan's 0, so a draw of counts "
+                 "cannot reach it. It decides "
+                 "only whether a warning prints: the values and the Poisson sigma are "
+                 "kept either way. A smoothed scan between 0.25 and 1 is not reported "
+                 "(accepted 2026-12-18, WP-1316)."),
+        approved="2026-12-18"),
+    Row("rietx.io.formats.hdf5._HALF_NORMAL_MEDIAN", "constant", tier=1,
+        value=0.6744897501960817,
+        evidence=("arithmetic: the median of |z| for a standard normal z, the 0.75 "
+                  "quantile, which turns a median absolute value into a standard "
+                  "deviation (DER_SNR's 1.482602 is its reciprocal)")),
     Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
@@ -7800,6 +7900,37 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_strain_cap.py")),
     Row("rietx.refine.AIR_SCATTER_UNDECLARED_FRACTION", "constant", value=0.005),
     Row("rietx.refine.AIR_SCATTER_UNDECLARED_SCORE", "constant", value=25.0),
+    Row("rietx.refine.BACKGROUND_POINT_WINDOW", "constant", tier=3, value=21,
+        evidence=("WP-2382's probe (docs/wp/2382-probe/probe5.py, 16 seeds per case, "
+                  "synthetic LaB6 at 0.01° steps): the 21-channel window is the width the "
+                  "simulated click averaged over; read off the same fits at 11, 41, 81 and "
+                  "121 channels, the lowest clicked reading over the lowest correct one "
+                  "stays 2.0 to 2.3, so no width separates the two better; one synthetic "
+                  "structure and background shape, own data only"),
+        grounds=("The maintainer's ruling of 2026-12-18 (WP-2382, verbatim: \"held peak: "
+                 "parsimony and never false positive\"); the window was kept as built, "
+                 "since no width measured separates better. Some window is forced, since "
+                 "one channel's residual is noise; the click's own averaging width is the "
+                 "scale on which a placed height is a claim. A count of channels, so its "
+                 "width in 2θ follows the step."),
+        approved="2026-12-18"),
+    Row("rietx.refine.BACKGROUND_POINT_Z", "constant", tier=3, value=-15.0,
+        evidence=("WP-2382's probe5 (16 seeds per case): held points on the true "
+                  "background read no lower than -12.6 on sharp or broad peaks, with the "
+                  "Lorentzian width held 30 % too wide or too narrow or the Gaussian width "
+                  "30 % wrong either way; at -15 none fires, and on broad peaks 5 or 6 of "
+                  "12 clicked points fire in every seed. A held curve half-way from the "
+                  "true background to the clicked heights fires nowhere and leaves La's "
+                  "Biso up to 0.29 Å² high (true 0.30) and the scale 3.4 % low; own data "
+                  "only"),
+        grounds=("The maintainer's ruling of 2026-12-18 (WP-2382, verbatim: \"held peak: "
+                 "parsimony and never false positive\"): the statistic stays the raw "
+                 "reading, without a goodness-of-fit scaling, and the cut sits below every "
+                 "correct held point measured, the lowest (-12.6) less more than two "
+                 "standard errors of the reading's own noise (1.0 to 1.4 over seeds), "
+                 "rounded to 15. A profile wrong by more than 30 % can still fire it; the "
+                 "message names that cause beside the held curve."),
+        approved="2026-12-18"),
     Row("rietx.refine.DISPERSION_NEGLECT_FRAC", "constant", value=0.02),
     Row("rietx.refine.DISPERSION_NEGLECT_SEVERE", "constant", value=0.05),
     Row("rietx.refine.FLAT_PLATE_BIAS_MIN", "constant", value=0.05),
@@ -9806,6 +9937,9 @@ ROWS: tuple[Row, ...] = (
     Row("BACKGROUND_ORDER_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the finding that measures a too-flexible background "
                   "and at the other kind; picks neither")),
+    Row("BACKGROUND_POINT_ABOVE_DATA.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names two ways back, refine the named heights or move the "
+                  "points down; picks none and frees nothing")),
     Row("BACKGROUND_SMOOTHING_AT_FLEXIBLE_END.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the argument that overrides the fallback and the "
@@ -10179,6 +10313,11 @@ ROWS: tuple[Row, ...] = (
                   'weights) and a real uniform esd (re-export with the esd where the reader '
                   "looks), conditional on each ('If the column is a placeholder... Otherwise'); "
                   'prescribes neither and takes no action (readers.py:206-213)')),
+    Row("PATTERN_SUB_POISSON.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names each reading conditionally, a simulated pattern (quote no chi2, "
+                  "GoF or esd from it) and smoothed or interpolated counts (write the "
+                  "processing's esds to the errors dataset the reader takes as sigma); "
+                  "prescribes neither and takes no action (hdf5.py _sub_poisson)")),
     Row("PATTERN_UNDERSAMPLED.suggestion", "suggestion", value=1),
     Row("PATTERN_X_AXIS_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("says 'Check <field> in the file', the field the message names; takes no "
