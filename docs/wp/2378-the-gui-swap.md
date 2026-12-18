@@ -525,7 +525,7 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [x] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
-      *Built 2026-12-18 in PR #<PR>*; it merges only after the maintainer approves the third
+      *Built 2026-12-18 in PR #2369*; it merges only after the maintainer approves the third
       review page. The dist is rebuilt by CI's bot on merge.
 - [x] Skill: none expected. The agent skill drives the Python API, and the GUI's pages are not in
       it. Check `docs/skill/rietx/` for `--new` or `/next` before closing.
@@ -564,7 +564,7 @@ npm --prefix gui test && npm --prefix gui run check
   answers 404. The manual's fifteen screenshots are retaken from `/` in both themes, as
   lossless WebP: the same pixels as before in 40 % fewer bytes. Nothing a user did on the old
   page is lost, since every inventory row has a home on the new one (row 13 of the
-  milestone). The PR waits on the maintainer's third review page, and on #2368 and WP-2382
+  milestone). PR #2369 waits on the maintainer's third review page, and on #2368 and WP-2382
   merging into it.
   *Done*: deleted `gui/src/App.svelte`, `App.test.ts`, `main.ts`, the old `gui/index.html`,
   19 panels (`Exports.test.ts` with them), and `lib/seriesChart.ts` and `lib/tabs.ts`, which
