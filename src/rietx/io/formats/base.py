@@ -866,6 +866,59 @@ def sigma_from_cps(intensity: Any, count_time_s: float) -> np.ndarray:
     return sigma_from_scaled(intensity, 1.0 / count_time_s)
 
 
+def sigma_from_density(tof: Any, intensity: Any, declared: str, *,
+                       path: str | Path,
+                       diagnostics: list[Diagnostic] | None = None,
+                       ) -> np.ndarray | None:
+    """σ for a flight-time pattern whose **stated** unit is a count per µs.
+
+    Such a channel holds its count N divided by its own width W, I = N/W
+    (Larson, A. C. & Von Dreele, R. B. 2004, *General Structure Analysis
+    System*, Los Alamos National Laboratory Report LAUR 86-748, p. 127), so
+    the counted quantity is y·W and σ is :func:`sigma_from_scaled` at the
+    scale 1/W: √max(y·W, 1)/W.  The precedent is ``uxd``'s ``_2THETACPS``,
+    where a declared rate sets σ through the step time.  The stated unit
+    governs σ as it governs ``intensity_basis`` (:func:`basis_from_unit`), so
+    a declared density never takes :func:`sigma_by_arithmetic`'s
+    whole-numbers-are-counts tier; a count or no unit still does.
+
+    W is the forward model's: ``numpy.gradient`` of the flight times,
+    ``CompiledTOFModel.channel_width_factor``'s widths, exact on a constant
+    step and a centred estimate on a varying one, one-sided at the two end
+    channels.  So ``tof`` is the abscissa :func:`ascending` returns, never
+    the file's raw column: a NaN flight time would spoil its neighbours'
+    widths and a repeated point would halve them.  The file states no width,
+    so the reader says what it derived (``PATTERN_SIGMA_FROM_DENSITY``).
+    ``None`` for fewer than two points, which :func:`pattern_data` refuses.
+    """
+    t = np.asarray(tof, dtype=np.float64)
+    y = np.asarray(intensity, dtype=np.float64)
+    if t.size < 2:
+        return None
+    width = np.gradient(t)
+    sigma = sigma_from_scaled(y, 1.0 / width)
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="info", code="PATTERN_SIGMA_FROM_DENSITY",
+            message=(f"{Path(path).name} states its intensity unit as "
+                     f"{declared!r}, a count per µs, and supplies no esds. Each "
+                     "channel holds its count N divided by its width W, so σ was "
+                     "set to √max(y·W, 1)/W, the Poisson σ of N = y·W. The file "
+                     "states no width: W is the spacing of the channel centres "
+                     "(numpy.gradient of the flight times, the width the "
+                     "flight-time model uses), "
+                     f"{float(width.min()):.6g} to {float(width.max()):.6g} µs. "
+                     "It is exact on a constant step, and on a varying one a "
+                     "centred estimate, one-sided at the two end channels."),
+            where=["sigma"],
+            suggestion=("If the channels hold counts and only the unit says per "
+                        "µs, set pattern.intensity_basis to 'counts' and "
+                        "pattern.sigma to None. If the reduction computed esds, "
+                        "write them to the NXdata group's errors dataset, which "
+                        "the reader takes as σ.")))
+    return sigma
+
+
 #: How close to an integer a value must be to count as one.  Counts are written
 #: as ``13.0000``, so the test is exact up to the decimal text; the tolerance is
 #: for the ``y·t`` product, where the file's stored decimals are multiplied.

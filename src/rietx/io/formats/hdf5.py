@@ -72,10 +72,14 @@ declares it (:func:`~rietx.schemas.pattern.require_intensity_basis`), the shape
 ``gsas`` and ``xy`` have.
 
 **σ, in the tiers the other formats use**: the ``errors`` dataset where the
-group declares one (structural, trusted); the Poisson fallback where every
-intensity in the scan is a whole number (counts); and otherwise **withheld**
-with ``PATTERN_INTENSITY_SCALED`` (:func:`base.sigma_by_arithmetic`), since a
-normalised block's scale cannot be verified from the file.
+group declares one (structural, trusted); on a flight-time pattern whose
+signal states a count per µs, the Poisson σ of the count y·W, W the channel
+width (:func:`base.sigma_from_density`, ``PATTERN_SIGMA_FROM_DENSITY``),
+because the unit that declares the basis declares the count too; otherwise the
+Poisson fallback where every intensity in the scan is a whole number (counts);
+and otherwise **withheld** with ``PATTERN_INTENSITY_SCALED``
+(:func:`base.sigma_by_arithmetic`), since a normalised block's scale cannot be
+verified from the file.
 
 **A scan read as counts is checked for counting noise** (issue #1618), and the
 check only ever reports.  A whole-number block is counts by the arithmetic
@@ -117,6 +121,7 @@ from .base import (
     pattern_data,
     require_scan,
     sigma_by_arithmetic,
+    sigma_from_density,
 )
 
 #: The HDF5 superblock signature, at offset 0 of every file this reader takes.
@@ -785,8 +790,18 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             x = np.asarray(f[reel.axis][()], dtype=np.float64)
             y = _row(f[reel.block], reel, index)
             units = _attr(f[reel.block], "units")
+            # the signal's unit is the one NXdata field that can state it; the
+            # constant-wavelength arm ignores the field, as it does from ``xy``
+            basis = basis_from_unit(units or "")
+            # a stated count per µs governs σ as it governs the basis, so it
+            # never takes the whole-numbers-are-counts tier; its σ needs the
+            # channel widths, read off the ascending axis below
+            density = (reel.errors is None and kind == "tof"
+                       and basis == "density")
             if reel.errors is not None:
                 sigma = _row(f[reel.errors], reel, index)
+            elif density:
+                sigma = None
             else:
                 # whole numbers are counts and get the fallback; anything else
                 # is withheld and says so — the block's scale is unverifiable
@@ -794,14 +809,14 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
                                             diagnostics=diagnostics)
             _, temperature = _series_value(f, reel, index)
             title, sample = _entry_text(f, reel.block, h5py)
-            counts = reel.errors is None and integral(y)
-        # the signal's unit is the one NXdata field that can state it; the
-        # constant-wavelength arm ignores the field, as it does from ``xy``
-        basis = basis_from_unit(units or "")
+            counts = reel.errors is None and not density and integral(y)
         if kind == "tof" and basis is None:
             _no_basis_diagnostic(p, reel, units, diagnostics)
         xs, y, sig = ascending(x, y, sigma, path=p, fmt=HDF5, axis=kind,
                                diagnostics=diagnostics)
+        if density:
+            sig = sigma_from_density(xs, y, units or "", path=p,
+                                     diagnostics=diagnostics)
         # an errors dataset with no positive entry states no weight, and
         # read_pattern's σ ≤ 0 rule then applies the Poisson σ, so it is checked
         # as a block with no errors dataset is

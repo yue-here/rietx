@@ -593,13 +593,137 @@ def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
 def test_a_stated_signal_unit_sets_the_basis(units, basis, tmp_path):
     """The signal's ``@units`` is read as ``xy``'s y unit is
     (``base.basis_from_unit``): a count per µs is a density, any other count
-    a count per channel; and then nothing is reported."""
+    a count per channel.  The unit sets σ too: a count keeps the Poisson
+    fallback and says nothing; a count per µs is the channel's count over its
+    width, so σ is the Poisson σ of y·W over W, and the reader says it derived
+    it (``PATTERN_SIGMA_FROM_DENSITY``), whole numbers or not."""
     _, block = reel(n_scans=1)
     path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name="tof",
                        axis_units="us", signal_units=units)
     pat, found = _read(path)
     assert pat.axis == "tof" and pat.intensity_basis == basis
+    if basis == "counts":
+        assert pat.sigma is None and found == []
+        return
+    width = _TOF[1] - _TOF[0]
+    expected = np.sqrt(np.maximum(block[0] * width, 1.0)) / width
+    np.testing.assert_allclose(pat.sigma, expected, rtol=1e-12)
+    assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
+    assert found[0].level == "info" and found[0].where == ["sigma"]
+    assert repr(units) in found[0].message
+
+
+#: Flight times at which :func:`_density_bank` puts peaks, µs.
+_PEAKS_US = 12000.0 * np.array([1.637, 1.357, 1.108, 0.960, 0.858])
+
+
+def _density_bank(edges, *, level=400.0, seed=3):
+    """A flight-time bank histogrammed on ``edges``: the channel centres, the
+    widths, the Poisson counts N per channel, and N/W, the count per µs a
+    reduction writes.  Peaks 0.2 % of T wide on a smooth spectrum."""
+    c = 0.5 * (edges[1:] + edges[:-1])
+    w = np.diff(edges)
+    shape = 0.15 + sum(np.exp(-0.5 * ((c - t) / (0.002 * t / 2.355)) ** 2)
+                       for t in _PEAKS_US)
+    expected = level * np.exp(-((c - 20000.0) / 25000.0) ** 2) * shape * w / np.median(w)
+    n = np.random.default_rng(seed).poisson(expected).astype(np.float64)
+    return c, w, n, n / w
+
+
+@pytest.mark.parametrize("rounded", [False, True], ids=["float", "whole"])
+def test_a_stated_density_on_a_constant_step_takes_the_counts_sigma(rounded,
+                                                                     tmp_path):
+    """Positive arm, the exact case: on a constant 4 µs step the centres'
+    spacing is the width, so σ is √max(N, 1)/W to rounding, where the Poisson
+    fallback √y it replaces is 2× too large.  A density stored as whole
+    numbers takes the same σ and none of the counts tier's codes: the stated
+    unit decides, not the arithmetic."""
+    c, w, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    if rounded:
+        y = np.round(y)
+    pat, found = _read(write_nexus(tmp_path / "d.nxs", c, y, axis_name="tof",
+                                   axis_units="us", signal_units="counts/us"))
+    true = np.sqrt(np.maximum(y * w, 1.0)) / w
+    np.testing.assert_allclose(np.asarray(pat.sigma) / true, 1.0, rtol=0,
+                               atol=1e-12)
+    assert np.median(np.asarray(pat.sig()) / true) == pytest.approx(1.0)
+    assert np.median(np.sqrt(np.maximum(y, 1.0)) / true) == pytest.approx(2.0)
+    assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
+    assert "4 to 4 µs" in found[0].message
+
+
+@pytest.mark.parametrize("ratio", [1.001, 1.004])
+def test_a_stated_density_on_a_log_binned_bank_is_within_the_gradients_error(
+        ratio, tmp_path):
+    """Positive arm, the case the fallback gets most wrong: on a bank binned
+    at constant Δt/t the width grows with T, so √y overstates σ by a factor
+    rising across the bank (2.5 to 5.4 at Δt/t = 0.001), and the relative
+    weights move.  The reader's W is the centres' spacing, so its error is
+    known in closed form: with ρ = 1 + Δt/t the centred difference is
+    w·(1 + ρ)²/(4ρ) inside and the one-sided one w·(1 + ρ)/2 at each end,
+    and σ goes as W^-1/2.  So σ/true is 1 − (ρ − 1)²/(8ρ) to first order
+    inside and 1 ∓ (ρ − 1)/4 at the ends (the last end is the first's with
+    1/ρ for ρ), the bound stated here."""
+    c, w, _, y = _density_bank(6000.0 * ratio ** np.arange(0, 401))
+    pat, found = _read(write_nexus(tmp_path / "log.nxs", c, y, axis_name="tof",
+                                   axis_units="us", signal_units="counts/us"))
+    q = np.asarray(pat.sigma) / (np.sqrt(np.maximum(y * w, 1.0)) / w)
+    assert np.max(np.abs(q - 1.0)) <= (ratio - 1.0) / 4.0
+    # the closed form, channel by channel, where no count sits at the floor
+    exact = np.full_like(w, (1.0 + ratio) ** 2 / (4.0 * ratio))
+    exact[0] = (1.0 + ratio) / 2.0
+    exact[-1] = (1.0 + 1.0 / ratio) / 2.0
+    floor = y * w < 1.0
+    np.testing.assert_allclose(q[~floor], exact[~floor] ** -0.5, rtol=1e-9)
+    # what the Poisson fallback gave: √W too large, W rising across the bank
+    before = np.sqrt(np.maximum(y, 1.0)) / (np.sqrt(np.maximum(y * w, 1.0)) / w)
+    ok = (y >= 1.0) & ~floor
+    np.testing.assert_allclose(before[ok], np.sqrt(w[ok]), rtol=1e-12)
+    assert w[-1] / w[0] > 1.4
+    assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
+
+
+def test_a_density_with_errors_or_a_stated_count_takes_no_derived_sigma(tmp_path):
+    """Negative arms.  An errors dataset is σ under any unit; a stated count
+    keeps the counts tier, and its whole numbers its Poisson fallback; neither
+    reports a derivation."""
+    c, _, n, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    esd = np.full_like(y, 0.7)
+    pat, found = _read(write_nexus(tmp_path / "e.nxs", c, y, errors=esd,
+                                   axis_name="tof", axis_units="us",
+                                   signal_units="counts/us"))
+    assert pat.sigma == list(esd)
+    assert "PATTERN_SIGMA_FROM_DENSITY" not in [d.code for d in found]
+    pat, found = _read(write_nexus(tmp_path / "n.nxs", c, n, axis_name="tof",
+                                   axis_units="us", signal_units="counts"))
+    assert pat.intensity_basis == "counts" and pat.sigma is None
     assert found == []
+
+
+def test_a_density_takes_its_widths_from_the_axis_as_read(tmp_path):
+    """W is measured on the flight times ``ascending`` hands back, the array
+    the flight-time model measures it on: a bank stored high to low gets the
+    same σ reversed, and a channel with no flight time is dropped before the
+    widths are taken, so its neighbours' σ is the clean bank's without it."""
+    c, w, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    clean, _ = _read(write_nexus(tmp_path / "up.nxs", c, y, axis_name="tof",
+                                 axis_units="us", signal_units="counts/us"))
+    down, found = _read(write_nexus(tmp_path / "down.nxs", c[::-1], y[::-1],
+                                    axis_name="tof", axis_units="us",
+                                    signal_units="counts/us"))
+    assert down.sigma == clean.sigma
+    assert [d.code for d in found] == ["PATTERN_SCAN_REVERSED",
+                                       "PATTERN_SIGMA_FROM_DENSITY"]
+    gap = c.copy()
+    gap[1000] = np.nan
+    holed, found = _read(write_nexus(tmp_path / "nan.nxs", gap, y, axis_name="tof",
+                                     axis_units="us", signal_units="counts/us"))
+    keep = np.arange(c.size) != 1000
+    from rietx.io.formats.base import sigma_from_density
+    assert holed.sigma == list(sigma_from_density(c[keep], y[keep], "", path="x"))
+    assert np.isfinite(holed.sigma).all()
+    assert [d.code for d in found] == ["PATTERN_ROWS_DROPPED",
+                                       "PATTERN_SIGMA_FROM_DENSITY"]
 
 
 def test_a_signal_unit_naming_neither_leaves_the_basis_unknown(tmp_path):
