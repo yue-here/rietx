@@ -474,6 +474,41 @@ def test_a_fixture_generator_writes_the_bytes_it_committed():
         "writes CRLF where the committed file is LF:\n  " + "\n  ".join(offenders))
 
 
+#: Committed files whose bytes are a foreign program's, where a CR may be the
+#: file's own: reader test data, the wheel's example data, and CSV, which the
+#: spec ends in CRLF.
+_CR_EXEMPT_DIRS = ("tests/data/", "src/rietx/data/")
+
+
+def test_no_committed_text_carries_a_carriage_return():
+    """Every committed text file outside the data folders is LF.
+
+    ``.gitattributes`` turns end-of-line conversion off, so what a script writes
+    is what gets committed.  A generator left to text mode writes CRLF on
+    Windows, and the next commit from there rewrites every line of its output:
+    the WP index's first Windows regeneration did, 1028 lines (WP-2385).
+    """
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
+                         capture_output=True, check=False)
+    if out.returncode != 0:
+        pytest.skip("not a git checkout")
+    offenders = []
+    for name in out.stdout.decode("utf-8").split("\0"):
+        if (not name or name.startswith(_CR_EXEMPT_DIRS)
+                or name.endswith(".csv")):
+            continue
+        path = ROOT / name
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if b"\r" in data and b"\0" not in data[:8000]:  # git's binary test
+            offenders.append(name)
+    assert not offenders, (
+        "committed text with a carriage return; a script wrote it in text "
+        "mode on Windows, so give that write newline=\"\\n\":\n  "
+        + "\n  ".join(offenders))
+
+
 def test_the_fixture_generator_guard_can_actually_fail():
     """The rule above flags a ``write_text`` left to the platform and passes one that names it."""
     bare = 'from pathlib import Path\nPath("x").write_text("a\\n", encoding="utf-8")\n'
