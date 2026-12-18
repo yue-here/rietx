@@ -1,0 +1,178 @@
+[
+ {
+  "id": "1477-01",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "In QpaTrajectory.__str__, the PHASE_UNCONSTRAINED note now takes a point's label only when k >= len(labels). qpa_trajectory appends one label per point, so the label is always dropped and the note reads 'point k' instead of the pattern's label; a trajectory built with fewer labels than points would raise IndexError instead.",
+  "user_sees": "A series QPA trajectory's printed caveat names a flagged pattern as 'point 3' instead of its label (for example its temperature or file name).",
+  "test_that_would_catch": "In test_a_qpa_trajectory_keeps_a_phase_unconstrained_point_and_marks_it (or the vars.A twin), give the entry a label and assert that label appears on the PHASE_UNCONSTRAINED line of str(traj).",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1477-02",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "The STRAIN_UNUSUALLY_LARGE message quotes width * 1.5 instead of width / 1.5 as the multiple of the flag threshold. A width of 3 deg reads '4x the flag threshold' instead of '2x'. The code, value and where fields are unchanged.",
+  "user_sees": "The strain warning overstates how far past the threshold the strain is, by a factor of 2.25 (1.5 squared).",
+  "test_that_would_catch": "Assert in test_strain_cap.py that the flag's message contains f'{value/1.5:.0f}x the flag threshold' for a flagged width.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1477-03",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "cache_artefact",
+  "what_the_fault_does": "When a guard ran, the bound paths handed to _phase_conditions become every at_bounds finding that is not BOUND_HIT (the FLOOR_HIT ones) instead of the BOUND_HIT ones. PhaseQuantity.conditional_on then lists widths sitting on their zero floor and omits paths that hit a real bound.",
+  "user_sees": "A QPA row says its weight fraction is conditional on a width parked at zero, and fails to say it rests on a parameter pinned at a bound.",
+  "test_that_would_catch": "test_qpa.py::test_a_bound_is_a_condition_and_a_floor_is_not fails (absorbed case loses its BOUND_HIT path, real cases gain FLOOR_HIT paths), but its fits come from the module-level _I1213_FITS memo first filled by test_a_strain_the_answer_held... and test at line 1221, so the coverage map likely never selected it.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1477-04",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "Same as 1477-01 written as a negation: the label is used only when k is not below len(labels). With one label per point the label is always dropped and the note says 'point k'; with too few labels it raises IndexError.",
+  "user_sees": "A series QPA trajectory's PHASE_UNCONSTRAINED caveat names the pattern by index instead of its label.",
+  "test_that_would_catch": "Give the trajectory's entry a label and assert the label appears on the PHASE_UNCONSTRAINED line of str(traj).",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1477-05",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "In the no-guard path (replay with a stage record), the bound paths become the where-paths of every diagnostic that is not BOUND_HIT. Any phase path named by FLOOR_HIT, HIGH_CORRELATION, PHASE_UNCONSTRAINED and so on lands in conditional_on, and the true BOUND_HIT paths drop out.",
+  "user_sees": "A replayed result's QPA rows list a scatter of unrelated flagged paths as what each fraction is conditional on, and omit the bound that matters.",
+  "test_that_would_catch": "Replay the answer node of the 'absorbed' issue-1213 fit and assert qpa.phases[1].conditional_on equals the BOUND_HIT paths on phases.1 (and is [] for a 'real weak' replay).",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "1477-06",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "In a joint fit's per-pattern QPA, the bound paths passed to _phase_conditions become the non-BOUND_HIT findings (FLOOR_HIT) instead of BOUND_HIT. Each histogram's QPA row then lists zero-floored widths as conditions and omits bound hits.",
+  "user_sees": "A joint refinement's per-pattern weight fractions report the wrong set of parameters they are conditional on.",
+  "test_that_would_catch": "A joint twin of test_a_bound_is_a_condition_and_a_floor_is_not: joint-fit the 'real weak' case, which carries FLOOR_HIT on phases.1, and assert for_pattern(0).qpa.phases[1].conditional_on == [].",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1477-07",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "In Refinement.qpa()'s scale_cov shape error, the parenthesis naming the phases with no reflection is appended only when there are none, as ' (phases [] have none)', and dropped when some phases are unmeasured or structure-free. The ValueError still raises.",
+  "user_sees": "The shape-mismatch error omits which phases were left out of the expected covariance, and on an ordinary model prints a meaningless '(phases [] have none)'.",
+  "test_that_would_catch": "Extend the scale_cov=np.eye(3) check in test_refinement_qpa_forms_fractions_at_the_held_values_with_no_fit to assert 'have none' is absent, or add a case with a lineless phase asserting it is present.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1477-08",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "cache_artefact",
+  "what_the_fault_does": "conditions becomes None whenever a guard ran or stage results exist, which is every ordinary fit, so every QPA row's conditional_on is None. It is computed only in the no-guard, no-stage case, where it was meant to be None.",
+  "user_sees": "Every Rietveld fit's QPA rows say no measurement was made of what each fraction rests on, so the CSV caveat for a held or bound phase disappears.",
+  "test_that_would_catch": "test_qpa.py::test_the_unseen_phases_row_carries_its_support_and_what_it_is_conditional_on ('phases.1.lor_strain' in None raises), but its fit comes from the _I1213_FITS memo first filled by test_a_strain_the_answer_held..., so it was likely not selected.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2025-01",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "_merge_signs combines two chart-flip vectors by division instead of multiplication. Both vectors hold only +1.0 and -1.0 (np.ones with entries set to -1.0), and for those x/y equals x*y exactly in IEEE arithmetic.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2025-02",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "On numpy, tail is recomputed at line 176 before use, so the faulted line's value is discarded. On jax/torch, the erfc and erf branches swap regions, but erfc(zlo)-erfc(zhi) and erf(zhi)-erf(zlo) are the same function, so only rounding changes. The far-Gaussian-tail error stays within about 1e-15 of the peak, the closed form's own stated accuracy.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a (only a jax/torch check of far-tail relative accuracy against an erfc reference would see the lost digits, and no reported number moves).",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "2025-03",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "below_tolerance",
+  "what_the_fault_does": "window_sizing adds 0.505 instead of 0.5 of the box width to each window half-width when the monochromator box is live. A window edge can move by a grid point for wide boxes, which changes rewindow's windows, window_loss and the GUI preview's frozen/rewindowed verdict.",
+  "user_sees": "With a live box, the reported window loss and the preview's re-sizing decision differ slightly from the compile's own rule (an edge shift of 0.005 x box width, a point at most on fine grids).",
+  "test_that_would_catch": "With the box live, assert window_sizing(model, compile values) reproduces CompiledPhase.win exactly (the box twin of test_window_slack.py's line-123 test).",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "2025-04",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "window_sizing subtracts half the box width from each window half-width instead of adding it. Re-sized windows come out narrower than the compile's rule by a full box width, so rewindow drops the flat-topped tails, window_loss reads too small, and the GUI preview's rewindow test can disagree with the compile.",
+  "user_sees": "With a live box, the reported share of intensity lost by frozen windows is understated, and a re-windowed evaluation clips broad flat-topped lines (by up to the box width, 1.6 deg at high angle in the test).",
+  "test_that_would_catch": "With the box live, assert window_sizing at the compile's values reproduces CompiledPhase.win; the existing check is only 'loss < WINDOW_AREA_TOL', which a smaller loss passes.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2025-05",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "_on_numpy returns True on every backend except numpy. On numpy the box profile takes the mask path, which test_one_branch_per_row_is_the_mask_form_bit_for_bit shows is bit-identical, so only speed changes. On jax or torch the numpy gather path (np.broadcast_arrays, np.asarray, boolean indexing) runs on tracers or grad tensors and fails.",
+  "user_sees": "A fit with the monochromator box on backend='jax' or 'torch' raises instead of running; numpy fits are unaffected.",
+  "test_that_would_catch": "test_cross_backend.py's _state_families_box row on jax or torch, which self-skips in a venv without those extras (none installed here).",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2025-06",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "below_tolerance",
+  "what_the_fault_does": "compile_model adds the box half-width to the window only when the box is off; off, box_a0 = box_b0 = 0, so that adds nothing. When the box is live, the compiled windows lose the b/2 per side, so flat-topped lines are truncated and y_calc, the fit and window_loss change.",
+  "user_sees": "With the monochromator box live, peak windows are too narrow by half the box width, so broad high-angle lines lose tail intensity and refined values shift slightly.",
+  "test_that_would_catch": "With the box live, assert compiled windows equal window_sizing(model, x0) (or that the half-width exceeds 0.5 x box width); the box fit tests only check recovery within 3 esd.",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "2188-01",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "The stationary-moment-angle finding's message says 'Moving them' for one angle and 'Moving it' for several. Only the wording changes.",
+  "user_sees": "The magnetic moment-direction finding uses the wrong pronoun ('Moving them' about a single angle).",
+  "test_that_would_catch": "Assert 'Moving it onto' appears in the finding's message for a single zeroed angle in the magnetic report tests.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2188-02",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "Same as 2188-01 written as a negation: the pronoun choice inverts, 'them' for one angle and 'it' for several.",
+  "user_sees": "The magnetic moment-direction finding uses the wrong pronoun for the number of angles.",
+  "test_that_would_catch": "Assert 'Moving it onto' appears for a single zeroed angle (or 'Moving them' for two).",
+  "checked_by_running": false,
+  "confidence": "high"
+ }
+]

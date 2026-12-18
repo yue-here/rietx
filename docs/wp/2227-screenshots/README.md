@@ -93,41 +93,41 @@ line is cut in both layouts, as it was before this WP. The legend layout shipped
 
 | Light | Dark |
 |---|---|
-| `built-console`<br><img src="built-console-light.png" width="420"> | <img src="built-console-dark.png" width="420"> |
-| `built-plan-one`<br><img src="built-plan-one-light.png" width="420"> | <img src="built-plan-one-dark.png" width="420"> |
-| `built-status-one`<br><img src="built-status-one-light.png" width="420"> |  |
-| `built-title-fallback`<br><img src="built-title-fallback-light.png" width="420"> | <img src="built-title-fallback-dark.png" width="420"> |
-| `built-title-one`<br><img src="built-title-one-light.png" width="420"> | <img src="built-title-one-dark.png" width="420"> |
-| `built-title-released`<br><img src="built-title-released-light.png" width="420"> | <img src="built-title-released-dark.png" width="420"> |
-| `console-all`<br><img src="console-all-light.png" width="420"> | <img src="console-all-dark.png" width="420"> |
-| `console-all-crop`<br><img src="console-all-crop-light.png" width="420"> |  |
-| `ladder-blank-one`<br><img src="ladder-blank-one-light.png" width="420"> | <img src="ladder-blank-one-dark.png" width="420"> |
-| `ladder-blank-one-crop`<br><img src="ladder-blank-one-crop-light.png" width="420"> |  |
-| `ladder-row-fallback`<br><img src="ladder-row-fallback-light.png" width="420"> | <img src="ladder-row-fallback-dark.png" width="420"> |
-| `ladder-row-fallback-crop`<br><img src="ladder-row-fallback-crop-light.png" width="420"> |  |
-| `ladder-row-one`<br><img src="ladder-row-one-light.png" width="420"> | <img src="ladder-row-one-dark.png" width="420"> |
-| `ladder-row-one-crop`<br><img src="ladder-row-one-crop-light.png" width="420"> |  |
-| `ladder-row-released`<br><img src="ladder-row-released-light.png" width="420"> | <img src="ladder-row-released-dark.png" width="420"> |
-| `ladder-row-released-crop`<br><img src="ladder-row-released-crop-light.png" width="420"> |  |
-| `ladder-span-one`<br><img src="ladder-span-one-light.png" width="420"> | <img src="ladder-span-one-dark.png" width="420"> |
-| `ladder-span-one-crop`<br><img src="ladder-span-one-crop-light.png" width="420"> |  |
-| `layout-legend-last-1000`<br><img src="layout-legend-last-1000-light.png" width="420"> |  |
-| `layout-legend-last-1440`<br><img src="layout-legend-last-1440-light.png" width="420"> |  |
-| `layout-legend-preview-1000`<br><img src="layout-legend-preview-1000-light.png" width="420"> |  |
-| `layout-legend-preview-1440`<br><img src="layout-legend-preview-1440-light.png" width="420"> |  |
-| `layout-title-last-1000`<br><img src="layout-title-last-1000-light.png" width="420"> |  |
-| `layout-title-last-1440`<br><img src="layout-title-last-1440-light.png" width="420"> |  |
-| `layout-title-preview-1000`<br><img src="layout-title-preview-1000-light.png" width="420"> |  |
-| `layout-title-preview-1440`<br><img src="layout-title-preview-1440-light.png" width="420"> |  |
-| `status-today`<br><img src="status-today-light.png" width="420"> | <img src="status-today-dark.png" width="420"> |
-| `status-today-crop`<br><img src="status-today-crop-light.png" width="420"> |  |
-| `title-fallback`<br><img src="title-fallback-light.png" width="420"> | <img src="title-fallback-dark.png" width="420"> |
-| `title-fallback-crop`<br><img src="title-fallback-crop-light.png" width="420"> |  |
-| `title-one`<br><img src="title-one-light.png" width="420"> | <img src="title-one-dark.png" width="420"> |
-| `title-one-crop`<br><img src="title-one-crop-light.png" width="420"> |  |
-| `title-released-named`<br><img src="title-released-named-light.png" width="420"> | <img src="title-released-named-dark.png" width="420"> |
-| `title-released-named-crop`<br><img src="title-released-named-crop-light.png" width="420"> |  |
-| `title-released-unnamed`<br><img src="title-released-unnamed-light.png" width="420"> | <img src="title-released-unnamed-dark.png" width="420"> |
-| `title-released-unnamed-crop`<br><img src="title-released-unnamed-crop-light.png" width="420"> |  |
+| `built-console`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-console-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-console-dark.png" width="420"> |
+| `built-plan-one`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-plan-one-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-plan-one-dark.png" width="420"> |
+| `built-status-one`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-status-one-light.png" width="420"> |  |
+| `built-title-fallback`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-title-fallback-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-title-fallback-dark.png" width="420"> |
+| `built-title-one`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-title-one-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-title-one-dark.png" width="420"> |
+| `built-title-released`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-title-released-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/built-title-released-dark.png" width="420"> |
+| `console-all`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/console-all-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/console-all-dark.png" width="420"> |
+| `console-all-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/console-all-crop-light.png" width="420"> |  |
+| `ladder-blank-one`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-blank-one-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-blank-one-dark.png" width="420"> |
+| `ladder-blank-one-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-blank-one-crop-light.png" width="420"> |  |
+| `ladder-row-fallback`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-row-fallback-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-row-fallback-dark.png" width="420"> |
+| `ladder-row-fallback-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-row-fallback-crop-light.png" width="420"> |  |
+| `ladder-row-one`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-row-one-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-row-one-dark.png" width="420"> |
+| `ladder-row-one-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-row-one-crop-light.png" width="420"> |  |
+| `ladder-row-released`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-row-released-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-row-released-dark.png" width="420"> |
+| `ladder-row-released-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-row-released-crop-light.png" width="420"> |  |
+| `ladder-span-one`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-span-one-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-span-one-dark.png" width="420"> |
+| `ladder-span-one-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/ladder-span-one-crop-light.png" width="420"> |  |
+| `layout-legend-last-1000`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/layout-legend-last-1000-light.png" width="420"> |  |
+| `layout-legend-last-1440`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/layout-legend-last-1440-light.png" width="420"> |  |
+| `layout-legend-preview-1000`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/layout-legend-preview-1000-light.png" width="420"> |  |
+| `layout-legend-preview-1440`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/layout-legend-preview-1440-light.png" width="420"> |  |
+| `layout-title-last-1000`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/layout-title-last-1000-light.png" width="420"> |  |
+| `layout-title-last-1440`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/layout-title-last-1440-light.png" width="420"> |  |
+| `layout-title-preview-1000`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/layout-title-preview-1000-light.png" width="420"> |  |
+| `layout-title-preview-1440`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/layout-title-preview-1440-light.png" width="420"> |  |
+| `status-today`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/status-today-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/status-today-dark.png" width="420"> |
+| `status-today-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/status-today-crop-light.png" width="420"> |  |
+| `title-fallback`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-fallback-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-fallback-dark.png" width="420"> |
+| `title-fallback-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-fallback-crop-light.png" width="420"> |  |
+| `title-one`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-one-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-one-dark.png" width="420"> |
+| `title-one-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-one-crop-light.png" width="420"> |  |
+| `title-released-named`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-released-named-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-released-named-dark.png" width="420"> |
+| `title-released-named-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-released-named-crop-light.png" width="420"> |  |
+| `title-released-unnamed`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-released-unnamed-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-released-unnamed-dark.png" width="420"> |
+| `title-released-unnamed-crop`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2227-screenshots/title-released-unnamed-crop-light.png" width="420"> |  |
 
 </details>

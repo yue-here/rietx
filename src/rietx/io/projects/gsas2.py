@@ -2589,6 +2589,19 @@ def _report_cif(structure, ambiguous: list[str],
     for name, what in extras.items():
         if any(getattr(p, name, None) for p in structure.phases):
             clauses.append(what)
+    # the export dialog's lines (WP-2378), per phase
+    from .export_loss import record
+    words = {"microstrain": "Anisotropic strain",
+             "preferred_orientation": "Preferred orientation",
+             "texture": "Spherical-harmonics texture",
+             "extinction": "Extinction", "restraints": "Restraints"}
+    for i, phase in enumerate(structure.phases):
+        record(f"phases.{i}", "Refine flags")
+        record(f"phases.{i}.scale", "Phase scale")
+        record(f"phases.{i}", "Sample broadening")
+        for name in extras:
+            if getattr(phase, name, None):
+                record(f"phases.{i}.{name}", words[name])
     diagnostics.append(Diagnostic(
         level="warning", code="GSAS2_CIF_FIELD_NOT_WRITTEN",
         message="The phase CIF does not state " + ", ".join(clauses) + ".",
