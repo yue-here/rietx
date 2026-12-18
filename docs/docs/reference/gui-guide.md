@@ -261,34 +261,31 @@ no switch per coefficient, since one coefficient alone means little.
 
 ### A manual background
 
-A manual background is a curve drawn through points placed on the graph
+A manual background is a curve through points placed on the graph
 ([Manual background](background.md#manual-background) has the model). Switching
-`Type` to `Manual` places points on the current curve. It puts one at each end
-of the fitted range and three between them. It adds more wherever the curve
-through them would miss the old one by more than the data's esd, so the curve
-does not move. Every point's height is refined.
+`Type` to `Manual` puts a point on the current curve at each end of the fitted
+range and three between. It adds more wherever the new curve would miss the old
+one by more than the data's esd. Every height is refined.
 
-The points are edited on the plot, as peaks are on the Pattern graph:
+The points are edited on the plot, like peaks on the Pattern graph:
 
 | Gesture | Does |
 |---|---|
-| Click on empty space | adds a point there, its height refined |
+| Click on empty space | adds a point there |
 | Click a point | selects it and opens its bar |
-| Drag a point | moves it; it stays between its neighbours |
+| Drag a point | moves it between its neighbours |
 | `Option`-click a point, or `Delete` with it selected | deletes it |
-| `Esc` | backs out of a drag, takes back the move just made, or closes the bar |
+| `Esc` | backs out of a drag, undoes the last move, or closes the bar |
 | Right-click a point | opens a menu with the bar's actions |
 
-The bar on a selected point holds `Held` and `Refined` and a delete button. A
-held height keeps its value through every fit: it is `Refinement.hold`, pending
-until `Apply` like a term's chip. A filled point is held and a hollow one is
-refined. Each add, move and delete is one history node. The first and last
-points stay at the ends of the fitted range, because the curve must cover every
-fitted channel, and two points are the fewest a manual background takes. A
-point's parameter is `instrument.background.h0`, `h1`, … in 2θ order, so adding
-or deleting a point renumbers the points after it. A held point stays held under
-its new number. The report reads each held point against the data
-(`BACKGROUND_POINTS_HELD`, `BACKGROUND_POINT_ABOVE_DATA`).
+A selected point's bar holds `Held`, `Refined` and a delete button. A held
+height is `Refinement.hold`, pending until `Apply` like a term's chip. A held
+point is drawn filled. Each add, move and delete is one history node. The end
+points stay at the ends of the fitted range, so the curve covers every fitted
+channel. At least two points remain. The heights are
+`instrument.background.h0`, `h1`, … in 2θ order, so adding or deleting a point
+renumbers those after it. A hold follows its point. The report reads each held
+point against the data (`BACKGROUND_POINTS_HELD`, `BACKGROUND_POINT_ABOVE_DATA`).
 
 ## The Structure graph
 
