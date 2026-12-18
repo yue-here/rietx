@@ -71,7 +71,7 @@
     type ListName, type Member, type Selection, type SeriesView,
   } from "./seriespattern";
   import Scans from "./Scans.svelte";
-  import { fileText, scanMembers, type ScanFacts } from "./seriesscans";
+  import { fileText, scanMembers, sigmaText, type ScanFacts } from "./seriesscans";
   import { defaultPlotted, type TrendsView } from "./seriestrends";
   import {
     fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
@@ -331,6 +331,10 @@
   /** The server's list becomes this panel's, never merged (WP-1016). */
   function absorb(next: SeriesSetup) {
     setup = next;
+    // the server compares the list with the run's, so a series saved in the
+    // project reads as changed after a reopen too (WP-2376); while a run is
+    // in flight the record is still the run before it, so it is not asked
+    if (next.changed_since_run != null && !next.running) changed = next.changed_since_run;
     patterns = [...next.patterns];
     carryText = next.settings.carry.join(" ");
     heldAsked = null;
@@ -386,7 +390,9 @@
       if (mine === sent) absorb(next);
       else setup = next;
       onstaged();
-      if (ran) changed = true;
+      // the server's comparison where it has a run to compare with
+      if (next.changed_since_run != null) changed = next.changed_since_run;
+      else if (ran) changed = true;
       return true;
     } catch (error) {
       failure = (error as Error).message;
@@ -810,12 +816,15 @@
             >Sort by {axisWord(axis)}</button>
         {/if}
       </div>
+      <!-- why the saved series did not come back, above the list it would
+           have filled (WP-2376; Yue 2026-12-17, question 5: option B) -->
+      {#if setup?.saved_note}<p class="warn saved">{setup.saved_note}</p>{/if}
       {#if patterns.length}
         <div class="list" use:boxed>
         <table class="rows places">
           <thead>
             <tr><th class="r">#</th><th>File</th><th class="r">{axis}</th>
-              <th class="r">Points</th><th class="x"></th></tr>
+              <th class="r">Points</th><th class="r">2θ</th><th>σ</th><th class="x"></th></tr>
           </thead>
           <tbody>
             {#each patterns as p, i (p.upload + ":" + i)}
@@ -828,6 +837,8 @@
                   onchange={(ev) => setX(i, ev.currentTarget)}
                   onpaste={(ev) => pasteX(i, ev)} /></td>
                 <td class="r num">{p.n_points.toLocaleString("en")}</td>
+                <td class="r num">{rangeText(p.two_theta_range)}</td>
+                <td>{sigmaText(p)}</td>
                 <td class="x"><button class="ib" aria-label="Remove {p.label}" title="Remove from the series"
                   disabled={!editable} onclick={() => remove(i)}>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>

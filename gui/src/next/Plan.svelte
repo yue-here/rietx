@@ -12,9 +12,9 @@
    *   every stage below it, has none (`lib/plan.ts:resolvedPrefix`).
    * - **The plan's edits are the action bar's.** An edited plan is one pending
    *   edit there; Apply stores it (`save`), Revert drops it (`revert`).
-   * - **Every edit can be undone**: ⌘Z and ⇧⌘Z inside the tab, outside a text
-   *   field, on the panel's own stack, since a plan edit is a setting and makes
-   *   no history node.
+   * - **Every edit can be undone**, on the panel's own stack, since a plan edit
+   *   is a setting and makes no history node. The window's ⌘Z and ⇧⌘Z reach
+   *   it (`undo.ts`), told of each step through `onedit`.
    *
    * What the rebuild changes, from the prototype and WP-2214 rows 104-117: the
    * preset select becomes the plan menu on the plan's name; a glob is a named
@@ -35,9 +35,11 @@
   } from "../lib/plan";
   import type { PlanDraft } from "../lib/recovery";
   import { STAGE_INT_WORDS, STAGE_NULLABLE_WORDS, STAGE_WORDS } from "../lib/rxt";
-  import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
+  import Ask from "./Ask.svelte";
+  import Menu, { type MenuAt, type MenuLine } from "./Menu.svelte";
   import {
-    type PickOption, type PlanRow, freeBy, globName, matchesQuery, namedIn, pct, pickOptions, withGlob,
+    type PickOption, type PlanRow, type PresetRow, freeBy, globName, matchesQuery, namedIn, pct, pickOptions,
+    presetItems, presetRefusal, withGlob,
   } from "./plan";
 
   let {
@@ -51,6 +53,7 @@
     onrun = (_stage: any, _echo: string) => {},
     onpending = (_edited: boolean) => {},
     onsaved = () => {},
+    onedit = () => {},
     onresolved = (_resolved: any) => {},
   }: {
     mode?: string;
@@ -67,6 +70,8 @@
     onpending?: (edited: boolean) => void;
     /** the project now holds another plan (Apply, or a preset picked) */
     onsaved?: () => void;
+    /** a step went on the undo stack, so the window's undo knows its turn */
+    onedit?: () => void;
     /** `GET /api/plan/resolve`'s answer for the plan the project holds, each
      *  time it is read: the Parameters panel's stage badges read it */
     onresolved?: (resolved: any) => void;
@@ -82,7 +87,13 @@
   let stages = $state<Stage[]>([]);
   let guard = $state(0.98);
   let preset = $state<string | null>(null);
-  let presets = $state<any[]>([]);
+  /** The built-in plans in the menu's order, each with why the open project
+   *  cannot use it (`GET /api/plans`, WP-2378 plan menu). */
+  let presets = $state<PresetRow[]>([]);
+  /** The plans saved under a name, in rietx's settings (WP-2378 row 104; the
+   *  maintainer's ruling of 2026-12-17), and why none can be read, if so. */
+  let savedPlans = $state<any[]>([]);
+  let savedRefused = $state<string | null>(null);
   let resolved = $state.raw<any>(null);
   let resolvedFor = $state<Stage[]>([]);
   /** The parameter rows, for the picker and the names of what no stage frees. */
@@ -119,7 +130,18 @@
   const setAside = $derived((resolved?.set_aside ?? []) as string[]);
   const neverFreed = $derived((resolved?.never_freed ?? []) as string[]);
   const chosen = $derived(presets.find((p) => p.name === preset) ?? null);
-  const planName = $derived(chosen ? chosen.title : "This project's plan");
+  /** The saved plan the project holds a copy of, when no preset matches: every
+   *  field of it, compared as the server serialises them, so two plans that
+   *  differ only in a setting this tab has no control for are two plans. */
+  const named = $derived(chosen ? null : savedPlans.find((p) => sameAsSaved(p.plan)) ?? null);
+  const planName = $derived(chosen ? chosen.title : named ? named.name : "This project's plan");
+
+  function sameAsSaved(plan: any): boolean {
+    if (!plan) return false;
+    const held: Record<string, unknown> = { ...extra, stages: saved, correlation_guard: savedGuard };
+    const keys = new Set([...Object.keys(plan), ...Object.keys(held)]);
+    return [...keys].every((k) => JSON.stringify(plan[k] ?? null) === JSON.stringify(held[k] ?? null));
+  }
 
   /** What no stage frees, one read-only chip per family: its name, its count
    *  and the paths it stands for, which the chip's tooltip lists. */
@@ -156,6 +178,7 @@
     typing = key;
     history.record(snapshot());
     undoTick += 1;
+    onedit();
   }
 
   function restore(state: { stages: Stage[]; guard: number } | null) {
@@ -189,16 +212,6 @@
     return !busy && history.canRedo;
   }
 
-  function keydown(event: KeyboardEvent) {
-    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z") return;
-    // a text field keeps its own undo, which is the one a person typing expects
-    const target = event.target as HTMLElement | null;
-    if (target?.closest?.("input, textarea, select")) return;
-    event.preventDefault();
-    if (event.shiftKey) redo();
-    else undo();
-  }
-
   /* ---- the server's plan ----------------------------------------------- */
 
   function adopt(plan: any) {
@@ -220,11 +233,18 @@
 
   async function load() {
     const mine = ++generation;
+    const listAt = savedGeneration;
     try {
-      const [plan, registry, answer, params] = await Promise.all([
+      const [plan, registry, answer, params, stored] = await Promise.all([
         api.plan(), api.plans(), api.planResolve(), api.params(),
+        // the saved plans are the person's, not the project's: a list that
+        // cannot be fetched leaves the menu without them, never the tab empty
+        Promise.resolve().then(() => api.savedPlans()).catch(() => null),
       ]);
       presets = registry.plans;
+      // a save or a delete answered while this load was in flight holds the
+      // newer list; a list that could not be fetched keeps the one on screen
+      if (stored && listAt === savedGeneration) takeSaved(stored);
       if (mine !== generation) return;
       adopt(plan);
       resolved = answer;
@@ -284,6 +304,62 @@
     return true;
   }
 
+  /** Bumped by each save and delete, so a load that set out before one never
+   *  puts the older list back. */
+  let savedGeneration = 0;
+
+  function takeSaved(payload: any) {
+    savedPlans = payload?.plans ?? [];
+    savedRefused = payload?.refused ?? null;
+  }
+
+  /** Load a saved plan into the project, as a preset pick does: one undo step. */
+  async function pickSaved(name: string) {
+    const before = snapshot();
+    if (await put({ saved: name })) {
+      const plan = { ...extra, stages: $state.snapshot(stages), correlation_guard: guard };
+      say("call", `p.doc.plan = rx.PlanSpec(stages=[${stages.length}], correlation_guard=${guard})  # ${JSON.stringify(name)}`,
+          `p.doc.plan = rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))})`);
+      history.record(before);
+      typing = "";
+      undoTick += 1;
+      onedit();
+    }
+  }
+
+  /** Save as new plan…: the name form, beside the menu that opened it. */
+  let naming = $state<{ at: MenuAt } | null>(null);
+
+  async function saveAs(values: Record<string, string>): Promise<string> {
+    const name = (values.name ?? "").trim();
+    if (!name) return "A plan needs a name.";
+    const plan = { ...extra, stages: $state.snapshot(stages), correlation_guard: guard };
+    try {
+      const answer = await api.savePlan(name, plan);
+      savedGeneration += 1;
+      takeSaved(answer);
+    } catch (exc) {
+      return (exc as Error).message;
+    }
+    say("comment", `# plan saved in rietx's settings as ${JSON.stringify(name)}`);
+    return "";
+  }
+
+  /** Delete this plan: the saved plan the project holds a copy of. The
+   *  project keeps its copy, so Save as new plan… brings it back. */
+  async function deleteSaved() {
+    const name = named?.name;
+    if (!name) return;
+    try {
+      const answer = await api.deleteSavedPlan(name);
+      savedGeneration += 1;
+      takeSaved(answer);
+      say("comment", `# saved plan ${JSON.stringify(name)} deleted; this project keeps its copy`);
+    } catch (exc) {
+      error = (exc as Error).message;
+    }
+  }
+
   async function pick(name: string) {
     const before = snapshot();
     if (await put({ preset: name })) {
@@ -292,6 +368,7 @@
       history.record(before);
       typing = "";
       undoTick += 1;
+      onedit();
     }
   }
 
@@ -335,6 +412,7 @@
     picker = null;
     settings = null;
     menu = null;
+    naming = null;
   }
 
   /** The action bar's Revert: the plan the project holds, back on screen. */
@@ -490,6 +568,17 @@
 
   function toggleMenu(next: Open) {
     menu = menu && menu.anchor && menu.anchor === next.anchor ? null : next;
+    // what the project can use moves without a node (a series staged), so
+    // the plan menu asks again each time it opens
+    if (menu?.kind === "plan") void refreshPresets();
+  }
+
+  async function refreshPresets() {
+    try {
+      presets = (await api.plans()).plans;
+    } catch {
+      // the list on screen stands; the next load reads it again
+    }
   }
 
   function stageMenu(event: MouseEvent, index: number) {
@@ -503,19 +592,28 @@
 
   const runWhy = $derived(busy ? "A run is in flight" : noPhasesReason ?? "");
 
-  const menuItems = $derived.by<MenuEntry[]>(() => {
+  const menuItems = $derived.by<MenuLine[]>(() => {
     const m = menu;
     if (!m) return [];
     if (m.kind === "plan") {
-      const fits = (p: any) => !p.modes || p.modes.includes(mode);
+      const mine: MenuLine[] = savedPlans.map((p) => ({
+        id: `saved:${p.name}`, label: p.name, radio: true,
+        checked: !edited && named?.name === p.name, disabled: busy,
+        title: `A plan you saved, with ${p.plan.stages.length} stage${p.plan.stages.length === 1 ? "" : "s"}`,
+      }));
+      // two groups, each under its heading (the maintainer, 2026-12-18); "Saved plans" only
+      // while a saved plan exists
       return [
-        ...presets.map((p) => ({
-          id: `preset:${p.name}`, label: p.title, radio: true,
-          checked: !edited && preset === p.name, disabled: busy,
-          title: fits(p) ? p.description : `Not for ${mode}: ${p.description}`,
-        })),
+        ...(mine.length ? [{ heading: "Saved plans" }, ...mine] : []),
+        { heading: "Built-in plans" },
+        ...presetItems(presets, { mode, busy, current: edited ? null : preset, held: preset }),
         "-",
-        { id: "revert", label: "Revert to the saved plan", disabled: !edited || busy },
+        { id: "save-as", label: "Save as new plan…", disabled: !!savedRefused,
+          title: savedRefused ?? "Keep the plan on screen under a name, for every project" },
+        { id: "revert", label: `Revert to “${planName}”`, disabled: !edited || busy },
+        { id: "delete-saved", label: "Delete this plan", disabled: !named,
+          title: named ? "Delete it from the saved plans. This project keeps its copy."
+            : "Only a plan you saved can be deleted" },
         { id: "settings", label: "Plan settings…", disabled: busy },
       ];
     }
@@ -534,7 +632,16 @@
     if (!m) return;
     menu = null;
     if (m.kind === "plan") {
-      if (id.startsWith("preset:")) void pick(id.slice("preset:".length));
+      if (id.startsWith("preset:")) {
+        const name = id.slice("preset:".length);
+        // a greyed plan is refused with the reason its hover gave
+        const why = presetRefusal(presets, name, preset);
+        if (why) error = why;
+        else void pick(name);
+      }
+      else if (id.startsWith("saved:")) void pickSaved(id.slice("saved:".length));
+      else if (id === "save-as") naming = { at: m.at };
+      else if (id === "delete-saved") void deleteSaved();
       else if (id === "revert") revert();
       else if (id === "settings") openSettings(null, m.at);
       return;
@@ -745,7 +852,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="plan" onkeydown={keydown} aria-label="plan">
+<section class="plan" aria-label="plan">
   <header>
     <button class="mbtn name" aria-haspopup="menu" aria-expanded={menu?.kind === "plan"}
       title={chosen && !edited ? chosen.description : "Choose a plan"}
@@ -923,6 +1030,12 @@
 {#if menu}
   <Menu at={menu.at} label={menu.kind === "plan" ? "Plan" : "Stage"} anchor={menu.anchor}
     items={menuItems} onchoose={chooseMenu} onclose={() => (menu = null)} />
+{/if}
+
+{#if naming}
+  <Ask at={naming.at} label="Save as new plan" submit="Save"
+    fields={[{ id: "name", label: "Name", value: "My plan" }]}
+    onsubmit={saveAs} onclose={() => (naming = null)} />
 {/if}
 
 {#if picker}

@@ -1,6 +1,7 @@
 """The GUI chapters' anti-divergence guards (WP-1017).
 
-The chapters are `start/gui-quickstart.md`, `reference/gui-guide.md` and
+The chapters are `start/gui-quickstart.md`, `reference/gui-guide.md`,
+`reference/gui-menus.md`, `reference/gui-workflows.md` and
 `reference/gui-power.md`, under `docs/docs/` since WP-1986, with their
 screenshots and the script that takes them beside the tree's pages.
 
@@ -126,8 +127,9 @@ def test_the_gui_chapters_exist():
     """The partition below is vacuous if the pages moved or were renamed."""
     names = {page.relative_to(DOCS_TREE).as_posix() for page in GUI_PAGES}
     assert names == {"start/gui-quickstart.md", "reference/gui-guide.md",
-                     "reference/gui-workflows.md", "reference/gui-power.md"}, (
-        f"GUI chapters are not the four this suite guards: {sorted(names)}"
+                     "reference/gui-menus.md", "reference/gui-workflows.md",
+                     "reference/gui-power.md"}, (
+        f"GUI chapters are not the five this suite guards: {sorted(names)}"
     )
 
 

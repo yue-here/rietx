@@ -54,9 +54,9 @@
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
-  import { buildTree, triState, type AtomRow, type Group, type Line,
+  import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
-  import type { ParamsDraft } from "../lib/recovery";
+  import type { ParamsDraft, VariableSpec } from "../lib/recovery";
   import { asGlob, editState, matches, normalize, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
@@ -67,6 +67,9 @@
   // the typeset symbol, named apart from the symmetry editor above
   import SymbolText from "../SpaceGroup.svelte";
   import { shortTitle, unitText } from "./words";
+  import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
+           tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
+           type NameContext, type ResolveContext } from "./formula";
 
   let {
     head = null,
@@ -80,6 +83,7 @@
     staged = false,
     planResolved = null,
     ongostage = (_index: number) => {},
+    onatomwidth = (_extra: number | null, _head: string | null) => {},
   }: {
     head?: string | null;
     busy?: boolean;
@@ -102,14 +106,23 @@
     planResolved?: any;
     /** a stage badge was pressed: show that stage (0-based) in the Plan tab */
     ongostage?: (index: number) => void;
+    /** a load landed and drew the atom tables: the px the widest needs beyond
+     *  its box, which may be negative, and the head it was drawn at; null when
+     *  the panel is hidden or holds no atom table. The shell opens the panel
+     *  at the width this asks for (WP-2378, "panel width"). */
+    onatomwidth?: (extra: number | null, head: string | null) => void;
   } = $props();
 
   type Limits = [number | null, number | null];
   type Restraint = { target: number; sigma: number } | null;
 
-  let rows = $state<ParamRow[]>([]);
+  /** the table as the server sent it; `rows` adds the user variables an
+   *  edit declares and leaves out those it removes (WP-2378 row 94) */
+  let served = $state<ParamRow[]>([]);
   let nFree = $state(0);
   let structure = $state<any>(null);
+  /** the head `structure` was loaded at, `head` as the load began */
+  let structureAt = $state<string | null>(null);
   let sites = $state<any[]>([]);
   let symmetry = $state<any[]>([]);
   let letters = $state<any[]>([]);
@@ -132,6 +145,30 @@
   let restraintEdits = $state(new Map<string, Restraint>());
   /** typed coordinates, per atom path: a position is one verb (WP-1215) */
   let positionEdits = $state(new Map<string, Record<string, string>>());
+  /** typed formulas by path, `null` to untie (the value popover's `=`) */
+  let tieEdits = $state(new Map<string, string | null>());
+  /** user variables declared (`{value, min?, max?}`) or removed (`null`);
+   *  a declared one's entry carries its new limits (`_redeclare_variable`) */
+  let varEdits = $state(new Map<string, VariableSpec | null>());
+  /** Make equal (the popover, several values): each follower and the path it
+   *  follows, sent as `tie_equal` groups */
+  let equalEdits = $state(new Map<string, string>());
+  /** the functions a formula may call, from `GET /api/params` */
+  let functions = $state<string[]>([]);
+  /** the formula editor's name list: the highlighted entry, whether Escape
+   *  put it away, and the caret it reads the name at */
+  let nameAt = $state(0);
+  let namesHidden = $state(false);
+  let caret = $state(0);
+  /** the value a checked formula gives, shown in its cell until Apply */
+  let tieValues = $state(new Map<string, number>());
+  /** the Add user variable line: open, its two fields and its refusal */
+  let addVar = $state<{ name: string; value: string; error: string } | null>(null);
+  /** the editor's text before the `=` button turned it into a formula */
+  let preFormula: string | null = null;
+  /** the popover's drawn width, so it stays inside the window */
+  let popWidth = $state(0);
+  let popHeight = $state(0);
   let picked = $state(new Set<string>());
   let anchor = $state<{ key: string; column: string } | null>(null);
   let boxAnchor = $state<{ key: string; column: string } | null>(null);
@@ -146,6 +183,10 @@
     height: number;
     below: boolean;
     error: string;
+    /** the fix a refusal offers as a button: `Create <name>` declares the
+     *  user variable the formula names, `Make <name> a user variable` ties
+     *  the parameter it names to a new one (the prototype, round 10) */
+    offer?: { kind: "create"; name: string } | { kind: "make"; path: string } | null;
   }
   let editor = $state<Editor | null>(null);
   let editorInput = $state<HTMLInputElement | null>(null);
@@ -154,6 +195,25 @@
   let editorText = $state("");
   let scroller = $state<HTMLElement | null>(null);
   let skipClick = false;
+
+  const rows = $derived.by(() => {
+    if (!varEdits.size) return served;
+    const kept = served.filter((r) => !(r.path.startsWith("vars.")
+      && varEdits.get(r.path.slice(5)) === null));
+    const declared = [...varEdits].filter(([name, spec]) => spec
+      && !served.some((r) => r.path === `vars.${name}`))
+      .map(([name, spec]): ParamRow => ({
+        path: `vars.${name}`, value: spec!.value, vary: false,
+        lo: spec!.min ?? -Infinity, hi: spec!.max ?? Infinity,
+        tie: null, locked: false, held: false, esd: null, mode_fixed: false,
+        needs_held_cell: false, refinable: true, held_because: "", help_key: null }));
+    return [...kept, ...declared];
+  });
+  /** what a formula's names mean here: atom labels and user variables */
+  const names = $derived<NameContext>({
+    labels: (structure?.phases ?? []).map((p: any) => (p.atoms ?? []).map((a: any) => a.label)),
+    variables: new Set(rows.filter((r) => r.path.startsWith("vars.")).map((r) => r.path.slice(5))),
+  });
 
   const glob = $derived(asGlob(query));
   const matched = $derived(new Set(matches(rows, glob).map((r) => r.path)));
@@ -243,15 +303,38 @@
           out.set(`${item.key}:${field}`, slotsFor(values, false));
         }
         // every U^ij number of the phase shares one column, plain as the
-        // atom table's numbers are
-        const us = item.atoms.flatMap((a) => a.adp
-          ? [...a.adp.lines.map((l) => l.dof), ...a.adp.folded.map((l) => l.row)] : [])
+        // atom table's numbers are, each at the element's own scale
+        const us = item.atoms.flatMap((a) => a.adp?.cells ?? [])
+          .filter((c) => c.dof).map((c) => scaled(c.dof!, c.factor))
           .map((r) => ({ value: r.value, esd: r.esd }));
         if (us.length) out.set(`${item.key}:u`, slotsFor(us, false));
       }
     }
     return out;
   });
+
+  /** A free U^ij element is `factor` times its DOF (U₁₁ = 2·DOF on a
+   *  three-fold axis, where the integer basis names U₁₂), so what it shows,
+   *  what its editor opens on and what a typed number sets all convert
+   *  through that factor. The pending edit stays in the DOF's own units,
+   *  which is what `PATCH /api/params` sets. */
+  const scaleOf = $derived.by(() => {
+    const out = new Map<string, number>();
+    for (const section of tree) {
+      for (const item of section.items) {
+        if (item.kind !== "atoms") continue;
+        for (const atom of item.atoms) {
+          for (const c of atom.adp?.cells ?? []) if (c.dof && c.factor !== 1) out.set(c.dof.path, c.factor);
+        }
+      }
+    }
+    return out;
+  });
+
+  function scaled(row: ParamRow, factor: number): ParamRow {
+    return factor === 1 ? row : { ...row, value: row.value * factor,
+                                   esd: row.esd === null ? null : row.esd * Math.abs(factor) };
+  }
 
   /** one value-box width for every scalar row, so units form one column
    *  (round 6, 2026-11-07) */
@@ -299,7 +382,8 @@
     return bad;
   });
   const touched = $derived(valueState.touched + varyEdits.size + holdEdits.size
-    + limitEdits.size + restraintEdits.size + positionEdits.size);
+    + limitEdits.size + restraintEdits.size + positionEdits.size + tieEdits.size
+    + varEdits.size + equalEdits.size);
   const invalid = $derived([...valueState.invalid, ...positionInvalid, ...limitInvalid]);
 
   $effect(() => {
@@ -311,18 +395,48 @@
     onholds(holdEdits);
   });
 
+  /** What the atom tables need, measured after each load draws them: each
+   *  table's own width with its columns at their content, against its box.
+   *  The table is laid out once more at `max-content` and put back in the
+   *  same task, so nothing is painted in between. A U^ij matrix counts only
+   *  where an atom has one, since it is drawn only there. The report goes as
+   *  the structure lands, before the Wyckoff letters, so the panel opens in
+   *  the frame the table first draws in. */
+  $effect(() => {
+    void tree;
+    const at = structureAt;
+    if (!structure) return;
+    const boxes = [...(scroller?.querySelectorAll<HTMLElement>(".atomsw") ?? [])];
+    if (!scroller?.clientWidth || !boxes.length) {
+      onatomwidth(null, at);
+      return;
+    }
+    let extra = -Infinity;
+    for (const box of boxes) {
+      const table = box.querySelector<HTMLElement>("table.atomtab");
+      if (!table) continue;
+      table.style.width = "max-content";
+      extra = Math.max(extra, table.getBoundingClientRect().width - box.clientWidth);
+      table.style.width = "";
+    }
+    onatomwidth(Number.isFinite(extra) ? extra : null, at);
+  });
+
   async function load() {
     loading = true;
+    const at = head;
     try {
       const [p, s] = await Promise.all([api.params(), api.structure()]);
-      rows = normalize(p.parameters);
+      served = normalize(p.parameters);
       nFree = p.n_free;
+      functions = p.functions ?? [];
       // a pending edit on a path the working state no longer has can never
       // apply, and would get every Apply refused (and the Background band, a
       // hold): the head moved under it, by a checkout, the text editor or a
       // structural edit (WP-2218 review)
       dropUnknown();
       structure = s.structure;
+      structureAt = at;
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
       error = "";
@@ -333,7 +447,7 @@
         Array.from({ length: n }, (_, i) => api.symmetry(i).catch(() => null)));
       letters = sets.flatMap((set: any) => set?.letters ?? []);
     } catch (exc) {
-      rows = [];
+      served = [];
       error = exc instanceof ApiError && exc.empty ? "" : (exc as Error).message;
     } finally {
       loading = false;
@@ -353,6 +467,10 @@
     limitEdits = new Map();
     restraintEdits = new Map();
     positionEdits = new Map();
+    tieEdits = new Map();
+    varEdits = new Map();
+    equalEdits = new Map();
+    tieValues = new Map();
   }
 
   /** One `PATCH /api/params`: the route's answer when it landed, null when it
@@ -360,8 +478,9 @@
   async function patch(body: Record<string, unknown>): Promise<any | null> {
     try {
       const payload = await api.patchParams(body);
-      rows = normalize(payload.parameters);
+      served = normalize(payload.parameters);
       nFree = payload.n_free;
+      functions = payload.functions ?? functions;
       refusal = "";
       return payload;
     } catch (exc) {
@@ -400,13 +519,28 @@
     const positions = Object.fromEntries([...positionEdits].map(([atom, fields]) =>
       [atom, ["x", "y", "z"].map((axis) => axis in fields ? Number(fields[axis]) : null)]));
     if (positionEdits.size) body.positions = positions;
+    if (varEdits.size) body.variables = variablesBody();
+    if (tieEdits.size) body.ties = Object.fromEntries(tieEdits);
+    if (equalEdits.size) body.equal = equalGroups();
     // a refused patch ran nothing, so nothing is echoed and every edit stays
     const landed = await patch(body);
     if (!landed) return false;
     // landed, so echoed, in the order the route ran them
     // (`session._apply_param_arms`): limits and restraints, the releases,
     // values, positions, the vary flags, the holds. The script repeats this
-    // order, and `set_vary` refuses a path still held.
+    // order, and `set_vary` refuses a path still held. A user variable is
+    // declared before all of it and removed after; a tie is released before
+    // the values and set after the positions.
+    const declared: Record<string, unknown> = landed.changed?.variables ?? {};
+    for (const [name, spec] of varEdits) {
+      const done = declared[name] as true | { calls: string[] } | null | undefined;
+      if (!spec || !done) continue;
+      // a declared variable's new limits are a removal and a declaration,
+      // with the ties that read it released and declared again
+      if (done !== true) for (const call of done.calls) say("call", call);
+      else say("call", `ref.add_variable(${JSON.stringify(name)}, ${py(spec.value)}${
+        spec.min != null ? `, min=${py(spec.min)}` : ""}${spec.max != null ? `, max=${py(spec.max)}` : ""})`);
+    }
     if (limitEdits.size || restraintEdits.size) {
       const onInstrument = [...limitEdits.keys()].some((p) => p.startsWith("instrument."));
       const onStructure = restraintEdits.size > 0
@@ -418,6 +552,10 @@
     for (const [path, flag] of holdEdits) {
       if (!flag) say("call", `ref.unhold(${JSON.stringify(path)})`);
     }
+    const tied: Record<string, any> = landed.changed?.ties ?? {};
+    // a formula typed over a user tie released the old one first
+    const released = Object.keys(tied).filter((path) => tied[path] === null || tied[path].untied);
+    if (released.length) say("call", `ref.untie(${py(released)})`);
     if (Object.keys(values).length) say("call", `ref.set_values(${py(values)})`);
     // the server projected each position onto its site's DOFs and set them
     // as one node; its answer names the values, which is the call to repeat
@@ -429,11 +567,19 @@
         .map((axis) => byPath.get(`${atom}.${axis}`)?.value ?? null))}`);
       say("call", `ref.set_values(${py(set)})  # ${where.join("; ")}`);
     }
+    for (const reading of Object.values(tied)) if (reading) say("call", reading.call);
+    for (const group of landed.changed?.equal ?? []) {
+      if (group.untied.length) say("call", `ref.untie(${py(group.untied)})`);
+      say("call", `ref.tie_equal(${py(group.followers)}, source=${JSON.stringify(group.source)})`);
+    }
     for (const [path, flag] of varyEdits) {
       say("call", `ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
     }
     for (const [path, flag] of holdEdits) {
       if (flag) say("call", `ref.hold(${JSON.stringify(path)})`);
+    }
+    for (const name of Object.keys(declared).filter((n) => declared[n] === null)) {
+      say("call", `ref.remove_variable(${JSON.stringify(name)})`);
     }
     // what the verbs warned, under the calls (WP-2303)
     for (const line of warned(landed)) say("output", line);
@@ -475,6 +621,8 @@
     restraintEdits = keep(restraintEdits);
     positionEdits = keep(positionEdits,
                          (atom, fields) => Object.keys(fields).some((axis) => gone(`${atom}.${axis}`)));
+    tieEdits = keep(tieEdits);
+    equalEdits = keep(equalEdits, (follower, source) => gone(follower) || gone(source));
     if (dropped.length) say("comment", `# pending edits dropped: ${[...new Set(dropped)].sort().join(", ")}`);
     return dropped;
   }
@@ -486,13 +634,25 @@
     if (!rows.length) return;
     const known = rows.map((r) => r.path);
     dropPending((key) => !known.some((path) => fnmatch(path, key)));
+    // a declaration the head already has, or a removal of one it no longer
+    // has, would get every Apply refused the same way
+    const stored = new Set(served.map((r) => r.path));
+    // (an entry carrying limits for a stored one is its limits changing)
+    const stale = [...varEdits].filter(([name, spec]) =>
+      stored.has(`vars.${name}`) === (spec !== null) && !(spec && "min" in spec))
+      .map(([name]) => name);
+    if (stale.length) {
+      varEdits = new Map([...varEdits].filter(([name]) => !stale.includes(name)));
+      say("comment", `# pending variable edits dropped: ${stale.sort().join(", ")}`);
+    }
   }
 
   /** The pending edits as plain data, for the recovery copy (WP-2209), or
    *  `null` when nothing is pending.  Reading the six maps here is what lets
    *  the shell's writer follow every change, a retyped value included. */
   export function draft(): ParamsDraft | null {
-    const all = [edits, varyEdits, holdEdits, limitEdits, restraintEdits, positionEdits];
+    const all = [edits, varyEdits, holdEdits, limitEdits, restraintEdits, positionEdits,
+                 tieEdits, varEdits, equalEdits];
     if (all.every((m) => m.size === 0)) return null;
     return {
       edits: Object.fromEntries(edits),
@@ -501,6 +661,9 @@
       limits: Object.fromEntries(limitEdits),
       restraints: Object.fromEntries(restraintEdits),
       positions: Object.fromEntries(positionEdits),
+      ties: Object.fromEntries(tieEdits),
+      variables: Object.fromEntries(varEdits),
+      equal: Object.fromEntries(equalEdits),
     };
   }
 
@@ -514,6 +677,10 @@
     limitEdits = new Map(Object.entries(d.limits ?? {})) as Map<string, Limits>;
     restraintEdits = new Map(Object.entries(d.restraints ?? {})) as Map<string, Restraint>;
     positionEdits = new Map(Object.entries(d.positions ?? {}));
+    varEdits = new Map(Object.entries(d.variables ?? {}));
+    tieEdits = new Map(Object.entries(d.ties ?? {}));
+    equalEdits = new Map(Object.entries(d.equal ?? {}));
+    tieValues = new Map();
     // a draft kept across a head move can name a path the head no longer
     // has, such as a hold on a cut background term; left pending, it gets
     // the band and every Apply refused (review of #1683, finding 1)
@@ -540,6 +707,25 @@
     holdEdits = next;
   }
 
+  /** The phases' names, and the two dialogs the palette opens (WP-2214 row
+   *  242: the first GUI's "model" command became Edit the instrument… and
+   *  Change space group…). Each waits as its menu row does. */
+  export function phaseNames(): string[] {
+    return (structure?.phases ?? []).map((p: any, i: number) => phaseTitle(p.name, i));
+  }
+
+  export function structureWait(): string {
+    return structuralWait || "";
+  }
+
+  export function openInstrument() {
+    if (!structuralWait) instrumentOpen = true;
+  }
+
+  export function changeSpaceGroup(phase: number) {
+    if (!structuralWait && structure?.phases?.[phase]) sgFor = phase;
+  }
+
   export function focusFilter() {
     document.querySelector<HTMLInputElement>("#param-filter")?.focus();
   }
@@ -556,12 +742,14 @@
   // ---------------------------------------------------------------- menus
 
   /** The menu open: the filter row's, a phase band's, the Instrument band's,
-   *  or an atom row's. */
+   *  an atom row's, or an atom's U^ij matrix's. */
   type Open =
     | { kind: "filter"; at: MenuAt; anchor: HTMLElement }
     | { kind: "instrument"; at: MenuAt; anchor: HTMLElement }
     | { kind: "phase"; phase: number; at: MenuAt; anchor: HTMLElement }
-    | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null };
+    | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null }
+    | { kind: "adp"; phase: number; atom: number; path: string; at: MenuAt;
+        anchor: HTMLElement | null };
   let menu = $state<Open | null>(null);
   /** The small form a menu row opened, and the space-group dialog. */
   let ask = $state<{ at: { x: number; y: number }; label: string; fields: AskField[];
@@ -598,6 +786,39 @@
     menu = { kind: "atom", phase, atom, at, anchor: null };
   }
 
+  /** The matrix's own menu, opened by a right-click on its rows, as the
+   *  atom row's is. */
+  function adpMenu(event: MouseEvent, phase: number, atom: number, path: string) {
+    event.preventDefault();
+    const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY }
+      : below(event.currentTarget as HTMLElement);
+    menu = { kind: "adp", phase, atom, path, at, anchor: null };
+  }
+
+  /** Every U^ij DOF of an atom, filtered or not: exactly what the site
+   *  symmetry lets move (`phases.i.atoms.j.adp.*`), which the matrix's one
+   *  box frees or fixes together. A held DOF stays out, as a group head's
+   *  box leaves its held members alone. */
+  function adpRows(atom: AtomRow): ParamRow[] {
+    const prefix = `${atom.path}.adp.`;
+    return rows.filter((r) => r.path.startsWith(prefix) && (r.refinable || r.vary) && !isHeld(r));
+  }
+
+  /** The free elements of an atom's matrix, each with the DOF it names. */
+  function adpCells(path: string): { label: string; dof: ParamRow }[] {
+    for (const section of tree) {
+      for (const item of section.items) {
+        if (item.kind !== "atoms") continue;
+        const atom = item.atoms.find((a) => a.path === path);
+        if (atom) {
+          return (atom.adp?.cells ?? []).filter((c) => c.dof)
+            .map((c) => ({ label: c.label, dof: c.dof! }));
+        }
+      }
+    }
+    return [];
+  }
+
   const bulkLabel = (verb: string, n: number) =>
     query.trim() ? `${verb} ${n} matching` : `${verb} all ${n}`;
 
@@ -630,6 +851,20 @@
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
       ];
     }
+    if (m.kind === "adp") {
+      // one row per free element, ticked while it refines; a menu of
+      // checkboxes stays open while you tick (`gui/STYLE.md` § Components)
+      // an element the table will not free (held, locked, fixed by the mode)
+      // is shown greyed with the server's reason, never as a live row that
+      // does nothing when ticked
+      return adpCells(m.path).map(({ label, dof }) => {
+        const stuck = isHeld(dof) || !(dof.refinable || dof.vary);
+        return {
+          id: dof.path, label: `Refine ${label}`, checked: varyOf(dof, varyEdits),
+          disabled: busy || stuck, title: stuck ? dof.held_because || "held" : undefined,
+        };
+      });
+    }
     const aniso = siteOf(m.phase, m.atom)?.aniso ?? false;
     return [
       { id: "rename", label: "Rename…", ...gate },
@@ -643,6 +878,11 @@
   function chooseMenu(id: string) {
     const m = menu;
     if (!m) return;
+    if (m.kind === "adp") {
+      const cell = adpCells(m.path).find((c) => c.dof.path === id);
+      if (cell) setVary([cell.dof], !varyOf(cell.dof, varyEdits));
+      return;
+    }
     // the Anisotropic ADPs row is a checkbox, which keeps a menu open; this
     // one acts on the model and the panel reloads, so every row closes it
     menu = null;
@@ -814,15 +1054,33 @@
   }
 
   function partsFor(row: ParamRow, sci: boolean): { parts: NumParts; edited: boolean; bad: string } {
+    const source = equalEdits.get(row.path);
+    if (source !== undefined) {
+      // a value made equal shows its source's, pending or stored
+      const text = pendingText(source);
+      const v = text !== undefined && Number.isFinite(Number(text)) ? Number(text)
+        : byPath.get(source)?.value ?? row.value;
+      return { parts: numParts(v, null, sci), edited: true, bad: "" };
+    }
+    const formula = tieEdits.get(row.path);
+    if (formula) {
+      const v = tieValues.get(row.path);
+      return v === undefined
+        ? { parts: { int: formula, frac: "", tail: "", exp: null }, edited: true, bad: "" }
+        : { parts: numParts(v, null, sci), edited: true, bad: "" };
+    }
+
     const text = pendingText(row.path);
+    const factor = scaleOf.get(row.path) ?? 1;
     if (text !== undefined) {
       const bad = COORD.test(row.path)
         ? (Number.isFinite(Number(text)) && text.trim() !== "" ? "" : "not a number")
         : validateEdit(limitedByPath.get(row.path) ?? row, text);
-      if (!bad) return { parts: numParts(Number(text), null, sci), edited: true, bad };
+      if (!bad) return { parts: numParts(Number(text) * factor, null, sci), edited: true, bad };
       return { parts: { int: text, frac: "", tail: "", exp: null }, edited: true, bad };
     }
-    return { parts: numParts(row.value, row.esd, sci), edited: false, bad: "" };
+    const shown = scaled(row, factor);
+    return { parts: numParts(shown.value, shown.esd, sci), edited: false, bad: "" };
   }
 
   function unitOf(row: ParamRow): string {
@@ -833,7 +1091,8 @@
    *  is typed when its site has a DOF to move it; the server projects it. */
   function editable(row: ParamRow): boolean {
     if (COORD.test(row.path)) return !!row.tie;
-    return !row.tie && !row.locked;
+    // a tie the user declared opens as its formula, so it can be untied
+    return (!row.tie || !!row.tie.user) && !row.locked;
   }
 
   function limitsOf(row: ParamRow): Limits {
@@ -955,11 +1214,6 @@
         } else if (item.kind === "atoms" && column.startsWith(`${item.key}:`)) {
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
-            // the U^ij lines' column: every anisotropic atom's ADP DOFs
-            if (field === "u") {
-              out.push(...(atom.adp?.lines.map((l) => l.dof) ?? []));
-              continue;
-            }
             if (atomHeld(atom) && field !== "occ" && field !== "biso") continue;
             const cell = field === "occ" ? atom.occ : field === "biso" ? atom.biso
               : (atom as any)[field].dof;
@@ -1014,8 +1268,7 @@
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
             if (field === "u") {
-              const us = atom.adp ? [...atom.adp.lines.map((l) => l.dof), ...atom.adp.folded.map((l) => l.row)] : [];
-              out.push(...us.filter((r) => editable(r)).map((r) => r.path));
+              out.push(...(atom.adp?.dofs ?? []).filter((r) => editable(r)).map((r) => r.path));
               continue;
             }
             const row = field === "occ" ? atom.occ : field === "biso" ? atom.biso
@@ -1028,8 +1281,21 @@
     return out;
   }
 
+  /** ⌘ adds to a selection on a Mac and Ctrl elsewhere (`gui/STYLE.md`
+   *  § Interaction). On a Mac, Control-click is the context menu, so it picks
+   *  nothing here and the row's menu opens. */
+  const mac = typeof navigator !== "undefined" && /Mac|iP/.test(navigator.platform ?? "");
+
   function valueDown(event: MouseEvent, row: ParamRow, column: string) {
-    const meta = event.metaKey || event.ctrlKey;
+    // point mode: while a formula is typed, a click on another value inserts
+    // its name, as in a spreadsheet; the editor keeps the focus
+    if (editor && formulaOn && editor.keys.length === 1 && row.path !== editor.keys[0]) {
+      event.preventDefault();
+      skipClick = true;
+      putName(formulaName(row.path, names));
+      return;
+    }
+    const meta = mac ? event.metaKey : event.ctrlKey;
     if (!meta && !event.shiftKey) return;
     event.preventDefault();
     skipClick = true;
@@ -1062,23 +1328,39 @@
   }
 
   function currentText(key: string): string {
+    const source = equalEdits.get(key);
+    if (source !== undefined) return `= ${formulaName(source, names)}`;
+    const formula = tieEdits.get(key);
+    if (formula) return formula;
+    const own = byPath.get(key)?.tie;
+    if (own?.user && formula === undefined) return tieFormula(own, names);
     const pending = pendingText(key);
-    if (pending !== undefined) return pending;
+    const factor = scaleOf.get(key) ?? 1;
+    if (pending !== undefined) {
+      return factor === 1 || pending.trim() === "" || !Number.isFinite(Number(pending))
+        ? pending : String(Number(pending) * factor);
+    }
     const row = byPath.get(key);
     if (!row) return "";
-    return editText(row.value);
+    return editText(row.value * factor);
   }
 
   function openEditor(target: HTMLElement, keys: string[]) {
     closeEditor(true);
     const rect = target.getBoundingClientRect();
     const texts = keys.map(currentText);
-    const text = texts.every((t) => Number(t) === Number(texts[0])) ? texts[0] : "";
+    // one value opens on its own text, a formula included; several on their
+    // shared number, or blank ("Mixed")
+    const text = keys.length === 1 || texts.every((t) => Number(t) === Number(texts[0]))
+      ? texts[0] : "";
     const width = Math.max(rect.width + 10, (Math.max(text.length + 4, 12)) * 8);
     const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
     editorText = text;
+    caret = text.length;
+    nameAt = 0;
+    namesHidden = false;
     editor = { keys, opened: text, left, top: rect.top, width, height: rect.height,
-               below: rect.bottom + 180 < window.innerHeight, error: "" };
+               below: rect.bottom + 180 < window.innerHeight, error: "", offer: null };
     queueMicrotask(() => {
       editorInput?.focus();
       editorInput?.select();
@@ -1093,12 +1375,36 @@
     const text = editorText.trim();
     if (text === editor.opened) return true;                  // untouched
     if (editor.keys.length > 1 && text === "") return true;   // "Mixed", untouched
+    const tiedKey = (k: string) => !!tieEdits.get(k) || !!byPath.get(k)?.tie?.user
+      || equalEdits.has(k);
+    if (isFormula(text) || (editor.keys.length === 1 && tiedKey(editor.keys[0]))) {
+      return commitFormula(text);
+    }
+    if (editor.keys.some(tiedKey)) {
+      // a number typed over several values, some tied: each tie goes, as one
+      // value's does in `commitFormula`, and the number lands on every key
+      const ties = new Map(tieEdits);
+      const given = new Map(tieValues);
+      dropEqual(editor.keys);
+      for (const key of editor.keys) {
+        if (byPath.get(key)?.tie?.user) ties.set(key, null);
+        else if (ties.get(key)) ties.delete(key);
+        given.delete(key);
+      }
+      tieEdits = ties;
+      tieValues = given;
+    }
     let nextEdits = edits;
     let nextPositions = positionEdits;
     for (const key of editor.keys) {
       const row = byPath.get(key);
       if (!row) continue;
-      const same = text !== "" && Number(text) === row.value;
+      // a U^ij element's number is typed at the element's scale and kept at
+      // the DOF's (`scaleOf`); text that is not a number is kept as typed
+      const factor = scaleOf.get(key) ?? 1;
+      const own = factor !== 1 && text !== "" && Number.isFinite(Number(text))
+        ? String(Number(text) / factor) : text;
+      const same = own !== "" && Number(own) === row.value;
       const m = COORD.exec(key);
       if (m) {
         const fields = { ...(nextPositions.get(m[1]) ?? {}) };
@@ -1110,7 +1416,7 @@
       } else {
         nextEdits = new Map(nextEdits);
         if (same) nextEdits.delete(key);
-        else nextEdits.set(key, text);
+        else nextEdits.set(key, own);
       }
     }
     edits = nextEdits;
@@ -1119,14 +1425,326 @@
     return true;
   }
 
+  /** A typed formula, or a number typed over a tie: the tie side of
+   *  `commit`. A formula is a pending tie; a number over a tie unties it and
+   *  sets the value, in that order on the server. */
+  function commitFormula(text: string): boolean {
+    if (!editor) return true;
+    if (editor.keys.length > 1) {
+      if (!isFormula(text)) return true;
+      editor.error = "A formula sets one value.";
+      return false;
+    }
+    const key = editor.keys[0];
+    // a value made equal in this Apply and now typed over leaves its group
+    dropEqual([key]);
+    const ties = new Map(tieEdits);
+    const values = new Map(tieValues);
+    const stored = byPath.get(key)?.tie?.user ?? false;
+    values.delete(key);
+    if (isFormula(text)) {
+      if (stored && text === tieFormula(byPath.get(key)!.tie!, names)) ties.delete(key);
+      else ties.set(key, text);
+      const next = new Map(edits);
+      next.delete(key);
+      edits = next;
+    } else {
+      if (stored) ties.set(key, null);
+      else ties.delete(key);
+      if (text !== "") edits = new Map(edits).set(key, text);
+    }
+    tieEdits = ties;
+    tieValues = values;
+    return true;
+  }
+
+  /** The pending declarations a formula may read, for the check. */
+  function declaredVariables(): Record<string, VariableSpec> {
+    return Object.fromEntries([...varEdits].filter(([, spec]) => spec !== null)) as
+      Record<string, VariableSpec>;
+  }
+
+  /** `Create <name>`: declare the variable the formula names, then check
+   *  the formula again. Its starting value is the edited value's where the
+   *  formula is that name alone, so nothing moves, and 1 otherwise (the
+   *  prototype). */
+  function createOffered(name: string) {
+    if (!editor) return;
+    const problem = variableNameProblem(name, names.variables);
+    if (problem) {
+      editor.error = problem;
+      editor.offer = null;
+      return;
+    }
+    const alone = editorText.replace(/\s/g, "") === `=${name}`;
+    const value = alone ? byPath.get(editor.keys[0])?.value ?? 1 : 1;
+    varEdits = new Map(varEdits).set(name, { value });
+    editor.offer = null;
+    editor.error = "";
+    void enterFormula();
+  }
+
+  /** `Make La.biso a user variable`: a new variable at that parameter's
+   *  value, the parameter tied to it, and the formula reading the variable
+   *  in its place, all pending (the prototype). */
+  function makeOffered(path: string) {
+    if (!editor) return;
+    const typed = formulaName(path, names);
+    const row = byPath.get(path);
+    // a value no formula may set (canFormula's test) cannot follow a variable
+    // either: the tie would be refused at Apply, with the edits left pending
+    // the prototype's words for a coordinate and a symmetry tie
+    const why = !row ? `There is no parameter called ${typed}.`
+      : COORD.test(path) ? "A position is a step from where the fit began, so a formula can't set it."
+      : row.tie && !row.tie.user ? `${describe(path)} is tied by symmetry, so it carries no freedom of its own.`
+      : row.locked ? `${describe(path)} is fixed by the model, so it can't follow a user variable.`
+      : "";
+    if (why) {
+      editor.error = why;
+      editor.offer = null;
+      return;
+    }
+    if (sourcesOf(path).size || readers.get(path)?.length) {
+      editor.error = `${describe(path)} is already part of a tie; untie it first.`;
+      editor.offer = null;
+      return;
+    }
+    const name = variableFor(typed, names.variables, new Set(functions));
+    varEdits = new Map(varEdits).set(name, { value: byPath.get(path)?.value ?? 1 });
+    tieEdits = new Map(tieEdits).set(path, `= ${name}`);
+    // every spelling that means the parameter, not only the one the list
+    // writes: `zero_shift` for `instrument.zero_shift`, `la.biso` for `La.biso`
+    editorText = renamePath(editorText, path, name, resolveCtx);
+    editor.offer = null;
+    editor.error = "";
+    say("comment", `# ${describe(path)} now follows the user variable ${name}`);
+    void enterFormula();
+  }
+
+  /** Enter on a formula: ask the server what it does first, so a refusal
+   *  keeps the editor open with the reason, and the cell shows the value. */
+  async function enterFormula() {
+    if (!editor) return;
+    const key = editor.keys[0];
+    const text = editorText.trim();
+    let answer: any;
+    try {
+      answer = await api.checkFormula(key, text, declaredVariables());
+    } catch (exc) {
+      if (!editor) return;
+      editor.error = (exc as Error).message;
+      // the two refusals with a fix name the path it makes, second
+      const made = exc instanceof ApiError ? exc.where[1] : undefined;
+      editor.offer = !made ? null
+        : (exc as ApiError).code === "UNKNOWN_VARIABLE" ? { kind: "create", name: made.slice(5) }
+        : (exc as ApiError).code === "PARAMETER_IN_FORMULA" ? { kind: "make", path: made }
+        : null;
+      return;
+    }
+    if (!editor || editor.keys[0] !== key) return;
+    if (answer.kind === "value") {
+      // numbers alone set the value, as a spreadsheet does
+      editorText = String(answer.value);
+      closeEditor(true);
+      return;
+    }
+    closeEditor(true);
+    if (typeof answer.value === "number") tieValues = new Map(tieValues).set(key, answer.value);
+  }
+
+  /** The popover's `=`: the editor becomes the formula editor, and back.
+   *  A tied value already opens as its formula. */
+  function toggleFormula() {
+    if (!editor) return;
+    if (isFormula(editorText)) {
+      editorText = preFormula ?? (byPath.get(editor.keys[0])?.tie?.user ? ""
+        : editText(byPath.get(editor.keys[0])?.value ?? 0));
+      preFormula = null;
+    } else {
+      preFormula = editorText;
+      editorText = "= ";
+    }
+    caret = editorText.length;
+    nameAt = 0;
+    namesHidden = false;
+    editor.error = "";
+    editor.offer = null;
+    queueMicrotask(() => {
+      editorInput?.focus();
+      const end = editorText.length;
+      editorInput?.setSelectionRange(end, end);
+    });
+  }
+
+  /** Take `keys` out of a pending Make equal. */
+  function dropEqual(keys: readonly string[]) {
+    if (!keys.some((k) => equalEdits.has(k))) return;
+    equalEdits = new Map([...equalEdits].filter(([k]) => !keys.includes(k)));
+  }
+
+  /** The pending Make equal as `tie_equal` groups, each source first. */
+  function equalGroups(): string[][] {
+    const groups = new Map<string, string[]>();
+    for (const [follower, source] of equalEdits) {
+      groups.set(source, [...(groups.get(source) ?? []), follower]);
+    }
+    return [...groups].map(([source, followers]) => [source, ...followers]);
+  }
+
+  /** Make equal (several picked values): the first in table order that
+   *  follows nothing carries the freedom, the others follow it
+   *  (`tie_equal`, the prototype's round 10). A value others follow cannot
+   *  follow in turn, so that is refused here, in the prototype's words. */
+  function makeEqual() {
+    if (!editor || editor.keys.length < 2) return;
+    const order = new Map(rows.map((r, i) => [r.path, i]));
+    const keys = [...editor.keys].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    const tied = (k: string) => !!sourcesOf(k).size;
+    const source = keys.find((k) => !tied(k)) ?? keys[0];
+    const followers = keys.filter((k) => k !== source);
+    for (const k of followers) {
+      const theirs = readers.get(k) ?? [];
+      if (theirs.length) {
+        editor.error = `${theirs.map(describe).join(", ")} already follow ${describe(k)}.`;
+        return;
+      }
+    }
+    const next = new Map(equalEdits);
+    const ties = new Map(tieEdits);
+    for (const k of followers) {
+      next.set(k, source);
+      // a pending formula on a follower gives way to the group
+      if (ties.has(k) && ties.get(k) !== null) ties.delete(k);
+    }
+    equalEdits = next;
+    tieEdits = ties;
+    say("comment", `# ${followers.length} ${followers.length > 1 ? "values follow" : "value follows"} ${describe(source)}`);
+    picked = new Set();
+    closeEditor(false);
+  }
+
+  /** Untie: the value stays where its tie last put it, held (`untie`). */
+  function untieRow(path: string) {
+    dropEqual([path]);
+    const ties = new Map(tieEdits);
+    if (byPath.get(path)?.tie?.user) ties.set(path, null);
+    else ties.delete(path);
+    tieEdits = ties;
+    const values = new Map(tieValues);
+    values.delete(path);
+    tieValues = values;
+    closeEditor(false);
+  }
+
+  function openAddVariable() {
+    addVar = { name: "", value: "", error: "" };
+    queueMicrotask(() => (document.getElementById("new-var-name") as HTMLInputElement | null)?.focus());
+  }
+
+  function confirmAddVariable() {
+    if (!addVar) return;
+    const name = addVar.name.trim();
+    const problem = variableNameProblem(name, names.variables);
+    const value = Number(addVar.value);
+    if (problem || addVar.value.trim() === "" || !Number.isFinite(value)) {
+      addVar.error = problem || "Give it a starting value.";
+      return;
+    }
+    // the server declares before it removes, so a name deleted in this Apply
+    // cannot be declared again in it
+    if (varEdits.get(name) === null) {
+      addVar.error = `${name} is deleted in this Apply. Apply first, then add it again.`;
+      return;
+    }
+    const next = new Map(varEdits);
+    next.set(name, { value });
+    varEdits = next;
+    addVar = null;
+  }
+
+  function removeVariable(path: string) {
+    const name = path.slice(5);
+    const next = new Map(varEdits);
+    const stored = served.some((r) => r.path === path);
+    if (stored) next.set(name, null);
+    else next.delete(name);
+    varEdits = next;
+    closeEditor(false);
+    // a variable never declared takes its pending value and flag with it, or
+    // Apply would name a path that does not exist
+    if (!stored) dropPending((key) => key === path);
+  }
+
   function closeEditor(save: boolean) {
     if (!editor) return;
-    if (save) commit();
+    if (save && !commit()) return;
     editor = null;
+    preFormula = null;
+  }
+
+  /** `name` in place of the name being typed, from the list or a click on a
+   *  value; the editor keeps the focus and the caret lands after it. */
+  function putName(name: string) {
+    if (!editor) return;
+    const at = editorInput?.selectionStart ?? editorText.length;
+    const next = insertName(editorText, at, name);
+    editorText = next.text;
+    caret = next.caret;
+    nameAt = 0;
+    namesHidden = false;
+    editor.error = "";
+    editor.offer = null;
+    queueMicrotask(() => {
+      editorInput?.focus();
+      editorInput?.setSelectionRange(next.caret, next.caret);
+    });
+  }
+
+  /** The editor's text or caret moved: the name list reads the new name. */
+  function editorMoved() {
+    const at = editorInput?.selectionStart ?? editorText.length;
+    if (at === caret) return;
+    caret = at;
+    // a caret moved to another name reads another list, which can be shorter
+    // than the entry highlighted in the old one
+    nameAt = 0;
+  }
+
+  function editorInputEvent() {
+    editorMoved();
+    nameAt = 0;
+    namesHidden = false;
+    if (editor) editor.offer = null;
   }
 
   function editorKey(event: KeyboardEvent) {
-    if (event.key === "Enter") {
+    // the name list's keys go first, before the editor's own Enter and Escape
+    if (nameEntries.length) {
+      const typed = (editorText.slice(0, caret).match(/[A-Za-z_][\w.]*$/) ?? [""])[0];
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const n = nameEntries.length;
+        nameAt = (nameAt + (event.key === "ArrowDown" ? 1 : n - 1)) % n;
+        queueMicrotask(() => document.querySelector("#formula-names .on")
+          ?.scrollIntoView?.({ block: "nearest" }));
+        return;
+      }
+      if (event.key === "Tab" || (event.key === "Enter" && nameEntries[nameAt].insert !== typed)) {
+        event.preventDefault();
+        putName(nameEntries[nameAt].insert);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        namesHidden = true;
+        return;
+      }
+    }
+    if (event.key === "Enter" && editor && editor.keys.length === 1
+        && isFormula(editorText) && editorText.trim() !== editor.opened) {
+      event.preventDefault();
+      void enterFormula();
+    } else if (event.key === "Enter") {
       event.preventDefault();
       closeEditor(true);
     } else if (event.key === "Escape") {
@@ -1146,17 +1764,115 @@
   }
 
   /** A real scroll of the pane commits an open editor, which floats and would
-   *  otherwise be left over the wrong row. */
+   *  otherwise be left over the wrong row. A formula being written stays
+   *  open, since a person scrolls to the value to click (point mode): the
+   *  editor and its popover follow the row, kept inside the pane. */
   function scrolled() {
-    if (editor) closeEditor(true);
+    if (!editor) return;
+    const cell = formulaOn && editor.keys.length === 1
+      ? scroller?.querySelector<HTMLElement>(`.ink[data-path="${CSS.escape(editor.keys[0])}"]`) : null;
+    if (!cell || !scroller) {
+      closeEditor(true);
+      return;
+    }
+    const box = scroller.getBoundingClientRect();
+    editor.top = Math.min(Math.max(cell.getBoundingClientRect().top, box.top), box.bottom - editor.height);
   }
 
   const editRow = $derived(editor && editor.keys.length === 1 ? byPath.get(editor.keys[0]) ?? null : null);
   /** limits live on the model; a DOF (an ADP one too, whose positive-definiteness
    *  no box bound can hold), a coordinate and a user variable (which
    *  lives on the refinement, not the model) store none */
+  // the popover opens below its value when 180 px fit there; the formula's
+  // name list makes it taller, so a popover that then runs past the window's
+  // foot moves above the value, once, where it fits (found 2026-12-17: a
+  // value 200 px from the foot put the list's last lines off screen)
+  $effect(() => {
+    const e = editor;
+    // `popHeight` reruns this on a resize; the height itself is read live,
+    // since a popover reopened on another value keeps the element, and the
+    // binding holds the last value's height until its observer fires
+    if (!e || !e.below || !popHeight) return;
+    const tall = document.getElementById("value-popover")?.offsetHeight ?? popHeight;
+    const foot = e.top + e.height + 4 + tall;
+    if (foot > window.innerHeight - 8 && e.top - 4 - tall >= 8) {
+      editor = { ...e, below: false };
+    }
+  });
+
   const hasLimits = $derived(!!editRow && !/\.(dof|adp)\.\d+$/.test(editRow.path)
     && !COORD.test(editRow.path) && !editRow.path.startsWith("vars.") && !editRow.tie);
+  /** the `=` applies where a tie can go: not a coordinate, which its site
+   *  sets, and not a user variable, which a formula reads */
+  const canFormula = $derived(!!editRow && !COORD.test(editRow.path)
+    && !editRow.path.startsWith("vars.") && (!editRow.tie || !!editRow.tie.user));
+  const formulaOn = $derived(isFormula(editorText));
+  /** the formula editor is wider, the prototype's 32ch (round 10b) at the
+   *  editor's own 8 px a character */
+  const editorWidth = $derived(editor ? (formulaOn ? Math.max(editor.width, 32 * 8) : editor.width) : 0);
+  const userTied = $derived(!!editRow && (!!tieEdits.get(editRow.path)
+    || equalEdits.has(editRow.path)
+    || (!!editRow.tie?.user && tieEdits.get(editRow.path) !== null)));
+
+  /** what a formula's names resolve to here, as the server's reader does */
+  const resolveCtx = $derived<ResolveContext>({ ...names, known: new Set(rows.map((r) => r.path)) });
+
+  /** The paths `path` follows once the pending edits land: a value made
+   *  equal follows its source, a typed formula the paths it names, a
+   *  stored user tie its own, and a released one nothing. */
+  function sourcesOf(path: string): Set<string> {
+    const source = equalEdits.get(path);
+    if (source !== undefined) return new Set([source]);
+    const typed = tieEdits.get(path);
+    if (typed === null) return new Set();
+    if (typed !== undefined) return namedPaths(typed, resolveCtx);
+    const tie = byPath.get(path)?.tie;
+    return tie?.user ? tieSources(tie, names.variables) : new Set();
+  }
+
+  /** Per path, the values that follow it, in table order: the popover's
+   *  "Followed by" line and a variable's "used by N". */
+  const readers = $derived.by(() => {
+    const out = new Map<string, string[]>();
+    for (const r of rows) {
+      for (const source of sourcesOf(r.path)) out.set(source, [...(out.get(source) ?? []), r.path]);
+    }
+    return out;
+  });
+
+  const FIELD: Record<string, string> = { biso: "Biso", occ: "occupancy" };
+
+  /** A path as a person reads it in a list of names: a variable by its
+   *  name, an atom's value by its label and field (`La Biso`), anything
+   *  else by its help title, else the name a formula writes. */
+  function describe(path: string): string {
+    if (path.startsWith("vars.")) return path.slice(5);
+    const atom = /^phases\.(\d+)\.atoms\.(\d+)\.(\w+)$/.exec(path);
+    const label = atom ? names.labels[Number(atom[1])]?.[Number(atom[2])] : undefined;
+    if (atom && label) return `${label} ${FIELD[atom[3]] ?? atom[3]}`;
+    const entry = resolve(corpus, paramKey(byPath.get(path)?.help_key ?? null) ?? "");
+    return entry?.title ? shortTitle(entry.title) : formulaName(path, names);
+  }
+
+  /** Everything a formula may name, for the list: the user variables, the
+   *  values a tie may follow, and the functions. A site's DOF, an ADP
+   *  element and a background term are left out, as in the prototype. */
+  const candidates = $derived.by<Candidate[]>(() => [
+    ...rows.filter((r) => r.path.startsWith("vars."))
+      .map((r) => ({ insert: r.path.slice(5), what: "User variable", value: r.value })),
+    ...rows.filter((r) => r.refinable && !r.path.startsWith("vars.")
+      && !/\.(dof|adp)\.|\.background\./.test(r.path))
+      .map((r) => ({ insert: formulaName(r.path, names), what: describe(r.path), value: r.value })),
+    ...functions.map((f) => ({ insert: `${f}(`, what: "Function", value: null })),
+  ]);
+  /** the list under the formula editor, the edited value itself left out */
+  const nameEntries = $derived(editor && editor.keys.length === 1 && formulaOn && !namesHidden
+    ? nameList(editorText, caret, candidates.filter((c) =>
+        c.insert !== formulaName(editor!.keys[0], names)))
+    : []);
+  /** the values the formula being typed names, outlined (Excel colours the
+   *  cells a formula refers to) */
+  const refs = $derived(editor && formulaOn ? namedPaths(editorText, resolveCtx) : new Set<string>());
 
   function setLimit(side: 0 | 1, text: string) {
     if (!editRow) return;
@@ -1176,6 +1892,61 @@
     limitEdits = next;
     editor!.error = pair[0] !== null && pair[1] !== null && pair[0] > pair[1]
       ? "The lower limit is above the upper one." : "";
+  }
+
+  /** A user variable's limits as the next Apply leaves them. */
+  function variableLimits(row: ParamRow): Limits {
+    const spec = varEdits.get(row.path.slice(5));
+    if (spec && "min" in spec) return [spec.min ?? null, spec.max ?? null];
+    return [Number.isFinite(row.lo) ? row.lo : null, Number.isFinite(row.hi) ? row.hi : null];
+  }
+
+  /** A user variable's limit, typed. A variable this Apply declares carries
+   *  it in its declaration. A declared one's limits go as a declaration of
+   *  the same name, which the server makes as `remove_variable` and
+   *  `add_variable`, the ties that read it kept (`_redeclare_variable`:
+   *  no verb sets a declared variable's bounds). */
+  function setVariableLimit(side: 0 | 1, text: string) {
+    if (!editRow || !editor) return;
+    const value = text.trim() === "" ? null : Number(text);
+    if (value !== null && !Number.isFinite(value)) {
+      editor.error = "A limit is a number, or empty for none.";
+      return;
+    }
+    const current = variableLimits(editRow);
+    const pair: Limits = side === 0 ? [value, current[1]] : [current[0], value];
+    if (pair[0] !== null && pair[1] !== null && pair[0] > pair[1]) {
+      editor.error = "The lower limit is above the upper one.";
+      return;
+    }
+    editor.error = "";
+    const name = editRow.path.slice(5);
+    const stored = served.find((r) => r.path === editRow!.path);
+    const next = new Map(varEdits);
+    if (!stored) {
+      next.set(name, { ...varEdits.get(name)!, min: pair[0], max: pair[1] });
+    } else if (pair[0] === (Number.isFinite(stored.lo) ? stored.lo : null)
+               && pair[1] === (Number.isFinite(stored.hi) ? stored.hi : null)) {
+      next.delete(name);
+    } else {
+      next.set(name, { value: stored.value, min: pair[0], max: pair[1] });
+    }
+    varEdits = next;
+  }
+
+  /** The `variables` arm as Apply sends it. A declared variable whose limits
+   *  change is declared again at the value this Apply leaves it at, the
+   *  pending one where it is typed, so the new limits are checked against
+   *  that, else the stored one as it stands now: the value taken when the
+   *  limit was typed is stale once a run or a checkout has moved it. */
+  function variablesBody(): Record<string, VariableSpec | null> {
+    return Object.fromEntries([...varEdits].map(([name, spec]) => {
+      const stored = served.find((r) => r.path === `vars.${name}`);
+      if (!spec || !stored) return [name, spec];
+      const typed = edits.get(`vars.${name}`);
+      const moved = typed !== undefined && typed.trim() !== "" && Number.isFinite(Number(typed));
+      return [name, { ...spec, value: moved ? Number(typed) : stored.value }];
+    }));
   }
 
   function restraintOf(path: string): Restraint {
@@ -1247,14 +2018,14 @@
   {#if editable(row) && !busy}
     <button class="ink" class:edited={shown.edited} class:bad={shown.bad !== ""}
       class:picked={picked.has(row.path)} class:open={editor?.keys.includes(row.path)}
-      class:cue-lo={cue === "lo"} class:cue-hi={cue === "hi"}
+      class:cue-lo={cue === "lo"} class:cue-hi={cue === "hi"} class:ref={refs.has(row.path)}
       data-path={row.path}
       title={shown.bad || (cue ? (cue === "lo" ? "at or near its lower limit" : "at or near its upper limit") : null)}
       onmousedown={(e) => valueDown(e, row, column)}
       onclick={(e) => valueClick(e, row, column)}
       >{@render number(shown.parts, slots.get(column), shown.edited)}</button>
   {:else}
-    <span class="ink fixed" data-path={row.path}
+    <span class="ink fixed" class:ref={refs.has(row.path)} data-path={row.path}
       >{@render number(shown.parts, slots.get(column), false)}</span>
   {/if}
 {/snippet}
@@ -1277,6 +2048,33 @@
       <Help text={row.held_because} title="This row is held"
         label="why this row is held"><HeldMark {row} /></Help>
     </span>
+  {/if}
+{/snippet}
+
+{#snippet followedBy(path: string)}
+  {#if readers.get(path)?.length}
+    <div class="pp muted">Followed by {readers.get(path)!.map(describe).join(", ")}</div>
+  {/if}
+{/snippet}
+
+{#snippet addVariable()}
+  <!-- the user variables' own line (the maintainer, 2026-11-08): a value of
+       the user's own, which a formula or a tie can read -->
+  {#if addVar}
+    <div class="addvar">
+      <input id="new-var-name" class="vi mono" aria-label="variable name" placeholder="name"
+        autocomplete="off" spellcheck="false" bind:value={addVar.name}
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
+      <input class="vi mono" aria-label="variable value" placeholder="value" bind:value={addVar.value}
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
+      <button class="ghost" onclick={confirmAddVariable}>Add</button>
+      <button class="ghost" onclick={() => (addVar = null)}>Cancel</button>
+      {#if addVar.error}<span class="bad">{addVar.error}</span>{/if}
+    </div>
+  {:else}
+    <div class="addvar">
+      <button class="link" disabled={busy} onclick={openAddVariable}>Add user variable</button>
+    </div>
   {/if}
 {/snippet}
 
@@ -1307,6 +2105,9 @@
     </span>
     <span class="slot">{@render box(row, "r")}</span>
     <span class="vc">{@render value(row, l.column, sci)}<span class="unit muted">{unitOf(row)}</span></span>
+    {#if row.path.startsWith("vars.") && readers.get(row.path)?.length}
+      <span class="why">used by {readers.get(row.path)!.length}</span>
+    {/if}
   </div>
 {/snippet}
 
@@ -1361,18 +2162,33 @@
   {@const bisoState = triState(bisos.map((d) => varyOf(d, varyEdits)))}
   <div class="atomsw">
     <table class="atomtab">
+      <!-- two header rows, as a table with grouped heads sets them: the
+           group's head and its box span the three axes above, and every
+           column's own head sits on the lower row, so x, y and z each name
+           their column (the maintainer, 2026-12-17) -->
       <thead>
-        <tr>
-          <th class="aname">Atom</th>
-          <th>Species</th>
-          <th>Wyckoff</th>
-          <th class="lk" aria-label="hold"></th>
+        <tr class="group">
+          <th class="aname"></th>
+          <th></th>
+          <th></th>
+          <th class="lk"></th>
           <th colspan="3"><span class="thc">
             <span class="slot">{#if allDofs.length && staged}{@render badge(allDofs, "every position")}{:else if allDofs.length}<input type="checkbox" class="vary"
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
               onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Position
           </span></th>
+          <th></th>
+          <th></th>
+        </tr>
+        <tr>
+          <th class="aname">Atom</th>
+          <th>Species</th>
+          <th>Wyckoff</th>
+          <th class="lk" aria-label="hold"></th>
+          {#each AXES as axis (axis)}
+            <th class="axis"><span class="thc"><span class="slot"></span>{axis}</span></th>
+          {/each}
           <th><span class="thc">
             <span class="slot">{#if occs.length && staged}{@render badge(occs, "every occupancy")}{:else if occs.length}<input type="checkbox" class="vary"
               checked={occState === true} use:indeterminate={occState} disabled={busy}
@@ -1395,7 +2211,16 @@
             onkeydown={(e) => atomKey(e, item.phase, atom.index, atom.label)}
             onfocusout={() => { if (selectedAtom === atom.path) selectedAtom = null; }}
             oncontextmenu={(e) => atomMenu(e, item.phase, atom.index)}>
-            <td class="aname">{atom.label}</td>
+            <!-- the row's menu, as a Start row's and a phase band's ⋯: shown
+                 on hover, on selection and while open, in the gutter where a
+                 group's chevron hangs, so it costs the table no width; right-
+                 click and Control-click open the same menu (the maintainer's
+                 question of 2026-12-17) -->
+            <td class="aname"><button class="ib more" aria-label="{atom.label} actions" aria-haspopup="menu"
+                aria-expanded={menu?.kind === "atom" && menu.phase === item.phase && menu.atom === atom.index}
+                title="Rename, change the species, anisotropic ADPs, delete"
+                onclick={(e) => toggleMenu({ kind: "atom", phase: item.phase, atom: atom.index,
+                  at: below(e.currentTarget), anchor: e.currentTarget })}>{@render dots()}</button>{atom.label}</td>
             <td>{atom.species}</td>
             <td class="site" title={atom.siteSymmetry ? `site symmetry ${atom.siteSymmetry}` : null}>{atom.wyckoff}</td>
             <td class="lk">
@@ -1425,29 +2250,51 @@
             </span></td>
           </tr>
           {#if atom.adp}
-            <!-- the U^ij lines open under an anisotropic atom (WP-2214 row
-                 130): one row per DOF, its box and number as any row's, and
-                 what symmetry ties or zeroes folded as the cell's is -->
-            <tr class="adp" data-adp={atom.path}><td colspan="9">
-              {#each atom.adp.lines as l (l.key)}
-                <div class="row" data-row={l.dof.path}>
-                  <span class="label">
-                    <Help for={paramKey(l.component?.help_key ?? l.dof.help_key)}>{l.label}</Help>
-                  </span>
-                  <span class="slot">{@render box(l.dof, `${item.key}:u`)}</span>
-                  <span class="vc">{@render value(l.dof, `${item.key}:u`, false)}<span class="unit muted">{unitOf(l.dof)}</span></span>
-                </div>
-              {/each}
-              {#if atom.adp.fold}
-                {@const key = `${atom.path}.adp`}
-                <button class="pick fold" aria-expanded={unfolded.has(key)} onclick={() => toggleFold(key)}>
-                  <span class="chev" class:down={unfolded.has(key)} aria-hidden="true">›</span>{atom.adp.fold}
-                </button>
-                {#if unfolded.has(key)}
-                  {#each atom.adp.folded as l (l.key)}{@render rowLine(l, false, false)}{/each}
-                {/if}
-              {/if}
-            </td></tr>
+            {@const adp = atom.adp}
+            {@const tensor = adpRows(atom)}
+            {@const tensorState = groupState(tensor)}
+            <!-- the U^ij matrix opens under an anisotropic atom (WP-2214 row
+                 130), its rows and columns under x, y and z. The upper
+                 triangle only, since U is symmetric by definition. Each
+                 element is named, a free one carries its number and a tied
+                 one names what it equals (the maintainer's rulings of
+                 2026-12-17). Brackets set the six as one matrix, and one box
+                 at its left frees or fixes the whole tensor, as GSAS-II's
+                 per-atom U flag does; one element at a time is the matrix's
+                 own menu -->
+            {#each MATRIX as line, r (r)}
+              <tr class="uij" data-adp={r === 0 ? atom.path : undefined}
+                oncontextmenu={(e) => adpMenu(e, item.phase, atom.index, atom.path)}>
+                <td class="aname">{#if r === 0}<button class="ib more" aria-label="{atom.label} Uij actions"
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.kind === "adp" && menu.path === atom.path}
+                    title="Refine one element at a time"
+                    onclick={(e) => toggleMenu({ kind: "adp", phase: item.phase, atom: atom.index,
+                      path: atom.path, at: below(e.currentTarget), anchor: e.currentTarget })}
+                    >{@render dots()}</button><Help for={paramKey(adp.cells[0].component?.help_key
+                  ?? adp.dofs[0]?.help_key ?? null)}>U<sub>ij</sub></Help>{/if}</td>
+                <td></td>
+                <td></td>
+                <td class="lk">{#if r === 0 && tensor.length && staged}{@render badge(tensor, `${atom.label}'s whole Uij`)}{:else if r === 0 && tensor.length}<input type="checkbox" class="vary"
+                  checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
+                  aria-label="refine {atom.label}'s whole Uij"
+                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)} />{/if}</td>
+                {#each line as at, j (j)}
+                  <td class="v m" class:top={r === 0} class:end={r === 2} class:open={j === 0}
+                    class:shut={j === 2}>{#if at !== null}
+                    {@const cell = adp.cells[at]}
+                    <span class="cv" data-u={cell.label} data-row={cell.dof?.path}>
+                      <span class="ul">{cell.label}</span>
+                      {#if cell.dof}{@render value(cell.dof, `${item.key}:u`, false)}
+                      {:else if cell.relation}<span class="rel" class:mono={cell.relation === "0"}>{cell.relation}</span>
+                      {:else if cell.component}{@render value(cell.component, `${item.key}:u`, false)}{/if}
+                    </span>
+                  {/if}</td>
+                {/each}
+                <td>{#if r === 0}<span class="muted">Å²</span>{/if}</td>
+                <td></td>
+              </tr>
+            {/each}
           {/if}
         {/each}
       </tbody>
@@ -1456,7 +2303,8 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="params" onkeydown={panelKey} aria-label="parameters">
+<section class="params" class:fxmode={!!editor && formulaOn} onkeydown={panelKey}
+  aria-label="parameters">
   <header>
     <div class="qrow">
       <input id="param-filter" placeholder="Filter, for example biso or Ca1"
@@ -1524,8 +2372,15 @@
             {:else if item.kind === "group"}{@render groupBlock(item)}
             {:else}{@render atomTable(item)}{/if}
           {/each}
+          {#if section.kind === "variables"}{@render addVariable()}{/if}
         {/if}
       {/each}
+      {#if !tree.some((s) => s.kind === "variables") && !query.trim()}
+        <div class="band" data-section="vars">
+          <span class="bt"><span class="run"><span class="title">User variables</span></span></span>
+        </div>
+        {@render addVariable()}
+      {/if}
     {/if}
   </div>
 </section>
@@ -1556,21 +2411,84 @@
   tabindex="-1" aria-hidden="true" />
 
 {#if editor}
-  <input class="editor mono" bind:this={editorInput} bind:value={editorText}
+  <input class="editor mono" class:fx={formulaOn} bind:this={editorInput} bind:value={editorText}
     placeholder={editor.keys.length > 1 ? "Mixed" : ""}
-    style:left="{editor.left}px" style:top="{editor.top}px" style:width="{editor.width}px"
+    style:left="{Math.max(8, Math.min(editor.left, window.innerWidth - editorWidth - 8))}px"
+    style:top="{editor.top}px"
+    style:width="{editorWidth}px"
     style:height="{editor.height}px"
-    onkeydown={editorKey} onblur={editorBlur} aria-label="value" />
+    onkeydown={editorKey} onblur={editorBlur} oninput={editorInputEvent}
+    onkeyup={editorMoved} onclick={editorMoved} aria-label="value" />
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div id="value-popover" class="popover-panel" role="group" aria-label="value settings"
-    style:left="{editor.left}px"
+  <div id="value-popover" class="popover-panel" class:wide={formulaOn && nameEntries.length > 0}
+    role="group" aria-label="value settings"
+    bind:offsetWidth={popWidth}
+    bind:offsetHeight={popHeight}
+    style:left="{Math.max(8, Math.min(editor.left, window.innerWidth - popWidth - 8))}px"
     style:top={editor.below ? `${editor.top + editor.height + 4}px` : null}
     style:bottom={editor.below ? null : `${window.innerHeight - editor.top + 4}px`}
     onmousedown={popoverDown} onkeydown={popoverKey}>
     {#if editor.keys.length > 1}
-      <div class="pp muted">{editor.keys.length} values</div>
+      <div class="pp"><span class="muted">{editor.keys.length} values</span><span class="grow"></span>
+        <button class="ghost" title="Make these values equal. The first in table order stays free. The others follow it."
+          onclick={makeEqual}>Make equal</button></div>
     {:else if editRow}
-      {#if hasLimits}
+      {#if canFormula}
+        <div class="pp">
+          <span class="pl">Formula</span>
+          <button class="ib fxb" class:on={formulaOn} aria-pressed={formulaOn}
+            aria-keyshortcuts="="
+            aria-label={formulaOn ? "Back to a plain value" : userTied ? "Edit as a formula" : "Use a formula"}
+            title={formulaOn ? "Back to a plain value" : "Use a formula. Or type = in the value."}
+            onclick={toggleFormula}>=</button>
+          {#if userTied}
+            <span class="grow"></span>
+            <button class="ghost" onclick={() => untieRow(editRow!.path)}>Untie</button>
+          {/if}
+        </div>
+      {/if}
+      {#if formulaOn && nameEntries.length}
+        <!-- the name list (round 10b): arrows move, Tab or Enter inserts -->
+        <div id="formula-names" class="names" role="listbox" aria-label="Names">
+          {#each nameEntries as entry, i (entry.insert)}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <div class="name" class:on={i === nameAt} role="option" aria-selected={i === nameAt}
+              tabindex="-1" title={entry.insert.replace(/\($/, "( )")}
+              onmousedown={(e) => { e.preventDefault(); putName(entry.insert); }}>
+              <span class="mono nm">{entry.insert.replace(/\($/, "( )")}</span>
+              <span class="what">{entry.what}</span>
+              <span class="mono hint">{hintValue(entry.value)}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+      {#if editRow.path.startsWith("vars.")}
+        {#if !formulaOn}
+          {@const pair = variableLimits(editRow)}
+          <div class="pp">
+            <span class="pl">Limits</span>
+            <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
+              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)} />
+            <span class="muted">to</span>
+            <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
+              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)} />
+          </div>
+          {@render followedBy(editRow.path)}
+        {/if}
+        <div class="pp">
+          <span class="pl muted">User variable</span>
+          <span class="grow"></span>
+          <button class="ghost" onclick={() => removeVariable(editRow!.path)}>Delete variable</button>
+        </div>
+      {:else if formulaOn}
+        <!-- the formula's rule in short sentences, with examples built from
+             the phase's own atoms (the maintainer read "a straight sum" as
+             barring 2 × another Biso, 2026-12-17) -->
+        {@const examples = formulaExamples(editRow.path, names)}
+        <div class="pp muted fxhint">{#if examples}<span>A linear formula may name parameters, such as <span
+          class="mono">{examples[0]}</span> or <span class="mono">{examples[1]}</span>.</span>{:else}<span>A
+          linear formula may name parameters.</span>{/if} <span>Any other formula may name user variables only.</span></div>
+      {:else if hasLimits}
         {@const pair = limitsOf(editRow)}
         {@const restraint = restraintOf(editRow.path)}
         <div class="pp">
@@ -1594,11 +2512,18 @@
             value={restraint?.sigma ?? ""}
             onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)} />
         </div>
+        {@render followedBy(editRow.path)}
       {:else}
-        <div class="pp muted">{editRow.tie ? "This value follows its site's position." : "No limits are stored for this value."}</div>
+        <div class="pp muted">{editRow.tie?.user ? "This value follows a formula."
+          : editRow.tie ? "This value follows its site's position." : "No limits are stored for this value."}</div>
       {/if}
     {/if}
-    {#if editor.error}<div class="pp bad">{editor.error}</div>{/if}
+    {#if editor.error}<div class="pp bad" role="alert"><span>{editor.error}
+      {#if editor.offer?.kind === "create"}{@const name = editor.offer.name}<button class="link"
+        onclick={() => createOffered(name)}>Create {name}</button>{/if}
+      {#if editor.offer?.kind === "make"}{@const path = editor.offer.path}<button class="link"
+        onclick={() => makeOffered(path)}>Make {formulaName(path, names)} a user variable</button>{/if}
+    </span></div>{/if}
   </div>
 {/if}
 
@@ -1614,7 +2539,6 @@
        the chevrons in the gutter, a group's rows once further in */
     --L: calc(26px + 12.5em);
     --box-w: 26px;
-    --row-h: 32px;
     --pad: 44px;
   }
 
@@ -2055,6 +2979,7 @@
     padding-right: 12px;
   }
 
+
   .atomtab .aname {
     position: sticky;
     left: 0;
@@ -2073,11 +2998,100 @@
     background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   }
 
-  /* the U^ij lines span the table under their atom, indented once under
-     its name as a group's rows are under the group's */
-  .atomtab tr.adp td {
-    height: auto;
+  /* a tied U^ij element names what it equals, greyed as a held value is */
+  .atomtab .rel {
+    color: var(--muted);
+  }
+
+  /* the atom row's ⋯ hangs in the name's gutter, over the sticky cell's
+     own left padding, and shows on hover, on selection, on keyboard focus
+     and while its menu is open, by opacity, so its appearing moves nothing.
+     The splitter's grip reaches 4 px into the panel, so the button starts
+     there and stops 2 px short of the name, and it is no taller than a
+     compact row (measured 2026-12-17, WP-2378). At the icon button's 28 px
+     its first 4 px were the grip's, it covered the name's first pixel and
+     it overhung a compact row by 2 px. 20 px is Apple's macOS minimum; WCAG
+     2.2's 24 px (SC 2.5.8) does not fit the gutter, a question for the
+     maintainer */
+  .atomtab .more {
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    min-width: 20px;
+    width: 20px;
+    height: 24px;
     padding: 0;
+    transform: translateY(-50%);
+    opacity: 0;
+  }
+
+  .atomtab tr.sel .more,
+  .atomtab .more:focus-visible,
+  .atomtab .more[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  /* the matrix's ⋯ sits on its first row and shows while any of its three
+     rows is under the pointer */
+  @media (hover: hover) {
+    .atomtab tr[data-atom]:hover .more,
+    .atomtab tr.uij:hover .more,
+    .atomtab tr.uij:has(+ tr.uij:hover) .more,
+    .atomtab tr.uij:has(+ tr.uij + tr.uij:hover) .more {
+      opacity: 1;
+    }
+  }
+
+  /* the group head's row carries only Position; the columns' own heads sit
+     on the row below, x, y and z over their numbers */
+  .atomtab thead tr.group th {
+    height: auto;
+    padding-top: 6px;
+  }
+
+  /* an element's name, muted as the table's heads are */
+  .atomtab .ul {
+    color: var(--muted);
+  }
+
+  /* square brackets set the six elements as one matrix (the maintainer asked
+     for the tensor to read as one, 2026-12-17). Drawn in the columns'
+     padding, so they cost the table no width */
+  .atomtab td.m {
+    position: relative;
+  }
+
+  .atomtab td.m.open::before,
+  .atomtab td.m.shut::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    border: 0 solid var(--line-strong);
+    pointer-events: none;
+  }
+
+  .atomtab td.m.open::before {
+    left: -6px;
+    border-left-width: 1px;
+  }
+
+  .atomtab td.m.shut::after {
+    right: 8px;
+    border-right-width: 1px;
+  }
+
+  .atomtab td.m.top::before,
+  .atomtab td.m.top::after {
+    top: 4px;
+    border-top-width: 1px;
+  }
+
+  .atomtab td.m.end::before,
+  .atomtab td.m.end::after {
+    bottom: 4px;
+    border-bottom-width: 1px;
   }
 
   .atomtab td.site {
@@ -2133,6 +3147,18 @@
     box-shadow: 0 6px 20px color-mix(in srgb, var(--fg) 18%, transparent);
   }
 
+  /* with the name list open the popover widens to 50em, so every line keeps
+     its name and its words whole (the maintainer, 2026-12-17: "You can
+     widen the popover"). The list's longest name, longest words and widest
+     value ask up to 45.0em together on the two-phase example. They ask
+     49.2em on fluorapatite, whose instrument paths are longer (measured at
+     every density, WP-2378). It is a width, not a fit to the list, so typing
+     never resizes it. The window clamps it */
+  .popover-panel.wide {
+    width: min(50em, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+  }
+
   .pp {
     display: flex;
     align-items: center;
@@ -2150,6 +3176,121 @@
 
   label.pl {
     cursor: pointer;
+  }
+
+  /* formula mode shows (round 10b, 2026-11-08): wider and thicker-edged */
+  .editor.fx {
+    border-width: 2px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  }
+
+  .fxb {
+    width: 22px;
+    height: 22px;
+  }
+
+  .fxb.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+    color: var(--accent-ink);
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  /* the values a formula names, outlined as Excel colours the cells a
+     formula refers to (the prototype, round 10b) */
+  .ink.ref {
+    outline: 2px dashed var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* point mode: while a formula is typed, a click on a value inserts its
+     name, and the pointer says so */
+  .params.fxmode button.ink {
+    cursor: copy;
+  }
+
+  /* a user variable's "used by N", in the row's free last column, at the
+     words' size (the maintainer, 2026-12-03), quiet by colour alone */
+  .why {
+    padding-left: 16px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* the name list under the formula editor: name, what it is, its value,
+     eight rows before it scrolls (the prototype's). The name may take up to
+     half where the prototype gave it 38 %: with two phases a name is a full
+     path, and the name is what a person picks by */
+  .names {
+    display: grid;
+    grid-template-columns: fit-content(50%) minmax(0, 1fr) max-content;
+    column-gap: 14px;
+    align-content: start;
+    max-height: calc(8 * 28px);
+    overflow-y: auto;
+    margin: 0 -8px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .name {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    height: 28px;
+    padding: 0 8px;
+    cursor: pointer;
+  }
+
+  .name:hover {
+    background: var(--hover);
+  }
+
+  .name.on {
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  }
+
+  .name .nm,
+  .name .what {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .name .what,
+  .name .hint {
+    color: var(--muted);
+  }
+
+  .name .hint {
+    text-align: right;
+  }
+
+  /* the formula's rule runs as text, an example never broken across lines */
+  .pp.fxhint {
+    display: block;
+    padding: 4px 0;
+  }
+
+  .fxhint .mono {
+    white-space: nowrap;
+  }
+
+  .pp.bad .link {
+    margin-left: 6px;
+  }
+
+  .addvar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--row-h);
+    padding: 0 12px 0 26px;
   }
 
   .vi {

@@ -127,6 +127,31 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 
 ### Inherited
 
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): one magCIF read and one lattice position no fast
+  test checks, and one message (PR #2102, PR #1806).** WP-2374 planted small errors, one at
+  a time, in the lines PR #2102 and PR #1806 wrote and ran every fast test that executes
+  each line. Each error below changes a result or a message, and no test fails. These are
+  missing tests: no defect was found in the code. The judge's reading of each, and the test
+  that would catch it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line
+  numbers are those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every
+  faulted line is still there and none is caught by a test changed since (how: WP-2374's
+  handover entry of that date).
+  - `read_parent` (`crystallography/magcif.py`, 2102-01). A parent k-vector stated only
+    under the draft tag `_magnetic_propagation_vector_kxkykz` should reach
+    `parent.propagation_vectors`. With `==` for `!=` it is dropped, and a write-back loses
+    the k. The one test with a draft tag states the same k under both tags. Missing: a
+    magCIF stating only the draft tag, `'0 0 0'`, asserting
+    `parent.propagation_vectors == (('0', '0', '0'),)`.
+  - `lattice_two_theta` (`crystallography/satellites.py`, 1806-05). The lower d bound is
+    d_min·(1 − slack). With `/` for `*` a lattice point within about 0.2 % of the d limit is
+    dropped, 0.1° to 0.4° below `two_theta_max`. Its callers are the k-search grid
+    (`indexing/kvector.py`) and `report/satellites.py`. Missing: `two_theta_max` set 0.01°
+    above a known reflection, asserting the reflection is returned.
+  - Message text (1806-02). `past_fitted_range` (`crystallography/magnetic/form_factor.py`)
+    names which ⟨j_L⟩ rows a fit past s = 1.5 used, and the test asserts only that the
+    diagnostic fires. Missing: no `<j2>` in the Fe²⁺ message.
+
 - **2026-12-13, from WP-2006 (§ Rulings 4 and 18, PR #2205): moot.** The note said
   `supercell.CHILD_SITE_TOL` would become 2e-4 with `symmetry.SITE_TOL`. Yue reversed
   Ruling 18 the same day, so both stay 1e-4 at their main tiers. One observation in it did

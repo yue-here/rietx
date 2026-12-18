@@ -3,8 +3,9 @@
  *
  * The maintainer's save model A (2026-11-07): work saves itself, so the menu
  * has no Save, and ⌘S only says "Saved". The items are the round-6 design's,
- * less what a browser cannot do (Show in Finder, ⌘N and ⌘W, which the browser
- * keeps). The graphs' pictures have no server writer: today's page leaves them
+ * less ⌘N and ⌘W, which the browser keeps. Show in Finder, left out by
+ * WP-2133 as a page's to lack, is the server's to run (WP-2378, the
+ * maintainer's note of 2026-12-17). The graphs' pictures have no server writer: today's page leaves them
  * to the plot's own PNG/SVG buttons, and the rebuilt page hands them in as
  * `pictures`, which its graphs draw (WP-2378). Kept pure so the enabled states are asserted
  * without a DOM.
@@ -44,7 +45,41 @@ export const EXPORT_KINDS = [
   // the Series panel's Save table… opens this one too (WP-2243 task 12)
   { kind: "series_table", label: "Series table (CSV)", file: "series.csv", modelOnly: false,
     series: true },
+  // another program's input (WP-2378, the maintainer's note of 2026-12-17:
+  // "other code. For example, Topaz GSAS for prof"). One menu row opens one
+  // dialog, which picks among these (his ruling of 2026-12-17: "a single
+  // export to different format modal"). `ext` names the file after the
+  // project and `also` is the second file the writer puts beside it
+  { kind: "topas", label: "TOPAS (.inp)", file: "refinement.inp", modelOnly: true,
+    // `_topas`, so the data file beside it (`<stem>.xye`) is never the
+    // measured `<project>.xye` the project was made from, in the same folder
+    program: "TOPAS", ext: "_topas.inp", also: ".xye" },
+  { kind: "fullprof", label: "FullProf (.pcr)", file: "refinement.pcr", modelOnly: true,
+    program: "FullProf", ext: ".pcr", also: "" },
+  { kind: "gsas2", label: "GSAS-II (.cif, .instprm)", file: "refinement_gsas2.cif",
+    modelOnly: true, program: "GSAS-II", ext: "_gsas2.cif", also: ".instprm" },
+  { kind: "gsas", label: "GSAS (.EXP, .prm)", file: "refinement.EXP", modelOnly: true,
+    program: "GSAS", ext: ".EXP", also: ".prm" },
 ] as const;
+
+/** One line of the export dialog's "Not exported:" list, as the server
+ *  groups them (WP-2378, the maintainer's ruling of 2026-12-17): the setting,
+ *  and the closest equivalent the file holds, `null` when it leaves it out. */
+export type LostItem = { setting: string; instead: string | null };
+export type LostGroup = { group: string; items: LostItem[] };
+
+/** How the file states a setting it does not state as rietx computes it. */
+export function lostState(item: LostItem): string {
+  return item.instead ? `partly: ${item.instead}` : "not exported";
+}
+
+/** The programs the one "For another program…" dialog offers (WP-2378). */
+export const PROGRAMS = EXPORT_KINDS.filter(
+  (k): k is Extract<ExportKind, { program: string }> => "program" in k);
+
+/** The menu row that opens that dialog, and the label it carries. */
+export const FOREIGN_ROW = "export:foreign";
+export const FOREIGN_LABEL = "For another program";
 
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
@@ -62,6 +97,10 @@ export type MenuState = {
   scriptable?: boolean;
   /** whether a series answer is loaded, so its table can be exported (WP-2243 task 12) */
   hasSeries?: boolean;
+  /** Windows, whose file manager names Show in Finder's row */
+  windows?: boolean;
+  /** `rietx gui --scratch`'s source, when the open project is its copy */
+  scratchOf?: string | null;
   /** the graphs' own pictures, which the page draws rather than the server
    *  writes (WP-2378, inventory rows 36 and 79): listed after the server's
    *  files, as the prototype lists its Pattern plot */
@@ -77,6 +116,15 @@ const BUSY = "A run is in flight";
 /** A shortcut as the platform spells it. */
 export function keyLabel(mac: boolean, shift: boolean, letter: string): string {
   return mac ? `${shift ? "⇧" : ""}⌘${letter}` : `Ctrl+${shift ? "Shift+" : ""}${letter}`;
+}
+
+/** Show in Finder's row as each platform names it (WP-2378): Finder's own
+ *  "Show in Finder", the prototype's; File Explorer by Windows' name for it,
+ *  as VS Code's "Reveal in File Explorer" names it; and VS Code's "Open
+ *  Containing Folder" on Linux, where `xdg-open` opens the folder and selects
+ *  nothing. */
+export function revealLabel(mac: boolean, windows: boolean): string {
+  return mac ? "Show in Finder" : windows ? "Show in File Explorer" : "Open containing folder";
 }
 
 /** The File menu, in the round-6 order. */
@@ -102,6 +150,10 @@ export function fileMenu(s: MenuState): Entry[] {
     { id: "copy", label: "Save a copy…", key: keyLabel(s.mac, true, "S"), disabled: held, title: why },
     { id: "rename", label: "Rename…", disabled: held, title: why },
     { id: "move", label: "Move to…", disabled: held, title: why },
+    // it changes nothing, so a run does not hold it back
+    { id: "reveal", label: revealLabel(s.mac, !!s.windows), disabled: none,
+      title: none ? why : s.scratchOf
+        ? `Shows the scratch copy. ${s.scratchOf} is not written to.` : undefined },
     "-",
     { id: "export", label: "Export", disabled: none, title: none ? why : undefined,
       sub: exportItems(s) },
@@ -113,11 +165,19 @@ export function fileMenu(s: MenuState): Entry[] {
 /** Export's submenu: the server's files, then the graphs' pictures after a
  *  rule, ahead of the page's own record (the prototype's order). */
 function exportItems(s: MenuState): Entry[] {
-  const files: Entry[] = EXPORT_KINDS.filter((k) => k.kind !== "script" || s.scriptable).map((k) => {
+  const row = (k: ExportKind): MenuItem => {
     const reason = exportBlocked(k, s);
     return { id: `export:${k.kind}`, label: `${k.label}…`, disabled: !!reason, title: reason };
-  });
-  if (!s.pictures?.length) return files;
+  };
+  const files: Entry[] = EXPORT_KINDS
+    .filter((k) => !("program" in k) && (k.kind !== "script" || s.scriptable)).map(row);
+  // the other programs' inputs last, after a rule, as one row opening one
+  // dialog (WP-2378, the maintainer's ruling of 2026-12-17); every program
+  // shares one gate, so the first one's reason is the row's
+  const reason = exportBlocked(PROGRAMS[0], s);
+  const programs: Entry[] = ["-", { id: FOREIGN_ROW, label: `${FOREIGN_LABEL}…`,
+                                    disabled: !!reason, title: reason }];
+  if (!s.pictures?.length) return [...files, ...programs];
   const at = files.findIndex((e) => e !== "-" && e.id === "export:script");
   const cut = at < 0 ? files.length : at;
   const pictures: Entry[] = s.pictures.map((p) => ({
@@ -127,7 +187,7 @@ function exportItems(s: MenuState): Entry[] {
     disabled: !s.hasProject || !!p.disabled,
     title: !s.hasProject ? "No project is open" : p.title,
   }));
-  return [...files.slice(0, cut), "-", ...pictures, ...files.slice(cut)];
+  return [...files.slice(0, cut), "-", ...pictures, ...files.slice(cut), ...programs];
 }
 
 /** Why an export kind cannot be written now, or `undefined` when it can. */
@@ -138,6 +198,8 @@ export function exportBlocked(k: ExportKind, s: MenuState): string | undefined {
   if (!k.modelOnly && !s.hasResult) return "Run a fit first";
   if (k.kind === "qpa" && s.mode !== "rietveld") return "Phase fractions need a Rietveld fit";
   if (k.kind === "qpa" && s.nPhases < 2) return "One phase: nothing to quantify";
+  // the writers state atoms, and none has a form for extracted intensities
+  if ("program" in k && s.mode !== "rietveld") return "Needs a Rietveld project";
   return undefined;
 }
 
@@ -149,6 +211,21 @@ export function shortcut(event: { key: string; metaKey: boolean; ctrlKey: boolea
   if (k === "o" && !event.shiftKey) return "open";
   if (k === "s") return event.shiftKey ? "copy" : "saved";
   return null;
+}
+
+/** The project name's tooltip (WP-2214 row 6): the whole path the button
+ *  cuts short, then the data file it reads and its point count, which the
+ *  first GUI's header showed and the rebuilt bar drops ("infoslop"). Commas
+ *  and plain words separate the facts, as in every tooltip (`gui/STYLE.md`). */
+export function projectTip(project: { path?: string | null;
+                                      data?: { filename?: string | null; n_points?: number | null } | null }
+                           | null): string {
+  if (!project?.path) return "File";
+  const file = project.data?.filename;
+  const n = project.data?.n_points;
+  const facts = [file, typeof n === "number" ? `${n} point${n === 1 ? "" : "s"}` : null]
+    .filter(Boolean).join(", ");
+  return facts ? `${project.path}\n${facts}` : project.path;
 }
 
 /** A project's name without its suffix: `/a/b/sample.rex` → `sample`. */

@@ -35,14 +35,16 @@
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft,
            type ModelDraft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
-  import { isShortcutTarget, type Command } from "../lib/palette";
+  import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
-  import { FRAME_MIN, FRAME_MIN_HEIGHT, frameStacks } from "../lib/resize";
+  import { FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, MODEL_MIN_BY_DENSITY, frameStacks } from "../lib/resize";
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
+  import { applyDensity, numberFormat, readDensity, readNumberFormat,
+           type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { PeakRow, PeaksPayload } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
   import { WORKFLOWS, isNotBuilt, menuLabel, panelWidth, stepGraph, workflow,
@@ -68,6 +70,7 @@
   import Plan from "./Plan.svelte";
   import Report from "./Report.svelte";
   import Text from "./Text.svelte";
+  import { HEAD, WindowUndo, forward, stepBack } from "./undo";
   import Pattern from "./Pattern.svelte";
   import { dropsFor, type StatusReadout } from "./readout";
   import Settings from "./Settings.svelte";
@@ -158,25 +161,20 @@
   /** Why Apply and Refine are refused: the Parameters panel's reason first. */
   const invalid = $derived(pendingInvalid || textWhy);
   /** The curves the Pattern graph last fetched: the sliders' ranges are
-   *  measured from its widest peak and its highest angle. */
+   *  measured over its angles, from its widest peak where they fall back. */
   let baseCurves = $state.raw<any>(null);
   const rangeContext = $derived.by((): RangeContext => {
     const tt = baseCurves?.arrays?.two_theta;
     const fwhm = baseCurves ? widestFwhm(peakWindows(baseCurves)) : 0;
     return { fwhm: fwhm > 0 ? fwhm : FALLBACK_FWHM_DEG,
-             thetaMaxDeg: tt?.length ? tt[tt.length - 1] / 2 : 45 };
+             thetaMaxDeg: tt?.length ? tt[tt.length - 1] / 2 : 45,
+             thetaMinDeg: tt?.length ? tt[0] / 2 : undefined };
   });
-  /** One name per phase, in order, read off the tick rows: a magnetic
-   *  phase's row and the declared peaks' row are not phases (today's
-   *  `App.svelte:phaseNames`). */
-  const phaseNames = $derived.by(() => {
-    const out: string[] = [];
-    for (const key of Object.keys(baseCurves?.header?.ticks ?? {})) {
-      if (key === "(extra)" || (out.length && key === `${out[out.length - 1]} (magnetic)`)) continue;
-      out.push(key);
-    }
-    return out;
-  });
+  /** One name per phase, in order, read off the structure Parameters holds,
+   *  so the Interactive and Plan tabs name a phase as Parameters does. The
+   *  last fit's tick rows were the source until the second review
+   *  (2026-12-17): a checkout leaves no fit, so the sliders read "Phase 1". */
+  const phaseNames = $derived<string[]>(paramsPanel?.phaseNames() ?? []);
 
   let showGraphs = $state(true);
   let showModel = $state(true);
@@ -209,6 +207,13 @@
   let fitGroups = $state.raw<{ groups: number[]; focused: number | null; total: number }>(
     { groups: [], focused: null, total: 0 });
   let selectedPeak = $state<number | null>(null);
+  /** the line under a pointer, on its lens or its row; each lights the
+   *  other (inventory row 55) */
+  let hoveredPeak = $state<number | null>(null);
+  /** the Pattern and Structure graphs, whose menus the palette lists while
+   *  each is up (WP-2214 row 242) */
+  let patternPanel: ReturnType<typeof Pattern> | undefined = $state();
+  let structurePanel: ReturnType<typeof Structure> | undefined = $state();
   /** the workflow panel, whose verbs the plot's peak gestures call */
   let indexingPanel: ReturnType<typeof Indexing> | undefined = $state();
   /** the series workflow's panel, which folds the run's events (WP-2243) */
@@ -250,8 +255,14 @@
    *  and the toast with its Undo must outlive that */
   let applied = $state.raw<Applied | null>(null);
 
-  /** The model panel's width and the bottom panel's height, session-local
-   *  until a later piece keeps them with the project (inventory row 251). */
+  /** The model panel's width and the bottom panel's height, kept with the
+   *  project (WP-2214 row 251) in today's page's `ProjectDoc.ui` keys, so one
+   *  fact keeps one name across the swap: `side_width` and `console_height`
+   *  (WP-1029: a splitter reports, the shell persists on release). The model's
+   *  height while stacked stays the session's, as it is on today's page: a
+   *  height chosen in a narrow window says nothing about the next one. */
+  const UI_MODEL_WIDTH = "side_width";
+  const UI_BOTTOM_HEIGHT = "console_height";
   const MODEL_DEFAULT = 785;
   const BOTTOM_DEFAULT = 200;
   let modelWidth = $state(MODEL_DEFAULT);
@@ -261,13 +272,83 @@
   let modelShown = $state(0);
   /** the person has sized the panel: a workflow's own width no longer opens it */
   let sized = false;
+  /** Settings' Density and Numbers, the person's like the theme */
+  let density = $state<Density>("default");
+  /** the graph strip's floor, which grows with the words' size */
+  const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
+  const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);
+  /** The width this project's atom table needs, measured as the project
+   *  opens, or 0 before that. A U^ij matrix counts only where an atom has one.
+   *  The maintainer, 2026-12-18: "uij is going to be quite rare, factor that
+   *  in and make your decision"; settled by Claude under that instruction
+   *  (WP-2378, "panel width"). Measured once an open, so a table that widens
+   *  later scrolls sideways and moves no layout (the 2026-11-07 rule). */
+  let tableNeed = 0;
+  /** whether the next report opens the panel: from the page's start, and
+   *  again at each project read, until a report for that read lands */
+  let measureOpen = true;
+  /** the head the open read is at, and how many reads there have been. A
+   *  report at head null is Parameters' load at mount, before the shell knew
+   *  a head: it measured the page's first project. */
+  let measuring: string | null | undefined = null;
+  let reads = 0;
+  /** the last report, kept so a read after it needs no new one */
+  let lastTable: { head: string | null; need: number } | null = null;
+  let modelEl: HTMLElement | undefined = $state();
   /** the workflow's opening width, leaving the graphs their floor */
   const opening = (id: WorkflowId) =>
-    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, FRAME_MIN.graphs);
+    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin, tableNeed);
+
+  /** Parameters drew its atom tables: `extra` px beyond their box, or null.
+   *  The panel's own chrome is its width less the box's, so the need is the
+   *  panel's width plus `extra`. A stored or dragged width wins. */
+  function atomWidth(extra: number | null, at: string | null) {
+    const need = extra === null || !modelEl ? 0
+      : Math.ceil(modelEl.getBoundingClientRect().width + extra);
+    lastTable = { head: at, need };
+    if (measureOpen && measures(at)) takeTable(need);
+  }
+
+  /** A project is being read: its atom table is measured afresh, when
+   *  Parameters draws it, and its kept width says whether that moves the
+   *  panel. `opened` calls this before its first await too, since the server's
+   *  next run frame can reload Parameters on the new project before the shell
+   *  reads it, and that table must draw at its own width. */
+  function aimAt(doc: any) {
+    const w = doc?.doc?.ui?.[UI_MODEL_WIDTH];
+    sized = typeof w === "number" && w > 0;
+    tableNeed = 0;
+    measureOpen = true;
+    measuring = doc?.head ?? null;
+    reads += 1;
+  }
+
+  /** whether a report at `at` measured the project read last */
+  const measures = (at: string | null) =>
+    reads === 0 || measuring === undefined || at === measuring || (at === null && reads === 1);
+
+  /** Another project is being asked for: the server may switch, and its next
+   *  run frame reload Parameters, before the open's answer arrives. So any
+   *  report until then is the next project's (`measuring` undefined); a run is
+   *  refused while an open is in flight, so no fit can report in between. A
+   *  refused open shuts the window again. */
+  function expectOpen(): () => void {
+    measureOpen = true;
+    measuring = undefined;
+    return () => {
+      if (measuring === undefined) measureOpen = false;
+    };
+  }
+
+  function takeTable(need: number) {
+    measureOpen = false;
+    tableNeed = need;
+    if (!sized) modelWidth = opening(wf);
+  }
   /** The window's width, and whether it has dropped to one column, the graphs
    *  above the model (WP-2214 row 250; the maintainer, 2026-12-02). */
   let windowWidth = $state(0);
-  const stacked = $derived(frameStacks(windowWidth));
+  const stacked = $derived(frameStacks(windowWidth, graphsMin, modelMin));
   /** The model's height while stacked, or `null` for half the frame. The grip
    *  turns with the layout and keeps a size per arrangement, so a height chosen
    *  in a narrow window leaves the width chosen in a wide one alone. A stored
@@ -278,6 +359,20 @@
   let bottomHeight = $state(BOTTOM_DEFAULT);
   let appEl: HTMLDivElement | undefined = $state();
   let mainEl: HTMLDivElement | undefined = $state();
+
+  /** The open project's kept layout, or the defaults where it keeps none. A
+   *  stored size is not a settled size: the splitters and the flex basis clamp
+   *  it at render (WP-1029), so a width kept in a wide window still leaves a
+   *  narrow one its graphs. */
+  function readLayout(doc: any) {
+    const ui = doc?.doc?.ui ?? {};
+    const w = ui[UI_MODEL_WIDTH], h = ui[UI_BOTTOM_HEIGHT];
+    aimAt(doc);
+    // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
+    modelWidth = sized ? w : opening(wf);
+    if (lastTable && measures(lastTable.head)) takeTable(lastTable.need);
+    bottomHeight = typeof h === "number" && h > 0 ? h : BOTTOM_DEFAULT;
+  }
 
   let wfAt = $state<MenuAt | null>(null);
   let wfButton: HTMLButtonElement | undefined = $state();
@@ -292,6 +387,10 @@
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
   const runText = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
+  /** The Map's count while it has a saved series' fits recomputed (WP-2376;
+   *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
+   *  flight outranks it. */
+  let recomputeText = $state<string | null>(null);
   /** The workflow's steps across the model panel, or null for Refinement,
    *  which shows the model's tabs. */
   const wfSteps = $derived(workflow(wf).steps ?? null);
@@ -374,6 +473,255 @@
     const at = head;
     untrack(() => recoveryWriter.schedule(path, at, draft));
   });
+
+  /* ---- the window's undo (WP-2214 rows 117 and 236) ------------------- */
+
+  /** One history for every edit in the window, in the order made (`undo.ts`).
+   *  The Parameters panel's and the sliders' pending edits are watched through
+   *  the drafts the recovery copy reads; the fitted range and the excluded
+   *  regions are recorded by their verb; the Plan tab and the peak list keep
+   *  their own stacks and say when they push. An applied edit is a history
+   *  node, so its pending steps leave this history when Apply lands, and the
+   *  head's move takes their place: ⌘Z then checks out the node it left, a
+   *  run's or a merge's too (the maintainer's ruling (b) of 2026-12-17). The Text tab
+   *  is a text field and keeps its editor's own undo, as every text field does. */
+  let undoHistory = new WindowUndo();
+  let undoTick = $state(0);
+  /** Edits made in one turn of the event loop are one step: the action bar's
+   *  Revert takes back every panel's edits at once, and ⌘Z brings them all. */
+  let stepOpen = false;
+  function openStep() {
+    if (stepOpen) return;
+    stepOpen = true;
+    queueMicrotask(() => (stepOpen = false));
+  }
+
+  $effect(() => {
+    const states: [string, unknown][] = [["params", paramsPanel?.draft() ?? null],
+                                         ["interactive", interactivePanel?.draft() ?? null]];
+    const mounted = !!paramsPanel && !!interactivePanel;
+    untrack(() => {
+      if (!mounted) return;
+      const at = performance.now();
+      let moved = false;
+      for (const [owner, state] of states) {
+        if (undoHistory.observe(owner, state, at, stepOpen)) {
+          openStep();
+          moved = true;
+        }
+      }
+      if (moved) undoTick += 1;
+    });
+  });
+
+  /** A stack owner pushed a step onto its own stack. */
+  function undoEdited(owner: string) {
+    undoHistory.edited(owner, stepOpen);
+    openStep();
+    undoTick += 1;
+  }
+
+  /** The pending edits that just applied are history nodes now: their steps
+   *  leave the window's history, and what is left is the new baseline. */
+  function settleUndo() {
+    for (const [owner, panel] of [["params", paramsPanel], ["interactive", interactivePanel]] as const) {
+      const draft = panel?.draft() ?? null;
+      if (!draft) undoHistory.reset(owner, null);
+    }
+    undoTick += 1;
+  }
+
+  /** Each move of the head, in the order made, is a step (`undo.ts`), except
+   *  the one ⌘Z or ⇧⌘Z makes itself: `headWas` is the head last seen in the
+   *  project last seen, and `headTo` the nodes a step checked out, which the
+   *  run frame may report one at a time after the checkouts land. `jumpTo` is
+   *  the node History last moved the head to: ⌘Z does not take that move back.
+   *  A run is one step: the nodes its stages make while it is in flight are
+   *  read as one move, when it ends. */
+  let headWas: { path: string; head: string } | null = null;
+  const headTo = new Set<string>();
+  let jumpTo: string | null = null;
+  $effect(() => {
+    const at = head, path = project?.path ?? null, running = busy;
+    untrack(() => {
+      if (!at || !path) {
+        headWas = null;
+        return;
+      }
+      if (running && headWas?.path === path) return;
+      if (headWas && headWas.path === path && headWas.head !== at) {
+        if (headTo.has(at)) headTo.delete(at);
+        else {
+          undoHistory.moved(headWas.head, at, jumpTo === at);
+          jumpTo = null;
+          undoTick += 1;
+        }
+      }
+      headWas = { path, head: at };
+    });
+  });
+
+  /** History moved the head from `from` to `node`: a jump, which ⌘Z does
+   *  not take back. The run frame may have reported the move first, so the
+   *  move is recorded already, and is marked; else it is still to come. A
+   *  branch at the head moves nothing, and marks nothing. */
+  function historyMoved(node: string, from: string | null) {
+    if (from !== node) {
+      if (headWas?.head === node) undoHistory.markJump(node);
+      else jumpTo = node;
+    }
+    return structureMoved();
+  }
+
+  /** The status bar's sentence when a step's checkout is refused, until the
+   *  next step or a few seconds pass. */
+  let undoNote = $state("");
+  /** The status bar's run slot: a run in flight, then a note answering ⌘Z,
+   *  then the Map's recompute count. */
+  const runSlot = $derived(runText || undoNote || (project ? recomputeText ?? "" : ""));
+  let undoNoteTimer: ReturnType<typeof setTimeout> | undefined;
+  function noteUndo(text: string) {
+    undoNote = text;
+    clearTimeout(undoNoteTimer);
+    if (text) undoNoteTimer = setTimeout(() => (undoNote = ""), 5000);
+  }
+
+  /** One node step in flight: a second ⌘Z waits for it, so two presses
+   *  never check out from a head the first has already moved. */
+  let stepping = false;
+  /** An Apply in flight (`applyPending`). */
+  let applying = false;
+
+  /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
+   *  and the head's move is this step's, never a new one. */
+  async function checkoutStep(node: string): Promise<boolean> {
+    headTo.add(node);
+    try {
+      say("call", `ref.checkout(${JSON.stringify(node)})`);
+      await api.checkout(node);
+    } catch (error) {
+      headTo.delete(node);
+      noteUndo((error as Error).message);
+      return false;
+    }
+    await structureMoved();
+    return true;
+  }
+
+  /** A head step from the list, or, past the list, a walk back from the head. */
+  async function nodeStep(back: boolean, step: { before: string; after: string; jump?: boolean } | null) {
+    if (stepping || !project) return;
+    stepping = true;
+    try {
+      const tree = await api.history();
+      const nodes = tree.nodes ?? [];
+      if (step && !back) {
+        // ⇧⌘Z: forward again, only from where the step left the head
+        if (tree.head === step.before) await checkoutStep(step.after);
+        return;
+      }
+      // an Apply, a run or a merge: the head goes back to where it was
+      if (step && !step.jump && tree.head === step.after && forward(nodes, step.before, step.after)) {
+        if (await checkoutStep(step.before)) noteUndo("");
+        return;
+      }
+      // a move made in History or elsewhere in the tree: the steps older
+      // than it belong to where the head was, and the tree says where to go
+      if (step) {
+        undoHistory.forgetBehind();
+        undoTick += 1;
+      }
+      const to = stepBack(nodes, tree.head);
+      if (to && (await checkoutStep(to))) {
+        undoHistory.walked(to, tree.head);
+        undoTick += 1;
+        noteUndo("");
+      }
+    } catch (error) {
+      noteUndo((error as Error).message);
+    } finally {
+      stepping = false;
+    }
+  }
+
+  /** Whether an owner can take a step now, back or forward. A pending edit
+   *  waits for a run, as Apply does; the peak list's step waits for its
+   *  workflow, which is where the list is drawn. */
+  function canAct(owner: string, back: boolean): boolean {
+    if (owner === HEAD) return !!project && !busy && !applying;
+    if (owner === "params") return !!paramsPanel && !busy;
+    if (owner === "interactive") return !!interactivePanel && !busy;
+    if (owner === "protocol") return !!project && !busy;
+    if (owner === "plan") return !!planPanel && (back ? planPanel.canUndo() : planPanel.canRedo());
+    if (owner === "peaks") {
+      return wf === "index" && !!indexingPanel
+        && (back ? indexingPanel.canUndo() : indexingPanel.canRedo());
+    }
+    return false;
+  }
+
+  /** The peak list's stack is the server's and outlives the page, so a step
+   *  made before a reload is still the workflow's to take back. */
+  const peaksFallback = (back: boolean) => wf === "index" && !!indexingPanel
+    && (back ? indexingPanel.canUndo() : indexingPanel.canRedo());
+
+  // past the list, ⌘Z still walks the tree from the head (`nodeStep`)
+  const canUndo = $derived((void undoTick, undoHistory.canUndo((o) => canAct(o, true))
+    || peaksFallback(true) || (!!project && !busy && !applying)));
+  const canRedo = $derived((void undoTick, undoHistory.canRedo((o) => canAct(o, false)) || peaksFallback(false)));
+
+  /** ⌘Z and ⇧⌘Z: the latest step any owner of which can act now, put back,
+   *  its tab brought forward so what changed is on screen. */
+  function undoWindow(back: boolean) {
+    // a node step or an Apply in flight: the press waits, rather than taking
+    // a step off the list that `nodeStep` would then drop, or checking a node
+    // out between the nodes an Apply is still writing
+    if (stepping || applying) return;
+    const turns = back ? undoHistory.undo((o) => canAct(o, true))
+      : undoHistory.redo((o) => canAct(o, false));
+    undoTick += 1;
+    if (!turns) {
+      if (peaksFallback(back)) void (back ? indexingPanel?.undo() : indexingPanel?.redo());
+      else if (back) void nodeStep(true, null);
+      return;
+    }
+    const moved = turns.find((t) => t.owner === HEAD);
+    if (moved) {
+      // a head step is its own step: `moved` never joins another
+      void nodeStep(back, moved.state as { before: string; after: string; jump?: boolean });
+      return;
+    }
+    for (const t of turns) {
+      if (t.owner === "params") {
+        if (t.state) paramsPanel?.restoreDraft(t.state as any);
+        else paramsPanel?.revert();
+        // a restored draft drops the edits on paths the rows no longer have;
+        // read as an edit, that would push a step and loop ⌘Z on it forever
+        undoHistory.settle("params", paramsPanel?.draft() ?? null);
+      } else if (t.owner === "interactive") {
+        if (t.state) interactivePanel?.restoreDraft(t.state as any);
+        else interactivePanel?.revert();
+      } else if (t.owner === "protocol") {
+        void setProtocol(t.state as Record<string, unknown>, false);
+      } else if (t.owner === "plan") {
+        if (back) planPanel?.undo();
+        else planPanel?.redo();
+      } else if (t.owner === "peaks") {
+        void (back ? indexingPanel?.undo() : indexingPanel?.redo());
+      }
+    }
+    const tab = turns.map((t) => t.owner).find((o) => o === "params" || o === "interactive" || o === "plan");
+    if (tab && wf === "refine") {
+      showModel = true;
+      modelTab = tab as ModelTab;
+    }
+  }
+
+  /** The fitted range and the excluded regions, as one undo state. */
+  function protocolState(doc: any) {
+    return { two_theta_limits: doc?.doc?.two_theta_limits ?? null,
+             excluded_regions: doc?.doc?.excluded_regions ?? [] };
+  }
 
   function say(kind: LineKind, text: string, script?: string | null) {
     write(makeLine(kind, text, script));
@@ -493,12 +841,36 @@
     applyTheme(theme, document.documentElement);
   });
 
+  $effect(() => {
+    applyDensity(density, document.documentElement);
+    // the window's floor follows the strip's, as `main.ts` first set it
+    document.getElementById("app")?.style.setProperty("--frame-min-width", `${graphsMin}px`);
+  });
+
   async function chooseTheme(next: ThemeChoice) {
     themeChoice = next;
     try {
       await api.patchSettings({ theme: next });
     } catch {
       // the choice still holds for this page; the store answers next time
+    }
+  }
+
+  async function chooseDensity(next: Density) {
+    density = next;
+    try {
+      await api.patchSettings({ density: next });
+    } catch {
+      // as the theme: the choice holds for this page
+    }
+  }
+
+  async function chooseNumbers(next: NumberFormat) {
+    numberFormat.value = next;
+    try {
+      await api.patchSettings({ numbers: next });
+    } catch {
+      // as the theme: the choice holds for this page
     }
   }
 
@@ -557,6 +929,7 @@
   async function loadProject() {
     try {
       project = await api.project();
+      readLayout(project);
       const [, free] = await Promise.all([loadResult(), freeCount()]);
       sayPreamble(free);
       await offerRecovery();
@@ -584,9 +957,11 @@
 
   /** Every opener lands here. The panels keyed on `opens` start over by
    *  themselves; this resets what the frame holds for the project beside
-   *  them. What it leaves is the session's on purpose: the theme, the layout,
-   *  the tab and workflow choices, the refine choice, the Console. */
+   *  them, and reads the layout the project keeps (row 251). What it leaves
+   *  is the session's on purpose: the theme, the panels' collapsed state, the
+   *  tab and workflow choices, the refine choice, the Console. */
   async function opened(doc: any) {
+    aimAt(doc);
     // after the edits are kept, so a pending value is saved for the project
     // it was typed in before its panel goes
     await leaveEdits();
@@ -599,6 +974,7 @@
     // their chosen line and a frame request are not this one's
     peaksPayload = null;
     selectedPeak = null;
+    hoveredPeak = null;
     frameAt = null;
     // another project's applied suggestion: its Undo names a node of that one
     applied = null;
@@ -627,7 +1003,12 @@
     stripOpen = false;
     stripLead = "x";
     project = doc;
+    readLayout(doc);
     opens += 1;
+    // another project's edits are not this one's to take back
+    undoHistory = new WindowUndo();
+    headTo.clear();
+    undoTick += 1;
     result = fit;
     plotKey += 1;
     openError = "";
@@ -725,10 +1106,16 @@
   }
 
   /** A range or a region from the Pattern graph, persisted on the verb (WP-1033). */
-  async function setProtocol(patch: Record<string, unknown>) {
+  async function setProtocol(patch: Record<string, unknown>, record = true) {
     if (!project || busy) return;
+    const before = protocolState(project);
     try {
       project = await api.patchProject(patch);
+      if (record) {
+        undoHistory.change("protocol", before, protocolState(project), performance.now(), stepOpen);
+        openStep();
+        undoTick += 1;
+      }
       if ("two_theta_limits" in patch) {
         const limits = patch.two_theta_limits as number[] | null;
         say("call", `p.doc.two_theta_limits = ${limits ? `(${limits.join(", ")})` : "None"}`);
@@ -783,9 +1170,9 @@
       return await applyAll();
     } finally {
       applying = false;
+      settleUndo();
     }
   }
-  let applying = false;
 
   async function applyAll(): Promise<boolean> {
     if (!(await applyText())) return false;
@@ -880,6 +1267,7 @@
       say("refusal", `refused: ${(error as Error).message}`);
     } finally {
       refining = false;
+      settleUndo();
     }
   }
 
@@ -906,11 +1294,13 @@
   async function open(path: string): Promise<string> {
     // a write still on the timer lands first, for the project it was made in
     await recoveryWriter.flush();
+    const refused = expectOpen();
     try {
       // opened() writes the session's first entry, the open among it
       await opened(await api.openProject(path));
       return "";
     } catch (error) {
+      refused();
       openError = (error as Error).message;
       return openError;
     }
@@ -920,11 +1310,13 @@
     // a write still on the timer lands first: after a reset it would otherwise
     // re-create the copy the server has just discarded (WP-2209)
     await recoveryWriter.flush();
+    const refused = expectOpen();
     try {
       const doc = reset ? await api.resetExample(name) : await api.openExample(name);
       await opened(doc);
       return "";
     } catch (error) {
+      refused();
       openError = (error as Error).message;
       return openError;
     }
@@ -1031,6 +1423,71 @@
     frameAt = { two_theta: row.two_theta, seq: (frameAt?.seq ?? 0) + 1 };
   }
 
+  /** The palette's tab commands: the model's tabs show in the Refinement
+   *  workflow only, so each waits for it, as the filter does. */
+  function showModelTab(id: ModelTab) {
+    if (!showModel) showModel = true;
+    modelTab = id;
+  }
+
+  function showGraphTab(id: GraphTab) {
+    if (!showGraphs) showGraphs = true;
+    graphTab = id;
+  }
+
+  /** The History tab, as the report's command opens the Report tab. */
+  function toggleHistory() {
+    if (!project) return;
+    if (showBottom && bottomTab === "history") {
+      showBottom = false;
+      return;
+    }
+    bottomTab = "history";
+    showBottom = true;
+  }
+
+  /** The palette's Run indexing: the Index step's own verb, from wherever the
+   *  window is, the workflow and the step brought up first. */
+  async function runIndexing() {
+    if (wf !== "index") chooseWorkflow("index");
+    const at = (workflow("index").steps ?? []).findIndex((s) => s.name === "Index");
+    chooseStep(at < 0 ? 0 : at);
+    await tick();
+    candidatesPanel?.index();
+  }
+
+  /** The palette's commands for one phase's space group each: the first
+   *  GUI's "model" command became Edit the instrument… and Change space
+   *  group… (WP-2214 row 242). With several phases each is named. */
+  const spaceGroupCommands = $derived.by<Command[]>(() => {
+    const names: string[] = paramsPanel?.phaseNames() ?? [];
+    const wait = !project || wf !== "refine" || !!paramsPanel?.structureWait();
+    return names.map((name, i): Command => ({
+      id: `spacegroup:${i}`,
+      label: names.length === 1 ? "Change space group…" : `Change space group of ${name}…`,
+      echo: "ref.edit(structure=…)", disabled: wait,
+      run: () => { showModelTab("params"); paramsPanel?.changeSpaceGroup(i); } }));
+  });
+
+  /** The menus' rows as commands (WP-2214 row 242): the File menu's always,
+   *  and a graph's View and context menus while that graph is up, as VS Code
+   *  lists an editor's commands while the editor is open. New project… is
+   *  the frame's own command already. */
+  const menuRowCommands = $derived<Command[]>([
+    ...menuCommands("File", fileMenuRef?.rows() ?? [], (id) => fileMenuRef?.runRow(id))
+      .filter((c) => c.id !== "File:new"),
+    ...(patternPanel ? menuCommands("Pattern graph", patternPanel.menuRows(),
+                                    (id) => patternPanel?.runMenuRow(id)) : []),
+    ...(structurePanel ? menuCommands("Structure graph", structurePanel.menuRows(),
+                                      (id) => structurePanel?.runMenuRow(id)) : []),
+  ]);
+
+  // the File menu reads its recent list only on opening, so the palette asks
+  // for it too, or its Open recent rows are empty until the menu has opened
+  $effect(() => {
+    if (paletteOpen) untrack(() => void fileMenuRef?.loadRecent());
+  });
+
   /** The stage `.` runs, for the palette's label. */
   const planStageName = $derived(planPanel?.selectedName() ?? "");
 
@@ -1069,16 +1526,31 @@
     { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, False)", key: "x",
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(false),
       run: () => bulkFromKey(false) },
-    { id: "plan-undo", label: "Undo the plan edit", echo: "",
-      disabled: !planPanel?.canUndo(), run: () => planPanel?.undo() },
-    { id: "plan-redo", label: "Redo the plan edit", echo: "",
-      disabled: !planPanel?.canRedo(), run: () => planPanel?.redo() },
-    { id: "peaks-undo", label: "Undo the peak edit", echo: "",
-      disabled: wf !== "index" || !indexingPanel?.canUndo(), run: () => void indexingPanel?.undo() },
-    { id: "peaks-redo", label: "Redo the peak edit", echo: "",
-      disabled: wf !== "index" || !indexingPanel?.canRedo(), run: () => void indexingPanel?.redo() },
+    // every edit in the window, the plan's and the peaks' among them (rows 117, 236)
+    { id: "undo", label: "Undo", echo: "", key: `${mod}Z`, disabled: !canUndo,
+      run: () => undoWindow(true) },
+    { id: "redo", label: "Redo", echo: "", key: mod === "⌘" ? "⇧⌘Z" : "Ctrl+Shift+Z",
+      disabled: !canRedo, run: () => undoWindow(false) },
+    { id: "cycle", label: "Refine as ticked", echo: 'p.run_stage(rx.Stage("cycle", turn_on=[]))',
+      disabled: !project || busy || noPhases || !!invalid, run: () => refine("cycle") },
+    { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
+      echo: "", disabled: !project, run: toggleHistory },
+    ...MODEL_TABS.map((t): Command => ({
+      id: `model:${t.id}`, label: `Show the ${t.label} tab`, echo: "",
+      disabled: !project || wf !== "refine", run: () => showModelTab(t.id) })),
+    ...graphTabs.map((t): Command => ({
+      id: `graph:${t.id}`, label: `Show the ${t.label} graph`, echo: "",
+      disabled: !project, run: () => showGraphTab(t.id) })),
+    { id: "instrument", label: "Edit the instrument…", echo: "ref.edit(instrument=…)",
+      disabled: !project || wf !== "refine" || !!paramsPanel?.structureWait(),
+      run: () => { showModelTab("params"); paramsPanel?.openInstrument(); } },
+    ...spaceGroupCommands,
+    { id: "index", label: "Run indexing", echo: "rx.index_pattern(peaks, data=data, instrument=instrument)",
+      disabled: !project || busy || (wf === "index" && !peaksPayload?.peaks?.some((p) => p.usable)),
+      run: () => void runIndexing() },
     { id: "new", label: "New project…", echo: "rx.Project.create(…)", disabled: busy,
       run: () => (newOpen = true) },
+    ...menuRowCommands,
     ...WORKFLOWS.map((w): Command => ({
       id: `wf:${w.id}`, label: `Workflow: ${menuLabel(w)}`, echo: "", disabled: !project,
       run: () => chooseWorkflow(w.id) })),
@@ -1135,13 +1607,29 @@
     const letter = LETTER_KEYS[event.key];
     // an open menu or a panel's own dialog (Instrument, Scans, Space group)
     // owns its keys, and neither is in `layered`
-    if (letter && isShortcutTarget(event)) {
+    // with a modifier the key is the browser's (⌘R reload, ⌘F find, ⌘X cut)
+    if (letter && !event.metaKey && !event.ctrlKey && !event.altKey && isShortcutTarget(event)) {
       const command = commands.find((c) => c.id === letter);
       const owned = (event.target as Element | null)?.closest?.(
         ".rx-menu, [role=menu], [role=dialog]");
       if (layered || owned || wf !== "refine" || !command || command.disabled) return;
       event.preventDefault();
       command.run();
+      return;
+    }
+    // ⌘Z and ⇧⌘Z take back every edit in the window (rows 117, 236), except
+    // in a text field or the Text editor, which keep their own undo, and
+    // under a dialog, whose fields are the person's to undo
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "z") {
+      const target = event.target as HTMLElement | null;
+      // a refine box or a slider keeps the focus after its edit and has no
+      // undo of its own, so only a field that takes typing keeps the key
+      const typed = target?.closest?.(
+        "input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]), "
+        + "textarea, select, .cm-editor, [role=dialog]");
+      if (layered || target?.isContentEditable || typed) return;
+      event.preventDefault();
+      if (event.shiftKey ? canRedo : canUndo) undoWindow(!event.shiftKey);
       return;
     }
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
@@ -1173,7 +1661,10 @@
     query?.addEventListener?.("change", listen);
     (async () => {
       try {
-        themeChoice = readChoice((await api.settings()).ui?.theme);
+        const ui = (await api.settings()).ui;
+        themeChoice = readChoice(ui?.theme);
+        density = readDensity(ui?.density);
+        numberFormat.value = readNumberFormat(ui?.numbers);
       } catch {
         // an unreadable store is the default choice, not a boot failure
       }
@@ -1283,6 +1774,7 @@
     <!-- with no project the start screen is the window (WP-2131), between the
          bars, which keep their shape so opening a project moves nothing -->
     <Start {recent} {examples} {busy} {docsUrl} error={openError}
+      version={version?.package_version ?? ""}
       onnew={() => (newOpen = true)} onopen={open} onexample={openExample}
       onremove={removeRecent} />
   {:else}
@@ -1305,7 +1797,7 @@
             <!-- while Series is up the graph draws its selected member, not
                  the project's fit (WP-2243 task 5): no preview, no compared
                  node, and the sliders keep the project's curves -->
-            <Pattern result={seriesShown ? null : result} {plotKey} {theme} {protocol} {extent} {wavelengths} {busy}
+            <Pattern bind:this={patternPanel} result={seriesShown ? null : result} {plotKey} {theme} {protocol} {extent} {wavelengths} {busy}
               {protocolError} onprotocol={setProtocol} onreadout={(r) => (reading = r)}
               projectPath={project?.path ?? null} ui={project?.doc?.ui ?? null} onui={saveUi}
               preview={seriesShown ? null : previewAnswer} previewError={seriesShown ? "" : previewError}
@@ -1319,9 +1811,14 @@
               candidate={wf === "index" ? candidateLines : null}
               candidateHover={wf === "index" ? candidateHover : null}
               {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
-              bind:selectedPeak {frameAt}
+              bind:selectedPeak bind:hoveredPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
-              onpeakundo={() => indexingPanel?.undo() ?? Promise.resolve(false)} />
+              onpeakundo={() => {
+                // the drag's own Esc takes its step back by itself
+                undoHistory.dropLatest("peaks");
+                undoTick += 1;
+                return indexingPanel?.undo() ?? Promise.resolve(false);
+              }} />
           {:else if graphTab === "peaks" && wf === "index"}
             <!-- while the peaks-and-indexing workflow is up, the Peaks graph
                  holds the picker's group fits (round 11, call 1) -->
@@ -1337,7 +1834,8 @@
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
               onmoved={structureMoved} />
           {:else if graphTab === "structure"}
-            <Structure saveAt={structureSaveAt} {head} {busy} {theme} {say} values={sliderValues}
+            <Structure bind:this={structurePanel} saveAt={structureSaveAt} {head} {busy} {theme} {say}
+              values={sliderValues}
               projectPath={project?.path ?? null} onreadout={(r) => (reading = r)} />
           {:else if graphTab === "trends" && wf === "series"}
             <SeriesTrends trends={seriesTrends} running={busy && run?.run?.kind === "series"}
@@ -1350,6 +1848,7 @@
             <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark} bind:zoom={seriesZoom}
               against={seriesAgainst}
               onselect={(i) => seriesPanel?.select(i, "staged")}
+              onrecompute={(t) => (recomputeText = t)}
               onreadout={(r) => (reading = r)} {say} />
           {:else}
             <p class="unbuilt">Not built yet.</p>
@@ -1369,28 +1868,36 @@
     <!-- mounted while hidden, so hiding the model or choosing a workflow not
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
-      <section class="model" class:gone={!showModel} aria-label="Model"
+      <section class="model" class:gone={!showModel} aria-label="Model" bind:this={modelEl}
         bind:offsetWidth={modelShown} bind:offsetHeight={modelShownHeight}
         style:flex={!showGraphs ? "1 1 auto"
           : stacked ? (modelHeight === null ? null
             : `0 1 min(${modelHeight}px, calc(100% - ${FRAME_MIN_HEIGHT}px))`)
-          : `0 1 ${modelWidth}px`}>
+          : `0 1 ${Math.max(modelWidth, modelMin)}px`}>
         {#if showGraphs && project}
           <!-- one grip, turned by the layout: along the model's left edge side
                by side, along its top edge stacked, as today's page turns its
                sash (WP-2123); each arrangement keeps its own size -->
           <Splitter size={stacked ? modelShownHeight : modelShown || modelWidth}
             grow={stacked ? "up" : "left"}
-            min={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.model}
-            keep={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.graphs}
+            min={stacked ? FRAME_MIN_HEIGHT : modelMin}
+            keep={stacked ? FRAME_MIN_HEIGHT : graphsMin}
             extent={() => (stacked ? appEl?.clientHeight : appEl?.clientWidth) ?? 0}
-            onsize={(size) => {
+            onsize={(size, done) => {
               if (stacked) modelHeight = size;
-              else { modelWidth = size; sized = true; }
+              else {
+                modelWidth = size;
+                sized = true;
+                if (done) void saveUi({ [UI_MODEL_WIDTH]: size });
+              }
             }}
             onreset={() => {
               if (stacked) modelHeight = null;
-              else { sized = false; modelWidth = opening(wf); }
+              else {
+                sized = false;
+                modelWidth = opening(wf);
+                void saveUi({ [UI_MODEL_WIDTH]: null });
+              }
             }}
             title="Drag to resize the panels; double-click resets them" />
         {/if}
@@ -1439,7 +1946,8 @@
         {#if wf === "index"}
           <div class="pane wfsteps">
             <Indexing bind:this={indexingPanel} {step} steps={wfSteps ?? []} {busy} {corpus} {say}
-              bind:selected={selectedPeak}
+              onedit={() => undoEdited("peaks")}
+              bind:selected={selectedPeak} bind:hovered={hoveredPeak}
               onpeaks={(p) => (peaksPayload = p)} onframe={framePeak} onstep={chooseStep}
               onfitgroups={(groups, focused, total) => (fitGroups = { groups, focused, total })} />
             <Candidates bind:this={candidatesPanel} {step} {busy} {run} {capabilities} {corpus} {say}
@@ -1468,12 +1976,12 @@
             staged={refineMode === "plan"} {planResolved} ongostage={showStage}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
-            onholds={(h) => (pendingHolds = h)} />
+            onholds={(h) => (pendingHolds = h)} onatomwidth={atomWidth} />
         </div>
         <!-- mounted while hidden too: its slider values are pending edits -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "interactive"}>
           <Interactive bind:this={interactivePanel} {head} {busy} {corpus} {say}
-            context={rangeContext} {phaseNames}
+            context={rangeContext} anodes={capabilities?.anodes ?? []} {phaseNames}
             onpending={(n) => (sliderTouched = n)}
             onvalues={(v) => (sliderValues = v)}
             onpreview={(answer, why) => {
@@ -1484,6 +1992,7 @@
         <!-- mounted while hidden too: an edited plan is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "plan"}>
           <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} {head} {busy}
+            onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
             onresolved={(r) => (planResolved = r)} />
@@ -1514,7 +2023,14 @@
     <section class="bottom" aria-label="Console, history and report" style:flex="0 0 {bottomHeight}px">
       <Splitter size={bottomHeight} grow="up" min={90} keep={240}
         extent={() => mainEl?.clientHeight ?? 0}
-        onsize={(size) => (bottomHeight = size)} onreset={() => (bottomHeight = BOTTOM_DEFAULT)}
+        onsize={(size, done) => {
+          bottomHeight = size;
+          if (done) void saveUi({ [UI_BOTTOM_HEIGHT]: size });
+        }}
+        onreset={() => {
+          bottomHeight = BOTTOM_DEFAULT;
+          void saveUi({ [UI_BOTTOM_HEIGHT]: null });
+        }}
         title="Drag to resize the console; double-click resets it" />
       <div class="tabs" role="tablist" aria-label="Console, history and report">
         {#each BOTTOM_TABS as t (t.id)}
@@ -1547,7 +2063,7 @@
         {#key opens}
           <History {head} {busy} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => (compared = c)}
-            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={structureMoved} />
+            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
         {/key}
       </div>
       <div class="pane" class:gone={bottomTab !== "report"}>
@@ -1568,7 +2084,7 @@
     onclick={toggleBottom} aria-label={showBottom ? "Hide the console" : "Show the console"}
     title={toggleTitle(!!project, showBottom, mod)}
     >{@render sideIcon("bottom", !!project && showBottom)}Console</button>
-  <span class="run" role="status" title={runText}>{runText}</span>
+  <span class="run" role="status" title={runSlot}>{runSlot}</span>
   <!-- the slot is kept while no run is in flight, so Stop appearing moves nothing -->
   <span class="stopslot">
     <button class="ghost" class:gone={!busy} disabled={!busy} onclick={stop}
@@ -1615,6 +2131,7 @@
 
 {#if settingsOpen}
   <Settings choice={themeChoice} onchoose={chooseTheme}
+    {density} ondensity={chooseDensity} numbers={numberFormat.value} onnumbers={chooseNumbers}
     version={version?.package_version ?? ""} onclose={() => (settingsOpen = false)} />
 {/if}
 
