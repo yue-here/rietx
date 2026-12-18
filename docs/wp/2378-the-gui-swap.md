@@ -475,13 +475,17 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       general-purpose first, then lab only, then series, then magnetic. can we auto-hide
       plans that aren't applicable to the loaded data/instrument?" Option (a) is the two
       headings. `Saved plans` shows only once a plan is saved, as `Plans` did.
-- [ ] **The built-in plans are ordered by usefulness** (plan menu; Yue, 2026-12-18, quoted
+- [x] **The built-in plans are ordered by usefulness** (plan menu; Yue, 2026-12-18, quoted
       above). General-purpose first, then lab only, then series, then magnetic. Within a
-      group a preset keeps its place in `PLAN_PRESETS`.
-- [ ] **A built-in plan the open project cannot use is greyed, says why, and is refused**
+      group a preset keeps the place it had, `capabilities()`'s order by name. The groups
+      are data in `rietx/gui/plan_menu.py`, held equal to `PLAN_PRESETS` by
+      `tests/test_gui_plan_menu.py`, so `capabilities()` is unchanged.
+- [x] **A built-in plan the open project cannot use is greyed, says why, and is refused**
       (plan menu; Yue, 2026-12-18, quoted above: "can we auto-hide plans that aren't
       applicable to the loaded data/instrument?"). Greyed rather than hidden is the lead's
-      recommendation pending Yue's confirmation. Hiding is one switch in one place.
+      recommendation pending Yue's confirmation. Hiding is one switch,
+      `next/plan.ts:UNAVAILABLE_PLANS`. `GET /api/plans` carries each reason. The rule per
+      group is in the "plan menu" entry below.
 - [x] **A user variable's limits keep the remove-plus-add route** (Yue, 2026-12-18, on the
       formula editor entry's question 1: "keep it."). A limits change stays `remove_variable` plus
       `add_variable` in one Apply (PR #2360), and no new verb is added. Recorded only.
@@ -520,6 +524,81 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-18, plan menu** — Yue's three rulings of 2026-12-18, each quoted in a checklist
+  item above. The Plan menu's built-in plans now come in order of use: general-purpose,
+  then lab, then series, then magnetic. A plan the open project cannot use is greyed. Its
+  hover says why, and a click refuses it with the same words. On fap every lab plan stays
+  live. On nac, a synchrotron capillary, the three lab plans grey. Both grey the series
+  plan and the two magnetic plans. Whether to grey or hide waits on Yue, and is one line.
+  PR #PRNUM carries this work.
+
+  *Built.* (1) The headings read `Saved plans` and `Built-in plans`, in the style #2363 set.
+  (2) `GET /api/plans` lists the presets in the menu's order. Each row adds `group` and
+  `unavailable`, a reason or `null` (`rietx/gui/plan_menu.py`). (3) The menu greys a row with
+  a reason. The row stays focusable (`aria-disabled`, WAI-ARIA's menu pattern), and a click
+  puts the reason in the panel's refusal line and stores nothing. The menu asks the route
+  again each time it opens, since staging a series moves no node. (4) The manual's plan menu
+  moved from `gui-guide.md` to `gui-menus.md` § The plan menu, with a table of what greys
+  each plan. `gui-guide.md` fell from 48 328 to 47 739 characters. The old text said a
+  preset for another mode is greyed. It only gains a `Not for` tooltip, and the page now
+  says so. (5) The two record-only rulings are ticked items above.
+
+  *Where the group lives.* No field of `PLAN_INFO` separates the groups: `modes` does not,
+  and the titles are prose. So the group is data, `plan_menu.PLAN_GROUPS`, keyed by preset
+  name and held equal to `PLAN_PRESETS` by a pytest. It sits in the GUI server rather than
+  in `PLAN_INFO`, so `capabilities()` and its meta-tests do not move. It sits in Python
+  rather than TypeScript because the applicability tests read the model and the package's
+  anode table, and one table then carries both facts.
+
+  *What decides each preset.*
+
+  | Group | Presets | Greyed when |
+  |---|---|---|
+  | general | `mccusker_default`, `mccusker_structural`, `pawley_default`, `profile_only` | never |
+  | lab | `lab_bragg_brentano`, `lab_calibrate`, `lab_sample_refine` | a neutron source (CW or TOF); or one X-ray line that `background.identify_anode` matches to no tabulated Kα1 (Cr, Fe, Co, Cu, Mo, Ag, ±0.01 Å) |
+  | lab | `lab_bragg_brentano` only | also a geometry stated as `debye_scherrer` or `flat_plate_transmission`; `unstated` is no evidence |
+  | series | `series_sample_refine` | fewer than two patterns staged under Series, the count the Series panel needs to run |
+  | magnetic | `magnetic_structural`, `magnetic_width` | no atom with `moment` set |
+
+  A mode mismatch still greys nothing. `resolve_plan` runs `mccusker_default` as
+  `profile_only` or `pawley_default` in the other modes, so "not for this mode" is not
+  "cannot use". Its tooltip keeps the `Not for <mode>` prefix.
+
+  *Measured.* fap greys `series_sample_refine`, `magnetic_structural`, `magnetic_width`.
+  nac greys those and the three lab plans, with "For an X-ray tube. This project's one
+  wavelength, 0.4139 Å, is no tube's Kα1." Read off both examples by
+  `tests/test_gui_plan_menu_browser.py`, with real clicks in chromium. Tab reaches a greyed
+  row. A mouse click on one shows its reason and leaves `GET /api/plan` unchanged.
+  Playwright's own `click()` waits for an `aria-disabled` element to become enabled, so the
+  test clicks the row's centre with the mouse.
+
+  *Settled under rules and practice.* (i) Refuse a greyed plan rather than allow it with a
+  warning: `gui/STYLE.md` is silent, and the brief said refuse where it is. (ii) A greyed row
+  draws as a disabled one does, the muted ink at 0.45 opacity (`app.css`'s
+  `button:disabled`), so the menu has one grey. The first build had muted ink alone, which
+  read darker than `Revert to`. (iii) A greyed row stays focusable, from WAI-ARIA's menu
+  pattern. (iv) Under the hide setting, the plan the project holds stays listed. (v) The
+  reason is two short sentences: what the plan is for, then what the project has.
+  (vi) `gui/STYLE.md` § Components gains the greying rule, marked as waiting on Yue.
+
+  *Questions for the maintainer.* (1) Grey or hide? Built greyed (Apple's HIG and
+  Microsoft's menu guidance, from recall: dim what is unavailable so people learn it exists).
+  Hiding is one line. (2) The lab test calls any single X-ray wavelength that is no tabulated
+  Kα1 a synchrotron. A Ga or In metal-jet tube, or a W tube, reads the same and is refused.
+  Acceptable, or should those plans grey without refusing? (3) `lab_sample_refine` and
+  `lab_calibrate` are sound on a synchrotron with a calibrated instrument. Greying them there
+  follows your "lab only" grouping. Confirm. (4) The series plan greys until two patterns are
+  staged. A person who chooses the plan before staging the files meets the refusal. Keep, or
+  leave the series plan live? (5) The groups have no separator or subheading between them.
+  Add one?
+
+  *Gates.* GATES
+
+  *Review.* REVIEW
+
+  Next: Yue answers the five questions. Each answer is one line or one predicate in
+  `rietx/gui/plan_menu.py` or `next/plan.ts`.
 
 - **2026-12-17, sliders round 2** — Five of the maintainer's answers on his second review page
   (yue-here/rietx-review, `2378/round-2/README.md` at `00542bc8`, questions 3, 4, 5, 6 and 10).
