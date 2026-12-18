@@ -3,6 +3,7 @@
 // then series, then magnetic. can we auto-hide plans that aren't applicable to
 // the loaded data/instrument?" The route orders them and says why the project
 // cannot use one (`rietx.gui.plan_menu`, held by tests/test_gui_plan_menu.py).
+// He then ruled, the same day: "dim unavailable items".
 // These hold the menu to that: it keeps the route's order, greys a plan the
 // project cannot use with the reason as its hover, and hides it instead under
 // the one switch.

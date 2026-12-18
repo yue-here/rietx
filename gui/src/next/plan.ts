@@ -204,8 +204,8 @@ export interface PresetRow {
  *  "dim" greys it and keeps it in reach; its hover and a click give the
  *  reason. "hide" leaves it out, unless the project holds it. One switch, so a
  *  later ruling is a one-line change (WP-2378, plan menu: Yue asked on
- *  2026-12-18 whether to auto-hide such plans; greying is the lead's
- *  recommendation pending his answer). */
+ *  2026-12-18 whether to auto-hide such plans, then ruled "dim unavailable
+ *  items"). */
 export const UNAVAILABLE_PLANS: "dim" | "hide" = "dim";
 
 /** Why the Plan menu refuses preset `name`, or null. The preset the project

@@ -517,9 +517,9 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       `tests/test_gui_plan_menu.py`, so `capabilities()` is unchanged.
 - [x] **A built-in plan the open project cannot use is greyed, says why, and is refused**
       (plan menu; Yue, 2026-12-18, quoted above: "can we auto-hide plans that aren't
-      applicable to the loaded data/instrument?"). Greyed rather than hidden is the lead's
-      recommendation pending Yue's confirmation. Hiding is one switch,
-      `next/plan.ts:UNAVAILABLE_PLANS`. `GET /api/plans` carries each reason. The rule per
+      applicable to the loaded data/instrument?"). Greyed rather than hidden: Yue confirmed
+      on 2026-12-18, "dim unavailable items". Hiding stays one switch,
+      `next/plan.ts:UNAVAILABLE_PLANS`, set to `dim`. `GET /api/plans` carries each reason. The rule per
       group is in the "plan menu" entry below.
 - [x] **A user variable's limits keep the remove-plus-add route** (Yue, 2026-12-18, on the
       formula editor entry's question 1: "keep it."). A limits change stays `remove_variable` plus
@@ -565,7 +565,8 @@ npm --prefix gui test && npm --prefix gui run check
   then lab, then series, then magnetic. A plan the open project cannot use is greyed. Its
   hover says why, and a click refuses it with the same words. On fap every lab plan stays
   live. On nac, a synchrotron capillary, the three lab plans grey. Both grey the series
-  plan and the two magnetic plans. Whether to grey or hide waits on Yue, and is one line.
+  plan and the two magnetic plans. Yue confirmed greying over hiding the same day: "dim
+  unavailable items".
   PR #PRNUM carries this work.
 
   *Built.* (1) The headings read `Saved plans` and `Built-in plans`, in the style #2363 set.
@@ -618,9 +619,8 @@ npm --prefix gui test && npm --prefix gui run check
   reason is two short sentences: what the plan is for, then what the project has.
   (vi) `gui/STYLE.md` § Components gains the greying rule, marked as waiting on Yue.
 
-  *Questions for the maintainer.* (1) Grey or hide? Built greyed (Apple's HIG and
-  Microsoft's menu guidance, from recall: dim what is unavailable so people learn it exists).
-  Hiding is one line. (2) The lab test calls any single X-ray wavelength that is no tabulated
+  *Questions for the maintainer.* (1) Grey or hide: answered, "dim unavailable items"
+  (Yue, 2026-12-18). (2) The lab test calls any single X-ray wavelength that is no tabulated
   Kα1 a synchrotron. A Ga or In metal-jet tube, or a W tube, reads the same and is refused.
   Acceptable, or should those plans grey without refusing? (3) `lab_sample_refine` and
   `lab_calibrate` are sound on a synchrotron with a calibrated instrument. Greying them there
@@ -636,7 +636,14 @@ npm --prefix gui test && npm --prefix gui run check
   (2) Declined, and carried as question 3: the two-step lab plans are sound on a synchrotron
   standard, so greying them there is a call on the grouping Yue ruled.
 
-  Next: Yue answers the five questions. Each answer is one line or one predicate in
+  *Also fixed.* `tests/test_gui_layout_browser.py::test_the_file_menu_moves_nothing` had
+  gone stale on main, and CI runs no browser test. The File menu gained `Show in Finder`
+  (its words follow the platform), and #2347 folded the four program rows into
+  `For another program…`. The test now pins the menu as built. No other browser test or
+  vitest names an old program row; `lib/filemenu.test.ts` names the programs only as the
+  dialog's list.
+
+  Next: Yue answers questions 2 to 5. Each answer is one line or one predicate in
   `rietx/gui/plan_menu.py` or `next/plan.ts`.
 
 - **2026-12-17, export dialog terse** — The export dialog for another program now shows
