@@ -651,6 +651,11 @@ npm --prefix gui test && npm --prefix gui run check
   case-folded match refused a new variable such as `b` in LaB6. Only a label in its own
   case is refused now.
 
+  *Measured* (local, macOS arm64, `[dev]` plus playwright 1.66 with the cached chromium,
+  another runner's suite on the machine at times). The fast selection: 19 015 passed, 559
+  skipped, 31 xfailed. No pytest test was added: the new checks extend existing ones. vitest:
+  1363 passed in 88 files, six of them new. Every `tests/*_browser.py` file: 261 passed.
+
   *Settled under the style guide and design Rule 1.*
   The polyhedra switch is the Checkbox register ("anything else is on"). The rule is
   `--line-strong`, the bracket's line. The space-group heads take the atom table's head
