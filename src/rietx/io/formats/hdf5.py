@@ -121,8 +121,8 @@ MIN_Q_SPAN_PER_ANGSTROM = 1.0
 #: noise-free one at 0.  Poisson scans drawn at 22 mean counts from 0.02 to
 #: 10⁴, 3000 at each, never fell below 0.56 at :data:`SUB_POISSON_MIN_POINTS`
 #: points (WP-1316).  *(Chosen: WP-1316, 2026-12-17 — a factor of four below
-#: a measured scan's 1, above the noise-free 0; awaiting the maintainer's
-#: dated approval.)*
+#: a measured scan's 1, above the noise-free 0; approved by the maintainer
+#: 2026-12-18.)*
 SUB_POISSON_RATIO = 0.25
 #: The fewest second-difference points the check speaks on, counting only
 #: those whose Poisson variance is above zero.  The median's own scatter is
@@ -130,8 +130,8 @@ SUB_POISSON_RATIO = 0.25
 #: sits about five of those below 1 once the overlap of neighbouring stencils
 #: is allowed for; a shorter or emptier scan is not checked.  *(Chosen:
 #: WP-1316, 2026-12-17 — about five median standard errors of margin, and a
-#: measured null that never fell below 0.56; awaiting the maintainer's dated
-#: approval.)*
+#: measured null that never fell below 0.56; approved by the maintainer
+#: 2026-12-18.)*
 SUB_POISSON_MIN_POINTS = 100
 #: The median of |z| for a standard normal z, which turns a median absolute
 #: deviation into a standard deviation.

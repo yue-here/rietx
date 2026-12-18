@@ -1,6 +1,6 @@
 # WP-1316 — a NeXus/HDF5 multi-scan reader, behind an extra
 
-Milestone: unscheduled · Status: 🔄 2026-12-18 — the Poisson self-check (#1618 item 1) in PR #2356; its two warning thresholds wait on the maintainer's dated approval
+Milestone: unscheduled · Status: 🔄 2026-12-18 — the Poisson self-check (#1618 item 1) in PR #2356, thresholds approved; #1618's other items remain
 Track: One file, many patterns
 Depends on: —
 Priority: P3 2026-09-23 — a reader nobody is waiting for; the reel exports as files
@@ -183,9 +183,8 @@ The shipping PR carries `Closes #135`.
   pattern rounded to integers used to read silently as counts, with Poisson σ, and a fit to it
   gave a χ² that meant nothing. Now `PATTERN_SUB_POISSON` says so and keeps the values and σ.
   The check is not proof either way: a noise-free pattern with no background, or one crowded
-  with peaks, reads as noisy, and a scan smoothed over three points passes. Its two thresholds
-  wait on the maintainer's dated approval, so one audit test stays red until he gives it (the
-  question closes this entry).
+  with peaks, reads as noisy, and a scan smoothed over three points passes. The maintainer
+  approved its two thresholds on 2026-12-18 (the ruling closes this entry).
   - *Done:* `_sub_poisson` in `io/formats/hdf5.py`. The noise is DER_SNR's (Stoehr et al. 2008):
     the median of |2yᵢ − yᵢ₋₂ − yᵢ₊₂| over its Poisson standard deviation √(4yᵢ + yᵢ₋₂ + yᵢ₊₂),
     divided by the half-normal median 0.6745, so raw counts read about 1 and a noise-free scan
@@ -323,7 +322,8 @@ The shipping PR carries `Closes #135`.
   - *Fast selection*, on this branch merged with main at `15546d473` (tree `a99a195db`), `[dev]`
     with h5py 3.16.0, Windows 11 AMD64, `-n auto` under `serial.py`: 18657 passed, 601
     skipped, 31 xfailed, 11 failed, 1 error, 54:32. Three failures were this branch's. The
-    expected one is `test_an_audited_row_carries_its_evidence`, on the two undated thresholds.
+    first was `test_an_audited_row_carries_its_evidence`, on the two thresholds then undated;
+    it passes since the approval (106 passed with the audit and reader tests).
     `test_every_code_declared_a_warning_has_a_silence_pair` came in with main and wanted a
     pair for the new warning; `6958a19a0` adds it (64 passed in `test_silence.py`).
     `test_audit_delta.py::test_the_reader_agrees_with_the_import` saw `_audit.py` change
@@ -371,8 +371,13 @@ The shipping PR carries `Closes #135`.
        counts); 0.25 sits in it at about half the lowest measured value, and the misses come
        from the statistic, not the threshold. What would flip it: a measured reel from your archive
        reading under 0.25, which argues for (c).
-  - *Next:* the maintainer's answer above; on (a), write `approved` on the two rows and the
-    audit test goes green. Then #1618 item 2 (choosing among several `NXdata` groups), and
+
+    *Ruled 2026-12-18 by the maintainer (Yue), relayed by the ghostshift shift lead:* "keep
+    the warning, approve 0.25 and 100 points". He first asked whether detecting this is the
+    user's responsibility; told that the reader itself assumes the Poisson σ (WP-1047's rule)
+    and the check only reports, he kept the warning. Both rows now carry
+    `approved="2026-12-18"`.
+  - *Next:* #1618 item 2 (choosing among several `NXdata` groups), and
     the raw time-of-flight refusal in `### Inherited` (#1446), its wording sent to the
     maintainer. The archive count of real reels (#1618's last item) would also test 0.25.
 
