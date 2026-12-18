@@ -323,6 +323,15 @@ describe("the Parameters panel's menus", () => {
     const rows = [...document.querySelectorAll<HTMLTableRowElement>("tr.uij")];
     expect(rows.map((r) => [...r.querySelectorAll("td.v")].map((td) => td.querySelector("[data-u]")?.getAttribute("data-u") ?? "")))
       .toEqual([["U₁₁", "U₁₂", "U₁₃"], ["", "U₂₂", "U₂₃"], ["", "", "U₃₃"]]);
+    // the unit is one cell spanning the three rows, so it stands centred
+    // beside the whole matrix (round 3, 2026-12-18), and every row keeps the
+    // atom row's column count
+    const units = [...document.querySelectorAll<HTMLTableCellElement>("tr.uij td")]
+      .filter((td) => td.textContent!.trim() === "Å²");
+    expect(units.map((td) => td.rowSpan)).toEqual([3]);
+    const width = (tr: HTMLTableRowElement) => [...tr.cells].reduce((n, td) => n + td.colSpan, 0);
+    const atomRow = rows[0].previousElementSibling as HTMLTableRowElement;
+    expect(rows.map((r, i) => width(r) + (i ? 1 : 0))).toEqual([width(atomRow), width(atomRow), width(atomRow)]);
   });
 
   it("types a U^ij element at its own scale and sends its DOF's value", async () => {

@@ -82,10 +82,11 @@ export const GRAPH_HELP: Record<GraphTab, HelpBoxEntry> = {
   },
   background: {
     title: "Background",
-    lead: "The shaded band shows where the curve may move in the next fit, given what else is free. “Band drawn” only exaggerates it.",
+    lead: "The shaded band shows where the curve may move in the next fit, given what else is free. A band wider than ±3 esd only exaggerates it.",
     items: [
       "Chebyshev: a held term keeps its value from the last fit.",
       "P-spline: stiffness sets how smooth the curve must be.",
+      "Manual background: click to add a point and drag to move one. Option-click or Delete removes one. A filled point is held at its height.",
     ],
     anchor: "the-background",
   },

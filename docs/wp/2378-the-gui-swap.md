@@ -545,6 +545,56 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       A neutron source greys the three lab plans. Any X-ray source keeps them, whatever its
       wavelength, since the schema states no synchrotron. `lab_bragg_brentano` still greys
       on a stated capillary or transmission geometry.
+- [x] **The Structure graph's polyhedra are a group of their own** (round 3, item 8; Yue,
+      2026-12-18: "I don't like that polyhedra is in line with the atom options. It
+      currently looks like it's a type of atom or something."). A rule sets the polyhedra
+      apart from the species, and their on switch is a box beside the word.
+- [x] **The U^ij unit stands centred beside the matrix; the elements already refine one at a
+      time** (round 3, item 25; Yue, 2026-12-18: "The UIJ matrix looks good now. The
+      angstrom squared symbol should sit in the middle of the matrix rather than at the top,
+      vertical alignment wise. In terms of refinement, can these terms be refined
+      separately, or are they always refined together? If so, do we have enough refinement
+      toggles?"). The unit is one cell spanning the three rows. The answer is in the
+      "round-3 review fixes (model)" entry below. No toggle is added.
+- [x] **The space-group list heads its columns and stands in no box of its own** (round 3,
+      item 29; Yue, 2026-12-18: "For the space group selection panel, can we show some
+      headings on the columns? Give me one second. There's also something off about the
+      aesthetics. Can you have a think about it?"). What changed, and what was rejected, is
+      in the entry below. Yue reviews it on the next page.
+- [x] **A formula's hint shows a sum, and a bare atom label is refused by name** (round 3,
+      item 48; Yue, 2026-12-18: "Is there no way of defining formulas such as CA1 plus CA2
+      and then parsing it internally?"). The answer is in the entry below.
+- [x] **The links row links the User variables band** (round 3, item 50; Yue, 2026-12-18:
+      "If we have a user variables heading, should there also be a user variables hyperlink
+      at the top?"). It does now, before any variable exists as well as after.
+- [x] **The formula name list takes the width its whole list needs, up to 50em** (round 3,
+      item 54; Yue, 2026-12-18: "The panel is currently too wide in the example. Can we
+      auto-scale the width up to a maximum? Otherwise, the value is very far from the name
+      of the parameter and description"). One question is left in the entry below.
+- [x] **New project asks for the pattern once, in one box, and its fields match the others**
+      (round-3 review fixes (shell), screen 2). Yue, 2026-12-18: "Choose a pattern file button
+      is a button within a box. Do we need both? Also, choose a pattern file is written twice,
+      once in the pattern section and once at the bottom. Finally, just to confirm, are the
+      text fields for project consistent with our other text field formats?" The dashed box
+      is now the control, and the footer keeps quiet while the box asks. The fields did not
+      match, and now do.
+- [x] **The Background band's choices name the half-width they draw** (round-3 review fixes
+      (shell), screen 7). Yue, 2026-12-18: "The total reads ± 3 ESD, but band drawn is
+      indicated at X1. What does that mean? Can the user adjust the ESD?" `Band` reads
+      `±3`, `±15` and `±60` `esd`, the numbers the title carries.
+- [x] **A rule parts the Plan menu's groups, and History's node clears the picked row's bar**
+      (round-3 review fixes (shell), screen 30). Yue, 2026-12-18: "It's almost impossible to
+      see the difference between the heading and the actual plans. Can we use structural
+      elements instead to separate them out? In the history graph view, I don't like how the
+      orange line highlight touches the graph node. There should definitely be some space
+      between them."
+- [x] **The export dialog's list reads `Cannot be exported:` and leads with what is lost**
+      (round-3 review fixes (shell), screen 47). Yue, 2026-12-18: "I don't like how the
+      program selection bar extends far beyond the text. There's too much empty gray on the
+      right. Instead of not exported, should we say cannot be exported? The text blocks below
+      is still quite difficult to parse. Can you have a think about how to make it more
+      aesthetically pleasing? It looks like a lot of similar text, and there's not enough to
+      distinguish where the eye should be drawn."
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -578,6 +628,151 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-18, round-3 review fixes (shell)** — four of Yue's round-3 notes (screens 2, 7, 30
+  and 47 of the round-3 page), each quoted in a checklist item above. PR #2371 carries it.
+
+  *Built, per note.*
+  - **2, New project.** The dashed box is the file control itself, as the prototype draws
+    it. The button inside it went. The footer's "Choose a pattern file." is hidden while the
+    box asks, and Create's hover gives the reason. The answer to his question: the Name and
+    Where fields did **not** match. They were the browser's own box, square, in mono, shorter
+    than the Browse… beside them. Every text field in New project, and Name and Where in the
+    export and Save a copy dialogs, now take one drawing, the class `textfield` in
+    `next/next.css`: the Parameters filter box's rule and radius, a button's height. Name and
+    Where take the words' face, as the prototype sets them.
+  - **7, Background.** What "×1" meant: the band is drawn at 3 esd, and ×5 and ×20
+    multiplied it to 15 and 60 esd, so a band thinner than the curve's line can be seen. The
+    title already followed the multiplier. The answer to "Can the user adjust the ESD?": yes,
+    among those three widths, and no other. `Band` now reads `±3`, `±15` and `±60` `esd`, so
+    the control and the title say the same number. No new control was added.
+  - **30, Plan menu.** A rule stands above every group's heading after the first, and the
+    heading is set out to the tick's column, left of the labels. Weight and the muted ink stay.
+    **History.** The rails sit 10 px further in (`--rail-in`), so the current node's ring is
+    8 px clear of the picked row's 3 px bar.
+  - **47, export dialog.** The Program choice is as wide as its words. The heading is
+    `Cannot be exported:`, his proposal. A setting the file leaves out wholly is its name
+    alone, and those come first in their group. One stated in part follows, with
+    `partly: …` beside it in the muted ink rather than at the far edge. Group names take the
+    muted ink, settings the ink, the heading the heading weight.
+
+  *Settled under `gui/STYLE.md`.* The dialog field's values (the filter box's strong rule,
+  the button radius and height, the panel ground). The rail gap, at the spacing step `--s3`
+  past the bar. The New project box's hover ground and keyboard focus ring, the page's own.
+
+  *Visual choices for Yue's next look, each with the alternative rejected.*
+  - Plan menu: a rule plus a set-out heading. Rejected: a tinted band behind each heading,
+    which reads as a hovered row.
+  - Band: the choices name the half-width (`±3 ±15 ±60 esd`). Rejected: keep `×1 ×5 ×20` and
+    write both in the title ("±15 esd, drawn ×5"), which is more words to say one number.
+  - Export list: a wholly lost setting stands alone under the heading, and comes first.
+    Rejected: `cannot be exported` on every line, which repeats the heading down the list.
+  - Export list: `partly: …` sits beside its setting. Rejected: the right-hand column it had,
+    which put the detail far from its name.
+  - New project: the footer line is hidden while the box asks. Rejected: rewording it, which
+    still says the same thing twice.
+
+  *Questions left.*
+  1. Four dialogs still draw their own fields: Plan settings (`.grid input`, a smaller box
+     on the page ground), the instrument dialog (`.fld input`, the control radius), the space
+     group search (`.row input`) and the folder browser (`.nav input`). Should they take
+     `textfield` too? Each is a class and a deleted rule, and each dialog's rows grow a little.
+     The code review found that a rule applied to every dialog gave these a mix of two
+     drawings, so the class is opt-in.
+  2. The STYLE rule on findings lists said each line names the thing **and its state**. A
+     wholly lost setting now names the thing alone, since the heading states it. The rule is
+     marked amended 2026-12-18 and waits on Yue.
+
+  *Gates* (`[dev]` venv, darwin arm64). vitest 1358 passed; every GUI browser file 137
+  passed on this branch's build; the new browser file's 5 tests fail on main's dist. Fast
+  suite 19007 passed, 565 skipped, 7 failed: browser rows reading main's committed dist,
+  which this PR leaves alone. The review's one finding is fixed (an opt-in field class).
+  *Next:* Yue reviews the five visual choices on the next page; then question 1 above.
+
+- **2026-12-18, round-3 review fixes (model)** — Yue's round-3 notes on screens 8, 25, 29,
+  48, 50 and 54 of the third review page (yue-here/rietx-review, `2378/round-3/` at
+  adfa4d924), each quoted in a checklist item above. PR #2370 carries this work.
+  The Structure graph's key no longer reads its polyhedra as a species. The U^ij unit
+  stands centred on the matrix. The space-group list heads its columns. The User
+  variables band has its link. The formula name list is no wider than its contents. A
+  sum of two parameters already worked as a formula, and the hint now shows one. Two
+  questions are left for Yue, at the end of this entry.
+
+  *Built.*
+  (8) The Structure graph's colour key: the polyhedra follow a rule in the strong line,
+  and `Polyhedra` is a box with the word beside it. The species stay switches as before.
+  (25) The U^ij matrix's `Å²` is one cell spanning its three rows. It sits within half a
+  pixel of the matrix's middle (measured on fluorapatite's CA1, 2026-12-18).
+  (29) The Change space group list heads its columns: `No.`, `Symbol` and
+  `Crystal system`, muted as the atom table's heads are. The heads stay in view while it
+  scrolls. A setting is a muted word after its symbol. Only 80 of gemmi's 564 settings
+  carry one, so the old fourth column stood empty for most rows. The list sits on the
+  dialog's ground between two rules. Before, it was a bordered white box inside the
+  dialog's box.
+  (48) The formula hint shows a sum, `(CA1.biso + CA2.biso)/2`, where the phase has two
+  other atoms. A bare atom label is refused: "CA1 is an atom. Name one of its values, such
+  as CA1.occ." The field named is the edited value's own where that is an atom's occupancy
+  or Biso, else `occ`. Before, `CA1` read as an unknown user variable and offered
+  `Create CA1`. The manual's example list shows the sum, at no extra length, and
+  `gui-power.md` names the refusal.
+  (50) The links row under the filter ends with `User variables` while the band shows
+  only its Add line, as it did once a variable existed.
+  (54) The value popover takes the width its whole name list needs, up to the 50em it
+  had. Zero-height sizer rows hold every name, so typing never resizes it. The value
+  column follows the words' column with no slack. On the two-phase example the popover
+  is 42.4em (was 50em). Fluorapatite's still asks 48.9em, because its longest name is
+  `instrument.geometry.sample_displacement`.
+
+  *Answers to Yue's questions.*
+  Item 25: each U^ij element the site lets move is its own parameter
+  (`phases.i.atoms.j.adp.k`, one per independent direction), so the package refines them
+  separately. The page has two toggles. The box left of the bracket frees or fixes the
+  whole tensor, and shows a dash when only some are free. The matrix's `⋯`, or a
+  right-click on it, lists `Refine U₁₁` and the rest as checkboxes, one per independent
+  direction. An element the symmetry ties to another (`= U₁₁`) moves with it. GSAS-II
+  has one U flag per atom. FullProf and TOPAS take a code or a name per element. So the
+  box covers the usual case and the menu the rare one. No toggle is added.
+  Item 48: yes, for a sum. `= CA1.occ + CA2.occ` already works. Any formula linear in
+  its names, k + Σ c·name, is a tie to those parameters. A formula that is not linear,
+  such as `CA1.occ * CA2.occ`, may name user variables only (ruled 2026-11-07). Its
+  refusal offers `Make CA1.occ a user variable`. A bare `CA1` names no single value. The
+  name list offers `CA1.occ` and `CA1.biso` as you type it, and `Enter` inserts the
+  highlighted one. Typed past the list, it is now refused by name.
+
+  *Review.* `/code-review high --fix` over this branch found two defects, both fixed. A
+  space-group row walked to with ↑ landed under the sticky heads, 28 px hidden. The
+  list's scroll padding now clears them, and the browser walk presses the keys. A
+  case-folded match refused a new variable such as `b` in LaB6. Only a label in its own
+  case is refused now.
+
+  *Measured* (local, macOS arm64, `[dev]` plus playwright 1.66 with the cached chromium,
+  another runner's suite on the machine at times). The fast selection: 19 015 passed, 559
+  skipped, 31 xfailed. No pytest test was added: the new checks extend existing ones. vitest:
+  1363 passed in 88 files, six of them new. Every `tests/*_browser.py` file: 261 passed.
+
+  *Settled under the style guide and design Rule 1.*
+  The polyhedra switch is the Checkbox register ("anything else is on"). The rule is
+  `--line-strong`, the bracket's line. The space-group heads take the atom table's head
+  drawing. The bare label is refused, never read as the edited value's own field, because
+  Rule 1 surfaces an input that leaves a choice open.
+
+  *Rejected alternatives (Yue reviews items 8 and 29 on the next page).*
+  Item 8: the polyhedra on a second line under the species. Rejected: a key line costs
+  graph height, and the rule separates them on one line. Item 29: the heads over the old
+  bordered box. Rejected: a box inside the dialog's box is the pattern Yue questioned on
+  screen 2. Item 54: the value moved next to the name. Rejected: a short name would still
+  stand far from its value, since the name column is as wide as the longest name.
+
+  *Questions for Yue.*
+  1. Item 54: should the name list write an instrument value by the shorter name the
+     reader already takes, `geometry.sample_displacement` for
+     `instrument.geometry.sample_displacement`? Fluorapatite's popover would fall from
+     48.9em to about 42em. It changes the names a person sees and types, so it is yours.
+  2. Item 48: should a bare label mean the edited value's own field, so `= 1 - CA1` in
+     CA2's occupancy reads `1 - CA1.occ`? Not built, since Rule 1 surfaces the choice.
+
+  *Next.* Yue reviews screens 8, 25, 29 and 54 on the next review page, and answers the
+  two questions. The swap's pull request merges this one after it lands.
 
 - **2026-12-18, plan menu** — Yue's three rulings of 2026-12-18, each quoted in a checklist
   item above. The Plan menu's built-in plans now come in order of use: general-purpose,
