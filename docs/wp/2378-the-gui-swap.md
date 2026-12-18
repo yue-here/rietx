@@ -598,6 +598,11 @@ npm --prefix gui test && npm --prefix gui run check
 - **2026-12-18, round-3 review fixes (model)** — Yue's round-3 notes on screens 8, 25, 29,
   48, 50 and 54 of the third review page (yue-here/rietx-review, `2378/round-3/` at
   adfa4d924), each quoted in a checklist item above. PR #TBD carries this work.
+  The Structure graph's key no longer reads its polyhedra as a species. The U^ij unit
+  stands centred on the matrix. The space-group list heads its columns. The User
+  variables band has its link. The formula name list is no wider than its contents. A
+  sum of two parameters already worked as a formula, and the hint now shows one. Two
+  questions are left for Yue, at the end of this entry.
 
   *Built.*
   (8) The Structure graph's colour key: the polyhedra follow a rule in the strong line,
@@ -660,6 +665,9 @@ npm --prefix gui test && npm --prefix gui run check
      48.9em to about 42em. It changes the names a person sees and types, so it is yours.
   2. Item 48: should a bare label mean the edited value's own field, so `= 1 - CA1` in
      CA2's occupancy reads `1 - CA1.occ`? Not built, since Rule 1 surfaces the choice.
+
+  *Next.* Yue reviews screens 8, 25, 29 and 54 on the next review page, and answers the
+  two questions. The swap's pull request merges this one after it lands.
 
 - **2026-12-18, plan menu** — Yue's three rulings of 2026-12-18, each quoted in a checklist
   item above. The Plan menu's built-in plans now come in order of use: general-purpose,
