@@ -578,7 +578,8 @@ npm --prefix gui test && npm --prefix gui run check
   draws as a disabled one does, the muted ink at 0.45 opacity (`app.css`'s
   `button:disabled`), so the menu has one grey. The first build had muted ink alone, which
   read darker than `Revert to`. (iii) A greyed row stays focusable, from WAI-ARIA's menu
-  pattern. (iv) Under the hide setting, the plan the project holds stays listed. (v) The
+  pattern. (iv) The preset the project holds is never greyed, refused or hidden, edited or
+  not, since the project already uses it. (v) The
   reason is two short sentences: what the plan is for, then what the project has.
   (vi) `gui/STYLE.md` § Components gains the greying rule, marked as waiting on Yue.
 
@@ -595,7 +596,10 @@ npm --prefix gui test && npm --prefix gui run check
 
   *Gates.* GATES
 
-  *Review.* REVIEW
+  *Review.* `/code-review high --fix origin/main..HEAD` found two. (1) Fixed: the preset
+  the project holds could show greyed, and a click back to it after an edit was refused.
+  (2) Declined, and carried as question 3: the two-step lab plans are sound on a synchrotron
+  standard, so greying them there is a call on the grouping Yue ruled.
 
   Next: Yue answers the five questions. Each answer is one line or one predicate in
   `rietx/gui/plan_menu.py` or `next/plan.ts`.
