@@ -594,8 +594,7 @@ npm --prefix gui test && npm --prefix gui run check
 ## Handover log
 
 - **2026-12-18, round-3 review fixes (shell)** — four of Yue's round-3 notes (screens 2, 7, 30
-  and 47 of the round-3 page), each quoted in a checklist item above. PR: see the line at the
-  end of this entry.
+  and 47 of the round-3 page), each quoted in a checklist item above. PR #2371 carries it.
 
   *Built, per note.*
   - **2, New project.** The dashed box is the file control itself, as the prototype draws
@@ -648,7 +647,11 @@ npm --prefix gui test && npm --prefix gui run check
      wholly lost setting now names the thing alone, since the heading states it. The rule is
      marked amended 2026-12-18 and waits on Yue.
 
-  *Gates.* See the PR body.
+  *Gates* (`[dev]` venv, darwin arm64). vitest 1358 passed; every GUI browser file 137
+  passed on this branch's build; the new browser file's 5 tests fail on main's dist. Fast
+  suite 19007 passed, 565 skipped, 7 failed: browser rows reading main's committed dist,
+  which this PR leaves alone. The review's one finding is fixed (an opt-in field class).
+  *Next:* Yue reviews the five visual choices on the next page; then question 1 above.
 
 - **2026-12-18, plan menu** — Yue's three rulings of 2026-12-18, each quoted in a checklist
   item above. The Plan menu's built-in plans now come in order of use: general-purpose,
