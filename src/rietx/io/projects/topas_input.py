@@ -526,6 +526,55 @@ def _bspline_pieces(breakpoints, k: int):
     return out
 
 
+def _manual_pieces(two_theta, curve: str, k: int):
+    """Cardinal curve ``k`` of a manual background as polynomial pieces.
+
+    ``[(lo, hi, (a0, …)), …]`` in ascending powers of (x − lo), the same form
+    as :func:`_bspline_pieces`: the natural cubic spline's pieces are scipy's
+    own (``background.models.manual_design_matrix`` builds the rows from the
+    same call), a straight line's are its value and slope.  A piece that is
+    zero throughout is left out.
+    """
+    x = np.asarray(two_theta, dtype=np.float64)
+    e = np.zeros(len(x))
+    e[k] = 1.0
+    out = []
+    if curve == "cubic":
+        from scipy.interpolate import CubicSpline
+
+        pp = CubicSpline(x, e, bc_type="natural")
+        coeffs = [tuple(float(v) for v in pp.c[:, i][::-1]) for i in range(len(x) - 1)]
+    else:
+        coeffs = [(float(e[i]), float((e[i + 1] - e[i]) / (x[i + 1] - x[i])))
+                  for i in range(len(x) - 1)]
+    for i, a in enumerate(coeffs):
+        if any(v != 0.0 for v in a):
+            out.append((float(x[i]), float(x[i + 1]), a))
+    return out
+
+
+def _manual_items(bkg, refined: RefinedSet) -> list:
+    """A manual background as one ``fit_obj`` per point: the point's height
+    times its cardinal curve, written as polynomial pieces.  Outside the points
+    the end value is carried, as ``manual_design_matrix`` clamps a channel
+    inside its one-step slack."""
+    x0, last = float(bkg.two_theta[0]), float(bkg.two_theta[-1])
+    n = len(bkg.heights)
+    items: list = []
+    for k, h in enumerate(bkg.heights):
+        body = number(1.0 if k == n - 1 else 0.0)
+        for lo, hi, a in reversed(_manual_pieces(bkg.two_theta, bkg.curve, k)):
+            u = f"(X - {number(lo)})"
+            poly = " + ".join(f"({number(an)})*{u}^{m}" if m else f"({number(an)})"
+                              for m, an in enumerate(a) if an != 0.0) or "0"
+            below = number(1.0) if (k == 0 and lo == x0) else "0"
+            cmp = "<=" if hi >= last else "<"
+            body = f"If(X < {number(lo)}, {below}, If(X {cmp} {number(hi)}, {poly}, {body}))"
+        items += ["  fit_obj = ", Expr(f"{{0}}*{body}", [refined.affine(
+            f"instrument.background.h{k}", h.value)]), ";\n"]
+    return items
+
+
 def background_items(instrument, tt, mask, sigma, refined: RefinedSet,
                      notes: list[str]) -> list:
     """The instrument's background in TOPAS, as the same function rietx fits.
@@ -544,9 +593,16 @@ def background_items(instrument, tt, mask, sigma, refined: RefinedSet,
       objective term for term. A Chebyshev series refitted to it is a
       different, unpenalised background, and a TOPAS refinement from it lands
       on another minimum, the background taking up structure.
+    * **Manual background** → one ``fit_obj`` per placed point, its height
+      times the point's cardinal curve as polynomial pieces
+      (:func:`_manual_items`), so a held height is written held.
     """
     from ...background.models import pspline_penalty_scale, second_difference_matrix
-    from ...schemas.instrument import BackgroundChebyshev, BackgroundPSpline
+    from ...schemas.instrument import (
+        BackgroundChebyshev,
+        BackgroundManual,
+        BackgroundPSpline,
+    )
 
     bkg = instrument.background
     if isinstance(bkg, BackgroundChebyshev):
@@ -557,6 +613,8 @@ def background_items(instrument, tt, mask, sigma, refined: RefinedSet,
                          "coefficient, and some were held; all are written free")
         return [f"  bkg {'@ ' if free else '! '}"
                 + " ".join(number(c.value) for c in bkg.coefficients) + "\n"]
+    if isinstance(bkg, BackgroundManual):
+        return _manual_items(bkg, refined)
     if not isinstance(bkg, BackgroundPSpline):
         raise ValueError(
             f"a {type(bkg).__name__} background has no TOPAS statement here; "

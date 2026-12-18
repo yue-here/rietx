@@ -12548,6 +12548,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     diagnostics = diagnostics + _air_scatter_undeclared_diagnostics(
         model, values, y_calc, stats)
 
+    # A manual background's held heights: what the absorption screen left out,
+    # and each held point read against the data (WP-2382).
+    diagnostics = diagnostics + _background_point_diagnostics(model, table, y_calc)
+
     # What a declared sharp peak did, once the fit has an answer about it
     # (WP-1103).  Built after ``ticks`` because "is this component sitting on a
     # reflection" is asked against the same predicted positions Layer 0 uses,
@@ -14266,6 +14270,87 @@ def _air_scatter_undeclared_diagnostics(model: CompiledModel,
             "air scatter, raise the pattern's lower limit instead."),
         value=fraction,
     )]
+
+
+#: Channels in the window the held-point check averages over, centred on the
+#: channel nearest each held point of a manual background: the width a
+#: person's click averages over in WP-2382's probe (21 channels at 0.01°).
+BACKGROUND_POINT_WINDOW = 21
+
+#: The held-point check's threshold, in standard errors of the window's mean
+#: of (obs − calc)/σ.  At or below it the held curve sits above the data
+#: there.  Measured on WP-2382's synthetic LaB₆: on broad peaks 11 of 12 held
+#: points read below it (median −12.5), on sharp peaks none did (median −0.4).
+BACKGROUND_POINT_Z = -3.0
+
+
+def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
+    """``BACKGROUND_POINTS_HELD`` and ``BACKGROUND_POINT_ABOVE_DATA``: the
+    heights of a manual background that the fit left where the user put them.
+
+    A placed point is an estimate, and holding it is the user's act (WP-2382,
+    the maintainer's ruling of 2026-12-17).  Whether the point is background
+    depends on facts outside the pattern, so the package reports and acts on
+    nothing (Rule 1, the third kind).
+
+    A height is held here when the last stage could not move it
+    (``ParameterTable.moving_paths``): a hold, or a plan that never freed it.
+    ``BACKGROUND_POINTS_HELD`` names every one, because the background-
+    absorption screen measures only refined background terms and so left them
+    out.  ``BACKGROUND_POINT_ABOVE_DATA`` reads each held point against the
+    data: the mean of (obs − calc)/σ over :data:`BACKGROUND_POINT_WINDOW`
+    channels centred on it, in standard errors of that mean (√n times the
+    mean, the channels being independent), and names each at or below
+    :data:`BACKGROUND_POINT_Z`.  It sees only the points; a curve wrong between
+    them shows in the difference curve and in Rwp.
+    """
+    points = getattr(model, "bkg_points", None)
+    if not points:
+        return []
+    moving = set(table.moving_paths)
+    held = [(k, float(tt)) for k, tt in enumerate(points)
+            if f"instrument.background.h{k}" not in moving]
+    if not held:
+        return []
+    paths = [f"instrument.background.h{k}" for k, _ in held]
+    out = [Diagnostic(
+        level="info", code="BACKGROUND_POINTS_HELD", where=paths,
+        value=float(len(held)),
+        message=(
+            f"The fit held {len(held)} of the manual background's "
+            f"{len(points)} heights where they were placed (at "
+            + ", ".join(f"{tt:.2f}°" for _, tt in held)
+            + " 2θ). The background-absorption screen measures only refined "
+            "background terms, so it left these heights out."))]
+    tt = np.asarray(model.tt, dtype=np.float64)
+    z = (np.asarray(model.y_obs, dtype=np.float64)
+         - np.asarray(y_calc, dtype=np.float64)) / np.asarray(model.sigma)
+    half = BACKGROUND_POINT_WINDOW // 2
+    low = []
+    for k, x in held:
+        i = int(np.argmin(np.abs(tt - x)))
+        w = z[max(i - half, 0):i + half + 1]
+        reading = float(w.mean() * np.sqrt(w.size))
+        if reading <= BACKGROUND_POINT_Z:
+            low.append((k, x, reading))
+    if low:
+        out.append(Diagnostic(
+            level="warning", code="BACKGROUND_POINT_ABOVE_DATA",
+            where=[f"instrument.background.h{k}" for k, _, _ in low],
+            value=min(r for _, _, r in low),
+            message=(
+                f"{len(low)} held point{'s' if len(low) > 1 else ''} of the "
+                "manual background sit above the data: "
+                + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in low)
+                + " (the mean of (obs − calc)/σ over the "
+                f"{BACKGROUND_POINT_WINDOW} channels around the point, in "
+                "standard errors). A held curve above the background lowers "
+                "the scale and raises Biso."),
+            suggestion=(
+                "Refine these heights (release the hold on "
+                + ", ".join(f"instrument.background.h{k}" for k, _, _ in low)
+                + ") and refit, or move the points down to the background.")))
+    return out
 
 
 def _pawley_phase_indices(model, structure=None) -> set[int]:

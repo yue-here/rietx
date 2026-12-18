@@ -18,7 +18,7 @@ Every object on this page refuses a field it does not know, and checks its bound
 | `Instrument.geometry` | `Geometry` | a capillary with no aberrations | how the specimen sits in the beam |
 | `Instrument.zero_shift` | `Parameter` | 0.0 deg, unbounded | a constant 2θ offset, the one position error every geometry has |
 | `Instrument.profile` | `ProfileTCHZ` | see [Peak width](#peak-width) | the instrument's contribution to every peak's width |
-| `Instrument.background` | `BackgroundChebyshev`, `BackgroundPSpline` or `BackgroundFixedPlusChebyshev` | four Chebyshev terms, fixed at 0 | the curve under the peaks |
+| `Instrument.background` | `BackgroundChebyshev`, `BackgroundPSpline`, `BackgroundFixedPlusChebyshev` or `BackgroundManual` | four Chebyshev terms, fixed at 0 | the curve under the peaks |
 | `Instrument.extra_components` | list of `HumpComponent` and `PeakComponent` | `[]` | declared peaks added on top of the background |
 | `Instrument.peak_equations` | `list[PeakEquation]` | `[]` | a position term in the angle, added to every phase's peaks ([Peak equations](data.md#peak-equations)) |
 
@@ -543,12 +543,12 @@ Both shapes use the same five widths, so switching shape never changes the param
 
 ## Background
 
-Three models describe the curve under the peaks.
+Four models describe the curve under the peaks.
 The choice is about what the background is allowed to imitate.
 [Background](../concepts/parameters.md#background) explains why a background flexible enough to follow the peaks biases the displacement parameters and the scales.
 
 `Instrument.background` is a union discriminated on `kind`.
-`BackgroundChebyshev.kind`, `BackgroundPSpline.kind` and `BackgroundFixedPlusChebyshev.kind` make a saved instrument come back as the model it was.
+`BackgroundChebyshev.kind`, `BackgroundPSpline.kind`, `BackgroundFixedPlusChebyshev.kind` and `BackgroundManual.kind` make a saved instrument come back as the model it was.
 
 ### Chebyshev polynomial
 
@@ -649,6 +649,35 @@ A scale at its floor of 0 comes back as [`FLOOR_HIT`](diagnostics-refinement.md#
 A fitted channel outside the curve's 2θ range, by more than about one of its steps, is refused, naming both ranges.
 Crop the fit range, or supply a curve that covers it.
 A curve of fewer than two points, or one whose 2θ values decrease, is refused when the model compiles.
+
+### Manual background
+
+`BackgroundManual` is a manual background: a curve drawn through points you place on the pattern, with a height at each point.
+The curve passes through every height, so the heights are what the fit refines.
+[A manual background](../theory/background.md#a-manual-background) gives the curves and why a placed point starts refined.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `BackgroundManual.two_theta` | `list[float]` | required | each point's 2θ in degrees, at least two, strictly increasing |
+| `BackgroundManual.heights` | `list[Parameter]` | required | one height per point, in intensity units; paths `instrument.background.h0`, `h1`, … |
+| `BackgroundManual.curve` | `"cubic"` or `"linear"` | `"cubic"` | the natural cubic spline through the heights, or straight lines between neighbouring points |
+
+`BackgroundManual.from_points` builds one from positions and heights in any order, sorted by 2θ, with every height refined.
+The points must cover the fitted range: a channel outside them is refused at the fit rather than extrapolated.
+A time-of-flight bank refuses a manual background, because it has no 2θ axis to place the points on.
+
+```python
+import rietx as rx
+
+bkg = rx.BackgroundManual.from_points([10.0, 30.0, 50.0], [120.0, 100.0, 95.0])
+assert [p.vary for p in bkg.heights] == [True, True, True]
+assert bkg.curve == "cubic"
+```
+
+To hold a height you trust, hold its path: `ref.hold("instrument.background.h2")`.
+`vary=False` alone does not keep it fixed, because a plan replaces the vary flags.
+The report names every held height (`BACKGROUND_POINTS_HELD`), since the background-absorption screen cannot see one.
+It warns where a held point sits above the data (`BACKGROUND_POINT_ABOVE_DATA`).
 
 ## Extra components
 

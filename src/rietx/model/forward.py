@@ -1580,6 +1580,11 @@ class CompiledModel:
     # untouched; the peak sum is added after it.  A test asserts the two path
     # sets are disjoint.
     component_paths: tuple[tuple[str, str, str], ...] = ()
+    #: A manual background's placed points, °2θ, in the order of its heights'
+    #: paths in ``bkg_paths``; ``None`` for every other kind.  Read by the
+    #: report's held-point check (``refine._background_point_diagnostics``),
+    #: which needs where each height sits and holds only the compiled model.
+    bkg_points: tuple[float, ...] | None = None
     # Declared sharp peaks (schemas.instrument.PeakComponent), the *other* half
     # of the same seam.  They are here and not in ``component_paths`` because
     # the two members land in different places and that difference is the
@@ -6913,6 +6918,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         mode=mode, phases=phases,
         fixed_background=fixed,
         bkg_paths=bkg_paths, bkg_design=design, bkg_penalty=penalty,
+        bkg_points=(tuple(float(t) for t in instrument.background.two_theta)
+                    if isinstance(instrument.background, BackgroundManual)
+                    else None),
         component_paths=component_paths,
         peak_components=peak_components,
         shape=instrument.profile.shape,
