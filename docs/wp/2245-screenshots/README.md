@@ -30,19 +30,19 @@ in the margin and no tick is covered.
 
 | Before | After |
 | --- | --- |
-| ![](three-before-light.png) | ![](three-after-light.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/three-before-light.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/three-after-light.png) |
 
 Hovering the first label, then reaching the second with Tab:
 
 | Hover | Keyboard focus |
 | --- | --- |
-| ![](three-hover-light.png) | ![](three-focus-light.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/three-hover-light.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/three-focus-light.png) |
 
 ## One phase with a long name
 
 | Before | After |
 | --- | --- |
-| ![](one-before-light.png) | ![](one-after-light.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/one-before-light.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/one-after-light.png) |
 
 ## The nac example, two short names
 
@@ -50,27 +50,27 @@ Both names fit, so neither is cut.
 
 | Before | After |
 | --- | --- |
-| ![](nac-before-light.png) | ![](nac-after-light.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/nac-before-light.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/nac-after-light.png) |
 
 <details><summary>Dark theme and whole windows</summary>
 
 | Before | After |
 | --- | --- |
-| ![](three-before-dark.png) | ![](three-after-dark.png) |
-| ![](one-before-dark.png) | ![](one-after-dark.png) |
-| ![](nac-before-dark.png) | ![](nac-after-dark.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/three-before-dark.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/three-after-dark.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/one-before-dark.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/one-after-dark.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/nac-before-dark.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/nac-after-dark.png) |
 
 Whole window, three phases at 1000 × 700, before then after (the red box marks the labels):
 
-![](window-three-before-light.png)
+![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/window-three-before-light.png)
 
-![](window-three-after-light.png)
+![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/window-three-after-light.png)
 
 The nac example at 1440 × 900, after, light then dark:
 
-![](window-nac-after-light.png)
+![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/window-nac-after-light.png)
 
-![](window-nac-after-dark.png)
+![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2245-screenshots/window-nac-after-dark.png)
 
 </details>
 

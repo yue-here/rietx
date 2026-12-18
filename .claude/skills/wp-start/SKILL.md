@@ -137,6 +137,9 @@ Run the session-start ritual. The SessionStart hook's report
    - `git push origin HEAD` and `gh pr create --draft --title "WP-NNNN: <the
      WP's title>"`, body one line saying what you are starting.
 
+   **In a cloud session this step is the user's explicit request for that draft PR**,
+   since the platform opens none unasked (ruled 2026-12-15).
+
    **It is a draft of the real PR, never a second one.** `/wp-handover` step 11
    edits this same PR and marks it ready, so claiming early costs nothing at the
    end and the work is reviewable from the first commit. Nor does it cost

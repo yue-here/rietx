@@ -358,10 +358,10 @@
         </table>
       {/if}
       {#each (report.texture ?? []).filter((t: any) => t.detected) as t (t.phase_index)}
-        <p>Texture: phase {t.phase_index} along {t.best_axis?.join("")}, <span class="mono">r = {num(t.march_coefficient).toFixed(3)}, R² {num(t.r2).toFixed(2)}</span></p>
+        <p>Texture: phase {t.phase_index + 1} along {t.best_axis?.join("")}, <span class="mono">r = {num(t.march_coefficient).toFixed(3)}, R² {num(t.r2).toFixed(2)}</span></p>
       {/each}
       {#each (report.strain ?? []).filter((s: any) => s.detected) as s (s.phase_index)}
-        <p>Strain: phase {s.phase_index} directional by <span class="mono">{num(s.anisotropy).toFixed(1)}×</span>{s.separable ? "" : ", its patterns unresolved"}</p>
+        <p>Strain: phase {s.phase_index + 1} directional by <span class="mono">{num(s.anisotropy).toFixed(1)}×</span>{s.separable ? "" : ", its patterns unresolved"}</p>
       {/each}
     </details>
   {/if}

@@ -53,6 +53,46 @@ Opening appends a line to the history log before any verb runs.
 Every verb that changes a project writes into its directory as it runs.
 To look at a project without changing it, open a copy: `rietx gui PROJECT.rex --scratch` copies the directory byte for byte to a temporary one and opens that ([The command line](cli.md)).
 
+## A saved series
+
+The GUI saves a series in the project's `series/` folder as it is staged, and a run's answer beside it when the run ends.
+`project.json` does not change, so a project holding a series opens in a rietx that knows no series.
+
+```
+my_ramp.rex/
+    series/
+        series.json              the patterns and the walk's settings for the next run
+        data/                    each pattern file, byte for byte, one copy per distinct file
+        answer/                  the last run, replaced whole by the next
+            run.json             what that run used: the patterns, the settings, the plan, mode, limits and excluded regions
+            result.json          the answer, a SeriesResult
+            result.backward.json the second walk's answer, when the run went both ways
+            history/             one history log for each pattern, as refine_sequential writes them
+```
+
+Each pattern in `series.json` and `run.json` is recorded as the project records its own pattern: the file name, the sha256 of its bytes, a fingerprint of the numbers read from it, and the reader and its options.
+A file of several scans is stored once and named by each pattern read from it.
+`series.json` carries its own `format_version`, `"1"` in this release.
+Each history log is named after its pattern's label. So the GUI refuses a label that is not a file name on every system, or that differs from another label only in case.
+
+The answer reads without the GUI:
+
+<!-- api-doc: no-exec — it reads a project the reader made in the GUI -->
+```python
+from pathlib import Path
+
+answer = Path("my_ramp.rex/series/answer/result.json").read_text(encoding="utf-8")
+series = rx.SeriesResult.model_validate_json(answer)
+```
+
+The curves are not stored.
+The GUI recomputes a pattern's curves from its history log by replaying the node the run kept, against the file read with the run's own excluded regions.
+The status bar counts the fits recomputed for the Map graph.
+
+Opening the project in the GUI checks each pattern file's sha256, and its fingerprint when the file is first read.
+A mismatch, a document that does not validate, or a `series.json` of another major version leaves the series on disk, opens the rest of the project, and names the reason above the Series panel's Patterns list.
+A rerun writes its answer to `answer.new/` and swaps it in only when it is complete, so a crash leaves the previous answer whole.
+
 ## A project with no structure
 
 `structure=` may be left out, which makes a pattern-only project: zero phases, for a pattern whose phase you do not know yet.
@@ -65,7 +105,7 @@ project = rx.Project.create("unknown.rex", pattern="unknown.xye",
 
 Peak picking and indexing work over it, and the parameter table holds the instrument and the background.
 Both routes out of it end in a phase: index the peaks and adopt a candidate cell, or build a Le Bail scaffold from a space-group symbol and the cell parameters that setting leaves free (`rietx.schemas.structure.lebail_scaffold`).
-In the GUI it is the third answer to the wizard's structure step.
+In the GUI it is the New project dialog with its `Phases` row left empty.
 
 It cannot be refined.
 A phase reaches the pattern only through `scale × |F|² × profile`, so with no phase only the background is left to fit, and a plan run over it would converge on the background and report success.
@@ -207,11 +247,13 @@ A fit given `telemetry=` records into the directory it names instead.
 The generated table above gives what each file holds.
 The `.gitignore` holds `*`, so runs stay out of `git status`.
 rietx writes it only into a runs root it chose itself, and leaves a directory named with `telemetry=` alone.
+A directory named for the whole process by `RIETX_RUNS_DIR` or `rietx.runs.set_root` counts as one rietx chose, so it gets the retention below, and the `.gitignore` too if it was empty.
 
 Two directories are spelled `.rietx`, and they have nothing to do with each other.
 `$HOME/.rietx` holds the GUI's per-user state: the recent list and the theme.
 `--state-dir` or `RIETX_STATE_DIR` moves it.
-The runs root is relative to the working directory, and no environment variable moves it.
+The runs root is relative to the working directory unless `RIETX_RUNS_DIR` or `rietx.runs.set_root` names one for the whole process ({ref}`guide-embed`).
+`RIETX_STATE_DIR` does not move it.
 A fit run inside somebody else's package leaves `.rietx/` in their working directory, and `RIETX_TELEMETRY=0` is how a process declines.
 
 ### Retention

@@ -379,8 +379,8 @@ Such a phase has no Wyckoff letters and never raises `SPACE_GROUP_SETTING_ASSUME
 In a polar space group such as P 6₃ m c, P 4 m m, Cc or P 1, the whole structure can shift along the polar axis without changing any intensity.
 `floating_origin` says what fixes the origin along each such direction.
 
-- `"hold"` holds the first atom shift that moves along the direction, unless your own ties or holds already fix it. `Refinement.hold_floating_origin` sets this value on every phase whose group lets the origin float, and `Refinement.unhold` on the held shift sets the field back to `None`.
-- `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd. A joint fit builds the restraint once for a shared structure, with weights from every pattern's data.
+- `"hold"` holds the first atom shift that moves along the direction, unless your own ties or holds already fix it. A tie to another phase can make the two phases slide together, and one hold then fixes both. `Refinement.hold_floating_origin` sets this value on every phase whose group lets the origin float, and `Refinement.unhold` on the held shift sets the field back to `None`.
+- `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd. A joint fit builds the restraint once for a shared structure, with weights from every pattern's data. A tie to another phase that lets the two phases slide only together is refused, because the restraint covers one phase's sites; the error names the fixes: `"hold"` on one of the phases, a hold on one coordinate along the axis, or no tie. `Refinement.hold_floating_origin` leaves a `"centroid"` phase as declared and returns an `ORIGIN_FIXED_ON_POLAR_AXIS` finding that says so.
 - `None` is off, and builds the table every earlier version built.
 
 ## Cell
@@ -505,7 +505,7 @@ It follows a refined λ.
 `orbit_mean(x)` and `harmonic(l, n)` read the reflection's orbit and direction ([Expressions](expressions.md)).
 
 A phase holds at most one equation per target, so a sum goes in one expression.
-`Instrument.peak_equations` takes `shift` alone and reads only `theta` and `two_theta`, because it moves every phase's peaks.
+`Instrument.peak_equations` takes `shift` and `tail_extent` and reads only `theta` and `two_theta`, because it acts on every phase's peaks; a phase's `tail_extent` is refused, as are a tail beside a monochromator box and a tail under `shape="voigt"`.
 It cannot read `wavelength`, since it is also evaluated at angles no emission line owns, such as the window the reflections are generated over.
 Each coefficient is a parameter under its equation's path, such as `phases.0.peak_equations.0.w` or `instrument.peak_equations.0.sq`.
 The second index counts the equations in their list, and the last part is the coefficient's name.

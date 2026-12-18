@@ -51,6 +51,30 @@ choosing a fix.
 
 ### Inherited
 
+- **2026-12-15, from the issue triage (issue #2229).** A pair freed from *equal declared*
+  values cannot leave the S/L = H/L line, since the swap symmetry makes the two columns
+  identical there. The stage ends `converged` on the line with `FLAT_DIRECTION` ("the data
+  does not separate them") and `HIGH_CORRELATION` at ρ = ±1, even where the data's pair is
+  off the line. WP-1955's lift (#1372) avoids the trap only for rows on their floor, so an
+  even split of a GSAS-II `SH/L` (this WP's recipe task) or a hand-written start still meets
+  it. *Checked against the tree at `619a3033d`.* `GuardFinding.flat_direction`
+  (`strategy/staged.py`) still carries that text, and the lift writes only floored rows.
+  *Reproduced* (darwin/arm64, worktree venv `[dev]`, seed 0 of
+  `test_lab_instrument._noisy_rutile_pair`, truth (0.05, 0.01), one stage freeing the pair,
+  `max_iter=60`): started at (0.03, 0.03) it ends at 0.03322 = 0.03322, Rwp 0.1125, with
+  both codes and `seeded == {}`; started at (0.035, 0.025) it ends at (0.04997, 0.00995),
+  Rwp 0.0438, with neither. The issue's other evidence, not re-run here: on true equal
+  ratios the end state is the same, so only the sign of χ²(±d) − χ²(0) at fixed S/L + H/L
+  tells a saddle from the data's answer (d = 1e-2 separated the arms on all four seeds);
+  and near the line the linearised esds understate d, whose column vanishes at d = 0 as at
+  WP-1955's zero aperture. On SRM 1976a and fluorapatite both ratios freed from unequal
+  starts ended on the line (#1910), so a diagnostic must stay quiet there. The issue offers
+  three designs (report only, kind 3; step off and record, kind 1; split equal declared
+  starts) and leaves d and the wording open. The tie this WP builds for the presets, and
+  WP-2117's for a recipe, remove d on the routes they cover; a model freeing both ratios
+  keeps the trap, so the `FLAT_DIRECTION` text for this pair is this WP's to fix either
+  way.
+
 - **2026-12-09, from WP-2358.** Two facts for the tie's build. (1) `lab_calibrate`'s
   docstring (`strategy/staged.py`, "close to GSAS-II's single SH/L") misstates GSAS-II:
   `pypowder.for:146` passes SH/L/2 as both S/L and H/L, so GSAS-II's one parameter is the
