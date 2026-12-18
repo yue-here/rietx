@@ -195,6 +195,6 @@ def test_the_pattern_exports_as_drawn_and_fetches_svgcanvas_only_then(page):
     row.get_by_role("button", name="copy data").click()
     page.wait_for_function("[...document.querySelectorAll('.exports .said')]"
                            ".some((e) => e.textContent.startsWith('copied'))")
-    head = page.evaluate("navigator.clipboard.readText()").split("\n")[0]
+    head = page.evaluate("navigator.clipboard.readText()").splitlines()[0]  # \r\n on Windows
     assert head.split("\t")[:3] == ["two_theta", "y_obs", "excluded"]
 

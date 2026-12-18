@@ -112,7 +112,7 @@ def write(gui_dir: Path, dist_dir: Path) -> dict:
     }
     dist_dir.mkdir(parents=True, exist_ok=True)
     (dist_dir / BUILD_INFO).write_text(json.dumps(info, indent=2) + "\n",
-                                       encoding="utf-8")
+                                       encoding="utf-8", newline="\n")
     return info
 
 
