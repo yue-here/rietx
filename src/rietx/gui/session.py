@@ -5429,7 +5429,7 @@ def _project_name(name: str) -> str:
 
 
 def _export_lost(losses: list, structure: Structure) -> list[dict]:
-    """The export dialog's "Not exported:" list (WP-2378, the maintainer's
+    """The export dialog's "Cannot be exported:" list (WP-2378, the maintainer's
     ruling of 2026-12-17): the writers' :class:`~rietx.io.projects.export_loss.Loss`
     records, grouped under the pattern, the instrument and then each phase, as
     the parameter table groups the last two.  A record at ``pattern`` is the

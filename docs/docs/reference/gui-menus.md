@@ -45,9 +45,10 @@ graphs' own menus.
 
 Below a rule, `For another program…` opens one dialog that writes the model as
 a TOPAS, FullProf, GSAS-II or GSAS input. Choose the program at the top. Under
-`Not exported:` the dialog lists each setting that program's file leaves out
-or states approximately, grouped under the pattern, the instrument and each phase. A line
-reads `not exported`, or `partly:` with the closest statement the file holds.
+`Cannot be exported:` the dialog lists each setting that program's file leaves out
+or states approximately, grouped under the pattern, the instrument and each phase.
+A setting the file leaves out comes first, as its name alone. One the file states
+approximately follows, with `partly:` and the closest statement the file holds.
 `Details in the manual` opens that program's part of
 [What an export keeps](foreign-writers.md#what-an-export-keeps).
 `Export` writes the file anyway. TOPAS gets the data beside it as `.xye`.

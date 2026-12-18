@@ -751,7 +751,7 @@ def graphs_probes(state):
         _graph(p, "Background")
         _see(p.locator(".bggraph canvas"))
         _see(p.get_by_role("group", name="Hold at last fit").get_by_role("button"))
-        _see(p.get_by_role("group", name="Band drawn"))
+        _see(p.get_by_role("group", name="Band", exact=True))
         _see(p.get_by_role("group", name="Type"))
         _see(p.get_by_role("slider", name="Terms"))
 
