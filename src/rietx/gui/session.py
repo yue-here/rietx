@@ -1501,9 +1501,21 @@ class GuiSession:
         Not read off ``PLAN_INFO`` directly: the capabilities arm is already the
         one answer to "what plans does this build have", and a menu that could
         disagree with it would be a second answer.
+
+        Listed in the Plan menu's order, each row with its ``group`` and why
+        the open project cannot use it, ``unavailable`` (WP-2378;
+        :mod:`rietx.gui.plan_menu`).  Read on every call, so a series staged
+        since the last read counts.
         """
-        return {"plans": [item.model_dump(mode="json")
-                          for item in _capabilities().plans]}
+        from .plan_menu import menu_plans
+
+        rows = [item.model_dump(mode="json") for item in _capabilities().plans]
+        p = self.project
+        if p is None:
+            return {"plans": menu_plans(rows)}
+        return {"plans": menu_plans(
+            rows, instrument=p.refinement.instrument, structure=p.refinement.structure,
+            n_series=len(self._series.members))}
 
     # ------------------------------------------------------------------
     # named plans (WP-2378 row 104; the maintainer's ruling of 2026-12-17)

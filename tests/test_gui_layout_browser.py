@@ -989,9 +989,15 @@ def test_the_file_menu_moves_nothing(browser, filemenu, state):
     assert not page.errors, page.errors
     page.close()
 
-    assert labels == ["New project…", "Open…", "Open recent", "Save a copy…", "Rename…",
-                      "Move to…", "Export", "Close project"], labels
-    assert len(kinds) == 7, kinds          # the series table joined (WP-2243 task 12)
+    # the reveal row names the platform's file manager (`lib/filemenu.ts:revealLabel`)
+    assert labels[6] in ("Show in Finder", "Show in File Explorer", "Open containing folder"), labels
+    assert labels[:6] + labels[7:] == ["New project…", "Open…", "Open recent", "Save a copy…",
+                                       "Rename…", "Move to…", "Export", "Close project"], labels
+    # the series table joined (WP-2243 task 12), and one row opens the dialog for
+    # another program's input (WP-2378, PR #2347)
+    assert kinds == ["Refined structure (CIF)…", "Reflections (CSV)…", "Phase fractions (CSV)…",
+                     "Fit report (HTML)…", "Result (JSON)…", "Instrument profile (JSON)…",
+                     "Series table (CSV)…", "For another program…"], kinds
     assert fields[0] == "sample copy", fields
     assert status == 200 and doc["path"].endswith("sample2.rex"), doc
     assert not moved, moved
