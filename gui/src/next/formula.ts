@@ -48,21 +48,27 @@ export function formulaName(path: string, ctx: NameContext): string {
   return path;
 }
 
-/** Two linear formulas a person could type for `path`, named as this
- *  project names its atoms: `2*Ca1.biso` and `1 - Ca1.occ`, on another atom
- *  of the same phase where the value is an atom's, else on the first atom.
- *  A formula linear in its names may name parameters, which a hint that said
- *  "a straight sum" hid (the maintainer asked whether a Biso could be twice
- *  another, 2026-12-17). `null` where the project has no atom to name. */
-export function formulaExamples(path: string, ctx: NameContext): [string, string] | null {
+/** The linear formulas a person could type for `path`, named as this
+ *  project names its atoms: `2*Ca1.biso`, `(Ca1.biso + Ca2.biso)/2` and
+ *  `1 - Ca1.occ`, on other atoms of the same phase where the value is an
+ *  atom's, else on the first atoms. A formula linear in its names may name
+ *  parameters, which a hint that said "a straight sum" hid (the maintainer
+ *  asked whether a Biso could be twice another, 2026-12-17). The sum shows
+ *  that two parameters may be named at once (his round-3 question,
+ *  2026-12-18), and is left out where the phase has one other atom.
+ *  `null` where the project has no atom to name. */
+export function formulaExamples(path: string, ctx: NameContext): string[] | null {
   const m = ATOM.exec(path);
   const phase = m ? Number(m[1]) : ctx.labels.findIndex((p) => p.length > 0);
   if (phase < 0 || !ctx.labels[phase]?.length) return null;
   const own = m ? Number(m[2]) : -1;
-  const atom = ctx.labels[phase].findIndex((_, j) => j !== own);
-  if (atom < 0) return null;
-  const at = `phases.${phase}.atoms.${atom}`;
-  return [`2*${formulaName(`${at}.biso`, ctx)}`, `1 - ${formulaName(`${at}.occ`, ctx)}`];
+  const others = ctx.labels[phase].map((_, j) => j).filter((j) => j !== own);
+  if (!others.length) return null;
+  const name = (j: number, field: string) => formulaName(`phases.${phase}.atoms.${j}.${field}`, ctx);
+  const [a, b] = others;
+  return [`2*${name(a, "biso")}`,
+          ...(b === undefined ? [] : [`(${name(a, "biso")} + ${name(b, "biso")})/2`]),
+          `1 - ${name(a, "occ")}`];
 }
 
 /** A number as a formula writes it: short, and never `1e-7` for a tidy one. */

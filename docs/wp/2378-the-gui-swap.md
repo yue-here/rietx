@@ -494,12 +494,13 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       the pop-up.
 - [x] **Keep the three densities** (question 6, Yue, 2026-12-17: "Keep the 3 densities.").
       Recorded only.
-- [ ] **The Plan menu's headings: style fixed, words proposed** (question 10, Yue, 2026-12-17:
+- [x] **The Plan menu's headings: style fixed, words ruled** (question 10, Yue, 2026-12-17:
       "I don't like the small text for the plans and rietx preset headings. Did this pass
       against our style guide? What is the standard style practice here? I also don't like
       the wording. Does plans indicate all plans or just user plans?"). The style failed
-      `gui/STYLE.md` § Type and is fixed. The words wait on the maintainer: the
-      "sliders round 2" entry below has the survey and three wordings.
+      `gui/STYLE.md` § Type and is fixed. The "sliders round 2" entry below has the survey
+      and three wordings. *Ruled 2026-12-18* (plan menu): Yue took (a), `Saved plans` and
+      `Built-in plans`, the lead's lean, quoted with the next item. The style #2363 set stays.
 - [x] **The atom row's ⋯ sits clear of the wall and the name** (params round 2). The
       maintainer approved the ⋯ in the name gutter on 2026-12-17, then asked: "Can you just
       confirm that we don't run into any cases where the button ends up too close to the
@@ -522,6 +523,58 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [x] **The name list's popover is wider** (params round 2). The maintainer, 2026-12-17:
       "You can widen the popover." No line's name or words are cut with two phases' full
       paths, and the window clamps it.
+- [x] **The Plan menu's headings read `Saved plans` and `Built-in plans`** (plan menu). Yue,
+      2026-12-18, answering the wordings above: "a. we should order the plans by usefulness.
+      general-purpose first, then lab only, then series, then magnetic. can we auto-hide
+      plans that aren't applicable to the loaded data/instrument?" Option (a) is the two
+      headings. `Saved plans` shows only once a plan is saved, as `Plans` did.
+- [x] **The built-in plans are ordered by usefulness** (plan menu; Yue, 2026-12-18, quoted
+      above). General-purpose first, then lab only, then series, then magnetic. Within a
+      group a preset keeps the place it had, `capabilities()`'s order by name. The groups
+      are data in `rietx/gui/plan_menu.py`, held equal to `PLAN_PRESETS` by
+      `tests/test_gui_plan_menu.py`, so `capabilities()` is unchanged.
+- [x] **A built-in plan the open project cannot use is greyed, says why, and is refused**
+      (plan menu; Yue, 2026-12-18, quoted above: "can we auto-hide plans that aren't
+      applicable to the loaded data/instrument?"). Greyed rather than hidden: Yue confirmed
+      on 2026-12-18, "dim unavailable items". Hiding stays one switch,
+      `next/plan.ts:UNAVAILABLE_PLANS`, set to `dim`. `GET /api/plans` carries each reason. The rule per
+      group is in the "plan menu" entry below.
+- [x] **A user variable's limits keep the remove-plus-add route** (Yue, 2026-12-18, on the
+      formula editor entry's question 1: "keep it."). A limits change stays `remove_variable` plus
+      `add_variable` in one Apply (PR #2360), and no new verb is added. Recorded only.
+- [x] **The atom row's ⋯ stays 20 px wide** (Yue, 2026-12-18, on the params round 2
+      entry's question 1: "ok"). Option D: Apple's macOS minimum. Recorded only.
+- [x] **A lab plan greys only when the source is certainly no X-ray tube** (plan menu;
+      Yue, 2026-12-18, on the "plan menu" entry's questions 2 and 3: "only when certain").
+      A neutron source greys the three lab plans. Any X-ray source keeps them, whatever its
+      wavelength, since the schema states no synchrotron. `lab_bragg_brentano` still greys
+      on a stated capillary or transmission geometry.
+- [x] **The Structure graph's polyhedra are a group of their own** (round 3, item 8; Yue,
+      2026-12-18: "I don't like that polyhedra is in line with the atom options. It
+      currently looks like it's a type of atom or something."). A rule sets the polyhedra
+      apart from the species, and their on switch is a box beside the word.
+- [x] **The U^ij unit stands centred beside the matrix; the elements already refine one at a
+      time** (round 3, item 25; Yue, 2026-12-18: "The UIJ matrix looks good now. The
+      angstrom squared symbol should sit in the middle of the matrix rather than at the top,
+      vertical alignment wise. In terms of refinement, can these terms be refined
+      separately, or are they always refined together? If so, do we have enough refinement
+      toggles?"). The unit is one cell spanning the three rows. The answer is in the
+      "round-3 review fixes (model)" entry below. No toggle is added.
+- [x] **The space-group list heads its columns and stands in no box of its own** (round 3,
+      item 29; Yue, 2026-12-18: "For the space group selection panel, can we show some
+      headings on the columns? Give me one second. There's also something off about the
+      aesthetics. Can you have a think about it?"). What changed, and what was rejected, is
+      in the entry below. Yue reviews it on the next page.
+- [x] **A formula's hint shows a sum, and a bare atom label is refused by name** (round 3,
+      item 48; Yue, 2026-12-18: "Is there no way of defining formulas such as CA1 plus CA2
+      and then parsing it internally?"). The answer is in the entry below.
+- [x] **The links row links the User variables band** (round 3, item 50; Yue, 2026-12-18:
+      "If we have a user variables heading, should there also be a user variables hyperlink
+      at the top?"). It does now, before any variable exists as well as after.
+- [x] **The formula name list takes the width its whole list needs, up to 50em** (round 3,
+      item 54; Yue, 2026-12-18: "The panel is currently too wide in the example. Can we
+      auto-scale the width up to a maximum? Otherwise, the value is very far from the name
+      of the parameter and description"). One question is left in the entry below.
 - [x] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -558,6 +611,196 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-18, round-3 review fixes (model)** — Yue's round-3 notes on screens 8, 25, 29,
+  48, 50 and 54 of the third review page (yue-here/rietx-review, `2378/round-3/` at
+  adfa4d924), each quoted in a checklist item above. PR #2370 carries this work.
+  The Structure graph's key no longer reads its polyhedra as a species. The U^ij unit
+  stands centred on the matrix. The space-group list heads its columns. The User
+  variables band has its link. The formula name list is no wider than its contents. A
+  sum of two parameters already worked as a formula, and the hint now shows one. Two
+  questions are left for Yue, at the end of this entry.
+
+  *Built.*
+  (8) The Structure graph's colour key: the polyhedra follow a rule in the strong line,
+  and `Polyhedra` is a box with the word beside it. The species stay switches as before.
+  (25) The U^ij matrix's `Å²` is one cell spanning its three rows. It sits within half a
+  pixel of the matrix's middle (measured on fluorapatite's CA1, 2026-12-18).
+  (29) The Change space group list heads its columns: `No.`, `Symbol` and
+  `Crystal system`, muted as the atom table's heads are. The heads stay in view while it
+  scrolls. A setting is a muted word after its symbol. Only 80 of gemmi's 564 settings
+  carry one, so the old fourth column stood empty for most rows. The list sits on the
+  dialog's ground between two rules. Before, it was a bordered white box inside the
+  dialog's box.
+  (48) The formula hint shows a sum, `(CA1.biso + CA2.biso)/2`, where the phase has two
+  other atoms. A bare atom label is refused: "CA1 is an atom. Name one of its values, such
+  as CA1.occ." The field named is the edited value's own where that is an atom's occupancy
+  or Biso, else `occ`. Before, `CA1` read as an unknown user variable and offered
+  `Create CA1`. The manual's example list shows the sum, at no extra length, and
+  `gui-power.md` names the refusal.
+  (50) The links row under the filter ends with `User variables` while the band shows
+  only its Add line, as it did once a variable existed.
+  (54) The value popover takes the width its whole name list needs, up to the 50em it
+  had. Zero-height sizer rows hold every name, so typing never resizes it. The value
+  column follows the words' column with no slack. On the two-phase example the popover
+  is 42.4em (was 50em). Fluorapatite's still asks 48.9em, because its longest name is
+  `instrument.geometry.sample_displacement`.
+
+  *Answers to Yue's questions.*
+  Item 25: each U^ij element the site lets move is its own parameter
+  (`phases.i.atoms.j.adp.k`, one per independent direction), so the package refines them
+  separately. The page has two toggles. The box left of the bracket frees or fixes the
+  whole tensor, and shows a dash when only some are free. The matrix's `⋯`, or a
+  right-click on it, lists `Refine U₁₁` and the rest as checkboxes, one per independent
+  direction. An element the symmetry ties to another (`= U₁₁`) moves with it. GSAS-II
+  has one U flag per atom. FullProf and TOPAS take a code or a name per element. So the
+  box covers the usual case and the menu the rare one. No toggle is added.
+  Item 48: yes, for a sum. `= CA1.occ + CA2.occ` already works. Any formula linear in
+  its names, k + Σ c·name, is a tie to those parameters. A formula that is not linear,
+  such as `CA1.occ * CA2.occ`, may name user variables only (ruled 2026-11-07). Its
+  refusal offers `Make CA1.occ a user variable`. A bare `CA1` names no single value. The
+  name list offers `CA1.occ` and `CA1.biso` as you type it, and `Enter` inserts the
+  highlighted one. Typed past the list, it is now refused by name.
+
+  *Review.* `/code-review high --fix` over this branch found two defects, both fixed. A
+  space-group row walked to with ↑ landed under the sticky heads, 28 px hidden. The
+  list's scroll padding now clears them, and the browser walk presses the keys. A
+  case-folded match refused a new variable such as `b` in LaB6. Only a label in its own
+  case is refused now.
+
+  *Measured* (local, macOS arm64, `[dev]` plus playwright 1.66 with the cached chromium,
+  another runner's suite on the machine at times). The fast selection: 19 015 passed, 559
+  skipped, 31 xfailed. No pytest test was added: the new checks extend existing ones. vitest:
+  1363 passed in 88 files, six of them new. Every `tests/*_browser.py` file: 261 passed.
+
+  *Settled under the style guide and design Rule 1.*
+  The polyhedra switch is the Checkbox register ("anything else is on"). The rule is
+  `--line-strong`, the bracket's line. The space-group heads take the atom table's head
+  drawing. The bare label is refused, never read as the edited value's own field, because
+  Rule 1 surfaces an input that leaves a choice open.
+
+  *Rejected alternatives (Yue reviews items 8 and 29 on the next page).*
+  Item 8: the polyhedra on a second line under the species. Rejected: a key line costs
+  graph height, and the rule separates them on one line. Item 29: the heads over the old
+  bordered box. Rejected: a box inside the dialog's box is the pattern Yue questioned on
+  screen 2. Item 54: the value moved next to the name. Rejected: a short name would still
+  stand far from its value, since the name column is as wide as the longest name.
+
+  *Questions for Yue.*
+  1. Item 54: should the name list write an instrument value by the shorter name the
+     reader already takes, `geometry.sample_displacement` for
+     `instrument.geometry.sample_displacement`? Fluorapatite's popover would fall from
+     48.9em to about 42em. It changes the names a person sees and types, so it is yours.
+  2. Item 48: should a bare label mean the edited value's own field, so `= 1 - CA1` in
+     CA2's occupancy reads `1 - CA1.occ`? Not built, since Rule 1 surfaces the choice.
+
+  *Next.* Yue reviews screens 8, 25, 29 and 54 on the next review page, and answers the
+  two questions. The swap's pull request merges this one after it lands.
+
+- **2026-12-18, plan menu** — Yue's three rulings of 2026-12-18, each quoted in a checklist
+  item above. The Plan menu's built-in plans now come in order of use: general-purpose,
+  then lab, then series, then magnetic. A plan the open project cannot use is greyed. Its
+  hover says why, and a click refuses it with the same words. On fap every lab plan stays
+  live. On nac, a synchrotron capillary, only `lab_bragg_brentano` of the lab plans greys,
+  for its stated capillary (amended under Yue's "only when certain", below). Both grey the
+  series plan and the two magnetic plans. Yue confirmed greying over hiding the same day: "dim
+  unavailable items".
+  PR #2368 carries this work.
+
+  *Built.* (1) The headings read `Saved plans` and `Built-in plans`, in the style #2363 set.
+  (2) `GET /api/plans` lists the presets in the menu's order. Each row adds `group` and
+  `unavailable`, a reason or `null` (`rietx/gui/plan_menu.py`). (3) The menu greys a row with
+  a reason. The row stays focusable (`aria-disabled`, WAI-ARIA's menu pattern), and a click
+  puts the reason in the panel's refusal line and stores nothing. The menu asks the route
+  again each time it opens, since staging a series moves no node. (4) The manual's plan menu
+  moved from `gui-guide.md` to `gui-menus.md` § The plan menu, with a table of what greys
+  each plan. `gui-guide.md` fell from 48 328 to 47 739 characters. The old text said a
+  preset for another mode is greyed. It only gains a `Not for` tooltip, and the page now
+  says so. (5) The two record-only rulings are ticked items above.
+
+  *Where the group lives.* No field of `PLAN_INFO` separates the groups: `modes` does not,
+  and the titles are prose. So the group is data, `plan_menu.PLAN_GROUPS`, keyed by preset
+  name and held equal to `PLAN_PRESETS` by a pytest. It sits in the GUI server rather than
+  in `PLAN_INFO`, so `capabilities()` and its meta-tests do not move. It sits in Python
+  rather than TypeScript because the applicability tests read the model and the package's
+  anode table, and one table then carries both facts.
+
+  *What decides each preset.*
+
+  | Group | Presets | Greyed when |
+  |---|---|---|
+  | general | `mccusker_default`, `mccusker_structural`, `pawley_default`, `profile_only` | never |
+  | lab | `lab_bragg_brentano`, `lab_calibrate`, `lab_sample_refine` | a neutron source (CW or TOF). Any X-ray source keeps them, whatever its wavelength. *Amended 2026-12-18* under Yue's "only when certain": the first build also greyed one X-ray line that `background.identify_anode` matches to no tabulated Kα1 |
+  | lab | `lab_bragg_brentano` only | also a geometry stated as `debye_scherrer` or `flat_plate_transmission`; `unstated` is no evidence |
+  | series | `series_sample_refine` | fewer than two patterns staged under Series, the count the Series panel needs to run |
+  | magnetic | `magnetic_structural`, `magnetic_width` | no atom with `moment` set |
+
+  A mode mismatch still greys nothing. `resolve_plan` runs `mccusker_default` as
+  `profile_only` or `pawley_default` in the other modes, so "not for this mode" is not
+  "cannot use". Its tooltip keeps the `Not for <mode>` prefix.
+
+  *Measured.* fap greys `series_sample_refine`, `magnetic_structural`, `magnetic_width`.
+  nac greys those and `lab_bragg_brentano`, with "For a Bragg-Brentano flat plate. This
+  project's geometry is a Debye-Scherrer capillary." (After the amendment below; the first
+  build greyed all three lab plans on nac.) Read off both examples by
+  `tests/test_gui_plan_menu_browser.py`, with real clicks in chromium. Tab reaches a greyed
+  row. A mouse click on one shows its reason and leaves `GET /api/plan` unchanged.
+  Playwright's own `click()` waits for an `aria-disabled` element to become enabled, so the
+  test clicks the row's centre with the mouse.
+
+  *Settled under rules and practice.* (i) Refuse a greyed plan rather than allow it with a
+  warning: `gui/STYLE.md` is silent, and the brief said refuse where it is. (ii) A greyed row
+  draws as a disabled one does, the muted ink at 0.45 opacity (`app.css`'s
+  `button:disabled`), so the menu has one grey. The first build had muted ink alone, which
+  read darker than `Revert to`. (iii) A greyed row stays focusable, from WAI-ARIA's menu
+  pattern. (iv) The preset the project holds is never greyed, refused or hidden, edited or
+  not, since the project already uses it. (v) The
+  reason is two short sentences: what the plan is for, then what the project has.
+  (vi) `gui/STYLE.md` § Components gains the greying rule, marked as waiting on Yue.
+
+  *Questions for the maintainer.* (1) Grey or hide: answered, "dim unavailable items"
+  (Yue, 2026-12-18). (2) The lab test calls any single X-ray wavelength that is no tabulated
+  Kα1 a synchrotron. A Ga or In metal-jet tube, or a W tube, reads the same and is refused.
+  Acceptable, or should those plans grey without refusing? (3) `lab_sample_refine` and
+  `lab_calibrate` are sound on a synchrotron with a calibrated instrument. Greying them there
+  follows your "lab only" grouping. Confirm. *Questions 2 and 3 answered* (Yue,
+  2026-12-18): "only when certain". A plan greys only when the package is certain it does
+  not apply. So the lab plans grey for a neutron source (CW or TOF), and would for a source
+  the project states is synchrotron, but the schema has no such statement. A single X-ray
+  wavelength greys nothing. `lab_calibrate` and `lab_sample_refine` never grey for an X-ray
+  source. `lab_bragg_brentano` keeps its geometry test. Built in the same PR:
+  `plan_menu._not_a_tube` tests the source kind alone, and `identify_anode` is no longer
+  read. nac now greys `lab_bragg_brentano`, the series plan and the two magnetic plans. (4) The series plan greys until two patterns are
+  staged. A person who chooses the plan before staging the files meets the refusal. Keep, or
+  leave the series plan live? (5) The groups have no separator or subheading between them.
+  Add one?
+
+  *Gates.* Run on macOS arm64, Python 3.12, in the worktree's `[dev]` venv with playwright
+  installed, on main merged in, a local dist built and `RIETX_STALE_DIST=skip`. Load average
+  about 26, with another session's suite running. Fast suite: 18990 passed, 559 skipped, 31
+  xfailed, 3 failed. The two `test_the_file_menu_moves_nothing` rows were the stale test
+  fixed after the run; both pass alone. `test_gui_inventory_browser.py`'s keys row passed
+  alone (2 passed with its plan row). The added tests cost 10.5 s on that run, 7.4 s of it
+  the browser file's two cases. vitest: 87 files, 1356 tests passed. svelte-check: 0 errors,
+  0 warnings. ruff clean. vale over the manual and tutorials: 0 errors. `tests.reader_output`:
+  unchanged. *Generality*: not dispatched. `gui/plan_menu.py` moves no fitted value, verdict
+  or file read. It greys a menu row, and `gui/` is outside the audit's walk beyond its import
+  and symmetry files. The one judgement in it, the single-wavelength lab test, is question 2.
+
+  *Review.* `/code-review high --fix origin/main..HEAD` found two. (1) Fixed: the preset
+  the project holds could show greyed, and a click back to it after an edit was refused.
+  (2) Declined, and carried as question 3: the two-step lab plans are sound on a synchrotron
+  standard, so greying them there is a call on the grouping Yue ruled.
+
+  *Also fixed.* `tests/test_gui_layout_browser.py::test_the_file_menu_moves_nothing` had
+  gone stale on main, and CI runs no browser test. The File menu gained `Show in Finder`
+  (its words follow the platform), and #2347 folded the four program rows into
+  `For another program…`. The test now pins the menu as built. No other browser test or
+  vitest names an old program row; `lib/filemenu.test.ts` names the programs only as the
+  dialog's list.
+
+  Next: Yue answers questions 2 to 5. Each answer is one line or one predicate in
+  `rietx/gui/plan_menu.py` or `next/plan.ts`.
 
 - **2026-12-18, the swap** — `rietx gui` now opens the rebuilt page at `/`, and it is the
   only page. The first page, its nineteen panels and the `--new` flag are deleted, and `/next`
