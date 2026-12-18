@@ -137,6 +137,12 @@ on the main surface, so the third task is a brief, and no code precedes the ruli
 
 ### Inherited
 
+- From WP-2243 (2026-12-16): Yue asked of the series workflow's First fit step, "do we make
+  allowance for the fact that maybe we do one phase as pawley and one phase as rietveld?" The
+  step now names each phase's method where they differ, off `Phase.intensities`, and a series
+  carries the intensities. No GUI control sets the method, in the Refinement workflow or the
+  text document, so a person can reach such a fit only from Python. That control is part of the
+  open task on the GUI's display of a per-phase mode.
 - From WP-2317 (2026-12-03, R10): a Pawley fit's last stage now re-solves once when its
   solve changed which reflections overlap. The gate reads `mode == "pawley"`, so a Pawley
   phase beside Rietveld ones still ends a width-reshaping stage under its start's groups,
