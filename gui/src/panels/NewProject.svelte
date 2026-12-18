@@ -331,7 +331,7 @@
                 && wiz.pattern.format.options.includes(o.name)) as opt (opt.name)}
               <label class="inline">
                 <Help for="reader_options:{opt.name}">{opt.name}</Help>
-                <input class="mono" value={wiz.readerOptions[opt.name] ?? ""}
+                <input class="textfield mono" value={wiz.readerOptions[opt.name] ?? ""}
                   inputmode={opt.kind === "int" ? "numeric" : undefined}
                   onchange={(e) => rereadPattern(opt.name,
                     (e.currentTarget as HTMLInputElement).value.trim())} />
@@ -384,7 +384,7 @@
           <div class="tc">
             <label class="inline">
               <span class="muted">Space group</span>
-              <input class="mono" bind:value={wiz.cellDraft.symbol} onchange={lookupSymbol} />
+              <input class="textfield mono" bind:value={wiz.cellDraft.symbol} onchange={lookupSymbol} />
             </label>
             {#if wiz.cellDraft.facts}
               <p class="muted">{wiz.cellDraft.facts.setting}; {wiz.cellDraft.facts.constraints}</p>
@@ -393,7 +393,7 @@
                   <label class="fld">
                     <span class="muted"><Help for="parameters:phases.*.cell.{name}"
                       >{CELL_GLYPH[name] ?? name}</Help>{name in CELL_GLYPH ? " (°)" : " (Å)"}</span>
-                    <input class="mono" bind:value={wiz.cellDraft.cell[name]} />
+                    <input class="textfield mono" bind:value={wiz.cellDraft.cell[name]} />
                   </label>
                 {/each}
               </div>
@@ -475,7 +475,7 @@
                     {/each}
                   </select>
                 {:else}
-                  <input class="mono" value={wiz.values[f.name] ?? ""}
+                  <input class="textfield mono" value={wiz.values[f.name] ?? ""}
                     placeholder={f.kind === "optnumber" ? "default" : ""}
                     oninput={(e) => setValue(f.name, (e.currentTarget as HTMLInputElement).value)} />
                 {/if}
@@ -507,7 +507,7 @@
         <label class="fld">
           <span class="muted">Name</span>
           <span class="pjn">
-            <input value={wiz.name}
+            <input class="textfield" value={wiz.name}
               oninput={(e) => { wiz.name = (e.currentTarget as HTMLInputElement).value; wiz.nameSet = true; }} />
             <span class="muted">.rex</span>
           </span>
@@ -515,7 +515,7 @@
         <label class="fld">
           <span class="muted">Where</span>
           <span class="pjn">
-            <input value={wiz.where}
+            <input class="textfield" value={wiz.where}
               oninput={(e) => { wiz.where = (e.currentTarget as HTMLInputElement).value; wiz.whereSet = true; }} />
             <button class="ghost" onclick={() => (picking = true)}>Browse…</button>
           </span>

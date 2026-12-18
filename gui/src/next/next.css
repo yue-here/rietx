@@ -122,13 +122,12 @@ textarea::placeholder {
 /* A dialog field (`gui/STYLE.md` § Components): a bordered box, because it
    is a control, drawn as the Parameters filter box is (the strong rule, the
    button's radius, the panel ground) and as tall as a button, so a field
-   and its Browse… line up. Zero specificity, so a panel that draws its own
-   field keeps it. The New project and export dialogs' Name and Where took
-   the browser's own box until Yue asked whether they matched (2026-12-18:
-   "are the text fields for project consistent with our other text field
-   formats?"). */
-:where([role="dialog"]) :where(input:not([type="checkbox"], [type="radio"], [type="range"],
-                                         [type="file"], [type="color"])) {
+   and its Browse… line up. A form opts in by the class, so a dialog that
+   draws its own fields never gets half of this drawing. The New project and
+   export dialogs' fields took the browser's own box until Yue asked whether
+   they matched (2026-12-18: "are the text fields for project consistent
+   with our other text field formats?"). */
+input.textfield {
   height: 30px;
   box-sizing: border-box;
   padding: 0 10px;

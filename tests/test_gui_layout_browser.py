@@ -886,7 +886,7 @@ BASELINE_GAPS = """() => {
   };
   return [...document.querySelectorAll(".nrow")].map((row) => {
     const first = row.querySelector(
-      ".nbody .fname, .nbody .file span, .nbody p, .nbody .line > span, .nbody .fld > span");
+      ".nbody .fname, .nbody .slot > span, .nbody .file span, .nbody p, .nbody .line > span, .nbody .fld > span");
     return {row: row.getAttribute("aria-label"),
             gap: at(row.querySelector(".nlabel"), "afterbegin") - at(first, "afterbegin")};
   });

@@ -484,7 +484,7 @@
         <span class="muted">Name</span>
         <span class="pjn">
           <!-- svelte-ignore a11y_autofocus -->
-          <input bind:value={dialog.name} autofocus
+          <input class="textfield" bind:value={dialog.name} autofocus
             oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
           {#if dialog.kind === "copy"}<span class="muted">.rex</span>{/if}
         </span>
@@ -492,7 +492,7 @@
       <label class="fld">
         <span class="muted">Where</span>
         <span class="pjn">
-          <input bind:value={dialog.where}
+          <input class="textfield" bind:value={dialog.where}
             oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
           <button type="button" class="ghost" onclick={() => (browse = "where")}>Browse…</button>
         </span>

@@ -602,10 +602,10 @@ npm --prefix gui test && npm --prefix gui run check
     it. The button inside it went. The footer's "Choose a pattern file." is hidden while the
     box asks, and Create's hover gives the reason. The answer to his question: the Name and
     Where fields did **not** match. They were the browser's own box, square, in mono, shorter
-    than the Browse… beside them. A text field in any dialog that draws none of its own now
-    takes one drawing (`next/next.css`): the Parameters filter box's rule and radius, a
-    button's height, the words' face. The export and Save a copy dialogs' Name and Where took
-    it too.
+    than the Browse… beside them. Every text field in New project, and Name and Where in the
+    export and Save a copy dialogs, now take one drawing, the class `textfield` in
+    `next/next.css`: the Parameters filter box's rule and radius, a button's height. Name and
+    Where take the words' face, as the prototype sets them.
   - **7, Background.** What "×1" meant: the band is drawn at 3 esd, and ×5 and ×20
     multiplied it to 15 and 60 esd, so a band thinner than the curve's line can be seen. The
     title already followed the multiplier. The answer to "Can the user adjust the ESD?": yes,
@@ -638,10 +638,12 @@ npm --prefix gui test && npm --prefix gui run check
     still says the same thing twice.
 
   *Questions left.*
-  1. Two dialogs still draw their own fields at other sizes: Plan settings (`.grid input`,
-     a smaller box on the page ground) and the instrument dialog (`.fld input`, the control
-     radius). Should they take the one dialog field too? It is a two-line change each, and
-     each dialog's rows grow a little.
+  1. Four dialogs still draw their own fields: Plan settings (`.grid input`, a smaller box
+     on the page ground), the instrument dialog (`.fld input`, the control radius), the space
+     group search (`.row input`) and the folder browser (`.nav input`). Should they take
+     `textfield` too? Each is a class and a deleted rule, and each dialog's rows grow a little.
+     The code review found that a rule applied to every dialog gave these a mix of two
+     drawings, so the class is opt-in.
   2. The STYLE rule on findings lists said each line names the thing **and its state**. A
      wholly lost setting now names the thing alone, since the heading states it. The rule is
      marked amended 2026-12-18 and waits on Yue.
