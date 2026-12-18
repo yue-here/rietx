@@ -2295,7 +2295,9 @@
                     </span>
                   {/if}</td>
                 {/each}
-                <td>{#if r === 0}<span class="muted">Å²</span>{/if}</td>
+                <!-- the unit stands beside the whole matrix, centred on its
+                     three rows (the maintainer, round 3, 2026-12-18) -->
+                {#if r === 0}<td class="uunit" rowspan="3"><span class="muted">Å²</span></td>{/if}
                 <td></td>
               </tr>
             {/each}
@@ -3058,6 +3060,10 @@
   .atomtab thead tr.group th {
     height: auto;
     padding-top: 6px;
+  }
+
+  .atomtab td.uunit {
+    vertical-align: middle;
   }
 
   /* an element's name, muted as the table's heads are */
