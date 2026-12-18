@@ -308,7 +308,7 @@ def _lines(rows: list[ReflectionRow], groups: list[list[int]], name: str
             f"occupancies and scale.")
     lines = [CalculatedLine(
         two_theta=_centroid(rows, g), intensity=inten[k],
-        relative_intensity=100.0 * inten[k] / strongest,
+        relative_intensity=100.0 * (inten[k] / strongest),
         members=tuple(rows[i] for i in sorted(g, key=lambda i: rows[i].two_theta)))
         for k, g in enumerate(groups)]
     lines.sort(key=lambda ln: ln.two_theta)

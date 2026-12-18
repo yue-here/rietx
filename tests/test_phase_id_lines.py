@@ -137,6 +137,20 @@ def test_a_huge_merge_width_joins_everything_and_a_tiny_one_nothing():
     assert len(huge[0].members) == sum(len(ln.members) for ln in base)
 
 
+def test_the_strongest_line_is_exactly_100_whatever_its_intensity():
+    """``100 * x / x`` is not 100.0 for every x in floating point (it is
+    100.00000000000001 for the x below), so the scaling divides first."""
+    from types import SimpleNamespace
+
+    from rietx.phase_id.lines import _lines
+
+    x = 847433.8895034958
+    assert 100.0 * x / x != 100.0   # the trap: the old order of operations
+    row = SimpleNamespace(intensity=x, two_theta=30.0)
+    (line,) = _lines([row], [[0]], "synthetic")
+    assert line.relative_intensity == 100.0
+
+
 def test_merging_the_doublet_keeps_each_reflection_in_one_line():
     merged = calculated_lines(_halite(), _cu(), (20.0, 80.0), merge_width=0.3)
     assert all({m.line for m in ln.members} == {0, 1} for ln in merged)

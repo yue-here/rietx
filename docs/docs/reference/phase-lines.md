@@ -63,7 +63,7 @@ A magnetic phase's nuclear and magnetic shares of one reflection are one line to
 
 ### `merge_width` joins what a peak search would not separate
 
-The strongest line not yet taken takes every untaken line within `merge_width` of it, ties going to the lower 2θ, across emission lines.
+The strongest line not yet taken takes every other line not yet taken within `merge_width` of it, ties going to the lower 2θ, across emission lines.
 So every member lies within `merge_width` of its group's strongest line, a group spans at most twice the width, and a weak line never starts a group that a strong neighbour would have joined.
 That is the order a peak search meets them in: the strong peak is found and its weak neighbour hides inside it.
 The width is yours to choose, because it is a fact about your instrument and sample, typically a fraction of the peak width you observe.
