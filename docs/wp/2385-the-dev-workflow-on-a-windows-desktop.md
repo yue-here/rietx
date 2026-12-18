@@ -113,18 +113,33 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
     too; browser tests read the clipboard by line, press `ControlOrMeta`, read the page's
     modifier glyph, and pin Menlo metrics only on a Mac; `rietx watch` sends the inode as a
     string; `session_usage.py` finds project directories by Claude Code's slug (any
-    non-alphanumeric is `-`).
+    non-alphanumeric is `-`); the six scripts that write committed text (the WP and API
+    indexes, reference pages, GUI build and vendor records, shard times) write LF, and a test
+    fails on committed text outside the data folders carrying a CR.
+  - *Review* (`/code-review high --fix`): one finding fixed. This branch's own index
+    regeneration had committed CRLF, 1028 lines, since `.gitattributes` turns conversion off.
+    One skipped, outside the diff: the documented `python -m rietx.viz.theme >
+    gui/src/tokens.css` writes CRLF through a Windows stdout (UTF-16 under PowerShell); the new
+    test catches it before a commit, and an output-path argument would fix it.
   - *Measured* (Windows 11, Ryzen 3900X, worktree `.venv` `[dev]` + playwright, Python
     3.12.16): GUI vitest 85 files, 1314 passed; svelte-check 0 errors. Hooks and portability
     157 passed, 1 skipped; watch app and runs 139 passed, 8 skipped; usage 12 passed. Browser
     files, serial, after all fixes: inventory, switch and watch 69 passed, 2 failed (the watch
     heading at `test_watch_browser.py:1256`, and inventory `[plan]`, which failed 2 of 4 runs
     and is WP-2378's row 104). Before the browser fixes all browser files serially: 23
-    failed, 227 passed. The last fast selection ran before the browser and watch commits: 55
-    failed, 18830 passed, 585 skipped, 23 errors, 49.5 min under `-n auto` with a ghostshift
-    runner on the same machine; 48 of the 55 were browser tests, the 23 errors the manual
-    build fixture, which passes alone. Full suite not run: a test-and-tooling WP, and the one
-    `src` change (the watch route's inode type) moves no measured number.
+    failed, 227 passed. Fast selection on the final tree bar the faster CR guard, `-n auto`,
+    nothing else running: 48 failed, 18862 passed, 585 skipped, 31 xfailed, 1 error, 52 min.
+    Against the first run's 18830 + 585, passed+skipped moved +32: 8 added tests plus
+    browser tests that now pass. Of the 48, 42 are browser tests: 11 inventory sections and
+    the recovery file timing out at 30 s under twelve workers (they pass serially), 15 layout
+    rows and the watch heading (§ Found by the browser tests), rxplot's band and one 3D-view
+    row. The other 6: `test_gui_dist` ×2 (by design on a branch), `test_merge_replay` ×2 (Git
+    2.35), and two guide scripts, which pass alone (29 passed, 9 min). The error is the
+    manual-build fixture, which passes alone. Added tests' seconds under that load: the CR
+    guard 24.1 s before it moved to `git grep` (4.3 s serial after), the ANSI-pipe report 7.4 s,
+    every other added test under 1.5 s; per file, `test_portability.py` 31.8 s. Full suite not
+    run: a tooling-and-test WP whose one `src` change (the watch route's inode type) moves no
+    measured number.
   - *Lanes*: one, `browser-tests-on-windows ~40`, 137 requests (3.42× its estimate), lane
     $9.03, main $4.23, saved $1.30 (+5 % of the session). It died once on the usage limit and
     was resumed by `SendMessage`. Selective policy on this machine's 2 sessions: +22 %.
