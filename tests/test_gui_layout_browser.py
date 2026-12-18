@@ -886,7 +886,7 @@ BASELINE_GAPS = """() => {
   };
   return [...document.querySelectorAll(".nrow")].map((row) => {
     const first = row.querySelector(
-      ".nbody .fname, .nbody .file span, .nbody p, .nbody .line > span, .nbody .fld > span");
+      ".nbody .fname, .nbody .slot > span, .nbody .file span, .nbody p, .nbody .line > span, .nbody .fld > span");
     return {row: row.getAttribute("aria-label"),
             gap: at(row.querySelector(".nlabel"), "afterbegin") - at(first, "afterbegin")};
   });
@@ -2036,7 +2036,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
     range, and its Show choice and a window's › repaint them in place. On the Background
     graph a term chip is a pending hold: the action bar counts it, the title
     says "Background preview", the head stays where it was, and the band is
-    refetched for it. Neither the chip nor "Band drawn" moves a place, and
+    refetched for it. Neither the chip nor "Band" moves a place, and
     Revert brings the title back. Every press is a real click. A project of its
     own, since the call that frees the background terms is written."""
     httpd, client = _serve(tmp_path_factory, "next-graphs")
@@ -2077,7 +2077,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         page.wait_for_selector(".chips .term:not([disabled])")
         page.wait_for_function(
             "document.querySelector('.gtitle b')?.textContent === 'Background (±3 esd)'")
-        page.wait_for_selector('[aria-label="Band drawn"] button:not([disabled])')
+        page.wait_for_selector('[aria-label="Band"] button:not([disabled])')
         _frames(page, 4)
         before = page.evaluate(SNAP, NEXT_GRAPHS)
         head = client.get("/api/project")[1]["head"]
@@ -2092,9 +2092,9 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         # pending, so nothing is written
         assert client.get("/api/project")[1]["head"] == head
         failures += [f"hold chip: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
-        page.locator('[aria-label="Band drawn"] button', has_text="×5").click()
+        page.get_by_role("group", name="Band", exact=True).get_by_role("button", name="±15", exact=True).click()
         _frames(page)
-        failures += [f"Band drawn ×5: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
+        failures += [f"Band ±15: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
         assert page.evaluate(PAINTED)[0] > 0
 
         page.locator(".actions button", has_text="Revert").click()

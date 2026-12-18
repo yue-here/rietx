@@ -228,12 +228,12 @@ every free parameter: equation {eq}`est-derived` of
 [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),
 with the background curve as the derived quantity. `rietx.gui.background`
 computes it. A free scale or Biso that trades against the background
-therefore widens it. The band is drawn at ±3 esd, and `Band drawn` at `×5` or
-`×20` draws it wider still. The title follows it, to ±15 or ±60 esd. A
-multiplier exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
+therefore widens it. `Band` chooses ±3 esd, the default, or ±15 or ±60 esd to
+see a thin band. The title follows. A
+wider band exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
 converges it describes the curvature there and nothing more. With no background
 term free there is no band, the title says `Background` alone, and the tooltip
-on `Band drawn` says why. The route
+on `Band` says why. The route
 behind it is `GET /api/background`.
 
 ```{image} ../screenshots/background-graph-light.png

@@ -18,7 +18,8 @@
    */
   import { ApiError, api } from "../api";
   import { EXPORT_KINDS, FOREIGN_LABEL, FOREIGN_ROW, PROGRAMS, type Entry, type ExportKind,
-           type LostGroup, type MenuItem, type Picture, fileMenu, folderOf, lostState,
+           type LostGroup, type MenuItem, type Picture, LOST_HEADING, fileMenu, folderOf, lostFirst,
+           lostState,
            projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
 
@@ -483,15 +484,15 @@
         <span class="muted">Name</span>
         <span class="pjn">
           <!-- svelte-ignore a11y_autofocus -->
-          <input class="mono" bind:value={dialog.name} autofocus
+          <input class="textfield" bind:value={dialog.name} autofocus
             oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
-          {#if dialog.kind === "copy"}<span class="muted mono">.rex</span>{/if}
+          {#if dialog.kind === "copy"}<span class="muted">.rex</span>{/if}
         </span>
       </label>
       <label class="fld">
         <span class="muted">Where</span>
         <span class="pjn">
-          <input class="mono" bind:value={dialog.where}
+          <input class="textfield" bind:value={dialog.where}
             oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
           <button type="button" class="ghost" onclick={() => (browse = "where")}>Browse…</button>
         </span>
@@ -501,16 +502,20 @@
         {#if k.also}
           <p class="muted also">Also writes {dialog.name.replace(/\.[^.]*$/, "")}{k.also} beside it.</p>
         {/if}
-        <section class="carry" aria-live="polite" aria-label="Not exported">
+        <section class="carry" aria-live="polite" aria-label="Cannot be exported">
           {#if !dialog.lost}
             <p class="muted">Checking…</p>
           {:else if dialog.lost.length}
-            <h3>Not exported:</h3>
+            <!-- the eye goes to the settings: the heading in the heading
+                 weight, each group's name muted, each setting in the ink with
+                 what the file states instead muted beside it, and a setting
+                 lost wholly first (Yue, 2026-12-18) -->
+            <h3>{LOST_HEADING}</h3>
             <!-- keyed by position: two phases may share a name -->
             {#each dialog.lost as g, gi (gi)}
               <h4>{g.group}</h4>
-              <ul>{#each g.items as it, i (i)}
-                <li><span>{it.setting}</span><span class="muted">{lostState(it)}</span></li>
+              <ul>{#each lostFirst(g.items) as it, i (i)}
+                <li><span>{it.setting}</span>{#if it.instead}<span class="muted">{lostState(it)}</span>{/if}</li>
               {/each}</ul>
             {/each}
           {:else if !dialog.error}
@@ -690,6 +695,13 @@
     gap: 10px;
   }
 
+  /* the program choice is as wide as its words: `.segmented` is a flex box
+     and would fill its grid cell with empty track (Yue, 2026-12-18: "I don't
+     like how the program selection bar extends far beyond the text") */
+  .fld > .segmented {
+    justify-self: start;
+  }
+
   .pjn {
     display: flex;
     align-items: center;
@@ -719,37 +731,46 @@
     overflow-y: auto;
   }
 
+  /* Three levels, told apart by ink and weight at one size (Yue, 2026-12-18:
+     "It looks like a lot of similar text, and there's not enough to
+     distinguish where the eye should be drawn"): the heading in the heading
+     weight, a group's name in the muted ink, and each setting in the ink,
+     set in under it. What the file states instead follows its setting in the
+     muted ink, beside it rather than at the far edge. */
   .carry h3,
   .carry h4 {
-    margin: 4px 0 2px;
-    font-size: var(--text-sm);
+    margin: 0;
+    font-size: var(--text);
     font-weight: 600;
+    color: var(--fg);
     text-transform: none;
     letter-spacing: normal;
   }
 
+  .carry h3 {
+    margin-bottom: 2px;
+  }
+
   .carry h4 {
+    margin-top: 8px;
     font-weight: normal;
+    color: var(--muted);
   }
 
   /* a flex row draws no bullet, so the group's items are set in by an indent */
   .carry ul {
-    margin: 0;
+    margin: 2px 0 0;
     padding-left: 1em;
     list-style: none;
   }
 
-  /* the setting, then how the file states it, on one line; where the two do
-     not fit, the state wraps under the setting, still at the right */
+  /* the setting, then how the file states it; where the two do not fit, the
+     state wraps under the setting */
   .carry li {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 1.5em;
-  }
-
-  .carry li > :last-child {
-    margin-left: auto;
-    white-space: nowrap;
+    column-gap: 0.75em;
+    line-height: 1.5;
   }
 
   .carry a {

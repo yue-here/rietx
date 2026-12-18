@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXPORT_KINDS, FOREIGN_ROW, PROGRAMS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
-         folderOf, keyLabel, lostState, projectStem, projectTip, revealLabel, shortcut } from "./filemenu";
+         folderOf, keyLabel, LOST_HEADING, lostFirst, lostState, projectStem, projectTip, revealLabel,
+         shortcut } from "./filemenu";
 
 const OPEN: MenuState = {
   hasProject: true, busy: false, hasResult: true, nPhases: 2, mode: "rietveld",
@@ -168,11 +169,17 @@ describe("the File menu", () => {
 });
 
 describe("the export dialog's list", () => {
-  it("marks a setting left out, and one stated approximately with its equivalent", () => {
-    // the maintainer's ruling of 2026-12-17 (WP-2378): "Not exported:" then a
-    // structured list of what is not exported or partly exported
-    expect(lostState({ setting: "Background", instead: null })).toBe("not exported");
+  it("marks a setting stated approximately with its equivalent, and leads with what is lost", () => {
+    // the maintainer's ruling of 2026-12-17 (WP-2378): a heading, then a
+    // structured list of what is not exported or partly exported. On
+    // 2026-12-18 the heading became "Cannot be exported:", and a setting left
+    // out wholly takes no words of its own beside it, since the heading says them
+    expect(LOST_HEADING).toBe("Cannot be exported:");
+    expect(lostState({ setting: "Background", instead: null })).toBe("");
     expect(lostState({ setting: "Exact Voigt peak shape", instead: "as TCH pseudo-Voigt" }))
       .toBe("partly: as TCH pseudo-Voigt");
+    const items = [{ setting: "Axial divergence", instead: "as S_L, D_L" }, { setting: "Background", instead: null },
+                   { setting: "Voigt", instead: "as TCH" }, { setting: "Box", instead: null }];
+    expect(lostFirst(items).map((it) => it.setting)).toEqual(["Background", "Box", "Axial divergence", "Voigt"]);
   });
 });

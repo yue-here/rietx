@@ -2771,7 +2771,14 @@ describe("the start screen and the New project dialog", () => {
     });
     expect(dialog()).toBeTruthy();
     expect(inDialog("Create project")?.disabled).toBe(true);
-    expect(dialog()!.textContent).toContain("Choose a pattern file.");
+    // the pattern's dashed box is the one control and the only place that
+    // asks for the file; Create's hover gives the reason (Yue, 2026-12-18:
+    // "Choose a pattern file button is a button within a box. Do we need
+    // both? Also, choose a pattern file is written twice")
+    expect(dialog()!.textContent!.match(/Choose a pattern file/g)).toHaveLength(1);
+    expect(dialog()!.querySelector("label.slot")!.textContent!.trim()).toBe("Choose a pattern file…");
+    expect(dialog()!.querySelector(".slot .file, .slot button")).toBeNull();
+    expect(inDialog("Create project")?.title).toBe("Choose a pattern file.");
 
     await stagePattern();
     // the reader that claimed it, in its own words — not the extension
