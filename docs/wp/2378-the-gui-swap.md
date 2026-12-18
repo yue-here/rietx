@@ -629,7 +629,17 @@ npm --prefix gui test && npm --prefix gui run check
   leave the series plan live? (5) The groups have no separator or subheading between them.
   Add one?
 
-  *Gates.* GATES
+  *Gates.* Run on macOS arm64, Python 3.12, in the worktree's `[dev]` venv with playwright
+  installed, on main merged in, a local dist built and `RIETX_STALE_DIST=skip`. Load average
+  about 26, with another session's suite running. Fast suite: 18990 passed, 559 skipped, 31
+  xfailed, 3 failed. The two `test_the_file_menu_moves_nothing` rows were the stale test
+  fixed after the run; both pass alone. `test_gui_inventory_browser.py`'s keys row passed
+  alone (2 passed with its plan row). The added tests cost 10.5 s on that run, 7.4 s of it
+  the browser file's two cases. vitest: 87 files, 1356 tests passed. svelte-check: 0 errors,
+  0 warnings. ruff clean. vale over the manual and tutorials: 0 errors. `tests.reader_output`:
+  unchanged. *Generality*: not dispatched. `gui/plan_menu.py` moves no fitted value, verdict
+  or file read. It greys a menu row, and `gui/` is outside the audit's walk beyond its import
+  and symmetry files. The one judgement in it, the single-wavelength lab test, is question 2.
 
   *Review.* `/code-review high --fix origin/main..HEAD` found two. (1) Fixed: the preset
   the project holds could show greyed, and a click back to it after an edit was refused.
