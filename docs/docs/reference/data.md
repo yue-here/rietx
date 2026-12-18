@@ -125,7 +125,7 @@ A project keeps its excluded regions in its own document rather than in the patt
 
 Never subtract an estimated background from `intensity`.
 Subtracting changes the counting statistics that `sigma` describes and leaves `sigma` as it was.
-Hold the curve with `BackgroundFixedPlusChebyshev`, or refine it under the smoothness penalty of `BackgroundPSpline` ([Background](instrument.md#background)).
+Hold the curve with `BackgroundFixedPlusChebyshev`, or refine it under the smoothness penalty of `BackgroundPSpline` ([Background models](background.md)).
 
 ### Plotting a pattern
 
