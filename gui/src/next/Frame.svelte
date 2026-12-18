@@ -290,7 +290,7 @@
   /** the head the open read is at, and how many reads there have been. A
    *  report at head null is Parameters' load at mount, before the shell knew
    *  a head: it measured the page's first project. */
-  let measuring: string | null = null;
+  let measuring: string | null | undefined = null;
   let reads = 0;
   /** the last report, kept so a read after it needs no new one */
   let lastTable: { head: string | null; need: number } | null = null;
@@ -325,7 +325,20 @@
 
   /** whether a report at `at` measured the project read last */
   const measures = (at: string | null) =>
-    reads === 0 || at === measuring || (at === null && reads === 1);
+    reads === 0 || measuring === undefined || at === measuring || (at === null && reads === 1);
+
+  /** Another project is being asked for: the server may switch, and its next
+   *  run frame reload Parameters, before the open's answer arrives. So any
+   *  report until then is the next project's (`measuring` undefined); a run is
+   *  refused while an open is in flight, so no fit can report in between. A
+   *  refused open shuts the window again. */
+  function expectOpen(): () => void {
+    measureOpen = true;
+    measuring = undefined;
+    return () => {
+      if (measuring === undefined) measureOpen = false;
+    };
+  }
 
   function takeTable(need: number) {
     measureOpen = false;
@@ -1281,11 +1294,13 @@
   async function open(path: string): Promise<string> {
     // a write still on the timer lands first, for the project it was made in
     await recoveryWriter.flush();
+    const refused = expectOpen();
     try {
       // opened() writes the session's first entry, the open among it
       await opened(await api.openProject(path));
       return "";
     } catch (error) {
+      refused();
       openError = (error as Error).message;
       return openError;
     }
@@ -1295,11 +1310,13 @@
     // a write still on the timer lands first: after a reset it would otherwise
     // re-create the copy the server has just discarded (WP-2209)
     await recoveryWriter.flush();
+    const refused = expectOpen();
     try {
       const doc = reset ? await api.resetExample(name) : await api.openExample(name);
       await opened(doc);
       return "";
     } catch (error) {
+      refused();
       openError = (error as Error).message;
       return openError;
     }

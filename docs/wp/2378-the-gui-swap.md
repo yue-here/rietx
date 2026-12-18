@@ -607,7 +607,14 @@ npm --prefix gui test && npm --prefix gui run check
   still shut. The shell now opens it at the start of the open (`next/Frame.svelte:aimAt`).
   The switch test failed three runs of three without it, drawing `[785, 824]`. The
   reviewer's own patch, which rewrote the run frame's head on open, did not change that
-  test's result and was not kept. (2) A hidden Parameters tab at open measures nothing.
+  test's result and was not kept. After main was merged the same test failed once more,
+  under a load average near 28, again `[785, 824]`. Under load the server's frame for the
+  new project can arrive before the open's own answer. The window now opens before the
+  request goes (`next/Frame.svelte:expectOpen`), taking any report until the answer
+  names the head, and a refused open shuts it. Two runs of the switch test beside three
+  other browser files under `-n 6`, at load 23 to 27, then passed 28 of 28. The race
+  that failed could not be made to fail on demand, so this part has no test that fails
+  without it. (2) A hidden Parameters tab at open measures nothing.
   Declined: measuring on first show would widen the panel on a tab click (Settled (3)).
 
   *Settled.* (1) The need is the table's own box, its last column's 12 px padding included,
