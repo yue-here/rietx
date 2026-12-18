@@ -106,11 +106,13 @@ export function workflow(id: WorkflowId): Workflow {
 }
 
 /** The model panel's opening width for a workflow: its own where it
- *  declares one (`Workflow.panel`), never below the frame's `fallback`, and
- *  never leaving the graphs less than the splitter's `keep` of a `frame` that
- *  wide (WP-2240). */
-export function panelWidth(id: WorkflowId, frame: number, fallback: number, keep: number): number {
-  const want = workflow(id).panel ?? fallback;
+ *  declares one (`Workflow.panel`), or wider where the project's atom table
+ *  `need`s it (WP-2378), never below the frame's `fallback`, and never
+ *  leaving the graphs less than the splitter's `keep` of a `frame` that wide
+ *  (WP-2240). */
+export function panelWidth(id: WorkflowId, frame: number, fallback: number, keep: number,
+  need = 0): number {
+  const want = Math.max(workflow(id).panel ?? fallback, need);
   return Math.max(fallback, Math.min(want, frame - keep));
 }
 
