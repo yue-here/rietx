@@ -18,6 +18,7 @@ import pytest
 import rietx as rx
 from rietx._about import DIST_NAME, HDF5_EXTRA
 from rietx.io.formats.base import ScanNotChosen
+from rietx.io.formats.hdf5 import SUB_POISSON_MIN_POINTS
 from rietx.io.readers import identify_format, list_scans
 from tests.writers_hdf5 import (
     reel,
@@ -543,3 +544,100 @@ def test_a_found_span_that_fits_both_2theta_and_q_is_read_and_names_q(tmp_path):
                                      axis_name="x"), scan=0)
     assert [d.code for d in found] == ["PATTERN_X_AXIS_ASSUMED"]
     assert "momentum transfer" not in found[0].message
+
+
+# ------------------------------------------------- the Poisson self-check
+def test_a_noise_free_block_of_whole_numbers_is_read_and_reported(tmp_path):
+    """Issue #1618 item 1: whole numbers are read as counts, and a block with
+    no counting noise in it says so.  A report, never a refusal: the pattern
+    and its Poisson σ come back as the counts rule gives them."""
+    tt, block = reel(n_scans=2, noise=False)
+    pat, found = _read(write_nexus(tmp_path / "sim.nxs", tt, block), scan=1)
+    assert pat.intensity == list(block[1]) and pat.sigma is None
+    assert [d.code for d in found] == ["PATTERN_SUB_POISSON"]
+    note = found[0]
+    assert note.level == "warning" and note.where == ["sigma"]
+    assert note.value == pytest.approx(0.0)
+    assert "sim.nxs scan 1" in note.message
+    assert "errors dataset" in note.suggestion
+    # the prototype's form, the adjacent difference's spread against
+    # √(2·mean), reads this block as noisier than counts: its peak flanks
+    # dominate, which is why the check takes the DER_SNR median instead
+    y = block[1]
+    assert np.sqrt(np.sum(np.diff(y) ** 2) / np.sum(y[1:] + y[:-1])) > 1.0
+
+
+@pytest.mark.parametrize("mean", [0.05, 0.5, 2.0, 30.0, 1e4])
+def test_poisson_counts_at_any_level_read_silently(mean, tmp_path):
+    """The null: measured counts sit at a noise ratio near 1, from an
+    almost empty scan to a strong one, so none of them is reported."""
+    rng = np.random.default_rng(7)
+    # an almost empty scan needs more points for the check to speak at all:
+    # a stencil of three zero counts is no evidence and is left out
+    n = SUB_POISSON_MIN_POINTS + 4 if mean >= 2.0 else 1200
+    tt = np.linspace(10.0, 80.0, n)
+    expected = mean * (1.0 + 5.0 * np.exp(-0.5 * ((tt - 40.0) / 0.2) ** 2))
+    block = rng.poisson(expected, size=(50, n)).astype(np.float64)
+    # the null is tested only where the check runs, so most scans must reach it
+    stencil = 4.0 * block[:, 2:-2] + block[:, :-4] + block[:, 4:]
+    assert np.mean((stencil > 0).sum(axis=1) >= SUB_POISSON_MIN_POINTS) > 0.8
+    path = write_nexus(tmp_path / "counts.nxs", tt, block)
+    for scan in range(len(block)):
+        _, found = _read(path, scan=scan)
+        assert found == [], (scan, [d.message for d in found])
+
+
+def test_a_block_with_esds_or_a_rate_is_not_checked(tmp_path):
+    """The check asks whether the Poisson σ fits, so it runs only where that σ
+    is applied: a declared errors dataset is the σ, and a rate's is withheld."""
+    tt, block = reel(n_scans=1, noise=False)
+    _, found = _read(write_nexus(tmp_path / "esd.nxs", tt, block[0],
+                                 errors=np.sqrt(block[0])))
+    assert found == []
+    _, found = _read(write_nexus(tmp_path / "rate.nxs", tt, block[0] / 3.7))
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+
+
+def test_an_errors_dataset_with_no_positive_entry_is_checked(tmp_path):
+    """An errors dataset of zeros states no weight, so read_pattern drops it
+    and the Poisson σ applies: the self-check runs as it does with none."""
+    tt, block = reel(n_scans=1, noise=False)
+    pat, found = _read(write_nexus(tmp_path / "zero.nxs", tt, block[0],
+                                   errors=np.zeros_like(block[0])))
+    assert pat.sigma is None
+    assert sorted(d.code for d in found) == ["PATTERN_SIGMA_NONPOSITIVE",
+                                             "PATTERN_SUB_POISSON"]
+
+
+def test_a_scan_too_short_to_judge_is_not_checked(tmp_path):
+    tt, block = reel(n_scans=1, n_points=SUB_POISSON_MIN_POINTS + 3,
+                     noise=False)
+    _, found = _read(write_nexus(tmp_path / "short.nxs", tt, block[0]))
+    assert found == []
+    tt, block = reel(n_scans=1, n_points=SUB_POISSON_MIN_POINTS + 4,
+                     noise=False)
+    _, found = _read(write_nexus(tmp_path / "enough.nxs", tt, block[0]))
+    assert [d.code for d in found] == ["PATTERN_SUB_POISSON"]
+
+
+@pytest.mark.parametrize("name", [
+    "srm1976a_corundum_xpert.xy",          # lab X-ray, PANalytical
+    "rigaku_zno_counts.rasx",              # lab X-ray, Rigaku
+    "gsas2_d1b_ba6co6.xye",                # neutrons, D1B: the lowest, 0.46
+    "gsas2_llb3t2_prsrmno_10K.gda",        # neutrons, LLB
+])
+def test_measured_whole_count_patterns_stay_under_the_threshold(name):
+    """The threshold against real counts: whole-count patterns from other
+    readers, put through the same check, never report.  The two neutron
+    patterns read 0.46 and 0.57, below raw counts' 1, which is why the
+    threshold sits at a quarter and not a half."""
+    from pathlib import Path
+
+    from rietx.io.formats import hdf5
+
+    pat = rx.read_pattern(Path(__file__).parent / "data" / name, diagnostics=[])
+    assert pat.sigma is None
+    found = []
+    hdf5._sub_poisson(np.asarray(pat.intensity), path=Path(name), index=0,
+                      diagnostics=found)
+    assert found == []

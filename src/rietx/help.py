@@ -2032,8 +2032,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         anchor=_CONFIDENCE_GATE,
     ),
     "volume_too_small": HelpEntry(
-        title="Cell too small for one atom",
-        label="cell too small for one atom",
+        title="Cell under 15 Å³",
+        label="cell under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, the floor every search keeps unless the "
             "caller lowers it. Check the wavelength, which scales every volume by its "
@@ -2890,6 +2890,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "site's free directions, and no instrument or background is built from the "
             "file. The file's value is inside the limit. Set the parameter's min and "
             "max yourself where it should stay inside the limit."
+        ),
+    ),
+    "EXPORT_SETTING_CHANGED": HelpEntry(
+        title="A setting the other program's file cannot hold",
+        description=(
+            "The file for another program could not state this setting as rietx "
+            "computes it. The writer wrote the closest equivalent that program has, "
+            "or left the setting out, and the message says which. That program will "
+            "compute a slightly different pattern from this file until you set it "
+            "there. A writer does this only when called with strict=False, as the "
+            "GUI's export does."
+        ),
+    ),
+    "EXPORT_NOT_READ_BACK": HelpEntry(
+        title="The other program reads this file; rietx does not",
+        description=(
+            "The file states this setting exactly, in the other program's own terms, "
+            "so that program computes the same pattern rietx does. rietx's own reader "
+            "of the format refuses that form, so the file does not open back in "
+            "rietx. Keep the rietx project as the record. A writer does this only "
+            "when called with strict=False, as the GUI's export does."
         ),
     ),
     "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
@@ -3862,7 +3883,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "INDEX_VOLUME_TOO_SMALL": HelpEntry(
-        title="The cell is too small for one atom",
+        title="The cell is under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, so the grade is capped at medium. The "
             "search keeps that floor unless the caller lowers `min_volume`. A wrong "
@@ -4500,6 +4521,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`RefinementResult.sigma_rule` counts what the fit weighted by each rule."
         ),
     ),
+    "PATTERN_SUB_POISSON": HelpEntry(
+        title="Whole-number intensities with less noise than counts carry",
+        description=(
+            "The NeXus/HDF5 reader read a scan of whole numbers as counts, weighted by "
+            "the Poisson σ = √max(y, 1). Measured counts scatter from point to point by "
+            "about that σ, and this scan scatters far less. The code's value is the "
+            "ratio of the two: about 1 for raw counts, 0 for a scan with no noise. "
+            "It is measured from the second difference across every other point, "
+            "which cancels a sloping background, with the median ignoring the points "
+            "on peaks. A simulated pattern on a background fires it. So can counts "
+            "that were smoothed, interpolated or scaled down before rounding: counts "
+            "scaled by s read about √s. A simulated pattern with no background, or "
+            "crowded with peaks, can read above the threshold, so silence does not "
+            "show that a scan was measured. The reader keeps the values "
+            "and the Poisson σ. A fit to such a scan gives a χ² and GoF that measure "
+            "no counting error. The esds are scaled by χ², so a uniform scale cancels "
+            "from them, but those of a simulated or smoothed scan measure no counting "
+            "error either. A scan too short or too empty to judge, with fewer "
+            "than about 100 points that have counts within two steps, is not checked."
+        ),
+    ),
     "PATTERN_TOTAL_SCATTERING": HelpEntry(
         title="The file holds a total-scattering function, not a pattern",
         description=(
@@ -4582,7 +4624,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Some reflections have no emission line centred inside the fitted data. They "
             "stay in the list so that a stage can move them onto the data. A restraint "
             "pulls their intensities towards zero, so the value and its esd come from "
-            "the restraint and not from the data. Do not export or use these "
+            "the restraint and not from the data, except that under an instrument tail "
+            "a line's tail can carry part of its area onto the data, which then share "
+            "in its value. Do not export or use these "
             "intensities. Widen the fitted range if you need them."
         ),
     ),
@@ -4767,10 +4811,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "can be told apart. On a refinement the census is compared with the fitted "
             "widths, size and strain included, so it fires only when no phase's widths "
             "came within the factor. A phase the data cannot see is left out of that "
-            "comparison. On a refinement the check does not run, and its absence says "
+            "comparison. Under an instrument tail each line's width is the tailed "
+            "line's own full width at half maximum. On a refinement the check does not "
+            "run, and its absence says "
             "nothing about the widths, where a phase's width is set per reflection (a "
             "Stephens microstrain block or a width peak equation), where a "
-            "monochromator box or an instrument tail is convolved with each line, on a "
+            "monochromator box is convolved with each line, on a "
             "time-of-flight pattern, where the instrument's width law is not finite and "
             "positive, or where the pattern has no line to measure."
         ),
@@ -8088,6 +8134,105 @@ def help_for(path: str) -> HelpEntry | None:
     """
     key = help_key_for(path)
     return None if key is None else PARAMETER_HELP[key]
+
+
+#: How a leaf is spelled where its family's title spells it: the cell angles'
+#: title writes α, β, γ for the ``alpha``, ``beta``, ``gamma`` of the path.
+_LEAF_SYMBOL = {"alpha": "α", "beta": "β", "gamma": "γ"}
+
+#: A path that names a *group* of parameters rather than one (a writer that
+#: holds or frees a cell or a position as one flag), and the words for it.
+_GROUP_WORDS = {"cell": "Cell", "xyz": "Fractional coordinates"}
+
+#: Titles whose first word keeps its capital mid-sentence: a person's name,
+#: an acronym or a symbol.
+_PROPER_START = ("Caglioti", "Gaussian", "Lorentzian", "March-Dollase",
+                 "Pitschke", "Stephens", "Suortti", "TOF", "Z-matrix")
+
+#: How many atom labels a phrase lists before it counts the rest.
+_ATOMS_LISTED = 4
+
+
+def _setting_words(paths, structure=None, *, start: bool = True,
+                   place: bool = True) -> str:
+    """Name parameter dot-paths in the words a person reads (WP-2378).
+
+    A diagnostic keeps its paths in ``where``; its message names the same
+    parameters as the GUI names them: the family's :attr:`HelpEntry.title`,
+    each atom by its label and each phase by its name, read off
+    ``structure``.  The paths of one family in one phase are named once, so
+    the three bounded cell lengths of a phase read "Lattice parameter a, b, c
+    of fluorapatite" and seven bounded Biso read "Isotropic displacement
+    parameter of CA1, CA2, P1, O1 and 3 more in fluorapatite".  Several groups
+    are joined by "; ".
+
+    ``start=False`` lower-cases the first letter for a phrase set inside a
+    sentence, unless the title starts with a name (Caglioti, Stephens).
+    ``place=False`` leaves out the atoms and the phase, for a list that
+    already groups by them (the export dialog's).  A path no family claims is
+    named by its last word, so no message spells a dot-path.
+    """
+    groups: dict[tuple, dict] = {}
+    for path in paths:
+        parts = path.split(".")
+        phase = int(parts[1]) if (len(parts) > 1 and parts[0] == "phases"
+                                  and parts[1].isdigit()) else None
+        atom = int(parts[3]) if (phase is not None and len(parts) > 3
+                                 and parts[2] == "atoms"
+                                 and parts[3].isdigit()) else None
+        entry = help_for(path)
+        key = (id(entry) if entry is not None else parts[-1], phase)
+        group = groups.setdefault(key, {"entry": entry, "leaf": parts[-1],
+                                        "phase": phase, "leaves": [],
+                                        "atoms": []})
+        if parts[-1] not in group["leaves"]:
+            group["leaves"].append(parts[-1])
+        if atom is not None and atom not in group["atoms"]:
+            group["atoms"].append(atom)
+    phrases = list(dict.fromkeys(_group_words(g, structure, place)
+                                 for g in groups.values()))
+    text = "; ".join(phrases)
+    if not start and text and not text.startswith(_PROPER_START):
+        text = text[0].lower() + text[1:]
+    return text
+
+
+def _group_words(group: dict, structure, place: bool = True) -> str:
+    """One family in one phase, for :func:`_setting_words`."""
+    entry = group["entry"]
+    if entry is None:
+        leaf = group["leaf"]
+        words = _GROUP_WORDS.get(leaf, leaf.replace("_", " ").capitalize())
+    else:
+        words = entry.title
+        members = [glob.rsplit(".", 1)[-1] for glob, e in PARAMETER_HELP.items()
+                   if e is entry]
+        several = len(members) > 1 or "*" in members[0]
+        if several:
+            shown = [_LEAF_SYMBOL.get(leaf, leaf) for leaf in group["leaves"]]
+            tail = ", ".join(_LEAF_SYMBOL.get(m, m) for m in members)
+            stem = (words[:-len(tail)].rstrip() if words.endswith(" " + tail)
+                    else words)
+            words = f"{stem} {', '.join(shown)}"
+    phases = getattr(structure, "phases", None) or []
+    phase = group["phase"]
+    if phase is None or not place:
+        return words
+    ph = phases[phase] if phase < len(phases) else None
+    phase_name = ph.name if ph is not None else f"phase {phase + 1}"
+    if not group["atoms"]:
+        return f"{words} of {phase_name}"
+    atoms = getattr(ph, "atoms", None) or []
+    labels = [atoms[j].label if j < len(atoms) else f"atom {j + 1}"
+              for j in group["atoms"]]
+    rest = len(labels) - _ATOMS_LISTED
+    if rest > 0:
+        listed = f"{', '.join(labels[:_ATOMS_LISTED])} and {rest} more"
+    elif len(labels) > 1:
+        listed = f"{', '.join(labels[:-1])} and {labels[-1]}"
+    else:
+        listed = labels[0]
+    return f"{words} of {listed} in {phase_name}"
 
 
 def explain(name: str) -> HelpEntry | None:

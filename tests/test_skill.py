@@ -1232,7 +1232,7 @@ def test_the_verb_exclusions_are_live_and_reasoned():
 #: with the wrong block the next time one moves.
 #: ``GSAS_FIELD_`` is the record grammar the ``.EXP`` and ``.prm`` readers
 #: share, so its codes fire from either and carry neither suffix.
-FOREIGN_FILE_PREFIXES = ("RECIPE_", "TOPAS_", "FULLPROF_", "GSAS_PRM_",
+FOREIGN_FILE_PREFIXES = ("RECIPE_", "TOPAS_", "FULLPROF_", "GSAS_PRM_", "EXPORT_",
                           "GSAS_EXP_", "GSAS_FIELD_", "GSAS2_GPX_",
                           "GSAS2_INSTPRM_", "GSAS2_CIF_", "GSAS_IPARM_",
                           "JANA_")

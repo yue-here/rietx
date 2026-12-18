@@ -1171,3 +1171,8 @@ consumer that switched exhaustively on ``target`` now has a case it has never
 seen.  Nothing existing changes meaning: an instrument declaring no
 ``tail_extent`` fits bit for bit as before, and an older build refuses a
 document carrying the new target.
+
+Also in 0.63 (WP-2336): ``SeriesEntry.held_shift_over_esd``, for each path
+held on a pattern, how far a fit freeing that path alone would move it, in
+its own esds.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses an entry carrying the key.
