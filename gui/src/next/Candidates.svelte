@@ -34,7 +34,7 @@
    * after each run, and every index into it is dropped when a new answer
    * renumbers the candidates.
    */
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
 
   import { api } from "../api";
   import Help from "../Help.svelte";
@@ -52,6 +52,7 @@
     unindexedOf, type AdoptVerdict, type Candidate,
   } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
+  import { levelWord } from "../lib/report";
   import type { RunState } from "../lib/stream";
   import { serverScript, type Say } from "./console";
 
@@ -67,6 +68,7 @@
     onstep = () => {},
     onproject = () => {},
     oncandidate = () => {},
+    onhover = () => {},
     onadopted = () => {},
   }: {
     step?: number;
@@ -85,6 +87,9 @@
     onproject?: (doc: any) => void;
     /** the chosen candidate's lines for the Pattern graph, or none */
     oncandidate?: (overlay: CandidateOverlay | null) => void;
+    /** the lines of the candidate row under the pointer, or none: the Pattern
+     *  graph draws them dashed before a click chooses the row (inventory row 56) */
+    onhover?: (overlay: CandidateOverlay | null) => void;
     /** a candidate was adopted: the model moved and the window goes back to
      *  Refinement */
     onadopted?: () => void;
@@ -121,6 +126,9 @@
     extinction = null;
     pending = null;
     void choose(null);
+    // a row under a still pointer gets no pointerleave when its candidate
+    // is renumbered, so the old answer's dashed lines go here
+    void hover(null);
   }
 
   /** An engine event from the shell's stream: a search starting clears the
@@ -237,22 +245,56 @@
 
   // -- the candidate's lines on the Pattern graph (call 9) -----------------
 
-  /** which numbering a lines fetch belongs to: a new answer bumps it */
+  /** Each row's lines, asked for once per answer: a hovered row's lines are
+   *  the chosen row's when it is clicked. A cell too large to enumerate draws
+   *  no lines (null), and its volume says why. */
+  let linesOf = new Map<number, Promise<CandidateOverlay | null>>();
+  let linesFor: readonly Candidate[] | null = null;
+  function lines(i: number): Promise<CandidateOverlay | null> {
+    if (linesFor !== candidates) {
+      linesFor = candidates;
+      linesOf = new Map();
+    }
+    let got = linesOf.get(i);
+    if (!got) {
+      const map = linesOf;
+      got = api.candidateTicks(i).then(
+        (t: any) => ({ label: `#${i + 1}`, two_theta: t.two_theta ?? [], hkl: t.hkl ?? [],
+                       line: t.line, n_total: t.n_total ?? (t.two_theta?.length ?? 0) }),
+        () => {
+          // a failure is not remembered: the next hover or click asks again
+          if (map.get(i) === got) map.delete(i);
+          return null;
+        });
+      linesOf.set(i, got);
+    }
+    return got;
+  }
+
+  /** which choice a lines fetch belongs to: each choice bumps it */
   let era = 0;
   async function choose(i: number | null) {
     chosen = i;
     const mine = ++era;
     if (i === null || !candidates[i]) return oncandidate(null);
-    try {
-      const t = await api.candidateTicks(i);
-      if (mine !== era) return;
-      oncandidate({ label: `#${i + 1}`, two_theta: t.two_theta ?? [], hkl: t.hkl ?? [],
-                    line: t.line, n_total: t.n_total ?? (t.two_theta?.length ?? 0) });
-    } catch {
-      // a cell too large to enumerate draws no lines; its volume says why
-      if (mine === era) oncandidate(null);
-    }
+    const got = await lines(i);
+    if (mine === era) oncandidate(got);
   }
+
+  /** The row under the pointer, whose lines the graph draws dashed. */
+  let hoverSeq = 0;
+  async function hover(i: number | null) {
+    const mine = ++hoverSeq;
+    if (i === null || !candidates[i]) return onhover(null);
+    const got = await lines(i);
+    if (mine === hoverSeq) onhover(got);
+  }
+  // the table leaving takes its hover with it: on unmount, and when a search
+  // replaces the table, since a removed row sends no pointerleave
+  $effect(() => () => untrack(() => onhover(null)));
+  $effect(() => {
+    if (indexing) untrack(() => void hover(null));
+  });
 
   // -- the form (WP-1045) --------------------------------------------------
 
@@ -373,6 +415,9 @@
    *  edited afterwards does not change what the coverage line says about it;
    *  a run started before a reload falls back to the form */
   let runAsked = $state<string[] | null>(null);
+  /** The palette's Run indexing (WP-2214 row 242): the Index button's verb. */
+  export const index = () => startIndex();
+
   async function startIndex() {
     failure = "";
     try {
@@ -487,7 +532,7 @@
 
 {#snippet noteList(list: any[])}
   {#each list as d, i (i)}
-    <p class="dg"><b>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</b>
+    <p class="dg"><span class="lvl" data-level={d.level}>{levelWord(d.level)}</span>
       {d.message}{#if d.where?.length}{" "}<span class="muted">({d.where.join("; ")})</span>{/if}</p>
   {/each}
 {/snippet}
@@ -660,6 +705,7 @@
           <tbody>
             {#each rows as r (r.i)}
               <tr class:sel={chosen === r.i} data-cand={r.i}
+                onpointerenter={() => void hover(r.i)} onpointerleave={() => void hover(null)}
                 onclick={() => { if (r.i !== chosen) judge(r.i); }}>
                 <td class="num">{@render blk(String(r.i + 1), ch.i)}</td>
                 <!-- the mark right-aligned in a fixed room and the row it names
@@ -705,7 +751,7 @@
   <div class="foot">
     {#if indexing}
       <button class="ghost" onclick={stop}>Stop</button>
-      <span class="why num">{clock(elapsed)} elapsed{#if budget != null}{" "}· about
+      <span class="why num">{clock(elapsed)} elapsed{#if budget != null}, about
         {clock(Math.max(0, budget - elapsed))} left{/if}</span>
     {:else if answer && candidates.length}
       <button disabled={chosen === null} onclick={() => onstep(3)}
@@ -968,9 +1014,18 @@
     margin: 6px 0 0 14px;
   }
 
-  .dg b {
-    font-weight: 500;
+  /* a note's level is a word in its level's ink, as the Pick peaks step
+     draws one (WP-2252) */
+  .dg .lvl {
     color: var(--fg);
+  }
+
+  .dg .lvl[data-level="warning"] {
+    color: var(--warn);
+  }
+
+  .dg .lvl[data-level="error"] {
+    color: var(--bad);
   }
 
   table.lines {
@@ -987,7 +1042,7 @@
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     text-align: left;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -1194,6 +1249,12 @@
     min-height: 34px;
   }
 
+  /* the candidate's number heads what follows it, so it takes a heading's
+     weight, never the browser's heavier bold (WP-2253) */
+  .nav b {
+    font-weight: 600;
+  }
+
   .grow {
     flex: 1 1 auto;
   }
@@ -1207,7 +1268,6 @@
     margin: 2px 0 0;
     min-height: 1.4em;
     color: var(--muted);
-    font-size: var(--text-sm);
   }
 
   .caveats {
@@ -1245,7 +1305,6 @@
   .mark {
     margin-left: 8px;
     color: var(--accent-ink);
-    font-size: var(--text-sm);
   }
 
   .sgs {

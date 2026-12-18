@@ -158,11 +158,11 @@ export function parsePriorCell(text: string): number[] | string {
   return parts;
 }
 
-/** `4.7594 4.7594 12.9917 · 90 90 120` — the chip text for one prior cell. */
+/** `4.7594 4.7594 12.9917, 90 90 120` — the chip text for one prior cell. */
 export function priorCellText(cell: readonly number[]): string {
   const lengths = cell.slice(0, 3).map((v) => Number(v.toPrecision(6)));
   const angles = cell.slice(3, 6).map((v) => Number(v.toPrecision(5)));
-  return `${lengths.join(" ")} · ${angles.join(" ")}`;
+  return `${lengths.join(" ")}, ${angles.join(" ")}`;
 }
 
 /** A short digest for the collapsed summary line. */
@@ -182,7 +182,7 @@ export function controlsDigest(controls: IndexingControls | null,
       ? `${controls.formula} at ${controls.temperature} K` : controls.formula);
   }
   if (!controls.validate_candidates) bits.push("no validation");
-  return bits.join(" · ");
+  return bits.join(", ");
 }
 
 /** One streamed per-system shortlist (WP-1042's `consensus:<system>` unit),

@@ -713,3 +713,21 @@ def test_a_tied_modulus_without_a_profile_is_not_sent_to_the_verb():
                         _row(m1, 3.5, 0.0015), tied]).message
     assert f"The esd of {m1}, {m2} assumes the angles sit on the direction." in message
     assert f"No profile interval was computed for {a1}, {a2}, {m1}. On a single" in message
+
+
+def test_the_finding_does_not_claim_the_site_symmetry_fixed_the_direction():
+    """The test reads a vanishing column, which has two causes, so it names both.
+
+    A moment at 90° to a uniaxial structure's axis is a direction the powder
+    average cannot tell from its mirror image (Shirane 1959) on any site, an
+    inversion-only one included, where the site symmetry fixes no direction.
+    Main before this test said "a direction the site symmetry fixes" there: on
+    a synthetic MnO-type R-3m:R parent's BNS 2.7 child (site {1, -1}) with the
+    moment at ψ = 90° to [111], the finding fired on the polar angle with that
+    reason.
+    """
+    message = _message([]).message
+    assert "a direction the site symmetry fixes" not in message
+    assert "one the site symmetry fixes" in message
+    assert "powder average cannot tell from its mirror image" in message
+    assert "not which of the two it is" in message

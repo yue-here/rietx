@@ -36,6 +36,7 @@
   import Exports from "./Exports.svelte";
   import { seriesCompact } from "../lib/resize";
   import { curveColors, toggleCurve } from "../lib/plot";
+  import { warned } from "../lib/py";
   import {
     asRequest,
     axisTitle,
@@ -209,7 +210,10 @@
   async function put(extra: Record<string, unknown> = {}) {
     failure = "";
     try {
-      absorb(await api.putSeries({ patterns: asRequest(patterns), ...extra }));
+      const next = await api.putSeries({ patterns: asRequest(patterns), ...extra });
+      // a carry pattern that matches no parameter, in the run's words (WP-2303)
+      for (const line of warned(next)) say(line);
+      absorb(next);
     } catch (error) {
       failure = (error as Error).message;
     }
@@ -449,8 +453,9 @@
   function readColors() {
     const style = getComputedStyle(document.documentElement);
     const read = (name: string) => style.getPropertyValue(name);
+    // `--fg` is a token every theme sets (tokens.css), so it has no fallback
     return { ...curveColors(read), warn: read("--warn").trim() || "#7d5f00",
-             fg: read("--fg").trim() || "#222222" };
+             fg: read("--fg").trim() };
   }
   let colors = readColors();
 
@@ -693,9 +698,9 @@ once the files are read">
         </thead>
         <tbody>
           {#each patterns as p, i (p.upload + i)}
-            {@const detail = `${p.filename} · read as ${p.reader} · ${p.n_points} points`
-              + ` · 2θ ${p.two_theta_range[0].toFixed(1)}–${p.two_theta_range[1].toFixed(1)}°`
-              + ` · σ ${p.has_sigma ? "from file" : "Poisson fallback"}`}
+            {@const detail = `${p.filename}\nFormat: ${p.reader}\nPoints: ${p.n_points}`
+              + `\n2θ: ${p.two_theta_range[0].toFixed(1)}–${p.two_theta_range[1].toFixed(1)}°`
+              + `\nσ: ${p.has_sigma ? "from file" : "Poisson fallback"}`}
             <tr>
               <td class="muted">{i}</td>
               <td title={detail}>
@@ -993,8 +998,7 @@ different starting point could not fix">hard</span>
       </table>
     </div>
     <p class="muted tabular">
-      {answer.n_iterations} iterations over the whole series
-      {#if answer.has_backward}· plus a backward verification pass{/if}
+      {answer.n_iterations} iterations over the whole series{#if answer.has_backward}, plus a backward verification pass{/if}
     </p>
 
     {#if memberHistory}

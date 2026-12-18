@@ -40,8 +40,33 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
 
 ### Inherited
 
+- **2026-12-13, from the issue triage (issue #1390, item 1): the carry leaves no
+  held increment, so the 2026-12-06 entry below does not occur.** *Checked
+  against the tree at `d5b132919`, and run.* `_displace_body_rotations` does
+  write every untied rotation entry, held ones included. But it writes them on
+  a table local to `_carry_into`. That function then calls
+  `ParameterTable.apply_to_models`, which composes the increment into the
+  body's `orientation` record, R₀ ← Exp(δω)·R₀. The pattern's `Refinement`
+  then builds a fresh table from those models, and every build sets the
+  increment to zero. So the stage starts at δω = 0 in all three directions,
+  and the one free column's chart is exact. Both steps date from WP-1805
+  (2026-10-06), before the issue was filed. The probe: a C₆Br body declared
+  10° off the truth, the previous answer 4° off about another axis, and a
+  stage freeing `rotation.0` alone (`[dev]` venv, darwin/arm64). The carried
+  orientation matches the source to 1e-14°. The successor's table reads 0.0
+  on all three increments. The re-charted rotation esd at the first commit
+  matches a fresh solve to 1e-14, and the correlations to 2e-15. Run on the
+  displaced table with no rebuild, which no caller does, the same stage is
+  2.6 % off, against an esd precision of 1.3 %. So the issue read the
+  mechanism right and missed the rebuild. `displace_anchored_dofs` has one
+  caller, `_carry_into`. A sibling checked: `Refinement.set_values` on a held
+  rotation increment also composes into the record, and the table reads 0.0
+  after it. The probe scripts were kept in the triage's scratch directory and
+  are not committed. The task below closes as a note.
+
 - **2026-12-06, folded from WP-2114 (its item 1, issue #1390): a series carry
-  writes a held rotation increment.** This replaces the 2026-11-05 entry's
+  writes a held rotation increment.** *Superseded 2026-12-13 by the entry above:
+  the increment is composed into the record before any stage sees it.* This replaces the 2026-11-05 entry's
   "WP-2114 owns the fix": the fix is now this WP's, because the carry is this
   WP's seam. `_displace_body_rotations` (`params/vector.py`, checked at
   `a3caf756b`), the rotation half of `displace_anchored_dofs`, writes
@@ -87,7 +112,7 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   - **Stale in the proposal's item 5:** the refusal of a turn free in two directions of three
     is merged (PR #1388, WP-1805 ✅). WP-2114's item 1, the approximate first carried esd of a
     one-direction turn, is still ⬜, so the limit to bodies with 0 or 3 free turn directions
-    stands. The proposal's item 6, the per-segment free set, follows issue #1439, still open.
+    stands. *(Lifted 2026-12-13: the carried esd is exact, see the entry above.)* The proposal's item 6, the per-segment free set, follows issue #1439, still open.
 
 - **2026-11-15, from the issue triage (issue #1558): the carry is built, and the
   orientation never reaches the result.** *Checked against the tree at `98d7ba8e3`:*
@@ -121,6 +146,8 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   into held rotation entries too, so a body with one free turn direction starts its stage with a
   nonzero held increment, and the esd re-charted at the first commit is approximate. WP-2114 owns
   the fix. Read its Context before relying on a carried body's first-pattern esds.
+  *(Superseded: the fix moved here on 2026-12-06, and on 2026-12-13 the defect was found not to
+  occur.)*
 
 ## Non-goals
 
@@ -143,11 +170,15 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   it too.
 - [ ] `fitted_structures`: keyed by pattern index and covering the backward chain, or its
   docstring corrected.
-- [ ] The carry into a body with one free turn direction (folded from WP-2114,
+- [x] The carry into a body with one free turn direction (folded from WP-2114,
   `### Inherited`): measure the re-charted esd against a fresh solve on a
   planted carry with `_recharted_and_fresh`. An error under the esd's own
   precision closes it as a note. Otherwise compose the held components into
   R₀, or refuse the shape, with a test in `tests/test_rigid_body.py`.
+  *(2026-12-13, issue triage: closed as a note. The carry already composes the
+  increment into R₀ before the stage, so the esd matches a fresh solve to
+  1e-14; `### Inherited` has the run. A one-direction body in acceptance (a)
+  pins it.)*
 - [ ] `help.py`: what the record means, and that `rotation.k` is a step.
 - [ ] Tests (the acceptance below) + obs/calc/diff PNGs to `tests/output/`.
 - [ ] Skill: a row in `references/series.md` for the record.
@@ -163,14 +194,23 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   the symmetric point. Expected, not yet run.
 - (c) A planted real difference survives the mapping of the orientation row, so the mapping
   cannot hide a real gap. The 2026-12-02 s = 15° backward chain is one such case.
-- The tests use bodies with 0 or 3 free turn directions until the one-direction carry task
-  above lands.
+- The tests may use a body with one free turn direction: the carry into one is exact
+  (2026-12-13, `### Inherited`). One ramp with such a body pins that the carry still composes
+  before the stage.
 
 ## References
 
 - Issue #561; PR #596; WP-1333; issue #1390 and WP-2114 (the folded carry item).
 
 ## Handover log
+
+- **2026-12-13** — Issue triage of #1390, the last open item of the report.
+  The one-direction carry task closes as a note: the carry composes the
+  increment into the body's orientation before the next pattern builds its
+  table, so no stage starts with a held increment. Measured on `d5b132919`:
+  the first carried esd matches a fresh solve to 1e-14. Acceptance no longer
+  limits the tests to bodies with 0 or 3 free turn directions. No code
+  changed. Next: build, starting with the orientation record.
 
 - **2026-12-06** — WP-2114's item 1, the approximate esd at the first commit
   after a series carry into a body with one free turn direction, folded in as

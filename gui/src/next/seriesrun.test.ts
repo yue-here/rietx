@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { SeriesEntry, SeriesPattern } from "../lib/series";
 import type { EngineEvent } from "../lib/stream";
 import {
-  agreementLines, axisParts, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold, inOrder, merged,
-  pastedColumn, rwpText, secondWalkDone, spanOf,
+  agreementLines, axisParts, axisWord, coordText, emptyProgress, excludedText, fitsDone, fittingText, fold, inOrder, merged,
+  pastedColumn, pointPads, rwpText, spanOf,
   startedFrom, withheldLine,
 } from "./seriesrun";
 
@@ -74,7 +74,7 @@ describe("the Run step's fold", () => {
     p = fold(p, ev("fit_end", stamp(0, "forward", { rwp: 0.2241, gof: 1.9, status: "converged" })));
     expect(p.current).toBeNull();
     expect(p.last).toEqual({ index: 0, label: "T0", pass: "forward" });
-    expect(fittingText(p, 1, "forward", (i) => 300 + 100 * i)).toBe("Fitting T0 · 300 · 1 of 3");
+    expect(fittingText(p, 1, "forward", (i) => 300 + 100 * i)).toBe("Fitting T0 at 300, 1 of 3");
     expect(p.fits.forward[0]).toEqual({ rwp: 0.2241, gof: 1.9, status: "converged", rung: "cold" });
     p = fold(p, ev("fit_start", stamp(1)));
     p = fold(p, ev("fit_end", stamp(1, "forward", { rwp: 0.22, gof: 1.8, status: "converged" })));
@@ -89,7 +89,7 @@ describe("the Run step's fold", () => {
     expect(p.passes).toEqual(["forward", "backward"]);
     expect(p.rungs.backward[2]).toBe("cold");
     // the second walk counts its own place in the series, as the Console does
-    expect(fittingText(p, 2, "forward", () => null)).toBe("Fitting T2 · second walk · 3 of 3");
+    expect(fittingText(p, 2, "forward", () => null)).toBe("Fitting T2, second walk, 3 of 3");
     expect(fitsDone(p)).toBe(3);
   });
 
@@ -109,17 +109,16 @@ describe("the Run step's fold", () => {
     expect(merged(p, null, "forward")).toBe(p);
   });
 
-  it("reads the second walk's patterns off the record, by label, for a page that did not follow", () => {
-    const entries = [{ index: 0, label: "T0" }, { index: 2, label: "T2" }] as SeriesEntry[];
-    // pattern 1 failed and has no entry; the second walk left T2 without a value
-    expect([...secondWalkDone(entries, { labels: ["T0", "T2"], backward: [4.1, NaN] })]).toEqual([0]);
-    expect(secondWalkDone(entries, { labels: ["T0", "T2"], backward: null }).size).toBe(0);
-    expect(secondWalkDone(entries, null).size).toBe(0);
+  it("names a coordinate with the unit its axis states", () => {
+    expect(coordText(46.97, "Temperature (K)")).toBe("46.97 K");
+    expect(coordText(0.25, "Composition")).toBe("0.25");
+    const p = fold(emptyProgress(), ev("fit_start", stamp(0)));
+    expect(fittingText(p, 1, "forward", () => 300, "Temperature (K)")).toContain("at 300 K");
   });
 
   it("words the rungs and the Rwp as the tables print them", () => {
     expect(["cold", "warm", "warm_staged", null].map(startedFrom))
-      .toEqual(["model", "previous", "previous, whole plan", ""]);
+      .toEqual(["starting model", "previous", "previous, whole plan", ""]);
     expect(rwpText(0.22414)).toBe("22.41");
     expect(rwpText(null)).toBe("");
   });
@@ -139,13 +138,13 @@ describe("the check before the run (task 11)", () => {
       common_range: [5, 49.9],
     });
     expect(lines).toEqual([
-      "2θ range differs: 5–49.9° in 3 files, 5–50.05° in #3 · all cover 5–49.9°",
+      "2θ range differs: 5–49.9° in 3 files, 5–50.05° in #3. All cover 5–49.9°",
       "Step differs: 0.01° in 3 files, 0.02° in #4",
       "Wavelength differs: 1.54056 Å in 3 files, 0.7093 Å in #4",
     ]);
     expect(agreementLines({ differs: [{ what: "range", values: [
       { value: [5, 10], patterns: [0] }, { value: [20, 30], patterns: [1] }] }],
-      common_range: null })).toEqual(["2θ range differs: 5–10° in 1 file, 20–30° in #2 · no 2θ common to all"]);
+      common_range: null })).toEqual(["2θ range differs: 5–10° in 1 file, 20–30° in #2. No 2θ is common to all"]);
     expect(agreementLines(null)).toEqual([]);
     expect(agreementLines({ differs: [], common_range: [5, 50] })).toEqual([]);
   });
@@ -170,5 +169,12 @@ describe("the check before the run (task 11)", () => {
     expect(excludedText([[30.02, 30.04]])).toBe("30.02–30.04°");
     expect(excludedText([])).toBe("none");
     expect(excludedText(undefined)).toBe("none");
+  });
+});
+
+describe("a right-aligned column of numbers", () => {
+  it("pads each number so the decimal points line up", () => {
+    expect(pointPads(["6.778", "46.97", "203", ""])).toEqual([0, 1, 4, 0]);
+    expect(pointPads(["300", "400"])).toEqual([0, 0]);
   });
 });

@@ -638,7 +638,7 @@ def test_open_says_what_the_readers_repaired(blank, tmp_path, pattern_file):
     """
     from tests.test_project import _BARE, _age_log, _bare_occ
 
-    _, client = blank
+    session, client = blank
     clean = tmp_path / "clean.rex"
     _project(clean, pattern_file)
     status, doc = client.post("/api/project/open", {"path": str(clean)})
@@ -669,6 +669,18 @@ def test_open_says_what_the_readers_repaired(blank, tmp_path, pattern_file):
     assert (left["level"], left["where"], left["value"]) == (
         "warning", ["phases.0.atoms.1.occ"], -2.0)
     assert "-2.0 in n0000" in left["message"]
+
+    # each row says how it prints, from the filter the result's rows go
+    # through (WP-2037), so the panel folds a read row as it folds a fit's
+    from rietx.schemas.results import diagnostic_view
+    read = session.project.data_diagnostics + session.project.history_diagnostics
+    sent = {d["code"]: d for d in doc["data_diagnostics"] + doc["history_diagnostics"]}
+    rows = diagnostic_view(read)
+    assert len(rows) == len(sent) == 3
+    for row in rows:
+        item = sent[row.diagnostic.code]
+        assert (item["full"], item["warning_under"]) == (row.full, list(row.warning_under))
+    assert restored["warning_under"] and not restored["full"]
 
     # the session's own read, so a reload's GET says the same, item for item
     status, again = client.get("/api/project")
@@ -861,6 +873,36 @@ def test_spacegroup_route_names_the_free_cell_parameters(blank):
     assert "unknown space group symbol" in payload["error"]["message"]
 
 
+def test_spacegroups_route_lists_every_setting_from_gemmi(blank):
+    """The space-group dialog's list is gemmi's table, settings and all.
+
+    Project-free like the lookup.  Every row resolves through the same
+    ``get_spacegroup`` the change verb uses, to the ``xhm`` the row carries,
+    so a row the list offers is a symbol the dialog accepts.  A symbol with
+    two origin choices or two choices of axes is two rows, each saying which,
+    so the list never settles the setting for the person (design Rule 1).
+    """
+    import gemmi
+
+    from rietx.crystallography.symmetry import get_spacegroup
+
+    _, client = blank
+    status, payload = client.get("/api/spacegroups")
+    assert status == 200, payload
+    rows = payload["space_groups"]
+    assert len(rows) == len(list(gemmi.spacegroup_table()))
+    assert {r["number"] for r in rows} == set(range(1, 231))
+    for r in rows:
+        assert get_spacegroup(r["xhm"]).xhm() == r["xhm"], r
+    by = {r["xhm"]: r for r in rows}
+    assert by["P 63/m"] == {"number": 176, "xhm": "P 63/m", "short": "P63/m",
+                            "system": "hexagonal", "setting": ""}
+    assert [by[f"F d -3 m:{o}"]["setting"] for o in "12"] == ["origin choice 1", "origin choice 2"]
+    assert [by[f"R -3 m:{a}"]["setting"] for a in "HR"] == ["hexagonal axes", "rhombohedral axes"]
+    assert by["R -3 m:H"]["system"] == "trigonal"
+    assert by["P 1 21/c 1"]["short"] == "P21/c"
+
+
 def test_the_wizard_carries_the_files_optics_into_the_source(blank, tmp_path):
     """The form has no field for ``Source.kbeta``; the file's own optics fill it (WP-1539)."""
     session, client = blank
@@ -938,7 +980,7 @@ def test_a_typed_cell_takes_only_what_the_symmetry_leaves_free(blank, tmp_path,
     layers down by ``ParameterTable`` (WP-1206, WP-1014's coordinate-DOF rule).
     """
     session, client = blank
-    # SRM 676a corundum, from tests/data/README.md's cell anchor
+    # corundum, near SRM 676a's certified cell (tests/data/README.md)
     cell = {"a": 4.759091, "c": 12.991779}
     status, payload = client.post("/api/project/new", {
         "path": str(tmp_path / "corundum.rex"), "pattern": str(pattern_file),
@@ -1852,8 +1894,8 @@ def test_an_operation_list_phase_resolves_its_list_on_every_symmetry_route(
         assert facts["n_operations"] == 16 and facts["hall"] is None
         assert facts["crystal_system"] == "tetragonal"
         assert facts["ties"] == {"b": "a"}
-    assert _phase_comment(phase) == ("P 4/m m m [explicit] · 16 operations · "
-                                     "closest type No. 123 · tetragonal · "
+    assert _phase_comment(phase) == ("P 4/m m m [explicit]: 16 operations, "
+                                     "closest type No. 123, tetragonal, "
                                      "Laue 4/mmm")
 
     # the symbol replaces the list, and the orbits on both sides are real
@@ -2196,6 +2238,36 @@ def test_plan_selection_and_the_preset_it_matches(blank, tmp_path, pattern_file)
     assert client.put("/api/plan", {"preset": "no_such_plan"})[0] == 400
     assert client.put("/api/plan", {"plan": {"stages": []}})[0] == 400
     assert client.get("/api/plans")[1]["plans"][0]["when_to_use"]
+
+
+def test_a_plan_with_no_iteration_budget_is_refused_at_input_not_on_read(
+        blank, tmp_path, pattern_file):
+    """New input meets the refusal where it enters (WP-1947, review of #1640).
+
+    ``StageSpec`` takes a stored ``max_iter`` of 0 so that an old project
+    opens, which leaves the plan route as the place a new plan is refused:
+    4xx at the stage's own path, with nothing stored.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "plan.rex", pattern_file)
+    before = client.get("/api/plan")[1]["plan"]
+    edited = {**before, "stages": [
+        {**before["stages"][0], "max_iter": 0}, *before["stages"][1:]]}
+    status, payload = client.put("/api/plan", {"plan": edited})
+    assert status == 400, payload
+    assert payload["error"]["where"] == ["plan.stages.0.max_iter"]
+    assert "max_iter=0" in payload["error"]["message"]
+    assert project.doc.plan.stages[0].max_iter == before["stages"][0]["max_iter"]
+    assert client.get("/api/plan")[1]["plan"] == before
+
+    # an old project holding a budget of 0 still shows its plan, so the editor
+    # can correct it, and a corrected plan is stored
+    project.doc.plan = type(project.doc.plan).model_validate(
+        {**project.doc.plan.model_dump(mode="json"), "stages": edited["stages"]})
+    status, payload = client.get("/api/plan")
+    assert status == 200, payload
+    assert payload["plan"]["stages"][0]["max_iter"] == 0
+    assert client.put("/api/plan", {"plan": before})[0] == 200
 
 
 # ----------------------------------------------------------------------
@@ -2731,12 +2803,14 @@ def test_a_bulk_glob_is_one_round_trip_and_one_history_node(blank, tmp_path,
     assert status == 200 and payload["changed"]["vary"]["instrument.profile.*"] == freed
     assert len(project.history) == before + 3
 
-    # a glob nobody matches is not an error: it changed nothing, and says so.
-    # The verb's warning (WP-2303) reaches only the server's stderr until the
-    # GUI's message channel carries it, that WP's open task
-    with pytest.warns(UserWarning, match=r"'nothing\.at\.\*'"):
-        status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
+    # a glob nobody matches is not an error: it changed nothing, and says so,
+    # in the verb's own sentence beside the answer, since a GUI user never
+    # sees the server's stderr (WP-2303)
+    status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
     assert status == 200 and payload["changed"]["vary"]["nothing.at.*"] == []
+    [said] = payload["warnings"]
+    assert "set_vary freed nothing for 'nothing.at.*'" in said
+    assert "matches no parameter" in said
     assert len(project.history) == before + 4   # …but it is still a recorded move
 
     # a literal path nobody has is the caller's typo, refused in set_vary's own
@@ -4118,6 +4192,26 @@ def test_the_refined_groups_are_what_the_plan_frees(blank, tmp_path, pattern_fil
     assert client.get("/api/series")[1]["held_unmatched"] == ["phases.1.cell.*"]
 
 
+def test_a_staged_file_is_read_once(blank, tmp_path, pattern_file, series_files, monkeypatch):
+    """Its bytes never change, so the upload's preview, the list, the checks,
+    the graphs and the run all take one read. At 300 files the list took 19 s
+    to accept and the graph of them all 13 s more (WP-2243)."""
+    from rietx.io import readers
+
+    session, _client = blank
+    _open(session, tmp_path / "once.rex", pattern_file)
+    calls = []
+    real = readers.read_pattern
+    monkeypatch.setattr(readers, "read_pattern",
+                        lambda path, **kw: calls.append(str(path)) or real(path, **kw))
+    staged = [session.upload("pattern", data=f.read_bytes(), filename=f.name) for f in series_files]
+    session.series_put({"patterns": [{"upload": u["upload"]} for u in staged]})
+    for i in range(len(staged)):
+        session.series_pattern_curves(i, "staged")
+    session.series_put({"direction": "both"})
+    assert len(calls) == len(staged)
+
+
 def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
                                                       pattern_file, state_dir):
     """One pattern is a fit, and every fence a series has needs a neighbour."""
@@ -4159,6 +4253,7 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     # the project's own pattern is the ramp's first, so Refinement fits it
     assert first["at"] == 0 and first["own"] is True and first["fit"] is None
     assert first["phases"] == [ph.name for ph in project.refinement.structure.phases]
+    assert first["intensities"] == ["structure"] * len(first["phases"])
 
     status, run = client.post("/api/run", {"kind": "series_first", "plan": SERIES_PLAN})
     assert status == 200 and run["run"]["kind"] == "series_first", run
@@ -4218,6 +4313,68 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     a = project.refinement.structure.phases[0].cell.a.value
     assert client.patch("/api/params", {"values": {"phases.0.cell.a": a + 1e-3}})[0] == 200
     assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "model"
+
+
+def test_a_glob_that_matches_nothing_reaches_the_console_once(blank, tmp_path,
+                                                             pattern_file):
+    """WP-2303's GUI channel: ``PATCH /api/params`` returns what the verbs
+    warned on the real run, never the rehearsal's copy, so a sentence comes
+    back once.  A pattern that matched rows and changed none, such as a hold
+    repeated, stays silent, as the verb does.  The verbs' other sentences
+    reach the answer through the same field, and nothing reaches stderr."""
+    import warnings
+
+    session, client = blank
+    _open(session, tmp_path / "said.rex", pattern_file)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")   # nothing leaks past the answer
+        status, payload = client.patch("/api/params", {
+            "hold": {"phases.0.cel.*": True, "instrument.profile.w": True}})
+        assert status == 200, payload
+        assert payload["changed"]["hold"] == {"phases.0.cel.*": [],
+                                              "instrument.profile.w": ["instrument.profile.w"]}
+        [said] = payload["warnings"]
+        assert said.startswith("hold held nothing for 'phases.0.cel.*'")
+        # the same request again: the glob still matches nothing, and says so
+        # again, which python's once-per-line filter would have swallowed
+        status, payload = client.patch("/api/params", {"hold": {"phases.0.cel.*": True}})
+        assert status == 200 and payload["warnings"] == [said]
+        # matched, changed nothing: silent
+        status, payload = client.patch("/api/params", {"hold": {"instrument.profile.*": True}})
+        assert status == 200 and payload["warnings"] == []
+        status, payload = client.patch("/api/params", {"hold": {"instrument.profile.*": True}})
+        assert status == 200 and payload["changed"]["hold"]["instrument.profile.*"] == []
+        assert payload["warnings"] == []
+        # a pattern with brackets is told why, in the verb's words
+        status, payload = client.patch("/api/params", {"vary": {"phases[0].cell.*": True}})
+        assert status == 200
+        assert "Written with dots, the pattern is 'phases.0.cell.*'." in payload["warnings"][0]
+        # a values-only edit answers an empty list, never an absent key
+        status, payload = client.patch("/api/params", {"values": {}})
+        assert status == 200 and payload["warnings"] == []
+
+
+def test_a_carry_glob_that_matches_nothing_is_said_when_it_is_set(blank, tmp_path,
+                                                                  pattern_file):
+    """WP-2303's GUI channel for a series: ``PUT /api/series`` judges a sent
+    ``carry`` against the working model in the run's own words, since the run
+    warns only on the server's stderr.  The default carries everything and is
+    silent; a PUT that does not send ``carry`` says nothing about it."""
+    session, client = blank
+    _open(session, tmp_path / "carry.rex", pattern_file)
+    status, setup = client.put("/api/series", {"carry": ["phases.0.cel.*", "instrument.*"]})
+    assert status == 200, setup
+    [said] = setup["warnings"]
+    assert said.startswith("carry moved nothing for 'phases.0.cel.*'")
+    # kept as sent, as the call keeps it
+    assert setup["settings"]["carry"] == ["phases.0.cel.*", "instrument.*"]
+    status, setup = client.put("/api/series", {"refit": setup["settings"]["refit"]})
+    assert status == 200 and setup["warnings"] == []
+    status, setup = client.put("/api/series", {"carry": ["*"]})
+    assert status == 200 and setup["warnings"] == []
+    # a literal the model lacks gets the nearest path, as the raising verbs give it
+    status, setup = client.put("/api/series", {"carry": ["phases.0.cell.aa"]})
+    assert status == 200 and "phases.0.cell.a" in setup["warnings"][0]
 
 
 def test_the_series_refuses_a_setting_the_chain_would(blank, tmp_path,
@@ -5105,8 +5262,8 @@ def test_a_file_of_several_scans_previews_as_a_choice_with_none_made(blank):
 
 
 def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
-    """A series list has no scan control, so a multi-scan member with no
-    ``scan`` option is refused, naming the field, rather than read as scan 0."""
+    """A multi-scan member with no ``scan`` option is refused, naming the
+    field, rather than read as scan 0."""
     from rietx.gui.imports import UploadStore
     from rietx.gui.series import SeriesRefused, members_from
 
@@ -5120,6 +5277,29 @@ def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
     [member] = members_from([{"upload": staged.token,
                               "reader_options": {"scan": "1"}}], store)
     assert member.two_theta_range == (20.0, 21.0)
+
+
+def test_the_scans_of_one_file_stage_as_members_with_their_own_temperatures(
+        blank, tmp_path, series_files, state_dir):
+    """WP-2243 Q12: the page sends one member a scan, all on one upload token.
+    Each is read with its own ``scan`` and takes its own range's temperature,
+    and a scan left out is not a member."""
+    from tests.writers_xrd import write_raw3
+
+    session, client = blank
+    _open(session, tmp_path / "reel.rex", series_files[0])
+    reel = write_raw3(tmp_path / "reel.raw", [
+        dict(start=10.0, step=0.02, intensity=[100.0 + i] * 60, temperature=t)
+        for i, t in enumerate((318.0, 323.0, 333.0))])
+    _, staged = client.upload("pattern", reel.read_bytes(), filename="reel.raw")
+    assert staged["scan_required"] is True
+    status, setup = client.put("/api/series", {"patterns": [
+        {"upload": staged["upload"], "label": f"reel scan {i + 1}",
+         "reader_options": {"scan": str(i)}} for i in (0, 2)]})
+    assert status == 200, setup
+    assert [(m["label"], m["x"], m["reader_options"]) for m in setup["patterns"]] == [
+        ("reel scan 1", 318.0, {"scan": "0"}), ("reel scan 3", 333.0, {"scan": "2"})]
+    assert setup["settings"]["x_label"] == "Temperature (K)"
 
 
 def test_listing_the_scans_of_a_format_that_has_none_is_refused_by_name(blank):
@@ -5983,3 +6163,274 @@ def test_a_refine_says_how_it_ran_on_the_run_and_result_routes(
     assert status == 200
     assert _wait_idle(client)["run"]["how"] is None
     assert client.get("/api/result")[1]["result"]["how"] is None
+
+
+def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
+        blank, tmp_path, pattern_file):
+    """The upload is in the working structure's numbering, so its restraint
+    indices are checked by ``Refinement.edit`` after the carry (WP-2140): the
+    GUI accepts the removal of a restrained atom the python verb accepts, and
+    still refuses a restraint on an atom the structure never had."""
+    from rietx.schemas.structure import TetherRestraint
+
+    session, client = blank
+    _open(session, tmp_path / "restrained.rex", pattern_file)
+    structure = client.get("/api/structure")[1]["structure"]
+    last = len(structure["phases"][0]["atoms"]) - 1
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    assert client.patch("/api/structure", {"structure": structure})[0] == 200
+    # the front end's removal: the atom goes, the restraint stays as written
+    structure["phases"][0]["atoms"].pop(last)
+    with pytest.warns(UserWarning, match="restraint"):
+        status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 200, payload
+    assert session.project.refinement.structure.phases[0].restraints == []
+    # a restraint written past the end is refused, by edit's own check
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last + 3, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload
+
+
+# ----------------------------------------------------------------------
+# the value popover's `=` (WP-2378 row 94)
+# ----------------------------------------------------------------------
+def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
+        blank, tmp_path, pattern_file):
+    """The three readings of `gui.formula.read`, each through its own verb.
+
+    Names are a user variable, a full path, a path in the only phase and an
+    atom's label with a field; a formula linear in its names is a tie, numbers alone
+    a value, and anything else a formula over user variables.
+    """
+    from rietx.gui import formula
+
+    session, _ = blank
+    project = _open(session, tmp_path / "formula.rex", pattern_file)
+    ref = project.refinement
+    ref.add_variable("B0", 0.7)
+    read = formula.read
+
+    assert read(ref, "phases.0.atoms.1.biso", "= 2*0.25").kind == "value"
+    one = read(ref, "phases.0.atoms.1.biso", "= La.biso")
+    assert (one.kind, one.terms, one.offset) == (
+        "linear", {"phases.0.atoms.0.biso": 1.0}, 0.0)
+    assert read(ref, "phases.0.atoms.1.occ", "1 - phases.0.atoms.0.occ").terms == {
+        "phases.0.atoms.0.occ": -1.0}
+    assert read(ref, "phases.0.atoms.1.biso", "= 2*B0 + 0.1").terms == {"vars.B0": 2.0}
+    assert read(ref, "phases.0.atoms.1.occ", "= scale").terms == {"phases.0.scale": 1.0}
+    curve = read(ref, "phases.0.atoms.1.biso", "= B0 * exp(B0)")
+    assert (curve.kind, curve.expression) == ("expression", "B0 * exp(B0)")
+    assert curve.call() == 'ref.tie("phases.0.atoms.1.biso", expression="B0 * exp(B0)")'
+
+    for text, words in [("= La.biso * La.biso", "may name user variables only"),
+                        ("= nothing", "no user variable called nothing"),
+                        ("= nothing.biso", "no parameter called nothing.biso"),
+                        ("= B0 +", "Can't read the formula at character 7"),
+                        ("= La.occ + )", "Can't read the formula at character 12"),
+                        ("=", "Type a formula"),
+                        ("= B.biso + 1", "can't follow itself")]:
+        with pytest.raises(formula.FormulaRefused, match=words):
+            read(ref, "phases.0.atoms.1.biso", text)
+
+
+def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
+        blank, tmp_path, pattern_file):
+    """`PATCH /api/params`'s `variables` and `ties` arms, one Apply each way.
+
+    The variable is declared first, so the tie in the same Apply can read
+    it, and each verb commits its own node.  Untie and remove come back in
+    one Apply too: the tie is released before the variable goes.  A refused
+    formula leaves the model and the history as they were.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "tiearms.rex", pattern_file)
+    nodes = len(project.history.nodes)
+
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= Bm",
+        "variables": {"Bm": {"value": 0.9}}})
+    assert status == 200, payload
+    assert payload["kind"] == "linear" and payload["value"] == pytest.approx(0.9)
+    assert len(project.history.nodes) == nodes   # nothing committed
+
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.9}},
+        "ties": {"phases.0.atoms.1.biso": "= Bm"},
+        "vary": {"vars.Bm": True}})
+    assert status == 200, payload
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert rows["vars.Bm"]["vary"]
+    tie = rows["phases.0.atoms.1.biso"]["tie"]
+    assert tie["user"] and tie["terms"] == [["vars.Bm", 1.0]]
+    assert rows["phases.0.atoms.1.biso"]["value"] == pytest.approx(0.9)
+    assert payload["changed"]["ties"]["phases.0.atoms.1.biso"]["call"] == (
+        'ref.tie("phases.0.atoms.1.biso", "vars.Bm")')
+    kinds = [n.action.kind for n in project.history.nodes.values()][nodes:]
+    assert kinds[:2] == ["set_variable", "set_tie"], kinds
+
+    # a formula typed over a user tie replaces it, at the check and at Apply
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= 2*Bm"})
+    assert status == 200 and payload["value"] == pytest.approx(1.8), payload
+    status, payload = client.patch("/api/params", {
+        "ties": {"phases.0.atoms.1.biso": "= 2*Bm"}})
+    assert status == 200, payload
+    assert payload["changed"]["ties"]["phases.0.atoms.1.biso"]["untied"]
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert rows["phases.0.atoms.1.biso"]["tie"]["terms"] == [["vars.Bm", 2.0]]
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.2.biso", "formula": "= 10^400"})
+    assert status == 400 and "no finite" in payload["error"]["message"], payload
+
+    head = project.refinement._head_id
+    status, payload = client.patch("/api/params", {
+        "ties": {"phases.0.atoms.0.biso": "= Bm * Bm + phases.0.atoms.0.occ"}})
+    assert status == 400, payload
+    assert "may name user variables only" in payload["error"]["message"]
+    # the parameter it names is the second path at fault, the one the
+    # popover's "Make … a user variable" makes a variable
+    assert payload["error"]["code"] == "PARAMETER_IN_FORMULA"
+    assert payload["error"]["where"] == ["phases.0.atoms.0.biso", "phases.0.atoms.0.occ"]
+    assert project.refinement._head_id == head
+
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": None}, "ties": {"phases.0.atoms.1.biso": None}})
+    assert status == 200, payload
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert "vars.Bm" not in rows and rows["phases.0.atoms.1.biso"]["tie"] is None
+
+
+def test_a_formula_naming_nothing_offers_the_variable_it_would_create(
+        blank, tmp_path, pattern_file):
+    """The popover's `Create <name>` reads the refusal's code and second path.
+
+    A bare name nothing defines is a user variable not yet made; a dotted
+    one is a parameter that does not exist, and offers nothing.  The name
+    list reads the functions a formula may call off `GET /api/params`.
+    """
+    session, client = blank
+    _open(session, tmp_path / "unknown.rex", pattern_file)
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= 2*Bnew"})
+    assert status == 400, payload
+    assert payload["error"]["code"] == "UNKNOWN_VARIABLE"
+    assert payload["error"]["message"] == "There is no user variable called Bnew."
+    assert payload["error"]["where"] == ["phases.0.atoms.1.biso", "vars.Bnew"]
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= Q.biso"})
+    assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload
+    assert payload["error"]["where"] == ["phases.0.atoms.1.biso"]
+    functions = client.get("/api/params")[1]["functions"]
+    assert {"exp", "sqrt", "debye"} <= set(functions)
+    assert not {"harmonic", "orbit_mean"} & set(functions)   # a peak equation's own
+
+
+def test_make_equal_ties_a_group_to_its_first_path_in_one_node(
+        blank, tmp_path, pattern_file):
+    """`PATCH /api/params`'s `equal` arm is `tie_equal`, after the values.
+
+    One group is one `set_tie` node.  A value that already follows a formula
+    is released first and follows the group after.  A refusal leaves the
+    model and the history as they were.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "equal.rex", pattern_file)
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5}},
+        "ties": {"phases.0.atoms.1.biso": "= Bm"}})
+    assert status == 200, payload
+    nodes = len(project.history.nodes)
+    status, payload = client.patch("/api/params", {
+        "values": {"phases.0.atoms.0.biso": 0.4},
+        "equal": [["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]]})
+    assert status == 200, payload
+    rows = {r["path"]: r for r in payload["parameters"]}
+    tie = rows["phases.0.atoms.1.biso"]["tie"]
+    assert tie["user"] and tie["terms"] == [["phases.0.atoms.0.biso", 1.0]], tie
+    assert rows["phases.0.atoms.1.biso"]["value"] == pytest.approx(0.4)
+    assert payload["changed"]["equal"] == [{
+        "source": "phases.0.atoms.0.biso", "followers": ["phases.0.atoms.1.biso"],
+        "untied": ["phases.0.atoms.1.biso"]}]
+    kinds = [n.action.kind for n in project.history.nodes.values()][nodes:]
+    assert kinds == ["set_value", "set_tie", "set_tie"], kinds   # values, untie, the group
+
+    head = project.refinement._head_id
+    # a source that itself follows a tie carries no freedom of its own
+    status, payload = client.patch("/api/params", {
+        "equal": [["phases.0.atoms.1.biso", "phases.0.atoms.0.occ"]]})
+    assert status == 400, payload
+    assert project.refinement._head_id == head
+    status, payload = client.patch("/api/params", {"equal": [["phases.0.atoms.0.biso"]]})
+    assert status == 400 and "source first" in payload["error"]["message"], payload
+
+
+def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_file):
+    """A declared variable's limits change through `remove_variable` and
+    `add_variable` in one Apply (no verb sets them; a new one is the
+    maintainer's call).  What a person would notice is kept: the linear tie
+    and the formula tie that read it, its free flag, its value, and every
+    other variable.  Only the bounds differ, and each step is a node.  A
+    value outside the new limits is refused, and nothing moves.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "varlimits.rex", pattern_file)
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5}, "Bo": {"value": 0.25, "min": 0.0}},
+        "ties": {"phases.0.atoms.1.biso": "= 2*Bm + 0.1",
+                 "phases.0.atoms.0.biso": "= Bm * exp(Bo)"},
+        "vary": {"vars.Bm": True}})
+    assert status == 200, payload
+    ref = project.refinement
+    before = ref.snapshot().model_dump(mode="json")
+    rows_before = {r["path"]: r for r in payload["parameters"]}
+    assert rows_before["vars.Bo"]["lo"] == 0.0
+
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5, "min": 0.0, "max": 3.0}}})
+    assert status == 200, payload
+    after = ref.snapshot().model_dump(mode="json")
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert (rows["vars.Bm"]["lo"], rows["vars.Bm"]["hi"]) == (0.0, 3.0)
+    assert rows["vars.Bm"]["vary"] and rows["vars.Bm"]["value"] == pytest.approx(0.5)
+    assert after["ties"] == before["ties"]
+    for name in ("Bm", "Bo"):
+        b, a = before["variables"][name], after["variables"][name]
+        assert {k: v for k, v in a.items() if k not in ("min", "max")} == \
+               {k: v for k, v in b.items() if k not in ("min", "max")}, name
+    for path in ("phases.0.atoms.0.biso", "phases.0.atoms.1.biso"):
+        assert rows[path]["value"] == pytest.approx(rows_before[path]["value"])
+        assert rows[path]["tie"] == rows_before[path]["tie"]
+    assert set(after["free_paths"]) == set(before["free_paths"])
+    # and nothing else in the working state moved: structure, instrument,
+    # holds, ties, the free set's membership
+    for state in (before, after):
+        state["free_paths"] = sorted(state["free_paths"])
+        for spec in state["variables"].values():
+            spec.pop("min"), spec.pop("max")
+    assert after == before
+    calls = payload["changed"]["variables"]["Bm"]["calls"]
+    assert calls[1:3] == ['ref.remove_variable("Bm")',
+                          'ref.add_variable("Bm", 0.5, min=0.0, max=3.0)'], calls
+
+    head = ref._head_id
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5, "min": 1.0, "max": 3.0}}})
+    assert status == 400, payload
+    assert payload["error"]["where"] == ["vars.Bm"]
+    assert ref._head_id == head
+    # a second declaration without limits is no limits change: refused, as
+    # before, never a silent drop of the stored ones
+    status, payload = client.patch("/api/params", {"variables": {"Bo": {"value": 0.3}}})
+    assert status == 400 and "already exists" in payload["error"]["message"], payload
+    assert ref._head_id == head
+
+    # declared free and fixed since: it stays fixed through a limits change
+    ref.add_variable("Bf", 0.2, vary=True)
+    ref.set_vary("vars.Bf", False)
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bf": {"value": 0.2, "min": 0.0}}})
+    assert status == 200, payload
+    assert not {r["path"]: r for r in payload["parameters"]}["vars.Bf"]["vary"]
+

@@ -690,7 +690,7 @@ export function readout(
     const pos = row ? formatPosition(row.two_theta, row.two_theta_esd) : null;
     rows.push({ id: "peaks", label: "peak", ink: "peak",
       value: row && pos
-        ? `#${row.index} ${pos.value}${pos.esd}° · I ${
+        ? `#${row.index} ${pos.value}${pos.esd}°, I ${
             formatIntensity(row.intensity, intensityScale(inputs.peaks), row.flags)}`
         : EMPTY });
   }
@@ -712,7 +712,7 @@ export function readout(
     rows.push({ id: "candidate", label: "candidate", ink: "candidate",
       value: near && hkl
         ? [formatHkl(hkl), lineLam == null ? null : `λ ${lineLam.toFixed(4)} Å`]
-            .filter(Boolean).join(" · ")
+            .filter(Boolean).join(", ")
         : EMPTY });
   }
 
