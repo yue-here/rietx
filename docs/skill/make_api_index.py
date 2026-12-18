@@ -111,7 +111,8 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
          "rx.AnisoU", "rx.PreferredOrientation", "rx.StephensStrain",
          "rx.Instrument", "rx.Source", "rx.NeutronSource", "rx.Geometry",
          "rx.ProfileTCHZ", "rx.BackgroundChebyshev", "rx.BackgroundPSpline",
-         "rx.BackgroundFixedPlusChebyshev", "rx.Dispersion", "rx.PatternData"),
+         "rx.BackgroundFixedPlusChebyshev", "rx.BackgroundManual", "rx.Dispersion",
+         "rx.PatternData"),
     ),
     (
         "Refinement",

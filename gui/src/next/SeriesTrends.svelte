@@ -26,6 +26,7 @@
   import type { HelpCorpus } from "../lib/help";
   import { curveColors } from "../lib/plot";
   import type { Say } from "./console";
+  import { fontLoads } from "./fonts";
   import { deliver, IMAGE_ITEMS, picture } from "./graphimage";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
@@ -125,7 +126,7 @@
   });
 
   $effect(() => {
-    void theme; void width; void height; void panels; void xPx; void hover; void hidden; void joined;
+    void theme; void fontLoads(); void width; void height; void panels; void xPx; void hover; void hidden; void joined;
     void trends?.selected;
     // one microtask: the frame stamps the theme in an effect of the same flush
     void Promise.resolve().then(() =>

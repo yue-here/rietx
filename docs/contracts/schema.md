@@ -1177,8 +1177,18 @@ held on a pattern, how far a fit freeing that path alone would move it, in
 its own esds.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
 older build refuses an entry carrying the key.
 
-0.63 → 0.64 (#1075, the magnetic path's ruling of 2026-11-25), the first
-change after 1.14.0 shipped 0.63: ``RefinementResult.magnetic_width_rungs``,
+0.63 → 0.64 (WP-2382, the maintainer's rulings of 2026-12-17 and 2026-12-18):
+``BackgroundManual``, a fourth member of the ``Background`` union,
+``kind: "manual"``: a curve through points the user places, with
+``two_theta`` (°, strictly increasing, at least two), a ``Parameter`` height
+per point (paths ``instrument.background.h0``, ``h1``, …) and
+``curve: "cubic" | "linear"`` (the natural cubic spline by default). A
+consumer that switched exhaustively on the background's ``kind`` now has a
+case it has never seen. Nothing existing changes meaning, and an older build
+refuses a document carrying the new kind.
+
+Also in 0.64 (#1075, the magnetic path's ruling of 2026-11-25), the same
+unreleased number, since 1.14.0 shipped 0.63: ``RefinementResult.magnetic_width_rungs``,
 a list of ``MagneticWidthRungs``, one per moment path of a plan that fitted
 the moment with every magnetic width held and later freed a width: both
 stages' names, |m| and esds, Δ|m| in μ_B, the widths with their esds, and

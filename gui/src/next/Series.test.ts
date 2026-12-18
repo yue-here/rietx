@@ -119,7 +119,8 @@ describe("the Patterns step", () => {
     stored = setupOf([pattern("T300", 300, 5, 49.9), pattern("T100", null, 4.5, 50)]);
     await boot();
     expect(text(document.querySelector("h3"))).toBe("Patterns2 files, 4.5–50.0° 2θ");
-    expect(cells(0)).toEqual(["1", "T300.xye", "", "22,003", ""]);
+    // each file's 2θ range and σ source, as today's page shows them (WP-2214 row 178)
+    expect(cells(0)).toEqual(["1", "T300.xye", "", "22,003", "5.0–49.9°", "file", ""]);
     // one member has no coordinate yet, and it is last: nothing to sort
     expect(button("Sort by T").disabled).toBe(true);
     const box = document.querySelectorAll<HTMLInputElement>("input.coord")[1];
