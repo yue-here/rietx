@@ -5374,6 +5374,16 @@ _PHASE_TERMS_NOT_WRITTEN = (
 )
 
 
+#: A term's words in the export dialog's list (WP-2378).
+_TERM_WORDS = {
+    "the magnetic Lorentzian size width": "Magnetic size broadening",
+    "the magnetic Lorentzian strain width": "Magnetic strain broadening",
+    "the extinction coefficient": "Extinction",
+    "the March-Dollase preferred orientation": "Preferred orientation",
+    "the spherical-harmonics texture": "Spherical-harmonics texture",
+}
+
+
 def _not_written_diagnostics(structure: Structure, *,
                              whole: bool = False) -> list[Diagnostic]:
     """``TOPAS_FIELD_NOT_WRITTEN``: each phase term away from its identity that
@@ -5389,6 +5399,8 @@ def _not_written_diagnostics(structure: Structure, *,
     per file; ``where`` names each term by its parameter-table path
     (``…preferred_orientation.r``, not the block).
     """
+    from .export_loss import record
+
     where, named = [], []
     for i, phase in enumerate(structure.phases):
         here = []
@@ -5406,6 +5418,10 @@ def _not_written_diagnostics(structure: Structure, *,
                      if c.value != 0.0]
         if here:
             where += [f"phases.{i}.{name}" for name, _ in here]
+            # the export dialog's lines (WP-2378), one per term
+            for what in dict.fromkeys(w for _, w in here):
+                record([f"phases.{i}.{n}" for n, w in here if w == what],
+                       _TERM_WORDS[what])
             # one texture names several paths and one term
             named.append(f"{phase.name!r}: "
                          + ", ".join(dict.fromkeys(w for _, w in here)))
@@ -5484,12 +5500,27 @@ def _moment_tail(moment, cell, allowed=(True, True, True)) -> str:
 def write_topas_inp(structure: Structure, path: str | Path, *,
                     diagnostics: list[Diagnostic] | None = None,
                     p1_expand: bool | Literal["auto"] = False, free=None, scale=None,
-                    instrument=None, pattern=None) -> None:
+                    instrument=None, pattern=None, strict: bool = True) -> None:
     """Write. See
     :func:`from_structure` for exactly what carries and what does not, and
     for ``p1_expand``, ``free``, ``scale``, ``instrument`` and ``pattern``.
     With ``pattern=`` the data are written beside it as ``<stem>.xye`` (2θ,
-    intensity and the σ rietx fits with), which the ``xdd`` line names."""
+    intensity and the σ rietx fits with), which the ``xdd`` line names.
+
+    ``strict=False`` writes a model the file cannot state in full rather than
+    refusing it: each setting is written as its closest equivalent or left
+    out, and named in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it
+    then requires (:mod:`.export_loss`; provisional name, WP-2378)."""
+    from .export_loss import policy
+
+    with policy(strict, diagnostics):
+        _write_topas_inp(structure, path, diagnostics=diagnostics,
+                         p1_expand=p1_expand, free=free, scale=scale,
+                         instrument=instrument, pattern=pattern)
+
+
+def _write_topas_inp(structure, path, *, diagnostics, p1_expand, free, scale,
+                     instrument, pattern) -> None:
     from ...schemas.pattern import require_two_theta
 
     if instrument is not None or pattern is not None:
