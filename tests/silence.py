@@ -1719,6 +1719,33 @@ def _hump_silent() -> list:
     return _recipe_hump(100.0) + list(read_recipe(drx).diagnostics)
 
 
+def _export_changed_fires() -> list:
+    """An exact Voigt, which the .pcr states as the TCH pseudo-Voigt."""
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    inst = _xray(1.54)
+    inst.profile.shape = "voigt"
+    out: list = []
+    from_structure(_cubic("Mn"), instrument=inst, diagnostics=out, strict=False)
+    return out
+
+
+def _export_changed_silent() -> list:
+    """The same model at a state FullProf states exactly: the TCHZ shape, and a
+    displacement, transparency and polarisation it writes in its own terms."""
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    inst = _xray(1.54)
+    inst.geometry.sample_displacement.value = 0.1
+    inst.geometry.sample_transparency.value = 0.002
+    inst.source.polarization.value = 0.9
+    out: list = []
+    from_structure(_cubic("Mn"), instrument=inst, diagnostics=out, strict=False)
+    return out
+
+
 SILENCE: dict[str, Pair] = {
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
@@ -1731,6 +1758,8 @@ SILENCE: dict[str, Pair] = {
     "COMPARISON_UNCONVERGED": Pair(
         _comparison_fires, _comparison_silent,
         "tests/test_compare_freed.py (stub fits: the #1685 pair's fits take seconds)"),
+    "EXPORT_SETTING_CHANGED": Pair(
+        _export_changed_fires, _export_changed_silent, "tests/test_export_loss.py"),
     "EXTINCTION_SCREEN_UNRELIABLE": Pair(
         _screen_unreliable_fires, _screen_unreliable_silent,
         "tests/test_extinction_gate.py (stub screens: the gate's fits are 20 s each)"),
