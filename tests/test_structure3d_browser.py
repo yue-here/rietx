@@ -253,6 +253,36 @@ def test_the_polyhedra_are_painted_and_give_way_to_their_switch(page, tmp_path):
     assert float(np.abs(drawn - _picture(page)).mean() * 255) < 0.5
 
 
+def test_the_atoms_switch_off_and_the_polyhedra_stay(page, tmp_path):
+    """Yue, 2026-12-18: "structure viewer: are the atoms toggle-able? aside
+    from balls or ellipsoids, we should also be able to switch them on/off."
+    An Atoms box heads the species in the key. Clearing it takes the balls
+    away, so the picture changes, and leaves NAC's AlF₆ faces painted: the
+    transparent export keeps at least the translucent pixels it had, since
+    no ball covers a face any more."""
+    switch = page.get_by_role("group", name="Atoms").get_by_role(
+        "checkbox", name="Atoms", exact=True)
+    assert switch.is_checked()
+
+    def translucent(name: str) -> int:
+        _save_png(page, transparent=True).save_as(tmp_path / name)
+        alpha = np.asarray(imread(tmp_path / name), dtype=float)[..., 3]
+        return int(((alpha > 0.3) & (alpha < 0.9)).sum())
+
+    drawn = _picture(page)
+    faces = translucent("on.png")
+    switch.click()
+    _settle(page)
+    assert not switch.is_checked()
+    bare = _picture(page)
+    kept = translucent("off.png")
+    switch.click()
+    _settle(page)
+    assert float(np.abs(drawn - bare).mean() * 255) > 2.0
+    assert kept >= faces
+    assert float(np.abs(drawn - _picture(page)).mean() * 255) < 0.5
+
+
 #: The mean difference, in 8-bit levels, between the viewer's canvas and the
 #: Python renderer's picture of the same scene and view (WP-1470).  Measured
 #: 1.06 in three runs (headless chromium, SwiftShader, 507 × 300 canvas), 86 %
