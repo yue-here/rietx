@@ -308,8 +308,9 @@ Interactive tab moves a position or the cell.
 On the title line, `Look down` `a`, `b` or `c` turns the view down that axis,
 and `Balls` or `Ellipsoids` chooses how atoms are drawn. A project with two
 phases or more adds a menu choosing the phase. Under the title line is the
-colour key, one switch per species, then `Polyhedra` and one switch per
-polyhedron formula. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
+colour key: `Atoms` and one switch per species, then `Polyhedra` and one
+switch per polyhedron formula. Clearing `Atoms` hides every atom and keeps the
+bonds and polyhedra. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
 `Save image…` and `Copy image`.
 
 The projection is parallel and there is no axis box, so the cell's own a, b, c
