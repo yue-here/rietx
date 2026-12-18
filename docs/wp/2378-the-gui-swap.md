@@ -535,6 +535,30 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       A neutron source greys the three lab plans. Any X-ray source keeps them, whatever its
       wavelength, since the schema states no synchrotron. `lab_bragg_brentano` still greys
       on a stated capillary or transmission geometry.
+- [x] **New project asks for the pattern once, in one box, and its fields match the others**
+      (round-3 review fixes (shell), screen 2). Yue, 2026-12-18: "Choose a pattern file button
+      is a button within a box. Do we need both? Also, choose a pattern file is written twice,
+      once in the pattern section and once at the bottom. Finally, just to confirm, are the
+      text fields for project consistent with our other text field formats?" The dashed box
+      is now the control, and the footer keeps quiet while the box asks. The fields did not
+      match, and now do.
+- [x] **The Background band's choices name the half-width they draw** (round-3 review fixes
+      (shell), screen 7). Yue, 2026-12-18: "The total reads ± 3 ESD, but band drawn is
+      indicated at X1. What does that mean? Can the user adjust the ESD?" `Band` reads
+      `±3`, `±15` and `±60` `esd`, the numbers the title carries.
+- [x] **A rule parts the Plan menu's groups, and History's node clears the picked row's bar**
+      (round-3 review fixes (shell), screen 30). Yue, 2026-12-18: "It's almost impossible to
+      see the difference between the heading and the actual plans. Can we use structural
+      elements instead to separate them out? In the history graph view, I don't like how the
+      orange line highlight touches the graph node. There should definitely be some space
+      between them."
+- [x] **The export dialog's list reads `Cannot be exported:` and leads with what is lost**
+      (round-3 review fixes (shell), screen 47). Yue, 2026-12-18: "I don't like how the
+      program selection bar extends far beyond the text. There's too much empty gray on the
+      right. Instead of not exported, should we say cannot be exported? The text blocks below
+      is still quite difficult to parse. Can you have a think about how to make it more
+      aesthetically pleasing? It looks like a lot of similar text, and there's not enough to
+      distinguish where the eye should be drawn."
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -568,6 +592,61 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-18, round-3 review fixes (shell)** — four of Yue's round-3 notes (screens 2, 7, 30
+  and 47 of the round-3 page), each quoted in a checklist item above. PR: see the line at the
+  end of this entry.
+
+  *Built, per note.*
+  - **2, New project.** The dashed box is the file control itself, as the prototype draws
+    it. The button inside it went. The footer's "Choose a pattern file." is hidden while the
+    box asks, and Create's hover gives the reason. The answer to his question: the Name and
+    Where fields did **not** match. They were the browser's own box, square, in mono, shorter
+    than the Browse… beside them. A text field in any dialog that draws none of its own now
+    takes one drawing (`next/next.css`): the Parameters filter box's rule and radius, a
+    button's height, the words' face. The export and Save a copy dialogs' Name and Where took
+    it too.
+  - **7, Background.** What "×1" meant: the band is drawn at 3 esd, and ×5 and ×20
+    multiplied it to 15 and 60 esd, so a band thinner than the curve's line can be seen. The
+    title already followed the multiplier. The answer to "Can the user adjust the ESD?": yes,
+    among those three widths, and no other. `Band` now reads `±3`, `±15` and `±60` `esd`, so
+    the control and the title say the same number. No new control was added.
+  - **30, Plan menu.** A rule stands above every group's heading after the first, and the
+    heading is set out to the tick's column, left of the labels. Weight and the muted ink stay.
+    **History.** The rails sit 10 px further in (`--rail-in`), so the current node's ring is
+    8 px clear of the picked row's 3 px bar.
+  - **47, export dialog.** The Program choice is as wide as its words. The heading is
+    `Cannot be exported:`, his proposal. A setting the file leaves out wholly is its name
+    alone, and those come first in their group. One stated in part follows, with
+    `partly: …` beside it in the muted ink rather than at the far edge. Group names take the
+    muted ink, settings the ink, the heading the heading weight.
+
+  *Settled under `gui/STYLE.md`.* The dialog field's values (the filter box's strong rule,
+  the button radius and height, the panel ground). The rail gap, at the spacing step `--s3`
+  past the bar. The New project box's hover ground and keyboard focus ring, the page's own.
+
+  *Visual choices for Yue's next look, each with the alternative rejected.*
+  - Plan menu: a rule plus a set-out heading. Rejected: a tinted band behind each heading,
+    which reads as a hovered row.
+  - Band: the choices name the half-width (`±3 ±15 ±60 esd`). Rejected: keep `×1 ×5 ×20` and
+    write both in the title ("±15 esd, drawn ×5"), which is more words to say one number.
+  - Export list: a wholly lost setting stands alone under the heading, and comes first.
+    Rejected: `cannot be exported` on every line, which repeats the heading down the list.
+  - Export list: `partly: …` sits beside its setting. Rejected: the right-hand column it had,
+    which put the detail far from its name.
+  - New project: the footer line is hidden while the box asks. Rejected: rewording it, which
+    still says the same thing twice.
+
+  *Questions left.*
+  1. Two dialogs still draw their own fields at other sizes: Plan settings (`.grid input`,
+     a smaller box on the page ground) and the instrument dialog (`.fld input`, the control
+     radius). Should they take the one dialog field too? It is a two-line change each, and
+     each dialog's rows grow a little.
+  2. The STYLE rule on findings lists said each line names the thing **and its state**. A
+     wholly lost setting now names the thing alone, since the heading states it. The rule is
+     marked amended 2026-12-18 and waits on Yue.
+
+  *Gates.* See the PR body.
 
 - **2026-12-18, plan menu** — Yue's three rulings of 2026-12-18, each quoted in a checklist
   item above. The Plan menu's built-in plans now come in order of use: general-purpose,
