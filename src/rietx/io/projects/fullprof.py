@@ -4856,8 +4856,15 @@ def from_structure(structure: Structure, *,
     compute a different model; ``strict=False`` writes it at the identity and
     names it (:mod:`.export_loss`). Two things do not travel at any value, because they are the
     receiving program's to refine against its own data rather than part of
-    the model: the background and the fitted 2θ range. The file carries safe,
-    inert values for those (a two-point flat background, one cycle) purely so
+    the model: the background and the fitted 2θ range. The one exception is a
+    manual background, whose points the user placed and which FullProf states
+    the same way (``Nba`` ≥ 2 points, each with its height and codeword, a
+    held height's codeword 0). Its straight lines are written exactly. Its
+    cubic spline is written as straight lines through the same points, the
+    closest curve the file can state, and ``FULLPROF_BACKGROUND_STRAIGHTENED``
+    says so: the manual's spline ``Nba`` collides with the release notes'
+    ``-4`` and ``-5`` (:func:`read_fullprof_pcr`). Otherwise the file
+    carries safe, inert values (a two-point flat background, one cycle) purely so
     it is *complete* — a ``.pcr`` is positional with no keyword to
     resynchronise on, so every line :func:`read_fullprof_pcr` expects must
     exist even where a ``Structure`` carries nothing for it. Refused by name
@@ -5335,8 +5342,38 @@ def from_structure(structure: Structure, *,
         else:
             unwritten.append((path, param, why))
 
+    # A manual background's points travel (the docstring has why); any other
+    # background is the flat two-point placeholder below.
+    from ...schemas.instrument import BackgroundManual
+
+    manual = (instrument.background if instrument is not None
+              and isinstance(instrument.background, BackgroundManual) else None)
+    if manual is None:
+        # Nba = 2, a flat two-point background — the minimum this reader accepts.
+        point_lines = ["5.0 10.0 0.0", "155.0 10.0 0.0"]
+    else:
+        point_lines = []
+        for k, (tt, height) in enumerate(zip(manual.two_theta, manual.heights)):
+            code = 0.0
+            if height.vary:
+                key = f"background:h{k}"
+                numbers.setdefault(key, len(numbers) + 1)
+                code = 10.0 * numbers[key] + 1.0
+            point_lines.append(f"{float(tt)!r} {float(height.value)!r} {code!r}")
+        if manual.curve == "cubic" and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="FULLPROF_BACKGROUND_STRAIGHTENED",
+                where=["instrument.background"],
+                message=(f"The manual background's cubic spline through "
+                         f"{len(point_lines)} points is written as straight "
+                         "lines through the same points (Nba = "
+                         f"{len(point_lines)}). FullProf's code for a spline "
+                         "through points is ambiguous between its manual and "
+                         "its release notes, so the file states the curve it "
+                         "can state exactly. Between points the two curves "
+                         "differ.")))
     lines: list[str] = [f"COMM Written by {DIST_NAME}.io.projects.fullprof.write_fullprof_pcr"]
-    control = dict(job=job, npr=7, nph=len(structure.phases), nba=2, nex=0,
+    control = dict(job=job, npr=7, nph=len(structure.phases), nba=len(point_lines), nex=0,
                    nsc=len(user_scatterers), nor=nor, dum=0, iwg=0, ilo=terms["ilo"],
                    ias=0, res=0, ste=0,
                    nre=len(limits), cry=0, uni=0, cor=0, opt=0, aut=0)
@@ -5355,14 +5392,17 @@ def from_structure(structure: Structure, *,
     cycles = dict(ncy=1, eps=0.01, r_at=1.0, r_an=1.0, r_pr=1.0, r_gl=1.0,
                  thmin=5.0, step=0.02, thmax=100.0, psd=0.0, sent0=0.0)
     lines.append(" ".join(repr(cycles[k]) for k in _CYCLE_FIELDS))
-    # Nba = 2, a flat two-point background — the minimum this reader accepts.
-    # It is a placeholder, so the export dialog lists the background as left
-    # out (WP-2378); the docstring says so for a Python caller
+    # A manual background's points travel (Nba = N); any other kind writes a
+    # flat two-point placeholder, the minimum this reader accepts, so the
+    # export dialog lists the background as left out (WP-2378)
     if instrument is not None:
         from .export_loss import record
-        record("instrument.background", "Background")
-    lines.append("5.0 10.0 0.0")
-    lines.append("155.0 10.0 0.0")
+        if manual is None:
+            record("instrument.background", "Background")
+        elif manual.curve == "cubic":
+            record("instrument.background", "Background curve",
+                   "straight lines through the same points")
+    lines.extend(point_lines)
     # LINE 12 (Nsc > 0), NAM DFP DFPP ITY. Neutron: an isotope's b as a user
     # scattering length, DFP in 10^-12 cm and ITY 0 ("only reads a user
     # defined atomic Fermi length b"); `fullprof_species` says why this is the
