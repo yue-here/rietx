@@ -35,10 +35,11 @@ Rung R2 of issue #2140.
 - **The joint fit** inherits per-model columns. On #2018's head `_multi_closures` calls `_jacobian_for` per model,
   so nothing joint-specific is needed.
 - **The cross-backend rule.** `test_cross_backend.py` has no TOF rows, and root `CLAUDE.md` says its configs "must
-  grow whenever a new derivative path does". Type 1 and γ ≡ 0 get rows against jax. No traced backend returned a
-  type-3 Jacobian on a small bank (stopped at 4 min 20 s and at 8 min), so type 3 follows #2140 decision 6: make the
-  trace tractable first (jax `jvp` per column, a `lax` loop for `scaled_exp1`), or a stated exemption with a
-  Richardson oracle written here.
+  grow whenever a new derivative path does". Type 1 and γ ≡ 0 get rows against jax. Type 3 needs no exemption:
+  #2140 decision 6 was closed by #2286, which runs `scaled_exp1` through the backend `fori_loop` op. Its row runs on
+  a bank cut to about one reflection per branch (on the full bank a Linux trace peaked at 9.3 GB for `jvp` and
+  17.4 GB for `make_jax_jacobian`). This work package settles the `tzero` column's 2.5e-8 disagreement (window
+  effect or reference limit) before it sets that row's tolerance.
 - **Oracle.** A Richardson central difference, never FD (WP-1121).
 - **Rule 5 *Arithmetic accuracy*.** Exact columns change no model, but they move every converged bank fit in its
   last digits, as on the CW arm. Bank goldens re-pin in this change, each move reported in esd.

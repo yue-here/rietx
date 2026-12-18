@@ -2,7 +2,7 @@
 
 Milestone: unscheduled · Status: ⬜
 Track: The specimen is not an angle, and the neutron follow-through
-Depends on: #2018 (one time-of-flight PR at a time); #2140 (decisions 1, 2, 3 and 4); 2359 soft
+Depends on: #2018 (one time-of-flight PR at a time); #2140 (decisions 1, 2, 3 and 4); 2351 soft (the numpy `scaled_exp1` split, merged in #2278)
 Priority: P3 2026-12-09 — was P2 (the shared input #193's solve cost, partition and Pawley refusals and the analytic bank columns all wait on); down a rung: waits on #2018 and on #2140's rulings
 
 ## Goal

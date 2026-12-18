@@ -34,11 +34,11 @@ Rung R3 of issue #2140.
 - **ABI and version.** Adding kernels is a minor release, so `KERNEL_ABI` stays 1 and `accum`'s signature is not
   changed: a six-term scatter is a new name. `KERNEL_FLOOR` rises to the minor that adds them. A
   `wp2324-box-kernel` branch already takes 1.6.0, so this is 1.7.0 or later.
-- **Measured** (prototype, darwin/arm64, against `main`'s numpy before WP-2359). Type 3, the largest POLARIS
-  bank-4 phase: 6.4–6.6× serial, 33× on 8 threads (faithful spelling). Type 1, WISH bank 4: 0.8–0.9× serial,
-  3.7–4.1× on 8 threads, bit-identical. A five-bank chained Jacobian on kernel planes takes 0.96–1.02 s on one
-  thread and 0.35–0.36 s on eight. With WP-2359 in, numpy's type-3 Ω is about 2.5× faster, and the margin shrinks
-  by that much.
+- **Measured** (prototype, darwin/arm64, against `main`'s numpy before WP-2351's `scaled_exp1` split, #2278). Type 3,
+  the largest POLARIS bank-4 phase: 6.4–6.6× serial, 33× on 8 threads (faithful spelling). Type 1, WISH bank 4:
+  0.8–0.9× serial, 3.7–4.1× on 8 threads, bit-identical. A five-bank chained Jacobian on kernel planes takes
+  0.96–1.02 s on one thread and 0.35–0.36 s on eight. With that split in (WP-2351, on `main`), numpy's type-3 Ω is
+  about 2.5× faster (measured on the prototype's split), and the margin shrinks by that much.
 - **Rule tiers.** No new judgement: a speed setting verified at fixed parameters (Rule 5 *Arithmetic accuracy*).
 
 ### Inherited
