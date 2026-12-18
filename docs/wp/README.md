@@ -1005,6 +1005,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2370](2370-the-design-rules-say-a-thing-once.md) | The design rules say a thing once | ✅ 2026-12-15 | — | — |
 | [2371](2371-the-diagnostics-index-is-a-list-of-links.md) | The diagnostics index is a list of links | ✅ 2026-12-15 | — | — |
 | [2372](2372-a-releases-help-links-outlive-its-hosted-manual.md) | A release's help links outlive its hosted manual | ✅ 2026-12-15 | — | — |
+| [2374](2374-the-agent-written-tests-measured.md) | The agent-written tests, measured: can each fail, and whose number does it hold | ✅ 2026-12-17 | — | — |
 | [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | ✅ 2026-12-16 | — | — |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 🔄 2026-12-18 | — | — |
 

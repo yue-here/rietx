@@ -255,6 +255,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/project/rename"): lambda s, q, b: s.project_rename(b),
     ("POST", "/api/project/move"): lambda s, q, b: s.project_move(b),
     ("POST", "/api/project/close"): lambda s, q, b: s.project_close(),
+    ("POST", "/api/project/reveal"): lambda s, q, b: s.project_reveal(),
     ("GET", "/api/recent"): lambda s, q, b: {"recent": s.recent()},
     ("POST", "/api/recent/remove"): lambda s, q, b: s.recent_remove(b),
     ("POST", "/api/recent/clear"): lambda s, q, b: s.recent_clear(),
@@ -822,6 +823,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     session = GuiSession(project, backend=args.backend, solver=args.solver,
                          state_dir=args.state_dir)
+    if scratch_of is not None:
+        session.scratch = (project, str(Path(scratch_of).expanduser().resolve()))
     if project is None:
         # no project named: return to the last one, as VS Code and JetBrains
         # do, and start on the start screen when there is none (WP-2131)
@@ -867,7 +870,7 @@ every route is a method on <code>rietx.gui.GuiSession</code>.</p>
      <span class="m">POST</span> <code>/api/history/checkout</code></li>
  <li><span class="m">GET</span>/<span class="m">PUT</span> <code>/api/textdoc</code>
      — the project as text (<code>.rxt</code>), compare-and-set on a revision</li>
- <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile,script,series_table}</code></li>
+ <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile,script,series_table,topas,fullprof,gsas2,gsas}</code></li>
  <li><span class="m">GET</span>/<span class="m">POST</span> <code>/api/peaks</code>
      (+ <code>add/move/remove/flag/refit</code>),
      <span class="m">POST</span> <code>/api/index</code>,

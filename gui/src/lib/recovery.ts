@@ -26,8 +26,20 @@ export interface ParamsDraft {
   /** typed formulas by path, `null` to untie (WP-2378 row 94); absent in a
    *  copy written before them */
   ties?: Record<string, string | null>;
-  /** user variables declared (`{value}`) or removed (`null`) */
-  variables?: Record<string, { value: number } | null>;
+  /** user variables declared (`{value, min?, max?}`), a declared one's
+   *  limits changed (the same shape), or removed (`null`) */
+  variables?: Record<string, VariableSpec | null>;
+  /** Make equal: each follower and the path it follows; absent in a copy
+   *  written before it */
+  equal?: Record<string, string>;
+}
+
+/** A user variable as the Parameters panel declares it: a value, and its
+ *  limits where it has them (`null` or absent is none). */
+export interface VariableSpec {
+  value: number;
+  min?: number | null;
+  max?: number | null;
 }
 
 /** The Interactive panel's slider values. */

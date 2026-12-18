@@ -4,6 +4,10 @@
     id: string;
     label: string;
     disabled?: boolean;
+    /** greyed like a disabled row, yet the keyboard reaches it and a click
+     *  still chooses it, so its owner can refuse with the reason its `title`
+     *  gives (WAI-ARIA's menu pattern: an unavailable item stays focusable) */
+    dimmed?: boolean;
     /** a verb phrase, or why the row is disabled */
     title?: string;
     /** a checkbox row's state; a radio row is `checked` with `radio` set */
@@ -195,9 +199,12 @@
     {#if block === "-"}
       <div class="sep" role="separator"></div>
     {:else if "heading" in block}
-      <!-- the heading names the group for a screen reader, and is no row -->
+      <!-- the heading names the group for a screen reader, and is no row. It is
+           an h3 for the page's heading role, and hidden so it is read once,
+           as the group's name -->
+      <!-- svelte-ignore a11y_hidden -->
       <div class="group" role="group" aria-labelledby="{uid}-{inSub ? 's' : ''}{i}">
-        <div class="heading" id="{uid}-{inSub ? 's' : ''}{i}" aria-hidden="true">{block.heading}</div>
+        <h3 class="heading" id="{uid}-{inSub ? 's' : ''}{i}" aria-hidden="true">{block.heading}</h3>
         {#each block.rows as entry (entry.id)}
           {@render row(entry, inSub)}
         {/each}
@@ -221,7 +228,8 @@
       <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
     </button>
   {:else}
-    <button class="pick item" disabled={entry.disabled} title={entry.title}
+    <button class="pick item" class:dim={entry.dimmed} disabled={entry.disabled} title={entry.title}
+      aria-disabled={entry.dimmed || undefined}
       role={entry.checked === undefined ? "menuitem"
         : entry.radio ? "menuitemradio" : "menuitemcheckbox"}
       aria-checked={entry.checked === undefined ? undefined : entry.checked}
@@ -261,12 +269,20 @@
     font-weight: 400;
   }
 
-  .item:hover:not(:disabled) {
+  .item:hover:not(:disabled):not(.dim) {
     background: var(--hover);
   }
 
-  .item:disabled {
+  .item:disabled,
+  .item.dim {
     color: var(--muted);
+  }
+
+  /* a greyed row reads as a disabled one does (app.css's button:disabled),
+     so the menu has one grey */
+  .item.dim {
+    opacity: 0.45;
+    cursor: default;
   }
 
   /* the tick's column is kept on every row, so the labels share one edge */
@@ -318,12 +334,15 @@
     flex-direction: column;
   }
 
-  /* a group's heading: a label on the rows below it, so the section
-     heading's step in the muted ink, its words on the labels' edge (the
-     tick's column, 16px, and the row's gap and padding, 6px each) */
+  /* a group's heading: the page's heading role (`h3`, the words' size and
+     the heading weight, which move with density; gui/STYLE.md § Type) in the
+     muted ink, its words on the labels' edge (the tick's column, 16px, and
+     the row's gap and padding, 6px each). It was the step below the words,
+     which no density moved (Yue, 2026-12-17: "I don't like the small text
+     for the plans and rietx preset headings") */
   .heading {
+    margin: 0;
     padding: 6px 10px 2px 28px;
-    font-size: var(--text-xs);
     color: var(--muted);
     white-space: nowrap;
   }

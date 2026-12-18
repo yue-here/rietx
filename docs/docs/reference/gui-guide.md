@@ -10,8 +10,9 @@ their own explanation. A tooltip says what a button does, with its key on a
 second line. A dotted underline means a definition is one click away, and the
 popover it opens is generated from the same help corpus as the
 [parameter map](parameters.md) and the [diagnostic codes](diagnostics.md). Each
-tab strip ends in a `?`, which opens a short note on the tab that is up and
-links to its section here. What is written here is the part no tooltip can
+tab strip ends in a `?`, which opens a short note on the tab that is up. Its
+foot holds `Open in the manual`, which links to the tab's section here, and
+`Show all commands ⌘K`, the command palette's key. What is written here is the part no tooltip can
 hold: why a control behaves as it does, and when you should reach for it.
 
 ## The shape of the window
@@ -40,8 +41,11 @@ all survive a look at another tab.
 of the last one showing is disabled. Hiding is a view choice and is not kept.
 The width you drag on the sash between the graphs and the model, and the
 height of the bottom panel, are kept with the project, and double-clicking
-a sash resets it. The model opens 785 px wide, and the Peaks and indexing
-workflow opens it at 952 px for its candidate table.
+a sash resets it. The model opens wide enough for the project's atom table,
+and at least 785 px wide. An anisotropic atom's displacement matrix counts
+only when the project has one. The graphs keep their floor, so in a narrow
+window the table scrolls sideways. The Peaks and indexing workflow opens the
+model at 952 px for its candidate table. A width you dragged wins over both.
 
 Below an 817 px window the graphs and the model cannot both meet their floors,
 382 px of graph and 435 px of model, so they stack. The graphs go on top and
@@ -51,6 +55,29 @@ below 777 px.
 
 [The GUI's menus and action bar](gui-menus.md) covers the top bar, its
 File menu and Settings, and the action bar under the model.
+
+## Common jobs
+
+| Job | Where | How |
+|---|---|---|
+| Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
+| Set up the model | [Parameters](#parameters) | a phase band's `⋯` changes the space group or adds an atom; the instrument band's `⋯` opens `Source and geometry…` |
+| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes for one cycle under `As ticked`; stages under `Staged plan` |
+| Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
+| Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
+| Undo | anywhere outside a text field | `⌘Z`, described below |
+| Try something and compare | [History](#history) | `Branch from here…`, then `Compare` |
+| Export | the File menu | `Export`, described in [The File menu](gui-menus.md#the-file-menu) |
+
+### Undo
+
+`⌘Z` and `⇧⌘Z` undo and redo while the cursor is outside a text field. `⌘Z`
+takes back the pending edits first, newest first. After them it takes back
+applied edits and refinement runs, one at a time. Each step checks out the node
+before the edit or the run, so the project goes back to where it stood. `⇧⌘Z`
+checks the later node out again. Nothing leaves the history. At a merge, `⌘Z`
+goes to the node the merge was made on. A move you make in History is not
+undone. `⌘Z` steps back from the node History moved to.
 
 ## The pattern
 
@@ -189,7 +216,8 @@ and indexing workflow the same tab draws the peak fits instead
 
 ## The background
 
-The `Background` graph draws the background on its own. The observed pattern is
+The `Background` graph draws the background on its own, under the title
+`Background (±3 esd)`. The number is the band's half-width as drawn, in esd. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
 from.
@@ -201,8 +229,8 @@ every free parameter: equation {eq}`est-derived` of
 with the background curve as the derived quantity. `rietx.gui.background`
 computes it. A free scale or Biso that trades against the background
 therefore widens it. The band is drawn at ±3 esd, and `Band drawn` at `×5` or
-`×20` draws it wider still. A multiplier exaggerates the picture and is not a
-probability. The band is linearised at the current values, so before a fit
+`×20` draws it wider still. The title follows it, to ±15 or ±60 esd. A
+multiplier exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
 converges it describes the curvature there and nothing more. With no background
 term free there is no band, the title says `Background` alone, and the tooltip
 on `Band drawn` says why. The route
@@ -368,8 +396,10 @@ the user variables come last. The links under the filter jump to a band.
 Inside a phase, single parameters such as `Scale` come first. The groups follow
 in the order a refinement frees them: `Cell`, then `Size and strain`. The atoms
 come last, in a table with one row per atom: the label, the species, the
-Wyckoff letter, x, y and z, the occupancy and Biso. The instrument band lists
-the zero shift and the displacement first, then `Background`, `Peak shape`,
+Wyckoff letter, x, y and z under one `Position` heading, the occupancy and
+Biso. The instrument band lists
+the zero shift and the specimen-position terms first (displacement,
+transparency and the capillary offsets). Then come `Background`, `Peak shape`,
 `Axial divergence` and `Source and geometry`.
 
 The `Cell` group shows only the edges and angles the space group leaves free.
@@ -381,7 +411,9 @@ heading has a box that frees or fixes every member at once; it shows a dash when
 only some are free. The atom table's column headings carry the same kind of box
 for every position, every occupancy and every Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
-With `Staged plan` chosen in the action bar, a group shows the plan stage that
+An anisotropic atom's displacement matrix has one box, left of its brackets.
+It frees or fixes every element the site symmetry allows. To refine one element
+alone, use the matrix's own `⋯` or its right-click menu. With `Staged plan` chosen in the action bar, a group shows the plan stage that
 frees it in place of its box.
 
 A row that cannot be freed has no box. It carries a mark naming the reason it is
@@ -401,22 +433,43 @@ edit. Below the editor, `Limits` sets the value's lower and upper limit, and
 `Restrain` adds a restraint toward a target with a σ. A value at or near one
 of its limits is drawn in another colour, with a mark on that side.
 
-A value can follow a formula, as a spreadsheet cell can. Press the `=` button
-in the popover, or type `=` in the value, then the formula. `Enter` checks it
+A value can follow a formula, as a spreadsheet cell can. Press `=` on the
+popover's `Formula` line, or type `=` in the value, then the formula. `Enter` checks it
 and shows the value it gives. A formula of numbers alone sets the value. A
-straight sum ties the value to the parameters it names: `= La.biso` or
-`= 1 - La.occ`. Any other formula reads user variables only, such as
-`= B0 * exp(B0)`. A parameter is named by its atom's label and field
+linear formula ties the value to the parameters it names, such as `= La.biso`,
+`= 2*La.biso` or `= 1 - La.occ`. Any other formula may name user variables
+only, such as `= B0 * exp(B0)`. A parameter is named by its atom's label and field
 (`La.biso`), by its path inside the only phase (`cell.a`), or by its full
 path. A tied value opens as its formula, and `Untie` beside the `=` releases
 it. The value then stays where the tie left it, and stays fixed until you free
 it.
 
+While you type a formula, a list under it shows the names you can use: the
+user variables, the values a tie may follow, and the functions. Right after
+the `=` it shows them all. After that it shows the names that match what you
+type. The arrow keys move through it, and `Tab` or `Enter` inserts a name.
+`Esc` puts the list away. You can also press another value in the tab to
+insert its name, scrolling to it first if you need to. The values a formula
+names are outlined with a dashed line. A name nothing defines is refused with
+`Create <name>`, which adds that user variable. A parameter in a formula that
+is not linear is refused with `Make <name> a user variable`. That adds
+a variable at the parameter's value, ties the parameter to it, and writes the
+variable into your formula. A value others follow says so in its popover, as
+`Followed by …`.
+
+To make several values equal, pick them (see below), press one, and choose
+`Make equal`. The first in table order keeps its freedom, and the others
+follow it. This is `tie_equal`.
+
 A user variable is a value of your own that a formula or a tie can read, as
 TOPAS's `prm` is. `Add user variable`, under the last band, takes a name and a
 starting value. A variable has a box like any parameter, so a fit can refine
-it. Press its value for `Delete variable`, which is refused while anything
-follows it. Formulas, ties and variables are pending edits like the rest, and
+it. Its row says how many values use it. Press its value to set its limits,
+or for `Delete variable`, which is refused while anything follows it. No verb
+changes a declared variable's limits, so `Apply` removes the variable and
+declares it again with the new ones. The ties that read it are released and
+declared again around that, so they stay as they were. Each step is a node in
+History. Formulas, ties and variables are pending edits like the rest, and
 `Apply` sends them.
 
 To edit several values at once, press them with `⌘` held (`Ctrl` off a Mac),
@@ -426,9 +479,10 @@ goes to all of them.
 
 The filter box (`/`) narrows the tab. Type a word, or a glob such as
 `phases.*.cell.*`; a bare word matches anywhere in a name. The count beside it,
-such as `20 free of 81`, counts what is shown. `⋯` beside it frees or fixes
-everything the filter matches in one `set_vary` call, which is one history
-node, and so do `f` and `x`.
+such as `20 free of 81`, counts what is shown. `⋯` beside it holds `Free all`
+and `Fix all`, each with its count. Each frees or fixes everything the filter
+matches in one `set_vary` call, which is one history node, and so do `f` and
+`x`.
 
 Edits wait until `Apply`, or until a refine applies them first. The action bar
 counts them.
@@ -457,7 +511,8 @@ whole validated model and is offered on a menu.
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
 | an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Rename…`, `Change species…` | the atom's label and species |
-| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
+| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom, in brackets. Each element is named, from U₁₁ to U₂₃. A free element shows its value, and an element the site ties names what it equals |
+| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
 | the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
 
@@ -505,25 +560,31 @@ drawn in the preview until it is applied.
 A fast drag never queues previews behind itself. On a pattern past 150 000
 channels the preview is drawn on the pattern's thinned channels.
 
-A laboratory source's ranges are typical values, widened to take in the last
-fit. Another source's ranges, such as a synchrotron's, are measured from the
-last fit. A track is linear unless the table says not.
+Each slider opens on a range around the last fit. A full drag to either end
+changes the pattern by about the same amount. Each end stops early only at a
+hard limit, such as a size at zero or a width at its floor. The amount depends
+on what the parameter does.
 
-| Parameter | Laboratory source | Other source |
-|---|---|---|
-| a phase scale | half to double, logarithmic | the same |
-| a lattice parameter a, b or c | 1000 ppm either way | moves the last peak two widths |
-| the zero shift | 0.05° either way | two widths either way |
-| the specimen displacement | 0.05 mm either way | 0.1 mm either way |
-| the axial apertures | 0 to 0.05 | 0 to three times the value, or to 0.05 |
-| a Gaussian width term (U, V, W, size, strain) | the help entry's typical range | a quarter to four times, logarithmic |
-| a Lorentzian width term (X, Y, size, strain) | the help entry's typical range | half to double, logarithmic |
+| Parameter | A full drag either way |
+|---|---|
+| a phase scale | every intensity by half |
+| a peak-width term (U, V, W, X, Y, size, strain) | the most-changed peak's width by a factor of 1.5 |
+| the zero shift, the specimen displacement, a lattice parameter | the most-moved peak by two of its own widths |
+| the axial apertures | how far the most-changed peak's low-angle tail reaches, by two widths |
 
-A Gaussian term is in squared degrees, so a quarter to four times is half to
-double the peak width. A term at zero opens one peak width wide. Every range
-stops at the parameter's own bounds. Click the parameter's name to set `From`,
-`To` and the `Scale` (`Linear` or `Logarithmic`) yourself. A range you set is kept when a fit moves the values,
-and `Default` gives the default range back.
+Each is measured over the last fit's 2θ range, from the parameter table's
+values. With no fit drawn yet, a laboratory source's ranges are the help
+entries' typical values, and another source's are measured from a fallback
+peak width. Every range stops at the parameter's own bounds. A measured range
+and a laboratory source's range open on a linear track. Without a fit, another
+source's scale and nonzero width terms open on a logarithmic track.
+
+The range's ends sit in the fields at either end of the track. Type in one to
+move that end, and `Enter` takes it. An end that would pass the other end, or
+the parameter's bound, is refused in red, and `Esc` puts it back. A range you
+set is kept when a fit moves the values. Click the parameter's name for its
+unit, the `Scale` (`Linear` or `Logarithmic`) and `Default`, which gives the
+default range back.
 
 Click the number to type a value, which opens in full. `Enter` takes a change
 and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter's
@@ -605,18 +666,10 @@ visit them.
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
-The plan's name at the top opens the plan menu. It lists the plans you saved,
-then the presets. Below them are `Save as new plan…`, `Revert to` the plan the
-project holds, `Delete this plan`, and `Plan settings…`, which holds the
-correlation guard's threshold. A preset that does not fit the project's mode is
-greyed, with the reason. `+ Stage` adds an empty stage at the end.
-
-`Save as new plan…` asks for a name and keeps the plan on screen under it. A
-name already saved is refused. Saved plans live in rietx's settings folder, so
-every project on this computer lists them. Choosing one copies it into the
-project, as choosing a preset does. `Delete this plan` removes the saved plan
-whose copy the project holds. The project keeps its copy.
-`Stage settings…` holds the stage's iteration budget, stopping tolerance, Le
+The plan's name at the top opens the plan menu. It lists your saved plans and
+the built-in ones, and holds `Save as new plan…` and `Plan settings…`
+([The plan menu](gui-menus.md#the-plan-menu)). `+ Stage` adds an empty stage at
+the end. `Stage settings…` holds the stage's iteration budget, stopping tolerance, Le
 Bail cycles, seeds, restraint weight and peak-window margins.
 
 An edit to the plan waits in the action bar as one pending edit. `Apply` stores
@@ -627,15 +680,8 @@ the plan`.
 
 The counts describe the plan the server holds. After an edit, the stages above
 the first change keep theirs, and every stage from that change down reads `not
-applied` until you apply. `⌘Z` and `⇧⌘Z` undo and redo while the cursor is
-outside a text field.
-
-`⌘Z` takes back the pending edits first, newest first. After them it takes back
-applied edits and refinement runs, one at a time. Each step checks out the node
-before the edit or the run, so the project goes back to where it stood. `⇧⌘Z`
-checks the later node out again. Nothing leaves the history. At a merge, `⌘Z`
-goes to the node the merge was made on. A move you make in History is not
-undone. `⌘Z` steps back from the node History moved to.
+applied` until you apply. `⌘Z` takes a plan edit back as it takes any other
+([Undo](#undo)).
 
 ## Text
 

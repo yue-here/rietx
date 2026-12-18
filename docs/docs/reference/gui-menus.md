@@ -1,8 +1,8 @@
 # The GUI's menus and action bar
 
 This page covers the two bars of the GUI's window that sit outside every
-tab. The top bar holds the workflow menu, the File menu and Settings. The
-action bar sits under the model and runs a refine.
+tab, and the Plan tab's plan menu. The top bar holds the workflow menu, the
+File menu and Settings. The action bar sits under the model and runs a refine.
 [The GUI panel by panel](gui-guide.md) covers the rest of the window.
 
 ## The top bar
@@ -33,6 +33,7 @@ the menu has no Save. `⌘S` answers `Saved` and does nothing else.
 | `Save a copy…` | copies the whole `.rex` folder with its history, under a name and into a folder you choose; the window stays on the original; `⇧⌘S` |
 | `Rename…` | turns the name into a text box; `Enter` renames the folder, and `Esc` keeps the old name |
 | `Move to…` | moves the folder into another folder you choose |
+| `Show in Finder` | shows the project's folder in Finder; on Windows the row reads `Show in File Explorer`, and on Linux `Open containing folder` |
 | `Export` | writes one export into a folder you choose, starting beside the project |
 | `Close project` | returns to the start screen |
 
@@ -41,6 +42,19 @@ fractions, the fit report as a page, the whole result as JSON, the instrument
 profile, the Console as a Python script, the series table, and two pictures:
 the pattern plot and the structure image, through the same writers as the two
 graphs' own menus.
+
+Below a rule, `For another program…` opens one dialog that writes the model as
+a TOPAS, FullProf, GSAS-II or GSAS input. Choose the program at the top. Under
+`Not exported:` the dialog lists each setting that program's file leaves out
+or states approximately, grouped under the pattern, the instrument and each phase. A line
+reads `not exported`, or `partly:` with the closest statement the file holds.
+`Details in the manual` opens that program's part of
+[What an export keeps](foreign-writers.md#what-an-export-keeps).
+`Export` writes the file anyway. TOPAS gets the data beside it as `.xye`.
+GSAS-II and GSAS get the instrument file beside the phases. The row needs a
+Rietveld project, because the files state atoms.
+
+Under `rietx gui --scratch`, `Show in Finder` shows the scratch copy.
 
 The folders come from the folder browser, which lists only your home directory
 and the working directory. A page in a browser cannot open the system's own
@@ -60,10 +74,13 @@ projects are offered.
 
 ### Settings
 
-`Settings` holds the theme, the density and the number format. Density
-(`Reading`, `Default`, `Compact`) moves the text, the rows and the bars
-together. `Plain` numbers drop the power of ten in Parameters. The foot is
-`rietx` and the version. These choices are yours, not the project's. They
+`Settings` holds the theme, the density and the number format. `Theme` is
+`Match system`, `Light` or `Dark`. `Density` (`Reading`, `Default`,
+`Compact`) moves the text, the rows and the bars together. `Numbers` is
+`Scientific when small or large` or `Plain`. `Plain` drops the power of ten
+from every refined value on screen: Parameters, the Interactive sliders,
+History's comparison and a series' values. The foot is `rietx` and the
+version. These choices are yours, not the project's. They
 follow you across projects, ports and browsers, even mid-run.
 
 ## The action bar
@@ -150,3 +167,37 @@ prints. The Plan tab draws a one-stage re-fit as its own row after the stages,
 described under [Plan](gui-guide.md#plan).
 
 `As ticked` is always one stage, and none of these words apply to it.
+
+## The plan menu
+
+The plan's name at the top of the Plan tab opens the plan menu.
+`Saved plans` lists the plans you saved, once you have saved one.
+`Built-in plans` lists rietx's presets, the most widely useful first. The
+general-purpose plans come first. The lab plans follow, then the series plan,
+then the magnetic plans. Below them are `Save as new plan…`, `Revert to` the
+plan the project holds, `Delete this plan` and `Plan settings…`.
+`Plan settings…` holds the correlation guard's threshold.
+
+A built-in plan the open project cannot use is greyed. Its tooltip says why.
+Choosing it shows the same words under the plan's name, and the project's plan
+stays as it was. The built-in plan the project holds is never greyed, even after
+an edit.
+
+| Plan | Greyed when |
+|---|---|
+| the three `Lab` plans | the source is neutrons |
+| `Lab diffractometer (one pass)` | also when the geometry is stated as a Debye-Scherrer capillary or a flat plate in transmission |
+| `Series: refine each specimen` | fewer than two patterns are staged under Series |
+| the two magnetic plans | no atom carries a magnetic moment |
+
+A plan greys only when rietx is certain it does not apply. Any X-ray source
+keeps the lab plans, whatever its wavelength. One wavelength may come from a
+synchrotron. It may also come from a tube behind a monochromator, or from a
+gallium metal-jet source. A preset meant for another mode is not greyed. Its
+tooltip begins `Not for`, followed by the mode.
+
+`Save as new plan…` asks for a name and keeps the plan on screen under it. A
+name already saved is refused. Saved plans live in rietx's settings folder, so
+every project on this computer lists them. Choosing one copies it into the
+project, as choosing a preset does. `Delete this plan` removes the saved plan
+whose copy the project holds. The project keeps its copy.

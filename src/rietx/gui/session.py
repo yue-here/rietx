@@ -47,6 +47,8 @@ import math
 import os
 import re
 import shutil
+import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -64,6 +66,8 @@ from ..history.events import EventStream
 from ..io.readers import read_pattern
 from ..optimize.cancel import CancelToken, RefinementCancelled
 from ..optimize.least_squares import DEFAULT_SOLVER
+from ..params.expression import FUNCTIONS, REFLECTION_FUNCTIONS
+from ..params.vector import VAR_PREFIX
 from ..project import PROJECT_JSON, Project
 from ..refine import (
     _VERSION,
@@ -154,7 +158,40 @@ EXPORT_DEFAULTS = {
     "instrument_profile": "instrument_profile.json",
     "script": "session.py",
     "series_table": "series.csv",
+    # another program's input, from the working model (WP-2378, the
+    # maintainer's note of 2026-12-17): the package's own writers, each the
+    # inverse of its reader, so what a file carries is that writer's docstring
+    "topas": "refinement.inp",
+    "fullprof": "refinement.pcr",
+    "gsas2": "refinement_gsas2.cif",
+    "gsas": "refinement.EXP",
 }
+
+#: The exports written for another program (WP-2378).  Each states a
+#: *structure*, and none has a form for Le Bail or Pawley intensities, so a
+#: project in either mode is refused rather than written as a Rietveld input
+#: with its placeholder atoms.
+_EXPORT_FOREIGN = frozenset({"topas", "fullprof", "gsas2", "gsas"})
+
+#: The second file a foreign export writes beside the first, under the first's
+#: stem: TOPAS's data file (``write_topas_inp``'s ``pattern=``), and the
+#: instrument file GSAS-II and GSAS read beside a phase file.  The dialog's
+#: refusal of an existing file covers it too.
+_EXPORT_COMPANION = {"topas": ".xye", "gsas2": ".instprm", "gsas": ".prm"}
+
+#: The manual section on what each program's export keeps, relative to the
+#: manual's root (WP-2378): the export dialog's link.  Each anchor is a
+#: heading of ``reference/foreign-writers.md``, checked by a test.
+_EXPORT_MANUAL = {
+    "topas": "reference/foreign-writers.html#an-export-to-topas",
+    "fullprof": "reference/foreign-writers.html#an-export-to-fullprof",
+    "gsas2": "reference/foreign-writers.html#an-export-to-gsas-ii",
+    "gsas": "reference/foreign-writers.html#an-export-to-gsas",
+}
+
+#: How many atom labels a line of the export dialog lists by name; past it
+#: the line counts the atoms, so it stays short.
+_EXPORT_ATOMS_LISTED = 2
 
 #: Exports that describe the **model** rather than a fit, and are therefore
 #: gated on a project alone.  Declared as the exception, so the default for a
@@ -166,7 +203,7 @@ EXPORT_DEFAULTS = {
 #: The Console's script (WP-2212) is the third kind of answer: the page holds
 #: the session's calls, so the request carries the text and the server only
 #: writes it, through the same destination rules.
-_EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"})
+_EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"}) | _EXPORT_FOREIGN
 
 #: Exports of the last **series** answer rather than of a fit (WP-2243 task 12).
 #: A series runs beside the project's own fit, so its gate is a completed
@@ -238,6 +275,11 @@ class GuiSession:
         #: with :meth:`close` rather than accumulating in a temp dir.
         self.uploads = UploadStore()
         self.closed = False
+        #: ``(project, source)`` when ``rietx gui --scratch`` opened ``project``
+        #: as a copy of ``source`` (set by ``server.main``).  Keyed on the
+        #: object, which a rename or a move keeps (WP-2133), so the fact ends
+        #: when another project is opened and survives a rename of the copy
+        self.scratch: tuple[Project, str] | None = None
 
         self._state: RunState = "idle"
         self._cancel: CancelToken | None = None
@@ -613,6 +655,10 @@ class GuiSession:
             # them being the panel's.
             "data_diagnostics": _viewed(p.data_diagnostics),
             "history_diagnostics": _viewed(p.history_diagnostics),
+            # `rietx gui --scratch`'s source, so the File menu can say that
+            # Show in Finder shows the copy and not the project named on the
+            # command line (WP-2378); null for a project opened as itself
+            "scratch_of": self._scratch_of(),
         }
 
     def project_patch(self, body: dict) -> dict:
@@ -776,6 +822,36 @@ class GuiSession:
                            where=["directory"])
         self._relocate(target)
         return self.project_doc()
+
+    def project_reveal(self) -> dict:
+        """Show the project's folder in the platform's file manager (WP-2378).
+
+        The maintainer's note of 2026-12-17: "We should have show in Finder.
+        Or show location, I guess, for Windows or Linux."  WP-2133 left it out
+        because a page cannot reveal a folder; the server can, being on the
+        same machine (it binds 127.0.0.1 only).  It reveals the open project's
+        own folder and takes no path from the request.  It changes nothing, so
+        a run in flight does not refuse it.  Under ``--scratch`` the folder
+        is the copy, and the answer says which project it copies.
+        """
+        p = self._need_project()
+        path = Path(p.path).resolve()
+        command = reveal_command(path, sys.platform)
+        try:
+            subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as exc:
+            # no file manager here (a headless Linux without xdg-open)
+            raise GuiError(f"could not run {command[0]} to show {path}: {exc}",
+                           code="REVEAL_UNAVAILABLE", status=409) from None
+        return {"path": str(path), "command": command,
+                "scratch_of": self._scratch_of()}
+
+    def _scratch_of(self) -> str | None:
+        """The project the open one is a ``--scratch`` copy of, or None."""
+        if self.scratch is None or self.scratch[0] is not self.project:
+            return None
+        return self.scratch[1]
 
     def project_close(self) -> dict:
         """Close the project: the session holds none, and the start screen shows.
@@ -1241,6 +1317,8 @@ class GuiSession:
             rows.append(item)
         return {"parameters": rows,
                 "n_free": sum(1 for r in rows if r["vary"]),
+                # the functions a typed formula may call, for its name list
+                "functions": [f for f in FUNCTIONS if f not in REFLECTION_FUNCTIONS],
                 "mode": p.doc.mode,
                 "head": p.refinement._head_id,
                 "live": self._state != "idle"}
@@ -1285,6 +1363,10 @@ class GuiSession:
         set after the values) or ``null`` (``untie``, run before the values,
         so a released value can be typed in the same Apply).
         ``changed.ties`` gives each formula's reading, its ``call`` included.
+        A declaration may carry ``min`` and ``max``; one for a name already
+        declared changes that variable's limits (:func:`_redeclare_variable`).
+        ``equal`` is the popover's Make equal: a list of groups, each a source
+        path and the paths that follow it (``tie_equal``, after the ties).
 
         ``warnings`` lists what the verbs warned on the real run
         (:func:`_warned`), such as a ``vary`` or ``hold`` glob that matched no
@@ -1304,15 +1386,21 @@ class GuiSession:
         names = ("values", "vary", "hold", "limits", "restraints", "positions",
                  "variables", "ties")
         arms = tuple(body.get(name) or {} for name in names)
+        equal = body.get("equal") or []
+        if not isinstance(equal, list) or not all(
+                isinstance(g, list) and len(g) >= 2 and all(isinstance(p, str) for p in g)
+                for g in equal):
+            raise GuiError("'equal' lists groups of dot-paths, each source first "
+                           "and at least one value to follow it")
         if not all(isinstance(arm, dict) for arm in arms):
             raise GuiError("'values' maps dot-path → number, 'vary' and 'hold' "
                            "map dot-path glob → bool, 'limits' maps dot-path → "
                            "[lower, upper], 'restraints' maps dot-path → "
                            "{target, sigma} or null, 'positions' maps an "
                            "atom path → [x, y, z], 'variables' maps a name → "
-                           "{value} or null and 'ties' maps dot-path → a "
-                           "formula or null")
-        return arms
+                           "{value, min?, max?} or null and 'ties' maps dot-path "
+                           "→ a formula or null")
+        return (*arms, equal)
 
     def params_formula(self, body: dict) -> dict:
         """What a typed formula would do, without doing it (WP-2378 row 94).
@@ -1413,9 +1501,21 @@ class GuiSession:
         Not read off ``PLAN_INFO`` directly: the capabilities arm is already the
         one answer to "what plans does this build have", and a menu that could
         disagree with it would be a second answer.
+
+        Listed in the Plan menu's order, each row with its ``group`` and why
+        the open project cannot use it, ``unavailable`` (WP-2378;
+        :mod:`rietx.gui.plan_menu`).  Read on every call, so a series staged
+        since the last read counts.
         """
-        return {"plans": [item.model_dump(mode="json")
-                          for item in _capabilities().plans]}
+        from .plan_menu import menu_plans
+
+        rows = [item.model_dump(mode="json") for item in _capabilities().plans]
+        p = self.project
+        if p is None:
+            return {"plans": menu_plans(rows)}
+        return {"plans": menu_plans(
+            rows, instrument=p.refinement.instrument, structure=p.refinement.structure,
+            n_series=len(self._series.members))}
 
     # ------------------------------------------------------------------
     # named plans (WP-2378 row 104; the maintainer's ruling of 2026-12-17)
@@ -4680,16 +4780,37 @@ class GuiSession:
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
+        if kind in _EXPORT_FOREIGN and p.doc.mode != "rietveld":
+            raise GuiError(
+                f"a {p.doc.mode} project has no atoms to write; the {kind} writer "
+                f"states a structure, so it needs a Rietveld project",
+                code="EXPORT_UNAVAILABLE", status=409)
+        if kind in _EXPORT_FOREIGN and body.get("preview"):
+            return self._export_preview(kind, p)
         filename = body.get("filename") or EXPORT_DEFAULTS[kind]
         if body.get("directory"):
             target = self._export_elsewhere(body["directory"], filename)
-            if not body.get("overwrite"):
-                _refuse_existing(target, "filename")
         else:
             target = self._export_target(filename)
+        companion = (target.with_name(target.stem + _EXPORT_COMPANION[kind])
+                     if kind in _EXPORT_COMPANION else None)
+        if companion is not None and companion.name.lower() == target.name.lower():
+            # `x.xye` for TOPAS, `x.instprm` for GSAS-II, `x.prm` for GSAS: the
+            # second file would be written over the first (case-blind, as the
+            # macOS default volume is)
+            raise GuiError(
+                f"{target.name!r} is the name of the {companion.suffix} file "
+                f"written beside it; choose another name", where=["filename"])
+        if body.get("directory") and not body.get("overwrite"):
+            _refuse_existing(target, "filename")
+            if companion is not None:
+                _refuse_existing(companion, "filename")
         ref = p.refinement
+        notes: list = []
         try:
-            if kind == "script":
+            if kind in _EXPORT_FOREIGN:
+                _write_foreign(kind, p, target, companion, notes)
+            elif kind == "script":
                 target.write_text(body["script"], encoding="utf-8")
             elif kind == "series_table":
                 series.write_csv(target)  # type: ignore[union-attr]
@@ -4715,13 +4836,67 @@ class GuiSession:
             # one: a Le Bail fit has no weight fractions, and saying so beats
             # writing an empty table
             raise GuiError(str(exc), code="EXPORT_UNAVAILABLE", status=409) from None
+        except ValueError as exc:
+            # a foreign writer refuses what its format cannot state (FullProf's
+            # S_L/D_L for rietx's axial divergence, an absorption TOPAS has no
+            # measured mapping for), in words naming the field: those words are
+            # the answer, and the dialog shows them
+            if kind not in _EXPORT_FOREIGN:
+                raise
+            raise GuiError(str(exc), code="EXPORT_UNAVAILABLE", status=409) from None
         except OSError as exc:
             # a folder the person chose may be read-only, or hold a folder of
             # the file's name: a refusal the dialog shows, never a 500
             raise GuiError(f"could not write {target}: {exc}",
                            where=["directory"]) from None
-        return {"kind": kind, "path": str(target), "name": target.name,
-                "bytes": target.stat().st_size}
+        out = {"kind": kind, "path": str(target), "name": target.name,
+               "bytes": target.stat().st_size}
+        if kind in _EXPORT_FOREIGN:
+            # what the writer changed, narrowed or left out, in its own words
+            # (``EXPORT_SETTING_CHANGED`` and the ``*_NOT_WRITTEN``/
+            # ``*_NARROWED`` diagnostics): the console prints them, since a
+            # file that ran in another program is no evidence that it states
+            # what rietx computed
+            out["files"] = [target.name] + ([companion.name] if companion else [])
+            out["notes"] = _export_notes(notes)
+        return out
+
+    def _export_preview(self, kind: str, p: Project) -> dict:
+        """What the export dialog lists before Export: the writer's own notes.
+
+        The maintainer's ruling of 2026-12-17 (WP-2378): pick the program, see
+        which settings it cannot carry and what the file holds instead, then
+        export anyway.  The list is the writers' own, from a write into a
+        temporary folder that is then thrown away, so the dialog can never say
+        something the file does not do.  A refusal that remains (a name the
+        format cannot spell) comes back as the 409 the export would raise.
+        """
+        import tempfile
+
+        from ..io.projects.export_loss import Loss, collecting
+
+        notes: list = []
+        with (tempfile.TemporaryDirectory(prefix="rietx-export-preview-") as tmp,
+              collecting() as losses):
+            target = Path(tmp) / EXPORT_DEFAULTS[kind]
+            companion = (target.with_name(target.stem + _EXPORT_COMPANION[kind])
+                         if kind in _EXPORT_COMPANION else None)
+            try:
+                _write_foreign(kind, p, target, companion, notes)
+            except ValueError as exc:
+                raise GuiError(str(exc), code="EXPORT_UNAVAILABLE",
+                               status=409) from None
+        if kind != "topas":
+            # the project's own settings, which only TOPAS's whole input
+            # carries (its data cropped to the limits, `exclude` inside them);
+            # the other writers take no pattern, so the session names them
+            if p.doc.two_theta_limits is not None:
+                losses.append(Loss(("pattern",), "2θ range"))
+            if p.doc.excluded_regions:
+                losses.append(Loss(("pattern",), "Excluded regions"))
+        return {"kind": kind, "preview": True, "notes": _export_notes(notes),
+                "lost": _export_lost(losses, p.refinement.structure),
+                "manual": f"{_about.docs_base(_VERSION)}/{_EXPORT_MANUAL[kind]}"}
 
     def _need_series_answer(self) -> Any:
         """The last completed series answer, or the refusal ``series_result`` gives.
@@ -5248,6 +5423,140 @@ def _project_name(name: str) -> str:
     return f"{text}{_about.PROJECT_SUFFIX}"
 
 
+def _export_lost(losses: list, structure: Structure) -> list[dict]:
+    """The export dialog's "Not exported:" list (WP-2378, the maintainer's
+    ruling of 2026-12-17): the writers' :class:`~rietx.io.projects.export_loss.Loss`
+    records, grouped under the pattern, the instrument and then each phase, as
+    the parameter table groups the last two.  A record at ``pattern`` is the
+    project's own setting, which the session names.
+
+    One line per setting and equivalent in a group: two records of one
+    setting (three bounded Biso in one note, two in another) merge, and their
+    atoms are listed by label.  ``instead`` is ``None`` for a setting the file
+    leaves out and a short phrase for one it states approximately.
+    """
+    groups: dict[int, dict[tuple, list[str]]] = {}
+    for loss in losses:
+        for path in loss.where:
+            m = re.match(r"phases\.(\d+)(?:\.|$)", path)
+            index = int(m[1]) if m else -2 if path == "pattern" else -1
+            rows = groups.setdefault(index, {})
+            paths = rows.setdefault((loss.setting, loss.instead), [])
+            if path not in paths:
+                paths.append(path)
+    phases = structure.phases
+    out = []
+    for index in sorted(groups):
+        phase = phases[index] if 0 <= index < len(phases) else None
+        if index == -2:
+            name = "Pattern"
+        elif index < 0:
+            name = "Instrument"
+        else:
+            name = f"Phase: {phase.name if phase is not None else index + 1}"
+        items = []
+        for (setting, instead), paths in groups[index].items():
+            atoms = list(dict.fromkeys(
+                int(m[1]) for path in paths
+                if (m := re.match(r"phases\.\d+\.atoms\.(\d+)(?:\.|$)", path))))
+            if atoms and phase is not None:
+                labels = [phase.atoms[j].label if j < len(phase.atoms)
+                          else f"atom {j + 1}" for j in atoms]
+                listed = (f"{len(labels)} atoms" if len(labels) > _EXPORT_ATOMS_LISTED
+                          else " and ".join(labels))
+                setting = f"{setting} of {listed}"
+            items.append({"setting": setting, "instead": instead})
+        out.append({"group": name, "items": items})
+    return out
+
+
+def _export_notes(notes: list) -> list[dict]:
+    """A writer's diagnostics as the export dialog and the console read them."""
+    return [{"level": d.level, "code": d.code, "message": d.message,
+             "where": list(d.where)} for d in notes]
+
+
+def _write_foreign(kind: str, project: Project, target: Path,
+                   companion: Path | None, notes: list) -> None:
+    """Write the working model as another program's input (WP-2378).
+
+    Each writer runs with ``strict=False`` (the maintainer's ruling of
+    2026-12-17): a setting the format cannot state is written as its closest
+    equivalent or left out, and named in ``notes``, rather than refused.
+
+    The calls are the ones the manual's guide makes after a fit
+    (``examples/guides/foreign.py``), on the model as it stands: TOPAS gets a
+    whole input with the fit's free set and ties (``free=``) and the data
+    cropped to the project's limits, FullProf the zero shift its measured
+    convention carries (``write_zero_shift``), GSAS-II and GSAS a phase file
+    with the instrument file beside it.
+
+    Both files are written into a temporary folder beside the target and moved
+    into place together, so a refusal from the second writer leaves neither
+    file behind and replaces nothing.
+    """
+    import tempfile
+
+    from ..io.instrument_profile import write_gsas2_instprm, write_gsas_prm
+    from ..io.projects import (
+        write_fullprof_pcr,
+        write_gsas2_phase_cif,
+        write_gsas_exp,
+        write_topas_inp,
+    )
+
+    ref = project.refinement
+    with tempfile.TemporaryDirectory(prefix=".rietx-export-",
+                                     dir=target.parent) as tmp:
+        main = Path(tmp) / target.name
+        second = Path(tmp) / companion.name if companion is not None else None
+        if kind == "topas":
+            data = project.data
+            limits = project.doc.two_theta_limits
+            if limits is not None:
+                data = data.crop(*limits)
+            write_topas_inp(ref.structure, main, free=ref, scale="topas",
+                            instrument=ref.instrument, pattern=data,
+                            diagnostics=notes, strict=False)
+        elif kind == "fullprof":
+            write_fullprof_pcr(ref.structure, main, instrument=ref.instrument,
+                               write_zero_shift=True, diagnostics=notes,
+                               strict=False)
+        elif kind == "gsas2":
+            write_gsas2_phase_cif(ref.structure, main, diagnostics=notes)
+            write_gsas2_instprm(ref.instrument, second, diagnostics=notes)
+        else:
+            # the file's name as DESCR, a card's 66 latin-1 columns: a name
+            # that does not fit leaves the title empty rather than refusing
+            # the export over a field the person never set
+            title = target.stem
+            if len(title) > 66 or not all(ord(c) < 256 and c.isprintable()
+                                          for c in title):
+                title = ""
+            write_gsas_exp(ref.structure, main, title=title,
+                           diagnostics=notes)
+            write_gsas_prm(ref.instrument, second, diagnostics=notes,
+                           strict=False)
+        os.replace(main, target)
+        if second is not None:
+            os.replace(second, companion)
+
+
+def reveal_command(path: Path, platform: str) -> list[str]:
+    """The file manager's own command that shows ``path`` (WP-2378).
+
+    macOS's ``open -R`` reveals it selected in Finder, and Windows'
+    ``explorer /select,`` does the same in File Explorer.  The freedesktop
+    ``xdg-open`` has no verb that selects an item, so on Linux it opens the
+    folder that holds the project.
+    """
+    if platform == "darwin":
+        return ["open", "-R", str(path)]
+    if platform.startswith("win"):
+        return ["explorer", "/select,", str(path)]
+    return ["xdg-open", str(path.parent)]
+
+
 def _refuse_existing(target: Path, where: str = "name") -> None:
     """No File menu verb replaces a folder or a file that is already there."""
     if target.exists():
@@ -5507,23 +5816,92 @@ def _position_values(ref, path: str, xyz: Any, *, where_atom: str) -> dict:
         raise GuiError(str(exc), code="MODEL_REFUSED", where=[path, "xyz"]) from None
 
 
-def _declare_variables(ref, variables: dict) -> list[str]:
-    """``add_variable`` for each name the ``variables`` arm declares."""
-    declared = []
+def _number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _declare_variables(ref, variables: dict) -> dict[str, Any]:
+    """``add_variable`` for each name the ``variables`` arm declares.
+
+    A spec is ``{value, min?, max?}``, a missing or ``null`` limit meaning
+    none.  A name the refinement already declares, sent with ``min`` or
+    ``max``, is its limits changing
+    (WP-2378 row 94): no verb sets a declared variable's bounds, so
+    :func:`_redeclare_variable` takes it out and puts it back.  Returns, per
+    name, ``True`` for a new one and the calls made for a redeclared one.
+    """
+    declared: dict[str, Any] = {}
     with _arm("variables"):
         for name, spec in variables.items():
             if spec is None:
                 continue
-            if not isinstance(spec, dict) or not isinstance(
-                    spec.get("value"), (int, float)) or isinstance(spec.get("value"), bool):
-                raise GuiError(f"a user variable is declared as {{value}}; got {spec!r}",
-                               where=[str(name)])
+            if not isinstance(spec, dict) or not _number(spec.get("value")) or any(
+                    spec.get(k) is not None and not _number(spec[k]) for k in ("min", "max")):
+                raise GuiError("a user variable is declared as {value, min?, max?}; "
+                               f"got {spec!r}", where=[str(name)])
+            lo = -math.inf if spec.get("min") is None else float(spec["min"])
+            hi = math.inf if spec.get("max") is None else float(spec["max"])
             try:
-                ref.add_variable(str(name), float(spec["value"]))
-            except ValueError as exc:
-                raise GuiError(str(exc), where=[str(name)]) from None
-            declared.append(str(name))
+                # a redeclaration names its limits; one without them is a
+                # second declaration of the name, refused by ``add_variable``
+                # rather than silently dropping the stored limits
+                if str(name) in ref._variables and ("min" in spec or "max" in spec):
+                    declared[str(name)] = {"calls": _redeclare_variable(
+                        ref, str(name), float(spec["value"]), lo, hi)}
+                    continue
+                ref.add_variable(str(name), float(spec["value"]), min=lo, max=hi)
+            except (ValueError, TypeError) as exc:
+                raise GuiError(str(exc), where=[f"vars.{name}"]) from None
+            declared[str(name)] = True
     return declared
+
+
+def _redeclare_variable(ref, name: str, value: float, lo: float, hi: float) -> list[str]:
+    """A declared variable's limits changed, through the public verbs alone.
+
+    No verb sets a declared variable's bounds, and a new one is the
+    maintainer's call (a new API name), so this is ``remove_variable`` and
+    ``add_variable`` in one Apply.  ``remove_variable`` refuses while a tie
+    reads the variable and drops a tie onto it, so every such tie is
+    released first and declared again after, in the form it was stored in;
+    the variable keeps its free flag and unit.  The value is ``value``, the
+    one the Apply leaves it at.  Every step is a history node, so the record
+    says what happened.  Returns the calls, for the console.
+    """
+    path = f"{VAR_PREFIX}{name}"
+    prm = ref._variables[name]
+    vary = next((r.vary for r in ref.parameters() if r.path == path), prm.vary)
+    readers = {p: spec.model_copy(deep=True) for p, spec in ref._ties.items()
+               if path in spec.sources}
+    own = ref._ties.get(path)
+    own = None if own is None else own.model_copy(deep=True)
+    calls: list[str] = []
+    if readers:
+        ref.untie(sorted(readers))
+        calls.append(f"ref.untie({sorted(readers)!r})".replace("'", '"'))
+    ref.remove_variable(name)
+    calls.append(f'ref.remove_variable("{name}")')
+    ref.add_variable(name, value, vary=prm.vary, min=lo, max=hi, unit=prm.unit)
+    bounds = "".join(f", {k}={v!r}" for k, v in (("min", lo), ("max", hi))
+                     if math.isfinite(v))
+    calls.append(f'ref.add_variable("{name}", {value!r}'
+                 f'{", vary=True" if prm.vary else ""}{bounds})')
+    if vary != next(r.vary for r in ref.parameters() if r.path == path):
+        # ``set_vary`` does not write the declaration, so the flag can differ
+        # either way: freed after it was declared (the removal took it out of
+        # the free set), or fixed after a ``vary=True`` declaration
+        ref.set_vary(path, vary)
+        calls.append(f'ref.set_vary("{path}", {vary})')
+    for target, spec in ([(path, own)] if own is not None else []) + sorted(readers.items()):
+        if spec.expression is not None:
+            ref.tie(target, expression=spec.expression)
+            calls.append(f'ref.tie("{target}", expression="{spec.expression}")')
+        else:
+            ref.tie(target, [(p, c) for p, c in spec.terms], offset=spec.const)
+            terms = ", ".join(f'"{p}": {c!r}' for p, c in spec.terms)
+            offset = "" if spec.const == 0.0 else f", offset={spec.const!r}"
+            calls.append(f'ref.tie("{target}", {{{terms}}}{offset})')
+    return calls
 
 
 def _formula_tie(ref, path: str, text: str) -> "formula_mod.Reading":
@@ -5533,14 +5911,18 @@ def _formula_tie(ref, path: str, text: str) -> "formula_mod.Reading":
         formula_mod.apply(ref, reading)
     except (ValueError, TypeError, ArithmeticError) as exc:
         # a formula the text cannot carry, or the verb's own refusal (a chain,
-        # a locked target, a value off its limits): each in its own words
-        raise GuiError(str(exc), code="MODEL_REFUSED", where=[path]) from None
+        # a locked target, a value off its limits): each in its own words.
+        # Two readings name a fix the popover offers, and the path it makes
+        code = getattr(exc, "code", None) or "MODEL_REFUSED"
+        target = getattr(exc, "target", None)
+        raise GuiError(str(exc), code=code,
+                       where=[path] + ([target] if target else [])) from None
     return reading
 
 
 def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                       restraints: dict, positions: dict, variables: dict | None = None,
-                      ties: dict | None = None) -> dict:
+                      ties: dict | None = None, equal: list | None = None) -> dict:
     """``PATCH /api/params``'s arms applied to ``ref``, in the route's order.
 
     Returns the ``changed`` map.  Called twice per request: on a rehearsal copy
@@ -5554,8 +5936,7 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                                "variables": {}, "ties": {}}
     # a declared variable first, so a vary flag, a value or a formula in the
     # same Apply can name it
-    for name in _declare_variables(ref, variables):
-        changed["variables"][name] = True
+    changed["variables"].update(_declare_variables(ref, variables))
     # a literal vary key the model lacks is a typo, refused before the
     # values or any earlier key commit a node (WP-1951)
     for name, arm in (("vary", vary), ("hold", hold)):
@@ -5638,6 +6019,22 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
             # ``untied``: the old tie this one replaced went first, for the echo
             changed["ties"][path] = {**_formula_tie(ref, path, text).as_json(),
                                      "untied": path in retied}
+    # Make equal: each group follows its first path, ``tie_equal``'s
+    # ``source``, after the values, so the group takes the source's new one
+    changed["equal"] = []
+    with _arm("equal"):
+        for group in equal or []:
+            source, *followers = group
+            again = [p for p in followers if p in ref._ties]
+            try:
+                if again:
+                    # a value already following a formula follows the group now
+                    ref.untie(again)
+                ref.tie_equal(followers, source=source)
+            except ValueError as exc:
+                raise GuiError(str(exc), where=list(group)) from None
+            changed["equal"].append({"source": source, "followers": followers,
+                                     "untied": again})
     with _arm("vary"):
         for glob, flag in vary.items():
             try:

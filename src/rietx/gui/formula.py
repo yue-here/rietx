@@ -57,7 +57,23 @@ _STAND_IN = "__rx_p{}"
 
 
 class FormulaRefused(ValueError):
-    """A formula that cannot be read, in a sentence for the popover."""
+    """A formula that cannot be read, in a sentence for the popover.
+
+    Two refusals carry a fix the popover offers as a button (the GUI
+    workshop's round 10), so they name it: ``code`` says which, and
+    ``target`` is the path the fix makes.  ``UNKNOWN_VARIABLE`` is a bare
+    name nothing defines, offered as ``Create <name>`` (``target`` the
+    ``vars.`` path it would declare); ``PARAMETER_IN_FORMULA`` is a parameter
+    named in a formula that is not linear in its names, offered as ``Make <name> a
+    user variable`` (``target`` that parameter's path).  Every other refusal
+    has neither.
+    """
+
+    def __init__(self, message: str, *, code: str | None = None,
+                 target: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.target = target
 
 
 @dataclass(frozen=True)
@@ -214,6 +230,10 @@ def read(ref, path: str, text: str) -> Reading:
                 name in ("pi", "and", "or", "not")):
             return name
         target = resolve(name)
+        if target is None and "." in name:
+            # the grammar's names carry no dots, so the parse would only
+            # say it cannot read the dot
+            raise FormulaRefused(f"There is no parameter called {name}.")
         if target is None:
             return name
         key = next((k for k, v in stand_in.items() if v == target), None)
@@ -247,9 +267,8 @@ def read(ref, path: str, text: str) -> Reading:
     names = names_in(tree)
     for name in names:
         if name not in stand_in and name not in variables:
-            raise FormulaRefused(
-                f"There is no user variable or parameter called {name}. "
-                "Add it under User variables first.")
+            raise FormulaRefused(f"There is no user variable called {name}.",
+                                 code="UNKNOWN_VARIABLE", target=VAR_PREFIX + name)
     linear = _affine(tree)
     if linear is not None:
         k, coeffs = linear
@@ -262,13 +281,13 @@ def read(ref, path: str, text: str) -> Reading:
         if path in terms:
             raise FormulaRefused("A value can't follow itself.")
         return Reading(path, "linear", terms=terms, offset=k)
-    params = [shown[n] for n in names if n in stand_in]
+    params = [n for n in names if n in stand_in]
     if params:
-        one = params[0]
+        typed = [shown[n] for n in params]
         raise FormulaRefused(
-            "A formula that is not a straight sum reads user variables only. "
-            f"{' and '.join(params)} {'are parameters' if len(params) > 1 else 'is a parameter'}. "
-            f"Add a user variable, tie {one} to it, and use the variable here.")
+            f"{' and '.join(typed)} {'are parameters' if len(typed) > 1 else 'is a parameter'}. "
+            "A formula that is not linear may name user variables only.",
+            code="PARAMETER_IN_FORMULA", target=stand_in[params[0]])
     return Reading(path, "expression", expression=body)
 
 

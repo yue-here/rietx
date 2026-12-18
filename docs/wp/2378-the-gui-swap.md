@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; the manual written for the new page; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; params round 2 (x, y, z heads, the U^ij tensor's one box, the formula hint, the wider name list, the ⋯'s clearances) is built and four of its visual choices wait on the maintainer; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow is fixed (the panel opens at the atom table's width); the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -209,11 +209,25 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       They are session state (`gui/src/next/Frame.svelte`, `modelWidth` and `bottomHeight`).
       `gui/CLAUDE.md` § Shell and layout keeps a splitter's size in `ProjectDoc.ui` on the verb
       (WP-1029); only the panels' collapsed state is session-local (WP-2123).
+- [x] **File › Show in Finder** (the maintainer's note of 2026-12-17, review page screen 16: "We
+      should have show in Finder. Or show location, I guess, for Windows or Linux."). A File
+      menu row named for the platform and `POST /api/project/reveal`, which runs the platform's
+      own command on the open project's folder and takes no path from the request. It was absent
+      because WP-2133 (its decision 13) held that a page cannot reveal a folder; the server can.
+- [x] **File › Export for other programs** (the maintainer's note of 2026-12-17, screen 16: "In
+      export, we should also have other code. For example, Topaz GSAS for prof."). Rows for
+      TOPAS, FullProf, GSAS-II and GSAS, through the package's own writers, each row's tooltip
+      saying what its file leaves out.
 - [ ] **The manual rewritten** (precondition 3): `start/gui-quickstart.md`,
       `reference/gui-guide.md`, `reference/gui-power.md` for the new page, including History's
       Graph and Table views (WP-2211 ruling 5) and how a Refine ran (WP-2227);
       `make_screenshots.py` driving `/`; every GUI screenshot retaken; the new tab names in
       `tests/data/gui/panels.json`.
+      *State on 2026-12-17 (manual runner, round 2):* the chapters describe the built page,
+      checked by a browser walk; `make_screenshots.py` drives the new page at `PAGE = "next"`;
+      `panels.json` holds the new tab names. Left: the swap's PR sets `PAGE = ""`, and the
+      screenshots wait on the maintainer's question below. Five of the fifteen committed shots
+      no longer match the page.
 - [ ] **The maintainer looks at every screen** (precondition 4): one review page in
       `yue-here/rietx-review` (`docs/wp/TEMPLATE-screenshots.md`), whole windows at 1440 × 900,
       light and dark, each screen of the new page beside the prototype. No PNG lands in rietx.
@@ -318,14 +332,17 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       Delete variable in a variable's popover. All of it is pending until Apply. Server:
       `PATCH /api/params` arms `variables` and `ties`, `POST /api/params/formula` (a check on
       a copy), `src/rietx/gui/formula.py` reading the text.
-- [ ] **The rest of the formula editor and the variables section** (row 94's prototype, round
+- [x] **The rest of the formula editor and the variables section** (row 94's prototype, round
       10 and 10b; about a day of one runner's work, most of it in `gui/src/next/Params.svelte`).
-      Not built: the name list while typing (arrows, Tab or Enter inserts); clicking a value
-      to insert its name; dashed outlines on the values a formula names; `Create <name>` on an
-      unknown name and `Make La.biso a user variable` on a refused one; Make equal for several
-      picked values (`tie_equal`); the popover's "Followed by …" line; "used by N" on a
-      variable's row; a variable's limits (no verb sets a declared variable's bounds today, so
-      this needs `remove_variable` plus `add_variable` in one Apply, or a new verb).
+      Built: the name list while typing (arrows, Tab or Enter inserts, Esc puts it away);
+      clicking a value to insert its name, the pane scrolling under an open formula; dashed
+      outlines on the values a formula names; `Create <name>` on an unknown name and
+      `Make La.biso a user variable` on a refused one (the check route's two refusals carry a
+      code and the path the fix makes); Make equal for several picked values (`tie_equal`,
+      the `equal` arm of `PATCH /api/params`); the popover's "Followed by …" line; "used by
+      N" on a variable's row; a variable's limits, as `remove_variable` plus `add_variable`
+      in one Apply (`session._redeclare_variable`), the ties that read it released and
+      declared again. A test holds the whole working state equal but for the bounds.
 - [x] **Settings' Numbers reaches every display of a refined value** (siblings). Yue,
       2026-12-17: "Can you look into the density and the number format?" The first build
       reached Parameters alone. The Interactive tab's sliders (`lib/interactive.ts:fixFormat`),
@@ -379,6 +396,155 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       The product was right, since Run series waits for every edit to land. The test now
       waits for the request at all three edits that change the screen first
       (`_put_lands`).
+- [x] **One export dialog for another program's input** (the maintainer's ruling,
+      2026-12-17: "For the exports, my idea is that we should have a single export to
+      different format modal. The user can select the code that they want to export to, and
+      then they will get context on which things cannot be exported. They should then still be
+      allowed to export the file, just without those settings (closest equivalent offered).").
+      File › Export's four program rows become one, For another program…, which opens a
+      dialog: pick TOPAS, FullProf, GSAS-II or GSAS, read what that file cannot hold and what
+      it holds instead, and Export writes it anyway. The writers gained `strict=False`
+      (`src/rietx/io/projects/export_loss.py`), which writes the closest statement and names
+      each setting as `EXPORT_SETTING_CHANGED` or `EXPORT_NOT_READ_BACK`. PR #2347.
+- [x] **The chapters checked against the built page** (round 2, after the day's merges). A
+      playwright walk of `/next` on the fluorapatite example opened every graph, model and
+      bottom tab, the menus, the dialogs, the value popover and both workflows' steps, and
+      harvested every visible word and tooltip. Every control name the five chapters quote
+      exists on the page or in its source (a state the walk did not reach, such as a series
+      run). Updated for the day's merges: the `?` box's foot, the Background graph's title,
+      the plan menu's two headings, Settings' Theme and Numbers, the filter's `Free all` and
+      `Fix all`, the `Formula` line, the instrument band's position terms and the Series
+      steps' buttons. The guide gains § Common jobs, and ⌘Z moves there from § Plan.
+- [x] **The export dialog lists, it does not narrate** (the maintainer's answer on the
+      review page, question 9, 2026-12-17: "The export dialogue's words are much too wordy.
+      I was envisaging something like "Not exported:" then a clearly structured list of
+      things that are not exported or partially exported. My feeling is that users will not
+      read a large amount of prose like this. we could include manual links or something
+      like that if we wanted to give more information."). Under `Not exported:` the dialog
+      lists one short line per setting, grouped under Instrument and each phase, marked
+      `not exported` or `partly:` with the closest equivalent. A link opens the program's
+      part of the manual's new § What an export keeps. The writers' sentences stay in the
+      Python diagnostics and the Console. PR #2347.
+- [ ] **TOPAS transparency line confirmed in TOPAS (Mike).** The maintainer, 2026-12-18:
+      "1. accept, and tag mike for a topas run before confirming. don't wait to build it,
+      though." The line `th2_offset = -Rad*(t)*Sin(2*Th);` ships by default. Mike was asked
+      on PR #2347 to run it in TOPAS
+      (https://github.com/yue-here/rietx/pull/2347#issuecomment-7825289812). If TOPAS
+      disagrees, the refusal returns.
+- [x] **TODO for the file runner (#2347):** `reference/gui-menus.md`'s File menu table row
+      `Export` and the paragraph under it describe one export at a time. Once the single
+      "Export for another program…" window lands, that runner rewrites both; the manual
+      runner left them alone.
+- [ ] **Question for the maintainer: may the swap retake the manual's screenshots?** WP-2377
+      § Non-goals keeps the manual's figures ("They ship to readers and stay"), and this
+      WP's § The manual reads that as leave to retake them. `gui/CLAUDE.md` states the
+      ruling as "No screenshot goes in this repository", and the 2026-12-16 ruling says "We
+      shouldn't add any more screenshots to the repository." A retake replaces files, but
+      git keeps the old ones. Measured 2026-12-17: `docs/docs/screenshots` holds 30 PNGs,
+      2.7 MB; git history holds 282 versions of them, 30.8 MB, of a 473 MB pack. One full
+      retake adds about 2.7 MB. Stale against the page today, by a pixel comparison of a
+      fresh light set in scratch: `empty-state` (no rietx mark or version), `background-graph`
+      (the old title), `parameters` and `first-fit` (stage badges and the atom table),
+      `interactive` (slider ranges). Options: (a) retake at the swap and commit, about 2.7 MB
+      a retake; (b) keep the files and never retake, so the pictures drift from the page;
+      (c) drop the GUI screenshots from the manual and describe in words; (d) serve them
+      from outside the repository, which breaks the offline manual build. The manual
+      runner committed no PNG.
+- [x] **The Interactive tab names a phase as Parameters does** (second review page, screen 09b,
+      2026-12-17: "here the phase is headed "Phase 1" where Parameters says fluorapatite. This
+      picture was taken after a History checkout."). The Interactive and Plan tabs read phase
+      names off the last fit's reflection ticks. A checkout leaves no fit, so the names fell
+      back to "Phase 1". Both now read the structure Parameters holds
+      (`next/Frame.svelte:phaseNames`), and `lib/paramtree.ts:phaseTitle` is the one fallback
+      for a phase with no name. `tests/test_gui_phase_name_browser.py` checks a node out with
+      a real right-click and reads the heading.
+- [x] **The atom table overflows with the U^ij matrix open** (second review page, question 2,
+      2026-12-17: "with the matrix open, the Biso column runs past the window's right edge.
+      The table scrolls sideways."). Yue, 2026-12-18, on the three options: "uij is going to
+      be quite rare, factor that in and make your decision." Settled by Claude under Yue's
+      2026-12-18 instruction: the model panel opens at the width this project's atom table
+      needs as it first draws, never narrower than 785 px. A U^ij matrix counts only where an
+      atom has one. The graphs keep their floor, and a dragged width wins. Built; the
+      "panel width" handover entry below has the widths.
+- [x] **The Background graph's title gives the band's width** (second review page, question 3,
+      Yue, 2026-12-17: "Can we just say background (+-n esd)? Obviously clean up the symbols.").
+      The title reads `Background (±3 esd)`. The number is the band's half-width as drawn, so
+      `Band drawn` at ×5 reads ±15 and at ×20 ±60. With no band it reads `Background` alone.
+      The manual's § The background says so.
+- [x] **Each slider opens around its value, with comparable change at each end** (question 4,
+      Yue, 2026-12-17: "What I kind of want is for the user to be able to get a visual change
+      of approximately equal magnitude on each side. Are you saying that in some cases on one
+      side we just hit the wall? If so, that's fine. But otherwise, we should leave sufficient
+      slack on each side of the slider for the user to play with."). `lib/interactive.ts:
+      measuredRange` sets each end where a full drag reaches its family's `TARGET`, unless a
+      hard limit stops it first. help.py's typical ranges stay the fallback where no fit drew
+      curves. The measurement is in the "sliders round 2" entry below.
+- [x] **Lorentzian sliders stay linear** (question 5, Yue, 2026-12-17: "Go with your lean on
+      this one."). Every measured range opens on a linear track.
+- [x] **Narrower sliders with their ends as fields** (question 5, Yue, 2026-12-17: "But I think
+      what we should do is reduce the size of the sliders a little bit and add the values of
+      the left and right extremes as editable fields on the left and right of the slider.").
+      Each end is a field beside the track. A lowest value at or above the highest is refused
+      in place, in red, and Esc puts it back. The scale pop-up keeps the unit, Scale and
+      Default. `gui/STYLE.md` § Interaction amends the 2026-11-07 rule that put the range in
+      the pop-up.
+- [x] **Keep the three densities** (question 6, Yue, 2026-12-17: "Keep the 3 densities.").
+      Recorded only.
+- [x] **The Plan menu's headings: style fixed, words ruled** (question 10, Yue, 2026-12-17:
+      "I don't like the small text for the plans and rietx preset headings. Did this pass
+      against our style guide? What is the standard style practice here? I also don't like
+      the wording. Does plans indicate all plans or just user plans?"). The style failed
+      `gui/STYLE.md` § Type and is fixed. The "sliders round 2" entry below has the survey
+      and three wordings. *Ruled 2026-12-18* (plan menu): Yue took (a), `Saved plans` and
+      `Built-in plans`, the lead's lean, quoted with the next item. The style #2363 set stays.
+- [x] **The atom row's ⋯ sits clear of the wall and the name** (params round 2). The
+      maintainer approved the ⋯ in the name gutter on 2026-12-17, then asked: "Can you just
+      confirm that we don't run into any cases where the button ends up too close to the
+      wall or the text? What is the best practice for this type of thing? I feel like this
+      exists outside of diffraction software." Measured with real clicks; the ⋯ moved
+      inside the splitter's reach and shrank to fit a compact row. The handover entry
+      carries the table, the practice and one question.
+- [x] **x, y and z head their columns, and the U^ij matrix reads as one tensor with one
+      box** (params round 2). The maintainer, 2026-12-17: "our atom positions don't state
+      where x, y, z is. I know that it's contextually available, but I think we should
+      explicitly show them on the columns. For the ADPs, we should also then show the name
+      of each ADP. Can you think about the best way to convey the fact that the UIJ values
+      are part of the same tensor? We'd also want the ability to refine the whole ADP with
+      a single click. I think that's what people would usually do rather than refining
+      individual tensor values."
+- [x] **The formula hint says a linear formula may name parameters** (params round 2). The
+      maintainer, 2026-12-17: "Can we not do things like this BISO equals 2 times the other
+      BISO?" It can: the server ties any formula linear in its names. The hint, the
+      refusal, Make equal's tooltip and the manual now say so, with examples.
+- [x] **The name list's popover is wider** (params round 2). The maintainer, 2026-12-17:
+      "You can widen the popover." No line's name or words are cut with two phases' full
+      paths, and the window clamps it.
+- [x] **The Plan menu's headings read `Saved plans` and `Built-in plans`** (plan menu). Yue,
+      2026-12-18, answering the wordings above: "a. we should order the plans by usefulness.
+      general-purpose first, then lab only, then series, then magnetic. can we auto-hide
+      plans that aren't applicable to the loaded data/instrument?" Option (a) is the two
+      headings. `Saved plans` shows only once a plan is saved, as `Plans` did.
+- [x] **The built-in plans are ordered by usefulness** (plan menu; Yue, 2026-12-18, quoted
+      above). General-purpose first, then lab only, then series, then magnetic. Within a
+      group a preset keeps the place it had, `capabilities()`'s order by name. The groups
+      are data in `rietx/gui/plan_menu.py`, held equal to `PLAN_PRESETS` by
+      `tests/test_gui_plan_menu.py`, so `capabilities()` is unchanged.
+- [x] **A built-in plan the open project cannot use is greyed, says why, and is refused**
+      (plan menu; Yue, 2026-12-18, quoted above: "can we auto-hide plans that aren't
+      applicable to the loaded data/instrument?"). Greyed rather than hidden: Yue confirmed
+      on 2026-12-18, "dim unavailable items". Hiding stays one switch,
+      `next/plan.ts:UNAVAILABLE_PLANS`, set to `dim`. `GET /api/plans` carries each reason. The rule per
+      group is in the "plan menu" entry below.
+- [x] **A user variable's limits keep the remove-plus-add route** (Yue, 2026-12-18, on the
+      formula editor entry's question 1: "keep it."). A limits change stays `remove_variable` plus
+      `add_variable` in one Apply (PR #2360), and no new verb is added. Recorded only.
+- [x] **The atom row's ⋯ stays 20 px wide** (Yue, 2026-12-18, on the params round 2
+      entry's question 1: "ok"). Option D: Apple's macOS minimum. Recorded only.
+- [x] **A lab plan greys only when the source is certainly no X-ray tube** (plan menu;
+      Yue, 2026-12-18, on the "plan menu" entry's questions 2 and 3: "only when certain").
+      A neutron source greys the three lab plans. Any X-ray source keeps them, whatever its
+      wavelength, since the schema states no synchrotron. `lab_bragg_brentano` still greys
+      on a stated capillary or transmission geometry.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -412,6 +578,858 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-18, plan menu** — Yue's three rulings of 2026-12-18, each quoted in a checklist
+  item above. The Plan menu's built-in plans now come in order of use: general-purpose,
+  then lab, then series, then magnetic. A plan the open project cannot use is greyed. Its
+  hover says why, and a click refuses it with the same words. On fap every lab plan stays
+  live. On nac, a synchrotron capillary, only `lab_bragg_brentano` of the lab plans greys,
+  for its stated capillary (amended under Yue's "only when certain", below). Both grey the
+  series plan and the two magnetic plans. Yue confirmed greying over hiding the same day: "dim
+  unavailable items".
+  PR #2368 carries this work.
+
+  *Built.* (1) The headings read `Saved plans` and `Built-in plans`, in the style #2363 set.
+  (2) `GET /api/plans` lists the presets in the menu's order. Each row adds `group` and
+  `unavailable`, a reason or `null` (`rietx/gui/plan_menu.py`). (3) The menu greys a row with
+  a reason. The row stays focusable (`aria-disabled`, WAI-ARIA's menu pattern), and a click
+  puts the reason in the panel's refusal line and stores nothing. The menu asks the route
+  again each time it opens, since staging a series moves no node. (4) The manual's plan menu
+  moved from `gui-guide.md` to `gui-menus.md` § The plan menu, with a table of what greys
+  each plan. `gui-guide.md` fell from 48 328 to 47 739 characters. The old text said a
+  preset for another mode is greyed. It only gains a `Not for` tooltip, and the page now
+  says so. (5) The two record-only rulings are ticked items above.
+
+  *Where the group lives.* No field of `PLAN_INFO` separates the groups: `modes` does not,
+  and the titles are prose. So the group is data, `plan_menu.PLAN_GROUPS`, keyed by preset
+  name and held equal to `PLAN_PRESETS` by a pytest. It sits in the GUI server rather than
+  in `PLAN_INFO`, so `capabilities()` and its meta-tests do not move. It sits in Python
+  rather than TypeScript because the applicability tests read the model and the package's
+  anode table, and one table then carries both facts.
+
+  *What decides each preset.*
+
+  | Group | Presets | Greyed when |
+  |---|---|---|
+  | general | `mccusker_default`, `mccusker_structural`, `pawley_default`, `profile_only` | never |
+  | lab | `lab_bragg_brentano`, `lab_calibrate`, `lab_sample_refine` | a neutron source (CW or TOF). Any X-ray source keeps them, whatever its wavelength. *Amended 2026-12-18* under Yue's "only when certain": the first build also greyed one X-ray line that `background.identify_anode` matches to no tabulated Kα1 |
+  | lab | `lab_bragg_brentano` only | also a geometry stated as `debye_scherrer` or `flat_plate_transmission`; `unstated` is no evidence |
+  | series | `series_sample_refine` | fewer than two patterns staged under Series, the count the Series panel needs to run |
+  | magnetic | `magnetic_structural`, `magnetic_width` | no atom with `moment` set |
+
+  A mode mismatch still greys nothing. `resolve_plan` runs `mccusker_default` as
+  `profile_only` or `pawley_default` in the other modes, so "not for this mode" is not
+  "cannot use". Its tooltip keeps the `Not for <mode>` prefix.
+
+  *Measured.* fap greys `series_sample_refine`, `magnetic_structural`, `magnetic_width`.
+  nac greys those and `lab_bragg_brentano`, with "For a Bragg-Brentano flat plate. This
+  project's geometry is a Debye-Scherrer capillary." (After the amendment below; the first
+  build greyed all three lab plans on nac.) Read off both examples by
+  `tests/test_gui_plan_menu_browser.py`, with real clicks in chromium. Tab reaches a greyed
+  row. A mouse click on one shows its reason and leaves `GET /api/plan` unchanged.
+  Playwright's own `click()` waits for an `aria-disabled` element to become enabled, so the
+  test clicks the row's centre with the mouse.
+
+  *Settled under rules and practice.* (i) Refuse a greyed plan rather than allow it with a
+  warning: `gui/STYLE.md` is silent, and the brief said refuse where it is. (ii) A greyed row
+  draws as a disabled one does, the muted ink at 0.45 opacity (`app.css`'s
+  `button:disabled`), so the menu has one grey. The first build had muted ink alone, which
+  read darker than `Revert to`. (iii) A greyed row stays focusable, from WAI-ARIA's menu
+  pattern. (iv) The preset the project holds is never greyed, refused or hidden, edited or
+  not, since the project already uses it. (v) The
+  reason is two short sentences: what the plan is for, then what the project has.
+  (vi) `gui/STYLE.md` § Components gains the greying rule, marked as waiting on Yue.
+
+  *Questions for the maintainer.* (1) Grey or hide: answered, "dim unavailable items"
+  (Yue, 2026-12-18). (2) The lab test calls any single X-ray wavelength that is no tabulated
+  Kα1 a synchrotron. A Ga or In metal-jet tube, or a W tube, reads the same and is refused.
+  Acceptable, or should those plans grey without refusing? (3) `lab_sample_refine` and
+  `lab_calibrate` are sound on a synchrotron with a calibrated instrument. Greying them there
+  follows your "lab only" grouping. Confirm. *Questions 2 and 3 answered* (Yue,
+  2026-12-18): "only when certain". A plan greys only when the package is certain it does
+  not apply. So the lab plans grey for a neutron source (CW or TOF), and would for a source
+  the project states is synchrotron, but the schema has no such statement. A single X-ray
+  wavelength greys nothing. `lab_calibrate` and `lab_sample_refine` never grey for an X-ray
+  source. `lab_bragg_brentano` keeps its geometry test. Built in the same PR:
+  `plan_menu._not_a_tube` tests the source kind alone, and `identify_anode` is no longer
+  read. nac now greys `lab_bragg_brentano`, the series plan and the two magnetic plans. (4) The series plan greys until two patterns are
+  staged. A person who chooses the plan before staging the files meets the refusal. Keep, or
+  leave the series plan live? (5) The groups have no separator or subheading between them.
+  Add one?
+
+  *Gates.* Run on macOS arm64, Python 3.12, in the worktree's `[dev]` venv with playwright
+  installed, on main merged in, a local dist built and `RIETX_STALE_DIST=skip`. Load average
+  about 26, with another session's suite running. Fast suite: 18990 passed, 559 skipped, 31
+  xfailed, 3 failed. The two `test_the_file_menu_moves_nothing` rows were the stale test
+  fixed after the run; both pass alone. `test_gui_inventory_browser.py`'s keys row passed
+  alone (2 passed with its plan row). The added tests cost 10.5 s on that run, 7.4 s of it
+  the browser file's two cases. vitest: 87 files, 1356 tests passed. svelte-check: 0 errors,
+  0 warnings. ruff clean. vale over the manual and tutorials: 0 errors. `tests.reader_output`:
+  unchanged. *Generality*: not dispatched. `gui/plan_menu.py` moves no fitted value, verdict
+  or file read. It greys a menu row, and `gui/` is outside the audit's walk beyond its import
+  and symmetry files. The one judgement in it, the single-wavelength lab test, is question 2.
+
+  *Review.* `/code-review high --fix origin/main..HEAD` found two. (1) Fixed: the preset
+  the project holds could show greyed, and a click back to it after an edit was refused.
+  (2) Declined, and carried as question 3: the two-step lab plans are sound on a synchrotron
+  standard, so greying them there is a call on the grouping Yue ruled.
+
+  *Also fixed.* `tests/test_gui_layout_browser.py::test_the_file_menu_moves_nothing` had
+  gone stale on main, and CI runs no browser test. The File menu gained `Show in Finder`
+  (its words follow the platform), and #2347 folded the four program rows into
+  `For another program…`. The test now pins the menu as built. No other browser test or
+  vitest names an old program row; `lib/filemenu.test.ts` names the programs only as the
+  dialog's list.
+
+  Next: Yue answers questions 2 to 5. Each answer is one line or one predicate in
+  `rietx/gui/plan_menu.py` or `next/plan.ts`.
+
+- **2026-12-18, panel width** — The model panel now opens at the width the project's atom
+  table needs. This answers the U^ij overflow item above. PR #2366 carries this work.
+
+  *The answer and the decision.* The "review fixes" entry below offered three options: (A)
+  open the panel at the atom table's width, (B) keep 785 px and scroll, (C) fewer U^ij
+  digits. Yue, 2026-12-18: "uij is going to be quite rare, factor that in and make your
+  decision." The ghostshift lead decided, under that instruction: open the panel at the
+  width this project's atom table needs as it opens, never narrower than today's 785 px
+  default. A U^ij block counts only when an atom in the project has one. Settled by Claude
+  under Yue's 2026-12-18 instruction. It differs from the prototype in one way. The
+  prototype measures with every section open, so a project with no anisotropic atom would
+  pay for a matrix it never draws. Here the table is measured as it draws.
+
+  *Built.* `next/Params.svelte` measures each atom table as the structure lands. It lays the
+  table out once at `max-content`, reads its width against its box, and puts it back in the
+  same task, so nothing is painted in between. It reports the widest table's excess and
+  the head it loaded at (`onatomwidth`). `next/Frame.svelte` adds the panel's own chrome
+  and opens the panel there, through `lib/workflows.ts:panelWidth`, which now takes the
+  table's need. That function already floors at 785 px and leaves the graphs their
+  density's floor. One report is taken per project read. A later table change, such as
+  ticking Anisotropic ADPs or a fit's esds, scrolls sideways and moves no layout, under
+  the 2026-11-07 rule that a click never moves a region. A width kept in the project's
+  `ui` (`side_width`) wins. Double-clicking the sash returns to the measured width.
+
+  *No visible jump.* Each painted frame was recorded from before the page's first script.
+  The first version reported after the Wyckoff letters loaded, so the table drew at 785 px
+  for a frame or two and then the panel widened. The report now goes as the structure
+  lands. The panel takes its width in the frame the table first draws in. The one move
+  left is from 785 px with the table still loading to the measured width; the graphs have
+  not drawn yet at that point. A report at head null, from Parameters' load at mount, is
+  taken for the page's first project, since the shell has no head yet then.
+
+  *Measured.* Fluorapatite example at first open, 1440 × 900, chromium, no fit. The model
+  panel's width, and what the graphs give up against 785 px (they had 655 px):
+
+  | density | plain | with CA1 anisotropic |
+  |---|---|---|
+  | Reading | 824 px, −39 | 827 px, −42 |
+  | Default | 793 px, −8 | 795 px, −10 |
+  | Compact | 785 px, 0 | 785 px, 0 |
+
+  The Biso column's ink now sits 12 px inside its box in every cell: that is the last
+  column's own padding. Before, it was cut by 26 px (plain) and 29 px (anisotropic) at
+  Reading. At Default the ink fitted, but the table was 7 px wider than its box, so it
+  scrolled sideways by its padding. That is why Default now costs 8 px. After a fit the
+  esds shorten the coordinates: reopened after the default fit, plain fap opens at 815 px
+  at Reading and 785 px at Default. The graphs' floors (398, 382 and 366 px) are far from
+  binding at 1440.
+
+  *Test.* `tests/test_gui_panel_width_browser.py` opens fap plain and with CA1 anisotropic,
+  at each density, and reads the Biso column's ink against its box and the panel. It checks
+  the graphs keep their floor, and that no painted frame shows the table at a second width.
+  A real drag on the sash, a reload, and the dragged width opens; a double-click returns to
+  the measured one. A second project opened from File › Open recent draws its table at one
+  width. Without the fix three of the first seven fail: both Reading rows and the
+  dragged-width row. `lib/workflows.test.ts` covers `panelWidth`'s clamp.
+
+  *Review.* `/code-review high` over this branch found two things. (1) Opening a second
+  project from the File menu, its table drew at 785 px for a frame and the panel then
+  widened. The reviewer's cause was a stale head in the run frame. The measured cause was
+  different: the server's next run frame reloads Parameters on the new project during the
+  open's first await, before the shell reads the project, and the measuring window was
+  still shut. The shell now opens it at the start of the open (`next/Frame.svelte:aimAt`).
+  The switch test failed three runs of three without it, drawing `[785, 824]`. The
+  reviewer's own patch, which rewrote the run frame's head on open, did not change that
+  test's result and was not kept. After main was merged the same test failed once more,
+  under a load average near 28, again `[785, 824]`. Under load the server's frame for the
+  new project can arrive before the open's own answer. The window now opens before the
+  request goes (`next/Frame.svelte:expectOpen`), taking any report until the answer
+  names the head, and a refused open shuts it. Two runs of the switch test beside three
+  other browser files under `-n 6`, at load 23 to 27, then passed 28 of 28. The race
+  that failed could not be made to fail on demand, so this part has no test that fails
+  without it. (2) A hidden Parameters tab at open measures nothing.
+  Declined: measuring on first show would widen the panel on a tab click (Settled (3)).
+
+  *Settled.* (1) The need is the table's own box, its last column's 12 px padding included,
+  never the ink alone. The ink fits at Default with 5 px to spare, but the box scrolled.
+  (2) Measured once per project read, never again on a density change in Settings. A
+  density change keeps the open width, as it keeps a dragged one. (3) A hidden Parameters
+  tab at open (a recovered Interactive draft, a workflow's steps) measures nothing; the
+  panel opens at 785 px or the workflow's own width.
+
+  *Not generalised.* The Peaks and indexing workflow keeps its declared 952 px rather than a
+  measured candidate table.
+
+  *Gates*, on this branch at main of 2026-12-18 (`15546d473`), `.venv` CPython 3.12 arm64,
+  macOS, `[dev]` plus playwright. Fast selection: 18 940 passed, 1 failed, 559 skipped,
+  31 xfailed. The failure, `test_gui_style_guide`'s ban on a restated size, was this
+  branch's `785 px` in `gui/STYLE.md`, now named by its constant. That file and
+  `test_docs_consistency.py` then passed alone, 64 passed and 1 skipped. The load
+  average was 4 to 5 with other sessions' shells live. The eight added tests run 32 s
+  locally in one run, and skip in CI, which installs no playwright. Every
+  `tests/*_browser.py` under `-n 4`: 258 passed, before the review fix and the switch
+  test; the four files nearest the fix (panel width, switch, undo, recovery) then 17
+  passed. vitest 86 files, 1349 passed; svelte-check 0 errors and 0 warnings; ruff
+  clean; vale 0 errors; `tests.reader_output` exit 0, unchanged.
+
+  On the tree merged with main of 2026-12-18, `test_gui_layout_browser.py`'s
+  `test_the_file_menu_moves_nothing` fails at both widths: its File menu list predates
+  main's export-dialog change, and this branch does not touch the File menu. CI runs no
+  browser test, so main's own run did not see it.
+
+  Next: the File menu test's list follows the export dialog's menu, in whichever runner
+  owns that dialog. The maintainer looks at the opening width on the next review page.
+
+  *Questions for the maintainer.* None.
+- **2026-12-17, export dialog terse** — The export dialog for another program now shows
+  a short list in place of the writers' sentences, as Yue asked on the review page
+  (question 9). Under `Not exported:` each line names a setting and says `not exported`,
+  or `partly:` with the closest equivalent in a few words. Lines are grouped under
+  Instrument and each phase. A link opens the program's part of a new manual section,
+  § What an export keeps (`reference/foreign-writers.md`). The writers' full sentences
+  stay in the Python diagnostics and in the Console after an export. PR #2347.
+  *Done*: each writer site that names a lost setting also records a short form
+  (`export_loss.Loss`: the setting's words, and the equivalent or none). The form is
+  recorded only inside `export_loss.collecting()`, which the GUI opens around one write.
+  So a Python caller's diagnostics are unchanged, and nothing parses a message. A
+  warning without its short form raises `TypeError` at the site. The session groups the
+  records (`session._export_lost`) and the preview answers `lost` and `manual` beside
+  `notes`. Three writers' notes covered several settings in one sentence (the `.instprm`,
+  the `.prm`, the GSAS-II CIF); each now records one line per setting in use.
+  *Settled by Claude*: (1) Notes that are exact for the other program leave the dialog:
+  `EXPORT_NOT_READ_BACK` (a partial occupancy, dispersion off), a value narrowed to the
+  columns, the setting restated in operators, deuterium as D. They are not losses, and
+  the heading says `Not exported:`; the manual section names the first two. (2) The
+  dialog lists losses no writer reported before: FullProf's background (a flat
+  two-point placeholder), and the GSAS `.EXP`'s phase scale, sample broadening, preferred
+  orientation and extinction (no histogram). The list would otherwise call them exported.
+  (3) The `.prm`'s "geometry" clause gives no line: the geometry kind is not a GSAS
+  setting, and the displacement, transparency and absorption it carries get their own
+  lines when in use. (4) Past two atoms a line counts them ("of 7 atoms"). (5) A line is
+  at most 72 characters, setting and state; the longest on fap, nac and a lossy fap is
+  67. (6) Group headings at the dialog's text size, `Not exported:` at weight 600 and the
+  groups at normal weight; the state right-aligned, wrapping under a long setting. (7)
+  Phases head as `Phase: <name>`, since nac's phase name is a number. (8) The fitted 2θ
+  range and the excluded regions are the project's, and only TOPAS's whole input states
+  them. For the other three the session names them under a first group, `Pattern`.
+  *Strings the dialog shows*: `Export for another program`; `Program`; `TOPAS`,
+  `FullProf`, `GSAS-II`, `GSAS`; `Name`; `Where`; `Browse…`; `Also writes <stem><ext>
+  beside it.`; `Checking…`; `Not exported:`; `Pattern`; `Instrument`; `Phase: <name>`; each line's
+  setting; `not exported`; `partly: <equivalent>`; `Every setting is exported.`;
+  `Details in the manual`; `Cancel`; `Export` or `Replace`; a refusal in red.
+  *Test*: `test_gui_file_menu.py::test_the_export_dialog_names_settings_in_words` now
+  also reads each list line on fap, nac and a lossy fap: no internal name, none over 72
+  characters, and a list wherever a writer warns. `test_the_export_dialogs_manual_links_name_headings`
+  holds each link to a heading, and `…_names_the_range_and_regions_only_topas_carries`
+  the Pattern group. `test_export_loss.py` gains two (recorded only while
+  collecting; a warning names itself). `lib/filemenu.test.ts` gains `lostState`.
+  *Measured*: real clicks in chromium on scratch copies of fap (`/next`) and nac (`/`),
+  temporary state directory: all four programs' lists, a FullProf export, and the
+  Replace refusal. No line wraps on `/next`. On `/`, whose dialog sets mono, nac's
+  longest line wraps its state under it.
+  Fast suite, once, under the serial lock, `[dev]`, macOS arm64, Python 3.12, on the branch
+  merged with main `76e8592e3` (before the Pattern group and the review fixes): 18727
+  passed, 575 skipped, 31 xfailed, 2 failed. Both failures are `test_gui_dist.py`'s
+  stale-dist rows, which CI skips, since the PR carries no dist. After the last commits:
+  the file-menu, export, manual and docs files pass; vitest 1331 passed in 86 files;
+  svelte-check, ruff and vale clean; `tests.reader_output` unchanged.
+  *Review*: `/code-review high --fix` keyed the list's groups by position, since two
+  phases may share a name. It also had the TOPAS writer name an absorption rietx infers
+  (a thickness, a capillary radius or a transmission plate, with no µR or µt stated).
+  Under the default that change would refuse such a file, which the PR's open question
+  on the writers' default covers, so the name is given under `strict=False` alone. Two
+  findings declined: the GSAS and GSAS-II writers have no `strict` and still refuse an
+  anisotropic site in a `.EXP`, a third emission line or a harmonic in an `.instprm`, and
+  a transmission geometry. The dialog then shows the refusal in red and no list. Adding
+  `strict` to two more public writers is a new API name, so it waits on the open
+  question. The `.prm`'s `ZERO` in centidegrees is the PR's open question 3.
+  *Questions for Yue*: none new. The open ones on this PR stand (`strict`, the two code
+  names, the writers' default). The TOPAS absorption and the GSAS refusals above join
+  the default question.
+  Next: Yue reads the list on the review page.
+
+- **2026-12-17, export dialog words** — The export dialog's two lists now name each
+  setting in words. Yue's review page showed `phases.0.cell.a` in the list, and one
+  note for each cell length. A FullProf line on fluorapatite read "The bound [1, inf] on
+  phases.0.cell.a is not written to the .pcr", three times. It now reads "The bound
+  [1, inf] on the lattice parameter a, b, c of fluorapatite is not written to the .pcr",
+  once. PR #2347.
+  *Done*: the words are made in Python, at the writers, since a Python caller reads the
+  same messages. `help._setting_words` names a parameter by its `help.py` title. It
+  names an atom by its label and a phase by its name, and names one family in one
+  phase once. Each diagnostic keeps its dot-paths in `where`. Fixed at the writer:
+  `FULLPROF_LIMITS_NOT_WRITTEN` is one row per family, phase, bound and reason;
+  `GSAS_EXP_VALUE_NARROWED` and `GSAS_EXP_REFINE_FLAG_MERGED` name their parameters in
+  words; `GSAS_PRM_VALUE_NARROWED` names the parameter and the file's own field ("the
+  Caglioti W, written as GW"), and its `where` is now dot-paths, not `PRCF GW`. The
+  `.prm` and `.instprm` notes lost `debye_scherrer`, `'voigt'`,
+  `instrument.profile.box_a`, `tail_extent` and `vary=False`. The FullProf and TOPAS
+  geometry notes take `help.py`'s titles, so "Sample transparency" is now "Specimen
+  transparency".
+  *Test*: `test_gui_file_menu.py::test_the_export_dialog_names_settings_in_words` asks
+  the dialog's preview for all four programs on fap, nac and fap with every lossy setting
+  switched on. It fails on a dot-path, a snake_case name or `vary`, and on a family in a
+  phase named twice under one code. All three cases fail on the previous head.
+  *Measured*: real clicks in chromium on scratch copies of fap (`/next`) and nac (`/`),
+  temporary state directory: every program's list, an export, and the Replace refusal.
+  No list line holds an internal name.
+  *Settled by Claude*: a parameter family's words are its `help.py` title, since the
+  parameter arm has no `label`. So three cell lengths read "lattice parameter a, b, c",
+  not "the cell lengths". The alternative was a new label per family, which would be new
+  words on the surface.
+  *Left*: a writer's refusal, shown in the dialog's red line, can still spell a dot-path
+  (an anisotropic site in a `.EXP`). No example raises one.
+
+- **2026-12-17, export modal** — File › Export now offers another program's input through
+  one row and one dialog, as the maintainer ruled on 2026-12-17: "For the exports, my idea
+  is that we should have a single export to different format modal. The user can select the
+  code that they want to export to, and then they will get context on which things cannot
+  be exported. They should then still be allowed to export the file, just without those
+  settings (closest equivalent offered)." The dialog lists each setting the chosen
+  program's file cannot hold, in the writer's own sentence, and what the file holds
+  instead. Export writes the file anyway. The Python writers still refuse by default.
+  PR #2347 carries this work.
+
+  *Done.*
+  - GUI: `lib/filemenu.ts` keeps the four kinds as `PROGRAMS` and shows one row,
+    `FOREIGN_ROW`. `panels/FileMenu.svelte:startForeign` opens the dialog: a segmented
+    Program choice, Name and Where, the companion file named, then the list. Picking a
+    program posts `POST /api/export/<kind>` with `"preview": true`, which writes into a
+    temporary folder and answers only `notes` (`session.py:_export_preview`). A note is now
+    `{level, code, message, where}`. Warnings are listed under "What the … file cannot hold",
+    infos under "Notes". Export waits for the list. The Console echo gains
+    `strict=False, diagnostics=notes`.
+  - Python: `write_fullprof_pcr`, `write_topas_inp` and `write_gsas_prm` take
+    `strict: bool = True`. `strict=False` needs `diagnostics=[]` and raises without it,
+    naming the fix. Two codes: `EXPORT_SETTING_CHANGED` (warning: the other program
+    computes a different pattern) and `EXPORT_NOT_READ_BACK` (info: it computes the same
+    one, and only rietx's reader refuses the file). Audit rows, help entries, skill rows.
+  - FullProf, exact at every `strict`, each measured with fp2k 8.20 as a black box on fap
+    (Cu Kα), as max |rietx − s·FullProf| over the largest peak; the floor with nothing
+    switched on is 1.33e-3:
+    Bragg-Brentano displacement as `SyCos` = −(2s/R)(180/π) (manual eq. 3.37), 1.32e-3,
+    where writing it at the identity gave 0.956; transparency as `SySin` = −t(180/π)
+    (eq. 3.38), 1.32e-3 against 0.818; polarisation as `Ilo = 3`, `Cthm = 1`,
+    `Rpolarz = 1 − K` (eq. 3.26, p. 53, p. 76), 1.75e-3 at K = 0.95 against 4.92e-2, and
+    1.66e-3 at K = 0.3 against 2.66e-2; March-Dollase as `Nor = 1`, `Pref1 = r`
+    (pp. 54-55, already measured in `test_projects_fullprof_flags.py`). Each derivation
+    was checked against rietx's own formula in `tests/test_export_loss.py`.
+  - FullProf, approximate under `strict=False`: axial divergence as `S_L`/`D_L` with
+    `AsyLim = 180` (p. 69, p. 112), 3.57e-2 at 31.9° 2θ and 1.09e-2 above 40°, where
+    leaving it out gave 0.274. Swapping S and D changed nothing; doubling or halving both
+    was worse (0.241, 0.184). An exact Voigt as the TCH pseudo-Voigt; an anisotropic site
+    as 8π²·U(eq); the first two emission lines.
+  - FullProf, the same pattern but not read back (info): a partial occupancy as
+    `Occ` = occ·m/M (p. 102); dispersion off as f′ = f″ = 0.
+  - FullProf, left out under `strict=False`: harmonics, a zero shift without
+    `write_zero_shift`, displacement or transparency off Bragg-Brentano, capillary offsets,
+    absorption, surface roughness, extra components, texture, extinction, microstrain, the
+    box and the tail.
+  - TOPAS: transparency on Bragg-Brentano is now written as
+    `th2_offset = -Rad*(t)*Sin(2*Th);`, derived from rietx's −t·sin 2θ and written in the
+    form of the measured displacement line, not run in TOPAS. Under `strict=False`: Voigt
+    as the TCHZ pseudo-Voigt, a polarisation outside 1/2 to 1 as the nearest `LP_Factor`,
+    and the rest of its refusal list left out.
+  - GSAS `.prm` under `strict=False`: a third line left out; a zero shift as `ZERO` in
+    centidegrees, GSAS-II's reading (`GSASIIfiles.py:251` in 5.8.4 divides by 100).
+  - Manual: `reference/foreign-writers.md`, `reference/instrument-files.md`,
+    `guides/foreign.md`, `reference/gui-menus.md` and `reference/gui-power.md`.
+  *Settled* (each a call a reviewer could make the other way):
+  1. The default stays refusing and the lossy mode is a keyword, `strict=False`, read
+     only with `diagnostics=[]` (the brief; the package's `diagnostics=` convention).
+     Alternative: a separate writer per target.
+  2. Two codes, not one code at two levels. `tests/test_audit_table.py` requires one
+     level per code and says to split a code whose consequences differ.
+  3. What FullProf states exactly is written at every `strict`, since io/CLAUDE.md's rule
+     refuses only what the reader refuses, and the reader reads these fields. So a call
+     that refused before now writes. Alternative: keep refusing by default.
+  4. Axial divergence is approximate, not left out: 3.6 % of the largest peak against
+     27 % at the identity. Alternative: leave it out.
+  5. The program is a segmented choice (`gui/STYLE.md`'s "one of N modes"), TOPAS first as
+     the rows were. Export waits for the list, so no file is written unseen.
+  6. The GSAS-II CIF and `.instprm` and the GSAS `.EXP` take no `strict`: what they refuse
+     (a non-finite value, a label the format cannot hold) has no closest equivalent, and
+     what they drop is already named by their own `*_NOT_WRITTEN` warnings, which the dialog
+     lists.
+  *Measured* (rietx 1.15.0.dev0, `[dev]`, macOS arm64, Python 3.12):
+  `tests/test_gui_file_menu.py` 32 passed; the audit,
+  help, skill, FullProf and file-menu files together 570 passed; vitest 1316 passed in 85
+  files; svelte-check 0 errors; ruff clean; vale 0 errors; the reader output unchanged.
+  The fast suite, once, under the serial lock, on the branch merged with main `8084aae29`
+  (before the review fixes): 18711 passed, 575 skipped, 31 xfailed, 5 failed in 16 min 40 s.
+  Two were `test_gui_dist.py`'s stale-dist rows, which CI skips since this PR carries no
+  dist. Three were this branch's and are fixed: a silence pair for the new warning
+  (`tests/silence.py`), `encoding=` in the new tests, and the help-key fixture. After the
+  review fixes, the writers', audit and silence files (`-k "fullprof or rhombohedral or
+  restate or topas or gsas or export or silence or audit"`, not slow) gave 2154 passed,
+  18 skipped, 1 xfailed; `tests/test_export_loss.py` 25 passed.
+  Chromium with real clicks on `--scratch` copies, against a local build: fap at `/next`,
+  nac at `/`. The row reads For another program…; each program shows its list; FullProf
+  lists axial divergence on fap and nothing on nac (its K = 0.99 is now exact); Export
+  wrote the `.pcr` and closed; a second Export said the file exists and offered Replace.
+  *Questions for the maintainer*: (a) the names `strict` and the two codes, which are new
+  and provisional; (b) the words: the row "For another program…", the title "Export for
+  another program", "Program", "What the FullProf file cannot hold", "Notes", "Checking
+  what the FullProf file can hold…", "The FullProf file holds every setting." and "Also
+  writes x.xye beside it."; (c) GSAS `ZERO` is written in centidegrees under
+  `strict=False`, GSAS-II's reading, which GSAS itself has not confirmed; (d) TOPAS's
+  transparency line is derived and not run in TOPAS, and it now writes by default;
+  (e) settled call 3 changes what the default writers do: FullProf's displacement,
+  transparency, polarisation and preferred orientation, and TOPAS's transparency, were
+  refused and are now written. Each FullProf one is measured exact.
+  *Ruling* (the maintainer, 2026-12-18, on these questions): "1. accept, and tag mike for a
+  topas run before confirming. don't wait to build it, though." So the writers' new
+  defaults, `strict` and the two codes `EXPORT_SETTING_CHANGED` and `EXPORT_NOT_READ_BACK`
+  are accepted. TOPAS's transparency line ships by default. Mike (GitHub mustachefeeling)
+  was asked on the PR to run it in TOPAS
+  (https://github.com/yue-here/rietx/pull/2347#issuecomment-7825289812). If TOPAS
+  disagrees, the refusal returns. The open checklist item "TOPAS transparency line
+  confirmed in TOPAS (Mike)" tracks it.
+  *Generality* (the `generality-review` agent, 2026-12-17, on the branch diff; condensed from
+  its eight sections to each verdict and finding):
+  - **EXPORT_SETTING_CHANGED (code, tier 1, ambiguity 1, warning): holds.** It records a
+    change the caller asked for, and tier 1 matches the sibling writer codes
+    (`TOPAS_FIELD_NOT_WRITTEN`, `GSAS2_CIF_FIELD_NOT_WRITTEN`, `FULLPROF_LIMITS_NOT_WRITTEN`).
+    The evidence omits that the GUI's export always passes `strict=False`, so every GUI export
+    can raise it. One fault: `responds` promised "the stated amount", which most messages do
+    not give. Sibling inconsistency: under a Stephens block FullProf writes `lor_strain` as 0
+    and TOPAS wrote Y plus the stored, ignored `lor_strain`.
+    *Author*: `responds` no longer promises an amount; TOPAS now states 0 under a block,
+    pinned by `test_topas_states_no_lorentzian_strain_under_a_stephens_block`.
+  - **EXPORT_NOT_READ_BACK (code, tier 1, ambiguity 1, info): holds.** For a partial
+    occupancy "the same pattern" rests on the FullProf manual's definition (p. 102), not on a
+    FullProf run. What would change it: a run on a partly occupied site differing by more than
+    the 1.3e-3 floor. *Author*: accepted as stated; not run.
+  - **FullProf `SyCos`/`SySin`: holds.** An identity, checked to 1e-12 at 30 angles, and run
+    against FullProf. The handover does not state the s and t of the run.
+  - **FullProf polarisation as `Ilo = 3`, `Cthm = 1`, `Rpolarz = 1 − K`: holds.** The
+    docstring overstated the match: 1.75e-3 and 1.66e-3 are above the 1.3e-3 floor.
+    *Author*: the docstring now says within 1.8e-3, the floor 1.3e-3.
+  - **Default goniometer radius 217.5 mm: decides nothing.** A Bragg-Brentano `Geometry`
+    without a radius is refused by its validator, so the fallback is unreachable and the
+    manual's sentence describes a refused case. *Author*: fallback and sentence removed.
+  - **Axial divergence as `S_L`/`D_L`, `AsyLim = 180`: holds.** The message's "a few per
+    cent" comes from one pattern at one setting; FCJ asymmetry grows at low angle and wider
+    slits. *Author*: the message now says "up to 3.6 % of the largest peak on the fluorapatite
+    example, and more at low angle or wider slits".
+  - **Anisotropic site as B = 8π²·U(eq): weak.** The standard substitute, but no test wrote
+    one. *Author*: `test_an_anisotropic_site_is_written_as_its_equivalent_biso` checks the
+    code and the written B.
+  - **TOPAS transparency as `th2_offset`: holds on derivation; no run.** Sign and unit share
+    the displacement line's TOPAS oracle; that two `th2_offset` lines add is recalled, not
+    checked. What would change it: a TOPAS run with both terms showing another shift.
+  *Review*: `/code-review high --fix` found two faults and fixed both. A rhombohedral
+  phase's March-Dollase axis was written unchanged after the hexagonal restatement, so
+  FullProf textured the wrong plane; it is now restated ((111) becomes (001)). Under
+  `strict=False` a rhombohedral phase with an anisotropic site was still refused, because
+  the restatement refuses a tensor; the site now becomes its B(eq) first. Both are pinned by
+  `test_a_rhombohedral_phase_keeps_its_texture_axis_and_its_aniso_site`.
+  *Gotchas*: the branch also adds four lines to closed WP-2133, from the earlier file-menu
+  session: a correction to its own record (decision 13 amended), so it stays.
+  Next: the maintainer answers (a) to (e); then the remaining gap rows, the manual and the
+  review page, as the entries below say.
+
+- **2026-12-17, sliders round 2** — Five of the maintainer's answers on his second review page
+  (yue-here/rietx-review, `2378/round-2/README.md` at `00542bc8`, questions 3, 4, 5, 6 and 10).
+  Each is quoted in a checklist item above. PR #2363 carries this work.
+
+  *Built.* (1) The Background graph's title is `Background (±3 esd)`, its number the band's
+  half-width as drawn. (2) Each Interactive slider opens on a range measured by its effect
+  (below). (3) Every measured range opens on a linear track. Each range end is a field beside the track, typed like
+  the value box. A lowest value at or above the highest is refused in place. The scale
+  pop-up lost its From and To, since the ends now sit on the track. (4) Densities: recorded
+  only. (5) The Plan menu's group headings were checked against `gui/STYLE.md` and failed it,
+  so their style is fixed. Their words are unchanged and wait on the maintainer.
+
+  *How a range is measured.* `lib/interactive.ts:effect` computes what a value does from the
+  parameter rows. It looks at 64 angles across the last fit's 2θ range and every phase the
+  parameter reaches. A width term changes the most-changed peak's TCH FWHM, read as
+  |ln(new/old)|. A zero shift, displacement or cell length moves the most-moved peak, in units
+  of that peak's FWHM. An axial term changes how far a peak's FCJ tail reaches, in the same
+  units. A scale changes every intensity. `reach` walks out from the value each way until the
+  change reaches `TARGET`: ln 1.5 for a width, 2 widths for a shift or tail, one half for a
+  scale. A hard limit stops it first where one comes sooner: the row's bound, Γ_G² at the
+  model's floor, or Γ_L below zero. A displacement needs the goniometer radius, which the tab
+  now reads from `GET /api/instrument`. With no curves the old rules apply, help.py's typical
+  ranges first.
+
+  *The check.* The measure of "visual change" is the RMS change of the calculated curve at
+  an end. It is a share of the RMS of the curve's Bragg part (y_calc minus background) at the
+  last fit. It was computed with `rietx.gui.preview.evaluate` on both shipped examples after
+  a default fit. The ranges are as computed. The tab then rounds each end outward by at most
+  1 % of the span. "At" is where the last fit sits on the track, 0 at the left end.
+
+  | Example | Slider | Range | At | Change, low end | Change, high end | Wall |
+  |---|---|---|---|---|---|---|
+  | fap | `profile.u` | -8.604e-05 to 0.006495 | 0.18 | 0.011 | 0.037 | low |
+  | fap | `profile.v` | -0.003507 to 0.007926 | 0.21 | 0.050 | 0.110 | low |
+  | fap | `profile.w` | 0.0008222 to 0.007722 | 0.28 | 0.150 | 0.149 | none |
+  | fap | `profile.x` | 0 to 0.04232 | 0.02 | 0.008 | 0.231 | low |
+  | fap | `profile.y` | -0.0343 to 0.0456 | 0.43 | 0.101 | 0.099 | none |
+  | fap | `zero_shift` | -0.139 to 0.139 | 0.50 | 1.144 | 1.145 | none |
+  | fap | `sample_displacement` | -0.1968 to 0.3355 | 0.50 | 1.127 | 1.127 | none |
+  | fap | `axial_sl` | 0 to 0.03134 | 0.54 | 0.060 | 0.120 | low |
+  | fap | `axial_hl` | 0 to 0.03456 | 0.58 | 0.085 | 0.136 | low |
+  | fap | `phases.0.scale` | 0.0004821 to 0.001446 | 0.50 | 0.500 | 0.500 | none |
+  | fap | `phases.0.cell.a` | 9.359 to 9.386 | 0.50 | 0.515 | 0.516 | none |
+  | fap | `phases.0.cell.c` | 6.877 to 6.896 | 0.50 | 0.299 | 0.299 | none |
+  | fap | `phases.0.lor_size` | 0 to 0.06594 | 0.37 | 0.249 | 0.231 | low |
+  | fap | `phases.0.lor_strain` | 0.002629 to 0.08252 | 0.43 | 0.101 | 0.099 | none |
+  | fap | `phases.0.gauss_size` | 0 to 0.004411 | 0.00 | 0.000 | 0.150 | low |
+  | fap | `phases.0.gauss_strain` | 0 to 0.005386 | 0.00 | 0.000 | 0.037 | low |
+  | nac | `profile.u` | 0.0006983 to 0.002003 | 0.28 | 0.081 | 0.123 | none |
+  | nac | `profile.v` | -0.0003188 to -6.813e-05 | 0.28 | 0.147 | 0.188 | none |
+  | nac | `profile.w` | 1.705e-05 to 5.125e-05 | 0.28 | 0.220 | 0.239 | none |
+  | nac | `profile.x` | 0 to 0.005248 | 0.38 | 0.412 | 0.338 | low |
+  | nac | `profile.y` | -0.009576 to 0.02555 | 0.42 | 0.286 | 0.232 | low |
+  | nac | `zero_shift` | -0.01025 to 0.009772 | 0.50 | 1.343 | 1.343 | none |
+  | nac | `axial_sl` | 0 to 0.003795 | 0.00 | 0.000 | 0.238 | low |
+  | nac | `axial_hl` | 0 to 0.003795 | 0.00 | 0.000 | 0.238 | low |
+  | nac | `phases.0.scale` | 1.099e-05 to 3.297e-05 | 0.50 | 0.500 | 0.500 | none |
+  | nac | `phases.0.cell.a` | 10.25 to 10.26 | 0.50 | 1.139 | 1.140 | none |
+  | nac | `phases.0.lor_size` | 0 to 0.003257 | 0.00 | 0.000 | 0.338 | low |
+  | nac | `phases.0.lor_strain` | 0 to 0.02031 | 0.00 | 0.000 | 0.231 | low |
+  | nac | `phases.0.gauss_size` | 0 to 2.448e-05 | 0.00 | 0.000 | 0.238 | low |
+  | nac | `phases.0.gauss_strain` | 0 to 0.0009407 | 0.00 | 0.000 | 0.123 | low |
+  | nac | `phases.1.scale` | 6.175e-06 to 1.853e-05 | 0.50 | 0.019 | 0.019 | none |
+  | nac | `phases.1.cell.a` | 5.462 to 5.468 | 0.50 | 0.044 | 0.044 | none |
+  | nac | `phases.1.lor_size` | 0 to 0.003257 | 0.00 | 0.000 | 0.013 | low |
+  | nac | `phases.1.lor_strain` | 0 to 0.02031 | 0.00 | 0.000 | 0.009 | low |
+  | nac | `phases.1.gauss_size` | 0 to 2.448e-05 | 0.00 | 0.000 | 0.009 | low |
+  | nac | `phases.1.gauss_strain` | 0 to 0.0009407 | 0.00 | 0.000 | 0.005 | low |
+
+  Read: every end a limit does not stop changes the curve by a comparable amount. The worst
+  pair is nac's U, 0.081 against 0.123, a ratio of 1.5. Shifts and scales agree to the third
+  figure, since the curve moves the same either way. The walls are these. Every size and
+  strain term sits at 0 on nac, and fap's Gaussian ones too. fap's Lorentzian size reaches 0
+  before its peak narrows by 1.5. Both axial terms start at 0 on nac. fap's X sits near its
+  0 floor. fap's U and V stop where Γ_G² reaches the model's floor at
+  the highest angle. fap's axial terms stop at 0. nac's Y stops where Γ_L would go negative.
+  nac's second phase (CaF₂, a minor phase) changes the whole curve by 0.5-4.4 %, because its
+  peaks carry little of the pattern. Its own peaks move by the same factor as the main
+  phase's. The width target was chosen between two shapes with this measure. ±50 % of the
+  FWHM left fap's Y at 0.179 against 0.099 (1.8:1). A factor of 1.5 either way gave 0.101
+  against 0.099. The scale's linear ±50 % gives 0.500 against 0.500. The old ×½ to ×2 gave
+  0.5 against 1.0.
+
+  *Q10, the Plan menu headings against the style guide.* Measured in chromium on the built
+  page, the headings were 10.5 px at all three densities. They were weight 400, muted ink and
+  sentence case, under rows of 13, 14 and 15 px. Two rules failed. `gui/STYLE.md` § Type
+  says "Steps scale with density, one pixel a stop". The step below the words is the first
+  GUI's 10.5 px, and no stop moves it. § Type also sets a heading apart by weight. The
+  maintainer's ruling of 2026-12-03 ("We should strive for consistency on font sizes") puts a
+  pane's words at one size. Fixed: each heading is an `h3`, so it takes the page's heading
+  role, the words' size at weight 600. It keeps the muted ink. Measured after: 13, 14 and
+  15 px at weight 600, the rows' size at each stop. Case passed, and no rule governs the
+  colour.
+
+  Practice, read on 2026-12-17. macOS 14 has `NSMenuItem.sectionHeader(title:)`, "a section
+  header for a logical grouping of menu commands". Apple's docs and the HIG Menus page state
+  no size, weight or colour for it. WinUI's MenuFlyout has no header element. Windows groups
+  with `MenuFlyoutSeparator` only (learn.microsoft.com, "Menus and context menus"). In GNOME
+  a GMenu section's `label` is "a user-visible string to use as section heading". GTK draws
+  it under a rule. libadwaita styles it bold and dimmed, at the items' size (`_menus.scss`,
+  `gtkmenusectionbox.c`). VS Code's Quick Pick has `QuickPickItemKind.Separator`, "a divider
+  and label". Its guide states no typography. Office's modern font picker heads its groups
+  "Most Recently Used", "Pinned Fonts" and "Office Fonts". Its typography is not documented.
+  GTK is the one documented drawing: the items' size, bold and dimmed. The fix gives the
+  same. No documented source uses a smaller size. On wording, every source names what the
+  group holds, in a short noun phrase.
+
+  The wording. "Plans" holds only the person's saved plans. "rietx presets" holds the
+  built-in ones. Three proposals, each a noun phrase naming the group's source:
+  (a) `Saved plans` and `Built-in plans`. They are parallel, and both say plan. Lean.
+  (b) `Your plans` and `rietx presets`, the smallest change.
+  (c) `Custom` and `Built-in`, the words Word heads its style and table galleries with
+  (recall, not checked).
+
+  *Settled under rules and measurement.* (i) The title's number is the band's half-width as
+  drawn, ±15 at ×5, on Yue's "+-n esd". The alternative was ±3 at every multiplier, since
+  `lib/background.ts` states the level and the multiplier apart. The multiplier still stands
+  beside the title as `Band drawn ×5`. (ii) The ± is closed up to its number, as the band's
+  tooltip and the Peaks residual's "±3 esd band" write it. (iii) A scale's range is ±50 % on a
+  linear track, chosen by the RMS measure over the old ×½ to ×2. (iv) The width factor of
+  1.5, chosen by the same measure over ±50 %. (v) The pop-up's From and To are removed. The
+  end fields hold the same two numbers (`gui/STYLE.md` principle 2). (vi) A computed end is
+  rounded outward to a hundredth of the span's leading digit, so a field reads in two to four
+  figures. Zero is written `0`. (vii) The end fields are tinted value cells in the muted ink.
+  Every slider's fields take one width, so the tracks align. (viii) The menu heading takes the
+  page's heading role. The alternative was a new small step that moves with density.
+
+  *Questions for the maintainer.* (1) The Plan menu's words: (a), (b) or (c) above. (2) A
+  number to look at, not a defect: fap's displacement now opens at −0.197 to 0.336 mm. That
+  is wider than help.py's "|s| < 0.05 mm". Two peak widths at 15° 2θ are that far on a
+  217.5 mm goniometer.
+
+  *Gates.* Run on macOS arm64 in the worktree's `[dev]` venv. Fast suite with `RIETX_STALE_DIST=skip` and no playwright, as CI runs it: 18676 passed, 581 skipped, 31 xfailed. Another session's suite ran beside it. vitest: 86 files, 1341 tests passed. svelte-check: 0 errors, 0 warnings. ruff clean. vale on the manual: 0 errors. `tests.reader_output`: unchanged. Every `tests/*_browser.py` against a local build: 249 passed and 2 failed under shared load; the two (`test_gui_inventory_browser.py`'s frame and keys rows, 60 s timeouts) passed alone. The layout and inventory files ran again after the review's fixes: 87 passed and 1 failed with a "Failed to fetch" under load, which passed alone.
+
+  *Review.* `/code-review high --fix` found three. (1) Building the sliders blocked the page for 85-471 ms on one to six phases. The unmoved widths are now cached and the bisection stops at a relative 1e-9: 31-142 ms. (2) A typed end could widen every end field and so move every track. The width is now set only where the sliders are rebuilt. (3) The manual said every track is linear, but with no fit a non-laboratory source's scale and width terms still open logarithmic. The manual now says so.
+
+  *Not generalised.* The old page (`panels/Interactive.svelte`) keeps its ranges and pop-up.
+  The swap deletes it. TOF instruments and peak equations add widths `effect` does not model.
+  A slider there opens on a range measured without them.
+
+- **2026-12-17, params round 2** — Four of the maintainer's answers to the second review
+  page, built. The atom table now heads its position columns x, y and z, names each U^ij
+  element, sets the six as one bracketed matrix, and frees the whole tensor with one box.
+  The formula hint now says a Biso may be twice another atom's, with examples. The name
+  list's popover is wide enough for two phases' full paths. The atom row's ⋯ was measured
+  against the wall and the name in every case, and moved where it was too close. Four
+  visual choices made here wait on the maintainer (below). PR #2362 carries this work.
+  *Done.*
+  (Q1) The atom row's ⋯, measured with real clicks in chromium at 1440 × 900 on the
+  fluorapatite example, light and dark (identical), at each density, for a short name
+  (F4), the longest shipped (CA2), a 27-character name (O7 renamed), a selected row, a
+  hovered row, the U^ij matrix's own ⋯ and a scrolled table. No case nests further. Before
+  (the 28 px icon button at the gutter's edge): its first 4-5 px lay under the splitter's
+  grip, which reaches 4 px into the panel, so a click on its left edge moved the splitter;
+  its box overlapped the name's by 1 px, with 7.5 px between the dots' ink and the name's;
+  and it overhung a compact row by 2 px. After (20 × 24 px from the grip's edge), in every
+  case: 0 px from the grip with 4.5 px to the dots' ink, 2 px clear of the name's box with
+  6.5 px ink to ink, 8, 4 and 0 px inside the row at reading, default and compact, and a
+  real click on its centre and on each edge opens the menu. Names are never cut, since a
+  long name widens the column. Practice: WCAG 2.2 SC 2.5.8 asks 24 × 24 CSS px, or 24 px
+  spacing between target centres; Apple's HIG gives macOS 28 × 28 pt as the default and
+  20 × 20 pt as the minimum, and asks for spacing around a control as for its size;
+  Material asks 48 × 48 dp touch targets 8 dp apart. Notion's help says its block handle
+  "appears in the left margin whenever you hover over a new line or content block", the
+  shape built here. VS Code's tree views show inline actions on hover and ask for at most
+  three (recall for the hover, its UX guidelines for the cap); Finder's disclosure
+  triangles sit in the same gutter (recall).
+  (Q2) x, y and z head their columns. The head is two rows: `Position` and its box span
+  the three axes, and every column's own head sits below. Each U^ij element is named in
+  muted ink, U₁₁ to U₂₃, before its value or what it equals. A thin bracket in the strong
+  rule stands at each side of the three rows, drawn in the columns' padding. One box,
+  left of the bracket in the padlock column, frees or fixes exactly that atom's
+  `phases.*.atoms.*.adp.*` DOFs, and shows a dash when only some are free. The
+  per-element boxes are gone, since STYLE.md and the prototype give them no place: one
+  element alone is freed from the matrix's own ⋯ or its right-click menu, a menu of
+  checkboxes that stays open. Practice, all recall except where named: GSAS-II's atom
+  table has one refine column of letters, F, X and U, and U flags the whole Uiso or Uij
+  of that atom; SHELXL's ANIS refines all six; FullProf and Jana2006 code each element;
+  VESTA lists U11 to U23 with no refinement. Width, the table's max-content width with
+  CA1's matrix open, reading/default/compact: 876.3/841.5/806.9 px before, 881.7/843.4/805.2
+  after, so +5.4/+1.9/−1.7 px. With no matrix open, 822.3/791.1/760.1 before and after.
+  (Q7) The hint reads "A linear formula may name parameters, such as `2*CA2.biso` or
+  `1 - CA2.occ`. Any other formula may name user variables only." The examples name
+  another atom of the same phase, or the phase's first atom for any other value
+  (`next/formula.ts:formulaExamples`). The server's refusal now reads "… is a parameter.
+  A formula that is not linear may name user variables only." Make equal's tooltip is in
+  three short sentences. The manual's Parameters text gains `= 2*La.biso`. The row 94
+  walk types `= 2*phases.0.atoms.1.biso` into another atom's Biso and reads the tie,
+  `[["phases.0.atoms.1.biso", 2.0]]`, from the server.
+  (Q8) With the name list open the popover is 50em wide, clamped to the window as
+  before. At 420 px, on the two-phase example, 5 or 6 of 54 lines had their words cut;
+  on fluorapatite, up to 24 of 50. The list's longest name, words and value ask up to
+  45.0em together on the two-phase example and 49.2em on fluorapatite, whose instrument
+  paths are longer. At 50em: 0 lines cut on either, at every density and at a 1024 px
+  window. 50em is 700 px at the default density, 750 at reading, 650 at compact. Found
+  while measuring: a taller popover opened 200 px from the window's foot ran 19 px past
+  it, so a popover that would run past the foot now opens above its value.
+  *Settled.* The element names in muted ink, by analogy with the table's muted column
+  heads (`gui/STYLE.md` § Type, secondary text). Per-element refine moved to the
+  matrix's menu, under the brief, since the prototype has no anisotropic atom. The ⋯ at
+  20 px wide, Apple's macOS minimum, since 24 px does not fit the gutter less the grip.
+  50em for the popover, from the measurement above. Q1 and Q2 share one commit, since the
+  matrix's ⋯ shares the row ⋯'s drawing and one browser probe checks both.
+  *Questions for the maintainer.* (1) The ⋯'s width. The gutter is 26 px, and the grip
+  takes 4, so a 24 px target does not fit: (A) widen the atom table's gutter by 4 px, which
+  adds 4 px to the table; (B) take 4 px from the name column's right padding, which costs
+  no width but moves the names off the panel's shared left edge; (C) narrow the splitter's
+  reach into the panel (VS Code's sash is 4 px wide, rietx's grip 7 px), which touches the
+  frame; (D) keep 20 px, which meets Apple's minimum and not WCAG AA. Lean D for now, A if
+  WCAG AA is the bar. (2) The brackets around the matrix, a new drawing in the strong rule.
+  (3) The two-row head, with `Position` over x, y and z. (4) The tensor box's place, in the
+  padlock column left of the bracket. Each is built and reversible in one CSS or markup
+  change. The atom table's overflow with the matrix open is the review fixes entry's
+  question, and this work adds +1.9 px to it at the default density.
+  *Measured.* Venv `[dev]` + playwright, Python 3.12.10, macOS arm64, on the tree
+  merged with main at 1797053c8. vitest 86 files, 1337 passed (7 added this round: 3 for
+  the hint's examples, 4 in the menu file); svelte-check 0 errors; ruff clean; vale 0
+  errors; `tests.reader_output` unchanged. `tests/test_gui_*_browser.py` by glob under
+  `-n 4`: 121 passed, 1 failed, `test_gui_undo_browser.py`'s step-back test (the head
+  one node late), which passed 2 of 2 run alone, beside another runner's suite. The
+  params walk passed again after the review's fixes. test_gui_server, test_gui_manual,
+  test_gui_style_guide, test_docs_consistency and test_gui_dist (`RIETX_STALE_DIST=skip`):
+  316 passed, 1 skipped. The full suite did not run: the change is GUI code and one
+  refusal's words, so it cannot move a measured number, and another runner held the
+  suite lock. `gui-guide.md` is 47 970 bytes, under the 50 000 cap.
+  *Review.* `/code-review high --fix` found four defects, all fixed in one commit: the
+  tensor's box freed held DOFs; in Staged plan the matrix showed a box where every group
+  shows its stage; the matrix's menu offered live rows for elements the table will not
+  free; and the popover's move above read a stale height. A vitest pins the first and
+  third, and the params walk the second.
+  Next: the maintainer answers the four questions above. Then the remaining gaps, the
+  review page and the swap.
+
+- **2026-12-17, review fixes** — Two defects from the maintainer's second review page. The
+  Interactive tab's "Phase 1" is fixed as a class. The atom table's overflow with the U^ij
+  matrix open is measured, and its fix waits on a layout call. PR #2361 carries this work.
+  *Done.* Every tab on the rebuilt page now names a phase from the structure. The cause:
+  `next/Frame.svelte` built the names the Interactive and Plan tabs read from the last fit's
+  reflection ticks. A History checkout leaves no fit, so the Pattern graph draws the data
+  alone and there are no ticks. `lib/interactive.ts` then fell back to "Phase 1". Parameters
+  reads the structure, so it still said "fluorapatite". Frame now reads the names Parameters
+  holds (`Params.svelte:phaseNames`). `lib/paramtree.ts:phaseTitle` is the one fallback for an
+  unnamed phase, used by the Parameters band, the sliders and the palette's space-group
+  commands. Plan's chips and picker read the same list. After a checkout a two-phase plan's
+  chips lost their phase names and its picker lost its per-phase groups; both are back. `tests/test_gui_phase_name_browser.py` checks a node out through History's
+  right-click menu and reads the heading. It failed before the fix with `['Instrument',
+  'Phase 1']`. Not generalised: the Pattern graph's legend and tick labels still read the
+  fit's own names, since they label that fit's curves. A series names phases from its saved
+  answer (`next/seriesresults.ts`), a record of its own. The old page (`App.svelte`,
+  `panels/Interactive.svelte`) has the same tick source and is left alone, since the swap
+  deletes it.
+  *Measured: the atom table with the matrix open.* Fluorapatite example after the default
+  fit, window 1440 × 900, model panel at its 785 px default, chromium. The table's rightmost
+  ink (the Biso column) against the right edge of its scroll box, in px, plain then with
+  CA1's matrix open: Reading +17 then +62, default −5 then +29, Compact −12 then −5. A
+  positive number is ink cut off and a sideways scroll. The matrix adds 33 px at the default
+  density. Its cause: a free U^ij element shows 6 significant figures with no esd,
+  `0.00481271`, two characters wider than a coordinate, `0.333333`. The x and z columns each
+  widen by those two characters. At Reading the plain table already overflows, matrix or not.
+  At each density's floor (458, 435 and 411 px) the plain table is 822, 791 and 760 px wide.
+  So no atom table fits at the floor. It scrolls sideways under its sticky Atom column there,
+  by design, as the prototype's does.
+  *What the prototype implies.* Its model panel opens at the width the atom table needs,
+  measured once with every section open, and the person drags it narrower or wider. Narrower
+  than the table, the table scrolls sideways under its sticky name column. The rebuilt page
+  opens at a fixed 785 px instead (`MODEL_DEFAULT`, WP-2215). That width fits fluorapatite's
+  plain table at the default density only.
+  *Question for the maintainer.* How should the atom table fit with the U^ij matrix open?
+  (A) As the prototype: the panel opens at the width its atom table needs, measured with every
+  section open. Opening the matrix later moves no layout, so the table scrolls sideways until
+  the next open. At 1440 px the graphs give up 6 to 73 px, by density. This also ends the
+  overflow at Reading with no matrix. (B) Keep 785 px, and let a wider table scroll sideways
+  under its sticky Atom column, as it does today. (C) Write U^ij at fewer places, such as six
+  decimals (`0.004813`), so the matrix fits the coordinates' columns. This is a number-format
+  rule, and it leaves the Reading overflow. Lean: A, because it is the prototype's, and gui/STYLE.md
+  already says the atom table is fully visible by default. No layout was built, as the brief
+  asked.
+  *Review.* `/code-review high` found one defect, fixed in its own commit. With names read
+  from the structure, two phases may share a name. The Interactive tab merged its bands by
+  title, and the plan picker kept one offer per name. So the second phase lost its band and its
+  own picker groups. Both now key on the phase's index. `next/planwords.test.ts` covers the
+  picker and fails without the fix. The band key has no test of its own: no vitest mounts the
+  Interactive tab.
+  *Gates*, on this branch merged with main of 2026-12-17, `.venv` CPython 3.12 arm64, macOS,
+  `[dev]` plus playwright: vitest 86 files, 1330 passed; svelte-check 0 errors and 0 warnings;
+  ruff clean; vale 0 errors; `tests.reader_output` exit 0. Every browser file under `-n 4` at a
+  load average near 11: 249 passed and 2 failed (the 3D viewer's picture and the inventory's
+  keys row). Both pass alone (2 passed). The fast and full suites did not run: the change is
+  GUI-only and moves no measured number, so CI's fast matrix is its run.
+  *Settled by Claude.* The Interactive heading, Plan's chips and the palette read the structure,
+  never the fit. The alternative kept the ticks and fell back to the structure only without a
+  fit. It loses because two sources can disagree after a rename, before the next fit.
+
+- **2026-12-17, manual** — The manual's GUI chapters were checked against the page as it
+  stands after the day's merges, and brought up to date. PR #2359 carries it. The item
+  "The manual rewritten" stays open on two things: the swap's PR sets
+  `make_screenshots.py`'s `PAGE = ""`, and the screenshots wait on the maintainer's
+  question in the checklist.
+  *Done*: a playwright walk of `/next` (fluorapatite example, 1440 × 900, scratch state
+  directory) opened every tab, menu, dialog, the value popover and both workflows' steps,
+  and harvested every visible word, tooltip and label. Each control name the five chapters
+  quote (`start/gui-quickstart.md`, `reference/gui-guide.md`, `gui-menus.md`,
+  `gui-power.md`, `gui-workflows.md`) is on the page, or in the rebuilt page's source where
+  the walk reached no such state (a series run, a Report still loading). Changed:
+  `gui-guide.md` (the `?` box's foot names `Show all commands ⌘K`; the Background graph's
+  title; the plan menu's `Plans` and `rietx presets`; the filter's `Free all` and `Fix all`;
+  the `Formula` line; the instrument band's position terms; a new § Common jobs table with
+  § Undo, moved there from § Plan since ⌘Z acts across the window); `gui-menus.md`
+  (Settings' `Theme` and `Numbers` choices, and `Plain` reaching every refined value);
+  `gui-workflows.md` (`Fit the first pattern`, `Run series`). Page sizes, in characters:
+  guide 45 938, menus 7 781, quickstart 11 772, power 21 086, workflows 13 951; the cap is
+  50 000. After the merge with #2360's § Parameters text: guide 47 283, power 21 236.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
+  `test_gui_manual.py`, `test_manual_api.py`, `test_docs_consistency.py` and
+  `test_manual.py` 154 passed, 1 skipped. A fresh light screenshot set, taken into scratch
+  and compared pixel by pixel, found five committed shots stale (the question's list).
+  *Settled by Claude*: § Common jobs sits after § The shape of the window, since the brief
+  asked for what each panel is for, then the common jobs; a table of links keeps the guide
+  under its cap. ⌘Z's paragraph moved from § Plan to § Undo, as the key undoes edits in
+  every tab.
+  *Left alone*: the File menu's `Export` row and paragraph in `gui-menus.md`, which the file
+  runner's PR #2347 rewrites (TODO in the checklist). The formula editor's paragraphs in
+  § Parameters (the name list, pressing a value to insert its name, Make equal,
+  `Followed by …`, a variable's use count and limits) are #2360's, kept whole in the
+  merge with main.
+  *For Yue*: the screenshot question in the checklist. No PNG was committed.
+
+- **2026-12-17, formula editor** — The rebuilt Parameters tab now has the whole formula
+  editor of row 94's prototype. While you type a formula a list offers the names you can
+  use, and clicking another value writes its name in. The values a formula names are
+  outlined. A refused formula offers the fix: create the missing user variable, or turn a
+  parameter into one. Several picked values can be made equal in one step. A value says
+  which others follow it, and a user variable says how many values use it. A variable's
+  limits can be changed. No Python verb does that, so Apply removes the variable and
+  declares it again, and a test shows nothing else in the working state moves. No new
+  public Python name was added.
+
+  *Done* (PR #2360): `PATCH /api/params` gains an `equal` arm (`tie_equal`, one node per
+  group), and its `variables` arm takes `{value, min?, max?}`. A known name sent with a
+  limit is a limits change (`session._redeclare_variable`): it unties what reads the
+  variable, calls `remove_variable` and `add_variable`, restores the free flag, and ties
+  everything again. `GET /api/params` serves the functions a formula may call. The check
+  route's two refusals carry a code (`UNKNOWN_VARIABLE`, `PARAMETER_IN_FORMULA`) and the
+  path the offered fix makes. In `gui/src/next/`: `formula.ts`'s name list, resolver
+  twin and renaming; `Params.svelte`'s list, point mode, outlines, offers, Make equal,
+  "Followed by", "used by N" and the limits inputs. A formula being typed stays open while
+  the pane scrolls and follows its row, so a value off screen can be clicked. Row 94's
+  walk does each piece with real clicks and leaves the model as it found it.
+  `/code-review high --fix` found seven defects, all fixed in `f4d9aa92a`: a fixed
+  variable came back free after a limits change; a second declaration without limits
+  silently dropped the stored ones; "Make … a user variable" renamed one spelling only,
+  and accepted a value no tie may set; Enter on a whole name could swap in a longer one;
+  the highlight survived a caret move into a shorter list; a pending limits change
+  resent a stale value.
+
+  *Settled* (by Claude, on the grounds named): Make equal is one `tie_equal` per group,
+  not N `tie` calls, because the verb exists and records one node (practice of the
+  package). A limits change records several history nodes (untie, remove, add, a
+  `set_vary` when needed, one tie per reader); the brief allowed this route and the test
+  shows no state is lost. "used by N" takes the words' size, quiet by colour only, under
+  the 2026-12-03 one-size ruling (`style.test.ts` ONE_SIZE), where the prototype had 13 px.
+  The name list keeps the prototype's grid but gives the name column up to half the
+  width, not 38 %: with two phases a name is a full path. The popover takes its full
+  420 px while the list shows. A dotted unknown name says "There is no parameter called
+  X." and a bare one "There is no user variable called X.", both the prototype's.
+  The list's values are refined values, so they go through `lib/numslot.ts` at 4
+  significant figures, by Settings' Numbers choice (#2352 landed while this was open).
+
+  *New wording for Yue* (no prototype sentence): "{X} is fixed by the model, so it can't
+  follow a user variable." (adapted from the prototype's "… can't be a source");
+  "{A} already follow {B}." (Make equal over values that already do); the Make equal
+  button's tooltip "The first in table order carries the freedom; the others follow it";
+  the console comment "# {X} now follows the user variable {name}"; the manual's new
+  paragraphs in `gui-guide.md` § Parameters.
+
+  *Questions for Yue*: (1) a limits change shows up as several History nodes, not one.
+  Acceptable, or should a verb that sets a declared variable's limits exist? A new verb
+  is a new API name, so it is your call. (2) The name list's middle column (what a name
+  is) truncates to "User …" or "Lattic…" when names are full paths. Wider popover, or
+  drop that column when the names are long?
+
+  *Measured* ([dev] + playwright, macOS arm64, Python 3.12, rietx 1.15.0.dev0). The fast
+  selection, on this branch before the last merge of main (`f4d9aa92a` plus the entry):
+  18928 passed, 559 skipped, 31 xfailed, 1 failed. The failure was the walk's row 55,
+  which failed on main's own tree too and which main has since fixed. Another session's
+  suite ran beside it for most of the run, so its wall clock is not quoted. The three
+  added server tests take 0.54 s together. On the merged tree: vitest 1328 passed
+  (86 files); svelte-check 0 errors; ruff clean; `tests.reader_output` exit 0; the GUI
+  server, manual, docs-consistency and dist files 312 passed, 1 skipped; the browser files
+  250 passed (all `tests/*_browser.py`, run locally since CI runs none).
+
+  Next: the other gaps of § The inventory's gaps, then the review page and the swap.
 
 - **2026-12-17, series browser** — The series browser test is green again on main's code
   and build. Nothing in the GUI was wrong. The test read the server's copy of the series
@@ -869,6 +1887,72 @@ npm --prefix gui test && npm --prefix gui run check
   width floor at its low end on fluorapatite; help.py is unedited. (3) The Lorentzian size and
   strain sliders run 0-0.3 on a linear track, so the first tenth does most of the visible work.
   Next: the walk's row 55, then the remaining gap rows, the manual and the review page.
+- **2026-12-17** — file group: the File menu's two notes from the maintainer's review of screen 16.
+  The File menu now has Show in Finder. It shows the project's folder in the platform's file
+  manager. On Windows the row reads Show in File Explorer, and on Linux Open containing folder.
+  Under `rietx gui --scratch` it shows the scratch copy and says so. File › Export now writes the
+  model as a TOPAS, FullProf, GSAS-II or GSAS input, through the package's own writers. Each row's
+  tooltip says what its file leaves out. A writer that cannot state a field refuses, and the
+  dialog shows its words. Show in Finder was absent because WP-2133 (its decision 13) judged it
+  impossible from a web page. The server is on the same machine, so it can run the command. PR
+  #2347 carries this work.
+  *Done*: `POST /api/project/reveal` (`src/rietx/gui/session.py:GuiSession.project_reveal`,
+  `reveal_command`): `open -R` on macOS, `explorer /select,` on Windows, `xdg-open` on the
+  folder holding the project elsewhere. It takes no path from the request and a run does not
+  refuse it. `project_doc` gained `scratch_of`, set by `server.main` on `--scratch` and keyed on
+  the session's `Project` object, so a rename keeps it and opening another project ends it.
+  Four export kinds, `topas`, `fullprof`, `gsas2` and `gsas`, each answered from the model
+  (`_EXPORT_MODEL_ONLY`) and refused for a Le Bail or Pawley project. They call
+  `write_topas_inp` (a whole input with `free=` the refinement, TOPAS's scale, the data cropped
+  to the project's limits and written beside it as `.xye`), `write_fullprof_pcr` (with
+  `write_zero_shift=True`), `write_gsas2_phase_cif` with `write_gsas2_instprm`, and
+  `write_gsas_exp` with `write_gsas_prm`, as `examples/guides/foreign.py` does after a fit. Both
+  files are written into a temporary folder beside the target and moved into place together, so
+  a refusal leaves neither. The answer carries `files` and the writers' `notes`; the Console
+  prints the notes. `lib/filemenu.ts` holds the rows, each tooltip from its writer's docstring;
+  the manual's File menu and route tables name them.
+  *Settled* (each a call a reviewer could make the other way):
+  1. The row's words: "Show in Finder" on macOS (the prototype's row, Apple's own wording);
+     "Show in File Explorer" on Windows (the prototype's verb with Windows' name for the
+     program, as VS Code's "Reveal in File Explorer" names it); "Open containing folder" on
+     Linux (VS Code's Linux label, and what `xdg-open` does, since it selects nothing).
+     Alternative: the prototype's "Show in Explorer" and "Show in folder".
+  2. One row per program, the second file written beside the first under its stem.
+     Alternative: two rows each for GSAS-II and GSAS.
+  3. The program rows need a Rietveld project. The writers state atoms and none has a form for
+     Le Bail or Pawley intensities, so the file would compute a Rietveld model on the
+     placeholder atoms. Alternative: write the structure anyway.
+  4. FullProf is written with its zero shift (`write_zero_shift=True`), whose convention is
+     measured against FullProf 8.20 in the writer's docstring. Alternative: the writer's
+     default, which refuses a non-zero zero shift.
+  5. TOPAS's file is named `<project>_topas.inp` by default (the review's fix), so its data
+     file is never the measured `<project>.xye` beside the project.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright-core in the scratch folder, macOS arm64,
+  Python 3.12): `tests/test_gui_file_menu.py` 31 passed, 17 of them added (28 s in one local run); vitest 1257 passed in 82 files; svelte-check 0
+  errors; ruff clean; vale 0 errors; the reader output unchanged. The fast suite ran once on the tree merged with main, under the serial lock at a load average of 30 to 53, in 1 h 9 min: 18641 passed, 573 skipped, 6 failed, 23 errors. One failure was this branch's: `reference/gui-guide.md` crossed the manual's 50 000-character page cap by 45, and the paragraph was cut. The 23 errors were the manual build's 300 s timeout under that load; the manual rows passed when rerun (the manual, help, API, GUI-manual and docs-consistency files: 195 passed, 1 skipped, two workers). The other five failures passed alone (the two `test_gui_dist.py` rows under CI's `RIETX_STALE_DIST=skip`).
+  One chromium pass with real clicks on a `--scratch` copy of the fap example, the reveal
+  command stubbed: the Export submenu lists the four rows with their tooltips; TOPAS wrote
+  `fap.inp` and `fap.xye`; FullProf refused, naming axial divergence; Show in Finder ran
+  `open -R` on the scratch copy and the toast said "Showing the scratch copy". Browser tests do
+  not run in CI, and this branch adds none.
+  *Review*: `/code-review high --fix` found three faults and fixed all three. A first file
+  named as its companion (`x.xye` for TOPAS) was written over by it. TOPAS's default name put
+  the measured pattern one Replace away from being overwritten. A GSAS file name the `.EXP`
+  title card cannot hold (`α-Fe2O3`) refused the export over a field nobody set.
+  *Gotchas*: the brief's premise that TOPAS has no writer was stale. `write_topas_inp`
+  (`src/rietx/io/projects/topas.py`) writes a whole input, so the TOPAS row is built and no
+  writer WP is owed. The FullProf writer refuses both shipped examples: fap for its axial
+  divergence, nac for its synchrotron polarisation (0.99). The row stays, and its refusal is
+  the writer's honest answer. The File menu is `gui/src/panels/FileMenu.svelte`, not under `gui/src/next/`. It is
+  shared with today's page, so today's page gains the rows too until the swap.
+  *Questions for the maintainer*: (a) the program rows sit last in Export, after a rule; the
+  prototype has no such rows, so the place is a layout choice. (b) Should FullProf export
+  stay offered when its writer refuses most lab and synchrotron projects (axial divergence,
+  polarisation)? Mapping rietx's axial divergence onto FullProf's S_L/D_L pair is writer work,
+  not GUI work.
+  WP-2133 is closed. Its decision 13 and its Non-goals line gained an *amended 2026-12-17*
+  mark: a correction to its own record, which asks for no work.
+  Next: the maintainer answers (a) and (b); nothing else in this group is open.
 - **2026-12-17** — plans (named plans and ⌘Z), the maintainer's rulings of the day. A plan can
   now be saved under a name and reused in any project on the computer. The Plan menu lists the
   saved plans above the presets, saves the plan on screen under a typed name, loads one as

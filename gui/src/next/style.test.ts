@@ -83,7 +83,7 @@ describe("the rebuilt page's stylesheets", () => {
   // back), and does not leave it.
   const ONE_SIZE = [
     "ActionBar.svelte", "Candidates.svelte", "Console.svelte", "HelpBox.svelte", "History.svelte",
-    "Indexing.svelte", "Interactive.svelte", "Params.svelte", "Pattern.svelte", "Plan.svelte",
+    "Indexing.svelte", "Interactive.svelte", "Menu.svelte", "Params.svelte", "Pattern.svelte", "Plan.svelte",
     "Series.svelte", "SpaceGroup.svelte", "Text.svelte", "next.css",
   ];
 

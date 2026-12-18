@@ -1072,6 +1072,27 @@ _PRM_COEFFICIENT_DIGITS = _PRM_COEFFICIENT_COLUMNS - 1
 _PRM_BANK = 1
 _PRM_CUTOFF = 0.001
 
+#: A profile shape in a message's words (WP-2378): the export dialog lists
+#: these messages, and a person reads the shape's name, never its literal.
+_SHAPE_WORDS = {"tchz_pv": "the Thompson-Cox-Hastings pseudo-Voigt",
+                "voigt": "the exact Voigt"}
+
+#: The parameter each ``.prm`` ``ICONS`` and ``PRCF`` type-3 field writes,
+#: so a narrowed value is named by its dot-path in ``where`` and by its words
+#: and the file's own name in the message (WP-2378).  ``GP`` writes the
+#: constant 0 and so has no parameter.
+_PRM_FIELD_PATHS = {
+    "LAM1": "instrument.source.lines.0.wavelength",
+    "LAM2": "instrument.source.lines.1.wavelength",
+    "ZERO": "instrument.zero_shift",
+    "POLA": "instrument.source.polarization",
+    "KRATIO": "instrument.source.lines.1.weight",
+    "GU": "instrument.profile.u", "GV": "instrument.profile.v",
+    "GW": "instrument.profile.w", "LX": "instrument.profile.x",
+    "LY": "instrument.profile.y", "S/L": "instrument.geometry.axial_sl",
+    "H/L": "instrument.geometry.axial_hl",
+}
+
 #: ``S/L`` and ``H/L`` are dimensionless and cross unconverted; the rest are
 #: the inverse of :func:`read_gsas_prm`'s own centidegree division, written
 #: here as the multiplication it is so the two cannot drift apart.
@@ -1246,15 +1267,24 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             "spelled only by the one real file this package holds, which is "
             "a reading, not a convention to write by")
 
+    from .projects.export_loss import lost
     source = instrument.source
     if len(source.lines) > 2:
-        raise ValueError(
-            f"this source states {len(source.lines)} emission lines and an "
-            f"ICONS record holds two, LAM1 and LAM2.  Dropping the rest would "
-            f"hand back an instrument with a different spectrum under a file "
-            f"that looks complete")
+        lost(f"this source states {len(source.lines)} emission lines and an "
+             f"ICONS record holds two, LAM1 and LAM2.  Dropping the rest would "
+             f"hand back an instrument with a different spectrum under a file "
+             f"that looks complete", where="instrument.source.lines",
+             message=f"{len(source.lines)} emission lines. The file states "
+                     f"the first two.", setting="Emission lines",
+             instead="first two only")
+        source = source.model_copy(update={"lines": list(source.lines[:2])})
+    zero = 0.0
     if instrument.zero_shift.value != 0.0:
-        raise ValueError(
+        # GSAS-II reads ICONS' ZERO as centidegrees (GSASIIfiles.py:251 in
+        # 5.8.4, `sfloat(s[20:30])/100.`), the closest statement this package
+        # has; GSAS-I itself has not confirmed the unit
+        zero = 100.0 * float(instrument.zero_shift.value)
+        lost(
             f"zero_shift is {instrument.zero_shift.value!r}, and ICONS' ZERO "
             f"field is the one number here whose unit this package has not "
             f"established — GSAS-I's CW pattern axis is centidegrees, which "
@@ -1263,7 +1293,11 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             f"one on the way in for the same reason.  A ZERO wrong by 100x "
             f"puts every peak in the wrong place.  A zero shift belongs to the "
             f"mount rather than to the goniometer, so set it to 0 and let the "
-            f"receiving program refine it")
+            f"receiving program refine it", where="instrument.zero_shift",
+            message=f"Zero shift {instrument.zero_shift.value:g}°. The file "
+                    f"states ZERO = {zero:g} centidegrees, the unit GSAS-II "
+                    f"reads it in. GSAS itself has not confirmed that unit.",
+            setting="Zero-point shift", instead="as ZERO, unit unconfirmed")
     second = source.lines[1] if len(source.lines) > 1 else None
     if second is not None and not 0.0 < second.weight.value <= 2.0:
         raise ValueError(
@@ -1283,7 +1317,10 @@ def from_instrument(instrument: Instrument, *, header: str = "",
     narrowed: list[tuple[str, float, float]] = []
 
     def field(value: float, what: str, width: int = _PRM_COEFFICIENT_COLUMNS) -> str:
-        return write_field(value, width, what=what, narrowed=narrowed)
+        # a field writing a parameter carries its dot-path, so a refusal
+        # and `narrowed` both name the parameter (WP-2378)
+        return write_field(value, width, what=_PRM_FIELD_PATHS.get(what, what),
+                           narrowed=narrowed)
 
     def coefficient(value: float, what: str) -> str:
         """One ``PRCF`` coefficient, in fourteen columns of its fifteen.
@@ -1316,17 +1353,17 @@ def from_instrument(instrument: Instrument, *, header: str = "",
         write_record("INS   BANK  ", f"{_PRM_BANK:5d}"),
         write_record("INS   HTYPE ", f"  {_HTYPE_PXCR}"),
         write_record("INS  1 ICONS",
-                     field(source.lines[0].wavelength.value, "source.lines.0.wavelength", 10)
+                     field(source.lines[0].wavelength.value, "LAM1", 10)
                      + field(second.wavelength.value if second else 0.0,
-                             "source.lines.1.wavelength", 10)
-                     + field(0.0, "zero_shift", 10)
+                             "LAM2", 10)
+                     + field(zero, "ZERO", 10)
                      # the three refine flags sit at 32-35 and IDAMP at 39: a
                      # calibration has refined nothing, so both stay blank
                      + " " * 10
-                     + field(source.polarization.value, "source.polarization", 10)
+                     + field(source.polarization.value, "POLA", 10)
                      + f"{0:5d}"
                      + field(second.weight.value if second else 0.0,
-                             "source.lines.1.weight", 10)),
+                             "KRATIO", 10)),
     ]
     if header:
         cards.append(write_record("INS  1I HEAD", f"  {header}"))
@@ -1337,7 +1374,7 @@ def from_instrument(instrument: Instrument, *, header: str = "",
         chunk = coefficients[i:i + _PRM_PER_RECORD]
         cards.append(write_record(
             f"INS  1PRCF1{i // _PRM_PER_RECORD + 1}",
-            "".join(coefficient(v, f"PRCF {name}")
+            "".join(coefficient(v, name)
                     for v, name in zip(chunk, names[i:i + _PRM_PER_RECORD],
                                        strict=True))))
 
@@ -1350,34 +1387,45 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             # 5th session's review pass).  A PRCF coefficient multiplied into
             # centidegrees carries the product's float noise, so a converged
             # calibration reaches this routinely.
+            from ..help import _setting_words
+
             what, value, written = max(
                 narrowed,
                 key=lambda row: abs(row[2] - row[1]) / (abs(row[1]) or 1.0))
+            # `where` holds the parameters' dot-paths; the message names the
+            # largest in words and by the file's own field name, since the
+            # value is in that field's unit (WP-2378)
+            field_name = {v: k for k, v in _PRM_FIELD_PATHS.items()}.get(what)
+            named = (f"the {_setting_words([what], start=False)}, written as "
+                     f"{field_name}" if field_name else f"the {what} field")
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS_PRM_VALUE_NARROWED",
                 message=(
                     f"{len(narrowed)} value(s) need more characters than a "
                     f".prm's fixed columns hold and were written to what fits. "
-                    f"The largest change is {what} {value!r} -> {written!r}."),
+                    f"The largest change is {named}: {value!r} -> {written!r}."),
                 where=[row[0] for row in narrowed]))
+        # the .EXP beside a .prm holds no histogram, so the pair states no
+        # background either
+        _record_not_written(instrument, background=True)
         clauses = [
             "The geometry, the specimen displacement and transparency and "
             "the specimen absorption were not written, so reading this file "
-            "back gives debye_scherrer. S/L and H/L are the two geometry "
-            "numbers that do cross."]
+            "back gives a Debye-Scherrer geometry. S/L and H/L are the two "
+            "geometry numbers that do cross."]
         if profile.shape != "tchz_pv":
             clauses.append(
-                f"The peak shape is {profile.shape!r}. PRCF type 3 cannot "
+                f"The peak shape is {_SHAPE_WORDS[profile.shape]}. PRCF type 3 cannot "
                 f"state it, so the widths were written and the shape model "
                 f"was not.")
         if box_in_use(profile):
             clauses.append(
-                "The monochromator box (instrument.profile.box_a, box_b) has "
-                "no PRCF type 3 term, so it was not written.")
+                "The monochromator box has no PRCF type 3 term, so it was "
+                "not written.")
         if tail_in_use(instrument):
             clauses.append(
-                "The tail (an instrument tail_extent peak equation) has no "
-                "PRCF type 3 term, so it was not written.")
+                "The peak tail has no PRCF type 3 term, so it was not "
+                "written.")
         if instrument.extra_components:
             clauses.append(
                 f"{len(instrument.extra_components)} extra component(s) were "
@@ -1385,7 +1433,7 @@ def from_instrument(instrument: Instrument, *, header: str = "",
         if any(p.vary for p in _iter_parameters(instrument)):
             clauses.append(
                 "The PRCF header's flag columns are blank, so every refine "
-                "flag reads back as vary=False.")
+                "flag reads back as fixed.")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS_PRM_FIELD_NOT_WRITTEN",
             message="The .prm omits part of the instrument. " + " ".join(clauses),
@@ -1395,19 +1443,25 @@ def from_instrument(instrument: Instrument, *, header: str = "",
 
 def write_gsas_prm(instrument: Instrument, path: str | Path, *,
                    header: str = "",
-                   diagnostics: list[Diagnostic] | None = None) -> None:
+                   diagnostics: list[Diagnostic] | None = None,
+                   strict: bool = True) -> None:
     """Write ``instrument`` to ``path`` as a GSAS-I ``.prm``.
 
     ``latin-1``, the encoding :func:`read_gsas_prm` decodes one with: the
     ``I HEAD`` record holds whatever the experimenter typed.  See
     :func:`from_instrument` for what carries and what does not.
+
+    ``strict=False`` writes what the file cannot state in full as its closest
+    equivalent and names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``),
+    which it then requires (provisional name, WP-2378).
     """
     from ..schemas.pattern import require_two_theta
+    from .projects.export_loss import policy
 
     require_two_theta(None, "write_gsas_prm()", instrument=instrument)
-    Path(path).write_bytes(
-        from_instrument(instrument, header=header,
-                        diagnostics=diagnostics).encode("latin-1"))
+    with policy(strict, diagnostics):
+        text = from_instrument(instrument, header=header, diagnostics=diagnostics)
+    Path(path).write_bytes(text.encode("latin-1"))
 
 
 # ---------------------------------------------------------------------------
@@ -1991,15 +2045,54 @@ def from_instrument_gsas2(instrument: Instrument, *,
     return write_instprm(items)
 
 
+def _record_not_written(instrument: Instrument, *, background: bool = False) -> None:
+    """The export dialog's lines for what a ``.prm`` or an ``.instprm`` does
+    not state (WP-2378): each setting in use, one line each, in the order the
+    writer's message names them.  ``background``: the file has no background
+    item (an ``.instprm``; a ``.prm`` has none to lose, as it never holds one).
+    """
+    from ..help import _setting_words
+    from .projects.export_loss import record
+    geometry, profile = instrument.geometry, instrument.profile
+    if background and instrument.background is not None:
+        record("instrument.background", "Background")
+    absorbing = (geometry.kind == "flat_plate_transmission"
+                 or bool(geometry.mu_r) or geometry.mu_t is not None
+                 or geometry.thickness_mm is not None
+                 or (geometry.kind == "debye_scherrer"
+                     and geometry.capillary_radius_mm is not None))
+    if absorbing:
+        record("instrument.geometry", "Absorption correction")
+    for name in ("sample_displacement", "sample_transparency"):
+        p = getattr(geometry, name)
+        if p.value != 0.0 or p.vary:
+            record(f"instrument.geometry.{name}",
+                   _setting_words([f"instrument.geometry.{name}"]))
+    if profile.shape != "tchz_pv":
+        # `_SHAPE_WORDS` has one shape besides the TCHZ pseudo-Voigt
+        record("instrument.profile.shape", "Exact Voigt peak shape", "widths only")
+    if box_in_use(profile):
+        record("instrument.profile.box_a", "Monochromator box")
+    if tail_in_use(instrument):
+        record("instrument.profile.tail_extent", "Peak tail")
+    if instrument.extra_components:
+        record("instrument.extra_components", "Extra background peaks")
+    if any(p.vary for p in _iter_parameters(instrument)):
+        record("instrument", "Refine flags")
+
+
 def _instprm_write_reports(instrument: Instrument, shl: float,
                            diagnostics: list[Diagnostic]) -> None:
     """What this instrument carries that an ``.instprm`` cannot state."""
+    from .projects.export_loss import record
     geometry, profile = instrument.geometry, instrument.profile
     if geometry.axial_sl.value != geometry.axial_hl.value:
+        record(["instrument.geometry.axial_sl", "instrument.geometry.axial_hl"],
+               "Axial divergence", "as one SH/L")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_INSTPRM_VALUE_MERGED",
             message=(
-                f"axial_sl = {geometry.axial_sl.value:g} and axial_hl = "
+                f"Axial divergence S/L = {geometry.axial_sl.value:g} and H/L = "
                 f"{geometry.axial_hl.value:g} were written as one SH/L = "
                 f"{shl:g}. Reading this file back gives {0.5 * shl:g} for "
                 f"each."),
@@ -2007,6 +2100,8 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
                    "instrument.geometry.axial_hl"],
             value=shl))
     if shl < INSTPRM_SHL_FLOOR:
+        record("instrument.geometry.axial_sl", "Axial divergence",
+               f"floored at {INSTPRM_SHL_FLOOR} by GSAS-II")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_INSTPRM_VALUE_FLOORED",
             message=(
@@ -2014,22 +2109,22 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
                 f"it at {INSTPRM_SHL_FLOOR} when it evaluates a profile."),
             where=["instrument.geometry.axial_sl"],
             value=shl))
+    _record_not_written(instrument, background=True)
     clauses = [
         "An .instprm has no items for the background, the specimen "
         "absorption, the specimen displacement or the transparency.",
     ]
     if profile.shape != "tchz_pv":
         clauses.append(
-            f"The peak shape is {profile.shape!r}. An .instprm cannot state "
+            f"The peak shape is {_SHAPE_WORDS[profile.shape]}. An .instprm cannot state "
             f"it, so the widths were written and the shape model was not.")
     if box_in_use(profile):
         clauses.append(
-            "The monochromator box (instrument.profile.box_a, box_b) has no "
-            ".instprm item, so it was not written.")
+            "The monochromator box has no .instprm item, so it was not "
+            "written.")
     if tail_in_use(instrument):
         clauses.append(
-            "The tail (an instrument tail_extent peak equation) has no "
-            ".instprm item, so it was not written.")
+            "The peak tail has no .instprm item, so it was not written.")
     if instrument.extra_components:
         clauses.append(
             f"{len(instrument.extra_components)} extra component(s) were not "
@@ -2037,7 +2132,7 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
     if any(p.vary for p in _iter_parameters(instrument)):
         clauses.append(
             "An .instprm states no refine flags, so every refine flag reads "
-            "back as vary=False.")
+            "back as fixed.")
     diagnostics.append(Diagnostic(
         level="warning", code="GSAS2_INSTPRM_FIELD_NOT_WRITTEN",
         message="The .instprm omits part of the instrument. " + " ".join(clauses),
