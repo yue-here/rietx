@@ -488,21 +488,14 @@ def test_no_committed_text_carries_a_carriage_return():
     Windows, and the next commit from there rewrites every line of its output:
     the WP index's first Windows regeneration did, 1028 lines (WP-2385).
     """
-    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
-                         capture_output=True, check=False)
-    if out.returncode != 0:
-        pytest.skip("not a git checkout")
-    offenders = []
-    for name in out.stdout.decode("utf-8").split("\0"):
-        if (not name or name.startswith(_CR_EXEMPT_DIRS)
-                or name.endswith(".csv")):
-            continue
-        path = ROOT / name
-        if not path.is_file():
-            continue
-        data = path.read_bytes()
-        if b"\r" in data and b"\0" not in data[:8000]:  # git's binary test
-            offenders.append(name)
+    # git grep reads the tracked files of the working tree; -I skips binaries
+    out = subprocess.run(
+        ["git", "-C", str(ROOT), "grep", "-l", "-I", "-z", "-e", "\r", "--", ".",
+         *(f":!{d}" for d in _CR_EXEMPT_DIRS), ":!*.csv"],
+        capture_output=True, check=False)
+    if out.returncode not in (0, 1):  # 1 is "nothing found"
+        pytest.skip(f"git grep could not run: {out.stderr.decode('utf-8', 'replace')}")
+    offenders = [n for n in out.stdout.decode("utf-8").split("\0") if n]
     assert not offenders, (
         "committed text with a carriage return; a script wrote it in text "
         "mode on Windows, so give that write newline=\"\\n\":\n  "
