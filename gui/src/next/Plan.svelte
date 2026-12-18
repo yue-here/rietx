@@ -38,7 +38,8 @@
   import Ask from "./Ask.svelte";
   import Menu, { type MenuAt, type MenuLine } from "./Menu.svelte";
   import {
-    type PickOption, type PlanRow, freeBy, globName, matchesQuery, namedIn, pct, pickOptions, withGlob,
+    type PickOption, type PlanRow, type PresetRow, freeBy, globName, matchesQuery, namedIn, pct, pickOptions,
+    presetItems, presetRefusal, withGlob,
   } from "./plan";
 
   let {
@@ -86,7 +87,9 @@
   let stages = $state<Stage[]>([]);
   let guard = $state(0.98);
   let preset = $state<string | null>(null);
-  let presets = $state<any[]>([]);
+  /** The built-in plans in the menu's order, each with why the open project
+   *  cannot use it (`GET /api/plans`, WP-2378 plan menu). */
+  let presets = $state<PresetRow[]>([]);
   /** The plans saved under a name, in rietx's settings (WP-2378 row 104; the
    *  maintainer's ruling of 2026-12-17), and why none can be read, if so. */
   let savedPlans = $state<any[]>([]);
@@ -565,6 +568,17 @@
 
   function toggleMenu(next: Open) {
     menu = menu && menu.anchor && menu.anchor === next.anchor ? null : next;
+    // what the project can use moves without a node (a series staged), so
+    // the plan menu asks again each time it opens
+    if (menu?.kind === "plan") void refreshPresets();
+  }
+
+  async function refreshPresets() {
+    try {
+      presets = (await api.plans()).plans;
+    } catch {
+      // the list on screen stands; the next load reads it again
+    }
   }
 
   function stageMenu(event: MouseEvent, index: number) {
@@ -582,22 +596,17 @@
     const m = menu;
     if (!m) return [];
     if (m.kind === "plan") {
-      const fits = (p: any) => !p.modes || p.modes.includes(mode);
       const mine: MenuLine[] = savedPlans.map((p) => ({
         id: `saved:${p.name}`, label: p.name, radio: true,
         checked: !edited && named?.name === p.name, disabled: busy,
         title: `A plan you saved, with ${p.plan.stages.length} stage${p.plan.stages.length === 1 ? "" : "s"}`,
       }));
-      // the prototype's two groups, each under its heading; "Plans" only
+      // two groups, each under its heading (the maintainer, 2026-12-18); "Saved plans" only
       // while a saved plan exists
       return [
-        ...(mine.length ? [{ heading: "Plans" }, ...mine] : []),
-        { heading: "rietx presets" },
-        ...presets.map((p) => ({
-          id: `preset:${p.name}`, label: p.title, radio: true,
-          checked: !edited && preset === p.name, disabled: busy,
-          title: fits(p) ? p.description : `Not for ${mode}: ${p.description}`,
-        })),
+        ...(mine.length ? [{ heading: "Saved plans" }, ...mine] : []),
+        { heading: "Built-in plans" },
+        ...presetItems(presets, { mode, busy, current: edited ? null : preset, held: preset }),
         "-",
         { id: "save-as", label: "Save as new plan…", disabled: !!savedRefused,
           title: savedRefused ?? "Keep the plan on screen under a name, for every project" },
@@ -623,7 +632,13 @@
     if (!m) return;
     menu = null;
     if (m.kind === "plan") {
-      if (id.startsWith("preset:")) void pick(id.slice("preset:".length));
+      if (id.startsWith("preset:")) {
+        const name = id.slice("preset:".length);
+        // a greyed plan is refused with the reason its hover gave
+        const why = presetRefusal(presets, name, preset);
+        if (why) error = why;
+        else void pick(name);
+      }
       else if (id.startsWith("saved:")) void pickSaved(id.slice("saved:".length));
       else if (id === "save-as") naming = { at: m.at };
       else if (id === "delete-saved") void deleteSaved();

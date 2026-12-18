@@ -152,6 +152,7 @@ A deviation that makes the measurement ambiguous is refused.
 | a σ of zero or below on some points | keeps the values and leaves the points out of the fit, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
 | a σ column with no positive entry | does not read the column, so the Poisson σ applies, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
 | no usable σ, and an intensity between 0 and 1 or below 0 | weights it at the Poisson floor σ = 1, [`PATTERN_INTENSITY_NOT_COUNTS`](diagnostics-files.md#pattern_intensity_not_counts) |
+| whole numbers with far less point-to-point noise than counts carry (NeXus/HDF5) | keeps them and the Poisson σ, [`PATTERN_SUB_POISSON`](diagnostics-files.md#pattern_sub_poisson) |
 | dead detector channels | keeps them, [`PATTERN_DEAD_CHANNELS`](diagnostics-files.md#pattern_dead_channels) |
 
 A constant σ makes the fit unweighted.

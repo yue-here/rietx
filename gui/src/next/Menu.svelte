@@ -4,6 +4,10 @@
     id: string;
     label: string;
     disabled?: boolean;
+    /** greyed like a disabled row, yet the keyboard reaches it and a click
+     *  still chooses it, so its owner can refuse with the reason its `title`
+     *  gives (WAI-ARIA's menu pattern: an unavailable item stays focusable) */
+    dimmed?: boolean;
     /** a verb phrase, or why the row is disabled */
     title?: string;
     /** a checkbox row's state; a radio row is `checked` with `radio` set */
@@ -224,7 +228,8 @@
       <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
     </button>
   {:else}
-    <button class="pick item" disabled={entry.disabled} title={entry.title}
+    <button class="pick item" class:dim={entry.dimmed} disabled={entry.disabled} title={entry.title}
+      aria-disabled={entry.dimmed || undefined}
       role={entry.checked === undefined ? "menuitem"
         : entry.radio ? "menuitemradio" : "menuitemcheckbox"}
       aria-checked={entry.checked === undefined ? undefined : entry.checked}
@@ -264,12 +269,20 @@
     font-weight: 400;
   }
 
-  .item:hover:not(:disabled) {
+  .item:hover:not(:disabled):not(.dim) {
     background: var(--hover);
   }
 
-  .item:disabled {
+  .item:disabled,
+  .item.dim {
     color: var(--muted);
+  }
+
+  /* a greyed row reads as a disabled one does (app.css's button:disabled),
+     so the menu has one grey */
+  .item.dim {
+    opacity: 0.45;
+    cursor: default;
   }
 
   /* the tick's column is kept on every row, so the labels share one edge */
