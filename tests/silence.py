@@ -1733,7 +1733,13 @@ def _held_points(raise_by: float) -> list:
     from rietx.schemas.instrument import BackgroundManual
     from rietx.schemas.structure import Structure
     from tests.test_background_manual import (
-        BROAD, TT, _instrument, _phase, _simulate, _true_background)
+        BROAD,
+        TT,
+        _instrument,
+        _phase,
+        _simulate,
+        _true_background,
+    )
 
     data, k = _simulate(BROAD)
     xs = list(np.linspace(TT[0], TT[-1], 12))
