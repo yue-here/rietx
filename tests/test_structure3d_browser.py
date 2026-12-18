@@ -232,8 +232,9 @@ def test_the_polyhedra_are_painted_and_give_way_to_their_switch(page, tmp_path):
     in the transparent export, where the background is nothing: the switch
     added 61 347 of them (1.15 % of 5.3 Mpx) and, faces broken, 1 400.
     """
-    switch = page.get_by_role("group", name="Colour key").get_by_role(
-        "button", name="Polyhedra", exact=True)
+    # a checkbox after the species since round 3's note 8 (#2370)
+    switch = page.get_by_role("group", name="Polyhedra").get_by_role(
+        "checkbox", name="Polyhedra", exact=True)
 
     def translucent(name: str) -> tuple[int, int]:
         _save_png(page, transparent=True).save_as(tmp_path / name)
