@@ -689,17 +689,22 @@
           <i style:background={entry.color}></i>{entry.species}</button>
       {/each}
       {#if polyEntries.length}
-        <button class="entry" aria-pressed={polyhedraIn[mode]}
-          onclick={() => (polyhedraIn[mode] = !polyhedraIn[mode])}
-          title={polyhedraIn[mode] ? "Hide the coordination polyhedra" : "Show the coordination polyhedra"}
-          >Polyhedra</button>
-        {#each polyEntries as entry (entry.formula)}
-          <button class="entry" aria-pressed={entry.available && polyOn(entry.formula, entry.byDefault)}
-            disabled={!entry.available || !polyhedraIn[mode]}
-            onclick={() => togglePolyhedra(entry.formula, entry.byDefault)}
-            title={entry.available ? `Show or hide the ${entry.formula} polyhedra` : undefined}>
-            <i class="poly" style:background={entry.color}></i>{entry.formula}</button>
-        {/each}
+        <!-- the polyhedra are a group of their own, set apart by a rule, and
+             their switch is a box, so the word never reads as one more
+             species (the maintainer, round 3, 2026-12-18) -->
+        <span class="polys" role="group" aria-label="Polyhedra">
+          <label class="entry master" title={polyhedraIn[mode] ? "Hide the coordination polyhedra"
+            : "Show the coordination polyhedra"}><input type="checkbox" checked={polyhedraIn[mode]}
+            onchange={(e) => (polyhedraIn[mode] = (e.currentTarget as HTMLInputElement).checked)}
+            />Polyhedra</label>
+          {#each polyEntries as entry (entry.formula)}
+            <button class="entry" aria-pressed={entry.available && polyOn(entry.formula, entry.byDefault)}
+              disabled={!entry.available || !polyhedraIn[mode]}
+              onclick={() => togglePolyhedra(entry.formula, entry.byDefault)}
+              title={entry.available ? `Show or hide the ${entry.formula} polyhedra` : undefined}>
+              <i class="poly" style:background={entry.color}></i>{entry.formula}</button>
+          {/each}
+        </span>
       {/if}
     </div>
   {/if}
@@ -852,6 +857,21 @@
     gap: 2px 12px;
     padding: 0 16px 4px;
     font-size: var(--text-sm);
+  }
+
+  /* the polyhedra's group: a rule at its left sets it apart from the
+     species, and it wraps whole */
+  .polys {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+    padding-left: 12px;
+    border-left: 1px solid var(--line-strong);
+  }
+
+  .entry.master {
+    gap: 4px;
   }
 
   .entry {

@@ -113,6 +113,31 @@ describe("the Structure graph", () => {
     flushSync();
     expect(ti.getAttribute("aria-pressed")).toBe("false");
   });
+
+  it("sets the polyhedra apart from the species, their switch a box (round 3, item 8)", async () => {
+    show({});
+    await settle(() => !!document.querySelector(".key .polys"));
+    const group = document.querySelector<HTMLElement>('.key [role="group"][aria-label="Polyhedra"]')!;
+    // the species stay outside the group, and the group holds the box and
+    // one switch per formula
+    const outside = [...document.querySelectorAll(".key > .entry")].map((b) => b.textContent!.trim());
+    expect(outside).toEqual(expect.arrayContaining(["Ti", "O"]));
+    expect(outside).not.toContain("Polyhedra");
+    const box = group.querySelector<HTMLInputElement>('label input[type="checkbox"]')!;
+    expect(box.closest("label")!.textContent!.trim()).toBe("Polyhedra");
+    expect(box.checked).toBe(true);
+    const formulas = [...group.querySelectorAll<HTMLButtonElement>("button.entry")];
+    expect(formulas.length).toBeGreaterThan(0);
+    expect(formulas.every((b) => !b.disabled)).toBe(true);
+    // unticking the box greys every formula's switch, and ticking brings them back
+    box.click();
+    flushSync();
+    expect(box.checked).toBe(false);
+    expect(formulas.every((b) => b.disabled)).toBe(true);
+    box.click();
+    flushSync();
+    expect(formulas.every((b) => !b.disabled)).toBe(true);
+  });
 });
 
 describe("the helpers", () => {
