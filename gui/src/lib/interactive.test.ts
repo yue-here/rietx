@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  buildSliders, channelIndex, defaults, fixFormat, formatParts, parseTyped,
-  plainText, posFrac, PreviewQueue, rangeText, readNumber, roundRange, STEPS, valueAt,
+  axialExtent, buildSliders, channelIndex, defaults, effect, effectModel, fixFormat, formatParts,
+  labSource, measuredRange, parseTyped, peakFwhm, plainText, posFrac, PreviewQueue, rangeText,
+  readNumber, roundRange, STEPS, TARGET, valueAt,
 } from "./interactive";
 import { editText } from "./numslot";
 
@@ -54,6 +55,145 @@ describe("the range a slider opens on (WP-2128)", () => {
   });
 });
 
+describe("the range under a laboratory source (WP-2378)", () => {
+  const LAB = { ...CTX, lab: true };
+
+  it("opens a width term on help.py's typical range, however small the last fit", () => {
+    // ×¼ to ×4 of U = 0.0011 moved the fluorapatite peak at 31.9° by 3 % of its height
+    expect(defaults("gauss", 0.0011, [-Infinity, Infinity], LAB, "instrument.profile.u"))
+      .toEqual({ lo: 0, hi: 0.05, track: "lin" });
+    expect(defaults("lor", 0.001, [0, 180], LAB, "instrument.profile.x"))
+      .toEqual({ lo: 0.001, hi: 0.05, track: "lin" });
+    expect(defaults("lor", 0.02, [0, Infinity], LAB, "phases.1.lor_size"))
+      .toEqual({ lo: 0, hi: 0.3, track: "lin" });
+  });
+
+  it("widens the typical range to take in a last fit outside it", () => {
+    const r = defaults("disp", 0.0693, OPEN, LAB, "instrument.geometry.sample_displacement");
+    expect([r.lo, r.hi]).toEqual([-0.05, 0.0693]);
+  });
+
+  it("moves a cell length by help.py's 1000 ppm either way", () => {
+    const r = defaults("cell", 10, OPEN, LAB, "phases.0.cell.a");
+    expect(r.lo).toBeCloseTo(9.99, 12);
+    expect(r.hi).toBeCloseTo(10.01, 12);
+  });
+
+  it("keeps the measured ranges for a scale, and for every family off a laboratory source", () => {
+    expect(defaults("scale", 3, [0, Infinity], LAB, "phases.0.scale")).toEqual({ lo: 1.5, hi: 6, track: "log" });
+    expect(defaults("gauss", 0.01, [0, Infinity], CTX, "instrument.profile.u"))
+      .toEqual({ lo: 0.0025, hi: 0.04, track: "log" });
+  });
+
+  it("calls a source laboratory when its lines, in order, are an anode's", () => {
+    const cu = [1.5405929, 1.5444274];
+    const match = (w: number[]) => w.length === cu.length && w.every((x, i) => Math.abs(x - cu[i]) < 2e-4);
+    const lines = [row("instrument.source.lines.1.wavelength", 1.5443),
+                   row("instrument.source.lines.0.wavelength", 1.5405), row("instrument.zero_shift", 0)];
+    expect(labSource(lines, match)).toBe(true);
+    expect(labSource([row("instrument.source.lines.0.wavelength", 0.413909)], match)).toBe(false);
+    expect(labSource([row("instrument.zero_shift", 0)], match)).toBe(false);
+  });
+
+  it("builds every slider of a laboratory pattern on its typical range", () => {
+    const rows = [row("instrument.profile.w", 0.0028, { lo: 1e-8, hi: 32400 }), row("phases.0.gauss_size", 0)];
+    const [w, g] = buildSliders(rows, null, LAB);
+    expect([w.lo, w.hi, w.track]).toEqual([0.001, 0.02, "lin"]);
+    expect([g.lo, g.hi]).toEqual([0, 0.05]);
+  });
+});
+
+describe("the range measured by its effect (WP-2378, second review)", () => {
+  // a laboratory pattern's profile, fluorapatite's last fit rounded, 15-130° 2θ
+  const PROFILE = [
+    row("instrument.profile.u", 0.0011), row("instrument.profile.v", -0.0011),
+    row("instrument.profile.w", 0.0028, { lo: 1e-8 }), row("instrument.profile.x", 0.001, { lo: 0 }),
+    row("instrument.profile.y", 0), row("instrument.zero_shift", 0.04),
+    row("instrument.geometry.sample_displacement", 0.07),
+    row("instrument.geometry.axial_sl", 0.017, { lo: 0 }), row("instrument.geometry.axial_hl", 0.02, { lo: 0 }),
+    row("phases.0.scale", 0.001, { lo: 0 }), row("phases.0.cell.a", 9.37, { lo: 0 }),
+    row("phases.0.lor_size", 0.025, { lo: 0 }), row("phases.0.lor_strain", 0.037, { lo: 0 }),
+    row("phases.0.gauss_size", 0, { lo: 0 }), row("phases.0.gauss_strain", 0, { lo: 0 }),
+  ];
+  const MEASURED = { ...CTX, thetaMinDeg: 7.5, thetaMaxDeg: 65, radiusMm: 217.5, lab: true };
+  const model = effectModel(PROFILE, MEASURED)!;
+  const range = (path: string) => {
+    const r = PROFILE.find((x) => x.path === path)!;
+    const kind = buildSliders(PROFILE, null, MEASURED).find((x) => x.path === path)!.kind;
+    return { r, kind, m: measuredRange(kind, path, r.value, [r.lo, r.hi], model)! };
+  };
+
+  it("changes the pattern by the family's target at each end a limit does not stop", () => {
+    for (const path of ["instrument.profile.w", "instrument.profile.y", "instrument.zero_shift",
+                        "instrument.geometry.sample_displacement", "phases.0.scale",
+                        "phases.0.cell.a", "phases.0.lor_strain"]) {
+      const { r, kind, m } = range(path);
+      for (const end of [m.lo, m.hi]) {
+        expect(end.wall, path).toBe(false);
+        expect(effect(kind, path, r.value, end.end, model)! / TARGET[kind], path).toBeCloseTo(1, 6);
+      }
+    }
+  });
+
+  it("grows the most-moved peak to 1.5 times its width at one end and 1/1.5 at the other", () => {
+    const { m } = range("instrument.profile.w");
+    const at = (w: number) => (th: number) => peakFwhm(
+      (p) => (p === "instrument.profile.w" ? w : model.values.get(p) ?? 0), model, 0, th)!;
+    const ratio = (w: number) => Math.max(...model.thetas.map((th) => Math.abs(Math.log(at(w)(th) / at(0.0028)(th)))));
+    expect(ratio(m.hi.end)).toBeCloseTo(Math.log(1.5), 6);
+    expect(ratio(m.lo.end)).toBeCloseTo(Math.log(1.5), 6);
+  });
+
+  it("opens a shift around the last fit, however far from zero it sits", () => {
+    // help.py's ±0.05 put fluorapatite's displacement of 0.07 at the track's end
+    for (const path of ["instrument.zero_shift", "instrument.geometry.sample_displacement", "phases.0.cell.a"]) {
+      const { r, m } = range(path);
+      expect(r.value - m.lo.end, path).toBeCloseTo(m.hi.end - r.value, 9);
+    }
+  });
+
+  it("stops an end at a hard limit and says so", () => {
+    // a size at 0, and an axial term at its own floor
+    for (const path of ["phases.0.gauss_size", "instrument.geometry.axial_sl"]) {
+      const { m } = range(path);
+      expect(m.lo.wall, path).toBe(true);
+      expect(m.hi.wall, path).toBe(false);
+    }
+    expect(range("phases.0.gauss_size").m.lo.end).toBe(0);
+    // U stops where Γ_G² reaches the model's floor at the highest angle
+    const u = range("instrument.profile.u").m.lo;
+    expect(u.wall).toBe(true);
+    const t = Math.tan(65 * Math.PI / 180);
+    expect(u.end * t * t - 0.0011 * t + 0.0028).toBeLessThan(1e-6);
+  });
+
+  it("halves the scale and takes it half again, on a linear track", () => {
+    const [scale] = buildSliders([row("phases.0.scale", 3, { lo: 0 }), ...PROFILE.slice(0, 5)], null, MEASURED)
+      .filter((x) => x.path === "phases.0.scale");
+    expect([scale.lo, scale.hi, scale.track]).toEqual([1.5, 4.5, "lin"]);
+  });
+
+  it("opens every slider on a linear track, the Lorentzian terms included (Yue, 2026-12-17)", () => {
+    expect(new Set(buildSliders(PROFILE, null, MEASURED).map((x) => x.track))).toEqual(new Set(["lin"]));
+  });
+
+  it("falls back where no fit drew curves, or a displacement has no radius", () => {
+    expect(effectModel(PROFILE, { ...CTX, lab: true })).toBeNull();
+    const [u] = buildSliders(PROFILE.slice(0, 1), null, { ...CTX, lab: true });
+    expect([u.lo, u.hi]).toEqual([0, 0.05]);
+    const noR = effectModel(PROFILE, { ...MEASURED, radiusMm: null })!;
+    expect(measuredRange("disp", "instrument.geometry.sample_displacement", 0.07, OPEN, noR)).toBeNull();
+  });
+
+  it("measures an axial tail as the FCJ extent does", () => {
+    // |2θ − 2φmin| with cos 2φmin = cos 2θ·√(1 + ξ²), ξ = S/L + H/L
+    const tt = 20, xi = 0.04;
+    const phi = Math.acos(Math.cos(tt * Math.PI / 180) * Math.sqrt(1 + xi * xi)) * 180 / Math.PI;
+    expect(axialExtent(tt, 0.02, 0.02)).toBeCloseTo(tt - phi, 12);
+    expect(axialExtent(tt, 0, 0)).toBeCloseTo(0, 12);
+  });
+});
+
 describe("the number's one format", () => {
   it("is fixed by the range, so no drag inside it changes the digits' layout", () => {
     const f = fixFormat(1.5, 6, 3);
@@ -97,28 +237,28 @@ describe("the number's one format", () => {
   });
 });
 
-describe("the range pop-up's From and To (WP-2218)", () => {
+describe("the range's end fields (WP-2218, WP-2378)", () => {
   // Caglioti U at the fluorapatite example's last fit, ×¼ to ×4
   const U = 0.0011090354888959;
   const slider = (lo: number, hi: number, ref: number, bound: [number, number] = OPEN,
                   track: "lin" | "log" = "log") => ({ lo, hi, ref, bound, track, ...fixFormat(lo, hi, ref) });
 
-  it("rounds a computed range outward to the value box's digits and power of ten", () => {
-    const s = roundRange(slider(U / 4, U * 4, U));
-    expect(rangeText(s, s.lo)).toBe("0.2772×10⁻³");
-    expect(rangeText(s, s.hi)).toBe("4.4362×10⁻³");
+  it("rounds a computed range outward to a hundredth of its span's leading digit", () => {
+    // fluorapatite's measured U range: two or three figures at each end
+    const s = roundRange(slider(-0.00008604, 0.006495, U, OPEN, "lin"));
+    expect(rangeText(s, s.lo)).toBe("-0.09×10⁻³");
+    expect(rangeText(s, s.hi)).toBe("6.5×10⁻³");
     expect(formatParts(s, U)).toEqual({ int: "1", frac: ".1090", exp: "−3" });
-    // a plain slider rounds at its own decimals
-    const a = roundRange(slider(9.37123456, 9.38876543, 9.38, OPEN, "lin"));
-    expect([rangeText(a, a.lo), rangeText(a, a.hi)]).toEqual(["9.3712", "9.3888"]);
+    // a plain slider rounds at its span's digits, never at the box's
+    const a = roundRange(slider(9.35871, 9.38612, 9.372, OPEN, "lin"));
+    expect([rangeText(a, a.lo), rangeText(a, a.hi)]).toEqual(["9.3587", "9.3862"]);
+    // zero carries no power of ten
+    expect(rangeText(s, 0)).toBe("0");
   });
 
   it("rounds inward at a bound, and keeps a range rounding would spoil", () => {
     const s = roundRange(slider(0.12345678, 0.98765432, 0.5, [0.12345678, 0.98765432], "lin"));
-    expect([s.lo, s.hi]).toEqual([0.12346, 0.98765]);
-    // a range inside one of the box's digits widens to that digit
-    const w = roundRange(slider(1.00001, 1.00002, 1.000015, OPEN, "lin"));
-    expect([w.lo, w.hi]).toEqual([1, 1.0001]);
+    expect([s.lo, s.hi]).toEqual([0.124, 0.987]);
     // a logarithmic track that rounding would start at zero stays as computed
     const t = slider(0.000004, 0.5, 0.1);
     expect(roundRange(t)).toBe(t);

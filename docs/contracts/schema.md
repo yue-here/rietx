@@ -1167,3 +1167,18 @@ fitted channel from the data rows alone, on a Pawley result. An element is
 and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` outside Pawley and in
 a result written before the field. An older build refuses a result carrying the
 key.
+
+Also in 0.63 (WP-2351, the maintainer's ruling of 2026-12-15): ``tail_extent``,
+a sixth ``PeakEquation.target``, the signed extent m (deg 2θ) of a one-sided
+exponential, truncated at 0.001, that every constant-wavelength line is
+convolved with, read at the line's drawn 2θ (m < 0 tails to low angle).  The
+instrument's equation list takes it beside ``shift``; a phase's refuses it.  A
+consumer that switched exhaustively on ``target`` now has a case it has never
+seen.  Nothing existing changes meaning: an instrument declaring no
+``tail_extent`` fits bit for bit as before, and an older build refuses a
+document carrying the new target.
+
+Also in 0.63 (WP-2336): ``SeriesEntry.held_shift_over_esd``, for each path
+held on a pattern, how far a fit freeing that path alone would move it, in
+its own esds.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses an entry carrying the key.
