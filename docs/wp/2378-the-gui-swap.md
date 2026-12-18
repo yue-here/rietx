@@ -425,7 +425,7 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       `Export` and the paragraph under it describe one export at a time. Once the single
       "Export for another program…" window lands, that runner rewrites both; the manual
       runner left them alone.
-- [ ] **Question for the maintainer: may the swap retake the manual's screenshots?** WP-2377
+- [x] **Question for the maintainer: may the swap retake the manual's screenshots?** WP-2377
       § Non-goals keeps the manual's figures ("They ship to readers and stay"), and this
       WP's § The manual reads that as leave to retake them. `gui/CLAUDE.md` states the
       ruling as "No screenshot goes in this repository", and the 2026-12-16 ruling says "We
@@ -440,6 +440,16 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       (c) drop the GUI screenshots from the manual and describe in words; (d) serve them
       from outside the repository, which breaks the offline manual build. The manual
       runner committed no PNG.
+      *Ruled 2026-12-18* (Yue, verbatim): "commit in-repo at the swap and releases. can we use
+      better image compression that still maintains quality?" Option (a), at the swap and at
+      each release. *Measured* by the ghostshift lead on the 30 committed shots: the 256-colour
+      palette PNGs total 2.84 MB; the same pixels saved as lossless WebP (Pillow,
+      `lossless=True, method=6, quality=100`) total 1.71 MB, 40 % smaller and pixel-identical.
+      *Settled by Claude under that instruction*: the manual's GUI screenshots are lossless
+      WebP of the same palette-quantised image (`make_screenshots.py`'s `_shrink` keeps the
+      quantisation and writes `.webp`; `SUFFIX`). No lossy format, since small text is what
+      the shots show. No published page links a shot by an absolute URL (README, landing
+      page, `pyproject.toml`'s readme and `src/` searched), so every replaced PNG is deleted.
 - [x] **The Interactive tab names a phase as Parameters does** (second review page, screen 09b,
       2026-12-17: "here the phase is headed "Phase 1" where Parameters says fluorapatite. This
       picture was taken after a History checkout."). The Interactive and Plan tabs read phase

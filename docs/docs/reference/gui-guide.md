@@ -81,12 +81,12 @@ undone. `⌘Z` steps back from the node History moved to.
 The `Pattern` graph draws the measured points, the last fit, the background,
 a row of reflection ticks per phase, and the difference curve underneath.
 
-```{image} ../screenshots/pattern-graph-light.png
+```{image} ../screenshots/pattern-graph-light.webp
 :class: only-light
 :alt: The Pattern graph after a staged run, with its title line, legend, difference strip and ticks
 ```
 
-```{image} ../screenshots/pattern-graph-dark.png
+```{image} ../screenshots/pattern-graph-dark.webp
 :class: only-dark
 :alt: The Pattern graph after a staged run, with its title line, legend, difference strip and ticks
 ```
@@ -201,12 +201,12 @@ Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
 ([Fit peaks](gui-workflows.md#fit-peaks)).
 
-```{image} ../screenshots/peaks-graph-light.png
+```{image} ../screenshots/peaks-graph-light.webp
 :class: only-light
 :alt: The Peaks graph: an overview strip, then windows on single reflections
 ```
 
-```{image} ../screenshots/peaks-graph-dark.png
+```{image} ../screenshots/peaks-graph-dark.webp
 :class: only-dark
 :alt: The Peaks graph: an overview strip, then windows on single reflections
 ```
@@ -233,12 +233,12 @@ term free there is no band, the title says `Background` alone, and the tooltip
 on `Band drawn` says why. The route
 behind it is `GET /api/background`.
 
-```{image} ../screenshots/background-graph-light.png
+```{image} ../screenshots/background-graph-light.webp
 :class: only-light
 :alt: The Background graph with its band, Type, Terms and Hold at last fit
 ```
 
-```{image} ../screenshots/background-graph-dark.png
+```{image} ../screenshots/background-graph-dark.webp
 :class: only-dark
 :alt: The Background graph with its band, Type, Terms and Hold at last fit
 ```
@@ -265,12 +265,12 @@ so every sphere, ellipsoid and stick is exact at any zoom. The title line reads
 `Structure at the current values`, or `Preview, not refined` while the
 Interactive tab moves a position or the cell.
 
-```{image} ../screenshots/structure-graph-light.png
+```{image} ../screenshots/structure-graph-light.webp
 :class: only-light
 :alt: The Structure graph: fluorapatite in balls with PO4 tetrahedra and the colour key
 ```
 
-```{image} ../screenshots/structure-graph-dark.png
+```{image} ../screenshots/structure-graph-dark.webp
 :class: only-dark
 :alt: The Structure graph: fluorapatite in balls with PO4 tetrahedra and the colour key
 ```
@@ -484,12 +484,12 @@ matches in one `set_vary` call, which is one history node, and so do `f` and
 Edits wait until `Apply`, or until a refine applies them first. The action bar
 counts them.
 
-```{image} ../screenshots/parameters-light.png
+```{image} ../screenshots/parameters-light.webp
 :class: only-light
 :alt: The Parameters tab: the fluorapatite band, its Cell and Size and strain groups, and the atom table
 ```
 
-```{image} ../screenshots/parameters-dark.png
+```{image} ../screenshots/parameters-dark.webp
 :class: only-dark
 :alt: The Parameters tab: the fluorapatite band, its Cell and Size and strain groups, and the atom table
 ```
@@ -588,12 +588,12 @@ and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter'
 bounds is refused with the bound it crossed. `↺` puts one slider back at the
 last fit, which the mark on the track shows.
 
-```{image} ../screenshots/interactive-light.png
+```{image} ../screenshots/interactive-light.webp
 :class: only-light
 :alt: The Interactive tab's sliders, each with the last fit marked on its track
 ```
 
-```{image} ../screenshots/interactive-dark.png
+```{image} ../screenshots/interactive-dark.webp
 :class: only-dark
 :alt: The Interactive tab's sliders, each with the last fit marked on its track
 ```
@@ -643,22 +643,22 @@ row stands after the stages, drawn like the closing stage, and carries the Rwp.
 The stage rows keep their counts and leave Rwp blank, since that run did not
 visit them.
 
-```{image} ../screenshots/plan-ladder-light.png
+```{image} ../screenshots/plan-ladder-light.webp
 :class: only-light
 :alt: The Plan tab after a staged run: one row per stage with its count and Rwp
 ```
 
-```{image} ../screenshots/plan-ladder-dark.png
+```{image} ../screenshots/plan-ladder-dark.webp
 :class: only-dark
 :alt: The Plan tab after a staged run: one row per stage with its count and Rwp
 ```
 
-```{image} ../screenshots/refit-plan-light.png
+```{image} ../screenshots/refit-plan-light.webp
 :class: only-light
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
-```{image} ../screenshots/refit-plan-dark.png
+```{image} ../screenshots/refit-plan-dark.webp
 :class: only-dark
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
@@ -751,22 +751,22 @@ A step reads `Start` for the root, the stage's name for a fit, or what an edit
 did, such as `free 3 paths` or `set 2 values`. A node's name and note follow it.
 The current node is marked `current`.
 
-```{image} ../screenshots/history-graph-light.png
+```{image} ../screenshots/history-graph-light.webp
 :class: only-light
 :alt: The History tab's Graph view, with two lanes and the selected node's details
 ```
 
-```{image} ../screenshots/history-graph-dark.png
+```{image} ../screenshots/history-graph-dark.webp
 :class: only-dark
 :alt: The History tab's Graph view, with two lanes and the selected node's details
 ```
 
-```{image} ../screenshots/history-table-light.png
+```{image} ../screenshots/history-table-light.webp
 :class: only-light
 :alt: The History tab's Table view of the same tree
 ```
 
-```{image} ../screenshots/history-table-dark.png
+```{image} ../screenshots/history-table-dark.webp
 :class: only-dark
 :alt: The History tab's Table view of the same tree
 ```
@@ -844,12 +844,12 @@ what reading the project found, and a click on it opens this tab.
 [](../concepts/report.md) is what the statements mean; five things about this
 tab will otherwise be misread.
 
-```{image} ../screenshots/report-light.png
+```{image} ../screenshots/report-light.webp
 :class: only-light
 :alt: The Report tab: the summary, the head line, the diagnostics and the worst regions
 ```
 
-```{image} ../screenshots/report-dark.png
+```{image} ../screenshots/report-dark.webp
 :class: only-dark
 :alt: The Report tab: the summary, the head line, the diagnostics and the worst regions
 ```

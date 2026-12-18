@@ -31,8 +31,8 @@ htmlcov/
 # swallowed a committed image. `tests/test_gui_manual.py` now asks
 # `git check-ignore` about them, so a fourth directory fails a test instead of
 # reaching a fresh clone with its pictures missing.  They moved into the new
-# tree with the GUI pages (WP-1986).
-!docs/docs/screenshots/*.png
+# tree with the GUI pages (WP-1986).  Since WP-2378 they are WebP, which no rule
+# here ignores, so they need no un-ignore line; the test still asks.
 # docs/wp/ has no un-ignore, on purpose: a review page's pictures live outside
 # this repository (the maintainer, 2026-12-16, WP-2377), where they had reached
 # 877 files and 108 MB.  From WP-1412 until then an un-ignore here let them in.

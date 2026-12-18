@@ -52,12 +52,12 @@ instrument
   background.c0                         @       0
 ```
 
-```{image} ../screenshots/text-document-light.png
+```{image} ../screenshots/text-document-light.webp
 :class: only-light
 :alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
 
-```{image} ../screenshots/text-document-dark.png
+```{image} ../screenshots/text-document-dark.webp
 :class: only-dark
 :alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
