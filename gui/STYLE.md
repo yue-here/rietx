@@ -120,6 +120,7 @@ The drawings live in `gui/src/app.css`, and the rebuilt page's own in `gui/src/n
 - Work the window does in the background reports its progress in the status bar, beside Stop, in a run's `(k/N)` form. A graph's title keeps its own text. [Yue 2026-12-17, WP-2376: "Status bar is the right place."; inferred for work other than a saved series' recompute]
 - Both side panels collapse, each from a button on its own side that never moves. Graphs and model cannot both be hidden. [Yue 2026-11-07]
 - The panels resize as in VS Code. The atom table is fully visible by default. [Yue 2026-11-07]
+- The model panel opens at the width the project's atom table needs as it first draws, and never narrower than 785 px. A U^ij matrix counts only where an atom has one. The graphs keep their floor. A width the person dragged wins, and a table that widens later scrolls sideways. [Yue 2026-12-18: "uij is going to be quite rare, factor that in and make your decision"; settled by Claude under that instruction, WP-2378]
 - Below a width computed from the panels' minimums, the window is one column, graphs above the model. The page never scrolls sideways. [Yue 2026-11-07]
 - The graphs carry a title saying what they show, so a preview never reads as a changed fit. [Yue 2026-11-07]
 - The graph title gives way before the view's controls do: it shrinks with an ellipsis and shows the whole text on hover. No control wraps while the title can still shrink. This departs from the first GUI's rule that overflow wraps and never truncates. [Yue 2026-11-09]

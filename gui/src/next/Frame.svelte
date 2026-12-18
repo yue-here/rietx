@@ -277,9 +277,47 @@
   /** the graph strip's floor, which grows with the words' size */
   const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
   const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);
+  /** The width this project's atom table needs, measured as the project
+   *  opens, or 0 before that. A U^ij matrix counts only where an atom has one.
+   *  The maintainer, 2026-12-18: "uij is going to be quite rare, factor that
+   *  in and make your decision"; settled by Claude under that instruction
+   *  (WP-2378, "panel width"). Measured once an open, so a table that widens
+   *  later scrolls sideways and moves no layout (the 2026-11-07 rule). */
+  let tableNeed = 0;
+  /** whether the next report opens the panel: from the page's start, and
+   *  again at each project read, until a report for that read lands */
+  let measureOpen = true;
+  /** the head the open read is at, and how many reads there have been. A
+   *  report at head null is Parameters' load at mount, before the shell knew
+   *  a head: it measured the page's first project. */
+  let measuring: string | null = null;
+  let reads = 0;
+  /** the last report, kept so a read after it needs no new one */
+  let lastTable: { head: string | null; need: number } | null = null;
+  let modelEl: HTMLElement | undefined = $state();
   /** the workflow's opening width, leaving the graphs their floor */
   const opening = (id: WorkflowId) =>
-    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin);
+    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin, tableNeed);
+
+  /** Parameters drew its atom tables: `extra` px beyond their box, or null.
+   *  The panel's own chrome is its width less the box's, so the need is the
+   *  panel's width plus `extra`. A stored or dragged width wins. */
+  function atomWidth(extra: number | null, at: string | null) {
+    const need = extra === null || !modelEl ? 0
+      : Math.ceil(modelEl.getBoundingClientRect().width + extra);
+    lastTable = { head: at, need };
+    if (measureOpen && measures(at)) takeTable(need);
+  }
+
+  /** whether a report at `at` measured the project read last */
+  const measures = (at: string | null) =>
+    reads === 0 || at === measuring || (at === null && reads === 1);
+
+  function takeTable(need: number) {
+    measureOpen = false;
+    tableNeed = need;
+    if (!sized) modelWidth = opening(wf);
+  }
   /** The window's width, and whether it has dropped to one column, the graphs
    *  above the model (WP-2214 row 250; the maintainer, 2026-12-02). */
   let windowWidth = $state(0);
@@ -303,8 +341,14 @@
     const ui = doc?.doc?.ui ?? {};
     const w = ui[UI_MODEL_WIDTH], h = ui[UI_BOTTOM_HEIGHT];
     sized = typeof w === "number" && w > 0;
+    // a new project's atom table is measured afresh, when Parameters draws it
+    tableNeed = 0;
+    measureOpen = true;
+    measuring = doc?.head ?? null;
+    reads += 1;
     // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
     modelWidth = sized ? w : opening(wf);
+    if (lastTable && measures(lastTable.head)) takeTable(lastTable.need);
     bottomHeight = typeof h === "number" && h > 0 ? h : BOTTOM_DEFAULT;
   }
 
@@ -1797,7 +1841,7 @@
     <!-- mounted while hidden, so hiding the model or choosing a workflow not
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
-      <section class="model" class:gone={!showModel} aria-label="Model"
+      <section class="model" class:gone={!showModel} aria-label="Model" bind:this={modelEl}
         bind:offsetWidth={modelShown} bind:offsetHeight={modelShownHeight}
         style:flex={!showGraphs ? "1 1 auto"
           : stacked ? (modelHeight === null ? null
@@ -1905,7 +1949,7 @@
             staged={refineMode === "plan"} {planResolved} ongostage={showStage}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
-            onholds={(h) => (pendingHolds = h)} />
+            onholds={(h) => (pendingHolds = h)} onatomwidth={atomWidth} />
         </div>
         <!-- mounted while hidden too: its slider values are pending edits -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "interactive"}>
