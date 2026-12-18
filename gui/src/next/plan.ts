@@ -33,6 +33,7 @@ export const GROUPS: readonly { glob: string; name: string }[] = [
   { glob: "phases.*.distortion_modes.modes.*.amplitude", name: "Distortion modes" },
   { glob: "instrument.background.*", name: "Background" },
   { glob: "instrument.background.c*", name: "Background" },
+  { glob: "instrument.background.h*", name: "Background" },
   { glob: "instrument.profile.*", name: "Peak shape" },
   { glob: "instrument.geometry.axial_*", name: "Axial divergence" },
   { glob: "instrument.geometry.surface_roughness.*", name: "Surface roughness" },
