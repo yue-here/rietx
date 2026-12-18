@@ -339,6 +339,12 @@ def _changed(before: bytes, after: bytes) -> int:
     return sum(1 for v in ImageChops.difference(a, b).convert("L").getdata() if v > 8)
 
 
+def _mod(page) -> str:
+    """The modifier the page writes a shortcut with: ⌘ on a Mac, "Ctrl+" on Windows
+    and Linux, read from the page as ``lib/statusbar.ts``'s ``modifier`` reads it (WP-2385)."""
+    return "⌘" if page.evaluate("/Mac|iPhone|iPad/.test(navigator.platform)") else "Ctrl+"
+
+
 def _tidy(page) -> None:
     """Back out of whatever a probe left open, as a person would: Esc."""
     for _ in range(2):
@@ -464,7 +470,8 @@ def frame_probes(state):
         _btn(p, "About the Pattern graph").click()
         box = p.locator(".helpbox").first
         _see(box)
-        assert "⌘K" in box.inner_text(), "the ? box does not name ⌘K"
+        key = f"{_mod(p)}K"  # Ctrl+K off a Mac (WP-2385)
+        assert key in box.inner_text(), f"the ? box does not name {key}"
 
     def r14(p):
         p.locator("footer.statusbar button.findings").click()
@@ -1532,6 +1539,10 @@ def keys_probes(state):
         # reads after the page draws; a person opens the palette later than this.
         # Two phases name one command each ("Change space group of second…").
         _see(p.locator("section.model button.ink[data-path]").first)
+        # "Run the stage" is named from the plan's selected stage, which on a
+        # Windows machine loaded about a second after Parameters drew; wait
+        # for the (hidden) Plan tab to hold a stage row (WP-2385)
+        p.wait_for_function("document.querySelector('.stg[data-stage]') !== null")
         labels = palette(p)
         missing = [c for c in PALETTE if not any(label.startswith(c) for label in labels)]
         assert not missing, f"the palette lacks {missing}"
@@ -1569,8 +1580,9 @@ def keys_probes(state):
         dialog = p.get_by_role("dialog", name="Keyboard shortcuts")
         _see(dialog)
         text = dialog.inner_text()
-        for k in ("⌘1", "⌘2", "⌘J", "⌘,", "⌘K", "⌘."):
-            assert k in text, f"{k} is not in the list of keys"
+        mod = _mod(p)  # the list writes Ctrl+ off a Mac (WP-2385)
+        for k in ("1", "2", "J", ",", "K", "."):
+            assert mod + k in text, f"{mod}{k} is not in the list of keys"
 
     def r239(p):
         p.mouse.click(5, 450)
@@ -1591,7 +1603,7 @@ def keys_probes(state):
 
     def r245(p):
         tip = _btn(p, "Hide the graphs").get_attribute("title") or ""
-        assert "\n" in tip and "⌘1" in tip, tip
+        assert "\n" in tip and f"{_mod(p)}1" in tip, tip  # Ctrl+1 off a Mac (WP-2385)
 
     def r246(p):
         for tab, label in (("Pattern", "About the Pattern graph"), ("Peaks", "About the Peaks graph"),

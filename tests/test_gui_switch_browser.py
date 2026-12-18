@@ -103,7 +103,8 @@ def test_todays_page_shows_the_next_project_after_an_open(served, browser):
     page.get_by_role("button", name="Parameters", exact=True).click()
     page.keyboard.press("ControlOrMeta+k")
     page.get_by_role("button", name="Open or create a project").click()
-    page.locator('.start button.row[title$="/b.rex"]').click()
+    # the row's title is the project's path, "\" between parts on Windows (WP-2385)
+    page.locator('.start button.row:is([title$="/b.rex"], [title$="\\\\b.rex"])').click()
     page.wait_for_selector(".start", state="detached")
     page.wait_for_function(
         "() => (document.querySelector('.params " + CELL.replace('"', '\\"')

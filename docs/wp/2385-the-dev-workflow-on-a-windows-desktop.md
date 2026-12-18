@@ -32,6 +32,29 @@ hooks, the GUI's vitest, and one clock assumption the nightly's runner happens t
   returns an empty list, so a tree another session sits in reads `dormant`, an answer nobody
   measured.
 
+### Found by the browser tests
+
+Measured 2026-12-18 on the same desktop, serial runs, Chromium 160 headless shell. One was
+a defect and is fixed here: `rietx watch`'s events route sent the log's inode as a JSON
+number, an NTFS file id passes 2^53, the page echoed a rounded id, and every poll read a
+reset from offset 0, so the console never showed a log's newest lines. The rest are the
+GUI's own behaviour on Windows. They are visual or unverified, so they wait on the
+maintainer, and their tests stay red:
+
+- **The run button widens 8 px on the first edit** (15 rows of `test_gui_layout_browser.py`).
+  `.refine { min-width: 19ch }` (`gui/src/panels/ActionBar.svelte`) holds "Refine ⌘⏎" in
+  Segoe UI but not "Apply and refine ⌘⏎", so Revert and Apply shift left.
+- **The graph title row grows 2 px when Rwp and GoF appear** (`.gtitle` in `App.svelte`):
+  Consolas' line box is 19.80 px against the sans title's 18.84 px.
+- **Today's page labels the run shortcut ⌘⏎ on Windows** (`ActionBar.svelte`, hard-coded);
+  the key handler takes Ctrl+Enter and the /next page already writes Ctrl.
+- **The watch list's floor overflows the "run" heading by 1 px** (`test_watch_browser.py`'s
+  drag-floor test): the 71ch floor leaves 5ch, enough in Menlo, 0.8 px short in Consolas.
+- **The /next chart's noisy-band markers ink 0.476 of the band** against the test's 0.5
+  (`test_rxplot_browser.py`): 1-px crosses antialias thinner on Windows.
+- **A tab close sends no recovery write** (`test_gui_recovery_browser.py`): `pagehide`
+  fires, the keepalive fetch never arrives. Not checked in a headed Chrome.
+
 The tier of each rule this WP adds: none. It changes tooling and tests, and adds no flag,
 threshold or automatic action to the package.
 
@@ -52,8 +75,10 @@ threshold or automatic action to the package.
 - [x] GUI tests read files through `fileURLToPath` (a jsdom test strips `/@fs/` before a drive letter); `App.test.ts` takes its expected date from the formatter
 - [x] `Deadline` reads a clock fine enough for its smallest budget (`Budget` takes `perf_counter`)
 - [x] The live-session probe reports "could not look" where `ps` is absent, never `dormant`
-- [ ] The browser tests (`tests/*_browser.py`, never run by CI) pass on Windows, or each failure that is the GUI's
-  own behaviour there is named for the maintainer: clipboard `\r\n` and `ControlOrMeta` shortcuts done
+- [x] The browser tests (`tests/*_browser.py`, never run by CI) pass on Windows, or each failure that is the GUI's
+  own behaviour there is named for the maintainer: tests now read the clipboard by line, press `ControlOrMeta`, read
+  the page's own modifier glyph, date fixture logs apart and pin Menlo metrics only on a Mac; `rietx watch` sends the
+  log's inode as a string; the rest is § Found by the browser tests
 - [ ] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
 - [ ] Skill: none — nothing here reaches an agent driving rietx
 
