@@ -16,12 +16,11 @@ is ``capabilities()``'s order, by name.
 "can we auto-hide plans that aren't applicable to the loaded data/instrument?"
 Each group has one test, read off the project's own model:
 
-- *lab*: the source is no X-ray tube. A neutron source never is. An X-ray
-  source with two lines or more is a tube's doublet. An X-ray source with one
-  line is a tube only when that line is a tabulated anode's Kα1
-  (``background.identify_anode``), as behind a Ge(111) monochromator. Any other
-  single wavelength reads as a synchrotron's. An anode rietx does not
-  tabulate reads the same way, and the menu's reason says what it saw.
+- *lab*: the source is certainly no X-ray tube. The maintainer ruled the
+  bar, 2026-12-18: "only when certain". A neutron source (CW or TOF) is
+  certain. The schema states no synchrotron, so nothing else is. A single
+  X-ray wavelength that ``background.identify_anode`` does not match greys
+  nothing: it may be a Ga or In metal-jet, or a W tube.
 - *series*: fewer than two patterns are staged under Series. The Series panel
   needs two before it runs.
 - *magnetic*: no atom carries a magnetic moment, so the moments both plans
@@ -68,16 +67,9 @@ _GEOMETRY_WORDS = {
 
 
 def _not_a_tube(instrument: Instrument) -> str | None:
-    """Why the source is no X-ray tube, or ``None`` when it may be one."""
-    from ..background import identify_anode
-
-    source = instrument.source
-    if source.kind != "xray_cw":
+    """Why the source is certainly no X-ray tube, or ``None`` when it may be one."""
+    if instrument.source.kind != "xray_cw":
         return "For an X-ray tube. This project's source is neutrons."
-    lines = source.lines
-    if len(lines) == 1 and identify_anode(lines[0].wavelength.value) is None:
-        return (f"For an X-ray tube. This project's one wavelength, "
-                f"{lines[0].wavelength.value:.4f} Å, is no tube's Kα1.")
     return None
 
 

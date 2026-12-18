@@ -4,7 +4,10 @@ The maintainer, 2026-12-18: "we should order the plans by usefulness.
 general-purpose first, then lab only, then series, then magnetic. can we
 auto-hide plans that aren't applicable to the loaded data/instrument?" fap is a
 lab Cu Kα doublet on a Bragg-Brentano plate. nac is 11-BM, one wavelength of
-0.4139 Å on a capillary. This file opens each, opens the Plan menu with a click,
+0.4139 Å on a capillary. The lab plans grey only when the package is
+certain the source is no X-ray tube (the maintainer, 2026-12-18: "only when
+certain"), so on nac only the Bragg-Brentano plan greys, for its stated
+capillary. This file opens each, opens the Plan menu with a click,
 reads the order and which rows are greyed, reaches a greyed row with the
 keyboard, and clicks it to see the refusal.
 
@@ -56,7 +59,7 @@ def _menu_rows(page) -> list[tuple[str, bool]]:
 
 @pytest.mark.parametrize("example, greyed", [
     ("fap", SERIES + MAGNETIC),
-    ("nac", LAB + SERIES + MAGNETIC),
+    ("nac", LAB[:1] + SERIES + MAGNETIC),
 ])
 def test_the_plan_menu_greys_what_the_example_cannot_use(browser, tmp_path_factory, example, greyed):
     session = GuiSession(state_dir=tmp_path_factory.mktemp(f"plan-menu-{example}"))

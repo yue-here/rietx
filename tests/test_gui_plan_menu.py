@@ -7,6 +7,9 @@ auto-hide plans that aren't applicable to the loaded data/instrument?"
 ``rietx.gui.plan_menu`` holds the groups and the tests.  These hold the table
 to the presets, the order, and each group's test on the two example projects
 and on the sources and models they do not cover.
+
+The lab plans grey only when the package is certain the source is no X-ray
+tube. The maintainer, 2026-12-18: "only when certain".
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ import pytest
 from rietx.capabilities import capabilities
 from rietx.gui import GuiSession
 from rietx.gui.plan_menu import GROUP_ORDER, PLAN_GROUPS, menu_plans, unavailable
-from rietx.schemas.instrument import EmissionLine, NeutronSource, Source
+from rietx.schemas.instrument import EmissionLine, NeutronSource, Source, TOFSource
 from rietx.strategy.staged import PLAN_PRESETS
 
 ROWS = [item.model_dump(mode="json") for item in capabilities().plans]
@@ -70,24 +73,33 @@ def test_a_lab_tube_greys_only_the_series_and_magnetic_plans(examples):
     assert {n for n, why in reasons.items() if why} == {"series_sample_refine"} | MAGNETIC
 
 
-def test_a_synchrotron_greys_the_lab_plans_too(examples):
+def test_a_synchrotron_capillary_keeps_its_lab_plans_but_one(examples):
+    # one X-ray wavelength is no certainty that the source is no tube, so only
+    # the plate-geometry plan greys, on the capillary nac states
     *_, reasons = examples["nac"]
-    assert {n for n, why in reasons.items() if why} == LAB | {"series_sample_refine"} | MAGNETIC
-    assert reasons["lab_calibrate"] == (
-        "For an X-ray tube. This project's one wavelength, 0.4139 Å, is no tube's Kα1.")
+    assert {n for n, why in reasons.items() if why} == (
+        {"lab_bragg_brentano", "series_sample_refine"} | MAGNETIC)
+    assert reasons["lab_calibrate"] is None
+    assert reasons["lab_sample_refine"] is None
 
 
 def _why(name, instrument, structure, n_series=0):
     return unavailable(name, instrument=instrument, structure=structure, n_series=n_series)
 
 
-def test_a_monochromated_tube_is_a_tube_and_neutrons_are_not(examples):
+def test_only_a_neutron_source_is_certainly_no_tube(examples):
     instrument, structure, _ = examples["fap"]
-    ka1 = instrument.model_copy(update={"source": Source(lines=[EmissionLine(wavelength=1.5405929)])})
-    assert _why("lab_sample_refine", ka1, structure) is None
-    neutrons = instrument.model_copy(update={"source": NeutronSource(wavelength=1.54)})
-    assert _why("lab_sample_refine", neutrons, structure) == (
-        "For an X-ray tube. This project's source is neutrons.")
+    # a tabulated Kα1, a Ga metal-jet's Kα1, a W tube's Kα1, a synchrotron's λ
+    for wavelength in (1.5405929, 1.34139, 0.20901, 0.4139):
+        one = instrument.model_copy(update={
+            "source": Source(lines=[EmissionLine(wavelength=wavelength)])})
+        for name in LAB:
+            assert _why(name, one, structure) is None, (name, wavelength)
+    for source in (NeutronSource(wavelength=1.54), TOFSource(difc=5000.0, two_theta_bank_deg=90.0)):
+        neutrons = instrument.model_copy(update={"source": source})
+        for name in LAB:
+            assert _why(name, neutrons, structure) == (
+                "For an X-ray tube. This project's source is neutrons."), (name, source.kind)
 
 
 def test_only_the_bragg_brentano_plan_reads_the_stated_geometry(examples):

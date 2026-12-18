@@ -526,6 +526,11 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       `add_variable` in one Apply (PR #2360), and no new verb is added. Recorded only.
 - [x] **The atom row's ⋯ stays 20 px wide** (Yue, 2026-12-18, on the params round 2
       entry's question 1: "ok"). Option D: Apple's macOS minimum. Recorded only.
+- [x] **A lab plan greys only when the source is certainly no X-ray tube** (plan menu;
+      Yue, 2026-12-18, on the "plan menu" entry's questions 2 and 3: "only when certain").
+      A neutron source greys the three lab plans. Any X-ray source keeps them, whatever its
+      wavelength, since the schema states no synchrotron. `lab_bragg_brentano` still greys
+      on a stated capillary or transmission geometry.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -564,8 +569,9 @@ npm --prefix gui test && npm --prefix gui run check
   item above. The Plan menu's built-in plans now come in order of use: general-purpose,
   then lab, then series, then magnetic. A plan the open project cannot use is greyed. Its
   hover says why, and a click refuses it with the same words. On fap every lab plan stays
-  live. On nac, a synchrotron capillary, the three lab plans grey. Both grey the series
-  plan and the two magnetic plans. Yue confirmed greying over hiding the same day: "dim
+  live. On nac, a synchrotron capillary, only `lab_bragg_brentano` of the lab plans greys,
+  for its stated capillary (amended under Yue's "only when certain", below). Both grey the
+  series plan and the two magnetic plans. Yue confirmed greying over hiding the same day: "dim
   unavailable items".
   PR #2368 carries this work.
 
@@ -592,7 +598,7 @@ npm --prefix gui test && npm --prefix gui run check
   | Group | Presets | Greyed when |
   |---|---|---|
   | general | `mccusker_default`, `mccusker_structural`, `pawley_default`, `profile_only` | never |
-  | lab | `lab_bragg_brentano`, `lab_calibrate`, `lab_sample_refine` | a neutron source (CW or TOF); or one X-ray line that `background.identify_anode` matches to no tabulated Kα1 (Cr, Fe, Co, Cu, Mo, Ag, ±0.01 Å) |
+  | lab | `lab_bragg_brentano`, `lab_calibrate`, `lab_sample_refine` | a neutron source (CW or TOF). Any X-ray source keeps them, whatever its wavelength. *Amended 2026-12-18* under Yue's "only when certain": the first build also greyed one X-ray line that `background.identify_anode` matches to no tabulated Kα1 |
   | lab | `lab_bragg_brentano` only | also a geometry stated as `debye_scherrer` or `flat_plate_transmission`; `unstated` is no evidence |
   | series | `series_sample_refine` | fewer than two patterns staged under Series, the count the Series panel needs to run |
   | magnetic | `magnetic_structural`, `magnetic_width` | no atom with `moment` set |
@@ -602,8 +608,9 @@ npm --prefix gui test && npm --prefix gui run check
   "cannot use". Its tooltip keeps the `Not for <mode>` prefix.
 
   *Measured.* fap greys `series_sample_refine`, `magnetic_structural`, `magnetic_width`.
-  nac greys those and the three lab plans, with "For an X-ray tube. This project's one
-  wavelength, 0.4139 Å, is no tube's Kα1." Read off both examples by
+  nac greys those and `lab_bragg_brentano`, with "For a Bragg-Brentano flat plate. This
+  project's geometry is a Debye-Scherrer capillary." (After the amendment below; the first
+  build greyed all three lab plans on nac.) Read off both examples by
   `tests/test_gui_plan_menu_browser.py`, with real clicks in chromium. Tab reaches a greyed
   row. A mouse click on one shows its reason and leaves `GET /api/plan` unchanged.
   Playwright's own `click()` waits for an `aria-disabled` element to become enabled, so the
@@ -624,7 +631,14 @@ npm --prefix gui test && npm --prefix gui run check
   Kα1 a synchrotron. A Ga or In metal-jet tube, or a W tube, reads the same and is refused.
   Acceptable, or should those plans grey without refusing? (3) `lab_sample_refine` and
   `lab_calibrate` are sound on a synchrotron with a calibrated instrument. Greying them there
-  follows your "lab only" grouping. Confirm. (4) The series plan greys until two patterns are
+  follows your "lab only" grouping. Confirm. *Questions 2 and 3 answered* (Yue,
+  2026-12-18): "only when certain". A plan greys only when the package is certain it does
+  not apply. So the lab plans grey for a neutron source (CW or TOF), and would for a source
+  the project states is synchrotron, but the schema has no such statement. A single X-ray
+  wavelength greys nothing. `lab_calibrate` and `lab_sample_refine` never grey for an X-ray
+  source. `lab_bragg_brentano` keeps its geometry test. Built in the same PR:
+  `plan_menu._not_a_tube` tests the source kind alone, and `identify_anode` is no longer
+  read. nac now greys `lab_bragg_brentano`, the series plan and the two magnetic plans. (4) The series plan greys until two patterns are
   staged. A person who chooses the plan before staging the files meets the refusal. Keep, or
   leave the series plan live? (5) The groups have no separator or subheading between them.
   Add one?

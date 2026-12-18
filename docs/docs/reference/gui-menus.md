@@ -185,13 +185,15 @@ an edit.
 
 | Plan | Greyed when |
 |---|---|
-| the three `Lab` plans | the source is neutrons, or one X-ray wavelength that is no tube's Kα1, as on a synchrotron |
+| the three `Lab` plans | the source is neutrons |
 | `Lab diffractometer (one pass)` | also when the geometry is stated as a Debye-Scherrer capillary or a flat plate in transmission |
 | `Series: refine each specimen` | fewer than two patterns are staged under Series |
 | the two magnetic plans | no atom carries a magnetic moment |
 
-One wavelength that is the Kα1 of a Cr, Fe, Co, Cu, Mo or Ag anode counts as a
-tube behind a monochromator. A preset meant for another mode is not greyed. Its
+A plan greys only when rietx is certain it does not apply. Any X-ray source
+keeps the lab plans, whatever its wavelength. One wavelength may come from a
+synchrotron. It may also come from a tube behind a monochromator, or from a
+gallium metal-jet source. A preset meant for another mode is not greyed. Its
 tooltip begins `Not for`, followed by the mode.
 
 `Save as new plan…` asks for a name and keeps the plan on screen under it. A

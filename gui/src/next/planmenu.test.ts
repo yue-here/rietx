@@ -12,8 +12,8 @@ import { describe, expect, it } from "vitest";
 import { type PresetRow, UNAVAILABLE_PLANS, presetItems, presetRefusal } from "./plan";
 
 const SERIES = "For a series. Stage two patterns or more under Series first.";
-const TUBE = "For an X-ray tube. This project's one wavelength, 0.4139 Å, is no tube's Kα1.";
-/** What the route answers on the nac example, cut to one plan a group. */
+const TUBE = "For an X-ray tube. This project's source is neutrons.";
+/** What the route answers on a neutron project, cut to one plan a group. */
 const ROUTE: PresetRow[] = [
   { name: "mccusker_default", title: "Standard (profile only)", description: "IUCr order",
     modes: ["rietveld"], group: "general", unavailable: null },
