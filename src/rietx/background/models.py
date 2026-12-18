@@ -117,9 +117,10 @@ def manual_design_matrix(two_theta: np.ndarray, point_tt: np.ndarray,
     side is linear in the heights, so the spline through h is Σ h_k·L_k
     exactly.  Two points give a straight line under either curve.
 
-    A channel the points do not cover is refused, as
-    :func:`interpolate_fixed` refuses one, with one channel step of slack;
-    inside the slack the end value is carried.
+    A channel the points do not cover is refused, with a slack of one step
+    of the *data's* median grid (:func:`interpolate_fixed` measures its own
+    slack in the curve's steps instead), so a point placed within one channel
+    of the range's edge covers it; inside the slack the end value is carried.
     """
     tt = np.asarray(two_theta, dtype=np.float64)
     pt = np.asarray(point_tt, dtype=np.float64)

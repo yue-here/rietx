@@ -7783,20 +7783,21 @@ ROWS: tuple[Row, ...] = (
                   "averaged over; with it the check put 11 of 12 held points below -3 on "
                   "broad peaks (median -12.5) and none on sharp ones (median -0.4); one "
                   "synthetic structure and background shape, own data only"),
-        grounds=("Ruled with the check by the maintainer on 2026-12-17 (WP-2382: the "
-                 "held-point check is the brief's, whose statistic is the mean over the 21 "
-                 "channels around the point). Some window is forced, since one channel's "
-                 "residual is noise; the click's own averaging width is the scale on which a "
-                 "placed height is a claim. A count of channels, so its width in 2θ follows "
-                 "the step."),
-        approved="2026-12-17"),
+        grounds=("PROPOSED, awaiting the maintainer (WP-2382 § Question for Yue, "
+                 "2026-12-18); the date is the proposal's. Some window is forced, since one "
+                 "channel's residual is noise; the click's own averaging width is the scale "
+                 "on which a placed height is a claim. A count of channels, so its width in "
+                 "2θ follows the step."),
+        approved="2026-12-18"),
     Row("rietx.refine.BACKGROUND_POINT_Z", "constant", tier=3, value=-3.0,
         evidence=("WP-2382's probe, as BACKGROUND_POINT_WINDOW: broad peaks 11 of 12 held "
                   "points at or below -3, sharp peaks none; refined points read about zero; "
                   "the 3 standard errors match PHASE_SUPPORT_SIGMA's 3 sigma; own data only"),
-        grounds=("Ruled with the check by the maintainer on 2026-12-17 (WP-2382: a warning "
-                 "naming each held point below -3), from the brief's candidate."),
-        approved="2026-12-17"),
+        grounds=("PROPOSED, awaiting the maintainer (WP-2382 § Question for Yue, "
+                 "2026-12-18); the date is the proposal's. The brief's candidate; with "
+                 "the true background held and the peak width 30 % too wide it names 7 of "
+                 "12 points (probe4), which the message attributes to either cause."),
+        approved="2026-12-18"),
     Row("rietx.refine.DISPERSION_NEGLECT_FRAC", "constant", value=0.02),
     Row("rietx.refine.DISPERSION_NEGLECT_SEVERE", "constant", value=0.05),
     Row("rietx.refine.FLAT_PLATE_BIAS_MIN", "constant", value=0.05),

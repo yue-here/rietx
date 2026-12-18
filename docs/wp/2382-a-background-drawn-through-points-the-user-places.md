@@ -74,6 +74,54 @@ What they settle, as built:
    bare "manual", so that it cannot be read as the documentation. The Type list's label and
    `kind: "manual"` stay as ruled.
 
+### Question for Yue (2026-12-18): the held-point check's two numbers
+
+**Source.** This WP's build, by a ghostshift runner (Claude). The generality review at handover
+(a fresh judge agent that weighs each threshold the package adds) found that neither number was
+ruled. The second brief called −3 "a candidate from one synthetic case" and left the threshold
+"for the build". Item 4 above records the check as the brief's, which read more into "you seem
+to have some clear calls already" than it says.
+
+**The decision.** Whether to approve the two numbers behind the warning that a held point sits
+above the data, as built. The trigger: a warning's threshold goes to you (2026-11-29 ruling), and
+tier-3 approval takes your own date.
+
+**Why it matters.** When a user holds a point they placed, the fit can no longer move it. After
+the fit the report reads each held point against the data. It averages (obs − calc)/σ over the
+21 channels around the point and converts that mean into standard errors (√21 times the mean).
+At −3 or below, a warning names the point. It is the only thing that tells a user a held curve
+is biasing the answer. On broad peaks, held clicked points put La's Biso 0.6 Å² high (true
+0.30) and the scale 6 % low, with Rwp still about 11 %. Moderate.
+
+**Aim.** Your aim that a user who holds what they placed is told when it costs them, without a
+warning that cries wolf on a good fit.
+
+**Options.** I dropped a window in degrees: nothing measured favours one width, and the reading
+already names its channel count.
+
+- **A. Approve as built**: 21 channels, −3, the reading in raw standard errors. Measured on the
+  synthetic LaB₆ (`probe4.py`, 4 seeds, `results4.jsonl`): it names 11 of 12 clicked held points
+  on broad peaks and none on sharp ones. Held at the *true* background it stays silent with the
+  true profile. With the peaks' Lorentzian width held 30 % too wide it names 7 of 12 correct
+  points, because the calculated tails then run above the data. The message now says that
+  either cause reads this way and points at the difference curve. Undoable at any time.
+- **B. Divide the reading by the fit's goodness of fit**, as an esd is scaled by χ². It names 7
+  of 12 clicked points on broad peaks instead of 11, and 2 of 12 correct points under the
+  too-wide profile instead of 7. The held curve's own misfit inflates the goodness of fit, so
+  the scaling partly hides the case the warning exists for.
+- **Do nothing**: ship no warning. A held curve then biases Biso with nothing said.
+
+**Practice.** No program checks a held background point against the data: FullProf and
+Jana2006 hold points without a check (`docs/practice.md` § A background drawn through points
+the user places). The 3-standard-error cut matches rietx's own unseen-phase test, which is 3σ
+of a χ²-scaled esd. Recall plus the project survey, not a fresh search.
+
+**Recommendation.** A, a lean. The crux is which miss is worse. Under B a broad-peak held curve
+goes unnamed at 4 of 12 points. Under A a 30 %-wrong peak width fires the warning, and that is a
+misfit a refiner should look at anyway. The message now names both causes. A real pattern where
+A fires on a good fit would flip this to B. Until you answer, both rows carry the build's date
+as a proposal and the PR should not merge.
+
 ### The decision brief (second round)
 
 **Source.** Yue's answer above, on the first brief in this file. A ghostshift runner (Claude)
@@ -343,9 +391,11 @@ For the recommendation; another choice rewrites it.
 
 ### The tier of what this WP adds
 
-One default: a new point starts refined. Rule 1's first kind, since it follows rietx's rule for an
-estimate; a competent refiner who holds points by default (Jana2006's and HighScore's practice)
-can still hold each one. The held-point check reports and does not act (the third kind). The
+One default: a new point starts refined. It is not Rule 1's first kind, because competent
+refiners hold points by default (FullProf's manual advises fixed points; Jana2006 and HighScore
+hold them). It rests on the maintainer's ruling of 2026-12-17 and on rietx's rule for an estimate
+(root `CLAUDE.md` § Weights, #1657), and holding a point stays one call. (Corrected at the build
+on the generality review's finding; the brief had called it the first kind.) The held-point check reports and does not act (the third kind). The
 interpolation is named practice (FullProf, Fityk). Validation: the independent measurement is
 11-BM's Si SRM 640c with its own empty Kapton capillary (`tests/data/11BM_Kapton.xy`, WP-1309).
 The test would place points on the specimen pattern and report the refined curve's mismatch

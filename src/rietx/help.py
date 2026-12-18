@@ -2243,9 +2243,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the troughs between broad peaks it still holds peak tails. A held "
             "curve above the background takes intensity from the peaks, so the "
             "scale comes out low and the displacement parameters high, while Rwp "
-            "can still look reasonable. Refine the named heights, or move the "
-            "points down to the background. The check sees only the points. A "
-            "curve wrong between them shows in the difference curve."
+            "can still look reasonable. Calculated peak tails wider than the "
+            "data's read the same way under a correct point, so look at the "
+            "difference curve between the peaks before moving a point. Refine the "
+            "named heights, or move the points down to the background. The check "
+            "sees only the points. A curve wrong between them shows in the "
+            "difference curve."
         ),
         anchor="theory/background.html#a-manual-background",
     ),
@@ -2253,7 +2256,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Heights of the manual background held where they were placed",
         description=(
             "The fit held some heights of the manual background at the values "
-            "they were placed at, and the message names their 2θ. The "
+            "they were placed at, and the message names each one's 2θ and its "
+            "reading against the data, in standard errors. The "
             "background-absorption screen measures how well the refined background "
             "terms could imitate a peak, so it cannot see a held height, and it "
             "left these out. A held point is an estimate. "

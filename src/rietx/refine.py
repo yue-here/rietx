@@ -14312,27 +14312,30 @@ def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
             if f"instrument.background.h{k}" not in moving]
     if not held:
         return []
-    paths = [f"instrument.background.h{k}" for k, _ in held]
-    out = [Diagnostic(
-        level="info", code="BACKGROUND_POINTS_HELD", where=paths,
-        value=float(len(held)),
-        message=(
-            f"The fit held {len(held)} of the manual background's "
-            f"{len(points)} heights where they were placed (at "
-            + ", ".join(f"{tt:.2f}°" for _, tt in held)
-            + " 2θ). The background-absorption screen measures only refined "
-            "background terms, so it left these heights out."))]
     tt = np.asarray(model.tt, dtype=np.float64)
     z = (np.asarray(model.y_obs, dtype=np.float64)
          - np.asarray(y_calc, dtype=np.float64)) / np.asarray(model.sigma)
     half = BACKGROUND_POINT_WINDOW // 2
-    low = []
+    readings = []
     for k, x in held:
         i = int(np.argmin(np.abs(tt - x)))
         w = z[max(i - half, 0):i + half + 1]
-        reading = float(w.mean() * np.sqrt(w.size))
-        if reading <= BACKGROUND_POINT_Z:
-            low.append((k, x, reading))
+        readings.append((k, x, float(w.mean() * np.sqrt(w.size))))
+    # every held point's reading rides on the info line, so one the warning
+    # passes over still leaves its statistic (DESIGN-RULES Rule 1)
+    out = [Diagnostic(
+        level="info", code="BACKGROUND_POINTS_HELD",
+        where=[f"instrument.background.h{k}" for k, _ in held],
+        value=float(len(held)),
+        message=(
+            f"The fit held {len(held)} of the manual background's "
+            f"{len(points)} heights where they were placed: "
+            + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in readings)
+            + f" (the mean of (obs − calc)/σ over the {BACKGROUND_POINT_WINDOW} "
+            "channels around the point, in standard errors). The "
+            "background-absorption screen measures only refined background "
+            "terms, so it left these heights out."))]
+    low = [(k, x, r) for k, x, r in readings if r <= BACKGROUND_POINT_Z]
     if low:
         out.append(Diagnostic(
             level="warning", code="BACKGROUND_POINT_ABOVE_DATA",
@@ -14344,12 +14347,15 @@ def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
                 + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in low)
                 + " (the mean of (obs − calc)/σ over the "
                 f"{BACKGROUND_POINT_WINDOW} channels around the point, in "
-                "standard errors). A held curve above the background lowers "
-                "the scale and raises Biso."),
+                "standard errors). Either the held curve sits above the "
+                "background there, which lowers the scale and raises Biso, or "
+                "the calculated peak tails run above the data there; the "
+                "difference curve between peaks tells which."),
             suggestion=(
-                "Refine these heights (release the hold on "
+                "Refine these heights ("
                 + ", ".join(f"instrument.background.h{k}" for k, _, _ in low)
-                + ") and refit, or move the points down to the background.")))
+                + ": release a hold with unhold, or free them in a stage) and "
+                "refit, or move the points down to the background.")))
     return out
 
 
