@@ -69,6 +69,7 @@ arrives by moving its row rather than by growing a reader.
 | `FULLPROF_SPECIES_WRITTEN_NEUTRAL` | (warning — from the FullProf `.pcr` **writer**, X-ray files only: pass `write_fullprof_pcr(..., diagnostics=[])`) The `.pcr` twin of `TOPAS_SPECIES_WRITTEN_NEUTRAL`: the `Typ` is the neutral element (`FE` for `Fe+`). A neutron file keys b on the element for every ion, so it substitutes nothing and never fires |
 | `FULLPROF_RHOMBOHEDRAL_RESTATED` | (warning — from the `.pcr` **writer**: pass `write_fullprof_pcr(..., diagnostics=[])`) Assume the phase was already in hexagonal axes. FullProf reads `R -3 c` as hexagonal whatever the cell says, so the file has the hexagonal cell of the same lattice, every cell edge and coordinate held and the scale divided by 9. Free what you mean to refine; the ties between the old parameters are not stated |
 | `FULLPROF_LIMITS_NOT_WRITTEN` | (info — from the `.pcr` **writer**: pass `write_fullprof_pcr(..., diagnostics=[])`) Assume every bound reached the file. A free cell entry's or `Biso`'s two-sided bound is written as an `Nre` limit and reads back; this names one that could not be (held, one-sided, a cell entry the space group ties or fixes, or a rhombohedral cell restated). Read back, that parameter is unbounded |
+| `FULLPROF_BACKGROUND_STRAIGHTENED` | (info) The `.pcr` draws straight lines; `curve="linear"` matches |
 
 The `RECIPE_*` family is the reader of the **PowderLine interchange format**
 (`read_recipe`, `Recipe.diagnostics`) rather than `result.diagnostics`, and it
