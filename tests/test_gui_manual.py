@@ -219,8 +219,10 @@ def test_no_committed_screenshot_is_undeclared():
         return
     shots, themes = _declared_shots()
     declared = {_shot_file(shot.name, theme) for shot in shots for theme in themes}
-    # every file, not one suffix: a picture left in an older format is an orphan too
-    orphans = sorted(p.name for p in SHOTS_DIR.iterdir() if p.name not in declared)
+    # every file, not one suffix: a picture left in an older format is an orphan too.
+    # A dotfile is the OS's (Finder's `.DS_Store`), never a picture.
+    orphans = sorted(p.name for p in SHOTS_DIR.iterdir()
+                     if not p.name.startswith(".") and p.name not in declared)
     assert not orphans, (
         f"committed screenshot(s) make_screenshots.py does not produce: {orphans}"
     )
@@ -282,7 +284,8 @@ def test_nothing_gitignores_the_screenshots():
     """
     import subprocess
 
-    files = sorted(SHOTS_DIR.iterdir())
+    # a dotfile is the OS's and rightly ignored (`.DS_Store`), never a picture
+    files = sorted(p for p in SHOTS_DIR.iterdir() if not p.name.startswith("."))
     assert files, f"no screenshots committed — run {_rel(MAKE_SHOTS)}"
     result = subprocess.run(
         # --no-index: check-ignore answers for a *tracked* file from the index
