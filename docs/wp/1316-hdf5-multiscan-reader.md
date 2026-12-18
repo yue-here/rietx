@@ -320,7 +320,21 @@ The shipping PR carries `Closes #135`.
     no real HDF5 reel measured, and this entry carries the per-file table. The archive
     measurement it asks for needs the maintainer's local files (#1618's last item). Floor:
     "six" became "about five" and the seed is stated.
-  - *Fast selection* (filled in below once the run finishes).
+  - *Fast selection*, on this branch merged with main at `15546d473` (tree `a99a195db`), `[dev]`
+    with h5py 3.16.0, Windows 11 AMD64, `-n auto` under `serial.py`: 18657 passed, 601
+    skipped, 31 xfailed, 11 failed, 1 error, 54:32. Three failures were this branch's. The
+    expected one is `test_an_audited_row_carries_its_evidence`, on the two undated thresholds.
+    `test_every_code_declared_a_warning_has_a_silence_pair` came in with main and wanted a
+    pair for the new warning; `6958a19a0` adds it (64 passed in `test_silence.py`).
+    `test_audit_delta.py::test_the_reader_agrees_with_the_import` saw `_audit.py` change
+    mid-run (the entry's date) and passes alone. The other eight fail on this machine, not on
+    this change: three indexing deadline tests whose 1 ns deadlines do not expire at once on
+    Windows' coarse clock, two `test_merge_replay.py` tests needing a newer `git merge-tree` than git 2.35.1,
+    and, under load, a sphinx build past its 300 s limit (the error), `examples/guides/stage.py`
+    and `indexing.py` each past 900 s, and one events-aggregator duration (passes alone).
+    This WP adds 14 tests: 13 cases over six functions in `test_reader_hdf5.py` and one
+    silence pair. `tests.added_test_times` on the local junit: the six functions cost 1.71 s,
+    1.42 s of it the five-level Poisson null; none joins the slow tail.
   - *Gotchas (Windows):* `serial.py` needs the venv's python as an absolute path; a relative
     `.venv/Scripts/python.exe` did not start. Python's text writers emit CRLF on Windows and
     the repo is `* -text`, so a generator's output (the WP index, the reference pages) must be
