@@ -75,6 +75,7 @@ from ..schemas.instrument import (
     COMPONENT_FIELDS,
     TOF_CONSTANTS,
     BackgroundFixedPlusChebyshev,
+    BackgroundManual,
     BackgroundPSpline,
     Instrument,
     ProfileTOF,
@@ -337,6 +338,10 @@ def background_parameters(bkg) -> list[tuple[str, Parameter]]:
         out = [(f"c{n}", p) for n, p in enumerate(bkg.chebyshev.coefficients)]
         out.append(("scale", bkg.scale))
         return out
+    if isinstance(bkg, BackgroundManual):
+        # a height per placed point, named for what it is rather than as a
+        # coefficient (WP-2382's ruling on the kind's names)
+        return [(f"h{n}", p) for n, p in enumerate(bkg.heights)]
     return [(f"c{n}", p) for n, p in enumerate(bkg.coefficients)]
 
 
