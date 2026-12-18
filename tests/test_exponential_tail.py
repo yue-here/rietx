@@ -801,7 +801,7 @@ def test_gsas_instrument_writers_say_the_tail_was_not_written(which):
         diagnostics = []
         write(ins, diagnostics=diagnostics)
         (row,) = [d for d in diagnostics if d.code == code]
-        assert ("tail_extent" in row.message) is tail
+        assert ("peak tail" in row.message) is tail
 
 
 def test_a_saved_profile_keeps_the_tail_frozen(tmp_path):
