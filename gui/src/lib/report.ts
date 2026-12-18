@@ -305,6 +305,13 @@ export function diagnosticTone(level: string): "bad" | "warn" | "note" {
   return level === "error" ? "bad" : level === "warning" ? "warn" : "note";
 }
 
+/** The word a note leads with: the diagnostic's own level, as the Report tab
+ *  prints it, and `Note.` for `info` or an unknown level. A note at `error`
+ *  is drawn in the error's ink, so its word must say error too (WP-2253). */
+export function levelWord(level: string): "Error." | "Warning." | "Note." {
+  return level === "error" ? "Error." : level === "warning" ? "Warning." : "Note.";
+}
+
 /** The applied suggestion the `/next` Report tab's toast carries (WP-2247).
  *  The frame holds it, so it outlives the bottom panel closing. */
 export interface Applied {

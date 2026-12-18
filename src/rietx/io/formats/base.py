@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import codecs
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -707,6 +707,31 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
             where=["two_theta"],
             suggestion=(f"Check {field} in the file.")))
     return stated or None
+
+
+#: The header line of an APS 11-BM file, ``# Temp (K) =              6.778``.
+_TEMP_K_RE = re.compile(r"[\s#]*Temp \(K\)\s*=\s*(\S+)\s*$")
+
+
+def stated_temperature(lines: Iterable[str]) -> float | None:
+    """The specimen temperature an APS 11-BM header states, in kelvin, or None.
+
+    11-BM writes the same comment block into its ``.fxye`` and ``.xye`` files,
+    so the two readers that claim them ask here.  GSAS-II reads the line into
+    the histogram's Temperature (``G2pwd_fxye.py``, 5.8.4).  Only this spelling
+    is read, because it names both the quantity and the unit.  A value of zero
+    or below is no temperature, the rule ``temperature_k`` has for every reader.
+    """
+    for line in lines:
+        found = _TEMP_K_RE.match(line)
+        if found is None:
+            continue
+        try:
+            value = float(found.group(1))
+        except ValueError:
+            return None
+        return value if 0.0 < value < float("inf") else None
+    return None
 
 
 def pattern_data(path: str | Path, x: Any, intensity: Any,
