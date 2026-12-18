@@ -415,6 +415,12 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       `not exported` or `partly:` with the closest equivalent. A link opens the program's
       part of the manual's new § What an export keeps. The writers' sentences stay in the
       Python diagnostics and the Console. PR #2347.
+- [ ] **TOPAS transparency line confirmed in TOPAS (Mike).** The maintainer, 2026-12-18:
+      "1. accept, and tag mike for a topas run before confirming. don't wait to build it,
+      though." The line `th2_offset = -Rad*(t)*Sin(2*Th);` ships by default. Mike was asked
+      on PR #2347 to run it in TOPAS
+      (https://github.com/yue-here/rietx/pull/2347#issuecomment-7825289812). If TOPAS
+      disagrees, the refusal returns.
 - [x] **TODO for the file runner (#2347):** `reference/gui-menus.md`'s File menu table row
       `Export` and the paragraph under it describe one export at a time. Once the single
       "Export for another program…" window lands, that runner rewrites both; the manual
@@ -728,6 +734,14 @@ npm --prefix gui test && npm --prefix gui run check
   (e) settled call 3 changes what the default writers do: FullProf's displacement,
   transparency, polarisation and preferred orientation, and TOPAS's transparency, were
   refused and are now written. Each FullProf one is measured exact.
+  *Ruling* (the maintainer, 2026-12-18, on these questions): "1. accept, and tag mike for a
+  topas run before confirming. don't wait to build it, though." So the writers' new
+  defaults, `strict` and the two codes `EXPORT_SETTING_CHANGED` and `EXPORT_NOT_READ_BACK`
+  are accepted. TOPAS's transparency line ships by default. Mike (GitHub mustachefeeling)
+  was asked on the PR to run it in TOPAS
+  (https://github.com/yue-here/rietx/pull/2347#issuecomment-7825289812). If TOPAS
+  disagrees, the refusal returns. The open checklist item "TOPAS transparency line
+  confirmed in TOPAS (Mike)" tracks it.
   *Generality* (the `generality-review` agent, 2026-12-17, on the branch diff; condensed from
   its eight sections to each verdict and finding):
   - **EXPORT_SETTING_CHANGED (code, tier 1, ambiguity 1, warning): holds.** It records a
