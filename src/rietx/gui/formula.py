@@ -23,8 +23,9 @@ parse and back after it.  A name is one of these, tried in order:
 4. a path inside the instrument (``zero``, ``profile.w``);
 5. an atom's label and a field (``O5.biso``), the label unique across phases.
 
-A bare atom label (``CA1``) is refused with the fields it could mean, since
-an atom has several values and the text does not say which.
+A bare atom label (``CA1``), in its own case, is refused with a field it
+could mean, since an atom has several values and the text does not say
+which.  A name matching a label only with case folded is a user variable.
 
 The design is the GUI workshop's round 10 (8 November 2026): linear ties are
 stored as ties and never as text, and nothing is created behind the user's
@@ -154,12 +155,11 @@ def _resolver(ref):
                     return hits[0]
         return None
 
-    def atom(name: str) -> str | None:
-        """The atom label ``name`` is, as ``resolve`` reads a label."""
-        if name in labels:
-            return name
-        folded = [k for k in labels if k.lower() == name.lower()]
-        return folded[0] if len(folded) == 1 else None
+    def atom(name: str) -> bool:
+        """Whether ``name`` is an atom's label, in its own case.  A name that
+        matches only when case is folded (``b`` in LaB6) stays free for a
+        user variable, so ``Create b`` is still offered."""
+        return name in labels
 
     return resolve, variables, atom
 
@@ -246,14 +246,13 @@ def read(ref, path: str, text: str) -> Reading:
             # the grammar's names carry no dots, so the parse would only
             # say it cannot read the dot
             raise FormulaRefused(f"There is no parameter called {name}.")
-        if target is None and atom(name) is not None:
+        if target is None and atom(name):
             # an atom has several values, so a bare label leaves the choice
             # open: surfaced, never settled by which one is likelier
             # (design Rule 1; the maintainer's round-3 question, 2026-12-18)
-            label = atom(name)
             field = path.rsplit(".", 1)[-1] if _ATOM_PATH.match(path) else "occ"
             raise FormulaRefused(
-                f"{label} is an atom. Name one of its values, such as {label}.{field}.")
+                f"{name} is an atom. Name one of its values, such as {name}.{field}.")
         if target is None:
             return name
         key = next((k for k, v in stand_in.items() if v == target), None)

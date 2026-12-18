@@ -6244,9 +6244,14 @@ def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
     for path, field in [("phases.0.atoms.1.occ", "occ"), ("phases.0.atoms.1.biso", "biso"),
                         ("phases.0.scale", "occ")]:
         with pytest.raises(formula.FormulaRefused) as refused:
-            read(ref, path, "= 1 - la")
+            read(ref, path, "= 1 - La")
         assert str(refused.value) == f"La is an atom. Name one of its values, such as La.{field}."
         assert refused.value.code is None
+    # a name matching a label only with case folded is still a variable to
+    # create, so `b` in LaB6 keeps its Create offer
+    with pytest.raises(formula.FormulaRefused) as refused:
+        read(ref, "phases.0.scale", "= 2*b")
+    assert refused.value.code == "UNKNOWN_VARIABLE" and refused.value.target == "vars.b"
 
 
 def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
