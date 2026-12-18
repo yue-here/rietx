@@ -1093,7 +1093,7 @@ def params_probes(state):
             ink = p.locator(f"section.model button.ink[data-path='{path}']")
             ink.scroll_into_view_if_needed()
             p.wait_for_timeout(900)
-            ink.click(modifiers=["Meta"])
+            ink.click(modifiers=["ControlOrMeta"])  # Ctrl off a Mac (WP-2385)
         click_value(follower)
         _see(pop.get_by_text("2 values"))
         _btn(pop, "Make equal").click()
