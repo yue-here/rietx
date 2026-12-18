@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; params round 2 (x, y, z heads, the U^ij tensor's one box, the formula hint, the wider name list, the ⋯'s clearances) is built and four of its visual choices wait on the maintainer; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow is fixed (the panel opens at the atom table's width); the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-18 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; params round 2 (x, y, z heads, the U^ij tensor's one box, the formula hint, the wider name list, the ⋯'s clearances) is built and four of its visual choices wait on the maintainer; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow is fixed (the panel opens at the atom table's width); the swap is built (`/` serves the new page, the old one is deleted, the manual's screenshots are retaken as WebP) and waits on the maintainer's third review page and on #2368 and WP-2382
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -208,7 +208,7 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       export, we should also have other code. For example, Topaz GSAS for prof."). Rows for
       TOPAS, FullProf, GSAS-II and GSAS, through the package's own writers, each row's tooltip
       saying what its file leaves out.
-- [ ] **The manual rewritten** (precondition 3): `start/gui-quickstart.md`,
+- [x] **The manual rewritten** (precondition 3): `start/gui-quickstart.md`,
       `reference/gui-guide.md`, `reference/gui-power.md` for the new page, including History's
       Graph and Table views (WP-2211 ruling 5) and how a Refine ran (WP-2227);
       `make_screenshots.py` driving `/`; every GUI screenshot retaken; the new tab names in
@@ -218,9 +218,13 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       `panels.json` holds the new tab names. Left: the swap's PR sets `PAGE = ""`, and the
       screenshots wait on the maintainer's question below. Five of the fifteen committed shots
       no longer match the page.
+      *Done 2026-12-18 (the swap):* `PAGE = ""`, and all fifteen shots retaken at `/`, light
+      and dark, as lossless WebP (the screenshot item below).
 - [ ] **The maintainer looks at every screen** (precondition 4): one review page in
       `yue-here/rietx-review` (`docs/wp/TEMPLATE-screenshots.md`), whole windows at 1440 × 900,
       light and dark, each screen of the new page beside the prototype. No PNG lands in rietx.
+      *State 2026-12-18:* the third page shows the page served at `/` on the swap's branch:
+      https://github.com/yue-here/rietx-review/blob/adfa4d9249cff8e96eff3f58cb7f1cffb0bf995b/2378/round-3/README.md. It waits on the maintainer's answer.
 - [x] **Question 2 of the review page, the stage badges** (Yue, 2026-12-17: "Question 2. A").
       Under Staged plan the stage number replaces the groups' boxes only, as built in PR #2318:
       the group heads and the atom table's Position, Occ and Biso heads. Every row and atom cell
@@ -518,11 +522,14 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [x] **The name list's popover is wider** (params round 2). The maintainer, 2026-12-17:
       "You can widen the popover." No line's name or words are cut with two phases' full
       paths, and the window clamps it.
-- [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
+- [x] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
-- [ ] Skill: none expected. The agent skill drives the Python API, and the GUI's pages are not in
+      *Built 2026-12-18 in PR #<PR>*; it merges only after the maintainer approves the third
+      review page. The dist is rebuilt by CI's bot on merge.
+- [x] Skill: none expected. The agent skill drives the Python API, and the GUI's pages are not in
       it. Check `docs/skill/rietx/` for `--new` or `/next` before closing.
+      *Checked 2026-12-18:* neither appears in `docs/skill/rietx/` or `.claude/skills/`.
 
 ## Acceptance
 
@@ -552,6 +559,52 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-18, the swap** — `rietx gui` now opens the rebuilt page at `/`, and it is the
+  only page. The first page, its nineteen panels and the `--new` flag are deleted, and `/next`
+  answers 404. The manual's fifteen screenshots are retaken from `/` in both themes, as
+  lossless WebP: the same pixels as before in 40 % fewer bytes. Nothing a user did on the old
+  page is lost, since every inventory row has a home on the new one (row 13 of the
+  milestone). The PR waits on the maintainer's third review page, and on #2368 and WP-2382
+  merging into it.
+  *Done*: deleted `gui/src/App.svelte`, `App.test.ts`, `main.ts`, the old `gui/index.html`,
+  19 panels (`Exports.test.ts` with them), and `lib/seriesChart.ts` and `lib/tabs.ts`, which
+  only those panels imported (import closure re-measured on this tree). `gui/next.html` moved
+  onto `gui/index.html`. `vite.config.ts` builds one pass into `app.js`, `app.css` and named
+  chunks. `server.py` serves `/` and `/index.html` only; `NEXT_PAGES` and `--new` are gone.
+  Settled by Claude under this WP's "Nobody outside the project bookmarks it": `/next` goes
+  with no redirect. The recovery copy's Model arm was client-only (`lib/recovery.ts`; the
+  server's `recovery.py` stores the client's open dict), so the client drops it on read and an
+  old copy holding only that arm reads as none. The tests moved as § The tests that move
+  lists: the layout test's 20 old-page cases and the terms-box case are cut; `test_gui_browser`
+  reads the Pattern graph's inks; `test_structure3d_browser` opens the Structure graph tab;
+  the peaks test is folded into `next/Candidates.test.ts` and the layout test's Judge step;
+  every other browser test, `test_gui_panel_width_browser` from #2366 included, opens `/`.
+  `test_gui_palette`'s theme test now holds the Settings tab's three choices equal to
+  `viz/theme.THEME_CHOICES`. `gui/CLAUDE.md` lost 14 lines on deleted files, and every
+  section header now names its `next/` file. Screenshots: the ruling and measurement are in
+  the screenshot item above; `make_screenshots.py` gains `SUFFIX`, which
+  `test_gui_manual.py` reads.
+  *Measured*: the 30 shots total 2.84 MB as palette PNG and 1.74 MB as WebP (`du`).
+  `[dev]` + playwright venv, CPython 3.12 arm64, macOS, on this branch with main at
+  0b672009b merged: vitest 84 files, 1123 passed; svelte-check 0 errors, 0 warnings, 514
+  files; every `tests/*_browser.py` under `-n 4`: 221 passed, 2 skipped, before main's merge,
+  and the 8 cases of `test_gui_panel_width_browser.py` passed at `/` after it; fast
+  selection (through the shared lock, beside the review drivers) 18 955 passed, 559 skipped, 31 xfailed, none failed; ruff clean; Vale 0 errors; `tests.reader_output` unchanged.
+  *Review*: `/code-review high --fix` found two. Fixed: the screenshot checks read every
+  file in the folder, so Finder's `.DS_Store` failed them; they skip dotfiles now. Declined:
+  "the committed dist is the old page". That is this repository's rule: a branch carries no
+  dist, and CI's bot rebuilds it on main after the merge.
+  *Not done*: about 60 exports in kept `lib/` modules are now read only by their own tests
+  (for example `resize.ts`'s `MODEL_MIN`, `modelThreshold`, `seriesCompact`, `fitColumns`,
+  `model.ts`'s `PROFILE_ROWS`). `app.css` keeps rules only the old page used. Both are
+  dead-code follow-ups with no behaviour, left so this PR deletes files and does not edit
+  kept ones. `gui/STYLE.md` lines 66 and 67 still say "Today's" of two `app.css` rules that
+  still exist; left as they are true. `gui/src/next/` keeps its name, so the in-flight PRs
+  touching it still merge.
+  *For the maintainer*: one question, on the third review page (https://github.com/yue-here/rietx-review/blob/adfa4d9249cff8e96eff3f58cb7f1cffb0bf995b/2378/round-3/README.md): do these
+  screens clear the swap?
+  Next: merge #2368 and the WP-2382 branch into this one as each lands, re-run the browser
+  tests, and mark the PR ready once both are in and the maintainer has approved.
 - **2026-12-18, panel width** — The model panel now opens at the width the project's atom
   table needs. This answers the U^ij overflow item above. PR #2366 carries this work.
 
