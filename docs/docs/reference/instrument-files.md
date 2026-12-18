@@ -139,7 +139,7 @@ A GSAS `.EXP`, a TOPAS `.inp` and a FullProf `.pcr` are whole refinements, read 
 
 ### Writing a .prm
 
-`write_gsas_prm(instrument, path, header=, diagnostics=)` writes what the reader reads back: the wavelengths with `KRATIO`, the polarisation, `GU`, `GV`, `GW`, `LX` and `LY` converted back into centidegrees, and `S/L` and `H/L`.
+`write_gsas_prm(instrument, path, header=, diagnostics=, strict=)` writes what the reader reads back: the wavelengths with `KRATIO`, the polarisation, `GU`, `GV`, `GW`, `LX` and `LY` converted back into centidegrees, and `S/L` and `H/L`.
 `GP` and the coefficients past position 8 are written at 0.
 The file is written in latin-1, the encoding the reader decodes.
 
@@ -156,6 +156,11 @@ Refused by name:
 - a second line whose weight is outside 0 < w ≤ 2, the range a `KRATIO` means;
 - a value `read_gsas_prm` refuses, so that every file written reads back: a negative `profile.w` or `profile.x`, an `x` and `y` whose Lorentzian width X/cos θ + Y·tan θ is negative anywhere below 2θ = 180°, and a wavelength, a polarisation or an axial ratio outside the bounds of `Instrument.debye_scherrer`, the preset the reader builds on;
 - a time-of-flight bank, and any non-finite value.
+
+With `strict=False` and `diagnostics=[]` the writer writes two of these anyway and names each as [`EXPORT_SETTING_CHANGED`](diagnostics-projects.md#export_setting_changed).
+A third emission line is left out and the first two are kept.
+A zero shift is written as `ZERO` in centidegrees, the unit GSAS-II's import reads it in (`GSASIIfiles.py` in GSAS-II 5.8.4 divides the field by 100). GSAS itself has not confirmed that unit.
+The rest stay refused.
 
 A fit can end on an `x` and `y` the pair rule refuses, because the fit keeps the width positive only at the reflections it fitted.
 The refusal names the 2θ where the width turns negative.

@@ -1,8 +1,7 @@
 # WP-2249 — the Judge step prints caveats and engines in words, from `rietx.help`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-12 — task 5 (both volume caveats cap) in PR #2038; the iron case settled (ruling B stands); one question to Yue: the small side's label
+Milestone: gui-overhaul · Status: ✅ 2026-12-17 — closed: the small-volume caveat reads "cell under 15 Å³" (PR #2314)
 Depends on: —
-Priority: P3 2026-12-02 — a view over what the fit already knows: the code words are readable to an expert, and the manual's table translates them
 
 ## Goal
 
@@ -49,7 +48,8 @@ Bail" under it contradicts the heading. The candidates say "whole-pattern" inste
 | `search_incomplete` | search stopped early | prototype |
 | `shift_allowance_assumed` | zero shift not measured | ruled by Yue 2026-12-03 (B) |
 | `bravais_ambiguous` | lattice symmetry unclear | prototype |
-| `volume_unphysical` | implausible volume | ruled by Yue 2026-12-03 (B) |
+| `volume_too_small` | cell under 15 Å³ | ruled by Yue 2026-12-17, replacing his 2026-12-03 "cell too small for one atom", which is false for a real one-atom cell under 15 Å³ |
+| `volume_too_large` | predicts many more peaks than observed | ruled by Yue 2026-12-03, splitting `volume_unphysical` ("implausible volume", his ruling B of the same day) |
 | `supercell_refuted` | a smaller cell explains it | prototype |
 | `dichotomy` | dichotomy | prototype |
 | `svd` | SVD | prototype |
@@ -57,11 +57,11 @@ Bail" under it contradicts the heading. The candidates say "whole-pattern" inste
 
 **The volume caveat splits in two** (task 4). Yue asked what "implausible volume" means, and the
 fourth session's answer was that one name covers two tests. A cell under 15 Å³
-(`engines.DEFAULT_MIN_VOLUME`) is too small to hold an atom. A cell over 1.5 times Smith's (1977)
+(`engines.DEFAULT_MIN_VOLUME`) is below the search's default volume floor. A cell over 1.5 times Smith's (1977)
 estimate (`quality.VOLUME_ENVELOPE_SLACK` × `quality.volume_envelope`) predicts many more lines than
 the pattern shows down to its 20th line's d-spacing. *Ruled by Yue, 2026-12-03:* split the caveat
 into one member per cause, labelled "cell too small for one atom" and "predicts many more peaks than
-observed". The split reaches past the Judge step: `IndexCaveat`, `INDEX_REFUTING_CAVEATS`,
+observed". The small side's label is "cell under 15 Å³" since Yue's ruling of 2026-12-17. The split reaches past the Judge step: `IndexCaveat`, `INDEX_REFUTING_CAVEATS`,
 `consensus.caveats_for`, the `INDEX_VOLUME_UNPHYSICAL` diagnostic, `rietx.help`, `_audit.py`, the
 manual's gate table and the agent skill's diagnostic rows.
 
@@ -75,7 +75,8 @@ whether each should refute or cap. His answer is recorded in WP-2007 § Inherite
 > so the follow-up brings Yue a corrected label with the change.
 
 So a candidate whose only shortfall is its volume reads `medium` at best, never `low` for that
-reason alone. The labels stay as ruled until Yue picks a corrected small-side label.
+reason alone. Yue picked the corrected small-side label on 2026-12-17: "cell under 15 Å³", the only
+option true on every cell the caveat can fire on (§ Handover log, 2026-12-17).
 
 **Where the words live.** `rietx.help` is the one home for what a name is (root CLAUDE.md
 § Conventions). Each arm is crossed against its live vocabulary both ways by `tests/test_help.py`,
@@ -121,6 +122,8 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
   § Context, "Both volume caveats cap"): the gate, its tests, `rietx.help`, `_audit.py`, the
   indexing-thresholds note, the manual's gate table and the skill rows. A corrected small-side
   label goes to Yue as a brief.
+- [x] 6. The small side's label becomes "cell under 15 Å³" (Yue, 2026-12-17): the caveat's label
+  and title and the `INDEX_VOLUME_TOO_SMALL` title in `rietx.help`, and the table above.
 - [x] Skill: none. An agent reads `confidence_caveats` and `found_by` as names through the API,
   and the reference row it needs is already the manual's table.
 
@@ -140,6 +143,49 @@ The design prototype's caveat and engine words (the GUI workshop, round 11). The
 table, `docs/docs/reference/indexing.md` § The confidence gate.
 
 ## Handover log
+
+### 2026-12-17 — closed: the small-volume caveat reads "cell under 15 Å³" (PR #2314)
+
+The last open question is answered and the WP is closed. An indexing candidate whose cell is
+under 15 Å³ now carries the chip "cell under 15 Å³" on the Judge step, where it read "cell too
+small for one atom". The old words were false for a real one-atom cell under 15 Å³, such as the
+primitive cell of copper or iron. The new words state the test that fired and claim nothing about
+atoms. Nothing else changes: the caveat's name in the API, its grade cap and its diagnostic
+message are as they were.
+
+- *Ruled by Yue, 2026-12-17, relayed by the shift lead:* "3. Go with your lean." Item 3 of the
+  lead's message was this WP's label question (For Yue (2) in the sixth session's entry), and the
+  lean stated there was "cell under 15 Å³", called a clear call: the only option true on every
+  cell the caveat can fire on, and it names the actual test.
+- *Done.* In `src/rietx/help.py`, the `volume_too_small` entry's label and title ("cell under
+  15 Å³", "Cell under 15 Å³") and the `INDEX_VOLUME_TOO_SMALL` diagnostic's title ("The cell is
+  under 15 Å³"), mirroring the large side's label-and-title pair. The 15 is a literal, as every
+  help entry writes it, and the descriptions already quoted 15 Å³ and needed no change. § Context's
+  word table gains the two split rows in place of the stale `volume_unphysical` row, and its two
+  paragraphs name the new label. No test pins the label, the GUI reads it from `/api/help`, and
+  the manual's reference pages are generated at build, so no dist rebuild and no page edit.
+  `git grep -i "too small for one atom"` now finds only the dated records in this WP and WP-2007.
+- *Not changed.* The diagnostic's message still prints the floor from
+  `engines.DEFAULT_MIN_VOLUME`. WP-2007's § Inherited quotes the 2026-12-03 ruling verbatim,
+  including the old label, and stays a record.
+- *Measured* (`[dev]` venv, macOS arm64, Python 3.12, on this branch with `origin/main`
+  8ac8c38bf merged, under the shift's serial lock, load average 40-60): the fast suite 18629
+  passed, 571 skipped, 31 xfailed, 1 failed, 23 errors. No test was added. The 23 errors are the
+  manual build's 300 s timeout (`@manual-build`), and the one failure is a wall-clock assertion
+  in `test_events_aggregator.py` (2.36 s against a bar of 2.39 s); both are rerun alone below.
+  Rerun at `-n 2`: `test_manual.py` and `test_events_aggregator.py` 77 passed, so the manual
+  builds warning-free with the new text. `test_help.py`'s anchor test hit the same 300 s build
+  timeout twice more, once alone, so it is unconfirmed here and CI is its gate. This branch
+  changes no anchor. `test_docs_consistency.py` 60 passed, 1 skipped.
+- *Review.* `/code-review high --fix` found nothing important and changed nothing.
+- *Reader output.* `python -m tests.reader_output` exits 0, unchanged against the merge-base
+  595beb1ef. Its one fit is a Rietveld fit, which indexes nothing. Yue ruled this exact label.
+- *Gates.* Ruff clean. CI's Vale steps: 0 errors, 314 warnings, none on a line this branch
+  wrote (the two generated lines carrying the new text draw only the existing description's
+  "caller" warning).
+
+Next: none. The WP is closed; the floor itself and the small side testing the fixed 15 Å³ rather
+than the caller's `min_volume` stay WP-2007's.
 
 ### 2026-12-12 — the iron case settled: ruling B stands (PR #2203)
 
