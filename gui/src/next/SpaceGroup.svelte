@@ -261,6 +261,9 @@
     margin-top: 12px;
     overflow-y: auto;
     border-bottom: 1px solid var(--line);
+    /* the sticky heads' height (a line, 8px of padding and their rule), so
+       a row ↑ walks to is scrolled clear of them, never under them */
+    scroll-padding-top: calc(1lh + 9px);
   }
 
   .sgrow {

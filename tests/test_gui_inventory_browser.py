@@ -1208,6 +1208,17 @@ def params_probes(state):
         from rietx.gui.symmetry import space_group_table
         numbers = {r["xhm"]: str(r["number"]) for r in space_group_table()}
         assert numbers[field.input_value()] == number, (field.input_value(), number)
+        # a row the arrow keys walk to above the view lands clear of the heads
+        field.fill("P")
+        field.focus()
+        for key in ["ArrowDown"] * 20 + ["ArrowUp"] * 8:
+            p.keyboard.press(key)
+        _frames(p)
+        hidden = listing.evaluate("""(l) => {
+          const edge = l.querySelector('.head').getBoundingClientRect().bottom;
+          return l.querySelector('[role=option][aria-selected=true]').getBoundingClientRect().top
+            - edge; }""")
+        assert hidden >= -0.5, hidden
 
     def atom_menu(p):
         open_band(p, "LaB6")
