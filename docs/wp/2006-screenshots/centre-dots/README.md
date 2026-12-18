@@ -11,9 +11,9 @@ structured, with Claude's judgement where space is short.
 
 | | Before | After |
 |---|---|---|
-| Rebuilt GUI, History, one node | <img src="history-details-before.png" width="420"> | <img src="history-details-after.png" width="420"> |
-| Rebuilt GUI, History, two nodes compared | <img src="history-compare-before.png" width="420"> | <img src="history-compare-after.png" width="420"> |
-| Rebuilt GUI, Series, Run | <img src="series-run-before.png" width="420"> | <img src="series-run-after.png" width="420"> |
-| Rebuilt GUI, Series, Results | <img src="series-results-before.png" width="420"> | <img src="series-results-after.png" width="420"> |
-| Today's GUI, header | <img src="today-header-before.png" width="420"> | <img src="today-header-after.png" width="420"> |
-| Today's GUI, History | <img src="today-history-before.png" width="420"> | <img src="today-history-after.png" width="420"> |
+| Rebuilt GUI, History, one node | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/history-details-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/history-details-after.png" width="420"> |
+| Rebuilt GUI, History, two nodes compared | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/history-compare-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/history-compare-after.png" width="420"> |
+| Rebuilt GUI, Series, Run | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/series-run-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/series-run-after.png" width="420"> |
+| Rebuilt GUI, Series, Results | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/series-results-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/series-results-after.png" width="420"> |
+| Today's GUI, header | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/today-header-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/today-header-after.png" width="420"> |
+| Today's GUI, History | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/today-history-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/centre-dots/today-history-after.png" width="420"> |

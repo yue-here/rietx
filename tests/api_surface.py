@@ -94,7 +94,7 @@ DEFERRED_PATH = TESTS_DIR / "api_surface_deferred.txt"
 #: 47 on 2026-11-17: `ZLine`'s fields and `RigidBody.zmatrix_origin` (WP-1814), the
 #: Z-matrix body's schema beyond the two names the TOPAS page documents, deferred with
 #: `BodyTorsion` and `Phase.rigid_bodies` for the same reason.
-DEFERRED_CEILING = 47
+DEFERRED_CEILING = 45
 
 
 # --- what is off the surface, and why -------------------------------------
