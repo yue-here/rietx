@@ -52,6 +52,7 @@ from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import (
     HUMP_FWHM_MIN,
+    BackgroundManual,
     HumpComponent,
     PeakComponent,
     RoughnessSuortti,
@@ -355,9 +356,13 @@ def _parameter_paths() -> set[str]:
     # a declared spectrum, since ITYP 0 (the default) has no coefficient rows
     bank.source.incident_spectrum = IncidentSpectrum(
         itype=3, coefficients=[Parameter(value=1.0)] * 12)
+    # a manual background, whose heights (``instrument.background.h0`` …)
+    # exist on no other kind's table (WP-2382)
+    manual = plain.model_copy(update={"background": BackgroundManual.from_points(
+        [10.0, 30.0, 50.0], [120.0, 100.0, 95.0])})
     models = [(make_lab6(), plain), (make_rutile(vary_coords=True), plain),
               _fully_declared(), _magnetic(), (make_lab6(), bank),
-              (_distortion(), plain)]
+              (_distortion(), plain), (make_lab6(), manual)]
     paths: set[str] = set()
     for structure, instrument in models:
         paths.update(entry.path for entry in ParameterTable(structure, instrument).entries)
