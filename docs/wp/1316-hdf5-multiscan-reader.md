@@ -195,6 +195,7 @@ The shipping PR carries `Closes #135`.
     block). Help entry, `help_keys.json`, five audit rows, a skill row in all three copies, a
     row in the manual's pattern-files table, the `io/CLAUDE.md` hdf5 row and a release-note
     fragment. Tests: 13 in `test_reader_hdf5.py` (six functions, two parametrised).
+  - *Budget:* the hdf5 row was cut to a clause (114 B net) to fit `io/CLAUDE.md`'s byte budget.
   - *Review:* `/code-review high --fix` (first runner, `754ab9c76`) found six; five fixed (an
     errors dataset with no positive entry skipped the check; the null test's two lowest means
     never reached it at 104 points; "1 or more" became "near 1"; the help's floor counted the
