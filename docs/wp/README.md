@@ -89,6 +89,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | 2026-12-17 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-17 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2380](2380-the-forward-seam-one-contribution-per-scattering-kind.md) | The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind | 2026-12-17 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
+| [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-18 | P3 | [gui-overhaul](#gui-overhaul) |
 
 ## Next, by priority
 
@@ -574,7 +575,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | 🔄 2026-12-17 | P2 | — ([2243](2243-the-series-workflow.md) soft) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 🔄 2026-12-17 | P2 | [2214](2214-the-gui-rebuild-plan-and-inventory.md), [2243](2243-the-series-workflow.md) |
 | [2379](2379-the-gui-rulebooks-visual-rules-move-to-the-style-guide.md) | The GUI rulebook's visual rules move to the style guide | ✅ 2026-12-17 | — | — |
-| [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | ⬜ | P3 | — |
+| [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 🔄 2026-12-18 | P3 | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 
