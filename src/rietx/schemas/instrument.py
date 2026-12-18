@@ -1653,6 +1653,16 @@ def box_in_use(profile) -> bool:
                          getattr(profile, "box_b", None)))
 
 
+def tail_in_use(instrument) -> bool:
+    """Whether an instrument draws the one-sided exponential tail (WP-2351):
+    a ``tail_extent`` peak equation declared, whatever it evaluates to,
+    since a declared tail is drawn (an extent of 0 is the line itself, but
+    a free coefficient moves it).  What a writer that has no statement for
+    the term asks before writing an instrument without it."""
+    return any(eq.target == "tail_extent"
+               for eq in getattr(instrument, "peak_equations", None) or ())
+
+
 def _declared_box(name: str) -> Parameter:
     """The range and unit a declared box coefficient takes (WP-2324)."""
     lo, hi = BOX_BOUNDS[name]
@@ -2510,10 +2520,11 @@ class Instrument(_InheritsDeclaredDefaults):
     #: by retightening seven presets.
     extra_components: list[ExtraComponent] = Field(default_factory=list)
     #: Peak equations at the pattern level (WP-2107): a ``shift`` in θ and 2θ
-    #: that moves every phase's peaks, as a 2θ calibration curve does.  The
-    #: list holds at most one equation per target, and the instrument's takes
-    #: ``shift`` alone and reads no reflection (:func:`~rietx.schemas.
-    #: peak_equation.check_level`).  Coefficients are entries at
+    #: that moves every phase's peaks, as a 2θ calibration curve does, and a
+    #: ``tail_extent``, the signed length of a one-sided exponential every
+    #: line is convolved with (WP-2351).  The list holds at most one equation
+    #: per target, and the instrument's takes those two alone and reads no
+    #: reflection (:func:`~rietx.schemas.peak_equation.check_level`).  Coefficients are entries at
     #: ``instrument.peak_equations.<j>.<name>``, a path no preset's glob
     #: reaches, so only a stage the caller writes frees one.  Empty is exactly
     #: off, as ``extra_components`` is.

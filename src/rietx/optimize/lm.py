@@ -1096,7 +1096,7 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
                         inequalities: list[LinearInequality] | None = None
                         ) -> float | None:
     """½∂²S/∂θ_i² at ``x``, by a second difference of ``S = rᵀr``: central,
-    or one-sided into the box at a bound.
+    or one-sided into the feasible side at a bound or a row's face.
 
     The step is ``h = ε^¼·max(|θ_i|, 1)``.  The difference's truncation error
     is ``h²·S⁗/12`` and its rounding error about ``4u·S/h²`` (u = ε/2), so
@@ -1116,26 +1116,42 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
     bound with a column that vanishes there, kept its flat diagonal, and the
     stage stopped at its start cost (WP-1955, #1991: an FCJ aperture on 0).
 
-    Returns ``None`` when the two outer points cannot both lie in the box, or
-    when either crosses a row of ``inequalities``, where the model is
-    clamped, or when the difference is under what fp64 resolves against S
-    (:data:`_PREDICTED_FLOOR`), or not finite.  It may be negative.
+    A row of ``inequalities`` is a bound on a combination of coordinates, so
+    the same rule holds at its face.  Where either central point crosses a
+    row (:meth:`LinearInequality.crossed`), as for a parameter whose tied
+    bound is a row (``tied_bound_inequalities``), the difference is the
+    one-sided one whose two points cross none.  A point past a row is never
+    evaluated, since the model is clamped there.  The three stencils are
+    tried in the order central, forward, backward, so a point the central
+    one measures reads as before.  An :attr:`~LinearInequality.interior`
+    row is the exception, and a central stencil crossing one returns
+    ``None`` as before: its face is a √ kink (the Stephens cone), where the
+    curvature goes as distance^(−3/2), so a reading ``h`` inside it, held
+    for the rest of the stage, would over-read it everywhere further in.  On
+    ``(0.3 − √φ)·e^(−t)`` at φ = 0 it read 1.3e6, against 10.3 for
+    ‖e^(−t)‖² (WP-1955 task 10).
+
+    Returns ``None`` when no stencil has both outer points in the box and
+    on the feasible side of every row, or when the difference is under what fp64 resolves
+    against S (:data:`_PREDICTED_FLOOR`), or not finite.  It may be
+    negative.
     """
     h = _CURVATURE_STEP * max(abs(float(x[i])), 1.0)
-    if x[i] - h >= lo[i] and x[i] + h <= hi[i]:
-        outer = (h, -h)                 # central
-    elif x[i] + 2.0 * h <= hi[i] and x[i] - h < lo[i]:
-        outer = (h, 2.0 * h)            # forward, from a lower bound
-    elif x[i] - 2.0 * h >= lo[i] and x[i] + h > hi[i]:
-        outer = (-h, -2.0 * h)          # backward, from an upper bound
+    for outer in ((h, -h), (h, 2.0 * h), (-h, -2.0 * h)):   # central, forward, backward
+        if not (lo[i] <= x[i] + min(outer) and x[i] + max(outer) <= hi[i]):
+            continue
+        steps = []
+        for d in outer:
+            e = np.zeros_like(x)
+            e[i] = d
+            steps.append(e)
+        hit = [iq for iq in inequalities or ()
+               if any(iq.crossed(x, e) for e in steps)]
+        if not hit:
+            break
+        if outer[0] == -outer[1] and any(iq.interior for iq in hit):
+            return None                 # an interior row's face is not smooth
     else:
-        return None
-    steps = []
-    for d in outer:
-        e = np.zeros_like(x)
-        e[i] = d
-        steps.append(e)
-    if any(iq.crossed(x, e) for iq in inequalities or () for e in steps):
         return None
     r_a, r_b = residual(x + steps[0]), residual(x + steps[1])
     s_a, s_b = float(r_a @ r_a), float(r_b @ r_b)
