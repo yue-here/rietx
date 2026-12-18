@@ -278,6 +278,13 @@
     color: var(--muted);
   }
 
+  /* a greyed row reads as a disabled one does (app.css's button:disabled),
+     so the menu has one grey */
+  .item.dim {
+    opacity: 0.45;
+    cursor: default;
+  }
+
   /* the tick's column is kept on every row, so the labels share one edge */
   .mark {
     flex: none;
