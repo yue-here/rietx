@@ -312,3 +312,49 @@ def test_the_folder_list_draws_rows_not_boxes(page):
     page.keyboard.press("Escape")
     browse.wait_for(state="detached")
     page.keyboard.press("Escape")
+
+
+def test_the_formula_names_write_an_instrument_value_short(page, served):
+    """Yue, 2026-12-18 ("go on all", answering round 3's item 54 question):
+    the formula popover's name list writes an instrument value by the short
+    name the reader already takes, `geometry.sample_displacement` for
+    `instrument.geometry.sample_displacement`. Every short name the list shows
+    is one the server's reader resolves back to its path, and fluorapatite's
+    popover then fits: inside the window, no name or words cut."""
+    _browser, port = served
+    client = Client(port)
+    rows = client.get("/api/params")[1]["parameters"]
+    instrument = [r["path"] for r in rows if r["path"].startswith("instrument.")
+                  and r["refinable"] and ".background." not in r["path"]]
+    assert instrument
+    cell = page.locator("section.model button.ink[data-path='phases.0.cell.a']")
+    cell.scroll_into_view_if_needed()
+    page.wait_for_timeout(900)
+    cell.click()
+    page.locator("#value-popover").get_by_role("button", name="Use a formula", exact=True).click()
+    names = page.locator("#formula-names .name .nm")
+    names.first.wait_for()
+    shown = names.all_inner_texts()
+    assert not [n for n in shown if n.startswith("instrument.")], shown
+    for path in instrument:
+        short = path[len("instrument."):]
+        assert short in shown, (short, shown)
+        # the server's reader takes the short name back to the path; the
+        # offset keeps the trial cell inside its bounds
+        status, reading = client.post("/api/params/formula",
+                                      {"path": "phases.0.cell.a", "formula": f"= {short} + 9.4"})
+        assert status == 200, reading
+        assert reading["terms"] == {path: 1.0}, reading
+    cut = page.locator("#formula-names").evaluate("""(list) => [...list.querySelectorAll('.nm, .what')]
+      .filter((e) => e.scrollWidth > e.clientWidth + 0.5).map((e) => e.textContent)""")
+    assert not cut, cut
+    box = _box(page.locator("#value-popover"))
+    view = page.viewport_size
+    assert 0 <= box["x"] and box["x"] + box["width"] <= view["width"], box
+    assert 0 <= box["y"] and box["y"] + box["height"] <= view["height"], box
+    em = float(_style(page.locator("#value-popover"), "fontSize").removesuffix("px"))
+    # measured 48.9em with the full paths (round 3); about 42em expected now
+    print(f"fluorapatite formula popover: {box['width'] / em:.1f}em")
+    assert box["width"] / em < 46, box["width"] / em
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
