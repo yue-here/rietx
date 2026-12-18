@@ -228,12 +228,12 @@ every free parameter: equation {eq}`est-derived` of
 [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),
 with the background curve as the derived quantity. `rietx.gui.background`
 computes it. A free scale or Biso that trades against the background
-therefore widens it. The band is drawn at ±3 esd, and `Band drawn` at `×5` or
-`×20` draws it wider still. The title follows it, to ±15 or ±60 esd. A
-multiplier exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
+therefore widens it. `Band` chooses ±3 esd, the default, or ±15 or ±60 esd to
+see a thin band. The title follows. A
+wider band exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
 converges it describes the curvature there and nothing more. With no background
 term free there is no band, the title says `Background` alone, and the tooltip
-on `Band drawn` says why. The route
+on `Band` says why. The route
 behind it is `GET /api/background`.
 
 ```{image} ../screenshots/background-graph-light.png
@@ -465,18 +465,17 @@ of its limits is drawn in another colour, with a mark on that side.
 A value can follow a formula, as a spreadsheet cell can. Press `=` on the
 popover's `Formula` line, or type `=` in the value, then the formula. `Enter` checks it
 and shows the value it gives. A formula of numbers alone sets the value. A
-linear formula ties the value to the parameters it names, such as `= La.biso`,
-`= 2*La.biso` or `= 1 - La.occ`. Any other formula may name user variables
+linear formula ties the value to the parameters it names, such as `= 2*La.biso`,
+`= (La.biso + B.biso)/2` or `= 1 - La.occ`. Any other formula may name user variables
 only, such as `= B0 * exp(B0)`. A parameter is named by its atom's label and field
 (`La.biso`), by its path inside the only phase (`cell.a`), or by its full
 path. A tied value opens as its formula, and `Untie` beside the `=` releases
-it. The value then stays where the tie left it, and stays fixed until you free
-it.
+it. The value then stays where the tie left it, fixed until you free it.
 
 While you type a formula, a list under it shows the names you can use: the
 user variables, the values a tie may follow, and the functions. Right after
 the `=` it shows them all. After that it shows the names that match what you
-type. The arrow keys move through it, and `Tab` or `Enter` inserts a name.
+type. The arrow keys move through it. `Tab` or `Enter` inserts a name.
 `Esc` puts the list away. You can also press another value in the tab to
 insert its name, scrolling to it first if you need to. The values a formula
 names are outlined with a dashed line. A name nothing defines is refused with

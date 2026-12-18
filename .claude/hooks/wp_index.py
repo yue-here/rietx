@@ -477,8 +477,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
     text = generate()
     path = ROOT / INDEX
-    # The bytes, not `read_text`, which folds CRLF to LF: an index a Windows
-    # checkout wrote must read as stale.  `.gitattributes` keeps it LF.
+    # read as bytes: a text-mode read folds a CRLF index into the LF one, and a
+    # Windows write left that way would be called fresh (WP-2385)
     current = path.read_bytes().decode("utf-8") if path.is_file() else None
     if args == ["--check"]:
         if current != text:
@@ -494,4 +494,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    # A Windows pipe is cp1252, and these hooks print ⚠ and em dashes (WP-2385).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.exit(main())

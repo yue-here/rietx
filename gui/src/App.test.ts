@@ -2771,7 +2771,14 @@ describe("the start screen and the New project dialog", () => {
     });
     expect(dialog()).toBeTruthy();
     expect(inDialog("Create project")?.disabled).toBe(true);
-    expect(dialog()!.textContent).toContain("Choose a pattern file.");
+    // the pattern's dashed box is the one control and the only place that
+    // asks for the file; Create's hover gives the reason (Yue, 2026-12-18:
+    // "Choose a pattern file button is a button within a box. Do we need
+    // both? Also, choose a pattern file is written twice")
+    expect(dialog()!.textContent!.match(/Choose a pattern file/g)).toHaveLength(1);
+    expect(dialog()!.querySelector("label.slot")!.textContent!.trim()).toBe("Choose a pattern file…");
+    expect(dialog()!.querySelector(".slot .file, .slot button")).toBeNull();
+    expect(inDialog("Create project")?.title).toBe("Choose a pattern file.");
 
     await stagePattern();
     // the reader that claimed it, in its own words — not the extension
@@ -6643,8 +6650,12 @@ describe("unapplied edits kept across a close (WP-2209)", () => {
     app = mount(App, { target: host });
     await flush();
     expect(dialog()?.querySelector("h2")?.textContent).toBe("Unapplied edits");
-    expect(dialog()?.querySelector("p")?.textContent).toMatch(
-      /^Not applied when the project closed on Nov 10, 2026, \d{1,2}:05 [AP]M: 1 edit waiting at Apply\.$/);
+    // the stamp is in the machine's locale and zone (en-GB writes "10 Nov 2026, 9:05 am")
+    const stamp = new Date("2026-11-10T09:05:00+00:00").toLocaleString(
+      undefined, { dateStyle: "medium", timeStyle: "short" });
+    expect(stamp).toMatch(/2026/);
+    expect(dialog()?.querySelector("p")?.textContent).toBe(
+      `Not applied when the project closed on ${stamp}: 1 edit waiting at Apply.`);
     expect(dialog()?.textContent).not.toContain("since");
 
     [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Restore")!.click();

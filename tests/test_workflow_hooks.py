@@ -402,6 +402,28 @@ def test_venv_pointer_resolution(repo: Path, tmp_path: Path) -> None:
     assert hook.venv_flag(repo) is None
 
 
+def test_a_windows_venv_is_read_and_its_fix_runs_there(repo: Path) -> None:
+    """A Windows venv keeps packages in Lib/site-packages and its interpreter at
+    Scripts/python.exe; the check read only the POSIX layout and the fix named
+    .venv/bin/python, which uv refuses there (WP-2385)."""
+    sp = repo / ".venv" / "Lib" / "site-packages"
+    sp.mkdir(parents=True)
+    (sp / "_editable_impl_rietx.pth").write_text(f"{repo / 'src'}\n", encoding="utf-8")
+    assert hook.venv_flag(repo) is None
+    assert "bin/python" not in hook.VENV_FIX and "--python .venv " in hook.VENV_FIX
+
+
+def test_a_setuptools_finder_with_a_drive_letter_path_is_read(repo: Path) -> None:
+    """setuptools' finder holds repr-quoted paths, so on Windows `'C:\\\\...'`."""
+    sp = repo / ".venv" / "lib" / "python3.12" / "site-packages"
+    sp.mkdir(parents=True)
+    quoted = repr(str(repo / "src" / "rietx"))
+    (sp / "__editable___rietx_finder.py").write_text(
+        f"MAPPING = {{'rietx': {quoted}}}\n", encoding="utf-8")
+    flag = hook.venv_flag(repo)
+    assert flag is None, flag
+
+
 def _fake_python(venv: Path, cpu: int | None) -> None:
     """A stand-in interpreter: a 64-bit Mach-O header naming *cpu*, or a fat one."""
     (venv / "bin").mkdir(parents=True, exist_ok=True)
@@ -1130,6 +1152,29 @@ def test_status_calls_a_runner_tree_held_rather_than_dormant(
     # From the runner's own tree, its claim is named as possibly its own.
     claim._status(main, runner, "9103")
     assert "a runner's own claim" in capsys.readouterr().out
+
+
+def test_a_process_table_nobody_can_read_is_never_called_empty(
+    ghost_origin, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """Windows' ps (Git Bash's) takes none of the scan's flags.  An empty list
+    there read every tree as dormant, so /wp-start would offer a tree a live
+    session sat in (WP-2385).  The scan says it could not look, and so does
+    every reader: the start report's first line and the claim table."""
+    main, _runner = ghost_origin
+    monkeypatch.setattr(hook, "_run", lambda *args: None)
+    assert hook.live_sessions() is None
+
+    monkeypatch.setattr(claim.sibling("session_start"), "live_sessions", lambda: None)
+    monkeypatch.setattr(claim, "_gh", lambda root, *a, **k: "[]")
+    claim._status(main, main)
+    (row,) = [line for line in capsys.readouterr().out.splitlines() if "WP-9101 " in line]
+    assert hook.UNSEEN in row and "dormant" not in row
+
+    monkeypatch.setattr(hook, "live_sessions", lambda: None)
+    (first, *_) = hook.render(main).splitlines()
+    assert "other sessions unseen" in first
+    assert hook.claim_lines(main) == []  # nothing seen, so nothing claimed
 
 
 # --------------------------------------------------------------------------- #

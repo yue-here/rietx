@@ -81,27 +81,27 @@ def test_undo_steps_back_across_an_applied_edit_and_a_run(browser, fitted_one): 
         page.wait_for_timeout(2000)
 
         page.mouse.click(5, 450)
-        page.keyboard.press("Meta+z")
+        page.keyboard.press("ControlOrMeta+z")
         _wait_head(client, run_node)
         _frames(page)
         assert page.locator(".actions .pending").inner_text().strip() == "", \
             "the applied edit came back as a pending one"
         page.wait_for_timeout(1500)
 
-        page.keyboard.press("Meta+Shift+z")
+        page.keyboard.press("ControlOrMeta+Shift+z")
         _wait_head(client, applied)
         page.wait_for_timeout(1500)
 
-        page.keyboard.press("Meta+z")
+        page.keyboard.press("ControlOrMeta+z")
         _wait_head(client, run_node)
         page.wait_for_timeout(1500)
         # the head is a run's node, made before the page loaded: ⌘Z walks
         # the tree across it to its parent, and ⇧⌘Z comes back
-        page.keyboard.press("Meta+z")
+        page.keyboard.press("ControlOrMeta+z")
         _wait_head(client, before_run)
         page.wait_for_timeout(1500)
         assert "History" not in page.locator("footer.statusbar .run").inner_text()
-        page.keyboard.press("Meta+Shift+z")
+        page.keyboard.press("ControlOrMeta+Shift+z")
         _wait_head(client, run_node)
         # nothing was deleted: a step back is a checkout
         assert client.get("/api/history")[1]["n_nodes"] == n_nodes + 1
@@ -135,10 +135,10 @@ def test_undo_takes_a_run_made_in_the_page_back_in_one_step(browser, fitted_one)
         page.wait_for_timeout(2000)
 
         page.mouse.click(5, 450)
-        page.keyboard.press("Meta+z")
+        page.keyboard.press("ControlOrMeta+z")
         _wait_head(client, start)
         page.wait_for_timeout(1500)
-        page.keyboard.press("Meta+Shift+z")
+        page.keyboard.press("ControlOrMeta+Shift+z")
         _wait_head(client, ran)
         assert client.get("/api/history")[1]["n_nodes"] == n_nodes + made
         assert not page.errors, page.errors
