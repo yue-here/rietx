@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-17 — claimed by @yue-here
+Milestone: unscheduled · Status: 🔄 2026-12-18 — the workflow and both test suites run on Windows; six Windows behaviours of the GUI and `rietx watch` wait on the maintainer's visual rulings
 Track: The repo's own process
 Depends on: —
 
@@ -79,8 +79,10 @@ threshold or automatic action to the package.
   own behaviour there is named for the maintainer: tests now read the clipboard by line, press `ControlOrMeta`, read
   the page's own modifier glyph, date fixture logs apart and pin Menlo metrics only on a Mac; `rietx watch` sends the
   log's inode as a string; the rest is § Found by the browser tests
-- [ ] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
-- [ ] Skill: none — nothing here reaches an agent driving rietx
+- [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
+  call; the three in today's page close with WP-2378's swap if it deletes that page first
+- [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
+- [x] Skill: none — nothing here reaches an agent driving rietx
 
 ## Acceptance
 
@@ -93,6 +95,43 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 - Node.js `url.fileURLToPath`.
 
 ## Handover log
+
+- **2026-12-18** — A maintainer on Windows can now start a session, get a worktree whose venv
+  is built, and run the hooks, the GUI's vitest and the browser tests without failures that
+  come from the platform alone. Two fixes reach users as well as developers. `rietx watch` on
+  Windows never showed a large log's newest lines, because the page rounded the log's file id
+  and every poll restarted the read. And an indexing time budget read a clock too coarse for
+  its smallest setting. What remains is how the GUI looks on Windows: six behaviours, listed
+  in § Found by the browser tests, each a visual call for the maintainer. Next: the maintainer
+  rules on those six. Three of them sit in today's page and close with WP-2378's swap if it
+  lands first, so rule on the other three first (the watch heading, the /next chart's markers,
+  the tab-close recovery write, which needs a headed Chrome check before any fix).
+  - *Done*: the venv command takes `--python .venv` everywhere it is written; every hook writes
+    UTF-8; the session scan reports "unknown" rather than `dormant` where `ps` cannot list
+    sessions, and `/wp-start` says to ask; GUI vitest reads files through `fileURLToPath` and
+    dates through the formatter; `engines.Budget` and `Progress` read `perf_counter`, fakes
+    too; browser tests read the clipboard by line, press `ControlOrMeta`, read the page's
+    modifier glyph, and pin Menlo metrics only on a Mac; `rietx watch` sends the inode as a
+    string; `session_usage.py` finds project directories by Claude Code's slug (any
+    non-alphanumeric is `-`).
+  - *Measured* (Windows 11, Ryzen 3900X, worktree `.venv` `[dev]` + playwright, Python
+    3.12.16): GUI vitest 85 files, 1314 passed; svelte-check 0 errors. Hooks and portability
+    157 passed, 1 skipped; watch app and runs 139 passed, 8 skipped; usage 12 passed. Browser
+    files, serial, after all fixes: inventory, switch and watch 69 passed, 2 failed (the watch
+    heading at `test_watch_browser.py:1256`, and inventory `[plan]`, which failed 2 of 4 runs
+    and is WP-2378's row 104). Before the browser fixes all browser files serially: 23
+    failed, 227 passed. The last fast selection ran before the browser and watch commits: 55
+    failed, 18830 passed, 585 skipped, 23 errors, 49.5 min under `-n auto` with a ghostshift
+    runner on the same machine; 48 of the 55 were browser tests, the 23 errors the manual
+    build fixture, which passes alone. Full suite not run: a test-and-tooling WP, and the one
+    `src` change (the watch route's inode type) moves no measured number.
+  - *Lanes*: one, `browser-tests-on-windows ~40`, 137 requests (3.42× its estimate), lane
+    $9.03, main $4.23, saved $1.30 (+5 % of the session). It died once on the usage limit and
+    was resumed by `SendMessage`. Selective policy on this machine's 2 sessions: +22 %.
+  - *Gotchas*: Git for Windows 2.35.1 here lacks `merge-tree --write-tree`, so
+    `tests/merge_replay.py`'s two tests fail until it is upgraded, and the installer refuses
+    while any Claude session's bash runs. `test_gui_dist` fails on any branch by design
+    (`GUI_DIST_PUBLISH=on`). Hooks run under the Store's Python 3.10 as `python3`.
 
 - **2026-12-17** — created. No open WP owns Windows tooling: every Windows row in the index is
   closed (1439, 2036, 2143, 2241).

@@ -127,6 +127,16 @@ new page already imports, so this lands before or with the swap.
 
 No flag, threshold or automatic action. The inventory walk is a test.
 
+### Inherited
+
+- **From WP-2385 (2026-12-18), the browser tests on a Windows desktop.** Inventory row 104
+  ("This project's plan" in the menu) timed out in 2 of 4 serial runs of the `[plan]` section
+  there, and passed alone otherwise. Three of WP-2385's Windows findings sit in today's page,
+  which this swap deletes: the run button widening 8 px (`panels/ActionBar.svelte`), the ⌘⏎
+  label, and the 2 px title-row jump (`App.svelte`'s `.gtitle`). A layout test moved to the
+  new page should be run once on Windows, where Segoe UI and Consolas are wider than the Mac's
+  fonts (WP-2385 § Found by the browser tests).
+
 ## Non-goals
 
 - Named themes (Solarized and the rest): after the swap, by the milestone record.

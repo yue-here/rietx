@@ -88,7 +88,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-12 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | 2026-12-17 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-17 | P2 | [gui-overhaul](#gui-overhaul) |
-| [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-17 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-18 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 
 ## Next, by priority
 
@@ -1006,7 +1006,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2371](2371-the-diagnostics-index-is-a-list-of-links.md) | The diagnostics index is a list of links | ✅ 2026-12-15 | — | — |
 | [2372](2372-a-releases-help-links-outlive-its-hosted-manual.md) | A release's help links outlive its hosted manual | ✅ 2026-12-15 | — | — |
 | [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | ✅ 2026-12-16 | — | — |
-| [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 🔄 2026-12-17 | — | — |
+| [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 🔄 2026-12-18 | — | — |
 
 ### <a id="unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement"></a>Candidates — named on a use case, not yet on a measurement
 
