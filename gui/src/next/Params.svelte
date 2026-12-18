@@ -83,6 +83,7 @@
     staged = false,
     planResolved = null,
     ongostage = (_index: number) => {},
+    onatomwidth = (_extra: number | null, _head: string | null) => {},
   }: {
     head?: string | null;
     busy?: boolean;
@@ -105,6 +106,11 @@
     planResolved?: any;
     /** a stage badge was pressed: show that stage (0-based) in the Plan tab */
     ongostage?: (index: number) => void;
+    /** a load landed and drew the atom tables: the px the widest needs beyond
+     *  its box, which may be negative, and the head it was drawn at; null when
+     *  the panel is hidden or holds no atom table. The shell opens the panel
+     *  at the width this asks for (WP-2378, "panel width"). */
+    onatomwidth?: (extra: number | null, head: string | null) => void;
   } = $props();
 
   type Limits = [number | null, number | null];
@@ -115,6 +121,8 @@
   let served = $state<ParamRow[]>([]);
   let nFree = $state(0);
   let structure = $state<any>(null);
+  /** the head `structure` was loaded at, `head` as the load began */
+  let structureAt = $state<string | null>(null);
   let sites = $state<any[]>([]);
   let symmetry = $state<any[]>([]);
   let letters = $state<any[]>([]);
@@ -387,8 +395,36 @@
     onholds(holdEdits);
   });
 
+  /** What the atom tables need, measured after each load draws them: each
+   *  table's own width with its columns at their content, against its box.
+   *  The table is laid out once more at `max-content` and put back in the
+   *  same task, so nothing is painted in between. A U^ij matrix counts only
+   *  where an atom has one, since it is drawn only there. The report goes as
+   *  the structure lands, before the Wyckoff letters, so the panel opens in
+   *  the frame the table first draws in. */
+  $effect(() => {
+    void tree;
+    const at = structureAt;
+    if (!structure) return;
+    const boxes = [...(scroller?.querySelectorAll<HTMLElement>(".atomsw") ?? [])];
+    if (!scroller?.clientWidth || !boxes.length) {
+      onatomwidth(null, at);
+      return;
+    }
+    let extra = -Infinity;
+    for (const box of boxes) {
+      const table = box.querySelector<HTMLElement>("table.atomtab");
+      if (!table) continue;
+      table.style.width = "max-content";
+      extra = Math.max(extra, table.getBoundingClientRect().width - box.clientWidth);
+      table.style.width = "";
+    }
+    onatomwidth(Number.isFinite(extra) ? extra : null, at);
+  });
+
   async function load() {
     loading = true;
+    const at = head;
     try {
       const [p, s] = await Promise.all([api.params(), api.structure()]);
       served = normalize(p.parameters);
@@ -400,6 +436,7 @@
       // structural edit (WP-2218 review)
       dropUnknown();
       structure = s.structure;
+      structureAt = at;
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
       error = "";
