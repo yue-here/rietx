@@ -187,3 +187,38 @@ export function freeBy(stages: readonly Stage[], index: number): (path: string) 
 export function pct(value: number): string {
   return `${(value * 100).toFixed(2)} %`;
 }
+
+/** A built-in plan as `GET /api/plans` lists it (`rietx.gui.plan_menu`). */
+export interface PresetRow {
+  name: string;
+  title: string;
+  description: string;
+  modes?: string[];
+  /** general, lab, series or magnetic; the route lists them in that order */
+  group?: string;
+  /** why the open project cannot use it, or null */
+  unavailable?: string | null;
+}
+
+/** What the Plan menu does with a built-in plan the open project cannot use.
+ *  "dim" greys it and keeps it in reach; its hover and a click give the
+ *  reason. "hide" leaves it out, unless the project holds it. One switch, so a
+ *  later ruling is a one-line change (WP-2378, plan menu: Yue asked on
+ *  2026-12-18 whether to auto-hide such plans; greying is the lead's
+ *  recommendation pending his answer). */
+export const UNAVAILABLE_PLANS: "dim" | "hide" = "dim";
+
+/** The Plan menu's rows for the built-in plans, in the route's order.
+ *  `current` is the preset the project holds unedited, or null. */
+export function presetItems(presets: readonly PresetRow[], { mode, busy, current, show = UNAVAILABLE_PLANS }: {
+  mode: string; busy: boolean; current: string | null; show?: "dim" | "hide";
+}) {
+  return presets
+    .filter((p) => !(show === "hide" && p.unavailable && p.name !== current))
+    .map((p) => ({
+      id: `preset:${p.name}`, label: p.title, radio: true,
+      checked: p.name === current, disabled: busy, dimmed: !!p.unavailable,
+      title: p.unavailable ? p.unavailable
+        : !p.modes || p.modes.includes(mode) ? p.description : `Not for ${mode}: ${p.description}`,
+    }));
+}
