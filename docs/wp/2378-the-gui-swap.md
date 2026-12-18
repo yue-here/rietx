@@ -441,12 +441,13 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       the pop-up.
 - [x] **Keep the three densities** (question 6, Yue, 2026-12-17: "Keep the 3 densities.").
       Recorded only.
-- [ ] **The Plan menu's headings: style fixed, words proposed** (question 10, Yue, 2026-12-17:
+- [x] **The Plan menu's headings: style fixed, words ruled** (question 10, Yue, 2026-12-17:
       "I don't like the small text for the plans and rietx preset headings. Did this pass
       against our style guide? What is the standard style practice here? I also don't like
       the wording. Does plans indicate all plans or just user plans?"). The style failed
-      `gui/STYLE.md` § Type and is fixed. The words wait on the maintainer: the
-      "sliders round 2" entry below has the survey and three wordings.
+      `gui/STYLE.md` § Type and is fixed. The "sliders round 2" entry below has the survey
+      and three wordings. *Ruled 2026-12-18* (plan menu): Yue took (a), `Saved plans` and
+      `Built-in plans`, the lead's lean, quoted with the next item. The style #2363 set stays.
 - [x] **The atom row's ⋯ sits clear of the wall and the name** (params round 2). The
       maintainer approved the ⋯ in the name gutter on 2026-12-17, then asked: "Can you just
       confirm that we don't run into any cases where the button ends up too close to the
@@ -469,6 +470,23 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [x] **The name list's popover is wider** (params round 2). The maintainer, 2026-12-17:
       "You can widen the popover." No line's name or words are cut with two phases' full
       paths, and the window clamps it.
+- [x] **The Plan menu's headings read `Saved plans` and `Built-in plans`** (plan menu). Yue,
+      2026-12-18, answering the wordings above: "a. we should order the plans by usefulness.
+      general-purpose first, then lab only, then series, then magnetic. can we auto-hide
+      plans that aren't applicable to the loaded data/instrument?" Option (a) is the two
+      headings. `Saved plans` shows only once a plan is saved, as `Plans` did.
+- [ ] **The built-in plans are ordered by usefulness** (plan menu; Yue, 2026-12-18, quoted
+      above). General-purpose first, then lab only, then series, then magnetic. Within a
+      group a preset keeps its place in `PLAN_PRESETS`.
+- [ ] **A built-in plan the open project cannot use is greyed, says why, and is refused**
+      (plan menu; Yue, 2026-12-18, quoted above: "can we auto-hide plans that aren't
+      applicable to the loaded data/instrument?"). Greyed rather than hidden is the lead's
+      recommendation pending Yue's confirmation. Hiding is one switch in one place.
+- [x] **A user variable's limits keep the remove-plus-add route** (Yue, 2026-12-18, on the
+      formula editor entry's question 1: "keep it."). A limits change stays `remove_variable` plus
+      `add_variable` in one Apply (PR #2360), and no new verb is added. Recorded only.
+- [x] **The atom row's ⋯ stays 20 px wide** (Yue, 2026-12-18, on the params round 2
+      entry's question 1: "ok"). Option D: Apple's macOS minimum. Recorded only.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.

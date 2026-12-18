@@ -588,11 +588,11 @@
         checked: !edited && named?.name === p.name, disabled: busy,
         title: `A plan you saved, with ${p.plan.stages.length} stage${p.plan.stages.length === 1 ? "" : "s"}`,
       }));
-      // the prototype's two groups, each under its heading; "Plans" only
+      // two groups, each under its heading (the maintainer, 2026-12-18); "Saved plans" only
       // while a saved plan exists
       return [
-        ...(mine.length ? [{ heading: "Plans" }, ...mine] : []),
-        { heading: "rietx presets" },
+        ...(mine.length ? [{ heading: "Saved plans" }, ...mine] : []),
+        { heading: "Built-in plans" },
         ...presets.map((p) => ({
           id: `preset:${p.name}`, label: p.title, radio: true,
           checked: !edited && preset === p.name, disabled: busy,

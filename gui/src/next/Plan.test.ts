@@ -96,7 +96,7 @@ describe("plans saved under a name (WP-2378 row 104)", () => {
     const labels = rows.map(text);
     expect(labels.indexOf("Cell only")).toBeLessThan(labels.indexOf("McCusker default"));
     // the prototype's two groups, each under its heading
-    expect(headings()).toEqual(["Plans", "rietx presets"]);
+    expect(headings()).toEqual(["Saved plans", "Built-in plans"]);
     expect(row(rows, "Cell only").getAttribute("aria-checked")).toBe("false");
     row(rows, "Cell only").click();
     await settle();
@@ -119,8 +119,8 @@ describe("plans saved under a name (WP-2378 row 104)", () => {
     app = mount(Plan, { target: document.body, props: {} });
     await settle();
     const rows = await planMenu();
-    // no plan is saved, so no "Plans" heading
-    expect(headings()).toEqual(["rietx presets"]);
+    // no plan is saved, so no "Saved plans" heading
+    expect(headings()).toEqual(["Built-in plans"]);
     // a preset is not a saved plan, so there is nothing to delete
     expect((row(rows, "Delete this plan") as HTMLButtonElement).disabled).toBe(true);
     row(rows, "Save as new plan…").click();
