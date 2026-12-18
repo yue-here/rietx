@@ -2409,6 +2409,32 @@ ROWS: tuple[Row, ...] = (
                   "the software that wrote the column, and where the points are zero counts "
                   "read the file with nonpositive_sigma='poisson'; RefinementResult.sigma_rule "
                   "counts what the fit weighted by which rule")),
+    Row("PATTERN_SIGMA_FROM_DENSITY", "code", tier=1, ambiguity=1,
+        evidence=("info; the NeXus/HDF5 reader raises it on a flight-time scan whose "
+                  "signal states a count per µs (intensity_basis 'density') and whose "
+                  "NXdata group has no errors dataset (hdf5.py read_hdf5, "
+                  "base.sigma_from_density). Such a channel holds N/W, so sigma is the "
+                  "Poisson sigma of N = y*W divided by W, sqrt(max(y*W, 1))/W, the composition "
+                  "base.sigma_from_scaled already makes for a rate (uxd's _2THETACPS). W is "
+                  "numpy.gradient of the flight times as read, the width the flight-time "
+                  "model multiplies a counts bank by (CompiledTOFModel.channel_width_factor): "
+                  "exact on a constant step, and on a logarithmic one off by (rho-1)^2/(8 rho) "
+                  "inside and about (rho-1)/4 at the two end channels, rho = 1 + dt/t, both "
+                  "pinned in closed form. No threshold. Before it the Poisson fallback sqrt(y) "
+                  "was sqrt(W) too large (2.0 on a 4 us bank). "
+                  "tests/test_reader_hdf5.py::test_a_stated_density_on_a_constant_step_takes_the_counts_sigma, "
+                  "::test_a_stated_density_on_a_log_binned_bank_is_within_the_gradients_error, "
+                  "::test_a_density_with_errors_or_a_stated_count_takes_no_derived_sigma"),
+        grounds=("Arithmetic on a declared unit: a count per µs times the channel's width "
+                 "is the count, and a count's sigma is Poisson (Larson & Von Dreele 2004, "
+                 "GSAS manual LAUR 86-748, p. 127, for the normalisation). No competent "
+                 "refiner would weight a stated count density by the root of the density; "
+                 "the one who reads the unit as wrong is answered by the suggestion "
+                 "(Rule 1, first kind, recorded by the code)."),
+        response="info",
+        responds=("note that sigma was derived from the stated unit and the channel "
+                  "spacing; if the channels hold counts, set intensity_basis to 'counts' "
+                  "and sigma to None")),
     Row("PATTERN_SUB_POISSON", "code", tier=1, ambiguity=3,
         evidence=("warning; the NeXus/HDF5 reader raises it on a scan it read as counts "
                   "with the Poisson sigma (no errors dataset, every value whole) whose "
@@ -10215,6 +10241,12 @@ ROWS: tuple[Row, ...] = (
                   'weights) and a real uniform esd (re-export with the esd where the reader '
                   "looks), conditional on each ('If the column is a placeholder... Otherwise'); "
                   'prescribes neither and takes no action (readers.py:206-213)')),
+    Row("PATTERN_SIGMA_FROM_DENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names each reading conditionally, channels that hold counts under a "
+                  "per-µs unit (set intensity_basis to 'counts' and sigma to None) and a "
+                  "reduction that computed esds (write them to the errors dataset the "
+                  "reader takes as sigma); prescribes neither and takes no action "
+                  "(base.py sigma_from_density)")),
     Row("PATTERN_SUB_POISSON.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names each reading conditionally, a simulated pattern (quote no chi2, "
                   "GoF or esd from it) and smoothed or interpolated counts (write the "

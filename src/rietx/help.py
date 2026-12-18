@@ -4434,6 +4434,23 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "point has that error. A placeholder in the error field is the usual cause."
         ),
     ),
+    "PATTERN_SIGMA_FROM_DENSITY": HelpEntry(
+        title="σ derived for a flight-time signal stated per µs",
+        description=(
+            "The NeXus/HDF5 signal states its unit as a count per µs and the file gives "
+            "no esds. Such a channel holds the count N it recorded divided by its own "
+            "width W, so the counted quantity is y·W and the reader set σ = "
+            "√max(y·W, 1)/W, the Poisson σ of that count, floored at one count as every "
+            "Poisson σ is. The file states no width, so W is the spacing of the channel "
+            "centres, the width the flight-time model multiplies a counts bank by: exact "
+            "on a constant step, and on a step that grows with the flight time a centred "
+            "estimate, one-sided and off by about a quarter of Δt/t at the two end "
+            "channels. The message gives W's range. The Poisson fallback √y it replaces "
+            "is √W too large, a factor that grows across a logarithmic bank. If the "
+            "channels in fact hold counts and only the unit says per µs, set "
+            "pattern.intensity_basis to 'counts' and pattern.sigma to None."
+        ),
+    ),
     "PATTERN_SIGMA_NONPOSITIVE": HelpEntry(
         title="Points with an error estimate of zero or below",
         description=(
