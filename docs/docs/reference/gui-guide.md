@@ -41,8 +41,11 @@ all survive a look at another tab.
 of the last one showing is disabled. Hiding is a view choice and is not kept.
 The width you drag on the sash between the graphs and the model, and the
 height of the bottom panel, are kept with the project, and double-clicking
-a sash resets it. The model opens 785 px wide, and the Peaks and indexing
-workflow opens it at 952 px for its candidate table.
+a sash resets it. The model opens wide enough for the project's atom table,
+and at least 785 px wide. An anisotropic atom's displacement matrix counts
+only when the project has one. The graphs keep their floor, so in a narrow
+window the table scrolls sideways. The Peaks and indexing workflow opens the
+model at 952 px for its candidate table. A width you dragged wins over both.
 
 Below an 817 px window the graphs and the model cannot both meet their floors,
 382 px of graph and 435 px of model, so they stack. The graphs go on top and
@@ -663,19 +666,10 @@ visit them.
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
-The plan's name at the top opens the plan menu. It lists the plans you saved
-under the heading `Plans`, shown once you have saved one, then the presets
-under `rietx presets`. Below them are `Save as new plan…`, `Revert to` the plan the
-project holds, `Delete this plan`, and `Plan settings…`, which holds the
-correlation guard's threshold. A preset that does not fit the project's mode is
-greyed, with the reason. `+ Stage` adds an empty stage at the end.
-
-`Save as new plan…` asks for a name and keeps the plan on screen under it. A
-name already saved is refused. Saved plans live in rietx's settings folder, so
-every project on this computer lists them. Choosing one copies it into the
-project, as choosing a preset does. `Delete this plan` removes the saved plan
-whose copy the project holds. The project keeps its copy.
-`Stage settings…` holds the stage's iteration budget, stopping tolerance, Le
+The plan's name at the top opens the plan menu. It lists your saved plans and
+the built-in ones, and holds `Save as new plan…` and `Plan settings…`
+([The plan menu](gui-menus.md#the-plan-menu)). `+ Stage` adds an empty stage at
+the end. `Stage settings…` holds the stage's iteration budget, stopping tolerance, Le
 Bail cycles, seeds, restraint weight and peak-window margins.
 
 An edit to the plan waits in the action bar as one pending edit. `Apply` stores
