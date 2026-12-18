@@ -158,7 +158,9 @@ chooses them on every deploy from the releases that carry a manual asset.
 Pruning needs no step: a minor older than the sixth newest is simply not
 fetched. To keep more or fewer, change `KEEP_MINORS` there. To drop one
 release's manual early, delete its asset (`gh release delete-asset vX.Y.Z
-rietx-docs-X.Y.Z.tar.gz`) and re-run `pages.yml`.
+rietx-docs-X.Y.Z.tar.gz`) and re-run `pages.yml`. Either way the minor's
+address keeps a redirect page for each manual page, into the same page under
+`stable/` (WP-2372). An installed release's help links name that address.
 
 ## Trusted publishing
 

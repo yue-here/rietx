@@ -1,0 +1,189 @@
+[
+ {
+  "id": "2278-01",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "other",
+  "what_the_fault_does": "scaled_exp1 now sends the numpy backend to the mask form and the traced backends (jax, torch) to the numpy-only element loop. On numpy the two forms are bit-identical (test_the_numpy_e1_is_the_mask_form_bit_for_bit), so numpy results do not move. On jax or torch the numpy loop calls np.asarray on a traced array, which raises, so any time-of-flight profile or constant-wavelength instrument tail evaluated on a traced backend fails.",
+  "user_sees": "A fit or Jacobian with backend='jax' (or torch) on a pattern with a time-of-flight profile or an instrument exponential tail raises a tracer-conversion error instead of running; numpy users see no change.",
+  "test_that_would_catch": "tests/test_cross_backend.py's families_tail row on the jax backend, which self-skips in a venv without jax; the fault survived because the measured venv had neither jax nor torch installed.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2278-02",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "other",
+  "what_the_fault_does": "_on_numpy() returns the opposite, so numpy takes the mask form of the tail branch choice and the traced backends take the per-row form. On numpy the mask and per-row forms are pinned bit-for-bit equal (test_one_branch_per_row_is_the_mask_form_bit_for_bit), so numpy results do not move. On jax or torch, _by_rows calls np.asarray on the traced small-extent mask and indexes with it, which raises under tracing.",
+  "user_sees": "Any fit or Jacobian with an instrument exponential tail on the jax or torch backend raises instead of computing; numpy users see nothing.",
+  "test_that_would_catch": "tests/test_cross_backend.py's families_tail row on jax, which self-skips without jax installed; the measured venv had no jax or torch.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2278-03",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "With a monochromator box or an instrument tail live, peak_equation_partials now declines every phase peak-equation target except shift, and computes the exact form for shift. The shift column then carries only the position derivative and misses that the box width or tail extent is read at the drawn position, so it comes back short. Width and intensity coefficients lose their exact column and fall back to the differenced scalar chain, which differs at rounding level.",
+  "user_sees": "A phase 'shift' peak-equation coefficient refined beside a live monochromator box or instrument tail gets a wrong analytic Jacobian column, so its esd (and correlations) are wrong and the solver path changes; the size scales with how fast the box width or tail extent varies with 2θ.",
+  "test_that_would_catch": "A box-live (or tail-live) model with a phase shift peak equation whose coefficient is freed, comparing the analytic column against the whole-model FD column as test_every_analytic_column_matches_fd_with_the_box_live does for other columns.",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "2278-04",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "In _by_mask, the placeholder extent fed to the closed form on small positive extents becomes 0.1515Γ instead of 0.15Γ. Those closed-form values are discarded by the following where in favour of the series branch, and at 0.1515Γ the closed form is finite with finite derivatives, so neither the value nor a traced gradient through the discarded branch picks up a NaN.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2244-01",
+  "verdict": "uncertain",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "In _niggli_violation the zeta = A special condition becomes min(zeta - A - eps, eta - 2xi - eps), which can be positive only when |zeta| > A + eps, where the plain |zeta| - A condition already fires and is larger. So the fault deletes the zeta = A special condition from the check. That check only matters when gemmi's reduced image breaks a Niggli condition, in which case _complete_niggli re-reduces; a cell whose image breaks only this special condition would be returned unrepaired.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": true,
+  "confidence": "low"
+ },
+ {
+  "id": "2244-02",
+  "verdict": "uncertain",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "In _niggli_violation the xi = B special condition becomes min(xi - B - eps, zeta - 2eta - eps), positive only when |xi| > B + eps, where the |xi| - B condition already fires and is larger. So the xi = B special condition is deleted from the check. It changes the reduction only if gemmi's image breaks that condition alone, in which case the cell would be returned unrepaired.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": true,
+  "confidence": "low"
+ },
+ {
+  "id": "2244-03",
+  "verdict": "uncertain",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "s becomes A + B + xi - eta + zeta, i.e. s - 2eta. For an all-negative (type II) image this weakens the A+B+xi+eta+zeta >= 0 condition and nearly disables the s = 0 special condition; for an all-positive image it adds no false break. It can also change which re-reduction pass _complete_niggli accepts when the image has mixed signs. Any effect needs gemmi's image to break one of these conditions.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": true,
+  "confidence": "low"
+ },
+ {
+  "id": "2250-01",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "The point-group-averaged metric of the reduced probe is multiplied by the number of operations instead of divided, so the probe cell is a uniform scale-up (by up to 48x in length) of the intended one. spglib's transformation matrix, origin shift and group are scale-invariant, fractional positions are unchanged, and a larger cell only moves distinct generic points further apart relative to the 1e-5 Å symprec. _exact_setting receives `axes`, not the scaled cell, and accepts only the exact setting.",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "2250-02",
+  "verdict": "equivalent",
+  "effect": "none",
+  "why_uncaught": "n/a",
+  "what_the_fault_does": "The probe's species labels become -1 and 0 instead of 1 and 2. spglib uses the type numbers only to tell sites apart, the two labels stay distinct, and the probe goes nowhere but spglib. A one-line check with spglib 2.8.0 gave the same number, Hall number, transformation matrix and origin shift for types [1,1,2,2] and [-1,-1,0,0].",
+  "user_sees": "n/a",
+  "test_that_would_catch": "n/a",
+  "checked_by_running": true,
+  "confidence": "high"
+ },
+ {
+  "id": "2251-01",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "The noun in check_origin_ties' refusal is flipped: one partner phase is called 'phases' and several are called 'phase'. The refusal still raises with the same other wording.",
+  "user_sees": "The refusal for a tied 'centroid' phase reads 'only together with phases 1' for a single partner, which is ungrammatical but not misleading about what to do.",
+  "test_that_would_catch": "Asserting 'only together with phase 1' in the message of the existing tied-pair refusal tests in tests/test_floating_origin.py (_refused_fix checks other fragments only).",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2251-02",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "len(partners) != 1 replaces == 1, so the singular/plural noun in the refusal is swapped exactly as in 2251-01.",
+  "user_sees": "The refusal for a tied 'centroid' phase says 'phases 1' for one partner and 'phase 1, 2' for several.",
+  "test_that_would_catch": "Asserting 'only together with phase 1' in the tied-pair refusal message in tests/test_floating_origin.py.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "2251-03",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "In unhold, when the call releases both a caller's hold and an origin hold, the probe table no longer has the caller's holds lifted before check_origin_ties runs (an empty hits list now calls set_held([]), a no-op). If the caller's hold is what fixes a 'centroid' phase's shift with its tied partner, the early refusal is missed. The verb then removes the hold from _user_holds, and the later edit() refuses in its own wording ('the edit is refused rather than recorded') after the hold register has already changed.",
+  "user_sees": "Unholding a coordinate that pinned a tied 'centroid' pair together with the partner's origin hold raises a different error, and afterwards the caller's hold has been silently dropped instead of the call leaving everything as it was.",
+  "test_that_would_catch": "A variant of test_an_unhold_ending_a_partners_fix_is_refused_whole in which the caller's hold is a phase-1 coordinate DOF along the polar axis (not a Biso), asserting the refusal is not 'the edit is refused' and _user_holds is unchanged.",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "1640-01",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "other",
+  "what_the_fault_does": "Stage.__post_init__ raises for every max_iter >= 1 instead of max_iter < 1. Every ordinary stage, including the module-level Stage objects staged.py builds at import (line 273 onward), raises ValueError, so importing rietx fails.",
+  "user_sees": "import rietx fails with 'max_iter=... leaves the solver no evaluation to make', so nothing in the package can be used.",
+  "test_that_would_catch": "Any test at all, for example tests/test_project.py's max_iter=0 refusal test; zero tests were run against this fault because the line executes at import time, outside every test's coverage context, so the per-test map charged it to no test.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1640-02",
+  "verdict": "real",
+  "effect": "value",
+  "why_uncaught": "unreached",
+  "what_the_fault_does": "Refinement.background() with no grid now reads the live models (table.decode(table.x0())) when a frozen answer exists, and indexes None when it does not. After an ordinary completed fit the live models equal the answer, so the test's empty-stage fit sees no change. They differ after a later fit that is cancelled after a completed stage: the result and _answer stay the previous fit's, while the models hold the new stages' values.",
+  "user_sees": "After a cancelled re-fit, ref.background() returns the background at the cancelled run's partial values rather than the one belonging to ref.result_, so it no longer matches ref.predict() or result_.y_background.",
+  "test_that_would_catch": "Fit, then start a second fit that changes the background and cancel it after its first stage, and assert ref.background() still equals result_.y_background.",
+  "checked_by_running": false,
+  "confidence": "medium"
+ },
+ {
+  "id": "1640-03",
+  "verdict": "real",
+  "effect": "behaviour",
+  "why_uncaught": "other",
+  "what_the_fault_does": "The max_iter guard is negated, so every Stage with max_iter >= 1 raises and max_iter = 0 is accepted. The module-level Stage objects in staged.py raise at import, so importing rietx fails.",
+  "user_sees": "import rietx fails with the max_iter refusal, so the package cannot be used at all.",
+  "test_that_would_catch": "Any test; zero tests were run against it because the line executes at import, outside every per-test coverage context.",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1644-01",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "The banner line is printed when no configured runs root lies elsewhere (elsewhere is None) and suppressed when one does. In the usual case rietx watch prints 'a fit here records under None (rietx watch None lists those)'.",
+  "user_sees": "Every rietx watch start prints a nonsense line naming 'None' as where fits record, and the one case that needs the pointer (RIETX runs directory set elsewhere) gets no pointer, so the user sees an empty run list without explanation.",
+  "test_that_would_catch": "Capture stdout of watch.serve(block=False) on a directory with recording disabled and assert 'records under' is absent (and present with a configured root outside the directory and no directory argument).",
+  "checked_by_running": false,
+  "confidence": "high"
+ },
+ {
+  "id": "1644-02",
+  "verdict": "real",
+  "effect": "text",
+  "why_uncaught": "not_asserted",
+  "what_the_fault_does": "The configured-root check now runs only when a directory was passed, not when watch defaulted to the working directory. So the banner is missing in the case it was written for and printed when the user named a directory explicitly.",
+  "user_sees": "With a runs root configured elsewhere, a bare 'rietx watch' shows no runs and no line saying where fits are recorded, while 'rietx watch DIR' prints a pointer the user did not need.",
+  "test_that_would_catch": "With runs.set_root at a temp dir and recording enabled, call serve with directory=None from another cwd and assert the 'records under' line is printed.",
+  "checked_by_running": false,
+  "confidence": "high"
+ }
+]

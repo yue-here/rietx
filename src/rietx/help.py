@@ -856,9 +856,15 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "instrument.peak_equations.*.*": HelpEntry(
         title="Instrument peak equation coefficient",
         description=(
-            "A coefficient of the instrument's position equation, which adds a shift "
-            "in degrees 2θ to every phase's peaks as a function of the angle alone, "
-            "such as a calibration curve in `two_theta`. The equation may call a "
+            "A coefficient of one of the instrument's peak equations, which act on "
+            "every phase's peaks as a function of the angle alone. A `shift` adds "
+            "degrees 2θ to the position, such as a calibration curve in `two_theta`. "
+            "A `tail_extent` is the signed length m, in degrees 2θ, of a one-sided "
+            "exponential truncated at 0.001 that every line is convolved with, read "
+            "at the line's drawn 2θ; m < 0 puts the tail below the line, where "
+            "transparency and a beam footprint put it, and it moves the line's "
+            "centroid by about 0.14·m. A tail cannot sit beside a monochromator box "
+            "or under `shape='voigt'`. The equation may call a "
             "table from `Instrument.tables` by name, as in `z*G(two_theta)`. Its unit "
             "is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "
@@ -2027,8 +2033,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         anchor=_CONFIDENCE_GATE,
     ),
     "volume_too_small": HelpEntry(
-        title="Cell too small for one atom",
-        label="cell too small for one atom",
+        title="Cell under 15 Å³",
+        label="cell under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, the floor every search keeps unless the "
             "caller lowers it. Check the wavelength, which scales every volume by its "
@@ -2412,16 +2418,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "translation combined with time reversal) would make this a different and "
             "smaller magnetic group. The moments would then refine under the wrong "
             "symmetry. Add the centring loop if the group has one."
-        ),
-    ),
-    "CIF_MAGNETIC_ION_UNCHARGED": HelpEntry(
-        title="Magnetic ion has no charge stated",
-        description=(
-            "A magnetic CIF has no item for the magnetic ion, and the type symbol of "
-            "this site gives no oxidation state. The form factor therefore comes from "
-            "the neutral atom. Neutral and ionic form factors differ, so a moment "
-            "refined under the wrong one absorbs the difference into its size. State the "
-            "ion for the site to use the one your chemistry implies."
         ),
     ),
     "CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED": HelpEntry(
@@ -2895,6 +2891,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "site's free directions, and no instrument or background is built from the "
             "file. The file's value is inside the limit. Set the parameter's min and "
             "max yourself where it should stay inside the limit."
+        ),
+    ),
+    "EXPORT_SETTING_CHANGED": HelpEntry(
+        title="A setting the other program's file cannot hold",
+        description=(
+            "The file for another program could not state this setting as rietx "
+            "computes it. The writer wrote the closest equivalent that program has, "
+            "or left the setting out, and the message says which. That program will "
+            "compute a slightly different pattern from this file until you set it "
+            "there. A writer does this only when called with strict=False, as the "
+            "GUI's export does."
+        ),
+    ),
+    "EXPORT_NOT_READ_BACK": HelpEntry(
+        title="The other program reads this file; rietx does not",
+        description=(
+            "The file states this setting exactly, in the other program's own terms, "
+            "so that program computes the same pattern rietx does. rietx's own reader "
+            "of the format refuses that form, so the file does not open back in "
+            "rietx. Keep the rietx project as the record. A writer does this only "
+            "when called with strict=False, as the GUI's export does."
         ),
     ),
     "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
@@ -3867,7 +3884,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "INDEX_VOLUME_TOO_SMALL": HelpEntry(
-        title="The cell is too small for one atom",
+        title="The cell is under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, so the grade is capped at medium. The "
             "search keeps that floor unless the caller lowers `min_volume`. A wrong "
@@ -4006,14 +4023,46 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "not choose between them."
         ),
     ),
+    "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": HelpEntry(
+        title="Magnetic form factor on its computed tail",
+        description=(
+            "Each of Brown's magnetic form-factor rows is a fit over a stated "
+            "range of s = sinθ/λ: 0–1.5 Å⁻¹ for his 3d, 4d and actinide rows, "
+            "0–1.2 Å⁻¹ for his rare-earth rows. Past it a row is blended over "
+            "0.2 Å⁻¹ onto a free-ion curve computed for rietx on the row's own "
+            "footing (labelled computed, not peer-reviewed), which runs to "
+            "s = 6 Å⁻¹. The fit's reflection list reaches past the range for "
+            "the rows named. Out there a crystal's form factor departs from "
+            "any free ion's: covalency expands the density, and the aspherical "
+            "⟨j4⟩ term the dipole approximation drops can exceed ⟨j0⟩. "
+            "Little rests on it: past Brown's ranges f² is 6 × 10⁻⁵ (Mn²⁺) "
+            "to 7 × 10⁻³ (Nd³⁺) of its low-angle value, so this is a record "
+            "and nothing is owed."
+        ),
+    ),
     "MAGNETIC_ION_ASSUMED": HelpEntry(
         title="Magnetic ion chosen by the package",
         description=(
-            "The file states no ion for a site whose element has no neutral-atom "
-            "magnetic form factor in the tables. The package took the most common "
-            "magnetic oxidation state of that element. The form factor depends on the "
-            "ion, so a moment refined under the wrong one absorbs the difference into "
-            "its size. State the ion for the site to override the default."
+            "A moment's ion is a bare element label ('Fe'), which states no charge. "
+            "The package reads it as the element's most common oxidation state in one "
+            "census of the ICSD (Ding, Kumagai, Oba & Burton 2020, SI Table 1): Fe3+ "
+            "for Fe, Mn2+ for Mn, Dy3+ for Dy. The pick is often wrong, and the form "
+            "factor depends on the ion, so a moment refined under the wrong one absorbs "
+            "the difference into its size. The message names the pick, its share of the "
+            "element's ICSD reports and the alternatives. State the ion ('Fe2+'), or "
+            "'Fe0' for the neutral atom. Where the common ion carries no moment (Ti4+, "
+            "Nb5+, Eu3+, U6+) a bare label on a moment is refused instead."
+        ),
+    ),
+    "MAGNETIC_SITE_CHARGE_NOT_STATED": HelpEntry(
+        title="X-ray scattering factor of a moment site with no charge",
+        description=(
+            "A site that carries a moment has a bare element species ('Fe'). On an "
+            "X-ray pattern its scattering factor is the neutral atom's, the reading "
+            "of a bare symbol in the International Tables and every Rietveld program, "
+            "while its magnetic form factor reads the moment's ion. This is a record: "
+            "write the species with its charge ('Fe3+') if the ion's X-ray scattering "
+            "factor is wanted."
         ),
     ),
     "MAGNETIC_SUBGROUP_PREFERRED": HelpEntry(
@@ -4485,7 +4534,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Some reflections have no emission line centred inside the fitted data. They "
             "stay in the list so that a stage can move them onto the data. A restraint "
             "pulls their intensities towards zero, so the value and its esd come from "
-            "the restraint and not from the data. Do not export or use these "
+            "the restraint and not from the data, except that under an instrument tail "
+            "a line's tail can carry part of its area onto the data, which then share "
+            "in its value. Do not export or use these "
             "intensities. Widen the fitted range if you need them."
         ),
     ),
@@ -4670,7 +4721,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "can be told apart. On a refinement the census is compared with the fitted "
             "widths, size and strain included, so it fires only when no phase's widths "
             "came within the factor. A phase the data cannot see is left out of that "
-            "comparison."
+            "comparison. Under an instrument tail each line's width is the tailed "
+            "line's own full width at half maximum. On a refinement the check does not "
+            "run, and its absence says "
+            "nothing about the widths, where a phase's width is set per reflection (a "
+            "Stephens microstrain block or a width peak equation), where a "
+            "monochromator box is convolved with each line, on a "
+            "time-of-flight pattern, where the instrument's width law is not finite and "
+            "positive, or where the pattern has no line to measure."
         ),
         anchor="theory/profiles.html#the-instrument-sample-width-split",
     ),
@@ -4775,7 +4833,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "minimum where the fit stopped: the scale of a weak phase trades against "
             "its width, and the data do not choose. Then quote the range and the "
             "widths that produced it. A width the specimen justifies, a background "
-            "that takes the broad hump, or longer counting can narrow the range."
+            "that takes the broad hump, or longer counting can narrow the range. "
+            "If the pinned refit found a lower χ² than the fit, the fit did not "
+            "reach the lowest basin and this is not a range of the fraction: read "
+            "the lower fit first as an unmodelled background or broad feature, and "
+            "quote the range only from an admissible fit."
         ),
     ),
     "QPA_INTENSITY_FACTOR": HelpEntry(
@@ -5326,13 +5388,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "SIZE_UNUSUALLY_SMALL": HelpEntry(
         title="Crystallite size is unusually small",
         description=(
-            "A phase's refined size broadening implies a crystallite size below the "
+            "A phase's size broadening implies a crystallite size below the "
             "range seen in solved refinements. Nanocrystalline material can be this "
             "small, so the fit may be right. A small size also broadens every line and "
             "competes with the background. Check that the broad lines are size "
             "broadening and not an unmodelled peak shape, strain, an amorphous component "
             "or a second phase. If the size is on its limit, the bound set the width and "
-            "nothing was measured."
+            "nothing was measured. If the answer stage held the size rather than "
+            "refining it (a phase the data cannot see, your own hold, or a plan that "
+            "never freed it), the message says held at: the number is the value that "
+            "stage started from, not a measurement."
         ),
     ),
     "SOLVE_B_TIED_PER_PARENT_SITE": HelpEntry(
@@ -5533,12 +5598,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "STRAIN_UNUSUALLY_LARGE": HelpEntry(
         title="Strain broadening is unusually large",
         description=(
-            "A phase's refined strain broadening is far above the range seen in solved "
+            "A phase's strain broadening is far above the range seen in solved "
             "refinements. It is physically possible, so the fit is finished and may be "
             "right. A strain this large reaches across the pattern and competes with the "
             "background and with overlapping phases. Check that the broad lines belong "
             "to this phase and not to an unmodelled peak shape, an amorphous component "
-            "or a second phase. If the strain is on its limit, the bound set the width."
+            "or a second phase. If the strain is on its limit, the bound set the width. "
+            "If the answer stage held the strain rather than refining it (a phase the "
+            "data cannot see, your own hold, or a plan that never freed it), the "
+            "message says held at: the number is the value that stage started from, "
+            "not a measurement."
         ),
     ),
     "TEXTURE_NOT_POSITIVE": HelpEntry(
@@ -5666,16 +5735,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "file's refinement. The factor sets the weight of the orbital part of the "
             "magnetic form factor. Set another value on the structure to test it, and "
             "remember that g did not move when you compare fits."
-        ),
-    ),
-    "TOPAS_MOMENT_ION_UNCHARGED": HelpEntry(
-        title="A magnetic site has no oxidation state",
-        description=(
-            "The magnetic form factor depends on the oxidation state of the ion. A site "
-            "with a moment and an uncharged species gets the form factor of the neutral "
-            "atom. That is a different curve. The magnetic intensities then differ from "
-            "those of the ion. Write the site with its charge in the TOPAS file so the "
-            "ion resolves."
         ),
     ),
     "TOPAS_ORIGIN_TRANSLATED": HelpEntry(
@@ -5884,7 +5943,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The approximate number of solver iterations for this stage. Both solvers "
             "cap function evaluations, so the number is scaled by a measured worst-case "
-            "rejection rate (`NFEV_PER_ITERATION`) before it reaches the solver."
+            "rejection rate (`NFEV_PER_ITERATION`) before it reaches the solver. It "
+            "must be at least 1: to read the model at its values without a fit, call "
+            "`Refinement.evaluate`."
         ),
         default="100",
         typical="20-100",
@@ -7983,6 +8044,105 @@ def help_for(path: str) -> HelpEntry | None:
     """
     key = help_key_for(path)
     return None if key is None else PARAMETER_HELP[key]
+
+
+#: How a leaf is spelled where its family's title spells it: the cell angles'
+#: title writes α, β, γ for the ``alpha``, ``beta``, ``gamma`` of the path.
+_LEAF_SYMBOL = {"alpha": "α", "beta": "β", "gamma": "γ"}
+
+#: A path that names a *group* of parameters rather than one (a writer that
+#: holds or frees a cell or a position as one flag), and the words for it.
+_GROUP_WORDS = {"cell": "Cell", "xyz": "Fractional coordinates"}
+
+#: Titles whose first word keeps its capital mid-sentence: a person's name,
+#: an acronym or a symbol.
+_PROPER_START = ("Caglioti", "Gaussian", "Lorentzian", "March-Dollase",
+                 "Pitschke", "Stephens", "Suortti", "TOF", "Z-matrix")
+
+#: How many atom labels a phrase lists before it counts the rest.
+_ATOMS_LISTED = 4
+
+
+def _setting_words(paths, structure=None, *, start: bool = True,
+                   place: bool = True) -> str:
+    """Name parameter dot-paths in the words a person reads (WP-2378).
+
+    A diagnostic keeps its paths in ``where``; its message names the same
+    parameters as the GUI names them: the family's :attr:`HelpEntry.title`,
+    each atom by its label and each phase by its name, read off
+    ``structure``.  The paths of one family in one phase are named once, so
+    the three bounded cell lengths of a phase read "Lattice parameter a, b, c
+    of fluorapatite" and seven bounded Biso read "Isotropic displacement
+    parameter of CA1, CA2, P1, O1 and 3 more in fluorapatite".  Several groups
+    are joined by "; ".
+
+    ``start=False`` lower-cases the first letter for a phrase set inside a
+    sentence, unless the title starts with a name (Caglioti, Stephens).
+    ``place=False`` leaves out the atoms and the phase, for a list that
+    already groups by them (the export dialog's).  A path no family claims is
+    named by its last word, so no message spells a dot-path.
+    """
+    groups: dict[tuple, dict] = {}
+    for path in paths:
+        parts = path.split(".")
+        phase = int(parts[1]) if (len(parts) > 1 and parts[0] == "phases"
+                                  and parts[1].isdigit()) else None
+        atom = int(parts[3]) if (phase is not None and len(parts) > 3
+                                 and parts[2] == "atoms"
+                                 and parts[3].isdigit()) else None
+        entry = help_for(path)
+        key = (id(entry) if entry is not None else parts[-1], phase)
+        group = groups.setdefault(key, {"entry": entry, "leaf": parts[-1],
+                                        "phase": phase, "leaves": [],
+                                        "atoms": []})
+        if parts[-1] not in group["leaves"]:
+            group["leaves"].append(parts[-1])
+        if atom is not None and atom not in group["atoms"]:
+            group["atoms"].append(atom)
+    phrases = list(dict.fromkeys(_group_words(g, structure, place)
+                                 for g in groups.values()))
+    text = "; ".join(phrases)
+    if not start and text and not text.startswith(_PROPER_START):
+        text = text[0].lower() + text[1:]
+    return text
+
+
+def _group_words(group: dict, structure, place: bool = True) -> str:
+    """One family in one phase, for :func:`_setting_words`."""
+    entry = group["entry"]
+    if entry is None:
+        leaf = group["leaf"]
+        words = _GROUP_WORDS.get(leaf, leaf.replace("_", " ").capitalize())
+    else:
+        words = entry.title
+        members = [glob.rsplit(".", 1)[-1] for glob, e in PARAMETER_HELP.items()
+                   if e is entry]
+        several = len(members) > 1 or "*" in members[0]
+        if several:
+            shown = [_LEAF_SYMBOL.get(leaf, leaf) for leaf in group["leaves"]]
+            tail = ", ".join(_LEAF_SYMBOL.get(m, m) for m in members)
+            stem = (words[:-len(tail)].rstrip() if words.endswith(" " + tail)
+                    else words)
+            words = f"{stem} {', '.join(shown)}"
+    phases = getattr(structure, "phases", None) or []
+    phase = group["phase"]
+    if phase is None or not place:
+        return words
+    ph = phases[phase] if phase < len(phases) else None
+    phase_name = ph.name if ph is not None else f"phase {phase + 1}"
+    if not group["atoms"]:
+        return f"{words} of {phase_name}"
+    atoms = getattr(ph, "atoms", None) or []
+    labels = [atoms[j].label if j < len(atoms) else f"atom {j + 1}"
+              for j in group["atoms"]]
+    rest = len(labels) - _ATOMS_LISTED
+    if rest > 0:
+        listed = f"{', '.join(labels[:_ATOMS_LISTED])} and {rest} more"
+    elif len(labels) > 1:
+        listed = f"{', '.join(labels[:-1])} and {labels[-1]}"
+    else:
+        listed = labels[0]
+    return f"{words} of {listed} in {phase_name}"
 
 
 def explain(name: str) -> HelpEntry | None:

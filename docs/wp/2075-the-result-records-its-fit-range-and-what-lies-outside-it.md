@@ -64,6 +64,34 @@ chunk 2 is computed there.
 
 ### Inherited
 
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): PR #1480's fit-range code has 14 results no fast
+  test checks, and one message.** WP-2374 planted small errors, one at a time, in the lines
+  PR #1480 wrote and ran every fast test that executes each line. Each error below changes a
+  result or a message, and no test fails. These are missing tests: no defect was found in
+  the code. The judge's reading of each, and the test that would catch it, are in
+  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
+  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
+  there and none is caught by a test changed since (how: WP-2374's handover entry of that
+  date).
+  - `_pv_cdf` (`report/fit_range.py` lines 175-180; faults 1480-01, -02, -04, -05, -06, -08,
+    -09, -11, -13, -14, -18). One test reads its output,
+    `test_c8_half_of_420_is_outside_at_its_centre_and_more_below_it`: between 0.4 and 0.6 at
+    the centre, above 0.75 half a width below. A swapped operator in the Lorentzian term, or
+    a constant 1 % off, passes. `ReflectionOutside.fraction_outside` then reads wrong by
+    0.001 to 2η, and above 1 for a reflection inside an excluded band. Closed forms catch
+    all eleven: 0.5 at the centre, 0.5 + 0.5·erf(√ln 2) half a FWHM above it at η = 0,
+    0.5 + atan(2u/FWHM)/π at η = 1, and `fraction_outside` ≈ 1 for a reflection wholly
+    inside a band.
+  - `fit_range_record` (1480-03). No test puts an excluded region at the top edge of the
+    fitted window or below it, so `FitRange.excluded_applied` can list a region that removed
+    nothing. Limits (5, 20) with a region (19.5, 25) should give `[(19.5, 20.0)]`.
+  - `_ratio` (1480-10). No test reads an `OutsideSpan` level ratio's value, so `*` for `/`
+    passes and the ratio reads 10⁴ to 10⁵ too large.
+  - `describe_outside` (1480-17). No test reads `OutsideSpan.reflections_searched`.
+  - Message text (1480-16). `FitRange.line()`'s percentage of the file's counts outside the
+    fit is not asserted.
+
 - **2026-12-11, from the issue triage: #2174, an axis-neutral name for `two_theta_limits`.**
   On a time-of-flight bank `two_theta_limits` holds flight times in µs, as built; Mike ruled
   that on PR #2135 (item 5), and his PR #2175 documents it and makes both empty-window

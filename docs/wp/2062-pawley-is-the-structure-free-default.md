@@ -167,6 +167,28 @@ above, which come from lab and synchrotron single-phase patterns
   the direction (#1577, comment 6963408737). Owed here: whether the gap is Le Bail's partition
   (Pawley agrees with Rietveld), read when the default changes.
 
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): the Pawley overlap groups of PR #2200 have one
+  result no fast test checks, and one message.** WP-2374 planted small errors, one at a
+  time, in the lines PR #2200 wrote and ran every fast test that executes each line. Each
+  error below changes a result or a message, and no test fails. These are missing tests: no
+  defect was found in the code. The judge's reading of each, and the test that would catch
+  it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are
+  those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is
+  still there and none is caught by a test changed since (how: WP-2374's handover entry of
+  that date).
+  - `PawleyBlock.overlap_groups` (`model/forward.py`, 2200-02). An own-phase group that
+    touches a cross-phase group is merged into it. Negating that test passes. In a one-phase
+    fit every group then comes back `own = False`. In a two-phase fit a column can appear in
+    two `PAWLEY_OVERLAP_UNRESOLVED` diagnostics with two different sums. Missing: in
+    `test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation`, the pair
+    comes back with `own = True`; in the two-phase test, no column is in more than one
+    group.
+  - Message text (2200-01). `_pawley_unresolved_diagnostics` (`refine.py`) picks one of two
+    `suggestion` texts on `own`, and the tests assert neither, so the advice on which summed
+    intensity is a datum can be reversed. Missing: the own-group text, "Use the group's
+    summed intensity as the datum.", and the cross-phase wording.
+
 - **2026-12-13, from WP-2352 (closed): two more texts now send a structure-free fit to
   Pawley.** SKILL.md §2's Pawley paragraph prefers it to Le Bail, and the manual's
   `reference/refinement.md` § Le Bail passes shows why: on a Lorentzian-rich synthetic

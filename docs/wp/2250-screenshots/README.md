@@ -40,43 +40,43 @@ about 1 px closer, and a screw axis's subscript is about 1 px smaller.
 
 | | |
 |---|---|
-| Before | <img src="r3-start-next-before.png" width="546"> |
-| After | <img src="r3-start-next-after.png" width="553"> |
+| Before | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-start-next-before.png" width="546"> |
+| After | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-start-next-after.png" width="553"> |
 
 **Start screen, today**
 
 | | |
 |---|---|
-| Before | <img src="r3-start-today-before.png" width="521"> |
-| After | <img src="r3-start-today-after.png" width="528"> |
+| Before | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-start-today-before.png" width="521"> |
+| After | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-start-today-after.png" width="528"> |
 
 **New project dialog, today**
 
 | | |
 |---|---|
-| Before | <img src="r3-newproject-today-before.png" width="533"> |
-| After | <img src="r3-newproject-today-after.png" width="533"> |
+| Before | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-newproject-today-before.png" width="533"> |
+| After | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-newproject-today-after.png" width="533"> |
 
 **Parameters header, today**
 
 | | |
 |---|---|
-| Before | <img src="r3-params-today-before.png" width="237"> |
-| After | <img src="r3-params-today-after.png" width="236"> |
+| Before | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-params-today-before.png" width="237"> |
+| After | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-params-today-after.png" width="236"> |
 
 **Parameters header, `/next`**
 
 | | |
 |---|---|
-| Before | <img src="r3-params-next-before.png" width="187"> |
-| After | <img src="r3-params-next-after.png" width="186"> |
+| Before | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-params-next-before.png" width="187"> |
+| After | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-params-next-after.png" width="186"> |
 
 **Judge step, `/next`**
 
 | | |
 |---|---|
-| Before | <img src="r3-judge-next-before.png" width="399"> |
-| After | <img src="r3-judge-next-after.png" width="394"> |
+| Before | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-judge-next-before.png" width="399"> |
+| After | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-judge-next-after.png" width="394"> |
 
 <details>
 <summary>Dark theme, and whole windows with each region boxed</summary>
@@ -85,22 +85,22 @@ Dark theme, after:
 
 | Start, `/next` | Start, today | New project |
 |---|---|---|
-| <img src="r3-start-next-after-dark.png" width="260"> | <img src="r3-start-today-after-dark.png" width="260"> | <img src="r3-newproject-today-after-dark.png" width="260"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-start-next-after-dark.png" width="260"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-start-today-after-dark.png" width="260"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-newproject-today-after-dark.png" width="260"> |
 
 | Header, today | Header, `/next` | Judge step |
 |---|---|---|
-| <img src="r3-params-today-after-dark.png" width="260"> | <img src="r3-params-next-after-dark.png" width="260"> | <img src="r3-judge-next-after-dark.png" width="260"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-params-today-after-dark.png" width="260"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-params-next-after-dark.png" width="260"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-judge-next-after-dark.png" width="260"> |
 
 Whole windows, light:
 
 | Before | After |
 |---|---|
-| <img src="r3-window-start-next-before.png" width="420"> | <img src="r3-window-start-next-after.png" width="420"> |
-| <img src="r3-window-start-today-before.png" width="420"> | <img src="r3-window-start-today-after.png" width="420"> |
-| <img src="r3-window-newproject-today-before.png" width="420"> | <img src="r3-window-newproject-today-after.png" width="420"> |
-| <img src="r3-window-params-today-before.png" width="420"> | <img src="r3-window-params-today-after.png" width="420"> |
-| <img src="r3-window-params-next-before.png" width="420"> | <img src="r3-window-params-next-after.png" width="420"> |
-| <img src="r3-window-judge-next-before.png" width="420"> | <img src="r3-window-judge-next-after.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-start-next-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-start-next-after.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-start-today-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-start-today-after.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-newproject-today-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-newproject-today-after.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-params-today-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-params-today-after.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-params-next-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-params-next-after.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-judge-next-before.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r3-window-judge-next-after.png" width="420"> |
 
 </details>
 
@@ -127,14 +127,14 @@ Whole windows, light:
 
    | A: one piece | B: one piece per letter |
    |---|---|
-   | <img src="q1-one-piece.png" width="300"> | <img src="q1-piece-per-letter.png" width="300"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q1-one-piece.png" width="300"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q1-piece-per-letter.png" width="300"> |
 
 2. **Ruled A: the setting is small in the serif face, everywhere.** The start screen and the New
    project dialog now set `:H` as the Parameters headers do.
 
    | Before (start screen) | After (start screen) |
    |---|---|
-   | <img src="r-start-next-R3cH.png" width="244"> | <img src="q2-start-after-light.png" width="420"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r-start-next-R3cH.png" width="244"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q2-start-after-light.png" width="420"> |
 
 3. **Ruled: the `/next` header keeps its larger name, with the three words evenly spaced.** The
    name, the symbol and the system word now stand 9 px of blank apart on each side, measured on
@@ -144,12 +144,12 @@ Whole windows, light:
 
    | Before (`/next`) | After (`/next`) |
    |---|---|
-   | <img src="q3-header-before-light.png" width="410"> | <img src="q3-header-after-light.png" width="410"> |
-   | <img src="q3-corundum-before-light.png" width="410"> | <img src="q3-corundum-after-light.png" width="410"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-header-before-light.png" width="410"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-header-after-light.png" width="410"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-corundum-before-light.png" width="410"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-corundum-after-light.png" width="410"> |
 
    | Today's header, for comparison |
    |---|
-   | <img src="q3-header-today-light.png" width="410"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-header-today-light.png" width="410"> |
 
    **Still open from question 3: the bar and the letter spacing.** One stylesheet for every place
    also needs a choice of how the bar sits over the 3 and how far apart letters are set. You
@@ -163,15 +163,15 @@ Dark theme, after:
 
 | | |
 |---|---|
-| <img src="q3-header-after-dark.png" width="410"> | <img src="q3-corundum-after-dark.png" width="410"> |
-| <img src="q2-start-after-dark.png" width="420"> | |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-header-after-dark.png" width="410"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-corundum-after-dark.png" width="410"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q2-start-after-dark.png" width="420"> | |
 
 The `/next` window, both phase headers boxed:
 
 | Before | After |
 |---|---|
-| <img src="q3-window-before-light.png" width="420"> | <img src="q3-window-after-light.png" width="420"> |
-| | <img src="q3-window-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-window-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-window-after-light.png" width="420"> |
+| | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q3-window-after-dark.png" width="420"> |
 
 The first round's pictures, before the rulings. The local file paths are painted over in the
 ground colour: the path after each Recent row on the start screen, and the New project dialog's
@@ -179,13 +179,13 @@ Where field.
 
 | | |
 |---|---|
-| <img src="r-header-next-Pm3m.png" width="280"> | <img src="r-start-next-Pm3m.png" width="300"> |
-| <img src="r-header-today-Pm3m.png" width="400"> | <img src="r-judge-next-Pm3m.png" width="122"> |
-| <img src="r-header-next-R3cH.png" width="386"> | |
-| <img src="q1-header-today.png" width="420"> | <img src="q1-header-next.png" width="420"> |
-| <img src="q1-start-next.png" width="420"> | <img src="q1-newproject-today.png" width="420"> |
-| <img src="q1-judge-next.png" width="420"> | <img src="q2-header-next.png" width="420"> |
-| <img src="q2-start-next.png" width="420"> | |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r-header-next-Pm3m.png" width="280"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r-start-next-Pm3m.png" width="300"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r-header-today-Pm3m.png" width="400"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r-judge-next-Pm3m.png" width="122"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/r-header-next-R3cH.png" width="386"> | |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q1-header-today.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q1-header-next.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q1-start-next.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q1-newproject-today.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q1-judge-next.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q2-header-next.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2250-screenshots/q2-start-next.png" width="420"> | |
 
 </details>
 
