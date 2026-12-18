@@ -23,6 +23,10 @@ parse and back after it.  A name is one of these, tried in order:
 4. a path inside the instrument (``zero``, ``profile.w``);
 5. an atom's label and a field (``O5.biso``), the label unique across phases.
 
+A bare atom label (``CA1``), in its own case, is refused with a field it
+could mean, since an atom has several values and the text does not say
+which.  A name matching a label only with case folded is a user variable.
+
 The design is the GUI workshop's round 10 (8 November 2026): linear ties are
 stored as ties and never as text, and nothing is created behind the user's
 back.  The verbs refuse what they refuse in their own words; this module adds
@@ -52,6 +56,8 @@ from ..params.vector import VAR_PREFIX
 #: allowed.  The look-behind keeps a number's exponent (``1e5``) and the
 #: middle of a dotted name from starting a match.
 _NAME = re.compile(r"(?<![\w.])([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)")
+#: an atom's own value, whose last segment names its field
+_ATOM_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.(occ|biso)$")
 #: the stand-in a parameter's name becomes for the parse
 _STAND_IN = "__rx_p{}"
 
@@ -149,7 +155,13 @@ def _resolver(ref):
                     return hits[0]
         return None
 
-    return resolve, variables
+    def atom(name: str) -> bool:
+        """Whether ``name`` is an atom's label, in its own case.  A name that
+        matches only when case is folded (``b`` in LaB6) stays free for a
+        user variable, so ``Create b`` is still offered."""
+        return name in labels
+
+    return resolve, variables, atom
 
 
 def _affine(node) -> tuple[float, dict[str, float]] | None:
@@ -218,7 +230,7 @@ def read(ref, path: str, text: str) -> Reading:
         body = body[1:].strip()
     if not body:
         raise FormulaRefused("Type a formula after the =, or press Escape.")
-    resolve, variables = _resolver(ref)
+    resolve, variables, atom = _resolver(ref)
     stand_in: dict[str, str] = {}     # stand-in → path
     shown: dict[str, str] = {}        # stand-in → the name as typed
     shifts: list[tuple[int, int]] = []  # (end in the typed text, length change)
@@ -234,6 +246,13 @@ def read(ref, path: str, text: str) -> Reading:
             # the grammar's names carry no dots, so the parse would only
             # say it cannot read the dot
             raise FormulaRefused(f"There is no parameter called {name}.")
+        if target is None and atom(name):
+            # an atom has several values, so a bare label leaves the choice
+            # open: surfaced, never settled by which one is likelier
+            # (design Rule 1; the maintainer's round-3 question, 2026-12-18)
+            field = path.rsplit(".", 1)[-1] if _ATOM_PATH.match(path) else "occ"
+            raise FormulaRefused(
+                f"{name} is an atom. Name one of its values, such as {name}.{field}.")
         if target is None:
             return name
         key = next((k for k, v in stand_in.items() if v == target), None)

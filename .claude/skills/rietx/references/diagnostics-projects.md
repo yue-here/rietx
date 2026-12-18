@@ -23,17 +23,16 @@ is raised. The two writers take the same list (`write_topas_inp(...,
 diagnostics=[])`) for the one `_SPECIES_WRITTEN_NEUTRAL` row each emits.
 So the question a project reader answers is not "is my fit wrong"
 but **"is the model I just imported the model that file describes"**, asked
-before a fit exists; the recipe reader answers a related but distinct question
+before a fit; the recipe reader answers a related but distinct question
 of its own, below. GSAS and GSAS-II have a file of their own, §7h,
 [`references/diagnostics-gsas.md`](diagnostics-gsas.md), holding four file
-kinds between them and the writers that put three of them back, under the same
-criterion.
+kinds and three writers; Jana's, §7k, [`references/diagnostics-jana.md`](diagnostics-jana.md).
 
 The TOPAS `.inp` reader's magnetic rows (`TOPAS_MAGNETIC_GROUP_READ`,
 `TOPAS_MOMENT_CONVENTION`) and the FullProf `.pcr` reader's
 `FULLPROF_MAGNETIC_PHASE_OMITTED` are in §7j,
 [`references/magnetic.md`](magnetic.md), beside the rest of the magnetic
-family. They fire at import and never reach `result.diagnostics`.
+family; they fire at import, not on `result.diagnostics`.
 
 Each row states, as the others do, what you must *not* assume once it fires.
 Two conventions run across the family. A reader **repairs and reports** where
@@ -69,10 +68,7 @@ arrives by moving its row rather than by growing a reader.
 | `FULLPROF_SPECIES_WRITTEN_NEUTRAL` | (warning — from the FullProf `.pcr` **writer**, X-ray files only: pass `write_fullprof_pcr(..., diagnostics=[])`) The `.pcr` twin of `TOPAS_SPECIES_WRITTEN_NEUTRAL`: the `Typ` is the neutral element (`FE` for `Fe+`). A neutron file keys b on the element for every ion, so it substitutes nothing and never fires |
 | `FULLPROF_RHOMBOHEDRAL_RESTATED` | (warning — from the `.pcr` **writer**: pass `write_fullprof_pcr(..., diagnostics=[])`) Assume the phase was already in hexagonal axes. FullProf reads `R -3 c` as hexagonal whatever the cell says, so the file has the hexagonal cell of the same lattice, every cell edge and coordinate held and the scale divided by 9. Free what you mean to refine; the ties between the old parameters are not stated |
 | `FULLPROF_LIMITS_NOT_WRITTEN` | (info — from the `.pcr` **writer**: pass `write_fullprof_pcr(..., diagnostics=[])`) Assume every bound reached the file. A free cell entry's or `Biso`'s two-sided bound is written as an `Nre` limit and reads back; this names one that could not be (held, one-sided, a cell entry the space group ties or fixes, or a rhombohedral cell restated). Read back, that parameter is unbounded |
-| `JANA_KEYS_MAY_BE_IGNORED` | (warning — `jana.read_jana(..., diagnostics=[])`) Vary flags may not be Jana's: automatic mode ignores `.m40` keys but scales and occupancies |
-| `JANA_CONSTRAINTS_NOT_CARRIED` | (warning — same) REFINE ties and fixes are not applied (`model.constraints`) |
-| `JANA_REFINE_KEY_MERGED` | (warning — `jana.to_structure`) A partial key frees all a site's directions: `Refinement.hold` those listed |
-| `JANA_COORDINATES_SYMMETRY_FIXED`, `JANA_PRINTED_DIGIT_REPAIRED`, `JANA_NOT_CARRIED`, `JANA_SCALE_NOT_COMPARABLE` | (info — same) Fixed-site keys held; named ai and `U^ij` moved onto the allowed form; parts listed are absent; the scale is seeded, not Jana's: refine it first |
+| `FULLPROF_BACKGROUND_STRAIGHTENED` | (info) The `.pcr` draws straight lines; `curve="linear"` matches |
 
 The `RECIPE_*` family is the reader of the **PowderLine interchange format**
 (`read_recipe`, `Recipe.diagnostics`) rather than `result.diagnostics`, and it
