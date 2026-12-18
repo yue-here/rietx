@@ -23,7 +23,8 @@ where to go whenever the ticks say a line is missing or extra.
 step, one row a line: a box that uses the line in the search, its 2θ, d, its
 intensity as a percentage of the strongest, and a note. `All`, `Used` and
 `Not used` filter the list, each with its count. A click on a row frames its
-line on the pattern.
+line on the pattern. Hovering a row rings its line's mark on the pattern, and
+hovering a mark there lights its row.
 
 The note says why a line is as it is, in words that each open their
 explanation: `added by you`, `σ assumed`, `shoulder`, `Kβ ghost`,
@@ -171,7 +172,8 @@ decide whether you need to keep paying for the second walk.
 
 ### First fit
 
-Refine the walk's first pattern alone, and the series starts from that result.
+`Fit the first pattern` refines the walk's first pattern alone, and the series
+starts from that result.
 The step names the model, the plan and the 2θ range, and after the fit its Rwp,
 GoF, iterations and warnings. It says when the fit no longer matches the first
 pattern, the model or the settings. `Open in Refinement` opens the first pattern
@@ -179,7 +181,8 @@ in the Refinement workflow, where it is the project's own pattern.
 
 ### Run
 
-Each fit as it lands, with a progress bar and the fit in flight. The table
+`Run series` starts the chain. It needs two patterns or more. The step shows
+each fit as it lands, with a progress bar and the fit in flight. The table
 gives each pattern's Rwp, the second walk's Rwp, what it started from
 (`first fit`, `previous`, or `previous, whole plan`), and the largest gap
 between the walks in esd. `Stop` keeps the patterns already fitted.
@@ -209,9 +212,9 @@ jump is (a transition, a sample shift, a beam dump, a wrong model) depends on
 the sample's history, which no pattern records. `Save table…` writes one row
 per pattern, as File › Export's series table does.
 
-A series does not persist. Its patterns are staged uploads and its answer lives
-in the session, so closing the project loses the staged list and the results.
-`Save table…` before you close it.
+A series is saved with its project as you edit it, and opening the project
+brings it back with its last run's answer. [Project and run
+directories](project.md) says what is kept.
 
 ### The series graphs
 

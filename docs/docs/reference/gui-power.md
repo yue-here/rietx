@@ -157,7 +157,7 @@ Mac:
 | `/` | focus the Parameters filter |
 | `f` / `x` | free / fix every parameter the filter matches |
 | `⌘.` | stop the run |
-| `⌘Z` / `⇧⌘Z` | undo / redo a plan edit; in the Peaks and indexing workflow, a peak edit |
+| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
 | `⌘1` | hide or show the graphs |
 | `⌘2` | hide or show the model |
 | `⌘J` | hide or show the bottom panel |
@@ -218,8 +218,8 @@ package's frozen-per-stage rule is enforced structurally rather than by
 discipline.
 
 A request that changes several things is applied whole or not at all.
-`PATCH /api/params` with values, vary flags, holds, limits, restraints and
-atom positions records a history node per verb, and a refusal from any of them
+`PATCH /api/params` with values, vary flags, holds, limits, restraints,
+atom positions, user variables, ties and Make equal records a history node per verb, and a refusal from any of them
 leaves the model and the history as they were. The refusal names the path in
 `where` and the arm it came from in `details`. A position the atom's site
 cannot reach is refused with the nearest position it can reach. `POST /api/project`, `PUT /api/textdoc` and
@@ -243,6 +243,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/version` | the package version |
 | `GET /api/help` | the help corpus the popovers and the [parameter map](parameters.md) are written from |
 | `GET /api/spacegroup` | what one symbol constrains; the New project dialog's typed cell needs it before a project exists |
+| `GET /api/spacegroups` | every space-group setting gemmi's tables hold, each with its number, symbol and crystal system; the Change space group dialog searches it |
 | `GET /api/settings` · `POST /api/settings` | the person's own settings, the theme among them, stored beside the recent list rather than in the project; not behind the 409 |
 | `GET /api/recent` | the list of recently opened projects, newest first, with a project that has moved marked `missing` |
 | `POST /api/recent/remove` | take one path off that list; a path that is not on it is no error |
@@ -261,9 +262,12 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/project/copy` | copy the `.rex` folder, history included, to a `directory` under a `name`; the session stays on the original |
 | `POST /api/project/rename` · `POST /api/project/move` | rename the folder in place; move it into another `directory` |
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
+| `POST /api/project/reveal` | show the project's folder in the file manager, with the platform's own command; it takes no path, and a run does not refuse it |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
-| `GET /api/params` · `PATCH /api/params` | every parameter row; value, vary, hold, limit, restraint and position edits |
-| `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it; the presets |
+| `GET /api/params` · `PATCH /api/params` | every parameter row, and the functions a formula may call; value, vary, hold, limit, restraint and position edits, user variables (a declared one's limits too), ties, and Make equal's groups (`equal`, `tie_equal`) |
+| `POST /api/params/formula` | what a value typed as a formula would do, without doing it: `{path, formula, variables}` answers its kind (a value, a linear tie or a formula tie), the call it makes and the value it gives |
+| `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it with `{preset}`, `{saved}` or `{plan}`; the presets |
+| `GET /api/plans/saved` · `POST /api/plans/saved` · `POST /api/plans/saved/delete` | the plans saved under a name, kept in the state directory so every project sees them; save `{name, plan}`, which refuses a name already saved unless `replace` is true; delete `{name}`; not behind the 409 |
 | `GET /api/plan/resolve` | the ladder: per stage, what it frees and what stays held |
 | `GET /api/structure` · `PATCH /api/structure` | the model, its sites and its symmetry; a whole validated replacement |
 | `POST /api/structure/aniso` | switch one atom between isotropic and anisotropic displacement |
@@ -321,6 +325,8 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/export/reflections` · `POST /api/export/result_json` | the reflection list; the whole result |
 | `POST /api/export/instrument_profile` | the instrument, answered from the project because it needs no result |
 | `POST /api/export/script` | the console as a Python script; the page holds the session's calls, so the body carries the text as `script` and the route only writes it |
+| `POST /api/export/topas` · `POST /api/export/fullprof` | the working model as another program's input, through `write_topas_inp` (a whole input, the data beside it as `.xye`) and `write_fullprof_pcr`, both under `strict=False`; refused for a Le Bail or Pawley project. `notes` lists each setting the file changed or left out, as `level`, `code`, `message` and `where`. With `"preview": true` the route writes nothing and answers `notes`, `lost` and `manual`: `lost` is the export dialog's list, groups of `setting` and `instead` (`null` for a setting left out), and `manual` the link to that program's part of the manual |
+| `POST /api/export/gsas2` · `POST /api/export/gsas` | the phases with the instrument file beside them: `write_gsas2_phase_cif` and `write_gsas2_instprm`, or `write_gsas_exp` and `write_gsas_prm` (under `strict=False`); the answer lists both files, `notes` holds what each writer left out, and `"preview": true` answers `notes`, `lost` and `manual` as above |
 | `POST /api/export/series_table` | the last series answer, one row per pattern, as `SeriesResult.write_csv` writes it; refused with `NO_SERIES_RESULT` until a series has completed |
 | `POST /api/upload/pattern` · `POST /api/upload/cif` · `POST /api/upload/instrument` | the three routes whose body is raw bytes rather than JSON: a file goes up as itself, with its name and reader options in the query string |
 | `GET /api/upload/pattern/scans` | what each scan in a multi-scan file is, fetched when the picker is opened |
