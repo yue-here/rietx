@@ -147,7 +147,7 @@ export function bandTitle(header: BackgroundHeader, esd: ArrayLike<number> | nul
     + `±${typical.toPrecision(2)} counts typically and ±${largest.toPrecision(2)} at most, `
     + `with ${header.n_background_free} background and ${others} other parameter`
     + `${others === 1 ? "" : "s"} free. Linearised at the current values. `
-    + "A multiplier above ×1 exaggerates the drawing only.";
+    + `A band wider than ±${BAND_LEVEL} exaggerates the drawing only.`;
 }
 
 /** The graph's title (WP-2123 design 2: every graph says what it shows). The

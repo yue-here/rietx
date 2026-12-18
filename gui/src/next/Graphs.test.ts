@@ -218,12 +218,18 @@ describe("the Background graph (rows 63-68)", () => {
     app = mount(Background, { target: document.body, props: { head: "n1" } });
     await settle(() => document.querySelectorAll(".chips .term").length === 3);
     expect(titleText()).toBe("Background (±3 esd)");
-    const times = (m: string) => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Band drawn"] button')]
-      .find((b) => b.textContent === m)!;
-    times("×5").click();
+    const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Band"] button')];
+    const choice = (m: string) => choices().find((b) => b.textContent === m)!;
+    // each choice names the half-width the title then carries, so the title
+    // and the control say one number (Yue, 2026-12-18: "The total reads ± 3
+    // ESD, but band drawn is indicated at X1. What does that mean?")
+    expect(choices().map((b) => b.textContent)).toEqual(["±3", "±15", "±60"]);
+    expect(choice("±3").getAttribute("aria-pressed")).toBe("true");
+    expect(choice("±3").closest(".vg")!.textContent).toMatch(/^\s*Band\b[\s\S]*\besd\s*$/);
+    choice("±15").click();
     flushSync();
     expect(titleText()).toBe("Background (±15 esd)");
-    times("×20").click();
+    choice("±60").click();
     flushSync();
     expect(titleText()).toBe("Background (±60 esd)");
   });

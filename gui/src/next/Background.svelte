@@ -7,11 +7,12 @@
    * The band is the server's (`GET /api/background`, `gui/background.py`): the
    * curve's esd at each channel through the whole covariance, so this graph
    * computes no statistic. It draws the band at `BAND_LEVEL` esd times the
-   * multiplier chosen on the title line ("Band drawn"), and says both apart in
+   * multiplier chosen on the title line ("Band", each choice named by the
+   * half-width it draws), and says both apart in
    * that control's tooltip.
    *
    * The prototype's screen, restated in WP-2218 § Context: the title line
-   * holds what the graph shows, Type and "Band drawn"; the data are greyed
+   * holds what the graph shows, Type and "Band"; the data are greyed
    * min-max bars with the band and the curve over them; a 72 px block under
    * the plot holds Terms and "Hold at last fit" for a Chebyshev, or Stiffness
    * for a P-spline.
@@ -203,7 +204,7 @@
   }
 
   /** What the graph shows, with the band's half-width as drawn: the level
-   *  times the multiplier `Band drawn` names beside it (Yue, 2026-12-17: "Can
+   *  times the multiplier `Band` names beside it (Yue, 2026-12-17: "Can
    *  we just say background (+-n esd)? Obviously clean up the symbols."). The
    *  ± is closed up to its number, as the band's tooltip writes it. The curve
    *  is at the working values; the manual says so. An answer that says no band
@@ -335,13 +336,17 @@
           </span>
         </span>
       {/if}
-      <span class="vg" title={header ? bandTitle(header, esd) : null}>Band drawn
-        <span class="segmented" role="group" aria-label="Band drawn">
+      <!-- each choice names the half-width it draws, the number the title
+           carries, so the two read alike (Yue, 2026-12-18: "The total reads
+           ± 3 ESD, but band drawn is indicated at X1. What does that mean?") -->
+      <span class="vg" title={header ? bandTitle(header, esd) : null}>Band
+        <span class="segmented" role="group" aria-label="Band">
           {#each BAND_MULTIPLIERS as m (m)}
             <button class:on={multiplier === m} aria-pressed={multiplier === m} disabled={!esd}
-              onclick={() => (multiplier = m)}>×{m}</button>
+              onclick={() => (multiplier = m)}>±{BAND_LEVEL * m}</button>
           {/each}
         </span>
+        esd
       </span>
     </div>
   </div>
