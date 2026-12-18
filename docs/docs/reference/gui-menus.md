@@ -1,8 +1,8 @@
 # The GUI's menus and action bar
 
 This page covers the two bars of the GUI's window that sit outside every
-tab. The top bar holds the workflow menu, the File menu and Settings. The
-action bar sits under the model and runs a refine.
+tab, and the Plan tab's plan menu. The top bar holds the workflow menu, the
+File menu and Settings. The action bar sits under the model and runs a refine.
 [The GUI panel by panel](gui-guide.md) covers the rest of the window.
 
 ## The top bar
@@ -153,3 +153,34 @@ prints. The Plan tab draws a one-stage re-fit as its own row after the stages,
 described under [Plan](gui-guide.md#plan).
 
 `As ticked` is always one stage, and none of these words apply to it.
+
+## The plan menu
+
+The plan's name at the top of the Plan tab opens the plan menu.
+`Saved plans` lists the plans you saved, once you have saved one.
+`Built-in plans` lists rietx's presets, the most widely useful first. The
+general-purpose plans come first. The lab plans follow, then the series plan,
+then the magnetic plans. Below them are `Save as new plan…`, `Revert to` the
+plan the project holds, `Delete this plan` and `Plan settings…`.
+`Plan settings…` holds the correlation guard's threshold.
+
+A built-in plan the open project cannot use is greyed. Its tooltip says why.
+Choosing it shows the same words under the plan's name, and the project's plan
+stays as it was.
+
+| Plan | Greyed when |
+|---|---|
+| the three `Lab` plans | the source is neutrons, or one X-ray wavelength that is no tube's Kα1, as on a synchrotron |
+| `Lab diffractometer (one pass)` | also when the geometry is stated as a Debye-Scherrer capillary or a flat plate in transmission |
+| `Series: refine each specimen` | fewer than two patterns are staged under Series |
+| the two magnetic plans | no atom carries a magnetic moment |
+
+One wavelength that is the Kα1 of a Cr, Fe, Co, Cu, Mo or Ag anode counts as a
+tube behind a monochromator. A preset meant for another mode is not greyed. Its
+tooltip begins `Not for`, followed by the mode.
+
+`Save as new plan…` asks for a name and keeps the plan on screen under it. A
+name already saved is refused. Saved plans live in rietx's settings folder, so
+every project on this computer lists them. Choosing one copies it into the
+project, as choosing a preset does. `Delete this plan` removes the saved plan
+whose copy the project holds. The project keeps its copy.
