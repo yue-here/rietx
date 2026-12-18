@@ -162,7 +162,8 @@ def test_the_four_exports_work_from_a_file_on_disk(page, written):
     page.get_by_role("button", name="copy data").click()
     page.wait_for_function("document.getElementById('readout').textContent.startsWith('copied')")
     text = page.evaluate("navigator.clipboard.readText()")
-    assert text.split("\n")[0].endswith("delta_over_sigma" if page.weighted else "obs_minus_calc")
+    # splitlines: the Windows clipboard hands text back with \r\n line ends
+    assert text.splitlines()[0].endswith("delta_over_sigma" if page.weighted else "obs_minus_calc")
     page.get_by_role("button", name="copy image").click()
     page.wait_for_function("document.getElementById('readout').textContent.startsWith('copied the')")
     assert page.evaluate("""async () => { const [item] = await navigator.clipboard.read();

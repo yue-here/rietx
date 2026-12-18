@@ -702,16 +702,19 @@ class Budget:
 
     def __init__(self, seconds: float, cancel=None) -> None:
         self.seconds = float(seconds)
-        self._start = time.monotonic()
+        self._start = time.perf_counter()
         self._cancel = cancel
 
+    # perf_counter, never monotonic: before Python 3.13, Windows' monotonic
+    # clock ticks every 15.6 ms, so a budget read back at once had not begun
+    # to run and every budget was rounded to that tick (WP-2385).
     def restart(self) -> "Budget":
-        self._start = time.monotonic()
+        self._start = time.perf_counter()
         return self
 
     @property
     def elapsed(self) -> float:
-        return time.monotonic() - self._start
+        return time.perf_counter() - self._start
 
     def expired(self) -> bool:
         if self._cancel is not None and bool(self._cancel):
@@ -806,14 +809,14 @@ class Progress:
         self.total = int(total)
         self.done = 0
         self.deadline = deadline
-        self._t0 = time.monotonic()
+        self._t0 = time.perf_counter()  # Budget's clock, so one fake drives both
 
     def add(self, n: int) -> None:
         """Revise the total: ``n`` more units now known to be coming."""
         self.total += int(n)
 
     def _facts(self) -> dict:
-        facts = {"elapsed_seconds": round(time.monotonic() - self._t0, 2)}
+        facts = {"elapsed_seconds": round(time.perf_counter() - self._t0, 2)}
         if self.deadline is not None:
             remaining = self.deadline.remaining
             if remaining != float("inf"):
