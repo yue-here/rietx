@@ -171,6 +171,27 @@ def _state_families():
     return _families_state()
 
 
+def _state_manual_background():
+    """A manual background's heights free beside the analytic families
+    (WP-2382).  Its cardinal rows are design rows, the same branch as a
+    Chebyshev coefficient's, so the traced backends must build the identical
+    linear block from the cubic spline's rows."""
+    from rietx.schemas.instrument import BackgroundManual
+
+    structure, ins, pattern = _lab_state()
+    ins.background = BackgroundManual.from_points(
+        [18.0, 30.0, 47.5, 71.0, 96.0, 119.98], [52.0, 58.0, 55.0, 61.0, 54.0, 50.0])
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in [*ANALYTIC_FAMILIES, "instrument.background.h*"]:
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.bkg_points is not None
+    return model, table, {}
+
+
 def _state_families_voigt():
     return _families_state(shape="voigt")
 
@@ -1778,6 +1799,7 @@ def _state_pawley_mixed():
 
 
 CONFIGS = {"families": _state_families,
+           "manual_background": _state_manual_background,
            "pawley_merged": _state_pawley_merged,
            "pawley_mixed": _state_pawley_mixed,
            "peak_equations": _state_peak_equations,
@@ -1836,6 +1858,7 @@ def _config(name: str, *marks, group: str | None = None):
 
 CONFIG_PARAMS = [
     _config("families"),
+    _config("manual_background"),
     _config("families_voigt"),
     _config("families_box"),
     _config("families_tail"),
