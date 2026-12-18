@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-18 — the workflow and both test suites run on Windows; six Windows behaviours of the GUI and `rietx watch` wait on the maintainer's visual rulings
+Milestone: unscheduled · Status: 🔄 2026-12-18 — the workflow and both test suites run on Windows; six Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378) before any ruling
 Track: The repo's own process
 Depends on: —
 
@@ -80,7 +80,7 @@ threshold or automatic action to the package.
   the page's own modifier glyph, date fixture logs apart and pin Menlo metrics only on a Mac; `rietx watch` sends the
   log's inode as a string; the rest is § Found by the browser tests
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
-  call; the three in today's page close with WP-2378's swap if it deletes that page first
+  call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
 - [x] Skill: none — nothing here reaches an agent driving rietx
 

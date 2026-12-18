@@ -136,6 +136,11 @@ No flag, threshold or automatic action. The inventory walk is a test.
   label, and the 2 px title-row jump (`App.svelte`'s `.gtitle`). A layout test moved to the
   new page should be run once on Windows, where Segoe UI and Consolas are wider than the Mac's
   fonts (WP-2385 § Found by the browser tests).
+- **The maintainer ruled on 2026-12-18 that all six of WP-2385's Windows findings wait for this
+  WP.** This session reconciles them with the swap before anyone rules on them. The other three
+  are the rebuilt page's chart inking its noisy band lighter, `rietx watch`'s run list
+  clipping its heading by 1 px, and the closing save on pagehide that headless Chromium never
+  delivers. Each one's measurement and proposed fix is in WP-2385 § Found by the browser tests.
 
 ## Non-goals
 
