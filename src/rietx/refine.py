@@ -12557,6 +12557,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     diagnostics = diagnostics + _air_scatter_undeclared_diagnostics(
         model, values, y_calc, stats)
 
+    # A manual background's held heights: what the absorption screen left out,
+    # and each held point read against the data (WP-2382).
+    diagnostics = diagnostics + _background_point_diagnostics(model, table, y_calc)
+
     # What a declared sharp peak did, once the fit has an answer about it
     # (WP-1103).  Built after ``ticks`` because "is this component sitting on a
     # reflection" is asked against the same predicted positions Layer 0 uses,
@@ -14277,6 +14281,103 @@ def _air_scatter_undeclared_diagnostics(model: CompiledModel,
             "air scatter, raise the pattern's lower limit instead."),
         value=fraction,
     )]
+
+
+#: Channels in the window the held-point check averages over, centred on the
+#: channel nearest each held point of a manual background: the width a
+#: person's click averages over in WP-2382's probe (21 channels at 0.01°).
+BACKGROUND_POINT_WINDOW = 21
+
+#: The held-point check's threshold, in standard errors of the window's mean
+#: of (obs − calc)/σ.  At or below it the held curve sits above the data
+#: there.  The maintainer ruled that the check never fire on a correct point
+#: (2026-12-18), so the cut sits below every correct held point measured on
+#: WP-2382's synthetic LaB₆ (``probe5.py``, 16 seeds): the lowest read −12.6,
+#: with the Lorentzian width held 30 % too wide.  On broad peaks it still
+#: names 5 or 6 of 12 clicked points.  *(Chosen: WP-2382, 2026-12-18 — the
+#: worst correct reading less more than two standard errors, rounded to 15.)*
+BACKGROUND_POINT_Z = -15.0
+
+
+def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
+    """``BACKGROUND_POINTS_HELD`` and ``BACKGROUND_POINT_ABOVE_DATA``: the
+    heights of a manual background that the fit left where the user put them.
+
+    A placed point is an estimate, and holding it is the user's act (WP-2382,
+    the maintainer's ruling of 2026-12-17).  Whether the point is background
+    depends on facts outside the pattern, so the package reports and acts on
+    nothing (Rule 1, the third kind).
+
+    A height is held here when the last stage could not move it
+    (``ParameterTable.moving_paths``): a hold, or a plan that never freed it.
+    ``BACKGROUND_POINTS_HELD`` names every one, because the background-
+    absorption screen measures only refined background terms and so left them
+    out.  ``BACKGROUND_POINT_ABOVE_DATA`` reads each held point against the
+    data: the mean of (obs − calc)/σ over :data:`BACKGROUND_POINT_WINDOW`
+    channels centred on it, in standard errors of that mean (√n times the
+    mean, the channels being independent), and names each at or below
+    :data:`BACKGROUND_POINT_Z`.  It sees only the points; a curve wrong between
+    them shows in the difference curve and in Rwp.
+    """
+    points = getattr(model, "bkg_points", None)
+    if not points:
+        return []
+    # held means the user's hold on the height (``Entry.held``), never "not
+    # free in the last stage": a lone run_stage freeing the zero shift leaves
+    # every height still but holds none (code review, WP-2382)
+    by_path = {e.path: e for e in table.entries}
+    held = [(k, float(tt)) for k, tt in enumerate(points)
+            if getattr(by_path.get(f"instrument.background.h{k}"), "held", False)]
+    if not held:
+        return []
+    tt = np.asarray(model.tt, dtype=np.float64)
+    z = (np.asarray(model.y_obs, dtype=np.float64)
+         - np.asarray(y_calc, dtype=np.float64)) / np.asarray(model.sigma)
+    half = BACKGROUND_POINT_WINDOW // 2
+    readings = []
+    for k, x in held:
+        i = int(np.argmin(np.abs(tt - x)))
+        w = z[max(i - half, 0):i + half + 1]
+        readings.append((k, x, float(w.mean() * np.sqrt(w.size))))
+    # every held point's reading rides on the info line, so one the warning
+    # passes over still leaves its statistic (DESIGN-RULES Rule 1)
+    out = [Diagnostic(
+        level="info", code="BACKGROUND_POINTS_HELD",
+        where=[f"instrument.background.h{k}" for k, _ in held],
+        value=float(len(held)),
+        message=(
+            f"The fit held {len(held)} of the manual background's "
+            f"{len(points)} heights where they were placed: "
+            + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in readings)
+            + f" (the mean of (obs − calc)/σ over the {BACKGROUND_POINT_WINDOW} "
+            "channels around the point, in standard errors). The "
+            "background-absorption screen measures only refined background "
+            "terms, so it left these heights out. The warning fires at "
+            f"{BACKGROUND_POINT_Z:.0f} or below. A point reading several units "
+            "below zero but above that is not named, and it can still raise "
+            "Biso. The difference curve between peaks shows it."))]
+    low = [(k, x, r) for k, x, r in readings if r <= BACKGROUND_POINT_Z]
+    if low:
+        out.append(Diagnostic(
+            level="warning", code="BACKGROUND_POINT_ABOVE_DATA",
+            where=[f"instrument.background.h{k}" for k, _, _ in low],
+            value=min(r for _, _, r in low),
+            message=(
+                f"{len(low)} held point{'s' if len(low) > 1 else ''} of the "
+                "manual background sit above the data: "
+                + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in low)
+                + " (the mean of (obs − calc)/σ over the "
+                f"{BACKGROUND_POINT_WINDOW} channels around the point, in "
+                "standard errors). Either the held curve sits above the "
+                "background there, which lowers the scale and raises Biso, or "
+                "the calculated peak tails run above the data there; the "
+                "difference curve between peaks tells which."),
+            suggestion=(
+                "Refine these heights ("
+                + ", ".join(f"instrument.background.h{k}" for k, _, _ in low)
+                + ": release a hold with unhold, or free them in a stage) and "
+                "refit, or move the points down to the background.")))
+    return out
 
 
 def _pawley_phase_indices(model, structure=None) -> set[int]:
