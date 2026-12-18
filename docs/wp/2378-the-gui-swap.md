@@ -508,7 +508,7 @@ npm --prefix gui test && npm --prefix gui run check
 ## Handover log
 
 - **2026-12-18, panel width** — The model panel now opens at the width the project's atom
-  table needs. This answers the U^ij overflow item above. PR #PRNUM carries this work.
+  table needs. This answers the U^ij overflow item above. PR #2366 carries this work.
 
   *The answer and the decision.* The "review fixes" entry below offered three options: (A)
   open the panel at the atom table's width, (B) keep 785 px and scroll, (C) fewer U^ij
