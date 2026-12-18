@@ -560,8 +560,20 @@ npm --prefix gui test && npm --prefix gui run check
   at each density, and reads the Biso column's ink against its box and the panel. It checks
   the graphs keep their floor, and that no painted frame shows the table at a second width.
   A real drag on the sash, a reload, and the dragged width opens; a double-click returns to
-  the measured one. Without the fix three of the seven fail: both Reading rows and the
+  the measured one. A second project opened from File › Open recent draws its table at one
+  width. Without the fix three of the first seven fail: both Reading rows and the
   dragged-width row. `lib/workflows.test.ts` covers `panelWidth`'s clamp.
+
+  *Review.* `/code-review high` over this branch found two things. (1) Opening a second
+  project from the File menu, its table drew at 785 px for a frame and the panel then
+  widened. The reviewer's cause was a stale head in the run frame. The measured cause was
+  different: the server's next run frame reloads Parameters on the new project during the
+  open's first await, before the shell reads the project, and the measuring window was
+  still shut. The shell now opens it at the start of the open (`next/Frame.svelte:aimAt`).
+  The switch test failed three runs of three without it, drawing `[785, 824]`. The
+  reviewer's own patch, which rewrote the run frame's head on open, did not change that
+  test's result and was not kept. (2) A hidden Parameters tab at open measures nothing.
+  Declined: measuring on first show would widen the panel on a tab click (Settled (3)).
 
   *Settled.* (1) The need is the table's own box, its last column's 12 px padding included,
   never the ink alone. The ink fits at Default with 5 px to spare, but the box scrolled.
