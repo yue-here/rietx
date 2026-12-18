@@ -38,6 +38,38 @@ What it settles:
 This ruling governs this WP only, so it is recorded here (`docs/rulings.md`: a ruling about one
 WP's own options stays in that WP).
 
+### Yue's rulings on the second brief (2026-12-17 and 2026-12-18)
+
+On 2026-12-17, verbatim: "The user should have the option of fixed or refinable points. the
+value of the output point doesn't necessarily need ESDs ... it should be curved rather than
+straight lines"; and, on the brief's four recommendations: "I'm not wedded to the polynomial if
+it's not a good idea. you seem to have a some clear calls already."
+
+Yue had proposed a name like "manual" or "user defined", since "points" could be ambiguous. On
+2026-12-18, on the names, verbatim: "go with your lean. manual shouldn't be to easily confused
+in context?"
+
+What they settle, as built:
+
+1. No polynomial curve and no "fit to points" button.
+2. The natural cubic spline is the default curve. Straight lines are offered beside it. The
+   monotone cubic stays a non-goal.
+3. Each point is held or refined on its own. A held point is the package's existing hold. A new
+   point starts refined.
+4. The held-point check in the report is the brief's: a warning naming each held point whose
+   reading is below −3, the background-absorption screen naming the held heights it left out,
+   and exports calling the curve an estimate held at user-placed points.
+5. Names. The kind is `BackgroundManual`, `kind: "manual"` in the schema and in `.rxt`. The GUI's
+   Type label is "Manual". A point's states read "Held" and "Refined". The curves read "Cubic
+   spline" (the default) and "Straight lines", stored as `curve: "cubic"` and `curve: "linear"`.
+6. The heights' dot-paths, which the brief flagged as a name to settle with the kind's:
+   `instrument.background.h0`, `h1`, …, in the points' 2θ order. *Settled by Claude under the
+   2026-12-18 ruling on the kind's name.* The grounds: the other background paths are named for
+   what each parameter is (`c<n>` a coefficient, `scale`, `air`), and a height at a point is not
+   a coefficient of a function, so it takes its own family and its own help entry rather than
+   reading as a Chebyshev coefficient. The alternative was `c<n>`, which every plan glob already
+   frees; `instrument.background.*`, which every preset frees, covers `h<n>` too.
+
 ### The decision brief (second round)
 
 **Source.** Yue's answer above, on the first brief in this file. A ghostshift runner (Claude)
@@ -328,8 +360,9 @@ not yet validated.
 
 - [x] **The ruling, part 1** (Yue, 2026-12-17): held or refinable points; curved by default; no
       esd crux; practice outside diffraction surveyed. Recorded above.
-- [ ] **The ruling, part 2**: the curves, the default, per-point states, a new point's state, the
-      polynomial button, and the names. Recorded here.
+- [x] **The ruling, part 2** (Yue, 2026-12-17 and 2026-12-18): the curves, the default,
+      per-point states, a new point's state, the polynomial button, and the names. Recorded
+      above.
 - [ ] **The kind**: the schema member with its curve field, its validator, the parameter table,
       the forward branch, the schema-version line and `docs/contracts/schema.md`; `help.py` rows.
 - [ ] **Verification**: the analytic columns against a 100 % physical-step difference (the model
