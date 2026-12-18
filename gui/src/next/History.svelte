@@ -24,6 +24,7 @@
    *   by default, 640 px wide; × returns to the details (row 158). Neither
    *   writes anything, so neither echoes.
    */
+  import Facts from "../Facts.svelte";
   import { tick } from "svelte";
   import { api } from "../api";
   import type { LineKind } from "./console";
@@ -62,8 +63,9 @@
     oncompare: (compare: { id: string; label: string; tt: Float64Array; y: Float64Array } | null) => void;
     /** put a node's values into the pending edits */
     onrestore: (plan: RestorePlan) => void;
-    /** the head moved: the window re-reads the project */
-    onmoved: () => void;
+    /** the head moved from `from` to `node`: the window re-reads the
+     *  project, and ⌘Z does not take this move back (`undo.ts`) */
+    onmoved: (node: string, from: string | null) => void;
   } = $props();
 
   let payload = $state.raw<HistoryPayload | null>(null);
@@ -276,10 +278,12 @@
 
   async function makeCurrent(id: string) {
     note = "";
+    // read before the call: the run frame may report the move first
+    const from = head;
     try {
       await api.checkout(id);
       say("call", `ref.checkout(${JSON.stringify(id)})`);
-      onmoved();
+      onmoved(id, from);
     } catch (exc) {
       note = (exc as Error).message;
     }
@@ -352,10 +356,11 @@
         say("call", `p.history.tag(${call(id)}, ${JSON.stringify(text)})`);
         await load();
       } else {
+        const from = head;
         await api.branch(id, text);
         if (text) say("call", `p.history.tag(${call(id)}, ${JSON.stringify(text)})`);
         say("call", `ref.checkout(${call(id)})`);
-        onmoved();
+        onmoved(id, from);
       }
       return "";
     } catch (exc) {
@@ -382,8 +387,8 @@
 
 {#snippet details(n: HistoryNode)}
   <div class="dt">
-    <h3 class="dth">{stepName(n)}</h3>
-    <p class="muted facts">{n.id}{n.id === current ? " · current" : ""} · {nodeFacts(n)}</p>
+    <h3 class="dth">{stepName(n)}{#if n.id === current}<span class="cur-mark muted">current</span>{/if}</h3>
+    <div class="facts"><Facts facts={nodeFacts(n)} /></div>
     <p class="mono call">{n.api_call}</p>
     {#if passVerdict(n)}<p class="muted">{passVerdict(n)}.</p>{/if}
     {#if n.label}<p>Note: {n.label}</p>{/if}
@@ -416,8 +421,8 @@
     {#if diffError}
       <p class="muted dvm">{diffError}</p>
     {:else if diff}
-      <p class="muted dvm">{diffMetrics(byId.get(pair[0]) ?? null, byId.get(pair[1]) ?? null, drows.length,
-        DIFF_CAP)}</p>
+      <div class="dvm"><Facts inline facts={diffMetrics(byId.get(pair[0]) ?? null, byId.get(pair[1]) ?? null,
+        drows.length, DIFF_CAP)} /></div>
       <div class="dscroll">
         <table class="dtab">
           <thead><tr><th>Parameter</th><th class="num">{pair[0]}</th><th class="num">{pair[1]}</th>
@@ -741,6 +746,10 @@
 
   .dt {
     padding: 8px 12px;
+  }
+
+  .dt .facts {
+    margin: 0 0 6px;
   }
 
   .dt p,

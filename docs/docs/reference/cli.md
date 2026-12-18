@@ -89,7 +89,7 @@ Restricting `--systems` to where the answer can be shortens a run more than rais
 It exits 1 when the result abstains.
 The diagnostics say the same thing, and the exit status is the form a shell script can branch on.
 
-This run on the SRM 676a corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
+This run on the round-robin corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
 
 ```console
 $ rietx index corundum.prn --wavelength 1.540596 --systems trigonal --total-budget 45
@@ -135,7 +135,7 @@ rietx watch: 2 run(s) under /Users/yue/work/demo
 
 Every fit records a run directory unless recording is switched off.
 A fit that came from a project records into that project's `live/` directory.
-Every other fit records under `.rietx/runs/` in its working directory.
+Every other fit records under the directory `RIETX_RUNS_DIR` or `rietx.runs.set_root` names for the process, or, when neither does, under `.rietx/runs/` in its working directory.
 A run is any directory holding an `events.jsonl`, so a project's `live/` and a directory passed to a `LiveSession` count too.
 
 ```console

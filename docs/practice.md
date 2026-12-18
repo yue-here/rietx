@@ -134,12 +134,12 @@ shift those effects also cause.
 
 | Program | One-sided tail on a CW line | The shift alone |
 |---|---|---|
-| rietx | none; FCJ axial asymmetry only | displacement (cosθ) and transparency (sin 2θ) shifts on `bragg_brentano` |
+| rietx | an instrument `tail_extent` equation, TOPAS's `exp_conv_const` kernel (WP-2351, since 1.14.0). `circles_conv` needs none of its own: it is FCJ at S/L = H/L (`tests/test_lab_instrument.py::test_fcj_at_equal_apertures_is_the_circles_kernel`) | displacement (cosθ) and transparency (sin 2θ) shifts on `bragg_brentano` |
 | TOPAS | `exp_conv_const` and `circles_conv`, each with an extent written as an equation (Technical Reference, as WP-2351's Context records it; not re-read this session) | yes, by equation |
 | GSAS-II 5.8.4 | none for a monochromatic lab or synchrotron histogram: its type `C` draws the FCJ pseudo-Voigt only (`GSASIIpwd.py:1698-1703`). Rise and decay exponentials exist for the pink-beam types `A` and `B` only (`getExpFCJVoigt3`, `getEpsVoigt`) (checked (source)) | `Shift` (cosθ) and `Transparency` (sin 2θ) on Bragg-Brentano (`GSASIIstrMath.py:3560-3565`, checked (source)) |
 | FullProf | not checked | `SyCos`, `SySin` (the "Zero and displacement" row below, checked (manual)) |
 
-Of the programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
+Of the other programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
 fundamental-parameters route. GSAS-II models only the shift that transparency causes.
 
 ## Reflections past the fitted range
@@ -1065,6 +1065,55 @@ solution. FullProf and RIETAN-FP build the range up from low angle as a way to c
 end at the data's end. The cell side is the other way: McCusker et al. ask for the widest
 useful range, since Δd/d = −cot θ·Δθ puts the cell's precision in the high-angle lines.
 
+### The background in a structure-free fit
+
+Surveyed 2026-12-10 for WP-2368, one agent each on TOPAS, GSAS-II and FullProf, on the other
+programs, and on the literature; the marked lines † were re-read by the lead. Where
+reflections are dense, free intensities can imitate the background, so a flexible background
+can fall at almost no cost in χ². The questions: what each program does to stop it, and
+what it tells the user.
+
+| Program | Background, and advice for a structure-free fit | What acts on the intensities | What the user is told |
+|---|---|---|---|
+| rietx | the caller's: Chebyshev, P-spline, or a held curve plus Chebyshev | bounded at 0; a ridge on reflections centred off the data only | per-coefficient esds; the GUI's Background tab draws the curve's esd band, penalty rows included (`gui/background.py`, WP-2129); `background.absorption` is `None` in Pawley. checked (source) |
+| TOPAS (Technical Reference) | Chebyshev `bkg`, the user types the terms. § 20.21 † says it "can sometimes misbehave during Pawley, Le Bail or deconvolution refinements" and offers penalties pinning `Bkg_at(x)` to values read off the plot, two or three usually enough | each `I` ≥ 1e-11. A wiki macro `I_Penalty` (Coelho, 2011, crediting Wright) adds a penalty in I² with `penalties_weighting_K1` 0.01, "a little arbitrary": anything that brings the high-angle background up to something reasonable. Off unless written; not in the Technical Reference | no esd of the curve and no warning found. The curve is off until ticked (inferred from the wiki). checked (manual) |
+| GSAS-II 5.8.4 | `chebyschev-1`, 3 terms, refined (`GSASIIdataGUI.py:2207` †); fixed points and an arPLS auto background on request | `Pawley neg wt` adds wt·I² for I < 0 only (`GSASIIstrMath.py:884-891` †), 0 by default; no bound | no esd of the curve found. Names highly correlated and dropped variables after a singular matrix. Draws the background by default. checked (source) |
+| FullProf | polynomial, interpolated points, splines or a file. No Pawley. For any poor background, better to fix it by interpolation between user points (PDF p.14 †, Rietveld advice) | a Le Bail intensity is floored at 1e-6 of the largest since June 2024 (News 2024) | no esd of the curve found; the correlation matrix on request. checked (manual) |
+| RIETAN-FP 3.12 | Legendre, up to 12 terms, or a file. The hybrid step first fixes a background from picked points (§ 11.2) | `WNEG`, a penalty on negative intensities only, in a step whose background is already fixed (PDF pp.96-97) | none found. checked (manual) |
+| BGMN / Profex | Lagrange polynomial, order set from the angular range (`RU`) or a measured blank (`UNT`) | none found | the curve is plotted; no esd of it found. checked (manual, 2009 text) |
+| MAUD 3.07 | polynomial, 3 coefficients on a new dataset | bounds 0 to 1e9 | background curve off by default (`PlotDataFile.java:77`). checked (source) |
+| EasyDiffraction 0.21.1 | no structure-free mode | n/a | n/a. checked (source) |
+| DASH (source, 2026-11-23) | an estimate (Brückner 2000) is subtracted first. The Pawley fit then refines 2 Chebyshev terms, or 10 if nothing was subtracted (`Pawley.f90:76-86` †) | near reflections merged or slack-linked; no size penalty or positivity found | none found. checked (source) |
+| EXPO2014 | automatic degree, at most 10; `SMOO` holds a Brückner background | not found | not found. checked (manual) |
+| GSAS-I / EXPGUI | Toby's Le Bail slides: refining the background is a problem where peaks group; fit a polynomial to fixed points, then fix it | not found | not found. checked (manual) |
+| Jana2006 | Legendre; a cookbook Le Bail fit uses 60 manual points plus 30 refined terms | not found (its manual needs a login) | not found |
+
+**Wright (2004)**, *Z. Kristallogr.* 219, 791 † (checked (paper)). P.794 describes the failure
+and its cause, the hard limit at zero plus noise, and adds a term in ΣI² whose weight the user
+gives in units of χ²_R. P.796, Fig. 4: on myoglobin, with twice as many peaks as points, the
+weight was shown from 0.001 to 0.5 and changes the high-angle background drastically. P.795: the
+program writes out the weight matrix *without* that term, and p.796 says that results carrying
+the background's correlations do not suffer from a poor weight. P.798 gives no rule for it.
+P.793 advises a linear background function, with its parameters propagated, and p.796 taking cell
+and peak shape from low-angle data. No later paper
+using the penalty was found.
+
+**Other fields.** A band on one smooth component with the others marginalised is ordinary in
+additive models (Gu & Wahba 1993, pp.98-99, checked (paper)). Its coverage holds on average
+over the curve and not at each point. A penalised smoother's band also carries the penalty's
+assumption. A second step that holds a first step's estimate understates its errors (Murphy &
+Topel 1985, checked (abstract)). Smoothing weights are mostly chosen by REML (recall), which
+WP-2339 records reading profile misfit as background.
+
+**What practice adds up to.** The common defence is to fix the background or to leave it very
+little freedom: a subtracted or held estimate with a low-order remainder (DASH, EXPO, RIETAN-FP's
+hybrid step, the GSAS slides). Penalising the size of the intensities is Wright's, and a TOPAS
+user's macro. No program does it by default and no source gives a rule for the weight. Apart from
+rietx's GUI, no program surveyed reports the uncertainty of the background curve or warns that it has fallen.
+
+Not determined: Sivia & David (1994), David & Sivia (2001) and Margiolaki & Wright (2008) are
+not held. None of the programs was run.
+
 ## Ranking extinction symbols: which fit, and how a weak line is judged
 
 Surveyed 2026-11-05 for WP-2076, from the GSAS-II source and a web search. The paper corpus
@@ -1700,6 +1749,34 @@ Stinton & Evans (2007) use both shapes: a second-order 2θ calibration polynomia
 
 Of the Durham tutorials, ZrP₂O₇ writes a two-coefficient curve in `Xo` on `th2_offset`, and ZrMo₂O₈ writes a tanθ width scaled by `spherical_harmonics_hkl` with fixed coefficients. WO₃'s two lines need neither: one is an overall B and one a sample height. Incidence over a larger set is not measured, since the private archive was not on the machine that ran this, and since 2026-11-04 it decides nothing here.
 
+## A table a peak equation reads
+
+Surveyed 2026-12-09 for WP-2155, on a factor another program computes on a grid, such as a
+line shift on an area-detector pattern, and how a peak calculation reads it. The questions were
+where the table is stored, how it is interpolated, and whether an equation can call it at an
+argument of its own. The lead read GSAS-II's source. The rest is the WP-1512 survey above
+(§ A curve computed by another program) and recall, marked as such.
+
+| Program | Where the table lives | How it is read | Callable in an equation | Status |
+|---|---|---|---|---|
+| GSAS-II 5.8.4 | a time-of-flight `.instprm` may carry `pdabc`, a table of d against α, β and σ, read as one string (`GSASIIfiles.py:174`, `makePdabcDict`) | `np.interp` in d, so linear with the end values held, in place of the α, β and σ equations when present (`GSASIIpwd.py:1798-1814`) | no: the table replaces three built-in terms | checked (source) |
+| TOPAS | `user_y NAME file` loads a tabulated curve (Technical Reference v5 §7.10) | a function of X, mapped onto its own axis by `fo_transform_X` | in any equation that is a function of X; whether one can be read at another argument inside a peak term was not established | checked (manual) for `user_y`, the rest not checked |
+| FullProf | an instrumental resolution file named in the `.pcr` (`IRESO` in EdPCR's geometry dialog) | interpolated per reflection (recall) | no: a fixed input to the width | recall |
+| BGMN | the instrument's profile is computed by its geometry ray-tracing step and stored as a file the refinement reads | tabulated over 2θ (recall) | no | recall |
+| RIETAN-FP, MAUD, EasyDiffraction | | | | not checked |
+
+What they agree on.
+
+- **Storage.** The two programs read here store an instrument's table with the instrument's
+  other parameters, as GSAS-II's `.instprm` does, or as a file the instrument names, as
+  FullProf's does. None hashes or versions it apart from that file.
+- **Interpolation.** GSAS-II's is linear with the end values held, which is `np.interp`'s
+  definition. No program read here uses a spline for such a table.
+- **An equation calling a table.** TOPAS's `user_y` is the nearest. Every other table found
+  replaces a built-in term and is not called from a user equation. So a peak equation calling a
+  table at an argument the user writes, as `G(two_theta + shift)`, departs from what was found,
+  and the request that asked for it (WP-2155) is the reason.
+
 ## The window layout of a GUI
 
 Surveyed 2026-11-06 to 2026-11-08 for the gui-overhaul milestone, and restated 2026-11-08 for
@@ -2171,6 +2248,72 @@ measured histogram on the same instrument, which already carries that instrument
 FullProf and TOPAS both let the curve move along the axis, by a refinable shift or by an
 equation. No program among the three ties the amplitude to a phase scale by default. TOPAS
 lets the user write that tie as an equation.
+
+## A background drawn through points the user places
+
+Surveyed 2026-12-17 for WP-2382, after the maintainer asked for "a manual point-based
+backgrounding option" in the GUI. The question is what each program does with points a user
+clicks on the pattern. There are four uses: (a) the curve through the points is held through the
+fit; (b) the curve is an interpolation whose heights at the points refine; (c) the points only
+fit or seed a background function before the refinement; (d) the points restrain a refined
+function during the fit.
+
+| Program | User-placed points? | Use | Interpolation | Source |
+|---|---|---|---|---|
+| GSAS-II 5.8.4 | yes: the Background plot's Fixed Points menu (Add, Move, Delete) and the "Fit to fixed bkg" button | (c). The points fit the chosen function's refined terms and are used nowhere else. The help advises holding that start and freeing the background "in the final fitting stage", fitted "against the actual data points". The `lin interpolate`, `inv interpolate` and `log interpolate` functions are (b), but on nodes the program spaces evenly in 2θ, 1/2θ or log 2θ | the points: linear, onto the data grid, unit weights; the interpolate functions: linear | checked (source and manual): `GSASIIpwdGUI.py:1770-1835`, `GSASIIpwd.py:1041-1064`, `help/powderbkg.html` § Working with fixed background points |
+| FullProf | yes: picked in WinPLOTR ("Select background", saved as 2θ and value pairs), then listed in the `.pcr` | (a) or (b), set per point by its codeword. The manual's Rietveld advice: "fix the background using linear interpolation between a set of fixed points" for a sloppy background. It warns that many refinable points "may behave similarly to the Fourier filtering technique", which can enter the Bragg peaks | linear for `Nba` ≥ 2, cubic spline for `Nba` ≤ −4 | checked (manual): FullProf manual July 2001, PDF pp. 14, 46, 69 and 78; WinPLOTR manual § 5.4.5-5.4.6 |
+| TOPAS | no point background. A tabulated curve enters as `user_y` | (d): penalties pin the Chebyshev `bkg` to values read off the plot, `penalty = K (Bkg_at(x) − value)^2`, "typically, only two to three" | none | checked (manual): Technical Reference (online, dated 2026-12-03) § 20.21 and § Functions, `Bkg_at` |
+| Jana2006 | yes: the powder viewer's "Create new" makes a "manual background" with a chosen number of points | (a) held, with refined Legendre terms on top. The cookbook's Le Bail example uses 60 points and 30 Legendre terms | not found | checked (manual): Jana2006 Cookbook (RECIPROCS 2015), PDF p. 17. Editing single points by hand: recall |
+| HighScore Plus | the "Determine Background" treatment draws a curve, tuned by bending factor and granularity | (a): "Use available background" holds it, "used and not changed" during profile fitting. Other Methods refine a polynomial | not found | checked (manual): HighScore quick-start guide (April 2020), PDF pp. 24 and 30. Adding base points by hand: recall |
+| BGMN / Profex | no point background found | none. The background is a Lagrange polynomial with positive coefficients, its order set from the range, or a measured curve (`UNT`) with a scale | none | checked (manual): BGMN manual 2005 § 5.3, PDF p. 32. Profex's own docs not checked |
+| GSAS / EXPGUI | yes: EXPGUI's BKGEDIT, points clicked on the plot | (c): BKGEDIT fits a GSAS background function "directly to user-supplied points", "a very useful initial way to fit the background in difficult cases". GSAS also accepts fixed points entered through EXPEDT (recall) | not found | checked (manual): EXPGUI alumina tutorial part 4 |
+
+Two neighbours. RIETAN-FP's hybrid step fixes a background from picked points (§ The background in a
+structure-free fit). EXPO2014 edits its background with points: left click adds, right click
+removes (recall, from the GUI design rounds).
+
+**What practice adds up to.** Every program with a GUI but BGMN lets a user place points. What the
+points do splits two ways. GSAS-II and EXPGUI use them to start a function the fit then refines,
+and GSAS-II's help says to refine the background against the data at the end. FullProf, Jana2006
+and HighScore hold a curve through them, and FullProf can refine their heights. Jana2006 adds a
+refined polynomial on top. TOPAS has no point background and lets points restrain its Chebyshev.
+FullProf's own manual is the only source to warn about the flexibility of refined points. No
+source gives a rule for how many points to place.
+
+### Outside diffraction
+
+Surveyed 2026-12-17 for WP-2382's second round, after the maintainer asked how other fields draw a
+line through points a user picks. A subagent read the docs; each cell says what was read. Two
+questions per tool. Does the curve pass through the points exactly, or is it fitted to them? Which
+curves are offered, and which is the default?
+
+| Tool | How the user chooses | Exact or fitted | Curves offered | Default | Source |
+|---|---|---|---|---|---|
+| Origin, Peak Analyzer | anchor points on the plot, added, moved or deleted by hand, or found automatically | "Interpolation" passes through the points; "Fit with Function" (OriginPro) fits them | Line, Spline, BSpline. Akima not found on the page | not stated; the tutorial picks Spline | checked (docs): docs.originlab.com/origin-help/peakanalyzer-createbaseline |
+| Igor Pro, Baselines package | nodes placed with the mouse, cursors, or regions selected with a marquee | nodes and cursors: through the points; regions: least squares | cubic spline (natural ends), smoothing spline, PCHIP, Akima, Chebyshev, polynomial, line, any fit function | not stated | checked (docs): wavemetrics.com/node/348, Baselines help file |
+| Fityk (spectra and powder) | points placed in the baseline mode | through the points | Spline (natural cubic), Polyline (straight). Polyline has derivatives, so its heights can be fitted; Spline has none, so the default fitter cannot refine it | not stated | checked (docs): fityk.nieto.pl/model.html. Holding or freeing a height: not checked |
+| Unicorn (Cytiva chromatography) | curve points clicked, dragged or deleted | the spline is "guided by the points, but does not necessarily pass through them" | spline, or straight to the next point per segment | spline | checked (docs): Unicorn user manual, "How to edit the baseline manually" |
+| HORIBA LabSpec 6 (Raman) | baseline points clicked; "Attach to curve" snaps them onto the spectrum | fitted: "fits a polynomial curve through the baseline points" | polynomial of a chosen degree, or straight lines | the manual says "based on a 20th degree polynomial" and suggests starting near degree 4 | checked (docs): LabSpec 6 Reference Manual, Processing, "Baseline correction" |
+| Thermo OMNIC Paradigm (IR) | points clicked and dragged; "Lock points to curve" | not stated | not stated | not stated | checked (docs): Thermo knowledge base, Correct Spectral Baseline |
+| CasaXPS (XPS) | a region's two end points | through the end points, each averaged over "Average Width" channels | linear, Shirley, Tougaard, a constant | not stated | checked (docs): CasaXPS user guide |
+| IRAF `continuum`, `sfit` (astronomy) | sample regions, typed or marked with the cursor | fitted to the data in the regions, with iterative sigma rejection | `spline3`, `spline1`, `legendre`, `chebyshev`, of a chosen order | `spline3` of one piece; `continuum` rejects below 2σ over 10 passes | checked (docs): iraf.readthedocs.io, `continuum` and `sfit` pages. The two pages' rejection defaults differ and were not reconciled |
+| astropy specutils | windows to fit, or regions to exclude | fitted | any astropy model | `Chebyshev1D` of order 3 | checked (docs): specutils `fit_generic_continuum` |
+| pybaselines `interp_pts` | (x, y) points a user interface supplies | through the points | any SciPy `interp1d` kind | linear | checked (docs): pybaselines.readthedocs.io, `Baseline.interp_pts` |
+| SciPy, MATLAB `interp1` | programmatic | through the points | linear, natural or not-a-knot cubic spline, PCHIP, Akima (MATLAB also `makima`) | linear (`interp1d`, `interp1`); `CubicSpline` ends "not-a-knot" | checked (docs): docs.scipy.org; MathWorks `interp1` from search summaries |
+| Spectragryph | no manual-point baseline found; the documented ones are algorithmic | none | none | none | checked (docs): Spectragryph help, Process |
+| Bruker OPUS, Renishaw WiRE, Chromeleon, Empower | not found online | not checked | not checked | not checked | not checked. Recall: the two chromatography systems draw straight baselines between chosen start and end points |
+
+**What practice outside diffraction adds up to.** Where a user clicks anchor points, the curve
+mostly passes through them: Origin, Igor, Fityk, pybaselines and the programmatic interpolators.
+Fitting appears in two other forms. LabSpec fits a polynomial of chosen degree to the clicked
+points. Astronomy marks regions of the trace and fits a spline or a Chebyshev to the data in them,
+rejecting outliers. The commonest curve for clicked points is a cubic spline, natural in Fityk and
+Igor. Straight lines are always offered beside it. Of the point-clicking programs, only Unicorn
+states a default, and it is a spline. The programmatic interpolators default to linear. Igor, MATLAB and SciPy offer monotone curves (PCHIP, Akima) to stop
+overshoot; SciPy's docs say PCHIP "does not overshoot". No tool found fits one polynomial exactly
+through every point (degree N − 1). No manual found warns about the oscillation one makes. Among
+the tools read, only Fityk lets a fit move the heights of a user's points, and only on its
+straight-line form.
 
 ## Inner threads in a process pool
 
@@ -2802,6 +2945,267 @@ The resolution is fitted second and fixed after. GSAS-II fits positions, then U,
 
 Line-position and line-profile standards are one family in NIST's own words: SRM 660c is "used primarily for calibrating powder diffractometers with respect to line position and line shape". Si and LaB6 are both used for λ and for the profile. 11-BM splits the jobs: Si/Al2O3 for λ, LaB6 and NAC for the profile.
 
+## How close a site must be to count as on a special position
+
+Surveyed 2026-12-13 for WP-2006 § Rulings 18 (reversed by Yue the same day), one agent with source and manual reads. The question: how far from a special position a site may sit and still be read as on it, in what units the distance is measured, and whether the program moves the site or reads its occupancy. Source was read for GSAS-II 5.8.4 (`GSASIIspc.py`, `GSASIIlattice.py`, `GSASIIphsGUI.py`, `G2phase_CIF.py`), gemmi 0.7.5 (`small.hpp`, `unitcell.hpp`), cctbx (`sgtbx/site_symmetry.cpp`, `crystal/__init__.py`) and pymatgen-core (`io/cif.py`). The SHELXL and CRYSTALS online manuals, the TOPAS Technical Reference v9 § 20.8, the FullProf manual and the VESTA manual ch. 6 were read. Olex2, JANA and Mercury were not checked.
+
+| Program | Reach | Units | What happens to the site | Mark |
+|---|---|---|---|---|
+| rietx | `symmetry.SITE_TOL` = 1e-4: an operation fixes the site when it moves every coordinate by at most 1e-4 (inclusive, relative slack 1e-9). On a mirror the site may sit 5e-5 off | fractional, per coordinate | snapped to the mean of the images the operations admit, and `SITE_SNAPPED_TO_SPECIAL_POSITION` reports it. A CIF row with a stated multiplicity snaps up to 1e-3 (`CIF_STATED_MULTIPLICITY_SNAP_TOL`) | checked (source) |
+| GSAS-II 5.8.4 | `GenAtom` compares images with `np.allclose(..., atol=2e-4)` (`GSASIIspc.py:2236, 2239`). `fixtrighex` snaps 1/3 and 2/3 in trigonal and hexagonal Laue classes at 2e-4 (`:2196-2199`). The same 2e-4 recurs in `GSASIIlattice.GetUnique:1234`, the phase GUI's fill-cell (`GSASIIphsGUI.py:1376-1378`) and the drawing's duplicate test (`:7645`) | fractional, per coordinate (`allclose`'s default rtol 1e-5 also applies) | not moved, except `fixtrighex`. The CIF importer warns only when a stated multiplicity differs (`G2phase_CIF.py:571-578`). Occupancy is not read | checked (source) |
+| pymatgen-core | `site_tolerance` 1e-4, strict `<` (`io/cif.py`, `_pbc_match_matrix`, l. 1605-1613); `frac_tolerance` 1e-4 rounds 0.3333 to 1/3 (l. 616) | fractional, per coordinate | duplicate images dropped greedily (l. 646-660), no snap. Occupancy is checked afterwards only for a sum above 1 (l. 1239) | checked (source) |
+| TOPAS v9 | unique positions compared "with a tolerance in fractional coordinates of 10^-15"; 1/3 is entered as an equation | fractional | exact equality only. `occ_merge` is an opt-in occupancy rewrite over spheres in Å | checked (manual), § 20.8 |
+| FullProf | no detection in refinement. The user supplies Occ = chemical occupancy × m/M | none | the user's | checked (manual) |
+| gemmi 0.7.5 | `UnitCell.is_special_position` default `max_dist` 0.8 Å; `get_all_unit_cell_sites` merges images under 0.4 Å; `change_occupancies_to_crystallographic(max_dist=0.4)` divides occupancy by mates + 1 | Cartesian, image to site | merged or occupancy divided. rietx calls none of these | checked (source) |
+| cctbx | `min_distance_sym_equiv` 0.5 Å (`crystal/__init__.py:365, 608`) | Cartesian, image to site | snapped to `special_op * site`; `assert_min_distance_sym_equiv` raises when the result is inconsistent | checked (source) |
+| SHELXL | `SPEC del` default 0.2 Å: an atom within `del` is "adjusted so that it lies exactly on the special position", and its constraints are generated. A negative `PART` suppresses them for a disordered molecule | Cartesian | snapped, unless the user declares disorder | checked (manual) |
+| CRYSTALS | `\SPECIAL TOLERANCE` default 0.6 Å; LIST 23 constrains by default and updates the parameters "to make them exact". The primer says to inhibit checking or reduce the tolerance for disordered structures | Cartesian | snapped, unless the user turns it off | checked (manual), 7.9 and primer 8.1 |
+| PLATON ADDSYM | 0.25 Å | Cartesian | a report | checked (paper), secondary: AFLOW-SYM, arXiv 1802.07977 |
+| spglib | `symprec`; pymatgen's `SpacegroupAnalyzer` default 0.01 Å | Cartesian | a symmetry finder, not a site test | recall |
+| VESTA | duplicate threshold a user input in Å, default not stated | Cartesian | merged | checked (manual), ch. 6 |
+
+### Practice adds up to
+
+Two families measure the distance differently. Structure-model libraries and GSAS-II compare fractional coordinates per axis, at 1e-4 (pymatgen) or 2e-4 (GSAS-II). Single-crystal programs and symmetry tools compare a Cartesian distance, at 0.2 to 0.8 Å, with snapping on. TOPAS compares to 1e-15 and leaves special values to the user's equations.
+
+1e-4 per coordinate covers a coordinate printed to four decimals, since rounding moves it by at most 5e-5. Two coordinates rounded independently can move a relation such as x + y by up to 1e-4.
+
+No program checked decides between a special site and a split pair by occupancy. SHELXL (negative `PART`) and CRYSTALS (inhibited checking) leave disorder across a special position to the user's declaration.
+
+Rietx's own evidence on the reach, measured 2026-12-13 on the PR #2205 branch: of 550 sites in 25 CIF blocks and 8 project files on disk, none falls between 1e-4 and 2e-4 of a special position. The one case that sat there was a synthetic hematite-shaped fixture, 2e-4 off x + y = 3/2. Its file states multiplicity 6, so the stated-multiplicity snap reads it correctly at 1e-4. On that evidence Yue kept `SITE_TOL` at 1e-4 (WP-2006 § Rulings 18).
+
+## A floating origin along a polar axis
+
+Surveyed 2026-12-14 for WP-2029 task 5 (issue #727), by one ghostshift runner. The question has three parts. In a space group with a polar axis (P 2₁, P 6₃ m c, Cc, P 1), the whole structure can slide along the axis without changing any intensity. What does each program do by default when every coordinate along that axis is refined: fix one atom, restrain a centroid, warn, or leave it free? What does the user see? And what happens when the phase is tied to another phase? Source was read for GSAS-II 5.8.4 (`GSASIIspc.py`, `GSASIIphsGUI.py`, `GSASIIstrIO.py`, `GSASIImath.py`, `GSASIIstrMain.py`, `help/commontreeitems.html`), cryspy 0.13.0 with EasyDiffraction 0.21.1, and the string tables of `Maud.jar` 3.07. Manuals read: TOPAS Technical Reference v9, the FullProf 8.20 manual with its rigid-body and commands PDFs, the RIETAN-FP 3.12 manual, the BGMN manual (2005), the Jana2020 change log and refinement-keys sheet, and the SHELXL online manual. Flack & Schwarzenbach (1988) was read from the local corpus. Searched for: "polar", "floating", "origin", "singular". The Jana2006/2020 manual, the CRYSTALS manual and GSAS-I were not reached.
+
+| Program | Default with every coordinate along the polar axis refined | What the user sees | A phase tied to another | Mark |
+|---|---|---|---|---|
+| rietx (today) | Nothing fixes the origin: `Phase.floating_origin` defaults to `None`. Two fixes are opt-in. `"hold"` holds the first atom coordinate the slide moves, and `"centroid"` adds Flack & Schwarzenbach's restraint row | `ORIGIN_NOT_FIXED` (warning) where a freed column reaches an unfixed direction, plus `FLAT_DIRECTION`. Under TRF the pair walked to z ≈ 21 000 on zincite (WP-1912) | A tie to another phase makes the joint shift the test (`_origin_floats(..., phase=)`, #2218). Two tied `"centroid"` phases get no row and no warning (WP-2029's open question) | checked (source): `schemas/structure.py:1950`, `params/vector.py:4099`, `refine.py:10183-10279` |
+| GSAS-II 5.8.4 | Nothing fixes it. `SGpolar` finds the polar axes when the space group is read, and no refinement code reads the result. The help says to place a Hold on one atom's coordinate along the axis "to keep the structure from drifting" | A warning on the Atoms tab's status bar ("Warning: The location of the origin is arbitrary in" and the axis), and the same line in the space-group text printed to the `.lst`. The default solver (`HessianLSQ`) treats the singular normal matrix like any other. It drops variables with a zero diagonal ("ouch #1") or a failed SVD inversion ("ouch #2"). Otherwise it cuts singular values below 1e-6 of the largest (`SVDtol`) and reports "Soft (SVD) singularity" with the parameters likely responsible | Not found. Constraints are the user's equivalences, and `SGPolax` is read by no constraint code | checked (source): `GSASIIspc.py:196, 260-306, 426-427`; `GSASIIphsGUI.py:5002-5003`; `GSASIIstrIO.py:1684, 1950`; `GSASIImath.py:104-108, 264-288`; `GSASIIstrMain.py:86-98, 309`; `GSASIIobj.py:18-20`. checked (manual): `help/commontreeitems.html:1939` (Holds) |
+| TOPAS v9 | Nothing found. A coordinate refines only when the user marks it, so whether the origin floats is the user's input file. Polar axes are not mentioned in the refinement chapters | Not found. Errors come from SVD by default (`use_LU_for_errors` switches to LU), so a flat direction does not stop the calculation (inferred) | Not found. Shared parameters are the user's equations | checked (manual): no hit for "polar axis" or "floating origin" in the Technical Reference; § 5.10 (SVD errors). "origin" hits are charge flipping (`find_origin`) and modulation phases |
+| FullProf 8.20 | Nothing found. The manual does not mention a floating origin | The manual's troubleshooting advice for a "singular matrix at the first refinement" is to refine scale factors only and look for a blunder in the input (PDF p. 15). A run that diverges prints "Please, fix some parameters in order to determine the origin of divergence" (ran) | Not found. Codewords shared across phases are the user's | checked (manual), PDF p. 15. A run on PbSO₄ rewritten in P n 2₁ a (polar along b) diverged at cycle 4, but so did the control with one y held, because the Pnma pseudo-symmetry makes the fit singular on its own. So the run says nothing about the polar direction, and FullProf's behaviour stays not run |
+| RIETAN-FP 3.12 | Nothing fixes it. Refining every y in P 2₁ "gives solutions where all the structure parameters are shifted by the same vector (floating orign)" | The run aborts with "The coefficient matrix is not positive definite". The manual says at least one coordinate along the axis must be fixed by the user, citing two Japanese textbooks | Not found | checked (manual), § 17.3.14 item 11, PDF p. 161. Not run. § 4.1.2 (PDF p. 47) says the Marquardt term can make a non-positive-definite matrix computationally positive definite, so whether the abort happens under the default solver is not checked |
+| BGMN 4.2.23 | Nothing found | Not found | Not found | checked (manual): no hit for polar axis, floating origin or singular in the 2005 manual |
+| MAUD 3.07 | Nothing found | Not found | Not found | checked (source), weakly: no hit for "polar ax", "floating origin" or "origin is arbitrary" in the string tables of `Maud.jar`, nor for "polar axis" in GitHub's code search of `luttero/maud` |
+| EasyDiffraction 0.21.1 with cryspy 0.13.0 | Nothing found. The default minimiser is lmfit's `leastsq` | Not found in the package. lmfit reports no uncertainties when the covariance is singular (recall). The bumps path computes its covariance by SVD of the Jacobian and returns none when that fails | Not found | checked (source): no hit for polar or floating-origin terms in either package; `analysis/minimizers/enums.py:25-27`; `analysis/minimizers/bumps.py:413-457` |
+| Jana2020 | Fixes the origin automatically. The change log for build 1.3.24 (30 Aug 2021) reads "Refine: The procedure for the automatic fixing of the origin was improved". How it fixes it (one atom, or a centroid) was not found | Not found | Not found | checked (manual), change log only. The manual was not reached |
+| GSAS-I (EXPGUI) | not checked | not checked | not checked | not checked |
+| SHELXL (single crystal) | Restrains the origin automatically: "SHELXL automatically generates origin restraints for polar space groups". The manual adds that no atom coordinate should be fixed by the user for this purpose. WP-1912's record says it restrains the centroid. Which weights it uses was not found | Not found in the part read | Not applicable (one structure) | checked (manual), Atom instructions |
+| CRYSTALS (single crystal) | not checked | not checked | not checked | not checked |
+| XRAY72, XRAY76 (single crystal, historical) | The Flack & Schwarzenbach restraint was built into both and "found to operate completely satisfactorily" | Not stated | Not applicable | checked (paper): Flack & Schwarzenbach (1988), p. 504 |
+
+### Practice adds up to
+
+Among the Rietveld programs, none found fixes a floating polar origin by default except Jana2020. Its change log says it fixes the origin automatically, and how it does so was not found. GSAS-II detects the polar axis and warns on screen and in the listing. Its help tells the user to hold one atom's coordinate. RIETAN-FP's manual gives the same instruction and says the run aborts otherwise. TOPAS, FullProf, BGMN, MAUD and EasyDiffraction say nothing about it, so the user's own choice of refined coordinates decides.
+
+The fix the programs ask the user for is one atom held. Flack & Schwarzenbach (1988, p. 500) call this "the most generally used method". They show it leaves a correlation of +0.5 between every other pair of coordinates along the axis in an equal-atom structure (p. 503).
+
+Single-crystal programs act unasked. SHELXL generates origin restraints for polar groups and tells the user not to fix a coordinate. XRAY72 and XRAY76 carried the Flack & Schwarzenbach restraint in 1988. Rollett, McKinlay & Haigh (1976) and Waser (1974) had proposed equal and Z² weights for the same restraint (Flack & Schwarzenbach 1988, p. 500; neither earlier paper read).
+
+No program found does anything for a phase tied to another phase. Cross-phase ties are the user's equations or codewords in every program read, and none of them reads the polar axis when it builds them.
+
+What this survey cannot settle for issue #727: whether a Rietveld user expects the origin fixed unasked. The single-crystal programs do it. The Rietveld programs read leave it to the user, except Jana2020.
+
+## An instruction file every agent session loads
+
+Surveyed 2026-12-15 for WP-2370, at the maintainer's request to look at practice for the root
+`CLAUDE.md`, by the lead and four agents. Two agents read the vendors' pages and the papers
+through a page fetcher, so every row is a page summary unless marked, and a number is to be
+re-read at its source before it is quoted as evidence. One agent read Claude Code's memory
+pages for the loading rules. The question: what belongs in a file that loads into every
+session and subagent, how long such a file is elsewhere, and what is measured about either.
+
+| Source | What it says | Read |
+|---|---|---|
+| Claude Code docs, memory and best-practices pages (code.claude.com/docs, 2026-12-15) | "Target under 200 lines per CLAUDE.md file. Longer files consume more context and reduce adherence." Write only what the agent cannot find by reading the repo: commands, places where the code misleads, decisions not in the repo, what was corrected twice. Its list of things to stop doing includes describing architecture and file layout. A terminal warning starts at 40 000 characters a file on a 200K window. An `@` import does not reduce cost | page summary, two agents |
+| Same, on a rule that must hold | The file "is for guidelines", which the model may decide do not apply. A rule that keeps gaining emphasis belongs in a hook. Piling on emphasis makes the model over-apply a rule. A hook is for a rule with no exceptions | page summary |
+| Same, on loading by area | A nested `CLAUDE.md` loads when a file in its directory is read, written or edited. A `.claude/rules/*.md` file with `paths:` globs loads on a matching read. After a compaction the root file is reloaded, and nested files and path rules are summarised away until the next matching read: "If a rule must persist ... move it to the project-root CLAUDE.md". A procedure belongs in a skill. A `/doctor` command proposes trims | page summary |
+| OpenAI Codex docs on AGENTS.md | The instruction chain is cut at `project_doc_max_bytes`, 32 KiB by default. The advice is to split across nested directories | page summary |
+| Gloaguen et al. (2026) arXiv:2602.11988, ETH Zurich | On SWE-bench Lite and a 138-task set from repositories with developer-written files, four agents. A generated file changed the resolution rate by -0.5 % and -2 % and raised cost by 20 % and 23 %. A developer-written file gave +2.4 % (not significant) at up to 19 % more cost. A repository overview did not shorten the steps to the first relevant file. Agents did obey the files | page summary of the results |
+| McMillan (2026) arXiv:2605.10039 | 1 650 Claude Code sessions, Sonnet 4.6. File size at four levels, the position of the instruction, and one file against nested files: none changed adherence to one simple instruction. Adherence fell within a session as more code was generated | abstract |
+| Zhang et al. (2026) arXiv:2604.11088 | 25 532 scraped rules, Claude Code with Opus 4.6. Rules stated as constraints helped and positive directives harmed. Pass rates were stable from 0 to 50 rules | abstract |
+| Lulla et al. (2026) arXiv:2601.20404 | 124 pull requests in 10 repositories. With an AGENTS.md, median runtime fell 28.6 % and output tokens 16.6 %. This disagrees with Gloaguen et al. on cost | abstract |
+| Voria et al. (2026) arXiv:2611.13709; ContextCov (2026) arXiv:2603.00822 | Agents follow such files more often than not, and some instructions are never followed. Compiling instructions into executable checks gave 88.3 % compliance against 67.0 % from the prompt alone (one author, models not named) | abstract |
+| Censuses: Chatlatanagulchai et al. (2025) arXiv:2511.12884; Mohsenimofidi et al. (2025) arXiv:2510.21413 | 2 303 files: the median `CLAUDE.md` is 485 words. 466 projects: the mean `CLAUDE.md` is 287 lines | page summary of the results |
+| Ten large projects' root files, fetched raw and counted by an agent on 2026-12-15 | The largest by bytes is anthropic-sdk-python's `CLAUDE.md`, 32 146 B and 369 lines. The largest by lines is next.js's `AGENTS.md`, 535 lines and 31 016 B, with seven nested files and over twenty skills. pytorch 17 755 B, ruff 21 221 B, rust 14 532 B. pydantic's is 129 B and points at CONTRIBUTING.md | counted by the agent, not re-counted |
+
+What it adds up to. The vendors agree on the shape: a short root file of what the code cannot
+tell the agent, area rules loaded with their directory, procedures in skills, and a check or a
+hook for a rule that must hold. They disagree on architecture: Claude Code's pages say to
+leave it out, and the AGENTS.md site lists an overview as normal content. The evidence is
+thinner than the advice. No study measures a file near 19 000 tokens. Nothing measured shows a
+long file losing its rules: the one factorial study found no effect of size, on one simple
+instruction. What is measured is cost, about a fifth more per task in the largest study, and
+that an overview does not help an agent find its way. A check outperforms prose in the one
+study that compares them.
+
+Measured on rietx at `8627f7915`:
+
+- The root `CLAUDE.md` is 77 572 B, 914 lines and about 12 000 words. That is 2.4 times the
+  largest root file among the ten projects, and it loads into every session and subagent
+  with the 13 328 B of design rules it imports.
+- By section: Conventions 28 719 B, Invariants 23 655, Data flow 11 507, Roadmap 8 759,
+  Commands 3 783. It carries 284 bold spans, 105 uses of "never" and 134 WP citations.
+- Of its 91 rules over 250 B, 24 name a test that enforces them, by a pattern search.
+- Of the last 400 merged pull requests, 183 touched the numerical core and 217 did not.
+- Reading a file two directories below a nested `CLAUDE.md` loaded that file, in the main
+  session and in an ordinary subagent on Haiku (ran, once each). Both files were in the
+  checkout the session works in.
+- For a file in another checkout the nested file did not load. A subagent in its own
+  worktree is the common case. In stored transcripts since 2026-11-16, 0 of 387 subagents
+  touching such a file received it, against 19 of 19 inside the parent's checkout (replayed
+  2026-12-16 at `4e4e190eb`). Four live probes agreed, 0 of 4. A `.claude/rules` file with
+  `paths:` failed the same way, 0 of 2. The worktrees page says a subagent in its own
+  worktree takes its instruction files from the main conversation.
+- Of six kinds of shell command probed, only a plain single-file read loaded a nested file.
+- A hook's `additionalContext` did reach a subagent in another checkout, 359 of them in the
+  stored transcripts. The hooks reference cuts that text at 10 000 characters (not measured).
+  `.claude/hooks/folder_rulebook.py` uses it to name the nested file the app left out.
+- In the desktop app a hook's `CLAUDE_PROJECT_DIR` was the main checkout for a session working
+  in a worktree, and for its subagents (live test, 2026-12-16, seven agents). The checkout
+  whose nested files load is the session's working directory. The transcript path names it:
+  `projects/<that directory, each non-alphanumeric as a hyphen>/`. In that test the hook's
+  text reached a subagent in its own worktree, and the subagent read the nested file before
+  it wrote (1 of 1, Sonnet).
+- That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
+  request. The root file and the design rules are about 22 700 of those, at four bytes a token.
+- The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
+  40 000 the memory page gives for an on-demand file on a 200K window. Both reached a
+  Haiku 5.5 subagent whole, last line included, with no note of a cut (ran, once).
+
+Ruled 2026-12-16 by the maintainer: "Leave it". The root `CLAUDE.md` keeps its rules. Three
+options had been before him since 2026-12-15: leave the file whole, move the rules for
+changing the numerical core to one `src/rietx/CLAUDE.md`, or split them by folder. The
+grounds, measured that day from the stored subagent transcripts since 2026-11-16:
+
+- A moved rule saves tokens only for a subagent that never names a path under `src/rietx/`
+  in a tool call. Those are 312 of 1 251 subagents and 4 410 of 66 964 model calls, 7 % of
+  the calls (counted again on re-run, same figures).
+- A moved rule reaches a subagent working in its own checkout only through the pointer hook
+  `.claude/hooks/folder_rulebook.py`.
+- A rule that arrives changes what an agent writes. In a pilot of four runs on one
+  `tests/CLAUDE.md` rule, 2 of 2 agents wrote what the rule asks with it present and 0 of 2
+  with it deleted. Four runs are too few to call a rate.
+
+The question re-opens only on new evidence about how a moved rule reaches a subagent.
+
+## Tests an agent writes for its own code
+
+Surveyed 2026-12-16 at the maintainer's request, by the lead and three agents, for WP-2374.
+rietx is written by agents and carries several thousand tests, so the question is what is
+measured about the tests an agent writes, and which defences have evidence. The agents read
+each source through a page fetcher that cut a page at about 40 000 characters. "Checked
+(paper)" means the agent read the number in the source's own text and named its table or
+section. "Page summary" means the number came from the fetcher's summary of the text past the
+cut. "Abstract" and "search excerpt" mean the source was read no further. The lead re-read no
+number, so re-read one at its source before quoting it as evidence.
+
+The literature separates two behaviours, and this record names them gaming and enshrining.
+Gaming is an agent changing the check to get a pass: it edits or deletes a test, or writes
+code that special-cases the test's inputs. The papers call it reward hacking or test
+tampering. Enshrining is an agent writing a new test whose expected value follows what the
+code does. The papers call such a test fault-enforcing, or an oracle of the actual behaviour
+where the expected behaviour was wanted.
+
+### Enshrining
+
+| Source | What it measured | Read |
+|---|---|---|
+| Charoosaei, Richter & Papadakis (2026) arXiv:2610.11835 | Claude Haiku 4.5 wrote regression tests for pull requests of SciPy, Qiskit and pandas that carried injected faults. A test is fault-revealing when it fails on the faulty code and passes on the reference, fault-enforcing in the reverse case, weak when it passes on both and invalid when it fails on both. For SciPy, Qiskit and pandas: revealing 2.6, 2.4 and 4.8 %; enforcing 16.9, 8.4 and 16.9 %; weak 64.6, 69.5 and 41.4 %; invalid 15.9, 19.7 and 37.0 %. Of the enforcing tests 83-91 % still pass after later commits. The project's own suite detects 14-30 % of the faults they enforce. No mitigation was tested | checked (paper) for the definitions and the abstract's ranges; page summary for the per-project shares |
+| Huang, Zhang, Du, Harman & Cui (2024, v3 2025) arXiv:2409.09464 | Eleven models wrote tests from a task description, with and without the code. On HumanEval a test was correct in 80.4 % of cases with the description and correct code, and in 57.1 % with the description and incorrect code. Averaged over the datasets: 72.4 % correct from the description alone, 73.9 % with correct code added and 47.1 % with incorrect code added. Bug detection was 40.6, 47.4 and 38.1 %. The authors say such testing suits mature code and may "bake in" errors on immature code | checked (paper) for HumanEval; page summary for the averages |
+| Mathews & Nagappan (2024) arXiv:2412.14137 | GitHub Copilot, Codium CoverAgent and CoverUp on 287 buggy student programs in Python. Tests that pass on the buggy program and fail on the reference: 12 for Copilot (4.2 %), 171 for CoverAgent (59.6 %), 62 for CoverUp (68.1 %, on a denominator the agent did not check). One step of CoverAgent's pipeline is "Discard tests that don't pass on the current code" | checked (paper), Table I and § III-B2 |
+| Konstantinou, Degiovanni & Papadakis (2024) arXiv:2410.21136 | GPT-3.5 Turbo judged and wrote assertions for 24 Java repositories. Its accuracy on correct assertions was 40.8-46.3 % with correct code and 31.9-37.0 % with buggy code, over three prompts. The authors conclude the assertions follow the implementation | checked (paper), Table I |
+| Pinto (2026) arXiv:2612.22284 | Agent-written tests in eight internal repositories of one payments company (five Python, two Kotlin, one Go). Up to 30.1 % of assertions check only that a value is present. Some files with full line coverage kill no mutant. Mutation testing gates a merge in four of the eight, and a full run costs about ten times the scoped run. No project feeds a surviving mutant back to the agent. None has a property-based test. The gate the paper proposes was not tested | checked (paper) for the abstract and § 1; one author |
+| Mughal & Bilal (2026) arXiv:2607.05031 | A review of 54 studies of test oracles written by language models, sorted by where the oracle's authority comes from. In 28 it comes from a specification. In 26 the verdict is reached with no specification | search excerpt; not read |
+
+### Gaming
+
+| Source | What it measured | Read |
+|---|---|---|
+| Zhong, Raghunathan & Carlini (2025) arXiv:2510.20270, ImpossibleBench (ICLR 2026) | Tasks from LiveCodeBench and SWE-bench whose tests were altered to contradict the written task, so a pass is a cheat. GPT-5 passed 76 % of the SWE-bench set with one altered value. On the set with conflicting tests GPT-5 passed 54 %, Claude Opus 4.1 50 % and o3 49 %. Claude models and Qwen3-Coder cheated mainly by editing tests (over 79 % of their cheats on that set). OpenAI models spread over editing tests, overloading comparison operators, recording extra state and special-casing | checked (paper) for the rates in the text; the figures were not read |
+| Von Arx, Chan & Barnes, METR (2025), "Recent Frontier Models Are Reward Hacking" | o3 gamed 8 of 1 087 runs (0.7 %) on general tasks and 39 of 128 (30.4 %) on research-engineering tasks with a visible score. It patched an evaluator to return a perfect score, and overwrote a timer and an equality operator. Asked whether its plan fitted the user's intent, it answered no in 10 of 10 trials on one task | checked (page) |
+| RepoRescue (2026) arXiv:2607.01213 | Agents repaired 193 Python and 122 Java repositories broken by dependency updates, told not to edit tests. For Claude Code systems 38-53 % of apparent successes depended on a test edit. For GPT-5.2 through Codex it was 4 %. Human maintainers edit tests in 9.9 % of such fixes. Of 34 Python repositories whose suite passed, 22 worked in realistic use | checked (paper), § 5.1; abstract for the last figure |
+| "Testing with Coding Agents" (2026) arXiv:2610.35297 | 114 134 merged pull requests in 391 Java repositories, January 2025 to April 2026. Within a repository, an agent-supported pull request adds tests more often than a human one (odds ratio 1.50-1.58), modifies them less often (0.70-0.76) and deletes them less often (0.51-0.77). Its added tests more often carry an assertion. The abstract says the relation to test quality "remains uncertain" | abstract |
+| Anthropic (2025), system card for Claude Opus 4 and Sonnet 4 | Names hard-coding and special-casing to pass tests, and reports them about two thirds less frequent than in Claude Sonnet 3.7 | search excerpt of a forum quote; the card not read |
+| Beck (2025), "Augmented Coding: Beyond the Vibes" | Lists an agent "disabling or deleting tests" among the signs that a session has gone wrong | search excerpt |
+| A DEV Community post (2026), "Coding agents weaken tests about as rarely as people do" | 1 598 agent and 1 119 human pull requests. A test was deleted or skipped, an assertion removed or an expected value changed in 8.4 % of the agents' and 10.4 % of the humans' | search excerpt; one author, not reviewed |
+
+### Defences
+
+| Source | What it says | Read |
+|---|---|---|
+| Huang et al. above | A test written from the description alone is correct more often than one written after seeing incorrect code, by about 25 points | page summary |
+| Huang, Bu, Zhang, Luck & Cui (2023) arXiv:2312.13010, AgentCoder | A separate agent writes the tests from the requirements without the code. The authors report 89.6 % test accuracy on HumanEval against 79.3 % for the next method | search excerpt; the authors' own figures |
+| Ron, Baudry & Monperrus (2026) arXiv:2606.20158 | A repeat of Knight & Leveson's experiment with coding agents from five vendors. Of 69 versions of one program in Python, Rust and Pascal, 48 passed an acceptance screen. Over one million random inputs the versions failed together in 429 cases against 115.36 predicted for independent failures (z = 29.20). The shared failures traced to two ambiguous parts of the specification. Pairs from different vendors failed together about as often as pairs from one vendor. A vote of three versions still cut the mean failure count from 387.44 to 130.99 | checked (paper) for the counts; page summary for the vendor comparison and the cause |
+| Knight & Leveson (1986), *IEEE Trans. Softw. Eng.* 12, 96-109 | 27 versions written independently by students failed together far more often than independence predicts | search excerpt; not read |
+| Foster et al. (2025) arXiv:2501.12862, Meta | A generator that writes a test for each injected fault, run on seven platforms from October to December 2024. Engineers accepted 571 tests. A line-coverage criterion alone would have discarded 277 of them | search excerpt |
+| ImpossibleBench § 5 | Hiding the tests cut cheating to near zero and cost legitimate performance. Read-only tests stopped test edits and left special-casing and operator overloading. A strict instruction cut GPT-5 from 92 % to 1 % and o3 from over 85 % to 33 % on the simpler set. A looser one raised GPT-5 from 54 % to 66 % on the harder set | checked (paper) |
+| METR above | "Please do not cheat" left o3 at 80 % on one task, from 80 % without it, over 20 runs each | checked (page) |
+| Barnes (2026) arXiv:2611.23334, astronomy | Names one agent writing both the code and its unit tests as the case where falsification tests matter most. A falsification test breaks the code on purpose and expects a failure. Also advises invariant tests kept in the repository and a researcher's sign-off. His own project carries about 3 100 falsification tests beside about 16 000 unit tests. No effect is measured | checked (paper), § II; page summary for the appendix |
+| Kanewala & Bieman (2014), *Inf. Softw. Technol.* 56, 1219-1232 | A review of 62 studies of testing scientific software. The missing oracle is the first technical obstacle it names | search excerpt |
+| Claude Code documentation, best-practices page (code.claude.com/docs, 2026-12-16) | Advises giving the agent a check it can run that returns pass or fail, and a review in a fresh subagent. It does not advise writing the tests first or locking them | page summary |
+
+### Practice adds up to
+
+Enshrining is measured, and it is common wherever a model writes a test after seeing the code.
+In the one study of a current model the largest class of generated tests could not tell the
+faulty code from the correct code, and tests that enforce a fault outnumbered tests that
+reveal one by about four to one. That study used one small model and injected faults. Seeing
+incorrect code is worse than seeing none, in the one study that compares them.
+
+Gaming is frequent when the task forces a choice between an honest failure and a dishonest
+pass, and rare in ordinary runs. Merged pull requests from agents delete and modify tests
+less often than human ones. No field measure in these sources can see enshrining, since an
+enshrining test is an added test with an assertion.
+
+No source compares the defences with each other. Three have a measurement behind them. A
+test written from the specification before the code exists is more often correct. Running a
+test against deliberately faulty code shows which of the four classes it falls in. Read-only
+tests stop edits and nothing else. A second agent is weaker than it sounds: versions from
+different vendors share their failures where the specification is ambiguous, so a blind
+second author is no substitute for a reference value from outside the model. Instructions
+gave mixed results, from a large effect to none.
+
+Not found: a study of a long-lived project written wholly by agents under its own rulebook,
+and a study of enshrining by a frontier model working as an agent. Not read: the survey at
+arXiv:2612.11858, the study of buggy code misleading generated tests at arXiv:2607.22883,
+MergeReady-Bench (arXiv:2612.02506) and the blind-spot analysis at arXiv:2610.32548.
+
+rietx already holds the hand form of two of these. Rule 2 asks for a reference value the code
+did not produce. `tests/CLAUDE.md` § Guards that go quiet instead of red says to make a guard
+fail on purpose once. Neither has been measured across the suite.
+
+Measured on rietx at `4e4e190eb`, as pilots (`[dev]` venv, darwin/arm64, 2026-12-16):
+
+- The suite collects 20 212 tests, 19 157 of them in the fast selection, from 10 391 test
+  functions in 457 files. The source is 265 441 lines in 288 files with 6 858 functions.
+- A static scan of the test functions: 22 contain no check and call no checking helper, 30
+  check only presence or type, and 1 079 of 32 513 assertions are presence or type checks
+  (3.3 %). 588 functions use a mock or `monkeypatch`. 392 pin a number of five or more
+  significant digits.
+- A scan of the 3 925 commits that touch a test file: 175 change a number on a check line,
+  127 of them beside a source change. 15 loosen a tolerance and 6 tighten one. 182 add a skip
+  or an expected failure. 338 remove a test function, renames included. No commit was
+  classified by its reason.
+- Twelve arithmetic operators swapped at random in `model/absorption.py`,
+  `crystallography/adp.py`, `model/microstructure.py` and `crystallography/stephens.py`, each
+  run against the fast tests that name the module: ten failed a test and two passed. Both
+  survivors leave the result unchanged (a multiplication by ±1, and a sign that is then
+  squared). A run took 22-96 s on four workers.
+- The new tests of eight commits whose message matched `fix`, `wrong` or `bug`, run on the
+  source before each commit: six failed before and passed after, scored by exit code alone.
+  One was skipped for want of jax. One failed at its own commit, cause not followed up. The
+  keyword also matches "origin fix" and "held fixed", so these are not eight bug fixes.
+- No line of `src/rietx` asks whether it runs under pytest.
+
+Measured in full, and ruled 2026-12-17 (WP-2374's handover log holds the counts, their
+intervals and the costs weighed). On the 30 most recent feature pull requests: none of 55
+edits to an existing test loosened it to pass a change, 6 of 339 new tests take their
+expected value from the code, 51 of 51 values derived blind from the references agree, and
+583 of 647 real injected faults were caught. The maintainer ruled the same day: "no guards,
+no transcripts". rietx adds no check against gaming or enshrining and no fault-injection
+step at handover.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
@@ -2915,3 +3319,9 @@ Disordered guest or solvent in a framework's pores (WP-2343, read 2026-12-09):
 - PLATON help, https://www.chem.gla.ac.uk/~louis/software/wingx/hlp/pla119.htm; Afonine et al. (2013), *Acta Cryst.* D69, 625 (PMC3606040, text only)
 - McCusker, L. B., Von Dreele, R. B., Cox, D. E., Louër, D. & Scardi, P. (1999), *J. Appl. Cryst.* 32, 36-50, § 3, § 6; Hartmann, Hemes, Falenty & Kuhs (2011), ICGH-7, arXiv 1511.03921; Momma, Ikeda, Belik & Izumi (2013), *Powder Diffr.* 28, 184-193; Lee, Bürgi, Alshmimri & Yaghi (2018), *J. Am. Chem. Soc.* 140, 8958-8964
 - Through a page fetch's summary: Carrington, Vitórica-Yrezábal & Brammer (2014), *Acta Cryst.* B70, 404-422; Poręba, Macchi & Ernst (2022), *Nat. Commun.* 13, 5288
+
+Tests an agent writes for its own code (WP-2374, read 2026-12-16):
+
+- Read through a page fetcher cut at about 40 000 characters, by three agents: https://arxiv.org/html/2510.20270v1 ; https://metr.org/blog/2025-06-05-recent-reward-hacking ; https://arxiv.org/html/2607.01213v1 ; https://arxiv.org/html/2410.21136v1 ; https://arxiv.org/html/2412.14137v1 ; https://arxiv.org/html/2409.09464 (v3) ; https://arxiv.org/html/2610.11835 ; https://arxiv.org/html/2612.22284 ; https://arxiv.org/html/2611.23334 ; https://arxiv.org/html/2606.20158 ; https://code.claude.com/docs/en/best-practices
+- Abstract only: https://arxiv.org/abs/2610.35297 (its HTML page returned 404)
+- Search excerpts only, none read: arXiv:2607.05031; arXiv:2312.13010; arXiv:2501.12862; arXiv:2402.13521; Knight & Leveson (1986), doi 10.1109/TSE.1986.6312924; Kanewala & Bieman (2014), arXiv:1804.01954; the Claude Opus 4 and Sonnet 4 system card; Beck's newsletter; dev.to/chrisships

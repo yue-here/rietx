@@ -1,6 +1,6 @@
 # The GUI as a text document and a wire
 
-This page describes the three surfaces under the GUI's panels: the `.rxt` text document, the keyboard and the HTTP routes.
+This page describes the surfaces under the GUI's window: the `.rxt` text document, the keyboard, the command palette and the HTTP routes.
 
 Each exists for the same reason. The GUI is a front end for
 the Python API, and none of what it does should be reachable only by pointing at
@@ -29,7 +29,7 @@ many things at once, and it is a format you can read.
 ```text
 rxt 1
 project "fap"
-pattern "FAP.XRA"                 # gsas · sha256 b567c0… · 5753 pts · 15–130.04°
+pattern "FAP.XRA"                 # gsas, sha256 b567c0…, 5753 pts, 15–130.04°
 mode rietveld
 limits none
 excluded 129.99 1000
@@ -40,7 +40,7 @@ closing 0.001                     # closing_window_tol
 stage scale_bkg   free phases.*.scale, instrument.background.*
 stage cell        free phases.*.cell.*
 
-phase 0 "fluorapatite"            # P 63/m · No. 176 · hexagonal · Laue 6/m
+phase 0 "fluorapatite"            # P 63/m (No. 176), hexagonal, Laue 6/m
   cell.a                  9.3717  min 1
   cell.b                  9.3717  min 1  = 1·phases.0.cell.a
   cell.alpha                  90  locked
@@ -54,12 +54,12 @@ instrument
 
 ```{image} ../screenshots/text-document-light.png
 :class: only-light
-:alt: The text panel showing the rxt document with syntax highlighting, an in-sync badge, and Apply and Re-read buttons
+:alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
 
 ```{image} ../screenshots/text-document-dark.png
 :class: only-dark
-:alt: The text panel showing the rxt document with syntax highlighting, an in-sync badge, and Apply and Re-read buttons
+:alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
 
 ### Grammar
@@ -140,57 +140,69 @@ buffer, re-read and re-apply. Your stale buffer carries the old value of every
 row you did not touch, so applying it anyway would silently revert them.
 
 `⌥`-drag is a rectangular selection, and the format aligns its columns for it:
-one field down a hundred rows is a column you can select. `⌘⏎` applies.
+one field down a hundred rows is a column you can select. A changed document is
+a pending edit like any other: the action bar counts it, and its `Apply` applies
+it. Inside the editor `⌘⏎` applies the document and runs nothing.
 
 ## The keyboard
 
-Single-key shortcuts fire only when focus is not in a text field, so typing `r`
-into the filter box does not start a fit.
+`?` opens `Keyboard shortcuts`. The keys are these, with `Ctrl` for `⌘` off a
+Mac:
 
 | Key | Does |
 |---|---|
-| `r` | run the fit |
-| `.` | run the selected stage |
-| `f` / `x` | free / fix the parameters the filter glob matches |
-| `/` | focus the parameter filter |
-| `p` | the Peaks tab |
-| `m` | the Model tab |
-| `t` | the Text tab |
-| `?` | the Report tab |
-| `h` | the History tab |
-| `⌘K` / `Ctrl-K` | the command palette |
-| `⌘O` / `Ctrl-O` | the folder browser, to open a project |
-| `⇧⌘S` / `Ctrl-Shift-S` | `Save a copy…` |
-| `⌘S` / `Ctrl-S` | says `Saved`; the project is already saved |
-| `Esc` | close the File menu, its dialog or the help popover; otherwise cancel a running fit |
-| `⌘⏎` | apply the `.rxt` document, in the Text tab |
+| `⌘⏎` | `Refine`, or `Apply and refine` while edits wait |
+| `r` | the same, in the Refinement workflow |
+| `.` | run the Plan tab's selected stage |
+| `/` | focus the Parameters filter |
+| `f` / `x` | free / fix every parameter the filter matches |
+| `⌘.` | stop the run |
+| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
+| `⌘1` | hide or show the graphs |
+| `⌘2` | hide or show the model |
+| `⌘J` | hide or show the bottom panel |
+| `⌘,` | Settings |
+| `⌘K` | the command palette |
+| `⌘O` | the folder browser, to open a project |
+| `⇧⌘S` | `Save a copy…` |
+| `⌘S` | says `Saved`; the project is already saved |
+| `?` | `Keyboard shortcuts` |
+| `↑` / `↓` | the previous or next pattern, in the Series workflow |
+| `Esc` | back out of the menu, dialog or gesture in progress |
 
-`Esc` is handled before the shortcut table, and its two meanings are in that
-order deliberately: cancelling a run because a popover happened to be open is
-not undone by pressing it again.
+A key with no `⌘` fires only when focus is not in a text field, so typing `r`
+into the filter box does not start a fit. `r`, `/`, `f` and `x` act in the
+Refinement workflow only, and `f` and `x` need a typed filter. `Esc` never stops
+a run. That is `⌘.`, as it is across macOS, so backing out of a popover cannot
+throw away a fit in flight.
 
 ## The command palette
 
 `⌘K` is the index of what the app can do, and it is executable. It lists every
-command with the Python call it makes:
+command with its key and the Python call it makes:
 
 ```text
-Run the fit                        r     ref.fit(data, plan=…)
-Run one stage — cell               .     ref.run_stage(stage)
-Free the filtered parameters       f     ref.set_vary(glob, True)
-Show the fit report                ?     ref.report()
-Edit the project as text           t     print(rietx.gui.textdoc.render(project))
+Refine                             ⌘Enter  ref.fit(data, plan=…)
+Run the stage “cell”               .       ref.run_stage(Stage(…))
+Free the filtered parameters       f       ref.set_vary(glob, True)
+Show the report                            ref.report()
+Stop the run                       ⌘.      token.cancel()
 ```
 
-A command that cannot run right now is shown greyed and sorted last, and never
-hidden. So the palette lists everything the app can do, rather than what it can
-do at this moment.
+Type to narrow the list, move with the arrow keys, and press `Enter` to run the
+command. A command that cannot run right now is shown greyed and sorted last,
+and never hidden. So the palette lists everything the app can do, rather than
+what it can do at this moment. The workflows and the three themes are commands
+too.
 
-The same echo prints in the console when you click a control. Anything you did
-by pointing, you can look up as the call that did it. A session of clicking
+The same echo prints in the Console when you click a control. Anything you did
+by pointing, you can look up as the call that did it. When a call warns, a
+`warning:` line under it says what Python would have printed. The usual case
+is a pattern that matches no parameter. A session of clicking
 leaves a console you can read top to bottom as the script you could have
 written, and the objects it names are the ones [](../concepts/fit.md) and
-[](../guides/branch.md) describe.
+[](../guides/branch.md) describe. File › Export › `Console as a Python script`
+writes it to a file.
 
 The transition is meant to be gradual. The project the GUI made is an ordinary
 `.rex` directory ([](../concepts/project.md)), so open it from Python and the history the GUI
@@ -206,8 +218,8 @@ package's frozen-per-stage rule is enforced structurally rather than by
 discipline.
 
 A request that changes several things is applied whole or not at all.
-`PATCH /api/params` with values, vary flags, holds, limits, restraints and
-atom positions records a history node per verb, and a refusal from any of them
+`PATCH /api/params` with values, vary flags, holds, limits, restraints,
+atom positions, user variables, ties and Make equal records a history node per verb, and a refusal from any of them
 leaves the model and the history as they were. The refusal names the path in
 `where` and the arm it came from in `details`. A position the atom's site
 cannot reach is refused with the nearest position it can reach. `POST /api/project`, `PUT /api/textdoc` and
@@ -231,6 +243,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/version` | the package version |
 | `GET /api/help` | the help corpus the popovers and the [parameter map](parameters.md) are written from |
 | `GET /api/spacegroup` | what one symbol constrains; the New project dialog's typed cell needs it before a project exists |
+| `GET /api/spacegroups` | every space-group setting gemmi's tables hold, each with its number, symbol and crystal system; the Change space group dialog searches it |
 | `GET /api/settings` · `POST /api/settings` | the person's own settings, the theme among them, stored beside the recent list rather than in the project; not behind the 409 |
 | `GET /api/recent` | the list of recently opened projects, newest first, with a project that has moved marked `missing` |
 | `POST /api/recent/remove` | take one path off that list; a path that is not on it is no error |
@@ -249,9 +262,12 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/project/copy` | copy the `.rex` folder, history included, to a `directory` under a `name`; the session stays on the original |
 | `POST /api/project/rename` · `POST /api/project/move` | rename the folder in place; move it into another `directory` |
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
+| `POST /api/project/reveal` | show the project's folder in the file manager, with the platform's own command; it takes no path, and a run does not refuse it |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
-| `GET /api/params` · `PATCH /api/params` | every parameter row; value, vary, hold, limit, restraint and position edits |
-| `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it; the presets |
+| `GET /api/params` · `PATCH /api/params` | every parameter row, and the functions a formula may call; value, vary, hold, limit, restraint and position edits, user variables (a declared one's limits too), ties, and Make equal's groups (`equal`, `tie_equal`) |
+| `POST /api/params/formula` | what a value typed as a formula would do, without doing it: `{path, formula, variables}` answers its kind (a value, a linear tie or a formula tie), the call it makes and the value it gives |
+| `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it with `{preset}`, `{saved}` or `{plan}`; the presets |
+| `GET /api/plans/saved` · `POST /api/plans/saved` · `POST /api/plans/saved/delete` | the plans saved under a name, kept in the state directory so every project sees them; save `{name, plan}`, which refuses a name already saved unless `replace` is true; delete `{name}`; not behind the 409 |
 | `GET /api/plan/resolve` | the ladder: per stage, what it frees and what stays held |
 | `GET /api/structure` · `PATCH /api/structure` | the model, its sites and its symmetry; a whole validated replacement |
 | `POST /api/structure/aniso` | switch one atom between isotropic and anisotropic displacement |
@@ -309,6 +325,8 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/export/reflections` · `POST /api/export/result_json` | the reflection list; the whole result |
 | `POST /api/export/instrument_profile` | the instrument, answered from the project because it needs no result |
 | `POST /api/export/script` | the console as a Python script; the page holds the session's calls, so the body carries the text as `script` and the route only writes it |
+| `POST /api/export/topas` · `POST /api/export/fullprof` | the working model as another program's input, through `write_topas_inp` (a whole input, the data beside it as `.xye`) and `write_fullprof_pcr`, both under `strict=False`; refused for a Le Bail or Pawley project. `notes` lists each setting the file changed or left out, as `level`, `code`, `message` and `where`. With `"preview": true` the route writes nothing and answers `notes`, `lost` and `manual`: `lost` is the export dialog's list, groups of `setting` and `instead` (`null` for a setting left out), and `manual` the link to that program's part of the manual |
+| `POST /api/export/gsas2` · `POST /api/export/gsas` | the phases with the instrument file beside them: `write_gsas2_phase_cif` and `write_gsas2_instprm`, or `write_gsas_exp` and `write_gsas_prm` (under `strict=False`); the answer lists both files, `notes` holds what each writer left out, and `"preview": true` answers `notes`, `lost` and `manual` as above |
 | `POST /api/export/series_table` | the last series answer, one row per pattern, as `SeriesResult.write_csv` writes it; refused with `NO_SERIES_RESULT` until a series has completed |
 | `POST /api/upload/pattern` · `POST /api/upload/cif` · `POST /api/upload/instrument` | the three routes whose body is raw bytes rather than JSON: a file goes up as itself, with its name and reader options in the query string |
 | `GET /api/upload/pattern/scans` | what each scan in a multi-scan file is, fetched when the picker is opened |

@@ -1,0 +1,20 @@
+crowded       seed 1 size 0.0554(0.0092) true 0.03  strain 0.000(0.087) true 0.3  width/true at 10,20,30 deg: 0.99 0.67 0.51
+crowded       seed 2 size 0.0540(0.0089) true 0.03  strain 0.005(0.086) true 0.3  width/true at 10,20,30 deg: 0.97 0.67 0.51
+crowded       seed 3 size 0.0552(0.0090) true 0.03  strain 0.000(0.087) true 0.3  width/true at 10,20,30 deg: 0.98 0.67 0.51
+crowded       seed 4 size 0.0573(0.0094) true 0.03  strain 0.000(0.090) true 0.3  width/true at 10,20,30 deg: 1.02 0.70 0.53
+crowded       seed 5 size 0.0556(0.0093) true 0.03  strain 0.000(0.089) true 0.3  width/true at 10,20,30 deg: 0.99 0.68 0.52
+very crowded  seed 1 size 0.1090(0.0207) true 0.03  strain 0.000(0.208) true 0.9  width/true at 10,20,30 deg: 1.01 0.59 0.41
+very crowded  seed 2 size 0.1080(0.0194) true 0.03  strain 0.000(0.195) true 0.9  width/true at 10,20,30 deg: 1.00 0.58 0.41
+very crowded  seed 3 size 0.1078(0.0195) true 0.03  strain 0.000(0.195) true 0.9  width/true at 10,20,30 deg: 0.99 0.58 0.41
+very crowded  seed 4 size 0.1130(0.0220) true 0.03  strain 0.000(0.222) true 0.9  width/true at 10,20,30 deg: 1.04 0.61 0.43
+very crowded  seed 5 size 0.1077(0.0196) true 0.03  strain 0.000(0.196) true 0.9  width/true at 10,20,30 deg: 0.99 0.58 0.41
+few peaks     seed 1 size 0.0281(0.0037) true 0.03  strain 0.303(0.027) true 0.3  width/true at 10,20,30 deg: 0.97 0.98 0.99
+few peaks     seed 2 size 0.0320(0.0038) true 0.03  strain 0.272(0.027) true 0.3  width/true at 10,20,30 deg: 0.99 0.97 0.95
+few peaks     seed 3 size 0.0307(0.0039) true 0.03  strain 0.292(0.028) true 0.3  width/true at 10,20,30 deg: 1.00 0.99 0.99
+few peaks     seed 4 size 0.0301(0.0038) true 0.03  strain 0.300(0.027) true 0.3  width/true at 10,20,30 deg: 1.00 1.00 1.00
+few peaks     seed 5 size 0.0266(0.0037) true 0.03  strain 0.303(0.026) true 0.3  width/true at 10,20,30 deg: 0.95 0.97 0.98
+tall peaks    seed 1 size 0.0330(0.0021) true 0.03  strain 0.266(0.021) true 0.3  width/true at 10,20,30 deg: 1.00 0.96 0.95
+tall peaks    seed 2 size 0.0317(0.0021) true 0.03  strain 0.281(0.022) true 0.3  width/true at 10,20,30 deg: 1.00 0.98 0.97
+tall peaks    seed 3 size 0.0339(0.0021) true 0.03  strain 0.269(0.022) true 0.3  width/true at 10,20,30 deg: 1.02 0.98 0.96
+tall peaks    seed 4 size 0.0345(0.0021) true 0.03  strain 0.257(0.022) true 0.3  width/true at 10,20,30 deg: 1.01 0.96 0.94
+tall peaks    seed 5 size 0.0339(0.0021) true 0.03  strain 0.259(0.021) true 0.3  width/true at 10,20,30 deg: 1.01 0.96 0.94

@@ -91,6 +91,11 @@ export interface SeriesSetup {
   refined?: RefinedGroup[];
   /** held globs this model has no parameter for, which the run drops */
   held_unmatched?: string[];
+  /** the staged list or walk is not the last run's (WP-2376), which holds
+   *  across a reopen; null with no run to compare with */
+  changed_since_run?: boolean | null;
+  /** why the series saved in the project did not come back whole, or null */
+  saved_note?: string | null;
 }
 
 /** The walk's first pattern fitted alone, and what it is fitted with
@@ -101,6 +106,9 @@ export interface FirstFit {
   /** that pattern is the project's own, so Refinement fits the same one */
   own: boolean;
   phases: string[];
+  /** where each phase's intensities come from: its structure, or its own
+   *  (`Phase.intensities`, WP-2321) */
+  intensities?: string[];
   /** the plan preset's title, or null for an edited plan */
   plan: string | null;
   limits: [number, number] | null;
@@ -179,6 +187,9 @@ export interface SeriesEntry {
   n_iterations: number;
   reseeded: boolean;
   rwp_warm: number | null;
+  /** the first warm refit's GoF over its seed pattern's, a record that
+   *  triggers nothing (WP-2080); absent in a document written before the field */
+  warm_gof_over_seed?: number | null;
   /** which attempt of the escalation ladder produced these values (WP-1051);
    *  the first pattern of a chain is always `"cold"`, having nothing to warm
    *  from, so this is *not* the same question as `reseeded` */
@@ -474,7 +485,7 @@ export function stepCells(s: SeriesStep): { between: string; step: string;
  */
 export function pointText(traj: Trajectory, i: number,
                           chain: "forward" | "backward"): string {
-  const where = `${traj.labels[i] ?? i} · ${sig(traj.x[i], 6)}`;
+  const where = `${traj.labels[i] ?? i} at ${sig(traj.x[i], 6)}`;
   if (chain === "backward") return `${where}: ${sig(traj.backward![i], 6)} (backward)`;
   const e = traj.stderr[i];
   const esd = typeof e === "number" && Number.isFinite(e) ? ` ± ${sig(e, 2)}` : "";
@@ -598,7 +609,7 @@ export function traceText(trace: Trace, i: number): string {
   if (!p) return "";
   const at = p.x === null ? `#${p.index}` : `${trace.x_label} ${sig(p.x, 6)}`;
   const label = (c: string) => trace.vocabulary.find((r) => r.key === c)?.label ?? c;
-  const parts = [`${p.label} · ${at}`];
+  const parts = [p.label, at];
   if (p.status === "failed") parts.push("no fit");
   else if (p.rwp !== null) parts.push(`Rwp ${(p.rwp * 100).toFixed(2)}%`);
   if (p.marks.length) parts.push(p.marks.map(label).join(", "));
@@ -606,7 +617,7 @@ export function traceText(trace: Trace, i: number): string {
     parts.push(`${p.findings.length} finding${p.findings.length === 1 ? "" : "s"}: `
                + p.findings.map((f) => f.code).join(", "));
   }
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 /** The trace position `delta` patterns on from `at` (a position in

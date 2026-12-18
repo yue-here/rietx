@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { modifier, runWords, toggleTitle } from "./statusbar";
+import { modifier, recomputeWords, runWords, toggleTitle } from "./statusbar";
 import type { RunState } from "./stream";
 
 function frame(state: RunState["state"], run: Partial<RunState["run"]>): RunState {
@@ -35,9 +35,9 @@ describe("the run state's words (WP-2207)", () => {
 
   it("counts a Le Bail alternation's passes", () => {
     const run = frame("running", { stage: "profile", lebail: { pass: 2, of: 4 } });
-    expect(runWords(run)).toBe("profile · pass 2 of 4");
+    expect(runWords(run)).toBe("profile, pass 2 of 4");
     expect(runWords(frame("running", { stage: "profile", lebail: { pass: 3, of: null } })))
-      .toBe("profile · pass 3");
+      .toBe("profile, pass 3");
   });
 });
 
@@ -55,5 +55,13 @@ describe("the console toggle's tooltip", () => {
     expect(modifier("MacIntel")).toBe("⌘");
     expect(modifier("Win32")).toBe("Ctrl+");
     expect(modifier("Linux x86_64")).toBe("Ctrl+");
+  });
+});
+
+describe("a saved series' recompute in the status bar (WP-2376)", () => {
+  it("counts the fits as a running series counts its patterns", () => {
+    // a running series reads "T300 (3/13)" (`session._series_stage_name`)
+    expect(runWords(frame("running", { stage: "T300", stage_index: 3, n_stages: 13 }))).toBe("T300 (3/13)");
+    expect(recomputeWords(5, 13)).toBe("Recomputing fits (5/13)");
   });
 });
