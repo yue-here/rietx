@@ -597,7 +597,7 @@ npm --prefix gui test && npm --prefix gui run check
 
 - **2026-12-18, round-3 review fixes (model)** — Yue's round-3 notes on screens 8, 25, 29,
   48, 50 and 54 of the third review page (yue-here/rietx-review, `2378/round-3/` at
-  adfa4d924), each quoted in a checklist item above. PR #TBD carries this work.
+  adfa4d924), each quoted in a checklist item above. PR #2370 carries this work.
   The Structure graph's key no longer reads its polyhedra as a species. The U^ij unit
   stands centred on the matrix. The space-group list heads its columns. The User
   variables band has its link. The formula name list is no wider than its contents. A
