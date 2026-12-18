@@ -173,9 +173,17 @@ the truth. No curve through the same held heights cures this, since the error
 is in the heights.
 
 The report reads each held point against the data, as the mean of
-$(y_{\mathrm{obs}} - y_{\mathrm{calc}})/\sigma$ over the 21 channels around it,
-in standard errors of that mean. A reading of −3 or below is reported as
-`BACKGROUND_POINT_ABOVE_DATA`. The background-absorption screen, in the last
+$(y_{\mathrm{obs}} - y_{\mathrm{calc}})/\sigma$ over the {{ BACKGROUND_POINT_WINDOW }}
+channels around it, in standard errors of that mean. A reading of
+{{ BACKGROUND_POINT_Z }} or below is reported as `BACKGROUND_POINT_ABOVE_DATA`.
+The cut is set so that a correct point never fires. Calculated peak tails that
+run above the data also read low under a correct point. On the same LaB₆ with
+the Lorentzian width held 30 % too wide, correct points read as low as −12.6. On
+broad peaks the warning names five or six of the twelve placed points. A held
+curve half-way between the true background and the placed heights fires
+nowhere, and it still puts La's Biso up to 0.29 Å² high. Such a curve shows as a run
+of readings well below zero in `BACKGROUND_POINTS_HELD`, which gives every held
+point's reading. The background-absorption screen, in the last
 section of this chapter, measures only refined background terms, so it cannot see
 a held height, and `BACKGROUND_POINTS_HELD` names the heights it left out.
 

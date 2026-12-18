@@ -1,6 +1,6 @@
 # WP-2382 — a background drawn through points the user places
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-18 — built, PR #2364; waits on Yue's answer on the held-point check's two numbers, then the Si 640c validation
+Milestone: gui-overhaul · Status: 🔄 2026-12-18 — built, PR #2364; the held-point check's cut set under Yue's ruling of 2026-12-18; the Si 640c validation left
 Depends on: —
 Priority: P3 2026-12-17 — a feature the open milestone deferred to the port (P2); down a rung, since nothing in it can start before the maintainer picks an option
 
@@ -74,7 +74,7 @@ What they settle, as built:
    bare "manual", so that it cannot be read as the documentation. The Type list's label and
    `kind: "manual"` stay as ruled.
 
-### Question for Yue (2026-12-18): the held-point check's two numbers
+### Question for Yue (2026-12-18): the held-point check's two numbers (answered 2026-12-18)
 
 **Source.** This WP's build, by a ghostshift runner (Claude). The generality review at handover
 (a fresh judge agent that weighs each threshold the package adds) found that neither number was
@@ -121,6 +121,67 @@ goes unnamed at 4 of 12 points. Under A a 30 %-wrong peak width fires the warnin
 misfit a refiner should look at anyway. The message now names both causes. A real pattern where
 A fires on a good fit would flip this to B. Until you answer, both rows carry the build's date
 as a proposal and the PR should not merge.
+
+**Yue's answer (2026-12-18), verbatim:** "held peak: parsimony and never false positive".
+
+**How it was read and built** (the shift's coordinator's reading, implemented by a ghostshift
+runner). Parsimony keeps option A's statistic as built: the raw mean of (obs − calc)/σ over the
+window, times √n, with no goodness-of-fit scaling. "Never false positive" sets the cut: no
+correct held point may fire in any measured case. The window would change only if no cut
+separated the cases at 21 channels. A cut chosen from these synthetic runs is a tier-3 number
+of ours; both audit rows carry Yue's date, 2026-12-18.
+
+**What was measured.** `docs/wp/2382-probe/probe5.py` (results in `results5.jsonl`, 304 fits,
+tabulated by `summ5.py`). rietx 1.15.0.dev0, macOS arm64, Python 3.12. The probe4 data and plan,
+16 seeds per case. Correct points are twelve held on the true background, read under the true
+profile and under a profile held 30 % wrong four ways: the Lorentzian width too wide or too
+narrow, and the Gaussian width too wide or too narrow. Biasing points are the clicked ones. A
+partial arm moves each clicked height a fraction of the way from the true background, to
+measure what a curve below the cut still does. Means over seeds; "named" counts points at or
+below −15.
+
+| Case | Arm | La Biso − true (Å²) | B Biso − true (Å²) | Scale error | Rwp | Lowest reading | Named at −15 (of 12; range over seeds) |
+|---|---|---|---|---|---|---|---|
+| sharp | clicked | +0.006 | −0.069 | −0.10 % | 4.93 % | −2.1 | 0 |
+| sharp | true points | +0.003 | −0.052 | −0.11 % | 4.81 % | −3.2 | 0 |
+| sharp | true points, Lorentzian × 1.3 | −0.048 | −0.019 | +3.22 % | 5.60 % | −4.8 | 0 |
+| sharp | true points, Lorentzian × 0.7 | +0.046 | −0.074 | −6.10 % | 5.80 % | −3.2 | 0 |
+| sharp | true points, Gaussian × 1.3 | −0.039 | −0.016 | +0.28 % | 5.74 % | −3.2 | 0 |
+| sharp | true points, Gaussian × 0.7 | +0.028 | −0.086 | −2.93 % | 5.79 % | −3.2 | 0 |
+| broad | clicked | +0.625 | +0.192 | −5.86 % | 11.36 % | −27.4 | 5.3 (5-6) |
+| broad | true points | −0.011 | +0.022 | +0.36 % | 3.56 % | −2.9 | 0 |
+| broad | true points, Lorentzian × 1.3 | −0.006 | +0.054 | +3.02 % | 9.75 % | −12.6 | 0 |
+| broad | true points, Lorentzian × 0.7 | −0.028 | −0.039 | −10.19 % | 13.34 % | −1.3 | 0 |
+| broad | true points, Gaussian × 1.3 | −0.011 | +0.023 | +0.39 % | 3.56 % | −2.9 | 0 |
+| broad | true points, Gaussian × 0.7 | −0.011 | +0.021 | +0.33 % | 3.57 % | −2.9 | 0 |
+| broad | partial, 0.3 of the way | +0.149 | +0.029 | −1.69 % | 4.68 % | −9.6 | 0 |
+| broad | partial, 0.4 | +0.207 | +0.034 | −2.33 % | 5.46 % | −12.2 | 0 |
+| broad | partial, 0.5 | +0.269 | +0.041 | −2.96 % | 6.34 % | −14.7 | 0 |
+| broad | partial, 0.6 | +0.333 | +0.053 | −3.58 % | 7.29 % | −17.3 | 1.4 (1-2) |
+| broad | partial, 0.8 | +0.472 | +0.102 | −4.76 % | 9.29 % | −22.3 | 4.0 (4) |
+
+The Gaussian width is a small part of the broad peaks, so its misfit barely moves them. The old
+cut, −3, fired on correct points: once in 16 seeds with the true profile on sharp peaks (−3.2),
+and at 7.6 of 12 points a seed under the too-wide Lorentzian on broad peaks. The worst correct
+reading is −12.6. At that point the reading averages −10.3 over seeds with a spread of 1.3, so
+the noise is about one standard error, as the statistic says.
+
+**The window.** The same fits read at 11, 21, 41, 81 and 121 channels put the lowest clicked
+reading at 2.0 to 2.3 times the lowest correct one. No width separates the cases better, so the
+window stays at 21.
+
+**The cut: −15.** It is the worst correct reading less more than two standard errors, rounded.
+No correct point fires in any case or seed. On broad peaks it names 5 or 6 of the 12 clicked
+points in every seed, so the warning still fires on the case it exists for. What it misses: a
+held curve half-way from the true background to the clicked heights fires nowhere in 16 seeds,
+and leaves La's Biso up to 0.29 Å² high (true 0.30, mean +0.27) and the scale up to 3.4 % low.
+`BACKGROUND_POINTS_HELD` still gives every held point's reading, and its message now says that
+a reading well below zero above the cut can still raise Biso. A profile wrong by more than 30 %
+was not measured and can fire the warning under a correct point; the message names that cause.
+
+Plots of seed 0 per arm were drawn and looked at: the too-wide Lorentzian over-calculates the
+troughs and under-calculates the peak tops. The half-way curve leaves a negative difference
+between the peaks, visible in the plot while the check stays silent.
 
 ### The decision brief (second round)
 
@@ -561,3 +622,15 @@ npm --prefix gui test && npm --prefix gui run check
   points below −3 against none). *Settled*: the check's window (21 channels, the click's own
   averaging width) and threshold (−3) as candidates for the probe only; the build sets them.
   *PR*: #2346. *Next*: Yue's ruling on the brief's four recommendations and the names.
+- **2026-12-18, the held-point cut (ghostshift runner)** — Yue answered the question on the
+  check's two numbers: "held peak: parsimony and never false positive". *Done*: the answer
+  recorded verbatim under the question; `probe5.py` (304 fits, 16 seeds) adds the Gaussian
+  misfit both ways and the too-narrow Lorentzian to probe4's cases, and a partial arm for the
+  bias a silent curve leaves; `BACKGROUND_POINT_Z` −3 → −15; the window kept at 21; the info
+  message says a reading above the cut can still bias; the theory chapter now quotes both
+  numbers through MyST substitutions rather than typing them; the skill row, the tests (one
+  new: correct points under the too-wide profile stay silent) and both audit rows, dated
+  2026-12-18. *Found*: the old −3 fired on correct points even under the true profile (once in
+  16 sharp seeds). At −15 no correct point fires, 5-6 of 12 clicked broad points are named, and
+  a curve half-way to the clicked heights stays silent with La's Biso up to 0.29 Å² high.
+  *Next*: the Si 640c validation.

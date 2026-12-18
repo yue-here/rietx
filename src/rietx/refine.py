@@ -14279,9 +14279,13 @@ BACKGROUND_POINT_WINDOW = 21
 
 #: The held-point check's threshold, in standard errors of the window's mean
 #: of (obs − calc)/σ.  At or below it the held curve sits above the data
-#: there.  Measured on WP-2382's synthetic LaB₆: on broad peaks 11 of 12 held
-#: points read below it (median −12.5), on sharp peaks none did (median −0.4).
-BACKGROUND_POINT_Z = -3.0
+#: there.  The maintainer ruled that the check never fire on a correct point
+#: (2026-12-18), so the cut sits below every correct held point measured on
+#: WP-2382's synthetic LaB₆ (``probe5.py``, 16 seeds): the lowest read −12.6,
+#: with the Lorentzian width held 30 % too wide.  On broad peaks it still
+#: names 5 or 6 of 12 clicked points.  *(Chosen: WP-2382, 2026-12-18 — the
+#: worst correct reading less more than two standard errors, rounded to 15.)*
+BACKGROUND_POINT_Z = -15.0
 
 
 def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
@@ -14337,7 +14341,10 @@ def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
             + f" (the mean of (obs − calc)/σ over the {BACKGROUND_POINT_WINDOW} "
             "channels around the point, in standard errors). The "
             "background-absorption screen measures only refined background "
-            "terms, so it left these heights out."))]
+            "terms, so it left these heights out. The warning fires at "
+            f"{BACKGROUND_POINT_Z:.0f} or below. A point reading several units "
+            "below zero but above that is not named, and it can still raise "
+            "Biso. The difference curve between peaks shows it."))]
     low = [(k, x, r) for k, x, r in readings if r <= BACKGROUND_POINT_Z]
     if low:
         out.append(Diagnostic(

@@ -11,6 +11,7 @@ held-point check says so, and on sharp peaks the check stays quiet.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ from rietx.background.models import manual_design_matrix
 from rietx.model.forward import compile_model
 from rietx.optimize.least_squares import _make_jacobian
 from rietx.params.vector import ParameterTable
+from rietx.refine import BACKGROUND_POINT_Z
 from rietx.schemas.instrument import BackgroundChebyshev, BackgroundManual
 from tests.test_schemas import make_lab6
 
@@ -284,7 +286,7 @@ def test_refined_points_recover_the_structure_on_broad_peaks():
 def test_held_points_bias_broad_peaks_and_the_check_names_them():
     """Held, the clicked troughs still hold peak tails: La's Biso comes out
     about 0.6 Å² high and the scale about 6 % low, and the check fires at
-    eleven of twelve points (probe3, 8 seeds)."""
+    five or six of twelve points (probe5, 16 seeds), each below the cut."""
     _ref, res, k, (xs, _hs) = _fit(BROAD, hold=["instrument.background.h*"])
     _plot(res, "manual_background_broad_held")
     P = {p.path: p for p in res.parameters}
@@ -294,8 +296,8 @@ def test_held_points_bias_broad_peaks_and_the_check_names_them():
     assert len(held) == 1 and len(held[0].where) == 12
     above = _codes(res, "BACKGROUND_POINT_ABOVE_DATA")
     assert len(above) == 1 and above[0].level == "warning"
-    assert len(above[0].where) >= 9
-    assert above[0].value <= -3.0
+    assert len(above[0].where) >= 4
+    assert above[0].value <= BACKGROUND_POINT_Z
     assert "instrument.background.h" in above[0].suggestion
 
 
@@ -303,6 +305,31 @@ def test_held_points_on_sharp_peaks_raise_no_warning():
     _ref, res, _k, _pts = _fit(SHARP, hold=["instrument.background.h*"])
     _plot(res, "manual_background_sharp_held")
     assert len(_codes(res, "BACKGROUND_POINTS_HELD")) == 1
+    assert not _codes(res, "BACKGROUND_POINT_ABOVE_DATA")
+
+
+def test_correct_held_points_under_a_too_wide_profile_raise_no_warning():
+    """The maintainer's ruling of 2026-12-18: the check never fires on a
+    correct point.  Held on the true background with the Lorentzian width
+    held 30 % too wide, the calculated tails run above the data in the
+    troughs, the lowest correct reading of probe5's 16 seeds (−12.6)."""
+    data, k = _simulate(BROAD)
+    xs = list(np.linspace(TT[0], TT[-1], 12))
+    hs = list(np.interp(xs, TT, _true_background()))
+    s = rx.Structure(phases=[_phase(1.3 * BROAD, start=True)])
+    s.phases[0].scale.value = 1.1 * k
+    S = rx.Stage
+    plan = rx.RefinementPlan(stages=[
+        S("scale", ["phases.*.scale"]), S("cell", ["phases.*.cell.*"]),
+        S("biso", ["phases.*.atoms.*.biso"])])
+    ref = rx.Refinement(s, _instrument(BackgroundManual.from_points(xs, hs)), history=False)
+    ref.hold("instrument.background.h*")
+    res = ref.fit(data, plan=plan, telemetry=False)
+    _plot(res, "manual_background_broad_true_points_wide_profile")
+    held = _codes(res, "BACKGROUND_POINTS_HELD")
+    assert len(held) == 1
+    reads = [float(r) for r in re.findall(r"reads (-?[0-9.]+)", held[0].message)]
+    assert BACKGROUND_POINT_Z < min(reads) < -5.0     # the misfit reads low, above the cut
     assert not _codes(res, "BACKGROUND_POINT_ABOVE_DATA")
 
 

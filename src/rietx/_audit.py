@@ -7802,25 +7802,35 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.AIR_SCATTER_UNDECLARED_FRACTION", "constant", value=0.005),
     Row("rietx.refine.AIR_SCATTER_UNDECLARED_SCORE", "constant", value=25.0),
     Row("rietx.refine.BACKGROUND_POINT_WINDOW", "constant", tier=3, value=21,
-        evidence=("WP-2382's probe (docs/wp/2382-probe/probe2.py, 256 fits, synthetic LaB6 "
-                  "at 0.01° steps): the 21-channel window is the width the simulated click "
-                  "averaged over; with it the check put 11 of 12 held points below -3 on "
-                  "broad peaks (median -12.5) and none on sharp ones (median -0.4); one "
-                  "synthetic structure and background shape, own data only"),
-        grounds=("PROPOSED, awaiting the maintainer (WP-2382 § Question for Yue, "
-                 "2026-12-18); the date is the proposal's. Some window is forced, since one "
-                 "channel's residual is noise; the click's own averaging width is the scale "
-                 "on which a placed height is a claim. A count of channels, so its width in "
-                 "2θ follows the step."),
+        evidence=("WP-2382's probe (docs/wp/2382-probe/probe5.py, 16 seeds per case, "
+                  "synthetic LaB6 at 0.01° steps): the 21-channel window is the width the "
+                  "simulated click averaged over; read off the same fits at 11, 41, 81 and "
+                  "121 channels, the lowest clicked reading over the lowest correct one "
+                  "stays 2.0 to 2.3, so no width separates the two better; one synthetic "
+                  "structure and background shape, own data only"),
+        grounds=("The maintainer's ruling of 2026-12-18 (WP-2382, verbatim: \"held peak: "
+                 "parsimony and never false positive\"); the window was kept as built, "
+                 "since no width measured separates better. Some window is forced, since "
+                 "one channel's residual is noise; the click's own averaging width is the "
+                 "scale on which a placed height is a claim. A count of channels, so its "
+                 "width in 2θ follows the step."),
         approved="2026-12-18"),
-    Row("rietx.refine.BACKGROUND_POINT_Z", "constant", tier=3, value=-3.0,
-        evidence=("WP-2382's probe, as BACKGROUND_POINT_WINDOW: broad peaks 11 of 12 held "
-                  "points at or below -3, sharp peaks none; refined points read about zero; "
-                  "the 3 standard errors match PHASE_SUPPORT_SIGMA's 3 sigma; own data only"),
-        grounds=("PROPOSED, awaiting the maintainer (WP-2382 § Question for Yue, "
-                 "2026-12-18); the date is the proposal's. The brief's candidate; with "
-                 "the true background held and the peak width 30 % too wide it names 7 of "
-                 "12 points (probe4), which the message attributes to either cause."),
+    Row("rietx.refine.BACKGROUND_POINT_Z", "constant", tier=3, value=-15.0,
+        evidence=("WP-2382's probe5 (16 seeds per case): held points on the true "
+                  "background read no lower than -12.6 on sharp or broad peaks, with the "
+                  "Lorentzian width held 30 % too wide or too narrow or the Gaussian width "
+                  "30 % wrong either way; at -15 none fires, and on broad peaks 5 or 6 of "
+                  "12 clicked points fire in every seed. A held curve half-way from the "
+                  "true background to the clicked heights fires nowhere and leaves La's "
+                  "Biso up to 0.29 Å² high (true 0.30) and the scale 3.4 % low; own data "
+                  "only"),
+        grounds=("The maintainer's ruling of 2026-12-18 (WP-2382, verbatim: \"held peak: "
+                 "parsimony and never false positive\"): the statistic stays the raw "
+                 "reading, without a goodness-of-fit scaling, and the cut sits below every "
+                 "correct held point measured, the lowest (-12.6) less more than two "
+                 "standard errors of the reading's own noise (1.0 to 1.4 over seeds), "
+                 "rounded to 15. A profile wrong by more than 30 % can still fire it; the "
+                 "message names that cause beside the held curve."),
         approved="2026-12-18"),
     Row("rietx.refine.DISPERSION_NEGLECT_FRAC", "constant", value=0.02),
     Row("rietx.refine.DISPERSION_NEGLECT_SEVERE", "constant", value=0.05),
