@@ -661,8 +661,8 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing: the message names the manual background's heights the fit held, "
                   "which the background-absorption screen did not measure"),
         evidence=("arithmetic: fires exactly when a manual background's height "
-                  "(instrument.background.h<n>) is not in the last stage's "
-                  "ParameterTable.moving_paths, and names each with its 2θ; no threshold; "
+                  "(instrument.background.h<n>) carries the user's hold (Entry.held), and "
+                  "names each with its 2θ and reading; no threshold; "
                   "the absorption screen's block is the free background columns "
                   "(optimize.statistics.background_absorption), so a held height is outside "
                   "it by construction; acts on nothing (WP-2382, the maintainer's ruling of "

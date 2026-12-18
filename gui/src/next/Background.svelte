@@ -149,7 +149,11 @@
       loadedKey = key;
       loadError = "";
     } catch (exc) {
-      if (mine === seq) loadError = exc instanceof ApiError ? exc.message : String(exc);
+      if (mine !== seq) return;
+      loadError = exc instanceof ApiError ? exc.message : String(exc);
+      // no answer will come to clear a point edit's wait, so the graph takes
+      // gestures again rather than staying locked on the failed reload
+      keepFrame = false;
     }
   }
 

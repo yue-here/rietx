@@ -14307,9 +14307,12 @@ def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
     points = getattr(model, "bkg_points", None)
     if not points:
         return []
-    moving = set(table.moving_paths)
+    # held means the user's hold on the height (``Entry.held``), never "not
+    # free in the last stage": a lone run_stage freeing the zero shift leaves
+    # every height still but holds none (code review, WP-2382)
+    by_path = {e.path: e for e in table.entries}
     held = [(k, float(tt)) for k, tt in enumerate(points)
-            if f"instrument.background.h{k}" not in moving]
+            if getattr(by_path.get(f"instrument.background.h{k}"), "held", False)]
     if not held:
         return []
     tt = np.asarray(model.tt, dtype=np.float64)

@@ -469,6 +469,18 @@ def _peak_equation_text(eq) -> str:
                + ", ".join(tables) + " interpolated linearly" if tables else ""))
 
 
+def _manual_refined(instrument: Instrument, result) -> frozenset[str] | None:
+    """A manual background's heights the fit did not hold, read off the one
+    authority that says which it held, ``BACKGROUND_POINTS_HELD``'s ``where``."""
+    bkg = instrument.background
+    if getattr(bkg, "kind", None) != "manual":
+        return None
+    held = {p for d in result.diagnostics if d.code == "BACKGROUND_POINTS_HELD"
+            for p in d.where}
+    return frozenset(f"instrument.background.h{k}" for k in range(len(bkg.heights))
+                     if f"instrument.background.h{k}" not in held)
+
+
 def _background_description(instrument: Instrument,
                             refined: frozenset[str] | None = None) -> str:
     """The background model as a CIF phrase, **including any explicit peaks**.
@@ -485,9 +497,9 @@ def _background_description(instrument: Instrument,
     reflection and not background at all; counting it here would deposit a
     sentence saying this fit granted background flexibility it never granted.
 
-    ``refined`` is the result's moving paths (``RefinementResult.parameters``).
-    A manual background reads it to say which heights the fit left where the
-    user placed them, since the hold that kept them is not on the schema.
+    ``refined`` names a manual background's heights the fit did not hold
+    (:func:`_manual_refined`), so the phrase says which it left where the user
+    placed them, since the hold that kept them is not on the schema.
     """
     bkg = instrument.background
     if isinstance(bkg, BackgroundChebyshev):
@@ -696,8 +708,8 @@ def _write_refinement_metadata(block, result: RefinementResult,
                   p.path for p in result.parameters if p.stderr is None)))),
         ("_pd_proc_ls_background_function",
          text("_pd_proc_ls_background_function",
-              _wrapped([_background_description(instrument, frozenset(
-                  p.path for p in result.parameters))]))),
+              _wrapped([_background_description(
+                  instrument, _manual_refined(instrument, result))]))),
     ]
     lines = _wavelengths(instrument)
     for tag, value in pairs:

@@ -394,3 +394,17 @@ def test_a_joint_fit_refuses_it_by_name():
     with pytest.raises(ValueError, match="manual background"):
         JointRefinement(rx.Structure(phases=[_phase(SHARP)]),
                         [_instrument(BackgroundChebyshev.with_terms(4)), manual])
+
+
+def test_a_height_no_stage_freed_is_not_reported_as_held():
+    """Held is the user's hold, never "not free in the last stage": a plan
+    that frees only the scale moves no height and holds none (code review)."""
+    data, k = _simulate(SHARP)
+    xs, hs = _clicked(np.asarray(data.intensity))
+    s = rx.Structure(phases=[_phase(SHARP)])
+    s.phases[0].scale.value = 1.1 * k
+    ref = rx.Refinement(s, _instrument(BackgroundManual.from_points(xs, hs)),
+                        history=False)
+    plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
+    res = ref.fit(data, plan=plan, telemetry=False)
+    assert not _codes(res, "BACKGROUND_POINTS_HELD")
