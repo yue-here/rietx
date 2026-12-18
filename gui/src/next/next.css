@@ -119,6 +119,25 @@ textarea::placeholder {
   font-family: var(--sans-family);
 }
 
+/* A dialog field (`gui/STYLE.md` § Components): a bordered box, because it
+   is a control, drawn as the Parameters filter box is (the strong rule, the
+   button's radius, the panel ground) and as tall as a button, so a field
+   and its Browse… line up. Zero specificity, so a panel that draws its own
+   field keeps it. The New project and export dialogs' Name and Where took
+   the browser's own box until Yue asked whether they matched (2026-12-18:
+   "are the text fields for project consistent with our other text field
+   formats?"). */
+:where([role="dialog"]) :where(input:not([type="checkbox"], [type="radio"], [type="range"],
+                                         [type="file"], [type="color"])) {
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+}
+
 /* Buttons at the prototype's size: 30 px, at the words' size and weight, the
    filled primary at the weight of a label. The registers keep their meaning
    from app.css (one filled primary, every other action outlined); only the
