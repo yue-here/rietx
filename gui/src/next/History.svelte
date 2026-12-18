@@ -659,10 +659,16 @@
   /* One grid for every row, each row a subgrid of it, so a column is as wide
      as its widest cell and Rwp and the row's actions sit beside the step name.
      Two rows then read across at a glance; the free width is the last track. */
+  /* `--rail-in` sets the rails in from the row's edge, where a picked row's
+     accent bar stands (3px), so a node never touches the bar: 10px leaves the
+     current node's ring 8px clear of it (Yue, 2026-12-18: "I don't like how
+     the orange line highlight touches the graph node. There should definitely
+     be some space between them") */
   .graph {
+    --rail-in: 10px;
     position: relative;
     display: grid;
-    grid-template-columns: var(--lanes) 6ch fit-content(48ch) 9ch auto 1fr;
+    grid-template-columns: calc(var(--rail-in) + var(--lanes)) 6ch fit-content(48ch) 9ch auto 1fr;
     grid-auto-rows: 30px;
     column-gap: 12px;
     padding-left: 12px;
@@ -671,7 +677,7 @@
   .rails {
     position: absolute;
     top: 0;
-    left: 12px;
+    left: calc(12px + var(--rail-in));
     overflow: visible;
   }
 
