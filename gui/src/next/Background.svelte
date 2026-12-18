@@ -40,8 +40,10 @@
    * the controls keep their rows, and a refusal is the title's state.
    */
   import { instrumentScript, type Say } from "./console";
+  import { fontLoads } from "./fonts";
   import { ApiError, api } from "../api";
   import {
+    BAND_LEVEL,
     BAND_MULTIPLIERS,
     bandTitle,
     coefficientTerms,
@@ -200,9 +202,18 @@
       `instrument.background.lambda_smooth = ${next}`);
   }
 
+  /** What the graph shows, with the band's half-width as drawn: the level
+   *  times the multiplier `Band drawn` names beside it (Yue, 2026-12-17: "Can
+   *  we just say background (+-n esd)? Obviously clean up the symbols."). The
+   *  ± is closed up to its number, as the band's tooltip writes it. The curve
+   *  is at the working values; the manual says so. An answer that says no band
+   *  can be drawn names the curve alone. */
+  const title = $derived(header && !esd ? "Background"
+    : `Background (±${BAND_LEVEL * multiplier} esd)`);
+
   const titleTip = $derived(
     (previewing ? `Background preview: the band once ${drawnHolds.length} pending hold`
-      + `${drawnHolds.length === 1 ? "" : "s"} apply` : "Background at the current values")
+      + `${drawnHolds.length === 1 ? "" : "s"} apply` : title)
     + (error ? `. Edit refused: ${error}` : "")
     + (loadError ? `. Band refused: ${loadError}` : ""));
 
@@ -212,6 +223,7 @@
 
   $effect(() => {
     void theme;
+    void fontLoads();
     void width;
     void height;
     void multiplier;
@@ -305,7 +317,7 @@
   <div class="ghead">
     <!-- the whole line as its tooltip, since the title is what gives way (B1) -->
     <div class="gtitle" title={titleTip}>
-      {#if previewing}<b class="pv">Background preview</b>{:else}<b>Background at the current values</b>{/if}
+      {#if previewing}<b class="pv">Background preview</b>{:else}<b>{title}</b>{/if}
       {#if loadError}<span class="bad">Band refused</span>
       {:else if error}<span class="bad">Edit refused</span>
       {:else if busy}<span>waiting for the run</span>{/if}

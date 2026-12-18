@@ -241,6 +241,9 @@ ROUTES: dict[tuple[str, str], Any] = {
     # wizard's typed-cell step, which runs before any project exists
     ("GET", "/api/spacegroup"):
         lambda s, q, b: s.spacegroup((q.get("space_group") or [""])[0]),
+    # every setting the tables hold, for the space-group dialog's search; a
+    # fact about the tables, so project-free like the lookup above
+    ("GET", "/api/spacegroups"): lambda s, q, b: s.spacegroups(),
 
     ("POST", "/api/project/new"): lambda s, q, b: s.project_new(b),
     ("POST", "/api/project/open"): lambda s, q, b: s.project_open(b),
@@ -252,6 +255,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/project/rename"): lambda s, q, b: s.project_rename(b),
     ("POST", "/api/project/move"): lambda s, q, b: s.project_move(b),
     ("POST", "/api/project/close"): lambda s, q, b: s.project_close(),
+    ("POST", "/api/project/reveal"): lambda s, q, b: s.project_reveal(),
     ("GET", "/api/recent"): lambda s, q, b: {"recent": s.recent()},
     ("POST", "/api/recent/remove"): lambda s, q, b: s.recent_remove(b),
     ("POST", "/api/recent/clear"): lambda s, q, b: s.recent_clear(),
@@ -274,9 +278,15 @@ ROUTES: dict[tuple[str, str], Any] = {
 
     ("GET", "/api/params"): lambda s, q, b: s.params(),
     ("PATCH", "/api/params"): lambda s, q, b: s.params_patch(b),
+    ("POST", "/api/params/formula"): lambda s, q, b: s.params_formula(b),
     ("GET", "/api/plan"): lambda s, q, b: s.plan(),
     ("PUT", "/api/plan"): lambda s, q, b: s.plan_put(b),
     ("GET", "/api/plans"): lambda s, q, b: s.plans(),
+    # plans saved under a name, in the state directory beside the settings and,
+    # like them, not behind the 409; loading one is `PUT /api/plan {saved}`
+    ("GET", "/api/plans/saved"): lambda s, q, b: s.saved_plans(),
+    ("POST", "/api/plans/saved"): lambda s, q, b: s.saved_plan_save(b),
+    ("POST", "/api/plans/saved/delete"): lambda s, q, b: s.saved_plan_delete(b),
     ("GET", "/api/plan/resolve"): lambda s, q, b: s.plan_resolve(),
     ("GET", "/api/structure"): lambda s, q, b: s.structure(),
     ("GET", "/api/structure3d"): _structure3d,
@@ -813,6 +823,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     session = GuiSession(project, backend=args.backend, solver=args.solver,
                          state_dir=args.state_dir)
+    if scratch_of is not None:
+        session.scratch = (project, str(Path(scratch_of).expanduser().resolve()))
     if project is None:
         # no project named: return to the last one, as VS Code and JetBrains
         # do, and start on the start screen when there is none (WP-2131)
@@ -846,24 +858,24 @@ _PLACEHOLDER = """<!DOCTYPE html>
 every route is a method on <code>rietx.gui.GuiSession</code>.</p>
 <ul>
  <li><span class="m">GET</span> <code>/api/capabilities</code> — what this build can do</li>
- <li><span class="m">GET</span> <code>/api/project</code> · <code>/api/params</code> ·
-     <code>/api/plan</code> · <code>/api/structure</code> · <code>/api/instrument</code></li>
- <li><span class="m">POST</span> <code>/api/run</code> · <code>/api/cancel</code> ·
+ <li><span class="m">GET</span> <code>/api/project</code>, <code>/api/params</code>,
+     <code>/api/plan</code>, <code>/api/structure</code>, <code>/api/instrument</code></li>
+ <li><span class="m">POST</span> <code>/api/run</code>, <code>/api/cancel</code>,
      <span class="m">GET</span> <code>/api/run/state</code></li>
  <li><span class="m">GET</span> <code>/api/events</code> — SSE (<code>?since=</code> replay,
      <code>?poll=1</code> JSON fallback)</li>
- <li><span class="m">GET</span> <code>/api/result</code> ·
-     <code>/api/result/curves</code> · <code>/api/report</code></li>
- <li><span class="m">GET</span> <code>/api/history</code> ·
+ <li><span class="m">GET</span> <code>/api/result</code>,
+     <code>/api/result/curves</code>, <code>/api/report</code></li>
+ <li><span class="m">GET</span> <code>/api/history</code>,
      <span class="m">POST</span> <code>/api/history/checkout</code></li>
  <li><span class="m">GET</span>/<span class="m">PUT</span> <code>/api/textdoc</code>
      — the project as text (<code>.rxt</code>), compare-and-set on a revision</li>
- <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile}</code></li>
+ <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile,script,series_table,topas,fullprof,gsas2,gsas}</code></li>
  <li><span class="m">GET</span>/<span class="m">POST</span> <code>/api/peaks</code>
-     (+ <code>add/move/remove/flag/refit</code>) ·
-     <span class="m">POST</span> <code>/api/index</code> ·
-     <span class="m">GET</span> <code>/api/index/result</code> ·
-     <code>/api/index/extinction</code> · <span class="m">POST</span>
+     (+ <code>add/move/remove/flag/refit</code>),
+     <span class="m">POST</span> <code>/api/index</code>,
+     <span class="m">GET</span> <code>/api/index/result</code>,
+     <code>/api/index/extinction</code>, <span class="m">POST</span>
      <code>/api/index/adopt</code></li>
 </ul>
 </body></html>

@@ -198,6 +198,18 @@ d-spacing, and hence {eq}`pos-bragg`, is otherwise unchanged: a satellite is a
 position, and needs no moment, no magnetic form factor and no magnetic
 symmetry to be placed.
 
+The vector $\mathbf{k}$ need not be commensurate, and $m$ need not stop at $\pm 1$.
+For a modulation vector $\mathbf{q}$ a satellite sits at $\mathbf{H} + m\,\mathbf{q}$
+for every integer $m$ the structure's modulation has a harmonic at {cite}`dewolff1981`.
+A call declares the line $\mathbf{q} = \mathbf{q}_r + \sum_j \lambda_j \mathbf{f}_j$,
+with $\mathbf{q}_r$ exact, each $\mathbf{f}_j$ an integer direction and each
+$\lambda_j$ a value on it, together with the set of $|m|$ it asks for. A commensurate
+$\mathbf{q}$ is a $\lambda_j$ fixed at a rational value, and with $|m| = 1$ the
+positions are those of {eq}`sat-position`. At an incommensurate $\mathbf{q}$ the
+positions that coincide only at a rational value stay distinct.
+
+{source}`rietx.crystallography.satellites`
+
 Two rules decide which $\mathbf{Q}$ exist, and an implementation can get either wrong.
 First, $\mathbf{k}$ and $-\mathbf{k}$ are one vector exactly when
 
@@ -280,7 +292,7 @@ every computed position unchanged:
 
 {source}`rietx.params.vector.check_wavelength_freedom`
 
-For one histogram that one-parameter family is an exactly flat direction of the
+For one pattern that one-parameter family is an exactly flat direction of the
 residual, whatever the data quality, so $\lambda$ and the cell cannot both be
 free. Differentiating {eq}`pos-bragg` in $\lambda$ gives
 
@@ -294,7 +306,7 @@ free. Differentiating {eq}`pos-bragg` in $\lambda$ gives
 {source}`rietx.model.forward`
 
 the same $\tan\theta$ signature as {eq}`pos-doublet`, and the signature a
-uniform cell scaling has. Across $N$ histograms of one specimen the cell is one
+uniform cell scaling has. Across $N$ patterns of one specimen the cell is one
 object and the $\lambda_i$ are $N$ separate ones, so the family
 {eq}`pos-lambda-cell` collapses to a single scalar $s$. Fixing one $\lambda_i$
 fixes $s$, and the other $N-1$ become measurable against the shared lattice. One

@@ -1,11 +1,10 @@
 /** The rebuilt page's tab strips (WP-2215), from the prototype and `gui/STYLE.md`
- * § Layout and panels: graphs on the left, the model's modes on the right, Console
- * and History along the foot.
+ * § Layout and panels: graphs on the left, the model's modes on the right, Console,
+ * History and Report along the foot.
  *
- * They live here, apart from `lib/tabs.ts`, because `lib/tabs.test.ts` writes that
- * file's strips into `tests/data/gui/panels.json`, which holds the manual to the
- * page a person gets by default. The new page's names join it at the swap
- * (WP-2214 § Tests and the manual, piece by piece).
+ * `lib/tabs.test.ts` writes these strips, with the built workflows, into
+ * `tests/data/gui/panels.json`, which holds the manual's GUI chapters to them
+ * (WP-2378: the manual describes this page from the swap on).
  */
 export const GRAPH_TABS = [
   { id: "pattern", label: "Pattern" },
@@ -28,6 +27,9 @@ export const MODEL_TABS = [
 export const BOTTOM_TABS = [
   { id: "console", label: "Console" },
   { id: "history", label: "History" },
+  // the fit report, opened from the status bar's count of findings
+  // (WP-2214 question 2, ruled 2026-11-11; WP-2247)
+  { id: "report", label: "Report" },
 ] as const;
 
 export type GraphTab = (typeof GRAPH_TABS)[number]["id"];

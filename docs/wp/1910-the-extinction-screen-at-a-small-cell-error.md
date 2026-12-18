@@ -106,6 +106,32 @@ and is not proposed here. No code is ported.
 
 ### Inherited
 
+- **2026-12-10, from WP-1986: the Guides tab's indexing page no longer waits on this WP, and it
+  pins the fluorapatite screen.** `docs/docs/guides/indexing.md` (guide 18) runs
+  `determine_extinction_symbol(data, candidate, lab)` at the defaults (`refine_cell=True`,
+  whole scan) on the indexer's first `FAP.XRA` candidate and quotes every class's ΔBIC and
+  verdict: `P 63 - -` at −17.3 kept, `P - - -` kept, the other five refuted by forbidden
+  intensity, `EXTINCTION_SYMBOL_AMBIGUOUS` at a decisive bar of 19.3 naming (0 0 5) at 68° and
+  (0 0 7) at 103°, `best_or_none()` None (on `9b4230466`, arm64 `[dev]`). The 2026-10-18
+  finding below, `P 63 - -` refuted on (0 0 7), no longer holds at these defaults. A second
+  screen that adds a finding or changes a ranking makes `examples/guides/indexing.py` fail its
+  asserts or `test_examples.py`'s quoted-output check, so re-pin the guide in the same PR.
+
+- **2026-12-04, from the funnel pass (Claude): PR #1286's keep, wait or drop
+  goes to the maintainer only with numbers from today's main.** Settled by
+  Claude under "measure before you ask", checked blind (agreed, a lean). Every
+  number in the 2026-11-24 entry predates two changes to the screen: #1738
+  merged on 2026-11-29, and the cell-free prefit moved from Le Bail to Pawley
+  in `ec39928cd` (2026-12-02). The second screen builds the maintainer's
+  ruling (c) of 2026-10-26. The four confident misses it was given for now
+  return the true class or abstain (`tests/test_extinction_margin.py`).
+  *Next:* rerun the 492-row and 51-row sweeps on today's main through
+  `serial.py`, and count where the two screens split. Then bring keep, wait or
+  drop under the tier-3 trigger (`docs/rulings.md`, 2026-11-22), since
+  dropping or demoting the screen undoes ruling (c). Expect the brief to
+  recommend drop if nothing splits. Alternatives weighed: bring now with the
+  November numbers; settle drop or keep.
+
 - **2026-11-05, from WP-2076: the default screen's own wrong answers.** Its four strict xfails of the
   confident-miss rows pass under WP-2076's candidate, so they would need their marks lifted if it lands.
   The held screen reads the same Le Bail path, so its agreement with a wrong class carries the same

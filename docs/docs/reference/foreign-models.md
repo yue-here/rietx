@@ -27,6 +27,7 @@ The models differ from each other because the formats do, and each one changes a
 | `TopasModel.skipped_blocks` | `str` blocks that stated no name, or neither a `space_group` nor a `mag_space_group`, with the cell, scale and `weight_percent` each did carry. Recorded whether or not a diagnostics list was passed |
 | `TopasModel.coverage` | what the reader met and did not carry ([TOPAS constructs and their stances](foreign-files.md#topas-constructs-and-their-stances)) |
 | `TopasModel.time_of_flight` | the datasets that are neutron time of flight, each with the constructs that said so. `to_structure` refuses their phases by name |
+| `TopasModel.tof_banks` | each time-of-flight dataset read toward a rietx bank: its calibration and profile on `TOFSource` and `ProfileTOF`, and by name every construct rietx cannot carry. `rietx.io.projects.topas_tof.to_tof_refinement` builds the structure and instrument from one, and `rietx.io.projects.topas_tof.from_tof` writes one back |
 | `TopasModel.symbols` | every parameter the file declares, by name, with its value and refine flag: what a name in an equation refers to |
 | `TopasModel.neutron` | whether the file states `neutron_data` |
 | `TopasModel.lp_factor` | the angle of the file's `LP_Factor(c)`, or `None`. With `neutron`, what `to_structure(scale="rietx")` converts TOPAS's scale by |
@@ -37,7 +38,7 @@ The models differ from each other because the formats do, and each one changes a
 
 | Field | Holds |
 |---|---|
-| `FullProfModel.path`, `FullProfModel.title` | the file, and its `COMM` title line |
+| `FullProfModel.path`, `FullProfModel.title` | the file, and its title line without a leading `COMM` |
 | `FullProfModel.pcr_name` | the `PCR-file:` name in the header comment, which is often another refinement's |
 | `FullProfModel.phases` | every phase, nuclear and magnetic |
 | `FullProfModel.nuclear_phases`, `FullProfModel.magnetic_phases` | the same, split. A magnetic phase always reads, and builds only as the moments of the nuclear phase it restates ([Structure files](structure-files.md#magnetic-phases-in-a-fullprof-input-file)) |

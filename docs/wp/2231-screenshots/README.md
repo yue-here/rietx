@@ -5,6 +5,10 @@ rebuilt page at 1440 × 900, one device pixel per CSS pixel, on the `fap` exampl
 staged fit. The matching prototype pictures stay outside the repository; the pull request names
 where they are.
 
+## No open question
+
+This page asks nothing. [WP-2231](../2231-the-plan-and-text-tabs.md) is closed, and its handover log says what the pictures were for.
+
 ## The pictures
 
 The Plan tab (the first PR, #1755), re-shot on the second PR's tree:
@@ -101,3 +105,32 @@ Rows are WP-2214's inventory rows 104-117 (the Plan tab) and 139-146 (the Text t
 | 144 | The stale, sync, boot and comments notices | one-line notices over the editor | `text-stale` |
 | 145 | Problems, each linked to its line | the gutter mark and underline, and the list under the editor | `text-invalid` |
 | 146 | The footer's prose (Alt-drag, verbs) | in the `?` box at the model strip's right (§ Rulings item 6) | `text-help` |
+
+<details>
+<summary>Every picture in this folder</summary>
+
+| Light | Dark |
+|---|---|
+| `pattern-help`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-help-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-help-dark.png" width="420"> |
+| `pattern-linear`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-linear-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-linear-dark.png" width="420"> |
+| `pattern-log`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-log-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-log-dark.png" width="420"> |
+| `pattern-narrow`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-narrow-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-narrow-dark.png" width="420"> |
+| `pattern-rest`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-rest-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-rest-dark.png" width="420"> |
+| `pattern-square`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-square-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/pattern-square-dark.png" width="420"> |
+| `plan-lists`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-lists-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-lists-dark.png" width="420"> |
+| `plan-menu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-menu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-menu-dark.png" width="420"> |
+| `plan-picker`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-picker-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-picker-dark.png" width="420"> |
+| `plan-rest`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-rest-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-rest-dark.png" width="420"> |
+| `plan-settings`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-settings-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-settings-dark.png" width="420"> |
+| `plan-stagemenu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-stagemenu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/plan-stagemenu-dark.png" width="420"> |
+| `text-edited`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-edited-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-edited-dark.png" width="420"> |
+| `text-help`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-help-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-help-dark.png" width="420"> |
+| `text-invalid`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-invalid-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-invalid-dark.png" width="420"> |
+| `text-offer`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-offer-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-offer-dark.png" width="420"> |
+| `text-rest`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-rest-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-rest-dark.png" width="420"> |
+| `text-stale`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-stale-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/text-stale-dark.png" width="420"> |
+| `toggle-last`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/toggle-last-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/toggle-last-dark.png" width="420"> |
+| `toggle-legend`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/toggle-legend-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/toggle-legend-dark.png" width="420"> |
+| `toggle-preview`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/toggle-preview-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2231-screenshots/toggle-preview-dark.png" width="420"> |
+
+</details>

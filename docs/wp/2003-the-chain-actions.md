@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-11-03 — the batch ruled by the maintainer 2026-11-03 and landed but for C8, C11, C2's rung fields and C10 q1; the demoted codes are record fields, the joint hold reads the single fit's significance; the GUI wording and the joint moves await the maintainer's review; the agent run owed
+Milestone: generality · Status: 🔄 2026-12-12 — every non-magnetic ruling built (the 2026-11-21/22 settlements in the table, the σ-consistent ranking, #1590's pair count); C8 and C11 merged as Mike's PR #1410 (`5be8fbe31`); the rows waiting on X14 and `is_shared`'s survey open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -174,59 +174,52 @@ as `verify_discontinuities`' choice of which steps to refit is a package number 
 opt-in switch, so it is tiered in the batch before it lands (the judge's item 5,
 2026-10-24). No new topic, so no new reference.
 
+**Folded from `### Inherited` on 2026-11-29.** Three entries still hold.
+- **X17 is fixed** (from WP-1955, PR #1372, 2026-11-03). A stage that newly frees an FCJ axial
+  ratio sitting on zero starts it at 0.02 (`forward.apertures_to_lift`), and warm collapsed
+  refits are included. On X17's probe (an independent 1b under `qpa_plan()`, then a warm 1c),
+  Rwp went from 10.73 to 0.10881 in 43 evaluations with the closing stage off (independent 1c
+  0.10901), and to 0.10495 with it on (independent 0.10518). 1b itself still walks back to its
+  floor. C2 question 5 and the fence are untouched, since they catch other collapses.
+- **C1's GoF step is withdrawn** (from WP-2080, issue #1214). C1's reversal condition was met
+  on that issue's synthetic chain: a converged warm first rung kept the minor phase's c 0.34 Å
+  off at GoF 2.05, where its seed pattern reached 1.02. The 2026-11-03 ruling on C1 named
+  WP-2080's GoF step as a second trigger. Yue then ruled WP-2080's option A on 2026-11-16: the
+  ratio is a field and nothing retries automatically. So a warm pattern escalates only when it
+  diverged, raised or carries an `error`-level code, and C1 is not revisited.
+- **Items 1, 8, 9 and 10 of issue #1411 are Mike's** (from the issue triage, 2026-11-05). They
+  concern `SEQUENTIAL_MOMENT_HOLD`, `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` and
+  `MOMENT_SUPPORT_SIGMA`, which act only on magnetic fits, so their tiers and wording are his
+  since #1075. Item 9 went to WP-2004's Inherited. Mike's PR #1410 builds items 1, 8 and 10,
+  with C8 and C11. Item 2 (the rung fields and the ranking criterion) was settled 2026-11-21/22
+  and is a task below. Item 4 (the flat-pair defect) is a task below.
+
+Two entries became tasks below: the Le Bail chain measurement (from WP-2222) and issue #1590,
+which Yue decided on 2026-11-29.
+
 ### Inherited
 
-- **2026-11-03, from WP-1955 (PR #1372).** X17's floored-aperture collapse is
-  fixed by a lift: a stage that newly frees an FCJ axial ratio sitting on zero
-  starts it at 0.02 (`forward.apertures_to_lift`), warm collapsed refits
-  included. Re-measured on X17's probe (independent 1b under `qpa_plan()`, then
-  a warm 1c): closing stage off, Rwp 10.73 → 0.10881 in 43 evaluations
-  (independent 1c 0.10901); on, 0.10495 (independent 0.10518). 1b itself still
-  walks back to its floor. X17's row can say fixed; C2 question 5 and the fence
-  are untouched, since they catch other collapses.
-- **2026-11-19, from WP-2222: does a carried Le Bail chain drift without the closing
-  stage?** WP-2222 turned the closing stage off by default. A Pawley series that carries
-  per-hkl intensities then drifted: Rwp 0.0339, 0.0345, 0.0347, 0.0372 down the four-pattern
-  chain of `tests/test_sequential.py`, against about 0.034 throughout with the closing stage.
-  So `SequentialRefinement.fit` now runs the closing stage for a carried Pawley chain (Yue's
-  ruling, 2026-11-19). A Le Bail chain carries intensities through the same channel
-  (`_pending_reflections`) and was not measured. Measure the same chain under
-  `mode="lebail"`, carried and re-seeded, without the closing stage. If it drifts, widen
-  the condition in `SequentialRefinement.fit` to Le Bail and bring the cost to Yue, since
-  Le Bail work stays minimal by Yue's ruling of 2026-11-05. One related number: on a single
-  fit at 2 % windows, LaMnO₃'s Le Bail partition misses `tests/test_lebail_cycles.py`'s bar
-  1 by 0.30σ against 0.1σ, and meets it behind the closing stage.
-- **2026-11-05, from the issue triage (issue #1411): what PR #1410 still owes.** The issue
-  lists ten items, and this file's handover log and `2003-batch/` hold the detail. It is this
-  WP's own list, so nothing moves out except item 9, which WP-2004's Inherited now carries.
-  Two things the issue does not say. First, items 1, 8, 9 and 10 concern
-  `SEQUENTIAL_MOMENT_HOLD`, `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` and `MOMENT_SUPPORT_SIGMA`,
-  which act only on magnetic fits, so their tiers and wording are Michael's since #1075. The
-  issue addresses them to the maintainer because the batch predates that split. Item 2, the
-  ladder's rung fields and `_better`'s ranking criterion, reaches non-magnetic fits and stays
-  Yue's. Second, item 4 (the flat-pair defect) asks for an owner among the background-absorption
-  WPs. `grep` over the open WPs at `541f0daf7` finds it in this file alone, so it stays here
-  until a session reads WP-1931 and WP-1542 against it.
+- **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
+  from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
+  reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
+  0.1 % point). Fourteen blank frames with structure read under Q (d 0.34-1.49), strong phases
+  whose peaks missed 0.02-0.12, and a weak misplaced phase 0.14-1.85, across the whole blank
+  range. So a threshold between the two would be tuned to one fixture set; this needs a design
+  and more than that set. The series already stores d (`SeriesEntry.statistics.durbin_watson`);
+  the owed part is the blank-frame reading. WP-2017's task 5 has the numbers and the raw rows'
+  location. The task was folded into WP-2081, which closed without it, so it lands here as the
+  open WP on what a series decides between patterns (settled by Claude, 2026-12-09, under the
+  rule that a homeless task folds into an open WP first). The threshold and what the reader
+  sees are the maintainer's calls.
 
-- **2026-11-02, from WP-2080 (issue #1214).** C1's reversal condition is met on
-  the issue's synthetic chain: a converged warm first rung keeps the minor phase's
-  c 0.34 Å off at GoF 2.05, where its seed pattern reached 1.02 and `warm_staged`
-  reaches the truth. Neither the Rwp fence nor `_rejected` escalates it. WP-2080
-  owns the trigger and its ruling; nothing here changes unless that ruling asks C1
-  to be revisited.
-
-- **2026-11-28, from the issue triage (issue #1590): `verify_steps` counting tied rows.**
-  This is *Next* item 2's first declined review finding, filed as an issue by WP-1524. Checked
-  against the tree at `300853e90`: `_series_steps` still writes one row per path, and
-  `examples/guides/path.py` still prints `cell.a`, `cell.b` and `cell.c` at p003→p004, each
-  15,810 esd, so `verify_steps=3` refits one pair and the fourth row (p004→p005, −14,062 esd)
-  reads "not refitted". `SeriesResult.moved_paths` already drops a tied path that repeats an
-  earlier one's values. `_verify_steps` refits each pattern once however many rows touch it,
-  so two *independent* paths stepping at one pair also share one refit. Dropping exact tied
-  repeats from `steps` would not change that case, and counting distinct pairs would. The
-  issue asks the maintainer which of three answers holds; the 2026-11-28 triage batch carries
-  it to him. The guide's assertion (`path.py` line 50) and `docs/docs/guides/path.md` line 80
-  move with either change.
+- **2026-12-07, from the issue triage (issue #1556 § 3).** Next item 2's "size a step over
+  the combined esd √(σ₁²+σ₂²)" is the change #1556 § 3 measured. Checked against the tree at
+  `cbd3f05d1`: `_series_steps` still divides by the later pattern's esd alone
+  (`sequential.py`, its docstring). The reporter's synthetic LaB₆ ramp, 7 patterns × 150
+  noise replicates, gives `size_esd` a standard deviation of 1.30 for `zero_shift` and 1.20
+  for `profile.w`, whose truth is constant (a normal reading is 1.0), with 12.2 % and 10.9 %
+  of steps past 2 against the normal 4.6 %; the combined esd brings it to about 0.9-1.0.
+  Cite #1556 in the commit that lands it.
 
 ## Non-goals
 
@@ -326,9 +319,60 @@ opt-in switch, so it is tiered in the batch before it lands (the judge's item 5,
       (`SeriesResult.direction_gaps`, the path check split into `…_NOT_RUN` and
       `…_INCOMPLETE`), C2 q2-q3 (the ranking), C9 q1-q2 approved with the carry invariance
       test, C10 q2 (the joint hold on `_answer_significance`), and the GUI series panel on
-      the new fields (`steps` plotted). Owed: C8 (split the onset code), C11's three
-      invariant arms, the tiers of `SeriesEntry.rungs_tried`/`.rungs_raised` and
-      `fit:refit` (C2), C10 q1's hand rows, and the rows waiting on X14.
+      the new fields (`steps` plotted). Landed 2026-11-04 (seventh session): C8's split,
+      `SEQUENTIAL_MOMENT_ONSET` always `info` (the bracket, tier 1) and
+      `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` at `warning` (every reason not to quote it,
+      tier 1 argued against the batch's tier 3, for the maintainer to rule);
+      `SEQUENTIAL_MOMENT_HOLD` names every floored pattern. C11: `fit:x`, `fit:x_label`
+      and `fit:labels` `invariant`, their arms in `test_answer_invariant_defaults.py`
+      (`labels` compared blind to the names). Built in 2026-11-18 as ruled on #1411 (items 1, 8,
+      10): `SEQUENTIAL_MOMENT_HOLD` tier 1 on unsupported patterns only,
+      `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` at `info`, four labels a list. Owed: the tiers
+      of `SeriesEntry.rungs_tried`/`.rungs_raised` and `fit:refit` (C2), C10 q1's hand
+      rows, and the rows waiting on X14.
+      Superseded in part 2026-11-29: C8 and C11 are built in Mike's PR #1410. The rung
+      fields, `fit:refit` and C10 q1 are the next task. The rows waiting on X14 are the
+      four `PARAMETRIC_FORM_REJECTED`/`PARAMETRIC_TARGET_UNSEEN` rows.
+- [x] The 2026-11-21/22 settlements written into the table (`../milestones/generality.md`
+      § Decisions, its WP-2003 entries). `SequentialRefinement.fit:refit` at tier 2, value
+      `"single"`. `SeriesEntry.rungs_tried` and `.rungs_raised` at tier 3, approved
+      2026-11-22. `SeriesResult.relative_paths` and `.angle_paths` moved from
+      `_audit.OTHER_RECORD_FIELDS` to tier-1 action rows. A tier-1 hand row for
+      `MultiHistogramRefinement.fit:weights`. `SeriesEntry.rung`'s grounds name the full-cost
+      criterion and the `max_iter` tie. Landed 2026-11-29. `SeriesEntry.rung` already named
+      both. `fit:weights` cannot be a table row, since `MultiHistogramRefinement.fit` is no
+      `DEFAULT_SEATS` seat, so it is a hand row in `2003-batch/rows.json` (B14's precedent),
+      as `SharingMap.is_shared`'s unsettled note is.
+- [x] `_better`'s fallback ranks two attempts whose σ differ by the data rows' χ² under the
+      pattern's own σ (`PatternData.sig()`, before WP-1309's widening), never Rwp under two
+      σ. Settled by Claude 2026-11-21. Where the two σ agree the order must be today's.
+      Landed 2026-11-29: `sequential._data_chi2`, the pattern handed down through `_prefer`;
+      Rwp still decides where σ agrees or a channel cannot be found in the pattern.
+- [x] Issue #1590, decided by Yue 2026-11-29 as option 1: `verify_steps=k` refits k distinct
+      pattern pairs, and `steps` keeps one row per path (a cubic cell's tied a, b, c give
+      three). `examples/guides/path.py` line 50 and `docs/docs/guides/path.md` line 80 move
+      with it. Landed 2026-11-29: `sequential._rows_of_first_pairs`, and every row of a
+      chosen pair carries its `cold_ratio`, since its refits are paid for. On the guide's
+      ramp `verify_steps=3` now reaches the step back down at 800 K as well.
+- [x] A carried Le Bail chain without the closing stage (from WP-2222, 2026-11-19). A carried
+      Pawley chain drifted without it (Rwp 0.0339, 0.0345, 0.0347, 0.0372 down
+      `tests/test_sequential.py`'s four patterns, against about 0.034 with it), so
+      `SequentialRefinement.fit` runs it for that chain (Yue, 2026-11-19). Le Bail carries
+      intensities through the same `_pending_reflections`. Measure the same chain under
+      `mode="lebail"`, carried and re-seeded, closing stage off. If it drifts, widen the
+      condition and bring the cost to Yue, since Le Bail work stays minimal (Yue, 2026-11-05).
+      Measured 2026-11-29 (`2003-batch/measure-2026-11-29/`): it drifts, and carrying is not
+      the cause. Carried and re-seeded chains agree to every printed digit, so nothing was
+      widened. On the ten-pattern ramp under `profile_only`, closing stage off, Rwp runs
+      0.0353 to 0.1225 at pattern 4 and the cell 13.2 esd off, every fit `converged`; on,
+      Rwp 0.036 throughout and every cell within 1.9 esd. Independent single fits of
+      patterns 2, 3, 4 and 7 miss by 6.5, 8.9, 6.4 and 21.5 esd without it. This is
+      WP-2228's range-end defect in a lone fit, so the numbers go to its Inherited.
+- [x] The flat-pair defect gets an owner (issue #1411 item 4; the sixth session's
+      *Measured*, last item). A phase whose broadened peaks stand in for a flat background
+      reads as seen, and the closing stage then frees every column on data with no peaks.
+      No open WP owns the mechanism (grep, 2026-11-29). It is a defect in the support test,
+      outside this audit, so it is filed as its own WP. Filed 2026-11-29 as WP-2320.
 - [ ] Goldens re-pinned only if no further from reference. A series golden's first
       reference is the cold-fit chain, rietx's own result on the same data, so it
       verifies and does not validate (DESIGN.md § Rules, 2). Where a series member has a
@@ -360,6 +404,280 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-12 — PR #1410 merged as `5be8fbe31`
+
+Mike's PR #1410 merged on 2026-12-12 as `5be8fbe31`. C8's onset split, C11's three invariant
+defaults and #1411's items 1, 8 and 10 are now on `main`. The 2026-11-18 and 2026-11-04
+entries below record what it landed, and nothing is added to them here. The first next step
+of the 2026-11-30 entry is done: #1410 merged main in before it landed.
+
+The WP stays open. The approved-demotions task still owes the tiers of the rung fields and
+`fit:refit` (C2), C10 q1's hand rows and the four rows waiting on X14. The goldens, tests and
+skill tasks are open, and so is issue #1411 for its remaining items.
+Post-merge bookkeeping by a ghostshift runner, PR #2193.
+
+*Next*: steps 2 to 4 of the 2026-11-30 entry, in its order.
+
+### 2026-11-30 (seventh session, from 2026-11-29) — the rulings of 2026-11-21 to 11-29 built; the Le Bail chain measured; the flat-pair defect filed
+
+Everything the maintainer and the 2026-11-21 rulings pass had settled for this WP outside the
+magnetic path is now in the code and the audit table. A series that compares two attempts
+weighted differently now compares them under one weighting. Asking for k cold re-measurements
+now buys k different pairs of patterns: before, a cubic cell's three tied edges spent three of
+them on one pair. A Le Bail series does drift without the closing stage, but carrying
+intensities between patterns is not why: a lone fit of the same pattern is as wrong, so the
+cause is WP-2228's range-end defect and no chain rule was added. The defect where broad peaks
+imitate a flat background now has its own WP.
+
+*Done.*
+- **Inherited pruned** (`a8867bd39`). Three entries folded into Context: X17 fixed by WP-1955's
+  aperture lift; C1's GoF step withdrawn by Yue's 2026-11-16 ruling on WP-2080 (the 11-03 C1
+  ruling had named it as a second trigger); issue #1411's magnetic items are Mike's and his
+  PR #1410 builds them with C8 and C11. Two became tasks: the Le Bail measurement and issue
+  #1590. The status line had said the GUI wording and the joint moves awaited the maintainer;
+  the 2026-11-22 rulings pass had closed that with the merge of PR #1310.
+- **The settlements in the table** (`bea1c4252`). `rungs_tried` and `rungs_raised` tier 3,
+  approved 2026-11-22. The series' `refit` default tier 2. `relative_paths` and `angle_paths`
+  moved from `OTHER_RECORD_FIELDS` to tier-1 action rows. The joint fit's `weights` default is a
+  hand row in `2003-batch/rows.json` (B14), since its seat is not walked.
+- **The σ-consistent ranking** (`d350e5b99`). `_better` compares two attempts whose σ differ by
+  the data rows' χ² under `PatternData.sig()`. Where σ agrees, the order is unchanged.
+- **#1590, pairs not rows** (`6f8a9f9b7`). `_rows_of_first_pairs`; every row of a chosen pair
+  takes its `cold_ratio`. The path guide, the series reference, the help, the skill's two
+  references and the release note `docs/releases/unreleased/1900.changed.md` follow.
+- **The Le Bail chain** (`d1b99b2f9`), measured below; forwarded to WP-2228's Inherited
+  (`ea8ddf7a1`).
+- **WP-2320 filed** (`59773471f`) for the flat-pair defect, after checking no open WP owns it.
+- **Code review** (`/code-review high --fix`, `11eebfbf8`): six findings, five fixed plus a
+  test for the one bug. The bug: counting pairs handed the check rows whose step sits under the
+  noise floor, and their ratio was a number about rounding (`size_esd == 0.0` rows now keep
+  `None`). The rest were wording that still counted steps, a stale line citation and a long
+  line. Skipped: tutorial 05's committed notebook output still prints the old summary line
+  ("refits the k largest, or …"); refreshing outputs is `examples/tutorials/build.py`'s job.
+- **The generality judge's fixes** (`8078e4c37`): text only, listed under *Generality*.
+
+*Measured* (macOS arm64, worktree venv `[dev]`, compiled tier on).
+- Le Bail chain, the ten-pattern fluorapatite ramp (`tests/test_pawley.fap_series`),
+  `profile_only`, `2003-batch/measure-2026-11-29/`. Carried and re-seeded agree to every
+  printed digit. Closing stage off: Rwp 0.0353, 0.0397, 0.0659, 0.1225, 0.0440, then 0.039-0.041;
+  cell error −1.3, −3.2, −7.3, −13.2, −3.2, then −2.3 to −2.8 esd; every fit `converged`. On:
+  Rwp 0.0355-0.0372, cell within 1.9 esd; 119 iterations against 104. Independent single fits,
+  closing off: patterns 2, 3, 4, 7 at −6.5, −8.9, −6.4, −21.5 esd; on: −0.3, −0.4, −0.3, −1.3.
+- Fast selection on the branch tree (main `67c4c2668`, which had not moved): 16085 passed, 468
+  skipped, 30 xfailed, 3 failed, 24 min, alone on the machine. The three failures were this
+  branch's: the path guide's page quoted the old "not refitted" line, and `reference/series.md`
+  went 82 characters over the page cap (two tests). Both fixed; those files re-run green (183
+  passed, 1 skipped). Tests added: 3 new names plus one renamed
+  (`test_verify_steps_hands_every_row_of_the_k_largest_pairs_to_the_check`).
+- Added tests' cost, from that run's junit: 1.65 s over the 4, all in `tests/test_sequential.py`;
+  the renamed one 1.64 s, the rest under 0.01 s. None joins the slow tail.
+- Series files with their slow tests (`test_sequential.py`, `test_acceptance_sequential.py`,
+  `test_magnetic_series.py`) on `8078e4c37`: 229 passed, 0 failed, 4.3 min, alone on the
+  machine. The whole full selection was not run: outside these files nothing reads the changed
+  ranking or `verify_steps`, and the fast selection covered the rest.
+
+*Generality.* The judge weighed seven items: the five table changes, the σ fallback and the pair
+selection. None `fails`. Its report, unedited with an author's line under each finding, is
+`2003-batch/generality-2026-11-29.md`. Fixed: the family count (five by laboratory, instrument
+and material, two real), `refit`'s missing case against (1.04-1.29× higher Rwp under a plan
+freeing U, V and W) and its record fields, `rung`'s channel fallback and grounds, the
+`verify_steps` row's wording, the joint weights' citation, and a help line saying to read
+`cold_ratio` beside `size_esd`. Declined: a record of which criterion ranked two attempts, and
+a word when the σ fallback cannot match channels, since no chain reaches either.
+
+*Gotchas.*
+- Mike's PR #1410 edits `_audit.py`, `sequential.py`, the skill's `series.md` and this file. The
+  second of the two to merge resolves the conflicts; row by row, take the side that tiered it.
+- The skill's `judging.md` and `series.md` sit within 20 B of their budgets
+  (`tests/skill_caps.py`), and `reference/series.md` within 20 characters of the manual's page cap.
+- `session_usage.py` looks under `~/.claude`, not this machine's `~/.claude-digression`, so the
+  lanes check had no transcript to read. No lanes were dispatched.
+
+*Next*, in order:
+1. Merge or rebase after Mike's PR #1410, which builds C8 and C11.
+2. The four rows waiting on X14 (`PARAMETRIC_FORM_REJECTED`, `PARAMETRIC_TARGET_UNSEEN` and their
+   suggestions): measure the joint form test above `BVLS_MAX_COLUMNS`.
+3. `SharingMap.is_shared`'s tier needs a survey of what each program shares across histograms
+   by default; `docs/practice.md` has none.
+4. Goldens re-pinned if the demotions moved one, tests and PNGs, and the list of skill rows
+   citing a removed code for WP-2008.
+
+### 2026-11-18 — #1411 item 8 amended: no advice asks for the run that just ran
+
+Michael amended item 8 on 2026-11-18 (option b): under `direction="both"`, a quotable forward
+bracket whose backward chain gave no verdict kept the advice "Run the series with
+direction='both'", which an agent reading that row first would follow and repeat a
+deterministic run. That bracket's advice now names `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` and says
+to quote the bracket as the forward pass's alone (`_SEE_UNCHECKED`). The same advice sat on the
+backward chain's own bracket row (`series.backward.diagnostics`), written as if that chain stood
+alone; once the comparison runs it points at the forward rows (`_SEE_FORWARD_ROWS`,
+`_as_reverse_chain`). An unquotable bracket's advice and an interleaved verdict's are unchanged.
+`test_no_advice_under_direction_both_asks_for_direction_both` holds the invariant over six
+chain pairs and fails on `6f8b5799c` in five (the sixth, an unquotable bracket, never asked).
+A cancelled backward chain is untouched: `SEQUENTIAL_PATH_CHECK_NOT_RUN` asks for a run to
+completion, which has not happened. Nothing in the Tasks list is ticked by it.
+
+### 2026-11-18 — #1411's items 1, 8 and 10 built into PR #1410, as ruled
+
+Michael's 2026-11-12 rulings on #1411 (under #1075) are now in this PR, so it lands the final
+design rather than one a follow-up would reverse. The hold fires only where a pattern's moment
+is unsupported. A chain that gave no verdict is a new `info` code rather than a warning, and the
+forward rows keep their level and advice. The hold's three lists name four labels and count the
+rest. Nothing in the Tasks list is ticked by it.
+
+*Done.* `8c6d35c` merges origin/main `3dce54eae`. `5f47c39` builds the three rulings:
+- Item 1: `SEQUENTIAL_MOMENT_HOLD` tier 1, `warning`, firing on unsupported patterns only. Its
+  row names the floor's approved tier-3 row and `MOMENT_SUPPORT_SIGMA`'s cut (it reopens with
+  WP-2004). `test_patterns_with_no_verdict_alone_never_fire_the_hold`; the preset's series test
+  now pins no hold on a plan that frees no moment.
+- Item 8: `SEQUENTIAL_MOMENT_ONSET_UNCHECKED`, `info`, tier `caller`, `direction="both"` only.
+  The name keeps the onset family's prefix and says what the reader holds, a reading nobody
+  checked, beside `_UNRESOLVED`. The bracket gains "was not cross-checked" and keeps its advice.
+  Switching verdicts now give the switches' envelope.
+  `test_a_check_that_could_not_run_leaves_the_forward_rows_as_they_were`,
+  `test_verdicts_that_switch_back_and_forth_give_the_switches_envelope`.
+- Item 10: `_some_labels` caps each list at four, "and N more", and the record that names each.
+  No shared cap helper existed (the series' codes slice by hand), so this is the first. It
+  replaces X7's uncapped list and its test.
+
+*Measured.* Fast selection on pearl (Linux x86_64, venv `rietx-py312`, Python 3.12.14;
+wsrun job `r2003f`, `-n 8 --dist loadgroup`) on `5f47c39`: `14967 passed, 280 skipped,
+32 xfailed` in 453 s, 0 failed. Main `3dce54eae` collects 15 253 fast tests and the branch
+15 269. Gates on the Mac (darwin arm64, `[dev]`, Python 3.12.13): 554 passed;
+`tests.audit_delta` and `tests.reader_output` exit 0. Positive controls: every new test fails against `8c6d35c`'s code, and
+each ruling reverted alone fails only its own tests.
+
+*Next.* The seventh session's *Next*, from item 2.
+
+### 2026-11-18 — PR #1410 finished: main merged, measured on pearl, put up for review
+
+The handover the seventh session paused is finished. The code did not change: main was merged in,
+the fast selection ran on pearl, the seventh session's entry below is now complete, and the PR left
+draft. While the PR waited, Michael ruled three of #1411's items (1, 8 and 10, under #1075). The
+rulings change what comes next, not this PR, and the seventh session's *Next* says how.
+
+*Done.* `0464197` merges origin/main `e252435f9` into the branch, with no conflicts and no
+budget breaks. The seventh-session entry is expanded from the runner's draft, its commits named by
+their current SHAs (the branch was rebased twice since). Status line and index row updated.
+
+*Measured.* In the seventh session's *Measured*: the fast selection on pearl, and the Mac gates.
+
+*Next.* The seventh session's *Next*, all on #1411.
+
+### 2026-11-04 (seventh session) — C8's onset split and C11's invariant arms landed
+
+A magnetic series used to report its onset under one code whose level the package chose at
+run time: `info` when the bracket could be quoted, `warning` when it could not. Those are now two
+codes, each at one fixed level. One states the bracket and is always `info`. The other gives every
+reason not to quote it, at `warning`: the ordered side stopped early, the verdicts switch more than
+once, or the two walk directions disagree or one gave no verdict. A caller filtering on level now
+sees exactly the rows that ask it to hold a number back. The floor message names every floored
+pattern instead of four. Three series defaults (the axis, its name and the pattern names) are
+shown to change no fitted value, so they leave the unaudited list. What is not done: the hold
+code's tier, C2's rung fields, C10 q1's hand rows and the X14 rows, now on issue #1411.
+
+*Done.* A ghostshift runner, alone, no lanes (`lanes: keep C8 ~25`, `lanes: keep C11 ~8`).
+PR #1410. The SHAs are the branch's after its rebases, as of 2026-11-18.
+- **C8** (`b6df1f8`, `60bc575`). `SEQUENTIAL_MOMENT_ONSET` raises only at `info`, tier 1,
+  ambiguity 3. The new `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` raises only at `warning`, tier 1,
+  ambiguity 1, with seven suggestion sites. The `direction="both"` fold (`_with_onset_agreement`,
+  with `_fold_onset`) never changes a level. Agreement goes into the bracket row. Anything else
+  goes into the unresolved row, which the fold writes when the forward pass gave none. The
+  unresolved row's `value` is `None`: a backward-only bracket's midpoint used to ride on the row
+  and is now in the message and on `series.backward`'s own bracket row. `SEQUENTIAL_MOMENT_HOLD`
+  names every pattern on `SeriesEntry.floored` (X7; pinned by
+  `test_the_hold_names_every_floored_pattern_off_the_record`). Help, the skill's magnetic rows
+  (three copies), the series reference page and the release note follow.
+- **C11** (`15cd735`, `5cad857`). `fit:x`, `fit:x_label` and `fit:labels` are `invariant`. `x`
+  and `x_label` join `test_a_series_observed_is_the_series_unobserved`, each checked to have
+  reached the result. `labels` has `test_a_series_named_is_the_series_unnamed`, comparing the
+  chain blind to the names under `direction="forward"` and `"both"`, its direction gaps included.
+  `fit:direction` and `fit:verify_steps` were re-read, as C11 asked: both stay `caller`.
+- **Code review** (`/code-review high --fix origin/main..HEAD`): seven findings, four fixed
+  (`924759c`).
+  - Fixed: a forward-only bracket whose supported side stopped early still told the reader to
+    run `direction='both'`. It now points at the unresolved row.
+  - Fixed: the skill row's "compare the two chains" advice is scoped to the two-chain reasons.
+  - Fixed: the no-op `if agrees: pass` branch is gone.
+  - Fixed: one `_bracket_text` helper replaces four inline copies of the bracket sentence.
+  - Skipped: the hold message's two no-verdict lists still cut at four while the floored list
+    does not, and the floored list has no cap on a long series. Both went to the issue (item 10,
+    now ruled: see below).
+  - Skipped at first, then fixed after the judge: `labels`' arm ran only the forward direction
+    (`5cad857`).
+- **After the pause**, on the branch: `0a4786c` adds a silence pair for
+  `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED`; `4f47685`, `fc35801`, `e1b7fc5` and `c163376` trim the
+  series page and its skill copies back under their caps after main's merges; `a6862a6` moves
+  the release note to `docs/releases/unreleased/1410.code-to-check.md`.
+
+*Measured.*
+- Fast selection on pearl (Linux x86_64, venv `rietx-py312`, Python 3.12.14; wsrun job
+  `o2003f`, `-m "not slow" -n 8 --dist loadgroup`) on the merged tree `0464197` (origin/main
+  `e252435f9`): `14957 passed, 280 skipped, 32 xfailed` in 568 s, 0 failed; 6.6 GB peak,
+  730 % CPU on 8 cores. Collected with `--collect-only -m "not slow"`, on pearl and on the Mac
+  alike, main `e252435f9` has 15 253 fast tests and the branch 15 259 (the junit's 15 269 adds
+  ten module-level skips). The six added are the five the runner
+  expected (the hold test, the `x` and `x_label` arms, `labels` both ways) and the silence row for
+  `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` (`0a4786c`). None removed.
+- Added tests' times on pearl: `tests.added_test_times` on the junit gives 4.16 s over the two
+  new test functions (`labels` forward 0.83 s and both 3.33 s; the hold test 0.00 s). It does not
+  see new cases of an existing function: read off the junit, the `x` and `x_label` arms take
+  0.70 s and 0.97 s and the silence row 0.00 s, so the six together take 5.8 s.
+- Gates on the merged tree (darwin arm64, `.venv-test` `[dev]` with `PYTHONPATH` to the tree,
+  Python 3.12.13): the touched test files with `test_silence`, `test_docs_consistency`,
+  `test_skill*` and `test_audit_table`, 412 passed. `tests.audit_delta` exit 0: five names leave
+  `UNAUDITED_BASELINE` (the onset code, its suggestion, `fit:x`, `fit:x_label`, `fit:labels`).
+  `tests.reader_output` exit 0, unchanged against `e252435f9`: its corpus holds no magnetic
+  series, so it cannot see this change. Vale (`rietx_vale.sh`) 0 errors; ruff clean.
+- On 2026-11-04 (darwin arm64, worktree venv `[dev]`, Python 3.12.13), before the review fixes:
+  `tests/test_magnetic_series.py` with its slow rows, 93 passed together with the magnetic preset
+  and audit-table files.
+- The full suite did not run: the branch changes diagnostic codes and levels and moves no fitted
+  value (tests/CLAUDE.md § Running, rung 3).
+
+*Generality.* The judge (`.claude/agents/generality-review.md`, run on Opus) gave these verdicts:
+- `SEQUENTIAL_MOMENT_ONSET` holds, tier 1, ambiguity 3. It reports a midpoint and half-gap and
+  decides nothing. It would change if WP-2004 demotes `MOMENT_SUPPORT_SIGMA`.
+- `SEQUENTIAL_MOMENT_ONSET.suggestion` holds. Its wording slip ("the pattern spacing" where the ±
+  is half of it) is fixed in `5cad857`.
+- `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` is **weak**. Tier 1 holds for the code's own logic: no
+  free factor, the `MOMENT_UNSUPPORTED` precedent, and the batch gave the bracket tier 1 on the
+  same verdicts. Ambiguity 1 does not hold for two of the four reasons. A chain that gave no
+  verdict leaves the forward bracket unchecked, not contradicted, which is the ruled
+  `SEQUENTIAL_PATH_CHECK_INCOMPLETE` shape at `info`. Verdicts that flicker across 3σ near T_N
+  could be quoted as a wider onset. Both went to the issue (item 8, now ruled). The row's reasons
+  2 and 3 exist only through the 3σ cut; WP-2004's Inherited carries that (issue item 9).
+- `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED.suggestion` holds.
+- `fit:x` is **weak**: the onset is read along `x`, so codes follow a non-monotone axis.
+  *Author's answer:* that is by design, and the row's evidence now says so (`5cad857`).
+- `fit:x_label` and `fit:labels` hold. `labels`' pairing under `both` is now in its arm.
+- The hold message's uncut list holds on the batch ruling. Weak on consistency: its other two
+  lists still cut at four (issue item 10, now ruled).
+
+*In flight.* Nothing uncommitted.
+
+*Gotchas.* The worktree-isolation hook refuses a Bash command that sets a variable or chains a
+`git` call with other verbs. Use plain relative paths, one `git` verb per call.
+
+*Ruled since* (on #1411, 2026-11-12, by Michael, whose magnetic codes these are under #1075):
+- Item 1: `SEQUENTIAL_MOMENT_HOLD` is tier 1, `warning`, and fires only on an unsupported
+  pattern. Its row is still `unaudited` here.
+- Item 8: "a chain gave no verdict" becomes its own code at `info`, tier `caller`. Disagreement
+  and flickering verdicts stay in `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED`, `warning`, tier 1.
+- Item 10: all three hold lists cap at four labels, with "and N more" and a pointer to the
+  record. That re-caps the floored list this PR uncut.
+
+All three were built into this PR on 2026-11-18 (that day's second entry). Still open for the
+maintainer: the split adds a row on a magnetic series where there was one (the `warning` beside
+the `info` bracket). Does it belong?
+
+*Next*, in order (all on issue #1411):
+1. Items 1, 8 and 10: done 2026-11-18, in this PR.
+2. C2's rung fields and the ranking criterion; `relative_paths` and `angle_paths` as tier-1 rows.
+3. C10 q1's hand rows, then the X14 rows.
+4. The flat-pair defect (the sixth session's 4b).
+5. Goldens, the skill-row list for WP-2008, the agent run.
 
 - **2026-11-04** — The sixth session past midnight. CI on Linux x86-64 py3.11 failed the flat
   X-ray plus neutron pin added in `d8f0da7` (background constant 2931.21 against 1.0, twice), so

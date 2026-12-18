@@ -107,7 +107,7 @@ describe("prior-cell parsing", () => {
 
   it("round-trips through the chip text readably", () => {
     expect(priorCellText([4.7594, 4.7594, 12.9917, 90, 90, 120]))
-      .toBe("4.7594 4.7594 12.9917 · 90 90 120");
+      .toBe("4.7594 4.7594 12.9917, 90 90 120");
   });
 });
 
@@ -135,15 +135,15 @@ describe("the collapsed digest", () => {
     steered.engines = ["svd"];
     steered.validate_candidates = false;
     expect(controlsDigest(steered, "quick")).toBe(
-      "quick · 1 engine · 2 systems · 1 prior · no validation");
+      "quick, 1 engine, 2 systems, 1 prior, no validation");
   });
 
   it("names the specimen's formula, and its temperature when one is set", () => {
     const withFormula = structuredClone(base);
     withFormula.formula = "C7H6O2";
-    expect(controlsDigest(withFormula, "quick")).toBe("quick · C7H6O2");
+    expect(controlsDigest(withFormula, "quick")).toBe("quick, C7H6O2");
     withFormula.temperature = 100;
-    expect(controlsDigest(withFormula, "quick")).toBe("quick · C7H6O2 at 100 K");
+    expect(controlsDigest(withFormula, "quick")).toBe("quick, C7H6O2 at 100 K");
   });
 });
 

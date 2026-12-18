@@ -163,7 +163,7 @@
                 <span class="name">{entry.name.replace(/\.rex$/, "")}</span>
                 <span class="muted when">{entry.missing ? "Not found" : when(entry.opened_utc)}</span>
                 <span class="muted sub">{#each entry.phases ?? [] as p, i (i)}{i ? ", " : ""}{p[0]}
-                  <SpaceGroup symbol={p[1]} />{/each}{entry.phases?.length ? " · " : ""}{folder(entry.path)}</span>
+                  <SpaceGroup symbol={p[1]} />{/each}<span class="folder">{folder(entry.path)}</span></span>
               </button>
               <button class="ghost more" aria-label="More for {entry.name}"
                 aria-haspopup="menu" aria-expanded={menu?.key === key}
@@ -319,6 +319,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* set apart from the phases by space, where it follows any */
+  .sub .folder:not(:first-child) {
+    margin-left: 12px;
   }
 
   .missing .name {

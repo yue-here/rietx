@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EXPORT_KINDS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
-         folderOf, keyLabel, projectStem, shortcut } from "./filemenu";
+import { EXPORT_KINDS, FOREIGN_ROW, PROGRAMS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
+         folderOf, keyLabel, lostState, projectStem, projectTip, revealLabel, shortcut } from "./filemenu";
 
 const OPEN: MenuState = {
   hasProject: true, busy: false, hasResult: true, nPhases: 2, mode: "rietveld",
@@ -16,7 +16,7 @@ function item(entries: Entry[], id: string): MenuItem {
 describe("the File menu", () => {
   it("lists the round-6 items in order, with no Save", () => {
     const ids = fileMenu(OPEN).map((e) => (e === "-" ? "-" : e.id));
-    expect(ids).toEqual(["new", "open", "recent", "-", "copy", "rename", "move", "-",
+    expect(ids).toEqual(["new", "open", "recent", "-", "copy", "rename", "move", "reveal", "-",
                          "export", "-", "close"]);
     expect(fileMenu(OPEN).some((e) => e !== "-" && /^Save$/.test(e.label))).toBe(false);
   });
@@ -68,10 +68,18 @@ describe("the File menu", () => {
     expect(exportBlocked(k("qpa"), { ...OPEN, mode: "lebail" }))
       .toBe("Phase fractions need a Rietveld fit");
     expect(exportBlocked(k("html"), { ...OPEN, busy: true })).toBe("A run is in flight");
+    // the series table needs a series answer and no fit (WP-2243 task 12)
+    expect(exportBlocked(k("series_table"), OPEN)).toBe("Run a series first");
+    expect(exportBlocked(k("series_table"), { ...OPEN, hasResult: false, hasSeries: true }))
+      .toBeUndefined();
+    expect(exportBlocked(k("series_table"), { ...OPEN, hasSeries: true, busy: true }))
+      .toBe("A run is in flight");
     const sub = item(fileMenu({ ...OPEN, nPhases: 1 }), "export").sub!
       .filter((e): e is MenuItem => e !== "-");
     // the Console's script is offered only by a page that keeps the calls (WP-2212)
-    const kinds = EXPORT_KINDS.map((e) => `export:${e.kind}`);
+    const kinds = [...EXPORT_KINDS.filter((e) => !("program" in e)).map((e) => `export:${e.kind}`),
+                   FOREIGN_ROW];
+    // the other programs' row sits last, after the menu's one rule (WP-2378)
     expect(sub.map((e) => e.id)).toEqual(kinds.filter((id) => id !== "export:script"));
     expect(sub.find((e) => e.id === "export:qpa")!.disabled).toBe(true);
     const scripted = item(fileMenu({ ...OPEN, hasResult: false, scriptable: true }), "export").sub!
@@ -79,6 +87,53 @@ describe("the File menu", () => {
     expect(scripted.map((e) => e.id)).toEqual(kinds);
     // the script describes the session, so it needs no fit
     expect(scripted.find((e) => e.id === "export:script")!.disabled).toBe(false);
+  });
+
+  it("lists the graphs' pictures after the server's files, ahead of the script (WP-2378)", () => {
+    const pictures = [{ id: "pattern", label: "Pattern plot (PNG)" },
+                      { id: "structure", label: "Structure image (PNG)", disabled: true,
+                        title: "No phase to draw" }];
+    const sub = item(fileMenu({ ...OPEN, scriptable: true, busy: true, pictures }), "export").sub!;
+    const ids = sub.map((e) => (e === "-" ? "-" : e.id));
+    expect(ids.slice(ids.indexOf("export:instrument_profile"), ids.indexOf("export:script") + 1))
+      .toEqual(["export:instrument_profile", "-", "picture:pattern", "picture:structure",
+                "export:script"]);
+    // a picture is of the graph as drawn, so a run in flight holds back no picture
+    expect(item(sub, "picture:pattern")).toMatchObject({ label: "Pattern plot (PNG)…", disabled: false });
+    expect(item(sub, "picture:structure")).toMatchObject({ disabled: true, title: "No phase to draw" });
+    // today's page hands in none: its one rule is the programs'
+    const plain = item(fileMenu(OPEN), "export").sub!;
+    expect(plain.filter((e) => e === "-").length).toBe(1);
+    expect(plain[plain.indexOf("-") + 1]).toMatchObject({ id: FOREIGN_ROW });
+  });
+
+  it("names Show in Finder for each platform, and says when it shows a scratch copy (WP-2378)", () => {
+    expect(item(fileMenu(OPEN), "reveal").label).toBe("Show in Finder");
+    expect(revealLabel(false, true)).toBe("Show in File Explorer");
+    expect(revealLabel(false, false)).toBe("Open containing folder");
+    // it changes nothing, so a run in flight does not hold it back
+    expect(item(fileMenu({ ...OPEN, busy: true }), "reveal").disabled).toBe(false);
+    expect(item(fileMenu({ ...OPEN, hasProject: false }), "reveal"))
+      .toMatchObject({ disabled: true, title: "No project is open" });
+    expect(item(fileMenu(OPEN), "reveal").title).toBeUndefined();
+    expect(item(fileMenu({ ...OPEN, scratchOf: "/w/real.rex" }), "reveal").title)
+      .toBe("Shows the scratch copy. /w/real.rex is not written to.");
+  });
+
+  it("offers the other programs through one row and one dialog (WP-2378, ruling of 2026-12-17)", () => {
+    const sub = item(fileMenu({ ...OPEN, hasResult: false }), "export").sub!;
+    const rows = sub.slice(sub.indexOf("-") + 1) as MenuItem[];
+    // one row, which describes the model, so it needs no fit
+    expect(rows).toEqual([{ id: FOREIGN_ROW, label: "For another program…",
+                            disabled: false, title: undefined }]);
+    // the dialog picks among the four, in this order
+    expect(PROGRAMS.map((k) => k.program)).toEqual(["TOPAS", "FullProf", "GSAS-II", "GSAS"]);
+    const k = EXPORT_KINDS.find((e) => e.kind === "fullprof")!;
+    expect(exportBlocked(k, { ...OPEN, mode: "pawley" })).toBe("Needs a Rietveld project");
+    expect(exportBlocked(k, { ...OPEN, busy: true })).toBe("A run is in flight");
+    expect(item(fileMenu({ ...OPEN, mode: "lebail" }), "export").sub!
+      .find((e) => e !== "-" && e.id === FOREIGN_ROW)).toMatchObject({
+        disabled: true, title: "Needs a Rietveld project" });
   });
 
   it("reads ⌘O, ⇧⌘S and ⌘S, and leaves ⌘N, ⌘W and ⌥ to the browser", () => {
@@ -99,5 +154,25 @@ describe("the File menu", () => {
     // a project at the root sits in the root, not in itself
     expect(folderOf("/sample.rex")).toBe("/");
     expect(projectStem("C:\\w\\x.rex")).toBe("x");
+  });
+
+  it("names the data file and its point count under the path (row 6)", () => {
+    const project = { path: "/a/b/sample.rex", data: { filename: "synth.xye", n_points: 4001 } };
+    expect(projectTip(project)).toBe("/a/b/sample.rex\nsynth.xye, 4001 points");
+    expect(projectTip({ path: "/a/x.rex", data: { filename: "one.xy", n_points: 1 } }))
+      .toBe("/a/x.rex\none.xy, 1 point");
+    // what the document does not carry is left out, never guessed
+    expect(projectTip({ path: "/a/x.rex", data: null })).toBe("/a/x.rex");
+    expect(projectTip(null)).toBe("File");
+  });
+});
+
+describe("the export dialog's list", () => {
+  it("marks a setting left out, and one stated approximately with its equivalent", () => {
+    // the maintainer's ruling of 2026-12-17 (WP-2378): "Not exported:" then a
+    // structured list of what is not exported or partly exported
+    expect(lostState({ setting: "Background", instead: null })).toBe("not exported");
+    expect(lostState({ setting: "Exact Voigt peak shape", instead: "as TCH pseudo-Voigt" }))
+      .toBe("partly: as TCH pseudo-Voigt");
   });
 });

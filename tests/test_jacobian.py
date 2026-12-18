@@ -609,3 +609,81 @@ def test_a_variable_with_no_unit_is_stepped_by_the_width_it_drives():
     table.refresh_ties()
     typical = dict(zip(table.free_paths, _fd_typicals(table), strict=True))
     assert typical == {f"{VAR_PREFIX}U": FLOOR_SEEDS["deg^2"] / 2.0}
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "WP-2317, kept: _STRAIN_TANGENT_FLOOR is scaled by the block's largest sigma^2, "
+    "so rutile's (00l) at 1e-8 of it read at the floor and the column is not the slope. "
+    "Every floor scaled per row that passes this test failed elsewhere: one ended the "
+    "user's contributor 5 fit at a chi2 1.5 % higher, and one gave brucite's first "
+    "block column 3e10 times its central difference at the answer, a row on the face "
+    "having no scale of its own (handover, 2026-12-01, second session)"))
+def test_a_stephens_column_near_the_cone_face_is_the_slope_not_the_secant():
+    """WP-2317: Λ(hkl) goes as √σ²(hkl), so a forward difference across a
+    reflection close to the face reads the secant, which is not the slope.
+
+    Rutile's (00l) reflections are put near the face by scaling the S004
+    pattern to 1e-8 of its isotropic value.  The analytic column there takes
+    the secant to the slope (``_strain_tangent``) and meets a small central
+    difference to 1e-5.  The forward difference the column was before misses
+    it by 2e-3, three orders more.
+    """
+    from rietx.crystallography.stephens import S_NAMES, stephens_basis
+    from rietx.schemas.structure import StephensStrain
+
+    structure, ins, pattern = _state(make_rutile())
+    phase = structure.phases[0]
+    basis = stephens_basis(phase.space_group).astype(np.float64)
+    iso = np.array(StephensStrain.isotropic(900.0, phase.cell).values())
+    coef, *_ = np.linalg.lstsq(basis.T, iso, rcond=None)
+    k004 = next(i for i, b in enumerate(basis) if b[S_NAMES.index("s004")] != 0)
+    coef[k004] *= 1e-8
+    phase.microstrain = StephensStrain.from_values(basis.T @ coef, vary=True)
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    table.set_vary(["phases.0.microstrain.dof.*", "phases.0.scale"], True)
+    table.apply_to_models(structure, ins)
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    theta = table.x0()
+    J = _make_jacobian(model, table)(theta)
+    residual = _make_residual(model, table)
+    c = table.free_paths.index(f"phases.0.microstrain.dof.{k004}")
+    h = 1e-3 * abs(theta[c])
+    up, down = theta.copy(), theta.copy()
+    up[c] += h
+    down[c] -= h
+    slope = (residual(up) - residual(down)) / (2.0 * h)
+    up = theta.copy()
+    up[c] += 1e-6 * max(1.0, abs(theta[c]))
+    secant = (residual(up) - residual(theta)) / (up[c] - theta[c])
+    scale = np.linalg.norm(slope)
+    assert np.linalg.norm(secant - slope) / scale > 1e-3   # the state is near the face
+    assert np.linalg.norm(J[:, c] - slope) / scale < 1e-4
+
+
+def test_a_stephens_column_on_the_cone_face_is_finite():
+    """The √ has no slope on the face, so ``_strain_tangent`` reads σ² there
+    at ``_STRAIN_TANGENT_FLOOR`` of the block's largest.  Rutile's (00l) sit
+    exactly on the face with the S004 pattern at zero, and every column of
+    the block stays finite and nonzero."""
+    from rietx.crystallography.stephens import S_NAMES, stephens_basis
+    from rietx.schemas.structure import StephensStrain
+
+    structure, ins, pattern = _state(make_rutile())
+    phase = structure.phases[0]
+    basis = stephens_basis(phase.space_group).astype(np.float64)
+    iso = np.array(StephensStrain.isotropic(900.0, phase.cell).values())
+    coef, *_ = np.linalg.lstsq(basis.T, iso, rcond=None)
+    k004 = next(i for i, b in enumerate(basis) if b[S_NAMES.index("s004")] != 0)
+    coef[k004] = 0.0
+    phase.microstrain = StephensStrain.from_values(basis.T @ coef, vary=True)
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    table.set_vary(["phases.0.microstrain.dof.*"], True)
+    table.apply_to_models(structure, ins)
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    J = _make_jacobian(model, table)(table.x0())
+    assert np.all(np.isfinite(J))
+    assert np.all(np.linalg.norm(J, axis=0) > 0.0)

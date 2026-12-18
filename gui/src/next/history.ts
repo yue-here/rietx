@@ -47,6 +47,35 @@ export function whenText(utc: string): string {
   return `${two(t.getHours())}:${two(t.getMinutes())}:${two(t.getSeconds())}`;
 }
 
+/** The date and time a node was made, in UTC: `2026-11-23 11:04:06 UTC`. */
+export function utcText(utc: string): string {
+  const t = new Date(utc);
+  return Number.isNaN(t.getTime()) ? "—" : `${t.toISOString().slice(0, 19).replace("T", " ")} UTC`;
+}
+
+/** The details pane's facts about a node (WP-2214 inventory row 155), each
+ *  with its label: what it is, how its stage ended, and its numbers, each only
+ *  where it has one. */
+export function nodeFacts(node: HistoryNode): [string, string][] {
+  const facts: [string, string][] = [["Node", node.id], ["Kind", node.kind]];
+  if (node.status) facts.push(["Status", node.status]);
+  if (node.n_iterations) facts.push(["Iterations", String(node.n_iterations)]);
+  if (node.n_free != null) facts.push(["Free", String(node.n_free)]);
+  if (node.rwp != null) facts.push(["Rwp", rwpText(node.rwp)]);
+  if (node.gof != null) facts.push(["GoF", gofText(node.gof)]);
+  facts.push(["Made", utcText(node.created_utc)]);
+  return facts;
+}
+
+/** The diff pane's metrics: the two Rwp and free counts, and how many values
+ *  differ (and how many are shown, past `DIFF_CAP`). */
+export function diffMetrics(a: HistoryNode | null, b: HistoryNode | null, n: number,
+                            cap: number): [string, string][] {
+  return [["Rwp", `${rwpText(a?.rwp)} → ${rwpText(b?.rwp)}`],
+          ["Free", `${freeText(a?.n_free)} → ${freeText(b?.n_free)}`],
+          ["Values that differ", n > cap ? `${n}, the first ${cap} shown` : String(n)]];
+}
+
 // -- the Graph view's lanes ---------------------------------------------------
 
 /** The Graph view's grid: a row is a table row's height, a lane a fixed step. */
@@ -181,4 +210,25 @@ export function restorePlan(diff: Record<string, Array<number | null>>,
 /** How many pending edits a plan makes: one per value and one per atom. */
 export function restoreCount(plan: RestorePlan): number {
   return Object.keys(plan.values).length + Object.keys(plan.positions).length;
+}
+
+// -- the pane beside the list -------------------------------------------------
+
+/** The details pane's width and the value diff's (questions 6 and 7, ruled
+ *  2026-12-01): the one statement of each, handed to the stylesheet. */
+export const DETAILS_W = 440;
+export const DIFF_W = 640;
+
+/** Where the pane at the tab's right goes, given the tab's width, the list's
+ *  floor (the width its rows take whole, measured off the rows drawn) and
+ *  whether the diff is open. The list keeps its floor (the maintainer,
+ *  2026-12-02: at 1000 px the list beside the diff was "completely
+ *  pointless"). A pane that cannot sit beside the floor at its own width
+ *  gives way: the diff, which was asked for, takes the list's place (ruled
+ *  2026-12-01, after Material's list-detail layout and VS Code's diff
+ *  editor), and the details, which nobody asked for, fold away (the
+ *  maintainer's "auto-collapse", 2026-12-01). An unmeasured tab (0) is wide. */
+export function paneSpot(tab: number, floor: number, diff: boolean): "beside" | "over" | "folded" {
+  const fits = tab === 0 || tab >= floor + (diff ? DIFF_W : DETAILS_W);
+  return fits ? "beside" : diff ? "over" : "folded";
 }

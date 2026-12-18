@@ -24,15 +24,16 @@ A joint fit shares the crystallite size and scales each pattern's width in degre
 `refine_sequential` fits a series of patterns one after another, each starting from the last answer.
 [About a fit](../concepts/fit.md) follows one fit through its stages.
 
-Neutron time of flight is not refined.
-`Instrument.tof_neutron_bank` builds a bank and the readers open one, and a time-of-flight fit is refused by name.
-The [roadmap](roadmap.md) lists it among the work fenced for a 2.0 series.
+Neutron time of flight refines one bank at a time.
+`Instrument.tof_neutron_bank` builds a bank, the readers open one, and `Refinement.fit` refines it in Rietveld mode.
+Several banks as one joint fit, and a series of banks, are refused by name.
+The [roadmap](roadmap.md) lists the rest of time of flight among the work fenced for a 2.0 series.
 
 ## Features and what they were checked against
 
 | Feature | What rietx has | Checked against | Read more |
 | --- | --- | --- | --- |
-| Rietveld, laboratory X-ray | flat-plate, capillary and transmission geometry, with the Kα doublet | GSAS on [fluorapatite](validation.md#fluorapatite-against-gsas), a flat plate; the NIST [certificates](validation.md#against-a-certificate-or-a-weighed-composition) of LaB<sub>6</sub> and corundum | [About a fit](../concepts/fit.md), [calibrating an instrument](../guides/calibrate.md) |
+| Rietveld, laboratory X-ray | flat-plate, capillary and transmission geometry, with the Kα doublet | GSAS on [fluorapatite](validation.md#fluorapatite-against-gsas), a flat plate; the NIST [certificate](validation.md#against-a-certificate-or-a-weighed-composition) of LaB<sub>6</sub> | [About a fit](../concepts/fit.md), [calibrating an instrument](../guides/calibrate.md) |
 | Rietveld, synchrotron X-ray | multi-phase fits and a refinable wavelength | TOPAS on [LaB6 and cBN](validation.md#lab6-and-cbn-against-topas), TOPAS and GSAS-II on [two phases](validation.md#two-phases-against-topas-and-gsas-ii), XND on [silicon](validation.md#silicon-against-xnd) | [About a fit](../concepts/fit.md) |
 | Rietveld, constant-wavelength neutron | the same model with neutron scattering lengths | a [published refinement](validation.md#one-specimen-two-radiations), and TOPAS 6 on [calculated patterns](validation.md#calculated-patterns-against-topas-6) | [About a fit](../concepts/fit.md) |
 | Joint fit of several patterns | one structure, one instrument per pattern, a refinable wavelength | the [published combined refinement](validation.md#one-specimen-two-radiations) of one specimen | [Fitting an X-ray and a neutron pattern together](../guides/joint.md), [joint refinement](../reference/joint.md) |

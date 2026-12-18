@@ -1214,11 +1214,20 @@ def test_lebail_gap_mechanics(truth):
 # ----------------------------------------------------------------------
 # WP-1056 — identifiability: is the converged answer the only one?
 # ----------------------------------------------------------------------
-def _fit_and_report(structure, start_ins, data, stem, plan="mccusker_default",
+def _fit_and_report(structure, start_ins, data, stem, plan=None,
                     zoom=(18.0, 45.0)):
-    """One staged fit to convergence, its report, and the house PNGs."""
+    """One staged fit to convergence, its report, and the house PNGs.
+
+    ``plan=None`` is ``mccusker_default`` *as a plan object*, so a
+    Bragg-Brentano instrument does not gain the displacement the name now
+    adds on that geometry (WP-2015): these tests plant an error the baseline
+    holds and ask the report to find it, which needs the displacement held.
+    """
+    from rietx.strategy.staged import PLAN_PRESETS
     from rietx.viz.plots import plot_result
 
+    if plan is None:
+        plan = PLAN_PRESETS["mccusker_default"]()
     ref = rx.Refinement(structure, start_ins)
     result = ref.fit(data, plan=plan)
     report = ref.report()
@@ -1309,8 +1318,11 @@ def test_position_templates_and_actions_agree_geometry_by_geometry():
         offered = set(names)
         acted = set(_POSITION_ACTIONS_BY_GEOMETRY[geometry])
         assert acted <= offered, geometry     # no unreachable action anywhere
-        expected_gap = ({"cos_theta", "sin_2theta"}
-                        if geometry == "flat_plate_transmission" else set())
+        expected_gap = {
+            "flat_plate_transmission": {"cos_theta", "sin_2theta"},
+            # WP-2015: every shape is evidence, none a geometry's parameter
+            "unstated": {"cos_theta", "sin_2theta", "cos_2theta"},
+        }.get(geometry, set())
         assert offered - acted == expected_gap, geometry
     # and in *every* geometry each suggested path is one that geometry's own
     # table can free — the defect that motivated the keying was a capillary
@@ -1322,6 +1334,7 @@ def test_position_templates_and_actions_agree_geometry_by_geometry():
     from rietx.schemas.instrument import Instrument
 
     instruments = {
+        "unstated": Instrument(source=Instrument.bragg_brentano().source),
         "bragg_brentano": Instrument.bragg_brentano(),
         "debye_scherrer": Instrument.debye_scherrer(wavelength=1.5406,
                                                     goniometer_radius_mm=200.0),
@@ -1773,17 +1786,34 @@ def test_a_pair_member_with_no_null_is_refused_by_name(displaced):
                        ("phases.0.cell.a", "instrument.zero_shift"))
 
 
-def test_pawley_mode_is_refused_by_name(truth):
-    """Mirrors ``exchangeability_scan``'s own fence: there the fitted span
-    includes the per-hkl intensity block."""
+def test_a_pawley_fit_measures_the_exchange_and_runs_its_rivals():
+    """WP-2062: the displaced specimen of ``displaced``, fitted in Pawley mode
+    the same lazy way.  The scan projects the held displacement onto the free
+    columns *and* the intensity block, and still finds it exchangeable with
+    the zero, since no intensity can shift a peak; the swap then recovers the
+    planted displacement with both rivals refitting the intensities."""
     from rietx.report import compare_rivals
+    from rietx.strategy.staged import RefinementPlan, Stage
 
-    structure, ins, data = truth
-    ref = rx.Refinement(structure, ins.model_copy(deep=True))
-    ref.fit(data, mode="pawley", plan="mccusker_default")
-    with pytest.raises(ValueError, match="Pawley"):
-        compare_rivals(ref, data, ("instrument.zero_shift",
-                                   "instrument.geometry.sample_displacement"))
+    structure, ins, data = _truth(disp=-0.10)
+    start = ins.model_copy(deep=True)
+    start.geometry.sample_displacement.value = 0.0
+    ref = rx.Refinement(structure, start)
+    ref.fit(data, mode="pawley", plan=RefinementPlan(stages=[
+        Stage("bkg", ["instrument.background.*"]),
+        Stage("zero", ["instrument.zero_shift"]),
+        Stage("cell", ["phases.*.cell.*"]),
+        Stage("profile_w", ["instrument.profile.w"]),
+    ]))
+    rows = {r.held: r for r in ref.result_.identifiability.exchangeability}
+    disp = rows["instrument.geometry.sample_displacement"]
+    assert disp.r2 > 0.99 and "instrument.zero_shift" in disp.partners
+    comparison = compare_rivals(ref, data, ("instrument.geometry.sample_displacement",
+                                            "instrument.zero_shift"))
+    held_freed, partner_freed = comparison.rivals
+    assert held_freed.freed_value == pytest.approx(-0.10, abs=2e-3)
+    assert held_freed.chi2 < partner_freed.chi2
+    assert held_freed.n_free == partner_freed.n_free     # the intensities in both
 
 
 def test_comparing_before_a_fit_is_refused(truth):

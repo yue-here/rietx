@@ -215,8 +215,8 @@ run's waiters (step 5), and name the resume command (`/pr-review all` after
 the user's `/compact` or `/clear`). Nothing is carried in a file.
 
 **The batch**: one numbered message. Triage each question before it joins
-(the maintainer's instructions, § "Before you bring me a decision"). A
-question no trigger covers is settled in the run and listed at the batch's
+(the maintainer's instructions, § "Before you bring me a decision", and
+`docs/rulings.md`). A question no trigger covers is settled in the run and listed at the batch's
 end under "Settled for you": the choice, its grounds, the alternative. A run
 without those instructions batches every question. Per item: the PR and what
 it changes in plain words, the question, which trigger sent it, what it
@@ -393,8 +393,10 @@ line if the checkpoint ended it. Close with
    - **docs/docs only** → `test_docs_consistency.py`, `test_manual.py`,
      `test_manual_api.py`, the `-W` sphinx build.
    - **`gui/` only** → `npm --prefix gui ci && npm --prefix gui run build`,
-     `git diff --exit-code src/rietx/gui/static`, `npm --prefix gui test`,
-     `npm --prefix gui run check` (`gui.yml` is not a required check).
+     `git diff --exit-code src/rietx/gui/static` (a difference fails only
+     while the repository variable `GUI_DIST_PUBLISH` is off, gui.yml's
+     header), `npm --prefix gui test`, `npm --prefix gui run check`
+     (`gui.yml` is not a required check).
    - **`src/` or `tests/`** → the fast suite, then the slow tests covering the
      PR's area.
    - **always** → `.venv/bin/python -m ruff check src tests examples`.

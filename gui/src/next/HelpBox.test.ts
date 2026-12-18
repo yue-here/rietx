@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import HelpBox from "./HelpBox.svelte";
-import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, WORKFLOW_HELP } from "./helpbox";
+import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, REPORT_HELP, WORKFLOW_HELP } from "./helpbox";
 import { GRAPH_TABS, MODEL_TABS } from "./tabs";
 
 let app: Record<string, any> | null = null;
@@ -37,7 +37,7 @@ describe("the ? box", () => {
       .replace(/^\/@fs/, ""), "utf-8");
     const ids = new Set([...guide.matchAll(/^#{1,6} (.+)$/gm)].map(([, h]) =>
       h.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")));
-    for (const entry of [...Object.values(MODEL_HELP), ...Object.values(GRAPH_HELP), HISTORY_HELP,
+    for (const entry of [...Object.values(MODEL_HELP), ...Object.values(GRAPH_HELP), HISTORY_HELP, REPORT_HELP,
                          ...Object.values(WORKFLOW_HELP)]) {
       expect(ids, entry.anchor).toContain(entry.anchor);
     }
@@ -57,6 +57,8 @@ describe("the ? box", () => {
     expect(box.textContent).toContain("becomes a pending edit");
     expect(box.querySelector("a")!.getAttribute("href"))
       .toBe("https://rietx.org/docs/reference/gui-guide.html#text");
+    // the palette has no button, so the foot names its key (WP-2214 row 13)
+    expect(box.querySelector(".foot")!.textContent).toMatch(/Show all commands (⌘|Ctrl\+)K/);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     flushSync();
     expect(document.querySelector("[role=dialog]")).toBeNull();

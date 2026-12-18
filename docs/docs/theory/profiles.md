@@ -77,7 +77,7 @@ takes no bounds, so no step lands on a floor there. The floor holds $W$ and
 not the sum. A negative $U$ or $V$ can still take $\Gamma_G^2$ under the
 clamp.
 
-So the driver also holds the sum on a single-histogram fit. Each reflection on
+So the driver also holds the sum on a single-pattern fit. Each reflection on
 the data adds one row to its linear inequalities ({ref}`ch-estimation`,
 § Solvers):
 
@@ -95,7 +95,7 @@ angles are those of the cell at the start of the stage. It includes a peak
 equation's Gaussian term wherever that term is exact at those angles: an
 equation whose coefficients are held, or one affine in its free coefficients.
 Any other equation term is left out of the row. A joint fit builds
-each histogram's rows. TRF builds no rows, and neither does a reflection that
+each pattern's rows. TRF builds no rows, and neither does a reflection that
 starts under the clamp. The guard above stays the check for those.
 
 ```{math}
@@ -111,7 +111,7 @@ $\Gamma_L$ is a width, so it must not go below zero. $X$ has a floor of 0,
 because as $\theta \to 0$ the $\tan\theta$ term vanishes and the
 instrument's $\Gamma_L$ is $X$ itself. $Y$ has no floor of its own. A
 negative $Y$ is legitimate wherever $X$ carries the width. The default driver
-holds the sum on a single-histogram fit, one more row per reflection on the
+holds the sum on a single-pattern fit, one more row per reflection on the
 data:
 
 ```{math}
@@ -228,6 +228,36 @@ Enforcement is per stage rather than per iteration. A stage that starts below
 the bound may cross it, and the next stage pulls it back and reports `BOUND_HIT`
 on the path (`RefinedParameter.at_bound` carries the same finding on the row).
 
+(sec-tof-strain-cap)=
+### The same rule on a flight-time bank
+
+A bank's strain broadening is a flight time and not an angle: it is
+$\Delta T = \mathrm{DIFC}\,\varepsilon\,d$ with $\varepsilon = \Delta d/d$ as a
+FWHM ({ref}`sec-tof-profiles`), so the arithmetic changes while the rule does
+not, and the term is largest at the longest fitted $d$ exactly as
+$\tan\theta$ is largest at the highest $\theta$:
+
+```{math}
+:label: prof-tof-strain-cap
+
+\varepsilon \;\le\; \frac{f\,(T_{\max} - T_{\min})}{\mathrm{DIFC}\cdot d_{\max}}
+```
+
+{source}`rietx.params.vector.tof_strain_cap`
+
+$f$ is the same range-fraction constant as {eq}`prof-strain-cap` above
+({{ STRAIN_CAP_RANGE_FRACTION }}), not a second one: one cap, spent as a
+fraction of whichever axis the bank measures in.
+
+With $\mathrm{DIFA} = \mathrm{DIFB} = \mathrm{TZERO} = 0$ {eq}`prof-tof-strain-cap`
+reads as the fitted $d$ range's own fractional width,
+$\varepsilon \le f\,(d_{\max}-d_{\min})/d_{\max}$, since $T = \mathrm{DIFC}\,d$;
+taking it off the flight-time window instead is what keeps it right on a bank
+whose DIFA is not zero. The stored coefficient is $\varepsilon$ divided by
+$\pi/360$. Generous by the same construction: a bank spanning
+$d = 1.24$–$7.79$ Å caps $\varepsilon$ at 84 %, against the $10^{-3}$ a real
+specimen shows.
+
 (sec-size-cap)=
 ## The size coefficient bound
 
@@ -269,6 +299,29 @@ The bound behaves as the {ref}`strain cap <sec-strain-cap>` does. It is armed on
 has already reached it, a finite stored `max` outranks it, and it reports
 `BOUND_HIT` when the next stage pulls a crossing back. Any fit that stays below
 the bound is bit-identical to an unbounded build.
+
+(sec-tof-size-cap)=
+### The same bound on a flight-time bank
+
+On a bank the size coefficient *is* $K/L$ in Å$^{-1}$ rather than a width in
+degrees ({ref}`sec-tof-profiles`), so the bound needs no wavelength at all (the
+one thing a white beam cannot supply). It is {eq}`prof-tof-strain-cap` with
+$d^2$ for $d$, because a size broadening is
+$\Delta T = \mathrm{DIFC}\,(K/L)\,d^2$ and is largest at the longest fitted $d$:
+
+```{math}
+:label: prof-tof-size-cap
+
+\frac{K}{L} \;\le\; \frac{f\,(T_{\max}-T_{\min})}{\mathrm{DIFC}\cdot d_{\max}^{2}}
+```
+
+{source}`rietx.params.vector.tof_size_cap`
+
+There is no floor on a bank either, for the reason the warning above gives on a
+scan. The bound limits a runaway and not a size: a line at the bound is as
+wide as the whole fitted window, far wider than any real crystallite gives. The
+Gaussian term takes the square of the same width, as it does on the angular
+arm.
 
 ## Thompson-Cox-Hastings pseudo-Voigt
 
@@ -349,6 +402,37 @@ flanks, at $x \approx \pm0.28\,\Gamma$, where a peak's position and width
 derivatives live. The choice between `"tchz_pv"` and `"voigt"` is therefore not
 a choice about peak heights. The exact shape has something to offer on a pattern
 whose lines are neither nearly Gaussian nor nearly Lorentzian.
+
+### What the approximation costs a refinement
+
+The flank error moves the refined parameters that read peak shape. It was
+measured on a synthetic pattern (`tests/test_voigt.py`). LaB6 under Cu Kα at
+18-140° 2θ was drawn with the exact Voigt over a flat background of 100
+counts, with Poisson noise. Its $\Gamma_L/\Gamma_G$ runs from 0.64 to 0.88
+across the lines, near the worst case for the shape error. The pattern was
+refined twice under one plan, once with each shape. Each bias below is the
+pseudo-Voigt answer minus the Voigt answer, with the pseudo-Voigt fit's esd
+beside it.
+
+With 10⁴ counts in the strongest line and the instrument profile held, as in
+a sample refinement:
+
+* the Lorentzian size width `lor_size` comes out 1.4 % low (2.1 esd);
+* the phase scale comes out 0.54 % high (1.6 esd);
+* the cell and both Biso move by less than half an esd.
+
+With U, V, W, X and Y refined and the cell held, as in a calibration on a
+standard:
+
+* X comes out 5.8 % low (2.5 esd);
+* Y rises from zero by 0.0032° (1.7 esd);
+* W comes out 5.8 % high and the La Biso 0.0090 Å² low, each inside one esd.
+
+At 10⁶ counts the widths are still about 2.5 esd off: `lor_size` 2.8 % low and
+X 7.9 % low. The bias grows with the counts. The esd does not shrink as one
+over their square root, because the shape misfit enters every esd through the
+fit's χ². The scale's bias falls inside one esd. A width or a calibrated
+profile is the quantity to check against `"voigt"`. The cell is not.
 
 Both component shapes are unit-area normalised, so $\int \mathrm{pV}\,dx =
 1$ and the reflection intensity of {eq}`fm-rietveld` enters purely through
@@ -581,7 +665,276 @@ $s = h = 0$ gives the symmetric peak. A refinement can therefore land an
 aperture exactly on its lower bound of zero.
 
 The quadrature is split at the kink of the trapezoid {eq}`prof-fcj-weight`,
-which keeps the response $C^1$ everywhere but the inherent FCJ corner at
-$s = h$. That corner is a genuine non-differentiability, and it has measured
-consequences for refinement when both apertures are equal. {ref}`ch-method`
-works them through.
+which keeps the response $C^1$ everywhere *except* the inherent FCJ corner
+at $s = h$, a genuine non-differentiability with measured consequences for
+refinement when both apertures are equal, worked through in
+{ref}`ch-method`.
+
+## Monochromator box (flat-topped lines)
+
+A constant-wavelength diffractometer with no collimator between monochromator
+and specimen sees the monochromator as an extended source. Each incident
+direction at the specimen, a deviation $\varepsilon$ from the nominal beam,
+comes from a different point of the crystal, so over a uniformly lit crystal
+$\varepsilon$ is uniform over a width $w$. The monochromator also couples
+direction to wavelength. For a reflecting plane of fixed orientation, turning
+the incoming ray by $\varepsilon$ changes the monochromator's Bragg angle by
+$\Delta\theta_M = -\varepsilon$, and Bragg's law at that angle gives
+$\Delta\lambda/\lambda = \cot\theta_M\,\Delta\theta_M$. At the specimen a line
+then lands $\Delta(2\theta) = \pm\varepsilon + 2\tan\theta\,\Delta\lambda/\lambda$
+from its position. Where the two terms oppose,
+
+```{math}
+:label: prof-box-sharp
+
+\Delta(2\theta) = \varepsilon\left(1 - \frac{2\tan\theta}{\tan\theta_M}\right),
+```
+
+{source}`rietx.model.profiles.box`
+
+so a uniform $\varepsilon$ convolves every line with a centred box of full
+width $w\,|1 - 2\tan\theta/\tan\theta_M|$. The width is zero at the focusing
+angle, $\tan\theta = \tan\theta_M/2$, and grows on both sides of it. A mosaic
+crystal fed a collimated beam turns the factor 2 into 1, which moves the
+zero to $2\theta = 2\theta_M$. A pure wavelength band has no constant term
+at all. rietx refines the general linear form, of which these are special
+values:
+
+```{math}
+:label: prof-box-width
+
+b(\theta) = \bigl|\,a_{\rm box} + b_{\rm box}\tan\theta\,\bigr|
+\qquad (\text{deg } 2\theta),
+```
+
+{source}`rietx.model.profiles.box.box_width`
+
+with $a_{\rm box}$ = `instrument.profile.box_a` and $b_{\rm box}$ =
+`instrument.profile.box_b`, the fields `ProfileTCHZ.box_a` and
+`ProfileTCHZ.box_b`. Both are `None` until declared, and a declared
+`Parameter` takes the unit deg and the bounds [−180, 180] where it leaves them
+unset; its default value is 0. When the two have opposite signs the width
+vanishes at $\tan\theta = -a_{\rm box}/b_{\rm box}$. The pairs $(a, b)$ and
+$(-a, -b)$ give the same width, so a fit may end on either; neither sign is
+floored during a stage, because a floor at $a_{\rm box} = 0$ can stop a fit
+between the two:
+seeded with $b_{\rm box} = 0$, the first step widens the high-angle lines by
+raising $|b_{\rm box}|$ with the sign of $a_{\rm box}$, and the law with a
+focusing zero then lies on the far side of the floor. The stored box takes the
+sign of the derivation, in which $a_{\rm box} = w$ is the monochromator's
+full angular width: when a stage that frees $a_{\rm box}$ ends with
+$a_{\rm box} < 0$, the commit flips both coefficients, so a saved
+instrument profile and a series trajectory carry one sign. A negative
+$a_{\rm box}$ that you declared and held is left as you set it. $\theta$ is half the position the line is drawn at, so a zero
+shift or a cell change moves the box with its line.
+
+The line is the pseudo-Voigt of {eq}`prof-pv` convolved with that box, which
+is the difference of the pseudo-Voigt's cumulative function across it:
+
+```{math}
+:label: prof-box-omega
+
+\Omega_b(x) = \frac{1}{b}\int_{-b/2}^{b/2}\Omega(x - s)\,ds
+= \frac{C(x + b/2) - C(x - b/2)}{b},
+\qquad C = \eta\,C_L + (1 - \eta)\,C_G,
+```
+
+{source}`rietx.model.profiles.box.pv_box`
+
+with $C_L(x) = \tfrac12 + \arctan(2x/\Gamma)/\pi$ and
+$C_G(x) = \tfrac12\bigl[1 + \operatorname{erf}(2\sqrt{\ln 2}\,x/\Gamma)\bigr]$.
+Each difference is taken without cancellation. The Lorentzian one is
+$\arctan p - \arctan q$ with $p - q = 2b/\Gamma > 0$, which equals
+$\operatorname{atan2}\bigl(2b/\Gamma,\ 1 + (4x^2 - b^2)/\Gamma^2\bigr)$ on every
+branch. The Gaussian one is a difference of $\operatorname{erf}$ across the
+centre and of $\operatorname{erfc}$ in either tail. The area stays one, so a
+reflection's intensity is still its area. The partials share the same pieces,
+with $P = \Omega$ the pseudo-Voigt:
+
+```{math}
+:label: prof-box-partials
+
+\frac{\partial\Omega_b}{\partial x} = \frac{P(x + \tfrac b2) - P(x - \tfrac b2)}{b},
+\qquad
+\frac{\partial\Omega_b}{\partial b} = \frac{\tfrac12\bigl[P(x + \tfrac b2) + P(x - \tfrac b2)\bigr] - \Omega_b}{b}.
+```
+
+{source}`rietx.model.profiles.box.pv_box_derivs`
+
+A centred box is even in its width, $\Omega_b = \Omega + b^2\,\Omega''/24 + \dots$,
+so $\partial\Omega_b/\partial b$ vanishes at $b = 0$. Two consequences follow.
+The kink of $|\cdot|$ at the focusing angle makes no kink in the residual.
+And a fit cannot leave $a_{\rm box} = b_{\rm box} = 0$, because every box column
+is exactly zero there, so a stage that frees the box from zero is refused and
+names a start. Below {{ BOX_SERIES_RATIO }} of the FWHM the quotients
+{eq}`prof-box-omega` and {eq}`prof-box-partials` lose digits, and the box mean
+is a {{ BOX_GL_ORDER }}-point Gauss-Legendre sum of the pseudo-Voigt instead.
+That sum is written as the pseudo-Voigt plus weighted node differences, so
+$b = 0$ gives the plain line exactly. At the switch both forms agree with
+40-digit arithmetic to a few parts in $10^{12}$ of the slope's peak
+(`tests/test_monochromator_box.py`).
+
+The term is opt-in and off when neither coefficient is declared. Off, the
+model compiles the earlier code path, so every earlier number is reproduced
+bit for bit. It is live when a coefficient is nonzero or free. Its windows
+widen by $b/2$, and by the stage's movement slack for each coefficient a
+stage frees. The axial-divergence quadrature of {eq}`prof-fcj-integral` sums
+shifted $\Omega_b$ in place of shifted $\Omega$, since convolutions commute.
+`shape = "voigt"` beside a live box is refused, because the Voigt's
+cumulative function has no closed form here. A box is an instrument term:
+refine it on a standard and carry it with
+`rietx.save_instrument_profile`, which writes it.
+
+TOPAS offers the same shape as its `hat` convolution with an equation for its
+width (Technical Reference, Table 2-3). The derivation above is rietx's own,
+from Bragg's law. Its coupling of the specimen's angle to the monochromator's
+through $\tan\theta/\tan\theta_M$ is that of {cite}`caglioti1958`, whose
+resolution law assumes Gaussian transmissions; the flat-topped case is not
+stated there as far as we know. The term is *not yet validated*: rietx holds no independent
+measurement of an instrument's line shape to compare it with.
+
+(sec-tof-profiles)=
+## Time-of-flight: the back-to-back exponentials
+
+```{note}
+The shapes below are **evaluated**, and this note says by what and against
+what.
+
+A flight time is a `PatternData` abscissa of its own (`PatternData.tof`, µs);
+`read_pattern` opens a GSAS `TIME_MAP`/`RALF`/`SLOG` bank and a Mantid-exported
+`.xye` that states its unit, taking `bank=` where a file holds several; and
+`read_gsas_tof_iparm` / `read_gsas2_instprm` supply the calibration a data file
+never carries. `Instrument.tof_neutron_bank` is the preset,
+`model/forward_tof.py` the forward model — eqs. {eq}`tof-type1` to
+{eq}`tof-widths` here on the calibration {eq}`pos-tof`, plus the bank's own $d^4\sin\theta$ Lorentz factor, the
+incident spectrum, the channel width and cylindrical absorption per channel —
+and `Refinement.fit` refines a bank against it in Rietveld mode.
+The ten `ProfileTOF` coefficients are refinable parameters (`instrument.source.profile_tof.*`), and
+a phase's size and microstrain broaden a bank's peaks through
+$\gamma$ and $\sigma^2$ ({ref}`ch-microstructure`).
+
+What is **not** written: several banks (or a bank beside a scan) as one joint
+residual, which `JointRefinement` refuses by name; Le Bail and Pawley
+intensity extraction on a bank (both refused by name); and the Ikeda-Carpenter pulse itself (last paragraph
+of this section).
+```
+
+On a spallation source the pattern is collected in flight time and the peak
+shape is set by the moderator, not by the goniometer: neutrons of one
+wavelength start to leak out quickly and stop slowly. Von Dreele, Jorgensen &
+Windsor {cite}`vondreele1982` model that pulse as two back-to-back
+exponentials with rise α and decay β (physically the moderator's fast and
+slow emission constants {cite}`ikeda1985`), whose convolution with the
+resolution function is the peak. Flight time and d-spacing are related by the bank's
+calibration, {eq}`pos-tof` in {ref}`sec-tof-positions`, with the inverse taken
+on the branch that tends to $(T - \mathrm{TZERO})/\mathrm{DIFC}$ as
+$\mathrm{DIFA} \to 0$, and refused where $\mathrm{DIFA}$ turns {eq}`pos-tof`
+inside the requested range: a non-monotonic map has no inverse to choose.
+
+Writing $N = \alpha\beta/2(\alpha+\beta)$ and $\Delta T$ for channel minus
+peak, the pulse convoluted with a Gaussian of variance $\sigma^2$ is
+
+```{math}
+:label: tof-type1
+
+\Omega(\Delta T) = N\bigl[e^{u}\operatorname{erfc}(y)
++ e^{v}\operatorname{erfc}(z)\bigr],
+\quad
+\begin{aligned}
+u &= \tfrac{\alpha}{2}(\alpha\sigma^2 + 2\Delta T), &
+y &= \frac{\alpha\sigma^2 + \Delta T}{\sqrt{2\sigma^2}},\\
+v &= \tfrac{\beta}{2}(\beta\sigma^2 - 2\Delta T), &
+z &= \frac{\beta\sigma^2 - \Delta T}{\sqrt{2\sigma^2}}.
+\end{aligned}
+```
+
+{source}`rietx.model.profiles.tof.back_to_back_gaussian`
+
+```{warning}
+The sign of $\Delta T$ is the whole asymmetry. With channel minus peak, α is
+the rise on the **short**-TOF side and β the decay on the **long**-TOF side,
+so the usual β < α puts the tail at long flight time — where a moderator puts
+it. The GSAS manual's prose reads the other way round ("the difference in TOF
+between the reflection position and the profile point") while its own
+formulae use channel minus peak.
+```
+
+Because $u - y^2 = v - z^2 = -\Delta T^2/2\sigma^2$ identically, the enormous
+$e^{u}$ and the vanishing $\operatorname{erfc}(y)$ are never formed
+separately: {eq}`tof-type1` evaluates as one Gaussian factor times two
+*scaled* complementary error functions, and those come from the same Faddeeva
+$w(z)$ as {eq}`prof-voigt`, since $\operatorname{erfcx}(t) = w(it)$ for
+$t \ge 0$.
+
+The same pulse convolved with the pseudo-Voigt of {eq}`prof-pv` instead
+gives the shape that carries sample Lorentzian broadening. Its Gaussian half
+is {eq}`tof-type1` evaluated at the combined Thompson-Cox-Hastings width
+{eq}`prof-tch-gamma`, and its Lorentzian half is an exponential integral:
+
+```{math}
+:label: tof-type3-lorentzian
+
+\Omega_L(\Delta T) = -\frac{2N}{\pi}
+\Bigl(\operatorname{Im}\bigl[e^{p}E_1(p)\bigr]
++ \operatorname{Im}\bigl[e^{q}E_1(q)\bigr]\Bigr),
+\qquad
+\begin{aligned}
+p &= \alpha(\Delta T + i\Gamma/2),\\
+q &= \beta(-\Delta T + i\Gamma/2).
+\end{aligned}
+```
+
+{source}`rietx.model.profiles.tof.back_to_back_pseudovoigt`
+
+```{warning}
+The GSAS manual {cite}`larson2004` defines $p$ for this function by reference
+to its Ikeda-Carpenter function, giving $p = -\alpha\Delta T + i\alpha\Gamma/2$.
+Both exponentials of the
+Ikeda-Carpenter pulse decay *forward* in time and take that sign; the
+back-to-back rise wing runs backwards and does not. As published the term is
+invariant under exchanging α and β, which the convolution of an asymmetric
+pulse cannot be, and it departs from the integral it is the closed form of by
+0.81 % of the peak at a mixed shape. rietx uses the sign the convolution
+requires, so a γ coefficient refined against the function as printed is not
+directly transferable.
+```
+
+At $\gamma = 0$ the mixing $\eta$ of {eq}`prof-tch-eta` is exactly zero and
+{eq}`tof-type3-lorentzian` drops out, recovering {eq}`tof-type1` bit for bit.
+Both shapes are unit-area in $\Delta T$, and the first moment of
+{eq}`tof-type1` is $1/\beta - 1/\alpha$, the pulse asymmetry, unmoved by a
+symmetric resolution function. The pseudo-Voigt shape has no finite first
+moment at all, its Lorentzian half being a Cauchy distribution.
+
+The three shape parameters and the Lorentzian width follow the reflection
+d-spacing as {cite}`larson2004`
+
+```{math}
+:label: tof-widths
+
+\alpha = \alpha_0 + \frac{\alpha_1}{d},
+\qquad
+\beta = \beta_0 + \frac{\beta_1}{d^4},
+\qquad
+\sigma^2 = \sigma_0^2 + \sigma_1^2 d^2 + \sigma_2^2 d^4,
+\qquad
+\gamma = \gamma_0 + \gamma_1 d + \gamma_2 d^2 .
+```
+
+{source}`rietx.model.profiles.tof.tof_sigma_sq`
+
+```{warning}
+The three σ symbols carry their squares as part of the name: each *is* a
+variance, and the coefficients an instrument file supplies enter
+{eq}`tof-widths` unsquared. Squaring them inflates every width by the value
+of the coefficient. As always the conventions are physics, not letters: here
+the d-linear $\gamma$ term is microstrain (constant $\Delta d/d$ gives
+$\Delta T \propto d$) and the $d^2$ term is crystallite size (constant
+$\Delta Q$ gives $\Delta d \propto d^2$). GSAS-II renames these three to X,
+Y, Z, and its X is the *size* coefficient in {eq}`prof-caglioti-l` and the
+*strain* one here — one code, one pair of letters, two opposite meanings.
+Transfer a number by matching the power of d.
+```
+
+The Ikeda-Carpenter pulse-shape function itself {cite}`ikeda1985`, which
+replaces the exponential pair for cryogenic moderators, is not implemented.

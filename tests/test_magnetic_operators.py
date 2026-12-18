@@ -45,8 +45,6 @@ from __future__ import annotations
 
 import dataclasses
 import random
-import subprocess
-import sys
 from fractions import Fraction
 
 import numpy as np
@@ -687,62 +685,41 @@ def test_magnetic_group_refuses_a_bad_hall_number_in_the_default_error_mode():
     """``hall_number`` is caller input, so its refusal is a reachable branch.
 
     In-process, i.e. with ``conftest``'s fixture holding spglib's own default
-    error mode.  The subprocess twin below is the half that broke.
+    error mode.  The raise-mode twin below is the half that broke.
     """
     with pytest.raises(ValueError, match="no magnetic space group for UNI 1"):
         magnetic_group(1, hall_number=9999)
 
 
-#: Reaches :func:`magnetic_group`'s spglib call with a Hall number outside
-#: spglib's table — Yue's own probe — and asserts the *authored* refusal comes
-#: back rather than spglib's exception.  A subprocess because importing spgrep
-#: is what flips the error mode, the import happens once per process, and
-#: ``tests/conftest.py`` puts spglib's default back around every test.
-_MAGNETIC_GROUP_REFUSAL_PROBE = """
-import spgrep                                   # flips OLD_ERROR_HANDLING False
-import spglib.error
-from rietx.crystallography.magnetic.operators import magnetic_group
-
-assert spglib.error.OLD_ERROR_HANDLING is False, "spgrep no longer flips the flag"
-try:
-    magnetic_group(1, hall_number=9999)
-except ValueError as exc:
-    assert "no magnetic space group for UNI 1" in str(exc), str(exc)
-    assert "Hall setting 9999" in str(exc), str(exc)
-else:
-    raise AssertionError("magnetic_group did not refuse")
-print("OK")
-"""
-
-
-def test_the_magnetic_group_refusal_survives_a_process_that_imported_spgrep():
+def test_the_magnetic_group_refusal_survives_spglibs_raise_mode(spglib_raise_mode):
     """The fourth member of the class in #389 §2, found in round 3 (§ before-merge 1).
 
-    ``spglib.error.OLD_ERROR_HANDLING`` is a **process-global** flag and
-    ``spgrep/__init__.py`` (0.7.0) sets it ``False`` at import without putting
-    it back.  In that mode spglib *raises* where it returned ``None``, so this
-    module's ``data is None`` refusal became unreachable in any process that
-    imported the oracle.  Measured on the tree round 3 was reviewed on:
+    spglib declines by returning ``None`` in its legacy mode and by raising
+    ``SpglibError`` in its raise mode.  The mode is process-global, and the
+    ``spglib_raise_mode`` fixture's docstring says how a process enters it.
+    Without the guard, this module's ``data is None`` refusal is unreachable in
+    that mode.  Measured on the tree round 3 was reviewed on, where spgrep 0.7
+    set the mode at import (0.9.0 no longer does, WP-2323):
 
-        OLD_ERROR_HANDLING True   magnetic_group(1, hall_number=9999)
+        legacy mode  magnetic_group(1, hall_number=9999)
           -> ValueError: spglib has no magnetic space group for UNI 1
-        OLD_ERROR_HANDLING False  magnetic_group(1, hall_number=9999)
+        raise mode   magnetic_group(1, hall_number=9999)
           -> SpglibCppError: spacegroup search failed
 
     The second names neither the group asked for nor the argument that was
     wrong.  The ``# pragma: no cover`` that used to sit on the branch is gone
-    with it: a ``hall_number`` is caller input, not "cannot happen".
+    with it: a ``hall_number`` is caller input, not "cannot happen".  The Hall
+    number outside spglib's table is Yue's own probe.
 
     The sibling skip in :func:`database_settings` is written the same way and
     is deliberately **not** tested: that function takes its Hall numbers from
     spglib's own table, so no caller can put an out-of-range one in.  The
     reason is in its docstring.
     """
-    pytest.importorskip("spgrep")            # the oracle whose import flips it
-    done = subprocess.run([sys.executable, "-c", _MAGNETIC_GROUP_REFUSAL_PROBE],
-                          capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.strip().endswith("OK")
+    with pytest.raises(ValueError) as caught:
+        magnetic_group(1, hall_number=9999)
+    assert "no magnetic space group for UNI 1" in str(caught.value)
+    assert "Hall setting 9999" in str(caught.value)
 
 
 # ---------------------------------------------------------------------------

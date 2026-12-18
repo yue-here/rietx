@@ -23,6 +23,15 @@ generated skill reference and manual section. This is chunk R10 of issue #561, s
 
 ### Inherited
 
+- **2026-12-02, from [1813](1813-fragment-io.md): the fragment readers'
+  skill row is this WP's.** `fragments.from_xyz`/`read_xyz`, `to_zmatrix` and
+  now `from_smiles` (behind the `rietx[smiles]` extra, issue #1617) are
+  unexported, and the skill's API pages are generated from `rx.`, so WP-1813's
+  task "Skill: a reference row for the new readers" lands with whichever change
+  exports the rigid-body API, in the per-shape index above. The row's trap is
+  `from_smiles`'s three required choices: `hydrogens=`, `force_field=` and an
+  assigned configuration for every stereocentre and double bond.
+
 - **2026-11-12, from the issue triage (issue #1508): the manual owes a line
   on rings in a Z-matrix body.** A Z-matrix is a spanning tree, so a bond
   that closes a ring is no line of it and no internal controls it.

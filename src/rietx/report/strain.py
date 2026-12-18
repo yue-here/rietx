@@ -68,6 +68,7 @@ from ..crystallography.stephens import monomial_matrix, stephens_basis
 from ..crystallography.symmetry import resolve_group
 from ..model.forward import CompiledModel
 from ..optimize import lapack
+from ..schemas.pattern import is_tof_model
 from .schemas import (
     STRAIN_MAX_GRAM_CONDITION,
     STRAIN_MIN_ANISOTROPY,
@@ -174,11 +175,15 @@ def _magnetic_curve(model: CompiledModel, values: dict[str, float], ip: int,
     """
     cp = model.phases[ip]
     y = np.zeros(len(model.tt), dtype=np.float64)
-    for il, (pos, gamma, eta, intensity) in enumerate(
-            model.phase_peaks(ip, values, component=1)):
+    peaks = model.phase_peaks(ip, values, component=1)
+    boxes = model.box_widths(values, peaks)
+    tails = model.tail_extents(values, peaks)
+    for il, (pos, gamma, eta, intensity) in enumerate(peaks):
         for k in range(len(pos)):
-            prof = model._reflection_profile(cp, il, k, pos[k], gamma[k],
-                                             eta[k], sl, hl, component=1)
+            prof = model._reflection_profile(
+                cp, il, k, pos[k], gamma[k], eta[k], sl, hl, component=1,
+                box=None if boxes is None else boxes[il][k],
+                tail=None if tails is None else tails[il][k])
             if prof is None:
                 continue
             i0, i1 = int(cp.win_mag[il, k, 0]), int(cp.win_mag[il, k, 1])
@@ -236,6 +241,8 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
     sl = values["instrument.geometry.axial_sl"]
     hl = values["instrument.geometry.axial_hl"]
     peaks = model.phase_peaks(ip, values)
+    boxes = model.box_widths(values, peaks)
+    tails = model.tail_extents(values, peaks)
     _d, gam_g, gam_l, tan_theta, _tot = _components(model, values, ip)
     # analyse_strain's own test, so the bound below counts what it counts
     tan_ok = np.isfinite(tan_theta[0]) & (tan_theta[0] > 0.0)
@@ -271,14 +278,18 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
                 gl = max(gam_l[il, k] + d_lambda[g] * tan_theta[il, k], 0.0)
                 amp = float(intensity[k]) * amp_factor[g]
                 w1, w2 = model._peak_widths(gam_g[il, k], gl)
-                prof = model._reflection_profile(cp, il, k, pos[k], w1, w2, sl, hl)
+                bx = None if boxes is None else boxes[il][k]
+                tl = None if tails is None else tails[il][k]
+                prof = model._reflection_profile(cp, il, k, pos[k], w1, w2, sl, hl,
+                                                 box=bx, tail=tl)
                 # ∂Ω/∂Λ by forward difference of the model's own profile: the
                 # FCJ smear, the width combination and the shape dispatch all
                 # come along, which a re-derivation here would have to
                 # duplicate and could drift from
                 w1h, w2h = model._peak_widths(
                     gam_g[il, k], gl + h_lambda * tan_theta[il, k])
-                dp = (model._reflection_profile(cp, il, k, pos[k], w1h, w2h, sl, hl)
+                dp = (model._reflection_profile(cp, il, k, pos[k], w1h, w2h, sl, hl,
+                                                box=bx, tail=tl)
                       - prof) / h_lambda
                 y[i0:i1] += amp * prof
                 col_a[i0:i1, g] += (amp * sw[i0:i1]) * prof
@@ -340,7 +351,15 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
     Pawley widths are shared with empirical intensities, so a width error there
     is not separable from an intensity one.
     """
-    if model.mode != "rietveld":
+    # Empty on a model whose grid is not an angle, and the reason runs through
+    # the whole module rather than sitting on one line: it iterates
+    # ``line_wavelengths`` (a white beam declares none), takes an ``arcsin`` to
+    # get θ, and reads the Caglioti and FCJ parameter paths, which a bank's
+    # table does not carry.  ``compile_tof_model`` refuses a declared Stephens
+    # block outright, so there is nothing to look for here either — but this is
+    # the boundary, and a check at the boundary is what stops the module being
+    # reached with the wrong quantity.
+    if model.mode != "rietveld" or is_tof_model(model):
         return []
     out: list[StrainAnalysis] = []
     for ip, cp in enumerate(model.phases):

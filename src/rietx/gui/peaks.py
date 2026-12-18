@@ -19,7 +19,7 @@ they survive a ``checkout`` unchanged.
 picker used, never a second reading) and their ghost marks
 (:func:`~rietx.indexing.pick.flag_ghosts` with ``only=`` the new indices, so
 recomputing cannot resurrect a mark a user cleared on an untouched peak).
-Everything a *human* decided — an ``excluded`` flag, an ``origin`` — is carried
+Everything a *human* decided — an ``excluded`` flag, an ``origin``, a flag the person overruled (WP-2329) — is carried
 across the refit by component identity, because a fitter must not overrule the
 person correcting it.  A peak in another group keeps its own fit and flags,
 with two exceptions, each a mark whose basis the edit moved.  The
@@ -89,11 +89,24 @@ class GroupMeta:
     gamma_g: float               # fitted component FWHMs — fwhm/eta on a peak
     gamma_l: float               # cannot be inverted back to this pair
     from_reseed: list[bool]      # per component, ascending 2θ
+    #: per component, ascending 2θ: the machine's flags a person removed
+    #: (:func:`set_flags`), which no refit puts back (WP-2329).  Shorter than
+    #: the group, or absent from a list stored before, reads as none
+    overruled: list[list[str]] = field(default_factory=list)
 
     def as_dict(self) -> dict:
-        return {"lo": self.lo, "hi": self.hi, "seed_fwhm": self.seed_fwhm,
-                "gamma_g": self.gamma_g, "gamma_l": self.gamma_l,
-                "from_reseed": list(self.from_reseed)}
+        out = {"lo": self.lo, "hi": self.hi, "seed_fwhm": self.seed_fwhm,
+               "gamma_g": self.gamma_g, "gamma_l": self.gamma_l,
+               "from_reseed": list(self.from_reseed)}
+        if any(self.overruled):
+            # written only where a person overruled something, so a list
+            # nobody overruled stays readable by a build without the key
+            out["overruled"] = [list(o) for o in self.overruled]
+        return out
+
+    def overruled_at(self, j: int) -> frozenset[str]:
+        """Component ``j``'s overruled flags (``j`` in ascending 2θ)."""
+        return frozenset(self.overruled[j]) if j < len(self.overruled) else frozenset()
 
 
 @dataclass
@@ -248,10 +261,20 @@ def set_flags(doc: PeakDoc, index: int, *, use_for_indexing: bool | None = None,
     real component), and it is deliberately *lossy* about the fitter's marks —
     a human who says "this is a line" is not asking for a debate.  ``flags``
     replaces the list wholesale for surgical edits; the vocabulary is closed.
+
+    **The overrule is remembered** (WP-2329).  Every flag a person removes,
+    by either argument, joins the component's ``overruled`` set in its
+    group's state, and no later refit puts one of them back: the carry rule
+    the module docstring states for ``excluded``.  A flag is not recorded by
+    who set it, so one the person typed and then deleted is held off too;
+    the deletion is theirs either way.  Listing a flag again in ``flags``
+    withdraws its overrule.  ``excluded`` is the person's own flag, so
+    removing it overrules nothing.
     """
     peak = _peak_at(doc, index)
     if (use_for_indexing is None) == (flags is None):
         raise ValueError("send exactly one of use_for_indexing or flags")
+    before = set(peak.flags)
     if flags is not None:
         vocabulary = set(get_args(PeakFlag))
         unknown = [f for f in flags if f not in vocabulary]
@@ -263,7 +286,37 @@ def set_flags(doc: PeakDoc, index: int, *, use_for_indexing: bool | None = None,
         peak.flags = [f for f in peak.flags if f not in PEAK_UNUSABLE_FLAGS]
     elif "excluded" not in peak.flags:
         peak.flags = [*peak.flags, "excluded"]
+    slot = _slot_of(doc, peak)
+    if slot is not None:
+        meta, j = slot
+        after = set(peak.flags)
+        kept = (meta.overruled_at(j) | (before - after - {"excluded"})) - after
+        meta.overruled = [list(o) for o in meta.overruled] + [
+            [] for _ in range(len(meta.overruled), j + 1)]
+        meta.overruled[j] = sorted(kept)
     return doc
+
+
+def _slot_of(doc: PeakDoc, peak: ObservedPeak) -> tuple[GroupMeta, int] | None:
+    """``peak``'s group state and its place there (ascending 2θ), the
+    position every per-component list of :class:`GroupMeta` is kept in."""
+    meta = doc.groups.get(peak.group)
+    if meta is None:
+        return None
+    members = sorted((p for p in doc.peaks.peaks if p.group == peak.group),
+                     key=lambda p: p.two_theta)
+    return meta, next(j for j, p in enumerate(members) if p is peak)
+
+
+def overruled_by_peak(doc: PeakDoc) -> list[list[str]]:
+    """Each peak's overruled flags, in ``doc.peaks.peaks`` order (WP-2329)."""
+    out: dict[int, list[str]] = {}
+    for g, meta in doc.groups.items():
+        members = sorted((p for p in doc.peaks.peaks if p.group == g),
+                         key=lambda p: p.two_theta)
+        for j, p in enumerate(members):
+            out[id(p)] = sorted(meta.overruled_at(j))
+    return [out.get(id(p), []) for p in doc.peaks.peaks]
 
 
 def _peak_at(doc: PeakDoc, index: int) -> ObservedPeak:
@@ -283,6 +336,8 @@ class _Carry:
     origin: Literal["fitted", "manual", "edited"] = "fitted"
     excluded: bool = False
     from_reseed: bool = False
+    #: the machine flags a person removed, which a refit never puts back
+    overruled: frozenset[str] = frozenset()
 
 
 class PeakEditor:
@@ -339,7 +394,9 @@ class PeakEditor:
                 hi=float(det.two_theta[group.i1 - 1]),
                 seed_fwhm=float(group.seed_fwhm),
                 gamma_g=float(fit.gamma_g), gamma_l=float(fit.gamma_l),
-                from_reseed=[bool(b) for b in fit.reseeded()])
+                # ascending 2θ, as :meth:`_components` reads it back
+                from_reseed=[bool(b) for b in fit.reseeded()[
+                    np.argsort(fit.two_theta, kind="stable")]])
         return PeakDoc(peaks=peaks, groups=groups, created_utc=_utcnow(),
                        pick_options=self.pick_options())
 
@@ -392,7 +449,8 @@ class PeakEditor:
             if p is peak:
                 seeds.append(tt)
                 carries.append(_Carry(origin="edited", excluded=carry.excluded,
-                                      from_reseed=False))
+                                      from_reseed=False,
+                                      overruled=carry.overruled))
             else:
                 seeds.append(p.two_theta)
                 carries.append(carry)
@@ -411,7 +469,8 @@ class PeakEditor:
                                  self.instrument.source.lines,
                                  source=self.instrument.source,
                                  windows=doc.groups,
-                                 contamination=self.flag_contamination)
+                                 contamination=self.flag_contamination,
+                                 overruled=_overrules_outside(doc, g))
             doc.groups.pop(g, None)
             return doc
         return self._refit_with(doc, g, [p.two_theta for p, _ in comps],
@@ -545,7 +604,9 @@ class PeakEditor:
         members.sort(key=lambda p: p.two_theta)
         return [(p, _Carry(origin=p.origin, excluded="excluded" in p.flags,
                            from_reseed=bool(reseed[j]) if j < len(reseed)
-                           else False))
+                           else False,
+                           overruled=(meta.overruled_at(j) if meta is not None
+                                      else frozenset())))
                 for j, p in enumerate(members)]
 
     def _group_containing(self, doc: PeakDoc, tt: float) -> int | None:
@@ -638,17 +699,27 @@ class PeakEditor:
         """Translate, re-apply what humans own, splice, and update the meta."""
         fit.from_reseed = np.array([c.from_reseed for c in carries], dtype=bool)
         fresh = peaks_of_group(fit, g, self.wavelength)
+        overruled = _overrules_outside(doc, g)
         for peak, carry in zip(fresh, carries):
             peak.origin = carry.origin
             if carry.excluded and "excluded" not in peak.flags:
                 peak.flags = [*peak.flags, "excluded"]
+            overruled[id(peak)] = carry.overruled
         doc.peaks = _spliced(doc.peaks, g, fresh, self.det,
                              self.instrument.source.lines,
                              source=self.instrument.source,
                              windows=doc.groups,
-                             contamination=self.flag_contamination)
+                             contamination=self.flag_contamination,
+                             overruled=overruled)
         meta.gamma_g, meta.gamma_l = float(fit.gamma_g), float(fit.gamma_l)
-        meta.from_reseed = [bool(b) for b in fit.reseeded()]
+        # both per-component lists in ascending 2θ, the order :meth:`_components`
+        # reads them back in: two components can cross while solving, so the
+        # fit's order is not it (stable, as the splice's sort is, for two at
+        # one 2θ)
+        rank = sorted(range(len(fresh)), key=lambda i: fresh[i].two_theta)
+        reseeded = fit.reseeded()
+        meta.from_reseed = [bool(reseeded[i]) for i in rank]
+        meta.overruled = [sorted(carries[i].overruled) for i in rank]
         return doc
 
 
@@ -696,10 +767,26 @@ def _follow_cross_group_marks(untouched: list[ObservedPeak],
                 p.flags = [f for f in p.flags if f != mark]
 
 
+def _overrules_outside(doc: PeakDoc, g: int) -> dict[int, frozenset[str]]:
+    """Every peak's overruled flags outside group ``g``, keyed on the peak
+    object, read before a splice moves anything (WP-2329)."""
+    out: dict[int, frozenset[str]] = {}
+    for gg, meta in doc.groups.items():
+        if gg == g:
+            continue
+        members = sorted((p for p in doc.peaks.peaks if p.group == gg),
+                         key=lambda p: p.two_theta)
+        for j, p in enumerate(members):
+            if meta.overruled_at(j):
+                out[id(p)] = meta.overruled_at(j)
+    return out
+
+
 def _spliced(peaks: PeakList, g: int, fresh: list[ObservedPeak],
              det: Detection, lines=(), source=None,
              windows: dict[int, GroupMeta] | None = None,
-             contamination: bool = True) -> PeakList:
+             contamination: bool = True,
+             overruled: dict[int, frozenset[str]] | None = None) -> PeakList:
     """The list with group ``g`` replaced by ``fresh``, marks and diagnostics
     recomputed for exactly the spliced components.
 
@@ -747,6 +834,12 @@ def _spliced(peaks: PeakList, g: int, fresh: list[ObservedPeak],
     # sits outside ``if fresh``), so every component is re-marked and a flag
     # the new bar no longer supports is cleared
     flag_weak_lines(merged, det)
+    # last of all, so no mark above can outlast it: a flag a person removed
+    # stays removed, whichever rule re-judged its line (WP-2329)
+    for p in merged:
+        taken = (overruled or {}).get(id(p))
+        if taken:
+            p.flags = [f for f in p.flags if f not in taken]
     out = peaks.model_copy(update={"peaks": merged})
     return out.model_copy(update={
         "diagnostics": peak_diagnostics(out, det, windows=windows)})

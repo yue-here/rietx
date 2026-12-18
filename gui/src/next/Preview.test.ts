@@ -2,7 +2,7 @@
 // Hand fitting at /next (WP-2218): the Pattern graph's title line says what it
 // shows in each state, so a preview never reads as a changed fit (milestone
 // acceptance row 6), and the Interactive tab is the rebuild's own. What the
-// chart paints, the legend's reserved slot and a real drag are a real
+// chart paints, the key's Preview label and a real drag are a real
 // browser's question (`tests/test_gui_layout_browser.py`).
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ const CURVES = {
   },
 };
 const setPreview = vi.fn();
+const setX = vi.fn();
 // a pane as `relayout` reads it: where it sits, and its plot area
 const pane = () => ({ root: { offsetTop: 0 }, bbox: { top: 0, height: 100, width: 100 },
                       over: document.createElement("div"), scales: { x: { min: 10, max: 30 } },
@@ -26,7 +27,8 @@ vi.mock("./pattern", async (original) => ({
   ...(await original<typeof import("./pattern")>()),
   fetchCurves: async () => CURVES,
   PatternChart: class {
-    fig = { panes: { main: pane(), ticks: pane(), resid: pane() }, setMode() {}, setX() {}, setHidden() {}, setResidual() {}, setY() {},
+    fig = { panes: { main: pane(), ticks: pane(), resid: pane() }, setMode() {},
+            setX(lo: number, hi: number) { setX(lo, hi); }, setHidden() {}, setResidual() {}, setY() {},
             redraw() {}, chi2Base: () => 0, onCursor: null, onSelect: null };
     setCurves() {}
     update() {}
@@ -57,6 +59,22 @@ afterEach(() => {
   app = null;
   document.body.innerHTML = "";
   setPreview.mockClear();
+  setX.mockClear();
+});
+
+describe("the series' shared 2θ zoom (WP-2243 task 7a)", () => {
+  it("opens on the zoom the Map set, and hands its own moves back", async () => {
+    const onzoom = vi.fn();
+    await draw({ zoom: [15, 25], onzoom });
+    expect(setX).toHaveBeenCalledWith(15, 25);
+    // the move reaches the frame as the zoom, which the Map then draws
+    expect(onzoom).toHaveBeenLastCalledWith([15, 25]);
+  });
+
+  it("shares nothing while it is not handed a way back", async () => {
+    await draw({ zoom: [15, 25] });
+    expect(setX).not.toHaveBeenCalledWith(15, 25);
+  });
 });
 
 describe("the Pattern graph's title line", () => {
@@ -83,7 +101,7 @@ describe("the Pattern graph's title line", () => {
     const curves = { header: { rwp: 0.3001 }, arrays: {} };
     await draw({ preview: { curves, sentAt: 0 } });
     expect(document.querySelector(".gctl .segmented")).toBeNull();
-    const buttons = [...document.querySelectorAll<HTMLButtonElement>(".gutter .segmented button")];
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>(".legend .segmented button")];
     expect(buttons.map((b) => b.textContent)).toEqual(["Preview", "Last fit"]);
     expect(buttons[0].getAttribute("aria-pressed")).toBe("true");
     setPreview.mockClear();

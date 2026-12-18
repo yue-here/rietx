@@ -66,6 +66,17 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **2026-12-04, from WP-2334 (a pattern with no counts is refused by name): a
+  Layer-0 region with no counts reports a local Rwp of 0.0.** `report/layer0.py`
+  (`build_layer0`, the `local_rwp = ... if denom > 0 else 0.0` line) gives a region
+  whose channels all hold zero counts `Region.local_rwp = 0.0`, which reads as a
+  perfect local fit about a number nothing measured (WP-1076's class). WP-2334 made
+  the whole-pattern case unreachable by refusing the pattern at every fitting door;
+  a zero-count region inside a valid pattern (a detector gap written as zeros) still
+  reaches it. The honest value is `None`. It changes `Region.local_rwp`'s type (a
+  `SCHEMA_VERSION` note), `viz/plots.py`'s `{region.local_rwp:.3f}`, and the two GUI
+  panels that format it (`gui/src/next/Report.svelte`, `gui/src/panels/Report.svelte`,
+  `gui/src/lib/report.ts`, plus a rebuilt dist), so it was not folded into 2334.
 - **2026-11-28, from the issue triage (#1849, a docs proposal): two report texts
   name no class of lines drawn narrower than it is.** Text only; no code path
   changes. Checked at `02341ffdb`. (1) `help.py` § `UnmatchedPeak.flank` (`:6839`)
@@ -87,6 +98,7 @@ open under the same track; neither tiers a gate.
   (feedback teaches, source outside rietx's runs): take both, in the report-text pass
   of this WP's tasks. The reporter's per-row "lobe on the opposite side" flag and a
   satellite width outside Rietveld are not part of it (#1065, #1089 hold those).
+  2026-12-12: the text half landed ahead of the WP, PR #1917 (`89fbf7437`; both items; the WP's other tasks stay open).
 - **2026-11-17, from WP-2005 (part 2, PR #1638): two of this WP's rows hold a `refine.py`
   code's tier.** `DATA_SUPPORT_LOW` fires on `optimize.statistics.OBS_PER_PARAMETER_MIN` and
   `_PREFERRED`, which quote McCusker et al. (1999) § 9 verbatim and are unaudited here. WP-2005
@@ -110,6 +122,9 @@ open under the same track; neither tiers a gate.
 - **From WP-2037 (2026-10-23, at filing): `FLOOR_HIT` on a freed extinction is a plan question, and every code this WP tiers also takes a response.** The skill's worked default on FAP (`examples/skill_worked_default.py`, `mccusker_structural`, a lab powder) frees `phases.0.extinction` and reports `FLOOR_HIT` on it at ρ = +0.057, a warning about a parameter the plan had no reason to free; whether the plan frees extinction on a Bragg-Brentano powder is this WP's to rule, not a level question. And once 2037 lands, `_audit.Row.response` (`warning`/`error`/`info`, one sentence on what the reader does) and `Row.scope` (for a code with no `where`) are filled here for each code as it is tiered, with a silence fixture per warning code; the meta-tests are 2037's.
 
 - **From WP-2002 (2026-10-23, 9th session, PR #1113): an infinite anisotropy is quoted as 10⁶.** `report.strain` divides the broadest fitted strain width by the narrowest (`strain.py` ~390) and caps the ratio at 1e6 (~399). With WP-2002's width twin hold the instrument keeps its stage-start Y, so on CPD corundum one reflection's specimen width clips to zero and `StrainAnalysis.anisotropy` reads 1000000.0 at r² 0.079, `detected` False. The GUI shows the ratio only when `detected`, so no user saw it; `tests/test_acceptance_stephens.py` dropped its `< 6` bar, which had ridden the flat split since WP-1930. An undetected fit's ratio is noise, and a zero denominator has no ratio: `None` there, or the field withheld unless `detected`, is the honest empty state. Also: `docs/docs/reference/refinement.md` rendered at 49 9xx of its 50 000 characters after this session added `StageResult.width_twins_held` (a few table rows were tightened to fit), so the split the 8th session asked for is now owed before any further row.
+  *2026-12-08, from the issue triage (#2105):* the cap's empty state moves to WP-2348, which
+  reworks the same lines of `analyse_strain`'s verdict step on a planted-anisotropy fixture.
+  Tick it here when WP-2348 lands; the reference-page split above stays here.
 
 - **From WP-2002 (2026-10-23, 8th session, PR #1113): two loose ends of the review.** (1) `docs/docs/reference/refinement.md`'s § Held parameters describes the start-of-stage hold and the release, never the collapse restore that `StageResult.collapsed` now records; three sentences there pushed the built twin to 50 279 characters, over `tests/test_manual.py`'s 50 000 cap, so the page needs splitting before the collapse can be explained on it. (2) `strategy.suggest.SUGGEST_SEED_ROUGHNESS` and `SUGGEST_SEED_STEPHENS` are aliases of `strategy.staged.ROUGHNESS_SEED` and `STRAIN_SEED_PPM` since B14's lift, yet keep rows of their own: the roughness one on `UNAUDITED_BASELINE`, the Stephens one at tier 3 repeating its source's evidence. They seed a suggestion's verify probe, whose own start was never measured; tier them as the probe's, or fold each into its source's row.
 - **From WP-2002 (2026-10-23, 8th session, PR #1113): 2002's rows settled.** The holds the report's rival fits run are settled; `StageResult.collapsed` now tells a collapse restore from a start-of-stage hold, which `PHASE_UNCONSTRAINED`'s message could use. This WP still waits on 2003.
@@ -224,6 +239,8 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+- **2026-12-12** — Mike's PR #1917 merged on 2026-12-12 as `89fbf7437`, and issue #1849 closed with it. It is the text half of the #1849 entry under Inherited, landed ahead of the WP. A flank shoulder now has a fifth listed cause: a class of lines drawn narrower than it is, with Rodríguez-Carvajal (1993) as the published case. That cause is in the help entry, the manual's report page and the skill's `abstention.md` row, tagged there as a hypothesis. The stiff-background action now names line tails broader than the drawn profile as a third thing a bent background hides. That text is in the `increase_background_flexibility` rationale, the comment above `BACKGROUND_INCREASE_CAP` and the skill's `diagnostics.md`. No code path, field, default or diagnostic changed. The PR wrote no handover entry, so this is the record. The Inherited line dated the landing 2026-11-30; it now carries the merge date and sha. No task is ticked and the Status stays ⬜, because the inventory has not started. Post-merge bookkeeping by a ghostshift runner, PR #2193. Next: task 1, the inventory, once WP-2003's demotions land (the Priority line's condition).
 
 - **2026-10-18** — created, from the milestone's opening session. 1341, 1339, 1335 and
   1133 are open under the report; none tiers a gate, and the fences above say what each

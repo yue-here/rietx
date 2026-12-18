@@ -1,4 +1,4 @@
-"""WP-2317 probe 1: where a 12 x 36 x 4 Å cell spends its time.
+"""WP-2317 probe 1: where a large cell spends its time.
 
 A measurement scaffold, not package code.  The cell, the space group and the
 atoms are **invented** for a performance question: the atoms are drawn at a

@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-11-02 — PR #1346 cut a stage report's cost by a third, bit-identically; no further cut (2026-11-02 rulings entry); a joint fit's `stage_reports=` remains
 Track: A long run is not one fit
 Depends on: —
-Priority: P3 2026-09-23 — cost only: a report at 26× the fit it reports on
+Priority: P2 2026-12-08 — was P3 (cost only, no user at the wall): the maintainer met the strain extraction's n_refl² growth on a large cell, where a report reaches minutes and a 4 GB design (WP-2347's Inherited entry)
 
 ## Goal
 
@@ -122,6 +122,66 @@ choice.
 
 ### Inherited
 
+- **From WP-2347 (2026-12-08): the strain extraction's solves grow as
+  n_refl^2.6, and the report's misfit twin evaluates over windows a third of
+  the pattern wide.** WP-2347's scaling audit found both. The guard row
+  lands here with the fix (*The guard*, below).
+  - *The growth.* Each Gauss-Newton iteration is a `gelsd` on an
+    npts × 2·n_refl design, so its cost is O(npts·n_refl²) and its memory
+    about 3·npts·2·n_refl·8 B. This file records the solve as dense over the
+    whole pattern but never its growth with the reflection count.
+  - *Measured:* `analyse_strain` alone on the bench's bigcell, idle,
+    `OPENBLAS_NUM_THREADS=1` (`docs/wp/2347-probe/strain_scale.py`):
+
+    | 2θ max | reflections | time | each solve |
+    |---|---|---|---|
+    | 50° | 212 | 1.57 s | 0.07 s |
+    | 70° | 482 | 4.35 s | 0.5 s |
+    | 90° | 886 | 14.18 s | 2.3 s |
+    | 120° | 1 568 | 54.53 s | 11 s |
+
+    That is about n_refl^1.8 end to end over the range and n_refl^2.4 over
+    its last step, with the solves near n_refl^2.6. The probe compiles by
+    hand, so at `compile_model`'s own default, `CLOSING_WINDOW_TOL = 1e-3`;
+    at a fit's `WINDOW_AREA_TOL = 2e-2` the solves cost the same (2.0-2.6 s
+    at 90°, rechecked 2026-12-08) and the design is 3-5 % nonzero. At 50 000
+    points and 5 000 reflections the design is 4 GB.
+  - *Under load* (load average about 9, default OpenBLAS threading), the
+    50° solve took 4.9-5.6 s, 70-90× the idle single-threaded one. A report run beside other
+    work can pay that; a `threadpoolctl` limit around these solves is a
+    candidate.
+  - *The windows.* `report()` hands `analyse_strain` the fit's own model
+    (`report/__init__.py`, `report.strain = analyse_strain(model, values)`),
+    not a reading model. After a plan without a closing stage that model is
+    at 2e-2, so the strain design is already sparse there; it is 25-58 %
+    nonzero only at 1e-3 (the probe, or a plan with a closing stage). The
+    report's misfit twin (`report/__init__.py::_reading_models`) does compile
+    at `CLOSING_WINDOW_TOL = 1e-3`. There a pure Lorentzian window spans
+    ±318 FWHM (k = 1/(π·tol)), and the mean window is 38 % of the pattern on
+    bigcell at 120°. That makes Layer 1's misfit evaluation
+    O(n_refl·n_points): one `evaluate` at 57 500 points (a 0.002° step) took
+    5.8 s and 665 MB, against 0.55 s and 54 MB at 2e-2.
+  - *Fix order.* The strain solve's cost is the dense `gelsd`, whatever the
+    windows: split it into overlap clusters, scaling each cluster's rcond to
+    the global largest singular value so it reproduces the global cut. That
+    only regroups arithmetic. Narrowing the misfit twin's windows (an
+    O(FWHM) core plus an analytic or coarse-grid Lorentzian tail) is the
+    second fix, and the one that also makes a 1e-3 strain design sparse. The
+    tail change moves numbers, so it needs a ruling under DESIGN-RULES
+    Rule 5 *Arithmetic accuracy*.
+  - *The guard* (revised 2026-12-08). The fix lands with a count row beside
+    the ones already in `tests/test_report_cost.py`, in WP-2347's form: the
+    widest dense solve in `_strain_errors` is no wider than the largest
+    overlap cluster, read off `_counting_lstsq`'s operand shapes, and the row
+    is shown failing on the unfixed tree. The existing row
+    `test_a_phase_above_the_floor_still_takes_every_gauss_newton_step`
+    selects full-height solves, so the fix rewrites it. The windows have a
+    count too: the total of window points, frozen at compile, bounded by a
+    multiple of the summed FWHM once Rule 5 has given the tail's tolerance.
+    WP-2347's bench ladder (`bench_refinement.py --session --sweep`) is
+    where the report's seconds against the fit's are read at size, before
+    and after.
+
 - **From WP-2152 (2026-11-22): the strain report's θ may lag a refined λ.**
   `report/strain.py::_components` takes each line's Bragg angle off
   `model.line_wavelengths`, which is frozen at compile, through a clipped arcsin. A phase
@@ -158,6 +218,66 @@ choice.
   `MultiHistogramRefinement.report(h)` already builds one histogram's report,
   and `_run_plan` has the stage boundary. Those two sentences go when it is
   offered.
+
+- **2026-12-08, from the issue triage (#2104): on a large low-symmetry pattern
+  one report costs about 60× the fit, and the rungs about 1000×.** The
+  reporter's case is COD 1542181 (Ba₂SiO₄, Pnma, 443 Å³), simulated at
+  0.4137 Å over 1.5-50° at 0.001° (48 500 points, about 2 100 groups). A
+  1.5-3.1 s fit took 100-181 s for one `report()`. The same fit with
+  `stage_reports=True` took 1 626 s, of which `stage_report_seconds` was
+  1 623 s. Under `cProfile` 145 of 157 s were the four `lapack.lstsq` calls in
+  `_strain_errors`, each on a 48 500 × 4 282 design. The reporter's own fits
+  with rungs ran 1-4 h against 2-10 min of stages. They turned the rungs off,
+  and still want one report faster.
+  - *Reproduced at `2ad1d9234`*, on a substitute because COD was unreachable
+    from the sandbox: `tests/data/gsas2_bt1_lamno3.cif` (LaMnO₃, Pnma,
+    243 Å³) through the issue's own synthesis, 48 500 points, 1 175
+    reflections. The fit took 1.3-1.8 s and one report 73-89 s, of which the
+    solves were 59-72 s. `[dev]` venv, darwin arm64, single runs on a shared
+    machine. The scripts are `docs/wp/2348-probe/planted.py` and `chain.py`.
+  - *An overlap-cluster split buys nothing here.* On the same substitute the
+    peak windows chain the pattern: at the fit's window tolerance (2e-2) they
+    form 2 clusters, the larger holding 1 165 of 1 169 reflections, and at
+    1e-3 they form one. The reporter found the same in the solve: the normal
+    matrix AᵀA has two connected components, of 6 and 4 276 columns. So a
+    split into clusters that reproduces the global cut leaves the cost where
+    it is on a dense synchrotron pattern of a low-symmetry phase. Measure that
+    before building any split.
+  - *A route that gives nearly the same step.* The reporter solved the saved
+    designs through sparse AᵀA and Aᵀb and a dense `eigh`, keeping eigenvalues
+    above rcond²·λ_max. That took 11-15 s against 37-53 s per solve, and moved
+    the step by 0.9e-6 to 3.9e-6 relative. Solving each connected component
+    alone did no better (12.5 s). They found no gap at the cut: 254 of 4 282
+    eigenvalues fall under 1e-12 of the largest, and the spectrum runs
+    smoothly through it. So the cut is a regularisation, and its result needs
+    the whole spectrum.
+  - *Who decides.* This WP's 2026-11-02 entry sent any cut that moves a rung
+    number to the maintainer. DESIGN-RULES Rule 5, *Arithmetic accuracy*
+    (ruled 2026-11-19 to 11-27), now settles a speed change: it holds what a
+    user reads to that user's need, read in esd, and Rule 2's pinned-number
+    test does not apply. So the route above is this WP's call, settled in its
+    PR with a blind check.
+  - *Order.* WP-2348 (filed the same day, from #2105) finds that the same
+    solve loses the planted anisotropy as the reflection count grows, and
+    suspects the rcond cut on unequilibrated columns (their norms span about
+    ten decades here). Make the solve right there first, on its planted
+    fixture, and then make it cheaper here. A faster solve is checked against
+    that fixture, which the reporter asked for.
+  - *The cost a caller reads before choosing.* `refine.py`'s `stage_reports`
+    docstring and the skill's `references/series.md` give 4.7-5.7× on NAC.
+    The skill's `references/history.md:30` still gives "≈2.5–2.8× the fit's
+    wall clock" and calls the cost flat per stage, which is the figure the
+    reporter's scripts read. Its line 10 ("The first thing to do with a fit is
+    read the report at every stage") reads as a default for every fit, against
+    the same page's WP-1064 finding that unasked rungs bought no better
+    decisions. None says that the cost grows with the square of the reflection
+    count. Each should name that growth, about four solves of
+    npts × (2·n_group)² per phase per rung, and say to sample rungs on a large
+    cell. In the skill, as a direction without the evidence (Yue's ruling of
+    2026-11-30, `docs/rulings.md`).
+  - *Priority.* A user is now at the wall, which moves this WP's row from P3
+    to P2. PR #2106 makes the same re-rating on WP-2347's audit. The line is
+    left for that PR to change, so the two edits do not conflict.
 
 ## Non-goals
 

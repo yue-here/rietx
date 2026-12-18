@@ -26,11 +26,13 @@ import pytest
 import rietx as rx
 from rietx import compare_app
 from rietx._about import STATE_DIR_ENV
+from rietx.model.forward import compile_model
 from rietx.schemas.instrument import (
     HUMP_FWHM_MIN,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
 )
+from rietx.schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
 from rietx.viz import compare as cmp
 from rietx.viz import theme
 
@@ -55,6 +57,25 @@ def _dump(model) -> dict:
     return json.loads(model.model_dump_json())
 
 
+def _plan_dump(plan) -> dict:
+    """Every field of a plan, its own and each stage's.
+
+    Comparing the stage lists alone missed the plan's own fields: after
+    WP-2222 turned the closing stage off by default, every standard ran
+    without it while each suite declared it (WP-2036)."""
+    return _dump(PlanSpec.from_plan(plan))
+
+
+def test_every_standard_declares_the_suites_closing_stage():
+    """``nac`` too, which has no builder to compare against: its suite,
+    ``tests/test_acceptance_nac``, declares the same closing stage."""
+    for standard in cmp.STANDARDS:
+        if not standard.available(DATA_DIR):
+            continue
+        plan = standard.build(DATA_DIR).plan
+        assert plan.closing_window_tol == CLOSING_WINDOW_TOL, standard.key
+
+
 @pytest.mark.parametrize("key, phase_fn", [
     ("corundum", corundum_phase),
     ("zincite", zincite_phase),
@@ -74,10 +95,7 @@ def test_qarr_standards_match_the_acceptance_builders(key, phase_fn):
     assert got == want
 
     assert _dump(inputs.instrument) == _dump(qarr_instrument())
-    assert [(s.name, list(s.turn_on), s.seed, s.strain_seed)
-            for s in inputs.plan.stages] == \
-           [(s.name, list(s.turn_on), s.seed, s.strain_seed)
-            for s in qpa_plan().stages]
+    assert _plan_dump(inputs.plan) == _plan_dump(qpa_plan())
 
 
 def test_srm660c_standard_matches_the_acceptance_builder():
@@ -90,10 +108,7 @@ def test_srm660c_standard_matches_the_acceptance_builder():
     assert _dump(inputs.structure) == _dump(structure)
     assert _dump(inputs.instrument) == _dump(instrument)
     assert np.allclose(inputs.data.two_theta, data.two_theta)
-    assert [(s.name, list(s.turn_on), s.seed, s.strain_seed)
-            for s in inputs.plan.stages] == \
-           [(s.name, list(s.turn_on), s.seed, s.strain_seed)
-            for s in _nist_calibrated_plan().stages]
+    assert _plan_dump(inputs.plan) == _plan_dump(_nist_calibrated_plan())
     # the calibrated-goniometer plan: zero_shift must never be freed
     freed = {g for s in inputs.plan.stages for g in s.turn_on}
     assert "instrument.zero_shift" not in freed
@@ -142,8 +157,7 @@ def test_lab6_capillary_standard_matches_the_acceptance_builder():
         got["geometry"][field] = want["geometry"][field] = None
     assert got == want
     assert inputs.two_theta_limits == LIMITS
-    assert [(s.name, list(s.turn_on)) for s in inputs.plan.stages] == \
-           [(s.name, list(s.turn_on)) for s in _plan().stages]
+    assert _plan_dump(inputs.plan) == _plan_dump(_plan())
 
 
 def test_fap_standard_matches_the_acceptance_builder():
@@ -166,9 +180,7 @@ def test_fap_standard_matches_the_acceptance_builder():
     assert inputs.data.excluded_regions == data.excluded_regions
     assert np.array_equal(inputs.data.intensity, data.intensity)
     assert inputs.two_theta_limits is None
-    assert [(s.name, list(s.turn_on)) for s in inputs.plan.stages] == \
-           [(s.name, list(s.turn_on)) for s in _gsas_protocol_plan().stages]
-    assert inputs.plan.intermediate_ftol == _gsas_protocol_plan().intermediate_ftol
+    assert _plan_dump(inputs.plan) == _plan_dump(_gsas_protocol_plan())
 
 
 def test_every_standard_declares_which_of_its_files_is_the_measurement():
@@ -321,6 +333,42 @@ def test_hump_variant_declares_a_broad_peak_and_frees_it_late():
     # the baseline must not carry it — the variant is the only difference
     assert cmp.STANDARD_BY_KEY["nac"].build(DATA_DIR).instrument.extra_components \
         == []
+
+
+@pytest.mark.parametrize("key", ["srm660c", "nac"])
+def test_tail_variant_declares_a_constant_extent_off_zero_and_frees_it_late(key):
+    """A stage of its own, appended for the hump's reason, freeing the one
+    coefficient it declared and nothing a standard already had.
+
+    The seed is the field that matters: at m0 = 0 the tail's column is the
+    zero shift's (a tail moves every centroid by the same 0.14·m to first
+    order), so the variant must start off zero, below the line, at the
+    instrument's own width scale — a synchrotron standard's seed is a tenth
+    of a lab one's.  The compiled model is the check that no refusal (a box,
+    a Voigt shape) meets the declaration on the standards this offers it to.
+    """
+    standard = cmp.STANDARD_BY_KEY[key]
+    if not standard.available(DATA_DIR):
+        pytest.skip(f"{key} data not present")
+    inputs = standard.build(DATA_DIR)
+    n_before = len(inputs.plan.stages)
+    cmp.VARIANT_BY_KEY["tail"].apply(inputs)
+
+    assert len(inputs.plan.stages) == n_before + 1
+    stage = inputs.plan.stages[-1]
+    assert stage.name == "tail"
+    assert stage.turn_on == ["instrument.peak_equations.0.m0"]
+
+    (equation,) = inputs.instrument.peak_equations
+    assert equation.target == "tail_extent"
+    assert equation.expression == "m0"
+    seed = equation.coefficients["m0"].value
+    width = np.sqrt(inputs.instrument.profile.w.value)
+    assert -2.0 * width < seed < -0.5 * width
+
+    compile_model(inputs.structure, inputs.instrument, inputs.data)
+    # the baseline must not carry it — the variant is the only difference
+    assert standard.build(DATA_DIR).instrument.peak_equations == []
 
 
 def test_fixed_curve_scale_variant_covers_the_range_it_will_be_asked_about():

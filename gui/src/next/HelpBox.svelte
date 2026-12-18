@@ -8,6 +8,7 @@
    * Close and a resize close it; Esc is taken in the capture phase, so it
    * backs out of the box and no further.
    */
+  import { modifier } from "../lib/statusbar";
   import type { HelpBoxEntry } from "./helpbox";
 
   let {
@@ -20,6 +21,10 @@
     label: string;
     docsUrl?: string | null;
   } = $props();
+
+  /** The palette has no button: every box names its key at the foot instead
+   *  (WP-2214 row 13), in the palette command's own words. */
+  const paletteKey = `${modifier(typeof navigator === "undefined" ? "" : navigator.platform ?? "")}K`;
 
   let open = $state(false);
   let button: HTMLButtonElement | undefined = $state();
@@ -85,9 +90,8 @@
     <div class="foot">
       {#if manual}
         <a class="link" href={manual} target="_blank" rel="noopener">Open in the manual</a>
-      {:else}
-        <span></span>
       {/if}
+      <span class="keys">Show all commands <kbd>{paletteKey}</kbd></span>
       <button class="ghost" onclick={() => close(true)}>Close</button>
     </div>
   </div>
@@ -97,7 +101,6 @@
   .help {
     align-self: center;
     margin-left: auto;
-    font-weight: 600;
     color: var(--muted);
   }
 
@@ -137,9 +140,21 @@
 
   .foot {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
     align-items: center;
     padding-top: 8px;
     border-top: 1px solid var(--line);
+  }
+
+  /* the key's hint is secondary text: the muted ink, at its neighbours' size */
+  .keys {
+    margin-left: auto;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .keys kbd {
+    font: inherit;
   }
 </style>

@@ -62,7 +62,10 @@ answer the same kind of question:
   `data` dict is declared open on both sides, so a new key in it is the contract
   working rather than a change to it. A new event kind bumps, and so did the run
   header line (version 3), which a reader validating every line as an event
-  would refuse.
+  would refuse. Version 4 added the `solve_start`, `solve_step` and `solve_end`
+  kinds, and a line's `v` is now checked against its kind: a kind is refused
+  on a line claiming a version older than the one that introduced it, and a
+  newer `v` with a known kind is read.
 - The report gates and thresholds (`Capabilities.report_thresholds_version`) and
   the indexing gates (`Capabilities.indexing_thresholds_version`).
 - The expression grammar (`Capabilities.expression_grammar_version`), the
@@ -99,7 +102,8 @@ Even in a preview, some parts move more than others, and the ones expected
 to move are declared rather than left to be inferred:
 
 - The GUI's HTTP routes. The application itself is documented in
-  [](../start/gui-quickstart.md), [](gui-guide.md) and [](gui-power.md), and stopped
+  [](../start/gui-quickstart.md), [](gui-guide.md), [](gui-menus.md),
+  [](gui-workflows.md) and [](gui-power.md), and stopped
   being a beta feature when those landed; its wire surface did not. A route may
   be added, renamed or split in any release, and the route table in
   [](gui-power.md) describes the one this release serves. Two things about the
@@ -109,8 +113,13 @@ to move are declared rather than left to be inferred:
 - The `.rxt` text document. It is rendered in-session and never persisted, so
   nothing accumulates in it. If it ever becomes a saved
   file, its `Capabilities.textdoc_format_version` starts moving.
-- A series is session-scoped. `refine_sequential` returns its result and
-  writes one history tree per pattern, but the series itself is not a saved
+- A series saved by the GUI. It lives in the project's `series/` folder,
+  and its document `series.json` carries its own `format_version`, starting at
+  `"1"`, beside the project format, which it does not move. A build meeting a
+  series of another major version opens the project, shows no series, and
+  writes nothing over it. An older rietx, which knows no such folder, opens the
+  project and ignores it. In Python, `refine_sequential` returns its result and
+  writes one history tree per pattern, and the series itself is not a saved
   document.
 - Indexing is provisional as a subsystem. `pick_peaks`, `index_pattern`
   and `determine_extinction_symbol`, the answer types they return
@@ -141,7 +150,7 @@ to move are declared rather than left to be inferred:
   than refused, and an unknown key in one of the JSON sidecars is ignored.
 - Magnetic structure *determination* is provisional as a subsystem.
   `solve_magnetic` and the answer it returns (`rietx.strategy.magnetic`:
-  `MagneticSolution`, `MagneticTrial`, `MomentRow`) are listed in
+  `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`) are listed in
   [API: techniques](api-techniques.md). The *chain* is settled (a propagation vector, candidate
   models per k, one trial refinement per powder-equivalence class, a ranked
   list with an abstention) and the criterion is not: it is a ΔBIC

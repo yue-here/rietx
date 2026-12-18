@@ -41,7 +41,7 @@ from .topas_refined import (
     Slot,
     number,
     render_slots,
-    stored_free_paths,
+    stored_rows,
     topas_scale_factor,
 )
 
@@ -57,8 +57,10 @@ _MOMENT_KEYS = ("mlx", "mly", "mlz")
 #: TCH (1987) and rietx have 0.11116.
 _TCH_GAMMA = (2.69269, 2.42843, 4.47163, 0.07842)
 _TCH_ETA = (1.36603, -0.47719, 0.11116)
-#: rietx's Sabine extinction prefactor (``model.extinction``).
+#: rietx's Sabine extinction prefactor (``model.extinction``): X-ray, with
+#: the unpolarised (1 + cos²2θ)/2 beside it, and neutron, for |F|² in fm².
 _SABINE_XPOL = 0.079411
+_SABINE_NEUTRON = 0.01
 #: rietx's Laue factor is e^(−x)·[I₀(x) + I₁(x)], and TOPAS's expression
 #: language has no Bessel function (Technical Reference, Table 3-1). So the file
 #: spells Abramowitz & Stegun (1964), *Handbook of Mathematical Functions*, NBS
@@ -370,17 +372,38 @@ def _profile_items(instrument, ip, phase, refined: RefinedSet, *, magnetic: bool
     equations in rietx's own terms, by their physics (size ↔ 1/cosθ, strain ↔
     tanθ), so no program's X/Y letters are involved.
     """
+    from .export_loss import lost
     prof = instrument.profile
     kind = getattr(prof, "shape", None)
-    if kind != "tchz_pv":
-        raise ValueError(
-            f"instrument.profile is {type(prof).__name__} ({kind!r}); only the "
-            f"TCHZ pseudo-Voigt has a TOPAS statement here (peak_type pv with "
-            f"rietx's width laws). Write the structure alone (no instrument=)")
+    if kind != "tchz_pv" and ip == 0:
+        lost(f"instrument.profile is {type(prof).__name__} ({kind!r}); only the "
+             f"TCHZ pseudo-Voigt has a TOPAS statement here (peak_type pv with "
+             f"rietx's width laws). Write the structure alone (no instrument=)",
+             where="instrument.profile.shape",
+             message="Exact Voigt peak shape. The file states the "
+                     "Thompson-Cox-Hastings pseudo-Voigt with the same widths.",
+             setting="Exact Voigt peak shape", instead="as TCH pseudo-Voigt")
     if getattr(phase, "microstrain", None) is not None:
-        raise ValueError(
-            f"phase {phase.name!r} carries a Stephens microstrain block, which "
-            f"this writer does not state in TOPAS; write without instrument=")
+        lost(f"phase {phase.name!r} carries a Stephens microstrain block, which "
+             f"this writer does not state in TOPAS; write without instrument=",
+             where=f"phases.{ip}.microstrain",
+             message=f"Anisotropic strain on {phase.name}. The file states "
+                     f"the phase's other widths, with no Lorentzian strain.",
+             setting="Anisotropic strain")
+    from ...schemas.instrument import box_in_use, tail_in_use
+
+    if box_in_use(prof) and ip == 0:
+        lost("instrument.profile declares the monochromator box (box_a, "
+             "box_b), which this writer does not state in TOPAS; write without "
+             "instrument=", where="instrument.profile.box_a",
+             message="Monochromator box width. The file states the peak shape "
+                     "without it.", setting="Monochromator box")
+    if tail_in_use(instrument) and ip == 0:
+        lost("instrument declares a tail_extent peak equation (the one-sided "
+             "exponential tail), which this writer does not state in TOPAS; "
+             "write without instrument=", where="instrument.profile.tail_extent",
+             message="Peak tail. The file states the peak shape without it.",
+             setting="Peak tail")
 
     def aff(path, param):
         return refined.affine(path, param.value)
@@ -389,7 +412,12 @@ def _profile_items(instrument, ip, phase, refined: RefinedSet, *, magnetic: bool
     v = aff("instrument.profile.v", prof.v)
     w = aff("instrument.profile.w", prof.w)
     x = aff("instrument.profile.x", prof.x) + aff(_p(ip, "lor_size"), phase.lor_size)
-    y = aff("instrument.profile.y", prof.y) + aff(_p(ip, "lor_strain"), phase.lor_strain)
+    # a Stephens block replaces lor_strain, whose stored value rietx then
+    # ignores (CompiledModel.lor_strain_term), so the file states it as 0,
+    # as the FullProf writer does
+    y = aff("instrument.profile.y", prof.y) + (
+        0.0 if getattr(phase, "microstrain", None) is not None
+        else aff(_p(ip, "lor_strain"), phase.lor_strain))
     u = u + aff(_p(ip, "gauss_strain"), phase.gauss_strain)
     z = aff(_p(ip, "gauss_size"), phase.gauss_size)
     if magnetic:
@@ -417,6 +445,8 @@ def _extinction_items(instrument, ip, phase, refined: RefinedSet) -> list:
     (1988), *Acta Cryst.* A44, 374 (the references ``model.extinction`` lists).
 
     E = E_B sin²θ + E_L cos²θ with x = ext·|F|²·(λ/V)²·Xpol, E_B = (1 + x)^-½,
+    Xpol = 0.079411·(1 + cos²2θ)/2 for X-rays and 0.01 for neutrons (|F|² in
+    fm², no polarisation factor),
     and E_L = e^(−x)·[I₀(x) + I₁(x)] (``model.extinction``). TOPAS has no
     Bessel function, so E_L is written as Abramowitz & Stegun's polynomials
     (1964, eqs 9.8.1-9.8.4), within ``_LAUE_SPELLING_REL`` of rietx's, and the
@@ -441,8 +471,11 @@ def _extinction_items(instrument, ip, phase, refined: RefinedSet) -> list:
     f2 = "(A01^2 + B01^2 + A11^2 + B11^2)"
     if instrument.source.kind == "neutron_cw":
         f2 = "100*" + f2          # barn -> fm²
-    xv = (f"({{0}}*{f2}*({number(lam)}/Get(cell_volume))^2*{number(_SABINE_XPOL)}"
-          f"*(1 + Cos(2*Th)^2)/2)")
+        xv = (f"({{0}}*{f2}*({number(lam)}/Get(cell_volume))^2"
+              f"*{number(_SABINE_NEUTRON)})")
+    else:
+        xv = (f"({{0}}*{f2}*({number(lam)}/Get(cell_volume))^2"
+              f"*{number(_SABINE_XPOL)}*(1 + Cos(2*Th)^2)/2)")
     sw = number(_BESSEL_SWITCH)
     small = (f"Exp(-{xv})*({_horner(_I0_SMALL, f'({xv}/{sw})^2')}"
              f" + {xv}*{_horner(_I1_SMALL, f'({xv}/{sw})^2')})")
@@ -539,9 +572,14 @@ def background_items(instrument, tt, mask, sigma, refined: RefinedSet,
         return [f"  bkg {'@ ' if free else '! '}"
                 + " ".join(number(c.value) for c in bkg.coefficients) + "\n"]
     if not isinstance(bkg, BackgroundPSpline):
-        raise ValueError(
-            f"a {type(bkg).__name__} background has no TOPAS statement here; "
-            f"write the structure alone (no instrument=)")
+        from .export_loss import lost
+        lost(f"a {type(bkg).__name__} background has no TOPAS statement here; "
+             f"write the structure alone (no instrument=)",
+             where="instrument.background",
+             message=f"{type(bkg).__name__} background. The file states none, "
+                     f"so TOPAS fits the pattern with no background.",
+             setting="Background")
+        return []
     items: list = []
     for k, c in enumerate(bkg.coefficients):
         path = f"instrument.background.c{k}"
@@ -624,9 +662,14 @@ def _lp_factor(instrument) -> str:
         return "LP_Factor(90)"
     k = float(instrument.source.polarization.value)
     if not 0.5 <= k <= 1.0:
-        raise ValueError(
-            f"a polarisation K = {k!r} has no TOPAS LP_Factor (cos² c = (1-K)/K "
-            f"needs 1/2 <= K <= 1)")
+        from .export_loss import lost
+        lost(f"a polarisation K = {k!r} has no TOPAS LP_Factor (cos² c = (1-K)/K "
+             f"needs 1/2 <= K <= 1)", where="instrument.source.polarization",
+             message=f"Polarisation K = {k:g}. The file states the nearest "
+                     f"LP_Factor can, K = {min(max(k, 0.5), 1.0):g}.",
+             setting="Polarisation factor",
+             instead=f"as K = {min(max(k, 0.5), 1.0):g}")
+        k = min(max(k, 0.5), 1.0)
     c = math.degrees(math.acos(math.sqrt((1.0 - k) / k)))
     return f"LP_Factor({number(c)})"
 
@@ -639,24 +682,67 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     source = instrument.source
     if source.kind not in ("neutron_cw", "xray_cw"):
         raise ValueError(f"a {source.kind!r} source has no TOPAS statement here")
+    from .export_loss import lost
     geom = instrument.geometry
+    bb = geom.kind == "bragg_brentano"
+    from ...help import _setting_words
     for name in ("sample_transparency", "capillary_offset_along_beam",
                  "capillary_offset_across_beam"):
+        if name == "sample_transparency" and bb:
+            continue    # a th2_offset equation below
         p = getattr(geom, name, None)
         if p is not None and (p.value != 0.0 or refined.is_free(f"instrument.geometry.{name}")):
-            raise ValueError(
-                f"instrument.geometry.{name} = {p.value!r} has no measured TOPAS "
-                f"mapping in this writer; refused rather than dropped")
+            lost(f"instrument.geometry.{name} = {p.value!r} has no measured TOPAS "
+                 f"mapping in this writer; refused rather than dropped",
+                 where=f"instrument.geometry.{name}",
+                 message=(f"{_setting_words([f'instrument.geometry.{name}'])} "
+                          f"{p.value:g}. The file states none."),
+                 setting=_setting_words([f"instrument.geometry.{name}"]))
     for name in ("mu_r", "mu_t", "surface_roughness"):
         if getattr(geom, name, None) is not None:
-            raise ValueError(
-                f"instrument.geometry.{name} is set; the absorption corrections "
-                f"have no measured TOPAS mapping in this writer, refused rather "
-                f"than dropped")
+            lost(f"instrument.geometry.{name} is set; the absorption corrections "
+                 f"have no measured TOPAS mapping in this writer, refused rather "
+                 f"than dropped", where=f"instrument.geometry.{name}",
+                 message=("Surface roughness" if name == "surface_roughness"
+                          else "Absorption correction")
+                 + ". The file states none.",
+                 setting=("Surface roughness" if name == "surface_roughness"
+                          else "Absorption correction"))
+    from .export_loss import export_strict
+
+    # the absorption rietx applies with neither mu_r nor mu_t stated, as the
+    # FullProf writer's `_instrument_terms` names it: a mu_r estimated from a
+    # capillary radius, a finite thickness without a stated mu_t, and the
+    # transmission plate's sec(theta) volume factor
+    implied = None
+    if geom.kind == "flat_plate_transmission":
+        implied = "instrument.geometry.kind"
+    elif (geom.kind == "debye_scherrer" and geom.mu_r is None
+          and geom.capillary_radius_mm is not None):
+        implied = "instrument.geometry.capillary_radius_mm"
+    elif geom.mu_t is None and geom.thickness_mm is not None:
+        implied = "instrument.geometry.thickness_mm"
+    # under the default the writer has always written these silently, and
+    # whether it should refuse them is the open question on the writers'
+    # default (WP-2378); under strict=False the file is the GUI's export, so
+    # the loss is named
+    if implied is not None and not export_strict():
+        lost(f"{implied} makes rietx apply an absorption correction, which has "
+             f"no measured TOPAS mapping in this writer; refused rather than "
+             f"dropped", where=implied,
+             message="Absorption correction. The file states none.",
+             setting="Absorption correction")
     if getattr(source, "harmonics", None):
-        raise ValueError("a λ/n harmonic has no TOPAS statement in this writer")
+        lost("a λ/n harmonic has no TOPAS statement in this writer",
+             where="instrument.source.harmonics",
+             message="Harmonic contamination. The file states none.",
+             setting="Harmonic contamination")
     if instrument.extra_components:
-        raise ValueError("Instrument.extra_components have no TOPAS statement here")
+        lost("Instrument.extra_components have no TOPAS statement here",
+             where="instrument.extra_components",
+             message=f"{len(instrument.extra_components)} extra background "
+                     f"component(s). The file states none.",
+             setting="Extra background peaks")
     if any(ch in data_name for ch in '"\r\n'):
         raise ValueError(
             f"data file name {data_name!r} cannot be written to a TOPAS `.inp`: "
@@ -695,6 +781,14 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
         # unit measured against TOPAS 6 on the X-ray case
         items += ["  th2_offset = ", Expr(f"-2*Rad*{{0}}*Cos(Th)/{number(radius)}",
                                           [sd_aff]), ";\n"]
+    tr = geom.sample_transparency
+    tr_aff = refined.affine("instrument.geometry.sample_transparency", tr.value)
+    if bb and (tr_aff.terms or tr_aff.const != 0.0):
+        # rietx's transparency law, Δ2θ = -t·sin 2θ rad (model.corrections.
+        # transparency_shift_deg), as the same th2_offset equation in degrees
+        # (WP-2378): the keyword, its unit and its sign are the displacement
+        # line's measured ones above, and only the angular factor differs
+        items += ["  th2_offset = ", Expr("-Rad*{0}*Sin(2*Th)", [tr_aff]), ";\n"]
     sl = refined.affine("instrument.geometry.axial_sl", geom.axial_sl.value) \
         if getattr(geom, "axial_sl", None) is not None else Affine({}, 0.0)
     hl = refined.affine("instrument.geometry.axial_hl", geom.axial_hl.value) \
@@ -757,7 +851,8 @@ def whole_input(structure, *, refined: RefinedSet, scale: str, instrument=None,
         notes.append("scale: rietx's own Phase.scale, NOT TOPAS's convention "
                      "(TOPAS's is x100 for neutrons, xK for X-rays)")
     if refined.from_stored_flags:
-        notes.append("free set: each Parameter.vary as stored (no free= given)")
+        notes.append("free set: each Parameter.vary as stored, read through the space "
+                     "group's ties and fixed values (no free= given)")
     elif refined.rows is None and refined.free_paths is not None:
         notes.append("free set given without ties: a tied copy refines as its own "
                      "parameter (pass the Refinement to free= for the ties)")
@@ -940,7 +1035,7 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
         else:
             magnetic_numbers[ip] = number_
     stored = free is None
-    refined = RefinedSet(stored_free_paths(structure) if stored else free, structure)
+    refined = RefinedSet(stored_rows(structure) if stored else free, structure)
     refined.from_stored_flags = stored
 
     def species_of(atom, with_moment):

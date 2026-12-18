@@ -585,6 +585,37 @@ def test_no_planning_doc_links_something_gitignored():
     )
 
 
+# A review page's pictures live outside the repository (the maintainer, 2026-12-16,
+# WP-2377).  `.gitignore` drops a PNG under docs/wp/, and this sees `git add -f`.
+_PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+
+
+def pictures_under_wp(tracked: list[str]) -> list[str]:
+    return [p for p in tracked
+            if p.startswith("docs/wp/") and p.lower().endswith(_PICTURES)]
+
+
+def test_no_picture_is_tracked_under_docs_wp():
+    import subprocess
+
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True,
+    ).stdout.split("\0")
+    assert "docs/wp/TEMPLATE.md" in listed, "git listed no work package"
+    found = pictures_under_wp(listed)
+    assert not found, (
+        "a picture is tracked under docs/wp/. Put the review page in the review "
+        "repository (docs/wp/TEMPLATE-screenshots.md) and link it:\n" + "\n".join(found))
+
+
+def test_a_planted_picture_under_docs_wp_is_found():
+    assert pictures_under_wp([
+        "docs/wp/x.png", "docs/wp/9999-screenshots/sub/A.PNG", "docs/wp/9999-x.md",
+        "docs/docs/figures/kept.png", "docs/landing/img/kept.png",
+    ]) == ["docs/wp/x.png", "docs/wp/9999-screenshots/sub/A.PNG"]
+
+
 def test_every_shipped_milestone_row_names_its_record():
     """A ✅ milestone row must link a record file; the link test resolves it.
 
@@ -1052,3 +1083,64 @@ def test_every_wp_and_citation_the_protocol_names_resolves():
         "author-year citations resolving neither in docs/docs/references.bib "
         f"nor inline: {sorted(set(unresolved))}"
     )
+
+
+# The rulings register (WP-2238, part 2).  A session reads it whole before it
+# settles a call or brings one, so its size is capped here, and a quote that
+# drifted from its record would settle the next call on words nobody said.
+RULINGS = ROOT / "docs" / "rulings.md"
+RULINGS_CEILING_BYTES = 20_000
+_RULING_ENTRY = re.compile(r"^- \*\*\d{4}-\d{2}-\d{2}", re.MULTILINE)
+_QUOTE = re.compile(r'"([^"\n]+(?:\n[^"\n]+)*)"')
+_CODE_SPAN = re.compile(r"`[^`]*`")  # `kind="x"` is code, not his words
+
+
+def _plain(text: str) -> str:
+    """Whitespace, emphasis and blockquote marks aside: a quote may wrap."""
+    text = re.sub(r"^\s*>\s?", "", text, flags=re.MULTILINE)
+    return " ".join(text.replace("*", "").split())
+
+
+def _ruling_entries() -> list[str]:
+    text = RULINGS.read_text(encoding="utf-8")
+    starts = [m.start() for m in _RULING_ENTRY.finditer(text)]
+    entries = []
+    for i, start in enumerate(starts):
+        end = starts[i + 1] if i + 1 < len(starts) else len(text)
+        block = text[start:end]
+        cut = re.search(r"\n\s*\n|\n#", block)  # an entry ends at a blank line or a heading
+        entries.append(block[: cut.start()] if cut else block)
+    return entries
+
+
+def test_rulings_register_stays_under_its_ceiling():
+    size = len(RULINGS.read_bytes())
+    assert size <= RULINGS_CEILING_BYTES, (
+        f"docs/rulings.md is {size} bytes, over its {RULINGS_CEILING_BYTES} ceiling. "
+        "Pay for a new entry with a cut: move a ruling that became a design rule to "
+        "§ Promoted, or fold two entries one principle covers.")
+
+
+def test_each_ruling_quote_is_found_at_its_source():
+    entries = _ruling_entries()
+    assert len(entries) > 10, "the register's entry parse broke"
+    problems: list[str] = []
+    for entry in entries:
+        head = entry.splitlines()[0][:70]
+        sources = [RULINGS.parent / t.split("#", 1)[0]
+                   for t in _LINK_RE.findall(entry)
+                   if not t.startswith(("http://", "https://", "#"))]
+        sources = [p for p in sources if p.is_file()]
+        if not sources:
+            if "(recorded here)" not in entry:
+                problems.append(f"{head}: no source file linked, and not marked (recorded here)")
+            continue
+        prose = _CODE_SPAN.sub("", entry)
+        if prose.count('"') % 2:
+            problems.append(f"{head}: an odd number of quote marks pairs the wrong spans")
+            continue
+        bodies = [_plain(p.read_text(encoding="utf-8")) for p in sources]
+        for quote in _QUOTE.findall(prose):
+            if not any(_plain(quote) in body for body in bodies):
+                problems.append(f"{head}: quote not found at its source: {quote[:60]!r}")
+    assert not problems, "docs/rulings.md:\n" + "\n".join(problems)

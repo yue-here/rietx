@@ -1,6 +1,6 @@
 # WP-1997 — the direct-space solver on main: site classes, kernels, chemistry, engine and entry point
 
-Milestone: structure-solution · Status: 🔄 2026-11-05 — the site classes (PR #1013), the solve kernels' crate source (PR #1015) and the chemistry terms (PR #1016) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the engine and the entry point remain
+Milestone: structure-solution · Status: 🔄 2026-12-07 — the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
 Depends on: 1902 (shipped, the cost); 1901 soft (the map, needed only by completion); 1940 (shipped, the kernel crate)
 Priority: P2 2026-10-17 — a feature the open milestone was opened for, and three outside PRs (#1013, #1015, #1016) wait on this number
 
@@ -84,6 +84,96 @@ entries at the time):
 
 ### Inherited
 
+- **2026-12-09, from WP-2343 (pore content).** A `FreeSite` on a position with no free
+  coordinate is held by the search (`solve/moves.py:262`), so a pore centre on such a
+  position already enters the solve cost as fixed content, at the occupancy and B declared.
+  A pore centre on a position with a free coordinate has no way to be held, and its
+  occupancy and B never refine during a search. Whether either matters waits on Yue's
+  choice of form in WP-2343. Nothing to do until the ruling.
+- **2026-12-08, from the issue triage: four solver defects, each reproduced at
+  `be05e4760`** (macOS arm64, `[dev]`, the issues' own synthetic scripts, numbers
+  matching the issues to every printed digit). All four should be fixed before
+  `solve_structure` is exported. #2076 and #2081 share a seam (which reflection
+  list and which Ω columns a cost carries), so #2081 goes first.
+  - **#2081: `SolveCost.from_model` drops the column of every reflection the held
+    structure extinguishes exactly.** It reads Ω's factor as intensity over the
+    held |F|² and zeroes it where that |F|² is 0 (`cost.py`, `omega_lines`'
+    `ref > 0`), so a held atom on a special position or at a pseudo-translating
+    coordinate empties those columns. Noise-free Imma data on an Immm list with
+    Sr held at (0, ¼, z): 4 of 85 columns empty and a floor of 84.18 where it
+    should be 0; the generic-position and `blind_structure` arms give 0 empty
+    columns and floor 0. Under `nuisance="pawley"` the nuisance phase keeps 81
+    of 85 columns. Which reflections drop is decided by rounding (34 of the 38
+    extinguished ones sum to ~1e-28 and survive). `from_pawley` blinds its
+    structure and is unaffected. `_refuse_silent_absence` checks satellites and
+    off-line-0 nuisance reflections, not this. The issue's options: (a) a third
+    refusal case there, read-only, so every accepted cost stays byte-identical
+    (the shape #648 gave the other two); (b) read the factor from the compile
+    without the held atoms (a new accessor beside `_total_f2`, re-running the Ω
+    acceptance test); (c) a new signature that blinds, duplicating
+    `from_pawley`. Also a defect of WP-1902's cost (✅), placed here because
+    this WP owns the solver on main and #2076's fix rests on it.
+  - **#2076: the group race scores every candidate on the cost's own
+    reflection list.** `workflow.py` builds each candidate's `Scattering` on
+    `cost.hkl` and `_group_phase` changes only the symbol, so a candidate whose
+    Laue group is below the cost's, or which allows a reflection the list lacks,
+    gets a wrong χ², and the race ranks every group's candidates by χ² in one
+    list. Reproduced: a P4/m truth scores χ²/floor 1.008 on a P1 list and 1.440
+    on a P4/mmm list (a P4/mmm-symmetric positive arm agrees to 1.6e-14); a
+    race of [Pna2₁, P112₁] on a Pna2₁ cost, data from P112₁, leads with a
+    1.087 structure that beats both the truth (1.175) and its mirror (1.172) on
+    that list, while on the P112₁ list the truth scores 1.080 and the race's
+    leader 1.079. No check on `space_groups=` compares a candidate with the
+    cost's list. The reporter posted "Ruled by Mike, 2026-12-07" for option
+    (b): refuse a candidate unless the cost's Laue group is contained in its
+    own and every reflection it allows is in the list, naming the remedy, and
+    race several groups on one form built on their lowest common list
+    (provisional: revisit if a 100-plus-atom case costs more than 5× per
+    evaluation there). Solver decisions are not among the paths delegated to
+    Mike (`docs/rulings.md`: magnetic and distortion modes), so that reads as
+    the contributor's proposal and the session working this settles it under
+    the funnel. The refusal half is Rule 4's new-API test (a call the code
+    cannot honour raises before any work, naming the fix). The race-form half
+    may instead refuse a multi-group race until S9 (#677) exists, which the
+    WP's non-goals fence; it amends #677 item 3 either way. Groups compare as
+    operations in one cell, never by symbol.
+  - **#2077: a composition whose site assignment has no free parameter stops
+    the run.** Every random structure is the same one, so the spread
+    `random_spread` reads is 0 and `Ladder.planned` raises `t_top 0.0 must be
+    positive and span 30.0 above 1` (`tempering.py`) before any search, naming
+    neither the composition nor a fix, and the run's other assignments are never
+    searched. In P4/m, `{"Sr": 1, "O": 1}` has 12 assignments, all fixed;
+    `{"Sr": 1, "O": 2}` has 28, 20 fixed. A declared `units=` set with no free
+    parameter raises the same way. The fixed truth of the CsCl-type toy scores
+    χ²/floor 1.0057 when scored once. The issue's fix: score a fixed assignment
+    once (cost plus clash term) and enter it in the race as a candidate, since
+    refusing it would drop the truth here; a composition whose assignments all
+    have a free parameter returns today's candidates bit for bit.
+  - **#2075: the solve reads a time-of-flight neutron source as X-ray.**
+    `Radiation.from_instrument` (`moves.py`) sets `neutron = src.kind ==
+    "neutron_cw"`, while the forward model treats every flight-time bank as
+    neutron. Latent: no `SolveCost` can be built from a bank (it needs the
+    derivative bases, which the bank model refuses), so it bites the day one can
+    (#193's rungs). Either fix closes it: read every neutron kind as neutron, or
+    refuse a source kind the solve has not been checked against. Acceptance: a
+    test over every source kind compares `.neutron` with the forward model's
+    own choice.
+- **2026-12-06, from WP-1515's close: notes for the S9 (#677) and S8 WPs when
+  they are cut.** Both are this WP's non-goals and neither has a WP yet. (1) From WP-2109's close
+  (2026-11-07): `SolveCost.from_model` builds the orbit layout whenever it gets a
+  `group`, and `from_pawley` always passes one, so every extraction pays for
+  orbits nothing reads until S9 exists. S9 decides whether to build them at
+  first use. The contributor's PR #1420 comment of 2026-11-05 raised this and a
+  redundant `group=` argument; neither has a ruling. (2) From WP-1919's close
+  (2026-11-01): #677 step 7 can start from `subgroups.maximal(group)`
+  (`crystallography/representation/subgroups.py`, PR #1189), which gives each
+  maximal subgroup with its (P, p) to the standard setting in exact arithmetic.
+  Issue #677 holds the whole design and its six open questions. (3) For S8,
+  the corpus, from the 2026-09-30 review of #562: grades are validated on a
+  public held-out set frozen before the run; a corpus file fetched "at test
+  time only" means a network fetch in the suite, and the precedent is that a
+  file with no grant is not vendored; COD (CC0) and IUCrData (CC-BY) each need
+  a `tests/data/README.md` row.
 - **2026-11-29, from WP-2238: search constants close on a benchmark.**
   `generality.md` § The rule ("A search heuristic closes on a benchmark") lets the judge
   approve a solver constant that only shapes the search, and a `rietx.solve` default too,
@@ -206,6 +296,32 @@ cancelled run returns what it has.
   against the paper's text before they become constants.
 
 ## Handover log
+
+- **2026-12-07** — PR #1262, S2b, merged at 23:59Z on 2026-12-06 as `1f57c0a7a`, after
+  six review rounds and a merge gate. A caller can now run the direct-space solver end to
+  end through one function, watch its progress on the event stream, stop it, and resume
+  it from a checkpoint. The answer carries the engine's evidence and no grade, and nothing
+  is exported from `rietx`. The PR closed issue #998 (progress, checkpoint and resume) and
+  is part of #562. This entry was written by a ghostshift runner in the close-only PR #2061.
+  - *Done.* `solve.workflow.solve_structure` (the task's `solve_seed`) and its answer type,
+    which has no `structure` field; the `solve_*` events, at event schema version 4;
+    the checkpoint format `rietx-solve-checkpoint/1` with resume; and
+    `capabilities().solve_engines`. It is machinery only: `audit_delta` reported no row
+    changed, and no search setting has a default.
+  - *Not ticked.* The Entry point task stays open. The grade (`confidence`, the caveats,
+    `best_or_none`), the presets, every search default and the versioned thresholds
+    contract left the branch before it opened. They return as one heuristic PR, each with
+    its audit row and measurement, listed in #1262's body under "Machinery only". The
+    Engine task also stays open: `ATTRIBUTION.md` has none of its six rows.
+  - *Open, not blocking.* Michael's three round-2 follow-ups stay his, in their own PRs: a
+    stop that writes the in-flight seed's checkpoint, a solve branch in `rietx events`'
+    summary, and a `tests/shard_times.json` row for `tests/test_solve_entry.py`. Two
+    review notes are optional: `_group_phase` compares space-group symbols as strings, and
+    a candidate's `space_group` carries the caller's spelling rather than the phase's.
+  - *Next.* The Racing task, the first of the solver PR after the entry point, by its own
+    text; `solve_structure` stays unexported until it lands. Then the heuristic PR that
+    brings back the grade and the defaults. WP-1901's two deferred edits to
+    `rietx.solve` were waiting on this merge and are now free.
 
 - **2026-11-05** — PR #1419 raises the `rietx-kernels` pin and `KERNEL_FLOOR` to 1.4, now that 1.4.0 is on PyPI, moves `SOLVE_NAMES` into `KERNEL_NAMES` and adds the release note. That clears those clauses of the Engine task, and the rest of that task stays open.
 

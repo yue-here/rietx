@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-07 — held-at wording, docs, the record fields, the trajectory flag and `Refinement.qpa` are built (#1477, rulings of 2026-11-16/17 applied); one acceptance clause has no test yet (a supplied scale covariance reproducing a fit's own esd)
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P3 2026-10-31 — a view over what the fit already knows: `PHASE_UNCONSTRAINED` fires on the unseen phase, but the QPA row, the exported table and the series trajectory carry none of it
@@ -75,6 +75,56 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): three results of PR #1477 and PR #1598 no fast
+  test checks, and three messages.** WP-2374 planted small errors, one at a time, in the
+  lines PR #1477 and PR #1598 wrote and ran every fast test that executes each line. Each
+  error below changes a result or a message, and no test fails. These are missing tests: no
+  defect was found in the code. The judge's reading of each, and the test that would catch
+  it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are
+  those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is
+  still there and none is caught by a test changed since (how: WP-2374's handover entry of
+  that date).
+  - `conditional_on` away from a direct single fit (1477-05, -06). `refine._build_result` on
+    the replay path and `joint._build_result` each choose the flagged paths a QPA row is
+    conditional on. `!=` for `==` in either passes, because the tests assert the list on a
+    direct single fit only. The row then lists unrelated flagged paths and drops the bound.
+    Missing: replay the answer node of the issue-1213 `absorbed` fit and assert
+    `qpa.phases[1].conditional_on` is the `BOUND_HIT` paths; and a joint twin of
+    `test_a_bound_is_a_condition_and_a_floor_is_not`.
+  - `partial_occupancy_sites` (`optimize/qpa.py`, 1598-01). It came with PR #1598, whose
+    WP-1340 is closed, so it is filed with the open QPA work package. The full-occupancy
+    window can move from [0.98, 1.02] to [0.99, 1.03] and nothing fails: no test puts an
+    occupancy in either edge band. A site at 0.985 would then cost its phase the
+    per-formula-unit mole fractions. Missing: 0.985 reads as full and 1.025 as partial.
+  - Message text (1477-01 and -04, 1477-02, 1477-07). Each test checks that the message
+    fires and not what it says: the pattern's label on the `PHASE_UNCONSTRAINED` line of
+    `str()` of a `QPATrajectory`, the "N× the flag threshold" figure in
+    `_strain_flag_diagnostics`, and the "have none" clause of `Refinement.qpa`'s
+    shape-mismatch error.
+
+- **2026-11-16, from [1340](1340-qpa-on-a-molar-basis.md).** `PhaseQuantity` now
+  carries `mole_fraction` (per unit cell), `mole_fraction_formula_unit` (per
+  formula unit, `None` on every row unless every measured phase's Z is
+  established), their esds and `z_source`, and
+  `QuantitativePhaseAnalysis.formula_unit_withheld` says why the second column
+  is absent. `write_qpa_table` (`io/exporters.py`, `QPA_COLUMNS`) and
+  `qpa_trajectory` carry none of them. Since this WP already reopens both
+  surfaces, add the mole-fraction columns there too, with a `#` line quoting
+  `formula_unit_withheld` when it is set, so a table never shows a
+  per-formula-unit column on two bases.
+- **2026-12-02, from [2321](2321-a-structure-free-phase-beside-a-structural-one.md)
+  (PONKCS): a fraction can rest on a calibrated constant.** A phase holding extracted
+  intensities takes its Z·M·V as a cell mass calibrated on another mixture times its
+  refined volume. `PhaseQuantity.cell_mass_calibration` names that calibration, and
+  the phase's `z` and `molar_mass` are `None`. The constant's own esd is not in the
+  fraction's esd; its share is `PhaseQuantity.weight_fraction_calibration_stderr`
+  (WP-2321, #1969). The table, the trajectory and `write_qpa_table` should carry the
+  calibration and that share beside the fraction, since the fraction holds only for
+  specimens like the calibration mixture. One more from WP-2321's generality review:
+  the `MICROABSORPTION_SKIPPED` audit row's evidence names two causes where a
+  calibrated phase is now a third.
+
 - **2026-11-21, issue triage (#1653 items 1 and 2): two more fields the table and the
   trajectory do not carry.** WP-1942 (PR #1642, open on 2026-11-21) adds
   `PhaseQuantity.element_counts` and `QuantitativePhaseAnalysis.weight_fraction_covariance`.
@@ -92,6 +142,27 @@ The 1b docs recipe rests on one synthetic family and says so.
   structure-level `restraints`. That field arrives with #1642, so the join is that PR's to
   refuse or carry. If #1642 merges without it, the next issue triage files it.
 
+- **2026-12-01, from the issue triage (#1600, WP-1340's follow-ups): five QPA pieces the
+  molar basis left.** WP-1340 (PR #1598, mustachefeeling, open) adds mole fractions per unit
+  cell and per formula unit, `z_source`, `QPA_FORMULA_UNIT_WITHHELD` and a declared
+  `Phase.formula_units`; this WP's export half took its table columns. Left, each needing
+  a call before code: (1) a volume fraction, V_p ∝ S_p·V_p², with the caveat that it is the
+  crystalline solid at X-ray density, porosity and amorphous content not modelled; (2) a
+  molar range on `FractionProfile` (`schemas/fraction.py`), converted per grid point from
+  each refit's own QPA row and never from the range afterwards, since W is nonlinear in
+  every scale; (3) the CIF writer (`io/cif/blocks.py`, `_cell_formula_units_Z` near line 560)
+  writes Z, `_chemical_formula_sum` and the formula weight from the composition, so a
+  declared `formula_units = 4` on La0.6Sr0.4FeO3 gives z = 4 in `result.qpa` and Z = 1 in
+  the CIF, and the reader does not read `_cell_formula_units_Z` back; (4) a declared Z that
+  does not divide the resolved composition passes silently; (5) a definitional fraction's
+  esd reads `None` beside an unmeasured phase and 0.0 for a lone phase with a scale
+  covariance, older than WP-1340 (`weight_fraction_stderr`) and copied by the new esds.
+  Checked against the tree at `adc4fcd79`: `Phase.formula_units` is not on main (it is
+  #1598's); the writer derives Z from the composition; `FractionProfile` carries weight
+  fractions only. Items 3 and 4 are reader and writer output, settled per change; item 5
+  is one convention for all three esds, and the CLAUDE.md rule that an unmeasurable
+  quantity is absent rather than zero bears on it.
+
 ## Non-goals
 
 - Abstaining (`None`) on a `PHASE_UNCONSTRAINED` phase. Measured to drop 9/12 real sub-3σ fits.
@@ -102,21 +173,21 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ## Tasks
 
-- [ ] `PhaseQuantity.support_sigma` for every phase (the hold's significance, written whether
+- [x] `PhaseQuantity.support_sigma` for every phase (the hold's significance, written whether
       or not it fired) and `PhaseQuantity.conditional_on` (the phase's paths held at a handed-in
       value or ending at a bound, at the answer). Name the writer of each default at review;
       `None` where unmeasured.
-- [ ] `write_qpa_table` adds a `#` caveat per such phase; `qpa_trajectory` carries the flag per
+- [x] `write_qpa_table` adds a `#` caveat per such phase; `qpa_trajectory` carries the flag per
       point (mark or skip, as ruled).
-- [ ] `STRAIN_UNUSUALLY_LARGE` and `SIZE_UNUSUALLY_SMALL` say "held at" when the hold kept the
+- [x] `STRAIN_UNUSUALLY_LARGE` and `SIZE_UNUSUALLY_SMALL` say "held at" when the hold kept the
       value.
-- [ ] Docs: `docs/docs/reference/qpa.md` § One basin gains the absorbed case (a profile that
+- [x] Docs: `docs/docs/reference/qpa.md` § One basin gains the absorbed case (a profile that
       confirms the esd does not establish the phase exists; the rival-model refit, measured on
       one synthetic family) and a "Fractions at given values" section (the empty-stage route,
       why its esds are `None`, the `run_stage` trap, the values on `ref.structure`).
-- [ ] The QPA-at-values API as ruled, documented in the manual partition.
-- [ ] Tests (the issue's four cases as fixtures) + obs/calc/diff PNGs to `tests/output/`.
-- [ ] Skill: the `PHASE_UNCONSTRAINED` reference row names the new field; else none.
+- [x] The QPA-at-values API as ruled, documented in the manual partition.
+- [x] Tests (the issue's four cases as fixtures) + obs/calc/diff PNGs to `tests/output/`.
+- [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
 
 ## Acceptance
 
@@ -139,6 +210,73 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
 
 ## Handover log
 
+- **2026-12-07 (rulings round and round-2 answers, PR #1477, review round 3)** — the 2026-11-09 entry's "waits on the rulings" is out of date; this entry is the current state. *Built:* `PhaseQuantity.support_sigma` and `.conditional_on` (written by `_build_result` and the joint builder; `None` where nothing measured them; a joint row carries its own histogram's reading and the finding decides on the largest); the table's `#` caveat; `QPATrajectory.support_sigma`, `.conditional_on` and `.unconstrained` (a point whose pattern held the phase's structure is kept and marked, and a `conditional_on` of `None` is kept as `None`); `Refinement.qpa(data, scale_cov=None)`, which raises `ValueError` naming the case where there is no fraction to form and sets `QuantitativePhaseAnalysis.esd_basis` where a covariance was given; the skill's `QPA_FRACTION_RANGE` row (quotes the range only where `fit_admissible`). Schema fields are additive, under 0.63. *Round 3 (the maintainer's review at `7c6f404aa`):* `Refinement.qpa` now leaves a Pawley phase, or one with extracted intensities and no cell mass, out of the sum as a fit does (WP-2321), so its fraction is `None`; the scale-covariance shape counts only the phases with a Z·M·V; a test on the WP-2321 model pins it and a second pins the all-Pawley refusal. The fragment says schema 0.63. *Remains:* the acceptance's last clause, that a supplied scale covariance reproduce the fit's own esd (0.3649 % in the issue), has no test, because no public field or method hands a caller a fit's scale covariance (`RefinedParameter` carries only `stderr`, and `RefinementResult` has no covariance field); the qpa reference page says a caller who builds a diagonal block from the esds drops the scale-scale correlations. An accessor for the fit's scale covariance is the piece that would let that test be written. The `diagnostics.md` skill budget is over after the merge of `main` and is open on the PR.
+
+- **2026-11-09** — first build session (ghostshift runner), PR #1477. The two flags that
+  quote a phase's width no longer say a held value was refined: on the issue's unseen phase,
+  whose strain the hold kept at the caller's seed, `STRAIN_UNUSUALLY_LARGE` now says "held
+  lor_strain at" and points at the stage's held list, while a real 3 nm phase's size still reads
+  "refined to". The QPA page now says what a confirming profile cannot establish (the absorbed
+  case and the rival-model refit that separated it, on one synthetic family) and how to get a
+  fraction at given values today. The record fields, the table caveat, the trajectory flag and
+  the QPA-at-values API were not built: each waits on a question below that the WP gives to the
+  maintainer, and the issue's own reply put the stored-format and top-level-API ones there.
+  - *Done.* Task 3 (8fc84697f): `_strain_flag_diagnostics` and `_size_flag_diagnostics` take
+    the answer's `moving_paths` (refine.py `_build_result`; multi.py per histogram, from
+    `mt.tables[h]`); a path outside it reads "held <term> at", adds "The answer stage did not
+    refine it, so this is the value that stage was handed.", and its suggestion names
+    `StageResult.held`, a user hold or an unfreed path instead of `BOUND_HIT`. `None` keeps the old wording (no claim). One
+    `suggestion=` keyword per code still, so the audit rows' value (1) does not move. The two
+    `help.py` entries gain a sentence. Task 4 (a3e9f33ff): `reference/qpa.md` § One basin gains
+    "A profile that confirms the esd"; new § Fractions at given values. Task 6, partly: the
+    issue's four cases are fixtures in `tests/test_qpa.py` (`_i1213_case`), seven tests (one
+    `slow`, the PNGs `tests/output/qpa_issue1213_*.png`); the two docs-route tests pin the
+    empty-stage route (W bit-identical, esd `None`, 0 free, the caller's `Structure` keeps its
+    seed) and the `run_stage` trap.
+  - *Measured* (`.venv` `[dev]`, macOS arm64, 63d7c120a): the issue's reproducer prints its
+    published lines unchanged on this base, digit for digit. Fast selection
+    (`-m "not slow"`, `-n 2`, behind the Mac's suite lock since pearl answered SOCKS error 1):
+    14345 passed, 415 skipped, 32 xfailed, exit 0, on a3e9f33ff of this branch before the review
+    fixes; the six added fast tests cost 1.44 s together on that run, the slowest 0.37 s. After the
+    fixes (message text, docs, one test's asserts; no test added or removed) `test_qpa.py`,
+    `test_strain_cap.py`, `test_audit_table.py`, `test_help.py` re-ran 127 passed, and
+    `test_manual_api.py` with the joint-fit flag tests 37 passed. Full suite not run: the change is
+    message wording, docs and tests, and moves no measured number. `tests.reader_output` exit 0.
+  - *Review.* `/code-review` was not run (it cannot be pointed at this worktree from the shift);
+    an Opus agent reviewed the diff instead. It confirmed the held/refined wiring on every
+    `_build_result` caller and, by running one, on a joint fit, and that the audit's suggestion
+    count stays 1. Its ten findings were all taken (040ec1d4d): the held suggestion covered only
+    `StageResult.held`; the absorbed-case test asserted over an empty list, since that case bounds
+    the widths at the flag thresholds; help text overclaimed where the value came from; three docs
+    sentences overreached the issue; `set_values` refuses a tied path, now said.
+  - *Generality.* No row added or changed in `_audit.py`, and no new threshold, default or action:
+    the wording follows `moving_paths`, a fact. Judge not dispatched.
+  - *Not built, and why.* Tasks 1, 2, 5 and 7 and the rest of 6 rest on rulings (below). Task
+    7's skill row names task 1's field, so it waits with it. No issue filed: the WP stays open
+    and carries them.
+  - *Decisions for the maintainer* (each blocks the task named):
+    1. Tasks 1-2: put `PhaseQuantity.support_sigma` and `PhaseQuantity.conditional_on` on the
+       record (the issue's lean, so a reader of `result.qpa` alone sees them), or have
+       `write_qpa_table` take the diagnostics? On the record they are a stored-format change:
+       additive and defaulted (`None` where unmeasured), so the proposal is an "Also in 0.61
+       (WP-2073)" note under the unreleased `SCHEMA_VERSION` "0.61", as WP-2076 and WP-2118 did.
+    2. Task 2: should `qpa_trajectory` mark (a per-point flag) or skip a point whose pattern
+       carried `PHASE_UNCONSTRAINED` on that phase?
+    3. Should `QPA_FRACTION_RANGE`'s suggestion name the unmodelled-background reading before
+       "quote the range" when `fit_admissible` is false?
+    4. Task 5: `Refinement.qpa(*, scale_cov=None)`, or export and document
+       `optimize.qpa.compute_qpa` as `rx.compute_qpa`, or both? With either, does a `scale_cov`
+       without the full covariance say it drops the scale-background correlations? And should
+       an empty-stage fit say so with an info record, so that esd `None` is not read as
+       "unmeasured"?
+  - *Gotchas.* `Refinement` deep-copies the `Structure` it is given, so a test reading the
+    fitted values reads `ref.structure`. Strain and size flags fire on held values too, by
+    design: the flag reports the number, and now says where it came from.
+  - *Next.* After the rulings: task 1 (fields, writers named at review, the schema note), then
+    the table caveat and the trajectory flag (task 2), task 5's API in the manual partition, the
+    acceptance tests (`support_sigma` < 3 and `conditional_on` naming `phases.1.lor_strain` on
+    the unseen case; no caveat on real weak; a supplied scale covariance reproducing the fit's
+    esd), and task 7's skill row.
 - **2026-10-31** — created from the issue triage (#1213). No open WP owns the QPA record's
   support fields: WP-1958 is awaiting its close and covered only a phase with no line in range;
   WP-1340 is the molar basis; WP-2060 takes only the upper-limit alternative.

@@ -1,0 +1,66 @@
+crowded      true background held     net intensity end     -1% mid    -2%   cell |error|/esd median 0.76 worst 2.55   usable 5/5
+crowded      chebyshev 4              net intensity end   +240% mid   +41%   cell |error|/esd median 0.82 worst 3.29   usable 5/5
+crowded      auto p-spline            net intensity end   +708% mid  +216%   cell |error|/esd median 0.93 worst 2.47   usable 5/5
+crowded      arpls + line             net intensity end    +20% mid   +38%   cell |error|/esd median 0.48 worst 2.81   usable 5/5
+crowded      chebyshev 13             net intensity end   +272% mid   +32%   cell |error|/esd median 0.85 worst 2.80   usable 5/5
+crowded      penalty 0.1, kept on     net intensity end    +90% mid    +9%   cell |error|/esd median 1.99 worst 5.70   usable 5/5
+crowded      penalty 0.1, then held   net intensity end    +89% mid    +9%   cell |error|/esd median 0.93 worst 2.69   usable 5/5
+crowded      penalty 0.3, kept on     net intensity end    +29% mid    -6%   cell |error|/esd median 4.32 worst 10.36   usable 5/5
+crowded      penalty 0.3, then held   net intensity end    +30% mid    -4%   cell |error|/esd median 0.93 worst 2.74   usable 5/5
+crowded      penalty 1.0, kept on     net intensity end    -19% mid   -27%   cell |error|/esd median 4.16 worst 12.06   usable 5/5
+crowded      penalty 1.0, then held   net intensity end    -15% mid   -21%   cell |error|/esd median 1.10 worst 2.98   usable 5/5
+very crowded true background held     net intensity end     -1% mid    -2%   cell |error|/esd median 0.60 worst 4.07   usable 5/5
+very crowded chebyshev 4              net intensity end   +599% mid  +109%   cell |error|/esd median 1.03 worst 3.42   usable 5/5
+very crowded auto p-spline            net intensity end   +486% mid  +149%   cell |error|/esd median 0.63 worst 2.68   usable 5/5
+very crowded arpls + line             net intensity end    +33% mid   +46%   cell |error|/esd median 0.47 worst 2.90   usable 5/5
+very crowded chebyshev 13             net intensity end  +5607% mid  +256%   cell |error|/esd median 1.66 worst 4.28   usable 5/5
+very crowded penalty 0.1, kept on     net intensity end    +52% mid    -1%   cell |error|/esd median 4.78 worst 9.80   usable 5/5
+very crowded penalty 0.1, then held   net intensity end    +52% mid    -1%   cell |error|/esd median 1.17 worst 4.40   usable 5/5
+very crowded penalty 0.3, kept on     net intensity end     -4% mid   -18%   cell |error|/esd median 8.41 worst 14.03   usable 5/5
+very crowded penalty 0.3, then held   net intensity end     -4% mid   -17%   cell |error|/esd median 1.47 worst 4.49   usable 5/5
+very crowded penalty 1.0, kept on     net intensity end    -40% mid   -34%   cell |error|/esd median 7.86 worst 12.86   usable 5/5
+very crowded penalty 1.0, then held   net intensity end    -39% mid   -31%   cell |error|/esd median 2.08 worst 4.75   usable 5/5
+tall peaks   true background held     net intensity end     -0% mid    -0%   cell |error|/esd median 0.50 worst 2.11   usable 5/5
+tall peaks   chebyshev 4              net intensity end    +37% mid    +4%   cell |error|/esd median 0.51 worst 2.11   usable 5/5
+tall peaks   auto p-spline            net intensity end    +59% mid   +15%   cell |error|/esd median 0.34 worst 1.21   usable 5/5
+tall peaks   arpls + line             net intensity end     -4% mid    +0%   cell |error|/esd median 0.55 worst 2.01   usable 5/5
+tall peaks   chebyshev 13             net intensity end    +73% mid    +3%   cell |error|/esd median 0.59 worst 1.98   usable 5/5
+tall peaks   penalty 0.1, kept on     net intensity end    +58% mid    +2%   cell |error|/esd median 0.79 worst 2.56   usable 5/5
+tall peaks   penalty 0.1, then held   net intensity end    +58% mid    +2%   cell |error|/esd median 0.62 worst 2.20   usable 5/5
+tall peaks   penalty 0.3, kept on     net intensity end    +34% mid    +0%   cell |error|/esd median 1.61 worst 3.39   usable 5/5
+tall peaks   penalty 0.3, then held   net intensity end    +34% mid    +0%   cell |error|/esd median 0.77 worst 2.35   usable 5/5
+tall peaks   penalty 1.0, kept on     net intensity end     +9% mid    -3%   cell |error|/esd median 3.97 worst 6.26   usable 5/5
+tall peaks   penalty 1.0, then held   net intensity end     +9% mid    -3%   cell |error|/esd median 0.55 worst 2.79   usable 5/5
+low counts   true background held     net intensity end    -20% mid   -18%   cell |error|/esd median 1.65 worst 4.06   usable 5/5
+low counts   chebyshev 4              net intensity end   +524% mid  +142%   cell |error|/esd median 0.48 worst 5.96   usable 5/5
+low counts   auto p-spline            net intensity end   +672% mid  +206%   cell |error|/esd median 0.62 worst 3.44   usable 5/5
+low counts   arpls + line             net intensity end   +288% mid  +140%   cell |error|/esd median 0.77 worst 5.99   usable 5/5
+low counts   chebyshev 13             net intensity end   +948% mid  +151%   cell |error|/esd median 0.72 worst 2.87   usable 5/5
+low counts   penalty 0.1, kept on     net intensity end   +100% mid   +24%   cell |error|/esd median 2.72 worst 12.54   usable 5/5
+low counts   penalty 0.1, then held   net intensity end   +101% mid   +33%   cell |error|/esd median 1.26 worst 3.59   usable 5/5
+low counts   penalty 0.3, kept on     net intensity end     -2% mid   -34%   cell |error|/esd median 2.42 worst 17.66   usable 5/5
+low counts   penalty 0.3, then held   net intensity end    +19% mid    -8%   cell |error|/esd median 1.53 worst 3.99   usable 5/5
+low counts   penalty 1.0, kept on     net intensity end    -83% mid   -89%   cell |error|/esd median 0.40 worst 2.35   usable 5/5
+low counts   penalty 1.0, then held   net intensity end    -35% mid   -35%   cell |error|/esd median 1.70 worst 3.95   usable 5/5
+hump         true background held     net intensity end     -0% mid    -2%   cell |error|/esd median 0.72 worst 3.09   usable 5/5
+hump         chebyshev 4              net intensity end   +219% mid  +137%   cell |error|/esd median 0.76 worst 1.85   usable 5/5
+hump         auto p-spline            net intensity end   +755% mid  +369%   cell |error|/esd median 0.47 worst 2.82   usable 5/5
+hump         arpls + line             net intensity end    +25% mid   +97%   cell |error|/esd median 0.92 worst 1.95   usable 5/5
+hump         chebyshev 13             net intensity end   +324% mid   +32%   cell |error|/esd median 0.76 worst 2.49   usable 5/5
+hump         penalty 0.1, kept on     net intensity end    +71% mid   +11%   cell |error|/esd median 1.80 worst 7.48   usable 5/5
+hump         penalty 0.1, then held   net intensity end    +71% mid   +12%   cell |error|/esd median 0.69 worst 3.14   usable 5/5
+hump         penalty 0.3, kept on     net intensity end    +28% mid    -4%   cell |error|/esd median 4.45 worst 10.90   usable 5/5
+hump         penalty 0.3, then held   net intensity end    +29% mid    -2%   cell |error|/esd median 0.62 worst 3.08   usable 5/5
+hump         penalty 1.0, kept on     net intensity end    -16% mid   -28%   cell |error|/esd median 3.57 worst 14.16   usable 5/5
+hump         penalty 1.0, then held   net intensity end    -12% mid   -21%   cell |error|/esd median 0.79 worst 3.60   usable 5/5
+few peaks    true background held     net intensity end     -3% mid    -4%   cell |error|/esd median 0.92 worst 1.48   usable 5/5
+few peaks    chebyshev 4              net intensity end     +6% mid    -3%   cell |error|/esd median 0.92 worst 1.47   usable 5/5
+few peaks    auto p-spline            net intensity end    +35% mid    -4%   cell |error|/esd median 0.66 worst 1.24   usable 5/5
+few peaks    arpls + line             net intensity end     -5% mid    -1%   cell |error|/esd median 0.75 worst 1.12   usable 5/5
+few peaks    chebyshev 13             net intensity end     -1% mid    -3%   cell |error|/esd median 0.93 worst 1.47   usable 5/5
+few peaks    penalty 0.1, kept on     net intensity end     -4% mid    -6%   cell |error|/esd median 0.91 worst 1.44   usable 5/5
+few peaks    penalty 0.1, then held   net intensity end     -2% mid    -4%   cell |error|/esd median 0.93 worst 1.47   usable 5/5
+few peaks    penalty 0.3, kept on     net intensity end     -9% mid   -11%   cell |error|/esd median 0.83 worst 1.31   usable 5/5
+few peaks    penalty 0.3, then held   net intensity end     -4% mid    -5%   cell |error|/esd median 0.92 worst 1.47   usable 5/5
+few peaks    penalty 1.0, kept on     net intensity end    -25% mid   -26%   cell |error|/esd median 0.34 worst 0.63   usable 5/5
+few peaks    penalty 1.0, then held   net intensity end    -10% mid    -8%   cell |error|/esd median 0.86 worst 1.40   usable 5/5

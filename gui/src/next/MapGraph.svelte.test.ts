@@ -58,6 +58,52 @@ afterEach(() => {
 });
 
 describe("the Map graph (WP-2243 task 7)", () => {
+  it("asks again while a saved series' fits are recomputed, and says how far it has got (WP-2376)", async () => {
+    // the first answer has one fit of three, the second all three
+    const waiting = { ...answer([true, false, false]),
+                      header: { ...answer([true, false, false]).header, pending: 2 } };
+    const done = answer([true, true, true]);
+    let calls = 0;
+    seriesMap.mockImplementation(() => { calls += 1; payload = calls === 1 ? waiting : done; });
+    payload = waiting;
+    app = mount(SeriesMap, { target: document.body, props: { selected: 0 } });
+    await settle(() => calls >= 2);
+    expect(seriesMap.mock.calls.length).toBe(2);
+    expect(title()).toBe("T300 T 300");
+    seriesMap.mockImplementation(() => {});
+  });
+
+  it("hands the recompute's count to the status bar, never its title, while fits are pending", async () => {
+    // Yue 2026-12-17 on the review page's question 4: "Status bar is the right place."
+    payload = { ...answer([true, false, false]),
+                header: { ...answer([true, false, false]).header, pending: 2 } };
+    let calls = 0;
+    seriesMap.mockImplementation(() => { calls += 1; });
+    const said: Array<string | null> = [];
+    app = mount(SeriesMap, { target: document.body,
+                             props: { selected: 0, onrecompute: (t: string | null) => said.push(t) } });
+    await settle(() => said.includes("Recomputing fits (1/3)"));
+    expect(title()).toBe("T300 T 300");
+    // stop the refill: the next answer has nothing pending
+    payload = answer();
+    await settle(() => said.at(-1) === null);
+    expect(calls).toBeGreaterThanOrEqual(2);
+    seriesMap.mockImplementation(() => {});
+  });
+
+  it("clears the status bar's recompute count when the graph goes", async () => {
+    payload = { ...answer([true, false, false]),
+                header: { ...answer([true, false, false]).header, pending: 2 } };
+    seriesMap.mockImplementation(() => {});
+    const said: Array<string | null> = [];
+    app = mount(SeriesMap, { target: document.body,
+                             props: { selected: 0, onrecompute: (t: string | null) => said.push(t) } });
+    await settle(() => said.at(-1) !== null && said.length > 0);
+    unmount(app);
+    app = null;
+    expect(said.at(-1)).toBeNull();
+  });
+
   it("names the selected pattern and offers the views round 12 drew", async () => {
     app = mount(SeriesMap, { target: document.body, props: { selected: 1 } });
     await settle(() => title() !== "");
@@ -86,6 +132,17 @@ describe("the Map graph (WP-2243 task 7)", () => {
     button("Flip vertically").click();
     flushSync();
     expect(button("Flip vertically").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("draws the zoom it shares with the Pattern graph, and Show all clears it (task 7a)", async () => {
+    const props = $state<{ zoom: [number, number] | null }>({ zoom: [20, 30] });
+    app = mount(SeriesMap, { target: document.body, props });
+    await settle(() => title() !== "");
+    expect(button("Show all").disabled).toBe(false);
+    button("Show all").click();
+    flushSync();
+    expect(props.zoom).toBeNull();
+    expect(button("Show all").disabled).toBe(true);
   });
 
   it("asks again when the staged list moves, and says why it cannot draw", async () => {

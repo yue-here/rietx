@@ -39,6 +39,7 @@ from rietx.io.projects.topas import (
     topas_species,
     write_topas_inp,
 )
+from rietx.schemas.structure import MagneticParent
 
 
 def _inp(directory: Path, name: str, text: str) -> Path:
@@ -3315,19 +3316,22 @@ _BANK_PHASE = ('  str phase_name "P" scale @ 0.001\n'
 def test_a_time_of_flight_dataset_is_refused_by_name(tmp_path, bank, construct):
     """Before this, every one of these read as a constant-wavelength file: the
     phase built, nothing was reported, and the model said `bragg_brentano` — a
-    geometry the file never states. Now the read names the construct and the
-    issue, the model records which dataset is time of flight, and the build
-    refuses rather than hand a bank's phase to a constant-wavelength fit."""
+    geometry the file never states. On this branch the dataset is recognised
+    and read toward a rietx bank (`model.tof_banks`); each of these one-line
+    banks states too little to be one (no calibration, width or exponentials),
+    so the read names what is missing, and `to_structure` points at
+    `topas_tof.to_tof_refinement` rather than building a constant-wavelength
+    phase out of a time-of-flight bank's scale."""
     found: list = []
     model = read_topas_inp(_inp(tmp_path, "tof.inp", bank + _BANK_PHASE),
                            diagnostics=found)
     assert model.time_of_flight == {0: (construct,)}
     assert model.geometry is None
+    assert model.tof_banks[0].refused
     (refusal,) = [d for d in found if d.code == "TOPAS_FEATURE_REFUSED"]
-    assert "time of flight" in refusal.message and "#193" in refusal.message
-    assert construct in refusal.message
-    assert refusal.where == ["time_of_flight.0"]
-    with pytest.raises(TopasInpError, match="#193"):
+    assert "time of flight" in refusal.message
+    assert refusal.where == ["tof_banks.0"]
+    with pytest.raises(TopasInpError, match="to_tof_refinement"):
         to_structure(model)
 
 
@@ -3362,7 +3366,7 @@ def test_a_mixed_file_builds_its_constant_wavelength_dataset(tmp_path):
     assert model.geometry == "bragg_brentano"       # the X-ray dataset's
     assert not any("scale_pks" in h.keywords for h in model.coverage.reported)
     assert len(to_structure(model, dataset=0).phases) == 1
-    with pytest.raises(TopasInpError, match="time-of-flight"):
+    with pytest.raises(TopasInpError, match="to_tof_refinement"):
         to_structure(model, dataset=1)
 
 
@@ -3846,7 +3850,12 @@ def test_write_topas_inp_round_trips_cell_atoms_and_refine_flags(tmp_path):
         assert (get_spacegroup(built.space_group).xhm()
                == get_spacegroup(orig.space_group).xhm())
         for key in ("a", "b", "c", "alpha", "beta", "gamma"):
-            _assert_parameter_equal(getattr(orig.cell, key), getattr(built.cell, key))
+            want = getattr(orig.cell, key)
+            if orig.name == "Al" and key in ("b", "c"):
+                # a cubic b and c follow a (#1853): written under a's name,
+                # which the reader reads as free
+                want = want.model_copy(update={"vary": True})
+            _assert_parameter_equal(want, getattr(built.cell, key))
         _assert_parameter_equal(orig.scale, built.scale)
         assert len(built.atoms) == len(orig.atoms)
         for oa, ba in zip(orig.atoms, built.atoms):
@@ -3874,7 +3883,9 @@ def test_write_topas_inp_round_trips_anisotropic_adps(tmp_path):
             u12=rx.Parameter(value=0.0007, vary=True, unit="A^2"),
             u13=rx.Parameter(value=0.0, vary=False, unit="A^2"),
             u23=rx.Parameter(value=0.0, vary=False, unit="A^2")))
-    phase = rx.Phase(name="NaCl", space_group="Fm-3m", cell=cell, atoms=[na],
+    # P1, so the site symmetry allows the stated U12 and leaves each component
+    # its own parameter; under Fm-3m the table refuses this tensor (#1853)
+    phase = rx.Phase(name="NaCl", space_group="P1", cell=cell, atoms=[na],
                      scale=rx.Parameter(value=1e-3, vary=True, min=0.0))
     structure = rx.Structure(phases=[phase])
 
@@ -4312,7 +4323,7 @@ def test_write_topas_inp_refuses_a_group_with_no_moment():
 def test_write_topas_inp_refuses_a_parent_propagation_vector():
     phase = _magnetic_phase("oblique")
     mag = phase.magnetic_symmetry.model_copy(
-        update={"propagation_vector_parent": ("0", "0", "1/2")})
+        update={"parent": MagneticParent(propagation_vectors=(("0", "0", "1/2"),))})
     _refused(phase.model_copy(update={"magnetic_symmetry": mag}),
              r"parent propagation vector k = \(0, 0, 1/2\)")
 
@@ -4324,7 +4335,7 @@ def test_the_parent_k_refusal_names_an_export_that_keeps_it(tmp_path):
     of that sentence are checked against what the two writers do."""
     phase = _magnetic_phase("oblique")
     mag = phase.magnetic_symmetry.model_copy(
-        update={"propagation_vector_parent": ("0", "0", "1/2")})
+        update={"parent": MagneticParent(propagation_vectors=(("0", "0", "1/2"),))})
     st = rx.Structure(phases=[phase.model_copy(update={"magnetic_symmetry": mag})])
     with pytest.raises(ValueError) as err:
         from_structure(st)
@@ -4336,11 +4347,11 @@ def test_the_parent_k_refusal_names_an_export_that_keeps_it(tmp_path):
     path = tmp_path / "k.mcif"
     st.to_cif(str(path))
     back = rx.Structure.from_cif(path).phases[0].magnetic_symmetry
-    assert back.propagation_vector_parent is None
+    assert back.parent is None
     # the JSON route: it does
     js = rx.Structure.model_validate_json(st.model_dump_json())
-    assert js.phases[0].magnetic_symmetry.propagation_vector_parent == (
-        "0", "0", "1/2")
+    assert js.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("0", "0", "1/2"),)
 
 
 def test_write_topas_inp_refuses_a_k_hypothesis_on_a_nuclear_phase():

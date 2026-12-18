@@ -34,17 +34,17 @@
    * after each run, and every index into it is dropped when a new answer
    * renumbers the candidates.
    */
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
 
   import { api } from "../api";
   import Help from "../Help.svelte";
+  import SpaceGroup from "../SpaceGroup.svelte";
   import {
     CONTROL_FIELDS, SEARCH_FIELDS, controlsFromDoc, foldSnapshots, parsePriorCell,
     priorCellText, searchHelp, setFormula, type IndexingControls,
   } from "../lib/controls";
-  import type { HelpCorpus } from "../lib/help";
+  import { labelFor, type HelpCorpus } from "../lib/help";
   import { clone } from "../lib/model";
-  import { typesetSpaceGroup } from "../lib/spacegroup";
   import {
     absentOf, candidateRelation, cellColumns, cellLine, cellText, clock, collectTo, coverageLine,
     fomOf,
@@ -52,6 +52,7 @@
     unindexedOf, type AdoptVerdict, type Candidate,
   } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
+  import { levelWord } from "../lib/report";
   import type { RunState } from "../lib/stream";
   import { serverScript, type Say } from "./console";
 
@@ -67,6 +68,7 @@
     onstep = () => {},
     onproject = () => {},
     oncandidate = () => {},
+    onhover = () => {},
     onadopted = () => {},
   }: {
     step?: number;
@@ -85,6 +87,9 @@
     onproject?: (doc: any) => void;
     /** the chosen candidate's lines for the Pattern graph, or none */
     oncandidate?: (overlay: CandidateOverlay | null) => void;
+    /** the lines of the candidate row under the pointer, or none: the Pattern
+     *  graph draws them dashed before a click chooses the row (inventory row 56) */
+    onhover?: (overlay: CandidateOverlay | null) => void;
     /** a candidate was adopted: the model moved and the window goes back to
      *  Refinement */
     onadopted?: () => void;
@@ -121,6 +126,9 @@
     extinction = null;
     pending = null;
     void choose(null);
+    // a row under a still pointer gets no pointerleave when its candidate
+    // is renumbered, so the old answer's dashed lines go here
+    void hover(null);
   }
 
   /** An engine event from the shell's stream: a search starting clears the
@@ -212,8 +220,12 @@
     }
   }
 
-  /** A grade's caveats in words, from the corpus where it has them. */
-  const caveat = (k: string) => k.replaceAll("_", " ");
+  /** A grade's caveat and an engine in words: `rietx.help`'s label, the
+   *  code's name until the corpus lands (WP-2249); a caveat's name without
+   *  its underscores, as before the corpus had words, since a failed help
+   *  fetch leaves the corpus null for the page's life */
+  const caveat = (k: string) => labelFor(corpus, `indexing_caveats:${k}`).replaceAll("_", " ");
+  const engine = (k: string) => labelFor(corpus, `indexing_engines:${k}`);
   /** the lines a refuted class forbids and the data shows, at most three */
   const refutation = (cls: any) => {
     const seen = (cls.forbidden_hkl ?? []).slice(0, 3).map((hkl: number[], j: number) =>
@@ -233,22 +245,56 @@
 
   // -- the candidate's lines on the Pattern graph (call 9) -----------------
 
-  /** which numbering a lines fetch belongs to: a new answer bumps it */
+  /** Each row's lines, asked for once per answer: a hovered row's lines are
+   *  the chosen row's when it is clicked. A cell too large to enumerate draws
+   *  no lines (null), and its volume says why. */
+  let linesOf = new Map<number, Promise<CandidateOverlay | null>>();
+  let linesFor: readonly Candidate[] | null = null;
+  function lines(i: number): Promise<CandidateOverlay | null> {
+    if (linesFor !== candidates) {
+      linesFor = candidates;
+      linesOf = new Map();
+    }
+    let got = linesOf.get(i);
+    if (!got) {
+      const map = linesOf;
+      got = api.candidateTicks(i).then(
+        (t: any) => ({ label: `#${i + 1}`, two_theta: t.two_theta ?? [], hkl: t.hkl ?? [],
+                       line: t.line, n_total: t.n_total ?? (t.two_theta?.length ?? 0) }),
+        () => {
+          // a failure is not remembered: the next hover or click asks again
+          if (map.get(i) === got) map.delete(i);
+          return null;
+        });
+      linesOf.set(i, got);
+    }
+    return got;
+  }
+
+  /** which choice a lines fetch belongs to: each choice bumps it */
   let era = 0;
   async function choose(i: number | null) {
     chosen = i;
     const mine = ++era;
     if (i === null || !candidates[i]) return oncandidate(null);
-    try {
-      const t = await api.candidateTicks(i);
-      if (mine !== era) return;
-      oncandidate({ label: `#${i + 1}`, two_theta: t.two_theta ?? [], hkl: t.hkl ?? [],
-                    line: t.line, n_total: t.n_total ?? (t.two_theta?.length ?? 0) });
-    } catch {
-      // a cell too large to enumerate draws no lines; its volume says why
-      if (mine === era) oncandidate(null);
-    }
+    const got = await lines(i);
+    if (mine === era) oncandidate(got);
   }
+
+  /** The row under the pointer, whose lines the graph draws dashed. */
+  let hoverSeq = 0;
+  async function hover(i: number | null) {
+    const mine = ++hoverSeq;
+    if (i === null || !candidates[i]) return onhover(null);
+    const got = await lines(i);
+    if (mine === hoverSeq) onhover(got);
+  }
+  // the table leaving takes its hover with it: on unmount, and when a search
+  // replaces the table, since a removed row sends no pointerleave
+  $effect(() => () => untrack(() => onhover(null)));
+  $effect(() => {
+    if (indexing) untrack(() => void hover(null));
+  });
 
   // -- the form (WP-1045) --------------------------------------------------
 
@@ -369,6 +415,9 @@
    *  edited afterwards does not change what the coverage line says about it;
    *  a run started before a reload falls back to the form */
   let runAsked = $state<string[] | null>(null);
+  /** The palette's Run indexing (WP-2214 row 242): the Index button's verb. */
+  export const index = () => startIndex();
+
   async function startIndex() {
     failure = "";
     try {
@@ -447,7 +496,8 @@
       m20: m20 === null ? "–" : m20.toFixed(1),
       un: String(unindexedOf(c)),
       abs: ab ? String(ab.absent) : null, of: ab ? `of ${ab.of}` : null,
-      rwp: c.lebail ? (c.lebail.rwp * 100).toFixed(1) : "–",
+      // a failed check counted nothing and its Rwp is infinite (WP-2329)
+      rwp: ab && c.pawley ? (c.pawley.rwp * 100).toFixed(1) : "–",
     };
   }));
   const ch = $derived.by(() => {
@@ -467,16 +517,13 @@
 
 {#snippet blk(text: string, width: number)}<span class="blk" style:min-width="{width}ch">{text}</span>{/snippet}
 
-{#snippet toggles(names: string[], on: (n: string) => boolean, flip: (n: string) => void, aria: string)}
+{#snippet toggles(names: string[], on: (n: string) => boolean, flip: (n: string) => void, aria: string,
+                  word: (n: string) => string = (n) => n)}
   <span class="tgs" role="group" aria-label={aria}>
     {#each names as n (n)}
-      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}>{n}</button>
+      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}>{word(n)}</button>
     {/each}
   </span>
-{/snippet}
-
-{#snippet sg(symbol: string)}
-  <span class="sg" aria-label={symbol}>{#each symbol.trim().split(/\s+/) as word, wi (wi)}{#if word === "-"}–{:else}{#each typesetSpaceGroup(word) as t, ti (ti)}{#if t.kind === "italic"}<i>{t.text}</i>{:else if t.kind === "bar"}<span class="bar">{t.text}</span>{:else if t.kind === "screw"}{t.text}<sub>{t.sub}</sub>{:else if t.kind === "slash"}/{:else if t.kind === "ext"}<small>{t.text}</small>{:else}{t.text}{/if}{/each}{/if}{/each}</span>
 {/snippet}
 
 {#snippet fomName(name: string)}
@@ -485,7 +532,7 @@
 
 {#snippet noteList(list: any[])}
   {#each list as d, i (i)}
-    <p class="dg"><b>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</b>
+    <p class="dg"><span class="lvl" data-level={d.level}>{levelWord(d.level)}</span>
       {d.message}{#if d.where?.length}{" "}<span class="muted">({d.where.join("; ")})</span>{/if}</p>
   {/each}
 {/snippet}
@@ -522,7 +569,7 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("engines"))}>{label("engines")}</Help></span>
             {@render toggles(enginesVocab.map((e) => e.name), (n) => draft!.engines === null
-              || draft!.engines.includes(n), toggleEngine, "Engines")}
+              || draft!.engines.includes(n), toggleEngine, "Engines", engine)}
           </div>
           {#each asked.filter((s) => (centringsVocab[s]?.length ?? 0) > 1) as s (s)}
             <div class="field">
@@ -658,6 +705,7 @@
           <tbody>
             {#each rows as r (r.i)}
               <tr class:sel={chosen === r.i} data-cand={r.i}
+                onpointerenter={() => void hover(r.i)} onpointerleave={() => void hover(null)}
                 onclick={() => { if (r.i !== chosen) judge(r.i); }}>
                 <td class="num">{@render blk(String(r.i + 1), ch.i)}</td>
                 <!-- the mark right-aligned in a fixed room and the row it names
@@ -703,7 +751,7 @@
   <div class="foot">
     {#if indexing}
       <button class="ghost" onclick={stop}>Stop</button>
-      <span class="why num">{clock(elapsed)} elapsed{#if budget != null}{" "}· about
+      <span class="why num">{clock(elapsed)} elapsed{#if budget != null}, about
         {clock(Math.max(0, budget - elapsed))} left{/if}</span>
     {:else if answer && candidates.length}
       <button disabled={chosen === null} onclick={() => onstep(3)}
@@ -747,16 +795,22 @@
           class:bad={refuting.includes(k)}>{caveat(k)}</span>{:else}<span class="muted">no caveats</span>{/each}
       </p>
 
-      <!-- the check's own mode: a Pawley fit since WP-2011, a Le Bail one in a
-           record written before, which carries no mode (`IndexValidation.mode`) -->
-      <h3>{c.lebail && c.lebail.mode !== "pawley" ? "Le Bail" : "Pawley"} check</h3>
-      {#if c.lebail}
+      <!-- the check's own mode (`PawleyValidation.mode`): a Pawley fit since WP-2011,
+           a Le Bail one when asked for or in a record written before, which carries no mode -->
+      <h3>{c.pawley && c.pawley.mode !== "pawley" ? "Le Bail" : "Pawley"} check</h3>
+      {#if c.pawley && ab}
         <dl class="kv">
-          <dt>Rwp</dt><dd class="num">{(c.lebail.rwp * 100).toFixed(1)} %</dd>
+          <dt>Rwp</dt><dd class="num">{(c.pawley.rwp * 100).toFixed(1)} %</dd>
           <dt>Predicted lines with no peak</dt>
-          <dd><span class="num">{ab?.absent}</span> of <span class="num">{ab?.of}</span></dd>
-          <dt>Peaks no line explains</dt><dd class="num">{c.lebail.unmatched_observed ?? "–"}</dd>
+          <dd><span class="num">{ab.absent}</span> of <span class="num">{ab.of}</span></dd>
+          <dt>Peaks no line explains</dt><dd class="num">{c.pawley.unmatched_observed ?? "–"}</dd>
         </dl>
+      {:else if c.pawley}
+        <!-- the fit raised, so the check counted nothing (WP-2329); why is the
+             check's own diagnostic (INDEX_VALIDATION_FAILED), which the cell's
+             notes do not carry -->
+        <p class="muted">The whole-pattern fit failed, so nothing was checked.</p>
+        {#if c.pawley.diagnostics?.length}{@render noteList(c.pawley.diagnostics)}{/if}
       {:else}
         <p class="muted">Not checked by a whole-pattern fit.</p>
       {/if}
@@ -769,7 +823,7 @@
             {:else}{@render fomName(f.name)}{/if}</dt>
           <dd class="num">{fomValue(f)}</dd>
         {/each}
-        <dt>Found by</dt><dd>{c.found_by.join(", ")}</dd>
+        <dt>Found by</dt><dd>{c.found_by.map(engine).join(", ")}</dd>
       </dl>
       {#each c.ambiguity ?? [] as partner, k (k)}
         <p class="partner">Geometrically indistinguishable from <span class="num"
@@ -799,7 +853,7 @@
               <!-- a refuted class stays, muted, as evidence (call 17) -->
               <tr class:off={cls.refuted} class:sel={activeClass === k} data-class={k}
                 onclick={() => { chosenClass = k; chosenGroup = null; pending = null; }}>
-                <td>{@render sg(cls.symbol)}{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
+                <td><SpaceGroup symbol={cls.symbol} />{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
                 <td class="r num">{cls.screened ? cls.delta_bic.toFixed(1) : "–"}</td>
                 <td class="r num">{#if cls.n_absent}{cls.screened ? cls.n_testable ?? "–" : "–"}<span
                   class="u">{" "}of {cls.n_absent}</span>{:else}–{/if}</td>
@@ -808,7 +862,7 @@
                 <td class="note">{#if cls.refuted && cls.n_present}<Help text={refutation(cls)}>refuted</Help>{:else}{cls.refuted
                   ? "refuted" : !cls.screened ? "not screened"
                   : cls.space_groups.length === 1 ? "" : `${cls.space_groups.length} groups`}{/if}{#if
-                  !cls.refuted && cls.screened && cls.space_groups.length === 1}{@render sg(cls.space_groups[0])}{/if}</td>
+                  !cls.refuted && cls.screened && cls.space_groups.length === 1}<SpaceGroup symbol={cls.space_groups[0]} />{/if}</td>
               </tr>
             {/each}
           </tbody>
@@ -819,7 +873,7 @@
             <span class="segmented sgs" role="group" aria-label="Space group">
               {#each activeGroups as g (g)}
                 <button class:on={activeGroup === g} aria-pressed={activeGroup === g}
-                  onclick={() => { chosenGroup = g; pending = null; }}>{@render sg(g)}</button>
+                  onclick={() => { chosenGroup = g; pending = null; }}><SpaceGroup symbol={g} /></button>
               {/each}
             </span>
           </div>
@@ -834,7 +888,7 @@
     </div>
     <div class="foot">
       {#if pending}
-        <span class="why">Adopt #{pending.index + 1}{#if pending.group}{" "}in {@render sg(pending.group)}{/if}
+        <span class="why">Adopt #{pending.index + 1}{#if pending.group}{" "}in <SpaceGroup symbol={pending.group} />{/if}
           {" "}as a Pawley start</span>
         <button class="ghost" onclick={() => (pending = null)}>Revert</button>
         <button disabled={busy} onclick={apply}>Apply</button>
@@ -960,9 +1014,18 @@
     margin: 6px 0 0 14px;
   }
 
-  .dg b {
-    font-weight: 500;
+  /* a note's level is a word in its level's ink, as the Pick peaks step
+     draws one (WP-2252) */
+  .dg .lvl {
     color: var(--fg);
+  }
+
+  .dg .lvl[data-level="warning"] {
+    color: var(--warn);
+  }
+
+  .dg .lvl[data-level="error"] {
+    color: var(--bad);
   }
 
   table.lines {
@@ -979,7 +1042,7 @@
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     text-align: left;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -1186,6 +1249,12 @@
     min-height: 34px;
   }
 
+  /* the candidate's number heads what follows it, so it takes a heading's
+     weight, never the browser's heavier bold (WP-2253) */
+  .nav b {
+    font-weight: 600;
+  }
+
   .grow {
     flex: 1 1 auto;
   }
@@ -1199,7 +1268,6 @@
     margin: 2px 0 0;
     min-height: 1.4em;
     color: var(--muted);
-    font-size: var(--text-sm);
   }
 
   .caveats {
@@ -1237,19 +1305,6 @@
   .mark {
     margin-left: 8px;
     color: var(--accent-ink);
-    font-size: var(--text-sm);
-  }
-
-  .sg {
-    font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Times, serif;
-  }
-
-  .sg i {
-    margin-right: 0.08em;
-  }
-
-  .sg .bar {
-    text-decoration: overline;
   }
 
   .sgs {

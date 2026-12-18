@@ -73,14 +73,16 @@ from ..optimize.statistics import _psd_pinv
 #: How spglib declines a cell it cannot solve, in **both** of its error modes.
 #: It returns ``None`` under ``spglib.error.OLD_ERROR_HANDLING = True``, which
 #: is spglib's own (deprecated) default, and **raises** ``SpglibError`` under
-#: ``False``.  The flag is process-global and a third-party import can flip it:
-#: ``spgrep/__init__.py`` (0.7.0) sets it ``False`` and never puts it back, so
-#: every ``if data is None`` fallback in this module became unreachable the
-#: moment anything in the process imported spgrep — measured in Yue's review of
-#: #389, where ``conventional_cell((1e-4,) * 3 + (90, 90, 90))`` returned its
-#: documented ``((1e-4, …), "P", "")`` before the import and raised
-#: ``SpglibCppError: spacegroup search failed`` after it.  A caller that wants
-#: the fallback catches this **as well as** reading the ``None``.
+#: ``False``.  The mode is process-global: the ``SPGLIB_OLD_ERROR_HANDLING``
+#: environment variable sets it ahead of the attribute, any import can flip it,
+#: and spglib announces raise mode as its only mode in 3.0.  spgrep 0.7-0.8 set
+#: it at import, and every ``if data is None`` fallback in this module became
+#: unreachable — measured in Yue's review of #389, where
+#: ``conventional_cell((1e-4,) * 3 + (90, 90, 90))`` returned its documented
+#: ``((1e-4, …), "P", "")`` in the legacy mode and raised
+#: ``SpglibCppError: spacegroup search failed`` in the raise mode.  spgrep 0.9.0
+#: no longer imports spglib (WP-2323); the other routes remain.  A caller that
+#: wants the fallback catches this **as well as** reading the ``None``.
 SPGLIB_REFUSALS: tuple[type[BaseException], ...] = ()
 try:  # pragma: no cover - present in every spglib this package supports
     from spglib.error import SpglibError as _SpglibError
@@ -226,8 +228,23 @@ def reduce_cell(cell: tuple[float, ...], centring: str = "P", *,
     the image (1.1e-7 of max|G|).  The image can sit up to about 2 ε from
     gemmi's vector: 1.65 ε on P and 1.99 ε on I near a right angle (issue
     #1252).  The reduction promises the Niggli conditions at ε, and the
-    image meets them (``tests/test_indexing_reduce.py``'s
-    ``_niggli_violation``).
+    image meets them (:func:`_niggli_violation`).
+
+    **So the image is checked against those conditions, and reduced again
+    from where it stands when it breaks one** (:func:`_complete_niggli`).
+    gemmi's reduction updates its G6 vector step by step, and on an oblique
+    input that running vector drifts from the image by far more than ε:
+    measured, the P-1 cell (10, 12, 12 + δ, −4, −3, −2) in G6, δ =
+    1e-8·V^(1/3), reduced and re-set by rows (−32 5 8; 12 −2 −3; −15 6 4),
+    converged in 25 iterations with its vector's B 0.0095 Å² (285 ε) under
+    the image's, so it ordered B < C
+    where the image has B = C and |η| > |ζ|, and the cell came back with β
+    and γ swapped.  And gemmi stops at its 100-iteration limit without
+    saying so: the reduced cell of a C-centred orthorhombic cell (3.0, 9.8,
+    12.5 Å) re-set by rows (1 0 0; 122 7 −61; −67 −4 35) came back as a
+    41 × 51 Å cell.  A
+    second reduction starts from the exact image, so it reaches the reduced
+    cell in one more pass where the input's own float64 metric fixes it.
     """
     import gemmi
 
@@ -242,11 +259,83 @@ def reduce_cell(cell: tuple[float, ...], centring: str = "P", *,
     else:
         raise ValueError(f"kind must be 'niggli' or 'delaunay', not {kind!r}")
     gv.normalize(epsilon=eps)
-    triplet = gv.change_of_basis.triplet()
+    op = gv.change_of_basis
+    if kind == "niggli":
+        op, image = _complete_niggli(cell, op, eps)
+    else:
+        image = _metric_image(cell, op.triplet())
     return ReducedCell(
-        cell=_cell_from_metric(_metric_image(cell, triplet)),
-        change_of_basis=triplet, centring=centring, kind=kind,
+        cell=_cell_from_metric(image),
+        change_of_basis=op.triplet(), centring=centring, kind=kind,
         already_reduced=already)
+
+
+def _complete_niggli(cell: tuple[float, ...], op, eps: float):
+    """(change of basis, image) once the image of ``cell`` meets the Niggli
+    conditions at ``eps``, from gemmi's first change of basis ``op``.
+
+    While the image breaks a condition, it is reduced again as a primitive
+    cell and the two changes of basis are composed (gemmi's ``op1 * op2``
+    is M₂·M₁ in :func:`_basis_change`'s convention, checked on P and on a
+    fractional C change).  A pass is kept only if it lowers the violation,
+    so the loop ends without a count: on an input whose own float64 metric
+    no longer fixes the lattice (a basis with elements in the hundreds puts
+    the rounding of M·G·Mᵀ above ε, and near-0° or 180° angles give a
+    volume of NaN, so a NaN ε fails every comparison and no pass runs) it
+    returns the best image found.  Where the first image meets the
+    conditions nothing more runs, and the answer is the one before.
+    """
+    import gemmi
+
+    image = _metric_image(cell, op.triplet())
+    worst = _niggli_violation(image, eps)
+    while worst > 0.0:
+        gv = gemmi.GruberVector(gemmi.UnitCell(*_cell_from_metric(image)), "P",
+                                track_change_of_basis=True)
+        gv.niggli_reduce(epsilon=eps)
+        gv.normalize(epsilon=eps)
+        nxt = op * gv.change_of_basis
+        nxt_image = _metric_image(cell, nxt.triplet())
+        violation = _niggli_violation(nxt_image, eps)
+        if not violation < worst:
+            break
+        op, image, worst = nxt, nxt_image, violation
+    return op, image
+
+
+def _niggli_violation(g: np.ndarray, eps: float) -> float:
+    """By how much the metric ``g`` breaks a Niggli condition at ``eps``; at
+    most 0 when it breaks none.
+
+    The conditions are Gruber (1973), *Acta Cryst.* A29, 433, eq. (3) (the
+    normalisation) and Křivý & Gruber (1976), *Acta Cryst.* A32, 297, steps
+    5-8, each with ε placed as gemmi places it (Grosse-Kunstleve, Sauter &
+    Adams 2004, *Acta Cryst.* A60, 1).  Issue #1252: the property once
+    compared the cell with gemmi's own reduced G6 vector to within ε, but that
+    vector is not the image of anything.  ``normalize`` sets the sign of a
+    parameter within ε of zero and records no change of basis for it, and the
+    later steps carry the error, so the vector drifts from the image under
+    its own recorded basis by up to 1.65 ε (P) and 1.99 ε (I) on cells one
+    angle within 1e-5° of 90°.  These conditions ask what the reference was
+    meant to ask, whether the cell is reduced, without that drift.
+    """
+    A, B, C = g[0, 0], g[1, 1], g[2, 2]
+    xi, eta, zeta = 2 * g[1, 2], 2 * g[0, 2], 2 * g[0, 1]
+    s = A + B + xi + eta + zeta
+    v = [A - B - eps, B - C - eps,
+         # every sign alike within ε: all ≥ −ε (type I) or all ≤ ε (type II)
+         min(max(-xi, -eta, -zeta), max(xi, eta, zeta)) - eps,
+         abs(xi) - B - eps, abs(eta) - A - eps, abs(zeta) - A - eps, -s - eps,
+         # a special condition breaks when both of its halves hold
+         min(xi - B + eps, zeta - 2 * eta - eps), min(-xi - B + eps, -zeta - eps),
+         min(eta - A + eps, zeta - 2 * xi - eps), min(-eta - A + eps, -zeta - eps),
+         min(zeta - A + eps, eta - 2 * xi - eps), min(-zeta - A + eps, -eta - eps),
+         min(eps - s, 2 * (A + eta) + zeta - eps)]
+    if abs(A - B) <= eps:
+        v.append(abs(xi) - abs(eta) - eps)
+    if abs(B - C) <= eps:
+        v.append(abs(eta) - abs(zeta) - eps)
+    return float(max(v))
 
 
 def _metric_image(cell: tuple[float, ...], triplet: str) -> np.ndarray:

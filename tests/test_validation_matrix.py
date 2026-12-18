@@ -143,8 +143,8 @@ def test_a_circular_dataset_never_carries_a_certificate_row() -> None:
     That file's wavelength was calibrated at the beamline against LaB6
     itself, so a refined LaB6 cell reproduces the certificate by
     construction.  It lands 16 ppm away, which is worth recording as
-    consistency and is *not* evidence of accuracy.  The absolute anchors are
-    SRM 660c and SRM 676a; this guard is what stops a future session from
+    consistency and is *not* evidence of accuracy.  The absolute lab anchor
+    is SRM 660c; this guard is what stops a future session from
     quietly promoting a circular number to an anchor.
     """
     for claim in CLAIMS:
@@ -430,8 +430,9 @@ def test_the_partition_check_names_a_new_family_and_a_dead_key() -> None:
 
 
 def test_a_feature_with_no_theory_heading_declares_why() -> None:
-    """The four featureless topics: a heading or a declared exception, not
-    both and not neither."""
+    """The three featureless topics: a heading or a declared exception, not
+    both and not neither.  ``tof_profile`` left the list when a bank began to
+    refine (#1548): its equations are on the Theory tab now."""
     from rietx.features import FEATURES
 
     for name, f in FEATURES.items():
@@ -439,8 +440,7 @@ def test_a_feature_with_no_theory_heading_declares_why() -> None:
             f"{name}: give it Theory headings or a no_theory reason, never "
             "both or neither")
     assert sorted(n for n, f in FEATURES.items() if f.no_theory) == [
-        "extinction_symbols", "joint_refinement", "peak_picking_and_fitting",
-        "tof_profile"]
+        "extinction_symbols", "joint_refinement", "peak_picking_and_fitting"]
 
 
 @pytest.mark.parametrize("claim", CLAIMS, ids=lambda c: c.test)

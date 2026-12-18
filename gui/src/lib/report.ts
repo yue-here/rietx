@@ -266,7 +266,79 @@ export function orderDiagnostics(list: readonly FitDiagnostic[] | null | undefin
     .map(({ d }) => d);
 }
 
+/**
+ * What reading the project repaired or assumed, error first (WP-1522): the
+ * pattern reader's list, then the history reader's, both off the project
+ * document (`data_diagnostics`, `history_diagnostics`).  `Project` holds them
+ * in memory only, so the document is their one carrier, and a repair such as
+ * a declared range restored to an old log changes how the next fit moves.
+ * The server stamps each with `full` and `warning_under` from the filter the
+ * result's rows go through, so a panel folds them as it folds a fit's.
+ *
+ * A fit carries the pattern reader's notes on into its own diagnostics
+ * (`refine._reader_diagnostics`), so a note the fit's list (`fit`) already
+ * holds, the same code, message and paths, is left out here: shown once and
+ * counted once, in the fit's list.
+ */
+export function readDiagnostics(project: any,
+                                fit: readonly FitDiagnostic[] | null | undefined = null
+                                ): FitDiagnostic[] {
+  const said = new Set((fit ?? []).map(noteKey));
+  return orderDiagnostics([...(project?.data_diagnostics ?? []),
+                           ...(project?.history_diagnostics ?? [])]
+    .filter((d: FitDiagnostic) => !said.has(noteKey(d))));
+}
+
+/** A diagnostic's identity across two lists: its code, message and paths. */
+function noteKey(d: FitDiagnostic): string {
+  return JSON.stringify([d.code, d.message, d.where ?? []]);
+}
+
+/** How many of a list are findings: its errors and warnings, the status bar's
+ *  count (the maintainer's ruling of 2026-11-11). */
+export function countFindings(list: readonly FitDiagnostic[] | null | undefined): number {
+  return (list ?? []).filter((d) => d.level === "error" || d.level === "warning").length;
+}
+
 /** A diagnostic's chip tone: the app's vocabulary, `note` for an unknown level. */
 export function diagnosticTone(level: string): "bad" | "warn" | "note" {
   return level === "error" ? "bad" : level === "warning" ? "warn" : "note";
+}
+
+/** The word a note leads with: the diagnostic's own level, as the Report tab
+ *  prints it, and `Note.` for `info` or an unknown level. A note at `error`
+ *  is drawn in the error's ink, so its word must say error too (WP-2253). */
+export function levelWord(level: string): "Error." | "Warning." | "Note." {
+  return level === "error" ? "Error." : level === "warning" ? "Warning." : "Note.";
+}
+
+/** The applied suggestion the `/next` Report tab's toast carries (WP-2247).
+ *  The frame holds it, so it outlives the bottom panel closing. */
+export interface Applied {
+  kind: string;
+  /** the χ² the action was applied at */
+  chi2_before: number;
+  predicted: number | null;
+  /** the node to check out to go back */
+  undo: string;
+  /** the head the applied run ended on, null until it ends */
+  after: string | null;
+  /** whether the run has been seen in flight */
+  ran: boolean;
+}
+
+/**
+ * Where the applied toast stands as the head and the run move. The run's own
+ * node becomes its `after`, and any later move (another refine, a checkout)
+ * ends what Undo would mean. A run that ended where it started left no node:
+ * it was cancelled or failed. Nothing is left to undo, so the toast goes,
+ * rather than saying "running…" with an Undo that would drop the fit.
+ */
+export function followApplied(a: Applied | null, head: string | null,
+                              busy: boolean): Applied | null {
+  if (!a) return a;
+  if (busy) return a.ran ? a : { ...a, ran: true };
+  if (head === a.undo) return a.ran ? null : a;
+  if (a.after === null) return { ...a, after: head, ran: true };
+  return head === a.after ? a : null;
 }

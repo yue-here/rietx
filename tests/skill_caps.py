@@ -113,6 +113,22 @@ REFERENCE_MAX_BYTES = 36_600
 #: (module docstring: twice the worst measured day close to a cap).
 REFERENCE_GAP_BYTES = 2_000
 REFERENCE_BUDGET_BYTES = REFERENCE_MAX_BYTES - REFERENCE_GAP_BYTES
+#: Each reference's own budget, below the shared one, so growth back toward the
+#: size WP-2008 cut it from fails.  Set 2026-12-11 at f7fb36bd7, after the cuts
+#: of 12-09 and 12-10 took the skill from 61 000 words (2026-10-18) to 55 162,
+#: generated indexes included.  Each is the file's size then plus one reference row, 600 B (the
+#: module docstring), rounded up to 100 B, and never above the shared budget.
+#: A file not listed, a new shape's, takes the shared budget.  Lower a number
+#: when a cut shrinks its file.
+REFERENCE_BUDGETS: dict[str, int] = {
+    "abstention.md": 26_900, "batch-operating.md": 5_800, "batch.md": 7_300,
+    "diagnostics-gsas.md": 22_600, "diagnostics-indexing.md": 30_600,
+    "diagnostics-projects.md": 20_900, "diagnostics-reading.md": 22_100,
+    "diagnostics.md": 34_100, "history.md": 7_300, "judging.md": 14_200,
+    "magnetic.md": 34_600, "neutron.md": 3_000, "numbers.md": 6_900,
+    "series.md": 19_300, "surprises.md": 8_400, "tof.md": 6_200,
+    "watching.md": 11_200,
+}
 #: `api.md` is **generated** from the installed package, so its size is a fact
 #: about the public API and not a thing an author chose.  The authored cap says
 #: "stop writing, split the file", which is advice this file cannot take: the
@@ -180,7 +196,8 @@ def caps() -> list[Cap]:
         if path.name.startswith("api"):
             out.append(Cap(path, API_INDEX_MAX_BYTES, None))
         else:
-            out.append(Cap(path, REFERENCE_MAX_BYTES, REFERENCE_BUDGET_BYTES))
+            out.append(Cap(path, REFERENCE_MAX_BYTES,
+                           REFERENCE_BUDGETS.get(path.name, REFERENCE_BUDGET_BYTES)))
     return out
 
 

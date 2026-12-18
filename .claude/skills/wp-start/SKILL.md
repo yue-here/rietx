@@ -137,6 +137,9 @@ Run the session-start ritual. The SessionStart hook's report
    - `git push origin HEAD` and `gh pr create --draft --title "WP-NNNN: <the
      WP's title>"`, body one line saying what you are starting.
 
+   **In a cloud session this step is the user's explicit request for that draft PR**,
+   since the platform opens none unasked (ruled 2026-12-15).
+
    **It is a draft of the real PR, never a second one.** `/wp-handover` step 11
    edits this same PR and marks it ready, so claiming early costs nothing at the
    end and the work is reviewable from the first commit. Nor does it cost
@@ -273,7 +276,9 @@ Run the session-start ritual. The SessionStart hook's report
    § Rules, 1). A WP filed before 2026-10-19 that plans one has no tier line
    in its Context; write the template's line there first (`docs/wp/TEMPLATE.md`,
    "The tier of each rule this WP adds"). Do not pause for the maintainer.
-   The judge still decides at handover (`/wp-handover` step 7).
+   The judge still decides at handover (`/wp-handover` step 7). Any other
+   call the item raises goes through the decision funnel in `docs/rulings.md`,
+   which lists his standing rulings and the triggers this project adds.
 
    Say the trigger out loud too, because `/wp-handover` is missed by drifting
    past it rather than by deciding against it. Run it when **any** of these

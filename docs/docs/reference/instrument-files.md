@@ -123,6 +123,9 @@ Refused by name, each with its reason:
 - a non-zero `GP` (position 4) or a non-zero coefficient past position 8;
 - a value outside the range `Instrument` holds, such as a negative `GW` or a `POLA` on a 0-100 scale, refused naming the file.
 
+A finite `GU`, `GV`, `GW`, `LX` or `LY` past the default range of its width widens that range, as the `.instprm` reader does.
+A negative `GW` or `LX` is still refused, since zero is the width's own floor.
+
 [`GSAS_PRM_FIELD_DROPPED`](diagnostics-files.md#gsas_prm_field_dropped) names, once per record, the fields dropped at their identity value: `IPOLA`, the refine flags and `IDAMP` on `ICONS`, `GP` and the coefficients past position 8 on `PRCF`, and the ignored `IRAD` and `ITYP` records.
 
 A `.prm` states no geometry, and `HTYPE PXCR` covers both Bragg-Brentano and Debye-Scherrer.
@@ -136,7 +139,7 @@ A GSAS `.EXP`, a TOPAS `.inp` and a FullProf `.pcr` are whole refinements, read 
 
 ### Writing a .prm
 
-`write_gsas_prm(instrument, path, header=, diagnostics=)` writes what the reader reads back: the wavelengths with `KRATIO`, the polarisation, `GU`, `GV`, `GW`, `LX` and `LY` converted back into centidegrees, and `S/L` and `H/L`.
+`write_gsas_prm(instrument, path, header=, diagnostics=, strict=)` writes what the reader reads back: the wavelengths with `KRATIO`, the polarisation, `GU`, `GV`, `GW`, `LX` and `LY` converted back into centidegrees, and `S/L` and `H/L`.
 `GP` and the coefficients past position 8 are written at 0.
 The file is written in latin-1, the encoding the reader decodes.
 
@@ -151,7 +154,17 @@ Refused by name:
 - a neutron source, because what a `PNCR` file's `POLA` and `KRATIO` should hold is spelled by one real file only;
 - a third emission line, since `ICONS` holds `LAM1` and `LAM2`;
 - a second line whose weight is outside 0 < w ≤ 2, the range a `KRATIO` means;
+- a value `read_gsas_prm` refuses, so that every file written reads back: a negative `profile.w` or `profile.x`, an `x` and `y` whose Lorentzian width X/cos θ + Y·tan θ is negative anywhere below 2θ = 180°, and a wavelength, a polarisation or an axial ratio outside the bounds of `Instrument.debye_scherrer`, the preset the reader builds on;
 - a time-of-flight bank, and any non-finite value.
+
+With `strict=False` and `diagnostics=[]` the writer writes two of these anyway and names each as [`EXPORT_SETTING_CHANGED`](diagnostics-projects.md#export_setting_changed).
+A third emission line is left out and the first two are kept.
+A zero shift is written as `ZERO` in centidegrees, the unit GSAS-II's import reads it in (`GSASIIfiles.py` in GSAS-II 5.8.4 divides the field by 100). GSAS itself has not confirmed that unit.
+The rest stay refused.
+
+A fit can end on an `x` and `y` the pair rule refuses, because the fit keeps the width positive only at the reflections it fitted.
+The refusal names the 2θ where the width turns negative.
+Raise `profile.y` to −`profile.x` or above, or keep the calibration in rietx's own file with `save_instrument_profile`, which stores the pair as it stands.
 
 ## GSAS-II .instprm
 
@@ -239,6 +252,7 @@ No round trip through this package can show that floor.
 It also names a peak shape or extra components the format cannot state.
 
 Refused by name: a `flat_plate_transmission` geometry, which `Diff-type` cannot name; more than two emission lines; a harmonic on a neutron source; a time-of-flight bank; and a non-finite value.
+A value `read_gsas2_instprm` refuses is refused too, so that every file written reads back: a negative `profile.w` or `profile.x`, an `x` and `y` whose Lorentzian width is negative anywhere below 2θ = 180° (as [for a `.prm`](#writing-a-prm)), an X-ray polarisation outside 0 to 1, a negative weight on the second line, and a negative `axial_sl + axial_hl`.
 
 The structure half of what GSAS-II imports is a phase CIF from `write_gsas2_phase_cif`.
 
@@ -257,8 +271,9 @@ bank = rx.read_gsas2_instprm("Bank 2.instprm")              # source.kind "neutr
 d = bank.source.d_from_tof(pattern.tof_us())
 ```
 
-This version reads a bank and refines none.
-`Refinement` and every other entry point that computes a pattern refuse a `neutron_tof` instrument by name.
+Both come back with every parameter `vary=False`, because an instrument-parameter file is a calibration refined against a standard, and freeing DIFC beside a free cell reopens the flat direction a free wavelength does.
+A bank refines through `Refinement` like a scan ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials) gives its peak shape).
+A joint fit over several banks is refused by name.
 
 ### GSAS-I .iparm
 
@@ -277,15 +292,20 @@ Several banks are what a time-of-flight instrument is, so none is picked.
 The reader holds to the layout the GSAS manual documents and refuses anything else by name:
 
 - The first `PRCF` set is the default whatever its profile function, and it is the only set read. A later set of any type is skipped with [`GSAS_IPARM_PROFILE_DECLINED`](diagnostics-files.md#gsas_iparm_profile_declined).
-- A type-1 default set must carry the documented 12 coefficients and a type-3 set 21. A block of another length is refused, never padded or truncated.
+- A type-1 default set must carry the documented 12 coefficients and a type-3 set 21. A block of another length is refused, never padded or truncated. The manual describes no shorter block for these functions. To read a short one, find out from its writer which terms it holds, then write the full count in the manual's order with zero for each term left out.
 - The coefficients are read in the order the manual lists their names. The manual never states the record order, so [`GSAS_IPARM_PROFILE_READ`](diagnostics-files.md#gsas_iparm_profile_read) says the order is an assumption. The cut-off `CTOF` is read and not used.
-- A default set of profile function 2, 4 or 5, which this package does not evaluate, is refused.
-- A non-zero anisotropic or peak-shift coefficient is refused rather than dropped, and so is a negative `sig` variance.
+- A non-zero anisotropic or peak-shift coefficient is refused rather than dropped.
+- A negative `sig-0` or `sig-1` is refused. A negative `sig-2` is tested on the variance it gives, σ²(d) = sig-0 + sig-1·d² + sig-2·d⁴, over the bank's d range, which is the `I ITYP` time window mapped through DIFC, DIFA and ZERO.
+  It is read where σ² stays positive over that range, and [`GSAS_IPARM_PROFILE_READ`](diagnostics-files.md#gsas_iparm_profile_read) says where σ² turns negative.
+  It is refused where σ² turns negative inside the range, and where the bank has no `I ITYP` window to give one.
 - A non-zero fifth coefficient pair of an `ITYP` 1 or 2 incident spectrum is refused, since the documented layout stops short of it. `ITYP` 10, whose spectrum is in another file, is refused too.
 - A non-zero `POLA`, `IPOLA` or `KRATIO` on `ICONS` is refused, naming its columns, since the manual says they are absent for neutron data.
   Each field may be blank or zero, which the record's Fortran format reads identically.
 - A bank with no `PRCF` set keeps its calibration and gets an all-zero `ProfileTOF`, reported as `GSAS_IPARM_PROFILE_DECLINED`.
-  A `PRCF` set written without its set number, as some older files are, is treated the same way: it is declined, not read as set 1.
+  So does a bank whose default set uses profile function 2, 4 or 5, which this package does not evaluate, whether or not the file writes the set's number.
+  A fit refuses that profile by name, so it stops instead of running on a profile nobody read.
+- A `PRCF` set written without its set number, as ISIS files write it, is read as set 1 where it is the bank's only set, reported as [`GSAS_IPARM_SET_NUMBER_ASSUMED`](diagnostics-files.md#gsas_iparm_set_number_assumed).
+  Beside a numbered set, or beside a second unnumbered set, it could be either, so it is declined.
 
 Fields with no place in the schema, such as the incident spectrum's `CHKSUM` and `IECOR`, are reported as [`GSAS_IPARM_FIELD_DROPPED`](diagnostics-files.md#gsas_iparm_field_dropped).
 
@@ -303,6 +323,12 @@ One is an overrun that ends exactly on a field boundary: `       61.` then `6000
 The other is a value moved wholly into the wrong field, which reads as a well-formed number in the wrong slot.
 The check also refuses a full field followed directly by a left-aligned one (`      2.5061.20`), although Fortran would read it.
 Right-align the second value.
+
+One overrun is read.
+A record's last value may run into the columns after it, which belong to no field.
+Where the extra characters are zeros and leave the number unchanged, the value is read and [`GSAS_IPARM_TRAILING_ZEROS_READ`](diagnostics-files.md#gsas_iparm_trailing_zeros_read) names the record.
+The HRPD instrument file writes `CTOF` as `0.001000` in columns 26-33, one column past `CTOF`'s 23-32, and it reads as 0.001.
+A zero that runs into the next field's columns is still refused, because it could be that field's digit.
 An `.instprm` is `key:value` lines, so none of this applies to it.
 
 ### Legacy LANSCE layout
@@ -332,9 +358,15 @@ It reads one bank per file, so `bank=` is refused for such a file.
 | `alpha` | `ProfileTOF.alpha1` |
 | `beta-0`, `beta-1` | `ProfileTOF.beta0`, `ProfileTOF.beta1` |
 | `sig-0`, `sig-1`, `sig-2` | `ProfileTOF.sig0`, `ProfileTOF.sig1`, `ProfileTOF.sig2` |
+| `Z`, `X`, `Y` | `ProfileTOF.gam0`, `ProfileTOF.gam1`, `ProfileTOF.gam2` |
 
 `Type`, `2-theta` and `difC` are required.
 `difB` is read because dropping it would move every peak of a project that sets it, with nothing said.
-A key with no published time-of-flight law (`beta-q`, `sig-q`, `Z`, `X`, `Y`) or a constant-wavelength key (`SH/L`, `Polariz.`, `Lam`) is accepted only at exactly zero, reported as dropped, and refused otherwise.
+GSAS-II's documentation gives `Z`, `X` and `Y` no law.
+Run against GSAS-II 5.8.4's own simulation, its Lorentzian width is γ = Z + X·d + Y·d² in µs, which is the bank profile's `gam0 + gam1·d + gam2·d²`.
+A non-zero one is reported as [`GSAS2_INSTPRM_LORENTZ_READ`](diagnostics-files.md#gsas2_instprm_lorentz_read).
+The widths then equal GSAS-II's, but the peak shapes differ by up to 3.3e-3 of peak height where γ is about 40 % of the width, the largest share measured. The difference grows with that share.
+The same difference applies to `gam-0`, `gam-1` and `gam-2` read from a GSAS `.iparm` file.
+A key with no published time-of-flight law (`beta-q`, `sig-q`) or a constant-wavelength key (`SH/L`, `Polariz.`, `Lam`) is accepted only at exactly zero, reported as dropped, and refused otherwise.
 `Bank`, `fltPath` and `Azimuth` are reported as [`GSAS2_INSTPRM_FIELD_DROPPED`](diagnostics-files.md#gsas2_instprm_field_dropped).
 Any other key is refused, spelled out, and so is a repeated key.

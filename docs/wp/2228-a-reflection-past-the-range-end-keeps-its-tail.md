@@ -104,6 +104,39 @@ approval. Candidates, from what rietx already has:
 
 ### Inherited
 
+- **2026-12-16, from WP-2351: Pawley's off-data ridge biases a phase's strongest line
+  once the range end cuts it, with or without a tail.** On `docs/wp/2351-measure/`'s
+  synthetic three-phase Cu Kα pattern (30-60°, `pawley_default`, no tail drawn or
+  modelled), fluorite (2 2 0) at 47.0° is that phase's strongest line in range. On the
+  whole range it fits at 1612 (5.7); cut 0.05, 0.15, 0.30 and 0.50° below it, it comes
+  back as 1491 (65), 40 (3.1), 8.3 (13) and 1.2 (8.7): `ridge_reach.py untailed fluorite`,
+  output in its docstring. With the ridge off (the tailed arm) it stays within 1.2 esd. A
+  corundum line, whose phase keeps its strongest line on the data, stays within 1.3 esd.
+  The ridge's width s is the phase's largest *on-data* intensity, which falls when that
+  line leaves. The esd then claims a precision the data do not hold, against
+  `CompiledModel.build_pawley_restraint`'s docstring. At the 0.15° cut the line is still
+  flagged on the data and lands at 40 (3.1), a cause not traced. Same range-end
+  reflection as this WP's, on the Pawley path rather than the window: trace both,
+  pin the bias in a test beside `tests/test_pawley.py`'s off-data tests, and fix or flag it.
+- **2026-12-04, from the funnel pass (Claude): the blocking PbSO₄ question is
+  withdrawn as stale.** Settled by Claude under a fact of the tree, checked
+  blind (agreed, a clear call). The question named
+  `test_the_gate_misses_pbso4_at_one_percent_short`, which no longer exists.
+  Since `ec39928cd` (2026-12-02, WP-2062 site A2) the extinction screen fits
+  Pawley throughout (`indexing/extinction.py`, `SCREEN_MODE = "pawley"` and
+  the `pawley_default` prefit). Option B's step sits only in the Le Bail
+  partition (`CompiledModel.lebail_update`). Main's row is now
+  `test_pbso4_at_one_percent_short_comes_back_to_the_index_cells_answer`, which
+  abstains by ΔBIC 17.1 against a 19.3 margin. So B should no longer reach the
+  screen, but only a rerun shows it. *Next:* merge main into #1843 (it
+  conflicts), then rerun that row, the `nudged` row of
+  `test_cell_runaway_safety.py` and the full suite. The `nudged` row
+  needs no re-pin: its macOS-only assertion was dropped on 2026-12-09
+  (WP-2048 § Handover log). If the PbSO₄ row
+  still flips, re-pinning would change the outcome of WP-2076's ruled margin,
+  and the question goes to the maintainer. Alternatives weighed: bring it now;
+  close #1843.
+
 - **From WP-2316 (2026-11-29, angle 5 built): the NAC Le Bail runaway is the
   partition's fixed point.** #1843 waited on WP-2316. Its source diff, applied
   by hand to main and to the Newton branch, gives on 11-BM NAC (default plan,
@@ -113,6 +146,15 @@ approval. Candidates, from what rietx already has:
   reflection whose window holds only its tail. Option B (a Le Bail twin of
   Pawley's off-data ridge) is the route left. Probe:
   `~/.cache/ghostshift/rietx/wp-2316-angle5/nac1843.py` (scratch).
+- **From WP-2003 (2026-11-29): no Le Bail chain rule waits on this WP.** WP-2222 asked
+  WP-2003 whether a carried Le Bail chain drifts without the closing stage, and if so to
+  widen the carried-Pawley rule. Re-measured on main `67c4c2668` (macOS arm64, `[dev]`,
+  `profile_only`, the ten-pattern ramp): carried and re-seeded chains agree to every printed
+  digit, the cell reaching 13.2 esd off at pattern 4 (Rwp 0.1225) without the closing stage
+  and staying within 1.9 esd with it. Independent single fits of patterns 2, 3, 4 and 7 miss
+  by 6.5, 8.9, 6.4 and 21.5 esd without it, all `converged`. Carrying is not the cause, so
+  WP-2003 widened nothing and this WP's fix is the whole answer. The probes are kept:
+  `docs/wp/2003-batch/measure-2026-11-29/` (`lebail_chain_probe.py`, `lebail_single_probe.py`).
 
 ## Non-goals
 

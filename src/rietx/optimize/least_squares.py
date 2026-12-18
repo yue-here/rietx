@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import math
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -45,7 +46,7 @@ from ..backend.api import TORCH_DEVICES
 from ..backend.linalg64 import get_precision_policy, require_fp64, to_host_fp64
 from ..background.models import hump_partials
 from ..crystallography.adp import U_NAMES
-from ..crystallography.lattice import DegenerateCellError
+from ..crystallography.lattice import DegenerateCellError, d_spacings
 from ..crystallography.magnetic.moments import (
     MOMENT_DIRECTION_SUPPORT,
     MOMENT_DOF_PATH,
@@ -53,7 +54,13 @@ from ..crystallography.magnetic.moments import (
 from ..crystallography.spherical_harmonics import reflection_directions
 from ..crystallography.stephens import S_NAMES
 from ..model import rows as row_layout
-from ..model.forward import PHASE_SUPPORT_SIGMA, CompiledModel, DerivativeBases
+from ..model.forward import (
+    PHASE_SUPPORT_SIGMA,
+    ColumnBatch,
+    CompiledModel,
+    DerivativeBases,
+)
+from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
 from ..model.restraints import restraint_partials
@@ -63,7 +70,10 @@ from ..params.vector import (
     is_variable_path,
     size_cap,
     strain_cap,
+    tof_size_cap,
+    tof_strain_cap,
 )
+from ..schemas.pattern import is_tof_model
 from ..schemas.results import MomentAngleTest
 from . import blocked, lapack
 from .blocked import BlockJacobian
@@ -103,13 +113,17 @@ _STRUCTURAL_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.(dof|adp)\.\d+$")
 #: ``_atom_key``): ``_site_df2`` has a cached ∂|F_N|² for each
 _SITE_ROW_PATH = re.compile(
     r"^phases\.(\d+)\.atoms\.(\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23|biso|occ)$")
-#: a parameter of phase N the data rows never read: a site-symmetry DOF or a
-#: distortion-mode amplitude.  It moves the pattern only through the site
-#: rows its column of C lists beside it (WP-2314 angle 4).  A rigid body's
-#: parameters are not here: ``_site_reach_ok`` says why.
+#: a parameter of phase N the data rows never read: a site-symmetry DOF, a
+#: distortion-mode amplitude, or a rigid body's origin, turn, twist or
+#: Z-matrix internal.  It moves the pattern only through the site rows its
+#: column's reach lists beside it (WP-2314 angle 4): C's rows, and a body's
+#: atoms through its derived block.  A body's cell inputs are the phase's
+#: cell, which the data rows read, so those columns stay declined.
 _SITE_PARENT_PATH = re.compile(
     r"^phases\.(\d+)\.(?:atoms\.\d+\.(?:dof|adp)\.\d+"
-    r"|distortion_modes\.modes\.\d+\.amplitude)$")
+    r"|distortion_modes\.modes\.\d+\.amplitude"
+    r"|rigid_bodies\.\d+\.(?:origin\.(?:[xyz]|dof\.\d+)|rotation\.\d+"
+    r"|torsions\.\d+\.twist|zmatrix\.\d+\.(?:r|angle|dihedral)))$")
 #: a moment DOF, with its phase, atom and DOF index (WP-1327's analytic branch)
 _MOMENT_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.moment\.dof(\d+)$")
 #: March-Dollase coefficient — an analytic intensity-multiplier column
@@ -121,9 +135,13 @@ _TEXTURE_PATH = re.compile(r"^phases\.(\d+)\.texture\.c\d+_(?:neg)?\d+$")
 #: Phase scale — the one parameter the intensity is *exactly linear* in, so
 #: its column needs no perturbed ``phase_peaks`` at all (``_scale_column``).
 _SCALE_PATH = re.compile(r"^phases\.(\d+)\.scale$")
-#: a phase's peak-equation coefficient (WP-2107); the instrument's ride the
-#: scalar chain, since a phase equation's ``two_theta`` reads their shift
+#: a phase's peak-equation coefficient (WP-2107)
 _PEQ_PATH = re.compile(r"^phases\.(\d+)\.peak_equations\.\d+\.\w+$")
+#: a coefficient of the instrument's shift equation (WP-2155); it rides the
+#: scalar chain where a phase equation's ``two_theta`` reads its shift or a
+#: phase draws its magnetic component apart
+#: (``CompiledModel.instrument_equation_partials``)
+_INST_PEQ_PATH = re.compile(r"^instrument\.peak_equations\.\d+\.\w+$")
 
 #: Residual evaluations per accepted iteration that TRF's budget must allow
 #: for, so that a run genuinely needing ``max_iter`` iterations is never cut
@@ -190,7 +208,7 @@ _INTENSITY_ONLY = (
     # a line weight and the polarization ratio scale the intensity of a peak
     # that is already placed.  The line's ``wavelength`` beside it is a table
     # entry since WP-1134 and is deliberately **absent** from this list: λ moves
-    # every peak of its histogram (2θ = 2·asin(λ/2d)), so it needs the position,
+    # every peak of its pattern (2θ = 2·asin(λ/2d)), so it needs the position,
     # width and mixing partials.  Spelled ``\.weight$`` rather than as a
     # ``lines\.\d+\.`` prefix precisely so the wavelength cannot be swept in.
     re.compile(r"^instrument\.source\.lines\.\d+\.weight$"),
@@ -281,7 +299,7 @@ class LSQOutcome:
     #: pairs, stacked (:func:`run_multi_least_squares`).
     #: ``LSQOutcome`` itself
     #: is an internal dataclass, never serialised; ``refine.py`` and
-    #: ``multi.py`` copy this onto the (pydantic)
+    #: ``joint.py`` copy this onto the (pydantic)
     #: ``StageResult.n_degenerate_cell_probes``, carried by
     #: ``SCHEMA_VERSION`` 0.19 → 0.20 (see ``schemas/common.py``).
     n_degenerate_cell_probes: int = 0
@@ -357,10 +375,10 @@ class LSQOutcome:
     moment_angle_tests: list[MomentAngleTest] | None = None
     #: how the joint solve held its Jacobian (WP-1325): ``"dense"``, the
     #: stacked matrix every joint fit had before, or ``"blocked"``, one
-    #: :class:`~.blocked.BlockJacobian` block per histogram, with its
+    #: :class:`~.blocked.BlockJacobian` block per pattern, with its
     #: covariance by Schur complement.  :func:`run_multi_least_squares` writes
     #: it on every return, from :func:`.blocked.choose_layout`'s answer.
-    #: ``None`` on the single-histogram path, which has one layout and no
+    #: ``None`` on the single-pattern path, which has one layout and no
     #: choice to report.
     jacobian_layout: str | None = None
     #: why the solve stopped on a non-finite model, or ``None`` when it did
@@ -390,6 +408,28 @@ class LSQOutcome:
     #: where no covariance was computed, or where a chart matrix moved the
     #: columns, and every consumer then marks such a number absent as before.
     discarded_subspace: DiscardedSubspace | None = None
+    #: the S esds the strain tangent's floor moves (WP-2317 R11):
+    #: :func:`_face_esd_ratios` at the answer, keyed by free path.  Each
+    #: value is a Stephens column's esd with the floor lowered tenfold over
+    #: its esd as computed, kept only where the two differ by more than
+    #: :data:`_FACE_TEST_MOVE`.  Where :func:`floor_sets_esd` says the floor
+    #: sets the esd, it is ``inf`` in :attr:`stderr_internal`, the absent
+    #: one; the rest keep theirs.  ``{}`` where the test ran and moved no
+    #: esd, or found no reflection reading the floor.  ``None`` where it did
+    #: not run: no free column reaches a Stephens block, no covariance was
+    #: computed, a joint solve (not built), or the lowered Jacobian or its
+    #: covariance failed.  Written by :func:`run_least_squares` alone;
+    #: ``refine`` turns it into ``STEPHENS_ESD_UNAVAILABLE`` and
+    #: ``STEPHENS_ESD_FACE_DEPENDENT``.
+    face_esd_ratios: dict[str, float] | None = None
+    #: the esd of the background curve at each fitted channel from the data
+    #: rows alone (WP-2368, :mod:`.background_band`), ``inf`` at a channel a
+    #: direction the data do not fix reaches.  Pawley solves only.  ``None``
+    #: where no covariance was computed, no free column reaches the
+    #: background, or the eigensolve failed.  Written by
+    #: :func:`run_least_squares` alone; ``refine`` copies the answer stage's
+    #: onto ``RefinementResult.y_background_esd``.
+    background_esd: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -671,8 +711,51 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
 
 #: Whether :func:`_guarded_covariance` eigensolves its matrix once for the
 #: covariance and the discard test together (WP-2315).  Off only for probes
-#: comparing against the two-solve path, as ``bccg._REUSE_STALE_FACTOR``.
+#: comparing against the two-solve path, as ``bccg._PRECONDITION_DENSE`` is.
 _SHARE_EIGEN = True
+
+
+def _group_sum_stderr(pb, cols: np.ndarray, stderr_full: np.ndarray,
+                      corr_full: np.ndarray, subspace: DiscardedSubspace | None
+                      ) -> list[float | None]:
+    """The esd of each overlapped group's summed intensity (#1852).
+
+    ``PAWLEY_OVERLAP_UNRESOLVED`` names a group's sum as the datum, and its
+    members are anticorrelated, so √Σσᵢ² overstates the sum's esd: 24× on
+    #1852's (0 1 2)/(1 0 2) pair, where ρ = −0.998.  The sum is gᵀCg with g
+    the group's indicator, read off the covariance the solve formed before
+    the intensity block of it is dropped.  On an exact overlap the split is a
+    discarded direction and each member's esd is ``inf``, yet the sum is
+    estimable and the pseudo-inverse gives its variance (Searle 1971,
+    *Linear Models*, p. 169), so the members' own pseudo-inverse esds
+    (:attr:`~.statistics.DiscardedSubspace.stderr`) build C and
+    :func:`~.statistics.estimable` asks whether the data determine the sum.
+    ``None`` where they do not, where a member column has no gradient, or
+    where gᵀCg is not positive, which rounding can leave on a pair at ρ ≈ −1
+    with no direction discarded: an esd is marked absent, never clamped.
+    ``cols`` maps the block's columns to the solve's, in
+    :meth:`~rietx.model.forward.PawleyBlock.overlap_groups` order.
+    """
+    from .statistics import estimable
+
+    sd = np.asarray(subspace.stderr if subspace is not None else stderr_full,
+                    dtype=np.float64)
+    out: list[float | None] = []
+    for members, _own in pb.overlap_groups():
+        idx = np.asarray(cols)[members]
+        s = sd[idx]
+        if not np.all(np.isfinite(s)):
+            out.append(None)
+            continue
+        cov = s[:, None] * np.asarray(corr_full)[np.ix_(idx, idx)] * s[None, :]
+        g = np.ones((1, len(idx)))
+        if subspace is not None and not estimable(
+                g, cov, np.asarray(subspace.lost)[idx])[0]:
+            out.append(None)
+            continue
+        var = float(cov.sum())
+        out.append(float(np.sqrt(var)) if var > 0.0 else None)
+    return out
 
 
 def _guarded_covariance(jac, fun, n_free: int, n_data: int
@@ -770,7 +853,8 @@ def _residual_cosine(jac, fun) -> np.ndarray | None:
 
 
 #: The confidence level of the stationary-angle test (WP-1929).  A set of
-#: moment angles sits at a direction the symmetry fixes when Δχ² to that
+#: moment angles sits at a direction the pattern is even about (the symmetry
+#: fixes it, or the powder average cannot tell it from its mirror image) when Δχ² to that
 #: direction, the other columns refitted, is within this point of the χ̄²
 #: mixture for that many one-sided directions
 #: (:func:`~.statistics.chi_bar_squared_quantile`).  The pattern is even in
@@ -813,7 +897,7 @@ def _column_entries(tables: list[ParameterTable], col_maps: list[np.ndarray],
     """Per column of θ, every entry it moves: ``{(table, path): coefficient}``.
 
     :meth:`~rietx.params.vector.ParameterTable.column_reach` composed over a
-    joint fit's tables, keyed by table because two histograms' copies of one
+    joint fit's tables, keyed by table because two patterns' copies of one
     path are two entries.  ``col_maps[h]`` sends table ``h``'s free columns
     to θ's, as ``MultiParameterTable.col_map`` does; a single fit passes its
     one table and ``arange``.  The pattern is ``column_reach``'s and the
@@ -1032,11 +1116,14 @@ def stationary_angle_test(resid, x: np.ndarray, jac: np.ndarray, n_data: int,
                           entries: list[dict[tuple[int, str], float]],
                           n_free: int, angle_block=None
                           ) -> tuple[list[MomentAngleTest] | None, list[int]]:
-    """Which free moment angles sit at a direction the symmetry fixes (WP-1929).
+    """Which free moment angles sit at a direction the pattern is even about (WP-1929).
 
     The pattern is even in a moment's polar angle and azimuth about every
-    direction the site symmetry fixes, so their columns vanish there while the
-    angle is still determined by curvature.  The covariance equilibrates every
+    direction the site symmetry fixes, and about every direction the powder
+    average cannot tell from its mirror image (Shirane 1959: a moment at 90°
+    to a uniaxial structure's axis, on any site), so their columns vanish
+    there while the angle is still determined by curvature.  The test reads
+    only the column, so it cannot say which of the two a direction is.  The covariance equilibrates every
     column to unit norm (``statistics.normal_factors``), so beside such a
     direction where the solver stopped decided the other esds: the two-site
     Pnma set's moduli read 0.031 and 0.159 μ_B in full, against 0.00151 and
@@ -1316,7 +1403,8 @@ def _make_residual(model: CompiledModel, table: ParameterTable):
     In Pawley mode θ = [table θ | per-hkl intensities]; the intensity tail is
     split into per-phase slices and passed *through* the evaluation (never
     written to the buffers — those are committed once, post-solve), and the
-    overlap-restraint rows are appended after the background penalty rows.
+    Pawley restraint rows (the off-data ridge, and the overlap rows where
+    weighted) are appended after the background penalty rows.
 
     The row *layout* is not written here: ``model.rows`` owns it, and the
     traced residuals every autodiff backend uses call the same assembler, so
@@ -1445,7 +1533,7 @@ def _row_typical(table: ParameterTable, row: str) -> float | None:
 
 #: Width rows in deg that may go negative, so :func:`_fd_typicals` cannot read
 #: them off their lower bound.  Matched on the end of the path, which a joint
-#: fit's histogram prefix leaves in place.
+#: fit's pattern prefix leaves in place.
 _SIGNED_WIDTHS = ("instrument.profile.y",)
 
 
@@ -1481,23 +1569,226 @@ def _peak_chain_column(model: CompiledModel, table: ParameterTable,
     if affected is None:
         affected = ([int(path.split(".")[1])] if path.startswith("phases.")
                     else range(len(model.phases)))
-    return _peak_chain_at(model, bases, values_p, h, path, intensities, affected)
+    return _peak_chain_at(model, bases, values_p, h, path, intensities, affected,
+                          values=values)
+
+
+#: the fraction of a Stephens block's largest |σ²| (floored at 1) below which
+#: :func:`_strain_tangent` reads a reflection's σ² at this value, so a
+#: reflection on the cone's face keeps a finite column.  Measured, not derived
+#: (WP-2317).  On brucite + Stephens 1e-9 to 3e-4 give one answer, and with no
+#: floor the displacement stage stopped on the shift test at a χ² 0.14 %
+#: higher; on the user's contributor 5 fit 1e-9 and 1e-6 ended above main's
+#: χ², 1e-5 to 3e-4 below it.  The floor is per block, so a low-order
+#: reflection well inside the cone in its own terms can read it.  A floor per
+#: reflection was tried twice and lost both times (WP-2317's handover of
+#: 2026-12-01, second session).
+_STRAIN_TANGENT_FLOOR = 1e-4
+
+#: the factor :func:`_face_esd_ratios` lowers :data:`_STRAIN_TANGENT_FLOOR` by,
+#: for one Jacobian at the answer (WP-2317 R11).  An esd the floor sets
+#: wholly moves as the floor's square root, √0.1 here.  A partial share read
+#: off one lowering depends on it: brucite's dof.2 reads 0.67 at 0.1 and 0.95
+#: at 0.01, the same side of :data:`_FACE_ABSENT_SHARE` (2026-12-05).  The
+#: ruling states its line at this tenfold lowering.
+_FACE_TEST_FLOOR_FACTOR = 0.1
+
+#: the relative move of an S esd, between the shipped floor and the lowered
+#: one, past which the floor counts as setting part of it (WP-2317 R11).  The
+#: 2026-12-02 probe's threshold, 6 of the gate's 109 S esds past it.  It marks
+#: an esd and makes none absent: :data:`_FACE_ABSENT_SHARE` draws that line.
+#: *(Chosen: WP-2317, 2026-12-02 — a 5 % move, the detection the ruled brief
+#: stated.)*
+_FACE_TEST_MOVE = 0.05
+
+#: the share of an S esd's variance the tangent's floor sets past which the
+#: esd is absent (WP-2317 R11).  Read as if the floor's part of the variance
+#: scaled with the floor: lowered by f the esd then reads √(1 − (1 − f)·s) of
+#: itself for a share s, so past half is a ratio under √0.55 ≈ 0.742 at
+#: f = 0.1.  An esd more
+#: than half set by an internal constant is the constant's number, not the
+#: data's.  *(Ruled: WP-2317 R11, 2026-12-05 — option (c), "withhold an S
+#: esd once the strain floor sets more than half its variance".)*
+_FACE_ABSENT_SHARE = 0.5
+
+#: the multiplier :func:`_strain_tangent` applies to its floor, 1 except
+#: inside :func:`_face_esd_ratios`' one Jacobian.  A context variable, so a
+#: fit on another thread never reads the lowered floor.
+_FLOOR_FACTOR: ContextVar[float] = ContextVar("rietx_strain_floor_factor", default=1.0)
+
+
+def _tangent_face(var: np.ndarray) -> float:
+    """The σ² :func:`_strain_tangent` reads a reflection's σ² as no less than:
+    :data:`_STRAIN_TANGENT_FLOOR` of the block's largest |σ²| (floored at 1).
+    One spelling for the tangent and for the test of which reflections read
+    it (:func:`_face_esd_ratios`)."""
+    return (_STRAIN_TANGENT_FLOOR * _FLOOR_FACTOR.get()
+            * max(float(np.max(np.abs(var), initial=0.0)), 1.0))
+
+
+def floor_sets_esd(ratio: float) -> bool:
+    """Whether an S esd whose ratio is ``ratio`` in
+    :attr:`LSQOutcome.face_esd_ratios` is set by the tangent's floor: the
+    floor sets more than :data:`_FACE_ABSENT_SHARE` of its variance, read
+    off the ratio as √(1 − (1 − f)·s) with f the
+    :data:`_FACE_TEST_FLOOR_FACTOR`.  Such an esd is absent (ruled
+    2026-12-02, its line 2026-12-05, WP-2317 R11)."""
+    return ratio < math.sqrt(1.0 - (1.0 - _FACE_TEST_FLOOR_FACTOR) * _FACE_ABSENT_SHARE)
+
+
+_STRAIN_BLOCK = re.compile(r"phases\.(\d+)\.microstrain\.")
+
+
+def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
+                     x: np.ndarray, fun: np.ndarray, stationary: list[int],
+                     stderr: np.ndarray, *, backend: str
+                     ) -> dict[str, float] | None:
+    """Which S esds the strain tangent's floor moves, by how much (WP-2317 R11).
+
+    Where a reflection's σ² sits on the cone's face, the √ in its width has
+    no slope and :func:`_strain_tangent` reads σ² at a floor, so a column's
+    esd resting on that reflection is the floor's convention.  The test takes
+    the Jacobian once more at the answer ``x`` with the floor lowered by
+    :data:`_FACE_TEST_FLOOR_FACTOR`, forms the covariance as the solve did
+    (``stationary`` columns out), and compares each Stephens column's esd
+    with ``stderr``, the one computed.  An esd the floor sets moves as the
+    floor's square root; one the data set does not move.  A free column is
+    a Stephens column when it reaches a ``phases.i.microstrain.`` entry
+    (:meth:`~rietx.params.vector.ParameterTable.column_reach`), so a named
+    variable driving the block is tested too.
+
+    Returns ``{path: lowered/computed}`` for the columns moved by more than
+    :data:`_FACE_TEST_MOVE`, and ``{}`` where no reflection of a free block
+    reads the floor at ``x``: the lowered Jacobian is then the same matrix,
+    and the test costs nothing.  ``None`` where it cannot be asked: no free
+    Stephens column; a backend other than numpy, whose Jacobian has no such
+    floor; the lowered Jacobian not finite, or its difference step meeting a
+    degenerate cell; its covariance failed.  The
+    floor exists only in the analytic peak chain, so a column the
+    whole-model difference builds (``_column_extras``) reads no floor and is
+    not moved here.
+    """
+    n_table = len(table.free_paths)
+    blocks: set[int] = set()
+    columns: list[int] = []
+    for i, reach in enumerate(table.column_reach().values()):
+        hit = {int(m.group(1)) for q in reach if (m := _STRAIN_BLOCK.match(q))}
+        if hit:
+            blocks |= hit
+            columns.append(i)
+    if not columns or backend != "numpy":
+        return None
+    values = table.decode(np.asarray(x[:n_table], dtype=np.float64))
+
+    def reads_floor(ip: int) -> bool:
+        mono = model.phases[ip].strain_monomials
+        if mono is None:
+            return False
+        s = np.array([values[f"phases.{ip}.microstrain.{n}"] for n in S_NAMES],
+                     dtype=np.float64)
+        var = np.asarray(mono, dtype=np.float64) @ s
+        return bool(np.any(var < _tangent_face(var)))
+
+    if not any(reads_floor(ip) for ip in sorted(blocks)):
+        return {}
+    token = _FLOOR_FACTOR.set(_FACE_TEST_FLOOR_FACTOR)
+    try:
+        lowered = jacobian(x)
+    except (_NonFiniteJacobian, DegenerateCellError):
+        return None
+    finally:
+        _FLOOR_FACTOR.reset(token)
+    low = _guarded_covariance(_without_columns(lowered, stationary), fun, len(x),
+                              n_data=model.n_points)[0]
+    if low is None:
+        return None
+    out: dict[str, float] = {}
+    for i in columns:
+        if not (np.isfinite(stderr[i]) and np.isfinite(low[i]) and stderr[i] > 0.0):
+            continue
+        ratio = float(low[i] / stderr[i])
+        if abs(math.log(ratio)) > math.log1p(_FACE_TEST_MOVE):
+            out[table.free_paths[i]] = ratio
+    return out
+
+
+def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
+                    values_p: dict[str, float]) -> np.ndarray | None:
+    """Per reflection of phase ``ip``, the factor taking a forward difference
+    of Λ = k·√σ² to its slope, or ``None`` where it does not apply.
+
+    A step that moves only the Stephens coefficients moves σ²(M) linearly,
+    from σ₀² to σ₁², and Λ by k·(σ₁ − σ₀), with σ₁ read as 0 where σ₁² ≤ 0,
+    as the width function masks it.  The slope along the same step is
+    k·(σ₁² − σ₀²)/(2σ₀), so the factor is their ratio.  Away from the cone's
+    face it is 1 + O(step).  Near the face, where σ₀² is under the step's own
+    move, the difference is a secant of the √, and a secant's slope on each
+    column is not proportional to that column's row of T.  A step along the
+    face then reads as moving the width, which it does not, and the solver
+    crawls along the face (WP-2317).
+
+    On the face itself the √ has no slope.  σ₀² is read there as no less than
+    :data:`_STRAIN_TANGENT_FLOOR` of the block's largest |σ²| (floored at 1).
+    The slope stays proportional to T, and finite: an unbounded one holds a
+    reflection that reaches the face there.
+
+    The Jacobian at the answer is the covariance's too.  Inside the cone and
+    above the floor this column is the derivative, where the secant was a
+    step's approximation of it.  On the face no derivative exists, so an S esd moved by a row there
+    is a convention either way: the secant's scales with the forward
+    difference's step, this column's with the floor (WP-2317).
+    :func:`_face_esd_ratios` finds such esds at the answer.
+
+    ``None`` when the phase has no block or the step moves anything but its
+    coefficients and named variables.
+    """
+    cp = model.phases[ip]
+    if cp.strain_monomials is None:
+        return None
+    prefix = f"phases.{ip}.microstrain."
+    # a named variable driving the block is never read by the forward model,
+    # so it is dropped before the test (``is_variable_path``)
+    moved = [q for q, v in values_p.items()
+             if values.get(q) != v and not is_variable_path(q)]
+    if not moved or any(not q.startswith(prefix) for q in moved):
+        return None
+    s0 = np.array([values[prefix + n] for n in S_NAMES], dtype=np.float64)
+    s1 = np.array([values_p[prefix + n] for n in S_NAMES], dtype=np.float64)
+    mono = np.asarray(cp.strain_monomials, dtype=np.float64)
+    var0, var1 = mono @ s0, mono @ s1
+    face = _tangent_face(var0)
+    moved_by = np.sqrt(np.maximum(var1, 0.0)) - np.sqrt(np.maximum(var0, 0.0))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(moved_by != 0.0,
+                        (var1 - var0) / (2.0 * np.sqrt(np.maximum(var0, face)) * moved_by),
+                        1.0)
 
 
 def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                    values_p: dict[str, float], h: float, path: str,
                    intensities: list[np.ndarray] | None,
-                   affected: "list[int] | range") -> np.ndarray:
+                   affected: "list[int] | range", *,
+                   values: dict[str, float] | None = None) -> np.ndarray:
     """∂y along one step: the peak scalars at ``values_p`` against the bases.
 
     The body of :func:`_peak_chain_column`, which perturbs one θ column, and
     of :func:`_chained_columns`, which perturbs the physical rows a group of
     columns shares (WP-1964).  ``h`` is the step's length in whatever
     coordinate the caller moved; ``path`` names the column in the
-    ``profile_derivs=False`` error.
+    ``profile_derivs=False`` error.  Given the base ``values``, a step that
+    moves only a Stephens block takes the √'s derivative in place of its
+    secant (:func:`_strain_tangent`).
     """
+    if path.startswith("instrument.profile.box_") and not model.box:
+        # a box coefficient on a model compiled with the term off: the
+        # forward ignores it, so the column would be silently zero
+        raise AssertionError(
+            f"{path!r} is a free column, but the monochromator box term was "
+            f"compiled off; compile with moving_paths naming it (WP-2324)")
     parts = []
     for ip in affected:
+        tangent = (None if values is None
+                   else _strain_tangent(model, ip, values, values_p))
         # WP-1343: one pass per drawn component.  ``components`` hands back
         # one entry for every phase of every fit at the default, so this loop
         # is the single ``bases.planes[ip]`` read it replaces; where a phase
@@ -1522,17 +1813,41 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
                 c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
                 c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                # WP-2324: the monochromator box width, a fifth per-peak
+                # scalar while the term is live.  It moves with box_a/box_b
+                # and, through tanθ at the drawn position, with everything
+                # that moves a peak, so every chained column carries it.
+                c_b = None
+                if pp.box is not None:
+                    box1 = model._gather_box(lay, values_p, peaks_p)
+                    c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
+                # WP-2351: the tail extent, the same fifth slot under the
+                # instrument's tail (never both: ``compile_model``).  It moves
+                # with the tail equation's coefficients and, through the
+                # drawn 2θ the equation reads, with everything that moves a
+                # peak, so every chained column carries it
+                c_t = None
+                if pp.tail is not None:
+                    tail1 = model._gather_tail(lay, values_p, peaks_p)
+                    c_t = np.where(pair, pp.inten * ((tail1 - pp.tail) / h), 0.0)
+            if tangent is not None and component == 0:
+                # the nuclear family's widths are the ones Λ(hkl) moves; a
+                # magnetic family is indexed by its own reflections
+                c_g = c_g * tangent[lay.k]
+                c_e = c_e * tangent[lay.k]
             terms = []
             if np.any(d_i != 0.0):
                 terms.append((d_i, pp.omega))
             for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                       (c_g, pp.d_gamma, "width"),
-                                      (c_e, pp.d_eta, "mixing")):
-                if np.any(coef != 0.0):
+                                      (c_e, pp.d_eta, "mixing"),
+                                      (c_b, pp.d_box, "box width"),
+                                      (c_t, pp.d_tail, "tail extent")):
+                if coef is not None and np.any(coef != 0.0):
                     _require_basis(plane, path, what)
                     terms.append((coef, plane))
             parts.append((lay, terms))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _require_basis(basis: np.ndarray | None, path: str, what: str) -> None:
@@ -1627,11 +1942,14 @@ def _site_columns(model: CompiledModel, bases: DerivativeBases,
     multiplies in the same order it met alone
     (:meth:`CompiledModel._f2_derivative_chain`), the same gather and the
     same accumulation onto the pattern, so every column is bit-identical to
-    the one-column build.  A ``None`` entry is a column with no nonzero
-    weight and comes back as zeros.
+    the one-column build.  The accumulation takes every column in one call,
+    which the compiled tier spreads across its pool by column
+    (:func:`~rietx.model.forward.accumulate_columns`), each column still
+    its own one-column scatter.  A ``None`` entry is a column with no
+    nonzero weight and comes back as zeros.
     """
     live = [k for k, df2 in enumerate(df2s) if df2 is not None]
-    out = [np.zeros(len(model.tt)) for _ in df2s]
+    out = [np.zeros(model.n_points) if df2 is None else None for df2 in df2s]
     if not live:
         return out
     block = np.stack([df2s[k] for k in live], axis=1)
@@ -1642,10 +1960,10 @@ def _site_columns(model: CompiledModel, bases: DerivativeBases,
     for il in range(len(lay.line_ptr) - 1):
         a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
         gathered[a:b] = dint[il][lay.k[a:b]]
+    coefs = np.where(pp.finite[None, :], gathered.T, 0.0)
+    cols = _accumulate_columns(model.n_points, lay, pp.omega, coefs)
     for n, k in enumerate(live):
-        coef = np.where(pp.finite, gathered[:, n], 0.0)
-        terms = [(coef, pp.omega)] if np.any(coef != 0.0) else []
-        out[k] = _accumulate(len(model.tt), [(lay, terms)])
+        out[k] = cols[n]
     return out
 
 
@@ -1654,28 +1972,25 @@ def _site_reach_ok(ip: str, path: str, extra: list[str]) -> bool:
 
     Its reach is phase ``ip``'s site rows, any atom (``_SITE_ROW_PATH``), and
     the parameters of that phase the data rows never read
-    (``_SITE_PARENT_PATH``: a site-symmetry DOF, a distortion-mode amplitude)
-    or a named variable.  Such a parameter moves the pattern only through the
-    site rows the column's reach lists beside it, so it adds nothing the
-    branch misses.  A column reaching anything else (a cell, a moment,
-    another phase) is declined and takes the peak chain, which decodes
-    through every row and is exact for it.  At least one site row must be
-    reached, or the column has nothing to sum.
+    (``_SITE_PARENT_PATH``: a site-symmetry DOF, a distortion-mode
+    amplitude, a rigid body's own inputs) or a named variable.  Such a
+    parameter moves the pattern only through the site rows the column's
+    reach lists beside it, so it adds nothing the branch misses.  A column
+    reaching anything else (a cell, a moment, another phase) is declined and
+    takes the peak chain, which decodes through every row and is exact for
+    it.  At least one site row must be reached, or the column has nothing to
+    sum.
 
-    **A rigid body's columns are declined too, and the reason is measured.**
-    The body's derived block returns partials of rounding size, ~1e-17,
-    where the true partial is zero: an atom at the turn's centre, whose
-    template position is a difference that came out at 1e-17 rather than 0.
-    Summed analytically that is a column of ~1e-13 against 1e3-1e5 for its
-    neighbours.  The covariance reads a column that is not exactly zero as
-    live (``statistics.normal_covariance``).  On a turn that moves only
-    zero-occupancy atoms (``test_rigid_body``'s ``RIGID_BODY_UNSUPPORTED``
-    case) the noise column is a multiple of the origin's, so the origin's x
-    esd went missing too and the finding named it among the DOFs that
-    measured nothing.  The peak chain's difference cannot see
-    a 1e-17 partial, since the step moves the atom by less than half its
-    coordinate's ulp, so it returns that column exactly zero.  A body column
-    waits for a block whose partials are exact at a zero.
+    **A rigid body's columns rest on its block writing exact zeros.**  An
+    atom at a turn's centre has a zero partial in truth, and the block
+    computed it at rounding size, ~1e-17.  Summed analytically that was a
+    column of ~1e-13 where the truth is zero, which the covariance reads as
+    live (``statistics.normal_covariance``): on ``test_rigid_body``'s
+    ``RIGID_BODY_UNSUPPORTED`` case it took the origin's esd with it.  The
+    block now writes such partials as zeros
+    (``RigidBodyBlock._zero_still_atoms``), and that test now checks the
+    origin's esd survives on this branch; ``tests/test_body_columns.py``
+    holds the residues the block computes without the zeros.
     """
     site = False
     for q in (path, *extra):
@@ -1695,7 +2010,7 @@ def _moment_column(model: CompiledModel, table: ParameterTable,
                    ip: int, reach: list[str],
                    grads: dict[tuple[int, int], np.ndarray]) -> np.ndarray:
     """∂y/∂θ_c for a column moving moment DOFs of phase ip only (WP-1327):
-    moduli by default, any DOF where ``_moment_reach_ok``'s ``angles`` asks.
+    moduli and angles, alone or mixed.
 
     The moment enters only p²⟨|F_⊥|²⟩, so only the intensity scalar moves.
     ``grads`` is :meth:`CompiledModel.moment_f2_grads` for the phase at this
@@ -1717,6 +2032,16 @@ def _moment_column(model: CompiledModel, table: ParameterTable,
         df2 = term if df2 is None else df2 + term
     if df2 is None:
         return np.zeros(len(model.tt))
+    return _moment_f2_column(model, bases, values, ip, df2)
+
+
+def _moment_f2_column(model: CompiledModel, bases: DerivativeBases,
+                      values: dict[str, float], ip: int,
+                      df2: np.ndarray) -> np.ndarray:
+    """∂y along a change ``df2`` of phase ip's p²⟨|F_⊥|²⟩, through the
+    intensity factors and the frozen profile: the half of
+    :func:`_moment_column` that does not read C, so the floor test below
+    can build one site's modulus column whether or not it is free."""
     parts = []
     for pp, dint in zip(bases.components(ip),
                         model.moment_intensity_grad(ip, df2, values),
@@ -1727,52 +2052,60 @@ def _moment_column(model: CompiledModel, table: ParameterTable,
     return _accumulate(len(model.tt), parts)
 
 
-def _moment_reach_ok(path: str, extra: list[str], *,
-                     angles: bool = False) -> bool:
-    """Whether ``_moment_column`` claims this column: moduli of one phase only,
-    or, with ``angles``, any moment DOF of one phase.
+def _moment_angle_on_floor(column_norm: float, modulus_norm: float) -> bool:
+    """Whether an angle column sits on the floor a symmetry puts it at.
 
-    Its reach is moment **moduli** (``dof0``) of one phase, any atom — the
-    affine block can tie two sites' moduli or drive them from a variable, and
-    the branch sums those.  Anything else (a cell, a coordinate, another
-    phase's moment) takes the peak-chain column.
+    ``column_norm`` is the exact angle column's weighted norm and
+    ``modulus_norm`` the largest weighted modulus column of the sites it
+    turns.  At or under ``MOMENT_DIRECTION_SUPPORT`` of that reference the
+    column is round-off about a direction the symmetry fixes, and
+    :func:`_make_jacobian` gives it the forward difference for that build
+    (issue #1404).  One function so the rule has one place.
+    """
+    return column_norm <= MOMENT_DIRECTION_SUPPORT * modulus_norm
 
-    ``angles`` widens the claim to every moment DOF of the phase, the angles
-    (``dof1``, ``dof2``) beside the moduli, and to a column mixing the two.
-    ``_moment_column`` needs nothing more for them: a column is Σ_k C[k, c]·
-    ∂(p²⟨|F_⊥|²⟩)/∂d_k over the DOFs it reaches, the DOFs are affine in θ
-    however non-affine the moment is in an angle, and
-    ``d_magnetic_f2_d_dofs`` returns every DOF's row.  It is the caller's to
-    ask for (``_make_jacobian``'s ``moment_angles``); no solve asks today,
-    for the reason below.
 
-    **By default an angle is declined by name, and the reason is measured,
-    not a gap in the derivative** (``d_magnetic_f2_d_dofs`` returns the angle
-    rows, held to the same exact oracle).  A moment seeded on a direction the
-    symmetry fixes — (2.5, 0, 2.5) on P 1 2/m 1 puts the azimuth at exactly 0 — sits where
-    the pattern is even in the angle, so its exact column is zero up to
-    round-off (2.3e-16 of the modulus column there).  Where that direction is
-    a *maximum* along the angle, whether the solver leaves it depends on that
-    round-off: on ``test_magnetic_moment_frame``'s fixture the analytic arm
-    stopped at φ = 0 with χ² 10.9 above the minima at φ = ±0.047 on
-    darwin/arm64, while on linux/x86-64 the round-off column walked off
-    unaided.  The peak chain's forward difference reads ½·r″·h there and
-    walks off on both.  That escape is truncation, which is not a mechanism
-    anyone chose; the analytic angle column waits on one that is — an angle
-    seeded off its stationary point before the stage that frees it,
-    ``moments.tilted_seed``'s shape for the same stationary point, in its own
-    PR.  The decline stands on either platform, and it is a default, not a
-    gap: re-measured 2026-11-04 (darwin/arm64) with ``angles`` forced on for
-    every solve, those two fits still end at |m| 3.1804 and 3.1766 against
-    the pinned 3.1772(5).  A modulus has no such point a fit can start at: a
-    varied moment of zero is refused by the schema.
+def _moment_angle_sites(reach: list[str]) -> list[int] | None:
+    """The atoms whose moment a column turns, or ``None`` where it moves a
+    modulus too.
+
+    The floor test in :func:`_make_jacobian` asks it of a column the moment
+    branch has claimed.  A column is an angle column when every DOF it
+    reaches is an angle (``dof1``, ``dof2``), all and never any, because a
+    modulus in the reach gives the column the modulus's own gradient, which
+    the evenness about a symmetric direction does not cancel.
+    """
+    sites = []
+    for q in reach:
+        m = _MOMENT_PATH.match(q)
+        if m.group(3) == "0":
+            return None
+        sites.append(int(m.group(2)))
+    return sorted(set(sites))
+
+
+def _moment_reach_ok(path: str, extra: list[str]) -> bool:
+    """Whether ``_moment_column`` claims this column: moment DOFs of one
+    phase only, moduli and angles, any atom.
+
+    The affine block can tie two sites' DOFs or drive them from a variable,
+    and the branch sums those.  Anything else in the reach (a cell, a
+    coordinate, another phase's moment) takes the peak-chain column.
+    ``_moment_column`` needs nothing more for an angle than for a modulus: a
+    column is Σ_k C[k, c]·∂(p²⟨|F_⊥|²⟩)/∂d_k over the DOFs it reaches, the
+    DOFs are affine in θ however non-affine the moment is in an angle, and
+    ``d_magnetic_f2_d_dofs`` returns every DOF's row.
+
+    An angle column claimed here can still take the forward difference for
+    one build: where it is at most ``MOMENT_DIRECTION_SUPPORT`` of its
+    site's modulus column (:func:`_make_jacobian`, the floor test; issue
+    #1404).
     """
     m = _MOMENT_PATH.match(path)
-    if m is None or not (angles or m.group(3) == "0"):
+    if m is None:
         return False
     prefix = f"phases.{m.group(1)}.atoms."
-    return all((n := _MOMENT_PATH.match(q)) and (angles or n.group(3) == "0")
-               and q.startswith(prefix) for q in extra)
+    return all(_MOMENT_PATH.match(q) and q.startswith(prefix) for q in extra)
 
 
 def _analytic_angle_block(model: CompiledModel, table: ParameterTable):
@@ -1896,7 +2229,7 @@ def _po_column(model: CompiledModel, bases: DerivativeBases,
     """
     dint = model.po_intensity_grad(ip, values)
     if dint is None:
-        return np.zeros(len(model.tt))
+        return np.zeros(model.n_points)
     # WP-1343: P is a per-(line, reflection) multiplier of the intensity and
     # is applied to **both** components identically (``phase_peaks``), so
     # ∂intensity/∂r is P's derivative times each component's own base.  The
@@ -1908,7 +2241,7 @@ def _po_column(model: CompiledModel, bases: DerivativeBases,
     pp = bases.planes[ip]
     coef = np.where(pp.finite, _gather_per_line(pp.layout, dint), 0.0)
     terms = [(coef, pp.omega)] if np.any(coef != 0.0) else []
-    return _accumulate(len(model.tt), [(pp.layout, terms)])
+    return _accumulate(model.n_points, [(pp.layout, terms)])
 
 
 def _texture_column(model: CompiledModel, bases: DerivativeBases,
@@ -1921,11 +2254,11 @@ def _texture_column(model: CompiledModel, bases: DerivativeBases,
     """
     dint = model.texture_intensity_grad(ip, path, values)
     if dint is None:
-        return np.zeros(len(model.tt))
+        return np.zeros(model.n_points)
     pp = bases.planes[ip]
     coef = np.where(pp.finite, _gather_per_line(pp.layout, dint), 0.0)
     terms = [(coef, pp.omega)] if np.any(coef != 0.0) else []
-    return _accumulate(len(model.tt), [(pp.layout, terms)])
+    return _accumulate(model.n_points, [(pp.layout, terms)])
 
 
 def _scale_column(model: CompiledModel, bases: DerivativeBases,
@@ -1962,7 +2295,7 @@ def _scale_column(model: CompiledModel, bases: DerivativeBases,
         coef = np.where(pp.finite, pp.inten / scale, 0.0)
         parts.append((pp.layout,
                       [(coef, pp.omega)] if np.any(coef != 0.0) else []))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _peak_equation_column(model: CompiledModel, bases: DerivativeBases,
@@ -1998,6 +2331,92 @@ def _peak_equation_column(model: CompiledModel, bases: DerivativeBases,
     return _accumulate(len(model.tt), [(lay, terms)])
 
 
+def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
+                                values: dict[str, float],
+                                path: str) -> np.ndarray | None:
+    """∂y/∂c for one coefficient of the instrument's shift equation, exact
+    (WP-2155).
+
+    :meth:`~rietx.model.forward.CompiledModel.instrument_equation_partials`
+    gives ∂pos/∂c per phase and line, and each phase's position plane
+    carries it onto the pattern, as :func:`_peak_equation_column` carries
+    a phase's own shift.  ``None`` where the partials decline, and the
+    caller then takes the scalar chain.
+
+    A coefficient of the instrument's ``tail_extent`` equation takes
+    :func:`_tail_equation_column` instead (WP-2351).
+    """
+    if model.inst_tail is not None and any(
+            p == path for _n, p in model.inst_tail.paths):
+        return _tail_equation_column(model, bases, values, path)
+    partials = model.instrument_equation_partials(values, path)
+    if partials is None:
+        return None
+    parts = []
+    for ip, rows in partials.items():
+        pp = bases.planes[ip]
+        lay = pp.layout
+        if not len(lay.i0):
+            continue
+        d_pos = lay.gather(rows, 0)
+        with np.errstate(invalid="ignore"):
+            coef = np.where(pp.finite, pp.inten * d_pos, 0.0)
+        terms = []
+        if np.any(coef != 0.0):
+            _require_basis(pp.d_pos, path, "position")
+            terms.append((coef, pp.d_pos))
+        parts.append((lay, terms))
+    return _accumulate(len(model.tt), parts)
+
+
+def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
+                          values: dict[str, float],
+                          path: str) -> np.ndarray | None:
+    """∂y/∂c for one coefficient c of the instrument's ``tail_extent``
+    equation, exact (WP-2351).
+
+    The extent m is the equation read at each line's drawn 2θ
+    (:meth:`~rietx.model.forward.CompiledModel.tail_extents`), and nothing
+    else reads a tail coefficient: the drawn position, the widths and the
+    intensity do not move with it.  So ∂y/∂c = Σ I·(∂m/∂c)·∂Ω/∂m, with
+    ∂m/∂c the expression's exact gradient
+    (:meth:`~rietx.params.expression.Expression.gradient`, a table's segment
+    slope included) at the rows' positions, and ∂Ω/∂m the ``d_tail`` plane.
+    A row whose position or extent is not finite draws extent 0 and gets a
+    zero coefficient, as
+    :meth:`~rietx.model.forward.CompiledModel.tail_extents` gives it.  ``None`` where a
+    phase draws its magnetic component on its own family (a second set of
+    positions), and the caller then takes the scalar chain.
+    """
+    eq = model.inst_tail
+    names = [name for name, _ in eq.paths]
+    k = next(i for i, (_, p) in enumerate(eq.paths) if p == path)
+    if any(model.mag_split(ip) for ip in range(len(model.phases))):
+        return None
+    coefficients = eq.coefficient_values(values)
+    parts = []
+    for pp in bases.planes:
+        lay = pp.layout
+        if not len(lay.i0):
+            continue
+        finite = pp.finite & np.isfinite(pp.pos)
+        safe = np.where(finite, pp.pos, 0.0)
+        m, grads = eq.expression.gradient(
+            {"theta": np.radians(0.5 * safe), "two_theta": safe, **coefficients},
+            names)
+        m = np.broadcast_to(m, safe.shape)
+        g = np.broadcast_to(grads[k], safe.shape)
+        with np.errstate(invalid="ignore"):
+            coef = np.where(finite & np.isfinite(m) & np.isfinite(g),
+                            pp.inten * g, 0.0)
+        terms = []
+        if np.any(coef != 0.0):
+            _require_basis(pp.d_tail, path, "tail extent")
+            terms.append((coef, pp.d_tail))
+        parts.append((lay, terms))
+    return _accumulate(len(model.tt), parts)
+
+
 def _axial_column(model: CompiledModel, bases: DerivativeBases,
                   which: int) -> np.ndarray:
     """∂y/∂θ_c for S/L (which=8) or H/L (which=9) from the node-FD bases.
@@ -2016,7 +2435,7 @@ def _axial_column(model: CompiledModel, bases: DerivativeBases,
         coef = np.where(pp.finite, pp.inten, 0.0)
         parts.append((pp.layout,
                       [(coef, plane)] if np.any(coef != 0.0) else []))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
@@ -2035,6 +2454,8 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
     pb = model.pawley
     for ip, (a, b) in enumerate(pb.phase_slices):
         r0, r1 = pb.refl_slices[ip]
+        if a == b:
+            continue      # a phase fitted from its structure owns no column (WP-2321)
         if r1 - r0 == b - a:
             for (il, k, i0, i1, omega, *_rest) in bases.entries[ip]:
                 J[i0:i1, n_table + a + k] += -sqrt_w[i0:i1] * (w_lines[il] * omega)
@@ -2045,8 +2466,8 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
             J[i0:i1, n_table + col[k]] += -sqrt_w[i0:i1] * (w_lines[il] * share[k] * omega)
     if model.pawley.restraint is not None:
         # bound the write to exactly the Pawley-restraint stripe: soft-restraint
-        # rows (WP-0406) may sit below it, though Pawley + geometry restraints
-        # never coexist (restraints are Rietveld-only)
+        # rows (WP-0406) sit below it when a Rietveld phase beside a Pawley
+        # one carries restraints (WP-2321)
         n_res = model.pawley.restraint.shape[0]
         J[n_below:n_below + n_res, n_table:] = model.pawley.restraint
 
@@ -2068,8 +2489,12 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
 #: (:func:`.bccg.projected_cg`): on lab pseudo-symmetric candidates there
 #: (zircon and corundum as monoclinic, 601 and 576 columns, 0.06) the largest
 #: solve took 157 and 128 products against 1204 and 1154, readings unchanged.
-#: Below it the incomplete-LU path keeps its weak case: FAP as monoclinic C
-#: (944 columns, 0.041) still spends a solve's whole budget, 12 s a fit.
+#: Below it the step had an incomplete LU until WP-2315, which spent whole
+#: budgets on a nearly singular block (FAP as monoclinic C, 944 columns,
+#: 0.041; a user's unpublished large-cell two-phase pattern, 1 640 columns).  The
+#: sparse free block now takes its complete factor, the dense path's method,
+#: so both sides of the cut solve the step the same way.  The cut still
+#: chooses how A is built, and how :func:`.lm._max_shift_over_esd` reads it.
 PAWLEY_SPARSE_DENSITY = 0.05
 
 
@@ -2089,7 +2514,7 @@ def _pawley_tail_pattern(model: CompiledModel) -> tuple[np.ndarray, np.ndarray]:
     pb = model.pawley
     for ip, cp in enumerate(model.phases):
         lay = cp.batch
-        if lay is None or not len(lay.i0):
+        if lay is None or not len(lay.i0) or cp.mode != "pawley":
             continue
         r0, _r1 = pb.refl_slices[ip]
         width = lay.width.astype(np.intp)
@@ -2349,6 +2774,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
         groups.setdefault(find(i), []).append(i)
 
     L = None
+    lone: list[int] = []
     for members in groups.values():
         rows = sorted({q for i in members for q in reach[i]})
         block = None
@@ -2362,13 +2788,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
             if rank == 0 or rank >= len(members):
                 block = None
         if block is None:
-            for i in members:
-                c = cols[i]
-                path, extra, _ = identities[c]
-                J[:n_data, c] = -sqrt_w * _peak_chain_column(
-                    model, table, bases, theta, values, c, path, intensities,
-                    affected=_affected_phases(model, path, extra),
-                    typical=typicals[c])
+            lone.extend(cols[i] for i in members)
             continue
         _q, _r, piv = scipy.linalg.qr(block, pivoting=True, mode="economic")
         basis = block[:, piv[:rank]]
@@ -2387,8 +2807,237 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
                     values_p[q] = values[q] + h * dq
             D[:, j] = _peak_chain_at(model, bases, values_p, h,
                                      identities[cols[members[piv[j]]]][0],
-                                     intensities, affected)
+                                     intensities, affected, values=values)
         J[:n_data, [cols[i] for i in members]] = -sqrt_w[:, None] * (D @ coeffs)
+
+    batch = [c for c in lone if _batch_admits(model, table, identities[c])]
+    if len(batch) < _COLUMN_BATCH_MIN:
+        batch = []
+    batched = set(batch)
+    for c in lone:
+        if c in batched:
+            continue
+        path, extra, _ = identities[c]
+        J[:n_data, c] = -sqrt_w * _peak_chain_column(
+            model, table, bases, theta, values, c, path, intensities,
+            affected=_affected_phases(model, path, extra),
+            typical=typicals[c])
+    if batch:
+        _batched_chain_columns(model, table, bases, theta, values, batch,
+                               identities, typicals, intensities, sqrt_w, J,
+                               n_data)
+
+
+#: The fewest admitted lone columns a Jacobian batches (WP-1945 design rule
+#: 3): a batch of one is the plain path.  Tests set it past any column
+#: count to build the per-column oracle.
+_COLUMN_BATCH_MIN = 2
+
+#: The paths whose every block in :meth:`CompiledModel.phase_peaks`
+#: broadcasts a column axis elementwise (WP-1945): the widths' Caglioti and
+#: size/strain coefficients, and the position shifts.
+_BATCH_WIDTH = re.compile(
+    r"instrument\.profile\.[uvwxy]$|phases\.\d+\.(gauss|lor)_(size|strain)$")
+_BATCH_SHIFT = re.compile(
+    r"instrument\.zero_shift$|instrument\.geometry\.sample_(displacement|transparency)$")
+#: and a phase's cell, whose d every later block reads (WP-1945 task 5)
+_BATCH_CELL = re.compile(r"phases\.(\d+)\.cell\.(a|b|c|alpha|beta|gamma)$")
+
+
+def _batch_admits(model: CompiledModel, table: ParameterTable,
+                  identity: tuple[str, list[str], bool]) -> bool:
+    """Whether a lone peak-chain column joins the Jacobian's column batch.
+
+    Every path it moves is a width, position-shift or cell parameter, the
+    families whose builders broadcast (``_BATCH_WIDTH``, ``_BATCH_SHIFT``,
+    ``_BATCH_CELL``).  Routed per column instead, each by its own reason:
+
+    * a table with derived rows: ``decode`` writes them in python per
+      column, and the batched decode is the affine product alone;
+    * a position or cell column under an instrument shift equation, which
+      an evaluator reads scalar by scalar;
+    * a column reaching a phase with peak equations (WP-2107) or a magnetic
+      component drawn on its own family (WP-1343), whose width builders
+      are not held to the column axis by any test;
+    * a cell column of a phase whose intensity reads the cell outside d:
+      March-Dollase or texture (the angle to the axis), Sabine extinction
+      evaluated (the cell volume), or a moment (the magnetic structure
+      factor reads the cell itself).
+
+    A named variable is admitted on what it reaches, as the dispatch reads
+    it (``_column_identities``).
+    """
+    if table.derived:
+        return False
+    path, extra, _ = identity
+    reached = (path, *extra)
+    if not all(_BATCH_WIDTH.match(q) or _BATCH_SHIFT.match(q) or _BATCH_CELL.match(q)
+               for q in reached):
+        return False
+    if model.inst_shift is not None and any(
+            _BATCH_SHIFT.match(q) or _BATCH_CELL.match(q) for q in reached):
+        return False
+    for q in reached:
+        if (m := _BATCH_CELL.match(q)) is not None:
+            cp = model.phases[int(m.group(1))]
+            if (cp.po_axis is not None or cp.tex_basis is not None
+                    or cp.magnetic is not None
+                    or (cp.mode == "rietveld" and not cp.skip_extinction)):
+                return False
+    return all(model.phases[ip].peq is None and not model.mag_split(ip)
+               for ip in _affected_phases(model, path, extra))
+
+
+def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
+                           bases: DerivativeBases, theta: np.ndarray,
+                           values: dict[str, float], batch: list[int],
+                           identities: list[tuple[str, list[str], bool]],
+                           typicals: np.ndarray,
+                           intensities: list[np.ndarray] | None,
+                           sqrt_w: np.ndarray, J: np.ndarray, n_data: int) -> None:
+    """Write ``batch``'s peak-chain columns, at most two ``phase_peaks``
+    calls per phase for all of them (WP-1945).
+
+    Each column is the one :func:`_peak_chain_column` writes, bit for bit.
+    Its step is the same :func:`fd_step`.  Its perturbed values come from one
+    product C·[θ + h_k e_k]ₖ over the rows the batch moves, row for row the
+    CSR product ``decode`` makes per column.  Per phase, those values enter
+    :meth:`CompiledModel.phase_peaks` as a :class:`ColumnBatch`: one for the
+    columns moving that phase's cell and one for the rest.  A cell column
+    turns every cell-keyed block into an array, so in one batch with the
+    width and shift columns it would rebuild |F|² and the rest for each of
+    them, where the memo holds them at the expansion point.  So the widths
+    or positions of every column of a batch are one broadcast build, and
+    every block no column of it moves is the memo's expansion point.  The
+    gathers and finite-difference coefficients run over the (K, rows) block
+    in the same elementwise arithmetic.  The scatter stays one call per
+    column (design rule 7), its parts in :func:`_peak_chain_at`'s order.
+    """
+    hs = np.array([fd_step(theta[c], typicals[c]) for c in batch])
+    moved, rows, P = _batched_decode(table, theta, batch, hs)
+    at = {int(r): i for i, r in enumerate(rows)}
+    paths = [table.entries[int(r)].path for r in rows]
+
+    affected = [_affected_phases(model, *identities[c][:2]) for c in batch]
+    by_phase: dict[int, list[int]] = {}
+    for k, aff in enumerate(affected):
+        for ip in aff:
+            by_phase.setdefault(ip, []).append(k)
+
+    # per (phase, component, column): the layout and that column's row of
+    # the coefficient blocks
+    blocks: dict[tuple[int, int, int], tuple] = {}
+    for ip, ks_phase in by_phase.items():
+        # A column moving this phase's cell makes every cell-keyed block
+        # (d, |F|², Lp, absorption, positions, widths) an array, so one in a
+        # batch would rebuild those blocks for every column beside it.  The
+        # cell columns take their own batch, and the rest keep the memo's.
+        prefix = f"phases.{ip}.cell."
+        cell_ks = [k for k in ks_phase
+                   if any(paths[at[int(r)]].startswith(prefix) for r in moved[k])]
+        in_cell = set(cell_ks)
+        rest_ks = [k for k in ks_phase if k not in in_cell]
+        for ks in (cell_ks, rest_ks):
+            if not ks:
+                continue
+            sub = sorted({at[int(r)] for k in ks for r in moved[k]})
+            varied = {paths[i]: P[i, ks][:, None] for i in sub}
+            batch_values = ColumnBatch(values, varied)
+            h = hs[ks][:, None]
+            for component, pp in enumerate(bases.components(ip)):
+                lay = pp.layout
+                if not len(lay.i0):
+                    continue
+                peaks_p = model.phase_peaks(
+                    ip, batch_values, None if intensities is None else intensities[ip],
+                    component=component)
+                pos1, w1p, w2p, int1 = (_gather_columns(lay, peaks_p, slot, len(ks))
+                                        for slot in range(4))
+                pair = pp.finite & np.isfinite(pos1)
+                with np.errstate(invalid="ignore"):
+                    d_i = np.where(pair, (int1 - pp.inten) / h, 0.0)
+                    c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
+                    c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
+                    c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                    # WP-2324: the box width, the fifth per-peak scalar, read
+                    # off the same column-batched positions (box_widths
+                    # broadcasts over the column axis like the shapes)
+                    c_b = None
+                    if pp.box is not None:
+                        boxes = model.box_widths(batch_values, peaks_p)
+                        box1 = _gather_columns(
+                            lay, [(b,) for b in boxes], 0, len(ks))
+                        c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
+                    # WP-2351: the tail extent in the same slot, read off the
+                    # same positions (``tail_extents`` evaluates the equation
+                    # elementwise, so it broadcasts over the column axis too)
+                    if pp.tail is not None:
+                        tails = model.tail_extents(batch_values, peaks_p)
+                        tail1 = _gather_columns(
+                            lay, [(t,) for t in tails], 0, len(ks))
+                        c_b = np.where(pair, pp.inten * ((tail1 - pp.tail) / h), 0.0)
+                for j, k in enumerate(ks):
+                    blocks[ip, component, k] = (
+                        pp, d_i[j], c_p[j], c_g[j], c_e[j],
+                        None if c_b is None else c_b[j])
+
+    for k, c in enumerate(batch):
+        path = identities[c][0]
+        parts = []
+        for ip in affected[k]:
+            for component in range(len(bases.components(ip))):
+                if (ip, component, k) not in blocks:
+                    continue
+                pp, d_i, c_p, c_g, c_e, c_b = blocks[ip, component, k]
+                terms = []
+                if np.any(d_i != 0.0):
+                    terms.append((d_i, pp.omega))
+                # the fifth slot is the box's or the tail's, never both
+                fifth = ((pp.d_box, "box width") if pp.box is not None
+                         else (pp.d_tail, "tail extent"))
+                for coef, plane, what in ((c_p, pp.d_pos, "position"),
+                                          (c_g, pp.d_gamma, "width"),
+                                          (c_e, pp.d_eta, "mixing"),
+                                          (c_b, *fifth)):
+                    if coef is not None and np.any(coef != 0.0):
+                        _require_basis(plane, path, what)
+                        terms.append((coef, plane))
+                parts.append((pp.layout, terms))
+        J[:n_data, c] = -sqrt_w * _accumulate(model.n_points, parts)
+
+
+def _batched_decode(table: ParameterTable, theta: np.ndarray, batch: list[int],
+                    hs: np.ndarray) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
+    """``decode(θ + h_k e_{c_k})`` for every column of ``batch`` at once.
+
+    Returns ``(moved, rows, P)``: the table rows each column's C entries
+    reach, their sorted union, and P[i, k], row ``rows[i]``'s value at
+    column k's step.  Every other row decodes to its value at θ, since no
+    product reading it sees the step.  P is the one CSR product ``decode``
+    makes, over the K stepped vectors at once and only the rows they move;
+    each of its rows sums that row's entries in the same order, so it is
+    bit-equal to K decodes (``tests/test_batched_columns.py`` holds it).
+    A table with derived rows is not batched (:func:`_batch_admits`).
+    """
+    K = len(batch)
+    C = table._C
+    csc = C.tocsc()
+    moved = [csc.indices[csc.indptr[c]:csc.indptr[c + 1]] for c in batch]
+    rows = np.unique(np.concatenate(moved))
+    tp = np.repeat(np.asarray(theta, dtype=np.float64)[:, None], K, axis=1)
+    tp[batch, np.arange(K)] += hs
+    return moved, rows, C[rows] @ tp + table._d[rows][:, None]
+
+
+def _gather_columns(lay, peaks: list[tuple], slot: int, n_cols: int) -> np.ndarray:
+    """(K, R) :meth:`BatchLayout.gather` of a column-batched ``phase_peaks``
+    result: a (K, n) line block gives each column its own row, an (n,) one
+    the same row to every column."""
+    out = np.empty((n_cols, len(lay.i0)))
+    for il in range(len(lay.line_ptr) - 1):
+        a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
+        out[:, a:b] = np.asarray(peaks[il][slot])[..., lay.k[a:b]]
+    return out
 
 
 def _component_columns(model: CompiledModel, table: ParameterTable,
@@ -2435,21 +3084,34 @@ def _component_columns(model: CompiledModel, table: ParameterTable,
     return hump_reach, peak_cols
 
 
-def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
-                   moment_angles: bool = False):
+def _make_jacobian(model: CompiledModel, table: ParameterTable):
     """Mixed analytic/FD Jacobian of the residual w.r.t. the internal vector.
 
     In Pawley mode the vector is [table θ | intensities]; the table columns are
     built exactly as for Rietveld/Le Bail, then the intensity block gets its own
     exact linear columns (:func:`_pawley_intensity_columns`).
 
-    ``moment_angles`` lets the analytic moment branch claim a moment
-    **angle** column as well as a modulus (``_moment_reach_ok``, WP-1327).
-    Off, an angle takes the peak chain's forward difference, which is what
-    every solve in the package builds: the exact column is zero at a start
-    the symmetry fixes, and a fit started on a maximum there then cannot
-    leave it (the decline's docstring has the measurement).  On, the angle
-    column is exact; nothing above this function asks for it yet.
+    **A moment angle's column is exact, except at a direction the symmetry
+    fixes** (issue #1404, ruled by the magnetic-path owner).  The moment
+    branch builds every moment column analytically, angles included.  At a
+    build where an angle column (:func:`_moment_angle_sites`) is at most
+    ``MOMENT_DIRECTION_SUPPORT`` of the largest modulus column of the sites
+    it turns, that column alone takes the forward difference the dispatch
+    would give it without the branch, for that build only.  The modulus
+    column is built from :meth:`CompiledModel.moment_f2_grads` whether or
+    not the modulus is free, so a modulus profile's refits, which hold it,
+    test against the same reference.  Both norms are of the weighted data
+    rows, as the stationary-angle test reads them.
+
+    The reason is measured.  The pattern is even in an angle about such a
+    direction, so its exact column is zero there to round-off (2.3e-16 of the
+    modulus column on ``test_magnetic_moment_frame``'s fixture).  Where the
+    direction is a maximum along the angle, a solver given that column can
+    stop on it: on darwin/arm64 that fixture's fits stopped at φ = 0, χ² 10.9
+    above the minima at φ = ±0.047.  The forward difference reads ½·r″·h
+    there, 7.6e-7 of the modulus column, and walks off.  Away from such a
+    direction the exact column is far above the floor, so a generic fit never
+    takes the substitution and its Jacobian is the exact one.
     """
     sqrt_w = 1.0 / model.sigma
     free = table.free_paths
@@ -2470,6 +3132,19 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
     # branch: the missing dependence would silently leave the column short
     # rather than fail (WP-1070).  Empty for every untied column, which is why
     # an unconstrained model dispatches exactly as it did before.
+    # **Does this model have analytic columns at all?**  Every branch of the
+    # ladder below chains through per-emission-line planes, a pseudo-Voigt
+    # profile basis and an FCJ node set, and a time-of-flight bank has none of
+    # the three: its widths are polynomials in d, its shape is a back-to-back
+    # exponential pair and there is no axial aperture.  So it declares
+    # ``analytic_jacobian = False`` and every column but the linear background
+    # ones takes the finite-difference fallback this function already carries,
+    # which is exact for what it computes (it decodes through C exactly as the
+    # residual does).  Read through ``getattr`` with a ``True`` default so the
+    # constant-wavelength model needs no field and its dispatch is byte for
+    # byte what it was — the gate is one ``elif`` and it can only fire on a
+    # model that asked for it.
+    analytic = getattr(model, "analytic_jacobian", True)
     extras = _column_extras(table)
     # What each column *is*, for dispatch.  Identity except for a named
     # variable, which has no branch of its own and is read as what it reaches.
@@ -2505,6 +3180,12 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
 
     typicals = _fd_typicals(table, identities)
     hump_reach, peak_cols = _component_columns(model, table, identities)
+
+    def chain_ok(path: str, extra: list[str]) -> bool:
+        """Whether the peak chain's forward difference covers this column."""
+        return model.scalar_chain_supported(path) and all(
+            model.scalar_chain_supported(p) and p not in bkg_cols
+            and p not in axial_paths for p in extra)
 
     fixed_intens = _lebail_snapshot(model)
     # the origin rows are linear in the coordinates, so their physical
@@ -2586,6 +3267,17 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                 moment_grads[ip] = model.moment_f2_grads(ip, values)
             return moment_grads[ip]
 
+        # the floor test's reference: one site's weighted modulus column norm,
+        # built once per evaluation, free or held (issue #1404)
+        modulus_norms: dict[tuple[int, int], float] = {}
+
+        def modulus_norm(ip: int, j: int) -> float:
+            if (ip, j) not in modulus_norms:
+                col = _moment_f2_column(model, get_bases(), values, ip,
+                                        get_moment_grads(ip)[(j, 0)])
+                modulus_norms[ip, j] = float(np.linalg.norm(sqrt_w * col))
+            return modulus_norms[ip, j]
+
         # WP-2314: likewise ∂|F_N|² per coordinate, ADP, Biso and occupancy
         # atom, one structure-factor expansion per phase per evaluation
         struct_grads: dict[int, tuple[dict, dict, dict, dict]] = {}
@@ -2629,6 +3321,12 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                 J[:n_data, c] = -sqrt_w * (w @ model.bkg_design[n])
                 if n_bkg_pen:
                     J[n_data:n_data + n_bkg_pen, c] = model.bkg_penalty[:, n] @ w
+            elif not analytic:
+                # the whole ladder below is skipped on a model that declares no
+                # analytic columns; the background block above still runs,
+                # because y is linear in those coefficients on either axis and
+                # the exact column is cheaper than a residual evaluation
+                fd_cols.append(c)
             elif hump_reach[c] is not None:
                 hump_cols.append(c)
             elif c in peak_cols:
@@ -2640,7 +3338,8 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                         model, b, axial_paths[path])
                 else:
                     fd_cols.append(c)
-            elif ((dof := _STRUCTURAL_PATH.match(path)) and model.mode == "rietveld"
+            elif ((dof := _STRUCTURAL_PATH.match(path))
+                    and model.phases[int(dof.group(1))].mode == "rietveld"
                     and model.structural_grad_supported(int(dof.group(1)))
                     and _within_atom(extra, dof.group(1), dof.group(2), dof.group(3))):
                 ip, j = int(dof.group(1)), int(dof.group(2))
@@ -2655,28 +3354,41 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                     (c, _structural_df2((g_xyz if coord else g_u)[j], struct_coeffs[c])))
             elif (site_claim[c] and model.mode == "rietveld"
                     and model.structural_grad_supported(
-                        ip := int(path.split(".")[1]))):
+                        ip := int(path.split(".")[1]))
+                    and model.phases[ip].mode == "rietveld"):
                 site_pending.setdefault(ip, []).append(
                     (c, _site_df2(table, c, [path, *extra], get_struct_grads(ip),
                                   get_lj_cols())))
             elif ((mom := _MOMENT_PATH.match(path))
                     and model.moment_grad_supported(int(mom.group(1)))
-                    and _moment_reach_ok(path, extra, angles=moment_angles)):
+                    and _moment_reach_ok(path, extra)):
                 ip = int(mom.group(1))
-                J[:n_data, c] = -sqrt_w * _moment_column(
+                col = -sqrt_w * _moment_column(
                     model, table, get_bases(), values, c, ip, [path, *extra],
                     get_moment_grads(ip))
-            elif ((po := _PO_PATH.match(path)) and model.mode == "rietveld"
+                sites = _moment_angle_sites([path, *extra])
+                if sites is not None and _moment_angle_on_floor(
+                        float(np.linalg.norm(col)),
+                        max(modulus_norm(ip, j) for j in sites)):
+                    # at a direction the pattern is even about: the forward
+                    # difference this column takes without the branch
+                    (chain_cols if chain_ok(path, extra) else fd_cols).append(c)
+                else:
+                    J[:n_data, c] = col
+            elif ((po := _PO_PATH.match(path))
+                    and model.phases[int(po.group(1))].mode == "rietveld"
                     and own
                     and not model.mag_split(int(po.group(1)))):
                 J[:n_data, c] = -sqrt_w * _po_column(
                     model, get_bases(), values, int(po.group(1)))
-            elif ((tex := _TEXTURE_PATH.match(path)) and model.mode == "rietveld"
+            elif ((tex := _TEXTURE_PATH.match(path))
+                    and model.phases[int(tex.group(1))].mode == "rietveld"
                     and own
                     and not model.mag_split(int(tex.group(1)))):
                 J[:n_data, c] = -sqrt_w * _texture_column(
                     model, get_bases(), values, int(tex.group(1)), path)
-            elif ((sc := _SCALE_PATH.match(path)) and model.mode == "rietveld"
+            elif ((sc := _SCALE_PATH.match(path))
+                    and model.phases[int(sc.group(1))].mode == "rietveld"
                     and own and values[path] > 0.0):
                 # exactly linear, so no perturbed ``phase_peaks``; the scale
                 # test is the 0/0 fence _scale_column's docstring names, and
@@ -2689,9 +3401,11 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                         model, get_bases(), values, int(pq.group(1)), path))
                     is not None):
                 J[:n_data, c] = -sqrt_w * col
-            elif model.scalar_chain_supported(path) and all(
-                    model.scalar_chain_supported(p) and p not in bkg_cols
-                    and p not in axial_paths for p in extra):
+            elif (_INST_PEQ_PATH.match(path) and own
+                    and (col := _instrument_equation_column(
+                        model, get_bases(), values, path)) is not None):
+                J[:n_data, c] = -sqrt_w * col
+            elif chain_ok(path, extra):
                 chain_cols.append(c)
             else:
                 fd_cols.append(c)
@@ -2814,7 +3528,7 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
     return jacobian
 
 
-def _jacobian_for(model, table, backend: str, *, moment_angles: bool = False):
+def _jacobian_for(model, table, backend: str):
     """The Jacobian callable for ``backend`` (lazy import keeps numpy pure).
 
     Every autodiff callable produces the same fp64 host array in the same
@@ -2829,10 +3543,6 @@ def _jacobian_for(model, table, backend: str, *, moment_angles: bool = False):
     per column if (and only if) a policy asked for it.  With the default fp64
     policy the wrapper is a plain ``np.asarray``, so the numpy path is
     unchanged.
-
-    ``moment_angles`` is :func:`_make_jacobian`'s, passed to the numpy
-    assembly; a traced backend declines every magnetic model by name, so it
-    has no moment angle to claim.
     """
     if backend == "jax":
         from ..backend.jax_backend import make_jax_jacobian
@@ -2843,7 +3553,7 @@ def _jacobian_for(model, table, backend: str, *, moment_angles: bool = False):
 
         inner = make_torch_jacobian(model, table, device=TORCH_DEVICES[backend])
     elif backend == "numpy":
-        inner = _make_jacobian(model, table, moment_angles=moment_angles)
+        inner = _make_jacobian(model, table)
     else:
         raise ValueError(f"unknown backend {backend!r}; "
                          f"available: numpy, jax, {', '.join(TORCH_DEVICES)}")
@@ -2897,7 +3607,10 @@ def strain_cone_inequalities(model: CompiledModel, table: ParameterTable,
         c = mono @ d[rows]
         if not np.any(T):                     # nothing free in this direction
             continue
-        block = lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain")
+        # Λ(hkl) = √σ²(M): the residual is not differentiable on the
+        # cone's face, so a step stops short of it (WP-2317)
+        block = lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain",
+                                        interior=True)
         if block.violated(x0).any():
             continue
         out.append(block)
@@ -2941,6 +3654,118 @@ def texture_positivity_inequalities(model: CompiledModel, table: ParameterTable,
             continue
         out.append(block)
     return out
+
+
+#: The three Lorentzian FWHM coefficients of a bank's ``ProfileTOF``, in the
+#: order :func:`tof_gamma_inequalities` lays its basis ``(1, d, d²)``.
+TOF_GAMMA_PATHS = tuple(f"instrument.source.profile_tof.gam{k}" for k in range(3))
+
+#: The three Gaussian variance coefficients of a bank's ``ProfileTOF``, in the
+#: order :func:`tof_sigma_sq_inequalities` lays its basis ``(1, d², d⁴)``.
+TOF_SIGMA_SQ_PATHS = tuple(f"instrument.source.profile_tof.sig{k}" for k in range(3))
+
+
+def tof_gamma_inequalities(model, table: ParameterTable,
+                           x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
+    """γ(d) = gam0 + gam1·d + gam2·d² ≥ 0 on a time-of-flight bank, held inside
+    the step (#1548 review, the bank's twin of
+    :func:`lorentzian_width_inequalities`).
+
+    ``compile_tof_model`` refuses a negative γ(d) at any reflection of the
+    fitted range, and nothing stopped a stage from stepping there: a real bank
+    converged at gam1 = −5.749.  A fit that did then raised from the closing
+    compile, with no result, after every stage's work (Rule 1: protect work
+    already done).  γ(d) couples three coefficients, so it is a cone, not a box
+    (root ``CLAUDE.md``: a bound on a combination is an LM row).
+
+    One row per distinct d: every reflection of the frozen list, at the
+    starting cell (a stage that frees the cell beside the widths holds the rows
+    to first order only, :func:`texture_positivity_inequalities`' rule), and
+    the frozen fitted range's two ends (``CompiledTOFModel.d_range``), so the
+    next stage's reflection list, drawn from a calibration that may have
+    moved, starts inside too.  The sample's own Lorentzian terms
+    (``tof_sample_gamma``) have floors of 0 and are left out, so the row is
+    the instrument's γ alone, which is what the compile refuses.
+
+    Skipped as the other builders skip: not a bank; no γ coefficient a free
+    column reaches; a derived γ.  A row the start violates is dropped.  The
+    TRF driver has no rows, and the compile's refusal stays its guard.
+    """
+    return _tof_polynomial_inequalities(
+        model, table, x0, TOF_GAMMA_PATHS, (0, 1, 2),
+        "instrument.source.profile_tof γ(d)")
+
+
+def tof_sigma_sq_inequalities(model, table: ParameterTable,
+                              x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
+    """σ²(d) = sig0 + sig1·d² + sig2·d⁴ ≥ 0 on a time-of-flight bank, held
+    inside the step: :func:`tof_gamma_inequalities`' twin for the Gaussian
+    variance (WP-2146).
+
+    Each coefficient's own floor of 0 kept σ² ≥ 0 until WP-2146, whose reader
+    hands a facility file's negative sig-2 (POLARIS bank 5: σ² = 29.2187 d² −
+    1.81041 d⁴) to the fit with no lower bound, because σ²(d) was positive
+    over the bank's range at read.  Freed, a stage could then step σ² below
+    zero inside the data, and ``compile_tof_model`` refuses that at the
+    closing compile after every stage's work.  σ²(d) couples three
+    coefficients, so it is a cone, not a box (root ``CLAUDE.md``; WP-1938 D8).
+    The rows, their d points, their skip rules and the TRF arm are
+    :func:`tof_gamma_inequalities`'; the sample's Gaussian terms are left out
+    for the same reason, since the compile refuses the instrument's σ² alone.
+    """
+    return _tof_polynomial_inequalities(
+        model, table, x0, TOF_SIGMA_SQ_PATHS, (0, 2, 4),
+        "instrument.source.profile_tof σ²(d)")
+
+
+def _tof_polynomial_inequalities(model, table: ParameterTable, x0: np.ndarray,
+                                 paths: tuple[str, ...], powers: tuple[int, ...],
+                                 label: str) -> list["lm_mod.LinearInequality"]:
+    """Σₖ θₖ·d^powers[k] ≥ 0 over a bank's d points, for the three ``paths``
+    (:func:`tof_gamma_inequalities` documents the rows)."""
+    from . import lm as lm_mod
+
+    if not is_tof_model(model) or not table.free_paths:
+        return []
+    if any(q in table.derived_paths() for q in paths):
+        return []
+    try:
+        rows = [table._paths[q] for q in paths]
+    except KeyError:
+        return []
+    C, d0 = table.constraint_block()
+    C = C.toarray()[rows, :]
+    if not np.any(C):
+        return []
+    values = table.decode(x0)
+    ds: list[np.ndarray] = []
+    if model.d_range is not None:
+        ds.append(np.asarray(model.d_range, dtype=np.float64))
+    for ip, cp in enumerate(model.phases):
+        if len(cp.reflections.hkl) == 0:
+            continue
+        cell = tuple(values[f"phases.{ip}.cell.{k}"]
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        ds.append(np.asarray(d_spacings(cp.reflections.hkl, *cell), dtype=np.float64))
+    if not ds:
+        return []
+    d = np.unique(np.concatenate(ds))
+    basis = np.stack([d ** k for k in powers], axis=1)
+    T = basis @ C
+    c = basis @ d0[rows]
+    keep = ~lm_mod.LinearInequality(T=T, c=c).violated(x0)
+    if not keep.any():
+        return []
+    T, c = np.ascontiguousarray(T[keep]), c[keep].copy()
+    # each face a margin inside zero, :func:`tied_bound_inequalities`' rule
+    # and for its reason: the polished step holds a row only to its rounding,
+    # and the closing compile reads the polynomial itself.  A start inside the
+    # margin keeps its face on zero, where the compile's on-face reading
+    # covers it.
+    slack = T @ x0 + c
+    margin = TIED_BOUND_MARGIN * (np.abs(T) @ np.abs(x0) + np.abs(c))
+    c = np.where(slack >= margin, c - margin, c)
+    return [lm_mod.LinearInequality(T=T, c=c, label=label)]
 
 
 def _equation_width_rows(model: CompiledModel, table: ParameterTable, C: np.ndarray,
@@ -3064,7 +3889,7 @@ def gaussian_width_inequalities(model: CompiledModel, table: ParameterTable,
     A phase whose width rows are derived (``ParameterTable.derived_paths``) is
     skipped, since a derived row is written after C and is not affine in θ.
 
-    A joint fit asks it of each histogram (:func:`_joint_width_inequalities`).
+    A joint fit asks it of each pattern (:func:`_joint_width_inequalities`).
     TRF never sees these rows, and
     ``RESOLUTION_NOT_POSITIVE`` stays its guard
     (:func:`~rietx.strategy.staged.check_resolution_positive`).
@@ -3172,7 +3997,7 @@ def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
     frozen Bragg angles for the starting cell and λ; affine in θ through C and
     d; exact duplicates and rows no free column reaches dropped; a row the
     start violates dropped; a phase with a derived width row skipped.  The
-    joint runner asks it of each histogram (:func:`_joint_width_inequalities`).
+    joint runner asks it of each pattern (:func:`_joint_width_inequalities`).
     ``RESOLUTION_NOT_POSITIVE`` is TRF's guard.
     """
     from . import lm as lm_mod
@@ -3250,13 +4075,13 @@ def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
 
 def _joint_width_inequalities(models: list[CompiledModel], mtable, x0: np.ndarray
                               ) -> list["lm_mod.LinearInequality"]:
-    """The single fit's Γ_G² and Γ_L rows, asked of each histogram and laid on
+    """The single fit's Γ_G² and Γ_L rows, asked of each pattern and laid on
     the joint columns (``mtable.col_map``).
 
     Without them a joint fit kept a width non-negative only through the
     per-coefficient floors, and WP-2002 removed the U, V and Y floors: a free
     Y could step to a negative Γ_L and every residual to NaN.  Each builder
-    reads its own histogram's table, whose C already carries the λ factor a
+    reads its own pattern's table, whose C already carries the λ factor a
     shared size column takes (WP-1131), so a row needs only its columns moved.
     """
     return _on_joint_columns((gaussian_width_inequalities,
@@ -3266,12 +4091,12 @@ def _joint_width_inequalities(models: list[CompiledModel], mtable, x0: np.ndarra
 def _joint_positivity_inequalities(models: list[CompiledModel], mtable,
                                    x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
     """The single fit's Stephens strain cone and texture P ≥ 0 rows, asked of
-    each histogram and laid on the joint columns (WP-2239).
+    each pattern and laid on the joint columns (WP-2239).
 
-    A shared Stephens block gets a cone per histogram, since each histogram's
+    A shared Stephens block gets a cone per pattern, since each pattern's
     reflections are its own monomials; a point inside all of them is a block
-    no histogram's width reads as negative.  Each builder's skip rules hold
-    per histogram: nothing free in the direction, or a start already outside.
+    no pattern's width reads as negative.  Each builder's skip rules hold
+    per pattern: nothing free in the direction, or a start already outside.
     """
     return _on_joint_columns((strain_cone_inequalities,
                               texture_positivity_inequalities), models, mtable, x0)
@@ -3279,9 +4104,9 @@ def _joint_positivity_inequalities(models: list[CompiledModel], mtable,
 
 def _on_joint_columns(builders, models: list[CompiledModel], mtable, x0: np.ndarray
                       ) -> list["lm_mod.LinearInequality"]:
-    """Each single-fit builder asked of each histogram's own model and table,
+    """Each single-fit builder asked of each pattern's own model and table,
     its rows moved onto the joint columns (``mtable.col_map``) and labelled
-    ``"hist.<h> <label>"``."""
+    ``"pattern.<h> <label>"``."""
     from . import lm as lm_mod
 
     out: list[lm_mod.LinearInequality] = []
@@ -3294,7 +4119,8 @@ def _on_joint_columns(builders, models: list[CompiledModel], mtable, x0: np.ndar
                 T = np.zeros((block.T.shape[0], n), dtype=np.float64)
                 T[:, cols] = block.T
                 out.append(lm_mod.LinearInequality(T=T, c=block.c,
-                                                   label=f"hist.{h} {block.label}"))
+                                                   label=f"pattern.{h} {block.label}",
+                                                   interior=block.interior))
     return out
 
 
@@ -3394,16 +4220,16 @@ def tied_bound_inequalities(table: ParameterTable, x0: np.ndarray,
 
 def _joint_tied_bound_inequalities(mtable, x0: np.ndarray, lo: np.ndarray,
                                    hi: np.ndarray) -> list["lm_mod.LinearInequality"]:
-    """:func:`tied_bound_inequalities` asked of each histogram, laid on the
+    """:func:`tied_bound_inequalities` asked of each pattern, laid on the
     joint columns (``mtable.col_map``), as :func:`_joint_width_inequalities`
     lays the width rows.
 
     A linear parametric equation's target rows, one per subset pattern, are
     gathered into one block per equation, labelled by the equation, so a
     library of hundreds of patterns names one constraint rather than hundreds.
-    Any other tied entry keeps its own block, prefixed ``hist.{h}``, once: a
-    shared tied entry gives every histogram the same rows on the same joint
-    columns, and only the first histogram's block is kept.
+    Any other tied entry keeps its own block, prefixed ``pattern.{h}``, once: a
+    shared tied entry gives every pattern the same rows on the same joint
+    columns, and only the first pattern's block is kept.
     """
     from . import lm as lm_mod
 
@@ -3426,7 +4252,7 @@ def _joint_tied_bound_inequalities(mtable, x0: np.ndarray, lo: np.ndarray,
                     continue
                 seen.add(key)
                 out.append(lm_mod.LinearInequality(
-                    T=T, c=block.c, label=f"hist.{h} {block.label}"))
+                    T=T, c=block.c, label=f"pattern.{h} {block.label}"))
             else:
                 by_equation.setdefault(f"parametric equation {name!r} ({path} bounds)",
                                        []).append(lm_mod.LinearInequality(T=T, c=block.c))
@@ -3460,7 +4286,7 @@ def _free_values(table, theta: np.ndarray) -> list[float]:
     The table answers, because it knows its own layout:
     :meth:`ParameterTable.free_values` drops an appended Pawley tail, and a
     joint fit's :meth:`~rietx.params.multi.MultiParameterTable.free_values`
-    reads each combined path from the histogram that owns it (WP-1341).
+    reads each combined path from the pattern that owns it (WP-1341).
     """
     return table.free_values(theta)
 
@@ -3660,14 +4486,14 @@ def _final_shift_over_esd_multi(mtable: "MultiParameterTable",
     The definition carries over unchanged.  Every free column of the joint θ
     has one shift, the joint solve's final accepted step, and one esd, read
     off the covariance of the weighted stacked residual.  That esd is the one
-    the joint result reports, because each histogram's slice is decoded here
-    exactly as ``MultiHistogramRefinement._build_result`` decodes it.  The
-    histogram weights enter both the step and the covariance, so they change
+    the joint result reports, because each pattern's slice is decoded here
+    exactly as ``JointRefinement._build_result`` decodes it.  The
+    pattern weights enter both the step and the covariance, so they change
     the number and leave its meaning alone.
 
-    A shared column sits in every histogram's table.  Its ratio is the same in
+    A shared column sits in every pattern's table.  Its ratio is the same in
     each, because each table decodes it affinely, and the WP-1131 λ factor
-    scales the shift and the esd alike.  So the maximum over histograms is
+    scales the shift and the esd alike.  So the maximum over patterns is
     the maximum over columns.
     """
     if step is None or stderr is None:
@@ -3728,7 +4554,22 @@ def _freeze_strain_cap(model: CompiledModel, table: ParameterTable) -> None:
     :func:`_freeze_cell_windows` makes and for the same measured reason: a
     bound is never free, since TRF takes its per-coordinate trust-region scale
     from the distance to it.
+
+    **A time-of-flight bank states its own cap** (T-1d), which T-3c owed it:
+    :func:`~rietx.params.vector.strain_cap` bounds a width in deg 2θ against a
+    2θ extent, and this model's grid is a flight time — ``model.tt_min``
+    refuses by name on that arm — so the flight-time twin
+    (:func:`~rietx.params.vector.tof_strain_cap`) is derived from the fitted
+    flight-time extent and the bank's own DIFC instead.  Since T-3c the column
+    is a **free** one there, so what was skipped before was a real bound rather
+    than a dead one: a bank made *no claim*, which is the state a table starts
+    in, and the fitted d range's own fractional width is what it can now say.
+    A model carrying no frozen d range or DIFC still declares nothing, and
+    "no bound" and "a bound that happens to be infinite" stay different facts.
     """
+    if is_tof_model(model):
+        table.freeze_strain_cap(_tof_model_strain_cap(model))
+        return
     table.freeze_strain_cap(strain_cap(model.tt_min, model.tt_max))
 
 
@@ -3737,16 +4578,32 @@ def _freeze_strain_cap_multi(models: list[CompiledModel],
     """The freeze above for a joint refinement, where a phase is *shared*.
 
     ``lor_strain`` is a phase parameter, so in a joint fit its column is
-    written once per histogram and the last write wins — harmless only while
-    the histograms agree (``MultiParameterTable.refresh_bounds``).  Here they
+    written once per pattern and the last write wins — harmless only while
+    the patterns agree (``MultiParameterTable.refresh_bounds``).  Here they
     disagree by construction, each having its own 2θ extent, so the **widest**
-    cap governs: a line only has to be a line in *some* histogram, and a joint
+    cap governs: a line only has to be a line in *some* pattern, and a joint
     fit is entitled to whichever one can express it.  Taking the narrowest
     would let a short scan bound a width the long scan measures perfectly well.
+
+    **A time-of-flight bank contributes a cap and receives one** since T-1d,
+    which is the single-pattern :func:`_freeze_strain_cap`'s rule carried
+    onto this path unchanged.  It enters the same ``max``, and it may, because
+    ``lor_strain`` is the one width the two arms hold in **one unit**: a
+    microstrain is λ-free and axis-free, so ``params.multi.SIZE_LAMBDA_POWER``
+    lists neither strain term and the bank's copy of the column is the same
+    number as the scan's.  A bank's cap comes from its fitted flight-time
+    extent and its own DIFC (:func:`~rietx.params.vector.tof_strain_cap`).
+    Before this, a pure multi-bank fit — which is what a time-of-flight
+    experiment *is* — had no cap at all, and a mixed one bounded the shared
+    column by the scans alone.
     """
-    caps = [strain_cap(m.tt_min, m.tt_max) for m in models]
+    caps = [strain_cap(m.tt_min, m.tt_max)
+            if not is_tof_model(m)
+            else _tof_model_strain_cap(m)
+            for m in models]
+    caps = [c for c in caps if c is not None]
     cap = max(caps) if caps else None
-    for table in mtable.tables:
+    for _model, table in zip(models, mtable.tables, strict=True):
         table.freeze_strain_cap(cap)
 
 
@@ -3773,6 +4630,37 @@ def _longest_line_wavelength(model: CompiledModel) -> float | None:
     return max(lams) if lams else None
 
 
+def _tof_model_strain_cap(model) -> float | None:
+    """:func:`~rietx.params.vector.tof_strain_cap` for one bank, or ``None``.
+
+    ``None`` is *no claim made* and caps nothing — a model carrying no frozen
+    d range or DIFC has not measured the extent this bound is derived from,
+    and the empty state that reads as an answer is the WP-1076 trap.  Both
+    fields are frozen at stage compile by ``compile_tof_model``, exactly as the
+    windows are, so a model out of that function always has them.
+    """
+    d_range = getattr(model, "d_range", None)
+    difc = getattr(model, "difc_stage", None)
+    if d_range is None or difc is None:
+        return None
+    return tof_strain_cap(model.tof_min, model.tof_max, float(difc),
+                          float(d_range[1]))
+
+
+def _tof_model_size_cap(model) -> float | None:
+    """:func:`~rietx.params.vector.tof_size_cap` for one bank, or ``None``.
+
+    ``None`` for :func:`_tof_model_strain_cap`'s reason: a missing d range
+    removes the only extent the backstop could be read from.
+    """
+    d_range = getattr(model, "d_range", None)
+    difc = getattr(model, "difc_stage", None)
+    if d_range is None or difc is None:
+        return None
+    return tof_size_cap(model.tof_min, model.tof_max, float(difc),
+                        float(d_range[1]))
+
+
 def _freeze_size_cap(model: CompiledModel, table: ParameterTable) -> None:
     """Declare the sample-size cap for this stage — the strain-cap freeze's twin.
 
@@ -3781,7 +4669,15 @@ def _freeze_size_cap(model: CompiledModel, table: ParameterTable) -> None:
     only on a term that has already made a line wider than the fitted range.
     So a fit whose size stays where the data can express it gets no bound at
     all and is bit-identical to an uncapped build.
+
+    **A bank states its own**, in the units it actually holds: ``lor_size``
+    there is K/L in Å⁻¹ rather than a width in degrees, so its backstop is
+    the strain rule with d² for d (:func:`~rietx.params.vector.tof_size_cap`).
+    Reusing the angular cap would have been a bound whose units do not match.
     """
+    if is_tof_model(model):
+        table.freeze_size_cap(_tof_model_size_cap(model))
+        return
     table.freeze_size_cap(size_cap(model.tt_min, model.tt_max))
 
 
@@ -3791,14 +4687,14 @@ def _freeze_size_cap_multi(models: list[CompiledModel],
 
     ``lor_size`` is a phase parameter, so the **widest** cap is the one declared
     to every table, for the strain reason one function up: a line only has to
-    fit inside *some* histogram's range, and a joint fit is entitled to
+    fit inside *some* pattern's range, and a joint fit is entitled to
     whichever pattern can express it.
 
     Since WP-1131 the caps do not merely overwrite one another.
-    ``MultiParameterTable`` **intersects** each histogram's bounds onto the
+    ``MultiParameterTable`` **intersects** each pattern's bounds onto the
     shared column, and each table divides its physical cap by its own value
     scale, so the binding bound is the widest cap expressed in the reference
-    histogram's units.  Only a histogram whose copy has reached its cap arms
+    pattern's units.  Only a pattern whose copy has reached its cap arms
     it, and the arming asymmetry decides where the intersection lands.
     """
     caps = [size_cap(m.tt_min, m.tt_max) for m in models]
@@ -3812,11 +4708,11 @@ def _freeze_cell_windows_multi(models: list[CompiledModel],
                                sigma: float | None = PHASE_SUPPORT_SIGMA) -> None:
     """The freeze above for a joint refinement, where a cell can be *shared*.
 
-    A phase invisible in one histogram may be plain in another, and if its cell
+    A phase invisible in one pattern may be plain in another, and if its cell
     is shared then the data — jointly, which is what a joint refinement fits —
     can see it. So a phase is windowed only when it is below support in **every**
-    histogram, and the same set is frozen on every sub-table: the combined bound
-    vectors write shared columns once per histogram and keep the last, which is
+    pattern, and the same set is frozen on every sub-table: the combined bound
+    vectors write shared columns once per pattern and keep the last, which is
     only harmless while they agree.  ``sigma`` is :func:`_freeze_cell_windows`'
     own, and ``None`` windows nothing.
     """
@@ -3893,6 +4789,8 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
             + texture_positivity_inequalities(model, table, x0[:n_table])
             + gaussian_width_inequalities(model, table, x0[:n_table])
             + lorentzian_width_inequalities(model, table, x0[:n_table])
+            + tof_gamma_inequalities(model, table, x0[:n_table])
+            + tof_sigma_sq_inequalities(model, table, x0[:n_table])
             + tied_bound_inequalities(table, x0[:n_table], lo[:n_table],
                                       hi[:n_table]), n_aux)
         from . import lm as lm_mod
@@ -3925,6 +4823,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       solver: str = DEFAULT_SOLVER,
                       cancel=None,
                       phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
+                      background_esd: bool = True,
                       shift_tol: float | None = None
                       ) -> LSQOutcome:
     """Solve one stage.  ``cancel`` — a :class:`~.cancel.CancelToken`, read
@@ -3936,7 +4835,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     ``shift_tol`` stops the default driver once no free parameter's undamped
     step is that many of its esds (WP-2317; :func:`.lm._max_shift_over_esd`).
     ``None``, the default here, stops on ``ftol`` alone, and ``solver="trf"``
-    has no such test."""
+    has no such test.  ``background_esd`` asks for
+    :attr:`LSQOutcome.background_esd` on a Pawley solve; ``refine`` asks
+    only on a plan's last stage, whose solve a result is built from, since
+    the data rows need an eigensolve of their own (WP-2368)."""
     if solver not in SOLVERS:
         raise ValueError(f"unknown solver {solver!r}; available: {', '.join(SOLVERS)}")
     lapack_start = lapack.retries()
@@ -3953,6 +4855,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     cell_guard = _DegenerateCellGuard(residual)
     residual = cell_guard
     jacobian = _jacobian_for(model, table, backend)
+    # the face test's Jacobian (WP-2317 R11) is no probe of the search, so it
+    # neither counts as a degenerate-cell probe nor falls back to the last
+    # matrix, which would read as an esd the floor did not move
+    face_jacobian = _FiniteJacobianGuard(jacobian)
     jacobian = _DegenerateCellJacobianGuard(jacobian, cell_guard)
     jacobian = _FiniteJacobianGuard(jacobian)
 
@@ -4038,26 +4944,48 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     # esds from the *full* augmented covariance (table ↔ intensity correlation
     # feeds the table esds too), then split: table columns stay in the outcome,
     # the intensity tail lands on the model's Pawley block.
-    stderr = corr = stderr_full = discards = subspace = None
+    stderr = corr = stderr_full = discards = subspace = face_ratios = None
     covariance_error = esd_inflation = None
     moment_angle_tests = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
-        # a moment angle at a direction the symmetry fixes leaves the
+        # a moment angle at a direction the pattern is even about leaves the
         # covariance, and only the covariance (WP-1929)
         moment_angle_tests, stationary = stationary_angle_test(
-            probe, res.x, res.jac, len(model.tt), table.free_paths,
+            probe, res.x, res.jac, model.n_points, table.free_paths,
             _column_entries([table], [np.arange(n_table)], len(res.x)),
             len(res.x), angle_block=_analytic_angle_block(model, table))
         (stderr_full, corr_full, esd_inflation, covariance_error,
          discards, subspace) = _guarded_covariance(
             _without_columns(res.jac, stationary), res.fun, len(res.x),
-            n_data=len(model.tt))
+            n_data=model.n_points)
+        if stderr_full is not None:
+            # an S esd the tangent's floor sets is absent, marked as a
+            # discarded column's is (ruled 2026-12-02, WP-2317 R11)
+            face_ratios = _face_esd_ratios(model, table, face_jacobian, res.x, res.fun,
+                                           stationary, stderr_full, backend=backend)
+            col = {p: i for i, p in enumerate(table.free_paths)}
+            absent = [col[p] for p, r in (face_ratios or {}).items()
+                      if floor_sets_esd(r)]
+            if absent:
+                stderr_full = np.array(stderr_full, dtype=np.float64)
+                stderr_full[absent] = np.inf
+                if subspace is not None:
+                    kept = np.array(subspace.stderr, dtype=np.float64)
+                    kept[absent] = np.inf
+                    subspace = DiscardedSubspace(subspace.lost, kept)
     if stderr_full is not None:
+        if model.pawley is not None:
+            model.pawley.stderr = stderr_full[n_table:]
+            model.pawley.group_sum_stderr = _group_sum_stderr(
+                model.pawley, n_table + np.arange(model.pawley.n), stderr_full,
+                corr_full, subspace)
         stderr, corr = stderr_full[:n_table], corr_full[:n_table, :n_table]
         if subspace is not None:
             subspace = subspace.take(slice(0, n_table))
-        if model.pawley is not None:
-            model.pawley.stderr = stderr_full[n_table:]
+    esd_curve = None
+    if background_esd and model.pawley is not None and stderr_full is not None:
+        esd_curve = _data_background_esd(
+            model, table, res.x, _without_columns(res.jac, stationary), res.fun)
     if model.pawley is not None:
         # pin the final refined intensities into the per-phase buffers (the last
         # residual eval is not guaranteed to sit exactly at the solution)
@@ -4084,46 +5012,186 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       discarded=discards,
                       discarded_subspace=subspace,
                       esd_inflation=esd_inflation,
-                      moment_angle_tests=moment_angle_tests)
+                      moment_angle_tests=moment_angle_tests,
+                      face_esd_ratios=face_ratios,
+                      background_esd=esd_curve)
+
+
+def _data_background_esd(model, table, theta, jac, fun) -> np.ndarray | None:
+    """:attr:`LSQOutcome.background_esd`: the data rows' background esd at the
+    answer, ``inf`` where undetermined, ``None`` where nothing was measured.
+
+    The Jacobian is the one the covariance was built from, stationary
+    columns zeroed, so no second evaluation runs.  The eigensolve is a second
+    one wherever rows sit below the data (a P-spline's penalty, a Pawley
+    model's restraints), since dropping them changes the normal matrix.
+    """
+    from .background_band import background_esd
+
+    try:
+        curve = background_esd(model, table, theta, jac, fun, data_rows_only=True)
+    except np.linalg.LinAlgError:
+        return None
+    if curve.esd is None:
+        return None
+    return np.where(curve.undetermined, np.inf, curve.esd)
+
+
+#: The row blocks the stacked joint residual places (``rows.BLOCK_ORDER`` names).
+#: A model carrying rows in any other block is refused by name rather than
+#: stacked into the wrong place.  A centroid origin's rows
+#: (``origin_restraint``, WP-1912, WP-2029) sit on the one pattern that carries a
+#: structure's, built there as aₙ/√w, and stack below the soft restraints.
+_JOINT_BLOCKS = ("data", "background_penalty", "pawley_restraint", "soft_restraint",
+                 "origin_restraint")
+
+
+def _joint_blocks(model: CompiledModel) -> dict[str, slice]:
+    """One model's row blocks the joint residual places, read off ``rows.layout``."""
+    out = {}
+    for b in row_layout.layout(model):
+        if b.name in _JOINT_BLOCKS:
+            out[b.name] = b.rows
+        elif b.n:
+            raise NotImplementedError(
+                f"a joint refinement does not stack the {b.name!r} row block "
+                f"({b.n} rows); it places only {', '.join(_JOINT_BLOCKS)}")
+    return out
+
+
+def _joint_restraint_shared(models: list[CompiledModel],
+                            mtable: "MultiParameterTable") -> list[bool]:
+    """Per compiled restraint item, whether a joint fit holds it once.
+
+    Each pattern compiles the one structure, so each model carries every
+    restraint's rows.  Stacked as they are, a restraint on the shared
+    structure would count once per pattern and weigh N times against the
+    data (WP-1995; the problem the centroid origin's compile solves with one
+    carrying pattern, ``model.origin.compile_joint_origin``).  So a
+    restraint is held **once per quantity it restrains**:
+
+    * one whose every path is one column of the joint fit (the default for a
+      structure: ``MultiParameterTable.row_path`` names it bare), and that no
+      pattern's own row reaches, free or fixed, is one function of θ in every model:
+      ``True``, held once;
+    * one reading a per-pattern row (a ``ValueRestraint`` on
+      ``instrument.zero_shift``, a bond under a per-pattern or parametric
+      cell) restrains a different quantity in each pattern: ``False``, each
+      pattern holding its own row.
+
+    Empty when no model carries restraints.  Refused: models that disagree
+    about their restraints, and a path that is no row of a pattern's table
+    (a ``pattern.N.``-scoped value path, which would restrain one pattern alone,
+    is not built).
+    """
+    compiled = [m.restraints for m in models]
+    if all(c is None for c in compiled):
+        return []
+    items = [None if c is None else c.item_rows() for c in compiled]
+    if any(it is None or [p for _, p in it] != [p for _, p in items[0]]
+           for it in items):
+        raise ValueError(
+            "the patterns of a joint refinement compile different soft "
+            "restraints; a joint fit restrains one structure, so every "
+            "pattern's copy must declare the same restraints")
+    from ..params.multi import row_shared
+
+    shared = [True] * len(items[0])
+    for h, table in enumerate(mtable.tables):
+        # every entry a per-pattern row moves, free or fixed: read off the
+        # declarations (``entry_reach``) rather than C, so a derived row (a
+        # body atom) whose per-pattern inputs a stage holds still counts,
+        # and the answer does not depend on which columns are free
+        reach = table.entry_reach()
+        own = {d for e in table.entries if not row_shared(mtable.sharing, e)
+               for d in reach.get(e.path, ())}
+        for k, (_, paths) in enumerate(items[h]):
+            for path in paths:
+                i = table._paths.get(path)
+                if i is None:
+                    raise ValueError(
+                        f"a soft restraint reads {path!r}, which is no parameter "
+                        f"of pattern {h}'s model; a joint fit restrains each "
+                        "pattern's own copy of an unscoped path, and a "
+                        "restraint on one pattern alone (a pattern.N. path) is "
+                        "not built")
+                if (mtable.row_path(h, table.entries[i]).startswith("pattern.")
+                        or path in own):
+                    shared[k] = False
+    return shared
+
+
+def _joint_restraint_rows(models: list[CompiledModel],
+                          mtable: "MultiParameterTable") -> list[np.ndarray]:
+    """Per pattern, which of its soft-restraint rows the joint residual holds.
+
+    Indices into each model's soft-restraint block: a shared restraint's rows
+    from pattern 0 alone, every other restraint's from each pattern
+    (:func:`_joint_restraint_shared`).
+    """
+    return [rows for rows, _ in _joint_restraint_layout(models, mtable)]
+
+
+def _joint_restraint_layout(models: list[CompiledModel],
+                            mtable: "MultiParameterTable"
+                            ) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Per pattern, ``(rows, held_per_pattern)``: the soft-restraint row
+    indices the joint residual holds (:func:`_joint_restraint_rows`) and, per
+    row, whether it is a per-pattern prior (``True``) or a shared one held once
+    (``False``).  A per-pattern row carries ``√w_h`` in the joint residual."""
+    shared = _joint_restraint_shared(models, mtable)
+    if not shared:
+        return [(np.zeros(0, dtype=np.int64), np.zeros(0, dtype=bool))
+                for _ in models]
+    out = []
+    for h, m in enumerate(models):
+        idx: list[int] = []
+        own: list[bool] = []
+        for (rows, _), once in zip(m.restraints.item_rows(), shared, strict=True):
+            if h == 0 or not once:
+                idx.extend(range(rows.start, rows.stop))
+                own.extend([not once] * (rows.stop - rows.start))
+        out.append((np.asarray(idx, dtype=np.int64), np.asarray(own, dtype=bool)))
+    return out
 
 
 def _stacked_rows(models: list[CompiledModel]) -> tuple[int, int]:
-    """``(n_data_total, n_rows)`` of the stacked joint residual: every
-    histogram's data rows, then every histogram's rows below its data."""
-    n_data = sum(len(m.tt) for m in models)
-    return n_data, n_data + sum(_rows_below_data(m) for m in models)
-
-
-def _rows_below_data(model: CompiledModel) -> int:
-    """One histogram's rows after its data: the background penalty, then a
-    Pawley model's restraint rows (``model/rows.py``'s order).  A joint fit
-    refuses soft restraints and a floating origin, so nothing else sits there."""
-    return row_layout.n_rows(model) - len(model.tt)
+    """``(n_data_total, n_rows)`` of the stacked joint residual, for sizing:
+    every pattern's data, background-penalty and Pawley-restraint rows, every
+    model's soft-restraint rows, of which the residual holds a shared restraint's
+    once (:func:`_joint_restraint_rows`), so ``n_rows`` is a bound, and a
+    centroid origin's rows on the one pattern that carries a structure's
+    (``model.origin.compile_joint_origin``, WP-2029)."""
+    sizes = [row_layout.block_sizes(m) for m in models]
+    n_data = sum(s["data"] for s in sizes)
+    return n_data, n_data + sum(s["background_penalty"] + s["pawley_restraint"]
+                                + s["soft_restraint"] + s["origin_restraint"]
+                                for s in sizes)
 
 
 def _joint_aux_counts(models: list[CompiledModel]) -> list[int]:
-    """Each histogram's Pawley intensity count, 0 outside Pawley (WP-2104).
+    """Each pattern's Pawley intensity count, 0 outside Pawley (WP-2104).
 
-    A joint Pawley fit keeps one off-table intensity block per histogram,
+    A joint Pawley fit keeps one off-table intensity block per pattern,
     never shared across them.  The joint vector is ``[the table's columns |
-    histogram 0's block | histogram 1's …]``, so each block is one
-    histogram's own columns, the arrow's diagonal in ``optimize/blocked.py``.
+    pattern 0's block | pattern 1's …]``, so each block is one
+    pattern's own columns, the arrow's diagonal in ``optimize/blocked.py``.
     """
     return [0 if m.pawley is None else int(m.pawley.n) for m in models]
 
 
 def _joint_aux_slices(models: list[CompiledModel], n_table: int) -> list[slice]:
-    """Where each histogram's intensity block sits in the joint vector."""
+    """Where each pattern's intensity block sits in the joint vector."""
     off = n_table + np.concatenate([[0], np.cumsum(_joint_aux_counts(models))])
     return [slice(int(a), int(b)) for a, b in zip(off[:-1], off[1:], strict=True)]
 
 
 def _joint_aux_paths(models: list[CompiledModel]) -> list[str]:
-    """A name per joint intensity column, ``hist.<h>.pawley.<k>``, in vector
+    """A name per joint intensity column, ``pattern.<h>.pawley.<k>``, in vector
     order.  Not table paths: a reader that counts free columns (the form
     test's χ²_red) or aligns a matrix with names reads these after
     ``free_paths``."""
-    return [f"hist.{h}.pawley.{k}" for h, n in enumerate(_joint_aux_counts(models))
+    return [f"pattern.{h}.pawley.{k}" for h, n in enumerate(_joint_aux_counts(models))
             for k in range(n)]
 
 
@@ -4142,19 +5210,32 @@ def _table_part(jac, n_table: int, n_maps: list[int]):
 def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
                     *, weights: list[float] | None = None,
                     backend: str = "numpy", layout: str = "dense"):
-    """(residual, jacobian, n_data_total) for the stacked multi-histogram solve.
+    """(residual, jacobian, n_data_total) for the stacked joint solve.
 
     Split out of :func:`run_multi_least_squares` so the stacked layout is
     reachable without running a solve — WP-0404's cross-backend matrix compares
     this Jacobian across backends exactly as the solver would build it.
 
+    The rows are ``[every pattern's data | every pattern's background
+    penalty | the soft-restraint rows]``, each model's blocks read off
+    ``rows.layout`` (WP-1995).  Data and penalty rows carry ``√w_h``.  A
+    restraint on the shared structure carries none and is held once rather
+    than once per pattern, being a prior on no pattern's measurement; a
+    restraint row held per pattern (a prior on that pattern's own parameter,
+    :func:`_joint_restraint_layout`) carries ``√w_h`` like the background
+    penalty, so each pattern minimises ``w_h·(S_y,h + S_G,h)``, whose minimiser is the
+    single fit's: the prior's strength against its data does not move with
+    the weight.
+    Everything past ``n_data_total`` is the penalty side, so the restraint
+    rows are in JᵀJ and out of χ², Rwp and Bérar-Lelann, as in a single fit.
+
     ``layout="blocked"`` returns the same Jacobian as a
-    :class:`~.blocked.BlockJacobian`, each histogram's weighted rows against
+    :class:`~.blocked.BlockJacobian`, each pattern's rows against
     its own columns, whose :meth:`~.blocked.BlockJacobian.toarray` is the
     dense matrix entry for entry (WP-1325).
 
-    In Pawley mode θ is ``[mtable.free_paths | each histogram's intensity
-    block]`` (:func:`_joint_aux_slices`, WP-2104), and each histogram's rows
+    In Pawley mode θ is ``[mtable.free_paths | each pattern's intensity
+    block]`` (:func:`_joint_aux_slices`, WP-2104), and each pattern's rows
     below its data carry its Pawley restraint rows after its background
     penalty.  Outside Pawley θ is the table's alone.
     """
@@ -4162,29 +5243,43 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
         raise ValueError(f"unknown Jacobian layout {layout!r}; "
                          f"available: {', '.join(blocked.LAYOUTS)}")
     n_hist = len(models)
-    if any(m.restraints is not None for m in models):
-        # The stacked layout sizes the below-data slot from the background
-        # penalty rows only, and a shared structure's restraints would land
-        # once per histogram.  Deferred since WP-0406; owned by WP-1995.
-        raise NotImplementedError(
-            "soft restraints are not yet supported in a multi-histogram joint "
-            "refinement; run each restrained phase in a single-histogram fit")
     weights = [1.0] * n_hist if weights is None else list(weights)
     if len(weights) != n_hist:
-        raise ValueError("weights must have one entry per histogram")
+        raise ValueError("weights must have one entry per pattern")
     sqrt_w = [float(np.sqrt(w)) for w in weights]
 
     residuals = [_make_residual(m, t) for m, t in zip(models, mtable.tables, strict=True)]
     jacobians = [_jacobian_for(m, t, backend)
                  for m, t in zip(models, mtable.tables, strict=True)]
-    n_data = [len(m.tt) for m in models]
-    n_pen = [_rows_below_data(m) for m in models]
+    blocks = [_joint_blocks(m) for m in models]
+    data = [b["data"] for b in blocks]
+    # the rows below the data that carry √w_h: the background penalty, then a
+    # Pawley model's restraint rows (adjacent in ``rows.BLOCK_ORDER``, WP-2104)
+    pen = [slice(b["background_penalty"].start, b["pawley_restraint"].stop)
+           for b in blocks]
+    rlayout = _joint_restraint_layout(models, mtable)
+    restr = [np.concatenate([b["soft_restraint"].start + k,
+                             np.arange(b["origin_restraint"].start,
+                                       b["origin_restraint"].stop, dtype=np.int64)])
+             for b, (k, _) in zip(blocks, rlayout, strict=True)]
+    # √w_h on a per-pattern restraint row (a prior on that pattern's own
+    # parameter, pulling against data scaled by w_h); 1 on a shared one.  A
+    # centroid origin's rows are built a/√w on their carrying pattern, so √w_h
+    # leaves the row a·Δ (WP-2029)
+    restr_scale = [np.concatenate([np.where(own, sqrt_w[h], 1.0),
+                                   np.full(b["origin_restraint"].stop
+                                           - b["origin_restraint"].start, sqrt_w[h])])
+                   for h, ((_, own), b) in enumerate(zip(rlayout, blocks, strict=True))]
+    n_data = [s.stop - s.start for s in data]
+    n_pen = [s.stop - s.start for s in pen]
+    n_restr = [len(r) for r in restr]
     data_off = np.concatenate([[0], np.cumsum(n_data)])
     n_data_total = int(data_off[-1])
     pen_off = n_data_total + np.concatenate([[0], np.cumsum(n_pen)])
-    n_rows = int(pen_off[-1])
-    # a Pawley histogram's intensity block rides after the table's columns,
-    # one block per histogram (WP-2104); outside Pawley every slice is empty
+    restr_off = int(pen_off[-1]) + np.concatenate([[0], np.cumsum(n_restr)])
+    n_rows = int(restr_off[-1])
+    # a Pawley pattern's intensity block rides after the table's columns,
+    # one block per pattern (WP-2104); outside Pawley every slice is empty
     n_table = len(mtable.free_paths)
     aux = _joint_aux_slices(models, n_table)
     n_cols = aux[-1].stop if aux else n_table
@@ -4202,12 +5297,16 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
         thetas = split(theta)
         data_parts: list[np.ndarray] = []
         pen_parts: list[np.ndarray] = []
+        restr_parts: list[np.ndarray] = []
         for h in range(n_hist):
             r = residuals[h](thetas[h])
-            data_parts.append(sqrt_w[h] * r[:n_data[h]])
+            data_parts.append(sqrt_w[h] * r[data[h]])
             if n_pen[h]:
-                pen_parts.append(sqrt_w[h] * r[n_data[h]:])
-        return np.concatenate(data_parts + pen_parts) if n_rows else np.zeros(0)
+                pen_parts.append(sqrt_w[h] * r[pen[h]])
+            if n_restr[h]:
+                restr_parts.append(restr_scale[h] * r[restr[h]])
+        return (np.concatenate(data_parts + pen_parts + restr_parts) if n_rows
+                else np.zeros(0))
 
     def jacobian(theta: np.ndarray) -> np.ndarray:
         thetas = split(theta)
@@ -4216,19 +5315,29 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
             Jh = jacobians[h](thetas[h])
             cm = col_maps[h]
             do = int(data_off[h])
-            J[do:do + n_data[h], cm] = sqrt_w[h] * Jh[:n_data[h]]
+            J[do:do + n_data[h], cm] = sqrt_w[h] * Jh[data[h]]
             if n_pen[h]:
                 po = int(pen_off[h])
-                J[po:po + n_pen[h], cm] = sqrt_w[h] * Jh[n_data[h]:]
+                J[po:po + n_pen[h], cm] = sqrt_w[h] * Jh[pen[h]]
+            if n_restr[h]:
+                ro = int(restr_off[h])
+                J[ro:ro + n_restr[h], cm] = restr_scale[h][:, None] * Jh[restr[h]]
         return J
 
     def block_jacobian(theta: np.ndarray) -> BlockJacobian:
-        # the dense closure's entries, never scattered: each histogram's rows
+        # the dense closure's entries, never scattered: each pattern's rows
         # stay against its own columns (WP-1325)
         thetas = split(theta)
-        return BlockJacobian(
-            [sqrt_w[h] * jacobians[h](thetas[h]) for h in range(n_hist)],
-            col_maps, n_data, n_pen, n_cols)
+        parts = []
+        for h in range(n_hist):
+            Jh = jacobians[h](thetas[h])
+            if not n_restr[h] and pen[h].stop == Jh.shape[0]:
+                parts.append(sqrt_w[h] * Jh)
+                continue
+            parts.append(np.concatenate([sqrt_w[h] * Jh[:pen[h].stop],
+                                         restr_scale[h][:, None] * Jh[restr[h]]]))
+        return BlockJacobian(parts, col_maps,
+                             n_data, n_pen, n_cols, n_restr=n_restr)
 
     return (residual, jacobian if layout == "dense" else block_jacobian,
             n_data_total)
@@ -4246,37 +5355,38 @@ def run_multi_least_squares(models: list[CompiledModel],
                             phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                             shift_tol: float | None = None
                             ) -> LSQOutcome:
-    """Joint solve of several histograms stacked into one residual (WP-0308).
+    """Joint solve of several patterns stacked into one residual (WP-0308).
 
-    Each histogram keeps its own compiled model (⇒ its own frozen hkl list,
+    Each pattern keeps its own compiled model (⇒ its own frozen hkl list,
     windows, FCJ node counts) and its own :class:`ParameterTable`; the combined
     free vector θ threads through them via ``mtable``'s column map, so a *shared*
     structural column (cell, coordinates, ADPs …) receives Jacobian
-    contributions from *every* histogram — that is what refines the shared
+    contributions from *every* pattern — that is what refines the shared
     quantity better than any single pattern could.
 
-    Row layout is [all histograms' data rows] then [all histograms' background-
-    penalty rows], so :func:`covariance_estimates` (which treats the first
+    Row layout is [all patterns' data rows] then [all patterns' background-
+    penalty rows] then [the soft-restraint rows, a shared structure's once]
+    (:func:`_multi_closures`), so :func:`covariance_estimates` (which treats the first
     ``n_data`` rows as data for χ² and the Bérar-Lelann factor) is reused
     verbatim.  The BL run-of-signs statistic is therefore evaluated on the
     *concatenated* data residual: WP-0407 examined this and kept it as-is —
-    each histogram join contaminates the statistic with at most one artificial
+    each pattern join contaminates the statistic with at most one artificial
     run boundary (a point where consecutive residuals are not 2θ-neighbours),
     i.e. ≤ ``n_hist − 1`` boundaries out of ``n_data_total``, negligible for the
-    handful of patterns co-refined here.  A per-histogram decomposition was not
+    handful of patterns co-refined here.  A per-pattern decomposition was not
     adopted because BL applies as a single scalar to the whole covariance
-    diagonal and a *shared* parameter draws from every histogram, so there is
-    no clean single per-parameter factor to combine.  A per-histogram scalar
+    diagonal and a *shared* parameter draws from every pattern, so there is
+    no clean single per-parameter factor to combine.  A per-pattern scalar
     weight ``w_h`` scales both that
-    histogram's data and its penalty rows by ``√w_h`` — keeping the smoothness
+    pattern's data and its penalty rows by ``√w_h`` — keeping the smoothness
     prior's strength relative to the data fixed; default unit weights leave the
     residual identical to N independent solves sharing the structure.
 
     ``solver`` selects the driver exactly as in :func:`run_least_squares` —
     this is the *second* entry point WP-0308 warned about, and a solver swap
-    that reached only the single-histogram one would leave joint refinements
+    that reached only the single-pattern one would leave joint refinements
     silently on scipy.  Under it the single fit's rows are built per
-    histogram on the joint columns: the Stephens cone and texture positivity
+    pattern on the joint columns: the Stephens cone and texture positivity
     (:func:`_joint_positivity_inequalities`, WP-2239), the width rows
     (:func:`_joint_width_inequalities`) and each tied entry's own bounds, a
     parametric target's in every subset pattern among them
@@ -4348,7 +5458,7 @@ def run_multi_least_squares(models: list[CompiledModel],
     lo, hi = mtable.bounds()
     pawley = [m for m in models if m.pawley is not None]
     if pawley:
-        # each histogram's intensity block, bounded ≥ 0, in histogram order
+        # each pattern's intensity block, bounded ≥ 0, in pattern order
         # (``_joint_aux_slices``), as :func:`run_least_squares` appends one
         bounds = [m.pawley_bounds() for m in pawley]
         x0 = np.concatenate([x0, *[m.pawley_x0() for m in pawley]])
@@ -4365,14 +5475,19 @@ def run_multi_least_squares(models: list[CompiledModel],
                           n_degenerate_cell_probes=cell_guard.n_degenerate,
                           jacobian_layout=layout)
 
-    def set_intensities(x: np.ndarray, stderr_full: np.ndarray | None = None) -> None:
-        # each histogram's block into its model's per-phase buffers, as the
+    def set_intensities(x: np.ndarray, stderr_full: np.ndarray | None = None,
+                        corr_full: np.ndarray | None = None,
+                        subspace: DiscardedSubspace | None = None) -> None:
+        # each pattern's block into its model's per-phase buffers, as the
         # single fit pins its own
         for m, a in zip(models, aux, strict=True):
             if m.pawley is not None:
                 m.set_pawley_intensities(x[a])
                 if stderr_full is not None:
                     m.pawley.stderr = stderr_full[a]
+                    m.pawley.group_sum_stderr = _group_sum_stderr(
+                        m.pawley, np.arange(len(x))[a], stderr_full, corr_full,
+                        subspace)
 
     def stopped(kind: str, columns=()) -> LSQOutcome:
         # the evaluations wrote trial intensities; the outcome is the start
@@ -4382,7 +5497,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                                    jacobian_layout=layout)
 
     if not np.all(np.isfinite(r0)):
-        # the single-histogram rule (WP-2048), on the stacked residual
+        # the single-pattern rule (WP-2048), on the stacked residual
         return stopped("residual")
 
     max_nfev = max_iter * NFEV_PER_ITERATION
@@ -4411,10 +5526,10 @@ def run_multi_least_squares(models: list[CompiledModel],
                    else _TRF_TERMINATION.get(res.status, str(res.status)))
 
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
-    stderr_full = discards = subspace = None
+    stderr_full = discards = subspace = corr_full = subspace_full = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
-        # the single-histogram rule (WP-1929) on the stacked residual: a
-        # moment angle's column is every histogram's rows of it, and a shared
+        # the single-pattern rule (WP-1929) on the stacked residual: a
+        # moment angle's column is every pattern's rows of it, and a shared
         # angle is stationary only where the joint χ² says so
         moment_angle_tests, stationary = stationary_angle_test(
             probe, res.x, res.jac, n_data_total, mtable.free_paths,
@@ -4428,6 +5543,7 @@ def run_multi_least_squares(models: list[CompiledModel],
         (stderr_full, corr, esd_inflation, covariance_error, discards,
          subspace) = _guarded_covariance(_without_columns(res.jac, stationary),
                                          res.fun, len(res.x), n_data=n_data_total)
+        corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]
             if subspace is not None:
@@ -4435,7 +5551,10 @@ def run_multi_least_squares(models: list[CompiledModel],
     if pawley:
         # the last evaluation need not sit at the solution (the single fit's
         # reason), so the answer's intensities are written back here
-        set_intensities(res.x, stderr_full)
+        if stderr_full is None:
+            set_intensities(res.x)
+        else:
+            set_intensities(res.x, stderr_full, corr_full, subspace_full)
     jac_table = (res.jac if not n_aux else _table_part(
         res.jac, n_table, [len(mtable.col_map(h)) for h in range(len(mtable.tables))]))
     if isinstance(jac_table, BlockJacobian):
