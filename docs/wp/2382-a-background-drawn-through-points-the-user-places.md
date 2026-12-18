@@ -1,6 +1,6 @@
 # WP-2382 — a background drawn through points the user places
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-18 — claimed by a ghostshift runner (MacBook-Air-9db21f)
+Milestone: gui-overhaul · Status: 🔄 2026-12-18 — built, PR #2364; waits on Yue's answer on the held-point check's two numbers, then the Si 640c validation
 Depends on: —
 Priority: P3 2026-12-17 — a feature the open milestone deferred to the port (P2); down a rung, since nothing in it can start before the maintainer picks an option
 
@@ -427,8 +427,8 @@ not yet validated.
 - [x] **Readers of the kind**: the sixteen modules above, each a branch or a refusal naming the
       kind.
 - [~] **The FullProf reader** keeps `Nba` ≥ 2 and ≤ −4 points as this background.
-- [ ] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
-- [ ] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
+- [x] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
+- [x] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
       clicks.
 - [ ] **Validation** on Si 640c and its Kapton blank, reported in the quantity's units.
 - [x] Tests (unit; the validation row) + obs/calc/diff PNGs to `tests/output/`
@@ -491,6 +491,41 @@ npm --prefix gui test && npm --prefix gui run check
 - Held-SNIP Biso bias: #1569, #1657; `rietx.background.snip`'s docstring.
 
 ## Handover log
+
+- **2026-12-18 (ghostshift runner, MacBook-Air-9db21f)** — A user can now draw the background
+  by hand: place points on the pattern, and the fit refines a height at each one, along a
+  natural cubic spline or straight lines. Each height can be held instead, and the report then
+  reads every held point against the data and warns where one sits above it. On the synthetic
+  LaB₆ the built kind reproduces the probe: twelve refined cubic points leave both Biso within
+  a third of an esd of the truth on broad peaks, while held clicked points put La's Biso 0.6 Å²
+  high and the warning names 11 of 12 of them. The GUI's Background graph edits the points
+  directly. Two things are open: Yue's approval of the warning's two numbers, and validation on
+  real data.
+  *Done*: `BackgroundManual` (`kind: "manual"`, schema 0.64) with its validator, parameter
+  table (`instrument.background.h<n>`), forward branch and exact Jacobian rows; refusals by
+  name on a time-of-flight bank and in a joint fit; `BACKGROUND_POINTS_HELD` (now carrying
+  every held point's reading) and `BACKGROUND_POINT_ABOVE_DATA`, with audit, help and skill
+  rows; the CIF phrase, the TOPAS `fit_obj` pieces and FullProf's `Nba` point lines with
+  `FULLPROF_BACKGROUND_STRAIGHTENED`; the Theory section and equation; the background models
+  moved to their own reference page (`reference/background.md`), because the instrument page
+  passed its 50 000-character cap; the feature row `manual_background`, not yet validated; the
+  GUI tab (Type "Manual", click adds, drag moves, Option-click or Delete removes, Held/Refined
+  bar, curve row, a server-side seed that keeps the curve still) with vitests, a browser test
+  with real clicks and a GUI guide section.
+  *Measured*: § What was measured, "On the built kind" (probe3, 48 fits) and the false-alarm
+  probe in § Question for Yue (probe4, 32 fits). Counts are in the PR body.
+  *Generality*: the judge held the three codes and the default, and found (i) the warning
+  cannot tell a held curve above the background from peak tails too wide, (ii) readings under
+  the cut left no number, (iii) the suggestion missed a height a plan never freed, (iv) the
+  two numbers were not ruled, and (v) the default's kind was mislabelled. (ii), (iii) and (v)
+  are fixed; (i) is measured and named in the message; (iv) is the question above.
+  *Not done*: the FullProf reader item (stale premise: no FullProf build makes an
+  `Instrument`; § What was measured); the Si 640c and Kapton validation; a live curve preview
+  during a drag (a visual question for Yue); the magnetic width stage frees `c*` only, so it
+  never frees `h*` (Mike's area).
+  *Gotchas*: deleting a point or switching kind prints a harmless "restored parameter path(s)
+  no longer exist" warning from `refine.py`.
+  *Next*: Yue answers the question above; then the Si 640c validation row.
 
 - **2026-12-17** — Filed for a decision. A point background has been asked for twice, and the
   question is what the points do in the fit. Practice splits: GSAS-II starts a function from them,
