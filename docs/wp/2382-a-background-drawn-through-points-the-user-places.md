@@ -367,21 +367,49 @@ not yet validated.
 - [x] **The ruling, part 2** (Yue, 2026-12-17 and 2026-12-18): the curves, the default,
       per-point states, a new point's state, the polynomial button, and the names. Recorded
       above.
-- [ ] **The kind**: the schema member with its curve field, its validator, the parameter table,
+- [x] **The kind**: the schema member with its curve field, its validator, the parameter table,
       the forward branch, the schema-version line and `docs/contracts/schema.md`; `help.py` rows.
-- [ ] **Verification**: the analytic columns against a 100 % physical-step difference (the model
+- [x] **Verification**: the analytic columns against a 100 % physical-step difference (the model
       is linear in the heights), for both curves; a row in `tests/test_cross_backend.py`; the off
       state reproduces the goldens; one held point stays where it was put through a plan.
-- [ ] **The held-point check**: the diagnostic, its audit row, its skill row; the absorption
+- [x] **The held-point check**: the diagnostic, its audit row, its skill row; the absorption
       screen names held heights; the exporters write the curve as an estimate.
-- [ ] **Readers of the kind**: the sixteen modules above, each a branch or a refusal naming the
+- [x] **Readers of the kind**: the sixteen modules above, each a branch or a refusal naming the
       kind.
-- [ ] **The FullProf reader** keeps `Nba` ≥ 2 and ≤ −4 points as this background.
+- [~] **The FullProf reader** keeps `Nba` ≥ 2 and ≤ −4 points as this background.
 - [ ] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
 - [ ] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
       clicks.
 - [ ] **Validation** on Si 640c and its Kapton blank, reported in the quantity's units.
-- [ ] Tests (unit; the validation row) + obs/calc/diff PNGs to `tests/output/`
+- [x] Tests (unit; the validation row) + obs/calc/diff PNGs to `tests/output/`
+
+**On the built kind.** `docs/wp/2382-probe/probe3.py` (results in `results3.jsonl`, 48 fits;
+tabulated by `summ3.py`) reruns the probe on `BackgroundManual` itself, with the same data,
+points and plan. rietx 1.15.0.dev0, macOS arm64, Python 3.12. Means over 8 seeds:
+
+| Case | Arm | La Biso − true (Å²) | B Biso − true (Å²) | Scale error | Rwp | Held points below −3 |
+|---|---|---|---|---|---|---|
+| sharp | cubic, refined | −0.003 | +0.002 | | | |
+| sharp | straight lines, refined | −0.004 | +0.054 | | | |
+| sharp | cubic, held | +0.006 | −0.053 | | | 0 of 12 |
+| broad | cubic, refined | −0.001 | −0.019 | +0.05 % | 3.57 % | |
+| broad | straight lines, refined | −0.013 | +0.115 | | | |
+| broad | cubic, held | +0.628 | +0.129 | −5.63 % | 11.19 % | 11 of 12 |
+
+These reproduce the second round's swap to the digits shown. On broad peaks the refined cubic's
+mean error is −0.13 esd for La and −0.3 esd for B; the worst seed is 1.7 esd for La and 1.2 esd
+for B. The held arm's warning named 11 of 12 points on every broad seed and stayed silent on
+every sharp one, so the acceptance holds on the means.
+
+**The FullProf reader** (a premise found stale at the build). `read_fullprof_pcr` already keeps
+every `Nba` point line with its codeword on `FullProfModel.background`, and maps `Nba` −4 and −5
+to their named functions. It refuses `Nba` < −5, because the manual's "cubic splines" code is
+ambiguous there. No FullProf build step makes an `Instrument`: `to_structure` makes a
+`Structure` alone. So there is nowhere for this background to land on read, and the item is left
+undone until a FullProf instrument builder exists. The writer carries the points both ways:
+`write_fullprof_pcr` writes a manual background as `Nba` = N point lines with each point's
+codeword, and a cubic curve adds `FULLPROF_BACKGROUND_STRAIGHTENED`, since FullProf joins the
+points with straight lines.
 
 ## Acceptance
 
