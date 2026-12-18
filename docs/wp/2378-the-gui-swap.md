@@ -199,6 +199,15 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       They are session state (`gui/src/next/Frame.svelte`, `modelWidth` and `bottomHeight`).
       `gui/CLAUDE.md` § Shell and layout keeps a splitter's size in `ProjectDoc.ui` on the verb
       (WP-1029); only the panels' collapsed state is session-local (WP-2123).
+- [x] **File › Show in Finder** (the maintainer's note of 2026-12-17, review page screen 16: "We
+      should have show in Finder. Or show location, I guess, for Windows or Linux."). A File
+      menu row named for the platform and `POST /api/project/reveal`, which runs the platform's
+      own command on the open project's folder and takes no path from the request. It was absent
+      because WP-2133 (its decision 13) held that a page cannot reveal a folder; the server can.
+- [x] **File › Export for other programs** (the maintainer's note of 2026-12-17, screen 16: "In
+      export, we should also have other code. For example, Topaz GSAS for prof."). Rows for
+      TOPAS, FullProf, GSAS-II and GSAS, through the package's own writers, each row's tooltip
+      saying what its file leaves out.
 - [ ] **The manual rewritten** (precondition 3): `start/gui-quickstart.md`,
       `reference/gui-guide.md`, `reference/gui-power.md` for the new page, including History's
       Graph and Table views (WP-2211 ruling 5) and how a Refine ran (WP-2227);
@@ -377,6 +386,16 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       The product was right, since Run series waits for every edit to land. The test now
       waits for the request at all three edits that change the screen first
       (`_put_lands`).
+- [x] **One export dialog for another program's input** (the maintainer's ruling,
+      2026-12-17: "For the exports, my idea is that we should have a single export to
+      different format modal. The user can select the code that they want to export to, and
+      then they will get context on which things cannot be exported. They should then still be
+      allowed to export the file, just without those settings (closest equivalent offered).").
+      File › Export's four program rows become one, For another program…, which opens a
+      dialog: pick TOPAS, FullProf, GSAS-II or GSAS, read what that file cannot hold and what
+      it holds instead, and Export writes it anyway. The writers gained `strict=False`
+      (`src/rietx/io/projects/export_loss.py`), which writes the closest statement and names
+      each setting as `EXPORT_SETTING_CHANGED` or `EXPORT_NOT_READ_BACK`. PR #2347.
 - [x] **The chapters checked against the built page** (round 2, after the day's merges). A
       playwright walk of `/next` on the fluorapatite example opened every graph, model and
       bottom tab, the menus, the dialogs, the value popover and both workflows' steps, and
@@ -386,7 +405,23 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       the plan menu's two headings, Settings' Theme and Numbers, the filter's `Free all` and
       `Fix all`, the `Formula` line, the instrument band's position terms and the Series
       steps' buttons. The guide gains § Common jobs, and ⌘Z moves there from § Plan.
-- [ ] **TODO for the file runner (#2347):** `reference/gui-menus.md`'s File menu table row
+- [x] **The export dialog lists, it does not narrate** (the maintainer's answer on the
+      review page, question 9, 2026-12-17: "The export dialogue's words are much too wordy.
+      I was envisaging something like "Not exported:" then a clearly structured list of
+      things that are not exported or partially exported. My feeling is that users will not
+      read a large amount of prose like this. we could include manual links or something
+      like that if we wanted to give more information."). Under `Not exported:` the dialog
+      lists one short line per setting, grouped under Instrument and each phase, marked
+      `not exported` or `partly:` with the closest equivalent. A link opens the program's
+      part of the manual's new § What an export keeps. The writers' sentences stay in the
+      Python diagnostics and the Console. PR #2347.
+- [ ] **TOPAS transparency line confirmed in TOPAS (Mike).** The maintainer, 2026-12-18:
+      "1. accept, and tag mike for a topas run before confirming. don't wait to build it,
+      though." The line `th2_offset = -Rad*(t)*Sin(2*Th);` ships by default. Mike was asked
+      on PR #2347 to run it in TOPAS
+      (https://github.com/yue-here/rietx/pull/2347#issuecomment-7825289812). If TOPAS
+      disagrees, the refusal returns.
+- [x] **TODO for the file runner (#2347):** `reference/gui-menus.md`'s File menu table row
       `Export` and the paragraph under it describe one export at a time. Once the single
       "Export for another program…" window lands, that runner rewrites both; the manual
       runner left them alone.
@@ -502,6 +537,254 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17, export dialog terse** — The export dialog for another program now shows
+  a short list in place of the writers' sentences, as Yue asked on the review page
+  (question 9). Under `Not exported:` each line names a setting and says `not exported`,
+  or `partly:` with the closest equivalent in a few words. Lines are grouped under
+  Instrument and each phase. A link opens the program's part of a new manual section,
+  § What an export keeps (`reference/foreign-writers.md`). The writers' full sentences
+  stay in the Python diagnostics and in the Console after an export. PR #2347.
+  *Done*: each writer site that names a lost setting also records a short form
+  (`export_loss.Loss`: the setting's words, and the equivalent or none). The form is
+  recorded only inside `export_loss.collecting()`, which the GUI opens around one write.
+  So a Python caller's diagnostics are unchanged, and nothing parses a message. A
+  warning without its short form raises `TypeError` at the site. The session groups the
+  records (`session._export_lost`) and the preview answers `lost` and `manual` beside
+  `notes`. Three writers' notes covered several settings in one sentence (the `.instprm`,
+  the `.prm`, the GSAS-II CIF); each now records one line per setting in use.
+  *Settled by Claude*: (1) Notes that are exact for the other program leave the dialog:
+  `EXPORT_NOT_READ_BACK` (a partial occupancy, dispersion off), a value narrowed to the
+  columns, the setting restated in operators, deuterium as D. They are not losses, and
+  the heading says `Not exported:`; the manual section names the first two. (2) The
+  dialog lists losses no writer reported before: FullProf's background (a flat
+  two-point placeholder), and the GSAS `.EXP`'s phase scale, sample broadening, preferred
+  orientation and extinction (no histogram). The list would otherwise call them exported.
+  (3) The `.prm`'s "geometry" clause gives no line: the geometry kind is not a GSAS
+  setting, and the displacement, transparency and absorption it carries get their own
+  lines when in use. (4) Past two atoms a line counts them ("of 7 atoms"). (5) A line is
+  at most 72 characters, setting and state; the longest on fap, nac and a lossy fap is
+  67. (6) Group headings at the dialog's text size, `Not exported:` at weight 600 and the
+  groups at normal weight; the state right-aligned, wrapping under a long setting. (7)
+  Phases head as `Phase: <name>`, since nac's phase name is a number. (8) The fitted 2θ
+  range and the excluded regions are the project's, and only TOPAS's whole input states
+  them. For the other three the session names them under a first group, `Pattern`.
+  *Strings the dialog shows*: `Export for another program`; `Program`; `TOPAS`,
+  `FullProf`, `GSAS-II`, `GSAS`; `Name`; `Where`; `Browse…`; `Also writes <stem><ext>
+  beside it.`; `Checking…`; `Not exported:`; `Pattern`; `Instrument`; `Phase: <name>`; each line's
+  setting; `not exported`; `partly: <equivalent>`; `Every setting is exported.`;
+  `Details in the manual`; `Cancel`; `Export` or `Replace`; a refusal in red.
+  *Test*: `test_gui_file_menu.py::test_the_export_dialog_names_settings_in_words` now
+  also reads each list line on fap, nac and a lossy fap: no internal name, none over 72
+  characters, and a list wherever a writer warns. `test_the_export_dialogs_manual_links_name_headings`
+  holds each link to a heading, and `…_names_the_range_and_regions_only_topas_carries`
+  the Pattern group. `test_export_loss.py` gains two (recorded only while
+  collecting; a warning names itself). `lib/filemenu.test.ts` gains `lostState`.
+  *Measured*: real clicks in chromium on scratch copies of fap (`/next`) and nac (`/`),
+  temporary state directory: all four programs' lists, a FullProf export, and the
+  Replace refusal. No line wraps on `/next`. On `/`, whose dialog sets mono, nac's
+  longest line wraps its state under it.
+  Fast suite, once, under the serial lock, `[dev]`, macOS arm64, Python 3.12, on the branch
+  merged with main `76e8592e3` (before the Pattern group and the review fixes): 18727
+  passed, 575 skipped, 31 xfailed, 2 failed. Both failures are `test_gui_dist.py`'s
+  stale-dist rows, which CI skips, since the PR carries no dist. After the last commits:
+  the file-menu, export, manual and docs files pass; vitest 1331 passed in 86 files;
+  svelte-check, ruff and vale clean; `tests.reader_output` unchanged.
+  *Review*: `/code-review high --fix` keyed the list's groups by position, since two
+  phases may share a name. It also had the TOPAS writer name an absorption rietx infers
+  (a thickness, a capillary radius or a transmission plate, with no µR or µt stated).
+  Under the default that change would refuse such a file, which the PR's open question
+  on the writers' default covers, so the name is given under `strict=False` alone. Two
+  findings declined: the GSAS and GSAS-II writers have no `strict` and still refuse an
+  anisotropic site in a `.EXP`, a third emission line or a harmonic in an `.instprm`, and
+  a transmission geometry. The dialog then shows the refusal in red and no list. Adding
+  `strict` to two more public writers is a new API name, so it waits on the open
+  question. The `.prm`'s `ZERO` in centidegrees is the PR's open question 3.
+  *Questions for Yue*: none new. The open ones on this PR stand (`strict`, the two code
+  names, the writers' default). The TOPAS absorption and the GSAS refusals above join
+  the default question.
+  Next: Yue reads the list on the review page.
+
+- **2026-12-17, export dialog words** — The export dialog's two lists now name each
+  setting in words. Yue's review page showed `phases.0.cell.a` in the list, and one
+  note for each cell length. A FullProf line on fluorapatite read "The bound [1, inf] on
+  phases.0.cell.a is not written to the .pcr", three times. It now reads "The bound
+  [1, inf] on the lattice parameter a, b, c of fluorapatite is not written to the .pcr",
+  once. PR #2347.
+  *Done*: the words are made in Python, at the writers, since a Python caller reads the
+  same messages. `help._setting_words` names a parameter by its `help.py` title. It
+  names an atom by its label and a phase by its name, and names one family in one
+  phase once. Each diagnostic keeps its dot-paths in `where`. Fixed at the writer:
+  `FULLPROF_LIMITS_NOT_WRITTEN` is one row per family, phase, bound and reason;
+  `GSAS_EXP_VALUE_NARROWED` and `GSAS_EXP_REFINE_FLAG_MERGED` name their parameters in
+  words; `GSAS_PRM_VALUE_NARROWED` names the parameter and the file's own field ("the
+  Caglioti W, written as GW"), and its `where` is now dot-paths, not `PRCF GW`. The
+  `.prm` and `.instprm` notes lost `debye_scherrer`, `'voigt'`,
+  `instrument.profile.box_a`, `tail_extent` and `vary=False`. The FullProf and TOPAS
+  geometry notes take `help.py`'s titles, so "Sample transparency" is now "Specimen
+  transparency".
+  *Test*: `test_gui_file_menu.py::test_the_export_dialog_names_settings_in_words` asks
+  the dialog's preview for all four programs on fap, nac and fap with every lossy setting
+  switched on. It fails on a dot-path, a snake_case name or `vary`, and on a family in a
+  phase named twice under one code. All three cases fail on the previous head.
+  *Measured*: real clicks in chromium on scratch copies of fap (`/next`) and nac (`/`),
+  temporary state directory: every program's list, an export, and the Replace refusal.
+  No list line holds an internal name.
+  *Settled by Claude*: a parameter family's words are its `help.py` title, since the
+  parameter arm has no `label`. So three cell lengths read "lattice parameter a, b, c",
+  not "the cell lengths". The alternative was a new label per family, which would be new
+  words on the surface.
+  *Left*: a writer's refusal, shown in the dialog's red line, can still spell a dot-path
+  (an anisotropic site in a `.EXP`). No example raises one.
+
+- **2026-12-17, export modal** — File › Export now offers another program's input through
+  one row and one dialog, as the maintainer ruled on 2026-12-17: "For the exports, my idea
+  is that we should have a single export to different format modal. The user can select the
+  code that they want to export to, and then they will get context on which things cannot
+  be exported. They should then still be allowed to export the file, just without those
+  settings (closest equivalent offered)." The dialog lists each setting the chosen
+  program's file cannot hold, in the writer's own sentence, and what the file holds
+  instead. Export writes the file anyway. The Python writers still refuse by default.
+  PR #2347 carries this work.
+
+  *Done.*
+  - GUI: `lib/filemenu.ts` keeps the four kinds as `PROGRAMS` and shows one row,
+    `FOREIGN_ROW`. `panels/FileMenu.svelte:startForeign` opens the dialog: a segmented
+    Program choice, Name and Where, the companion file named, then the list. Picking a
+    program posts `POST /api/export/<kind>` with `"preview": true`, which writes into a
+    temporary folder and answers only `notes` (`session.py:_export_preview`). A note is now
+    `{level, code, message, where}`. Warnings are listed under "What the … file cannot hold",
+    infos under "Notes". Export waits for the list. The Console echo gains
+    `strict=False, diagnostics=notes`.
+  - Python: `write_fullprof_pcr`, `write_topas_inp` and `write_gsas_prm` take
+    `strict: bool = True`. `strict=False` needs `diagnostics=[]` and raises without it,
+    naming the fix. Two codes: `EXPORT_SETTING_CHANGED` (warning: the other program
+    computes a different pattern) and `EXPORT_NOT_READ_BACK` (info: it computes the same
+    one, and only rietx's reader refuses the file). Audit rows, help entries, skill rows.
+  - FullProf, exact at every `strict`, each measured with fp2k 8.20 as a black box on fap
+    (Cu Kα), as max |rietx − s·FullProf| over the largest peak; the floor with nothing
+    switched on is 1.33e-3:
+    Bragg-Brentano displacement as `SyCos` = −(2s/R)(180/π) (manual eq. 3.37), 1.32e-3,
+    where writing it at the identity gave 0.956; transparency as `SySin` = −t(180/π)
+    (eq. 3.38), 1.32e-3 against 0.818; polarisation as `Ilo = 3`, `Cthm = 1`,
+    `Rpolarz = 1 − K` (eq. 3.26, p. 53, p. 76), 1.75e-3 at K = 0.95 against 4.92e-2, and
+    1.66e-3 at K = 0.3 against 2.66e-2; March-Dollase as `Nor = 1`, `Pref1 = r`
+    (pp. 54-55, already measured in `test_projects_fullprof_flags.py`). Each derivation
+    was checked against rietx's own formula in `tests/test_export_loss.py`.
+  - FullProf, approximate under `strict=False`: axial divergence as `S_L`/`D_L` with
+    `AsyLim = 180` (p. 69, p. 112), 3.57e-2 at 31.9° 2θ and 1.09e-2 above 40°, where
+    leaving it out gave 0.274. Swapping S and D changed nothing; doubling or halving both
+    was worse (0.241, 0.184). An exact Voigt as the TCH pseudo-Voigt; an anisotropic site
+    as 8π²·U(eq); the first two emission lines.
+  - FullProf, the same pattern but not read back (info): a partial occupancy as
+    `Occ` = occ·m/M (p. 102); dispersion off as f′ = f″ = 0.
+  - FullProf, left out under `strict=False`: harmonics, a zero shift without
+    `write_zero_shift`, displacement or transparency off Bragg-Brentano, capillary offsets,
+    absorption, surface roughness, extra components, texture, extinction, microstrain, the
+    box and the tail.
+  - TOPAS: transparency on Bragg-Brentano is now written as
+    `th2_offset = -Rad*(t)*Sin(2*Th);`, derived from rietx's −t·sin 2θ and written in the
+    form of the measured displacement line, not run in TOPAS. Under `strict=False`: Voigt
+    as the TCHZ pseudo-Voigt, a polarisation outside 1/2 to 1 as the nearest `LP_Factor`,
+    and the rest of its refusal list left out.
+  - GSAS `.prm` under `strict=False`: a third line left out; a zero shift as `ZERO` in
+    centidegrees, GSAS-II's reading (`GSASIIfiles.py:251` in 5.8.4 divides by 100).
+  - Manual: `reference/foreign-writers.md`, `reference/instrument-files.md`,
+    `guides/foreign.md`, `reference/gui-menus.md` and `reference/gui-power.md`.
+  *Settled* (each a call a reviewer could make the other way):
+  1. The default stays refusing and the lossy mode is a keyword, `strict=False`, read
+     only with `diagnostics=[]` (the brief; the package's `diagnostics=` convention).
+     Alternative: a separate writer per target.
+  2. Two codes, not one code at two levels. `tests/test_audit_table.py` requires one
+     level per code and says to split a code whose consequences differ.
+  3. What FullProf states exactly is written at every `strict`, since io/CLAUDE.md's rule
+     refuses only what the reader refuses, and the reader reads these fields. So a call
+     that refused before now writes. Alternative: keep refusing by default.
+  4. Axial divergence is approximate, not left out: 3.6 % of the largest peak against
+     27 % at the identity. Alternative: leave it out.
+  5. The program is a segmented choice (`gui/STYLE.md`'s "one of N modes"), TOPAS first as
+     the rows were. Export waits for the list, so no file is written unseen.
+  6. The GSAS-II CIF and `.instprm` and the GSAS `.EXP` take no `strict`: what they refuse
+     (a non-finite value, a label the format cannot hold) has no closest equivalent, and
+     what they drop is already named by their own `*_NOT_WRITTEN` warnings, which the dialog
+     lists.
+  *Measured* (rietx 1.15.0.dev0, `[dev]`, macOS arm64, Python 3.12):
+  `tests/test_gui_file_menu.py` 32 passed; the audit,
+  help, skill, FullProf and file-menu files together 570 passed; vitest 1316 passed in 85
+  files; svelte-check 0 errors; ruff clean; vale 0 errors; the reader output unchanged.
+  The fast suite, once, under the serial lock, on the branch merged with main `8084aae29`
+  (before the review fixes): 18711 passed, 575 skipped, 31 xfailed, 5 failed in 16 min 40 s.
+  Two were `test_gui_dist.py`'s stale-dist rows, which CI skips since this PR carries no
+  dist. Three were this branch's and are fixed: a silence pair for the new warning
+  (`tests/silence.py`), `encoding=` in the new tests, and the help-key fixture. After the
+  review fixes, the writers', audit and silence files (`-k "fullprof or rhombohedral or
+  restate or topas or gsas or export or silence or audit"`, not slow) gave 2154 passed,
+  18 skipped, 1 xfailed; `tests/test_export_loss.py` 25 passed.
+  Chromium with real clicks on `--scratch` copies, against a local build: fap at `/next`,
+  nac at `/`. The row reads For another program…; each program shows its list; FullProf
+  lists axial divergence on fap and nothing on nac (its K = 0.99 is now exact); Export
+  wrote the `.pcr` and closed; a second Export said the file exists and offered Replace.
+  *Questions for the maintainer*: (a) the names `strict` and the two codes, which are new
+  and provisional; (b) the words: the row "For another program…", the title "Export for
+  another program", "Program", "What the FullProf file cannot hold", "Notes", "Checking
+  what the FullProf file can hold…", "The FullProf file holds every setting." and "Also
+  writes x.xye beside it."; (c) GSAS `ZERO` is written in centidegrees under
+  `strict=False`, GSAS-II's reading, which GSAS itself has not confirmed; (d) TOPAS's
+  transparency line is derived and not run in TOPAS, and it now writes by default;
+  (e) settled call 3 changes what the default writers do: FullProf's displacement,
+  transparency, polarisation and preferred orientation, and TOPAS's transparency, were
+  refused and are now written. Each FullProf one is measured exact.
+  *Ruling* (the maintainer, 2026-12-18, on these questions): "1. accept, and tag mike for a
+  topas run before confirming. don't wait to build it, though." So the writers' new
+  defaults, `strict` and the two codes `EXPORT_SETTING_CHANGED` and `EXPORT_NOT_READ_BACK`
+  are accepted. TOPAS's transparency line ships by default. Mike (GitHub mustachefeeling)
+  was asked on the PR to run it in TOPAS
+  (https://github.com/yue-here/rietx/pull/2347#issuecomment-7825289812). If TOPAS
+  disagrees, the refusal returns. The open checklist item "TOPAS transparency line
+  confirmed in TOPAS (Mike)" tracks it.
+  *Generality* (the `generality-review` agent, 2026-12-17, on the branch diff; condensed from
+  its eight sections to each verdict and finding):
+  - **EXPORT_SETTING_CHANGED (code, tier 1, ambiguity 1, warning): holds.** It records a
+    change the caller asked for, and tier 1 matches the sibling writer codes
+    (`TOPAS_FIELD_NOT_WRITTEN`, `GSAS2_CIF_FIELD_NOT_WRITTEN`, `FULLPROF_LIMITS_NOT_WRITTEN`).
+    The evidence omits that the GUI's export always passes `strict=False`, so every GUI export
+    can raise it. One fault: `responds` promised "the stated amount", which most messages do
+    not give. Sibling inconsistency: under a Stephens block FullProf writes `lor_strain` as 0
+    and TOPAS wrote Y plus the stored, ignored `lor_strain`.
+    *Author*: `responds` no longer promises an amount; TOPAS now states 0 under a block,
+    pinned by `test_topas_states_no_lorentzian_strain_under_a_stephens_block`.
+  - **EXPORT_NOT_READ_BACK (code, tier 1, ambiguity 1, info): holds.** For a partial
+    occupancy "the same pattern" rests on the FullProf manual's definition (p. 102), not on a
+    FullProf run. What would change it: a run on a partly occupied site differing by more than
+    the 1.3e-3 floor. *Author*: accepted as stated; not run.
+  - **FullProf `SyCos`/`SySin`: holds.** An identity, checked to 1e-12 at 30 angles, and run
+    against FullProf. The handover does not state the s and t of the run.
+  - **FullProf polarisation as `Ilo = 3`, `Cthm = 1`, `Rpolarz = 1 − K`: holds.** The
+    docstring overstated the match: 1.75e-3 and 1.66e-3 are above the 1.3e-3 floor.
+    *Author*: the docstring now says within 1.8e-3, the floor 1.3e-3.
+  - **Default goniometer radius 217.5 mm: decides nothing.** A Bragg-Brentano `Geometry`
+    without a radius is refused by its validator, so the fallback is unreachable and the
+    manual's sentence describes a refused case. *Author*: fallback and sentence removed.
+  - **Axial divergence as `S_L`/`D_L`, `AsyLim = 180`: holds.** The message's "a few per
+    cent" comes from one pattern at one setting; FCJ asymmetry grows at low angle and wider
+    slits. *Author*: the message now says "up to 3.6 % of the largest peak on the fluorapatite
+    example, and more at low angle or wider slits".
+  - **Anisotropic site as B = 8π²·U(eq): weak.** The standard substitute, but no test wrote
+    one. *Author*: `test_an_anisotropic_site_is_written_as_its_equivalent_biso` checks the
+    code and the written B.
+  - **TOPAS transparency as `th2_offset`: holds on derivation; no run.** Sign and unit share
+    the displacement line's TOPAS oracle; that two `th2_offset` lines add is recalled, not
+    checked. What would change it: a TOPAS run with both terms showing another shift.
+  *Review*: `/code-review high --fix` found two faults and fixed both. A rhombohedral
+  phase's March-Dollase axis was written unchanged after the hexagonal restatement, so
+  FullProf textured the wrong plane; it is now restated ((111) becomes (001)). Under
+  `strict=False` a rhombohedral phase with an anisotropic site was still refused, because
+  the restatement refuses a tensor; the site now becomes its B(eq) first. Both are pinned by
+  `test_a_rhombohedral_phase_keeps_its_texture_axis_and_its_aniso_site`.
+  *Gotchas*: the branch also adds four lines to closed WP-2133, from the earlier file-menu
+  session: a correction to its own record (decision 13 amended), so it stays.
+  Next: the maintainer answers (a) to (e); then the remaining gap rows, the manual and the
+  review page, as the entries below say.
 
 - **2026-12-17, sliders round 2** — Five of the maintainer's answers on his second review page
   (yue-here/rietx-review, `2378/round-2/README.md` at `00542bc8`, questions 3, 4, 5, 6 and 10).
@@ -735,6 +1018,7 @@ npm --prefix gui test && npm --prefix gui run check
   third, and the params walk the second.
   Next: the maintainer answers the four questions above. Then the remaining gaps, the
   review page and the swap.
+
 - **2026-12-17, review fixes** — Two defects from the maintainer's second review page. The
   Interactive tab's "Phase 1" is fixed as a class. The atom table's overflow with the U^ij
   matrix open is measured, and its fix waits on a layout call. PR #2361 carries this work.
@@ -1351,6 +1635,72 @@ npm --prefix gui test && npm --prefix gui run check
   width floor at its low end on fluorapatite; help.py is unedited. (3) The Lorentzian size and
   strain sliders run 0-0.3 on a linear track, so the first tenth does most of the visible work.
   Next: the walk's row 55, then the remaining gap rows, the manual and the review page.
+- **2026-12-17** — file group: the File menu's two notes from the maintainer's review of screen 16.
+  The File menu now has Show in Finder. It shows the project's folder in the platform's file
+  manager. On Windows the row reads Show in File Explorer, and on Linux Open containing folder.
+  Under `rietx gui --scratch` it shows the scratch copy and says so. File › Export now writes the
+  model as a TOPAS, FullProf, GSAS-II or GSAS input, through the package's own writers. Each row's
+  tooltip says what its file leaves out. A writer that cannot state a field refuses, and the
+  dialog shows its words. Show in Finder was absent because WP-2133 (its decision 13) judged it
+  impossible from a web page. The server is on the same machine, so it can run the command. PR
+  #2347 carries this work.
+  *Done*: `POST /api/project/reveal` (`src/rietx/gui/session.py:GuiSession.project_reveal`,
+  `reveal_command`): `open -R` on macOS, `explorer /select,` on Windows, `xdg-open` on the
+  folder holding the project elsewhere. It takes no path from the request and a run does not
+  refuse it. `project_doc` gained `scratch_of`, set by `server.main` on `--scratch` and keyed on
+  the session's `Project` object, so a rename keeps it and opening another project ends it.
+  Four export kinds, `topas`, `fullprof`, `gsas2` and `gsas`, each answered from the model
+  (`_EXPORT_MODEL_ONLY`) and refused for a Le Bail or Pawley project. They call
+  `write_topas_inp` (a whole input with `free=` the refinement, TOPAS's scale, the data cropped
+  to the project's limits and written beside it as `.xye`), `write_fullprof_pcr` (with
+  `write_zero_shift=True`), `write_gsas2_phase_cif` with `write_gsas2_instprm`, and
+  `write_gsas_exp` with `write_gsas_prm`, as `examples/guides/foreign.py` does after a fit. Both
+  files are written into a temporary folder beside the target and moved into place together, so
+  a refusal leaves neither. The answer carries `files` and the writers' `notes`; the Console
+  prints the notes. `lib/filemenu.ts` holds the rows, each tooltip from its writer's docstring;
+  the manual's File menu and route tables name them.
+  *Settled* (each a call a reviewer could make the other way):
+  1. The row's words: "Show in Finder" on macOS (the prototype's row, Apple's own wording);
+     "Show in File Explorer" on Windows (the prototype's verb with Windows' name for the
+     program, as VS Code's "Reveal in File Explorer" names it); "Open containing folder" on
+     Linux (VS Code's Linux label, and what `xdg-open` does, since it selects nothing).
+     Alternative: the prototype's "Show in Explorer" and "Show in folder".
+  2. One row per program, the second file written beside the first under its stem.
+     Alternative: two rows each for GSAS-II and GSAS.
+  3. The program rows need a Rietveld project. The writers state atoms and none has a form for
+     Le Bail or Pawley intensities, so the file would compute a Rietveld model on the
+     placeholder atoms. Alternative: write the structure anyway.
+  4. FullProf is written with its zero shift (`write_zero_shift=True`), whose convention is
+     measured against FullProf 8.20 in the writer's docstring. Alternative: the writer's
+     default, which refuses a non-zero zero shift.
+  5. TOPAS's file is named `<project>_topas.inp` by default (the review's fix), so its data
+     file is never the measured `<project>.xye` beside the project.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright-core in the scratch folder, macOS arm64,
+  Python 3.12): `tests/test_gui_file_menu.py` 31 passed, 17 of them added (28 s in one local run); vitest 1257 passed in 82 files; svelte-check 0
+  errors; ruff clean; vale 0 errors; the reader output unchanged. The fast suite ran once on the tree merged with main, under the serial lock at a load average of 30 to 53, in 1 h 9 min: 18641 passed, 573 skipped, 6 failed, 23 errors. One failure was this branch's: `reference/gui-guide.md` crossed the manual's 50 000-character page cap by 45, and the paragraph was cut. The 23 errors were the manual build's 300 s timeout under that load; the manual rows passed when rerun (the manual, help, API, GUI-manual and docs-consistency files: 195 passed, 1 skipped, two workers). The other five failures passed alone (the two `test_gui_dist.py` rows under CI's `RIETX_STALE_DIST=skip`).
+  One chromium pass with real clicks on a `--scratch` copy of the fap example, the reveal
+  command stubbed: the Export submenu lists the four rows with their tooltips; TOPAS wrote
+  `fap.inp` and `fap.xye`; FullProf refused, naming axial divergence; Show in Finder ran
+  `open -R` on the scratch copy and the toast said "Showing the scratch copy". Browser tests do
+  not run in CI, and this branch adds none.
+  *Review*: `/code-review high --fix` found three faults and fixed all three. A first file
+  named as its companion (`x.xye` for TOPAS) was written over by it. TOPAS's default name put
+  the measured pattern one Replace away from being overwritten. A GSAS file name the `.EXP`
+  title card cannot hold (`α-Fe2O3`) refused the export over a field nobody set.
+  *Gotchas*: the brief's premise that TOPAS has no writer was stale. `write_topas_inp`
+  (`src/rietx/io/projects/topas.py`) writes a whole input, so the TOPAS row is built and no
+  writer WP is owed. The FullProf writer refuses both shipped examples: fap for its axial
+  divergence, nac for its synchrotron polarisation (0.99). The row stays, and its refusal is
+  the writer's honest answer. The File menu is `gui/src/panels/FileMenu.svelte`, not under `gui/src/next/`. It is
+  shared with today's page, so today's page gains the rows too until the swap.
+  *Questions for the maintainer*: (a) the program rows sit last in Export, after a rule; the
+  prototype has no such rows, so the place is a layout choice. (b) Should FullProf export
+  stay offered when its writer refuses most lab and synchrotron projects (axial divergence,
+  polarisation)? Mapping rietx's axial divergence onto FullProf's S_L/D_L pair is writer work,
+  not GUI work.
+  WP-2133 is closed. Its decision 13 and its Non-goals line gained an *amended 2026-12-17*
+  mark: a correction to its own record, which asks for no work.
+  Next: the maintainer answers (a) and (b); nothing else in this group is open.
 - **2026-12-17** — plans (named plans and ⌘Z), the maintainer's rulings of the day. A plan can
   now be saved under a name and reused in any project on the computer. The Plan menu lists the
   saved plans above the presets, saves the plan on screen under a typed name, loads one as

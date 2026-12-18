@@ -33,6 +33,7 @@ the menu has no Save. `⌘S` answers `Saved` and does nothing else.
 | `Save a copy…` | copies the whole `.rex` folder with its history, under a name and into a folder you choose; the window stays on the original; `⇧⌘S` |
 | `Rename…` | turns the name into a text box; `Enter` renames the folder, and `Esc` keeps the old name |
 | `Move to…` | moves the folder into another folder you choose |
+| `Show in Finder` | shows the project's folder in Finder; on Windows the row reads `Show in File Explorer`, and on Linux `Open containing folder` |
 | `Export` | writes one export into a folder you choose, starting beside the project |
 | `Close project` | returns to the start screen |
 
@@ -41,6 +42,19 @@ fractions, the fit report as a page, the whole result as JSON, the instrument
 profile, the Console as a Python script, the series table, and two pictures:
 the pattern plot and the structure image, through the same writers as the two
 graphs' own menus.
+
+Below a rule, `For another program…` opens one dialog that writes the model as
+a TOPAS, FullProf, GSAS-II or GSAS input. Choose the program at the top. Under
+`Not exported:` the dialog lists each setting that program's file leaves out
+or states approximately, grouped under the pattern, the instrument and each phase. A line
+reads `not exported`, or `partly:` with the closest statement the file holds.
+`Details in the manual` opens that program's part of
+[What an export keeps](foreign-writers.md#what-an-export-keeps).
+`Export` writes the file anyway. TOPAS gets the data beside it as `.xye`.
+GSAS-II and GSAS get the instrument file beside the phases. The row needs a
+Rietveld project, because the files state atoms.
+
+Under `rietx gui --scratch`, `Show in Finder` shows the scratch copy.
 
 The folders come from the folder browser, which lists only your home directory
 and the working directory. A page in a browser cannot open the system's own
