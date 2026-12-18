@@ -645,6 +645,12 @@ npm --prefix gui test && npm --prefix gui run check
   name list offers `CA1.occ` and `CA1.biso` as you type it, and `Enter` inserts the
   highlighted one. Typed past the list, it is now refused by name.
 
+  *Review.* `/code-review high --fix` over this branch found two defects, both fixed. A
+  space-group row walked to with ↑ landed under the sticky heads, 28 px hidden; the
+  list's scroll padding now clears them, and the browser walk presses the keys. A
+  case-folded match refused a new variable such as `b` in LaB6; only a label in its own
+  case is refused now.
+
   *Settled under the style guide and design Rule 1.*
   The polyhedra switch is the Checkbox register ("anything else is on"). The rule is
   `--line-strong`, the bracket's line. The space-group heads take the atom table's head
