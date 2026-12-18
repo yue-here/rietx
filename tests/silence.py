@@ -1329,6 +1329,34 @@ def _not_counts_silent() -> list:
             + _not_counts_xy([1.37 * (500.0 + i % 7) for i in range(12)]))
 
 
+def _sub_poisson_reel(noise: bool) -> list:
+    """The NeXus reader's diagnostics for every scan of the test reel, drawn
+    as Poisson counts or left noise-free."""
+    import pytest
+
+    pytest.importorskip("h5py")
+    from rietx.io.readers import read_pattern
+    from tests.writers_hdf5 import reel, write_nexus
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        tt, block = reel(n_scans=2, noise=noise)
+        path = write_nexus(pathlib.Path(tmp) / "reel.nxs", tt, block)
+        for scan in range(len(block)):
+            read_pattern(path, scan=scan, diagnostics=found)
+    return found
+
+
+def _sub_poisson_fires() -> list:
+    """A reel of whole numbers with no counting noise in it."""
+    return _sub_poisson_reel(noise=False)
+
+
+def _sub_poisson_silent() -> list:
+    """The same reel drawn as Poisson counts."""
+    return _sub_poisson_reel(noise=True)
+
+
 def _pcr_limits(*limits: str) -> list:
     """The ``.pcr`` flags fixture with the given LINE-47 limits, built."""
     from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
@@ -1819,6 +1847,8 @@ SILENCE: dict[str, Pair] = {
         _parametric_range_fires, _parametric_range_silent, "tests/test_parametric_series.py"),
     "PATTERN_INTENSITY_NOT_COUNTS": Pair(
         _not_counts_fires, _not_counts_silent, "tests/test_readers_robust.py"),
+    "PATTERN_SUB_POISSON": Pair(
+        _sub_poisson_fires, _sub_poisson_silent, "tests/test_reader_hdf5.py"),
     "PATTERN_INTENSITY_BASIS_UNKNOWN": Pair(
         _basis_unknown_fires, _basis_unknown_silent, "tests/test_tof_intensity_basis.py"),
     "VARIABLE_NOT_FREED": Pair(

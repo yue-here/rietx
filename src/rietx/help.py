@@ -4515,6 +4515,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`RefinementResult.sigma_rule` counts what the fit weighted by each rule."
         ),
     ),
+    "PATTERN_SUB_POISSON": HelpEntry(
+        title="Whole-number intensities with less noise than counts carry",
+        description=(
+            "The NeXus/HDF5 reader read a scan of whole numbers as counts, weighted by "
+            "the Poisson σ = √max(y, 1). Measured counts scatter from point to point by "
+            "about that σ, and this scan scatters far less. The code's value is the "
+            "ratio of the two: about 1 for raw counts, 0 for a scan with no noise. "
+            "It is measured from the second difference across every other point, "
+            "which cancels a sloping background, with the median ignoring the points "
+            "on peaks. A simulated pattern on a background fires it. So can counts "
+            "that were smoothed, interpolated or scaled down before rounding: counts "
+            "scaled by s read about √s. A simulated pattern with no background, or "
+            "crowded with peaks, can read above the threshold, so silence does not "
+            "show that a scan was measured. The reader keeps the values "
+            "and the Poisson σ. A fit to such a scan gives a χ² and GoF that measure "
+            "no counting error. The esds are scaled by χ², so a uniform scale cancels "
+            "from them, but those of a simulated or smoothed scan measure no counting "
+            "error either. A scan too short or too empty to judge, with fewer "
+            "than about 100 points that have counts within two steps, is not checked."
+        ),
+    ),
     "PATTERN_TOTAL_SCATTERING": HelpEntry(
         title="The file holds a total-scattering function, not a pattern",
         description=(
