@@ -1985,6 +1985,9 @@ class BackgroundManual(Base):
 
         Sorted by 2θ here, so points may be given in the order they were placed.
         """
+        from .._nearmiss import check_choice
+
+        check_choice("curve", curve, ("cubic", "linear"))
         if len(two_theta) != len(heights):
             raise ValueError(
                 f"{len(two_theta)} positions and {len(heights)} heights; give one "

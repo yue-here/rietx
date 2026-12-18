@@ -351,6 +351,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
     "_air_scatter_undeclared_diagnostics": (
         (PATTERN,), "one pattern's residual against its own background"),
+    "_background_point_diagnostics": (
+        (ABSENT,), "a joint fit refuses a manual background (WP-2382), so "
+                   "there is no held point to read"),
     "_qpa_esd_unavailable_diagnostics": (
         (PATTERN,), "through _quantify_phases, which partitions one "
                       "pattern's scales"),
