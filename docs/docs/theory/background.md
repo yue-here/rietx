@@ -165,7 +165,7 @@ measured curve.
 
 A placed point is an estimate of the background, so a new point is refined.
 Each height may be held on its own, but a held curve takes the error of the
-placement with it. In the troughs between broad peaks the clicked level still
+placement with it. In the troughs between broad peaks the placed level still
 holds peak tails. On a synthetic LaB₆ with broad peaks, twelve held points sat
 27 % above the true background on average, and the fit put La's Biso 0.6 Å² high
 and the scale 6 % low. Twelve refined points left both Biso within 0.02 Å² of
