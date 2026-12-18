@@ -41,13 +41,13 @@ The three that carry the argument:
 
 ![The front page under four themes. furo, sphinx-book and shibuya show all 34
 chapters in a sidebar; pydata shows five in a navbar and hides the rest behind
-"More".](front-light-1440.png)
+"More".](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1412-theme-survey/front-light-1440.png)
 
 ![A chapter with a committed figure pair. The shibuya column renders both
-halves, the dark one ghosted under the light one.](figures-light-1440.png)
+halves, the dark one ghosted under the light one.](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1412-theme-survey/figures-light-1440.png)
 
 ![pydata in three states: as shipped, with the migration's config and CSS, and
-with the sidebar template forked.](pydata-configured-chapter.png)
+with the sidebar template forked.](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1412-theme-survey/pydata-configured-chapter.png)
 
 ## The two pydata sheets
 

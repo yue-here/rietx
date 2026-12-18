@@ -199,4 +199,4 @@ Fluorapatite's published group, P 6₃/m, is one of the three.
 - [The indexing search and its result](../reference/indexing.md) gives every `index_pattern` argument, the engines, the presets and each candidate's fields.
 - [The extinction symbol](../reference/extinction.md) gives what the screen takes and returns.
 - Tutorial 03, `examples/tutorials/03_peaks_indexing_pawley.py`, indexes a synthetic aragonite pattern that reaches the `high` grade, and 03b shows the same search abstaining on a shorter scan.
-- [The GUI panel by panel](../reference/gui-guide.md#indexing) runs the same steps from the Peaks tab.
+- [The GUI's workflows](../reference/gui-workflows.md#peaks-and-indexing) runs the same steps in the Peaks and indexing workflow.

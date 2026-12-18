@@ -127,6 +127,31 @@ describe("the action bar", () => {
     expect(runFit).toHaveBeenCalledTimes(2);
   });
 
+  it("runs the staged plan on `r`, but never from a text field (WP-2214 row 231)", async () => {
+    await boot();
+    document.querySelector<HTMLInputElement>("#param-filter")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(runFit).not.toHaveBeenCalled();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit" });
+  });
+
+  it("brings the Parameters tab up on `/` (WP-2214 rows 83, 234)", async () => {
+    // the focus itself needs rows, which this stub serves none of; the
+    // inventory walk presses `/` in chromium (tests/test_gui_inventory_browser.py)
+    await boot();
+    const tab = (name: string) => [...document.querySelectorAll<HTMLButtonElement>(
+      "section.model .tabs [role=tab]")].find((b) => b.textContent!.trim() === name)!;
+    tab("Plan").click();
+    flushSync();
+    expect(tab("Plan").getAttribute("aria-selected")).toBe("true");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(tab("Parameters").getAttribute("aria-selected")).toBe("true");
+  });
+
   it("runs one stage on what is ticked when As ticked is chosen", async () => {
     await boot();
     button("As ticked")!.click();

@@ -1143,6 +1143,55 @@ def _unsupported_silent() -> list:
                 path="phases.0.gauss_size", value=0.0, stderr=1.0, vary=True)]))
 
 
+def _form_factor_range(lam: float) -> list:
+    """``_form_factor_range_diagnostics`` of a FeF₂ (Fe²⁺) model compiled at λ
+    over 2θ 10-140°; the reflection list reaches s = sin 70°/λ."""
+    import numpy as np
+
+    import rietx as rx
+    from rietx.model.forward import compile_model
+    from rietx.refine import _form_factor_range_diagnostics
+    from tests.test_magnetic_form_factor_range import FEF2_CELL, _grid, _rutile
+
+    tt = _grid()
+    blank = rx.PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    model = compile_model(rx.Structure(phases=[_rutile("Fe", "Fe2+", FEF2_CELL)]),
+                          rx.Instrument.constant_wavelength_neutron(lam), blank,
+                          mode="rietveld")
+    return _form_factor_range_diagnostics(model)
+
+
+def _ff_range_fires() -> list:
+    """λ = 0.55 Å reaches s = 1.71 Å⁻¹, past Fe²⁺ ⟨j0⟩'s 1.5."""
+    return _form_factor_range(0.55)
+
+
+def _ff_range_silent() -> list:
+    """λ = 0.7 Å stops at s = 1.34 Å⁻¹, inside the range, and λ = 2.4 Å far
+    inside it."""
+    return _form_factor_range(0.7) + _form_factor_range(2.4)
+
+
+def _bare_ion(ion: str) -> list:
+    """``MAGNETIC_ION_ASSUMED`` from ``refine._bare_magnetic_ion_diagnostics``
+    on FeF₂ of ``tests/test_magnetic_bare_label.py``, its moment's ion ``ion``."""
+    import rietx as rx
+    from rietx.refine import _bare_magnetic_ion_diagnostics
+    from tests.test_magnetic_form_factor_range import FEF2_CELL, _rutile
+
+    return _bare_magnetic_ion_diagnostics(rx.Structure(phases=[_rutile("Fe", ion, FEF2_CELL)]))
+
+
+def _bare_ion_fires() -> list:
+    """A bare ``Fe``: read as the census's Fe³⁺, and warned."""
+    return _bare_ion("Fe")
+
+
+def _bare_ion_silent() -> list:
+    """The ion stated, and the neutral atom stated as ``Fe0``."""
+    return _bare_ion("Fe2+") + _bare_ion("Fe0")
+
+
 # ------------------------------------------------------------ the restraint compile
 
 
@@ -1278,6 +1327,34 @@ def _not_counts_silent() -> list:
     never drops below one: the floor binds on no value that is not a count."""
     return (_not_counts_xy([0.0 if i == 4 else 500.0 + i % 7 for i in range(12)])
             + _not_counts_xy([1.37 * (500.0 + i % 7) for i in range(12)]))
+
+
+def _sub_poisson_reel(noise: bool) -> list:
+    """The NeXus reader's diagnostics for every scan of the test reel, drawn
+    as Poisson counts or left noise-free."""
+    import pytest
+
+    pytest.importorskip("h5py")
+    from rietx.io.readers import read_pattern
+    from tests.writers_hdf5 import reel, write_nexus
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        tt, block = reel(n_scans=2, noise=noise)
+        path = write_nexus(pathlib.Path(tmp) / "reel.nxs", tt, block)
+        for scan in range(len(block)):
+            read_pattern(path, scan=scan, diagnostics=found)
+    return found
+
+
+def _sub_poisson_fires() -> list:
+    """A reel of whole numbers with no counting noise in it."""
+    return _sub_poisson_reel(noise=False)
+
+
+def _sub_poisson_silent() -> list:
+    """The same reel drawn as Poisson counts."""
+    return _sub_poisson_reel(noise=True)
 
 
 def _pcr_limits(*limits: str) -> list:
@@ -1642,6 +1719,33 @@ def _hump_silent() -> list:
     return _recipe_hump(100.0) + list(read_recipe(drx).diagnostics)
 
 
+def _export_changed_fires() -> list:
+    """An exact Voigt, which the .pcr states as the TCH pseudo-Voigt."""
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    inst = _xray(1.54)
+    inst.profile.shape = "voigt"
+    out: list = []
+    from_structure(_cubic("Mn"), instrument=inst, diagnostics=out, strict=False)
+    return out
+
+
+def _export_changed_silent() -> list:
+    """The same model at a state FullProf states exactly: the TCHZ shape, and a
+    displacement, transparency and polarisation it writes in its own terms."""
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    inst = _xray(1.54)
+    inst.geometry.sample_displacement.value = 0.1
+    inst.geometry.sample_transparency.value = 0.002
+    inst.source.polarization.value = 0.9
+    out: list = []
+    from_structure(_cubic("Mn"), instrument=inst, diagnostics=out, strict=False)
+    return out
+
+
 SILENCE: dict[str, Pair] = {
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
@@ -1654,6 +1758,8 @@ SILENCE: dict[str, Pair] = {
     "COMPARISON_UNCONVERGED": Pair(
         _comparison_fires, _comparison_silent,
         "tests/test_compare_freed.py (stub fits: the #1685 pair's fits take seconds)"),
+    "EXPORT_SETTING_CHANGED": Pair(
+        _export_changed_fires, _export_changed_silent, "tests/test_export_loss.py"),
     "EXTINCTION_SCREEN_UNRELIABLE": Pair(
         _screen_unreliable_fires, _screen_unreliable_silent,
         "tests/test_extinction_gate.py (stub screens: the gate's fits are 20 s each)"),
@@ -1682,12 +1788,18 @@ SILENCE: dict[str, Pair] = {
         "tests/test_lebail_cycles.py"),
     "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": Pair(
         _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
+    "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": Pair(
+        _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
+    "MAGNETIC_ION_ASSUMED": Pair(
+        _bare_ion_fires, _bare_ion_silent, "tests/test_magnetic_bare_label.py"),
     "MOMENT_UNSUPPORTED": Pair(
         _unsupported_fires, _unsupported_silent, "tests/test_modulus_interval.py"),
     "PARAMETRIC_OUT_OF_RANGE": Pair(
         _parametric_range_fires, _parametric_range_silent, "tests/test_parametric_series.py"),
     "PATTERN_INTENSITY_NOT_COUNTS": Pair(
         _not_counts_fires, _not_counts_silent, "tests/test_readers_robust.py"),
+    "PATTERN_SUB_POISSON": Pair(
+        _sub_poisson_fires, _sub_poisson_silent, "tests/test_reader_hdf5.py"),
     "PATTERN_INTENSITY_BASIS_UNKNOWN": Pair(
         _basis_unknown_fires, _basis_unknown_silent, "tests/test_tof_intensity_basis.py"),
     "VARIABLE_NOT_FREED": Pair(

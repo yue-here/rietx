@@ -44,6 +44,8 @@ chirality
 CIF
 CIFs
 Cmmm
+collimated
+collimator
 collinear
 collinearity
 conjugacy
@@ -190,6 +192,7 @@ Brindley
 Brunner
 Bunge
 Caglioti
+Cheary
 Chebyshev
 Coelho
 Cracknell
@@ -271,6 +274,8 @@ containments
 contrapositive
 contravariant
 convolved
+convolves
+convolving
 covariances
 decorrelate
 decorrelates
@@ -348,6 +353,7 @@ unphysical
 unpolarised
 unscaled
 untransposed
+untruncated
 
 # Programs, libraries and formats.
 bintype
@@ -371,6 +377,7 @@ matplotlib
 numpy
 PANalytical
 pydantic
+PyInstaller
 pytest
 rietx
 Rigaku
@@ -428,3 +435,13 @@ Negro
 Ungaretti
 Uurtio
 ZrBeSi
+# Magnetic form factors computed for rietx (#1691): the theory page cites them.
+actinide
+actinides
+aspherical
+covalency
+Kobayashi
+Nagao
+# The ICSD oxidation-state census a bare magnetic label is read through (#1806).
+Kumagai
+Oba

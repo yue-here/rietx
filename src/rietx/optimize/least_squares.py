@@ -853,7 +853,8 @@ def _residual_cosine(jac, fun) -> np.ndarray | None:
 
 
 #: The confidence level of the stationary-angle test (WP-1929).  A set of
-#: moment angles sits at a direction the symmetry fixes when Δχ² to that
+#: moment angles sits at a direction the pattern is even about (the symmetry
+#: fixes it, or the powder average cannot tell it from its mirror image) when Δχ² to that
 #: direction, the other columns refitted, is within this point of the χ̄²
 #: mixture for that many one-sided directions
 #: (:func:`~.statistics.chi_bar_squared_quantile`).  The pattern is even in
@@ -1115,11 +1116,14 @@ def stationary_angle_test(resid, x: np.ndarray, jac: np.ndarray, n_data: int,
                           entries: list[dict[tuple[int, str], float]],
                           n_free: int, angle_block=None
                           ) -> tuple[list[MomentAngleTest] | None, list[int]]:
-    """Which free moment angles sit at a direction the symmetry fixes (WP-1929).
+    """Which free moment angles sit at a direction the pattern is even about (WP-1929).
 
     The pattern is even in a moment's polar angle and azimuth about every
-    direction the site symmetry fixes, so their columns vanish there while the
-    angle is still determined by curvature.  The covariance equilibrates every
+    direction the site symmetry fixes, and about every direction the powder
+    average cannot tell from its mirror image (Shirane 1959: a moment at 90°
+    to a uniaxial structure's axis, on any site), so their columns vanish
+    there while the angle is still determined by curvature.  The test reads
+    only the column, so it cannot say which of the two a direction is.  The covariance equilibrates every
     column to unit norm (``statistics.normal_factors``), so beside such a
     direction where the solver stopped decided the other esds: the two-site
     Pnma set's moduli read 0.031 and 0.159 μ_B in full, against 0.00151 and
@@ -1775,6 +1779,12 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
     moves only a Stephens block takes the √'s derivative in place of its
     secant (:func:`_strain_tangent`).
     """
+    if path.startswith("instrument.profile.box_") and not model.box:
+        # a box coefficient on a model compiled with the term off: the
+        # forward ignores it, so the column would be silently zero
+        raise AssertionError(
+            f"{path!r} is a free column, but the monochromator box term was "
+            f"compiled off; compile with moving_paths naming it (WP-2324)")
     parts = []
     for ip in affected:
         tangent = (None if values is None
@@ -1803,6 +1813,23 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
                 c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
                 c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                # WP-2324: the monochromator box width, a fifth per-peak
+                # scalar while the term is live.  It moves with box_a/box_b
+                # and, through tanθ at the drawn position, with everything
+                # that moves a peak, so every chained column carries it.
+                c_b = None
+                if pp.box is not None:
+                    box1 = model._gather_box(lay, values_p, peaks_p)
+                    c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
+                # WP-2351: the tail extent, the same fifth slot under the
+                # instrument's tail (never both: ``compile_model``).  It moves
+                # with the tail equation's coefficients and, through the
+                # drawn 2θ the equation reads, with everything that moves a
+                # peak, so every chained column carries it
+                c_t = None
+                if pp.tail is not None:
+                    tail1 = model._gather_tail(lay, values_p, peaks_p)
+                    c_t = np.where(pair, pp.inten * ((tail1 - pp.tail) / h), 0.0)
             if tangent is not None and component == 0:
                 # the nuclear family's widths are the ones Λ(hkl) moves; a
                 # magnetic family is indexed by its own reflections
@@ -1813,8 +1840,10 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 terms.append((d_i, pp.omega))
             for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                       (c_g, pp.d_gamma, "width"),
-                                      (c_e, pp.d_eta, "mixing")):
-                if np.any(coef != 0.0):
+                                      (c_e, pp.d_eta, "mixing"),
+                                      (c_b, pp.d_box, "box width"),
+                                      (c_t, pp.d_tail, "tail extent")):
+                if coef is not None and np.any(coef != 0.0):
                     _require_basis(plane, path, what)
                     terms.append((coef, plane))
             parts.append((lay, terms))
@@ -2313,7 +2342,13 @@ def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
     carries it onto the pattern, as :func:`_peak_equation_column` carries
     a phase's own shift.  ``None`` where the partials decline, and the
     caller then takes the scalar chain.
+
+    A coefficient of the instrument's ``tail_extent`` equation takes
+    :func:`_tail_equation_column` instead (WP-2351).
     """
+    if model.inst_tail is not None and any(
+            p == path for _n, p in model.inst_tail.paths):
+        return _tail_equation_column(model, bases, values, path)
     partials = model.instrument_equation_partials(values, path)
     if partials is None:
         return None
@@ -2330,6 +2365,54 @@ def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
         if np.any(coef != 0.0):
             _require_basis(pp.d_pos, path, "position")
             terms.append((coef, pp.d_pos))
+        parts.append((lay, terms))
+    return _accumulate(len(model.tt), parts)
+
+
+def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
+                          values: dict[str, float],
+                          path: str) -> np.ndarray | None:
+    """∂y/∂c for one coefficient c of the instrument's ``tail_extent``
+    equation, exact (WP-2351).
+
+    The extent m is the equation read at each line's drawn 2θ
+    (:meth:`~rietx.model.forward.CompiledModel.tail_extents`), and nothing
+    else reads a tail coefficient: the drawn position, the widths and the
+    intensity do not move with it.  So ∂y/∂c = Σ I·(∂m/∂c)·∂Ω/∂m, with
+    ∂m/∂c the expression's exact gradient
+    (:meth:`~rietx.params.expression.Expression.gradient`, a table's segment
+    slope included) at the rows' positions, and ∂Ω/∂m the ``d_tail`` plane.
+    A row whose position or extent is not finite draws extent 0 and gets a
+    zero coefficient, as
+    :meth:`~rietx.model.forward.CompiledModel.tail_extents` gives it.  ``None`` where a
+    phase draws its magnetic component on its own family (a second set of
+    positions), and the caller then takes the scalar chain.
+    """
+    eq = model.inst_tail
+    names = [name for name, _ in eq.paths]
+    k = next(i for i, (_, p) in enumerate(eq.paths) if p == path)
+    if any(model.mag_split(ip) for ip in range(len(model.phases))):
+        return None
+    coefficients = eq.coefficient_values(values)
+    parts = []
+    for pp in bases.planes:
+        lay = pp.layout
+        if not len(lay.i0):
+            continue
+        finite = pp.finite & np.isfinite(pp.pos)
+        safe = np.where(finite, pp.pos, 0.0)
+        m, grads = eq.expression.gradient(
+            {"theta": np.radians(0.5 * safe), "two_theta": safe, **coefficients},
+            names)
+        m = np.broadcast_to(m, safe.shape)
+        g = np.broadcast_to(grads[k], safe.shape)
+        with np.errstate(invalid="ignore"):
+            coef = np.where(finite & np.isfinite(m) & np.isfinite(g),
+                            pp.inten * g, 0.0)
+        terms = []
+        if np.any(coef != 0.0):
+            _require_basis(pp.d_tail, path, "tail extent")
+            terms.append((coef, pp.d_tail))
         parts.append((lay, terms))
     return _accumulate(len(model.tt), parts)
 
@@ -2876,8 +2959,27 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                     c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
                     c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
                     c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                    # WP-2324: the box width, the fifth per-peak scalar, read
+                    # off the same column-batched positions (box_widths
+                    # broadcasts over the column axis like the shapes)
+                    c_b = None
+                    if pp.box is not None:
+                        boxes = model.box_widths(batch_values, peaks_p)
+                        box1 = _gather_columns(
+                            lay, [(b,) for b in boxes], 0, len(ks))
+                        c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
+                    # WP-2351: the tail extent in the same slot, read off the
+                    # same positions (``tail_extents`` evaluates the equation
+                    # elementwise, so it broadcasts over the column axis too)
+                    if pp.tail is not None:
+                        tails = model.tail_extents(batch_values, peaks_p)
+                        tail1 = _gather_columns(
+                            lay, [(t,) for t in tails], 0, len(ks))
+                        c_b = np.where(pair, pp.inten * ((tail1 - pp.tail) / h), 0.0)
                 for j, k in enumerate(ks):
-                    blocks[ip, component, k] = (pp, d_i[j], c_p[j], c_g[j], c_e[j])
+                    blocks[ip, component, k] = (
+                        pp, d_i[j], c_p[j], c_g[j], c_e[j],
+                        None if c_b is None else c_b[j])
 
     for k, c in enumerate(batch):
         path = identities[c][0]
@@ -2886,14 +2988,18 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
             for component in range(len(bases.components(ip))):
                 if (ip, component, k) not in blocks:
                     continue
-                pp, d_i, c_p, c_g, c_e = blocks[ip, component, k]
+                pp, d_i, c_p, c_g, c_e, c_b = blocks[ip, component, k]
                 terms = []
                 if np.any(d_i != 0.0):
                     terms.append((d_i, pp.omega))
+                # the fifth slot is the box's or the tail's, never both
+                fifth = ((pp.d_box, "box width") if pp.box is not None
+                         else (pp.d_tail, "tail extent"))
                 for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                           (c_g, pp.d_gamma, "width"),
-                                          (c_e, pp.d_eta, "mixing")):
-                    if np.any(coef != 0.0):
+                                          (c_e, pp.d_eta, "mixing"),
+                                          (c_b, *fifth)):
+                    if coef is not None and np.any(coef != 0.0):
                         _require_basis(plane, path, what)
                         terms.append((coef, plane))
                 parts.append((pp.layout, terms))
@@ -3264,7 +3370,7 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 if sites is not None and _moment_angle_on_floor(
                         float(np.linalg.norm(col)),
                         max(modulus_norm(ip, j) for j in sites)):
-                    # at a direction the symmetry fixes: the forward
+                    # at a direction the pattern is even about: the forward
                     # difference this column takes without the branch
                     (chain_cols if chain_ok(path, extra) else fd_cols).append(c)
                 else:
@@ -4842,7 +4948,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     covariance_error = esd_inflation = None
     moment_angle_tests = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
-        # a moment angle at a direction the symmetry fixes leaves the
+        # a moment angle at a direction the pattern is even about leaves the
         # covariance, and only the covariance (WP-1929)
         moment_angle_tests, stationary = stationary_angle_test(
             probe, res.x, res.jac, model.n_points, table.free_paths,
