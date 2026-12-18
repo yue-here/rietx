@@ -453,8 +453,8 @@
   function readColors() {
     const style = getComputedStyle(document.documentElement);
     const read = (name: string) => style.getPropertyValue(name);
-    // `--fg` is a token every theme sets (tokens.css), so it has no fallback
-    return { ...curveColors(read), warn: read("--warn").trim() || "#7d5f00",
+    // `--warn` and `--fg` are tokens every theme sets (tokens.css), so neither has a fallback
+    return { ...curveColors(read), warn: read("--warn").trim(),
              fg: read("--fg").trim() };
   }
   let colors = readColors();

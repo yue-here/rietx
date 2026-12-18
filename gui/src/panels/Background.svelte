@@ -178,8 +178,8 @@
     ctx.clearRect(0, 0, W, H);
     const style = getComputedStyle(document.body);
     const ink = curveColors((n) => style.getPropertyValue(n));
-    const muted = style.getPropertyValue("--muted").trim() || "#888";
-    const line = style.getPropertyValue("--line").trim() || "#ddd";
+    const muted = style.getPropertyValue("--muted").trim();
+    const line = style.getPropertyValue("--line").trim();
     const tt = a.arrays.two_theta, obs = a.arrays.y_obs, bg = a.arrays.y_background;
     if (!tt.length) return;
     const L = 52, R = 8, T = 8, B = 22;

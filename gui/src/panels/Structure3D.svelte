@@ -297,7 +297,7 @@
     // `--line`: a hairline border colour is invisible against the page in a 3D
     // scene, and the first browser run drew a box nobody could see.  The a/b/c
     // letters take the same colour, so frame and labels read as one object.
-    const cell = style.getPropertyValue("--accent").trim() || "#c65d0a";
+    const cell = style.getPropertyValue("--accent").trim();
     scene = buildScene(theme === "dark" ? onDarkGround(geometry) : geometry,
                        { mode, hidden, showBoundary, exaggeration, cell, polyhedra: shown,
                          fills: planarRings ? geometry.rings ?? [] : [] });
@@ -344,7 +344,7 @@
       at = at.parentElement;
     }
     const token = getComputedStyle(document.body).getPropertyValue("--bg").trim();
-    return rgb(token || "#fbfaf8");
+    return rgb(token);
   }
 
   /** The a, b, c letters as DOM over the canvas (D3): crisp, and in the

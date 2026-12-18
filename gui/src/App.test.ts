@@ -5701,12 +5701,16 @@ describe("the series panel", () => {
   beforeEach(() => {
     host = document.createElement("div");
     document.body.appendChild(host);
+    // jsdom loads no stylesheet, and the panel reads `--warn` with no
+    // fallback (tokens.css sets it in every theme): set it as the sheet would
+    document.documentElement.style.setProperty("--warn", WARN);
   });
 
   afterEach(() => {
     if (app) unmount(app);
     app = null;
     host.remove();
+    document.documentElement.style.removeProperty("--warn");
     vi.unstubAllGlobals();
   });
 
@@ -5731,7 +5735,7 @@ describe("the series panel", () => {
     return u;
   }
 
-  /** `--warn` as the panel falls back to it: jsdom loads no stylesheet. */
+  /** `--warn` as tokens.css sets it in the light theme. */
   const WARN = "#7d5f00";
 
   /** The panel's icon buttons, which have no label to search by. */
