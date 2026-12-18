@@ -70,18 +70,6 @@ arrives by moving its row rather than by growing a reader.
 | `FULLPROF_RHOMBOHEDRAL_RESTATED` | (warning — from the `.pcr` **writer**: pass `write_fullprof_pcr(..., diagnostics=[])`) Assume the phase was already in hexagonal axes. FullProf reads `R -3 c` as hexagonal whatever the cell says, so the file has the hexagonal cell of the same lattice, every cell edge and coordinate held and the scale divided by 9. Free what you mean to refine; the ties between the old parameters are not stated |
 | `FULLPROF_LIMITS_NOT_WRITTEN` | (info — from the `.pcr` **writer**: pass `write_fullprof_pcr(..., diagnostics=[])`) Assume every bound reached the file. A free cell entry's or `Biso`'s two-sided bound is written as an `Nre` limit and reads back; this names one that could not be (held, one-sided, a cell entry the space group ties or fixes, or a rhombohedral cell restated). Read back, that parameter is unbounded |
 
-**A TOPAS `.inp` to reproduce:** the reader builds no `Instrument`. Measured =
-against TOPAS's output (issue #661); else Hypothesis.
-
-| TOPAS | rietx |
-|---|---|
-| `lam` | `instrument.source.lines` (Hypothesis) |
-| `Zero_Error` | `instrument.zero_shift`, same sign (Measured) |
-| `Specimen_Displacement`, `Radius(Rs)` | `geometry.sample_displacement` (mm), `goniometer_radius_mm` = Rs; same sign (Measured) |
-| `bkg`, n terms | `BackgroundChebyshev`, n terms (Hypothesis) |
-| capillary | `rx.Instrument.debye_scherrer`; else the reader's default |
-| `LP_Factor(c)` | `instrument.source.polarization` = 1/(1+cos²c) (Measured) |
-
 The `RECIPE_*` family is the reader of the **PowderLine interchange format**
 (`read_recipe`, `Recipe.diagnostics`) rather than `result.diagnostics`, and it
 answers a question the others do not: *how does the fit I am about to run
