@@ -37,7 +37,7 @@ Three more fields belong with them.
 
 `RefinementResult.sigma` is copied from the model the last stage compiled.
 It is the pattern's own σ, from the file's esd column or from counting statistics, with one exception.
-A background holding a measured curve with `BackgroundFixedPlusChebyshev.fixed_sigma` adds the curve's counting statistics at compile, so σ there is wider than the pattern's ([Fixed curve plus Chebyshev](instrument.md#fixed-curve-plus-chebyshev)).
+A background holding a measured curve with `BackgroundFixedPlusChebyshev.fixed_sigma` adds the curve's counting statistics at compile, so σ there is wider than the pattern's ([Fixed curve plus Chebyshev](background.md#fixed-curve-plus-chebyshev)).
 
 `RefinementResult.sig` returns the σ to divide by.
 Every weighted residual in the package goes through it: the static figure, the interactive page, the report's Layer 0 and the GUI's windows.
