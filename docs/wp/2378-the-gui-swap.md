@@ -586,9 +586,10 @@ npm --prefix gui test && npm --prefix gui run check
   measured candidate table.
 
   *Gates*, on this branch at main of 2026-12-18 (`15546d473`), `.venv` CPython 3.12 arm64,
-  macOS, `[dev]` plus playwright. Fast selection: 18 941 passed, 559 skipped, 31 xfailed.
-  One failure, `test_gui_style_guide`'s ban on a restated size, was this branch's
-  `785 px` in `gui/STYLE.md`, now named by its constant; the file then passed. The load
+  macOS, `[dev]` plus playwright. Fast selection: 18 940 passed, 1 failed, 559 skipped,
+  31 xfailed. The failure, `test_gui_style_guide`'s ban on a restated size, was this
+  branch's `785 px` in `gui/STYLE.md`, now named by its constant. That file and
+  `test_docs_consistency.py` then passed alone, 64 passed and 1 skipped. The load
   average was 4 to 5 with other sessions' shells live. The eight added tests run 32 s
   locally in one run, and skip in CI, which installs no playwright. Every
   `tests/*_browser.py` under `-n 4`: 258 passed, before the review fix and the switch
