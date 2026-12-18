@@ -464,7 +464,7 @@ def _merge_driver(base: str, ours: str, theirs: str) -> int:
         print(f"wp_index: {exc}; resolve the markers by rerunning {COMMAND}",
               file=sys.stderr)
         return 1
-    Path(ours).write_text(merged, encoding="utf-8")
+    Path(ours).write_text(merged, encoding="utf-8", newline="\n")
     return 0
 
 
@@ -477,14 +477,16 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
     text = generate()
     path = ROOT / INDEX
-    current = path.read_text(encoding="utf-8") if path.is_file() else None
+    # The bytes, not `read_text`, which folds CRLF to LF: an index a Windows
+    # checkout wrote must read as stale.  `.gitattributes` keeps it LF.
+    current = path.read_bytes().decode("utf-8") if path.is_file() else None
     if args == ["--check"]:
         if current != text:
             print(f"{INDEX} is stale: run {COMMAND}", file=sys.stderr)
             return 1
         return 0
     if current != text:
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote {INDEX}")
     else:
         print(f"{INDEX} unchanged")
