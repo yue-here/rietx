@@ -1161,9 +1161,9 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
     of the last fit under an overview of the pattern that shades each window's
     range, and its Show choice and a window's › repaint them in place. On the Background
     graph a term chip is a pending hold: the action bar counts it, the title
-    says "Background preview", the head stays where it was, and the band is
+    line says "Preview", the head stays where it was, and the band is
     refetched for it. Neither the chip nor "Band" moves a place, and
-    Revert brings the title back. Every press is a real click. A project of its
+    Revert clears the preview. Every press is a real click. A project of its
     own, since the call that frees the background terms is written."""
     httpd, client = _serve(tmp_path_factory, "next-graphs")
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
@@ -1201,15 +1201,14 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
 
         page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
         page.wait_for_selector(".chips .term:not([disabled])")
-        page.wait_for_function(
-            "document.querySelector('.gtitle b')?.textContent === 'Background (±3 esd)'")
         page.wait_for_selector('[aria-label="Band"] button:not([disabled])')
+        page.wait_for_function("!document.querySelector('.bggraph .gtitle b')")
         _frames(page, 4)
         before = page.evaluate(SNAP, NEXT_GRAPHS)
         head = client.get("/api/project")[1]["head"]
         page.get_by_role("button", name="Hold term 1", exact=True).click()
         page.wait_for_function(
-            "document.querySelector('.gtitle b.pv')?.textContent === 'Background preview'")
+            "document.querySelector('.bggraph .gtitle b.pv')?.textContent === 'Preview'")
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '1 pending'")
         _frames(page, 4)
@@ -1218,15 +1217,16 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         # pending, so nothing is written
         assert client.get("/api/project")[1]["head"] == head
         failures += [f"hold chip: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
-        page.get_by_role("group", name="Band", exact=True).get_by_role("button", name="±15", exact=True).click()
+        page.get_by_role("group", name="Band", exact=True).get_by_role("button", name="±15 esd", exact=True).click()
         _frames(page)
         failures += [f"Band ±15: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
         assert page.evaluate(PAINTED)[0] > 0
 
         page.locator(".actions button", has_text="Revert").click()
-        # the title follows the band as drawn, still at ×5 (Yue, 2026-12-17)
-        page.wait_for_function(
-            "document.querySelector('.gtitle b')?.textContent === 'Background (±15 esd)'")
+        # the preview clears, and the band stays as chosen, at ×5
+        page.wait_for_function("!document.querySelector('.bggraph .gtitle b')")
+        assert page.get_by_role("group", name="Band", exact=True).get_by_role(
+            "button", name="±15 esd", exact=True).get_attribute("aria-pressed") == "true"
 
         # A preview up while the Pattern graph is built again draws, at the
         # last fit's view: a graph tab's trip once left it empty.

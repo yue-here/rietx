@@ -216,8 +216,7 @@ and indexing workflow the same tab draws the peak fits instead
 
 ## The background
 
-The `Background` graph draws the background on its own, under the title
-`Background (±3 esd)`. The number is the band's half-width as drawn, in esd. The observed pattern is
+The `Background` graph draws the background on its own. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
 from.
@@ -228,12 +227,11 @@ every free parameter: equation {eq}`est-derived` of
 [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),
 with the background curve as the derived quantity. `rietx.gui.background`
 computes it. A free scale or Biso that trades against the background
-therefore widens it. `Band` chooses ±3 esd, the default, or ±15 or ±60 esd to
-see a thin band. The title follows. A
+therefore widens it. `Band ± 3 15 60 esd` sets the band's half-width: 3 esd by
+default, or 15 or 60 esd to see a thin band. A
 wider band exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
 converges it describes the curvature there and nothing more. With no background
-term free there is no band, the title says `Background` alone, and the tooltip
-on `Band` says why. The route
+term free there is no band, and the tooltip on `Band` says why. The route
 behind it is `GET /api/background`.
 
 ```{image} ../screenshots/background-graph-light.webp
@@ -258,7 +256,7 @@ controls under the plot follow it.
 
 `Type`, `Terms`, `Stiffness` and `Curve` apply at once, each as one history node. A held
 term is a pending edit, so the band redraws at once as the hold would leave it
-(`Background preview` on the title line) and `Apply` writes it. A hold is
+(`Preview` on the title line) and `Apply` writes it. A hold is
 `Refinement.hold`, and a release `Refinement.unhold`. The Parameters tab offers
 no switch per coefficient, since one coefficient alone means little.
 

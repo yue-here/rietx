@@ -112,20 +112,30 @@ def test_new_project_asks_for_the_pattern_once_in_one_box(page):
     page.keyboard.press("Escape")
 
 
-def test_the_band_names_the_half_width_the_title_carries(page):
+def test_the_background_graph_has_no_title_and_one_plus_minus(page):
+    """Yue, 2026-12-18: "drop the title completely, since it's aleady in the
+    tab. Can we drop the +- in the band size too? looks cluttered. Either use
+    it once or not at all." The ± is written once, before the choices, and
+    the choices still say they are esd half-widths."""
     page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
     band = page.get_by_role("group", name="Band", exact=True)
     band.locator("button:not([disabled])").first.wait_for()
+    head = page.locator(".bggraph .ghead")
+    assert "Background" not in head.inner_text()
+    assert page.locator(".bggraph .gtitle").inner_text().strip() == ""
     labels = [b.strip() for b in band.get_by_role("button").all_inner_texts()]
-    assert labels == ["±3", "±15", "±60"]
-    title = page.locator(".gtitle b")
-    assert title.inner_text() == "Background (±3 esd)"
-    for label in ("±15", "±60", "±3"):
+    assert labels == ["3", "15", "60"]
+    words = band.locator("xpath=..")
+    assert " ".join(words.inner_text().split()) == "Band ± 3 15 60 esd"
+    assert words.inner_text().count("±") == 1
+    for label in ("±15 esd", "±60 esd", "±3 esd"):
         band.get_by_role("button", name=label, exact=True).click()
-        page.wait_for_function(
-            "(want) => document.querySelector('.gtitle b')?.textContent === want",
-            arg=f"Background ({label} esd)")
         assert band.get_by_role("button", name=label, exact=True).get_attribute("aria-pressed") == "true"
+    # at 1440 × 900 the title line's controls sit inside it, nothing cut
+    hbox = head.bounding_box()
+    for el in head.locator(".gctl > *").all():
+        box = el.bounding_box()
+        assert box["x"] >= hbox["x"] and box["x"] + box["width"] <= hbox["x"] + hbox["width"] + 0.5
 
 
 def test_the_plan_menu_parts_its_groups_by_a_rule(page):
@@ -267,3 +277,4 @@ def test_every_dialog_field_takes_the_new_project_fields_drawing(page):
     browse.wait_for(state="detached")
     page.keyboard.press("Escape")
     assert not bad, "\n".join(bad)
+
