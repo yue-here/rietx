@@ -1,6 +1,6 @@
 """WP-2378: every row of WP-2214's inventory is reached on the rebuilt page.
 
-WP-2214 lists every feature today's GUI had, 254 rows, each with its home in
+WP-2214 lists every feature the first GUI had, 254 rows, each with its home in
 the rebuilt page (``/next`` until the swap, then ``/``). The swap waits on a
 browser pass that walks the inventory (the milestone's acceptance row 13).
 This file is that pass. Each row whose home is not "removed" has a probe: a
@@ -46,7 +46,7 @@ from tests.test_watch_browser import _chromium  # noqa: E402
 pytestmark = pytest.mark.xdist_group("gui-inventory")
 
 #: The page under walk. The swap makes it "" (the site root).
-PAGE = "next"
+PAGE = ""
 
 OUTPUT = Path(__file__).parent / "output" / "gui-inventory"
 

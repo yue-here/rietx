@@ -76,7 +76,7 @@ def _open(browser, url: str):
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
-    page.goto(url + "next")
+    page.goto(url)
     page.wait_for_selector("section.graphs .tabs button")
     page.evaluate("document.fonts.ready")
     page.wait_for_timeout(300)

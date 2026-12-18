@@ -217,7 +217,7 @@ routinely its least informative. Default-off (WP-1003/1064): `fit(stage_reports=
 `rietx gui [PROJECT.rex]` — stdlib `http.server` on 127.0.0.1 serving a committed Svelte 5 dist,
 **documented** since WP-1017 (the manual's `gui-*.md` pages) with its **routes still
 provisional by declaration**. Rulebook — session/wire split, server contract (the 409 while a run
-is in flight), `.rxt` document, editors, the nine panels, 3D viewer, theming, the example
+is in flight), `.rxt` document, editors, the panels, 3D viewer, theming, the example
 projects: `gui/CLAUDE.md`, loaded under `gui/`.
 
 ## Invariants (do not break)
@@ -619,7 +619,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   gives it (WP-2200). The **theme** has one home and every page that shows it may set it
   (`state_dir/settings.json`, through `theme.theme_choice`/`set_theme_choice`; WP-1438); a change
   reaches an open watcher on the poll it already makes and an open GUI on its next load. The
-  glyphs and titles are the module's too, `App.svelte` held equal to it by meta-test. The
+  choices are the module's too, the GUI's Settings held equal to them by meta-test. The
   **figure** palette (`viz/plots.PALETTES`) is not in this story and stays where it is.
 - **Two things are written once and consumed everywhere; never restate either.** (1) The residual
   **row layout** `[data | background-penalty | Pawley-restraint | soft-restraint]` lives in
