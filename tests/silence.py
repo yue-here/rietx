@@ -1770,7 +1770,56 @@ def _export_changed_silent() -> list:
     return out
 
 
+# ------------------------------------------------- the manual background (WP-2382)
+
+
+def _held_points(raise_by: float) -> list:
+    """``refine._background_point_diagnostics`` on the synthetic broad-peak
+    LaB6 of ``tests/test_background_manual.py``, every height held on the
+    true background times ``raise_by``, read at the true model."""
+    import numpy as np
+
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from rietx.refine import _background_point_diagnostics
+    from rietx.schemas.instrument import BackgroundManual
+    from rietx.schemas.structure import Structure
+    from tests.test_background_manual import (
+        BROAD,
+        TT,
+        _instrument,
+        _phase,
+        _simulate,
+        _true_background,
+    )
+
+    data, k = _simulate(BROAD)
+    xs = list(np.linspace(TT[0], TT[-1], 12))
+    hs = list(raise_by * np.interp(xs, TT, _true_background()))
+    structure = Structure(phases=[_phase(BROAD)])
+    structure.phases[0].scale.value = k
+    ins = _instrument(BackgroundManual.from_points(xs, hs))
+    table = ParameterTable(structure, ins)
+    assert len(table.set_held([f"instrument.background.h{i}" for i in range(12)],
+                              True)) == 12
+    model = compile_model(structure, ins, data)
+    y_calc = model.evaluate(table.decode(table.x0()))
+    return _background_point_diagnostics(model, table, y_calc)
+
+
+def _point_above_fires() -> list:
+    """Held 20 % above the true background: the curve sits above the data."""
+    return _held_points(1.2)
+
+
+def _point_above_silent() -> list:
+    """Held on the true background: every reading is noise."""
+    return _held_points(1.0)
+
+
 SILENCE: dict[str, Pair] = {
+    "BACKGROUND_POINT_ABOVE_DATA": Pair(
+        _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
