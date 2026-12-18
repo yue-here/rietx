@@ -78,7 +78,7 @@
   import { curveColors } from "../lib/plot";
   import { LAMBDA_STOPS, TERMS_MAX, TERMS_MIN, addEcho, curveEcho, deleteEcho, deleteRefusal,
            dragSpan, heldWith, kindEcho, lambdaStop, moveEcho, movedHolds, pendingHolds,
-           pixelRound, seedPoints, switchKind, termsEcho, withCurve, withPointAdded,
+           pixelRound, switchKind, termsEcho, withCurve, withPointAdded,
            withPointDeleted, withPointMoved, withTerms, type Curve, type Kind,
            type ManualPoint } from "./background";
 
@@ -138,8 +138,11 @@
       const { unpack } = await import("./rxplot.mjs");
       const next = unpack(await api.background(hold)) as unknown as Answer;
       if (mine !== seq) return;
-      // a point edit keeps the frame it was made in, over the same channels
-      frozen = keepFrame && frozen && next.header.kind === "manual"
+      // a point edit keeps the frame it was made in, over the same channels,
+      // and so does a refetch at the same head (a hold pressed): only a head
+      // another verb moved (a run, a checkout) frames the curve again
+      const kept = keepFrame || next.header.head === answer?.header.head;
+      frozen = kept && frozen && next.header.kind === "manual"
         && next.arrays.two_theta.length === answer?.arrays.two_theta.length ? frozen : null;
       keepFrame = false;
       answer = next;
@@ -210,9 +213,8 @@
     if (!answer || next === kind) return;
     const tt = answer.arrays.two_theta;
     const lo = tt[0], hi = tt[tt.length - 1];
-    const seed = next === "manual"
-      ? seedPoints(tt, answer.arrays.y_background, geom ? (geom.hi - geom.lo) / geom.ph : 0)
-      : undefined;
+    const seed = next === "manual" ? header?.manual_seed : undefined;
+    if (next === "manual" && !seed) return;
     selected = null;
     void editInstrument((ins) => switchKind(ins, next, lo, hi, seed), `background: ${next}`,
       kindEcho(next, lo, hi, seed));
@@ -229,17 +231,21 @@
    *  click that selects never nudges it. */
   const DRAG_START_PX = 3;
 
+  /** the y frame a point edit keeps across its reload */
+  let frozen: [number, number] | null = null;
+  /** a point edit was sent and its answer is not drawn yet */
+  let keepFrame = $state(false);
+
   const points = $derived<ManualPoint[]>(header?.kind === "manual" ? header.points ?? [] : []);
   const curve = $derived<Curve>(header?.curve ?? "cubic");
-  const editable = $derived(kind === "manual" && !busy && !pending);
+  /** the graph takes no gesture between an edit and the answer drawing it,
+   *  so a click on a point just placed lands on it */
+  const editable = $derived(kind === "manual" && !busy && !pending && !keepFrame);
 
   /** The plot's frame as last drawn: what turns a pixel into 2θ and counts. */
   type Geom = { L: number; T: number; pw: number; ph: number; x0: number; x1: number;
                 lo: number; hi: number };
   let geom = $state.raw<Geom | null>(null);
-  /** the y frame a point edit keeps across its reload */
-  let frozen: [number, number] | null = null;
-  let keepFrame = false;
 
   let selected = $state<number | null>(null);
   let hover = $state<number | null>(null);
@@ -248,7 +254,8 @@
   type Drag = { k: number; pointer: number; sx: number; sy: number; moved: boolean;
                 tt: number; h: number };
   let drag = $state<Drag | null>(null);
-  /** the move just made, which the first Esc takes back (rule 2) */
+  /** the move just made, which the first Esc takes back while the point is
+   *  still selected and nothing but its bar was pressed since (rule 2) */
   let lastMove: { k: number; tt: number; h: number } | null = null;
   let ctx = $state<{ at: MenuAt; k: number } | null>(null);
   let plotEl = $state<HTMLDivElement | null>(null);
@@ -393,11 +400,14 @@
     onhold(p.path, held, p.held);
   }
 
-  function edited(build: (instrument: any) => any, label: string,
-                  echo: string | ((instrument: any) => string)): Promise<boolean> {
+  async function edited(build: (instrument: any) => any, label: string,
+                        echo: string | ((instrument: any) => string)): Promise<boolean> {
     keepFrame = true;
     frozen = geom ? [geom.lo, geom.hi] : null;
-    return editInstrument(build, label, echo);
+    const ok = await editInstrument(build, label, echo);
+    // a refused or empty edit moves no head, so no answer comes to clear it
+    if (!ok) keepFrame = false;
+    return ok;
   }
 
   function add(rawTT: number, rawH: number) {
@@ -784,7 +794,9 @@
     onclose={() => (ctx = null)} />
 {/if}
 
-<svelte:window onkeydown={keydown} onkeyup={(e) => { if (e.key === "Alt") altHeld = false; }} />
+<!-- a press anywhere but the point's bar ends the drag's Esc-to-undo (rule 2) -->
+<svelte:window onkeydown={keydown} onkeyup={(e) => { if (e.key === "Alt") altHeld = false; }}
+  onpointerdowncapture={(e) => { if (!onBar(e)) lastMove = null; }} />
 
 <style>
   .bggraph {

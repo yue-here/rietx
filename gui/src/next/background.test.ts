@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TERMS, LAMBDA_STOPS, SEED_FRACTIONS, addEcho, curveEcho, deleteEcho,
+import { DEFAULT_TERMS, LAMBDA_STOPS, addEcho, curveEcho, deleteEcho,
          deleteRefusal, dragSpan, heldWith, insertAt, kindEcho, knots, lambdaStop,
-         manualBackground, moveEcho, movedHolds, pendingHolds, pixelRound, seedPoints,
+         manualBackground, moveEcho, movedHolds, pendingHolds, pixelRound,
          switchKind, termsEcho, withCurve, withPointAdded, withPointDeleted, withPointMoved,
          withTerms } from "./background";
 
@@ -109,20 +109,6 @@ const manual = (tt: number[], held = false) => ({
 });
 
 describe("the manual background's points (WP-2382)", () => {
-  it("seeds the prototype's five points at the current curve's heights", () => {
-    const tt = Array.from({ length: 101 }, (_, i) => 10 + i * 0.5);
-    const curve = tt.map((t) => 1000 - t);
-    const seed = seedPoints(tt, curve);
-    expect(SEED_FRACTIONS).toHaveLength(5);
-    // the ends are the fitted range's own ends, which the points must cover
-    expect(seed.two_theta).toEqual([10, 22.5, 35, 47.5, 60]);
-    expect(seed.heights).toEqual([990, 977.5, 965, 952.5, 940]);
-    // a height carries a pixel's precision of the frame it was read in
-    expect(seedPoints([10, 11], [123.456789, 99.4], 0.5).heights).toEqual([123.5, 99.4]);
-    // a pattern of fewer channels than points gives no point twice
-    expect(seedPoints([10, 11, 12], [1, 2, 3]).two_theta).toEqual([10, 11, 12]);
-  });
-
   it("switches type to a manual background through the seed, every height refined", () => {
     const seed = { two_theta: [10, 35, 60], heights: [5, 4, 3] };
     const next = switchKind(manual([1, 2]), "manual", 10, 60, seed);

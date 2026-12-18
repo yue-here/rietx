@@ -228,12 +228,10 @@ describe("the Background graph (rows 63-68)", () => {
     expect(titleText()).toBe("Background (±60 esd)");
   });
 
-  it("switches Type to a manual background through five points on the current curve (WP-2382)", async () => {
+  it("switches Type to a manual background through the server's seed (WP-2382)", async () => {
     const lines: string[] = [];
-    const saved = answer.arrays;
-    const tt = Float64Array.from({ length: 9 }, (_, i) => 10 + 5 * i);
-    (answer as any).arrays = { ...saved, two_theta: tt, y_obs: tt, y_background: tt.map((t) => 100 - t),
-                               band_esd: tt.map(() => 0.1) };
+    const saved = answer.header;
+    answer.header = { ...saved, manual_seed: { two_theta: [10, 15, 20], heights: [90, 80.5, 70] } } as any;
     try {
       app = mount(Background, { target: document.body, props: {
         head: "n1", say: (_kind: string, line: string) => lines.push(line) } });
@@ -245,13 +243,13 @@ describe("the Background graph (rows 63-68)", () => {
       const [sent, label] = patchInstrument.mock.calls[0];
       expect(label).toBe("background: manual");
       expect(sent.background).toEqual({
-        kind: "manual", curve: "cubic", two_theta: [10, 20, 30, 40, 50],
-        heights: [90, 80, 70, 60, 50].map((value) => ({ value, vary: true })) });
+        kind: "manual", curve: "cubic", two_theta: [10, 15, 20],
+        heights: [90, 80.5, 70].map((value) => ({ value, vary: true })) });
       await settle(() => lines.length > 1);
       expect(lines).toContain(
-        "instrument.background = BackgroundManual.from_points([10.0, 20.0, 30.0, 40.0, 50.0], [90.0, 80.0, 70.0, 60.0, 50.0])");
+        "instrument.background = BackgroundManual.from_points([10.0, 15.0, 20.0], [90.0, 80.5, 70.0])");
     } finally {
-      (answer as any).arrays = saved;
+      answer.header = saved;
     }
   });
 

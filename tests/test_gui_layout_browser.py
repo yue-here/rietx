@@ -2126,6 +2126,137 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
     assert not failures, "\n".join(failures)
 
 
+def _background_points(client) -> list[float]:
+    return client.get("/api/instrument")[1]["instrument"]["background"].get("two_theta", [])
+
+
+def _redrawn(page):
+    """The graph's next answer: an edit's points are drawn once it lands, and a
+    press before then is not taken."""
+    return page.expect_response(lambda r: "/api/background" in r.url, timeout=60000)
+
+
+def _settle_points(page, client, n: int) -> list[float]:
+    """Wait for the server to hold ``n`` points and the graph to have drawn them."""
+    for _ in range(100):
+        at = _background_points(client)
+        if len(at) == n:
+            break
+        page.wait_for_timeout(100)
+    assert len(at) == n, at
+    page.wait_for_function(
+        "!document.querySelector('[aria-label=\"Curve\"] button[disabled]')")
+    page.wait_for_timeout(300)
+    _frames(page, 4)
+    return at
+
+
+def test_a_manual_background_is_edited_on_the_plot_and_moves_nothing(browser, tmp_path_factory):
+    """WP-2382: the Background graph's manual background, every gesture a real
+    pointer event. Type › Manual seeds refined points on the curve; a click on
+    empty space adds one; a drag moves it; its bar holds it (a pending hold);
+    the Curve row switches to straight lines; Option-click deletes a point.
+    None of it moves a place in the graph's chrome, and the hold lands on the
+    point it was pressed on although adds and deletes renumber its path."""
+    httpd, client = _serve(tmp_path_factory, "next-manual-background")
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    try:
+        status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
+        assert status == 200, body
+        page = _open_window(browser, url)
+        failures = []
+        page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
+        page.wait_for_selector('[aria-label="Type"] button:not([disabled])')
+        _frames(page, 4)
+        before = page.evaluate(SNAP, NEXT_GRAPHS)
+        with _redrawn(page):
+            page.locator('[aria-label="Type"] button', has_text="Manual").click()
+        page.wait_for_selector('[aria-label="Curve"]')
+        for _ in range(100):
+            if _background_points(client):
+                break
+            page.wait_for_timeout(100)
+        seeded = _settle_points(page, client, len(_background_points(client)))
+        assert len(seeded) >= 5, seeded
+        # the block under the plot holds each type's own controls, so a Type
+        # choice changes what is in its rows and moves no row (principle 4)
+        outside = [sel for sel in NEXT_GRAPHS if sel not in (".bgctl > *", ".chips .term")]
+        failures += [f"Type: {m}" for m in _moved(
+            {k: v for k, v in before.items() if k.split(" #")[0] in outside},
+            page.evaluate(SNAP, outside))]
+
+        box = page.locator("section.graphs .plot").bounding_box()
+        x = box["x"] + 52 + (box["width"] - 62) * 0.31
+        y = box["y"] + box["height"] * 0.55
+        page.mouse.move(x, y)
+        with _redrawn(page):
+            page.mouse.click(x, y)
+        added = _settle_points(page, client, len(seeded) + 1)
+        k = next(i for i, t in enumerate(added) if t not in seeded)
+        # a drag from where the point was placed: real moves, not a set value
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 3, y + 3, steps=3)
+        page.mouse.move(x + 6, y + 8, steps=3)
+        with _redrawn(page):
+            page.mouse.up()
+        for _ in range(100):
+            moved = _background_points(client)
+            if moved[k] != added[k]:
+                break
+            page.wait_for_timeout(100)
+        assert moved[k] > added[k] and len(moved) == len(added), (added, moved)
+        page.wait_for_selector('[aria-label="Background point"]')
+        _frames(page, 4)
+        page.locator('[aria-label="Background point"] button', has_text="Held").click()
+        page.wait_for_function(
+            "document.querySelector('.actions .pending')?.textContent === '1 pending'")
+        before = page.evaluate(SNAP, NEXT_GRAPHS)
+        with _redrawn(page):
+            page.locator('[aria-label="Curve"] button', has_text="Straight lines").click()
+        for _ in range(100):
+            if client.get("/api/instrument")[1]["instrument"]["background"]["curve"] == "linear":
+                break
+            page.wait_for_timeout(100)
+        _settle_points(page, client, len(added))
+        failures += [f"Curve: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
+
+        # Option-click the first inner point before the held one: a delete
+        # that renumbers the held point, whose pending hold follows it
+        page.keyboard.press("Escape")
+        held_at = moved[k]
+        victim = 1 if k > 1 else None
+        if victim is not None:
+            # the victim's place on the plot: its 2θ gives x, and hovering
+            # down that column finds where the canvas drew it
+            tt0, tt1 = seeded[0], seeded[-1]
+            vx = box["x"] + 52 + (box["width"] - 62) * (moved[victim] - tt0) / (tt1 - tt0)
+            hit = None
+            for dy in range(0, int(box["height"]) - 30, 4):
+                page.mouse.move(vx, box["y"] + 8 + dy)
+                if page.evaluate("document.querySelector('section.graphs .plot').classList.contains('onmark')"):
+                    hit = box["y"] + 8 + dy
+                    break
+            assert hit is not None, "no point found under the pointer"
+            page.keyboard.down("Alt")
+            with _redrawn(page):
+                page.mouse.click(vx, hit)
+            page.keyboard.up("Alt")
+            after = _settle_points(page, client, len(moved) - 1)
+            assert held_at in after and after.index(held_at) == k - 1, (after, held_at)
+        page.locator(".actions button", has_text="Apply").first.click()
+        page.wait_for_function("!document.querySelector('.actions .pending')?.textContent")
+        held = [r for r in client.get("/api/params")[1]["parameters"]
+                if r["path"].startswith("instrument.background.h") and r["held"]]
+        index = _background_points(client).index(held_at)
+        assert [r["path"] for r in held] == [f"instrument.background.h{index}"], held
+        assert not page.errors, page.errors
+        page.close()
+    finally:
+        httpd.shutdown()
+    assert not failures, "\n".join(failures)
+
+
 def _colours(page, selector: str) -> int:
     """Distinct colours in a screenshot of one element: a WebGL canvas cannot
     be read back, so the picture is what is measured (browser-driving note)."""

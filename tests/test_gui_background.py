@@ -554,6 +554,7 @@ def _manual(session, project, tt: list[float] | None = None) -> dict:
     heights = [float(np.interp(t, channels, curve)) for t in points]
     ins = session.instrument()["instrument"]
     bg = BackgroundManual.from_points(points, heights).model_dump(mode="json")
+    assert answer.header["manual_seed"]["two_theta"][0] == channels[0]
     return session.instrument_patch({"instrument": {**ins, "background": bg}})
 
 
@@ -574,6 +575,33 @@ def test_a_manual_background_serves_its_points_and_curve(tmp_path_factory, tmp_p
     assert [p["height"] for p in header["points"]] == [h.value for h in bkg.heights]
     assert [p["held"] for p in header["points"]] == [False, False, True, False, False]
     assert header["band_absent"] is None and header["n_background_free"] == 4
+    assert "manual_seed" not in header
+
+
+def test_the_seed_keeps_the_curve_within_its_counting_noise():
+    """A Type switch to a manual background must not move the curve (the
+    maintainer's ruling 6, WP-2382). The prototype's five points are kept and
+    points are added where the spline through them misses the curve by more
+    than a channel's σ: a steep low-angle rise takes more, a flat curve none."""
+    from rietx.background.models import manual_design_matrix
+
+    tt = np.linspace(15.0, 130.0, 5751)
+    steep = 50.0 + 520.0 * np.exp(-(tt - 15.0) / 8.0)
+    sigma = np.sqrt(steep)
+    seed = background.manual_seed(tt, steep, sigma)
+    assert seed["two_theta"][0] == tt[0] and seed["two_theta"][-1] == tt[-1]
+    quarters = [float(tt[round(f * (len(tt) - 1))]) for f in background.SEED_FRACTIONS]
+    assert set(quarters) <= set(seed["two_theta"])
+    assert 5 < len(seed["two_theta"]) <= background.SEED_MAX_POINTS
+    drawn = np.array(seed["heights"]) @ manual_design_matrix(
+        tt, np.array(seed["two_theta"]), "cubic")
+    assert (np.abs(drawn - steep) / sigma).max() < 1.0
+    flat = background.manual_seed(tt, np.full_like(tt, 200.0), np.full_like(tt, 14.0))
+    assert flat["two_theta"] == quarters
+    assert flat["heights"] == [200.0] * 5
+    # a channel without a weight is out of the test, as it is out of the fit
+    unweighted = background.manual_seed(tt, steep, np.zeros_like(tt))
+    assert len(unweighted["two_theta"]) == 5
 
 
 def test_every_background_kind_is_served():

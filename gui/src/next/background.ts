@@ -28,10 +28,6 @@ export interface ManualPoint {
   held: boolean;
 }
 
-/** Where a Type switch to a manual background places its points: these
- *  fractions of the fitted channels, the prototype's five. */
-export const SEED_FRACTIONS = [0, 0.25, 0.5, 0.75, 1] as const;
-
 /** The fewest points a manual background takes (`BackgroundManual`'s
  *  validator): two draw a straight line. */
 export const MIN_POINTS = 2;
@@ -160,24 +156,12 @@ export function kindEcho(kind: Kind, lo: number, hi: number, seed?: Seed): strin
     : `instrument.background = BackgroundChebyshev.with_terms(${DEFAULT_TERMS})`;
 }
 
-/** The points a manual background starts from, and their heights. */
+/** The points a manual background starts from, and their heights: the
+ *  server's `manual_seed` (`gui/background.py:manual_seed`), which keeps the
+ *  curve within its counting noise, so Python owns the construction. */
 export interface Seed {
   two_theta: number[];
   heights: number[];
-}
-
-/** The points a Type switch to a manual background places: one at each of
- *  `SEED_FRACTIONS` of the fitted channels, at the current curve's height
- *  there, so the curve drawn through them stays where the old one was. The
- *  first and last are the fitted range's own ends, which the points must
- *  cover (`manual_design_matrix`). A height carries `perPixel`'s precision,
- *  as a placed one does (`pixelRound`). */
-export function seedPoints(twoTheta: ArrayLike<number>, curve: ArrayLike<number>,
-                           perPixel = 0): Seed {
-  const n = twoTheta.length;
-  const at = [...new Set(SEED_FRACTIONS.map((f) => Math.round(f * (n - 1))))];
-  return { two_theta: at.map((i) => twoTheta[i]),
-           heights: at.map((i) => pixelRound(curve[i], perPixel)) };
 }
 
 /** A manual background through these points, each height refined, as

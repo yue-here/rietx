@@ -243,20 +243,52 @@ behind it is `GET /api/background`.
 :alt: The Background graph with its band, Type, Terms and Hold at last fit
 ```
 
-`Type` on the title line chooses `Chebyshev` or `P-spline`. The controls under
-the plot follow it.
+`Type` on the title line chooses `Chebyshev`, `P-spline` or `Manual`. The
+controls under the plot follow it.
 
 | Type | Control | Does |
 |---|---|---|
 | Chebyshev | `Terms` | the number of terms, 2 to 16 |
 | Chebyshev | `Hold at last fit` | one chip per term; a held term keeps its value from the last fit, and no plan stage frees it until it is released |
 | P-spline | `Stiffness` | the penalty's weight λ, in five steps from 0.01 to 10⁶; larger is stiffer |
+| Manual | `Curve` | `Cubic spline` through the points, the default, or `Straight lines` between them |
 
-`Type`, `Terms` and `Stiffness` apply at once, each as one history node. A held
+`Type`, `Terms`, `Stiffness` and `Curve` apply at once, each as one history node. A held
 term is a pending edit, so the band redraws at once as the hold would leave it
 (`Background preview` on the title line) and `Apply` writes it. A hold is
 `Refinement.hold`, and a release `Refinement.unhold`. The Parameters tab offers
 no switch per coefficient, since one coefficient alone means little.
+
+### A manual background
+
+A manual background is a curve drawn through points placed on the graph
+([Manual background](background.md#manual-background) has the model). Switching
+`Type` to `Manual` places points on the current curve. It puts one at each end
+of the fitted range and three between them. It adds more wherever the curve
+through them would miss the old one by more than the data's esd, so the curve
+does not move. Every point's height is refined.
+
+The points are edited on the plot, as peaks are on the Pattern graph:
+
+| Gesture | Does |
+|---|---|
+| Click on empty space | adds a point there, its height refined |
+| Click a point | selects it and opens its bar |
+| Drag a point | moves it; it stays between its neighbours |
+| `Option`-click a point, or `Delete` with it selected | deletes it |
+| `Esc` | backs out of a drag, takes back the move just made, or closes the bar |
+| Right-click a point | opens a menu with the bar's actions |
+
+The bar on a selected point holds `Held` and `Refined` and a delete button. A
+held height keeps its value through every fit: it is `Refinement.hold`, pending
+until `Apply` like a term's chip. A filled point is held and a hollow one is
+refined. Each add, move and delete is one history node. The first and last
+points stay at the ends of the fitted range, because the curve must cover every
+fitted channel, and two points are the fewest a manual background takes. A
+point's parameter is `instrument.background.h0`, `h1`, … in 2θ order, so adding
+or deleting a point renumbers the points after it. A held point stays held under
+its new number. The report reads each held point against the data
+(`BACKGROUND_POINTS_HELD`, `BACKGROUND_POINT_ABOVE_DATA`).
 
 ## The Structure graph
 
