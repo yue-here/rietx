@@ -567,7 +567,7 @@ npm --prefix gui test && npm --prefix gui run check
   live. On nac, a synchrotron capillary, the three lab plans grey. Both grey the series
   plan and the two magnetic plans. Yue confirmed greying over hiding the same day: "dim
   unavailable items".
-  PR #PRNUM carries this work.
+  PR #2368 carries this work.
 
   *Built.* (1) The headings read `Saved plans` and `Built-in plans`, in the style #2363 set.
   (2) `GET /api/plans` lists the presets in the menu's order. Each row adds `group` and
