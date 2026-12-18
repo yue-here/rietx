@@ -972,6 +972,8 @@ def params_probes(state):
           .filter((e) => e.scrollWidth > e.clientWidth + 0.5).map((e) => e.textContent)""")
         assert not cut, cut
         assert any(t.startswith("phases.1.") for t in names.all_inner_texts())
+        # the popover sizes to its list, then places itself by that size
+        _frames(p)
         box = p.locator("#value-popover").bounding_box()
         assert 0 <= box["x"] and box["x"] + box["width"] <= p.viewport_size["width"], box
         assert 0 <= box["y"] and box["y"] + box["height"] <= p.viewport_size["height"], box
@@ -1182,7 +1184,30 @@ def params_probes(state):
 
     def r125(p):
         phase_menu(p, "Change space group")
-        _see(p.get_by_role("dialog", name=re.compile(r"^Change the space group")))
+        dialog = p.get_by_role("dialog", name=re.compile(r"^Change the space group"))
+        _see(dialog)
+        # the list's columns are headed (round 3, 2026-12-18), and the heads
+        # stay at its top while it scrolls, covering no row a click is aimed at
+        field = dialog.get_by_role("combobox", name="Space group")
+        field.fill("P")
+        listing = dialog.locator("#sg-list")
+        head = listing.locator(".head")
+        _see(head)
+        assert head.inner_text().split() == ["No.", "Symbol", "Crystal", "system"], head.inner_text()
+        listing.evaluate("(l) => { l.scrollTop = 400; }")
+        p.wait_for_timeout(300)
+        assert abs(head.bounding_box()["y"] - listing.bounding_box()["y"]) < 1
+        below = listing.evaluate("""(l) => {
+          const edge = l.querySelector('.head').getBoundingClientRect().bottom;
+          return [...l.querySelectorAll('[role=option]')]
+            .findIndex((o) => o.getBoundingClientRect().top >= edge - 0.5); }""")
+        option = listing.locator("[role=option]").nth(below)
+        number = option.locator(".num").inner_text()
+        option.click()
+        p.wait_for_function("(f) => f.value !== 'P'", arg=field.element_handle())
+        from rietx.gui.symmetry import space_group_table
+        numbers = {r["xhm"]: str(r["number"]) for r in space_group_table()}
+        assert numbers[field.input_value()] == number, (field.input_value(), number)
 
     def atom_menu(p):
         open_band(p, "LaB6")
