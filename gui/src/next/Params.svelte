@@ -236,6 +236,10 @@
     },
     keep: query.trim() ? (path) => matched.has(path) : undefined,
   }));
+  /** the User variables band drawn with only its Add line, before any
+   *  variable exists: under the bands, never while a filter is typed */
+  const varsBandShown = $derived(rows.length > 0 && tree.length > 0
+    && !tree.some((s) => s.kind === "variables") && !query.trim());
 
   /** Per path, the stage of the plan the project holds that first frees it,
    *  and the later one that fixes it again: the server's answer
@@ -2321,6 +2325,11 @@
       {#each tree as section (section.key)}
         <button class="link" onclick={() => jumpTo(section.key)}>{section.title}</button>
       {/each}
+      <!-- the empty User variables band has a heading, so it has a link too
+           (the maintainer, round 3, 2026-12-18) -->
+      {#if varsBandShown}
+        <button class="link" onclick={() => jumpTo("vars")}>User variables</button>
+      {/if}
     </nav>
   </header>
 
@@ -2375,7 +2384,8 @@
           {#if section.kind === "variables"}{@render addVariable()}{/if}
         {/if}
       {/each}
-      {#if !tree.some((s) => s.kind === "variables") && !query.trim()}
+      {#if varsBandShown}
+        <span class="anc" data-anchor="vars"></span>
         <div class="band" data-section="vars">
           <span class="bt"><span class="run"><span class="title">User variables</span></span></span>
         </div>
@@ -2485,8 +2495,9 @@
              the phase's own atoms (the maintainer read "a straight sum" as
              barring 2 × another Biso, 2026-12-17) -->
         {@const examples = formulaExamples(editRow.path, names)}
-        <div class="pp muted fxhint">{#if examples}<span>A linear formula may name parameters, such as <span
-          class="mono">{examples[0]}</span> or <span class="mono">{examples[1]}</span>.</span>{:else}<span>A
+        <div class="pp muted fxhint">{#if examples}<span>A linear formula may name parameters, such as
+          {#each examples as example, i (example)}{#if i}{i === examples.length - 1 ? " or " : ", "}{/if}<span
+          class="mono">{example}</span>{/each}.</span>{:else}<span>A
           linear formula may name parameters.</span>{/if} <span>Any other formula may name user variables only.</span></div>
       {:else if hasLimits}
         {@const pair = limitsOf(editRow)}
