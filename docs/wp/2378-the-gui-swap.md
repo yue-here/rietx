@@ -585,6 +585,20 @@ npm --prefix gui test && npm --prefix gui run check
   *Not generalised.* The Peaks and indexing workflow keeps its declared 952 px rather than a
   measured candidate table.
 
+  *Gates*, on this branch at main of 2026-12-18 (`15546d473`), `.venv` CPython 3.12 arm64,
+  macOS, `[dev]` plus playwright. Fast selection: 18 941 passed, 559 skipped, 31 xfailed.
+  One failure, `test_gui_style_guide`'s ban on a restated size, was this branch's
+  `785 px` in `gui/STYLE.md`, now named by its constant; the file then passed. The load
+  average was 4 to 5 with other sessions' shells live. The eight added tests run 32 s
+  locally in one run, and skip in CI, which installs no playwright. Every
+  `tests/*_browser.py` under `-n 4`: 258 passed, before the review fix and the switch
+  test; the four files nearest the fix (panel width, switch, undo, recovery) then 17
+  passed. vitest 86 files, 1349 passed; svelte-check 0 errors and 0 warnings; ruff
+  clean; vale 0 errors; `tests.reader_output` exit 0, unchanged.
+
+  Next: the maintainer looks at the opening width on the next review page. The other
+  open items above are unchanged by this entry.
+
   *Questions for the maintainer.* None.
 
 - **2026-12-17, sliders round 2** — Five of the maintainer's answers on his second review page
