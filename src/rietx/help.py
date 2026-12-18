@@ -852,6 +852,24 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
                 "rise; 1e-3 as a seed where they do",
         anchor="theory/background.html#additive-background-models",
     ),
+    "instrument.background.h*": HelpEntry(
+        title="Manual background height",
+        description=(
+            "The height of one point of a manual background, a curve drawn "
+            "through points placed on the pattern. The curve passes through every "
+            "height: the natural cubic spline by default, or straight lines. The "
+            "model is linear in the heights, so their derivatives are exact. A "
+            "point is placed as an estimate of the background, and a new one is "
+            "refined. Hold one with `Refinement.hold` only where you trust it, "
+            "because a held curve above the background lowers the scale and raises "
+            "Biso. The report reads each held point against the data "
+            "(`BACKGROUND_POINT_ABOVE_DATA`). The esd of a height is rarely a "
+            "number to report."
+        ),
+        unit=None, default="the height placed",
+        typical="of the order of the observed background counts at the point",
+        anchor="theory/background.html#a-manual-background",
+    ),
     "instrument.peak_equations.*.*": HelpEntry(
         title="Instrument peak equation coefficient",
         description=(
@@ -2215,6 +2233,39 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "background."
         ),
     ),
+    "BACKGROUND_POINT_ABOVE_DATA": HelpEntry(
+        title="A held point of the manual background sits above the data",
+        description=(
+            "A point of the manual background was held at the height it was placed "
+            "at, and the data around it read below the fitted curve. The reading is "
+            "the mean of (obs − calc)/σ over the channels around the point, in "
+            "standard errors of that mean. A placed point is an estimate, and in "
+            "the troughs between broad peaks it still holds peak tails. A held "
+            "curve above the background takes intensity from the peaks, so the "
+            "scale comes out low and the displacement parameters high, while Rwp "
+            "can still look reasonable. Calculated peak tails wider than the "
+            "data's read the same way under a correct point, so look at the "
+            "difference curve between the peaks before moving a point. Refine the "
+            "named heights, or move the points down to the background. The check "
+            "sees only the points. A curve wrong between them shows in the "
+            "difference curve."
+        ),
+        anchor="theory/background.html#a-manual-background",
+    ),
+    "BACKGROUND_POINTS_HELD": HelpEntry(
+        title="Heights of the manual background held where they were placed",
+        description=(
+            "The fit held some heights of the manual background at the values "
+            "they were placed at, and the message names each one's 2θ and its "
+            "reading against the data, in standard errors. The "
+            "background-absorption screen measures how well the refined background "
+            "terms could imitate a peak, so it cannot see a held height, and it "
+            "left these out. A held point is an estimate. "
+            "`BACKGROUND_POINT_ABOVE_DATA` reads each one against the data and "
+            "fires where the curve sits above it."
+        ),
+        anchor="theory/background.html#a-manual-background",
+    ),
     "BACKGROUND_SMOOTHING_AT_FLEXIBLE_END": HelpEntry(
         title="Baseline smoothing stopped at its most flexible setting",
         description=(
@@ -2890,6 +2941,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "site's free directions, and no instrument or background is built from the "
             "file. The file's value is inside the limit. Set the parameter's min and "
             "max yourself where it should stay inside the limit."
+        ),
+    ),
+    "FULLPROF_BACKGROUND_STRAIGHTENED": HelpEntry(
+        title="A manual background's spline was written as straight lines",
+        description=(
+            "FullProf states a background through points as a list of 2θ, height "
+            "and refine code, and draws straight lines between them. Its code for "
+            "a cubic spline through the points is ambiguous: its manual and its "
+            "release notes give the same codes different meanings. So the FullProf "
+            "writer writes a manual background's cubic spline as straight lines "
+            "through the same points and heights. Between points the two curves "
+            "differ, most where the background bends. Place more points where it "
+            "bends, or switch the manual background to straight lines before you "
+            "export, so that both programs draw the same curve."
         ),
     ),
     "EXPORT_SETTING_CHANGED": HelpEntry(
@@ -4448,6 +4513,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "σ = √0, read the file with `nonpositive_sigma='poisson'` to keep them at "
             "σ = √max(y, 1), one count at a zero count. "
             "`RefinementResult.sigma_rule` counts what the fit weighted by each rule."
+        ),
+    ),
+    "PATTERN_SUB_POISSON": HelpEntry(
+        title="Whole-number intensities with less noise than counts carry",
+        description=(
+            "The NeXus/HDF5 reader read a scan of whole numbers as counts, weighted by "
+            "the Poisson σ = √max(y, 1). Measured counts scatter from point to point by "
+            "about that σ, and this scan scatters far less. The code's value is the "
+            "ratio of the two: about 1 for raw counts, 0 for a scan with no noise. "
+            "It is measured from the second difference across every other point, "
+            "which cancels a sloping background, with the median ignoring the points "
+            "on peaks. A simulated pattern on a background fires it. So can counts "
+            "that were smoothed, interpolated or scaled down before rounding: counts "
+            "scaled by s read about √s. A simulated pattern with no background, or "
+            "crowded with peaks, can read above the threshold, so silence does not "
+            "show that a scan was measured. The reader keeps the values "
+            "and the Poisson σ. A fit to such a scan gives a χ² and GoF that measure "
+            "no counting error. The esds are scaled by χ², so a uniform scale cancels "
+            "from them, but those of a simulated or smoothed scan measure no counting "
+            "error either. A scan too short or too empty to judge, with fewer "
+            "than about 100 points that have counts within two steps, is not checked."
         ),
     ),
     "PATTERN_TOTAL_SCATTERING": HelpEntry(
