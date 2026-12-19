@@ -603,8 +603,42 @@ def two_site(m1=None, m2=None, magnetic=None) -> Phase:
         magnetic_symmetry=magnetic)
 
 
+@pytest.fixture(scope="module")
+def two_site_solution():
+    """The two-site A-type solve, with every class's start Rwps recorded.
+
+    The spy wraps `_best_start` and changes nothing it returns, so the solve is
+    the one `solve_magnetic` runs by default.  **Consumers carry**
+    ``@pytest.mark.xdist_group("magnetic-solve-two-site")``, or each xdist
+    worker runs the solve again (about 8 s on macOS arm64).
+    """
+    instrument = neutron()
+    truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
+    ops, cent = truth.group.xyz_strings()
+    data = simulate(two_site(
+        m1=Moment.from_values((3.5, 0.0, 0.0), "Mn3+"),
+        m2=Moment.from_values((0.7, 0.0, 0.0), "Mn3+"),
+        magnetic=MagneticSymmetry(operations=list(ops),
+                                  centerings=list(cent))), instrument)
+    ref = nuclear_fit(two_site(), data, instrument)
+    starts = []
+    real = _magnetic_module._best_start
+
+    def spy(found):
+        found = list(found)
+        starts.append(found)
+        return real(found)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_magnetic_module, "_best_start", spy)
+        solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Mn2"], ion="Mn3+")
+    return solution, starts
+
+
 @pytest.mark.slow
-def test_a_class_with_two_magnetic_sites_is_started_from_every_one_of_them():
+@pytest.mark.xdist_group("magnetic-solve-two-site")
+def test_a_class_with_two_magnetic_sites_is_started_from_every_one_of_them(
+        two_site_solution):
     """The flat seed is not enough, and the answer records how many were tried.
 
     A moment stage over several sites is not convex.  Measured on Ba₆Co₆ with a
@@ -621,16 +655,7 @@ def test_a_class_with_two_magnetic_sites_is_started_from_every_one_of_them():
     visible; more than one minimum is a fact about the candidate, and it is a
     caveat on the answer rather than something the run hides.
     """
-    instrument = neutron()
-    truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
-    ops, cent = truth.group.xyz_strings()
-    data = simulate(two_site(
-        m1=Moment.from_values((3.5, 0.0, 0.0), "Mn3+"),
-        m2=Moment.from_values((0.7, 0.0, 0.0), "Mn3+"),
-        magnetic=MagneticSymmetry(operations=list(ops),
-                                  centerings=list(cent))), instrument)
-    ref = nuclear_fit(two_site(), data, instrument)
-    solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Mn2"], ion="Mn3+")
+    solution, _starts = two_site_solution
 
     winner = solution.trials[0]
     # flat + one per site
