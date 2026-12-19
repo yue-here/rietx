@@ -245,6 +245,25 @@ def test_an_unstated_fit_frees_nothing_geometric_and_says_so(lab):
     assert result.instrument_at_defaults["instrument.geometry.kind"] == "unstated"
 
 
+def test_a_weight_moved_through_a_tie_is_measured_and_never_listed():
+    """A Kα2 weight tied to a free variable is no column of θ, so
+    ``free_paths`` misses it; ``moving_paths`` is what can move (#1405's
+    review).  Asked before any fit, while the tied weight still reads 0.5."""
+    from types import SimpleNamespace
+
+    from rietx.refine import _instrument_at_defaults
+    from tests.test_schemas import make_lab6
+
+    weight = "instrument.source.lines.1.weight"
+    ref = rx.Refinement(make_lab6(), Instrument.bragg_brentano(radiation="CuKa"))
+    ref.add_variable("k2", 0.5, vary=True)
+    ref.tie(weight, "vars.k2")
+    table = ref._working_table()
+    assert weight not in table.free_paths and weight in table.moving_paths
+    model = SimpleNamespace(geometry_kind="bragg_brentano")
+    assert weight not in _instrument_at_defaults(model, table)
+
+
 def test_a_refined_fact_is_measured_and_never_listed():
     """The capillary preset's 0.99 is listed while held and gone once a stage
     frees it: the record reads the table's held entries, not the instrument."""
