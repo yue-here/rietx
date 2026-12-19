@@ -321,6 +321,10 @@ export const api = {
   run: (body: Record<string, unknown> = { kind: "fit" }) => call("POST", "/api/run", body),
   cancel: () => call("POST", "/api/cancel"),
   runState: () => call("GET", "/api/run/state"),
+  /** Show an older step in a watching window, or follow the newest with null. */
+  watchShow: (nodeId: string | null) => call("POST", "/api/watch/show", { node_id: nodeId }),
+  /** Start an editing window on a copy of the watched project. */
+  watchCopy: () => call("POST", "/api/watch/copy"),
 
   result: () => call("GET", "/api/result"),
   /** The pattern's every channel and the fit's curves on the ones it kept, as

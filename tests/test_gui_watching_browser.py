@@ -1,0 +1,257 @@
+"""WP-2391: the watching window in a real browser, over another process's fit.
+
+The page opens with ``rietx gui --watch``'s own session and server. A second
+process refines the project, one line of Python at a time, as an agent's script
+does (``tests/test_gui_watching.py``). Every press here is a mouse click.
+
+Skips without playwright or a chromium, as its siblings do, CI included.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+
+import pytest
+
+from rietx.gui import build_server
+from rietx.gui.watching import WatchSession
+from tests.test_gui_server import _project
+from tests.test_gui_watching import Agent, _bytes
+from tests.test_project import _write_xye
+from tests.test_refine_synthetic import synthesize
+
+playwright = pytest.importorskip("playwright")
+from playwright.sync_api import expect, sync_playwright  # noqa: E402
+
+from tests.test_watch_browser import _chromium  # noqa: E402
+
+pytestmark = pytest.mark.xdist_group("gui-watching")
+
+#: A fit on a loaded machine; a guard, never a timer.
+WAIT = 60_000
+
+
+@pytest.fixture(scope="module")
+def pattern_file(tmp_path_factory):
+    return _write_xye(tmp_path_factory.mktemp("watch-data") / "synth.xye", synthesize())
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as p:
+        try:
+            handle = p.chromium.launch(executable_path=_chromium() or None)
+        except Exception as exc:  # noqa: BLE001 - any launch failure is a skip
+            pytest.skip(f"no chromium to drive: {exc}")
+        yield handle
+        handle.close()
+
+
+@pytest.fixture
+def agent():
+    a = Agent()
+    yield a
+    a.end()
+
+
+@pytest.fixture
+def opened(tmp_path, browser):
+    """Opens a page on a watched path, and fails the test on any refused request."""
+    closing, refused = [], []
+
+    def open_(path, width=1440, height=900):
+        session = WatchSession(path, state_dir=tmp_path / "state", poll=0.1)
+        httpd = build_server(session, port=0)
+        threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02},
+                         daemon=True).start()
+        page = browser.new_page(viewport={"width": width, "height": height})
+        page.on("response", lambda r: refused.append((r.status, r.request.method, r.url))
+                if r.status == 403 or r.status >= 500 else None)
+        page.on("pageerror", lambda e: refused.append(("script", str(e))))
+        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/")
+        closing.append((page, session, httpd))
+        return page
+
+    yield open_
+    for page, session, httpd in closing:
+        page.close()
+        session.close()
+        httpd.shutdown()
+        httpd.server_close()
+    assert not refused
+
+
+def _tab(page, name: str):
+    return page.get_by_role("tab", name=re.compile(rf"^{name}\d*$"))
+
+
+def _status(page):
+    return page.locator(".statusbar .run")
+
+
+def test_the_window_follows_a_fit_from_before_it_exists(opened, agent, tmp_path, pattern_file):
+    root = tmp_path / "sample.rex"
+    page = opened(root)
+    expect(page.locator(".waiting")).to_contain_text("Waiting for a project at")
+    expect(page.locator(".topbar .mode")).to_have_text("Watching")
+    expect(page.locator(".start")).to_have_count(0)
+
+    _project(root, pattern_file)
+    expect(_tab(page, "Parameters")).to_be_visible(timeout=WAIT)
+    expect(_status(page)).to_have_text("No fit yet")
+
+    agent.do(f"p = rx.Project.open({str(root)!r})")
+    page.get_by_role("button", name="Show the console").click()
+    _tab(page, "History").click()
+    rows = page.locator(".history [data-node]")
+    agent.do("p.refinement.set_vary(['instrument.zero_shift'], False)")
+    expect(rows).to_have_count(2, timeout=WAIT)
+
+    # the fit is held while a stage runs, so the window is seen mid-fit
+    agent.start("p.fit(events=slow)")
+    stop = page.get_by_role("button", name="Stop", exact=True)
+    expect(stop).to_be_visible(timeout=WAIT)
+    expect(page.locator(".graphs .gtitle")).to_contain_text("Rwp", timeout=WAIT)
+    during = rows.count()
+    assert agent.answer() == "ok"
+    expect(_status(page)).to_have_text("Last fit finished", timeout=WAIT)
+    assert rows.count() > during > 1
+    expect(stop).to_be_hidden()
+
+    # the Console has the edit's call and the fit's stages
+    _tab(page, "Console").click()
+    console = page.locator(".bottom")
+    expect(console).to_contain_text("read_only=True")
+    expect(console).to_contain_text("set_vary")
+    expect(console).to_contain_text("the other process started a fit")
+    expect(console.locator("button", has_text="engine events")).to_be_visible()
+    before = _bytes(root)
+
+    # the report of a fit this process never ran
+    _tab(page, "Report").click()
+    expect(page.get_by_role("heading", name="Suggestions")).to_be_visible(timeout=WAIT)
+    assert _bytes(root) == before
+
+
+def test_no_control_changes_the_model(opened, agent, tmp_path, pattern_file):
+    """Each tab as drawn: what edits is absent or off, and presses do nothing."""
+    root = tmp_path / "sample.rex"
+    _project(root, pattern_file)
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    page = opened(root)
+    expect(page.locator(".graphs .gtitle")).to_contain_text("Rwp", timeout=WAIT)
+    before = _bytes(root)
+    for name in ("Refine", "Apply", "Revert"):
+        expect(page.get_by_role("button", name=name, exact=True)).to_have_count(0)
+    expect(_tab(page, "Interactive")).to_have_count(0)
+    expect(page.get_by_role("button", name="Refinement")).to_have_count(0)
+
+    model = page.locator("section.model")
+    expect(model.locator("input.vary").first).to_be_visible()
+    assert model.locator("input.vary:enabled").count() == 0
+    _tab(page, "Plan").click()
+    expect(model.locator("input.sn").first).to_be_visible()
+    assert model.locator("input.sn:enabled").count() == 0
+    _tab(page, "Text").click()
+    text = model.locator(".cm-content")
+    expect(text).to_be_visible(timeout=WAIT)
+    was = text.inner_text()
+    text.click()
+    page.keyboard.type("x")
+    assert text.inner_text() == was
+
+    _tab(page, "Background").click()
+    chebyshev = page.get_by_role("button", name="Chebyshev", exact=True)
+    expect(chebyshev).to_be_visible(timeout=WAIT)
+    expect(chebyshev).to_be_disabled()
+
+    # the keys an editing window acts on
+    page.locator("footer.statusbar").click(position={"x": 700, "y": 12})
+    for key in ("r", ".", "f", "x", "ControlOrMeta+Enter", "ControlOrMeta+z"):
+        page.keyboard.press(key)
+    page.keyboard.press("ControlOrMeta+k")
+    palette = page.locator(".backdrop .panel")
+    expect(palette).to_be_visible()
+    for word in ("New project", "Workflow:", "Undo", "Run indexing", "Apply the edits"):
+        assert word not in palette.inner_text()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    assert _bytes(root) == before
+
+
+def test_an_older_step_stays_on_screen_until_back_to_live(
+        opened, agent, tmp_path, pattern_file):
+    root = tmp_path / "sample.rex"
+    _project(root, pattern_file)
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    page = opened(root)
+    title = page.locator(".graphs .gtitle")
+    expect(title).to_contain_text("Rwp", timeout=WAIT)
+    last = title.inner_text()
+    what, live = page.locator(".topbar .what"), page.get_by_role("button", name="Back to live")
+    expect(what).to_have_text("Following the newest step")
+    expect(live).to_be_hidden()
+    topbar = page.locator(".topbar > *")
+    boxes = [topbar.nth(i).bounding_box() for i in (0, 1)]
+
+    page.get_by_role("button", name="Show the console").click()
+    _tab(page, "History").click()
+    row = page.locator(".history [data-node]").nth(2)
+    node = row.get_attribute("data-node")
+    row.get_by_role("button", name="Show", exact=True).click()
+    expect(what).to_have_text(f"Showing {node}", timeout=WAIT)
+    expect(title).not_to_have_text(last)
+    older = title.inner_text()
+    assert [topbar.nth(i).bounding_box() for i in (0, 1)] == boxes
+
+    # the other process goes on: the list grows, the picture stays
+    agent.do("p.refinement.set_vary(['instrument.zero_shift'], False)")
+    expect(what).to_have_text(f"Showing {node}, 1 new step", timeout=WAIT)
+    assert title.inner_text() == older
+    expect(page.locator(".history [data-node]").last).to_contain_text("current")
+
+    live.click()
+    expect(what).to_have_text("Following the newest step", timeout=WAIT)
+    expect(title).to_have_text(last)
+
+
+def test_stop_asks_before_it_ends_the_other_fit(opened, agent, tmp_path, pattern_file):
+    root = tmp_path / "sample.rex"
+    _project(root, pattern_file)
+    agent.do(f"p = rx.Project.open({str(root)!r})")
+    page = opened(root)
+    agent.start("p.fit(events=lambda e: time.sleep(0.1))")
+    stop = page.get_by_role("button", name="Stop", exact=True)
+    expect(stop).to_be_visible(timeout=WAIT)
+    stop.click()
+    page.get_by_role("menuitem", name="Stop the other process's fit").click()
+    assert agent.answer() == "RefinementCancelled"
+    expect(_status(page)).to_have_text("Last fit stopped", timeout=WAIT)
+
+
+def test_a_dead_process_is_said(opened, agent, tmp_path, pattern_file):
+    root = tmp_path / "sample.rex"
+    _project(root, pattern_file)
+    agent.do(f"p = rx.Project.open({str(root)!r})")
+    page = opened(root)
+    agent.start("p.fit(events=lambda e: e['kind'] == 'stage_end' and os._exit(1))")
+    agent.proc.wait()
+    expect(_status(page)).to_have_text("Last fit ended without finishing", timeout=WAIT)
+
+
+def test_the_top_bar_holds_its_words_in_a_narrow_window(opened, agent, tmp_path, pattern_file):
+    """Ink against room, at the narrowest window the frame keeps side by side."""
+    root = tmp_path / "a-project-with-a-rather-long-name-of-its-own.rex"
+    _project(root, pattern_file)
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    page = opened(root, width=720)
+    expect(page.locator(".topbar .what")).to_be_visible(timeout=WAIT)
+    out = page.evaluate("""() => {
+      const bar = document.querySelector('.topbar').getBoundingClientRect();
+      return [...document.querySelectorAll('.topbar > *')].filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width && (r.right > bar.right + 1 || r.left < bar.left - 1);
+      }).map((e) => e.className);
+    }""")
+    assert out == []

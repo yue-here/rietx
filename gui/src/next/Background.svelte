@@ -88,6 +88,7 @@
   let {
     head = null,
     busy = false,
+    watching = false,
     theme = "light",
     protocol = "",
     holds = new Map(),
@@ -98,6 +99,8 @@
   }: {
     head?: string | null;
     busy?: boolean;
+    /** another process refines: `busy` for good, and every finished step reads */
+    watching?: boolean;
     theme?: string;
     /** the document's mode, fit range and excluded regions: settings that
      *  change the answer's channels and free set without moving the head */
@@ -165,7 +168,7 @@
   // the pending holds the band is drawn for. A run in flight answers 409, so
   // wait for idle.
   $effect(() => {
-    if (busy || !head) return;
+    if ((busy && !watching) || !head) return;
     const hold = sentHolds;
     const key = JSON.stringify([head, protocol, hold]);
     if (key === loadedKey) return;
@@ -676,7 +679,7 @@
       {#if previewing}<b class="pv">Preview</b>{/if}
       {#if loadError}<span class="bad">Band refused</span>
       {:else if error}<span class="bad">Edit refused</span>
-      {:else if busy}<span>waiting for the run</span>{/if}
+      {:else if busy && !watching}<span>waiting for the run</span>{/if}
     </div>
     <div class="gctl">
       {#if kind === "chebyshev" || kind === "pspline" || kind === "manual"}

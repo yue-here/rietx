@@ -74,6 +74,7 @@
   let {
     head = null,
     busy = false,
+    busyWhy = "A run is in flight",
     corpus = null,
     anodes = [],
     say = () => {},
@@ -87,6 +88,8 @@
   }: {
     head?: string | null;
     busy?: boolean;
+    /** why an edit waits while `busy` */
+    busyWhy?: string;
     corpus?: HelpCorpus | null;
     /** `GET /api/capabilities`'s anodes, for the Instrument dialog */
     anodes?: readonly Anode[];
@@ -765,7 +768,7 @@
   let cifInput: HTMLInputElement | undefined = $state();
 
   /** Why a structural edit waits, or "" when it can go. */
-  const structuralWait = $derived(busy ? "A run is in flight"
+  const structuralWait = $derived(busy ? busyWhy
     : touched ? "Apply or revert the pending edits first" : "");
 
   function below(el: HTMLElement, alignRight = false): MenuAt {

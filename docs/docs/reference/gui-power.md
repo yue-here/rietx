@@ -283,6 +283,7 @@ indices int32, so a browser reads each array without copying it.
 
 | Route | Is |
 |---|---|
+| `POST /api/watch/show` · `POST /api/watch/copy` | under `rietx gui --watch`: show one history node, or follow the newest with `null`; open a working copy in a window of its own. Every other route that writes answers 403 there |
 | `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is |
 | `GET /api/result` | the fit's numbers, without the curves |
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |

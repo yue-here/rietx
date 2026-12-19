@@ -41,6 +41,28 @@ The `state` column says whether each run is still going:
 | `abandoned` | the run says it is running, but no process is writing it, as after a crash |
 | `unknown` | this machine cannot tell, for example because the run was written on another host |
 
+## Watch one project in the GUI
+
+```console
+$ rietx gui --watch my_sample.rex
+```
+
+This opens the GUI's own window on a project another process refines.
+The graphs, the parameters, the history, the Console and the report follow each stage as it finishes.
+You can start it first: the window waits until the project exists.
+
+The window changes nothing in the project.
+The controls that edit the model or start a run are absent or greyed.
+
+In the History tab, **Show** draws an earlier step in every panel, and **Compare** lays its curve over the one on screen.
+The window then stays at that step while new ones arrive, and **Back to live** follows the newest again.
+**Stop** asks first, then stops the fit as below.
+**Open a working copy** starts an ordinary GUI window on a copy of the project as it stands.
+
+The report is recomputed from the history, which keeps each parameter's esd and no covariance.
+So the window shows no correlations, and distances and phase fractions have no esd.
+A fit made without a project is not shown here, and `rietx watch` shows it.
+
 ## Stop a fit from the page
 
 A `running` run has a stop button, which asks you to confirm.

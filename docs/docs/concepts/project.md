@@ -52,6 +52,7 @@ Outside a project, set `PatternData.excluded_regions` on the pattern instead.
 ## Opening a project changes it
 
 `Project.open` resumes at the last history node and appends a line to the history saying so.
-No way to open a project is read-only.
-To look at one without changing it, run `rietx gui my_sample.rex --scratch`, which works on a copy in a temporary directory.
+`Project.open(path, read_only=True)` appends nothing, and the project it returns refuses `save`, `fit` and `run_stage`.
+Use it to read a project another process is refining.
+To try something on a project without changing it, run `rietx gui my_sample.rex --scratch`, which works on a copy in a temporary directory.
 To share a project, copy the whole directory.

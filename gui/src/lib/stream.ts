@@ -16,6 +16,8 @@
  * against the cursor and a real gap is *reported*, never silently renumbered.
  */
 
+import type { Watch } from "../next/watch";
+
 export interface EngineEvent {
   seq: number;
   kind: string;
@@ -63,6 +65,9 @@ export interface RunState {
   };
   project: string | null;
   head: string | null;
+  /** Set while the window watches another process's project (`next/watch.ts`),
+   *  where `head` is the node on screen. */
+  watch?: Watch;
 }
 
 /** One console line: what an event says, in the order a reader wants it. */

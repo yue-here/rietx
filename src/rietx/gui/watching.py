@@ -153,6 +153,13 @@ class WatchSession(GuiSession):
             picked = None  # another project at this path: its ids mean other nodes
         if picked is not None:
             project.refinement.checkout(picked)
+        before, was = self.project, self._stamp
+        if (before is not None and was is not None and log == self._log and was[0] == stamp[0]
+                and before.refinement._head_id == project.refinement._head_id):
+            # the same node of the same log under the same settings: what was
+            # recomputed for it stands, though the other process wrote a step
+            for name in ("result_", "_model", "_answer", "_answer_covariance"):
+                setattr(project.refinement, name, getattr(before.refinement, name))
         with self._cond:
             self.project = project
             self._picked, self._live, self._n_nodes = picked, live, len(tree)
@@ -216,7 +223,8 @@ class WatchSession(GuiSession):
 
     # -- what the window is told ----------------------------------------
     def _watch(self) -> dict:
-        return {"path": str(self.path), "waiting": self.project is None,
+        return {"path": str(self.path), "log": self._log and "-".join(map(str, self._log)),
+                "waiting": self.project is None,
                 "following": self._picked is None, "live_head": self._live,
                 "n_nodes": self._n_nodes, "run": self._run_says,
                 "unreadable": self._unreadable}

@@ -3213,6 +3213,26 @@ expected value from the code, 51 of 51 values derived blind from the references 
 no transcripts". rietx adds no check against gaming or enshrining and no fault-injection
 step at handover.
 
+## Watching a refinement another process runs
+
+Surveyed 2026-12-19 for WP-2391: a window that shows a live view of work another process does.
+The questions were who may write, when the view stops following, and how the mode is shown.
+
+| Program | Following | Coming back to live | Who may write | Status |
+|---|---|---|---|---|
+| Grafana Explore, live tail | scrolling up or Pause stops the view | Resume | the view never writes | checked (manual) |
+| VS Code Live Share | a guest follows the host on joining; editing, moving the cursor or opening another file stops it | a click on the participant | depends on the session's access | checked (manual) |
+| Figma, observation mode | follows the presenter | leave with "Stop following", at the top of the canvas | both | checked (manual); what a canvas click does was not confirmed |
+| HDF5, single writer and multiple readers | a reader calls `refresh` | — | one writer; readers open with `swmr=True` in mode `r` | checked (manual) |
+| COMSOL | plots while solving; Stop returns the current approximation | — | one process | checked (manual) |
+| `less +F`, `tail --follow`, `kubectl --watch`, `gh run watch` | to the end of the file or the run | `F` again in `less` | the view never writes | recall |
+
+What they agree on. A view follows until the person looks elsewhere, and one control follows again.
+New lines keep arriving in the meantime. One process writes and every other one opens for reading.
+
+No refinement program was found that shows a run another process is doing. The search covered this
+file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
@@ -3332,3 +3352,7 @@ Tests an agent writes for its own code (WP-2374, read 2026-12-16):
 - Read through a page fetcher cut at about 40 000 characters, by three agents: https://arxiv.org/html/2510.20270v1 ; https://metr.org/blog/2025-06-05-recent-reward-hacking ; https://arxiv.org/html/2607.01213v1 ; https://arxiv.org/html/2410.21136v1 ; https://arxiv.org/html/2412.14137v1 ; https://arxiv.org/html/2409.09464 (v3) ; https://arxiv.org/html/2610.11835 ; https://arxiv.org/html/2612.22284 ; https://arxiv.org/html/2611.23334 ; https://arxiv.org/html/2606.20158 ; https://code.claude.com/docs/en/best-practices
 - Abstract only: https://arxiv.org/abs/2610.35297 (its HTML page returned 404)
 - Search excerpts only, none read: arXiv:2607.05031; arXiv:2312.13010; arXiv:2501.12862; arXiv:2402.13521; Knight & Leveson (1986), doi 10.1109/TSE.1986.6312924; Kanewala & Bieman (2014), arXiv:1804.01954; the Claude Opus 4 and Sonnet 4 system card; Beck's newsletter; dev.to/chrisships
+
+Watching a refinement another process runs (WP-2391, read 2026-12-19):
+
+- https://docs.aws.amazon.com/grafana/latest/userguide/v9-explore-logs.html ; https://grafana.com/docs/grafana/v9.4/explore/logs-integration ; https://learn.microsoft.com/en-us/visualstudio/liveshare/use/coedit-follow-focus-visual-studio ; https://help.figma.com/hc/en-us/articles/360040322673 ; https://docs.h5py.org/en/3.9.0/swmr.html ; https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_ref_solver.36.111.html

@@ -74,6 +74,8 @@
   import { dropsFor, type StatusReadout } from "./readout";
   import Settings from "./Settings.svelte";
   import Start from "./Start.svelte";
+  import WatchBar from "./WatchBar.svelte";
+  import { WATCHING_WHY, isEdit, looks, watchWords, wentWrong, type Watch } from "./watch";
   import { BOTTOM_TABS, GRAPH_TABS, MODEL_TABS,
            type BottomTab, type GraphTab, type ModelTab } from "./tabs";
 
@@ -382,10 +384,19 @@
   let systemDark = $state(false);
 
   const mod = modifier(typeof navigator === "undefined" ? "" : navigator.platform ?? "");
-  const busy = $derived(run?.state === "running" || run?.state === "cancelling");
+  const running = $derived(run?.state === "running" || run?.state === "cancelling");
+  /** The window shows a project another process refines (WP-2391), or null.
+   *  Everything that edits waits on `busy`, so watching is being busy for
+   *  good; what only reads a finished step waits on `running`, or on nothing. */
+  const watch = $derived<Watch | null>(run?.watch ?? project?.watch ?? null);
+  const watching = $derived(!!watch);
+  const busy = $derived(running || watching);
+  /** Why an edit is refused; the panels have their own words for a run. */
+  const busyWhy = $derived(watching ? WATCHING_WHY : undefined);
+  const modelTabs = $derived(watching ? MODEL_TABS.filter((t) => t.id !== "interactive") : MODEL_TABS);
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
-  const runText = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
+  const runText = $derived(watch ? watchWords(watch, run) : project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
   /** The Map's count while it has a saved series' fits recomputed (WP-2376;
    *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
    *  flight outranks it. */
@@ -907,7 +918,7 @@
     const path = project.path;
     const bind = (text: string) => write({ ...makeLine("call", text), preamble: true });
     bind("import rietx as rx");
-    bind(`p = rx.Project.open(${JSON.stringify(path)})`);
+    bind(`p = rx.Project.open(${JSON.stringify(path)}${watching ? ", read_only=True" : ""})`);
     bind("ref = p.refinement");
     const rwp = result?.statistics?.rwp;
     const nodes = project.n_nodes ?? 0;
@@ -1029,7 +1040,7 @@
   /** Offer the open project's kept edits, or start keeping new ones. */
   async function offerRecovery() {
     const path = project?.path;
-    if (!path) return;
+    if (!path || watching) return;
     recoveryWriter.disarm();
     let kept: any = null;
     try {
@@ -1119,7 +1130,7 @@
    *  `ui` key belongs to what it is about). A refusal, such as the 409 while a
    *  run is in flight, leaves the choice on screen and unkept. */
   async function saveUi(patch: Record<string, unknown>) {
-    if (!project) return;
+    if (!project || watching) return;
     const path = project.path;
     try {
       const doc = await api.patchProject({ ui: patch });
@@ -1370,12 +1381,86 @@
     showBottom = true;
   }
 
+  /** A watched fit is another process's, and stopping it raises there, so the
+   *  press asks first, as `rietx watch` does (WP-1405). */
+  let stopAt = $state<MenuAt | null>(null);
+  let stopButton: HTMLButtonElement | undefined = $state();
+  function askStop() {
+    if (!running || stopAt) return (stopAt = null);
+    const r = stopButton!.getBoundingClientRect();
+    stopAt = { x: r.left, y: r.top };
+  }
+
   async function stop() {
-    if (!busy) return;
+    if (!running) return;
     try {
       run = await api.cancel();
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
+    }
+  }
+
+  /** The last node the Console has been told of, so each edit is written once. */
+  let told: string | null = null;
+  /** What was last read, so a frame that changes none of it reads nothing. */
+  let watchedAt = "";
+  let watchedLog: string | null = null;
+  /** The page's own first read is done. A frame before it waits for it. */
+  let booted = false;
+  let catching = false;
+
+  /** The latest frame of a watching window: the project appeared, the node on
+   *  screen moved, or the other process wrote a step while an older one is
+   *  shown. One read at a time, and the newest frame is read last. */
+  async function catchUp() {
+    if (!booted || catching) return;
+    catching = true;
+    try {
+      for (;;) {
+        const w = run?.watch, at = run?.head ?? null;
+        const key = JSON.stringify([w?.log, at, w?.live_head, w?.n_nodes]);
+        if (!w || w.waiting || key === watchedAt) return;
+        watchedAt = key;
+        if (!project) await loadProject();
+        // made again at this path: its node ids mean other nodes
+        else if (w.log !== watchedLog) await opened(await api.project());
+        else if (at !== project.head || w.n_nodes !== project.n_nodes) await structureMoved();
+        if (w.log !== watchedLog) told = null;
+        watchedLog = w.log;
+        const nodes: any[] = (await api.history()).nodes ?? [];
+        const from = told === null ? nodes.length : nodes.findIndex((n) => n.id === told) + 1;
+        for (const n of nodes.slice(from)) if (isEdit(n)) say("call", n.api_call);
+        told = nodes[nodes.length - 1]?.id ?? null;
+      }
+    } catch (error) {
+      noteUndo((error as Error).message);
+    } finally {
+      catching = false;
+    }
+  }
+
+  /** Show one step, or follow the newest again with null. */
+  async function showStep(node: string | null) {
+    try {
+      project = await api.watchShow(node);
+      await loadResult();
+    } catch (error) {
+      noteUndo((error as Error).message);
+    }
+  }
+
+  /** An editing window on a copy. The tab opens with the press, which a
+   *  browser allows, and is sent to the copy once its server answers. */
+  async function openCopy(): Promise<string> {
+    const tab = window.open("about:blank", "_blank");
+    try {
+      const { url } = await api.watchCopy();
+      if (!tab) return `The copy is open at ${url}`;
+      tab.location.href = url;
+      return "";
+    } catch (error) {
+      tab?.close();
+      return (error as Error).message;
     }
   }
 
@@ -1479,7 +1564,7 @@
 
   /** Every command the frame has, each with its key and the Python it runs
    *  where it runs any (WP-2214 rows 241-242). Later pieces add theirs. */
-  const commands = $derived<Command[]>([
+  const allCommands = $derived<Command[]>([
     { id: "graphs", label: showGraphs ? "Hide the graphs" : "Show the graphs", echo: "",
       key: `${mod}1`, disabled: !project || !showModel, run: toggleGraphs },
     { id: "model", label: showModel ? "Hide the model" : "Show the model", echo: "",
@@ -1489,7 +1574,7 @@
     { id: "report", label: showBottom && bottomTab === "report" ? "Hide the report" : "Show the report",
       echo: "ref.report()", disabled: !project, run: toggleReport },
     { id: "stop", label: "Stop the run", echo: "token.cancel()", key: `${mod}.`,
-      disabled: !busy, run: stop },
+      disabled: !running, run: watching ? askStop : stop },
     { id: "refine", label: touched ? "Apply the edits and refine" : "Refine",
       echo: "ref.fit(data, plan=…)", key: `${mod}Enter`,
       disabled: !project || busy || noPhases || !!invalid, run: () => refine() },
@@ -1521,7 +1606,7 @@
       disabled: !project || busy || noPhases || !!invalid, run: () => refine("cycle") },
     { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
       echo: "", disabled: !project, run: toggleHistory },
-    ...MODEL_TABS.map((t): Command => ({
+    ...modelTabs.map((t): Command => ({
       id: `model:${t.id}`, label: `Show the ${t.label} tab`, echo: "",
       disabled: !project || wf !== "refine", run: () => showModelTab(t.id) })),
     ...graphTabs.map((t): Command => ({
@@ -1549,6 +1634,7 @@
       run: () => (paletteOpen = true) },
     { id: "keys", label: "Keyboard shortcuts", echo: "", key: "?", run: () => (keysOpen = true) },
   ]);
+  const commands = $derived<Command[]>(allCommands.filter((c) => !watching || looks(c.id)));
 
   /** A single letter and the palette command it runs (WP-2214 rows 231, 233,
    *  234). Pressed outside a text field only; `.` and `?` keep their own
@@ -1632,7 +1718,7 @@
       j: toggleBottom,
       k: () => (paletteOpen || !layered) && (paletteOpen = !paletteOpen),
       ",": () => (settingsOpen || !layered) && (settingsOpen = !settingsOpen),
-      ".": stop,
+      ".": watching ? askStop : stop,
     };
     const fn = act[event.key.toLowerCase()];
     if (!fn) return;
@@ -1672,20 +1758,27 @@
       } catch {
         docsUrl = null;
       }
-      await loadProject();
+      // before the project, so a window that watches never draws the start screen
       run = await api.runState();
+      await loadProject();
+      watchedLog = project?.watch?.log ?? null;
+      booted = true;
+      void catchUp();
     })();
     /** The run outcome this page has already reacted to; null until the first
      *  frame, so a reload does not reload for a run that ended before it. */
     let seen: string | null = null;
     const unfollow = follow(
       (event: EngineEvent) => {
+        if (watching && event.kind === "fit_start")
+          write({ ...makeLine("comment", "# the other process started a fit"), run: true });
         write(eventLine(event));
         candidatesPanel?.event(event);
         seriesPanel?.event(event);
       },
       (frame: RunState) => {
         run = frame;
+        if (frame.watch) return void catchUp();
         // a run just ended, keyed on its outcome rather than on having seen a
         // `running` frame: a stage that starts and ends between two frames
         // sends one idle frame with a new status (today's `App.svelte`)
@@ -1728,11 +1821,16 @@
   </svg>
 {/snippet}
 
-<header class="topbar">
+<svelte:head><title>{watch ? `Watching ${projectStem(watch.path)}` : "rietx"}</title></svelte:head>
+
+<header class="topbar" class:watching>
   <button class="ib" aria-pressed={showGraphs} disabled={!project || !showModel}
     onclick={toggleGraphs} aria-label={showGraphs ? "Hide the graphs" : "Show the graphs"}
     title={`${showGraphs ? "Hide" : "Show"} the graphs\n${mod}1`}
     >{@render sideIcon(stacked ? "top" : "left", showGraphs)}</button>
+  {#if watch}
+    <WatchBar {watch} name={projectStem(watch.path)} shown={head} onlive={() => showStep(null)} oncopy={openCopy} />
+  {:else}
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows}>
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
@@ -1744,6 +1842,7 @@
       {pictures} onpicture={(id) => void savePicture(id)} />
   </span>
   <span class="gap"></span>
+  {/if}
   <button class="ib" aria-label="Settings" title={`Settings\n${mod},`}
     aria-haspopup="dialog" aria-expanded={settingsOpen}
     onclick={() => (settingsOpen = !settingsOpen)}>
@@ -1756,7 +1855,10 @@
 </header>
 
 <div class="main" bind:this={mainEl}>
-  {#if !project}
+  {#if !project && watch}
+    <p class="waiting">{#if watch.unreadable}{watch.unreadable}{:else}Waiting for a project at
+      <span class="mono">{watch.path}</span>{/if}</p>
+  {:else if !project}
     <!-- with no project the start screen is the window (WP-2131), between the
          bars, which keep their shape so opening a project moves nothing -->
     <Start {recent} {examples} {busy} {docsUrl} error={openError}
@@ -1815,7 +1917,7 @@
             <Peaks {plotKey} {theme} preview={previewAnswer} {previewError}
               rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
           {:else if graphTab === "background"}
-            <Background {head} {busy} {theme} {say} protocol={protocolKey} holds={pendingHolds}
+            <Background {head} {busy} {watching} {theme} {say} protocol={protocolKey} holds={pendingHolds}
               onhold={(path, held, serverHeld) => paramsPanel?.setHold(path, held, serverHeld)}
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
               onmoved={structureMoved} />
@@ -1915,7 +2017,7 @@
           {/if}
         {:else}
           <div class="tabs" role="tablist" aria-label="Model">
-            {#each MODEL_TABS as t (t.id)}
+            {#each modelTabs as t (t.id)}
               <button class="tab" role="tab" aria-selected={modelTab === t.id} disabled={!project}
                 onclick={() => (modelTab = t.id)}>{t.label}</button>
             {/each}
@@ -1958,7 +2060,7 @@
           {/key}
         {/if}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
-          <Params bind:this={paramsPanel} {head} {busy} {corpus} {say} onmoved={structureMoved}
+          <Params bind:this={paramsPanel} {head} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
             staged={refineMode === "plan"} {planResolved} ongostage={showStage}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
@@ -1977,7 +2079,7 @@
         </div>
         <!-- mounted while hidden too: an edited plan is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "plan"}>
-          <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} {head} {busy}
+          <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} {head} {busy} {busyWhy}
             onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
@@ -1985,7 +2087,7 @@
         </div>
         <!-- mounted while hidden too: an edited buffer is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "text"}>
-          <Text bind:this={textPanel} {head} {busy} {say} dark={theme === "dark"}
+          <Text bind:this={textPanel} {head} {busy} readonly={watching} {say} dark={theme === "dark"}
             active={!wfSteps && showModel && modelTab === "text"}
             name={project?.path ? projectStem(project.path) : "project"}
             onmoved={structureMoved} onapply={applyFromText}
@@ -1996,7 +2098,7 @@
             onpending={(edited, why) => { textEdited = edited; textWhy = why; }} />
         </div>
         {/key}
-        {#if !wfSteps}
+        {#if !wfSteps && !watching}
           <ActionBar bind:mode={refineMode} {touched} {invalid}
             {busy} {blocked} stats={barStats} stages={project?.doc?.plan?.stages?.length ?? null} onapply={() => applyPending()}
             onrevert={revertPending} onrefine={() => refine()} />
@@ -2047,7 +2149,7 @@
         <!-- keyed on the project: two projects' heads can share an id, and
              History re-reads only when its head changes -->
         {#key opens}
-          <History {head} {busy} {say} view={historyView} compared={compared?.id ?? null}
+          <History {head} {busy} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => (compared = c)}
             onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
         {/key}
@@ -2056,7 +2158,7 @@
         <!-- keyed on the project, as History is: a head id names a node of
              one project only -->
         {#key opens}
-          <Report {head} {busy} {say} bind:applied shown={bottomTab === "report"}
+          <Report {head} {busy} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
@@ -2070,11 +2172,11 @@
     onclick={toggleBottom} aria-label={showBottom ? "Hide the console" : "Show the console"}
     title={toggleTitle(!!project, showBottom, mod)}
     >{@render sideIcon("bottom", !!project && showBottom)}Console</button>
-  <span class="run" role="status" title={runSlot}>{runSlot}</span>
+  <span class="run" class:bad={runText && wentWrong(watch)} role="status" title={runSlot}>{runSlot}</span>
   <!-- the slot is kept while no run is in flight, so Stop appearing moves nothing -->
   <span class="stopslot">
-    <button class="ghost" class:gone={!busy} disabled={!busy} onclick={stop}
-      title={`Stop the run\n${mod}.`}>Stop</button>
+    <button class="ghost" class:gone={!running} disabled={!running} bind:this={stopButton}
+      onclick={watching ? askStop : stop} title={`Stop the run\n${mod}.`}>Stop</button>
   </span>
   <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom}>
     {#if reading}
@@ -2096,6 +2198,13 @@
   <Menu at={wfAt} label="Workflows" anchor={wfButton}
     items={WORKFLOWS.map((w) => ({ id: w.id, label: menuLabel(w), checked: w.id === wf, radio: true }))}
     onchoose={chooseWorkflow} onclose={() => (wfAt = null)} />
+{/if}
+
+{#if stopAt && running}
+  <Menu at={stopAt} label="Stop the run" anchor={stopButton} onclose={() => (stopAt = null)}
+    items={[{ id: "stop", label: "Stop the other process's fit",
+              title: "Its fit raises RefinementCancelled and keeps the stages it finished" }]}
+    onchoose={() => void stop()} />
 {/if}
 
 {#if newOpen}
@@ -2137,6 +2246,21 @@
   .topbar {
     height: var(--frame-h);
     border-bottom: 1px solid var(--line);
+  }
+
+  /* the mode at a glance: the one bar no editing window draws this way */
+  .topbar.watching {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bar));
+  }
+
+  .waiting {
+    margin: auto;
+    padding: 16px;
+    color: var(--muted);
+  }
+
+  .run.bad {
+    color: var(--bad);
   }
 
   .statusbar {

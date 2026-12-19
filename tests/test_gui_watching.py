@@ -287,8 +287,10 @@ def test_looking_back_stops_following_until_asked(root, agent, window):
     assert session.result()["result"]["statistics"]["rwp"] > rwp
     # the history still says where the agent stands, and grows as it works
     agent.do("p.refinement.set_vary(['phases.0.cell.a'], False)")
+    kept = session.project.refinement.result_
     frame = _look(session)
     assert frame["head"] == nodes[2]
+    assert session.project.refinement.result_ is kept  # nothing recomputed for it
     assert frame["watch"]["live_head"] == session.history()["head"] != nodes[-1]
     assert len(session.history()["nodes"]) == len(nodes) + 1
     assert session.show({"node_id": None})["head"] == frame["watch"]["live_head"]

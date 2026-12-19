@@ -32,6 +32,9 @@ event console, both updating as you fit. A region they have zoomed into stays
 zoomed while the stages go past, which is what makes it worth their attention
 rather than a picture they have to re-find their place in after every stage.
 
+Where you refine a `.rex` project, `rietx gui --watch PROJECT` gives them more:
+the parameters, the history and the report, updating as each step lands.
+
 Give them the command and the port, and say which run is yours if the directory
 holds several. Name the run as you start it, with `label=` on the fit verb
 (9c.32). Unnamed, its label is the working directory's name, so in a shared tree
@@ -67,9 +70,9 @@ offset)` returns events from a byte offset with the next offset, and
 in the run is the termination view as `print(result)` gives it, which is the
 cheapest way to see how a fit ended without recomputing anything.
 
-The reader constructs nothing on purpose. `Project.open` appends an annotation
-to a project's history before you have done anything, so opening a project to
-look at a run would change the thing you came to look at.
+The reader constructs nothing on purpose. A plain `Project.open` appends an
+annotation to a project's history, which changes the thing you came to look at;
+`Project.open(path, read_only=True)` does not.
 
 *(Measured: WP-1406, against rietx 1.4.0 — `discover` returned the
 run, `read_run` its id, `tail_events` 87 events at offset 30782 with 0 bad
