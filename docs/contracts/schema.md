@@ -947,6 +947,11 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
+Also in 0.63 (WP-1969, #933): ``PeakFlag`` gains ``residue_misfit``, written
+only by ``index_residue`` on a pick standing on the subtracted phase's
+profile.  Additive: no existing list carries it, and an older build refuses
+a list that does.
+
 Also in 0.63 (#1395's review): ``SeriesResult`` refuses two patterns, across
 ``entries`` and ``failures``, under one name, the label or the index where the
 label is empty, which is how every series diagnostic's ``where`` names its
