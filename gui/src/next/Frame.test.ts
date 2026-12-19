@@ -234,6 +234,28 @@ describe("the panels", () => {
     }
   });
 
+  // the covered graph stays mounted, so its menus' rows must leave the palette
+  // by themselves: saved from there, its picture had no width
+  it("keep a covered graph's rows out of the palette", async () => {
+    await boot();
+    const graphRows = () => {
+      key("k");
+      const found = [...document.querySelectorAll(".panel li .label")]
+        .filter((e) => e.textContent!.startsWith("Pattern graph: ")).length;
+      key("k");
+      return found;
+    };
+    expect(graphRows()).toBeGreaterThan(0);
+    byLabel("Show the console")!.click();
+    flushSync();
+    byLabel("Maximise the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBe(0);
+    byLabel("Restore the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBeGreaterThan(0);
+  });
+
   it("keep a dragged width with the project once the drag ends, not per pixel (row 251)", async () => {
     await boot();
     patchProject.mockClear();

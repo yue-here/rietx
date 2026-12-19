@@ -243,6 +243,91 @@ def test_a_run_starts_and_stops_under_a_maximised_panel(browser, gui):  # noqa: 
     page.close()
 
 
+@pytest.mark.parametrize("density", ["reading", None, "compact"])
+def test_the_maximise_button_stays_inside_a_narrow_window(browser, gui, density):  # noqa: F811
+    """The History tab's strip is the widest; at 400 px it pushed the button out."""
+    url, client = gui
+    client.post("/api/settings", {"ui": {"density": density}})
+    page = _open_next(browser, url, 400)
+    _toggle(page)
+    for tab in ("Console", "History", "Report"):
+        page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
+        if tab == "History":
+            # a long session's count, as wide as the maintainer's 105
+            page.evaluate("document.querySelector('.bottom .count').textContent = '105'")
+        _frames(page)
+        at = page.get_by_role("button", name=MAXIMISE, exact=True).bounding_box()
+        assert at["x"] + at["width"] <= 400, (tab, at)
+    assert not page.errors, page.errors
+    page.close()
+
+
+def test_delete_leaves_a_covered_graph_alone(browser, gui):  # noqa: F811
+    """A maximised panel covers the graphs and keeps them mounted. A region
+    selected before it must survive a Delete pressed over the Console."""
+    url, client = gui
+    regions = lambda: client.get("/api/project")[1]["doc"]["excluded_regions"]  # noqa: E731
+    page = _open_next(browser, url, 1440)
+    page.wait_for_selector(".plot .host .u-over")
+    _frames(page)
+    box = page.locator(".plot .host .u-over").first.bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + 40, button="right")
+    page.get_by_role("menuitem", name="Exclude a region…").click()
+    x0, x1 = box["x"] + box["width"] * 0.70, box["x"] + box["width"] * 0.76
+    y = box["y"] + box["height"] * 0.5
+    page.mouse.move(x0, y)
+    page.mouse.down()
+    page.mouse.move(x1, y, steps=12)
+    page.mouse.up()
+    for _ in range(60):
+        _frames(page)
+        if regions():
+            page.mouse.click((x0 + x1) / 2, y)
+            if page.locator(".selbar").count():
+                break
+    try:
+        assert page.locator(".selbar").count() == 1
+        kept = regions()
+        assert len(kept) == 1, kept
+        _toggle(page)
+        page.get_by_role("button", name=MAXIMISE, exact=True).click()
+        page.keyboard.press("Delete")
+        page.wait_for_timeout(300)
+        assert regions() == kept
+        page.get_by_role("button", name=RESTORE, exact=True).click()
+        page.keyboard.press("Delete")
+        for _ in range(60):
+            if not regions():
+                break
+            _frames(page)
+        assert regions() == []
+        assert not page.errors, page.errors
+    finally:
+        client.post("/api/project", {"excluded_regions": []})
+        page.close()
+
+
+def test_a_maximised_panel_never_comes_back_over_an_open_dialog(browser, gui):  # noqa: F811
+    """The choice outlives hiding the panel, and the Instrument dialog is drawn
+    inside the model the panel covers. The key showed the panel over the dialog,
+    which vanished with its typed edits and still took Esc."""
+    url, _ = gui
+    page = _open_next(browser, url, 1440)
+    _toggle(page)
+    page.get_by_role("button", name=MAXIMISE, exact=True).click()
+    _toggle(page)
+    page.get_by_role("button", name="Instrument actions", exact=True).click()
+    page.get_by_role("menuitem", name="Source and geometry…", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Instrument")
+    dialog.wait_for()
+    page.keyboard.press("ControlOrMeta+j")
+    _frames(page)
+    assert page.locator("section.bottom").count() == 1
+    assert dialog.is_visible()
+    assert not page.errors, page.errors
+    page.close()
+
+
 #: The compared node's legend label: its whole text, and whether the ink of its
 #: first word lies inside the box the label is cut to.
 LABEL = """() => {

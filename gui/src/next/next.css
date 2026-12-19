@@ -364,6 +364,22 @@ input[type="checkbox"]:disabled {
   cursor: default;
 }
 
+/* In a window too narrow for the History tab's strip, the bottom panel's
+   words close up, so its maximise button stays inside the window (WP-2387). */
+@media (max-width: 480px) {
+  .bottom > .tabs {
+    gap: 0;
+  }
+
+  .bottom > .tabs > .tab {
+    padding: 0 4px;
+  }
+
+  .bottom > .tabs .segmented > button {
+    padding: 0 4px;
+  }
+}
+
 /* A workflow's step strip, across the model panel (the prototype's, round 4
    and round 11): each step a borderless button holding its number in a ring
    and its name, the current one raised on the hover ground in the text ink,

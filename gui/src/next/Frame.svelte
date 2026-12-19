@@ -308,6 +308,12 @@
    *  The panel's own chrome is its width less the box's, so the need is the
    *  panel's width plus `extra`. A stored or dragged width wins. */
   function atomWidth(extra: number | null, at: string | null) {
+    // under a maximised bottom panel the tables have no box to measure, and
+    // a report of no need would hold the next project's panel at its floor
+    if (filled) {
+      lastTable = null;
+      return;
+    }
     const need = extra === null || !modelEl ? 0
       : Math.ceil(modelEl.getBoundingClientRect().width + extra);
     lastTable = { head: at, need };
@@ -1370,6 +1376,13 @@
     showBottom = true;
   }
 
+  // the model's own dialogs (Instrument, Space group, Scans) are drawn inside
+  // it, so a panel left maximised would come back over an open one and hide it,
+  // still taking Esc. It opens at its own height under the dialog instead
+  $effect(() => {
+    if (filled && modelEl?.querySelector('[aria-modal="true"]')) maxed = false;
+  });
+
   /** `/`: the Parameters tab's filter box, with the model shown and the tab
    *  chosen first, as today's page did (WP-2214 rows 83, 234). */
   async function focusParamFilter() {
@@ -1499,9 +1512,9 @@
   const menuRowCommands = $derived<Command[]>([
     ...menuCommands("File", fileMenuRef?.rows() ?? [], (id) => fileMenuRef?.runRow(id))
       .filter((c) => c.id !== "File:new"),
-    ...(patternPanel ? menuCommands("Pattern graph", patternPanel.menuRows(),
+    ...(graphsUp && patternPanel ? menuCommands("Pattern graph", patternPanel.menuRows(),
                                     (id) => patternPanel?.runMenuRow(id)) : []),
-    ...(structurePanel ? menuCommands("Structure graph", structurePanel.menuRows(),
+    ...(graphsUp && structurePanel ? menuCommands("Structure graph", structurePanel.menuRows(),
                                       (id) => structurePanel?.runMenuRow(id)) : []),
   ]);
 
@@ -1835,7 +1848,7 @@
               groups={wf === "index" ? peaksPayload?.groups ?? null : null}
               candidate={wf === "index" ? candidateLines : null}
               candidateHover={wf === "index" ? candidateHover : null}
-              {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
+              onscreen={graphsUp} {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
               bind:selectedPeak bind:hoveredPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
               onpeakundo={() => {
@@ -1857,7 +1870,7 @@
             <Background {head} {busy} {theme} {say} protocol={protocolKey} holds={pendingHolds}
               onhold={(path, held, serverHeld) => paramsPanel?.setHold(path, held, serverHeld)}
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
-              onmoved={structureMoved} />
+              onmoved={structureMoved} onscreen={graphsUp} />
           {:else if graphTab === "structure"}
             <Structure bind:this={structurePanel} saveAt={structureSaveAt} {head} {busy} {theme} {say}
               values={sliderValues}
