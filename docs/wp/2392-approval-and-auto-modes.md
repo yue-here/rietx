@@ -54,7 +54,7 @@ approving part of a proposal: the person may make an earlier step current in His
 
 - [x] The mode, the answers and the fallbacks in the server, with tests
 - [x] `Proposal.status` and `waiting_because`, `AttachedGui.proposal_mode`
-- [ ] The control and the notice on the page, with browser tests
+- [x] The control and the notice on the page, with browser tests
 - [ ] The manual, the practice survey, the skill row
 - [ ] An agent trial in each mode
 - [ ] The maintainer's eye on the screens, then the close
