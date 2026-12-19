@@ -103,7 +103,7 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     assert again.order == tree.order and again.head == moved
     assert "(waiting): one more width" in str(attach(state_dir=state))
     session.history_checkout({"node_id": out.node})
-    assert "(accepted): one more width" in str(attach(state_dir=state))
+    assert "(current): one more width" in str(attach(state_dir=state))
     assert ref.structure.model_dump_json() != before[3]
 
 

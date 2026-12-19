@@ -62,8 +62,9 @@ SERVERS_DIR_NAME = "servers"
 PROPOSED_NOTE = "proposed"
 PROPOSED_FROM_NOTE = "proposed_from"
 #: The settings the offered step was fitted under that are not the person's,
-#: by name, on the step offered; and the person's answer to it, ``accepted`` or
-#: ``declined``, absent while they have given none (WP-2392).
+#: by name, on the step offered; and what became of it, absent while it waits
+#: (WP-2392).  ``accepted``: it was made current, by Accept, by auto or by a move
+#: to its step.  ``declined``: by Decline or Go back.
 PROPOSED_SETTINGS_NOTE = "proposed_settings"
 PROPOSAL_ANSWER_NOTE = "proposal_answer"
 
@@ -234,12 +235,12 @@ class Proposal:
     #: are not the person's, as ``[theirs, yours]``.  Make current does not
     #: change their project's, so their next fit uses their own.
     settings_differ: dict[str, Any]
-    #: ``"accepted"``: the window is in auto mode and made it current, so the
+    #: ``"current"``: the window is in auto mode and made it current, so the
     #: person's working state is ``node``.  ``"waiting"``: their working state
     #: has not moved, and they will accept or decline it.  This is the answer at
     #: the moment of proposing; ``print(attach())`` says what became of it.
-    status: Literal["waiting", "accepted"]
-    #: Why it waits, in a sentence; ``None`` when it was accepted.
+    status: Literal["waiting", "current"]
+    #: Why it waits, in a sentence; ``None`` when it is current.
     waiting_because: str | None
 
     def __str__(self) -> str:
@@ -252,8 +253,8 @@ class Proposal:
         for name, (theirs, yours) in self.settings_differ.items():
             lines.append(f"  your copy's {name} is {yours!r} and theirs {theirs!r}; "
                          "their next fit uses their own, so tell them")
-        if self.status == "accepted":
-            lines.append(f"  accepted: the window is in auto mode, so {self.node} is "
+        if self.status == "current":
+            lines.append(f"  current: the window is in auto mode, so {self.node} is "
                          "now the person's working state. They can go back to their "
                          "own step")
         else:
@@ -350,8 +351,8 @@ class AttachedGui:
                 # taken outside a window (`ref.checkout`), it has no answer
                 answer = n["notes"].get(PROPOSAL_ANSWER_NOTE,
                                         "accepted" if on_line else "waiting")
-                if answer == "accepted" and not on_line:
-                    answer = "accepted, and not their working state now"
+                if answer == "accepted":
+                    answer = "current" if on_line else "was current, and they left it"
                 lines.append(f"  proposed {n['id']} ({answer}): "
                              f"{n['notes'][PROPOSED_NOTE]}")
         lines.append("  " + {

@@ -1,6 +1,6 @@
 # WP-2392 — the person chooses whether an agent's proposal waits for them
 
-Milestone: agent-access · Status: 🔄 2026-12-19 — built and tried by two agents; the screens and two names wait for the maintainer
+Milestone: agent-access · Status: ✅ 2026-12-19 — the mode menu, the notice and the answers an agent reads, PR #2383
 Depends on: 2391 soft (the viewer draws the same top bar, and has no proposal to answer)
 
 ## Goal
@@ -44,20 +44,22 @@ Surveyed 2026-12-19 from each product's own pages:
 
 **The blind check** (`decision-check`, 2026-12-19; it had met some of the picks in code comments).
 It agreed with every row above and widened one: an undo counts as leaving a proposal, as Go back
-does. Where it differed, the call is under § Open.
+does. Where it differed, the call went to him, below.
 
-### Open, for the maintainer
+### Answered by the maintainer, 2026-12-19
 
-1. **The look and the place** of the menu and the notice (a visual question, his by
-   `docs/rulings.md` § Triggers).
-2. **Two names an agent reads**: `AttachedGui.proposal_mode` and `Proposal.waiting_because`. The
-   values `approval` and `auto` are his words.
-3. **The status word.** `accepted` is also what auto writes. One trial agent noted that it reads
-   as if a person had agreed. The blind check leans to `current`, after the page's "Make current".
-4. **Make current and ⌘Z still empty the graph** until the next fit, as WP-2389 left them. Accept,
-   auto and Go back recompute it, in about 130 ms on the example. The blind check would change
-   every checkout here, under Rule 5's convention test. It is left, because those two also land on
-   steps that ran no fit, and the graph would draw an edited model's curve as "Last fit".
+The five questions went to him with a suggested answer each. He took them together, in answer to
+one message that also asked about the usage limit, so each is recorded as *accepted as suggested* and
+none is a quoted ruling.
+
+1. The menu and the notice stay in the top bar for now. The panel (`agent-access.md` § The panel)
+   moves Accept and Decline later.
+2. The `Agent` menu always shows.
+3. The words stay: Approval, Auto, "Agent proposes", "Agent's fit is current", Accept, Decline, Go
+   back. So do the names `proposal_mode` and `waiting_because`.
+4. A proposal the window took has the status `current`. It was `accepted`, which reads as if a
+   person had agreed. The note in the history keeps `accepted` and `declined`.
+5. Redrawing the fit after Make current or ⌘Z is a separate change, WP-2390 § Follow-ons row G.
 
 The window calls the proposer "Agent". Nothing tells it more, and a step that names its author is a
 stored-format change (WP-2390 row B).
@@ -74,7 +76,7 @@ approving part of a proposal: the person may make an earlier step current in His
 - [x] The control and the notice on the page, with browser tests
 - [x] The manual, the practice survey, the skill row
 - [x] An agent trial in each mode
-- [ ] The maintainer's eye on the screens, then the close
+- [x] The maintainer's answers, the marks made once, the bar's new alignment, then the close
 
 ## Acceptance
 
@@ -83,6 +85,24 @@ approving part of a proposal: the person may make an earlier step current in His
 ```
 
 ## Handover log
+
+- **2026-12-19 (3rd session)** — PR #2383, closed. The maintainer took the five suggested answers, so a
+  person can let their agent's fits through or approve each one, and nothing here waits on him. An
+  agent now hears once what became of a proposal. Before, the window announced the same acceptance again at
+  every later move to that fit, which a trial of the agent panel had shown.
+
+  *Done.* `history_checkout` marks and announces only a proposal not yet accepted. The fix is the one on the
+  throwaway branch `mvp-agent-panel` (`ab43e9b40`), taken by hand. Its siblings were checked in one test: a second Decline
+  is refused, and undo, redo and a reopen add no answer. `Proposal.status` is `current` where it was
+  `accepted`, and `print(attach())` says `current`, or that the person left it. The menu follows the bar's
+  alignment rule (WP-2387), and a browser test holds it in three states at three densities. That test fails when one
+  word is moved by 1 px.
+
+  *Measured.* @@GATES@@
+
+  *Gotchas.* WP-2391's PR #2381 now lands after this one, so it resolves the three conflicts named below.
+
+  *Next.* WP-2390 row C, one writer for a project, then the panel (`agent-access.md` § The order).
 
 - **2026-12-19 (2nd session)** — PR #2383, a draft. A person can now choose, in the window, whether their agent's
   proposals wait for them or become their fit at once. The window says when one lands, why, and how

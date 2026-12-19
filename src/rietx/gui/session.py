@@ -4844,8 +4844,10 @@ class GuiSession:
         # the model is no longer the one the last run left, so neither its
         # record nor its Rwp describes what is on screen (WP-2389)
         with self._cond:
-            # a proposal made current is accepted, whichever control did it
-            steps = self._proposals(p.refinement._head_id)
+            # a proposal made current is accepted, whichever control did it, and
+            # once: every later checkout onto its line finds it again
+            steps = [k for k in self._proposals(p.refinement._head_id)
+                     if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != "accepted"]
             self._agent_note(steps, "accepted")
             self._agent_n += bool(steps)
             self._run = _idle_run()
@@ -4986,7 +4988,7 @@ class GuiSession:
         return {"nodes": added, "node": added[-1], "parent": parent, "why": why,
                 "rwp_before": rwp(parent), "rwp": rwp(added[-1]),
                 "settings_differ": differ,
-                "status": "accepted" if held is None else "waiting",
+                "status": "current" if held is None else "waiting",
                 "waiting_because": None if held is None else WAITING[held]}
 
     # ------------------------------------------------------------------

@@ -8,6 +8,7 @@ vanishes when declined; a way back that lands somewhere else.
 from __future__ import annotations
 
 import inspect
+import json
 import shutil
 import threading
 import time
@@ -15,7 +16,7 @@ from typing import get_args
 
 import pytest
 
-from rietx.gui import AttachError, GuiSession, attach, attached, serve
+from rietx.gui import AttachError, GuiError, GuiSession, attach, attached, serve
 from rietx.gui.attached import PROPOSAL_ANSWER_NOTE, WAITING, AttachedGui, Proposal
 from rietx.gui.server import PERSON_ROUTES, ROUTES
 from rietx.project import Project
@@ -95,7 +96,7 @@ def test_accept_makes_it_current_with_its_fit_on_screen_and_go_back_returns(wind
     # the curve and the report are the proposed fit's, with no fit run here
     assert session.result()["result"]["statistics"]["rwp"] == pytest.approx(out.rwp, rel=1e-9)
     assert session.report()["report"]
-    assert "(accepted)" in str(attach(state_dir=state))
+    assert "(current)" in str(attach(state_dir=state))
     back = session.agent_answer({"node_id": out.node, "answer": "go_back"})
     assert back["head"] == _head(session) == mine and back["notice"] is None
     assert out.node in session.project.history.nodes
@@ -121,6 +122,50 @@ def test_decline_moves_nothing_and_deletes_nothing(window):
     assert str(attach(state_dir=state)).count("(declined)") == 2
 
 
+def _answers(project, step):
+    """Every answer the log holds for ``step``, in order: a reader of the log, such
+    as an agent waiting for one, hears each."""
+    lines = (project.path / "history.jsonl").read_text(encoding="utf-8").splitlines()
+    notes = [a["notes"] for line in lines if (a := json.loads(line).get("annotation"))
+             and a["node_id"] == step]
+    return [n[PROPOSAL_ANSWER_NOTE] for n in notes if PROPOSAL_ANSWER_NOTE in n]
+
+
+def test_a_proposal_is_answered_once(window):
+    """Marked accepted when it becomes current, and by no later checkout onto its
+    line; the same for a decline, an undo and redo across it, and a reopen."""
+    session, state, project = window
+    live = attach(state_dir=state)
+    mine, copy = _head(session), live.copy_project()
+    _edit(copy, 0.004)
+    step = live.propose(copy, "a zero shift").node
+    session.agent_answer({"node_id": step, "answer": "accept"})
+    assert _answers(session.project, step) == ["accepted"]
+    said = session._agent_n
+    _edit(session.project, 0.005)
+    after = _head(session)
+    for node in (step, after, mine, step, after):  # undo twice, redo twice
+        session.history_checkout({"node_id": node})
+    assert _answers(session.project, step) == ["accepted"]
+    assert session._agent_n == said
+    # declined: the second press is refused, and a move of the person's own adds none
+    _edit(copy, 0.006)
+    other = live.propose(copy, "another").node
+    session.agent_answer({"node_id": other, "answer": "decline"})
+    with pytest.raises(GuiError):
+        session.agent_answer({"node_id": other, "answer": "decline"})
+    session.history_checkout({"node_id": mine})
+    assert _answers(session.project, other) == ["declined"]
+    session.history_checkout({"node_id": step})
+    path = session.project.path
+    session.project_close()
+    session.project_open({"path": str(path)})
+    assert (_answers(session.project, step), _answers(session.project, other)) == (
+        ["accepted"], ["declined"])
+    session.history_checkout({"node_id": step})
+    assert _answers(session.project, step) == ["accepted"]
+
+
 def test_auto_does_not_bring_back_a_fit_the_person_undid(window):
     """Undo is a plain checkout, and the step it lands on is on the line of the
     agent's next proposal."""
@@ -129,7 +174,7 @@ def test_auto_does_not_bring_back_a_fit_the_person_undid(window):
     live = attach(state_dir=state)
     mine, copy = _head(session), live.copy_project()
     _edit(copy, 0.002)
-    assert live.propose(copy, "try 1").status == "accepted"
+    assert live.propose(copy, "try 1").status == "current"
     session.history_checkout({"node_id": mine})
     _edit(copy, 0.003)
     out = live.propose(copy, "try 2")
@@ -146,7 +191,7 @@ def test_auto_takes_each_and_go_back_returns_to_the_persons_own_step(window):
     for n, value in enumerate((0.002, 0.003, 0.004), start=1):
         _edit(copy, value)
         out = live.propose(copy, f"try {n}")
-        assert (out.status, out.waiting_because) == ("accepted", None)
+        assert (out.status, out.waiting_because) == ("current", None)
         assert "now the person's working state" in str(out)
         assert _head(session) == out.node
     notice = _notice(session)
@@ -243,7 +288,7 @@ def test_changing_the_mode_takes_nothing_that_waits(window):
     # the next one starts from the person's step, through the one that waits
     _edit(copy, 0.003)
     out = live.propose(copy, "more")
-    assert out.status == "accepted" and _notice(session)["count"] == 2
+    assert out.status == "current" and _notice(session)["count"] == 2
 
 
 def test_what_auto_took_is_said_while_an_older_proposal_waits(window):
@@ -257,7 +302,7 @@ def test_what_auto_took_is_said_while_an_older_proposal_waits(window):
     session.agent_mode({"mode": "auto"})
     _edit(second, 0.003)
     out = live.propose(second, "another line")
-    assert out.status == "accepted" and _head(session) == out.node
+    assert out.status == "current" and _head(session) == out.node
     answer = session.agent()
     assert answer["notice"]["node"] == waiting.node
     assert answer["taken"] == {"node": out.node, "why": "another line"}
@@ -310,7 +355,7 @@ def test_a_proposal_taken_outside_the_window_is_not_asked_about(window):
     session.project.refinement.checkout(out.node)
     _edit(session.project, 0.003)
     assert _notice(session) is None
-    assert "(accepted): a zero shift" in str(attach(state_dir=state))
+    assert "(current): a zero shift" in str(attach(state_dir=state))
 
 
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])

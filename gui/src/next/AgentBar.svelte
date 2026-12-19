@@ -179,7 +179,7 @@
     <button class="mbtn mode" bind:this={control} aria-haspopup="menu" aria-expanded={!!menuAt}
       title={`What an agent's proposal does in this window\n${mode.says}`} onclick={openMenu}
       ><span class="wide">Agent:{" "}</span>{mode.label}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
-        ><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
+        ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
     {#if menuAt}
       <Menu at={menuAt} label="What an agent's proposal does" anchor={control} onclose={() => (menuAt = null)}
         items={MODES.map((m) => ({ id: m.id, label: `${m.label}: ${m.does}`, title: m.says, radio: true, checked: m.id === mode.id }))}

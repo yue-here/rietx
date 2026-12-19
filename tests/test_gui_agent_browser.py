@@ -24,6 +24,7 @@ pytest.importorskip("playwright")
 from playwright.sync_api import expect  # noqa: E402
 
 from tests.test_gui_agent_modes import fitted  # noqa: E402, F401
+from tests.test_gui_bottom_panel_browser import _lined_up  # noqa: E402
 from tests.test_gui_layout_browser import _frames, browser  # noqa: E402, F401
 
 pytestmark = pytest.mark.xdist_group("gui-agent")
@@ -35,7 +36,7 @@ def window(fitted, tmp_path, browser):  # noqa: F811
     shutil.copytree(fitted, tmp_path / "fap.rex")
     session = GuiSession(Project.open(tmp_path / "fap.rex"), state_dir=tmp_path / "state")
     server = serve(session, port=0, open_browser=False, block=False)
-    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     page.goto(f"http://127.0.0.1:{server.server_address[1]}/")
@@ -161,7 +162,7 @@ def test_the_graph_follows_auto_while_an_older_proposal_waits(window):
     _choose(page, "Auto")
     _edit(second, 0.2)
     with page.expect_response(lambda r: r.url.endswith("/api/result/curves")):
-        assert live.propose(second, "far off").status == "accepted"
+        assert live.propose(second, "far off").status == "current"
     expect(page.locator(".topbar .notice")).to_contain_text("left waiting")
     rwp = session.result()["result"]["statistics"]["rwp"]
     expect(page.locator("section.graphs")).to_contain_text(f"{rwp:.2%}".replace("%", " %"))
@@ -220,3 +221,39 @@ def test_a_narrow_window_keeps_the_answers_in_reach(window):
             assert box and box["x"] >= 0 and box["x"] + box["width"] <= width, (width, name, box)
     _button(page, "Decline").click()
     expect(page.locator(".topbar .notice")).to_have_count(0)
+
+
+@pytest.mark.parametrize("density", ["reading", "default", "compact"])
+def test_the_menu_and_the_notice_keep_the_bar_s_baseline(window, density):
+    """`gui/STYLE.md` § Type: a row's words share one baseline, and an icon is
+    centred on their capitals. Each state of the notice puts other words there."""
+    session, state, page = window
+    session.settings_patch({"ui": {"density": density}})
+    page.reload()
+    page.wait_for_selector(".topbar .mode")
+
+    def check(*words):
+        page.mouse.move(700, 400)
+        _frames(page)
+        texts = _lined_up(page, "header.topbar", words)
+        assert set(words) <= {name for name, _, _ in texts}, texts
+
+    check("Approval")
+    copy = attach(state_dir=state).copy_project()
+    copy.fit()
+    attach(state_dir=state).propose(copy, "fitted again")
+    page.wait_for_selector(".topbar .notice")
+    check("Agent proposes", "fitted again", "Compare", "Accept", "Decline", "Approval")
+    _button(page, "Accept").click()
+    expect(_button(page, "Go back")).to_be_enabled()
+    check("Agent's fit is current", "Compare", "Go back", "Approval")
+    _choose(page, "Auto")
+    _button(page, "Go back").click()
+    expect(page.locator(".topbar .notice")).to_have_count(0)
+    page.locator(".params input[type=checkbox]").first.click()
+    second = attach(state_dir=state).copy_project(into=state / "second")
+    _edit(second, 0.02)
+    page.wait_for_timeout(900)  # the recovery copy is how auto knows of the edit
+    attach(state_dir=state).propose(second, "another")
+    page.wait_for_selector(".topbar .notice")
+    check("You have unapplied edits.", "Accept", "Decline", "Auto")
