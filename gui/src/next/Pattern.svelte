@@ -142,7 +142,7 @@
     previewError?: string;
     /** the curves each fetch drew, which the sliders' ranges are measured from */
     oncurves?: (curves: Curves | null) => void;
-    /** the History tab's compared node: its step's name and its curve on its
+    /** the History tab's compared node: its number and step, and its curve on its
      *  own channels (WP-2211), or null */
     compared?: { label: string; tt: Float64Array; y: Float64Array } | null;
     /** how the last fit ran, in words (`./howran.ts`, WP-2227), said beside its Rwp */

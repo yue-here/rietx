@@ -2005,7 +2005,7 @@ def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_fact
         assert drawn > drawn_before + 50, (drawn_before, drawn)
         compare.click()
         page.wait_for_function("() => ![...document.querySelectorAll('.legend .gut')]"
-                               ".some((b) => b.textContent.trim() === 'scale')")
+                               ".some((b) => b.textContent.trim().endsWith(' scale'))")
         _frames(page)
         moved += _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
         # off again: back near where it started (the observed crosses'
@@ -2624,7 +2624,7 @@ SWEEP_STATES = [
 #: project's head (a checkout, an apply) would change every later state's page.
 SWEEP_SKIP = re.compile(
     r"^(Hide the graphs|Show the graphs|Hide the model|Show the model|Hide the console|"
-    r"Show the console|No findings|\d+ findings?|Stop|Refine.*|Apply.*|Run.*|Pick.*|"
+    r"Show the console|Maximise the panel|No findings|\d+ findings?|Stop|Refine.*|Apply.*|Run.*|Pick.*|"
     r"Refit.*|Index.*|Check out.*|Restore.*|Branch.*|Adopt.*)$")
 
 #: Every pressable control in a region, visible and enabled, with an index into

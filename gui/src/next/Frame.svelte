@@ -178,6 +178,10 @@
   let showGraphs = $state(true);
   let showModel = $state(true);
   let showBottom = $state(false);
+  /** The bottom panel fills the window's main area (WP-2387), as VS Code's
+   *  Maximize Panel does. The choice outlives hiding the panel, as VS Code's
+   *  does, and no more than the window: which panels show is not kept either. */
+  let maxed = $state(false);
   let graphTab = $state<GraphTab>("pattern");
   /** the graphs the series strip sits under (WP-2243 task 8) */
   const SERIES_STRIP_TABS: readonly GraphTab[] = ["pattern", "trends", "map"];
@@ -264,6 +268,8 @@
   const UI_BOTTOM_HEIGHT = "console_height";
   const MODEL_DEFAULT = 785;
   const BOTTOM_DEFAULT = 200;
+  /** the bottom panel's floor: its tab row and a couple of lines */
+  const BOTTOM_MIN = 90;
   let modelWidth = $state(MODEL_DEFAULT);
   /** the width the model is drawn at, which a narrow window holds under
    *  `modelWidth` so the graphs keep their tab strip (WP-2231); a drag starts
@@ -370,7 +376,9 @@
     // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
     modelWidth = sized ? w : opening(wf);
     if (lastTable && measures(lastTable.head)) takeTable(lastTable.need);
-    bottomHeight = typeof h === "number" && h > 0 ? h : BOTTOM_DEFAULT;
+    // under the floor it is no size chosen here: the first GUI kept its shut
+    // Console as 26, which drew this panel's tab row over the status bar (WP-2387)
+    bottomHeight = typeof h === "number" && h >= BOTTOM_MIN ? h : BOTTOM_DEFAULT;
   }
 
   let wfAt = $state<MenuAt | null>(null);
@@ -397,6 +405,11 @@
    *  draws the pattern and the peak fits). */
   const graphTabs = $derived(GRAPH_TABS.filter((t) => workflow(wf).graphs
     ? workflow(wf).graphs!.includes(t.id) : !("workflowOnly" in t)));
+  /** The panel is up and maximised: the graphs and the model give their room
+   *  up, and the action bar stays at the window's foot. */
+  const filled = $derived(!!project && showBottom && maxed);
+  const graphsUp = $derived(showGraphs && !filled);
+  const modelUp = $derived(showModel && !filled);
   const head = $derived(run?.head ?? project?.head ?? null);
   const noPhases = $derived(project ? (project.n_phases ?? 1) === 0 : false);
   const blocked = $derived(noPhases ? "Add a phase before refining" : null);
@@ -443,7 +456,7 @@
   });
 
   /** Rwp and GoF ride on the action bar only while the graphs are hidden ("try B"). */
-  const barStats = $derived(!showGraphs && result
+  const barStats = $derived(!graphsUp && result
     ? { rwp: result.statistics?.rwp ?? null, gof: result.statistics?.gof ?? null,
         immature: Boolean(result.maturity?.immature) }
     : null);
@@ -703,7 +716,7 @@
     }
     const tab = turns.map((t) => t.owner).find((o) => o === "params" || o === "interactive" || o === "plan");
     if (tab && wf === "refine") {
-      showModel = true;
+      openModel();
       modelTab = tab as ModelTab;
     }
   }
@@ -774,7 +787,7 @@
    *  bringing the graph forward first: the request waits a tick so a graph
    *  mounted by the switch takes it as new (`Pattern.svelte`, `framed`). */
   async function frameWindow(lo: number, hi: number) {
-    if (!showGraphs) showGraphs = true;
+    openGraphs();
     graphTab = "pattern";
     await tick();
     frameAt = { two_theta: (lo + hi) / 2, span: hi - lo, seq: (frameAt?.seq ?? 0) + 1 };
@@ -799,7 +812,7 @@
   let structureSaveAt = $state<{ seq: number } | null>(null);
   async function savePicture(id: string) {
     if (id !== "pattern" && id !== "structure") return;
-    if (!showGraphs) showGraphs = true;
+    openGraphs();
     graphTab = id;
     await tick();
     if (id === "pattern") pictureAt = { seq: (pictureAt?.seq ?? 0) + 1 };
@@ -994,6 +1007,7 @@
     stripOpen = false;
     stripLead = "x";
     project = doc;
+    maxed = false;
     readLayout(doc);
     opens += 1;
     // another project's edits are not this one's to take back
@@ -1165,7 +1179,7 @@
     const ok = !!(await paramsPanel?.apply());
     if (!ok) {
       modelTab = "params";
-      showModel = true;
+      openModel();
       return false;
     }
     // the slider values second, so a slider wins a path both panels touched;
@@ -1173,14 +1187,14 @@
     const slid = !!(await interactivePanel?.apply());
     if (!slid) {
       modelTab = "interactive";
-      showModel = true;
+      openModel();
       return false;
     }
     // the plan last: it moves no head, and a refused plan is drawn in its tab
     const planned = planPanel ? !!(await planPanel.save()) : true;
     if (!planned) {
       modelTab = "plan";
-      showModel = true;
+      openModel();
       return false;
     }
     return true;
@@ -1194,7 +1208,7 @@
     if (!textPanel || !textEdited) return true;
     if (await textPanel.apply()) return true;
     modelTab = "text";
-    showModel = true;
+    openModel();
     return false;
   }
 
@@ -1239,12 +1253,12 @@
       if (pendingTouched + sliderTouched) {
         if (!(await paramsPanel?.apply())) {
           modelTab = "params";
-          showModel = true;
+          openModel();
           return;
         }
         if (!(await interactivePanel?.apply())) {
           modelTab = "interactive";
-          showModel = true;
+          openModel();
           return;
         }
       }
@@ -1321,24 +1335,45 @@
     project = null;
     result = null;
     showBottom = false;
+    maxed = false;
     await loadLists();
+  }
+
+  /** Bring the graphs or the model on screen. A maximised bottom panel over
+   *  them is restored, as VS Code restores its panel when a file opens. */
+  function openGraphs() {
+    showGraphs = true;
+    maxed = false;
+  }
+
+  function openModel() {
+    showModel = true;
+    maxed = false;
   }
 
   /** Graphs and model cannot both be hidden (`gui/STYLE.md` § Layout). */
   function toggleGraphs() {
-    if (!project || !showModel) return;
-    showGraphs = !showGraphs;
+    if (!project) return;
+    if (filled) openGraphs();
+    else if (showModel) showGraphs = !showGraphs;
   }
 
   function toggleModel() {
-    if (!project || !showGraphs) return;
-    showModel = !showModel;
+    if (!project) return;
+    if (filled) openModel();
+    else if (showGraphs) showModel = !showModel;
+  }
+
+  function toggleMaxed() {
+    if (!project) return;
+    maxed = !filled;
+    showBottom = true;
   }
 
   /** `/`: the Parameters tab's filter box, with the model shown and the tab
    *  chosen first, as today's page did (WP-2214 rows 83, 234). */
   async function focusParamFilter() {
-    if (!showModel) showModel = true;
+    openModel();
     modelTab = "params";
     await tick();
     paramsPanel?.focusFilter();
@@ -1347,7 +1382,7 @@
   /** `f` and `x`: the bulk verb on the filtered rows, with the model shown and
    *  the Parameters tab chosen first, so the rows it changes are on screen. */
   function bulkFromKey(vary: boolean) {
-    if (!showModel) showModel = true;
+    openModel();
     modelTab = "params";
     void (vary ? paramsPanel?.freeSelection() : paramsPanel?.fixSelection());
   }
@@ -1386,6 +1421,7 @@
   }
 
   function chooseWorkflow(id: string) {
+    maxed = false;
     wf = id as WorkflowId;
     if (wf === "series") seriesMounted = true;
     if (!sized) modelWidth = opening(wf);
@@ -1412,12 +1448,12 @@
   /** The palette's tab commands: the model's tabs show in the Refinement
    *  workflow only, so each waits for it, as the filter does. */
   function showModelTab(id: ModelTab) {
-    if (!showModel) showModel = true;
+    openModel();
     modelTab = id;
   }
 
   function showGraphTab(id: GraphTab) {
-    if (!showGraphs) showGraphs = true;
+    openGraphs();
     graphTab = id;
   }
 
@@ -1435,6 +1471,7 @@
   /** The palette's Run indexing: the Index step's own verb, from wherever the
    *  window is, the workflow and the step brought up first. */
   async function runIndexing() {
+    maxed = false;
     if (wf !== "index") chooseWorkflow("index");
     const at = (workflow("index").steps ?? []).findIndex((s) => s.name === "Index");
     chooseStep(at < 0 ? 0 : at);
@@ -1480,12 +1517,14 @@
   /** Every command the frame has, each with its key and the Python it runs
    *  where it runs any (WP-2214 rows 241-242). Later pieces add theirs. */
   const commands = $derived<Command[]>([
-    { id: "graphs", label: showGraphs ? "Hide the graphs" : "Show the graphs", echo: "",
-      key: `${mod}1`, disabled: !project || !showModel, run: toggleGraphs },
-    { id: "model", label: showModel ? "Hide the model" : "Show the model", echo: "",
-      key: `${mod}2`, disabled: !project || !showGraphs, run: toggleModel },
+    { id: "graphs", label: graphsUp ? "Hide the graphs" : "Show the graphs", echo: "",
+      key: `${mod}1`, disabled: !project || !(showModel || filled), run: toggleGraphs },
+    { id: "model", label: modelUp ? "Hide the model" : "Show the model", echo: "",
+      key: `${mod}2`, disabled: !project || !(showGraphs || filled), run: toggleModel },
     { id: "console", label: showBottom ? "Hide the console" : "Show the console", echo: "",
       key: `${mod}J`, disabled: !project, run: toggleBottom },
+    { id: "maximise", label: filled ? "Restore the bottom panel" : "Maximise the bottom panel",
+      echo: "", disabled: !project, run: toggleMaxed },
     { id: "report", label: showBottom && bottomTab === "report" ? "Hide the report" : "Show the report",
       echo: "ref.report()", disabled: !project, run: toggleReport },
     { id: "stop", label: "Stop the run", echo: "token.cancel()", key: `${mod}.`,
@@ -1729,10 +1768,10 @@
 {/snippet}
 
 <header class="topbar">
-  <button class="ib" aria-pressed={showGraphs} disabled={!project || !showModel}
-    onclick={toggleGraphs} aria-label={showGraphs ? "Hide the graphs" : "Show the graphs"}
-    title={`${showGraphs ? "Hide" : "Show"} the graphs\n${mod}1`}
-    >{@render sideIcon(stacked ? "top" : "left", showGraphs)}</button>
+  <button class="ib" aria-pressed={graphsUp} disabled={!project || !(showModel || filled)}
+    onclick={toggleGraphs} aria-label={graphsUp ? "Hide the graphs" : "Show the graphs"}
+    title={`${graphsUp ? "Hide" : "Show"} the graphs\n${mod}1`}
+    >{@render sideIcon(stacked ? "top" : "left", graphsUp)}</button>
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows}>
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
@@ -1749,10 +1788,10 @@
     onclick={() => (settingsOpen = !settingsOpen)}>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.61 3.51 6.95 1.89h2.1l.34 1.62.8.33 1.39-.9 1.48 1.48-.9 1.39.33.8 1.62.34v2.1l-1.62.34-.33.8.9 1.39-1.48 1.48-1.39-.9-.8.33-.34 1.62h-2.1l-.34-1.62-.8-.33-1.39.9-1.48-1.48.9-1.39-.33-.8-1.62-.34v-2.1l1.62-.34.33-.8-.9-1.39 1.48-1.48 1.39.9Z" /><circle cx="8" cy="8" r="2.1" /></svg>
   </button>
-  <button class="ib" aria-pressed={showModel} disabled={!project || !showGraphs}
-    onclick={toggleModel} aria-label={showModel ? "Hide the model" : "Show the model"}
-    title={`${showModel ? "Hide" : "Show"} the model\n${mod}2`}
-    >{@render sideIcon(stacked ? "bottom" : "right", showModel)}</button>
+  <button class="ib" aria-pressed={modelUp} disabled={!project || !(showGraphs || filled)}
+    onclick={toggleModel} aria-label={modelUp ? "Hide the model" : "Show the model"}
+    title={`${modelUp ? "Hide" : "Show"} the model\n${mod}2`}
+    >{@render sideIcon(stacked ? "bottom" : "right", modelUp)}</button>
 </header>
 
 <div class="main" bind:this={mainEl}>
@@ -1764,7 +1803,7 @@
       onnew={() => (newOpen = true)} onopen={open} onexample={openExample}
       onremove={removeRecent} />
   {:else}
-  <div class="app" class:stacked bind:this={appEl}>
+  <div class="app" class:stacked class:filled bind:this={appEl}>
     {#if showGraphs}
       <section class="graphs" aria-label="Graphs">
         <div class="tabs" role="tablist" aria-label="Graphs">
@@ -1854,13 +1893,13 @@
     <!-- mounted while hidden, so hiding the model or choosing a workflow not
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
-      <section class="model" class:gone={!showModel} aria-label="Model" bind:this={modelEl}
+      <section class="model" class:gone={!showModel && !filled} aria-label="Model" bind:this={modelEl}
         bind:offsetWidth={modelShown} bind:offsetHeight={modelShownHeight}
-        style:flex={!showGraphs ? "1 1 auto"
+        style:flex={!graphsUp ? "1 1 auto"
           : stacked ? (modelHeight === null ? null
             : `0 1 min(${modelHeight}px, calc(100% - ${FRAME_MIN_HEIGHT}px))`)
           : `0 1 ${Math.max(modelWidth, modelMin)}px`}>
-        {#if showGraphs && project}
+        {#if graphsUp && project}
           <!-- one grip, turned by the layout: along the model's left edge side
                by side, along its top edge stacked, as today's page turns its
                sash (WP-2123); each arrangement keeps its own size -->
@@ -2006,8 +2045,10 @@
 
   {/if}
   {#if project && showBottom}
-    <section class="bottom" aria-label="Console, history and report" style:flex="0 0 {bottomHeight}px">
-      <Splitter size={bottomHeight} grow="up" min={90} keep={240}
+    <section class="bottom" class:filled aria-label="Console, history and report"
+      style:--bottom-min="{BOTTOM_MIN}px" style:flex={filled ? "1 1 0px" : `0 0 ${bottomHeight}px`}>
+      {#if !filled}
+      <Splitter size={bottomHeight} grow="up" min={BOTTOM_MIN} keep={240}
         extent={() => mainEl?.clientHeight ?? 0}
         onsize={(size, done) => {
           bottomHeight = size;
@@ -2018,14 +2059,18 @@
           void saveUi({ [UI_BOTTOM_HEIGHT]: null });
         }}
         title="Drag to resize the console; double-click resets it" />
-      <div class="tabs" role="tablist" aria-label="Console, history and report">
+      {/if}
+      <!-- a double click on the row's empty part maximises too, as on a
+           JetBrains tool window's header; a tab's own click only picks it -->
+      <div class="tabs" role="tablist" tabindex="-1" aria-label="Console, history and report"
+        ondblclick={(e) => { if (e.target === e.currentTarget) toggleMaxed(); }}>
         {#each BOTTOM_TABS as t (t.id)}
           <button class="tab" role="tab" aria-selected={bottomTab === t.id}
             onclick={() => (bottomTab = t.id)}>{t.label}{#if t.id === "history" && historyCount != null}<span
               class="count">{historyCount}</span>{/if}</button>
         {/each}
+        <span class="hright">
         {#if bottomTab === "history"}
-          <span class="hright">
           <span class="segmented hview" role="group" aria-label="History view">
             {#each [["graph", "Graph", "Draw the nodes as lanes"], ["table", "Table", "List the nodes with their numbers"]] as [id, label, tip] (id)}
               <button class:on={historyView === id} aria-pressed={historyView === id} title={tip}
@@ -2033,12 +2078,17 @@
             {/each}
           </span>
           <HelpBox entry={HISTORY_HELP} {docsUrl} label="About the History tab" />
-          </span>
         {:else if bottomTab === "report"}
-          <span class="hright">
           <HelpBox entry={REPORT_HELP} {docsUrl} label="About the Report tab" />
-          </span>
         {/if}
+          <!-- last, so it holds one place whichever tab shows -->
+          <button class="ib" onclick={toggleMaxed}
+            aria-label={filled ? "Restore the panel" : "Maximise the panel"}
+            title={filled ? "Restore the panel to its size" : "Maximise the panel"}>
+            <svg viewBox="0 0 16 16" aria-hidden="true">{#if filled}<path
+              d="M6.5 2.5v4h-4M9.5 2.5v4h4M6.5 13.5v-4h-4M9.5 13.5v-4h4" />{:else}<path
+              d="M2.5 6V2.5H6M10 2.5h3.5V6M2.5 10v3.5H6M10 13.5h3.5V10" />{/if}</svg></button>
+        </span>
       </div>
       <div class="pane" class:gone={bottomTab !== "console"}>
         <Console {lines} {dropped} shown={bottomTab === "console"} />
@@ -2048,7 +2098,7 @@
              History re-reads only when its head changes -->
         {#key opens}
           <History {head} {busy} {say} view={historyView} compared={compared?.id ?? null}
-            oncount={(n) => (historyCount = n)} oncompare={(c) => (compared = c)}
+            oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
             onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
         {/key}
       </div>
@@ -2141,7 +2191,6 @@
 
   .statusbar {
     height: var(--status-h);
-    border-top: 1px solid var(--line);
     color: var(--muted);
   }
 
@@ -2154,9 +2203,12 @@
     min-width: 0;
   }
 
+  /* it draws the rule over the status bar, so the bar's whole height is its
+     buttons' to take a click on (`next.css`, WP-2387) */
   .main {
     flex: 1 1 auto;
     min-height: 0;
+    border-bottom: 1px solid var(--line);
     display: flex;
     flex-direction: column;
   }
@@ -2200,20 +2252,23 @@
   /* One column below `frameThreshold()` (WP-2214 row 250): the graphs above
      the model, the grip along the model's top edge, half and half until a
      drag says otherwise, as the prototype and today's page stack. */
+  /* each panel keeps its strips whole, and what a short window cannot hold
+     scrolls here: the action bar was drawn over the bottom panel (WP-2387) */
   .app.stacked {
     flex-direction: column;
+    overflow: hidden auto;
   }
 
   .app.stacked > .graphs {
-    min-height: 0;
+    min-height: var(--tab-h);
   }
 
-  /* `min-height: 0`, since a column flex item's automatic minimum is its
+  /* a stated minimum, since a column flex item's automatic one is its
      content's height, which let today's page's panel column take the whole
-     window (WP-2123) */
+     window (WP-2123): the tab strip, the action bar on two rows, and a row */
   .app.stacked > .model {
     flex: 0 0 50%;
-    min-height: 0;
+    min-height: calc(var(--tab-h) + 2 * var(--actions-h) + var(--row-h));
   }
 
   .app.stacked > .graphs + .model {
@@ -2221,14 +2276,46 @@
     border-top: 1px solid var(--line);
   }
 
+  /* under a maximised bottom panel only the action bar is left, at the
+     window's foot, where it stands while the panel is hidden. The rest stays
+     mounted, so a restore brings back the same view */
+  .app.filled {
+    order: 1;
+    flex: none;
+  }
+
+  .app.filled > .graphs,
+  .app.filled > .model > :global(:not(.actions)) {
+    display: none;
+  }
+
+  .app.filled > .model,
+  .app.filled > .graphs + .model {
+    min-height: 0;
+    border: 0;
+  }
+
+  /* with Rwp and GoF on it, the bar's button group is wider than a narrow
+     window, and Refine ran past the edge: the group wraps instead */
+  .model > :global(.actions > .go) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
   .bottom {
     position: relative;
     display: flex;
     flex-direction: column;
-    min-height: 0;
-    max-height: max(90px, calc(100vh - 300px));
+    min-height: var(--bottom-min);
+    max-height: max(var(--bottom-min), calc(100vh - 300px));
     border-top: 1px solid var(--line);
     background: var(--panel);
+  }
+
+  .bottom.filled {
+    min-height: 0;
+    max-height: none;
+    border-top: 0;
   }
 
   .pane {

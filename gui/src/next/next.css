@@ -22,7 +22,7 @@
      2026-12-03, WP-2246 § Rulings) */
   --text-band: 17px;
   --frame-h: 36px;
-  --status-h: 24px;
+  --status-h: 28px;
   --tab-h: 36px;
   /* a graph's title bar and the action bar under the model (the
      prototype's --barh, a step of 4 px a stop, from the page's own 40 and
@@ -51,7 +51,7 @@
   --text-sm: 14px;
   --text-band: 18px;
   --frame-h: 40px;
-  --status-h: 28px;
+  --status-h: 32px;
   --tab-h: 42px;
   --bar-h: 44px;
   --actions-h: 48px;
@@ -63,7 +63,7 @@
   --text-sm: 12px;
   --text-band: 16px;
   --frame-h: 32px;
-  --status-h: 22px;
+  --status-h: 24px;
   --tab-h: 32px;
   --bar-h: 36px;
   --actions-h: 40px;
@@ -176,9 +176,24 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   font-weight: 400;
 }
 
-.statusbar .ib {
+.statusbar .ib,
+.statusbar button.ghost {
+  position: relative;
   height: calc(var(--status-h) - 4px);
   color: var(--fg);
+}
+
+/* a button in the status bar takes a click over the bar's whole height, as
+   VS Code's does: 2 px past the button's border each way (WP-2387) */
+.statusbar button::after {
+  content: "";
+  position: absolute;
+  inset: -3px -1px;
+}
+
+/* and the Console's from the window's corner, past the bar's 8 px */
+.statusbar button.console::after {
+  left: -9px;
 }
 
 @media (hover: hover) {

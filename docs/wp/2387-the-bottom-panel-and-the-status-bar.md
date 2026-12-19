@@ -1,0 +1,101 @@
+# WP-2387 — the bottom panel and the status bar under it
+
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; the PR waits for the maintainer's eye on the screens
+Depends on: —
+Priority: P2 2026-12-19 — three faults the maintainer met in the swapped-in page, each with a workaround
+
+## Goal
+
+The bottom panel never draws over the status bar. One button maximises it and restores it. The
+status bar's buttons are easy to hit. A compared History node is named by its number.
+
+## Context
+
+The maintainer, 2026-12-19, verbatim:
+
+> "jank on the console—see attached. the bottom bar also seems narrower than it should (hard to
+> click the console button)"
+
+> "There needs to be a button to maximize the console."
+
+> "for the compare button, the label on the legend should give the node number as well."
+
+His picture shows the tab row `Console / History 105 / Report` drawn over the top of the status bar.
+
+**The overlap's cause.** The first GUI saved a shut Console as a height of 26 px, under the same
+project key (`console_height`) the new page reads. `Frame.svelte`'s `readLayout` took any height
+above zero. The panel was then 26 px tall and its tab row 36 px, so the row hung 11 px over the
+status bar and took its clicks. Every project whose Console was shut in the first GUI carries the
+value. Dragging the sash cannot produce it, since the drag stops at 90 px.
+
+**The sibling.** In a window narrow enough to stack the graphs over the model (700 px) and no taller
+than 360 px, the action bar was drawn over the bottom panel, by 11 to 71 px.
+
+**The bar.** It measured 24 px with its 1 px rule, and the Console button 20 px. Those are the
+prototype's values. WCAG 2.2's minimum target is 24 by 24 px.
+
+### Practice (surveyed 2026-12-19)
+
+- **VS Code, maximise** (`panelActions.ts`, `layout.ts`, microsoft/vscode main; the custom-layout
+  page of its docs). One button at the right of the panel's title toggles "Maximize Panel" and
+  "Restore Panel". It is in the command palette and has no default key. Opening an editor
+  restores the panel. Hiding the panel and showing it again keeps it maximised
+  (`workbench.panel.opensMaximized`, default `preserve`), and the state is stored per workspace.
+  No double-click handler was found in `panelPart.ts` or `paneCompositePart.ts`.
+- **JetBrains, maximise** (`ToolWindowHeader.kt`, intellij-community master; the help page
+  "Manipulating the tool windows"). Maximize Tool Window stretches and restores. It has a key,
+  Ctrl+Shift+Quote, and a double click on the header does the same.
+- **VS Code, status bar** (its status bar stylesheet). The bar is 22 px tall. Each item takes the
+  bar's whole height, so the last pixel row of the window is a hit.
+- **WCAG 2.2, 2.5.8 Target Size (Minimum)**: 24 by 24 CSS px, with an exception for spacing.
+
+### Choices made here, for the maintainer to overturn
+
+| Choice | Alternative |
+|---|---|
+| The status bar is 28 px, 32 at reading density and 24 at compact | Keep 24, 28 and 22 and rely on the full-height hit area |
+| A button with four corners, VS Code's icon | A chevron up and down, which its docs still describe |
+| A double click on the tab row's empty part maximises, as in JetBrains | The button alone, as in VS Code |
+| No key, as in VS Code | Ctrl+Shift+J opens the browser's developer tools |
+| Maximised is not kept with the project, like every other hidden or shown panel here | Kept per project, as VS Code does |
+| Compare from a maximised History restores the panel, so the curve shows | Stay maximised |
+
+## Non-goals
+
+The run controls' own design (WP-2389), the parameters panel (WP-2388) and the start screen
+(WP-2386).
+
+## Tasks
+
+- [x] A stored height under the panel's floor reads as the default, and the stacked panels keep floors
+- [x] The status bar's height, and its buttons' hit areas
+- [x] Maximise and restore
+- [x] The compared node's number in the legend, and where the History panes name a node
+- [x] Tests: vitest, and `tests/test_gui_bottom_panel_browser.py`
+- [x] `gui/STYLE.md` and the manual's GUI guide
+- [x] Skill: none. An agent driving rietx calls Python and meets none of this
+- [ ] The maintainer has seen the screens
+
+## Acceptance
+
+```sh
+npm --prefix gui test && npm --prefix gui run check
+.venv/bin/python -m pytest tests/test_gui_bottom_panel_browser.py tests/test_gui_layout_browser.py tests/test_gui_settings_browser.py
+```
+
+## References
+
+- https://github.com/microsoft/vscode/blob/main/src/vs/workbench/browser/parts/panel/panelActions.ts
+- https://code.visualstudio.com/docs/configure/custom-layout
+- https://github.com/JetBrains/intellij-community (`ToolWindowHeader.kt`)
+- https://www.jetbrains.com/help/idea/manipulating-the-tool-windows.html
+- https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html
+
+## Handover log
+
+- **2026-12-19** — The Console's tab row no longer lies over the status bar. It did so in every
+  project whose Console was shut in the first GUI, because that GUI saved the shut height and the
+  new page drew it. The bottom panel now has a button that fills the window with it, and Refine
+  stays in reach while it does. The status bar is a little taller, and its buttons take a click
+  anywhere in its height. A compared History node is named by its number and then its step. The
+  maintainer has not seen the screens yet.

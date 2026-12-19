@@ -29,6 +29,8 @@ panel under both, and a status bar along the foot.
   `Interactive`, `Plan` and `Text`, with the action bar under them. Another
   workflow replaces them with its steps.
 - The bottom panel holds `Console`, `History` and `Report`. It opens hidden.
+  The button at the right of its tabs maximises it over the graphs and the
+  model, and restores it. `Refine` stays in reach.
 - The status bar's left end is the `Console` button and, while a run is in
   flight, the run's state and `Stop`. Its right end counts the last fit's
   findings, and reads values off the plot while the pointer is over one.
@@ -38,10 +40,9 @@ all survive a look at another tab.
 
 `⌘1` hides or shows the graphs, `⌘2` the model and `⌘J` the bottom panel
 (`Ctrl` off a Mac). One of the graphs and the model always stays, so the toggle
-of the last one showing is disabled. Hiding is a view choice and is not kept.
-The width you drag on the sash between the graphs and the model, and the
-height of the bottom panel, are kept with the project, and double-clicking
-a sash resets it. The model opens wide enough for the project's atom table,
+of the last one showing is disabled. What is hidden or maximised is not kept.
+The width of the model and the height of the bottom panel are kept with the
+project, and double-clicking a sash resets it. The model opens wide enough for the project's atom table,
 and at least 785 px wide. An anisotropic atom's displacement matrix counts
 only when the project has one. The graphs keep their floor, so in a narrow
 window the table scrolls sideways. The Peaks and indexing workflow opens the
@@ -123,7 +124,7 @@ The legend sits at the plot's top right: `Observed`, `Last fit`, `Background`
 and `Difference`. Each name is its curve's switch. A curve that cannot be drawn
 keeps its name, greyed, with the reason in its tooltip. While a preview exists,
 a `Preview` entry joins the legend, with `Show` choosing between the preview
-and the last fit. A History node you compare adds an entry named for its step.
+and the last fit. A History node you compare adds an entry with its number and step.
 Each phase's name sits in the left margin beside its row of ticks, and a click
 on it hides or shows those ticks.
 
