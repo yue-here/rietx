@@ -66,6 +66,13 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **2026-12-19, from [2392](2392-approval-and-auto-modes.md) (an agent trial): three places the
+  report slowed an agent.** The summary says "81 observed peak(s) match no reflection", and most
+  of those rows are points on one broad hump near 5° 2θ. The lines that named the missing phase
+  were buried among them, and both agents ran their own peak search. `rx.report.compare_freed`
+  given two results raises `AttributeError: 'RefinementResult' object has no attribute 'result_'`,
+  where it wants refinements. `UnmatchedPeak.flank` is `None` on `unmatched_calc` rows, and skill
+  rule 10 writes `flank.on_flank` without saying so.
 - **2026-12-04, from WP-2334 (a pattern with no counts is refused by name): a
   Layer-0 region with no counts reports a local Rwp of 0.0.** `report/layer0.py`
   (`build_layer0`, the `local_rwp = ... if denom > 0 else 0.0` line) gives a region
