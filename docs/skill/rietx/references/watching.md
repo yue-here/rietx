@@ -182,3 +182,14 @@ with `node_id` `None`, since a joint fit keeps no history.
 logged one `fit_start`, five `stage_start` and `stage_end`, 38 `eval` and one
 `fit_end`, and the last `stage_end` rows equal each pattern's Rwp in the
 result, 0.0411 and 0.0613.)*
+
+**9d.11 To draw a fit live, ask the stream for a preview.**
+`EventStream(callback=cb, preview=True)`, passed as `events=`, hands `cb` each
+accepted `eval` with a `preview` key beside `data`: `two_theta`, `y_calc` and
+`values` (each moving path's value). Magnetic moment components
+are not in `values` (#1626). A joint fit
+raises; in Le Bail mode the curve steps at a stage's end.
+
+*(Measured: WP-1949, it costs 0.02 ms an accepted `eval`; `predict()`
+on a fresh grid took 548 ms. The last preview lies within 4.4e-6 of
+`predict()` in Rietveld mode, 5e-20 in Pawley, 2.6e-4 in Le Bail.)*
