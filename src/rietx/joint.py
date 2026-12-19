@@ -113,6 +113,7 @@ from .refine import (
     _charge_not_stated_diagnostics,
     _check_declaration,
     _column_separation,
+    _configuration_assumed_diagnostics,
     _constraint_diagnostics,
     _covariance_diagnostics,
     _data_support_diagnostics,
@@ -373,6 +374,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_bare_magnetic_ion_diagnostics": (
         (SPECIMEN,), "a moment's ion is the one structure's, whatever "
                      "radiation looks at it, so its reading is told once"),
+    "_configuration_assumed_diagnostics": (
+        (SPECIMEN,), "a 5d moment's configuration is the one structure's, "
+                     "whatever radiation looks at it, so it is told once"),
     "_symmetry_silence_diagnostics": (
         (SPECIMEN,), "a snapped site or an assumed setting is a fact about the "
                      "one structure, asked of it as declared, before any stage"),
@@ -2618,6 +2622,7 @@ class JointRefinement:
             self._drain_twin_findings()
             + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
             + _bare_magnetic_ion_diagnostics(self.mtable.structures[0])
+            + _configuration_assumed_diagnostics(self.mtable.structures[0])
             + _joint_fixed_literals(plan.stages, self.mtable)
             + _joint_site_globs(plan.stages, self.mtable))
         # the anti-bump phases as the run starts, which the stale-pair search

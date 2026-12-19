@@ -7392,6 +7392,7 @@ class Refinement:
                 + _charge_not_stated_diagnostics(self.structure,
                                                  self.instrument)
                 + _bare_magnetic_ion_diagnostics(self.structure)
+                + _configuration_assumed_diagnostics(self.structure)
                 # WP-1343: the one check in the package that reads a *plan*
                 # rather than a solved state, and it is here because that is
                 # the only place it can be true to its own claim — the
@@ -13040,8 +13041,9 @@ def _symmetry_silence_diagnostics(structure: Structure,
 
 
 def _form_factor_range_diagnostics(model: CompiledModel) -> list[Diagnostic]:
-    """``MAGNETIC_FORM_FACTOR_COMPUTED_TAIL``: the Brown form-factor rows this
-    model's reflection list evaluates past the range he fitted them over,
+    """``MAGNETIC_FORM_FACTOR_COMPUTED_TAIL``: the fitted form-factor rows
+    (Brown's, or Kobayashi, Nagao & Ito's for a 5d ion) this model's
+    reflection list evaluates past the range they were fitted over,
     where the value is the blend onto (then) the row's computed free-ion tail,
     once per result (in a joint fit, once per histogram that reaches it), as
     ``info``: it records that the computed tail was used
@@ -13075,18 +13077,20 @@ def _form_factor_range_diagnostics(model: CompiledModel) -> list[Diagnostic]:
         return []
     recs = sorted(rows.values(), key=lambda r: (r.ion, r.order))
     named = "; ".join(
-        f"{r.ion} ⟨j{r.order}⟩ to s = {r.stol:.3g} Å⁻¹ (Brown's fit ends at "
-        f"{r.s_max:g})" for r in recs)
+        f"{r.ion} ⟨j{r.order}⟩ to s = {r.stol:.3g} Å⁻¹ ({r.fitted_by}'s fit "
+        f"ends at {r.s_max:g})" for r in recs)
+    # Brown's name alone when every row is his: the text that shipped first.
+    who = " and ".join(sorted({r.fitted_by for r in recs}))
     return [Diagnostic(
         level="info", code="MAGNETIC_FORM_FACTOR_COMPUTED_TAIL",
         where=where, value=max(r.stol for r in recs),
-        message=(f"past the range Brown fitted these magnetic form factors "
+        message=(f"past the range {who} fitted these magnetic form factors "
                  f"over, their values at the highest angles come from "
                  f"computed free-ion curves (computed for rietx, not "
                  f"peer-reviewed): {named}. A crystal's form factor departs "
                  f"from a free ion's out there (covalency, the aspherical "
                  f"⟨j4⟩ term)."),
-        suggestion=("Nothing to do: past Brown's ranges a magnetic form "
+        suggestion=(f"Nothing to do: past {who}'s ranges a magnetic form "
                     "factor is already below 1 % of its low-angle value in "
                     "f², so these reflections carry little magnetic "
                     "intensity."))]
@@ -13122,6 +13126,39 @@ def _bare_magnetic_ion_diagnostics(structure: Structure) -> list[Diagnostic]:
                             f"Atom.moment.ion = '{reading.ion}', another "
                             f"charge, or '{atom.moment.ion}0' for the "
                             f"neutral atom.")))
+    return out
+
+
+def _configuration_assumed_diagnostics(structure: Structure) -> list[Diagnostic]:
+    """``MAGNETIC_CONFIGURATION_ASSUMED``: a moment whose ion is a 5d atom or
+    ion that Kobayashi, Nagao & Ito (2011) tabulate in several
+    configurations (neutral and singly charged W, Re, Os, Ir), served on its
+    ground configuration (the magnetic-path owner's ruling on #1824,
+    :func:`~.crystallography.magnetic.form_factor.configuration_assumed`).
+    A warning, one row per site: the moment depends on the configuration,
+    and the message carries how far the other rows lie.
+    """
+    from .crystallography.magnetic.form_factor import configuration_assumed
+
+    out: list[Diagnostic] = []
+    for ip, phase in enumerate(structure.phases):
+        for j, atom in enumerate(phase.atoms):
+            if atom.moment is None:
+                continue
+            fact = configuration_assumed(atom.moment.ion)
+            if fact is None:
+                continue
+            out.append(Diagnostic(
+                level="warning", code="MAGNETIC_CONFIGURATION_ASSUMED",
+                where=[f"phases.{ip}.atoms.{j}.moment.ion"],
+                message=(f"site {atom.label!r}: {fact}. The moment depends "
+                         f"on which configuration the site holds."),
+                suggestion=("A neutral or singly charged 5d site is rare in a "
+                            "magnetic solid: check that Atom.moment.ion is the "
+                            "oxidation state meant (for example 'Ir4+'). If it "
+                            "is, quote the moment with the ⟨j0⟩ difference "
+                            "above as a systematic, since only the ground "
+                            "configuration is served.")))
     return out
 
 
