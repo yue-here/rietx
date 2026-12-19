@@ -599,3 +599,18 @@ def test_the_isotropy_search_finds_the_same_groups_on_a_finer_delta_grid(monkeyp
     # positive arm: a grid that lacks thirds does lose groups
     monkeypatch.setattr(inc, "DELTA_GRID", 4)
     assert found() != at_24
+
+
+@pytest.mark.parametrize("lambdas", [{0.3}, frozenset({0.3}), (0.3,), 0.3])
+def test_one_lambda_given_as_a_set_is_that_value(lambdas):
+    """``np.ndim`` reads a set as a 0-d object, so ``{0.3}`` was wrapped as
+    one item and ``float`` raised a bare TypeError on it (#1871's
+    follow-up, the same shape as ``satellite_positions``'s)."""
+    lg = ir.little_group_on_line("P n m a", "(0,0,γ)", lambdas=lambdas)
+    assert lg.lambdas == (0.3,)
+
+
+@pytest.mark.parametrize("door", ["little_group_on_line", "extended_little_group_on_line"])
+def test_lambdas_as_a_set_of_several_values_are_refused_naming_the_order(door):
+    with pytest.raises(ValueError, match=rf"^{door}: .*no order.*q\.free"):
+        getattr(ir, door)("P 6/m m m", "(α,β,0)", lambdas={0.231, 0.117})

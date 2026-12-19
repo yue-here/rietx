@@ -355,7 +355,7 @@ def test_the_values_on_the_line_are_declared_not_inferred():
         satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, (float("nan"),))
 
 
-@pytest.mark.parametrize("harmonics", [(1, -1), (0,), (), (1.0,)])
+@pytest.mark.parametrize("harmonics", [(1, -1), (0,), (), (1.0,), 1.0, "1", set()])
 def test_harmonics_are_a_declared_set_of_positive_orders(harmonics):
     """(1, −1) is the likeliest slip (the orders, not |m|): refused, saying
     both signs are taken."""
@@ -446,3 +446,42 @@ def test_a_fraction_too_long_to_code_raises_a_value_error_naming_its_denominator
     with pytest.raises(ValueError, match=r"denominator 9007199254740992.*float λ"):
         satellite_positions(*args, [Fraction(0.691)], harmonics=harmonics)
     assert len(satellite_positions(*args, [Fraction(691, 1000)], harmonics=harmonics)) > 0
+
+
+# ================================================= a set is a collection
+
+
+@pytest.mark.parametrize("harmonics", [{1, 2}, frozenset({2, 1}), {1}, 2])
+def test_harmonics_given_as_a_set_or_a_scalar_are_the_tuples_orders(harmonics):
+    """``harmonics`` is "the declared set of |m|", so a Python set is the
+    likeliest spelling of it.  ``np.ndim`` reads a set as a 0-d object, and
+    the set was wrapped as one item and refused (#1871's follow-up); a
+    set, a frozenset and a bare int now give the tuple's positions."""
+    as_tuple = (harmonics,) if isinstance(harmonics, int) else tuple(sorted(harmonics))
+    want = satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, GAMMA,
+                               harmonics=as_tuple)
+    got = satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, GAMMA,
+                              harmonics=harmonics)
+    assert len(want) > 0
+    np.testing.assert_array_equal(got, want)
+
+
+@pytest.mark.parametrize("lambdas", [{GAMMA}, frozenset({GAMMA}),
+                                     {Fraction(691, 1000)}])
+def test_one_lambda_given_as_a_set_is_that_value(lambdas):
+    """A one-value set of λ is unambiguous on a one-parameter line: it gives
+    the tuple's positions, on the real path and on the exact one."""
+    (value,) = lambdas
+    want = satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, (value,))
+    got = satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, lambdas)
+    assert len(want) > 0
+    np.testing.assert_array_equal(got, want)
+
+
+def test_lambdas_as_a_set_of_several_values_are_refused_naming_the_order():
+    """A set has no order, so on a two-parameter line it cannot say which
+    value is α and which β: refused before any work, naming q.free's order,
+    rather than read in the set's hash order."""
+    with pytest.raises(ValueError, match=r"no order.*q\.free"):
+        satellite_positions("P 6_3 c m", (5.0, 5.0, 7.0, 90, 90, 120), LAMBDA,
+                            (5.0, 110.0), "(α,β,0)", {0.231, 0.117})

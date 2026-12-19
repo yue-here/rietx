@@ -86,6 +86,8 @@ from .lattice import d_spacings
 from .representation.irreps import (
     K_MAX_DENOMINATOR,
     KVector,
+    _declared_items,
+    _declared_lambdas,
     as_kvector,
     equivalent_kvectors,
     star,
@@ -593,7 +595,7 @@ def _declared_values(q, lambdas) -> tuple:
             "lambdas=None. The line is declared and its values are not inferred: "
             f"pass lambdas with {n} value(s), a Fraction for a commensurate value "
             "or a float for an incommensurate one")
-    vals = tuple(lambdas) if np.ndim(lambdas) else (lambdas,)
+    vals = _declared_lambdas(lambdas, "satellite_positions")
     if len(vals) != n:
         raise ValueError(
             f"satellite_positions: q={q.label()} has {n} free parameter(s), and "
@@ -618,7 +620,7 @@ def _declared_values(q, lambdas) -> tuple:
 
 def _declared_orders(harmonics) -> tuple[int, ...]:
     """The orders m = +h, −h for each declared |m| = h, ascending in h."""
-    hs = tuple(harmonics) if np.ndim(harmonics) else (harmonics,)
+    hs = _declared_items(harmonics)
     bad = [h for h in hs if isinstance(h, bool)
            or not isinstance(h, (int, np.integer)) or int(h) < 1]
     if not hs or bad:
@@ -769,8 +771,9 @@ def satellite_positions(space_group,
       (or its text, ``"(1/2,1/2,γ)"``): the exact rational part q_r and the
       free directions f_j of q = q_r + Σ λ_j f_j.  A vector of numbers is
       refused, so a float never decides which part of q is exact.
-    * ``lambdas`` gives one value per free direction, declared, never
-      inferred (``None`` is refused).  **A rational q is a λ fixed at a
+    * ``lambdas`` gives one value per free direction, in the order of
+      ``q.free``, declared, never inferred (``None`` is refused; a set of
+      several values is refused too, since it has no order).  **A rational q is a λ fixed at a
       rational value on its line**: when every λ is a ``Fraction`` (or an
       int), q is exact and the call takes the exact path, so at
       ``harmonics=(1,)`` the result is :func:`satellite_d_spacings`'s for
@@ -778,8 +781,8 @@ def satellite_positions(space_group,
       generic: positions that coincide only at that value (at λ = 0.5, H + q
       and H′ − q for q = (0, 0, λ)) are kept apart, so declare a commensurate
       value as a ``Fraction``.
-    * ``harmonics`` is the declared set of |m| (magCIF ``q_coeff``), both
-      signs taken: ``(1,)`` is the orders m = ±1 that
+    * ``harmonics`` is the declared set of |m| (magCIF ``q_coeff``; a
+      tuple, a set or one int), both signs taken: ``(1,)`` is the orders m = ±1 that
       :func:`satellite_reflections` enumerates; ``(1, 2)`` adds m = ±2.
       Satellite intensity falls fast with |m|, so the set is declared rather
       than open-ended, and with |m| bounded the positions in a 2θ range are
