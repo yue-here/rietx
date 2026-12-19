@@ -125,6 +125,24 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2279, a bug): `group_absences` tests M(h) = 0, while
+  MAGNEXT also calls h absent where the allowed M(h) lies along h.** M-7's absences. Gallego
+  et al. (2012, *J. Appl. Cryst.* **45**, 1236, § 3.1-3.2) call a reflection absent when the
+  symmetry forces F(H) to zero *or parallel to H*, and their LaMnO₃ example (Pn′ma′, 62.448)
+  lists (0k0) absent for k even. `group_absences` (`crystallography/magnetic/isotropy.py`)
+  delegates to `operators.magnetically_allowed`, which tests only that M(h) vanishes, while
+  its docstring opens "The MAGNEXT computation". The `perpendicular=False` paragraph of
+  `systematic_absences` says the same, and adds that the reflections M⊥ removes are "a
+  property of the candidate rather than of its group", which this group contradicts.
+  Reproduced at `46aab583f` (Windows, `[dev]`): on the `P n m a` candidate 62.448 at k = 0,
+  `magnetically_allowed` forbids (1 0 0) and (0 0 1) and allows (0 2 0) and (0 4 0), which
+  Table 1 lists absent. No fit number moves: nothing in a fit reads `group_absences` as
+  MAGNEXT's list. **Proposed, either part or both:** (1) correct the two docstrings (no
+  behaviour change); (2) add the parallel-to-h test for a one-dimensional allowed space,
+  which needs the lattice and so changes the signature, or rename the function to say it
+  tests M. The containment of `group_absences` in `systematic_absences` holds under either.
+  Part 2's choice is Mike's (magnetic path, #1075).
+
 - **2026-12-13, from WP-2006 (§ Rulings 18, PR #2205): `isotropy._silent` is not invariant
   to an overall moment scale, for Mike.** Ruling 18 (widening `symmetry.SITE_TOL` to 2e-4)
   was reversed by Yue the same day, so `SITE_TOL` stays 1e-4. The note's first part, on the
