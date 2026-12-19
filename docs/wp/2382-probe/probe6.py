@@ -89,6 +89,6 @@ for arm in sys.argv[3].split(","):
         np.save(out.with_name(f"{arm}_bkg.npy"), np.vstack([res.two_theta, res.y_background, res.y_obs, res.sigma]))
         extra = dict(points=pts, msgs=[d.message for d in res.diagnostics if d.code.startswith("BACKGROUND_POINT")])
     row = dict(arm=arm, secs=round(time.time()-t0, 1), **summary(res), **extra)
-    with out.open("a", encoding="utf-8") as fh:
+    with out.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(row) + "\n")
     print(arm, row["secs"], row["rwp"], row["biso"], row["biso_sd"], flush=True)
