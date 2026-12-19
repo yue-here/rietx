@@ -159,6 +159,13 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-19, from [2392](2392-approval-and-auto-modes.md) (an agent trial): one phase fitted as
+  Pawley inside a Rietveld fit is reported as unseen.** On the Na2Ca3Al2F14 pattern the agent set
+  `phases[1].intensities = "pawley"` for CaF2 and ran one stage freeing that phase's `cell.a` and
+  `lor_size`. The result carries `PHASE_UNCONSTRAINED`: "scale was at most 0σ from zero", both
+  parameters held, and the advice to take the phase out. CaF2's lines are plain in the data.
+  Running the project's whole plan from that state gave no such row. Not reproduced outside the
+  trial. Check what `refine._answer_significance` reads for such a phase.
 - **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
   measurement of the agent-written tests): the Pawley overlap groups of PR #2200 have one
   result no fast test checks, and one message.** WP-2374 planted small errors, one at a
