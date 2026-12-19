@@ -1415,6 +1415,53 @@ class MomentAngleTest(Base):
     #: what the statistic was read across.
     stationary_at: dict[str, float] = Field(default_factory=dict)
     half_widths: dict[str, float] = Field(default_factory=dict)
+    #: on a round that passed, the flat-rotation check of each three-DOF site
+    #: its angles move that has a flat rotation axis (#1576 Q6): ``[]`` where
+    #: none has one, ``None`` where the check did not run (a round that
+    #: failed, a joint fit, a result stored before the field).
+    flat_rotation: list[FlatRotationCheck] | None = None
+
+
+class FlatRotationCheck(Base):
+    """Whether a passing stationary-angle round reached its point along a
+    rotation the pattern cannot see (#1576 Q6).
+
+    A uniaxial powder cannot see a rotation of the moment about its unique
+    axis (Shirane 1959).  The flat-moment hold turns the moment onto that
+    axis's meridian and holds the azimuth, so the polar angle then measures
+    the angle to the axis.  Where the caller leaves the rotation free
+    instead (the azimuth held or turned off by the caller, absent from the
+    plan, or driven by a variable), a free angle can slide along it.  Its
+    column then vanishes where the slide is tangent to the cone about the
+    axis, and the test reads that point as a direction the pattern is even
+    about, which it is not.
+
+    Read at the round's stationary point, the other parameters at the fit's
+    values.  ``axis`` is the hold's own probe of the site
+    (``refine._flat_rotation_axis``), in crystal-axis components.
+    ``sin_psi`` is |u × s|, how far that rotation moves the unit direction
+    s.  ``overlap`` is the length of the rotation's unit tangent projected on
+    the span of the tangents of every site angle a free column moves, read
+    through ``ParameterTable.column_reach`` so a variable counts: 1 when the
+    rotation lies in that span, 0 when the free angles are orthogonal to it,
+    as the hold's turn makes them.  ``fired`` is ``sin_psi`` above
+    ``refine.FLAT_ROTATION_MOVE_FLOOR`` with ``overlap`` within
+    ``refine.FLAT_ROTATION_SPAN_TOL`` of 1.
+
+    ``angles`` maps the site's polar and azimuth paths to the free column
+    that moves each, or ``None`` where none does, so a reader can name what
+    left the rotation free.
+    """
+
+    site: str
+    axis: list[float]
+    sin_psi: float
+    overlap: float
+    angles: dict[str, str | None] = Field(default_factory=dict)
+    fired: bool
+
+
+MomentAngleTest.model_rebuild()
 
 
 def _fold_renamed(value: Any, old: str, new: str) -> Any:

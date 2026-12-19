@@ -1117,7 +1117,7 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
     if model is None or not any(getattr(cp, "magnetic", None) is not None
                                 for cp in model.phases):
         return []
-    from .report.magnetic import analyse_moments
+    from .report.magnetic import analyse_moments, flat_rotation_fired
     from .strategy.magnetic import _live_covariance
 
     table = ParameterTable(ref.structure, ref.instrument)
@@ -1126,6 +1126,7 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
     return analyse_moments(
         model, table.decode(table.x0()), ref.structure,
         held=list(result.stages[-1].held) if result.stages else [],
+        held_reach=(result.stages[-1].held_reach if result.stages else None),
         esd={p.path: p.stderr for p in result.parameters
              if p.stderr is not None},
         # the same worst-|rho| list ``build_report`` hands it, so a powder-
@@ -1135,6 +1136,8 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
         flat_axes=(result.stages[-1].moment_flat_axes if result.stages
                    else None),
         turned=(result.stages[-1].moment_turned if result.stages else None),
+        conditional=flat_rotation_fired(result.stages[-1] if result.stages
+                                        else None),
         # the pattern's own live covariance, so a pair on a discarded
         # direction folds as on a single pattern (WP-2230)
         covariance=_live_covariance(ref, result))
