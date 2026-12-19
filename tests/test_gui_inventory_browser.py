@@ -339,6 +339,12 @@ def _changed(before: bytes, after: bytes) -> int:
     return sum(1 for v in ImageChops.difference(a, b).convert("L").getdata() if v > 8)
 
 
+def _mod(page) -> str:
+    """The modifier the page writes a shortcut with: ⌘ on a Mac, "Ctrl+" on Windows
+    and Linux, read from the page as ``lib/statusbar.ts``'s ``modifier`` reads it (WP-2385)."""
+    return "⌘" if page.evaluate("/Mac|iPhone|iPad/.test(navigator.platform)") else "Ctrl+"
+
+
 def _tidy(page) -> None:
     """Back out of whatever a probe left open, as a person would: Esc."""
     for _ in range(2):
@@ -400,7 +406,7 @@ def _run_and_stop(page):
         timeout=10_000)
     assert _btn(page, "Refine").is_disabled() or _btn(page, "Apply and refine").count()
     assert page.locator("footer .stopslot button").first.is_enabled()
-    page.keyboard.press("Meta+Period")
+    page.keyboard.press("ControlOrMeta+Period")
     page.wait_for_function("!document.querySelector('footer .stopslot button')?.matches(':enabled')"
                            " || document.querySelector('footer .stopslot button.gone')",
                            timeout=60_000)
@@ -429,13 +435,13 @@ def frame_probes(state):
     def r1(p):
         _btn(p, "Hide the graphs").click()
         _see(_btn(p, "Show the graphs"))
-        p.keyboard.press("Meta+1")
+        p.keyboard.press("ControlOrMeta+1")
         _see(_btn(p, "Hide the graphs"))
 
     def r2(p):
         _btn(p, "Hide the model").click()
         _see(_btn(p, "Show the model"))
-        p.keyboard.press("Meta+2")
+        p.keyboard.press("ControlOrMeta+2")
         _see(_btn(p, "Hide the model"))
 
     def r4(p):
@@ -458,13 +464,14 @@ def frame_probes(state):
             _see(p.get_by_role("radio", name=name, exact=True))
 
     def r13(p):
-        p.keyboard.press("Meta+k")
+        p.keyboard.press("ControlOrMeta+k")
         _see(p.locator('input[placeholder="what would you like to do?"]'))
         p.keyboard.press("Escape")
         _btn(p, "About the Pattern graph").click()
         box = p.locator(".helpbox").first
         _see(box)
-        assert "⌘K" in box.inner_text(), "the ? box does not name ⌘K"
+        key = f"{_mod(p)}K"  # Ctrl+K off a Mac (WP-2385)
+        assert key in box.inner_text(), f"the ? box does not name {key}"
 
     def r14(p):
         p.locator("footer.statusbar button.findings").click()
@@ -478,7 +485,7 @@ def frame_probes(state):
             _see(p.get_by_role("menuitemradio", name=name, exact=True))
 
     def r16(p):
-        p.keyboard.press("Meta+Comma")
+        p.keyboard.press("ControlOrMeta+Comma")
         _see(p.get_by_role("dialog", name="Settings"))
         p.keyboard.press("Escape")
         _btn(p, "Settings").click()
@@ -487,7 +494,7 @@ def frame_probes(state):
     def r17(p):
         if _btn(p, "Hide the console").count():
             _btn(p, "Hide the console").click()
-        p.keyboard.press("Meta+j")
+        p.keyboard.press("ControlOrMeta+j")
         _see(p.locator("section.bottom"))
         _btn(p, "Hide the console").click()
         _see(_btn(p, "Show the console"))
@@ -917,7 +924,7 @@ def params_probes(state):
         inks = p.locator("section.model button.ink[data-path]")
         inks.nth(0).click()
         p.keyboard.press("Escape")
-        inks.nth(1).click(modifiers=["Meta"])
+        inks.nth(1).click(modifiers=["ControlOrMeta"])
         _see(p.locator("section.model button.ink.picked"))
 
     def r94(p):
@@ -1102,7 +1109,7 @@ def params_probes(state):
             ink = p.locator(f"section.model button.ink[data-path='{path}']")
             ink.scroll_into_view_if_needed()
             p.wait_for_timeout(900)
-            ink.click(modifiers=["Meta"])
+            ink.click(modifiers=["ControlOrMeta"])  # Ctrl off a Mac (WP-2385)
         click_value(follower)
         _see(pop.get_by_text("2 values"))
         _btn(pop, "Make equal").click()
@@ -1529,17 +1536,17 @@ def plan_probes(state):
         _frames(p)
         assert names() == n + 1
         p.locator("section[aria-label=plan] header").click()
-        p.keyboard.press("Meta+z")
+        p.keyboard.press("ControlOrMeta+z")
         _frames(p)
         assert names() == n, "⌘Z did not undo the plan edit"
-        p.keyboard.press("Meta+Shift+z")
+        p.keyboard.press("ControlOrMeta+Shift+z")
         _frames(p)
         assert names() == n + 1, "⇧⌘Z did not redo it"
         _revert(p)
         # every edit in the window: a value edit is undone by ⌘Z too
         _edit_a_value(p)
         p.mouse.click(5, 450)
-        p.keyboard.press("Meta+z")
+        p.keyboard.press("ControlOrMeta+z")
         _frames(p)
         pending = p.locator(".actions .pending").inner_text().strip()
         _revert(p)
@@ -1553,7 +1560,7 @@ def plan_probes(state):
         p.wait_for_function(
             "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
             timeout=10_000)
-        p.keyboard.press("Meta+Period")
+        p.keyboard.press("ControlOrMeta+Period")
         _frames(p)
 
     return url, [(104, r104), (105, r105_108), (106, r105_108), (107, r105_108),
@@ -1577,7 +1584,7 @@ def text_probes(state):
     def r141_145(p):
         enter(p)
         p.locator("section[aria-label=text] .cm-content").click()
-        p.keyboard.press("Meta+End")
+        p.keyboard.press("ControlOrMeta+End")
         p.keyboard.type("\nnonsense words here\n")
         _see(p.locator(".actions .pending", has_text="pending"), timeout=8000)
         _see(p.get_by_role("list", name="Problems").get_by_role("button"), timeout=8000)
@@ -1592,15 +1599,15 @@ def text_probes(state):
         # ⌘⏎ in the editor is its Apply, never a Refine (WP-2231 settled call 14)
         enter(p)
         p.locator("section[aria-label=text] .cm-content").click()
-        p.keyboard.press("Meta+Enter")
+        p.keyboard.press("ControlOrMeta+Enter")
         _frames(p)
         assert (p.locator("footer.statusbar .run").inner_text() or "").strip() == ""
         p.mouse.click(5, 450)
-        p.keyboard.press("Meta+Enter")
+        p.keyboard.press("ControlOrMeta+Enter")
         p.wait_for_function(
             "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
             timeout=10_000)
-        p.keyboard.press("Meta+Period")
+        p.keyboard.press("ControlOrMeta+Period")
 
     return url, [(139, r139_140), (140, r139_140), (143, r139_140), (141, r141_145),
                  (145, r141_145), (144, r144), (229, r229), (142, _skip(142))]
@@ -1754,7 +1761,7 @@ def keys_probes(state):
 
     def palette(p):
         p.mouse.click(5, 450)
-        p.keyboard.press("Meta+k")
+        p.keyboard.press("ControlOrMeta+k")
         _see(p.locator('input[placeholder="what would you like to do?"]'))
         return [t.strip() for t in p.locator(".backdrop .panel li .label").all_inner_texts()]
 
@@ -1771,6 +1778,10 @@ def keys_probes(state):
         # reads after the page draws; a person opens the palette later than this.
         # Two phases name one command each ("Change space group of second…").
         _see(p.locator("section.model button.ink[data-path]").first)
+        # "Run the stage" is named from the plan's selected stage, which on a
+        # Windows machine loaded about a second after Parameters drew; wait
+        # for the (hidden) Plan tab to hold a stage row (WP-2385)
+        p.wait_for_function("document.querySelector('.stg[data-stage]') !== null")
         labels = palette(p)
         missing = [c for c in PALETTE if not any(label.startswith(c) for label in labels)]
         assert not missing, f"the palette lacks {missing}"
@@ -1781,16 +1792,16 @@ def keys_probes(state):
         p.wait_for_function(
             "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
             timeout=10_000)
-        p.keyboard.press("Meta+Period")
+        p.keyboard.press("ControlOrMeta+Period")
 
     def r235(p):
         p.mouse.click(5, 450)
-        p.keyboard.press("Meta+s")
+        p.keyboard.press("ControlOrMeta+s")
         _see(p.locator(".fm-toast", has_text="Saved"))
-        p.keyboard.press("Meta+o")
+        p.keyboard.press("ControlOrMeta+o")
         _see(p.get_by_role("dialog", name="browse the filesystem"))
         p.keyboard.press("Escape")
-        p.keyboard.press("Meta+Shift+s")
+        p.keyboard.press("ControlOrMeta+Shift+s")
         _see(p.get_by_role("dialog", name=re.compile("Save a copy")).or_(
             p.locator('[aria-label="Save a copy"]')))
 
@@ -1808,12 +1819,13 @@ def keys_probes(state):
         dialog = p.get_by_role("dialog", name="Keyboard shortcuts")
         _see(dialog)
         text = dialog.inner_text()
-        for k in ("⌘1", "⌘2", "⌘J", "⌘,", "⌘K", "⌘."):
-            assert k in text, f"{k} is not in the list of keys"
+        mod = _mod(p)  # the list writes Ctrl+ off a Mac (WP-2385)
+        for k in ("1", "2", "J", ",", "K", "."):
+            assert mod + k in text, f"{mod}{k} is not in the list of keys"
 
     def r239(p):
         p.mouse.click(5, 450)
-        p.keyboard.press("Meta+j")
+        p.keyboard.press("ControlOrMeta+j")
         _see(p.locator("section.bottom"))
 
     def r243(p):
@@ -1830,7 +1842,7 @@ def keys_probes(state):
 
     def r245(p):
         tip = _btn(p, "Hide the graphs").get_attribute("title") or ""
-        assert "\n" in tip and "⌘1" in tip, tip
+        assert "\n" in tip and f"{_mod(p)}1" in tip, tip  # Ctrl+1 off a Mac (WP-2385)
 
     def r246(p):
         for tab, label in (("Pattern", "About the Pattern graph"), ("Peaks", "About the Peaks graph"),
@@ -1908,14 +1920,14 @@ def _undo_everything(p):
         _frames(p)
         assert stages() == n + 1
         p.mouse.click(5, 450)
-        p.keyboard.press("Meta+z")
+        p.keyboard.press("ControlOrMeta+z")
         _frames(p)
         assert stages() == n, "⌘Z did not take back the newest edit, the plan's"
         assert pending(), "⌘Z took back the value edit with the plan's"
-        p.keyboard.press("Meta+z")
+        p.keyboard.press("ControlOrMeta+z")
         _frames(p)
         assert pending() == "", "⌘Z did not undo a value edit"
-        p.keyboard.press("Meta+Shift+z")
+        p.keyboard.press("ControlOrMeta+Shift+z")
         _frames(p)
         assert pending(), "⇧⌘Z did not make the value edit again"
     finally:
@@ -2222,7 +2234,7 @@ def file_probes(state):
 
     def r223(p):
         p.mouse.click(5, 450)
-        p.keyboard.press("Meta+s")
+        p.keyboard.press("ControlOrMeta+s")
         _see(p.locator(".fm-toast", has_text="Saved"))
 
     def r227(p):

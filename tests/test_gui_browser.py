@@ -219,5 +219,5 @@ def test_the_pattern_exports_as_drawn_and_fetches_svgcanvas_only_then(page):
     assert svg.count("<svg") >= 1
     _item(_plot_menu(page), "Copy data").click()
     page.wait_for_function("navigator.clipboard.readText().then((t) => t.length > 0)")
-    head = page.evaluate("navigator.clipboard.readText()").split("\n")[0]
+    head = page.evaluate("navigator.clipboard.readText()").splitlines()[0]  # \r\n on Windows
     assert head.split("\t")[:3] == ["two_theta", "y_obs", "excluded"]
