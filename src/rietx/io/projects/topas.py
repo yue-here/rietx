@@ -5507,10 +5507,19 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
     With ``pattern=`` the data are written beside it as ``<stem>.xye`` (2θ,
     intensity and the σ rietx fits with), which the ``xdd`` line names.
 
-    ``strict=False`` writes a model the file cannot state in full rather than
-    refusing it: each setting is written as its closest equivalent or left
-    out, and named in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it
-    then requires (:mod:`.export_loss`; provisional name, WP-2378)."""
+    The refusal policy is in :mod:`.export_loss`.
+
+    Parameters
+    ----------
+    strict
+        ``True`` refuses a setting the file cannot state in full. ``False``
+        writes it as its closest equivalent, or leaves it out, and names it in
+        ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then requires.
+
+    Notes
+    -----
+    The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).
+    """
     from .export_loss import policy
 
     with policy(strict, diagnostics):

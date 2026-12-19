@@ -1451,9 +1451,16 @@ def write_gsas_prm(instrument: Instrument, path: str | Path, *,
     ``I HEAD`` record holds whatever the experimenter typed.  See
     :func:`from_instrument` for what carries and what does not.
 
-    ``strict=False`` writes what the file cannot state in full as its closest
-    equivalent and names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``),
-    which it then requires (provisional name, WP-2378).
+    Parameters
+    ----------
+    strict
+        ``True`` refuses a setting the file cannot state in full. ``False``
+        writes it as its closest equivalent, or leaves it out, and names it in
+        ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then requires.
+
+    Notes
+    -----
+    The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).
     """
     from ..schemas.pattern import require_two_theta
     from .projects.export_loss import policy
