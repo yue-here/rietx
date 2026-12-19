@@ -233,6 +233,23 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
             ),
         ),
     ),
+    "series": (
+        "The series index",
+        "Load it when a series is fitted and you want an equation fitted to "
+        "one parameter's trajectory across it (`references/series.md`).",
+        (
+            (
+                "An equation fitted to a trajectory",
+                "`rx.fit_trajectory(series, path, expression, variables)` fits "
+                "`expression` to the values of `path` along a `SeriesResult`, "
+                "weighted by their esds. The answer is a `TrajectoryFit`: each "
+                "variable with its esd, and the points it left out, with the "
+                "reason, in `skipped`.",
+                ("rx.fit_trajectory", "rx.TrajectoryFit",
+                 "rx.TrajectoryVariable", "rx.TrajectorySkip"),
+            ),
+        ),
+    ),
     "tof": (
         "The time-of-flight index",
         "Load it when the pattern is a neutron time-of-flight bank: a flight "
