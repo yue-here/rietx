@@ -140,6 +140,47 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2280, #2282, and #2281's second part): three reports
+  on `magnetic_supercell`'s child group.** This WP owns the k ≠ 0 supercell (handover
+  2026-09-26), and the three share its seam: the group a built child states, and the
+  `nuclear_group` build that makes it. Combined here because one session would do them
+  together. #2281's first part, the verdict sentence, is WP-1418's entry of this date.
+  - **#2280 (a bug): the stated symbol drops translations of the magnetic group's nuclear
+    part, silently.** H is the set of nuclear operations of `st.group` (ε dropped,
+    translations kept). Reproduced at `46aab583f` (Windows, `[dev]`) on NiO (F m -3 m, a =
+    4.1771 Å, k = 0, `nuclear_group="magnetic"`): 166.101 states `R -3 m:R` with |H| = 48
+    against 12 in the symbol; 12.62 states `A 1 1 2/m`, 16 against 8; 2.4 states `P -1`, 8
+    against 2; none carries a diagnostic. A second 12.62 candidate already takes the
+    unnamed form (`C2/m [unnamed in a,b,c]`, `CHILD_GROUP_UNNAMED`). The reporter shows
+    `check_group_is_structure_symmetry` enforcing H, not the symbol: it refuses a 1e-3 move
+    of `Ni_2` that breaks an operation of H the symbol lacks (not re-run here). The
+    `"parent"` branch shows the same shape on a toy P4/mmm cell at k = (0, 0, ½) (not
+    re-run). **Proposed:** state the child's group by symbol only when the symbol's
+    operations carry all of H, and otherwise as the operator list with the label naming H's
+    type, the extra translations and the transform (extending the unnamed form above). **The
+    reporter's question:** on `"parent"`, is the stated symbol meant to be the parent's group
+    carried into the child cell even when H carries more? If so, the proposal there is the
+    label only. Mike's (magnetic path, #1075); WP-2221 (🔄) owns how an unnamed group reaches
+    the report, so a change of label passes through its consumers.
+  - **#2282 (a cost): the `"parent"` build of one NiO child takes about 43 s against 0.13 s
+    for `"magnetic"`** (the reporter's Mac, at `ad636eb40`; candidate 15.90 at k = (½, ½,
+    ½), child 2a, 2b, 2c stated through `group=` and `transform=`; both return 128
+    operations). The profile puts the time in `operators._close`, which multiplies every
+    pair of a growing list both ways in `Fraction` arithmetic (56 million
+    `Fraction.__new__` calls). The timing was not re-run here; `_close` at `46aab583f` is
+    the pairwise loop the issue describes, unchanged since. **Proposed:** a closure that
+    uses the group's shape (a transformed list plus lattice translations) and returns the
+    identical operation list, checked by equal lists before and after on this case. A speed
+    change that leaves the model as it was (DESIGN-RULES Rule 5, *Arithmetic accuracy*), so
+    it needs no ruling.
+  - **#2281's second part (a question): can the `"parent"` build carry the Γ strains the
+    candidate's group allows?** Reproduced at `46aab583f` on the toy P4/mmm cell (Mn at the
+    origin, O at (0, 0, ½), O at (½, ½, 0.2)), k = (0, 0, ½), `parent_cell=True`: the
+    strains in `st.phase.parent_cell.strain` for 124.360, 51.298, 63.466 and 11.56 are 0, 0,
+    0, 0 under `"parent"` and 0, 1, 1, 2 under `"magnetic"`. So a solve on the default
+    route has no strain to free. If the build cannot carry them, the reporter asks that the
+    verdict say strain was not tested (WP-1418's entry). Mike's (magnetic path, #1075).
+
 - **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
   measurement of the agent-written tests): the stationary-angle finding's wording is
   asserted by no test (message text).** PR #2188 came from outside and names no work
