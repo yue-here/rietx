@@ -73,6 +73,96 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 
 ## Handover log
 
+### 2026-12-11 — follow-ups after closing (R2, R6, R8, R11, M23, M31)
+
+The WP stays closed. Six things from the rigid-body audit that #1665 and #2082 left open are
+now on a branch, each with a test. A Z-matrix body whose internals fold it onto itself now
+gets the same warning as a body folded by a torsion. A riding length on an H that another
+Z-matrix line is placed from is refused when that length would move the other atom. Ties,
+joint fits and a series that crosses ±180° each have a test on a Z body, and none of them
+exposed a bug. The misfit check's free-set rule is unchanged, because the question to Yue is
+still open. A test of a plain body with a held torsion now holds under either answer. This
+entry was written by a headless runner.
+
+*Done*
+- R2 (`4bfd2af3b`). `restraints.body_own_rows` lists a body with a Z-matrix as well as one
+  with torsions. `RESTRAINT_BODY_CONTACTS_UNCHECKED` names each internal that moved, as
+  "line k (atom) r 1.500 Å → 1.600 Å", and compares dihedrals modulo 360°. A torsion-only
+  message is byte-identical to before. The help entry, both `_audit.py` rows, the skill row
+  and one sentence in the Theory tab's parameterisation page now say the same.
+  Tests: `tests/test_one_sided_restraints.py`, a Z chain folded from 6.204 Å to 0.228 Å
+  fires, a moved length counts, and an unmoved Z body is silent. Both were red on
+  `6d46fd584`.
+- R6 (`c567b5001`). `set_riding_lengths` refuses before any rewrite, naming the H, the line
+  and its role ("'H2' is the c of line 3 (C3)"), where the length moves another line's atom.
+  The test is `riding._moved_by`: as b always; as c unless that line's b is the H's parent;
+  as d unless the parent is that line's b or c. Tests: `tests/test_zmatrix_body.py`,
+  three refusals (c, b, and d of a dummy), red on `6d46fd584` (3 failed, 3 passed), and a
+  negative control where an H is referenced without its length mattering.
+- R8 (`c1fdb0135`). `tests/test_body_misfit.py`: a plain body with one torsion held at 0°
+  is silent at stretch 0 and fires naming C0–C6 at stretch 0.3, with the torsion still held.
+  It passes under the current rule and under the alternative (the plain arm freeing only
+  varied torsions, by a temporary source edit since reverted). The rule is unchanged.
+- R11 (`67a78906c`). The joint refusal test was already on main (#1665,
+  `test_the_joint_runner_refuses_a_free_internal_that_parts_a_stand_in`). New:
+  `test_a_z_body_in_a_joint_fit_reaches_the_single_patterns_answer`, a dihedral and a
+  length, each in a Cu + Mo joint fit and in each pattern alone.
+- M23 (`353582ced`). Two internals tied equal, or one at the other + 2°; an internal driven
+  by the cell length; a tie that would move a riding H's length, refused at stage start by
+  name as a direct freeing is. M24 (an expression) was already pinned.
+- M31 (`2ea9fcff7`, `204db687a`). `test_a_series_whose_dihedral_crosses_180_steps_by_the_short_arc`,
+  a four-pattern warm series over 172°, 177°, −178°, −173°. Its arc spread is checked against
+  the sum of the fit's own steps, not a pinned value: the pin (14.82° ± 0.05°) read 15.39° once
+  in a pearl fast-suite run, with every other assertion holding, and passed alone there and in
+  a full rerun.
+
+*Settled by Claude*
+- R6 refuses only a reference the length moves, not every reference. Grounds: Rule 1 (refuse
+  a contradiction, not a shape) and a measurement. Over the ten builder molecules in
+  `tests/data` (20 bodies, 146 H), 20 H are referenced 48 times and none of those
+  references is moved by the H's length. A blanket refusal would refuse six of the ten
+  molecules. The structural rule agrees with a numeric one (r + 0.1 Å, moved atoms at
+  1e-9) on every reference.
+- R11 judges each single fit by the nested difference, |Δ| < 3·√(σ_single² − σ_joint²), not
+  by 1σ_single. Grounds: the joint fit contains each single fit's data, so the two are
+  correlated and the difference's esd is the nested one. The length case's Cu fit sits
+  0.96 σ_single from the joint, which a 1σ bar would have failed on noise.
+
+*Measured* (macOS arm64, Python 3.12, this worktree's `[dev]` venv)
+- R11, dihedral: joint 122.485(60)°, Cu alone 122.545(125)°, Mo alone 122.475(78)°, truth
+  122.5°. Length: joint 1.42919(86) Å, Cu 1.43093(180) Å, Mo 1.42893(112) Å, truth 1.43 Å. No
+  diagnostic on either joint fit.
+- M23: a tied column matches central differences to 1.9e-9 (equal) and 1.8e-9 (affine); the
+  fits land at 118.980(60)° and 117.967(60)°, each within 3σ of truth, the tie exact. The
+  cell-driven column matches to 1.2e-6 at h = 1e-5 (falling as h², as the untied column
+  does), against a 2.6e-3 share the tie adds. That column comes from the peak chain, which
+  decodes through C, so blanking `_column_extras` leaves the test green: it checks
+  exactness, not the gate.
+- M31: 172.198(167)°, 176.850(164)°, −178.061(161)°, −172.981(158)°; steps 4.65°, 5.09°,
+  5.08°; arc spread 14.82° (their sum). With the dihedral set withheld from the step builder,
+  the middle step reads −354.9° and the test fails; with `_arc_spread` blind to the period it
+  fails too.
+- Per file: `test_zmatrix_body.py` 43 passed, `test_one_sided_restraints.py` 24,
+  `test_body_misfit.py` 27, `test_riding_h.py` 8, `test_body_torsions.py` 18;
+  `test_audit_table.py`, `test_help.py`, `test_docs_consistency.py` and `test_skill.py`
+  325 passed, 1 skipped. Ruff clean; `tests.audit_delta` two rows changed, none added;
+  `tests.reader_output` unchanged; Vale 0 errors and no warning on a line this branch wrote.
+- Pearl (Linux x86-64, Python 3.12.14, `[dev,jax]`), `-n 8 --dist loadgroup`. Slow at
+  `a2edab6e9`: 1006 passed, 20 skipped, 20 xfailed, 1 xpassed, 0 failed (junit 1047 tests).
+  Fast at `204db687a`: 17975 passed, 343 skipped, 31 xfailed, 0 failed (junit 18349 tests);
+  at `a2edab6e9` the same total with M31's pin the one failure.
+
+*Generality*: two `_audit.py` rows changed in their evidence and response, none added; the
+`generality-review` agent judged them (report in the PR body).
+
+*Next*
+- Yue's answer to the R8 question on #1665 (comment 7379815754): should the misfit check's
+  body arm free every declared torsion of a plain body, or only what the model frees, as it
+  already does for a Z body? The held-torsion test passes either way, so the change is one
+  line in `report/body_misfit.py` once he picks.
+- The builder's d fallback over earlier atoms could in principle choose an H whose length
+  moves the line it places; none did among 20 bodies. If one does, R6 now refuses it by name.
+
 ### 2026-12-08 — acceptance on acridine; closed (PR #2082)
 
 A rigid body built as a Z-matrix now has its acceptance on real data. On acridine form IX,
