@@ -5327,6 +5327,7 @@ class GuiSession:
         apart = node.notes.get(PROPOSED_SETTINGS_NOTE)
         return {"state": state, "node": tip, "from": since, "count": count,
                 "more": max(len(tips) - 1, 0), "why": _why(node),
+                "title": node.notes.get(PROPOSED_TITLE_NOTE),
                 "held": self._agent_held.get(tip),
                 # two fits over different channels have no before and after
                 "rwp_before": None if apart else _rwp_behind(tree, since),

@@ -213,7 +213,7 @@
         title={[noticeTitle(notice), held, notice.why, change].filter(Boolean).join("\n")}>
         <b>{noticeTitle(notice)}</b>
         {#if held}<span class="held">{held}</span>{/if}
-        <span class="why">{notice.why}</span>
+        <span class="why">{notice.title ?? notice.why}</span>
       </span>
       {#if change}<span class="change">Rwp <span class="mono">{change}</span></span>{/if}
       {#if notice.more}<span class="held">{notice.more} more</span>{/if}

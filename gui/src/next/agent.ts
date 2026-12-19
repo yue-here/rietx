@@ -15,6 +15,8 @@ export interface Notice {
   /** other lines of proposals that wait too */
   more: number;
   why: string;
+  /** MVP: the proposal's title, which the bar shows in place of the reason */
+  title?: string | null;
   /** why auto did not take it: a key of the server's `WAITING` */
   held: string | null;
   rwp_before: number | null;
