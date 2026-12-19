@@ -440,3 +440,74 @@ def test_constraint_active_names_the_block_that_bound():
     assert "phases.0.microstrain: 1" in d.message
     assert "STEPHENS_STRAIN_NOT_POSITIVE" in d.suggestion
     assert "Γ_G² floor" not in d.suggestion
+
+
+# ----------------------------------------------------------------------
+# which rows hold the answer (WP-2018 Q4)
+# ----------------------------------------------------------------------
+def test_lm_names_the_rows_that_hold_its_answer():
+    """A row holds the answer as a box side does: on its face, with a positive
+    multiplier.  ½‖x − t‖² under x₀ + x₁ ≥ 0 lands on the face when t lies
+    outside it and stays inside when t does."""
+    from rietx.optimize import lm
+
+    row = lm.LinearInequality(T=np.array([[1.0, 1.0]]), c=np.array([0.0]),
+                              label="sum")
+    free = dict(lo=np.full(2, -np.inf), hi=np.full(2, np.inf), inequalities=[row])
+
+    def solve(t):
+        t = np.asarray(t, dtype=np.float64)
+        return lm.minimize(lambda x: x - t, lambda x: np.eye(2),
+                           np.array([0.5, 0.5]), **free)
+
+    held = solve([-1.0, -0.5])
+    assert held.x == pytest.approx([-0.25, 0.25])
+    assert list(held.active_rows) == ["sum"]
+    assert held.active_rows["sum"].tolist() == [True, True]
+    assert solve([1.0, 0.5]).active_rows == {}
+
+
+#: a truth whose Γ_G² = 9e-4·(tanθ − 0.1)² touches 0 at 2θ ≈ 11.4° with W
+#: interior: WP-2018 C14's positive arm, where a fit wants Γ_G² ≤ ε at a
+#: reflection and reaches no box side
+TOUCHING = {"u": 9e-4, "v": -1.8e-4, "w": 9e-6, "x": 2e-3}
+
+
+@pytest.fixture(scope="module")
+def touching():
+    structure, ins = _models(true=True)
+    for name, value in TOUCHING.items():
+        getattr(ins.profile, name).value = value
+    tt = np.arange(3.0, 24.0, 0.005)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    model = compile_model(structure, ins, blank, mode="rietveld")
+    table = ParameterTable(structure, ins)
+    y = model.evaluate(table.decode(table.x0()))
+    y = np.random.default_rng(7).poisson(np.maximum(y, 1.0)).astype(float)
+    data = PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
+    structure, ins = _models(true=False)
+    ref = Refinement(structure, ins, history=False)
+    return ref.fit(data, plan=PLAN, telemetry=False)
+
+
+def test_the_widths_a_gaussian_row_holds_are_named_and_read_at_bound(touching):
+    """``CONSTRAINT_ACTIVE`` names what the rows hold, and those rows read
+    ``at_bound`` True (WP-2018 Q4; WP-1929's rule for a row on its bound,
+    extended to a combination of columns).
+
+    Before, the only record was a ``CONSTRAINT_ACTIVE`` naming no path, and
+    U, V and W read ``at_bound`` False beside free-fit esds.  X is Lorentzian
+    and in no Γ_G² row, so it stays a tested False.  The flag is still a
+    projection of findings: no box bound carried load here, so the rows'
+    paths are exactly the ones it flags.
+    """
+    result = touching
+    (active,) = [d for d in result.diagnostics if d.code == "CONSTRAINT_ACTIVE"]
+    held = [f"instrument.profile.{k}" for k in "uvw"]
+    assert active.message.endswith(
+        f"The answer sits on its rows, which hold {', '.join(held)}.")
+    rows = {p.path: p for p in result.parameters}
+    assert [rows[p].at_bound for p in held] == [True, True, True]
+    assert rows["instrument.profile.x"].at_bound is False
+    assert not [d for d in result.diagnostics if d.code in ("BOUND_HIT", "FLOOR_HIT")]
+    assert {p.path for p in result.parameters if p.at_bound} == set(held)

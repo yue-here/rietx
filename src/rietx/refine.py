@@ -239,6 +239,7 @@ from .strategy.staged import (
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
     PLAN_PRESETS,
+    GuardFinding,
     RefinementPlan,
     Stage,
     check_guards,
@@ -7452,7 +7453,7 @@ class Refinement:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
             diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
-                                                       outcome))
+                                                       outcome, _rows_held(guard)))
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
                                                         outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
@@ -8135,7 +8136,8 @@ class Refinement:
             if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
-            diagnostics.extend(_constraint_diagnostics(stage.name, outcome))
+            diagnostics.extend(_constraint_diagnostics(stage.name, outcome,
+                                                       _rows_held(guard)))
             diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
                 [(stage.name, outcome.n_degenerate_cell_probes)]))
@@ -9718,6 +9720,10 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                        "separate stages.",
         ))
     for finding in guard.at_bounds:
+        if finding.code == "CONSTRAINT_ACTIVE":
+            # an inequality block's rows on the answer (WP-2018 Q4), told by
+            # ``_constraint_diagnostics``, which names what they hold
+            continue
         path = str(finding)
         # the finding carries its code (``GuardFinding.at_bound``): a lower
         # limit of 0, or W's clamp, is a scale or width that cannot go
@@ -10213,8 +10219,26 @@ def _dedup_high_correlations(
     return out
 
 
-def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
+def _rows_held(guard) -> list[GuardFinding]:
+    """The guard's inequality-row findings (``staged.row_findings``), which
+    ``CONSTRAINT_ACTIVE`` names."""
+    return [f for f in guard.at_bounds if f.code == "CONSTRAINT_ACTIVE"]
+
+
+def _constraint_diagnostics(stage_name: str, outcome,
+                            rows: Sequence[GuardFinding] = ()) -> list[Diagnostic]:
     """`CONSTRAINT_ACTIVE` when the answer-producing stage pressed a constraint.
+
+    ``rows`` is the stage's inequality-row findings (:func:`_rows_held`): the
+    free columns the rows that hold the answer reach (``staged.row_findings``).  ``at_bound``
+    reads True on them, and the message names them in the free vector's
+    order (WP-2018 Q4: on a touching-truth LaB₆, and on the SRM 660c
+    standard fit, the Γ_G² rows held U, V and W at the answer while nothing
+    said so).  A stage whose rows shaped a step and let go holds nothing at
+    the answer, and names nothing.  They are not in ``where`` yet: an
+    ``at:`` line would take the standard fit's printout one line past
+    ``tests.reader_output``'s budget, and a raise is the maintainer's, in
+    a change of its own.
 
     Only the stage whose θ becomes the result is examined: earlier stages'
     counts are on their :class:`StageResult` rows, but a constrained step
@@ -10246,12 +10270,15 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
         suggestion += (" At some reflection the data asked for no Gaussian "
                        "width (the Γ_G² floor, 1e-8 deg²), so U, V, W and the "
                        "phase's Gaussian size and strain describe that floor.")
+    held = list(dict.fromkeys(p for f in rows for p in f.paths))
     return [Diagnostic(
         level="info", code="CONSTRAINT_ACTIVE",
         message=(f"The bounded-LM driver held {n} step(s) on a linear "
                  f"inequality constraint"
                  + (f" ({which})" if which else "")
-                 + f" in stage {stage_name!r}."),
+                 + f" in stage {stage_name!r}."
+                 + (f" The answer sits on its rows, which hold "
+                    f"{', '.join(held)}." if held else "")),
         suggestion=suggestion,
     )]
 
@@ -12200,6 +12227,9 @@ def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
     # (WP-1938), and reads True under either code (WP-1929).  A tied row the
     # LM step held on its own limit is a finding too (WP-1325,
     # ``staged.tied_bound_findings``), so it reads True rather than None.
+    # The rows an LM inequality block holds at the answer are bound findings
+    # too (WP-2018 Q4, ``staged.row_findings``), which ``CONSTRAINT_ACTIVE``
+    # names, so they read True as a box does.
     on_bound = {p for f in guard.at_bounds for p in f.paths} if guard is not None else set()
     tested = set(table.free_paths) | on_bound if guard is not None else set()
     # A CELL_RUNAWAY finding's own message says the named cell's value is
@@ -12470,12 +12500,17 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # Read against the plan's threshold, the hold's own, or the default
     # where the plan switched the hold off (``_reported_support_sigma``).
     support_sigma = _reported_support_sigma(phase_support_sigma)
-    diagnostics = diagnostics + _phase_support_diagnostics(
+    # one cause, one finding (WP-2018 Q3): the phase's own FLOOR_HIT and
+    # CELL_RUNAWAY are folded in, read above from the records first
+    absorbed: list[Diagnostic] = []
+    diagnostics = _absorb_second_codes(diagnostics, _phase_support_diagnostics(
         significance, model.phase_line_counts(),
         _range_text(model), list(table.free_paths), structure,
         stage_results, decided=decided, sigma=support_sigma,
         quantified=model.mode == "rietveld", unmeasured=unmeasured_now,
-        read_at_data=_scales_read_at_the_data([model], [table], decided))
+        read_at_data=_scales_read_at_the_data([model], [table], decided),
+        reach=table.column_reach(), absorb=diagnostics, absorbed=absorbed),
+        absorbed)
 
     # A phase whose scale and B the range cannot separate (WP-1534), and what
     # its fraction is conditional on.  Read off the stage records, which carry
@@ -14870,6 +14905,9 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                quantified: bool = False,
                                unmeasured: set[int] | None = None,
                                read_at_data: Collection[int] = (),
+                               reach: dict[str, list[str]] | None = None,
+                               absorb: Sequence[Diagnostic] = (),
+                               absorbed: list[Diagnostic] | None = None,
                                ) -> list[Diagnostic]:
     """``PHASE_UNCONSTRAINED`` — a phase the data cannot see, and what was done.
 
@@ -14938,9 +14976,41 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     give, because no stage refined it (:func:`_scales_read_at_the_data`), and
     the message says so: the value beside it is the one handed in (WP-2320,
     ruled 2026-12-07).
+
+    ``reach`` is each free column's reach (``ParameterTable.column_reach``).
+    A column that also moves a **seen** phase is left out of "refined without
+    signal", under the hold's own rule (:func:`_only_moves`, WP-1342: all,
+    never any).  A user tie from an unseen phase's cell to a visible one's
+    makes the unseen cell the visible cell's column: it carries that cell's
+    esd, and calling it unmeasured told a reader to discard a measurement
+    (WP-2018 C3a, Q13).  ``None`` reads each column as reaching itself,
+    which is exact on a model with no tie.
+
+    ``absorb`` is the result's diagnostics so far.  A ``FLOOR_HIT`` or
+    ``CELL_RUNAWAY`` every path of which is this phase's is the same cause
+    told twice (the scale on its floor, the cell that ran away, of a phase
+    the data cannot see), so this finding takes its message as a clause,
+    appends it to ``absorbed``, and :func:`_absorb_second_codes` drops it
+    from the result (WP-2018 Q3, ruled by the maintainer 2026-11-17).  Its
+    paths stay out of ``where``, which names held and unmeasured structural
+    paths: a series summary lists them as held, and a scale on its floor is
+    neither.  The guard and stage records keep the absorbed finding:
+    ``at_bound``, the floors, the withheld esds and a replay read those,
+    never this list.
     """
     n_phases = len(support_by_phase)
     held_paths, held_stages = _held_by_phase(stage_results or [], n_phases)
+    # the phases the data see, whose free columns the finding must not name
+    # through a tie (``reach``); a phase with no line in range, or one whose
+    # scale QPA holds, is not seen whatever its reading
+    seen = {ip for ip in range(n_phases)
+            if float(support_by_phase[ip]) >= sigma and int(line_counts[ip]) > 0
+            and (unmeasured is None or ip not in unmeasured)}
+
+    def moves_seen(path: str) -> bool:
+        return reach is not None and bool(
+            _phases_reached([path], {path: reach.get(path, [])}) & seen)
+
     held_reach: dict[str, set[str]] = {}
     for sr in stage_results or []:
         for q, moved in sr.held_reach.items():
@@ -14954,7 +15024,8 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
         # phase legitimately climbs out of the noise — it is the *other* free
         # parameters that are being refined against nothing
         unconstrained = sorted(p for p in free_paths
-                               if p.startswith(prefix) and p != f"{prefix}scale")
+                               if p.startswith(prefix) and p != f"{prefix}scale"
+                               and not moves_seen(p))
         held = held_paths[ip]
         no_lines = int(line_counts[ip]) == 0
         lacks = no_lines if unmeasured is None else (ip in unmeasured or no_lines)
@@ -15064,6 +15135,10 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 f"phase peaks {'was' if n == 1 else 'were'} held too, for "
                 f"stage{'' if len(instrument_stages) == 1 else 's'} "
                 f"{', '.join(instrument_stages)}: {', '.join(instrument_held)}.")
+        second = [d for d in absorb if _second_code_of(d, ip)]
+        clauses.extend(d.message for d in second)
+        if absorbed is not None:
+            absorbed.extend(second)
         message = " ".join([cause, *clauses])
         out.append(Diagnostic(
             level="warning", code="PHASE_UNCONSTRAINED",
@@ -15086,6 +15161,35 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 "anything else of it."),
         ))
     return out
+
+
+#: The codes ``PHASE_UNCONSTRAINED`` absorbs on its own phase (WP-2018 Q3).
+_ABSORBED_CODES = ("FLOOR_HIT", "CELL_RUNAWAY")
+
+
+def _second_code_of(d: Diagnostic, ip: int) -> bool:
+    """Whether ``d`` is a code ``PHASE_UNCONSTRAINED`` absorbs, about phase
+    ``ip`` alone: every path in its ``where`` is one of that phase's (a joint
+    fit's ``pattern.h.`` scope read past).  A ``CELL_RUNAWAY`` naming a
+    ``vars.`` driver or another phase's cell stays whole."""
+    if d.code not in _ABSORBED_CODES or not d.where:
+        return False
+    for p in d.where:
+        m = _PHASE_PREFIX.match(_unscoped(p))
+        if m is None or int(m.group(1)) != ip:
+            return False
+    return True
+
+
+def _absorb_second_codes(diagnostics: list[Diagnostic],
+                         found: list[Diagnostic],
+                         absorbed: Sequence[Diagnostic]) -> list[Diagnostic]:
+    """``diagnostics`` without the findings ``found``'s
+    ``PHASE_UNCONSTRAINED`` absorbed (``absorbed``, filled by
+    :func:`_phase_support_diagnostics`), then ``found`` (WP-2018 Q3).
+    Compared by identity: an equal finding about another phase stays."""
+    gone = {id(d) for d in absorbed}
+    return [d for d in diagnostics if id(d) not in gone] + found
 
 
 def _scale_b_columns(sr: StageResult) -> dict[int, list[str]]:
