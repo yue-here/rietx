@@ -84,12 +84,12 @@ undone. `⌘Z` steps back from the node History moved to.
 The `Pattern` graph draws the measured points, the last fit, the background,
 a row of reflection ticks per phase, and the difference curve underneath.
 
-```{image} ../screenshots/pattern-graph-light.png
+```{image} ../screenshots/pattern-graph-light.webp
 :class: only-light
 :alt: The Pattern graph after a staged run, with its title line, legend, difference strip and ticks
 ```
 
-```{image} ../screenshots/pattern-graph-dark.png
+```{image} ../screenshots/pattern-graph-dark.webp
 :class: only-dark
 :alt: The Pattern graph after a staged run, with its title line, legend, difference strip and ticks
 ```
@@ -204,20 +204,19 @@ Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
 ([Fit peaks](gui-workflows.md#fit-peaks)).
 
-```{image} ../screenshots/peaks-graph-light.png
+```{image} ../screenshots/peaks-graph-light.webp
 :class: only-light
 :alt: The Peaks graph: an overview strip, then windows on single reflections
 ```
 
-```{image} ../screenshots/peaks-graph-dark.png
+```{image} ../screenshots/peaks-graph-dark.webp
 :class: only-dark
 :alt: The Peaks graph: an overview strip, then windows on single reflections
 ```
 
 ## The background
 
-The `Background` graph draws the background on its own, under the title
-`Background (±3 esd)`. The number is the band's half-width as drawn, in esd. The observed pattern is
+The `Background` graph draws the background on its own. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
 from.
@@ -228,20 +227,19 @@ every free parameter: equation {eq}`est-derived` of
 [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),
 with the background curve as the derived quantity. `rietx.gui.background`
 computes it. A free scale or Biso that trades against the background
-therefore widens it. The band is drawn at ±3 esd, and `Band drawn` at `×5` or
-`×20` draws it wider still. The title follows it, to ±15 or ±60 esd. A
-multiplier exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
+therefore widens it. `Band ± 3 15 60 esd` sets the band's half-width: 3 esd by
+default, or 15 or 60 esd to see a thin band. A
+wider band exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
 converges it describes the curvature there and nothing more. With no background
-term free there is no band, the title says `Background` alone, and the tooltip
-on `Band drawn` says why. The route
+term free there is no band, and the tooltip on `Band` says why. The route
 behind it is `GET /api/background`.
 
-```{image} ../screenshots/background-graph-light.png
+```{image} ../screenshots/background-graph-light.webp
 :class: only-light
 :alt: The Background graph with its band, Type, Terms and Hold at last fit
 ```
 
-```{image} ../screenshots/background-graph-dark.png
+```{image} ../screenshots/background-graph-dark.webp
 :class: only-dark
 :alt: The Background graph with its band, Type, Terms and Hold at last fit
 ```
@@ -258,7 +256,7 @@ controls under the plot follow it.
 
 `Type`, `Terms`, `Stiffness` and `Curve` apply at once, each as one history node. A held
 term is a pending edit, so the band redraws at once as the hold would leave it
-(`Background preview` on the title line) and `Apply` writes it. A hold is
+(`Preview` on the title line) and `Apply` writes it. A hold is
 `Refinement.hold`, and a release `Refinement.unhold`. The Parameters tab offers
 no switch per coefficient, since one coefficient alone means little.
 
@@ -297,12 +295,12 @@ so every sphere, ellipsoid and stick is exact at any zoom. The title line reads
 `Structure at the current values`, or `Preview, not refined` while the
 Interactive tab moves a position or the cell.
 
-```{image} ../screenshots/structure-graph-light.png
+```{image} ../screenshots/structure-graph-light.webp
 :class: only-light
 :alt: The Structure graph: fluorapatite in balls with PO4 tetrahedra and the colour key
 ```
 
-```{image} ../screenshots/structure-graph-dark.png
+```{image} ../screenshots/structure-graph-dark.webp
 :class: only-dark
 :alt: The Structure graph: fluorapatite in balls with PO4 tetrahedra and the colour key
 ```
@@ -310,8 +308,9 @@ Interactive tab moves a position or the cell.
 On the title line, `Look down` `a`, `b` or `c` turns the view down that axis,
 and `Balls` or `Ellipsoids` chooses how atoms are drawn. A project with two
 phases or more adds a menu choosing the phase. Under the title line is the
-colour key, one switch per species, then `Polyhedra` and one switch per
-polyhedron formula. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
+colour key: `Atoms` and one switch per species, then `Polyhedra` and one
+switch per polyhedron formula. Clearing `Atoms` hides every atom and keeps the
+bonds and polyhedra. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
 `Save image…` and `Copy image`.
 
 The projection is parallel and there is no axis box, so the cell's own a, b, c
@@ -465,18 +464,17 @@ of its limits is drawn in another colour, with a mark on that side.
 A value can follow a formula, as a spreadsheet cell can. Press `=` on the
 popover's `Formula` line, or type `=` in the value, then the formula. `Enter` checks it
 and shows the value it gives. A formula of numbers alone sets the value. A
-linear formula ties the value to the parameters it names, such as `= La.biso`,
-`= 2*La.biso` or `= 1 - La.occ`. Any other formula may name user variables
+linear formula ties the value to the parameters it names, such as `= 2*La.biso`,
+`= (La.biso + B.biso)/2` or `= 1 - La.occ`. Any other formula may name user variables
 only, such as `= B0 * exp(B0)`. A parameter is named by its atom's label and field
-(`La.biso`), by its path inside the only phase (`cell.a`), or by its full
-path. A tied value opens as its formula, and `Untie` beside the `=` releases
-it. The value then stays where the tie left it, and stays fixed until you free
-it.
+(`La.biso`), by its path inside the only phase (`cell.a`) or the instrument
+(`geometry.sample_displacement`), or by its full path. A tied value opens as its formula, and `Untie` beside the `=` releases
+it. The value then stays where the tie left it, fixed until you free it.
 
 While you type a formula, a list under it shows the names you can use: the
 user variables, the values a tie may follow, and the functions. Right after
 the `=` it shows them all. After that it shows the names that match what you
-type. The arrow keys move through it, and `Tab` or `Enter` inserts a name.
+type. The arrow keys move through it. `Tab` or `Enter` inserts a name.
 `Esc` puts the list away. You can also press another value in the tab to
 insert its name, scrolling to it first if you need to. The values a formula
 names are outlined with a dashed line. A name nothing defines is refused with
@@ -516,12 +514,12 @@ matches in one `set_vary` call, which is one history node, and so do `f` and
 Edits wait until `Apply`, or until a refine applies them first. The action bar
 counts them.
 
-```{image} ../screenshots/parameters-light.png
+```{image} ../screenshots/parameters-light.webp
 :class: only-light
 :alt: The Parameters tab: the fluorapatite band, its Cell and Size and strain groups, and the atom table
 ```
 
-```{image} ../screenshots/parameters-dark.png
+```{image} ../screenshots/parameters-dark.webp
 :class: only-dark
 :alt: The Parameters tab: the fluorapatite band, its Cell and Size and strain groups, and the atom table
 ```
@@ -620,12 +618,12 @@ and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter'
 bounds is refused with the bound it crossed. `↺` puts one slider back at the
 last fit, which the mark on the track shows.
 
-```{image} ../screenshots/interactive-light.png
+```{image} ../screenshots/interactive-light.webp
 :class: only-light
 :alt: The Interactive tab's sliders, each with the last fit marked on its track
 ```
 
-```{image} ../screenshots/interactive-dark.png
+```{image} ../screenshots/interactive-dark.webp
 :class: only-dark
 :alt: The Interactive tab's sliders, each with the last fit marked on its track
 ```
@@ -675,22 +673,22 @@ row stands after the stages, drawn like the closing stage, and carries the Rwp.
 The stage rows keep their counts and leave Rwp blank, since that run did not
 visit them.
 
-```{image} ../screenshots/plan-ladder-light.png
+```{image} ../screenshots/plan-ladder-light.webp
 :class: only-light
 :alt: The Plan tab after a staged run: one row per stage with its count and Rwp
 ```
 
-```{image} ../screenshots/plan-ladder-dark.png
+```{image} ../screenshots/plan-ladder-dark.webp
 :class: only-dark
 :alt: The Plan tab after a staged run: one row per stage with its count and Rwp
 ```
 
-```{image} ../screenshots/refit-plan-light.png
+```{image} ../screenshots/refit-plan-light.webp
 :class: only-light
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
-```{image} ../screenshots/refit-plan-dark.png
+```{image} ../screenshots/refit-plan-dark.webp
 :class: only-dark
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
@@ -774,22 +772,22 @@ A step reads `Start` for the root, the stage's name for a fit, or what an edit
 did, such as `free 3 paths` or `set 2 values`. A node's name and note follow it.
 The current node is marked `current`.
 
-```{image} ../screenshots/history-graph-light.png
+```{image} ../screenshots/history-graph-light.webp
 :class: only-light
 :alt: The History tab's Graph view, with two lanes and the selected node's details
 ```
 
-```{image} ../screenshots/history-graph-dark.png
+```{image} ../screenshots/history-graph-dark.webp
 :class: only-dark
 :alt: The History tab's Graph view, with two lanes and the selected node's details
 ```
 
-```{image} ../screenshots/history-table-light.png
+```{image} ../screenshots/history-table-light.webp
 :class: only-light
 :alt: The History tab's Table view of the same tree
 ```
 
-```{image} ../screenshots/history-table-dark.png
+```{image} ../screenshots/history-table-dark.webp
 :class: only-dark
 :alt: The History tab's Table view of the same tree
 ```
@@ -867,12 +865,12 @@ what reading the project found, and a click on it opens this tab.
 [](../concepts/report.md) is what the statements mean; five things about this
 tab will otherwise be misread.
 
-```{image} ../screenshots/report-light.png
+```{image} ../screenshots/report-light.webp
 :class: only-light
 :alt: The Report tab: the summary, the head line, the diagnostics and the worst regions
 ```
 
-```{image} ../screenshots/report-dark.png
+```{image} ../screenshots/report-dark.webp
 :class: only-dark
 :alt: The Report tab: the summary, the head line, the diagnostics and the worst regions
 ```

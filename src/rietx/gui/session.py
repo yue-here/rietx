@@ -2647,10 +2647,9 @@ class GuiSession:
             n_stages = len(setup.members)
         else:
             plan = self._effective_plan(body.get("plan"))
-            # the library's default unless the page names one: `/next` says
-            # how a Refine ran (WP-2227) and takes the default, a one-stage
-            # re-fit of a converged model; today's page has no such view, so
-            # it asks for the stages until the swap (WP-2224, with Yue)
+            # the library's default unless the caller names one: the page
+            # says how a Refine ran (WP-2227) and takes the default, a
+            # one-stage re-fit of a converged model (WP-2224, with Yue)
             refit = {}
             if "refit" in body:
                 if body["refit"] not in REFIT_MODES:
@@ -5430,7 +5429,7 @@ def _project_name(name: str) -> str:
 
 
 def _export_lost(losses: list, structure: Structure) -> list[dict]:
-    """The export dialog's "Not exported:" list (WP-2378, the maintainer's
+    """The export dialog's "Cannot be exported:" list (WP-2378, the maintainer's
     ruling of 2026-12-17): the writers' :class:`~rietx.io.projects.export_loss.Loss`
     records, grouped under the pattern, the instrument and then each phase, as
     the parameter table groups the last two.  A record at ``pattern`` is the

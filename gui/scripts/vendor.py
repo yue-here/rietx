@@ -111,7 +111,7 @@ def main() -> int:
         for src, name in files.items():
             shutil.copyfile(gui_dir / "node_modules" / package / src, target / name)
         print(f"vendored {package} {versions[package]} into {VENDOR_RELATIVE.as_posix()}")
-    (target / RECORD).write_text(json.dumps(versions, indent=2) + "\n", encoding="utf-8")
+    (target / RECORD).write_text(json.dumps(versions, indent=2) + "\n", encoding="utf-8", newline="\n")
     return 0
 
 
