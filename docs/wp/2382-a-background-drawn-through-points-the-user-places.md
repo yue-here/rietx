@@ -1,6 +1,6 @@
 # WP-2382 — a background drawn through points the user places
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-18 — built, PR #2364; the held-point check's cut set under Yue's ruling of 2026-12-18; the Si 640c validation left
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — claimed by a ghostshift runner (GUAIGUAI-7194-9db21f): the Si 640c + Kapton validation
 Depends on: —
 Priority: P3 2026-12-17 — a feature the open milestone deferred to the port (P2); down a rung, since nothing in it can start before the maintainer picks an option
 
