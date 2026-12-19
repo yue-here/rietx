@@ -224,6 +224,44 @@ def test_an_unfitted_refinement_is_refused():
         fourier_maps(ref)
 
 
+
+def test_the_entry_point_is_exported_from_rietx():
+    """The public route is ``rx.fourier_maps``, declared provisional."""
+    from rietx.solve import fourier
+
+    assert rx.fourier_maps is fourier.fourier_maps
+    assert (rx.FourierMaps, rx.FourierMap, rx.MapPeak) == (
+        fourier.FourierMaps, fourier.FourierMap, fourier.MapPeak)
+
+
+@pytest.mark.xdist_group("nac-noiseless")
+def test_a_fit_with_several_phases_and_none_named_is_refused(nac_noiseless):
+    """The likeliest misuse (DESIGN-RULES.md, Rule 4): a two-phase fit, as
+    NAC with its CaF₂ impurity is, mapped with no ``phase``.  Mapping phase 0
+    would answer a question nobody asked, so it raises naming both; naming
+    one maps it, and a phase that is not an index raises by name."""
+    nac = _nac_structure()
+    second = _nac_structure()  # told apart by its cell and by lacking Na1
+    second.phases[0].name = "NAC copy"
+    for edge in ("a", "b", "c"):
+        getattr(second.phases[0].cell, edge).value *= 1.01
+    second.phases[0].atoms = [a for a in second.phases[0].atoms if a.label != "Na1"]
+    structure = rx.Structure(phases=[*nac.phases, *second.phases])
+    model, values = _nac_model(structure, nac_noiseless)
+    with pytest.raises(ValueError, match=r"2 phases.*phase=<index>.*NAC copy"):
+        fourier_maps_from_model(model, values, structure)
+    with pytest.raises(TypeError, match="phase index"):
+        fourier_maps_from_model(model, values, structure, phase="NAC copy")
+    with pytest.raises(IndexError, match="out of range"):
+        fourier_maps_from_model(model, values, structure, phase=2)
+    first = fourier_maps_from_model(model, values, structure, phase=0)
+    maps = fourier_maps_from_model(model, values, structure, phase=1)
+    assert maps.phase == "NAC copy"
+    assert maps.cell[0] == pytest.approx(1.01 * first.cell[0], rel=1e-12)
+    assert "Na1" in {p.nearest_atom for p in first.observed.peaks[:6]}
+    assert "Na1" not in {p.nearest_atom for p in maps.observed.peaks}
+
+
 # ---------------------------------------------------------------- real data
 # The distance a difference peak may sit from the atom the model lacks, as a
 # fraction of d_min.  Measured on NAC's three removals (0.008-0.122), not tuned

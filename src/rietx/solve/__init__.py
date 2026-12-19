@@ -1,6 +1,6 @@
 """Structure solution from a verified cell (WP-1515; structure-solution), built in chunks.
 
-Five modules exist so far.  :mod:`~rietx.solve.cost` (WP-1902) is the
+Nine modules exist so far.  :mod:`~rietx.solve.cost` (WP-1902) is the
 whole-profile χ² at a frozen profile, written as a quadratic form in the
 per-reflection |F|².  :mod:`~rietx.solve.chemistry` (#562 S3, WP-1997) is what the
 chemist knows, as terms reported beside that χ² and never folded into it: the composition gate, the minimum-image contact set, the clash
@@ -21,6 +21,10 @@ run as separate processes; :mod:`~rietx.solve.solution`, the answer: ranked
 candidates with their evidence, no structure of its own and no grade; and
 :mod:`~rietx.solve.engines`, the run's settings, every search setting the
 caller's, and the engine registry.
-Nothing here is exported from :mod:`rietx`; the package becomes public, as a
-provisional module, when the entry point is exported.
+:mod:`~rietx.solve.fourier` (WP-1901) is the observed and difference Fourier
+maps of a converged Rietveld fit, on the model's phases, with every peak and
+hole listed by its significance and its nearest model atom.
+``fourier_maps`` and its answer types are the one part exported from
+:mod:`rietx`, declared provisional (``tests/api_surface.py``); the solver's
+entry point stays unexported until WP-1997's racing lands.
 """
