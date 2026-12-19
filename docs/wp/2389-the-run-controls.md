@@ -184,6 +184,11 @@ failed once here. The likely cause was the new wait in that file, which returned
 after it could stop nothing. It now waits for Stop to be enabled, and the section passed 8 of 8
 under the same load.
 
+*The combined page.* The branch then took in WP-2387 (#2377) and WP-2388 (#2378) as plain merges,
+so this pull request carries all three. On that tree: 1188 vitest; 1006 passed and 2 skipped over
+`tests/test_gui_*.py` and the text, docs, manual, portability and workflow-hook tests, row 244
+included. One test still pressed the old `As ticked` button, and presses `Together` now.
+
 *Gotchas.* CI runs no GUI browser test, so run `tests/test_gui_refine_browser.py` by hand. `npm
 --prefix gui run build` needs the venv's `bin` first on the PATH. The choice is kept with the
 project now, so a browser test that shares a server sets it back.
