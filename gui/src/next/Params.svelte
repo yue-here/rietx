@@ -2968,7 +2968,7 @@
      the columns' gap, so the text keeps its column's left edge and the cells
      cost the table no width. The label's box starts where the row's ⋯ ends */
   .atomtab .ink.name {
-    display: block;
+    display: flex;
     width: calc(100% + 10px);
     margin: 0 -5px;
     padding: 1px 4px;
