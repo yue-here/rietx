@@ -1,6 +1,6 @@
 # WP-2058 — the FullProf `.pcr` reader takes three control flags, `Jbt ±10` and `NPATT`
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — F1 and F2 merged from outside as PR #1199 (`8326bc3d`), the `Nre` limits applied as bounds as PR #1285 (`7d923c05`), #1285's three follow-ups as PR #1923 (`602c113d7`); the three decisions recorded; F3 (`NPATT`) remains
+Milestone: unscheduled · Status: 🔄 2026-12-19 — claimed by ghostshift runner GUAIGUAI-7194-9db21f; F1 and F2 merged (PR #1199), F3 (`NPATT`) in progress
 Track: Coming from another code
 Depends on: — (#193 for TOF patterns, fenced)
 Priority: P3 2026-10-26 — a reader with a workaround (rebuild the model by hand); none of FullProf's 94 example `.pcr` files reads today, and a contributor's dataset needs F2 and F3
