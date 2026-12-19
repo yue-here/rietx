@@ -152,12 +152,12 @@ The words beside `GoF` on the Pattern graph's title line say which happened:
 | `In stages: the one-stage re-fit diverged` | the one stage was tried and diverged, so the plan ran in stages |
 | `In stages: the one-stage re-fit was discarded` | the one stage was tried and rejected, so the plan ran in stages |
 
-```{image} ../screenshots/refit-pattern-light.png
+```{image} ../screenshots/refit-pattern-light.webp
 :class: only-light
 :alt: The Pattern graph's title line reading One stage: the model had converged
 ```
 
-```{image} ../screenshots/refit-pattern-dark.png
+```{image} ../screenshots/refit-pattern-dark.webp
 :class: only-dark
 :alt: The Pattern graph's title line reading One stage: the model had converged
 ```

@@ -2647,10 +2647,9 @@ class GuiSession:
             n_stages = len(setup.members)
         else:
             plan = self._effective_plan(body.get("plan"))
-            # the library's default unless the page names one: `/next` says
-            # how a Refine ran (WP-2227) and takes the default, a one-stage
-            # re-fit of a converged model; today's page has no such view, so
-            # it asks for the stages until the swap (WP-2224, with Yue)
+            # the library's default unless the caller names one: the page
+            # says how a Refine ran (WP-2227) and takes the default, a
+            # one-stage re-fit of a converged model (WP-2224, with Yue)
             refit = {}
             if "refit" in body:
                 if body["refit"] not in REFIT_MODES:

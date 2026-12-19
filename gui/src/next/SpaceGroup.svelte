@@ -155,7 +155,7 @@
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sg-title">
     <h2 id="sg-title">Change the space group of {name}</h2>
     <form class="row" onsubmit={(e) => { e.preventDefault(); submit(); }}>
-      <input class="mono" bind:this={field} bind:value={typed} aria-label="Space group"
+      <input class="textfield mono" bind:this={field} bind:value={typed} aria-label="Space group"
         placeholder="Number or symbol" role="combobox" aria-expanded={matches.length > 0}
         aria-controls="sg-list" aria-autocomplete="list"
         aria-activedescendant={active >= 0 ? `sg-row-${active}` : undefined}
@@ -245,12 +245,10 @@
     gap: 8px;
   }
 
+  /* drawn as every dialog field is (`textfield`, next.css) */
   .row input {
     flex: 1 1 auto;
     min-width: 0;
-    border: 1px solid var(--line-strong);
-    background: var(--bg);
-    color: var(--fg);
   }
 
   /* the search's rows: number, symbol (with any setting) and system in
