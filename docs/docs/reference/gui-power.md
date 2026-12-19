@@ -132,14 +132,14 @@ plan none
 # stage cell        free phases.*.cell.*
 ```
 
-The text and the action bar move together. Uncomment the plan's lines and
+The text and the action bar move together. Take the `#` off the plan's lines and
 `Staged` lights up. Select them and press `⌘/` to do that in one step. Write
 `plan none`, comment the block out or delete it, and `Standard` lights up.
 `Apply` keeps the choice with the project. Where two `plan` lines are live, the
 last one counts.
 
 Turning the plan off never changes it. An edit inside a commented line does
-nothing and is gone at the next render, so uncomment a plan before you edit it.
+nothing and is gone at the next render, so turn the plan on before you edit it.
 
 ### What is safe to edit
 

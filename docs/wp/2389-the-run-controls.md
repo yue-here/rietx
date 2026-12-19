@@ -124,3 +124,44 @@ Settled by Claude on 2026-12-19, on the measurements and the practice above. Yue
 playwright installed, and `npm --prefix gui test`. Yue approves the screens.
 
 ## Handover log
+
+### 2026-12-19 — built; waits for Yue's look
+
+The Refine choice now reads "Standard" or "Staged", with the plan's name in brackets, and a long
+name is cut without moving the row. With Standard chosen the Text tab shows the plan as comments,
+and uncommenting it there moves the choice back to Staged. A refine that ends in a fifth of a
+second is now seen: its words stay up half a second, and the status bar then keeps a line saying
+what the run did, or that no value changed, until the next one. No stored format changed.
+
+*Done.*
+- `gui/session.py`: `run.moves` on the run frame (`rwp_before`, `n_free`, `n_moved`,
+  `max_shift`, `cycles`, `intensities`). A checkout clears the run record, since the model is no
+  longer the one the run left.
+- `gui/textdoc.py`: `refine_choice`, `Delta.refine`, and the block as comments under `plan none`.
+  A project with no plan used to render `plan none`; it now renders the plan a run would use.
+- `gui/src/next`: `lastrun.ts` words the line, `ActionBar.svelte` draws the choice, and
+  `Frame.svelte` owns the hold and the saving. `lib/sync.ts:withPlanOf` swaps the plan block and
+  keeps an edit elsewhere in the text.
+- The stage a Standard run commits is named `standard`. It was `cycle`, and History shows both as
+  "Standard".
+
+*Two defects found on the way, both older than this WP and fixed here.* A run that ended before
+its route answered was reported by the stream first. The answer, which says `running`, was then
+drawn over it, and the window stayed busy until another event. The same happened on Stop.
+
+*Review.* `/code-review high --fix` found eight defects and fixed them in the second commit. The
+two that would have shown a wrong sentence: a run that moved only atom positions was said to have
+changed nothing, because a position's parameter is a step that reads zero on both sides of a run;
+and a Pawley run with nothing ticked was said to have refined nothing. Two of its fixes have no
+test of their own: a second run request refused before the model is read, and a choice pressed
+during a run over typed text.
+
+*Measured* (macOS arm64, `[dev]` with playwright): COUNTS
+
+*Gotchas.* CI runs no GUI browser test, so run `tests/test_gui_refine_browser.py` by hand. `npm
+--prefix gui run build` needs the venv's `bin` first on the PATH. The choice is kept with the
+project now, so a browser test that shares a server sets it back.
+
+**Next:** Yue's look at the screens, then his answers to five questions: the choice's words, the
+three retitled built-in plans, comments against no block, the last-run line, and whether the
+Parameters tab should mark the values a run moved.
