@@ -89,6 +89,7 @@
     head = null,
     busy = false,
     watching = false,
+    step = null,
     theme = "light",
     protocol = "",
     holds = new Map(),
@@ -102,6 +103,8 @@
     busy?: boolean;
     /** another process refines: `busy` for good, and every finished step reads */
     watching?: boolean;
+    /** the older step a watching window shows, or null for the newest */
+    step?: string | null;
     theme?: string;
     /** the document's mode, fit range and excluded regions: settings that
      *  change the answer's channels and free set without moving the head */
@@ -524,6 +527,7 @@
    *  What is left is the state, a preview, a refusal or a wait, and its
    *  tooltip says it whole. */
   const titleTip = $derived([
+    step ? `Background at step ${step}` : "",
     previewing ? `Preview: the band once ${drawnHolds.length} pending hold`
       + `${drawnHolds.length === 1 ? "" : "s"} apply` : "",
     error ? `Edit refused: ${error}` : "",
@@ -680,6 +684,7 @@
     <!-- the state alone, its whole text as the tooltip, since this is what
          gives way (B1) -->
     <div class="gtitle" title={titleTip}>
+      {#if step}<b>Step {step}</b>{/if}
       {#if previewing}<b class="pv">Preview</b>{/if}
       {#if loadError}<span class="bad">Band refused</span>
       {:else if error}<span class="bad">Edit refused</span>

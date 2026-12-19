@@ -41,12 +41,13 @@ export const WATCHING_WHY = "This window only watches. Open a working copy to ch
 const LOOKING = /^(graphs|model|console|report|maximise|stop|filter|history|settings|palette|keys)$|^(model|graph|theme|Pattern graph|Structure graph):/;
 export const looks = (id: string): boolean => LOOKING.test(id);
 
-/** What the last run came to, by `runs.liveness_of`'s states. */
+/** What the last run came to, by `runs.liveness_of`'s states. Beside an older
+ *  step it is the newest fit, since the step drawn is a fit too. */
 const ENDED: Record<string, string> = {
-  done: "Last fit finished",
-  failed: "Last fit failed",
-  cancelled: "Last fit stopped",
-  abandoned: "Last fit ended without finishing",
+  done: "finished",
+  failed: "failed",
+  cancelled: "stopped",
+  abandoned: "ended without finishing",
 };
 
 /** The status bar's words: what the other process is doing, or last did. */
@@ -55,7 +56,8 @@ export function watchWords(watch: Watch, run: RunState | null): string {
   if (watch.unreadable) return `Not read: ${watch.unreadable}`;
   if (run?.state === "running" || run?.state === "cancelling") return runWords(run);
   if (!watch.run) return "No fit yet";
-  const said = ENDED[watch.run.state] ?? "", r = run?.run;
+  const ended = ENDED[watch.run.state], r = run?.run;
+  const said = ended ? `${watch.following ? "Last" : "Newest"} fit ${ended}` : "";
   if (watch.run.state !== "done" || r?.rwp == null) return said;
   // the numbers an editing window gives after a run, as far as a record holds them
   return `${said}: Rwp ${pct(r.rwp)} %${r.elapsed == null ? "" : `, ${seconds(r.elapsed)}`}`;

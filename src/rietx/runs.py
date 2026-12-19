@@ -1435,6 +1435,11 @@ class RunRecorder(EventStream):
         (:func:`liveness_of`) without any heartbeat contract. Failing to take
         it is not an error: a caller who pointed two fits at one directory gets
         the pid fallback instead, which is weaker and still true.
+
+        It is asked for a few times, because a reader's probe
+        (:func:`_probe_lock`) holds a shared lock for microseconds.  One that
+        fell between the open and the first try cost the run its lock, and the
+        run then read as abandoned until it ended (WP-2391).
         """
         try:
             # by name, so JupyterLite's empty fcntl mock reads as Windows (WP-1966)
@@ -1443,12 +1448,15 @@ class RunRecorder(EventStream):
             return
         fh = open(self.dir / LOCK_FILE, "w", encoding="utf-8",
                   newline="\n")
-        try:
-            flock(fh.fileno(), LOCK_EX | LOCK_NB)
-        except OSError:
-            fh.close()
-            return
-        self._lock_fh = fh
+        for _ in range(5):
+            try:
+                flock(fh.fileno(), LOCK_EX | LOCK_NB)
+            except OSError:
+                time.sleep(0.002)
+            else:
+                self._lock_fh = fh
+                return
+        fh.close()
 
     def _default_label(self) -> str:
         """What a run is called when nobody named it.

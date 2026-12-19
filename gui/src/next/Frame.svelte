@@ -478,6 +478,12 @@
   const head = $derived(run?.head ?? project?.head ?? null);
   /** What the panels re-read on. The other process can also save new settings,
    *  a plan or a range, at the same head. */
+  /** The older step a watching window shows, or null while it follows. */
+  const olderStep = $derived(watch && !watch.following ? head : null);
+  /** What the drawn fit is called where "Last fit" would be untrue: an older
+   *  step by its number, and a model the other process edited since its fit. */
+  const drawnAs = $derived(!watch || !result ? null : !watch.following ? `Step ${result.node_id}`
+    : result.fitted === false ? "Current values" : null);
   const readAt = $derived((watch?.settings ?? 0) > 1 ? `${head} ${watch?.settings}` : head);
   const noPhases = $derived(project ? (project.n_phases ?? 1) === 0 : false);
   const blocked = $derived(noPhases ? "Add a phase before refining" : null);
@@ -1931,7 +1937,7 @@
           return;
         }
         if (event.kind === "run") {
-          write({ ...makeLine("comment", "# the other process started a fit"), run: true });
+          write({ ...makeLine("comment", "# the other process started a fit", undefined, event.t), run: true });
           return;
         }
         write(eventLine(event));
@@ -2064,7 +2070,7 @@
               groups={wf === "index" ? peaksPayload?.groups ?? null : null}
               candidate={wf === "index" ? candidateLines : null}
               candidateHover={wf === "index" ? candidateHover : null}
-              step={watch && !watch.following ? result?.node_id ?? null : null}
+              named={seriesShown ? null : drawnAs}
               onscreen={graphsUp} {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
               bind:selectedPeak bind:hoveredPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
@@ -2081,15 +2087,15 @@
               focused={fitGroups.focused} total={fitGroups.total}
               onrefit={(g) => void indexingPanel?.refit(g)} />
           {:else if graphTab === "peaks"}
-            <Peaks {plotKey} {theme} preview={previewAnswer} {previewError}
+            <Peaks {plotKey} {theme} preview={previewAnswer} {previewError} named={drawnAs}
               rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
           {:else if graphTab === "background"}
-            <Background {head} {busy} {watching} {theme} {say} protocol={protocolKey} holds={pendingHolds}
+            <Background {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
               onhold={(path, held, serverHeld) => paramsPanel?.setHold(path, held, serverHeld)}
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
               onmoved={structureMoved} onscreen={graphsUp} />
           {:else if graphTab === "structure"}
-            <Structure bind:this={structurePanel} saveAt={structureSaveAt} {head} {busy} {theme} {say}
+            <Structure bind:this={structurePanel} saveAt={structureSaveAt} {head} {busy} {theme} {say} step={olderStep}
               values={sliderValues}
               projectPath={project?.path ?? null} onreadout={(r) => (reading = r)} />
           {:else if graphTab === "trends" && wf === "series"}
@@ -2351,7 +2357,7 @@
     onclick={toggleBottom} aria-label={showBottom ? "Hide the console" : "Show the console"}
     title={toggleTitle(!!project, showBottom, mod)}
     >{@render sideIcon("bottom", !!project && showBottom)}Console</button>
-  <span class="run" class:bad={(lastShown && last?.failed) || (runText && (undoNote || wentWrong(watch)))} role="status"
+  <span class="run" class:bad={(lastShown && last?.failed) || (runText && ((watching && undoNote) || wentWrong(watch)))} role="status"
     title={[runSlot, lastShown ? last?.detail : ""].filter(Boolean).join("\n")}>{runSlot}</span>
   <!-- the slot is kept while no run is in flight, so Stop appearing moves nothing -->
   <span class="stopslot">

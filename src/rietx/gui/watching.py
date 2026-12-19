@@ -108,12 +108,16 @@ class WatchSession(GuiSession):
         #: one reader at a time: the thread and :meth:`show` both re-read
         self._reading = threading.RLock()
         self._filling = threading.Lock()
-        #: the newest run under ``live/``, and where its log has been read to
+        #: the nodes whose edits have been told, in the log of :attr:`_log`
+        self._told: set[str] = set()
+        #: the run the window's state describes
         self._seen: runs.Run | None = None
-        self._offset = 0
-        self._inode: int | None = None
         #: every run directory met, with the key that orders it
         self._runs: dict[str, tuple[float, str]] = {}
+        #: where each run told of has been read to, as ``(offset, inode)``
+        self._tails: dict[str, tuple[int, int | None]] = {}
+        #: the runs to read at each look: those still going, and the one shown
+        self._open: set[str] = set()
         self._run_says: dict | None = None
         self.poll()
         self._stop = threading.Event()
@@ -181,11 +185,16 @@ class WatchSession(GuiSession):
             with self._filling:
                 for name in ("result_", "_model", "_answer", "_answer_covariance"):
                     setattr(project.refinement, name, getattr(before.refinement, name))
-        if before is not None and log == self._log:
+        if before is None or log != self._log:
+            self._told = set(tree.nodes)
+        else:
             # an edit between fits is in no run's events.  It is told here, ahead
-            # of the events of a fit that followed it
-            for node in tree.nodes.values():
-                if node.id not in before.history.nodes and node.action.kind not in ("stage", "root"):
+            # of the events of a fit that followed it, and once however often
+            # the file is cut short and put back
+            fresh = [node for node in tree.nodes.values() if node.id not in self._told]
+            self._told.update(tree.nodes)
+            for node in fresh:
+                if node.action.kind not in ("stage", "root"):
                     self._push({"kind": "edit", "t": time.time(),
                                 "data": {"node_id": node.id, "api_call": node.action.api_call()}})
         with self._cond:
@@ -200,11 +209,13 @@ class WatchSession(GuiSession):
             self._cond.notify_all()
 
     def _look_at_runs(self) -> list[tuple[runs.Run, runs.Liveness]]:
-        """The run last told of, then every run begun since, oldest first.
+        """The runs begun since the last look and those still going, oldest first.
 
         A run is a directory, and an agent makes one per fit, so a record is
-        read only for a directory not met before and for the run last told of.
+        read for a directory not met before and for the runs in :attr:`_open`.
+        The first look tells of the newest run, and of any other still going.
         """
+        first = not self._runs
         live = self.path / LIVE_DIR
         try:
             with os.scandir(live) as entries:
@@ -213,17 +224,19 @@ class WatchSession(GuiSession):
             names = set()
         for name in self._runs.keys() - names:
             del self._runs[name]
-        for name in names - self._runs.keys():
+            self._tails.pop(name, None)
+            self._open.discard(name)
+        found = []
+        for name in (names - self._runs.keys()) | self._open:
             run = runs.read_run(live / name, root=live)
             if run is not None:  # one without its event log yet is met again
                 self._runs[name] = (run.created, name)
-        seen = None if self._seen is None else self._runs.get(self._seen.path.name)
-        if seen is None:
-            due = sorted(self._runs.values())[-1:]
-        else:
-            due = sorted(key for key in self._runs.values() if key >= seen)
-        found = [runs.read_run(live / name, root=live) for _, name in due]
-        return [(run, runs.liveness_of(run)) for run in found if run is not None]
+                found.append(run)
+        found.sort(key=lambda run: (run.created, run.path.name))
+        # the lock is probed only where the run has not recorded its own end
+        looks = [(run, runs.liveness_of(run)) for run in found]
+        return [(run, says) for i, (run, says) in enumerate(looks)
+                if not first or says.state == "running" or i == len(looks) - 1]
 
     def _publish_runs(self, found: list[tuple[runs.Run, runs.Liveness]]) -> None:
         """Turn the runs' records into the state and events runs of this
@@ -234,26 +247,45 @@ class WatchSession(GuiSession):
             with self._cond:
                 self._state, self._run, self._run_says = "idle", _idle_run(), None
                 self._cond.notify_all()
-        for run, liveness in found:
-            self._publish_run(run, liveness)
+        if not found:
+            return
+        # two scripts can fit one project at once: the window is about the
+        # newest run still going, and with none going about the last to end
+        going = [pair for pair in found if pair[1].state == "running"]
+        shown, says = going[-1] if going else max(
+            found, key=lambda pair: (pair[0].status and pair[0].status.heartbeat)
+            or pair[0].created)
+        for run, _ in found:
+            if run.path != shown.path:
+                self._tell(run)
+        self._publish_run(shown, says)
+        # one with no status yet has not said whether it is going
+        self._open = {run.path.name for run, says in found
+                      if says.state == "running" or run.status is None
+                      or run.path == shown.path}
+
+    def _tell(self, run: runs.Run) -> None:
+        """Hand on what ``run`` has logged since it was last read."""
+        name = run.path.name
+        if name not in self._tails:
+            self._push({"kind": "run", "t": run.created, "data": {"label": run.label}})
+        offset, inode = self._tails.get(name, (0, None))
+        tail = runs.tail_events(run.path / runs.EVENTS_FILE, offset, inode=inode,
+                                max_events=EVENT_RING, from_end=offset == 0)
+        self._tails[name] = tail.offset, tail.inode
+        for event in tail.events:
+            if "kind" in event:  # the log's first record names the run
+                self._push(event)
 
     def _publish_run(self, run: runs.Run, liveness: runs.Liveness) -> None:
         if self._seen is None or self._seen.path != run.path:
-            self._offset, self._inode = 0, None
             with self._cond:
                 self._n_eval = 0
                 self._run = {**_idle_run(), "kind": "fit", "name": run.label,
                              "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ",
                                                           time.gmtime(run.created))}
-            self._push({"kind": "run", "t": run.created, "data": {"label": run.label}})
         self._seen = run
-        tail = runs.tail_events(run.path / runs.EVENTS_FILE, self._offset,
-                                inode=self._inode, max_events=EVENT_RING,
-                                from_end=self._offset == 0)
-        self._offset, self._inode = tail.offset, tail.inode
-        for event in tail.events:
-            if "kind" in event:  # the log's first record names the run
-                self._push(event)
+        self._tell(run)
         says, st = liveness.state, run.status
         with self._cond:
             was = self._state
@@ -334,7 +366,10 @@ class WatchSession(GuiSession):
 
     def result(self) -> dict:
         with self._one_read():
-            return super().result()
+            out, tree = super().result(), self.project.history
+            # whether these are a fit's numbers: an edit moves a value and runs none
+            out["result"]["fitted"] = tree._fit_behind(tree.head) is not None
+            return out
 
     def result_whole(self) -> dict:
         with self._one_read():
@@ -342,7 +377,13 @@ class WatchSession(GuiSession):
 
     def result_curves(self):
         with self._one_read():
-            return super().result_curves()
+            curves = super().result_curves()
+            res = self.project.refinement.result_
+            # the curve was recomputed on today's channels.  A fit that counted
+            # others recorded its Rwp over those, and no node says which
+            if res is not None and res.statistics.n_points != len(res.y_obs):
+                curves.header["stale"] = True
+            return curves
 
     def report(self, plan: str | None = None) -> dict:
         with self._one_read():

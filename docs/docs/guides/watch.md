@@ -55,7 +55,9 @@ The window changes nothing in the project.
 The controls that edit the model or start a run are absent or greyed.
 
 In the History tab, `Show` draws an earlier step in every panel, and `Compare` lays its curve over the one on screen.
+The graph and its key call the curve by that step's number.
 The window then stays at that step while new ones arrive, and `Back to live` follows the newest again.
+Where the other process has changed a value since its last fit, the curve is called `Current values`.
 `Stop` asks first, then stops the fit as below.
 `Open a working copy` starts an ordinary GUI window on a copy of the project as it stands.
 

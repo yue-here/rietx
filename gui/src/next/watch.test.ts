@@ -22,6 +22,9 @@ describe("the watching window's words (WP-2391)", () => {
     expect(watchWords(ended("failed"), null)).toBe("Last fit failed");
     expect(watchWords(ended("cancelled"), null)).toBe("Last fit stopped");
     expect(watchWords(ended("abandoned"), null)).toBe("Last fit ended without finishing");
+    // beside an older step, which is a fit too
+    expect(watchWords({ ...ended("done"), following: false }, idle))
+      .toBe("Newest fit finished: Rwp 9.32 %, 12.3 s");
     expect(watchWords(watch({ unreadable: "no such file" }), null)).toBe("Not read: no such file");
   });
 

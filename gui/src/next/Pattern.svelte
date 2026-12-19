@@ -112,15 +112,17 @@
     onrefine = null,
     refineDisabled = false,
     onscreen = true,
-    step = null,
+    named = null,
   }: {
     result: any;
     /** false while a maximised bottom panel covers the graph, which stays
      *  mounted: its window keys then wait, so Delete never removes a region
      *  or a line nobody can see (WP-2387) */
     onscreen?: boolean;
-    /** an older node a watching window draws, where `Last fit` would be untrue */
-    step?: string | null;
+    /** what the fit is called where "Last fit" would be untrue, in the title,
+     *  the key and the readout: a watching window's older step, or a model
+     *  edited since its fit */
+    named?: string | null;
     /** bumped when the curves moved: a run landed or the history moved */
     plotKey: number;
     theme?: Theme;
@@ -312,7 +314,7 @@
   /** What the graph shows, in words (`gui/STYLE.md` § Layout: the title says it). */
   const title = $derived.by(() =>
     loadError ? "The pattern could not be drawn"
-    : !held ? "" : held.raw ? "Observed pattern" : step ? `Step ${step}` : "Last fit");
+    : !held ? "" : held.raw ? "Observed pattern" : named ?? CURVE_WORDS.calc);
 
   /** Whether the title line describes the last fit, its Rwp and GoF. */
   const fitShown = $derived(!!held && !(held as Window).raw && !!stats);
@@ -716,7 +718,7 @@
   $effect(() => {
     const reading = statusReadout(held, hoverAt, {
       // several patterns have no one count at a 2θ: the position alone is read
-      kind, wavelengths, hidden: together.length ? [...drawn, "obs"] : drawn,
+      kind, wavelengths, fit: named, hidden: together.length ? [...drawn, "obs"] : drawn,
       chi2Base: untrack(() => chart?.fig.chi2Base() ?? 0),
     });
     untrack(() => onreadout(reading));
@@ -1431,7 +1433,7 @@
     const phases = toggles.filter((t) => t.id.startsWith("ticks:")).length;
     let tick = 0;
     for (const t of toggles) {
-      const label = CURVE_WORDS[t.id] ?? t.label;
+      const label = (t.id === "calc" && named) || (CURVE_WORDS[t.id] ?? t.label);
       if (t.id.startsWith("ticks:")) {
         if (!geom) continue;
         const row = geom.ticks.height / Math.max(phases, 1), height = Math.min(row, LEGEND_ROW);

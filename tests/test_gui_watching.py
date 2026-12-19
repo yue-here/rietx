@@ -186,6 +186,44 @@ def test_the_head_nodes_answer_comes_back_without_a_fit(root):
     assert (seen.refinement.report().regions == fitted.refinement.report().regions)
 
 
+def test_every_stage_answers_with_the_rwp_its_fit_recorded(root, window):
+    """A replay of a middle stage is measured on other windows than the stage ran on."""
+    rx.Project.open(root).fit(telemetry=False)
+    session = window(root)
+    for node in session.history()["nodes"][1:]:
+        session.show({"node_id": node["id"]})
+        shown = session.result()["result"]
+        assert shown["statistics"]["rwp"] == node["rwp"] and shown["fitted"]
+
+
+def test_an_edit_after_a_fit_is_not_called_a_fit(root, agent, window):
+    agent.do("p.fit()")
+    session = window(root)
+    fit = session.result()["result"]
+    assert fit["fitted"]
+    # a flag moves no value, so the fit's numbers stand and keep their name
+    agent.do("p.refinement.set_vary(['phases.0.cell.a'], False)")
+    _look(session)
+    held = session.result()["result"]
+    assert held["fitted"] and held["statistics"] == fit["statistics"]
+    agent.do("p.refinement.set_values({'phases.0.scale': 1e-5})")
+    _look(session)
+    edited = session.result()["result"]
+    assert not edited["fitted"]
+    assert edited["statistics"]["rwp"] > fit["statistics"]["rwp"]
+
+
+def test_a_fit_over_other_channels_keeps_its_rwp_and_says_so(root, agent, window):
+    agent.do("p.fit()")
+    session = window(root)
+    rwp = session.result()["result"]["statistics"]["rwp"]
+    assert not session.result_curves().header["stale"]
+    agent.do("p.set_excluded_regions([(8.0, 12.0)]); p.save()")
+    _look(session)
+    assert session.result()["result"]["statistics"]["rwp"] == rwp
+    assert session.result_curves().header["stale"]
+
+
 # ----------------------------------------------------------------------
 # the routes
 # ----------------------------------------------------------------------
@@ -354,12 +392,12 @@ def test_new_settings_are_told_without_a_new_step(root, agent, window):
     agent.do("p.fit()")
     session = window(root)
     before = session.run_state()["watch"]
-    rwp = session.result()["result"]["statistics"]["n_points"]
+    n = session.result_curves().header["n_fitted"]
     agent.do("p.set_excluded_regions([(20.0, 21.0)]); p.save()")
     after = _look(session)["watch"]
     assert after["settings"] == before["settings"] + 1
     assert after["n_nodes"] == before["n_nodes"]
-    assert session.result()["result"]["statistics"]["n_points"] < rwp
+    assert session.result_curves().header["n_fitted"] < n
     assert session.project_doc()["doc"]["excluded_regions"]
     agent.do("p.history.annotate(p.refinement._head_id, notes={'why': 'the line at 20.4 is the holder'})")
     noted = _look(session)["watch"]
@@ -377,6 +415,57 @@ def test_a_run_that_began_and_ended_between_two_looks_is_told(root, agent, windo
     kinds = [e["kind"] for e in session.events_since(0)["events"]]
     assert kinds.count("run") == kinds.count("stage_end") == 4
     assert session._seen.path == runs.discover(root / "live")[0].path
+
+
+def test_the_older_of_two_runs_at_once_is_still_followed(
+        root, agent, window, monkeypatch):
+    """A second script's short fit begins and ends inside the first one's."""
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    late = window(root.parent / "late.rex")  # opened before either
+    late.path = root
+    session = window(root)
+    agent.start("r = p.fit(events=lambda e: time.sleep(0.1))")
+    _until(session, lambda f: f["state"] == "running")
+    first = session._seen.path
+    rx.Project.open(root).fit()
+    frame = _look(session)
+    assert frame["state"] == "running" and session._seen.path == first
+    assert session.cancel()["state"] == "cancelling"
+    # and a window that opens now finds the one still going
+    assert _look(late)["state"] in ("running", "cancelling") and late._seen.path == first
+    assert agent.answer() == "RefinementCancelled"
+    frame = _look(session)
+    assert (frame["state"], frame["run"]["status"]) == ("idle", "cancelled")
+    kinds = [e["kind"] for e in session.events_since(0)["events"]]
+    assert kinds.count("run") == 2
+
+
+def test_a_log_cut_short_and_put_back_tells_its_edits_once(root, agent, window):
+    session = window(root)
+    for flag in (True, False):
+        agent.do(f"p.refinement.set_vary(['phases.0.cell.a'], {flag})")
+    _look(session)
+    log = root / HISTORY_FILE
+    whole = log.read_bytes()
+    for text in (b"".join(whole.splitlines(keepends=True)[:3]), whole):
+        log.write_bytes(text)  # in place, so the same file
+        _look(session)
+    kinds = [e["kind"] for e in session.events_since(0)["events"]]
+    assert kinds.count("edit") == 2
+
+
+def test_a_working_copy_opens_after_the_writer_died_mid_line(root):
+    """The line it never finished is left out of the copy, and stays in the project."""
+    from rietx.gui.server import scratch_copy
+
+    log = root / HISTORY_FILE
+    whole = log.read_bytes()
+    with open(log, "ab") as fh:
+        fh.write(b'{"record": "node", "id": "n00')
+    copy = scratch_copy(root)
+    assert (copy / HISTORY_FILE).read_bytes() == whole
+    assert log.read_bytes() != whole
+    assert len(rx.Project.open(copy).history)
 
 
 def test_the_agent_moves_to_another_branch(root, agent, window):

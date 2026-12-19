@@ -3401,16 +3401,23 @@ class Refinement:
 
         A checkout leaves ``result_`` empty, since a node stores its state and
         its metrics and no curve.  A window that watches another process's
-        project has only nodes, so it recomputes the head's curves, statistics
-        and compiled model by :func:`replay`'s evaluate-only path, and takes
-        each refined value's esd from the node, which recorded the fit's own.
-        :meth:`report` then answers as after the fit, less what needs the
-        covariance, which no node keeps.  Writes nothing, and no node.
+        project has only nodes, so it recomputes the head's curves and compiled
+        model by :func:`replay`'s evaluate-only path.  The statistics and each
+        refined value's esd are the ones the fit recorded, where the node
+        still holds a fit's values: a stage measures itself on the windows it
+        started from, so a replay of it can differ (4.84 % for 4.49 % on one
+        intermediate stage).  :meth:`report` then answers as after the fit,
+        less what needs the covariance, which no node keeps.  Writes nothing,
+        and no node.
         """
-        node = self._require_history()["head"]
-        result, model = _replay_parts(self._require_history(), node.id, data)
-        for row in result.parameters:
-            row.stderr = node.metrics.stderr.get(row.path, row.stderr)
+        tree = self._require_history()
+        node = tree["head"]
+        result, model = _replay_parts(tree, node.id, data)
+        fit = tree._fit_behind(node.id)
+        if fit is not None:
+            result.statistics = fit.metrics.statistics.model_copy()
+            for row in result.parameters:
+                row.stderr = fit.metrics.stderr.get(row.path, row.stderr)
         self._model, self._answer_covariance = model, None
         self._answer = self._freeze_answer()
         self.result_ = result

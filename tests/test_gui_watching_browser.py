@@ -207,6 +207,20 @@ def test_an_older_step_stays_on_screen_until_back_to_live(
     expect(what).to_have_text(f"Showing {node}", timeout=WAIT)
     expect(title).to_contain_text(f"Step {node}")
     older = title.inner_text()
+    # nothing drawn from that step is called the last fit or the current one
+    graphs, key = page.locator(".graphs"), page.locator(".graphs .legend")
+    expect(key).to_contain_text(f"Step {node}")
+    expect(page.locator(".statusbar")).to_contain_text("Newest fit finished")
+    plot = page.locator(".graphs .u-over").first
+    plot.hover()
+    expect(page.locator(".statusbar")).to_contain_text(f"Step {node}")
+    page.mouse.move(2, 2)
+    for name, says in (("Background", f"Step {node}"), ("Structure", f"Structure at step {node}"),
+                       ("Pattern", f"Step {node}")):
+        _tab(page, name).click()
+        expect(title).to_contain_text(says, timeout=WAIT)
+        assert not re.search("last fit|current", graphs.inner_text(), re.I), name
+    expect(title).to_have_text(older)
     assert [topbar.nth(i).bounding_box() for i in (0, 1)] == boxes
 
     # the other process goes on: the list grows, the picture stays
@@ -222,6 +236,19 @@ def test_an_older_step_stays_on_screen_until_back_to_live(
     live.click()
     expect(what).to_have_text("Following the newest step", timeout=WAIT)
     expect(title).to_have_text(last)
+
+
+def test_an_edited_model_is_not_called_the_last_fit(opened, agent, tmp_path, pattern_file):
+    root = tmp_path / "sample.rex"
+    _project(root, pattern_file)
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    page = opened(root)
+    title, key = page.locator(".graphs .gtitle"), page.locator(".graphs .legend")
+    expect(title).to_contain_text("Last fit", timeout=WAIT)
+    agent.do("p.refinement.set_values({'phases.0.scale': 1e-5})")
+    expect(title).to_contain_text("Current values", timeout=WAIT)
+    expect(key).to_contain_text("Current values")
+    expect(key).not_to_contain_text("Last fit")
 
 
 def test_a_maximised_panel_gives_way_to_the_step_asked_for(

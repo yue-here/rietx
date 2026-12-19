@@ -31,8 +31,9 @@ Measured on 2026-12-19 on the fluorapatite example (5753 points) and the 11-BM o
   project repeat node ids and lose steps, without a message.
 - Reading the log again costs 5 to 7 ms at seven nodes. A read-only open costs 22 ms and
   124 ms, most of it the pattern. Recomputing a node's curve costs 130 ms and 104 ms.
-- A recomputed node gives the fit's own Rwp, GoF, curve and esds, bit for bit. The covariance
-  is in the other process and no node keeps it. So the report has no correlations, and
+- A fit's last node, recomputed, gives the fit's own Rwp, GoF, curve and esds, bit for bit. One
+  intermediate stage gave 4.84 % where the stage had recorded 4.49 %, so the window shows the
+  recorded statistics of every fitted step. The covariance is in the other process and no node keeps it. So the report has no correlations, and
   distances, volumes and fractions have no esd.
 
 ### Practice
@@ -106,22 +107,47 @@ fitted project drew no fitted curve.
   the message says the process refining the project is the one writer.
 
 *Review.* A fresh Opus reader read the diff, in place of `/code-review`. It found nine faults and
-all nine are fixed. Nobody has reviewed the fixes or the two merges. The four a person would have met:
+all nine are fixed. The four a person would have met:
 - A step landing while the shown one was recomputed could leave the report empty for good.
 - The window kept to an older run once a project held more than 500.
 - Only the newest run was told, so short fits in a row left gaps in the Console.
 - New settings saved by the agent did not reach the page until the next step.
 
+A second fresh Opus reader read the whole diff with both merges. It found no route that writes to
+the project, and nine more faults. All nine are fixed. The Console time and the last have no test:
+- A model the agent had edited since its fit was drawn as "Last fit". It is now "Current values".
+- A step's Rwp moved when the agent changed the excluded regions, and an intermediate step's
+  differed from its own History row. Both now show the recorded number, and the graph says
+  "fitted over other channels" as an ordinary window does.
+- With two scripts fitting at once, the window followed the newer run and lost Stop for the older.
+- `Open a working copy` failed for good on a project whose writer died in the middle of a line.
+  `server.scratch_copy` leaves that half line out of the copy, for `rietx watch` too.
+- The Console stamped an old run with the present time.
+- A history file cut short and put back told its edits twice.
+- A reader's probe could cost a starting run its lock (`runs.py`, older than this WP). The
+  recorder now asks five times, 2 ms apart.
+- In an ordinary window a refused undo turned the running stage's name red.
+
+Not fixed, and older than this WP: after a death in mid-line the project itself opens for nobody
+who writes until that line is removed. The watching window and a working copy read it.
+
+*Names.* Everything drawn from an older step is called by its number: the Pattern graph's title,
+key and readout, and the Background, Structure and Peaks titles. The status bar then says
+"Newest fit finished", since it is about the other process's last run.
+
 *Measured* (macOS arm64, `[dev]` with playwright):
 - vitest 1192 passed, svelte-check clean. Ruff, vale and the `-W` manual build are clean.
 - On the final merge: every `tests/test_gui_*browser.py`, the server, attach, manual, skill,
   portability and audit tests. 821 passed and 1 failed, a size budget of the skill, since met.
+- After the second review: those files with the history, project, run and telemetry tests, 933
+  passed and 1 skipped. Vitest, svelte-check and ruff are clean again. The fast selection was
+  not repeated.
 - Row 244 of `test_gui_inventory_browser.py`'s `keys` section failed once on the merge before,
   passed alone, and passed in this run. WP-2389 records it as older.
 - One vitest case, "the range measured by its effect", hit its 5 s limit once in a
   loaded run. It passes in 0.4 s on a quiet machine. The test and its module are main's, unchanged.
 - Fast selection, before the second merge: 19126 passed, 564 skipped, 31 xfailed and 1 failed, in
-  14.5 min. The failure asked for this entry. 28 test cases are new, one of them written after it.
+  14.5 min. The failure asked for this entry. Of the new test cases, nine came after it, eight of them with the second review.
   No slow suite ran, since no number a fit gives is meant to move.
 
 *Declined.* A run begun in the half second before the first look at a project with no runs is

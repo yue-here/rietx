@@ -38,7 +38,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .._about import SERVER_TOKEN, STATE_DIR_ENV, STATE_DIR_NAME
 from ..optimize.least_squares import DEFAULT_SOLVER
-from ..project import Project
+from ..project import HISTORY_FILE, Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
 from . import watching
@@ -764,7 +764,9 @@ def scratch_copy(project: str | Path) -> Path:
     poking at a project under version control — which is every developer of
     this package, and everyone opening one of the shipped examples.
 
-    The copy is byte-for-byte, so ``DataRef``'s sha256 and its parsed-array
+    A history that ends in half a line loses that line in the copy: another
+    process is writing it, or died writing it, and the project would not open
+    (WP-2391).  The rest of the copy is byte-for-byte, so ``DataRef``'s sha256 and its parsed-array
     fingerprint both still match and ``Project.open`` cannot tell the
     difference.  It keeps the source's own directory name, because that name is
     what the GUI's header shows.
@@ -779,6 +781,13 @@ def scratch_copy(project: str | Path) -> Path:
     root = Path(tempfile.mkdtemp(prefix=f"{SERVER_TOKEN}-scratch-"))
     dest = root / src.name
     shutil.copytree(src, dest)
+    log = dest / HISTORY_FILE
+    if log.is_file():
+        whole, _, last = log.read_bytes().rpartition(b"\n")
+        try:
+            last.strip() and json.loads(last)
+        except ValueError:
+            log.write_bytes(whole + b"\n")
     return dest
 
 

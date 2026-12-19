@@ -1462,3 +1462,22 @@ def test_watch_names_a_process_root_it_is_not_scanning(tmp_path, monkeypatch,
     # and with recording off a fit records nowhere, so nothing is claimed
     runs.set_enabled(False)
     assert _configured_root_elsewhere(here) is None
+
+
+def test_a_reader_probing_as_a_run_opens_does_not_cost_it_its_lock(tmp_path, monkeypatch):
+    """A probe holds a shared lock for microseconds (WP-2391). A recorder that
+    met one gave up the lock, and the live run then read as abandoned."""
+    fcntl = pytest.importorskip("fcntl")
+    real, busy = fcntl.flock, [True]
+
+    def flock(fd, how):
+        if how & fcntl.LOCK_EX and busy:
+            busy.pop()
+            raise BlockingIOError
+        return real(fd, how)
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    assert not busy
+    assert runs.liveness_of(runs.read_run(tmp_path / "run")).state == "running"
+    recorder.close()
