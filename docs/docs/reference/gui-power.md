@@ -83,7 +83,7 @@ Document-level keywords:
 | `mode` | `rietveld`, `lebail` or `pawley` |
 | `limits` | the fitted 2θ range, or `none` |
 | `excluded` | one excluded region, low then high; repeatable |
-| `plan` | the plan preset name |
+| `plan` | the plan preset name, `custom` for any other plan, or `none` while `Standard` is chosen |
 | `tolerance` | the intermediate-stage convergence tolerance, or `none` |
 | `passes` | the Le Bail cap (`lebail_passes`); written only above 1, and absent means one pass |
 | `support` | the absent-phase hold's threshold in esds (`phase_support_sigma`), or `none` for no significance hold (a phase with no line in range is still held); written only away from 3, and absent means 3 |
@@ -117,6 +117,29 @@ narrow value from being padded into its neighbour.
 Everything after `#` is a comment. Comments do not survive a re-render: a
 document regenerated from the project has one authority, and storing your
 comments in the project would make two.
+
+### The plan, on and off
+
+The document shows what `Refine` will run. With `Staged` chosen in the action
+bar, the plan's lines are live. With `Standard` chosen no plan runs, so the
+block reads `plan none` and the project's plan stands under it as comments:
+
+```text
+# Standard refines every @ parameter together. Uncomment the plan to run it.
+plan none
+# plan custom
+# stage scale_bkg   free phases.*.scale, instrument.background.*
+# stage cell        free phases.*.cell.*
+```
+
+The text and the action bar move together. Uncomment the plan's lines and
+`Staged` lights up. Select them and press `⌘/` to do that in one step. Write
+`plan none`, comment the block out or delete it, and `Standard` lights up.
+`Apply` keeps the choice with the project. Where two `plan` lines are live, the
+last one counts.
+
+Turning the plan off never changes it. An edit inside a commented line does
+nothing and is gone at the next render, so uncomment a plan before you edit it.
 
 ### What is safe to edit
 

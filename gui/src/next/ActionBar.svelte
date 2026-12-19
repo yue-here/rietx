@@ -108,7 +108,7 @@
     flex: 1 1 250px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
     color: var(--muted);
   }

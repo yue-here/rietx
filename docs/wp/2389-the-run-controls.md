@@ -1,0 +1,126 @@
+# WP-2389 — the run controls: Standard or Staged, the plan in the text, and what a run leaves on screen
+
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; waits for Yue's look at the screens
+Depends on: —
+Priority: P2 2026-12-19 — the maintainer's own list of GUI improvements, in the open milestone
+
+## Goal
+
+The action bar's Refine choice reads "Standard" or "Staged (<plan name>)". The Text tab shows
+no live plan while Standard is chosen. A run is answered on screen however fast it was.
+
+## Context
+
+### Yue's words (2026-12-19), verbatim
+
+> "For the refine toggle, the options should be standard and staged, and then for staged in
+> brackets, the name of the stage. Of course, take into account what happens if people save
+> their own stage with a really long name."
+
+> "In the text mode, my expectation would kind of be that if we switch to the none stage plan,
+> the plan would disappear or be commented out or something."
+
+> "sometimes when you do a refinement cycle, it's so fast that there's no visible feedback. the
+> cycle text in the console appears and disappears before it's noticeable. What is the best
+> practice here for informing the user that something has happened?"
+
+"The name of the stage" is read as the name of the selected plan. His words replace two of his
+earlier ones, WP-2227 § Rulings 4 ("Staged plan, 6 stages") and 6 ("As ticked"), amended there.
+
+### What was measured before the change
+
+On the fluorapatite example, at 1440 px, the status bar's words for a repeated refine were on
+screen for about 135 ms (Staged) and 180 to 200 ms (Standard), then the bar was empty. The run
+itself took 0.16 to 0.21 s. A repeated refine of a converged model makes one residual evaluation
+and moves no value: the largest shift over esd is exactly 0.0, on fluorapatite and on NAC. So
+"no value changed" is an equality test and needs no threshold.
+
+### Practice: feedback for a run too fast to see
+
+Read on 2026-12-19 unless marked recall.
+
+- Response-time limits are 0.1 s (feels instant), 1 s (flow of thought) and 10 s (attention)
+  (Nielsen, nngroup.com/articles/response-times-3-important-limits). An animation shown for under
+  1 s distracts, and people worry about what flashed (nngroup.com/articles/progress-indicators).
+- Android's `ContentLoadingProgressBar` holds a bar at least 500 ms once shown. VS Code's status
+  bar holds progress 150 ms. Carbon holds a success state 1.5 s.
+- clig.dev: "If you change state, tell the user." WCAG 2.2 SC 4.1.3 wants results, waiting and
+  progress exposed to a screen reader; SC 2.2.1 allows a vanishing message only where the
+  information stays available elsewhere.
+- VS Code keeps a tick and the last run's duration beside a finished task or test run. JupyterLab
+  turns `[*]` into the cell's count.
+- GSAS-II titles its closing dialog "Refinement results, Rw=…" with the maximum shift/sigma, and
+  its table says "(no parameter changes to display)" when nothing moved (GSASIIdataGUI.py,
+  GSASIIctrlGUI.py). FullProf stops when every shift is under a set fraction of its esd.
+  Profex marks a running and a finished job by a colour in its plot margin.
+
+So: hold the running state briefly, then leave a result that stays. Shift over esd is the number
+the field's programs already end a job on.
+
+### Practice: a section that is switched off
+
+- TOPAS comments it (`'`, `/* */`), or wraps it in `#ifdef` or `if 0 { … }`, which its manual
+  calls equivalent to a block comment; `!name` fixes a parameter in place.
+- FullProf's `.pcr` comments are not saved when the program rewrites the file. GSAS-II keeps a
+  phase's parameters behind a `Use` tick box.
+- `sshd_config` and `postgresql.conf` ship their unused settings as comments. VS Code's settings
+  migration once deleted a commented-out setting (its issue 211151), which is the risk of a
+  program that rewrites a file people comment in.
+- No source was found that argues comment, delete or off-flag against each other.
+
+### The three designs for the plan block under Standard
+
+| | Absent | Written as comments | Present, with an off line |
+|---|---|---|---|
+| What Apply does with it | an absent block means Standard | reads `plan none` and no stage | must skip live-looking stages |
+| Survives Standard and back | in the project only | in the project, and on screen | yes |
+| On from the text alone | only by typing a whole plan | uncomment, `⌘/` | change one word |
+| What an outside agent concludes | there is no plan | no plan runs, and one is kept | stages that look live and are not |
+| Grammar or stored format | none | none: `plan none` and `#` exist | a new keyword, or a new meaning for one |
+
+Comments win. The stages read as switched off with no rule to learn, the plan is one keystroke
+from running, and neither `FORMAT_VERSION` nor the grammar moves. An absent block loses the plan
+from the document, and an off line leaves stages that look live. The other two readings still
+work when typed: `plan none` over live stages is off, and a deleted block is off.
+
+## Settled
+
+Settled by Claude on 2026-12-19, on the measurements and the practice above. Yue's look is open.
+
+1. **The plan is written as comments under `plan none`.** Grounds: the table. Alternative: the
+   block absent, the other half of his sentence.
+2. **The choice is kept in `project.json` as `ui.refine`**, an open dict of view choices
+   (WP-1044), so the server can render the block. Absent means Staged. It was the session's
+   before. Alternative: a typed field, which changes the stored format.
+3. **The last-run line gives the largest shift in esd**, the figure GSAS-II shows and FullProf
+   stops on, in place of a count of changed values, which is nearly always all of them.
+4. **A run's words are held 500 ms**, Android's figure. Nothing waits for them.
+5. **"Cycles" counts the solver's steps**: residual evaluations less each stage's first, which is
+   the start itself. Alternative: evaluations, a word the field does not use.
+6. **Three built-in plans are retitled** from "Standard …" to "IUCr guidelines …", because the bar
+   would have read "Staged (Standard (profile only))". They follow McCusker et al. 1999, the IUCr
+   commission's guidelines. Their names in the API do not change. Open to Yue.
+
+## Non-goals
+
+- Marking the values a run moved in the Parameters tab. It is drawn as an option for Yue.
+- A verdict on a run. A threshold calling a fit better or worse is a trigger
+  (`docs/rulings.md` § Triggers).
+- The API's own names: `mccusker_default`, `Project.fit`, `Project.run_stage`.
+
+## Tasks
+
+- [x] The toggle: two words, the plan's name cut inside its brackets, the row unmoved
+- [x] The text: the plan as comments under Standard, and the text moving the toggle
+- [x] The feedback: the words held, the last-run line, its failed, stopped and unchanged forms
+- [x] Two answers drawn over a newer frame (§ Handover log)
+- [x] Tests, the manual, `gui/STYLE.md`, WP-2227's two rulings amended
+- [x] Skill: none. The GUI's choice is not on an agent's surface, and `plan none` is read as before
+- [ ] Yue's look at the screens, and his answers on the open questions
+
+## Acceptance
+
+`.venv/bin/python -m pytest tests/test_gui_refine_browser.py tests/test_textdoc.py` with
+playwright installed, and `npm --prefix gui test`. Yue approves the screens.
+
+## Handover log

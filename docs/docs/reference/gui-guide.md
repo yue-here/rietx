@@ -29,8 +29,8 @@ panel under both, and a status bar along the foot.
   `Interactive`, `Plan` and `Text`, with the action bar under them. Another
   workflow replaces them with its steps.
 - The bottom panel holds `Console`, `History` and `Report`. It opens hidden.
-- The status bar's left end is the `Console` button and, while a run is in
-  flight, the run's state and `Stop`. Its right end counts the last fit's
+- The status bar's left end is the `Console` button, then the run in flight
+  with `Stop`, or what the last run did. Its right end counts the last fit's
   findings, and reads values off the plot while the pointer is over one.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
@@ -62,7 +62,7 @@ File menu and Settings, and the action bar under the model.
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
 | Set up the model | [Parameters](#parameters) | a phase band's `⋯` changes the space group or adds an atom; the instrument band's `⋯` opens `Source and geometry…` |
-| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes for one cycle under `As ticked`; stages under `Staged plan` |
+| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes under `Standard`; stages under `Staged` |
 | Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
 | Undo | anywhere outside a text field | `⌘Z`, described below |
@@ -441,7 +441,7 @@ for every position, every occupancy and every Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
 An anisotropic atom's displacement matrix has one box, left of its brackets.
 It frees or fixes every element the site symmetry allows. To refine one element
-alone, use the matrix's own `⋯` or its right-click menu. With `Staged plan` chosen in the action bar, a group shows the plan stage that
+alone, use the matrix's own `⋯` or its right-click menu. With `Staged` chosen in the action bar, a group shows the plan stage that
 frees it in place of its box.
 
 A row that cannot be freed has no box. It carries a mark naming the reason it is
@@ -734,7 +734,8 @@ using it belong here:
   applying it anyway would silently revert them.
 - Comments do not survive a re-render, because a document regenerated from the
   project has one authority and storing your comments would make two. The tab
-  warns when you have added some.
+  warns when you have added some. Under `Standard` the plan itself is written
+  as [comments](gui-power.md#the-plan-on-and-off).
 
 ## Console
 
