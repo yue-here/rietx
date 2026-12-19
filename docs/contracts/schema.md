@@ -885,6 +885,10 @@ by name — the twin of the σ²(d) check.
 **No constant-wavelength number moves**: every new field is read by the
 flight-time forward model and by nothing else.
 
+Also in 0.63 (WP-2113): ``PawleyValidation.background_terms``, the
+validation fit's Chebyshev order.  Additive and defaulted to ``None``, the
+0.25 → 0.26 rule; an older build refuses a validation carrying the key.
+
 Also in 0.63 (WP-2155): ``Table1D`` added, and ``Instrument.tables`` and
 ``Phase.tables``, each a mapping from a name to a ``Table1D``, defaulting to
 empty.  A peak equation calls a table by that name.  Additive: a document

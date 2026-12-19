@@ -41,8 +41,8 @@ A formula sets a volume ceiling:
 <!-- output of examples/guides/indexing.py -->
 ```text
 volume ceiling 1153 Å³
-1. trigonal  a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
-2. hexagonal a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
+1. trigonal  a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.161  low
+2. hexagonal a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.161  low
 row 1 refuting caveats: fom_panel_disagrees
 best_or_none: None
 ```
@@ -120,7 +120,7 @@ Its `supercell_refuted` caveat says the extra lines it predicts are seen no more
 [The figure-of-merit panel](../reference/indexing.md#the-figure-of-merit-panel) gives what each member asks and what it cannot see.
 
 The validation fits hold each candidate's cell fixed, and they side with the first cell.
-Every other lattice with a validation fit reaches a higher Rwp than the first's 0.183.
+Every other lattice with a validation fit reaches a higher Rwp than the first's 0.161.
 The two leaders printed above have no validation fit.
 Each carries the capping caveat `not_validated`.
 
@@ -149,7 +149,7 @@ the others at [129.1, 129.2]
 ```
 
 This fit refines the cell, which the validation fit held.
-Its plan and background differ from the validation's too, so its Rwp of 0.090 does not compare with the validation's 0.183.
+Its plan and background differ from the validation's too, so its Rwp of 0.090 does not compare with the validation's 0.161.
 
 `FitReport.unmatched` lists each observed peak that no calculated reflection explains.
 Ten of the twelve sit on the flank of a peak the fit draws, where a misfit of peak shape leaves its residual.
