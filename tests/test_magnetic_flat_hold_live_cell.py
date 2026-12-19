@@ -463,3 +463,56 @@ def test_the_joint_second_solve_stopped_non_finite_puts_the_frame_back_too(monke
             rtol=1e-12, atol=1e-14)
         assert abs(values[f"{MOMENT}.dof0"]) == pytest.approx(
             float(np.sqrt(m @ unit_metric(_cell_of(values)) @ m)), rel=1e-12)
+
+
+def test_a_collapse_that_puts_the_cell_back_turns_about_the_axis_it_found(data, monkeypatch):
+    """Review of #1908, round 3 (follow-up): the single runner's collapse
+    finds a flat combination in the answer's frame, and the same restore puts
+    the phase's cell back, so the frame is rebuilt at the start cell before
+    the turn.  The axis is carried across in crystal-axis components, so the
+    turn is about [111] in the restored frame and the record names [111].
+
+    The collapse is forced: the third stage's start-of-stage hold is turned
+    off, so both angles run free while α moves from 60.7°, and the answer's
+    phase collapse also puts α back.  On main the axis's coefficients in the
+    answer's frame were read in the start frame, about 0.7° away: the turn
+    missed the floor and was refused, and the moment kept an azimuth off the
+    flat meridian.
+    """
+    refine = importlib.import_module("rietx.refine")
+    real_hold = refine._hold_flat_moments
+    real_unsupported = refine._unsupported_phase_paths
+
+    def hold(model, table):
+        if ALPHA in table.free_paths:
+            return [], {}, {}
+        return real_hold(model, table)
+
+    def unsupported(model, table, *args, **kwargs):
+        found = real_unsupported(model, table, *args, **kwargs)
+        if kwargs.get("at_answer") and ALPHA in table.free_paths:
+            return [*found, ALPHA]
+        return found
+
+    monkeypatch.setattr(refine, "_hold_flat_moments", hold)
+    monkeypatch.setattr(refine, "_unsupported_phase_paths", unsupported)
+    ref, result, (start, frames) = _third_stage_patched(
+        data, monkeypatch, lambda real, model, table, **kwargs: real(model, table, **kwargs))
+    stage = result.stages[-1]
+    assert f"{MOMENT}.dof2" in stage.held and ALPHA in stage.held, stage.held
+    fitted = ref.fitted_structure.phases[0]
+    assert fitted.parent_cell.cell.alpha.value == start[ALPHA]
+    cell = _cell6(fitted)
+    u = _axis_111(cell)
+    u /= np.linalg.norm(u)
+    recorded = moment_to_cartesian(np.asarray(stage.moment_flat_axes[SITE], float), cell)
+    assert abs(float(recorded @ u)) / np.linalg.norm(recorded) == pytest.approx(1.0, abs=1e-6)
+    assert stage.moment_turned == [SITE], stage.moment_turned
+    # on the meridian through [111] and the frame's pole: the held azimuth's
+    # tangent is the flat rotation, and the polar angle the second solve frees
+    # keeps the moment in that plane
+    m = moment_to_cartesian(np.asarray(fitted.atoms[0].moment.values(), float), cell)
+    pole = moment_to_cartesian(moment_from_dofs(frames[SITE], [1.0, 0.0, 0.0]), cell)
+    pole /= np.linalg.norm(pole)
+    off_plane = abs(float(np.linalg.det(np.column_stack([m / np.linalg.norm(m), u, pole]))))
+    assert off_plane < 1e-6, off_plane
