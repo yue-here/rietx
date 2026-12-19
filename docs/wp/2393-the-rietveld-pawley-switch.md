@@ -125,9 +125,9 @@ above verifies it.
       opens the menu; (c) a segmented choice inside the open phase section. Claude leans to (a):
       the band carries the word only when it is news, and the ⋯ already holds the phase's actions.
 - [x] The frontend, its rows in the palette (`lib/palette.ts:menuCommands`), and the console echo.
-- [ ] Tests: the round trip on `fap` as below; undo of an Adopt; the restore after an Adopt; the
+- [x] Tests: the round trip on `fap` as below; undo of an Adopt; the restore after an Adopt; the
       greyed row; a `pawley`-mode project converted. A browser test clicks the switch.
-- [ ] Manual: the GUI guide's phase menu, the quickstart's "asks for no intensity mode" passage, and
+- [x] Manual: the GUI guide's phase menu, the quickstart's "asks for no intensity mode" passage, and
       `gui-power.md`'s route and grammar rows. Skill: none, since it adds no python surface.
 
 ## Acceptance
