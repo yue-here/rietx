@@ -713,13 +713,13 @@ def test_a_restraint_through_a_variable_exempts_the_scale_it_drives(
         four_phase_narrow_pattern):
     """The positive arm: a weighted restraint on ``vars.S_fe``, which drives
     iron's scale, gives that scale a column, so the hold leaves it to the
-    restraint instead of overriding it (and ``RESTRAINT_TENSION`` firing at
+    restraint instead of overriding it (and leaving the restraint row at
     -200σ)."""
     ref, res = _restraint_fit(four_phase_narrow_pattern, via_variable=True)
     assert all(FE_SCALE not in sr.held and "vars.S_fe" not in sr.held
                for sr in res.stages)
     assert math.isclose(ref.structure.phases[FE].scale.value, 3.0e-4, rel_tol=1e-3)
-    assert _findings(res, "RESTRAINT_TENSION") == []
+    assert all(abs(r.deviation_over_sigma) < 3.0 for r in res.restraints.rows)
     assert res.qpa.unmeasured_phases == ["iron"]
 
 

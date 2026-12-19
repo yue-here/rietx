@@ -34,7 +34,7 @@ from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.16"
+THRESHOLDS_VERSION = "1.17"
 
 #: WP-1343.  How far the moment must move when a magnetic width is released
 #: before the release is called a *measurement of the correlation*, in units
@@ -1752,7 +1752,7 @@ class FitReport(Base):
     strain: list[StrainAnalysis] = Field(default_factory=list)
     #: soft-restraint summary (bond/angle/value deviations, pooled restraint χ²),
     #: carried through from the result whenever restraints were declared; a
-    #: deviation ≫ σ here is a restraint fighting the data (see RESTRAINT_TENSION)
+    #: deviation ≫ σ here is a restraint fighting the data
     restraints: RestraintReport | None = None
     #: bonding geometry with esds through the full covariance (WP-1072),
     #: carried through from the result whenever a Rietveld fit produced one.

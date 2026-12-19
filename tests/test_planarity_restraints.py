@@ -623,39 +623,6 @@ def test_a_planes_row_count_is_constant_across_a_plans_stages(monkeypatch):
     assert result.restraints.n_restraints == 6
 
 
-def test_a_strained_plane_is_one_tension_finding_naming_its_atoms_out():
-    """A plane fought by the data was one ``RESTRAINT_TENSION`` per atom, each
-    naming the whole plane; it is one finding whose ``where`` holds the atoms
-    out of the plane, worst first, while a flat plane beside it and a bond
-    after it keep their own behaviour."""
-    import importlib
-
-    from rietx.schemas.structure import BondRestraint
-
-    refine = importlib.import_module("rietx.refine")
-    # a square in z = 5 Å with a fifth atom 0.3 Å above it, off-centre: from
-    # the plane, in σ, C0..C4 sit at -6.75, -1.04, -4.47, -10.17, +22.44
-    xyz = [(0.4, 0.4, 0.5), (0.6, 0.4, 0.5), (0.6, 0.6, 0.5), (0.4, 0.6, 0.5),
-           (0.45, 0.53, 0.53),
-           (0.1, 0.1, 0.1), (0.2, 0.11, 0.1), (0.22, 0.2, 0.1), (0.1, 0.23, 0.1)]
-    phase = _phase(xyz, PlanarityRestraint(atoms=[0, 1, 2, 3, 4], sigma=0.01))
-    phase = phase.model_copy(update={"restraints": [
-        PlanarityRestraint(atoms=[5, 6, 7, 8], sigma=0.01),          # flat
-        phase.restraints[0],
-        BondRestraint(atom_i=5, atom_j=6, target=2.0, sigma=0.01)]})
-    s = Structure(phases=[phase])
-    model, table = _compiled(phase)
-    rep = summarise_restraints(model.restraints, table.decode(table.x0()))
-    assert [r.kind for r in rep.rows] == ["planarity"] * 9 + ["bond"]
-    found = [d for d in refine._restraint_tension_diagnostics(rep, s)
-             if d.code == "RESTRAINT_TENSION"]
-    assert len(found) == 2, [d.message for d in found]
-    plane, bond = found
-    assert plane.where == ["p C4", "p C3", "p C0", "p C2"]       # C1 is inside 3σ
-    assert "4 of 5 atoms" in plane.message and "C0, C1, C2, C3, C4" in plane.message
-    assert bond.where == ["p C5", "p C6"]
-
-
 @pytest.mark.parametrize("code", ["RESTRAINT_PAIRS_STALE",
                                   "RESTRAINT_BODY_CONTACTS_UNCHECKED"])
 def test_a_stale_contact_warns_where_a_coordinate_is_quoted(code):

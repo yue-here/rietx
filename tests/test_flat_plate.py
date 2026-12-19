@@ -456,27 +456,22 @@ def test_record_reports_the_bias_and_the_part_that_is_not_a_reparameterisation()
     assert record.intensity_fraction_of_optimal is None
     assert not record.out_of_range, "out_of_range belongs to the Rouse fit only"
 
-    codes = {d.code for d in result.diagnostics}
-    assert "ABSORPTION_THICKNESS_MATTERS" in codes
+    # the record is the report: no code restates its numbers (WP-2005)
+    assert not {d.code for d in result.diagnostics} & {
+        "ABSORPTION_THICKNESS_MATTERS", "ABSORPTION_PLATE_THICKNESS"}
 
 
-def test_the_thickness_diagnostic_is_gated_on_the_bias_not_the_residue():
-    """It must be silent on a nearly-thick specimen, or it measures nothing.
+def test_a_nearly_thick_specimen_records_a_small_bias_and_a_large_residue():
+    """The Biso shift is what says a thickness matters, not the residue.
 
-    The obvious gate — the identifiable fraction — is 3-47 % for *every*
-    flat-plate µt, including µt ≥ 2 where A is within 1 % of 1 everywhere and
-    there is nothing to report.  A fence that always fires is exactly what
-    WP-0502 established is worthless, so this one is gated on the size of the
-    Biso shift instead.
+    The identifiable fraction is 3-47 % for *every* flat-plate µt, including
+    µt ≥ 2 where A is within 1 % of 1 everywhere and there is nothing to
+    report, so the size of the Biso shift is the number to read.
     """
-    from rietx.refine import FLAT_PLATE_BIAS_MIN
-
     inert = _fit_flat_plate("bragg_brentano", mu_t=4.0)
-    assert abs(inert.absorption.equivalent_delta_biso) < FLAT_PLATE_BIAS_MIN
-    assert "ABSORPTION_THICKNESS_MATTERS" not in {
-        d.code for d in inert.diagnostics}
+    assert abs(inert.absorption.equivalent_delta_biso) < 0.05
     # …while the residue at that µt is *larger* than at µt = 0.2, which is why
-    # gating on it would have inverted the message
+    # reading it alone would invert the message
     assert inert.absorption.identifiable_fraction > 0.05
 
 
@@ -486,13 +481,13 @@ def test_transmission_record_carries_the_thickness_advice():
     assert record.method == "flat_plate_transmission"
     assert record.intensity_fraction_of_optimal == pytest.approx(
         0.1 * np.exp(0.9), rel=1e-9)
-    codes = {d.code for d in result.diagnostics}
-    assert "ABSORPTION_PLATE_THICKNESS" in codes, "a 0.1 µt plate wastes counts"
+    # the record is the report: no code restates its numbers (WP-2005)
+    assert not {d.code for d in result.diagnostics} & {
+        "ABSORPTION_THICKNESS_MATTERS", "ABSORPTION_PLATE_THICKNESS"}
 
-    # at the optimum the advice is silent
+    # at the optimum the fraction is one
     at_optimum = _fit_flat_plate("flat_plate_transmission", mu_t=1.0)
-    assert "ABSORPTION_PLATE_THICKNESS" not in {
-        d.code for d in at_optimum.diagnostics}
+    assert at_optimum.absorption.intensity_fraction_of_optimal == pytest.approx(1.0)
 
 
 def test_a_neglected_thickness_lands_in_biso_and_the_prediction_is_a_lower_bound():

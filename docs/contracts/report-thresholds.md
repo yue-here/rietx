@@ -281,6 +281,20 @@ side.  ``add_impurity_phase`` no longer counts a row on a flank.  A new
 type a consumer reads, on 1.11 → 1.12's precedent, and an action a
 consumer may count, on 1.12 → 1.13's.
 
+1.16 → 1.17 (WP-2005, the generality audit's rulings of 2026-11-22):
+``AIR_SCATTER_UNDECLARED``, ``HARMONIC_FRACTION``, ``HARMONIC_ABSENT``,
+``RESTRAINT_TENSION``, ``ABSORPTION_THICKNESS_MATTERS`` and
+``ABSORPTION_PLATE_THICKNESS`` are removed with their thresholds
+(``AIR_SCATTER_UNDECLARED_FRACTION``, ``_SCORE``, ``HARMONIC_ABSENT_FRAC``,
+``HARMONIC_IMPLAUSIBLE_FRAC``, ``RESTRAINT_TENSION_SIGMA``,
+``FLAT_PLATE_BIAS_MIN`` and an inline 0.7): each fired on a threshold of
+rietx's own, and the number it restated is on the result.
+``BISO_UNUSUALLY_LARGE`` and ``EXTRA_PEAK_ON_REFLECTION`` are ``info``.
+``DISPERSION_NEGLECTED`` is one ``info`` record with no threshold
+(``DISPERSION_NEGLECT_FRAC`` and ``_SEVERE`` removed), and
+``LEBAIL_ALTERNATION_STOPPED`` is ``info`` for every stop reason.  No
+fitted number moved.
+
 1.15 → 1.16 (WP-2220, issues #1685 and #1686): ``FreedComparison`` says
 which fits it rests on and which freed columns carried information.  It
 gains both fits' ``status``, ``chi2_ordered`` (the fuller cost at most 2

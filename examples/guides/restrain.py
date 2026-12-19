@@ -32,9 +32,6 @@ result = ref.fit(data, plan="mccusker_structural", two_theta_limits=(15, 130))
 
 for row in result.restraints.rows:
     print(row.kind, row.atoms, f"{row.computed:.3f}", f"{row.deviation_over_sigma:+.1f}")
-for d in result.diagnostics:
-    if d.code == "RESTRAINT_TENSION":
-        print(d.where, d.message)
 # guide: end
 
 assert result.status == "converged"
@@ -46,9 +43,6 @@ assert [(r.kind, r.atoms, f"{r.computed:.3f}", f"{r.deviation_over_sigma:+.1f}")
     ("angle", [4, 2, 5], "110.834", "+1.4"),
 ]
 assert result.restraints.weight_scale == 1.0
-tension = [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
-assert [d.message for d in tension] == [
-    "The bond restraint deviates +3.3σ from its target (1.573 vs 1.54)."]
 
 # The page's claim that the data outweighs the restraints: the same fit with
 # each σ a thousand times larger, where the rows pull on nothing, puts every

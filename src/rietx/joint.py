@@ -58,7 +58,6 @@ from .optimize.least_squares import (
     SOLVERS,
     _joint_aux_counts,
     _joint_aux_paths,
-    _joint_restraint_shared,
     _longest_line_wavelength,
     _multi_closures,
     covariance_estimates,
@@ -100,7 +99,6 @@ from .refine import (
     CellReset,
     _absorption_diagnostics,
     _absorption_record,
-    _air_scatter_undeclared_diagnostics,
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
@@ -169,7 +167,6 @@ from .refine import (
     _restore_user_holds,
     _restrained_scale_phases,
     _restraint_pairs_stale_diagnostics,
-    _restraint_tension_diagnostics,
     _rigid_body_unsupported,
     _roughness_regime_diagnostics,
     _scale_b_ridge_diagnostics,
@@ -349,8 +346,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (PATTERN,), "the region below one pattern's first reflection"),
     "_reader_diagnostics": (
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
-    "_air_scatter_undeclared_diagnostics": (
-        (PATTERN,), "one pattern's residual against its own background"),
     "_background_point_diagnostics": (
         (ABSENT,), "a joint fit refuses a manual background (WP-2382), so "
                    "there is no held point to read"),
@@ -480,11 +475,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (FIT,), "joint-only (WP-1325): one equation sets its target across its "
                 "subset, so the patterns that cannot see it are told once per "
                 "declaration, naming each"),
-    "_restraint_tension_diagnostics": (
-        (PATTERN, SPECIMEN), "a restraint on the shared structure is one row "
-                               "of the joint residual and told once; one reading "
-                               "a per-pattern row is each pattern's own, told "
-                               "in that pattern's list (WP-1995)"),
     "_restraint_pairs_stale_diagnostics": (
         (SPECIMEN,), "the anti-bump pair list is the structure's, searched "
                      "once at the answer on pattern 0's copy, against that "
@@ -1651,24 +1641,6 @@ def _vars_driven_cell_escapes_multi(mtable, start_values: list[dict[str, float]]
                 if scoped not in row:
                     row.append(scoped)
     return list(merged.items())
-
-
-def _restraint_rows_held(report, model, shared: list[bool], *, once: bool):
-    """``report`` cut to the restraints a joint fit holds once (``once``) or
-    per pattern (WP-1995).
-
-    ``shared`` is :func:`~rietx.optimize.least_squares._joint_restraint_shared`'s
-    answer, one flag per compiled item, whose rows the report lists in item
-    order (a planarity item's one per atom).  ``restraint_chi2`` is summed over
-    the rows kept, so the cut is a report of its own.
-    """
-    rows = [row for (sl, _), flag in zip(model.restraints.item_rows(), shared,
-                                         strict=True)
-            if flag == once for row in report.rows[sl]]
-    return report.model_copy(update={
-        "rows": rows, "n_restraints": len(rows),
-        "restraint_chi2": float(sum(r.weight * r.deviation_over_sigma ** 2
-                                    for r in rows))})
 
 
 #: A keyword the joint call took before v1.14, answered with what replaced it
@@ -3278,8 +3250,6 @@ class JointRefinement:
         absorption_table: dict[str, float] = {}
         peak_table: dict[str, float] = {}
         joint_unmeasured = _joint_unmeasured_phases(models, mt, stage_results)
-        # which restraints the joint residual held once (WP-1995)
-        shared = _joint_restraint_shared(models, mt)
         restraint_reports = []
         for h in range(n):
             table = mt.tables[h]
@@ -3471,18 +3441,12 @@ class JointRefinement:
             diags.extend(_data_support_diagnostics(None, model))
             diags.extend(_low_angle_diagnostics(model, values, y_calc, stats,
                                                 ticks, tick_support))
-            diags.extend(_air_scatter_undeclared_diagnostics(model, values,
-                                                             y_calc, stats))
             # this pattern's copy of the structure against every restraint,
             # as its values give it (WP-1995); a restraint each pattern holds
             # of its own is told here, a shared one once for the fit below
             restraints = summarise_restraints(model.restraints, values,
                                               model.restraint_weight_scale)
             restraint_reports.append(restraints)
-            if restraints is not None:
-                diags.extend(_restraint_tension_diagnostics(
-                    _restraint_rows_held(restraints, model, shared, once=False),
-                    struct))
             diags.extend(_reader_diagnostics(model, diags))
 
             per_pattern.append(PatternResult(
@@ -3539,12 +3503,6 @@ class JointRefinement:
         coefficients = self._parametric_rows(esd_hist0, per_esds)
         diagnostics = diagnostics + _parametric_form_diagnostics(
             mt, parametric_form, form_joint, stage_results)
-        # the restraints on the shared structure, one row each in the joint
-        # residual and so told once (WP-1995, SPECIMEN)
-        if restraint_reports[0] is not None:
-            diagnostics = diagnostics + _restraint_tension_diagnostics(
-                _restraint_rows_held(restraint_reports[0], models[0], shared,
-                                     once=True), mt.structures[0])
         # the compile-time findings about the declared rows (WP-1814 C1), as
         # the single fit appends them: every pattern compiles the one
         # declaration and finds the same, so they are told once (SPECIMEN)

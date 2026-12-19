@@ -617,7 +617,7 @@ class Atom(_InheritsDeclaredDefaults):
     # The 0-25 A^2 range it carried from v0.1 was #204's only protection
     # against walking a scale-B ridge; ``refine._hold_scale_b_ridges`` now
     # holds B wherever the fitted range cannot separate it from the scale, and
-    # ``BISO_NEGATIVE`` and ``BISO_UNUSUALLY_LARGE`` warn on the value, as
+    # ``BISO_NEGATIVE`` warns and ``BISO_UNUSUALLY_LARGE`` reports on the value, as
     # Madsen et al. (2001, J. Appl. Cryst. 34, 409, § 6.2) ask a code to.  A
     # high B can stand in for disorder, which a ceiling clips.  A bound a
     # caller states still binds.
