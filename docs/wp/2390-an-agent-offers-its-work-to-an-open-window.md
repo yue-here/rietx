@@ -171,7 +171,7 @@ Rows, to be filed as WPs once the brief is answered.
 
 ## Handover log
 
-- **2026-12-19** — A coding agent can now find the project a person has open, read the fit on
+- **2026-12-19** — PR #2376. A coding agent can now find the project a person has open, read the fit on
   their screen, work on a copy and put its steps in the person's history as a branch, with the
   person's own fit unmoved. In four trial sessions on a pattern with a known missing phase it
   worked on the first call each time, where plain Python on a copied folder left the person with
