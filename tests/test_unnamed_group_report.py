@@ -112,12 +112,35 @@ def test_an_unnamed_child_has_a_crystal_system_and_no_setting(build, label, syst
 
 
 def test_an_unnamed_trigonal_child_gets_no_hexagonal_k_points():
-    """(⅓, ⅓, ·) is K/H on hexagonal axes; 2a,a+b,a+c of a rhombohedral cell is not."""
+    """(⅓, ⅓, ·) is K/H of a hexagonal P lattice; the NiO child's parent is R.
+
+    Mike's tests (b) 2 on #1688: the child's set equals the ``R -3 m:R`` set
+    carried by (2a,a+b,a+c;0,0,0), as sets of stars, with and without the
+    parent passed.
+    """
+    from rietx.crystallography.magnetic.operators import parse_transform
+    from rietx.crystallography.representation.irreps import canonical_kvector, star
     from rietx.crystallography.satellites import zone_boundary_candidates
 
+    phase = _nio_child()
+    group = _group(phase)
     third = Fraction(1, 3)
-    ks = [c.k for c in zone_boundary_candidates(_group(_nio_child()))]
+    ks = [c.k for c in zone_boundary_candidates(group)]
     assert ks and not [k for k in ks if k[:2] == (third, third)]
+    parent = (phase.parent_cell.space_group, phase.parent_cell.transform)
+    assert parent == ("R -3 m:R", "2a,a+b,a+c;0,0,0")
+    assert [c.k for c in zone_boundary_candidates(group, parent=parent)] == ks
+
+    p_matrix, _ = parse_transform(parent[1])
+    mapped = [tuple(sum((k[j] * p_matrix[j][i] for j in range(3)), Fraction(0))
+                    for i in range(3))
+              for k in (c.k for c in zone_boundary_candidates(parent[0]))]
+
+    def stars(kvs):
+        return {frozenset(canonical_kvector(group, arm) for arm in star(group, k))
+                for k in kvs}
+
+    assert stars(ks) == stars(mapped)
 
 
 def test_a_listed_named_group_keeps_its_cell_constraints():

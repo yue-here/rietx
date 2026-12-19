@@ -93,7 +93,7 @@ place D24's ruled action writes) is a magnetic-path decision, and those are Mike
 under #1075). PR #1721 merged without these, as the ruling allowed ("this PR or a
 follow-up"). The ruling's measurements are on the issue.
 
-- [ ] (b) Satellite k-points by lattice. (⅓, ⅓, 0) and (⅓, ⅓, ½) are the K and H points of
+- [x] (b) Satellite k-points by lattice. (⅓, ⅓, 0) and (⅓, ⅓, ½) are the K and H points of
       the hexagonal P lattice only (Bradley & Cracknell 1972, Table 3.6; Hinuma et al. 2017,
       Tables 84–86). Drop them from every R group in both settings, so `:H`, `:R` and the NiO
       child list T, L and F alone and agree as sets of stars. Keep them on a hexagonal P
@@ -107,6 +107,12 @@ follow-up"). The ruling's measurements are on the issue.
       invariance as stars on all seven R groups (146, 148, 155, 160, 161, 166, 167), and the
       NiO child's set equal to the `:R` set mapped by (2a,a+b,a+c;0,0,0); `P 6/m m m` and
       `P -3 m 1` keep both points, and a hexagonal P child with `parent_cell` gets them mapped.
+      Landed: `zone_boundary_candidates` reads the lattice letter of the tabulated setting
+      (`hm[0]`, since gemmi calls `:R` centring P) and takes a `parent=(symbol, transform)`
+      keyword; the report arm passes `Phase.parent_cell` to the default generator only, as a
+      caller's generator takes the group alone (#257 A1). `test_satellite_positions`' case
+      count falls 133 → 132 (`R -3 c:H` loses (⅓, ⅓, ½)). The manual's sentence in
+      `reference/magnetic.md` says the same.
 - [ ] (a) The magnetic sections state a `parent_cell` phase in the parent's frame. The phase
       is named by the parent's setting, the transform and its BNS number ("child of
       `R -3 m:R` by (2a,a+b,a+c;0,0,0), magnetic group BNS 2.7"), saying which crystal system
