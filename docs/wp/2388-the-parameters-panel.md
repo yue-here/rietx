@@ -1,6 +1,6 @@
 # WP-2388 — the Parameters panel: U^ij under its atom, names typed in the row, and no sideways scroll
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; the pull request waits for the maintainer's eye on the screens
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; PR #2378 waits for the maintainer's eye on the screens
 Depends on: 2378 (the swap: the page this changes)
 Priority: P2 2026-12-19 — the maintainer's notes on the open milestone's page
 
@@ -166,6 +166,37 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-19** — built, as PR #2378. An anisotropic atom's matrix now reads as part of its
+  atom, folds away, and is freed by one box whichever way the refinement runs. An atom is
+  renamed, or its species changed, by typing in its row. The atom table opens without a sideways
+  scroll at 1175 px and wider, and stays so after a refinement at about 1380 px and wider. On the
+  way an older fault turned up and is fixed: a refinement's esds could stay missing from the
+  panel until something else changed.
+
+  *Done.* § Context has each piece. `/code-review high --fix` found four faults, all fixed: a
+  refusal shown in the wrong cell's editor, a refusal that outlived the model change that cured
+  it, an X-ray lookup on a neutron project, and the Background tab's controls pushed out of a
+  597 px graph. The last is why the room for fitted coordinates now yields to the graphs.
+
+  *Measured* (macOS arm64, `[dev]` venv, loaded machine). Vitest 1160 passed, svelte-check
+  clean, `test_gui_server.py` with the docs, style-guide and GUI-manual tests 308 passed and 1
+  skipped. The 14 GUI browser files: 110 passed and 1 failed, with the load between 18 and 36.
+  The failure is the slider-drag test, whose 30 s wait after Revert ran out; it passed four times
+  in four alone, and its tab is untouched here. FASTCOUNT
+
+  *Gotchas.* Selecting an atom's row needs a click on a cell that is not typed in, such as the
+  Wyckoff letter, since a click on a name opens its editor. A test that adds a run and reads the
+  panel may meet the rows twice, once with `live` set.
+
+  *Settled by Claude*, each open to reversal: names wait for Apply rather than acting at once
+  (the pending-edit rule; the menu's version acted at once); the U^ij box stays in staged-plan
+  mode (an atom's cells keep theirs); two labels cannot trade in one Apply (`Refinement.edit`
+  matches by label).
+
+  *Next*, in order: the maintainer looks at the screens and answers two questions, whether the
+  names carry the tint all the time and whether the panel keeps the room for fitted coordinates.
+  Then merge, tick the last task and close. No skill row, theory equation or audit row is owed:
+  nothing an agent calls in python changed.
 - **2026-12-19** — created. WP-2378 owns the swap and its Tasks are the inventory's gaps, so
   these notes on the finished page take their own file, as the maintainer's shift asked.
 
