@@ -179,9 +179,10 @@ describe("the recovery offer", () => {
     expect(document.body.textContent).toMatch(/Unapplied edits/);
   });
 
-  it("names the Text and Model parts beside the Parameters edits, so Discard is understood", async () => {
-    // WP-2213 (ruled 2026-11-17): this page has no Model tab yet, and the
-    // dialog still says what Discard would drop
+  it("names the Text part beside the Parameters edits, so Discard is understood", async () => {
+    // WP-2213 (ruled 2026-11-17): the dialog says what Discard would drop.
+    // A Model arm kept by the page before the swap has no panel to go back
+    // to, so it is not offered (WP-2378)
     kept = { draft: { count: 1, params: { values: { "phases.0.scale": "2" } },
                       text: { buffer: "rxt 1\n# note\n", revision: "r1" },
                       model: { count: 1, edits: { "phases.0.name": "x" }, params: {},
@@ -190,8 +191,7 @@ describe("the recovery offer", () => {
     await boot();
     const lines = [...document.querySelectorAll(".rc-dialog p")].map((p) => p.textContent);
     expect(lines).toEqual([
-      "Not applied when the project closed: 1 edit waiting at Apply, "
-      + "1 edit in the Model forms, and the Text document.",
+      "Not applied when the project closed: 1 edit waiting at Apply and the Text document.",
       "The project has been refined or edited since. Restored values will replace the current ones. "
       + "The Text document comes back marked out of date. Copy what you need from it, then re-read.",
     ]);

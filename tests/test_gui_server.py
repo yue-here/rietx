@@ -406,17 +406,21 @@ def test_the_built_app_is_served_and_plotly_is_not(blank):
     assert client.get("/assets/nope.js")[0] == 404
 
 
-def test_the_rebuilt_page_is_served_beside_todays(blank):
-    """`/next` serves the rebuild's page (WP-2215) and `/` stays today's."""
+def test_one_page_is_served_and_next_is_gone(blank):
+    """Since the swap `/` is the only page, and its old address is gone (WP-2378).
+
+    `/next` served the rebuilt page beside the first one until the swap. It
+    does not redirect: nobody outside the project kept it, and `--new`, which
+    opened it, is gone too.
+    """
+    from rietx.gui.server import main
+
     _, client = blank
     for path in ("/next", "/next/"):
-        status, payload = client.get(path)
-        assert status == 200
-        assert 'src="/assets/next.js"' in payload["raw"]
-        assert "/assets/app.js" not in payload["raw"]
-    assert 'src="/assets/app.js"' in client.get("/")[1]["raw"]
-    assert client.get("/assets/next.js")[0] == 200
-    assert client.get("/assets/next.css")[0] == 200
+        assert client.get(path)[0] == 404, path
+    assert client.get("/index.html")[0] == 200
+    with pytest.raises(SystemExit):
+        main(["--new", "--no-open"])
 
 
 def test_the_placeholder_explains_itself_when_the_dist_is_absent(blank, tmp_path,
@@ -2594,7 +2598,7 @@ def test_running_the_same_plan_twice_shows_the_second_run(blank, tmp_path,
     project = _open(session, tmp_path / "twice.rex", pattern_file)
     rwps = []
     for _ in range(2):
-        # in stages, as today's page asks: the default re-fits a converged
+        # in stages, as a caller may ask: the default re-fits a converged
         # model in one stage, whose ladder WP-2227's test below reads
         assert client.post("/api/run", {"kind": "fit", "refit": "stages"})[0] == 200
         _wait_idle(client)
@@ -6233,6 +6237,25 @@ def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
                         ("= B.biso + 1", "can't follow itself")]:
         with pytest.raises(formula.FormulaRefused, match=words):
             read(ref, "phases.0.atoms.1.biso", text)
+
+    # a sum of two parameters is a linear tie with two sources (the
+    # maintainer's round-3 question, 2026-12-18); a bare label names no
+    # value, so the refusal names the field it may mean and offers no
+    # variable called after an atom
+    two = read(ref, "phases.0.scale", "= (La.biso + B.biso)/2")
+    assert (two.kind, two.terms) == (
+        "linear", {"phases.0.atoms.0.biso": 0.5, "phases.0.atoms.1.biso": 0.5})
+    for path, field in [("phases.0.atoms.1.occ", "occ"), ("phases.0.atoms.1.biso", "biso"),
+                        ("phases.0.scale", "occ")]:
+        with pytest.raises(formula.FormulaRefused) as refused:
+            read(ref, path, "= 1 - La")
+        assert str(refused.value) == f"La is an atom. Name one of its values, such as La.{field}."
+        assert refused.value.code is None
+    # a name matching a label only with case folded is still a variable to
+    # create, so `b` in LaB6 keeps its Create offer
+    with pytest.raises(formula.FormulaRefused) as refused:
+        read(ref, "phases.0.scale", "= 2*b")
+    assert refused.value.code == "UNKNOWN_VARIABLE" and refused.value.target == "vars.b"
 
 
 def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(

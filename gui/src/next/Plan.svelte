@@ -1091,12 +1091,12 @@
     <div class="grid">
       {#if s.index === null}
         <label for="plan-guard">Correlation guard</label>
-        <input id="plan-guard" class="mono" type="number" step="0.01" min="0" max="1"
+        <input id="plan-guard" class="textfield mono" type="number" step="0.01" min="0" max="1"
           bind:value={settings.values.correlation_guard} />
       {:else}
         {#each FIELDS as key (key)}
           <label for="stage-{key}"><Help for="stage_fields:{key}">{titleOf(key)}</Help></label>
-          <input id="stage-{key}" class="mono" type="number" step={STAGE_INT_WORDS.includes(key) ? 1 : "any"}
+          <input id="stage-{key}" class="textfield mono" type="number" step={STAGE_INT_WORDS.includes(key) ? 1 : "any"}
             min={key === "max_iter" ? 1 : undefined} placeholder={STAGE_NULLABLE_WORDS.includes(key) ? "default" : undefined}
             bind:value={settings.values[key]} />
         {/each}
@@ -1454,15 +1454,9 @@
     align-items: center;
   }
 
+  /* drawn as every dialog field is (`textfield`, next.css) */
   .grid input {
     width: 100%;
-    height: 26px;
-    box-sizing: border-box;
-    padding: 0 6px;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    background: var(--bg);
-    color: var(--fg);
   }
 
   .foot {

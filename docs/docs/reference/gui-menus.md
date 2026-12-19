@@ -45,9 +45,10 @@ graphs' own menus.
 
 Below a rule, `For another program…` opens one dialog that writes the model as
 a TOPAS, FullProf, GSAS-II or GSAS input. Choose the program at the top. Under
-`Not exported:` the dialog lists each setting that program's file leaves out
-or states approximately, grouped under the pattern, the instrument and each phase. A line
-reads `not exported`, or `partly:` with the closest statement the file holds.
+`Cannot be exported:` the dialog lists each setting that program's file leaves out
+or states approximately, grouped under the pattern, the instrument and each phase.
+A setting the file leaves out comes first, as its name alone. One the file states
+approximately follows, with `partly:` and the closest statement the file holds.
 `Details in the manual` opens that program's part of
 [What an export keeps](foreign-writers.md#what-an-export-keeps).
 `Export` writes the file anyway. TOPAS gets the data beside it as `.xye`.
@@ -151,12 +152,12 @@ The words beside `GoF` on the Pattern graph's title line say which happened:
 | `In stages: the one-stage re-fit diverged` | the one stage was tried and diverged, so the plan ran in stages |
 | `In stages: the one-stage re-fit was discarded` | the one stage was tried and rejected, so the plan ran in stages |
 
-```{image} ../screenshots/refit-pattern-light.png
+```{image} ../screenshots/refit-pattern-light.webp
 :class: only-light
 :alt: The Pattern graph's title line reading One stage: the model had converged
 ```
 
-```{image} ../screenshots/refit-pattern-dark.png
+```{image} ../screenshots/refit-pattern-dark.webp
 :class: only-dark
 :alt: The Pattern graph's title line reading One stage: the model had converged
 ```
