@@ -79,6 +79,8 @@ threshold or automatic action to the package.
   own behaviour there is named for the maintainer: tests now read the clipboard by line, press `ControlOrMeta`, read
   the page's own modifier glyph, date fixture logs apart and pin Menlo metrics only on a Mac; `rietx watch` sends the
   log's inode as a string; the rest is § Found by the browser tests
+- [x] The desktop app starts a session on Windows: the two worktree hooks, which the app runs itself through no
+  POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR`
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
