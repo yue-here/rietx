@@ -110,7 +110,13 @@ npm --prefix gui test && npm --prefix gui run check
   (`--status-h` and the buttons' `::after`), `history.ts` (`nodeName`), `gui/STYLE.md`, the GUI
   guide. No open WP owned this; number 2387 was assigned by the shift.
 
-  *Measured* (macOS arm64, Python 3.12, `[dev]` with playwright). @@GATES@@
+  *Measured* (macOS arm64, Python 3.12, `[dev]` with playwright). With `origin/main`
+  merged in at c48a3b386: vitest 1159 passed, svelte-check 0 errors, the `test_gui_*_browser.py`
+  files 130 passed and 1 failed (below), and the other `test_gui_*` files with the docs, manual
+  and portability tests 613 passed and 1 skipped. The manual's 22 build tests timed out in that
+  run on a loaded machine. The build run by itself passes
+  with `-W`, and all of them passed before the merge. No full suite ran here: CI's run on the pushed
+  head is the full one.
   On main's build ten of the eleven browser tests first written fail. The eleventh drags the sash,
   which never produced the fault. CI runs none of them.
 
@@ -122,9 +128,11 @@ npm --prefix gui test && npm --prefix gui run check
   were left.
 
   *Gotchas.* `npm run build` needs `python3` at 3.10 or later, so put the venv first on PATH.
-  Two browser tests failed once each in a parallel run and passed in later ones: inventory row
-  244, and `test_undo_steps_back_across_an_applied_edit_and_a_run`. The second fails the same way
-  on unmodified main.
+  Two browser tests race on a loaded machine, and both do it on unmodified main.
+  One is `test_undo_steps_back_across_an_applied_edit_and_a_run`. The other is the `keys` section
+  of `test_gui_inventory_browser.py`, at rows 235, 243 and 244. Run twelve times each side by side,
+  that section failed 5 times on main and 3 times here. Row 243 picked a help mark that stayed
+  invisible while the page looked normal. Neither test was changed.
 
   *Audit.* No rulebook line, no audit-table row, no name in the Python API. The skill has nothing
   to gain.
