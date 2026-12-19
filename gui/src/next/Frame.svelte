@@ -1897,7 +1897,7 @@
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows}>
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
-      ><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
+      ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
     <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
@@ -2313,8 +2313,10 @@
     background: var(--bar);
   }
 
+  /* a pixel above for the rule below (`next.css`, `.tabs`) */
   .topbar {
     height: var(--frame-h);
+    padding-top: 1px;
     border-bottom: 1px solid var(--line);
   }
 
@@ -2538,12 +2540,14 @@
   }
 
   /* a label in the text face and the muted colour, its number in the mono
-     face and the ink ("try b", 2026-11-11) */
-  .ro {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 5px;
+     face and the ink ("try b", 2026-11-11). The item's own line is at the
+     bar's size, which sets both on the bar's baseline (WP-2387) */
+  .ro > span {
     font-size: var(--text-sm);
+  }
+
+  .ro .k {
+    margin-right: 5px;
   }
 
   .ro .v {

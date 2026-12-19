@@ -103,7 +103,7 @@ describe("the top bar", () => {
     const bar = document.querySelector("header.topbar")!;
     const names = [...bar.querySelectorAll("button")].map(
       (b) => b.getAttribute("aria-label") ?? b.textContent!.replace(/\s+/g, " ").trim());
-    expect(names).toEqual(["Hide the graphs", "Refinement", "fap▾", "Settings", "Hide the model"]);
+    expect(names).toEqual(["Hide the graphs", "Refinement", "fap", "Settings", "Hide the model"]);
     expect(bar.textContent).not.toContain("rietx");
   });
 

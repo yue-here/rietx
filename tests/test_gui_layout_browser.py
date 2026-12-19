@@ -138,8 +138,10 @@ NEXT_LANDMARKS = [
 ]
 
 
-def _open_next(browser, url: str, width: int, height: int = 900):
-    page = browser.new_page(viewport={"width": width, "height": height})
+def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 1, script: str = ""):
+    page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale)
+    if script:
+        page.add_init_script(script)
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     # the page mounts Parameters and its recovery offer (WP-2216), so a copy another
@@ -1504,7 +1506,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
         landmarks = NEXT_GRAPHS + [".key", ".key .entry", ".structgraph .view"]
         before = page.evaluate(SNAP, landmarks)
         for axis in ("a", "b", "c"):
-            page.locator(".structgraph .gctl button.axis", has_text=axis).click()
+            page.locator(".structgraph .gctl .axis", has_text=axis).click()
             _frames(page, 2)
         failures += [f"Look down: {m}" for m in _moved(before, page.evaluate(SNAP, landmarks))]
         page.locator('[aria-label="Draw atoms as"] button', has_text="Ellipsoids").click()
