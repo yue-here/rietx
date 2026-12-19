@@ -449,8 +449,13 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
                     run.path / runs_mod.EVENTS_FILE,
                     _int("offset") or 0, inode=_int("inode"),
                     max_events=_limit(), from_end=from_end))
+                # the inode travels as a string: an NTFS file id passes 2**53,
+                # past what a javascript number holds exactly, so a page that
+                # echoed it as a number sent back a different file and read
+                # a reset on every poll (WP-2385)
+                inode = None if tail.inode is None else str(tail.inode)
                 self._json({"events": tail.events, "offset": tail.offset,
-                            "inode": tail.inode, "reset": tail.reset,
+                            "inode": inode, "reset": tail.reset,
                             "bad_lines": tail.bad_lines, "size": tail.size,
                             "skipped": tail.skipped,
                             "skipped_bytes": tail.skipped_bytes})

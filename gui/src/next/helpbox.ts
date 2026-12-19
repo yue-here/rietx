@@ -78,14 +78,15 @@ export const GRAPH_HELP: Record<GraphTab, HelpBoxEntry> = {
       "‹ and › step to the next one.",
       "The scale stays at the last fit, so a preview that grows a peak runs off the top.",
     ],
-    anchor: "single-peaks",
+    anchor: "the-peaks-graph",
   },
   background: {
     title: "Background",
-    lead: "The shaded band shows where the curve may move in the next fit, given what else is free. “Band drawn” only exaggerates it.",
+    lead: "The shaded band shows where the curve may move in the next fit, given what else is free. A band wider than ±3 esd only exaggerates it.",
     items: [
       "Chebyshev: a held term keeps its value from the last fit.",
       "P-spline: stiffness sets how smooth the curve must be.",
+      "Manual background: click to add a point and drag to move one. Option-click or Delete removes one. A filled point is held at its height.",
     ],
     anchor: "the-background",
   },
@@ -96,7 +97,7 @@ export const GRAPH_HELP: Record<GraphTab, HelpBoxEntry> = {
       "a, b and c look down that axis.",
       "It draws the last fit, or the preview while you move a position or the cell in Interactive.",
     ],
-    anchor: "the-3d-view",
+    anchor: "the-structure-graph",
   },
   trends: {
     title: "Trends",
@@ -160,7 +161,7 @@ export const WORKFLOW_HELP: Partial<Record<WorkflowId, HelpBoxEntry>> = {
       "Pick peaks: tick a line to use it in the search, untick it to leave it out. Click a row to frame its line on the pattern.",
       "Picking again replaces the list, and says first how many of your edits it replaces.",
     ],
-    anchor: "peaks",
+    anchor: "peaks-and-indexing",
   },
   series: {
     title: "Series",

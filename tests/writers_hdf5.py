@@ -102,14 +102,22 @@ def write_weights_hdf5(path: Path, *, n=256, layers=3, seed=0) -> Path:
     return path
 
 
-def reel(n_scans=4, n_points=300, *, start=10.0, step=0.05, counts=True):
+def reel(n_scans=4, n_points=300, *, start=10.0, step=0.05, counts=True,
+         noise=True, seed=0):
     """A 2θ axis and an ``(n_scans, n_points)`` block of peaks on a background,
-    whole numbers when ``counts``, else the same scaled to a rate."""
+    whole numbers when ``counts``, else the same scaled to a rate.
+
+    The counts are Poisson draws, as a measured scan's are, unless ``noise`` is
+    off: a noise-free block of whole numbers is what the reader's Poisson
+    self-check reports (``PATTERN_SUB_POISSON``)."""
+    rng = np.random.default_rng(seed)
     tt = start + step * np.arange(n_points)
     rows = []
     for k in range(n_scans):
         centre = start + step * n_points * (0.3 + 0.1 * k)
         peak = 900.0 * np.exp(-0.5 * ((tt - centre) / 0.08) ** 2)
-        rows.append(np.round(120.0 + 7.0 * k + peak))
+        expected = 120.0 + 7.0 * k + peak
+        rows.append(rng.poisson(expected).astype(np.float64) if noise
+                    else np.round(expected))
     block = np.array(rows)
     return tt, (block if counts else block / 3.7)

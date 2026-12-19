@@ -127,6 +127,31 @@ describe("the action bar", () => {
     expect(runFit).toHaveBeenCalledTimes(2);
   });
 
+  it("runs the staged plan on `r`, but never from a text field (WP-2214 row 231)", async () => {
+    await boot();
+    document.querySelector<HTMLInputElement>("#param-filter")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(runFit).not.toHaveBeenCalled();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit" });
+  });
+
+  it("brings the Parameters tab up on `/` (WP-2214 rows 83, 234)", async () => {
+    // the focus itself needs rows, which this stub serves none of; the
+    // inventory walk presses `/` in chromium (tests/test_gui_inventory_browser.py)
+    await boot();
+    const tab = (name: string) => [...document.querySelectorAll<HTMLButtonElement>(
+      "section.model .tabs [role=tab]")].find((b) => b.textContent!.trim() === name)!;
+    tab("Plan").click();
+    flushSync();
+    expect(tab("Plan").getAttribute("aria-selected")).toBe("true");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(tab("Parameters").getAttribute("aria-selected")).toBe("true");
+  });
+
   it("runs one stage on what is ticked when As ticked is chosen", async () => {
     await boot();
     button("As ticked")!.click();
@@ -154,9 +179,10 @@ describe("the recovery offer", () => {
     expect(document.body.textContent).toMatch(/Unapplied edits/);
   });
 
-  it("names the Text and Model parts beside the Parameters edits, so Discard is understood", async () => {
-    // WP-2213 (ruled 2026-11-17): this page has no Model tab yet, and the
-    // dialog still says what Discard would drop
+  it("names the Text part beside the Parameters edits, so Discard is understood", async () => {
+    // WP-2213 (ruled 2026-11-17): the dialog says what Discard would drop.
+    // A Model arm kept by the page before the swap has no panel to go back
+    // to, so it is not offered (WP-2378)
     kept = { draft: { count: 1, params: { values: { "phases.0.scale": "2" } },
                       text: { buffer: "rxt 1\n# note\n", revision: "r1" },
                       model: { count: 1, edits: { "phases.0.name": "x" }, params: {},
@@ -165,8 +191,7 @@ describe("the recovery offer", () => {
     await boot();
     const lines = [...document.querySelectorAll(".rc-dialog p")].map((p) => p.textContent);
     expect(lines).toEqual([
-      "Not applied when the project closed: 1 edit waiting at Apply, "
-      + "1 edit in the Model forms, and the Text document.",
+      "Not applied when the project closed: 1 edit waiting at Apply and the Text document.",
       "The project has been refined or edited since. Restored values will replace the current ones. "
       + "The Text document comes back marked out of date. Copy what you need from it, then re-read.",
     ]);

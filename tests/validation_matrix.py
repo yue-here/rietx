@@ -3424,6 +3424,11 @@ START_DEPENDENCE_RULE = 3
 #: The TOF pair read a file and are never evaluated; the fit's refusal of a
 #: flight-time pattern is their fence and is named with them.
 FEATURE_TESTS: dict[str, tuple[str, ...]] = {
+    "manual_background": (
+        "test_background_manual.py::test_the_cubic_rows_are_the_natural_spline_of_the_derivation",
+        "test_background_manual.py::test_a_hundred_percent_step_reproduces_each_height_column",
+        "test_background_manual.py::test_refined_points_recover_the_structure_on_broad_peaks",
+    ),
     "capillary_offsets": (
         "test_capillary_displacement.py::test_eq4_is_the_ray_trace_to_first_order",
         "test_capillary_displacement.py::test_an_injected_displacement_is_recovered_on_both_axes",
@@ -3440,6 +3445,10 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     "monochromator_box": (
         "test_monochromator_box.py::test_closed_form_is_the_box_mean_of_the_pseudo_voigt",
         "test_monochromator_box.py::test_a_planted_box_is_recovered_in_one_stage",
+    ),
+    "exponential_tail": (
+        "test_exponential_tail.py::test_the_kernel_is_the_convolution",
+        "test_exponential_tail.py::test_tail_columns_alone_are_live_and_match_fd",
     ),
     "bragg_intensities": (
         "test_crystallography.py::test_structure_factor_against_reference",

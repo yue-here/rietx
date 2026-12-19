@@ -49,11 +49,12 @@ A coefficient of 2.4 × 10⁻⁵ in its own units works too, but its esd is then
 | `gauss_fwhm_squared` | deg² | adds to Γ<sub>G</sub>² beside U, V and W, and may be negative |
 | `shift` | degrees 2θ | adds to the peak position |
 | `intensity_factor` | 1 | multiplies the reflection's intensity |
+| `tail_extent` | degrees 2θ, signed | the instrument's only: the length m of a one-sided exponential tail every line is convolved with, below the line for m < 0 |
 
 The expression reads `h`, `k`, `l`, `m` (the multiplicity), `d` in Å, `theta` (the Bragg angle in radians), `two_theta` in degrees and `wavelength` in Å.
 `wavelength` is the emission line the peak is drawn at, so a Kα2 image reads its own λ.
 `tan(theta)` is therefore the strain law, and `1/cos(theta)` the size law.
-An equation on the instrument takes `shift` alone and reads only `theta` and `two_theta`.
+An equation on the instrument takes `shift` or `tail_extent` and reads only `theta` and `two_theta`; a `tail_extent` reads them at the line's drawn position.
 [Peak equations](../reference/data.md#peak-equations) lists the refusals, and [Switching from TOPAS](../switching/topas.md#peak-equations) maps TOPAS's keywords onto these targets.
 
 A condition inside `if` reads `h`, `k`, `l` and `m` only.

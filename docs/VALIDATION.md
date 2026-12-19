@@ -210,6 +210,14 @@ Monochromator box: the pseudo-Voigt convolved with a box of width |box_a + box_b
 
 **State:** not yet validated.
 
+### `exponential_tail`
+
+One-sided tail: the pseudo-Voigt convolved with a truncated exponential whose length is a peak equation.
+
+**Verified by:** unit tests `tests/test_exponential_tail.py::test_the_kernel_is_the_convolution`, `tests/test_exponential_tail.py::test_tail_columns_alone_are_live_and_match_fd`
+
+**State:** not yet validated.
+
 ### `bragg_intensities`
 
 Bragg intensities: structure factor, X-ray f0, occupancy, Lorentz-polarisation, Rietveld mode.
@@ -445,6 +453,14 @@ Chebyshev / P-spline background and air scatter.
 A measured (blank) background and its scale.
 
 **Verified by:** `test_a_measured_blank_beats_the_polynomial_and_the_fitted_hump`, `test_the_refined_scale_rejects_the_only_value_the_code_could_express`, `test_the_hand_set_scan_puts_the_minimum_where_the_scale_landed`, `test_a_longer_polynomial_eats_the_measured_scale`
+
+**State:** not yet validated.
+
+### `manual_background`
+
+A manual background through user-placed points.
+
+**Verified by:** unit tests `tests/test_background_manual.py::test_the_cubic_rows_are_the_natural_spline_of_the_derivation`, `tests/test_background_manual.py::test_a_hundred_percent_step_reproduces_each_height_column`, `tests/test_background_manual.py::test_refined_points_recover_the_structure_on_broad_peaks`
 
 **State:** not yet validated.
 

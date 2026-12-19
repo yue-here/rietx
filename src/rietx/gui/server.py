@@ -51,23 +51,16 @@ DEFAULT_PORT = 8731
 #: the package never needs node.  Until then the placeholder page below explains
 #: itself and the API is fully usable without it.
 STATIC_DIR = Path(__file__).parent / "static"
-#: The paths that serve the rebuilt GUI's page (WP-2215); ``rietx gui --new``
-#: opens the first. Both pages talk to the same routes, so a project open in
-#: one is the project in the other.
-NEXT_PAGES = ("/next", "/next/")
 
 
 def _page_file(path: str) -> Path | None:
     """The built page a request path names, or ``None`` when it names none.
 
-    ``/`` is today's GUI; :data:`NEXT_PAGES` the rebuilt one (WP-2214,
-    WP-2215), a second page of the same build over the same session, until it
-    replaces ``index.html``.
+    One page since the swap (WP-2378): the rebuilt GUI at ``/``. Its old
+    address, ``/next``, is gone with the page it was beside.
     """
     if path in ("/", "/index.html"):
         return STATIC_DIR / "index.html"
-    if path in NEXT_PAGES:
-        return STATIC_DIR / "next.html"
     return None
 
 _ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
@@ -241,6 +234,9 @@ ROUTES: dict[tuple[str, str], Any] = {
     # wizard's typed-cell step, which runs before any project exists
     ("GET", "/api/spacegroup"):
         lambda s, q, b: s.spacegroup((q.get("space_group") or [""])[0]),
+    # every setting the tables hold, for the space-group dialog's search; a
+    # fact about the tables, so project-free like the lookup above
+    ("GET", "/api/spacegroups"): lambda s, q, b: s.spacegroups(),
 
     ("POST", "/api/project/new"): lambda s, q, b: s.project_new(b),
     ("POST", "/api/project/open"): lambda s, q, b: s.project_open(b),
@@ -252,6 +248,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/project/rename"): lambda s, q, b: s.project_rename(b),
     ("POST", "/api/project/move"): lambda s, q, b: s.project_move(b),
     ("POST", "/api/project/close"): lambda s, q, b: s.project_close(),
+    ("POST", "/api/project/reveal"): lambda s, q, b: s.project_reveal(),
     ("GET", "/api/recent"): lambda s, q, b: {"recent": s.recent()},
     ("POST", "/api/recent/remove"): lambda s, q, b: s.recent_remove(b),
     ("POST", "/api/recent/clear"): lambda s, q, b: s.recent_clear(),
@@ -274,9 +271,15 @@ ROUTES: dict[tuple[str, str], Any] = {
 
     ("GET", "/api/params"): lambda s, q, b: s.params(),
     ("PATCH", "/api/params"): lambda s, q, b: s.params_patch(b),
+    ("POST", "/api/params/formula"): lambda s, q, b: s.params_formula(b),
     ("GET", "/api/plan"): lambda s, q, b: s.plan(),
     ("PUT", "/api/plan"): lambda s, q, b: s.plan_put(b),
     ("GET", "/api/plans"): lambda s, q, b: s.plans(),
+    # plans saved under a name, in the state directory beside the settings and,
+    # like them, not behind the 409; loading one is `PUT /api/plan {saved}`
+    ("GET", "/api/plans/saved"): lambda s, q, b: s.saved_plans(),
+    ("POST", "/api/plans/saved"): lambda s, q, b: s.saved_plan_save(b),
+    ("POST", "/api/plans/saved/delete"): lambda s, q, b: s.saved_plan_delete(b),
     ("GET", "/api/plan/resolve"): lambda s, q, b: s.plan_resolve(),
     ("GET", "/api/structure"): lambda s, q, b: s.structure(),
     ("GET", "/api/structure3d"): _structure3d,
@@ -673,8 +676,7 @@ def build_server(session: GuiSession, *, port: int = DEFAULT_PORT):
 
 def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
           open_browser: bool = True, machine: bool = False,
-          block: bool = True, scratch_of: str | Path | None = None,
-          new: bool = False):
+          block: bool = True, scratch_of: str | Path | None = None):
     """Serve ``session``; returns the server when ``block=False`` (tests).
 
     ``scratch_of`` is the project a :func:`scratch_copy` was made *from*, when
@@ -682,14 +684,10 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
     already the boot line's ``project``, and the source is the fact a path
     cannot carry — that whatever happens in here, the directory the person
     named on the command line is not written to.
-
-    ``new`` points the browser and the banner at the rebuilt page, ``/next``
-    (WP-2215); the server serves both pages either way.
     """
     httpd = build_server(session, port=port)
     actual = httpd.server_address[1]
-    route = NEXT_PAGES[0] if new else "/"
-    url = f"http://127.0.0.1:{actual}{route}"
+    url = f"http://127.0.0.1:{actual}/"
     if machine:
         # one line, first, so a supervising process (Tauri) can read the port
         # without parsing prose
@@ -708,7 +706,7 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
         if scratch_of is not None:
             print(f"  scratch copy — {scratch_of} is not written to",
                   flush=True)
-        if not _page_file(route).is_file():
+        if not _page_file("/").is_file():
             print("  frontend: not built — run `npm --prefix gui run build`; "
                   "the HTTP API is live either way", flush=True)
         print("  Ctrl-C to stop", flush=True)
@@ -777,9 +775,6 @@ def main(argv: list[str] | None = None) -> int:
                         help="open a throwaway copy of the project; the "
                              "directory named on the command line is never "
                              "written to")
-    parser.add_argument("--new", action="store_true",
-                        help="open the rebuilt GUI, served at /next beside "
-                             "today's page until it replaces it")
     parser.add_argument("--state-dir", default=None, metavar="PATH",
                         help="where the recent list and the theme are kept "
                              f"(default: ${STATE_DIR_ENV}, else "
@@ -813,12 +808,14 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     session = GuiSession(project, backend=args.backend, solver=args.solver,
                          state_dir=args.state_dir)
+    if scratch_of is not None:
+        session.scratch = (project, str(Path(scratch_of).expanduser().resolve()))
     if project is None:
         # no project named: return to the last one, as VS Code and JetBrains
         # do, and start on the start screen when there is none (WP-2131)
         session.reopen_last()
     serve(session, port=args.port, open_browser=args.open_browser,
-          machine=args.machine, scratch_of=scratch_of, new=args.new)
+          machine=args.machine, scratch_of=scratch_of)
     return 0
 
 
@@ -858,7 +855,7 @@ every route is a method on <code>rietx.gui.GuiSession</code>.</p>
      <span class="m">POST</span> <code>/api/history/checkout</code></li>
  <li><span class="m">GET</span>/<span class="m">PUT</span> <code>/api/textdoc</code>
      — the project as text (<code>.rxt</code>), compare-and-set on a revision</li>
- <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile,script,series_table}</code></li>
+ <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile,script,series_table,topas,fullprof,gsas2,gsas}</code></li>
  <li><span class="m">GET</span>/<span class="m">POST</span> <code>/api/peaks</code>
      (+ <code>add/move/remove/flag/refit</code>),
      <span class="m">POST</span> <code>/api/index</code>,
