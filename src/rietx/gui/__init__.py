@@ -7,22 +7,27 @@ why every verb lives there and nothing about HTTP does.
 
 from __future__ import annotations
 
+from .attached import AttachError, OpenProject, Proposal, attach
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, UploadStore
 from .server import DEFAULT_PORT, ROUTES, UPLOAD_ROUTES, build_server, main, serve
 from .session import EVENT_RING, RESERVED_ROUTES, GuiError, GuiSession, RunState
 
 __all__ = [
+    "AttachError",
     "DEFAULT_PORT",
     "EVENT_RING",
     "GuiError",
     "GuiSession",
     "MAX_UPLOAD_BYTES",
+    "OpenProject",
+    "Proposal",
     "RESERVED_ROUTES",
     "ROUTES",
     "RunState",
     "UPLOAD_KINDS",
     "UPLOAD_ROUTES",
     "UploadStore",
+    "attach",
     "build_server",
     "main",
     "serve",
