@@ -7,6 +7,7 @@
  * to the left. In the bar it is a slot that takes the room left between the
  * console toggle and `Cancel`, and the words are written here once.
  */
+import { TICKED_STAGE } from "./refine";
 import type { RunState } from "./stream";
 
 /** The run's state in words: the stage and its count while a run is in flight,
@@ -16,6 +17,8 @@ export function runWords(run: RunState | null): string {
   if (!run) return "";
   const r = run.run;
   if (run.state === "idle") return r.status ?? "idle";
+  // one stage, and the bar says what it refines, never the stage's name
+  if (r.kind === "stage" && r.name === TICKED_STAGE) return "Refining the ticked parameters";
   let text = r.stage ?? "starting";
   if (r.stage_index) text += ` (${r.stage_index}/${r.n_stages})`;
   if (r.lebail?.pass) {
