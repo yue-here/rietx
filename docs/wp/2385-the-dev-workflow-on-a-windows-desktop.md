@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-19 — the workflow and both test suites run on Windows, the fast suite in ~15 min; the worktree hooks the desktop app runs need no shell; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
+Milestone: unscheduled · Status: 🔄 2026-12-19 — the workflow and both test suites run on Windows, the fast suite in ~15 min; the desktop app starts and archives a session in a worktree; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
 Track: The repo's own process
 Depends on: —
 
@@ -83,6 +83,8 @@ threshold or automatic action to the package.
   POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR`
 - [x] A parallel run starts one BLAS thread per test worker, as it already does for the compiled kernels: 24
   workers each starting 24 OpenBLAS threads made the fast suite's slowest files run 10-20x their CI time
+- [x] Archiving a session on Windows removes its worktree: the remove hook retries for 20 s, and once git has
+  dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
@@ -99,6 +101,31 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 - Node.js `url.fileURLToPath`.
 
 ## Handover log
+
+- **2026-12-19** — Archiving a session on Windows now removes its worktree. A test session
+  started from the app proved the create hook fix through the app itself, but archiving it left
+  the worktree folder behind while the app's log said "Removed". The app removes the tree while
+  the session's shell still sits in it, and Windows will not delete a directory a live process
+  uses. The remove hook now retries, and it deletes the directory itself once git has given up on
+  it.
+  - *Done*: `worktree_remove.py` retries for up to 20 s (`RETRY_SECONDS`, under the hook's 60 s
+    timeout). While git still lists the tree it runs `git worktree remove --force`. Once git has
+    unlisted it, the hook deletes the directory, but only for a path git listed under
+    `.claude/worktrees/` when the hook started. A path git never listed is left alone and
+    reported. Three tests in `test_workflow_hooks.py`: an ordinary removal keeps the branch, a
+    folder git never listed survives, and (Windows only) a tree held by a running process goes
+    once the process exits.
+  - *Measured*: reproduced with a process sitting in a fresh worktree. `git worktree remove
+    --force` exited 255 with "failed to delete …: Permission denied", git no longer listed the tree,
+    and a second call exited 128 with "is not a working tree". So a plain retry of git cannot
+    work. The app's log of the archive: removal at 10:27:26, the session's shell exited at
+    10:27:27. Against the old hook the Windows test fails with that "Permission denied"; against
+    the new one it passes. `tests/test_workflow_hooks.py` from Git Bash: 141 passed, 1 skipped
+    (`[dev]` + playwright, Python 3.12.16, Windows 11). From PowerShell one older test fails
+    because it calls `sh`, which is on the path only under Git Bash.
+  - *Gotchas*: the hook prints its failures and exits 0 by design, and the app logs "Removed
+    hook-based worktree" whatever happened. Check the folder, not the log.
+  - Next: the GUI findings, as the entry below says.
 
 - **2026-12-19** — The desktop app can now start a rietx session on Windows, and the fast suite
   runs here in about 15 minutes instead of 51. The app runs the two worktree hooks itself,
