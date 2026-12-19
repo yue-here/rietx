@@ -124,8 +124,8 @@ The extinction symbol is what a powder measures, and a single space group out of
 a class is a convention you choose rather than a measurement the table made.
 Choose a class, then a group in it under `Adopt in`.
 
-`Adopt as a Pawley start` turns the candidate into a structure-free scaffold in
-Pawley mode. Every candidate can be adopted. Beside the button is
+`Adopt as a Pawley start` turns the candidate into a phase with a cell and no atoms,
+fitted by Pawley. Every candidate can be adopted. Beside the button is
 `rietx's pick` with its grade, or, for any other row, its grade and caveats,
 which the adoption writes into the history node's label. `Apply` adopts it and
 returns to the Refinement workflow.

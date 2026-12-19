@@ -63,7 +63,7 @@ File menu and Settings, and the action bar under the model.
 | Job | Where | How |
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
-| Set up the model | [Parameters](#parameters) | a phase band's `⋯` changes the space group or adds an atom; the instrument band's `⋯` opens `Source and geometry…` |
+| Set up the model | [Parameters](#parameters) | a phase band's `⋯` changes the space group, adds an atom or switches the phase between Rietveld and Pawley; the instrument band's `⋯` opens `Source and geometry…` |
 | Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes under `Together`; stages under `Staged` |
 | Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
@@ -541,6 +541,7 @@ removed, the geometry or the space group is offered on a menu.
 | a phase band's `⋯` | `Rename…` | renames the phase |
 | | `Change space group…` | a dialog that previews what the change would invalidate before it commits; typing a number or part of a symbol narrows its list of every setting, each with its crystal system |
 | | `Add atom…` | a label, a species and x, y, z |
+| | `Rietveld`, `Pawley` | fits the phase from its structure, or refines its intensities one by one. See [Switching a phase between Rietveld and Pawley](#switching-a-phase-between-rietveld-and-pawley) |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
 | an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
@@ -570,6 +571,27 @@ FullProf spell the profile letters differently, so match the physics (size
 varies as 1/cos θ, strain as tan θ) and never the letter. The refinable profile
 values themselves (U, V, W, X, Y, the zero shift, the displacement) are rows of
 the instrument band.
+
+### Switching a phase between Rietveld and Pawley
+
+Choose `Rietveld` or `Pawley` on a phase band's `⋯`. The band says `Pawley`
+while the phase is fitted that way. Each phase switches on its own, so one phase
+can be Pawley beside a Rietveld one. A switch is one step for `⌘Z`.
+
+| Switch | What happens |
+|---|---|
+| Rietveld to Pawley | The atoms and the scale stay as they are and are held. Their rows draw the held mark. The cell, the widths and the background go on refining |
+| Pawley to Rietveld | The atoms and the scale are free again where they were ticked before. The cell, the widths and the background keep the Pawley fit's values |
+| Pawley to Rietveld, after you adopted a cell | The structure that the adopted cell replaced comes back, with its own cell. A phase you added since stays. The console names the history step the structure came from |
+
+To return to the exact state before a Pawley fit, use `⌘Z` or History instead.
+
+The Plan tab's built-in plan follows the switch, and the one you had returns
+with Rietveld. A plan you edited stays as it is.
+
+`Rietveld` is greyed for a phase with a cell and no atoms when the history holds
+no structure to bring back. Add the atoms with `Replace from CIF…`. Both choices
+are greyed in a Le Bail project, whose mode is set in the [Text](#text) tab.
 
 ## Interactive
 
