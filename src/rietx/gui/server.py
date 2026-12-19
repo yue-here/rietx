@@ -766,7 +766,8 @@ def scratch_copy(project: str | Path) -> Path:
 
     A history that ends in half a line loses that line in the copy: another
     process is writing it, or died writing it, and the project would not open
-    (WP-2391).  The rest of the copy is byte-for-byte, so ``DataRef``'s sha256 and its parsed-array
+    (WP-2391).  A last record that lacks only its newline is given one, or the
+    copy's first step would be written on to it.  The rest of the copy is byte-for-byte, so ``DataRef``'s sha256 and its parsed-array
     fingerprint both still match and ``Project.open`` cannot tell the
     difference.  It keeps the source's own directory name, because that name is
     what the GUI's header shows.
@@ -783,11 +784,13 @@ def scratch_copy(project: str | Path) -> Path:
     shutil.copytree(src, dest)
     log = dest / HISTORY_FILE
     if log.is_file():
-        whole, _, last = log.read_bytes().rpartition(b"\n")
-        try:
-            last.strip() and json.loads(last)
-        except ValueError:
-            log.write_bytes(whole + b"\n")
+        whole, newline, last = log.read_bytes().rpartition(b"\n")
+        if last:
+            try:
+                json.loads(last)
+            except ValueError:
+                last = b""
+            log.write_bytes(whole + newline + (last and last + b"\n"))
     return dest
 
 

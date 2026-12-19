@@ -31,8 +31,6 @@ the UI's own keys.
 from __future__ import annotations
 
 import hashlib
-import io
-import os
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,7 +47,8 @@ from .io.formats.base import ScanNotChosen
 from .io.formats.gsas import _first_bank_number
 from .io.readers import identify_format, read_pattern, reader_options_for
 from .optimize.least_squares import DEFAULT_SOLVER, SOLVERS
-from .refine import _VERSION, Refinement
+from .refine import _VERSION, Refinement, _refuse_read_only
+from .runs import _replace
 from .schemas.common import Diagnostic, Mode, check_mode
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
@@ -257,7 +256,8 @@ class Project:
         beside a process that is fitting the project: a last line that process
         is still writing is left for the next open.  The project is the one on
         disk at the moment of the call, so open it again to see later steps.
-        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise on it.
+        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise on it, and so do
+        ``fit`` and ``run_stage`` of its ``refinement``.
 
         Every binding is re-checked rather than assumed, and each failure raises
         with its own message because each has a different cause: a missing
@@ -375,6 +375,7 @@ class Project:
         ref = Refinement.from_node(tree, "head", backend=backend, solver=solver)
         project = cls(root, doc, data, ref, notes, history_notes)
         project.read_only = read_only
+        ref._read_only = root.name if read_only else None
         return project
 
     # ------------------------------------------------------------------
@@ -387,15 +388,10 @@ class Project:
         target = self.path / PROJECT_JSON
         tmp = target.with_suffix(".json.tmp")
         tmp.write_text(self.doc.model_dump_json(indent=2), encoding="utf-8")
-        os.replace(tmp, target)  # a crash leaves the previous doc, not half of one
+        _replace(tmp, target)  # a crash leaves the previous doc, not half of one
 
     def _refuse_read_only(self, verb: str) -> None:
-        """Raise what Python raises for a write to a read-only file handle."""
-        if self.read_only:
-            raise io.UnsupportedOperation(
-                f"{self.path.name} was opened with read_only=True, so {verb}() "
-                "cannot write to it. Open it without read_only, once no other "
-                "process is refining it.")
+        _refuse_read_only(self.path.name if self.read_only else None, verb)
 
     # ------------------------------------------------------------------
     # the session

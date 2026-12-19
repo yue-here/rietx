@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import fnmatch
+import io
 import math
 import os
 import re
@@ -2860,6 +2861,18 @@ class NoPhasesError(ValueError):
     code = "NO_PHASES"
 
 
+def _refuse_read_only(project: str | None, verb: str) -> None:
+    """Raise what Python raises for a write to a read-only file handle, where
+    ``project`` names one opened with ``Project.open(read_only=True)``."""
+    if project is not None:
+        raise io.UnsupportedOperation(
+            f"{project} was opened with read_only=True, so {verb}() cannot "
+            "record in it. To try something while another process refines it, "
+            "copy the project folder and open the copy. To go on with the "
+            "project itself, open it without read_only once no other process "
+            "is refining it.")
+
+
 def _refuse_without_phases(structure: Structure, verb: str) -> None:
     """Refuse ``verb`` on a phase-free model, naming the ways forward.
 
@@ -3187,6 +3200,8 @@ class Refinement:
         self.history: RefinementTree | None = None
         self._history_spec = history
         self._head_id: str | None = None
+        #: the project's name where ``Project.open(read_only=True)`` built this
+        self._read_only: str | None = None
         if isinstance(history, RefinementTree):
             self.history = history
             self._head_id = history.head
@@ -6973,6 +6988,7 @@ class Refinement:
         McCusker turn-on order *is* the bootstrap ladder — so prepending one
         reproduced stage 1's report to three decimals.)
         """
+        _refuse_read_only(self._read_only, "fit")
         check_mode(mode)
         plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
         check_choice("refit", refit, REFIT_MODES)
@@ -8071,6 +8087,7 @@ class Refinement:
         (issue #193).  ``StageResult.lorentz_window_tol`` records what it ran
         at.
         """
+        _refuse_read_only(self._read_only, "run_stage")
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
@@ -16094,7 +16111,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
         warnings.warn(
             f"{len(dropped)} user tie(s) recorded on this node no longer apply "
             f"to its model and were dropped: {'; '.join(dropped)}.",
-            UserWarning, stacklevel=2)
+            UserWarning, stacklevel=3)  # past replay(), at its caller
     table.refresh_ties()
     # one call, as ``Refinement._prepare_table`` restores (WP-2355): a call
     # per path rebuilt the table once per free path

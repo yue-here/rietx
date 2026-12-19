@@ -18,7 +18,7 @@ import hashlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 import numpy as np
 
@@ -35,7 +35,7 @@ except ImportError:  # pragma: no cover - Windows, and that mock (WP-1966)
 
 
 @contextmanager
-def _locked(handle: IO[str]) -> Iterator[None]:
+def _locked(handle: IO[Any]) -> Iterator[None]:
     if flock is None:  # pragma: no cover - platform dependent
         yield
         return
@@ -80,13 +80,19 @@ def refuse_existing_log(path: str | Path) -> None:
 
 
 def append_record(path: str | Path, record: HistoryRecord) -> None:
-    """Append one record.  Creates the file (and parents) if absent."""
+    """Append one record.  Creates the file (and parents) if absent.
+
+    The record and its newline go in one write.  A buffered file splits them
+    past 8 kB, and a process that died or a copy taken between the two left a
+    whole record with no newline, which the next append then wrote on to: the
+    log opened no more (WP-2391).
+    """
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    with p.open("a", encoding="utf-8", newline="\n") as fh, _locked(fh):
-        fh.write(record.model_dump_json())
-        fh.write("\n")
-        fh.flush()
+    line = memoryview(record.model_dump_json().encode("utf-8") + b"\n")
+    with p.open("ab", buffering=0) as fh, _locked(fh):
+        while line:  # the system may take less than it was given
+            line = line[fh.write(line):]
 
 
 def write_records(path: str | Path, records: list[HistoryRecord]) -> None:

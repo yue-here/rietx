@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import io
 import math
 import re
 from pathlib import Path
@@ -905,3 +906,31 @@ def test_a_set_tie_node_cannot_be_cherry_picked(pattern):
     ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"])
     with pytest.raises(ValueError, match="records a 'set_tie' action"):
         ref.cherry_pick(ref.history.order[-1], pattern)
+
+
+def test_a_record_and_its_newline_are_one_write(tmp_path, fitted, monkeypatch):
+    """A copy or a death between two writes left a whole record with no newline,
+    and the next append ran on from it: the log never opened again (WP-2391)."""
+    from rietx.history import store
+    from rietx.schemas.history import HistoryRecord
+
+    node = next(iter(fitted[0].history.nodes.values())).model_copy(
+        update={"label": "é" * 20_000})
+    writes = []
+
+    class Watched(io.FileIO):
+        def write(self, data):
+            writes.append(bytes(data))
+            # the system may take less than it is given
+            return super().write(data[:30_000])
+
+    def opened(self, mode, buffering=-1, **kw):
+        raw = Watched(self, mode)
+        return raw if buffering == 0 else io.BufferedWriter(raw)
+
+    monkeypatch.setattr(Path, "open", opened)
+    for _ in range(2):
+        store.append_record(tmp_path / "log.jsonl", HistoryRecord(record="node", node=node))
+    monkeypatch.undo()
+    assert len(writes[0]) > 30_000 and writes[0].endswith(b"\n")
+    assert [r.node.label for r in store.read_records(tmp_path / "log.jsonl")] == [node.label] * 2

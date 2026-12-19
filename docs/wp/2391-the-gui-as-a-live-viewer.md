@@ -131,8 +131,25 @@ the project, and nine more faults. All nine are fixed. The Console time and the 
 Not fixed, and older than this WP: after a death in mid-line the project itself opens for nobody
 who writes until that line is removed. The watching window and a working copy read it.
 
+A third reader took the core files. It found no fault in an ordinary fit, and six points, all real:
+- *A record and its newline were two writes* past 8 kB, so a copy or a death between them left a
+  log whose next step ran on from the last. `append_record` now makes one write, and
+  `scratch_copy` adds a missing newline.
+- *Windows refuses to replace a file a reader has open.* A watcher's read could make the agent's
+  `Project.save` raise, or end its recording. `runs._replace` retries for half a second, for
+  `project.json`, `status.json`, `snapshot.json`, a stop request, the peak list and the series
+  documents. Tested on macOS with a played refusal. It has not been run on Windows.
+- `Project.open(read_only=True).refinement.fit(...)` ran, and recorded under the working
+  directory. It and `run_stage` now raise as the project's own verbs do, and name the copy to take.
+- `replay`'s dropped-tie warning named rietx's line. It names the caller's again.
+- The route-table test opened the real file manager, and twelve allowed routes answered it with an
+  error. Three now answer. The other nine are listed with their reason: eight need a run or an
+  upload this window refuses to start, and Stop has its own test, that it writes one file.
+- The one-read test checked no report and landed no step. It now compares four whole answers.
+
 *Names.* Everything drawn from an older step is called by its number: the Pattern graph's title,
-key and readout, and the Background, Structure and Peaks titles. The status bar then says
+key and readout, and the Background, Structure and Peaks titles.
+The Background graph's chips read "Held terms" there, for "Hold at last fit". The status bar then says
 "Newest fit finished", since it is about the other process's last run.
 
 *Measured* (macOS arm64, `[dev]` with playwright):

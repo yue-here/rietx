@@ -30,7 +30,7 @@ Its other keywords set the first settings: `mode=`, `plan=`, `two_theta_limits=`
 ## Opening a project
 
 `Project.open` resumes at the history head, and appends a line to `history.jsonl` saying so.
-With `read_only=True` it appends nothing, it leaves out a last history line another process is still writing, and `save`, `fit` and `run_stage` raise `io.UnsupportedOperation`.
+With `read_only=True` it appends nothing, it leaves out a last history line another process is still writing, and `save`, `fit` and `run_stage` raise `io.UnsupportedOperation`, also through its `refinement`.
 `Project.read_only` says how a project was opened.
 The history verbs still move the project in memory, and nothing they do reaches the disk.
 It re-checks every binding rather than assuming it, and each failure raises with its own message, because each has a different cause and a different fix:

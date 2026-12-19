@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -222,6 +223,25 @@ def test_save_never_rewrites_the_pattern_or_the_log(tmp_path, pattern_file):
     assert after["history.jsonl"] == before["history.jsonl"]
     assert after[PROJECT_JSON] != before[PROJECT_JSON]
     assert not list(project.path.glob("*.tmp")), "the atomic write left no debris"
+
+
+def test_a_save_waits_for_a_reader_to_close_the_file(tmp_path, pattern_file, monkeypatch):
+    """On Windows a watcher reading ``project.json`` blocks its replacement
+    (WP-2391). Played here by an ``os.replace`` that refuses twice."""
+    project = _create(tmp_path / "s.rex", pattern_file)
+    real, tries = os.replace, []
+
+    def replace(src, dst):
+        tries.append(dst)
+        if len(tries) <= 2:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    project.doc.ui["zoom"] = [10.0, 20.0]
+    project.save()
+    assert len(tries) == 3
+    assert rx.Project.open(project.path).doc.ui["zoom"] == [10.0, 20.0]
 
 
 # ------------------------------------------------------------- the bindings

@@ -1022,6 +1022,24 @@ def tail_events(path: str | Path, offset: int = 0, *, inode: int | None = None,
                      skipped_bytes=start - asked)
 
 
+def _replace(tmp: Path, target: Path) -> None:
+    """``os.replace`` for a file another process may be reading.
+
+    Windows refuses to replace a file while any reader has it open, with
+    ``PermissionError``, and Python opens no file in the sharing mode that
+    would allow it.  A watcher polls these files, so its read of a few
+    milliseconds could end the recording or make the watched process's own
+    save raise (WP-2391).  The refusal is retried for half a second, and one
+    that outlasts that is the caller's to see.  POSIX never refuses for this.
+    """
+    for _ in range(50):
+        try:
+            return os.replace(tmp, target)
+        except PermissionError:
+            time.sleep(0.01)
+    os.replace(tmp, target)
+
+
 def request_cancel(run_dir: str | Path, *, who: str) -> Path:
     """Ask the fit writing ``run_dir`` to stop. Returns the file written.
 
@@ -1048,7 +1066,7 @@ def request_cancel(run_dir: str | Path, *, who: str) -> Path:
     payload = {"request": CANCEL_REQUEST, "who": who, "t": time.time()}
     tmp = path.with_name(CANCEL_FILE + ".tmp")
     tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    _replace(tmp, path)
     return path
 
 
@@ -1495,7 +1513,7 @@ class RunRecorder(EventStream):
         payload = {k: v for k, v in self._status.items() if v is not None}
         tmp = self.dir / (STATUS_FILE + ".tmp")
         tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
-        tmp.replace(self.dir / STATUS_FILE)
+        _replace(tmp, self.dir / STATUS_FILE)
 
     # -- stopping (WP-1405) ------------------------------------------------
 

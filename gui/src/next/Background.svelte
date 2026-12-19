@@ -522,6 +522,9 @@
       `instrument.background.lambda_smooth = ${next}`);
   }
 
+  /** A watching window holds nothing: its chips say which terms are held. */
+  const holdsLabel = $derived(watching ? "Held terms" : "Hold at last fit");
+
   /** The title line carries no title: the tab names the graph (Yue,
    *  2026-12-18: "drop the title completely, since it's aleady in the tab").
    *  What is left is the state, a preview, a refusal or a wait, and its
@@ -769,8 +772,8 @@
       {/if}
       {#if holdsApply(kind)}
         <div class="bgctl">
-          <span class="lab">Hold at last fit</span>
-          <span class="chips" role="group" aria-label="Hold at last fit">
+          <span class="lab">{holdsLabel}</span>
+          <span class="chips" role="group" aria-label={holdsLabel}>
             {#each terms as term (term.path)}
               {@const k = termIndex(term.path)}
               {@const on = isHeld(term.path, term.held)}

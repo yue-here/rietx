@@ -219,6 +219,8 @@ def test_an_older_step_stays_on_screen_until_back_to_live(
                        ("Pattern", f"Step {node}")):
         _tab(page, name).click()
         expect(title).to_contain_text(says, timeout=WAIT)
+        if name == "Background":  # its controls come with its answer
+            expect(graphs.get_by_role("group", name="Held terms")).to_be_visible(timeout=WAIT)
         assert not re.search("last fit|current", graphs.inner_text(), re.I), name
     expect(title).to_have_text(older)
     assert [topbar.nth(i).bounding_box() for i in (0, 1)] == boxes

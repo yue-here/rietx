@@ -1481,3 +1481,28 @@ def test_a_reader_probing_as_a_run_opens_does_not_cost_it_its_lock(tmp_path, mon
     assert not busy
     assert runs.liveness_of(runs.read_run(tmp_path / "run")).state == "running"
     recorder.close()
+
+
+def test_a_reader_holding_a_file_open_ends_no_recording(tmp_path, monkeypatch):
+    """Windows refuses to replace a file a reader has open (WP-2391). Played
+    here by an ``os.replace`` that refuses twice for each file."""
+    real, refused = os.replace, {}
+
+    def replace(src, dst):
+        refused[str(dst)] = refused.get(str(dst), 0) + 1
+        if refused[str(dst)] <= 2:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    recorder.close()
+    assert recorder.error is None and refused
+    assert runs.read_run(tmp_path / "run").status is not None
+
+    # one that never lets go is said, in the caller's own exception
+    monkeypatch.setattr(runs.time, "sleep", lambda s: None)
+    refused.clear()
+    monkeypatch.setattr(os, "replace", lambda src, dst: (_ for _ in ()).throw(PermissionError(dst)))
+    with pytest.raises(PermissionError):
+        runs._replace(tmp_path / "a", tmp_path / "b")

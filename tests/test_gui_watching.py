@@ -143,15 +143,20 @@ def _until(session: WatchSession, test, timeout: float = 60.0) -> dict:
 # ----------------------------------------------------------------------
 # Project.open(read_only=True)
 # ----------------------------------------------------------------------
-def test_a_read_only_open_writes_nothing_and_its_writing_verbs_raise(root):
+def test_a_read_only_open_writes_nothing_and_its_writing_verbs_raise(
+        tmp_path, root, monkeypatch):
     before = _bytes(root)
     p = rx.Project.open(root, read_only=True)
     p.refinement.checkout("head")
     p.refinement.set_vary(["phases.0.cell.a"], True)  # in memory, as documented
-    for verb in (p.save, p.fit, lambda: p.run_stage(rx.Stage("s", turn_on=[]))):
-        with pytest.raises(io.UnsupportedOperation, match="read_only=True"):
+    ref, stage = p.refinement, rx.Stage("s", turn_on=[])
+    monkeypatch.chdir(tmp_path)  # where a fit outside a project records itself
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    for verb in (p.save, p.fit, lambda: p.run_stage(stage),
+                 lambda: ref.fit(p.data), lambda: ref.run_stage(p.data, stage)):
+        with pytest.raises(io.UnsupportedOperation, match="read_only=True.*open the copy"):
             verb()
-    assert _bytes(root) == before
+    assert _bytes(root) == before and [f.name for f in tmp_path.iterdir()] == [root.name]
     rx.Project.open(root)
     assert _bytes(root) != before  # the ordinary open this one exists beside
 
@@ -227,11 +232,22 @@ def test_a_fit_over_other_channels_keeps_its_rwp_and_says_so(root, agent, window
 # ----------------------------------------------------------------------
 # the routes
 # ----------------------------------------------------------------------
+#: What an allowed route cannot answer here: each is about a run or an upload of
+#: this window's own session, and the window refuses to start either.  Stop needs
+#: the other process's fit, and ``test_stop_writes_its_request_and_nothing_else``.
+NOTHING_TO_ANSWER = {
+    "/api/index/result", "/api/index/ticks", "/api/index/extinction",
+    "/api/series/result", "/api/series/curves", "/api/series/map",
+    "/api/series/history", "/api/upload/pattern/scans", "/api/cancel"}
+
+
 def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
         tmp_path, root, monkeypatch):
-    """The whole table, so a route added later is refused or walked here."""
+    """The whole table, so a route added later is refused or answers here."""
     rx.Project.open(root).fit(telemetry=False)
-    monkeypatch.setattr("rietx.gui.session.subprocess.run", lambda *a, **k: None)
+    shown = []  # the folder shown in the file manager, which no test opens
+    monkeypatch.setattr("rietx.gui.session.subprocess.Popen",
+                        lambda command, **k: shown.append(command))
     monkeypatch.setattr("rietx.watch._launch_gui", lambda p: {"url": "http://x/"})
     before = _bytes(root)
     session = WatchSession(root, state_dir=tmp_path / "state", poll=None)
@@ -241,13 +257,15 @@ def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
     client = Client(httpd.server_address[1])
     assert LOOKING <= set(ROUTES)
     node = session.history()["nodes"][1]["id"]
-    asked = {"/api/history/diff": f"?a={node}&b=head", "/api/fs": f"?path={tmp_path}",
+    asked = {"/api/history/diff": f"?a={node}&b=head", "/api/fs": f"?path={Path.cwd()}",
              "/api/history/compare": f"?ids={node}", "/api/report": "?plan=",
              "/api/history/curves": f"?node={node}",
              "/api/spacegroup": "?space_group=P%20m%20-3%20m"}
     bodies = {"/api/watch/show": {"node_id": node}, "/api/settings": {"ui": {"theme": "dark"}},
               "/api/preview": {"values": {"phases.0.cell.a": 4.16}},
-              "/api/params/formula": {"path": "phases.0.scale", "text": "1"}}
+              "/api/params/formula": {"path": "phases.0.atoms.0.biso",
+                                      "formula": "= phases.0.atoms.1.biso"},
+              "/api/structure/symmetry/preview": {"space_group": "P m m m"}}
     answered = set()
     try:
         for method, path in sorted([*ROUTES, *UPLOAD_ROUTES]):
@@ -259,9 +277,10 @@ def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
             assert status != 500, (method, path, payload)
             if status == 200:
                 answered.add(path)
-        assert {"/api/result", "/api/result/curves", "/api/report", "/api/params",
-                "/api/history", "/api/history/curves", "/api/textdoc", "/api/preview",
-                "/api/structure3d", "/api/background", "/api/watch/show"} <= answered
+        # an allowed route that answered an error showed nothing about writing
+        allowed = {path for method, path in ROUTES if not refuses(method, path)}
+        assert allowed - answered == NOTHING_TO_ANSWER and len(shown) == 1
+        session.poll()
         assert _bytes(root) == before
         # and it left no trace in the person's list of projects to reopen
         assert client.get("/api/recent")[1] == {"recent": []}
@@ -269,6 +288,19 @@ def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
         session.close()
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_stop_writes_its_request_and_nothing_else(root, window):
+    recorder = runs.RunRecorder(root / "live" / "20261219-120000-1-aaaa")
+    session = window(root)
+    before = _bytes(root)
+    try:
+        assert session.cancel()["state"] == "cancelling"
+        after = _bytes(root)
+        new = str(recorder.dir.relative_to(root) / runs.CANCEL_FILE)
+        assert after.pop(new) and after == before
+    finally:
+        recorder.close()
 
 
 def test_a_script_reads_a_watching_window_and_cannot_propose_to_it(tmp_path, root):
@@ -366,26 +398,24 @@ def test_looking_back_stops_following_until_asked(root, agent, window):
 
 
 def test_an_answer_is_made_from_one_read_of_the_project(root, agent, window, monkeypatch):
-    """A step that lands while the shown one is recomputed changes neither."""
+    """A step that lands while the shown one is recomputed changes no answer."""
     agent.do("p.fit()")
     session = window(root)
-    shown = session.run_state()["head"]
     recompute = type(session.project.refinement)._recompute_answer
 
     def slow(self, data):
         recompute(self, data)
-        agent.do("p.set_excluded_regions([(20.0, 20.5)]); p.save()")
+        agent.do("p.refinement.set_values({'phases.0.scale': "
+                 "0.7 * p.refinement.structure.phases[0].scale.value})")
         _look(session)
 
-    for ask in (session.result, session.params, session.report):
+    for ask in (session.result, session.result_whole, session.params, session.report):
+        alone, shown = ask(), session.run_state()["head"]
         session._read((None, None))  # what was recomputed is dropped
-        monkeypatch.setattr(type(session.project.refinement), "_recompute_answer", slow)
-        answer = ask()
-        monkeypatch.setattr(type(session.project.refinement), "_recompute_answer", recompute)
-        if ask == session.result:
-            assert answer["result"]["node_id"] == shown
-        elif ask == session.params:
-            assert any(row["esd"] for row in answer["parameters"])
+        with monkeypatch.context() as patch:
+            patch.setattr(type(session.project.refinement), "_recompute_answer", slow)
+            assert ask() == alone, ask.__name__
+        assert session.run_state()["head"] != shown and ask() != alone
 
 
 def test_new_settings_are_told_without_a_new_step(root, agent, window):
@@ -466,6 +496,13 @@ def test_a_working_copy_opens_after_the_writer_died_mid_line(root):
     assert (copy / HISTORY_FILE).read_bytes() == whole
     assert log.read_bytes() != whole
     assert len(rx.Project.open(copy).history)
+
+    # a last record that lacks only its newline is kept, and can be added to
+    log.write_bytes(whole[:-1])
+    copy = scratch_copy(root)
+    assert (copy / HISTORY_FILE).read_bytes() == whole
+    rx.Project.open(copy).refinement.set_vary(["phases.0.cell.a"], True)
+    assert len(rx.Project.open(copy).history) == 2
 
 
 def test_the_agent_moves_to_another_branch(root, agent, window):
