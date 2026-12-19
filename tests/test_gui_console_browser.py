@@ -20,6 +20,7 @@ import pytest
 
 import rietx as rx
 from rietx.gui import GuiSession
+from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 pytest.importorskip("playwright")
@@ -68,10 +69,10 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
         page.keyboard.press("Enter")
         _frames(page)
 
-        # As ticked, which applies the pending edit first, with the Console open
+        # every ticked parameter in one fit, which applies the pending edit first, with the Console open
         page.locator("footer button.console").click()
         head = client.get("/api/project")[1]["head"]
-        page.locator(".actions button", has_text="As ticked").click()
+        page.locator(".actions button", has_text=TICKED_WORD).click()
         page.locator(".actions button.refine").click()
         page.wait_for_function(
             "document.querySelector('section.console')?.textContent.includes('p.run_stage')")

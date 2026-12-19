@@ -2057,6 +2057,26 @@ missing. Pinning is split, and the two programs that show five have none on that
 rietx shows five and opens the rest in place. It keeps 20, which its File menu can list without
 scrolling. Its examples stay under the recents and lead the screen on a first run.
 
+## A bottom panel that fills the window, and a status bar's buttons
+
+Surveyed 2026-12-19 for WP-2387, over two programs. Checked (source) means read that day on the
+project's main branch. Checked (manual) means read in the vendor's documentation.
+
+| | VS Code | JetBrains IDEs |
+|---|---|---|
+| The control | one button at the right of the panel's title, before Hide, that maximises and restores (checked (source), `panelActions.ts`) | Maximize Tool Window, in the Window menu (checked (manual), "Manipulating the tool windows") |
+| A double click on the header | no handler found (checked (source), `panelPart.ts`) | maximises and restores (checked (source), `ToolWindowHeader.kt`) |
+| A default key | none (checked (source)) | Ctrl+Shift+Quote (checked (manual)) |
+| Kept | per workspace; a panel hidden while maximised comes back so (checked (source), `layout.ts`) | not checked |
+| Asking for what it covers | opening an editor restores the panel (checked (source)) | not checked |
+| The status bar | 22 px, each item the bar's whole height (checked (source)) | not checked |
+
+WCAG 2.2 asks for a target of at least 24 by 24 CSS px, with an exception for spacing (2.5.8).
+
+rietx takes VS Code's button and JetBrains' double click, and adds no key. It does not keep the
+state with the project, since it keeps no other hidden or shown panel. Its status bar is at least
+24 px at every density.
+
 ## A pattern recalculated while a control moves
 
 Surveyed 2026-11-09 for WP-2125, lightly: a minor decision, so one search and recall. The

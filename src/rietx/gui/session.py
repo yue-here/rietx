@@ -61,6 +61,8 @@ from typing import Any, Literal
 
 from .. import _about
 from ..capabilities import capabilities as _capabilities
+from ..crystallography.neutron import b_coh
+from ..crystallography.scattering import normalize_species
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
 from ..io.readers import read_pattern
@@ -80,7 +82,7 @@ from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
-from ..schemas.structure import Structure
+from ..schemas.structure import Structure, label_segment_fault
 from ..strategy.refit import REFIT_MODES, WARM_REFIT_STAGE, _collapse
 from ..strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -296,6 +298,9 @@ class GuiSession:
         #: the result it describes, so the result route serves it only while
         #: that result is the refinement's (WP-2227)
         self._how: tuple[Any, dict] | None = None
+        #: the last fit or stage's Rwp, mode and channels (WP-2389): an edit
+        #: drops the refinement's result, and the page still shows this Rwp
+        self._last_rwp: tuple[float, str, Any] | None = None
         #: the last completed indexing run's answer.  Session-scoped like
         #: ``refinement.result_``: peaks.json is the durable artifact, an
         #: IndexingResult is a computation over it.
@@ -873,6 +878,7 @@ class GuiSession:
         with self._cond:
             self.project = None
             self._run = _idle_run()
+            self._last_rwp = None
             self._index_result = None
             self._extinction = None
             self._peak_ed = None
@@ -1375,6 +1381,10 @@ class GuiSession:
         ``equal`` is the popover's Make equal: a list of groups, each a source
         path and the paths that follow it (``tie_equal``, after the ties).
 
+        ``atoms`` (WP-2388) maps an atom path to the ``{label?, species?}``
+        typed in its row, and is one ``edit_model`` node, last
+        (:func:`_named_structure`).
+
         ``warnings`` lists what the verbs warned on the real run
         (:func:`_warned`), such as a ``vary`` or ``hold`` glob that matched no
         parameter (WP-2303).  A request that landed can still have done
@@ -1389,9 +1399,9 @@ class GuiSession:
 
     @staticmethod
     def _param_arms(body: dict) -> tuple[dict, ...]:
-        """``PATCH /api/params``'s eight arms, each checked to be a map."""
+        """``PATCH /api/params``'s nine arms, each checked to be a map."""
         names = ("values", "vary", "hold", "limits", "restraints", "positions",
-                 "variables", "ties")
+                 "variables", "ties", "atoms")
         arms = tuple(body.get(name) or {} for name in names)
         equal = body.get("equal") or []
         if not isinstance(equal, list) or not all(
@@ -1405,9 +1415,23 @@ class GuiSession:
                            "[lower, upper], 'restraints' maps dot-path → "
                            "{target, sigma} or null, 'positions' maps an "
                            "atom path → [x, y, z], 'variables' maps a name → "
-                           "{value, min?, max?} or null and 'ties' maps dot-path "
-                           "→ a formula or null")
+                           "{value, min?, max?} or null, 'ties' maps dot-path "
+                           "→ a formula or null and 'atoms' maps an atom path "
+                           "→ {label?, species?}")
         return (*arms, equal)
+
+    def params_atoms(self, body: dict) -> dict:
+        """Whether Apply would take these labels and species (WP-2388).
+
+        ``{atoms: {path: {label?, species?}}}``, the PATCH's own arm run on a
+        history-free copy (:func:`rehearse`), so the panel refuses a name at
+        Enter with the reason.  Nothing is committed.
+        """
+        self._require_idle()
+        p = self._need_project()
+        arms = self._param_arms({"atoms": _need(body, "atoms")})
+        rehearse(p.refinement, lambda ref: _apply_param_arms(ref, *arms))
+        return {}
 
     def params_formula(self, body: dict) -> dict:
         """What a typed formula would do, without doing it (WP-2378 row 94).
@@ -2679,6 +2703,10 @@ class GuiSession:
             label = ""
             n_stages = len(plan.run_stages())   # the closing stage counts
 
+        if kind in ("fit", "stage"):
+            # first, since the line below reads models a run in flight writes
+            self._require_idle()
+            summarize = self._with_moves(summarize, p)
         p.live_dir.mkdir(exist_ok=True)  # a project copied without empty dirs
         with self._cond:
             self._require_idle()
@@ -2709,7 +2737,7 @@ class GuiSession:
                          "started_utc": _utcnow(), "finished_utc": None,
                          "elapsed": None, "rwp": None, "gof": None,
                          "node_id": None, "completed_stages": [], "error": None,
-                         "lebail": None, "how": None}
+                         "lebail": None, "how": None, "moves": None}
             # in the block that publishes the running state, so a member asked
             # for the moment a series run is seen is the run's, never the last
             # record's (WP-2243); ``None`` for every other kind, as between runs
@@ -2720,6 +2748,69 @@ class GuiSession:
             self._worker.start()
             self._cond.notify_all()
         return self.state_frame()
+
+    def _with_moves(self, summarize, p: Project):
+        """``summarize``, plus what the run did to the model (WP-2389).
+
+        Read off the model before and after, so a run that moved nothing is said to
+        have moved nothing by equality, with no tolerance: a re-fit of a converged
+        model stops at its start and leaves every value bit for bit.  Numbers only,
+        and the page words them (``next/lastrun.ts``):
+
+        * ``rwp_before`` is the Rwp of the fit before, or ``None`` where there was
+          none, or where it ran in another mode or over other channels, whose Rwp
+          compares with nothing;
+        * ``n_free`` counts the free parameters, and ``n_moved`` the values the run
+          changed, one a stage freed and then fixed included.  A position's DOF is
+          a step from where its fit began and reads zero on both sides of a run, so
+          a moved atom is read off its coordinate rows (WP-1333);
+        * ``intensities`` is whether a phase's intensities were refined or
+          extracted (Le Bail, Pawley).  No row lists them, so the two counts say
+          nothing about them;
+        * ``max_shift`` is the largest such difference in the parameter's new esd,
+          with its path, the figure FullProf and GSAS-II end a job on;
+        * ``cycles`` is the solver's steps over every stage, the residual
+          evaluations less each stage's first, which is the start itself.  ``None``
+          for a Le Bail alternation, whose result holds one pass of several.
+        """
+        import numpy as np
+
+        from ..schemas.common import phase_modes
+        from ..sequential import _relative_paths
+
+        last, mode = self._last_rwp, p.doc.mode
+        before = {row.path: row.value for row in p.parameters()}
+
+        def call(result, token) -> dict:
+            out = summarize(result, token)
+            ref = p.refinement
+            rows = p.parameters()
+            steps = _relative_paths(ref.structure, ref.instrument)
+            # a tied row repeats its source, unless the source is a step
+            moved = [row for row in rows
+                     if row.path not in steps and row.value != before.get(row.path)
+                     and (row.tie is None
+                          or any(path in steps for path, _ in row.tie.terms))]
+            shifts = [(abs(row.value - before[row.path]) / row.esd, row.path)
+                      for row in moved if row.path in before and row.esd]
+            top = max(shifts, default=None)
+            x, rwp = result.x(), result.statistics.rwp
+            same = (last is not None and last[1] == mode
+                    and np.array_equal(last[2], x))
+            out["moves"] = {
+                "rwp_before": last[0] if same else None,
+                "n_free": sum(row.vary for row in rows), "n_moved": len(moved),
+                "intensities": any(m in ("lebail", "pawley")
+                                   for m in phase_modes(ref.structure, mode)),
+                "max_shift": None if top is None else {"esd": float(top[0]),
+                                                       "path": top[1]},
+                "cycles": (None if out.get("lebail") else
+                           sum(max(0, s.n_iterations - 1) for s in result.stages)),
+            }
+            self._last_rwp = None if rwp is None else (float(rwp), mode, x)
+            return out
+
+        return call
 
     def cancel(self) -> dict:
         """Set the token.  Cooperative: read between residual evaluations."""
@@ -4722,6 +4813,12 @@ class GuiSession:
             p.refinement.checkout(node_id)
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
+        # the model is no longer the one the last run left, so neither its
+        # record nor its Rwp describes what is on screen (WP-2389)
+        with self._cond:
+            self._run = _idle_run()
+            self._last_rwp = None
+            self._cond.notify_all()
         return {"head": p.refinement._head_id, **self.params()}
 
     def history_propose(self, body: dict) -> dict:
@@ -5084,6 +5181,7 @@ class GuiSession:
             self._events.clear()
             self._n_eval = 0
             self._run = _idle_run()
+            self._last_rwp = None
             self._index_result = None
             self._extinction = None
             self._peak_ed = None
@@ -5486,7 +5584,7 @@ def _idle_run() -> dict:
             "stage_index": None, "n_stages": None, "started_utc": None,
             "finished_utc": None, "elapsed": None, "rwp": None, "gof": None,
             "node_id": None, "completed_stages": [], "error": None,
-            "lebail": None, "how": None}
+            "lebail": None, "how": None, "moves": None}
 
 
 def _parse_utc(stamp: str) -> float:
@@ -6121,7 +6219,8 @@ def _formula_tie(ref, path: str, text: str) -> "formula_mod.Reading":
 
 def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                       restraints: dict, positions: dict, variables: dict | None = None,
-                      ties: dict | None = None, equal: list | None = None) -> dict:
+                      ties: dict | None = None, atoms: dict | None = None,
+                      equal: list | None = None) -> dict:
     """``PATCH /api/params``'s arms applied to ``ref``, in the route's order.
 
     Returns the ``changed`` map.  Called twice per request: on a rehearsal copy
@@ -6260,7 +6359,107 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
             except ValueError as exc:
                 raise GuiError(str(exc), where=[str(name)]) from None
             changed["variables"][str(name)] = None
+    if atoms:
+        # last of all: an edit can merge a site's coinciding images, which
+        # renumbers its displacement paths, and every arm above names paths
+        with _arm("atoms"):
+            _edit_on(ref, structure=_named_structure(ref, atoms),
+                     label=_names_label(ref, atoms))
+        changed["atoms"] = {str(path): dict(fields) for path, fields in atoms.items()}
     return changed
+
+
+_ATOM_PATH = re.compile(r"phases\.(\d+)\.atoms\.(\d+)")
+
+
+def _named_atom(ref, path: str) -> tuple[int, int]:
+    """The (phase, atom) indices an atom path names in ``ref``, or a 404."""
+    match = _ATOM_PATH.fullmatch(str(path))
+    i, j = (int(match.group(1)), int(match.group(2))) if match else (-1, -1)
+    phases = ref.structure.phases
+    if not match or i >= len(phases) or j >= len(phases[i].atoms):
+        raise GuiError(f"no atom at {path!r}", code="NOT_FOUND", status=404,
+                       where=[str(path)])
+    return i, j
+
+
+def _names_label(ref, atoms: dict) -> str:
+    """The history label of an ``atoms`` arm: ``Ca1: label``, or a count."""
+    if len(atoms) > 1:
+        return f"{len(atoms)} atoms: names"
+    (path, fields), = atoms.items()
+    i, j = _named_atom(ref, path)
+    return f"{ref.structure.phases[i].atoms[j].label}: {', '.join(fields)}"
+
+
+def _named_structure(ref, atoms: dict) -> Structure:
+    """The structure with each atom's typed ``label`` and ``species`` (WP-2388).
+
+    ``atoms`` maps an atom path to ``{label?, species?}``.  A refusal names the
+    field, ``phases.i.atoms.j.label``, so the Parameters panel draws it at the
+    cell.  A rigid body names its members by label, so its records are written
+    in the new labels here; restraints, ties and formulas hold paths and follow
+    on their own.  A label another atom holds is refused even where this
+    request renames that atom too: ``Refinement.edit`` matches atoms by label,
+    so a swap in one edit would carry each atom's holds and ties to the other.
+    A species is looked up in the table the fit will read: X-ray form factors,
+    or neutron scattering lengths on a neutron source.
+    """
+    neutron = ref.instrument.source.kind != "xray_cw"
+    look_up, quantity = ((b_coh, "scattering length") if neutron
+                         else (normalize_species, "form factor"))
+    tree = ref.structure.model_dump(mode="python")
+    renamed: dict[int, dict[str, str]] = {}
+    for path, fields in atoms.items():
+        if not isinstance(fields, dict) or not fields or not all(
+                key in ("label", "species") and isinstance(text, str)
+                for key, text in fields.items()):
+            raise GuiError("an atom's names are {label?, species?}, each text; "
+                           f"got {fields!r}", where=[str(path)])
+        i, j = _named_atom(ref, path)
+        stored = ref.structure.phases[i].atoms
+        atom = tree["phases"][i]["atoms"][j]
+        for key, text in fields.items():
+            text = text.strip()
+            where = [f"{path}.{key}"]
+            if key == "species":
+                try:
+                    look_up(text)
+                except KeyError:
+                    raise GuiError(
+                        f"No {quantity} for {text!r}. Type an element or an ion, "
+                        "such as Ca or Ca2+." if text else
+                        "Type an element or an ion, such as Ca or Ca2+.",
+                        code="UNKNOWN_SPECIES", where=where) from None
+            elif label_segment_fault(text) is not None:
+                raise GuiError(
+                    "A label needs a letter, and may not hold . * ? [ or ]."
+                    if text else "An atom needs a label.", where=where)
+            elif text != stored[j].label:
+                if any(a.label == text for a in stored) \
+                        or text in renamed.get(i, {}).values():
+                    raise GuiError(f"Another atom of {ref.structure.phases[i].name} "
+                                   f"is called {text}.", where=where)
+                renamed.setdefault(i, {})[stored[j].label] = text
+            atom[key] = text
+    for i, names in renamed.items():
+        for body in tree["phases"][i]["rigid_bodies"]:
+            _rename_body_atoms(body, names)
+    return _validate(Structure, tree, "structure", EDIT_CANDIDATE)
+
+
+def _rename_body_atoms(body: dict, names: dict[str, str]) -> None:
+    """Every label a dumped ``RigidBody`` holds, written in the new names."""
+    def new(labels):
+        return [names.get(label, label) for label in labels]
+
+    body["atoms"] = new(body["atoms"])
+    body["riding"] = new(body["riding"])
+    for torsion in body["torsions"]:
+        torsion["axis"] = tuple(new(torsion["axis"]))
+        torsion["moves"] = new(torsion["moves"])
+    for line in body["zmatrix"]:
+        line["atom"] = names.get(line["atom"], line["atom"])
 
 
 def _holding(verb, glob: str) -> list[str]:
