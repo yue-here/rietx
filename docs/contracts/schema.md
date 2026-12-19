@@ -1186,3 +1186,10 @@ per point (paths ``instrument.background.h0``, ``h1``, …) and
 consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
+
+Also in 0.64 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
+the covariance of the scales the fractions were formed from, and
+``QuantitativePhaseAnalysis.scale_cov_paths``, the scale path of each of its
+rows. Additive and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` where
+no covariance reached the fractions and in a result written before the fields.
+An older build refuses a result carrying either key.
