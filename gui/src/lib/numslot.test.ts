@@ -151,8 +151,7 @@ describe("every display of a refined value follows the Numbers choice (WP-2378)"
  * why that number is not a refined value (WP-2378: Settings' Numbers choice
  * reached only Parameters, since the sliders and History wrote their own).
  * A file not listed here that writes a number fails, and so does a listed
- * file that writes more than its count. The count may fall. The first GUI's
- * page (`panels/`, `App.svelte`) is left out: the swap deletes it.
+ * file that writes more than its count. The count may fall.
  */
 const OWN_FORMAT: Record<string, [number, string]> = {
   "lib/background.ts": [3, "a background's misfit in counts, and tick steps"],

@@ -1,6 +1,6 @@
 """The Console's script, end to end in a real browser (WP-2212).
 
-A session at ``/next`` sets a value and refines as ticked on one copy of a
+A session on the page sets a value and refines as ticked on one copy of a
 project; File › Export › Console as a Python script writes the session; the
 script runs on a second copy, made before the session started. The two heads
 must then hold the same parameter values, which is what "the session as a
@@ -49,7 +49,7 @@ def test_the_exported_script_repeats_the_session_on_a_copy(browser, tmp_path,  #
         page.errors = []
         page.on("pageerror", lambda exc: page.errors.append(str(exc)))
         _keep_no_edits(page)
-        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/next")
+        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/")
         page.wait_for_selector(".actions button.refine")
         page.evaluate("document.fonts.ready")
         _frames(page)

@@ -3067,6 +3067,13 @@ Measured on rietx at `8627f7915`:
   `projects/<that directory, each non-alphanumeric as a hyphen>/`. In that test the hook's
   text reached a subagent in its own worktree, and the subagent read the nested file before
   it wrote (1 of 1, Sonnet).
+- On Windows the desktop app runs a `WorktreeCreate` hook itself, from the main checkout's
+  root, through no POSIX shell. `"$CLAUDE_PROJECT_DIR"` reached python as literal text and the
+  session did not start (the app's log, 2026-12-18; WP-2385). The CLI runs the other hooks
+  through Git Bash, which expands it. The hooks reference documents an exec form, a `command`
+  plus `args`, whose placeholders Claude Code substitutes itself. Whether the app's runner
+  honours it is not documented. So the two worktree hooks name their script by a path relative
+  to the root.
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
