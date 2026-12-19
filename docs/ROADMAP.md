@@ -101,7 +101,7 @@ placement, link resolution, and the size caps on this file and CLAUDE.md.
 
 **The next release is 1.15** (`pyproject.version` `1.15.0.dev0`), cut from what `main` holds ([record](milestones/v1.15.md), [staged notes](releases/1.15.0.md)). 1.14.0 shipped 2026-12-16 as a wheel only ([notes](releases/1.14.0.md)).
 
-**Five milestones are open and three are queued, by name.** [series](#series--a-series-a-scientist-can-predict-and-drive) opened 2026-11-16; [magnetic](#magnetic--the-magnetic-structure)
+**Six milestones are open and three are queued, by name.** [agent-access](#agent-access--an-agent-works-in-the-project-a-person-has-open) opened 2026-12-19; [series](#series--a-series-a-scientist-can-predict-and-drive) opened 2026-11-16; [magnetic](#magnetic--the-magnetic-structure)
 opened 2026-09-18 as v1.6; [generality](#generality--every-decision-rietx-makes-holds-beyond-the-data-it-was-tuned-on)
 opened 2026-10-18; [parametric](#parametric--a-parametric-refinement-written-by-hand-ports-to-rietx)
 opened 2026-11-04; [gui-overhaul](#gui-overhaul--the-gui-redesigned-around-the-pattern-and-the-model) opened 2026-11-08. rietview, rigid-bodies and structure-solution are queued, once named v1.7, v1.8 and v1.9; threads #286, #426, #561 and #562 quote those
@@ -156,6 +156,7 @@ covers (1119 § Gotchas).
 | parametric | A parametric refinement written by hand ports to rietx: equations as text, shared variables, a joint fit with a single fit's verbs, equations over a reflection, and the documentation an agent ports an input from — [§ parametric](#parametric--a-parametric-refinement-written-by-hand-ports-to-rietx) | 🔄 **opened 2026-11-04** ([record](milestones/parametric.md)) | fourteen rows, the first thirteen written at the open, the record's § Acceptance |
 | gui-overhaul | The GUI redesigned around the pattern and the model, ported into `rietx gui` in five pieces (the layout shell, the Parameters panel, the Plan tab, previews, the Background tab), then rebuilt beside it from 2026-11-11 — [§ gui-overhaul](#gui-overhaul--the-gui-redesigned-around-the-pattern-and-the-model) | 🔄 **opened 2026-11-08** ([record](milestones/gui-overhaul.md)) | ten rows written at the open, the record's § Acceptance |
 | series | A series a scientist can predict and drive: each parameter declared per pattern, common, fixed or by equation, a series call and a joint call each taking the kinds it can honour, strategy left to the caller, problems reported as numbers — [§ series](#series--a-series-a-scientist-can-predict-and-drive) | 🔄 **opened 2026-11-16** ([record](milestones/series.md)) | six rows drafted at the open, the record's § Acceptance |
+| agent-access | An agent works in the project a person has open: a live viewer first, then a script that offers its work as a branch, then taking over, and an extension for people without Python — [§ agent-access](#agent-access--an-agent-works-in-the-project-a-person-has-open) | 🔄 **opened 2026-12-19** ([record](milestones/agent-access.md)) | five sessions written at the open, the record's § The sessions |
 | v2+ | FPA (with the peaks buffer), the rest of neutron TOF, modulated structures, PDF — [§ v2+](#v2--fenced) | ⬜ fenced | — |
 
 ## Work packages
@@ -447,6 +448,10 @@ Opened 2026-11-08 by the maintainer ([record](milestones/gui-overhaul.md)), on t
 
 Opened 2026-11-16 by the maintainer ([record](milestones/series.md)), beside parametric and separate from it. The record holds six rules for series work, each accepted by the maintainer, and the decisions still open. The default stays as it is, and a joint fit starting from a series result waits on 2103. The block 23xx is claimed. [The WPs](wp/README.md#series).
 
+### agent-access — an agent works in the project a person has open
+
+Opened 2026-12-19 by the maintainer ([record](milestones/agent-access.md)), the second of the four steps accepted on 2026-11-06. The GUI as a live viewer of an agent's refinement comes first (2391). Then a script attaches to an open window, works in a copy and offers the result as a branch (2390). The record holds the order, the rules and the sessions each piece is judged on. The desktop app and the browser build follow. [The WPs](wp/README.md#agent-access).
+
 ### Unscheduled
 
 Opened by evidence (an issue, an agent round, a measurement) and owned by no
@@ -621,7 +626,8 @@ scope creep. Each item names what fenced it.
   total-scattering analysis, X-ray and neutron (#192); VESTA import/export
   (#195).
 - **Infrastructure.** No MCP server (dropped 2026-10-18, [DESIGN.md](DESIGN.md)
-  § Locked decisions, scope discipline); `vmap`-batched in-situ series — the only accelerator story
+  § Locked decisions, scope discipline), but for the Claude Desktop extension allowed
+  2026-12-19 for people without Python (agent-access, piece 6); `vmap`-batched in-situ series — the only accelerator story
   this hardware supports, sized by WP-0408 at break-even ≈50-65 k elements per
   kernel and a ceiling ≈2.5-3× ([v0.4 record](milestones/v0.4.md)); notebook
   widgets.

@@ -1,0 +1,164 @@
+# WP-2390 — an agent offers its work to an open window
+
+Milestone: agent-access · Status: 🔄 2026-12-19 — the design, its trial and the first slice; waits on the maintainer's answer to the brief
+Depends on: 2391 soft (the viewer ships first)
+
+## Goal
+
+A person has a project open in `rietx gui`. Their coding agent finds that window, reads the fit
+on its screen, works on a copy with the whole Python API, and offers the result back as a
+branch of the person's history. The person compares it and takes it or leaves it.
+
+## Context
+
+The maintainer, 2026-12-19: "Can we also begin work on the agent-GUI interface?" The milestone
+is [agent-access](../milestones/agent-access.md). It holds the sessions every choice here
+answers to, the order of the pieces and the rules. The survey is
+[practice.md § A script or an agent beside an open window](../practice.md#a-script-or-an-agent-beside-an-open-window).
+
+His rulings that bear on it:
+
+- **2026-11-06.** Agent access accepted in outline: Python attached to the live session, a few
+  command-line verbs, and a `propose` that a person accepts. Chat stays outside the app. No
+  sign-in to Anthropic through it. (Given in a session; recorded here.)
+- **2026-12-19, "this mcp is allowed"**, on the Claude Desktop extension, described to him as "a
+  small add-on for people who don't use Python, and it lets Claude press a few buttons in the
+  rietx window they have open". Recorded in [rulings.md](../rulings.md) and
+  [DESIGN.md](../DESIGN.md) as the one exception to having no MCP server.
+- **2026-12-19, the viewer first**, quoted in the milestone record. It is WP-2391.
+
+### The facts
+
+Measured on `318b7f101`, macOS arm64, on the fluorapatite example, unless a line says "read".
+
+- **Two writers lose a step and say nothing.** Two `Project.open` calls on one `.rex`, one edit
+  in the first and two in the second, both numbered their next step `n0007`
+  (`RefinementTree.add` numbers by count). The log then held ten steps under nine ids, and a
+  reload kept the second writer's `n0007`. `store._locked` guards one append, never a session.
+  Two GUI windows on one project do the same today.
+- **There is no read-only open.** `Project.open` ends in a checkout, which appends 143 bytes.
+- **A half-written last line stops a load** with `malformed history record`.
+- **Memory holds what the disk does not** (read): the last `RefinementResult` with its curves, so
+  a reopened project has no report until it is fitted; the indexing answer; the extinction
+  screen; the undo of peak edits; the event ring. Edits typed and not applied are in the page
+  and in the recovery copy (`GET /api/recovery`). What the person has zoomed or selected is in
+  the page alone.
+- **While a run is in flight** every verb that edits or compiles answers 409 `RUN_IN_FLIGHT`
+  (`GuiSession._require_idle`). Reads of the result, the parameters and the history go on.
+- **The history does not say who made a step.** Neither `HistoryNode` nor `NodeAction` has an
+  author. `HistoryNode.notes` is an open dict of strings, which `Refinement.fit` already writes.
+- **The server asks for no key** (read). It listens on 127.0.0.1 and refuses a request whose
+  `Host`, `Origin` or `Referer` is not a local name, which stops a web page and DNS rebinding
+  (a hostile site's name made to point at this machine). Any program on the machine, under any
+  account, may call every route.
+- **History already draws a branch**, and offers Compare and Make current on each step. The page
+  re-reads the history when the head moves, so a branch added beside it waits for a reload.
+
+## The design
+
+1. **`attach()` finds the window.** `rietx gui` writes `<state dir>/servers/<pid>.json`, readable by
+   its owner alone. `attach()` asks each recorded address for its version, skips what does not
+   answer, and lists what is open when it cannot choose.
+2. **It reads what is on the screen**: `result()` and `report()` return the classes a Python
+   caller gets, and `print(live)` says where the project stands, whether the person has typed
+   edits that are not applied, and what became of earlier offers.
+3. **`copy()` returns a real `Project`** in another folder. So the agent has every verb rietx has,
+   under names it knows, and 409 never meets it.
+4. **`propose(copy, why)` sends the copy's folder.** The window's process reads the copy's log and
+   appends the missing steps under its own numbers, where the copy branched. The head stays.
+   `why` is the branch's note, which History prints today.
+
+What was weighed:
+
+| Option | Why not |
+|---|---|
+| a Python object that sends each verb to the window | about a hundred verbs to wrap and keep equal; the agent's trials land in the person's history; each is refused while the other side runs |
+| code sent to run inside the window's process, as marimo does | an agent's mistake takes the person's session with it, and the threads share one model |
+| both open the same folder | loses steps, measured above |
+| the agent edits the working state, with undo | the survey's sources split on it; here an offer costs the person one click and an edit costs them their place. It stays open for "refine this while I watch", where the agent owns the project and the window follows (2391) |
+| an MCP server for coding agents | ruled out 2026-10-18. The extension is for people without Python |
+
+### Settled by Claude
+
+Checked blind by `decision-check` on 2026-12-19; § Handover log has where it differed.
+
+| Call | Grounds | The alternative |
+|---|---|---|
+| an offer is a branch of the history, and no new kind of state | DESIGN-RULES Rule 5, *Convention*; the survey's dislike of a pending state held apart | a separate list of offers |
+| the route takes the copy's folder, never the steps' content | WP-1303, "paths, never inline payloads" | the steps as JSON |
+| an offer is refused while the window runs a fit | the run appends to the same log; `_require_idle` is the convention | queue it until the run ends |
+| who offered a step is kept in `notes` | a field on the step is a stored-format change, which goes to the maintainer | an `author` field, row B |
+| a copy fitted with another range, mode or exclusion is accepted, and the note says so | Rule 1: the package reports the difference; the Rwp beside it is not comparable | refuse it |
+| no key on the new routes | they reach nothing the open routes do not; a key on two routes of eighty protects nothing | row D, every route at once |
+| no command-line verbs yet | four trial sessions used Python from the first call, and none looked for a command | `rietx gui --list` |
+
+## The trial
+
+Opus agents, each playing a scientist's coding agent, with the skill and a Python. The project
+is the shipped NAC pattern with its CaF₂ impurity phase left out, so the right answer is known.
+Each had one sentence from the scientist and no mention of `attach`.
+
+| Session | Calls | Time | First sight of the fit | Outcome |
+|---|---|---|---|---|
+| "I'm stuck", window open | 33 | 218 s | 3 s | found CaF₂, tried six models in copies, offered four steps; Rwp 13.97 → 8.51 %; the person's step unmoved |
+| "I'm stuck", the folder and plain Python | 25 | 276 s | 47 s, after a refit | found CaF₂, Rwp 7.17 %; handed back a whole second project, with no way into the person's history |
+| "What is this peak near 12.3°?", window open | 13 | 139 s | 13 s | CaF₂ (220), shown by seven lines on one cell; the project's files unchanged by checksum |
+ROUND2ROW
+
+One run of each, so the times order nothing finer than the first column of facts they carry.
+
+What they reached for, and what changed:
+
+- All went from the skill's routing table to the paragraph on an open window, and `attach()` then
+  `print(live)` worked on the first call each time. None opened the person's folder.
+- **The person's next fit undid part of the offer.** Their plan frees every Biso, and CaF₂'s went
+  negative, as the first agent had warned. `hold` prevents it. The skill paragraph now says to
+  hold what was fixed on purpose.
+- **An offered step lost its notes**, which a later fit reads to choose one stage or the plan. It
+  was seen in the trial's history; they are carried now.
+- The agent given only a folder tried `attach()` first. Its refusal now says to work in a copy.
+- **No agent could see the zoom** the person spoke of. One asked the server for `/api/state`,
+  which does not exist. Row A.
+- **The offer is hard to find in the window**: History is behind the status bar, the branch is
+  drawn as a plain continuation, and the long reason ran off the edge. Row B.
+
+### Seen on the way, not this WP's
+
+- `report.unmatched` listed 162 rows, dozens of them on one background hump near 5°, and buried
+  the six lines that mattered. Two agents wrote their own peak list.
+- `ref.report()` on a reopened project refuses until a fit adds a step, `evaluate()` included.
+- A Pawley phase beside a Rietveld one reads `PHASE_UNCONSTRAINED` at 0σ though its lines are strong.
+- Preferred orientation on a cubic phase returns r = 1 with an esd of 1e14 and no warning.
+- `compare_freed` given results fails on a missing attribute rather than naming what it takes.
+
+## Non-goals
+
+The viewer (2391), any change to the page, the extension, a key on the routes, a series.
+
+## Tasks
+
+- [x] The facts, the survey and the sessions
+- [x] `attach`, `result`, `report`, `copy`, `propose`, the two routes and the record, with tests
+- [x] The trial and what it changed
+- [x] The milestone record, its ROADMAP entry, the extension's ruling
+- [ ] The maintainer's answer to the brief, and the names
+
+## Follow-ons
+
+Rows, to be filed as WPs once the brief is answered.
+
+| Row | What it builds | After |
+|---|---|---|
+| A | the page tells the server what the person has zoomed and selected; `attach()` carries it | the GUI pieces in flight |
+| B | an offer announces itself on the page, with its reason, Rwp, Compare, Make current and a way to dismiss it; a step names who made it (stored format, so the maintainer's) | A soft |
+| C | one writer, enforced: a project says who is writing it, a second writer is refused or opens to watch, and an agent hands over to a person. It repairs the silent loss two windows cause today | 2391 |
+| D | one check in front of every route: a token from the private record, carried by the page's own address | — |
+| E | the Claude Desktop extension. Accepted when session 5 of the milestone holds: an agent doing a Python task in the desktop app's Code tab, extension installed, does not call it. Headless runs gave 0 calls in 5 with the present wording; the Code tab is untested. Windows is untested too | B, D |
+
+## Acceptance
+
+```sh
+.venv/bin/python -m pytest -n auto --dist loadgroup tests/test_gui_attach.py tests/test_gui_server.py tests/test_gui_manual.py tests/test_skill.py tests/test_docs_consistency.py
+```
+
+## Handover log
