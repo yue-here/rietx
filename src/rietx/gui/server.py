@@ -41,6 +41,7 @@ from ..optimize.least_squares import DEFAULT_SOLVER
 from ..project import Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
+from .attached import write_record
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS
 from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
 
@@ -313,6 +314,8 @@ ROUTES: dict[tuple[str, str], Any] = {
 
     ("GET", "/api/result"): lambda s, q, b: s.result(),
     # every channel once, as float64 arrays rather than JSON (WP-1461, D4)
+    # the whole result as one document, what `gui.attach().result()` reads
+    ("GET", "/api/result/whole"): lambda s, q, b: s.result_whole(),
     ("GET", "/api/result/curves"): lambda s, q, b: s.result_curves(),
     # the curves at values nobody has applied, writing nothing (WP-2125)
     ("POST", "/api/preview"): lambda s, q, b: s.preview(b),
@@ -366,6 +369,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/history/compare"): _compare,
     # one node's curve through replay, for the History tab's Compare (WP-2211)
     ("GET", "/api/history/curves"): _history_curves,
+    # steps made in a copy of the project, added as a branch (WP-2390)
+    ("POST", "/api/history/propose"): lambda s, q, b: s.history_propose(b),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),
     ("POST", "/api/history/branch"): lambda s, q, b: s.history_branch(b),
     ("POST", "/api/history/tag"): lambda s, q, b: s.history_tag(b),
@@ -711,6 +716,14 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
             print("  frontend: not built — run `npm --prefix gui run build`; "
                   "the HTTP API is live either way", flush=True)
         print("  Ctrl-C to stop", flush=True)
+    # where a script on this machine finds the window (WP-2390)
+    try:
+        record = write_record(session.state_dir, url=url)
+    except OSError as exc:
+        # an unwritable state dir costs the scripts, never the window
+        record = None
+        if not machine:
+            print(f"  scripts cannot find this window: {exc}", flush=True)
     if open_browser:
         import webbrowser
 
@@ -723,6 +736,8 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
     except KeyboardInterrupt:
         print("\nstopped")
     finally:
+        if record is not None:
+            record.unlink(missing_ok=True)
         session.close()
         httpd.server_close()
     return httpd
