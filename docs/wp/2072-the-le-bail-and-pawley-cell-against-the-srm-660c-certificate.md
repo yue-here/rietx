@@ -89,15 +89,20 @@ error: `tests/validation_matrix.py` lines 509 and 3096 ("+-8e-6", rendered into
 - [x] Correct the five quotations of the certificate's uncertainty (eight, see Context).
 - [ ] Check the temperature correction against Sirota et al. (1998); record the value.
       Arithmetic and the CIF checked 2026-11-16 (Context); Sirota is not held, so open.
-- [ ] The test: both modes under the NIST protocol within 50 ppm of 4.156780 Å; Pawley
+- [x] The test: both modes under the NIST protocol within 50 ppm of 4.156780 Å; Pawley
       and Le Bail agree within the esd; the λ × (1 ± 1e-4) positive arm fails the bar
       and the null arm passes. Shares the `srm660c` xdist group. obs/calc/diff PNGs to
-      `tests/output/`.
-- [ ] The validation-matrix row (`tests/validation_matrix.py`): `prediction`,
+      `tests/output/`. *Done 2026-12-19:* the band is the Rietveld test's 2e-4 Å
+      (48 ppm); the arms run in both modes.
+- [x] The validation-matrix row (`tests/validation_matrix.py`): `prediction`,
       `reference_kind="independent_measurement"`, the Le Bail/Pawley feature, dataset
       state `development`, mismatch in Å and ppm with the k = 2 uncertainty and the esd
       beside it, and the limits above; `docs/VALIDATION.md` regenerated.
-- [ ] Skill: none. The validation state is the matrix's own output.
+      *Done 2026-12-19, as a `certificate` row, not `prediction`:* the cell was
+      measured before this row was written, and `certificate` is the tier the
+      Rietveld row on the same counts carries. Both validate. The arms are a second,
+      `identity` row.
+- [x] Skill: none. The validation state is the matrix's own output.
 
 ## Acceptance
 
