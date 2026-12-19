@@ -157,8 +157,10 @@ The Background graph's chips read "Held terms" there, for "Hold at last fit". Th
 - On the final merge: every `tests/test_gui_*browser.py`, the server, attach, manual, skill,
   portability and audit tests. 821 passed and 1 failed, a size budget of the skill, since met.
 - After the second review: those files with the history, project, run and telemetry tests, 933
-  passed and 1 skipped. Vitest, svelte-check and ruff are clean again. The fast selection was
-  not repeated.
+  passed and 1 skipped. Vitest, svelte-check and ruff are clean again.
+- After the third, the fast selection: 19156 passed, 564 skipped, 31 xfailed and 1 failed, in
+  21.5 min. The failure was real: the Background graph still said "Hold at last fit" beside an
+  older step. It passes since, and the GUI browser set was run again on that tree.
 - Row 244 of `test_gui_inventory_browser.py`'s `keys` section failed once on the merge before,
   passed alone, and passed in this run. WP-2389 records it as older.
 - One vitest case, "the range measured by its effect", hit its 5 s limit once in a
