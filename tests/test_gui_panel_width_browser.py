@@ -149,8 +149,9 @@ def test_the_atom_table_opens_whole_and_the_graphs_keep_their_floor(browser, fap
 def test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement(
         browser, tmp_path_factory):
     """Every atom made anisotropic, then every position and U^ij refined, on one page:
-    the table never needs more than the panel opened with. On main the first step ran it
-    428 px over, a round-off U₁₃ of −7e-19 being written with 24 decimal places."""
+    the table never needs more than the panel opened with. Before, one atom on a general
+    position ran it 480 px over, a round-off U₁₃ of −7e-19 being written with 24 decimal
+    places."""
     httpd, client = _serve(tmp_path_factory, "width-aniso", aniso=False)
     need = """() => { const box = document.querySelector('section.model .atomsw');
       return [box.scrollWidth, box.clientWidth]; }"""

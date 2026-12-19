@@ -103,8 +103,8 @@ than its box.
 |---|---|---|---|---|
 | fluorapatite as opened | 793 | fits | 843 | fits |
 | one special-position atom made anisotropic, same page | 793 | 1 | 843 | fits |
-| every atom anisotropic, same page | 845 | 428 | 843 | fits |
-| the same, reopened | 1058, its cap | 164 to 215 | 843 | fits |
+| one general-position atom made anisotropic, same page | 793 | 480 | 843 | fits |
+| every atom anisotropic, reopened | 1058, its cap | 164 to 215 | 843 | fits |
 | positions and U^ij refined, same page | not measured | not measured | 843 | fits |
 | NAC as opened | 785 | fits | 843 | fits |
 
@@ -118,7 +118,7 @@ than its box.
   moves nothing.
 - **When the window has no room**, under about 1225 px, the graphs keep their floor, the panel
   takes the rest, and the table scrolls sideways under its fixed Atom column. At 1152 px it is
-  over by 24, at 1024 by 152.
+  over by 21, at 1024 by 149.
 - **A dragged width is the person's.** The project keeps it, and a double-click on the divider
   returns to the measured one.
 
