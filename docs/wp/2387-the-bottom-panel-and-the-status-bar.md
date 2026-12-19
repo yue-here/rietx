@@ -104,7 +104,7 @@ npm --prefix gui test && npm --prefix gui run check
   icon is a little janky." Console and Stop were painted 1 px above the stage word, and the icon
   1 px below the middle of "Console". Now every word in the bar shares one baseline and the icon's
   middle is the capitals' middle. The same change lines up the rows above the graphs, the Plan
-  tab's "+ Add" and the Refine row. The work is in PR #PRNUM.
+  tab's "+ Add" and the Refine row. The work is in PR #2388.
 
   *Cause.* `app.css` gave a button a line height of 1.4 and the page's words take 1.35. Centred in
   one row, 19.6 px and 18.9 px lines round to baselines a whole pixel apart in chromium. A button
