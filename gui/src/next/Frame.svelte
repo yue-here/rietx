@@ -283,6 +283,8 @@
    *  (WP-2378, "panel width"). Measured once an open, so a table that widens
    *  later scrolls sideways and moves no layout (the 2026-11-07 rule). */
   let tableNeed = 0;
+  /** the same once its movable coordinates are refined (WP-2388) */
+  let tableFitted = 0;
   /** whether the next report opens the panel: from the page's start, and
    *  again at each project read, until a report for that read lands */
   let measureOpen = true;
@@ -292,20 +294,21 @@
   let measuring: string | null | undefined = null;
   let reads = 0;
   /** the last report, kept so a read after it needs no new one */
-  let lastTable: { head: string | null; need: number } | null = null;
+  let lastTable: { head: string | null; need: number; fitted: number } | null = null;
   let modelEl: HTMLElement | undefined = $state();
   /** the workflow's opening width, leaving the graphs their floor */
   const opening = (id: WorkflowId) =>
-    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin, tableNeed);
+    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin, tableNeed, tableFitted);
 
   /** Parameters drew its atom tables: `extra` px beyond their box, or null.
    *  The panel's own chrome is its width less the box's, so the need is the
    *  panel's width plus `extra`. A stored or dragged width wins. */
-  function atomWidth(extra: number | null, at: string | null) {
-    const need = extra === null || !modelEl ? 0
-      : Math.ceil(modelEl.getBoundingClientRect().width + extra);
-    lastTable = { head: at, need };
-    if (measureOpen && measures(at)) takeTable(need);
+  function atomWidth(extra: { drawn: number; fitted: number } | null, at: string | null) {
+    const width = modelEl?.getBoundingClientRect().width ?? 0;
+    const need = extra && width ? Math.ceil(width + extra.drawn) : 0;
+    const fitted = extra && width ? Math.ceil(width + extra.fitted) : 0;
+    lastTable = { head: at, need, fitted };
+    if (measureOpen && measures(at)) takeTable(need, fitted);
   }
 
   /** A project is being read: its atom table is measured afresh, when
@@ -316,7 +319,7 @@
   function aimAt(doc: any) {
     const w = doc?.doc?.ui?.[UI_MODEL_WIDTH];
     sized = typeof w === "number" && w > 0;
-    tableNeed = 0;
+    tableNeed = tableFitted = 0;
     measureOpen = true;
     measuring = doc?.head ?? null;
     reads += 1;
@@ -339,9 +342,10 @@
     };
   }
 
-  function takeTable(need: number) {
+  function takeTable(need: number, fitted: number) {
     measureOpen = false;
     tableNeed = need;
+    tableFitted = fitted;
     if (!sized) modelWidth = opening(wf);
   }
   /** The window's width, and whether it has dropped to one column, the graphs
@@ -369,7 +373,7 @@
     aimAt(doc);
     // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
     modelWidth = sized ? w : opening(wf);
-    if (lastTable && measures(lastTable.head)) takeTable(lastTable.need);
+    if (lastTable && measures(lastTable.head)) takeTable(lastTable.need, lastTable.fitted);
     bottomHeight = typeof h === "number" && h > 0 ? h : BOTTOM_DEFAULT;
   }
 

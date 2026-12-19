@@ -6542,7 +6542,7 @@ def test_a_rename_reaches_the_records_that_name_atoms_by_label():
     from rietx.gui.session import _named_structure
     from rietx.schemas.structure import BodyTorsion
 
-    structure, _ = perturbed_models()
+    structure, instrument = perturbed_models()
     phase = structure.phases[0]
     one = phase.atoms[1]
     phase.atoms = [phase.atoms[0], *(
@@ -6553,9 +6553,34 @@ def test_a_rename_reaches_the_records_that_name_atoms_by_label():
     body = body_from_atoms(phase, ["B1", "B2", "B3", "B4"], "unit")
     body.torsions = [BodyTorsion(name="t", axis=("B1", "B2"), moves=["B3"])]
     phase.rigid_bodies = [body]
-    renamed = _named_structure(SimpleNamespace(structure=structure), {
+    renamed = _named_structure(SimpleNamespace(structure=structure, instrument=instrument), {
         "phases.0.atoms.1": {"label": "C1"}, "phases.0.atoms.3": {"label": "C3"}})
     moved = renamed.phases[0].rigid_bodies[0]
     assert moved.atoms == ["C1", "B2", "C3", "B4"]
     assert moved.torsions[0].axis == ("C1", "B2") and moved.torsions[0].moves == ["C3"]
     assert structure.phases[0].rigid_bodies[0].atoms[0] == "B1"   # a copy
+
+
+@pytest.mark.parametrize("text, xray, neutron", [
+    ("Pu", True, False),      # an X-ray form factor, no natural-abundance b
+    ("Fe+3", False, True),    # the sign-first charge the neutron table reads
+    ("Ca2+", True, True),
+])
+def test_a_species_is_looked_up_for_the_projects_own_radiation(text, xray, neutron):
+    """The fit reads neutron scattering lengths on a neutron source, so the name
+    check does too (WP-2388)."""
+    from types import SimpleNamespace
+
+    from rietx.gui.session import GuiError, _named_structure
+
+    structure, _ = perturbed_models()
+    for kind, takes in (("xray_cw", xray), ("neutron_cw", neutron), ("neutron_tof", neutron)):
+        ref = SimpleNamespace(structure=structure, instrument=SimpleNamespace(
+            source=SimpleNamespace(kind=kind)))
+        typed = {"phases.0.atoms.1": {"species": text}}
+        if takes:
+            assert _named_structure(ref, typed).phases[0].atoms[1].species == text
+        else:
+            with pytest.raises(GuiError, match="form factor" if kind == "xray_cw"
+                               else "scattering length"):
+                _named_structure(ref, typed)

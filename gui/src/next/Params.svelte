@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+
   /**
    * The Parameters panel at `/next` (WP-2216): `panels/Params.svelte` (WP-2126),
    * moved into the rebuild because the rebuild changes it (gui/CLAUDE.md, a
@@ -85,7 +87,7 @@
     staged = false,
     planResolved = null,
     ongostage = (_index: number) => {},
-    onatomwidth = (_extra: number | null, _head: string | null) => {},
+    onatomwidth = (_extra: { drawn: number; fitted: number } | null, _head: string | null) => {},
   }: {
     head?: string | null;
     busy?: boolean;
@@ -112,7 +114,7 @@
      *  its box, which may be negative, and the head it was drawn at; null when
      *  the panel is hidden or holds no atom table. The shell opens the panel
      *  at the width this asks for (WP-2378, "panel width"). */
-    onatomwidth?: (extra: number | null, head: string | null) => void;
+    onatomwidth?: (extra: { drawn: number; fitted: number } | null, head: string | null) => void;
   } = $props();
 
   type Limits = [number | null, number | null];
@@ -402,16 +404,20 @@
 
   // the typed names are asked about as they change, whatever changed them (an
   // edit left by a click elsewhere, a restored copy, ⌘Z), so a refused one
-  // turns red where it stands and Apply waits on it
+  // turns red where it stands and Apply waits on it. They are asked about
+  // again as the model is re-read, since a label another atom held may be free
   $effect(() => {
+    void structure;
     const asked = nameEdits;
     if (!asked.size) {
       nameRefused = null;
       return;
     }
+    let current = true;
     void askNames(asked).then((answer) => {
-      if (nameEdits === asked) nameRefused = answer;
+      if (current) nameRefused = answer;
     });
+    return () => { current = false; };
   });
 
   $effect(() => {
@@ -424,10 +430,10 @@
   });
 
   /** What the atom tables need, measured after each load draws them: each
-   *  table's own width with its columns at their content, against its box,
-   *  each coordinate a fit can move at the width its fitted form takes
-   *  (`.asfitted`). A refinement then widens no table past the panel it
-   *  opened in (WP-2388).
+   *  table's own width with its columns at their content, against its box, as
+   *  drawn and again with each coordinate a fit can move at the width its
+   *  fitted form takes (`.asfitted`). With that room a refinement widens no
+   *  table past the panel it opened in (WP-2388).
    *  The table is laid out once more at `max-content` and put back in the
    *  same task, so nothing is painted in between. A U^ij matrix counts only
    *  where an atom has one, since it is drawn only there. The report goes as
@@ -442,15 +448,18 @@
       onatomwidth(null, at);
       return;
     }
-    let extra = -Infinity;
+    const extra = { drawn: -Infinity, fitted: -Infinity };
     for (const box of boxes) {
       const table = box.querySelector<HTMLElement>("table.atomtab");
       if (!table) continue;
+      const over = () => table.getBoundingClientRect().width - box.clientWidth;
+      table.classList.add("atcontent");
+      extra.drawn = Math.max(extra.drawn, over());
       table.classList.add("asfitted");
-      extra = Math.max(extra, table.getBoundingClientRect().width - box.clientWidth);
-      table.classList.remove("asfitted");
+      extra.fitted = Math.max(extra.fitted, over());
+      table.classList.remove("atcontent", "asfitted");
     }
-    onatomwidth(Number.isFinite(extra) ? extra : null, at);
+    onatomwidth(Number.isFinite(extra.drawn) ? extra : null, at);
   });
 
   async function load() {
@@ -460,6 +469,7 @@
       const [p, s] = await Promise.all([api.params(), api.structure()]);
       served = normalize(p.parameters);
       nFree = p.n_free;
+      live = !!p.live;
       functions = p.functions ?? [];
       // a pending edit on a path the working state no longer has can never
       // apply, and would get every Apply refused (and the Background band, a
@@ -489,6 +499,14 @@
   $effect(() => {
     void head;
     load();
+  });
+
+  /** The rows were read while a run held the model. Its last node lands before
+   *  its result does, so they can be the fitted values with no esds (WP-2388). */
+  let live = $state(false);
+  // the head will not move again for that run, so its end reads them once more
+  $effect(() => {
+    if (live && !busy) void untrack(load);
   });
 
   function clearPending() {
@@ -1399,14 +1417,16 @@
   }
 
   /** Enter or Tab on a name: ask the server first, so a refusal keeps the
-   *  editor open with the reason, as a formula's does. Tab then opens the
-   *  row's other name, and Enter puts the focus back on the cell. */
+   *  editor open with the reason, as a formula's does. A refusal of another
+   *  pending name is drawn at that name's cell and keeps no editor open. Tab
+   *  then opens the row's other name, and Enter puts the focus back on the
+   *  cell. */
   async function enterName(tab: -1 | 0 | 1) {
     if (!editor) return;
     const key = editor.keys[0], text = editorText.trim();
     const answer = text === editor.opened ? null : await askNames(withName(key, text));
     if (!editor || editor.keys[0] !== key || editorText.trim() !== text) return;
-    if (answer) {
+    if (answer && (answer.where === key || !NAME.test(answer.where))) {
       editor.error = answer.why;
       return;
     }
@@ -3148,7 +3168,7 @@
      `onatomwidth`): the columns at their content, and a movable coordinate
      with room for four decimals and a two-figure esd, 0.3395(12), which a
      powder's esd of 1e-4 to 1e-3 gives. A U^ij, 0.0188(39), is no wider */
-  .atomtab:global(.asfitted) {
+  .atomtab:global(.atcontent) {
     width: max-content;
   }
 

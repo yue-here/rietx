@@ -9,6 +9,7 @@
 // filter row's ⋯. Where the hints sit and how they look is a real browser's
 // question (`tests/test_gui_layout_browser.py`); this pins the wiring.
 import { flushSync, mount, tick, unmount } from "svelte";
+import { fromStore, writable } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pack } from "../test-curves";
@@ -35,7 +36,12 @@ const ROWS = [row("phases.0.scale", true), row("phases.0.atoms.0.biso"), row("ph
 /** F1 anisotropic on its 6-fold axis: two ADP DOFs (U33; U11 = U22 = 2U12) */
 let withAdp = false;
 const ADP_ROWS = [row("phases.0.atoms.1.adp.0"), row("phases.0.atoms.1.adp.1")];
-const rowsNow = () => (withAdp ? [...ROWS, ...ADP_ROWS] : ROWS);
+/** the atoms' x rows, by which a reload knows an atom is still there */
+let withX = false;
+const X_ROWS = [row("phases.0.atoms.0.x"), row("phases.0.atoms.1.x")];
+/** a run holds the model: its rows carry no esd until it ends */
+let running = false;
+const rowsNow = () => [...ROWS, ...(withX ? X_ROWS : []), ...(withAdp ? ADP_ROWS : [])];
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; empty = false; busy = false; },
@@ -45,7 +51,7 @@ vi.mock("../api", () => ({
                              { two_theta: [10, 20, 30], y_obs: [5, 9, 4], kept: i32([0, 1, 2]),
                                fitted: i32([0, 1, 2]), y_calc: [5, 8, 4], delta: [0, 1, 0],
                                delta_raw: [0, 1, 0], cumulative_chi2: [0, 1, 1] }),
-    params: async () => ({ parameters: rowsNow(), n_free: 1 }),
+    params: async () => ({ parameters: rowsNow(), n_free: 1, live: running }),
     patchParams: (b: unknown) => patchParams(b),
     checkAtoms: (a: unknown) => checkAtoms(a),
     structure: async () => ({ structure: STRUCTURE, sites: [
@@ -67,6 +73,7 @@ vi.mock("../api", () => ({
   },
 }));
 
+import { ApiError } from "../api";
 import Instrument from "./Instrument.svelte";
 import Params from "./Params.svelte";
 import Pattern from "./Pattern.svelte";
@@ -88,6 +95,8 @@ const menuLabels = () => [...document.querySelectorAll(".rx-menu [role^=menuitem
 beforeEach(() => {
   weighted = true;
   withAdp = false;
+  withX = false;
+  running = false;
   patchStructure.mockClear();
   aniso.mockClear();
   patchParams.mockClear();
@@ -591,7 +600,8 @@ describe("the Parameters panel's menus", () => {
 // these editable fields?"
 describe("an atom's label and species, typed in its row (WP-2388)", () => {
   async function open(props: Record<string, unknown> = {}) {
-    app = mount(Params, { target: document.body, props: { head: "n1", onmoved: () => {}, ...props } });
+    app = mount(Params, { target: document.body, props: Object.defineProperties(
+      { head: "n1", onmoved: () => {} }, Object.getOwnPropertyDescriptors(props)) });
     await settle();
   }
   const F1 = "phases.0.atoms.1";
@@ -642,6 +652,59 @@ describe("an atom's label and species, typed in its row (WP-2388)", () => {
     await settle();
     expect(cell(`${F1}.species`).textContent).toBe("F");
     expect(panel().draft()).toBeNull();
+  });
+
+  it("takes a good name while another's is refused, and asks again when the model is re-read", async () => {
+    const CA = "phases.0.atoms.0.species";
+    let known = false;
+    withX = true;
+    checkAtoms.mockImplementation(async (a: any) => {
+      if (known || a["phases.0.atoms.0"]?.species !== "Xx") return {};
+      throw Object.assign(new ApiError(400, null), { message: "No form factor for 'Xx'.", where: [CA] });
+    });
+    try {
+      const head = writable("n1"), at = fromStore(head);
+      await open({ get head() { return at.current; } });
+      // left by a click elsewhere, a refused name stays pending and turns red
+      cell(CA).click();
+      await settle();
+      editor()!.value = "Xx";
+      editor()!.dispatchEvent(new Event("input"));
+      editor()!.dispatchEvent(new FocusEvent("blur"));
+      await settle();
+      expect(cell(CA).classList.contains("bad")).toBe(true);
+      await type(`${F1}.label`, "F2", "Enter");
+      expect(editor()).toBeNull();
+      expect(panel().draft().atoms).toEqual({ "phases.0.atoms.0": { species: "Xx" }, [F1]: { label: "F2" } });
+      expect(cell(CA).classList.contains("bad")).toBe(true);
+      known = true;
+      head.set("n2");
+      await settle();
+      expect(cell(CA).classList.contains("bad")).toBe(false);
+      expect(panel().draft().atoms["phases.0.atoms.0"]).toEqual({ species: "Xx" });
+    } finally {
+      checkAtoms.mockImplementation(async () => ({}));
+    }
+  });
+
+  // a run commits its last node before its result, so the head moves first and
+  // the rows read then are the fitted values with no esds
+  it("reads the rows again at a run's end when the last read came during it", async () => {
+    running = true;
+    const on = writable(true), busy = fromStore(on);
+    await open({ get busy() { return busy.current; } });
+    const read = () => document.querySelector("section.params, .params, body")!.textContent!;
+    const before = ROWS[1].esd;
+    try {
+      (ROWS[1] as any).esd = 0.012;
+      expect(read()).not.toContain("1.00(1)");
+      running = false;
+      on.set(false);
+      await settle();
+      expect(read()).toContain("1.00(1)");
+    } finally {
+      (ROWS[1] as any).esd = before;
+    }
   });
 
   it("is no edit when the stored text is typed back, and Revert drops one", async () => {

@@ -61,6 +61,7 @@ from typing import Any, Literal
 
 from .. import _about
 from ..capabilities import capabilities as _capabilities
+from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
@@ -6174,7 +6175,12 @@ def _named_structure(ref, atoms: dict) -> Structure:
     on their own.  A label another atom holds is refused even where this
     request renames that atom too: ``Refinement.edit`` matches atoms by label,
     so a swap in one edit would carry each atom's holds and ties to the other.
+    A species is looked up in the table the fit will read: X-ray form factors,
+    or neutron scattering lengths on a neutron source.
     """
+    neutron = ref.instrument.source.kind != "xray_cw"
+    look_up, quantity = ((b_coh, "scattering length") if neutron
+                         else (normalize_species, "form factor"))
     tree = ref.structure.model_dump(mode="python")
     renamed: dict[int, dict[str, str]] = {}
     for path, fields in atoms.items():
@@ -6191,10 +6197,10 @@ def _named_structure(ref, atoms: dict) -> Structure:
             where = [f"{path}.{key}"]
             if key == "species":
                 try:
-                    normalize_species(text)
+                    look_up(text)
                 except KeyError:
                     raise GuiError(
-                        f"No form factor for {text!r}. Type an element or an ion, "
+                        f"No {quantity} for {text!r}. Type an element or an ion, "
                         "such as Ca or Ca2+." if text else
                         "Type an element or an ion, such as Ca or Ca2+.",
                         code="UNKNOWN_SPECIES", where=where) from None

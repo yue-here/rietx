@@ -77,7 +77,7 @@ How it behaves:
   number was pending.
 - **A refusal is at the cell.** Enter or Tab asks the server (`POST /api/params/atoms`, Apply's
   own rehearsal), and a refused name keeps the editor open with the reason: a species with no
-  form factor, a label another atom of the phase has, an empty one, one with `. * ? [ ]`, or
+  form factor (no scattering length in a neutron project), a label another atom of the phase has, an empty one, one with `. * ? [ ]`, or
   digits alone. A name left by a click elsewhere turns red, and Apply waits.
 - **What refers to the atom follows.** Ties, holds, restraints and formulas hold paths, which a
   rename leaves alone. A rigid body lists labels in five places, and the rename rewrites them.
@@ -93,6 +93,14 @@ How it behaves:
 **What is left in the atom's ⋯:** Anisotropic ADPs and Delete. Both stay. The first has no other
 home, and Delete's other home is a key. Two items earn the button, since it is the only visible
 way to either.
+
+### Values without their esds after a run
+
+Found while the width was tested, and older than this work. The panel reads its rows when the
+history moves, and a run commits its last node just before it publishes its result. A read in
+between returned the fitted values with no esds, and no later change asked again. Under a load
+of 20 to 30 it happened on 6 of 57 pages. The route already marks such an answer `live`, so the
+panel now reads once more when the run ends.
 
 ### The opening width
 
@@ -113,9 +121,13 @@ than its box.
   now written to six places, a coordinate's width. The editor still opens on the stored value.
 - **A fitted coordinate is wider than an unfitted one**, 0.3395(12) against 0.333333 or 0.25. So
   a panel measured before the fit scrolled after it. The opening width now leaves each movable
-  coordinate that room. It costs the graphs 50 to 58 px at 1440.
+  coordinate that room. It costs the graphs 50 to 58 px at 1440. Only graphs wide enough to
+  show every control on their title lines give it (`GRAPHS_WHOLE`, 1.4 times their floor: 535 px
+  against the 532 the Structure tab needs). At 1280 the panel opens at 793, the table as drawn.
 - **The matrix takes no more width than the coordinates above it**, so ticking Anisotropic ADPs
   moves nothing.
+- **The Background tab has no title** and still kept 9em for one, which pushed its controls out of
+  a 597 px graph. It keeps none now.
 - **When the window has no room**, under about 1225 px, the graphs keep their floor, the panel
   takes the rest, and the table scrolls sideways under its fixed Atom column. At 1152 px it is
   over by 21, at 1024 by 149.
@@ -131,6 +143,7 @@ stored value moves a fit's start.
 - [x] label and species typed in the row, pending until Apply; `PATCH /api/params`'s `atoms` arm
       and `POST /api/params/atoms`
 - [x] the opening width leaves room for fitted coordinates; a U^ij never widens the table
+- [x] the rows are read again at a run's end when the last read came during it
 - [x] STYLE.md, WP-2214's row 128 and the manual say what the page now does
 - [x] Skill: none; nothing here changes what an agent calls in python
 - [ ] the maintainer has looked at the screens
