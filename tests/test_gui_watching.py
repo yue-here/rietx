@@ -233,6 +233,31 @@ def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
         httpd.server_close()
 
 
+def test_a_script_reads_a_watching_window_and_cannot_propose_to_it(tmp_path, root):
+    """The watched project has its writer already, and the refusal says so."""
+    from rietx.gui import AttachError, attach, serve
+
+    fitted = rx.Project.open(root).fit(telemetry=False)
+    before = _bytes(root)
+    session = WatchSession(root, state_dir=tmp_path / "state", poll=None)
+    httpd = serve(session, port=0, open_browser=False, block=False)
+    try:
+        live = attach(state_dir=tmp_path / "state")
+        assert live.path == root.resolve() and live.head == session.history()["head"]
+        assert live.result().statistics.rwp == fitted.statistics.rwp
+        assert live.report().regions is not None
+        copy = live.copy_project(tmp_path / "copy")
+        copy.refinement.set_vary(["phases.0.cell.a"], False)
+        with pytest.raises(AttachError, match="only watches.*takes no proposal") as refused:
+            live.propose(copy, "the cell is certified")
+        assert refused.value.code == "WATCHING"
+        assert _bytes(root) == before
+    finally:
+        session.close()
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_an_ordinary_window_refuses_the_watching_verbs(tmp_path, root):
     from rietx.gui import watching
 

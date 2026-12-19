@@ -90,7 +90,8 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-18 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-18 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-19 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
-| [2391](2391-the-gui-as-a-live-viewer.md) | The GUI as a live viewer of what an agent is refining | 2026-12-19 | — | [gui-overhaul](#gui-overhaul) |
+| [2390](2390-an-agent-offers-its-work-to-an-open-window.md) | An agent offers its work to an open window | 2026-12-19 | — | [agent-access](#agent-access) |
+| [2391](2391-the-gui-as-a-live-viewer.md) | The GUI as a live viewer of what an agent is refining | 2026-12-19 | — | [agent-access](#agent-access) |
 
 ## Next, by priority
 
@@ -581,7 +582,6 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2387](2387-the-bottom-panel-and-the-status-bar.md) | The bottom panel and the status bar under it | ✅ 2026-12-19 | — | — |
 | [2388](2388-the-parameters-panel.md) | The Parameters panel: U^ij under its atom, names typed in the row, and no sideways scroll | ✅ 2026-12-19 | — | [2378](2378-the-gui-swap.md) |
 | [2389](2389-the-run-controls.md) | The run controls: what Refine runs, the plan in the text, and what a run leaves on screen | ✅ 2026-12-19 | — | — |
-| [2391](2391-the-gui-as-a-live-viewer.md) | The GUI as a live viewer of what an agent is refining | 🔄 2026-12-19 | — | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 
@@ -593,6 +593,13 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2301](2301-the-typical-temperature-series.md) | The typical temperature series: one route, a preset, and a Switching page | ✅ 2026-12-05 | — | [2300](2300-a-series-declares-each-parameter.md) |
 | [2305](2305-the-joint-call-speaks-of-patterns.md) | The joint call speaks of patterns and is named a joint refinement | ✅ 2026-11-25 | — | — |
 | [2336](2336-a-held-parameter-says-how-far-each-pattern-would-move-it.md) | A held parameter says how far each pattern would move it | ✅ 2026-12-08 | — | [2300](2300-a-series-declares-each-parameter.md) ([2301](2301-the-typical-temperature-series.md) soft) |
+
+## <a id="agent-access"></a>agent-access — an agent works in the project a person has open
+
+| WP | Title | Status | Priority | Depends on |
+|---|---|---|---|---|
+| [2390](2390-an-agent-offers-its-work-to-an-open-window.md) | An agent offers its work to an open window | 🔄 2026-12-19 | — | — ([2391](2391-the-gui-as-a-live-viewer.md) soft) |
+| [2391](2391-the-gui-as-a-live-viewer.md) | The GUI as a live viewer of what an agent is refining | 🔄 2026-12-19 | — | — |
 
 ## <a id="unscheduled"></a>Unscheduled
 

@@ -1,7 +1,7 @@
 # WP-2391 — the GUI as a live viewer of what an agent is refining
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; the screens and the option's name wait for the maintainer
-Depends on: —; 2390 soft (the agent-access record this moves to)
+Milestone: agent-access · Status: 🔄 2026-12-19 — built; the screens and the option's name wait for the maintainer
+Depends on: —
 
 ## Goal
 
@@ -16,9 +16,7 @@ have the GUI serve as what is currently done by rietx watch, i.e. have a mode wh
 the refinement functionality and just have it as a live viewer for what agentic refinement is
 doing in a project."
 
-This is the first piece of the agent-access milestone. Its record is on the branch of WP-2390
-(pull request #2376) and was not on main when this file was written. So the file sits under
-gui-overhaul, and it moves there when that record merges.
+This is piece 1 of [agent-access](../milestones/agent-access.md) and its acceptance row 1.
 
 Files: `src/rietx/gui/watching.py` (the session), `Project.open(read_only=True)`,
 `gui/src/next/WatchBar.svelte` and the `watching` branches of `Frame.svelte`.

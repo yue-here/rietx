@@ -64,7 +64,14 @@ def refuses(method: str, path: str) -> bool:
     return method != "GET" and (method, path) not in LOOKING
 
 
-def refusal() -> GuiError:
+def refusal(path: str) -> GuiError:
+    if path == "/api/history/propose":
+        # a script reads this one (`AttachedGui.propose`), and it has no button
+        return GuiError("this window only watches the project, so it takes no "
+                        "proposal. The process refining the project is its one "
+                        "writer: make the change there, or propose to a window "
+                        "the person edits in (`rietx gui <project>.rex`). Your "
+                        "copy is safe.", code="WATCHING", status=403)
     return GuiError("this window is watching the project and changes nothing "
                     "in it. Open a working copy to change the model.",
                     code="WATCHING", status=403)
@@ -328,6 +335,10 @@ class WatchSession(GuiSession):
     def result(self) -> dict:
         with self._one_read():
             return super().result()
+
+    def result_whole(self) -> dict:
+        with self._one_read():
+            return super().result_whole()
 
     def result_curves(self):
         with self._one_read():
