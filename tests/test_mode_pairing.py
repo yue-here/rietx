@@ -34,7 +34,8 @@ from rietx.crystallography.representation import distortion as D
 
 P_ = rx.Parameter
 A = 4.0
-UNREACHED = "not reached by its own modes"
+#: The refusal carries its code beside ``CHILD_ATOMS_UNPAIRED``'s (#1998 review, follow-up 2).
+UNREACHED = r"^CHILD_FIELD_UNREACHED: .*not reached by its own modes"
 
 
 def _atom(label, species, x, y, z):
@@ -142,13 +143,14 @@ def test_an_atom_paired_past_a_nearer_image_reports_a_negative_margin():
     assert dec.pairing_margin == pytest.approx(-0.2, abs=1e-12)
 
 
-def _skewed(columns, shift):
+def _skewed(columns, offset=0.3):
     """The one-atom cubic parent (a = 4 Å) and a P 1 two-atom child on ``columns`` (child axes as
-    parent-axis columns): Fe2, the image at parent (1, 0, 0), sits 0.3 Å from it along parent b."""
+    parent-axis columns): Fe2, the image at parent (1, 0, 0), sits ``offset`` Å from it along
+    parent b."""
     p = np.array(columns, dtype=float)
     parent = rx.Phase(name="sc", space_group="P m -3 m", cell=rx.Cell.cubic(A),
                       atoms=[_atom("Fe", "Fe", 0, 0, 0)])
-    site = np.linalg.inv(p) @ np.array([1.0, 0.075, 0.0])
+    site = np.linalg.inv(p) @ np.array([1.0, offset / A, 0.0])
     lengths = np.linalg.norm(p * A, axis=0)
 
     def cos(i, j):
@@ -172,6 +174,39 @@ def test_the_margin_is_the_geometrys_on_a_child_cell_far_from_reduced(columns):
     """Fe2 is 0.3 Å from its image and the nearest other one is 3.7 Å from it, whatever the child
     cell: the margin is 3.4 Å.  A window of 27 cells round the minimal image misses the other image
     (parent b, at child (−3.5, 1, 0) on the b+7a cell) and reads 3.711 Å."""
-    dec = D.mode_amplitudes(*_skewed(columns, None), tolerance=3.0)
+    dec = D.mode_amplitudes(*_skewed(columns), tolerance=3.0)
     assert dec.residual < 1e-10
     assert dec.pairing_margin == pytest.approx(3.4, abs=1e-9)
+
+
+@pytest.mark.parametrize(("columns", "offset"), [
+    ([[2, 0, 0], [0, 1, 0], [0, 0, 1]], 1.2),
+    ([[2, 7, 0], [0, 1, 0], [0, 0, 1]], 1.2),
+    ([[2, 25, 0], [0, 1, 0], [0, 0, 1]], 0.3)],
+    ids=["reduced-1.2", "b+7a-1.2", "b+25a-0.3"])
+def test_an_atom_near_its_site_pairs_with_it_on_a_child_cell_far_from_reduced(columns, offset):
+    """The minimal image in child fractions is not the nearest in Å on a skewed cell: on the b+7a
+    cell Fe2 1.2 Å from its site read 8.089 Å, and on the b+25a cell 0.3 Å read 8.006 Å, both
+    refused ``CHILD_ATOMS_UNPAIRED``.  Paired with the nearest image, every cell gives the reduced
+    cell's decomposition: the mean-removed field of two atoms, d/√2, and the margin 4 − 2d."""
+    dec = D.mode_amplitudes(*_skewed(columns, offset), tolerance=3.0)
+    assert dec.residual < 1e-10
+    assert dec.total == pytest.approx(offset / np.sqrt(2.0), abs=1e-9)
+    assert dec.pairing_margin == pytest.approx(A - 2.0 * offset, abs=1e-9)
+
+
+@pytest.mark.parametrize("columns", [
+    [[2, 0, 0], [0, 1, 0], [0, 0, 1]],
+    [[2, 7, 0], [0, 1, 0], [0, 0, 1]]],
+    ids=["reduced", "b+7a"])
+def test_a_fitted_reading_on_a_child_cell_far_from_reduced_reads_the_parameters(columns):
+    """``fitted_reading`` pairs as ``mode_amplitudes`` does, so it takes the nearest image too.
+    Stated at 0.3 Å and read at four times the amplitudes (Fe2 1.2 Å from its site), the b+7a
+    cell's minimal images read a 5.66 Å vector with both atoms lattice-shifted, a larger
+    vector than the parameters for the same crystal; the reduced cell reads the parameters."""
+    stated = D.displacive_statement(*_skewed(columns), tolerance=3.0)
+    amps = 4.0 * np.array([m.amplitude.value for m in stated.phase.distortion_modes.modes])
+    reading = D.fitted_reading(stated.phase, amps)
+    assert reading.shifted == {} and reading.repaired == ()
+    np.testing.assert_allclose(reading.amplitudes, amps, atol=1e-12)
+    assert reading.largest_pair_distance == pytest.approx(0.6, abs=1e-9)
