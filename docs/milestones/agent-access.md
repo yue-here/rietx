@@ -178,6 +178,32 @@ What the trial found beyond his rulings:
 The two calls the prototype added, `working(title)` and `no_offer(title)`, carry prototype
 names. The names are the maintainer's.
 
+### Many patterns
+
+Ruled the same day. The maintainer expects "a reasonable number of people doing single fits,
+but also many people doing series, batch, sequential, or other multiple pattern fits". Those
+people hold a folder of pattern files in their instrument's format, perhaps instrument
+parameters, and their own notes on the experiment. Because that layout differs every time:
+
+- "agents should be responsible for discovering the structure of the data and planning the
+  strategy."
+- "What I want the GUI to do is to just serve as a window for the user to look into what's
+  happening. Potentially to pass a note to the agent".
+- "for this type of work, it should primarily just provide visibility rather than
+  functionality."
+
+What follows from it:
+
+| Consequence | Detail |
+|---|---|
+| The window sets up no series | It gains no screen that picks files, orders patterns or builds a series plan. The agent does that through the python API |
+| The read-only viewer of piece 1 is the window for this work | It shows whatever the agent runs, from the record every fit already writes. A series, a batch and a joint fit each need a view, and a run of a kind with no view still shows its title, state and last curve |
+| A series has no accept | The proposal, with its accept and decline, stays the path for one pattern in a project the person owns |
+| A note is the one thing the person sends | It carries what they are looking at: the run, the pattern and the 2θ range. Stop stays |
+| The explorer lists the agent's runs | It does not organise the person's folder |
+
+Still open, and his to say: what a person looks at first when a series ends.
+
 ### Settled by Claude
 
 | Call | Grounds | The alternative |
