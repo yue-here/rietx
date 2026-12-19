@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-18 — the workflow and both test suites run on Windows; six Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378) before any ruling
+Milestone: unscheduled · Status: 🔄 2026-12-19 — the workflow and both test suites run on Windows, the fast suite in ~15 min; the desktop app starts and archives a session in a worktree; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
 Track: The repo's own process
 Depends on: —
 
@@ -79,6 +79,12 @@ threshold or automatic action to the package.
   own behaviour there is named for the maintainer: tests now read the clipboard by line, press `ControlOrMeta`, read
   the page's own modifier glyph, date fixture logs apart and pin Menlo metrics only on a Mac; `rietx watch` sends the
   log's inode as a string; the rest is § Found by the browser tests
+- [x] The desktop app starts a session on Windows: the two worktree hooks, which the app runs itself through no
+  POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR`
+- [x] A parallel run starts one BLAS thread per test worker, as it already does for the compiled kernels: 24
+  workers each starting 24 OpenBLAS threads made the fast suite's slowest files run 10-20x their CI time
+- [x] Archiving a session on Windows removes its worktree: the remove hook retries for 20 s, and once git has
+  dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
@@ -95,6 +101,72 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 - Node.js `url.fileURLToPath`.
 
 ## Handover log
+
+- **2026-12-19** — Archiving a session on Windows now removes its worktree. A test session
+  started from the app proved the create hook fix through the app itself, but archiving it left
+  the worktree folder behind while the app's log said "Removed". The app removes the tree while
+  the session's shell still sits in it, and Windows will not delete a directory a live process
+  uses. The remove hook now retries, and it deletes the directory itself once git has given up on
+  it.
+  - *Done*: `worktree_remove.py` retries for up to 20 s (`RETRY_SECONDS`, under the hook's 60 s
+    timeout). While git still lists the tree it runs `git worktree remove --force`. Once git has
+    unlisted it, the hook deletes the directory, but only for a path git listed under
+    `.claude/worktrees/` when the hook started. A path git never listed is left alone and
+    reported. Three tests in `test_workflow_hooks.py`: an ordinary removal keeps the branch, a
+    folder git never listed survives, and (Windows only) a tree held by a running process goes
+    once the process exits.
+  - *Measured*: reproduced with a process sitting in a fresh worktree. `git worktree remove
+    --force` exited 255 with "failed to delete …: Permission denied", git no longer listed the tree,
+    and a second call exited 128 with "is not a working tree". So a plain retry of git cannot
+    work. The app's log of the archive: removal at 10:27:26, the session's shell exited at
+    10:27:27. Against the old hook the Windows test fails with that "Permission denied"; against
+    the new one it passes. `tests/test_workflow_hooks.py` from Git Bash: 141 passed, 1 skipped
+    (`[dev]` + playwright, Python 3.12.16, Windows 11). From PowerShell one older test fails
+    because it calls `sh`, which is on the path only under Git Bash.
+  - *Gotchas*: the hook prints its failures and exits 0 by design, and the app logs "Removed
+    hook-based worktree" whatever happened. Check the folder, not the log.
+  - Next: the GUI findings, as the entry below says.
+
+- **2026-12-19** — The desktop app can now start a rietx session on Windows, and the fast suite
+  runs here in about 15 minutes instead of 51. The app runs the two worktree hooks itself,
+  with no shell to expand `$CLAUDE_PROJECT_DIR`, so every session start had failed. The slow
+  suite was not the antivirus: the maintainer's Defender exclusions moved it from 52 to 51.5
+  minutes. It was numpy's BLAS starting 24 threads in each of the 24 test workers. One BLAS
+  thread per worker, the rule the suite already applied to the compiled kernels, cut three of
+  the slowest files from 53.8 to 19.5 minutes and the whole fast run to 15.5. Failures fell from 27
+  to 3, and the three left are recorded GUI findings that wait on the GUI swap. Next: once this
+  merges and the main checkout pulls, start one session from the desktop app to confirm the
+  hook fix there; then the three findings follow WP-2378's reconciliation.
+  - *Done*: the WorktreeCreate and WorktreeRemove commands name their script relative to the
+    root (`python3 .claude/hooks/worktree_create.py`), with a test that neither carries a `$`
+    or `%` and that the script exists; `docs/practice.md` records why. `conftest.pytest_configure`
+    sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1 in the controller
+    of a parallel run. Setting them in the worker is too late: a plugin has loaded numpy before
+    the worker reads `conftest.py`. A ctypes probe of both OpenBLAS copies (numpy's 64-bit,
+    scipy's 32-bit) read 24 threads per worker before and 1 after; a serial run keeps 24.
+    `test_the_folder_list_draws_rows_not_boxes` waits for the home listing before counting
+    rows and reads either path separator; it failed alone on Windows, so not a load effect.
+  - *Review* (by hand on a 25-line diff): one point, kept as is. The relative hook path holds
+    only while the hook starts at the repository root. A session whose working directory had
+    moved into a subfolder would fail loudly with Python's "can't open file", and
+    `no_top_level_cd.py` already refuses that move.
+  - *Measured* (Windows 11, Ryzen 3900X 12 cores / 24 threads, worktree `.venv` `[dev]` +
+    playwright, Python 3.12.16, `-n auto` = 24 workers, nothing else running). Fast selection
+    after the Defender exclusions, before the thread change: 27 failed, 18981 passed, 589
+    skipped, 31 xfailed, 1 error, 51:30. Summed test time 595 min; against CI's Linux junit on
+    the 19322 shared cases, 519 min here against 77 there, led by `test_magnetic_isotropy`
+    (112 min against 5.5). `test_extinction_prior` alone: 59 s at default threads, 53 s at one,
+    both CI's figure, so the slowdown was load. Three slowest files in parallel
+    (`test_magnetic_isotropy`, `_extinction_prior`, `_extinction_margin`, 319 passed): 53:46 at
+    default threads, 19:31 at one BLAS thread. Fast selection on the final tree: 4 failed,
+    19006 passed, 589 skipped, 31 xfailed, 15:31. Passed+skipped moved +25 against the first
+    run: 1 added test, 23 failures that now pass, and the error's test. Of the 4, the folder
+    list is fixed since (8 passed serially); the other 3 are § Found by the browser tests'
+    watch heading, /next band and recovery write. The 15 layout rows pass, so main's swap
+    removed those three findings. Added test: 0.00 s. Full suite not run: no measured number
+    can move.
+  - *Gotchas*: the Defender exclusions cannot be read back without an admin shell.
+    `OPENBLAS_NUM_THREADS` set inside a worker reaches the environment but not the library.
 
 - **2026-12-18** — A maintainer on Windows can now start a session, get a worktree whose venv
   is built, and run the hooks, the GUI's vitest and the browser tests without failures that

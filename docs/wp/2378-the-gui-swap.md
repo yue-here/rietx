@@ -141,6 +141,8 @@ No flag, threshold or automatic action. The inventory walk is a test.
   are the rebuilt page's chart inking its noisy band lighter, `rietx watch`'s run list
   clipping its heading by 1 px, and the closing save on pagehide that headless Chromium never
   delivers. Each one's measurement and proposed fix is in WP-2385 § Found by the browser tests.
+  WP-2385's fast run of 2026-12-19, on main after the swap, failed only those last three: the
+  15 layout rows passed, so the swap removed the first three as expected.
 
 ## Non-goals
 

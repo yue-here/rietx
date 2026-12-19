@@ -55,6 +55,7 @@
     onsaved = () => {},
     onedit = () => {},
     onresolved = (_resolved: any) => {},
+    onname = (_name: string) => {},
   }: {
     mode?: string;
     head?: string | null;
@@ -75,6 +76,8 @@
     /** `GET /api/plan/resolve`'s answer for the plan the project holds, each
      *  time it is read: the Parameters panel's stage badges read it */
     onresolved?: (resolved: any) => void;
+    /** the name of the plan the project holds, for the action bar's choice */
+    onname?: (name: string) => void;
   } = $props();
 
   /** Every `StageSpec` field a stage's settings hold: all but its globs. */
@@ -135,6 +138,9 @@
    *  differ only in a setting this tab has no control for are two plans. */
   const named = $derived(chosen ? null : savedPlans.find((p) => sameAsSaved(p.plan)) ?? null);
   const planName = $derived(chosen ? chosen.title : named ? named.name : "This project's plan");
+
+  // as it reads inside the bar's brackets, where a sentence does not begin
+  $effect(() => onname(chosen || named ? planName : "this project's plan"));
 
   function sameAsSaved(plan: any): boolean {
     if (!plan) return false;
@@ -265,6 +271,11 @@
   $effect(() => {
     onresolved(resolved);
   });
+
+  /** The Text tab applied another plan, which moves no head: read it again. */
+  export function reread() {
+    void load();
+  }
 
   /** A stage badge in the Parameters panel was pressed: select that stage
    *  and bring it into view (the badge asks to jump, so the scroll may move). */

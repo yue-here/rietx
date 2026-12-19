@@ -2153,6 +2153,65 @@ def test_the_pointer_is_silent_where_the_app_loads_the_rulebook(
     assert folder_rulebook.pointer(deep, state) is None
 
 
+def test_the_hooks_the_desktop_app_runs_itself_name_no_shell_variable() -> None:
+    """On Windows the desktop app runs a worktree hook with no POSIX shell, from the main
+    checkout's root, so ``"$CLAUDE_PROJECT_DIR"`` reached python as literal text and no
+    session could start (WP-2385, the app's log of 2026-12-18).  The CLI runs every other
+    hook through Git Bash, which expands it."""
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    for event in ("WorktreeCreate", "WorktreeRemove"):
+        for group in settings["hooks"][event]:
+            for hook in group["hooks"]:
+                assert "$" not in hook["command"] and "%" not in hook["command"], (event, hook)
+                script = hook["command"].split()[-1]
+                assert (ROOT / script).is_file(), (event, script)
+
+
+def _remove_hook(repo: Path, path: Path) -> subprocess.CompletedProcess:
+    """Run the WorktreeRemove hook as the desktop app does: from the main checkout's root."""
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    return subprocess.run(
+        [sys.executable, str(ROOT / ".claude" / "hooks" / "worktree_remove.py")],
+        cwd=repo, input=json.dumps({"path": str(path), "cwd": str(repo)}),
+        capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
+    )
+
+
+def test_the_remove_hook_takes_the_tree_and_keeps_the_branch(repo_with_worktree: tuple[Path, Path]) -> None:
+    repo, wt = repo_with_worktree
+    done = _remove_hook(repo, wt)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert not wt.exists()
+    assert subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "-q", "refs/heads/wp9001"],
+                          capture_output=True).returncode == 0
+
+
+def test_the_remove_hook_leaves_a_folder_git_never_listed(repo: Path) -> None:
+    """The retry deletes a directory itself, so a payload path that is not a worktree
+    must never reach it (WP-2385)."""
+    stray = repo / ".claude" / "worktrees" / "not-a-tree"
+    stray.mkdir(parents=True)
+    (stray / "keep.txt").write_text("x\n", encoding="utf-8")
+    done = _remove_hook(repo, stray)
+    assert done.returncode == 0 and "left alone" in done.stderr
+    assert (stray / "keep.txt").is_file()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses to delete a directory a process sits in")
+def test_the_remove_hook_outlasts_a_process_sitting_in_the_tree(repo_with_worktree: tuple[Path, Path]) -> None:
+    """The desktop app removes the tree while the session's shell is still in it.  git then
+    deletes its record and fails on the directory, and the tree stayed (WP-2385, 2026-12-19)."""
+    repo, wt = repo_with_worktree
+    holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.5)"], cwd=wt)
+    try:
+        time.sleep(0.3)
+        done = _remove_hook(repo, wt)
+    finally:
+        holder.wait()
+    assert (done.returncode, done.stderr) == (0, "")
+    assert not wt.exists()
+
+
 def test_the_start_checkout_is_never_read_off_the_project_directory(
     two_checkouts: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

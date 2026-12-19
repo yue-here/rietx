@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+
   /**
    * The Parameters panel at `/next` (WP-2216): `panels/Params.svelte` (WP-2126),
    * moved into the rebuild because the rebuild changes it (gui/CLAUDE.md, a
@@ -31,7 +33,9 @@
    * Structural edits live in two menus (the maintainer's ruling of
    * 2026-11-11, WP-2214 rows 121-131): a phase band's ⋯ holds Rename…,
    * Change space group…, Add atom… and Replace from CIF…, and an atom row's
-   * context menu holds Rename…, Change species…, Anisotropic ADPs and Delete.
+   * context menu holds Anisotropic ADPs and Delete. An atom's label and
+   * species are typed in its row, as its numbers are, and wait for Apply
+   * with them (WP-2388).
    * Each acts at once, one history node through today's verb (interaction
    * rules 11 and 12), and waits while edits are pending, since a deleted atom
    * renumbers the paths a pending edit names. The filter row's ⋯ holds the
@@ -52,11 +56,11 @@
   import { py, warned } from "../lib/py";
   import { clone, newAtom } from "../lib/model";
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
-  import { editText, expText, numParts, slotWidth, slotsFor, type NumParts,
+  import { drawnU, editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
   import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
-  import type { ParamsDraft, VariableSpec } from "../lib/recovery";
+  import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
   import { asGlob, editState, matches, normalize, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
@@ -83,7 +87,7 @@
     staged = false,
     planResolved = null,
     ongostage = (_index: number) => {},
-    onatomwidth = (_extra: number | null, _head: string | null) => {},
+    onatomwidth = (_extra: { drawn: number; fitted: number } | null, _head: string | null) => {},
   }: {
     head?: string | null;
     busy?: boolean;
@@ -110,7 +114,7 @@
      *  its box, which may be negative, and the head it was drawn at; null when
      *  the panel is hidden or holds no atom table. The shell opens the panel
      *  at the width this asks for (WP-2378, "panel width"). */
-    onatomwidth?: (extra: number | null, head: string | null) => void;
+    onatomwidth?: (extra: { drawn: number; fitted: number } | null, head: string | null) => void;
   } = $props();
 
   type Limits = [number | null, number | null];
@@ -145,6 +149,10 @@
   let restraintEdits = $state(new Map<string, Restraint>());
   /** typed coordinates, per atom path: a position is one verb (WP-1215) */
   let positionEdits = $state(new Map<string, Record<string, string>>());
+  /** an atom's label and species typed in its row, by atom path (WP-2388) */
+  let nameEdits = $state(new Map<string, AtomNames>());
+  /** what the server refuses in `nameEdits`, by the dot-path it names */
+  let nameRefused = $state<{ where: string; why: string } | null>(null);
   /** typed formulas by path, `null` to untie (the value popover's `=`) */
   let tieEdits = $state(new Map<string, string | null>());
   /** user variables declared (`{value, min?, max?}`) or removed (`null`);
@@ -312,7 +320,7 @@
         // atom table's numbers are, each at the element's own scale
         const us = item.atoms.flatMap((a) => a.adp?.cells ?? [])
           .filter((c) => c.dof).map((c) => scaled(c.dof!, c.factor))
-          .map((r) => ({ value: r.value, esd: r.esd }));
+          .map((r) => ({ value: drawnU(r.value, r.esd), esd: r.esd }));
         if (us.length) out.set(`${item.key}:u`, slotsFor(us, false));
       }
     }
@@ -387,10 +395,30 @@
     }
     return bad;
   });
-  const touched = $derived(valueState.touched + varyEdits.size + holdEdits.size
+  const touched = $derived([...nameEdits.values()].reduce((n, f) => n + Object.keys(f).length, 0)
+    + valueState.touched + varyEdits.size + holdEdits.size
     + limitEdits.size + restraintEdits.size + positionEdits.size + tieEdits.size
     + varEdits.size + equalEdits.size);
-  const invalid = $derived([...valueState.invalid, ...positionInvalid, ...limitInvalid]);
+  const nameInvalid = $derived(nameRefused ? [{ path: nameRefused.where, why: nameRefused.why }] : []);
+  const invalid = $derived([...valueState.invalid, ...positionInvalid, ...limitInvalid, ...nameInvalid]);
+
+  // the typed names are asked about as they change, whatever changed them (an
+  // edit left by a click elsewhere, a restored copy, ⌘Z), so a refused one
+  // turns red where it stands and Apply waits on it. They are asked about
+  // again as the model is re-read, since a label another atom held may be free
+  $effect(() => {
+    void structure;
+    const asked = nameEdits;
+    if (!asked.size) {
+      nameRefused = null;
+      return;
+    }
+    let current = true;
+    void askNames(asked).then((answer) => {
+      if (current) nameRefused = answer;
+    });
+    return () => { current = false; };
+  });
 
   $effect(() => {
     const first = invalid[0];
@@ -402,7 +430,10 @@
   });
 
   /** What the atom tables need, measured after each load draws them: each
-   *  table's own width with its columns at their content, against its box.
+   *  table's own width with its columns at their content, against its box, as
+   *  drawn and again with each coordinate a fit can move at the width its
+   *  fitted form takes (`.asfitted`). With that room a refinement widens no
+   *  table past the panel it opened in (WP-2388).
    *  The table is laid out once more at `max-content` and put back in the
    *  same task, so nothing is painted in between. A U^ij matrix counts only
    *  where an atom has one, since it is drawn only there. The report goes as
@@ -417,15 +448,18 @@
       onatomwidth(null, at);
       return;
     }
-    let extra = -Infinity;
+    const extra = { drawn: -Infinity, fitted: -Infinity };
     for (const box of boxes) {
       const table = box.querySelector<HTMLElement>("table.atomtab");
       if (!table) continue;
-      table.style.width = "max-content";
-      extra = Math.max(extra, table.getBoundingClientRect().width - box.clientWidth);
-      table.style.width = "";
+      const over = () => table.getBoundingClientRect().width - box.clientWidth;
+      table.classList.add("atcontent");
+      extra.drawn = Math.max(extra.drawn, over());
+      table.classList.add("asfitted");
+      extra.fitted = Math.max(extra.fitted, over());
+      table.classList.remove("atcontent", "asfitted");
     }
-    onatomwidth(Number.isFinite(extra) ? extra : null, at);
+    onatomwidth(Number.isFinite(extra.drawn) ? extra : null, at);
   });
 
   async function load() {
@@ -435,6 +469,7 @@
       const [p, s] = await Promise.all([api.params(), api.structure()]);
       served = normalize(p.parameters);
       nFree = p.n_free;
+      live = !!p.live;
       functions = p.functions ?? [];
       // a pending edit on a path the working state no longer has can never
       // apply, and would get every Apply refused (and the Background band, a
@@ -466,6 +501,14 @@
     load();
   });
 
+  /** The rows were read while a run held the model. Its last node lands before
+   *  its result does, so they can be the fitted values with no esds (WP-2388). */
+  let live = $state(false);
+  // the head will not move again for that run, so its end reads them once more
+  $effect(() => {
+    if (live && !busy) void untrack(load);
+  });
+
   function clearPending() {
     edits = new Map();
     varyEdits = new Map();
@@ -473,6 +516,7 @@
     limitEdits = new Map();
     restraintEdits = new Map();
     positionEdits = new Map();
+    nameEdits = new Map();
     tieEdits = new Map();
     varEdits = new Map();
     equalEdits = new Map();
@@ -525,6 +569,7 @@
     const positions = Object.fromEntries([...positionEdits].map(([atom, fields]) =>
       [atom, ["x", "y", "z"].map((axis) => axis in fields ? Number(fields[axis]) : null)]));
     if (positionEdits.size) body.positions = positions;
+    if (nameEdits.size) body.atoms = Object.fromEntries(nameEdits);
     if (varEdits.size) body.variables = variablesBody();
     if (tieEdits.size) body.ties = Object.fromEntries(tieEdits);
     if (equalEdits.size) body.equal = equalGroups();
@@ -587,12 +632,25 @@
     for (const name of Object.keys(declared).filter((n) => declared[n] === null)) {
       say("call", `ref.remove_variable(${JSON.stringify(name)})`);
     }
+    const renamed = [...nameEdits].flatMap(([atom, fields]) => {
+      const [, phase, , j] = atom.split(".");
+      return Object.entries(fields).map(([field, text]) =>
+        `structure.phases[${phase}].atoms[${j}].${field} = ${JSON.stringify(text)}`);
+    });
     // what the verbs warned, under the calls (WP-2303)
-    for (const line of warned(landed)) say("output", line);
+    const warnings = warned(landed);
     clearPending();
     // a limit, a restraint and a position change the structure as well as the
     // rows, so the whole panel re-reads
     await load();
+    if (renamed.length) {
+      // the last node of the Apply, and a whole-model edit as the menus' are:
+      // the script repeats it with the structure as it now stands
+      const echo = `${renamed.join("; ")}  # ref.edit(structure=…)`;
+      say("call", echo, structureScript(structure));
+      onmoved();
+    }
+    for (const line of warnings) say("output", line);
     return true;
   }
 
@@ -608,9 +666,9 @@
    *  surface removed or redefined those paths (the Background graph's Type
    *  and Terms, WP-2218 review; any instrument edit's `ended`, WP-2229), so
    *  Apply would be refused on them, or land on the new model's path of the
-   *  same name. All six kinds go: values, flags, holds, limits, restraints,
-   *  and positions, which are keyed by atom and asked about by the
-   *  coordinate paths they set. Returns the keys dropped. */
+   *  same name. Every kind goes: values, flags, holds, limits, restraints,
+   *  ties, and positions and names, which are keyed by atom and asked about
+   *  by the atom's coordinate paths. Returns the keys dropped. */
   export function dropPending(gone: (key: string) => boolean): string[] {
     const dropped: string[] = [];
     const keep = <V,>(m: Map<string, V>, ended = (key: string, _v: V) => gone(key)
@@ -627,6 +685,7 @@
     restraintEdits = keep(restraintEdits);
     positionEdits = keep(positionEdits,
                          (atom, fields) => Object.keys(fields).some((axis) => gone(`${atom}.${axis}`)));
+    nameEdits = keep(nameEdits, (atom) => gone(`${atom}.x`));
     tieEdits = keep(tieEdits);
     equalEdits = keep(equalEdits, (follower, source) => gone(follower) || gone(source));
     if (dropped.length) say("comment", `# pending edits dropped: ${[...new Set(dropped)].sort().join(", ")}`);
@@ -658,7 +717,7 @@
    *  the shell's writer follow every change, a retyped value included. */
   export function draft(): ParamsDraft | null {
     const all = [edits, varyEdits, holdEdits, limitEdits, restraintEdits, positionEdits,
-                 tieEdits, varEdits, equalEdits];
+                 nameEdits, tieEdits, varEdits, equalEdits];
     if (all.every((m) => m.size === 0)) return null;
     return {
       edits: Object.fromEntries(edits),
@@ -667,6 +726,7 @@
       limits: Object.fromEntries(limitEdits),
       restraints: Object.fromEntries(restraintEdits),
       positions: Object.fromEntries(positionEdits),
+      atoms: Object.fromEntries(nameEdits),
       ties: Object.fromEntries(tieEdits),
       variables: Object.fromEntries(varEdits),
       equal: Object.fromEntries(equalEdits),
@@ -683,6 +743,7 @@
     limitEdits = new Map(Object.entries(d.limits ?? {})) as Map<string, Limits>;
     restraintEdits = new Map(Object.entries(d.restraints ?? {})) as Map<string, Restraint>;
     positionEdits = new Map(Object.entries(d.positions ?? {}));
+    nameEdits = new Map(Object.entries(d.atoms ?? {}));
     varEdits = new Map(Object.entries(d.variables ?? {}));
     tieEdits = new Map(Object.entries(d.ties ?? {}));
     equalEdits = new Map(Object.entries(d.equal ?? {}));
@@ -873,8 +934,6 @@
     }
     const aniso = siteOf(m.phase, m.atom)?.aniso ?? false;
     return [
-      { id: "rename", label: "Rename…", ...gate },
-      { id: "species", label: "Change species…", ...gate },
       { id: "aniso", label: "Anisotropic ADPs", checked: aniso, ...gate },
       "-",
       { id: "delete", label: "Delete", ...gate },
@@ -930,17 +989,7 @@
     const { phase, atom } = m;
     const a = structure?.phases?.[phase]?.atoms?.[atom];
     if (!a) return;
-    if (id === "rename" || id === "species") {
-      const field = id === "rename" ? "label" : "species";
-      ask = { at, label: id === "rename" ? `Rename ${a.label}` : `Change the species of ${a.label}`,
-              submit: id === "rename" ? "Rename" : "Change",
-              fields: [{ id: field, label: id === "rename" ? "Label" : "Species",
-                         value: a[field] ?? "", mono: true }],
-              send: (v) => editStructure((s) => { s.phases[phase].atoms[atom][field] = v[field].trim(); },
-                `${a.label}: ${field}`,
-                `structure.phases[${phase}].atoms[${atom}].${field} = ${JSON.stringify(v[field].trim())}  # ref.edit(structure=…)`,
-                v[field].trim() ? "" : `An atom needs a ${field}.`) };
-    } else if (id === "aniso") {
+    if (id === "aniso") {
       void toggleAniso(`phases.${phase}.atoms.${atom}`, !(siteOf(phase, atom)?.aniso ?? false));
     } else if (id === "delete") {
       void deleteAtom(phase, atom, a.label);
@@ -1053,6 +1102,9 @@
 
   const COORD = /^(phases\.\d+\.atoms\.\d+)\.(x|y|z)$/;
 
+  /** a U^ij element, as its component or its DOF */
+  const U_PATH = /^phases\.\d+\.atoms\.\d+\.(u\d\d|adp\.\d+)$/;
+
   function pendingText(key: string): string | undefined {
     const m = COORD.exec(key);
     if (m) return positionEdits.get(m[1])?.[m[2]];
@@ -1086,7 +1138,8 @@
       return { parts: { int: text, frac: "", tail: "", exp: null }, edited: true, bad };
     }
     const shown = scaled(row, factor);
-    return { parts: numParts(shown.value, shown.esd, sci), edited: false, bad: "" };
+    const drawn = U_PATH.test(row.path) ? drawnU(shown.value, shown.esd) : shown.value;
+    return { parts: numParts(drawn, shown.esd, sci), edited: false, bad: "" };
   }
 
   function unitOf(row: ParamRow): string {
@@ -1333,7 +1386,70 @@
     openEditor(event.currentTarget as HTMLElement, keys);
   }
 
+  type NameField = "label" | "species";
+  const NAME = /^(phases\.(\d+)\.atoms\.(\d+))\.(label|species)$/;
+  /** the editor is on an atom's label or species */
+  const nameOpen = $derived(!!editor && NAME.test(editor.keys[0]));
+
+  /** The pending names with `text` typed into `key`; the stored text is no edit. */
+  function withName(key: string, text: string): Map<string, AtomNames> {
+    const [, atom, phase, j, field] = NAME.exec(key)!;
+    const fields: AtomNames = { ...(nameEdits.get(atom) ?? {}) };
+    if (text === structure?.phases?.[+phase]?.atoms?.[+j]?.[field]) delete fields[field as NameField];
+    else fields[field as NameField] = text;
+    const next = new Map(nameEdits);
+    if (Object.keys(fields).length) next.set(atom, fields);
+    else next.delete(atom);
+    return next;
+  }
+
+  /** What the server refuses in these names, on a copy, or null. A run in
+   *  flight answers nothing about them, and Apply waits on it anyway. */
+  async function askNames(asked: Map<string, AtomNames>): Promise<{ where: string; why: string } | null> {
+    if (!asked.size) return null;
+    try {
+      await api.checkAtoms(Object.fromEntries(asked));
+      return null;
+    } catch (exc) {
+      if (exc instanceof ApiError && exc.busy) return null;
+      return { where: (exc instanceof ApiError && exc.where[0]) || "", why: (exc as Error).message };
+    }
+  }
+
+  /** Enter or Tab on a name: ask the server first, so a refusal keeps the
+   *  editor open with the reason, as a formula's does. A refusal of another
+   *  pending name is drawn at that name's cell and keeps no editor open. Tab
+   *  then opens the row's other name, and Enter puts the focus back on the
+   *  cell. */
+  async function enterName(tab: -1 | 0 | 1) {
+    if (!editor) return;
+    const key = editor.keys[0], text = editorText.trim();
+    const answer = text === editor.opened ? null : await askNames(withName(key, text));
+    if (!editor || editor.keys[0] !== key || editorText.trim() !== text) return;
+    if (answer && (answer.where === key || !NAME.test(answer.where))) {
+      editor.error = answer.why;
+      return;
+    }
+    closeEditor(true);
+    const other = tab === 1 ? key.replace(/\.label$/, ".species") : key.replace(/\.species$/, ".label");
+    const cell = (path: string) =>
+      scroller?.querySelector<HTMLElement>(`button.ink[data-path="${CSS.escape(path)}"]`);
+    if (tab && other !== key) openEditor(cell(other)!, [other]);
+    else if (tab) {
+      // past the row's names, Tab goes where it would have from the cell
+      const stops = [...scroller!.querySelectorAll<HTMLElement>("button, input, [tabindex='0']")]
+        .filter((e) => e.tabIndex >= 0 && !(e as HTMLButtonElement).disabled);
+      stops[stops.indexOf(cell(key)!) + tab]?.focus();
+    } else queueMicrotask(() => cell(key)?.focus());
+  }
+
   function currentText(key: string): string {
+    const name = NAME.exec(key);
+    if (name) {
+      const field = name[4] as NameField;
+      return nameEdits.get(name[1])?.[field]
+        ?? structure?.phases?.[+name[2]]?.atoms?.[+name[3]]?.[field] ?? "";
+    }
     const source = equalEdits.get(key);
     if (source !== undefined) return `= ${formulaName(source, names)}`;
     const formula = tieEdits.get(key);
@@ -1366,7 +1482,9 @@
     nameAt = 0;
     namesHidden = false;
     editor = { keys, opened: text, left, top: rect.top, width, height: rect.height,
-               below: rect.bottom + 180 < window.innerHeight, error: "", offer: null };
+               below: rect.bottom + 180 < window.innerHeight,
+               // a name refused earlier opens on its reason
+               error: nameRefused?.where === keys[0] ? nameRefused.why : "", offer: null };
     queueMicrotask(() => {
       editorInput?.focus();
       editorInput?.select();
@@ -1380,6 +1498,10 @@
     if (!editor) return true;
     const text = editorText.trim();
     if (text === editor.opened) return true;                  // untouched
+    if (nameOpen) {
+      nameEdits = withName(editor.keys[0], text);
+      return true;
+    }
     if (editor.keys.length > 1 && text === "") return true;   // "Mixed", untouched
     const tiedKey = (k: string) => !!tieEdits.get(k) || !!byPath.get(k)?.tie?.user
       || equalEdits.has(k);
@@ -1724,6 +1846,11 @@
   }
 
   function editorKey(event: KeyboardEvent) {
+    if (nameOpen && (event.key === "Enter" || event.key === "Tab")) {
+      event.preventDefault();
+      void enterName(event.key === "Enter" ? 0 : event.shiftKey ? -1 : 1);
+      return;
+    }
     // the name list's keys go first, before the editor's own Enter and Escape
     if (nameEntries.length) {
       const typed = (editorText.slice(0, caret).match(/[A-Za-z_][\w.]*$/) ?? [""])[0];
@@ -1812,7 +1939,7 @@
    *  sets, and not a user variable, which a formula reads */
   const canFormula = $derived(!!editRow && !COORD.test(editRow.path)
     && !editRow.path.startsWith("vars.") && (!editRow.tie || !!editRow.tie.user));
-  const formulaOn = $derived(isFormula(editorText));
+  const formulaOn = $derived(isFormula(editorText) && !nameOpen);
   /** the formula editor is wider, the prototype's 32ch (round 10b) at the
    *  editor's own 8 px a character */
   const editorWidth = $derived(editor ? (formulaOn ? Math.max(editor.width, 32 * 8) : editor.width) : 0);
@@ -2152,6 +2279,22 @@
   {/if}
 {/snippet}
 
+<!-- an atom's label or species: a tinted cell that opens the panel's editor,
+     as its numbers are (the maintainer, 2026-12-19) -->
+{#snippet nameCell(atom: AtomRow, field: NameField)}
+  {@const key = `${atom.path}.${field}`}
+  {@const typed = nameEdits.get(atom.path)?.[field]}
+  {@const bad = nameRefused?.where === key ? nameRefused.why : ""}
+  {#if busy}
+    <span class="ink name fixed" data-path={key}>{typed ?? atom[field]}</span>
+  {:else}
+    <button class="ink name" class:edited={typed !== undefined} class:bad={bad !== ""}
+      class:open={editor?.keys.includes(key)} data-path={key} title={bad || null}
+      onclick={(e) => { picked = new Set(); openEditor(e.currentTarget, [key]); }}
+      >{typed ?? atom[field]}</button>
+  {/if}
+{/snippet}
+
 {#snippet cellBox(atom: AtomRow, dof: ParamRow | null, column: string)}
   {#if dof && !atomHeld(atom)}
     <input type="checkbox" class="vary" checked={varyOf(dof, varyEdits)} disabled={busy}
@@ -2226,10 +2369,10 @@
                  question of 2026-12-17) -->
             <td class="aname"><button class="ib more" aria-label="{atom.label} actions" aria-haspopup="menu"
                 aria-expanded={menu?.kind === "atom" && menu.phase === item.phase && menu.atom === atom.index}
-                title="Rename, change the species, anisotropic ADPs, delete"
+                title="Anisotropic ADPs, delete"
                 onclick={(e) => toggleMenu({ kind: "atom", phase: item.phase, atom: atom.index,
-                  at: below(e.currentTarget), anchor: e.currentTarget })}>{@render dots()}</button>{atom.label}</td>
-            <td>{atom.species}</td>
+                  at: below(e.currentTarget), anchor: e.currentTarget })}>{@render dots()}</button>{@render nameCell(atom, "label")}</td>
+            <td>{@render nameCell(atom, "species")}</td>
             <td class="site" title={atom.siteSymmetry ? `site symmetry ${atom.siteSymmetry}` : null}>{atom.wyckoff}</td>
             <td class="lk">
               {#if atom.dofs.length}
@@ -2243,7 +2386,7 @@
             </td>
             {#each AXES as axis (axis)}
               {@const cell = atom[axis]}
-              <td class="v" class:faint={atomHeld(atom)}><span class="cv">
+              <td class="v pos" class:faint={atomHeld(atom)}><span class="cv">
                 <span class="slot">{@render cellBox(atom, cell.dof, `${item.key}:${axis}`)}</span>
                 {#if cell.row}{@render value(cell.row, `${item.key}:${axis}`, false)}{/if}
               </span></td>
@@ -2261,16 +2404,22 @@
             {@const adp = atom.adp}
             {@const tensor = adpRows(atom)}
             {@const tensorState = groupState(tensor)}
-            <!-- the U^ij matrix opens under an anisotropic atom (WP-2214 row
-                 130), its rows and columns under x, y and z. The upper
+            {@const foldKey = `${atom.path}.adp`}
+            {@const shown = isOpen(foldKey)}
+            <!-- an anisotropic atom's U^ij is a child of its atom (the
+                 maintainer, 2026-12-19): its head is a group's head, once
+                 indented, with the chevron in the gutter, the box that
+                 frees every element the site allows, and the free count. The
+                 box stays in plan mode, where a group's gives way to its
+                 stage's badge, since it stands in for the atom's Biso box,
+                 which stays (WP-2388). The matrix opens beside it (WP-2214
+                 row 130), its rows and columns under x, y and z. The upper
                  triangle only, since U is symmetric by definition. Each
                  element is named, a free one carries its number and a tied
                  one names what it equals (the maintainer's rulings of
-                 2026-12-17). Brackets set the six as one matrix, and one box
-                 at its left frees or fixes the whole tensor, as GSAS-II's
-                 per-atom U flag does; one element at a time is the matrix's
-                 own menu -->
-            {#each MATRIX as line, r (r)}
+                 2026-12-17). Brackets set the six as one matrix; one element
+                 at a time is the matrix's own menu -->
+            {#each shown ? MATRIX : MATRIX.slice(0, 1) as line, r (r)}
               <tr class="uij" data-adp={r === 0 ? atom.path : undefined}
                 oncontextmenu={(e) => adpMenu(e, item.phase, atom.index, atom.path)}>
                 <td class="aname">{#if r === 0}<button class="ib more" aria-label="{atom.label} Uij actions"
@@ -2279,30 +2428,35 @@
                     title="Refine one element at a time"
                     onclick={(e) => toggleMenu({ kind: "adp", phase: item.phase, atom: atom.index,
                       path: atom.path, at: below(e.currentTarget), anchor: e.currentTarget })}
-                    >{@render dots()}</button><Help for={paramKey(adp.cells[0].component?.help_key
-                  ?? adp.dofs[0]?.help_key ?? null)}>U<sub>ij</sub></Help>{/if}</td>
-                <td></td>
-                <td></td>
-                <td class="lk">{#if r === 0 && tensor.length && staged}{@render badge(tensor, `${atom.label}'s whole Uij`)}{:else if r === 0 && tensor.length}<input type="checkbox" class="vary"
+                    >{@render dots()}</button><button class="pick ut" aria-expanded={shown}
+                    aria-label="{atom.label} Uij" onclick={() => toggleOpen(foldKey)}><span class="chev"
+                    class:down={shown} aria-hidden="true">›</span><span>U<sub>ij</sub></span></button>{/if}</td>
+                <td colspan="3">{#if r === 0}<span class="cv">{#if tensor.length}<input type="checkbox" class="vary"
                   checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
                   aria-label="refine {atom.label}'s whole Uij"
-                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)} />{/if}</td>
-                {#each line as at, j (j)}
-                  <td class="v m" class:top={r === 0} class:end={r === 2} class:open={j === 0}
-                    class:shut={j === 2}>{#if at !== null}
-                    {@const cell = adp.cells[at]}
-                    <span class="cv" data-u={cell.label} data-row={cell.dof?.path}>
-                      <span class="ul">{cell.label}</span>
-                      {#if cell.dof}{@render value(cell.dof, `${item.key}:u`, false)}
-                      {:else if cell.relation}<span class="rel" class:mono={cell.relation === "0"}>{cell.relation}</span>
-                      {:else if cell.component}{@render value(cell.component, `${item.key}:u`, false)}{/if}
-                    </span>
-                  {/if}</td>
-                {/each}
-                <!-- the unit stands beside the whole matrix, centred on its
-                     three rows (the maintainer, round 3, 2026-12-18) -->
-                {#if r === 0}<td class="uunit" rowspan="3"><span class="muted">Å²</span></td>{/if}
-                <td></td>
+                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)} />{/if}<span
+                  class="muted">{freeIn(adp.dofs)}</span></span>{/if}</td>
+                {#if shown}
+                  {#each line as at, j (j)}
+                    <td class="v m" class:top={r === 0} class:end={r === 2} class:open={j === 0}
+                      class:shut={j === 2}>{#if at !== null}
+                      {@const cell = adp.cells[at]}
+                      <span class="cv" data-u={cell.label} data-row={cell.dof?.path}>
+                        <span class="ul"><Help for={paramKey(cell.component?.help_key
+                          ?? cell.dof?.help_key ?? null)}>{cell.label}</Help></span>
+                        {#if cell.dof}{@render value(cell.dof, `${item.key}:u`, false)}
+                        {:else if cell.relation}<span class="rel" class:mono={cell.relation === "0"}>{cell.relation}</span>
+                        {:else if cell.component}{@render value(cell.component, `${item.key}:u`, false)}{/if}
+                      </span>
+                    {/if}</td>
+                  {/each}
+                  <!-- the unit stands beside the whole matrix, centred on its
+                       three rows (the maintainer, round 3, 2026-12-18) -->
+                  {#if r === 0}<td class="uunit" rowspan="3"><span class="muted">Å²</span></td>{/if}
+                  <td></td>
+                {:else}
+                  <td colspan="5"></td>
+                {/if}
               </tr>
             {/each}
           {/if}
@@ -2427,14 +2581,17 @@
   tabindex="-1" aria-hidden="true" />
 
 {#if editor}
-  <input class="editor mono" class:fx={formulaOn} bind:this={editorInput} bind:value={editorText}
+  <input class="editor" class:mono={!nameOpen} class:fx={formulaOn} bind:this={editorInput} bind:value={editorText}
     placeholder={editor.keys.length > 1 ? "Mixed" : ""}
     style:left="{Math.max(8, Math.min(editor.left, window.innerWidth - editorWidth - 8))}px"
     style:top="{editor.top}px"
     style:width="{editorWidth}px"
     style:height="{editor.height}px"
     onkeydown={editorKey} onblur={editorBlur} oninput={editorInputEvent}
-    onkeyup={editorMoved} onclick={editorMoved} aria-label="value" />
+    onkeyup={editorMoved} onclick={editorMoved} autocomplete="off" spellcheck="false"
+    aria-label={nameOpen ? NAME.exec(editor.keys[0])![4] : "value"} />
+  <!-- an atom's name has no settings, so its popover holds a refusal alone -->
+  {#if !nameOpen || editor.error}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div id="value-popover" class="popover-panel" class:wide={formulaOn && nameEntries.length > 0}
     role="group" aria-label="value settings"
@@ -2549,6 +2706,7 @@
         onclick={() => makeOffered(path)}>Make {formulaName(path, names)} a user variable</button>{/if}
     </span></div>{/if}
   </div>
+  {/if}
 {/if}
 
 <style>
@@ -2805,6 +2963,28 @@
     user-select: none;
   }
 
+  /* an atom's label and species, in the words' face, each as wide as its
+     column, so the boxes line up as the numbers' do. The tint reaches into
+     the columns' gap, so the text keeps its column's left edge and the cells
+     cost the table no width. The label's box starts where the row's ⋯ ends */
+  .atomtab .ink.name {
+    display: block;
+    width: calc(100% + 10px);
+    margin: 0 -5px;
+    padding: 1px 4px;
+    font-family: inherit;
+  }
+
+  .atomtab .aname .ink.name {
+    width: calc(100% + 7px);
+    margin-left: -2px;
+    padding-left: 1px;
+  }
+
+  .ink.name.fixed {
+    color: var(--fg);
+  }
+
   .ink:hover {
     background: var(--hover);
   }
@@ -2984,6 +3164,18 @@
     white-space: nowrap;
   }
 
+  /* as the panel's opening width measures it (the effect that calls
+     `onatomwidth`): the columns at their content, and a movable coordinate
+     with room for four decimals and a two-figure esd, 0.3395(12), which a
+     powder's esd of 1e-4 to 1e-3 gives. A U^ij, 0.0188(39), is no wider */
+  .atomtab:global(.atcontent) {
+    width: max-content;
+  }
+
+  .atomtab:global(.asfitted) .pos .ink:not(.fixed) .frac {
+    min-width: 8ch;
+  }
+
   /* the prototype's table: 32 px rows, 18 px between columns, the header in
      the muted colour at the words' size and weight (WP-2253) */
   .atomtab th,
@@ -3008,8 +3200,15 @@
     position: sticky;
     left: 0;
     z-index: 1;
+    padding-right: 13px;
     padding-left: 26px;
     background: var(--bg);
+  }
+
+  /* 5 px of the gap is the Species cell's own, so the sticky name cell does
+     not cover the left end of its tint */
+  .atomtab .aname + * {
+    padding-left: 5px;
   }
 
   /* a selected atom row takes the selection tint the other tables' rows do;
@@ -3020,6 +3219,15 @@
 
   .atomtab tr.sel td {
     background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  }
+
+  /* the U^ij head sits once in from its atom, as a group's rows do from
+     their head: the chevron under the atom's name, the name at 44 px */
+  .atomtab .ut {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--row-h);
   }
 
   /* a tied U^ij element names what it equals, greyed as a held value is */
@@ -3085,6 +3293,13 @@
   /* square brackets set the six elements as one matrix (the maintainer asked
      for the tensor to read as one, 2026-12-17). Drawn in the columns'
      padding, so they cost the table no width */
+  /* an element's name is a little wider than the box it stands in for, so
+     its gap is smaller: the matrix then asks no more width than the
+     coordinates above it, and opening one never widens the table */
+  .atomtab td.m .cv {
+    gap: 4px;
+  }
+
   .atomtab td.m {
     position: relative;
   }
