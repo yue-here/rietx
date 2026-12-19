@@ -361,6 +361,8 @@ A bond under a per-pattern or parametric cell restrains the bond as each pattern
 A `ValueRestraint` path with a `pattern.<h>.` prefix is refused, because a restraint on one pattern alone is not built.
 
 `PatternResult.restraints` reports each pattern's copy of the structure against every restraint, and `RefinementResult.restraints` mirrors pattern 0's.
+A restraint the pattern holds of its own is read at that pattern's values, and a shared one at pattern 0's, the row the fit held.
+The two readings differ for a shared size coefficient, which each pattern carries at its own wavelength ([Size in a joint fit](derived.md#size-in-a-joint-fit)), so the shared row's deviation is the one measured in pattern 0's units, where its target is.
 Each pattern's report lists the shared restraints too, so its `RestraintReport.restraint_chi2` counts them, and a sum over patterns counts a shared restraint once per pattern.
 `RESTRAINT_TENSION` follows the placement rule below.
 A restraint on the shared structure raises it once at the top level, and a per-pattern one on its pattern's list.
