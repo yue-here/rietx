@@ -2,7 +2,6 @@
 
 Milestone: gui-overhaul · Status: ✅ 2026-12-19 — Together or Staged, the plan as comments, and a last-run line; Yue approved the screens and the words; PR #2379
 Depends on: —
-Priority: P2 2026-12-19 — the maintainer's own list of GUI improvements, in the open milestone
 
 ## Goal
 
