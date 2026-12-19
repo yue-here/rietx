@@ -121,6 +121,22 @@ def test_decline_moves_nothing_and_deletes_nothing(window):
     assert str(attach(state_dir=state)).count("(declined)") == 2
 
 
+def test_auto_does_not_bring_back_a_fit_the_person_undid(window):
+    """Undo is a plain checkout, and the step it lands on is on the line of the
+    agent's next proposal."""
+    session, state, _ = window
+    session.agent_mode({"mode": "auto"})
+    live = attach(state_dir=state)
+    mine, copy = _head(session), live.copy_project()
+    _edit(copy, 0.002)
+    assert live.propose(copy, "try 1").status == "accepted"
+    session.history_checkout({"node_id": mine})
+    _edit(copy, 0.003)
+    out = live.propose(copy, "try 2")
+    assert (out.status, out.waiting_because) == ("waiting", WAITING["declined"])
+    assert _head(session) == mine
+
+
 def test_auto_takes_each_and_go_back_returns_to_the_persons_own_step(window):
     session, state, _ = window
     session.agent_mode({"mode": "auto"})

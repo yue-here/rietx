@@ -80,7 +80,7 @@ WAITING = {
     "moved": "the window is in auto mode, and the person has gone on to another "
              "step since the one your copy started from, so it asks them",
     "declined": "the window is in auto mode, and your steps go on from a proposal "
-                "the person declined, so it asks them",
+                "the person declined or went back from, so it asks them",
 }
 
 _SETTINGS = ("mode", "two_theta_limits", "excluded_regions")
@@ -423,8 +423,10 @@ class AttachedGui:
                 node: str = "head") -> Proposal:
         """Offer your copy's step ``node`` to the person, as a branch.
 
-        ``project`` is what :meth:`copy_project` returned, or its path.  ``why`` is the
-        sentence the person reads beside the branch.  The steps between their
+        ``project`` is what :meth:`copy_project` returned, or its path.  ``node``
+        is the step your copy stands at unless you name one, so name it after a
+        side trial.  ``why`` is the sentence the person reads in the window's
+        notice and beside the step, so say it in one.  The steps between their
         history and ``node`` are added to it.  In approval mode their working
         state stays where it is.  In auto mode it moves to ``node``, unless
         :attr:`Proposal.waiting_because` says why the window asks them instead.

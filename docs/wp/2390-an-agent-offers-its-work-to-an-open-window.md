@@ -173,12 +173,12 @@ The viewer (2391), any change to the page, the extension, a key on the routes, a
 
 ## Follow-ons
 
-Rows, to be filed as WPs. The two modes are WP-2392, so row B builds the notice around them.
+Rows, to be filed as WPs. The two modes and the notice are WP-2392, so row B keeps the name of who made a step.
 
 | Row | What it builds | After |
 |---|---|---|
 | A | the page tells the server what the person has zoomed and selected; `attach()` carries it | the GUI pieces in flight |
-| B | an offer announces itself on the page, with its reason, Rwp, Compare, Make current and a way to dismiss it; a step names who made it (stored format, so the maintainer's) | A soft |
+| B | a step names who made it (stored format, so the maintainer's), and the notice then says which agent proposes | 2392 |
 | C | one writer, enforced: a project says who is writing it, a second writer is refused or opens to watch, and an agent hands over to a person. It repairs the silent loss two windows cause today | 2391 |
 | D | one check in front of every route: a token from the private record, carried by the page's own address | — |
 | E | the Claude Desktop extension. Accepted when session 5 of the milestone holds: an agent doing a Python task in the desktop app's Code tab, extension installed, does not call it. Headless runs gave 0 calls in 5 with the present wording; the Code tab is untested. Windows is untested too | B, D |

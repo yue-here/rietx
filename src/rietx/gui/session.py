@@ -5080,8 +5080,9 @@ class GuiSession:
         if head not in line:
             return "moved"
         new = set(line) - set(tree.ancestors(head))
-        if any(tree.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) == "declined"
-               for k in new):
+        # an accepted one is off the person's line only because they left it,
+        # by Go back or an undo, and auto would otherwise bring it straight back
+        if any(PROPOSAL_ANSWER_NOTE in tree.nodes[k].notes for k in new):
             return "declined"
         return None
 

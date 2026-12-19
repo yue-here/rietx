@@ -488,7 +488,7 @@ def _handler(session: GuiSession, holder: dict):
             return self.rfile.read(length) if length else b""
 
         def _origin_ok(self) -> bool:
-            """Reject cross-site drivers; a same-origin fetch sends no Origin.
+            """Reject cross-site drivers; a same-origin GET sends no Origin.
 
             The check is the one thing standing between a localhost API and any
             page the user happens to have open, since a browser will resolve a

@@ -231,6 +231,27 @@ The transition is meant to be gradual. The project the GUI made is an ordinary
 `.rex` directory ([](../concepts/project.md)), so open it from Python and the history the GUI
 wrote is the history `Refinement.history` gives you.
 
+### An agent beside the window
+
+A script or a coding agent on the same computer can work with the project you have
+open. `attach` finds the window, and everything after it happens in a copy:
+
+<!-- api-doc: no-exec — needs a window open on the reader's computer -->
+```python
+from rietx.gui import attach
+
+live = attach()
+print(live)                  # the project, its current step, and the mode
+copy = live.copy_project()   # a Project of the agent's own
+copy.fit(plan="mccusker_structural")
+proposal = live.propose(copy, "Atom positions refined too")
+print(proposal)              # whether it waits for you, and why
+```
+
+What the window then shows is [An agent's proposals](#an-agents-proposals).
+`live.proposal_mode` reads the mode you chose, and `proposal.status` is `waiting` or
+`accepted`. In Auto, `accepted` says the window took it, and you may not have looked yet.
+
 ## The routes
 
 The server is the Python standard library's `http.server`, bound to `127.0.0.1`. Every response is JSON

@@ -35,7 +35,7 @@ Surveyed 2026-12-19 from each product's own pages:
 | Unapplied edits are read from the recovery copy. In auto the page writes it at the first edit, where it otherwise waits half a second | one authority for what is typed and not applied (WP-2209) | a second report from the page |
 | A proposal made while a fit runs waits for the fit, up to a minute, and then asks the person, in either mode. A longer fit refuses it as before | the run numbers its steps in the same history, so nothing can be added beside it; one call then does the job | refuse at once, and have the agent try again |
 | Decline deletes nothing. It writes `declined` in the branch's notes, and the branch stays in History | the history only grows; `notes` is an open dict, so no stored format changes | remove the branch, or hide it |
-| A proposal built on a declined one asks, in auto too | the person has said no to part of it | take it, since they chose auto |
+| A proposal built on one the person declined or left, by Go back or ⌘Z, asks, in auto too | the person has said no to part of it, and auto would bring it back seconds after the undo | take it, since they chose auto |
 | Switching to auto takes nothing that is already waiting | the choice is about what comes next; the notice still has Accept | accept the waiting one |
 | One notice, changed in place. In auto it counts the proposals taken since the person last acted, and Go back returns to their own step | Copilot and Codex show several changes as one summary with one undo. ⌘Z still takes back one at a time | a notice for each |
 | Accept leaves the same notice with Go back that auto leaves, until the person's next step or × | one state to learn; ⌘Z cannot return to a step the branch did not start from | no notice after Accept |

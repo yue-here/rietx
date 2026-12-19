@@ -39,7 +39,7 @@ export const HELD_WORDS: Record<string, string> = {
   running: "Your fit was running.",
   unapplied: "You have unapplied edits.",
   moved: "You have gone on since.",
-  declined: "It builds on one you declined.",
+  declined: "It builds on one you left.",
 };
 
 export function noticeTitle(n: Notice): string {

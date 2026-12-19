@@ -91,7 +91,7 @@ it and cannot set it.
 In Auto the window still asks you in four cases, and the notice names the one that
 applies. You have edits you have not applied. Your own fit was running. You have
 gone on to another step since the agent took its copy. The proposal builds on one you
-declined.
+declined or went back from.
 
 One notice stands for several proposals when an agent offers each fit as it
 finishes, and it counts them. `Go back` then returns to the step you were at before the
