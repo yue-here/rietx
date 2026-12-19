@@ -3235,9 +3235,11 @@ open window.
 
 ### Practice adds up to
 
-- **One process owns the session.** Where two hold it, one overwrites the other. marimo and
-  Jupyter AI both gave up merging simultaneous edits in 2026, after lost work
-  ([marimo #11625](https://github.com/marimo-team/marimo/pull/11625)).
+- **One process owns the session.** Where two hold it, one overwrites the other. marimo removed
+  its merging of simultaneous edits in 2026, as complexity "with little benefit"
+  ([#11625](https://github.com/marimo-team/marimo/pull/11625)). Jupyter AI made its own optional
+  after reports of data loss
+  ([roadmap](https://github.com/jupyterlab/jupyter-ai/blob/main/docs/source/roadmap/completed/decouple-rtc.md)).
 - **A private file per server tells a script where the window is.** marimo, Jupyter and Claude
   Code agree on it. Asking a person for a port is the older way.
 - **A local address is no protection by itself.** Web pages, other users of the machine and a
