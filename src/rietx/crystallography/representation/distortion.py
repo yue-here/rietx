@@ -70,10 +70,13 @@ Conventions, each of which a caller can get wrong silently:
    parent with no measured cell.  The two differ by the Γ1 strain between the
    child's parent-symmetric cell and the stated one (Campbell et al. 2006
    § 4.5: strain is a Γ-point order parameter).  For a cubic parent
-   A_τ(parent) = A_τ(average)/(1 + ε) exactly, so a guessed parent cell
-   rescales every A_τ; ``ModeDecomposition.reference_strain`` and
-   :func:`reference_strain` print ε per parent axis.  The reference is fixed
-   for the life of a ``DistortionModes`` record (``reference_cell``): a fit
+   A_τ(parent) = A_τ(average)/(1 + ε) exactly, with 1 + ε = a_rms/a_parent and
+   a_rms = (tr G/3)^½ of the child's metric in the parent frame, a pure scale
+   (for a lower parent each block of the metric scales on its own), so a
+   guessed parent cell rescales every A_τ; ``ModeDecomposition.reference_strain``
+   and :func:`reference_strain` print ε per parent axis.  SrZrO₃ (Pnma) read
+   under ``"average"`` is ×0.9890 of the printed amplitudes.  The reference is
+   fixed for the life of a ``DistortionModes`` record (``reference_cell``): a fit
    refines the parent's cell and the amplitudes, never re-decomposes, and
    reports A_τ = ‖A‖ in the stated reference with the strain beside it.
    Test: tests/test_distortion_modes.py::test_the_default_reproduces_the_printed_amplitudes_at_their_last_digit,
