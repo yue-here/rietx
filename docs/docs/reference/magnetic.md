@@ -228,6 +228,14 @@ The turn changes the direction the fit reports.
 `StageResult.moment_flat_axes` gives the axis per site, `StageResult.moment_turned` lists the sites turned, and the moment's note says the reported direction is one of a cone of equally good ones.
 Quote the angle to the axis, not the direction.
 
+A phase from `magnetic_supercell` refined directly in one `Refinement` has two free columns for each anti-centring pair, since only `solve_magnetic` ties them, and the pair gets no esd and `FLAT_DIRECTION`; tie it first with `rietx.crystallography.magnetic.supercell.anti_translation_ties`:
+
+<!-- api-doc: no-exec — it needs a refinement of the child -->
+```python
+for target, source, scale, offset in anti_translation_ties(ref.structure.phases[0]):
+    ref.tie(target, source, scale=scale, offset=offset)
+```
+
 ### An angle at a symmetry direction
 
 A free angle can end at a direction the site symmetry fixes, such as a moment along a in an orthorhombic group.
