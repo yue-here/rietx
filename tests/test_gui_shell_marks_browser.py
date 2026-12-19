@@ -20,6 +20,8 @@ package or a cached chromium is missing, as its siblings do. That includes CI.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from rietx.gui import GuiSession
@@ -290,6 +292,11 @@ def test_the_folder_list_draws_rows_not_boxes(page):
     page.get_by_role("button", name="Browse…", exact=True).first.click()
     browse = page.get_by_role("dialog", name="browse the filesystem")
     browse.get_by_role("button", name="Home", exact=True).click()
+    # the listing the dialog opened on draws rows of its own, so wait for the
+    # home folder's before counting them (on Windows the old one was still up)
+    page.wait_for_function(
+        "(h) => document.querySelector('[aria-label=\"browse the filesystem\"] input')"
+        "?.value === h", arg=str(Path.home().resolve()))
     rows = browse.locator("ul li button")
     rows.first.wait_for()
     assert rows.count() >= 2
@@ -308,7 +315,7 @@ def test_the_folder_list_draws_rows_not_boxes(page):
     rows.nth(1).click()
     page.wait_for_function(
         "(n) => document.querySelector('[aria-label=\"browse the filesystem\"] input')"
-        "?.value.endsWith('/' + n)", arg=name)
+        "?.value.split(/[\\\\/]/).pop() === n", arg=name)
     page.keyboard.press("Escape")
     browse.wait_for(state="detached")
     page.keyboard.press("Escape")
