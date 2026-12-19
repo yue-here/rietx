@@ -2282,11 +2282,14 @@ class JointRefinement:
         no history.
 
         **No** ``stage_reports=``.  A rung would be one report per pattern
-        per stage, and a report build costs a fixed ~0.36 s (issue #245), so
-        the trajectory would multiply the solo tax by the pattern count.
-        WP-1335 owns that cost.  Until it lands, the stage trajectory of a
-        joint fit is its event log, and :meth:`report` builds the answer's
-        report per pattern.
+        per stage, and a report build's cost grows with the reflection count
+        on a large cell (WP-2347), so a rung per pattern multiplies it by the
+        pattern count.  WP-1335 owns that cost and is open.  Rungs are not
+        built and nothing is filed for them (settled 2026-11-23,
+        DESIGN-RULES Rule 5, Direction: nothing is built before a case needs
+        it); the option reopens when a user or an agent asks for a joint fit's
+        stage trajectory.  Until then the stage trajectory of a joint fit is its
+        event log, and :meth:`report` builds the answer's report per pattern.
         """
         check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_joint")
