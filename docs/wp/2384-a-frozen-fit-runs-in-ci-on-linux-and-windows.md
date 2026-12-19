@@ -1,6 +1,6 @@
 # WP-2384 — A frozen one-fit script runs in CI on Linux and Windows
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-19 — claimed by @yue-here (ghostshift runner)
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: —
 Priority: P3 2026-12-17 — the shipped PyInstaller hook was checked once, by hand on macOS; a hook that breaks on Linux or Windows would reach an embedding application unflagged, but no user has reported one
