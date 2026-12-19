@@ -168,14 +168,35 @@ const PLAN_COMMENT = new RegExp(`^#\\s?(${PLAN_WORDS})\\b`);
 const PLAN_LINE = new RegExp(`^(#\\s?)*(${PLAN_WORDS})\\b`);
 
 /** Where the plan block stands in a document's lines, from its first comment
- *  to the blank line after it, or null where it has none. */
+ *  to the blank line after it, or null where it has none.
+ *
+ *  It is made of whole paragraphs of comments and plan lines, so a blank line
+ *  typed inside it does not end it, and a comment among the header's lines that
+ *  opens as a plan line does is not it. Where several could be it, the one with
+ *  a live plan line is. */
 export function planBlock(lines: readonly string[]): { from: number; to: number } | null {
-  let from = lines.findIndex((line) => PLAN_LINE.test(line));
-  if (from < 0) return null;
-  let to = from;
-  while (to < lines.length && lines[to].trim()) to += 1;
-  while (from > 0 && lines[from - 1].startsWith("#")) from -= 1;
-  return { from, to };
+  const live = (line: string) => !line.startsWith("#");
+  const blocks: { from: number; to: number; live: boolean }[] = [];
+  let joins = false;
+  for (let from = 0; from < lines.length; from += 1) {
+    if (!lines[from].trim()) continue;
+    let to = from;
+    while (to < lines.length && lines[to].trim()) to += 1;
+    const paragraph = lines.slice(from, to);
+    const plan = paragraph.some((line) => PLAN_LINE.test(line))
+      && paragraph.every((line) => !live(line) || PLAN_LINE.test(line));
+    if (plan) {
+      const last = blocks[blocks.length - 1];
+      if (joins) {
+        last.to = to;
+        last.live ||= paragraph.some(live);
+      } else blocks.push({ from, to, live: paragraph.some(live) });
+    }
+    joins = plan;
+    from = to;
+  }
+  const at = blocks.find((block) => block.live) ?? blocks[0];
+  return at ? { from: at.from, to: at.to } : null;
 }
 
 /** How many lines carry a `#` comment — the count the pane warns about.

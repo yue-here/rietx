@@ -2677,6 +2677,8 @@ class GuiSession:
             n_stages = len(plan.run_stages())   # the closing stage counts
 
         if kind in ("fit", "stage"):
+            # first, since the line below reads models a run in flight writes
+            self._require_idle()
             summarize = self._with_moves(summarize, p)
         p.live_dir.mkdir(exist_ok=True)  # a project copied without empty dirs
         with self._cond:
@@ -2731,8 +2733,13 @@ class GuiSession:
         * ``rwp_before`` is the Rwp of the fit before, or ``None`` where there was
           none, or where it ran in another mode or over other channels, whose Rwp
           compares with nothing;
-        * ``n_free`` and ``n_moved`` count the free parameters, and those whose
-          value differs;
+        * ``n_free`` counts the free parameters, and ``n_moved`` the values the run
+          changed, one a stage freed and then fixed included.  A position's DOF is
+          a step from where its fit began and reads zero on both sides of a run, so
+          a moved atom is read off its coordinate rows (WP-1333);
+        * ``intensities`` is whether a phase's intensities were refined or
+          extracted (Le Bail, Pawley).  No row lists them, so the two counts say
+          nothing about them;
         * ``max_shift`` is the largest such difference in the parameter's new esd,
           with its path, the figure FullProf and GSAS-II end a job on;
         * ``cycles`` is the solver's steps over every stage, the residual
@@ -2741,13 +2748,22 @@ class GuiSession:
         """
         import numpy as np
 
+        from ..schemas.common import phase_modes
+        from ..sequential import _relative_paths
+
         last, mode = self._last_rwp, p.doc.mode
         before = {row.path: row.value for row in p.parameters()}
 
         def call(result, token) -> dict:
             out = summarize(result, token)
-            rows = [row for row in p.parameters() if row.vary]
-            moved = [row for row in rows if row.value != before.get(row.path)]
+            ref = p.refinement
+            rows = p.parameters()
+            steps = _relative_paths(ref.structure, ref.instrument)
+            # a tied row repeats its source, unless the source is a step
+            moved = [row for row in rows
+                     if row.path not in steps and row.value != before.get(row.path)
+                     and (row.tie is None
+                          or any(path in steps for path, _ in row.tie.terms))]
             shifts = [(abs(row.value - before[row.path]) / row.esd, row.path)
                       for row in moved if row.path in before and row.esd]
             top = max(shifts, default=None)
@@ -2756,7 +2772,9 @@ class GuiSession:
                     and np.array_equal(last[2], x))
             out["moves"] = {
                 "rwp_before": last[0] if same else None,
-                "n_free": len(rows), "n_moved": len(moved),
+                "n_free": sum(row.vary for row in rows), "n_moved": len(moved),
+                "intensities": any(m in ("lebail", "pawley")
+                                   for m in phase_modes(ref.structure, mode)),
                 "max_shift": None if top is None else {"esd": float(top[0]),
                                                        "path": top[1]},
                 "cycles": (None if out.get("lebail") else

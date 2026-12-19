@@ -9,8 +9,10 @@
  * cycles and the time.
  *
  * The line reports numbers and calls nothing better or worse (docs/rulings.md
- * § Triggers). "No value changed" is the server's equality test on the free
- * parameters, with no tolerance (`session.py:GuiSession._with_moves`).
+ * § Triggers). "No value changed" is the server's equality test on the
+ * parameters, with no tolerance (`session.py:GuiSession._with_moves`). A Le Bail
+ * or Pawley run refines intensities no parameter lists, so it is never said to
+ * have changed or refined nothing: its numbers are given instead.
  */
 import type { RunState } from "../lib/stream";
 
@@ -88,10 +90,10 @@ export function lastRun(frame: RunState | null): LastRun | null {
   const m = r.moves;
   const rwp = r.rwp == null ? "" : `Rwp ${pct(r.rwp)} %`;
   const list = (...parts: string[]) => parts.filter(Boolean).join(", ");
-  if (m && m.n_free === 0) {
+  if (m && !m.intensities && m.n_free === 0 && m.n_moved === 0) {
     return { text: `${what}: no parameter is free, so nothing was refined.`, detail: "", failed: false };
   }
-  if (m && m.n_moved === 0 && r.status === "converged") {
+  if (m && !m.intensities && m.n_moved === 0 && r.status === "converged") {
     return { text: `${what}: no value changed. The fit had already converged. ${list(rwp, time)}`,
              detail: "", failed: false };
   }

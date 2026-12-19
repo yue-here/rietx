@@ -181,7 +181,8 @@ export function reduce(state: SyncState, event: SyncEvent): SyncState {
 
 /**
  * `buffer` with its plan block replaced by `render`'s, or null where the
- * buffer's block was edited and `replace` does not say to take it. The server
+ * buffer's block was edited and `replace` does not say to take it. A block
+ * deleted whole, which states Standard, goes back above the model. The server
  * validates the whole document at Apply whatever this returns.
  */
 export function withPlanOf(base: string, render: string, buffer: string,
@@ -192,6 +193,14 @@ export function withPlanOf(base: string, render: string, buffer: string,
     return at && { lines, at, text: lines.slice(at.from, at.to).join("\n") };
   };
   const was = block(base), now = block(render), typed = block(buffer);
+  if (now && !typed && replace) {
+    const lines = buffer.split("\n");
+    const at = lines.findIndex((line) => /^(phase|instrument|peaks)\b/.test(line));
+    if (at < 0) return null;
+    const above = lines.slice(0, at);
+    while (above.length && !above[above.length - 1].trim()) above.pop();
+    return [...above, "", now.text, "", ...lines.slice(at)].join("\n");
+  }
   if (!now || !typed || (!replace && typed.text !== was?.text)) return null;
   return [...typed.lines.slice(0, typed.at.from), now.text,
           ...typed.lines.slice(typed.at.to)].join("\n");

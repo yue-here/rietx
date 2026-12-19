@@ -41,6 +41,16 @@ describe("the last run's line", () => {
       .toBe("Standard: stopped at its limit of cycles, Rwp 9.25 → 9.25 %, 0 cycles, 0.20 s");
   });
 
+  it("never says nothing was refined where intensities were", () => {
+    // Le Bail and Pawley refine intensities that no parameter lists
+    const still = { ...MOVES, rwp_before: 0.0925, n_free: 0, n_moved: 0, max_shift: null,
+                    cycles: 1, intensities: true };
+    expect(lastRun(frame({ moves: still }))!.text)
+      .toBe("Standard: Rwp 9.25 → 9.25 %, 1 cycle, 0.20 s");
+    expect(lastRun(frame({ moves: { ...still, n_free: 4 } }))!.text)
+      .toBe("Standard: Rwp 9.25 → 9.25 %, 1 cycle, 0.20 s");
+  });
+
   it("says what a stop kept", () => {
     const stopped = { kind: "fit", status: "cancelled", n_stages: 6, elapsed: 12.34, moves: null };
     expect(lastRun(frame({ ...stopped, completed_stages: ["a", "b"] }))!.text)
@@ -117,6 +127,25 @@ describe("the plan block follows the choice in an edited buffer", () => {
 
   it("takes back a choice that was only typed", () => {
     const typed = OFF.replace("# plan custom\n# stage", "plan custom\nstage");
+    const next = reduce(at(OFF, typed), turned(OFF, true));
+    expect([next.buffer, next.phase]).toEqual([OFF, "clean"]);
+  });
+
+  it("puts back a block deleted whole, around an edit elsewhere", () => {
+    const typed = "rxt 1\nmode rietveld\n\nphase 0\n  scale 2\n";
+    const next = reduce(at(ON, typed), turned(ON, true));
+    expect([next.buffer, next.stale]).toEqual([ON.replace("scale 1", "scale 2"), false]);
+  });
+
+  it("leaves a comment of the person's own that opens as a plan line does", () => {
+    const note = "rxt 1\n# plan: cell first\nmode rietveld\nlimits 10 90\n";
+    const typed = note + OFF.slice(OFF.indexOf("\n\n") + 1).replace("plan none", "plan custom\nstage a  free x");
+    const next = reduce(at(OFF, typed), turned(OFF, true));
+    expect(next.buffer).toBe(note + OFF.slice(OFF.indexOf("\n\n") + 1));
+  });
+
+  it("takes a block with a blank line typed inside it as one", () => {
+    const typed = OFF.replace("# plan custom\n# stage", "\nplan custom\nstage");
     const next = reduce(at(OFF, typed), turned(OFF, true));
     expect([next.buffer, next.phase]).toEqual([OFF, "clean"]);
   });

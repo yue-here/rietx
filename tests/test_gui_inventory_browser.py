@@ -397,14 +397,21 @@ def _judge(section: str, got: dict[int, str], errors: list[str]) -> None:
 
 # -- the probes, section by section -----------------------------------------------
 
+def _wait_refining(page) -> None:
+    """Until the page says a refinement is in flight.  The status bar's words
+    cannot say so: they carry the last run's line when none is (WP-2389)."""
+    page.wait_for_function(
+        "document.querySelector('.actions button.refine')?.textContent.trim() === 'Refining…'",
+        timeout=10_000)
+
+
 def _run_and_stop(page):
     """Rows 11, 12, 254: a run says its state in the status bar, takes the
     controls, and ⌘. stops it."""
     _btn(page, "Refine").click()
-    page.wait_for_function(
-        "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
-        timeout=10_000)
-    assert _btn(page, "Refine").is_disabled() or _btn(page, "Apply and refine").count()
+    _wait_refining(page)
+    assert page.locator("footer.statusbar .run").inner_text().strip()
+    assert page.locator(".actions button.refine").is_disabled()
     assert page.locator("footer .stopslot button").first.is_enabled()
     page.keyboard.press("ControlOrMeta+Period")
     page.wait_for_function("!document.querySelector('footer .stopslot button')?.matches(':enabled')"
@@ -1269,8 +1276,11 @@ def params_probes(state):
         assert matrix.first.locator('[data-u="U₁₁"] .ul').inner_text() == "U₁₁"
         assert matrix.nth(2).locator('[data-u="U₃₃"] .ul').inner_text() == "U₃₃"
         # one box, the whole tensor: La's one ADP DOF goes free in one Apply.
-        # A fresh page refines by the staged plan, where the matrix shows its
-        # stage as every group does; as ticked, the box is back
+        # Under Staged the matrix shows its stage as every group does; under
+        # Standard the box is back. The project keeps the choice (WP-2389), so
+        # an earlier probe's is set back first
+        p.get_by_role("group", name="Refine").get_by_role(
+            "button", name=re.compile(r"^Staged")).click()
         _see(matrix.first.locator("td.lk [data-stage-badge]"))
         p.get_by_role("group", name="Refine").get_by_role("button", name="Standard").click()
         tensor = p.get_by_role("checkbox", name="refine La's whole Uij", exact=True)
@@ -1557,9 +1567,7 @@ def plan_probes(state):
         p.locator("section[aria-label=plan] .stg[data-stage]").first.click()
         p.mouse.click(5, 450)
         p.keyboard.press(".")
-        p.wait_for_function(
-            "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
-            timeout=10_000)
+        _wait_refining(p)
         p.keyboard.press("ControlOrMeta+Period")
         _frames(p)
 
@@ -1599,14 +1607,14 @@ def text_probes(state):
         # ⌘⏎ in the editor is its Apply, never a Refine (WP-2231 settled call 14)
         enter(p)
         p.locator("section[aria-label=text] .cm-content").click()
+        said = p.locator("footer.statusbar .run").inner_text()
         p.keyboard.press("ControlOrMeta+Enter")
         _frames(p)
-        assert (p.locator("footer.statusbar .run").inner_text() or "").strip() == ""
+        assert p.locator("footer.statusbar .run").inner_text() == said
+        assert p.locator(".actions button.refine").inner_text().strip() != "Refining…"
         p.mouse.click(5, 450)
         p.keyboard.press("ControlOrMeta+Enter")
-        p.wait_for_function(
-            "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
-            timeout=10_000)
+        _wait_refining(p)
         p.keyboard.press("ControlOrMeta+Period")
 
     return url, [(139, r139_140), (140, r139_140), (143, r139_140), (141, r141_145),
@@ -1789,9 +1797,7 @@ def keys_probes(state):
     def r231(p):
         p.mouse.click(5, 450)
         p.keyboard.press("r")
-        p.wait_for_function(
-            "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
-            timeout=10_000)
+        _wait_refining(p)
         p.keyboard.press("ControlOrMeta+Period")
 
     def r235(p):

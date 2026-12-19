@@ -2731,6 +2731,9 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
                         assert status == 200, answer
                         _wait_idle(client)
                         start = head()
+                    # the Refine choice is kept with the project (WP-2389)
+                    status, answer = client.post("/api/project", {"ui": {"refine": None}})
+                    assert status == 200, answer
     finally:
         httpd.shutdown()
     print(f"pressed {pressed} controls in {len(SWEEP_STATES)} states at {width} px")

@@ -124,8 +124,9 @@ def test_undo_takes_a_run_made_in_the_page_back_in_one_step(browser, fitted_one)
         page.get_by_role("group", name="Refine").get_by_role(
             "button", name=re.compile(r"^Staged")).click()
         _btn(page, "Refine").click()
+        # the status bar's words say the last run too, so the button is read
         page.wait_for_function(
-            "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",
+            "document.querySelector('.actions button.refine')?.textContent.trim() === 'Refining…'",
             timeout=10_000)
         _wait_idle(client)
         ran = _head(client)

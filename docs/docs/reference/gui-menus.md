@@ -188,9 +188,12 @@ down.
 |---|---|
 | `Standard: Rwp 10.41 → 9.25 %, largest shift 4.2 esd, 3 cycles, 0.20 s` | Rwp before and after, the largest change of a free parameter in units of its esd, the least-squares iterations and the time; point at the line to read which parameter moved most |
 | `Standard: no value changed. The fit had already converged. Rwp 9.25 %, 0.16 s` | every free parameter has exactly the value it had |
-| `Standard: no parameter is free, so nothing was refined.` | nothing is ticked |
+| `Standard: no parameter is free, so nothing was refined.` | nothing is ticked, in a Rietveld fit |
 | `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand |
 | `Standard failed after 0.20 s: …` | the run raised an error, and its message follows |
+
+A Le Bail or Pawley run refines intensities that no parameter lists, so its
+line always gives the numbers.
 
 One Rwp stands alone after the first fit, and after a change of mode or of the
 fitted range, since the one before does not compare with it.

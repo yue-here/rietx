@@ -4070,6 +4070,39 @@ def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
     assert client.get("/api/run/state")[1]["run"]["status"] is None
 
 
+def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
+        blank, tmp_path, pattern_file):
+    """A position's DOF reads zero before and after every run, so a run that
+    moved only atoms must be read off the coordinates; and a Pawley run refines
+    intensities with no parameter free (WP-2389)."""
+    session, client = blank
+    project = _open(session, tmp_path / "atoms.rex", pattern_file)
+    standard = {"kind": "stage", "stage": {"name": "standard", "turn_on": []}}
+
+    def run(body) -> dict:
+        assert client.post("/api/run", body)[0] == 200
+        record = _wait_idle(client)["run"]
+        assert record["status"] == "converged", record
+        return record["moves"]
+
+    run({"kind": "fit"})
+    for row in project.parameters():
+        if row.vary:
+            project.refinement.set_vary(row.path, False)
+    project.refinement.set_vary("phases.*.atoms.*.dof.*", True)
+    before = {r.path: r.value for r in project.parameters()}
+    moves = run(standard)
+    after = {r.path: r.value for r in project.parameters()}
+    assert {p for p in after if after[p] != before[p]}, "the run moved no atom"
+    assert moves["n_moved"] > 0 and not moves["intensities"]
+    assert moves["max_shift"]["path"].rsplit(".", 1)[1] in ("x", "y", "z")
+
+    project.refinement.set_vary("phases.*.atoms.*.dof.*", False)
+    assert client.post("/api/project", {"mode": "pawley"})[0] == 200
+    moves = run(standard)
+    assert moves["n_free"] == 0 and moves["intensities"]
+
+
 def test_shutdown_stops_the_server(state_dir):
     session = GuiSession(state_dir=state_dir)
     httpd = build_server(session, port=0)

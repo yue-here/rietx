@@ -68,6 +68,8 @@ export interface RunState {
       rwp_before: number | null;
       n_free: number;
       n_moved: number;
+      /** a phase's intensities were refined too, which the counts leave out */
+      intensities?: boolean;
       max_shift: { esd: number; path: string } | null;
       cycles: number | null;
     } | null;

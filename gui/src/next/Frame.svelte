@@ -1186,10 +1186,28 @@
     await keepRefine();
   }
 
+  /** One save at a time, and the last choice wins: a second press while the
+   *  first is being kept would otherwise compare with the older document, save
+   *  nothing, and leave the project on the first. */
+  let keeping = false;
+  /** A choice was pressed during a run, so the text still shows the older one. */
+  let refineOwed = false;
   async function keepRefine() {
-    if (!project || busy) return;
-    if (refineChoice(project) !== refineKept) await saveUi({ [REFINE_KEY]: refineKept });
-    await textPanel?.replan();
+    if (busy) refineOwed = true;
+    if (!project || busy || keeping) return;
+    keeping = true;
+    refineOwed = false;
+    try {
+      let choice: RefineChoice;
+      do {
+        choice = refineKept;
+        if (refineChoice(project) !== choice) await saveUi({ [REFINE_KEY]: choice });
+        await textPanel?.replan();
+      } while (project && !busy && refineKept !== choice);
+      if (refineKept !== choice) refineOwed = true;
+    } finally {
+      keeping = false;
+    }
   }
 
   /** The Text tab applied a plan block: the bar and the Plan tab follow it. */
@@ -1773,7 +1791,7 @@
           void api.project().then((doc) => {
             project = doc;
             // a choice made while the run was in flight, which refused to keep it
-            if (refineChoice(doc) !== refineKept) return keepRefine();
+            if (refineOwed || refineChoice(doc) !== refineKept) return keepRefine();
           }).catch(() => {});
         }
         seen = key;
