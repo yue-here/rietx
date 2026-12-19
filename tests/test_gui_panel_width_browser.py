@@ -9,6 +9,11 @@ narrower than 785 px, and never leaving the graphs less than their floor. A U^ij
 counts only where an atom has one, since only there is it drawn. A width the person
 dragged, kept in the project, wins.
 
+WP-2388 (the maintainer, 2026-12-19: "default open the parameters panel to a size where
+horizontal scrolling is not required if possible") holds the table inside that width
+through a page's work: anisotropic atoms on general positions, then a refinement whose
+esds widen the numbers.
+
 Each check reads ink against room: the Biso column's text against the right edge of its
 scroll box, never ``scrollWidth``. Driven through playwright, which is not a dependency,
 so the module skips where the package or a cached chromium is missing, as its siblings
@@ -141,6 +146,43 @@ def test_the_atom_table_opens_whole_and_the_graphs_keep_their_floor(browser, fap
         client.post("/api/settings", {"ui": {"density": None}})
 
 
+def test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement(
+        browser, tmp_path_factory):
+    """Every atom made anisotropic, then every position and U^ij refined, on one page:
+    the table never needs more than the panel opened with. On main the first step ran it
+    428 px over, a round-off U₁₃ of −7e-19 being written with 24 decimal places."""
+    httpd, client = _serve(tmp_path_factory, "width-aniso", aniso=False)
+    need = """() => { const box = document.querySelector('section.model .atomsw');
+      return [box.scrollWidth, box.clientWidth]; }"""
+    try:
+        page = _open(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        opened = page.evaluate(MEASURE)["model"]
+        atoms = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
+        for j in range(len(atoms)):
+            assert client.post("/api/structure/aniso",
+                               {"path": f"phases.0.atoms.{j}", "on": True})[0] == 200
+        page.wait_for_function(
+            "(n) => document.querySelectorAll('tr.uij').length === 3 * n", arg=len(atoms))
+        _frames(page)
+        wide, room = page.evaluate(need)
+        assert wide <= room, (wide, room)
+        status, out = client.post("/api/run", {"kind": "stage", "stage": {
+            "name": "structure", "turn_on": ["phases.*.scale", "phases.*.atoms.*.dof.*",
+                                             "phases.*.atoms.*.adp.*"]}})
+        assert status == 200, out
+        page.wait_for_function(
+            "() => [...document.querySelectorAll('td.pos .tail')].some((t) => t.textContent)",
+            timeout=120_000)
+        _frames(page)
+        wide, room = page.evaluate(need)
+        assert wide <= room, (wide, room)
+        assert page.evaluate(MEASURE)["model"] == opened
+        assert not page.errors, page.errors
+        page.close()
+    finally:
+        httpd.shutdown()
+
+
 def test_a_dragged_width_wins_over_the_measured_one(browser, tmp_path_factory):
     """A width the person dragged is kept with the project and opens the next page,
     narrower than the table needs or not (gui/CLAUDE.md § Shell and layout)."""
@@ -155,12 +197,12 @@ def test_a_dragged_width_wins_over_the_measured_one(browser, tmp_path_factory):
         x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
         page.mouse.move(x, y)
         page.mouse.down()
-        page.mouse.move(x + 30, y, steps=4)
-        page.mouse.move(x + 60, y, steps=4)
+        page.mouse.move(x + 50, y, steps=4)
+        page.mouse.move(x + 100, y, steps=4)
         page.mouse.up()
         _frames(page)
         dragged = page.evaluate(MEASURE)["model"]
-        assert abs(dragged - (measured - 60)) <= 1, (measured, dragged)
+        assert abs(dragged - (measured - 100)) <= 1, (measured, dragged)
         for _ in range(50):
             if client.get("/api/project")[1].get("doc", {}).get("ui", {}).get("side_width"):
                 break

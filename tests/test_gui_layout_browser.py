@@ -974,7 +974,7 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     check("phase menu")
     closes("phase menu")
     page.locator("tr[data-atom]").first.click(button="right")
-    assert items() == ["Rename…", "Change species…", "Anisotropic ADPs", "Delete"], items()
+    assert items() == ["Anisotropic ADPs", "Delete"], items()
     check("atom menu")
     closes("atom menu")
     # the clue a one-button trackpad needs (the maintainer's question of
@@ -990,7 +990,7 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     assert more.evaluate("e => getComputedStyle(e).opacity") == "1"
     check("atom row hovered")
     more.click()
-    assert items() == ["Rename…", "Change species…", "Anisotropic ADPs", "Delete"], items()
+    assert items() == ["Anisotropic ADPs", "Delete"], items()
     check("atom menu from its ⋯")
     closes("atom menu from its ⋯")
     # Control-click is the Mac's secondary click, on the name and on a value
@@ -998,7 +998,7 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     if page.evaluate("/Mac/.test(navigator.platform)"):
         for cell in ("td:nth-child(2)", "button.ink"):
             row.locator(cell).first.click(modifiers=["Control"])
-            assert items() == ["Rename…", "Change species…", "Anisotropic ADPs", "Delete"], (cell, items())
+            assert items() == ["Anisotropic ADPs", "Delete"], (cell, items())
             assert page.locator(".atomtab button.ink.picked").count() == 0, cell
             closes(f"atom menu from a Control-click on {cell}")
     page.get_by_role("button", name="Difference axis", exact=True).hover()
@@ -1008,6 +1008,77 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     assert not page.errors, page.errors
     page.close()
     assert not failures, "\n".join(failures)
+
+
+def test_an_atoms_name_is_typed_in_its_row_and_its_uij_folds(browser, gui):
+    """WP-2388, the maintainer, 2026-12-19: "Why do we make it so that we have to click
+    the 3 dots to change the atom species and label? Would it be better to just make these
+    editable fields?" and "once expanded, UIJ should also have the option to refine all
+    and to collapse the section". Opening either editor moves nothing; the U^ij head sits
+    one step in from its atom's name, as a group's rows do from their head."""
+    url, client = gui
+    page = _open_window(browser, url)
+    page.locator("section.model .tabs button", has_text="Parameters").first.click()
+    page.wait_for_selector("tr[data-atom]")
+    landmarks = WINDOW_LANDMARKS + ["tr[data-atom] > td"]
+    ink = """(e) => { const r = document.createRange(); r.selectNodeContents(e);
+                       return r.getBoundingClientRect().x; }"""
+
+    def cell(path):
+        return page.locator(f'.atomtab [data-path="{path}"]')
+
+    first, second = "phases.0.atoms.0", "phases.0.atoms.1"
+    taken = cell(f"{first}.label").inner_text()
+    _frames(page)
+    before = page.evaluate(SNAP, landmarks)
+    cell(f"{second}.label").click()
+    editor = page.locator("input.editor")
+    _frames(page)
+    moved = _moved(before, page.evaluate(SNAP, landmarks))
+    assert not moved, moved
+    # a label the phase has is refused where it was typed, and the editor stays
+    editor.fill(taken)
+    page.keyboard.press("Enter")
+    page.locator("#value-popover").get_by_text(f"is called {taken}.").wait_for()
+    editor.fill("Zz9")
+    page.keyboard.press("Tab")
+    page.wait_for_function("document.activeElement?.getAttribute('aria-label') === 'species'")
+    editor.fill("Xx")
+    page.keyboard.press("Enter")
+    page.locator("#value-popover").get_by_text("No form factor for").wait_for()
+    page.keyboard.press("Escape")
+    # pending, not sent: the model still has the old label
+    atom = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"][1]
+    assert atom["label"] != "Zz9"
+    assert cell(f"{second}.label").inner_text() == "Zz9"
+    # ⌘Z takes it back, as it does a number
+    page.keyboard.press("ControlOrMeta+z")
+    page.wait_for_function(
+        "([p, t]) => document.querySelector(`.atomtab [data-path=\"${p}\"]`).textContent === t",
+        arg=[f"{second}.label", atom["label"]])
+
+    status, out = client.post("/api/structure/aniso", {"path": first, "on": True})
+    assert status == 200, out
+    try:
+        page.reload()
+        head = page.get_by_role("button", name=f"{taken} Uij", exact=True)
+        head.wait_for()
+        _frames(page)
+        # staged-plan mode, as a page opens, and the box is there
+        box = page.get_by_role("checkbox", name=f"refine {taken}'s whole Uij", exact=True)
+        assert box.is_visible()
+        step = head.locator("span").last.evaluate(ink) - cell(f"{first}.label").evaluate(ink)
+        assert 12 <= step <= 24, step
+        assert page.locator("tr.uij").count() == 3
+        head.click()
+        _frames(page)
+        assert page.locator("tr.uij").count() == 1 and box.is_visible()
+        box.click()
+        assert "free" in page.locator("tr.uij").inner_text()
+        assert not page.errors, page.errors
+        page.close()
+    finally:
+        assert client.post("/api/structure/aniso", {"path": first, "on": False})[0] == 200
 
 
 #: The rebuilt Interactive tab's rows (WP-2218).

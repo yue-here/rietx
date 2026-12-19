@@ -61,6 +61,7 @@ from typing import Any, Literal
 
 from .. import _about
 from ..capabilities import capabilities as _capabilities
+from ..crystallography.scattering import normalize_species
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
 from ..io.readers import read_pattern
@@ -80,7 +81,7 @@ from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
-from ..schemas.structure import Structure
+from ..schemas.structure import Structure, label_segment_fault
 from ..strategy.refit import REFIT_MODES, WARM_REFIT_STAGE, _collapse
 from ..strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -1368,6 +1369,10 @@ class GuiSession:
         ``equal`` is the popover's Make equal: a list of groups, each a source
         path and the paths that follow it (``tie_equal``, after the ties).
 
+        ``atoms`` (WP-2388) maps an atom path to the ``{label?, species?}``
+        typed in its row, and is one ``edit_model`` node, last
+        (:func:`_named_structure`).
+
         ``warnings`` lists what the verbs warned on the real run
         (:func:`_warned`), such as a ``vary`` or ``hold`` glob that matched no
         parameter (WP-2303).  A request that landed can still have done
@@ -1382,9 +1387,9 @@ class GuiSession:
 
     @staticmethod
     def _param_arms(body: dict) -> tuple[dict, ...]:
-        """``PATCH /api/params``'s eight arms, each checked to be a map."""
+        """``PATCH /api/params``'s nine arms, each checked to be a map."""
         names = ("values", "vary", "hold", "limits", "restraints", "positions",
-                 "variables", "ties")
+                 "variables", "ties", "atoms")
         arms = tuple(body.get(name) or {} for name in names)
         equal = body.get("equal") or []
         if not isinstance(equal, list) or not all(
@@ -1398,9 +1403,23 @@ class GuiSession:
                            "[lower, upper], 'restraints' maps dot-path → "
                            "{target, sigma} or null, 'positions' maps an "
                            "atom path → [x, y, z], 'variables' maps a name → "
-                           "{value, min?, max?} or null and 'ties' maps dot-path "
-                           "→ a formula or null")
+                           "{value, min?, max?} or null, 'ties' maps dot-path "
+                           "→ a formula or null and 'atoms' maps an atom path "
+                           "→ {label?, species?}")
         return (*arms, equal)
+
+    def params_atoms(self, body: dict) -> dict:
+        """Whether Apply would take these labels and species (WP-2388).
+
+        ``{atoms: {path: {label?, species?}}}``, the PATCH's own arm run on a
+        history-free copy (:func:`rehearse`), so the panel refuses a name at
+        Enter with the reason.  Nothing is committed.
+        """
+        self._require_idle()
+        p = self._need_project()
+        arms = self._param_arms({"atoms": _need(body, "atoms")})
+        rehearse(p.refinement, lambda ref: _apply_param_arms(ref, *arms))
+        return {}
 
     def params_formula(self, body: dict) -> dict:
         """What a typed formula would do, without doing it (WP-2378 row 94).
@@ -5972,7 +5991,8 @@ def _formula_tie(ref, path: str, text: str) -> "formula_mod.Reading":
 
 def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                       restraints: dict, positions: dict, variables: dict | None = None,
-                      ties: dict | None = None, equal: list | None = None) -> dict:
+                      ties: dict | None = None, atoms: dict | None = None,
+                      equal: list | None = None) -> dict:
     """``PATCH /api/params``'s arms applied to ``ref``, in the route's order.
 
     Returns the ``changed`` map.  Called twice per request: on a rehearsal copy
@@ -6111,7 +6131,102 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
             except ValueError as exc:
                 raise GuiError(str(exc), where=[str(name)]) from None
             changed["variables"][str(name)] = None
+    if atoms:
+        # last of all: an edit can merge a site's coinciding images, which
+        # renumbers its displacement paths, and every arm above names paths
+        with _arm("atoms"):
+            _edit_on(ref, structure=_named_structure(ref, atoms),
+                     label=_names_label(ref, atoms))
+        changed["atoms"] = {str(path): dict(fields) for path, fields in atoms.items()}
     return changed
+
+
+_ATOM_PATH = re.compile(r"phases\.(\d+)\.atoms\.(\d+)")
+
+
+def _named_atom(ref, path: str) -> tuple[int, int]:
+    """The (phase, atom) indices an atom path names in ``ref``, or a 404."""
+    match = _ATOM_PATH.fullmatch(str(path))
+    i, j = (int(match.group(1)), int(match.group(2))) if match else (-1, -1)
+    phases = ref.structure.phases
+    if not match or i >= len(phases) or j >= len(phases[i].atoms):
+        raise GuiError(f"no atom at {path!r}", code="NOT_FOUND", status=404,
+                       where=[str(path)])
+    return i, j
+
+
+def _names_label(ref, atoms: dict) -> str:
+    """The history label of an ``atoms`` arm: ``Ca1: label``, or a count."""
+    if len(atoms) > 1:
+        return f"{len(atoms)} atoms: names"
+    (path, fields), = atoms.items()
+    i, j = _named_atom(ref, path)
+    return f"{ref.structure.phases[i].atoms[j].label}: {', '.join(fields)}"
+
+
+def _named_structure(ref, atoms: dict) -> Structure:
+    """The structure with each atom's typed ``label`` and ``species`` (WP-2388).
+
+    ``atoms`` maps an atom path to ``{label?, species?}``.  A refusal names the
+    field, ``phases.i.atoms.j.label``, so the Parameters panel draws it at the
+    cell.  A rigid body names its members by label, so its records are written
+    in the new labels here; restraints, ties and formulas hold paths and follow
+    on their own.  A label another atom holds is refused even where this
+    request renames that atom too: ``Refinement.edit`` matches atoms by label,
+    so a swap in one edit would carry each atom's holds and ties to the other.
+    """
+    tree = ref.structure.model_dump(mode="python")
+    renamed: dict[int, dict[str, str]] = {}
+    for path, fields in atoms.items():
+        if not isinstance(fields, dict) or not fields or not all(
+                key in ("label", "species") and isinstance(text, str)
+                for key, text in fields.items()):
+            raise GuiError("an atom's names are {label?, species?}, each text; "
+                           f"got {fields!r}", where=[str(path)])
+        i, j = _named_atom(ref, path)
+        stored = ref.structure.phases[i].atoms
+        atom = tree["phases"][i]["atoms"][j]
+        for key, text in fields.items():
+            text = text.strip()
+            where = [f"{path}.{key}"]
+            if key == "species":
+                try:
+                    normalize_species(text)
+                except KeyError:
+                    raise GuiError(
+                        f"No form factor for {text!r}. Type an element or an ion, "
+                        "such as Ca or Ca2+." if text else
+                        "Type an element or an ion, such as Ca or Ca2+.",
+                        code="UNKNOWN_SPECIES", where=where) from None
+            elif label_segment_fault(text) is not None:
+                raise GuiError(
+                    "A label needs a letter, and may not hold . * ? [ or ]."
+                    if text else "An atom needs a label.", where=where)
+            elif text != stored[j].label:
+                if any(a.label == text for a in stored) \
+                        or text in renamed.get(i, {}).values():
+                    raise GuiError(f"Another atom of {ref.structure.phases[i].name} "
+                                   f"is called {text}.", where=where)
+                renamed.setdefault(i, {})[stored[j].label] = text
+            atom[key] = text
+    for i, names in renamed.items():
+        for body in tree["phases"][i]["rigid_bodies"]:
+            _rename_body_atoms(body, names)
+    return _validate(Structure, tree, "structure", EDIT_CANDIDATE)
+
+
+def _rename_body_atoms(body: dict, names: dict[str, str]) -> None:
+    """Every label a dumped ``RigidBody`` holds, written in the new names."""
+    def new(labels):
+        return [names.get(label, label) for label in labels]
+
+    body["atoms"] = new(body["atoms"])
+    body["riding"] = new(body["riding"])
+    for torsion in body["torsions"]:
+        torsion["axis"] = tuple(new(torsion["axis"]))
+        torsion["moves"] = new(torsion["moves"])
+    for line in body["zmatrix"]:
+        line["atom"] = names.get(line["atom"], line["atom"])
 
 
 def _holding(verb, glob: str) -> list[str]:

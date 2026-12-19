@@ -1233,9 +1233,15 @@ def params_probes(state):
         _see(p.locator('[role=menu][aria-label="Atom"]'))
 
     def r128(p):
-        atom_menu(p)
-        _see(_item(p, "Rename"))
-        _see(_item(p, "Change species"))
+        # typed in the row since WP-2388, where the menu held both
+        open_band(p, "LaB6")
+        for field, text in (("label", "La"), ("species", "La")):
+            p.locator(f'.atomtab [data-path="phases.0.atoms.0.{field}"]').click()
+            editor = p.locator("input.editor")
+            _see(editor)
+            assert editor.get_attribute("aria-label") == field
+            assert editor.input_value().startswith(text)
+            p.keyboard.press("Escape")
 
     def r130(p):
         atom_menu(p)
@@ -1269,10 +1275,8 @@ def params_probes(state):
         assert matrix.first.locator('[data-u="U₁₁"] .ul').inner_text() == "U₁₁"
         assert matrix.nth(2).locator('[data-u="U₃₃"] .ul').inner_text() == "U₃₃"
         # one box, the whole tensor: La's one ADP DOF goes free in one Apply.
-        # A fresh page refines by the staged plan, where the matrix shows its
-        # stage as every group does; as ticked, the box is back
-        _see(matrix.first.locator("td.lk [data-stage-badge]"))
-        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        # A fresh page refines by the staged plan, and the box is there too,
+        # as an atom's other boxes are (WP-2388)
         tensor = p.get_by_role("checkbox", name="refine La's whole Uij", exact=True)
         tensor.click()
         _btn(p.locator(".actions"), "Apply").click()
@@ -1300,11 +1304,8 @@ def params_probes(state):
         row.hover()
         dots = _btn(row, "La actions")
         box, rbox = dots.bounding_box(), row.bounding_box()
-        # the name is the cell's text: its ink, read off a range
-        name = row.locator("td.aname").evaluate("""(td) => {
-          const t = [...td.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
-          const r = document.createRange(); r.selectNodeContents(t);
-          const b = r.getBoundingClientRect(); return { x: b.x, width: b.width }; }""")
+        # the name's whole box, which is the click target beside the ⋯
+        name = row.locator("td.aname .ink.name").bounding_box()
         panel = p.locator("section.model").bounding_box()
         assert box["x"] >= panel["x"] + 4 and box["height"] <= rbox["height"], (box, rbox, panel)
         assert box["x"] + box["width"] <= name["x"], (box, name)
@@ -1327,7 +1328,8 @@ def params_probes(state):
         assert status == 200, before
         atoms = p.locator("table.atomtab tr[data-atom]")
         n = atoms.count()
-        atoms.first.locator("td.aname").click()
+        # the Wyckoff letter: the label and species cells open their editors
+        atoms.first.locator("td:nth-child(3)").click()
         _see(p.locator("table.atomtab tr[data-atom].sel"), timeout=1500)
         p.keyboard.press("Delete")
         try:

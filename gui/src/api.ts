@@ -233,6 +233,8 @@ export const api = {
     /** a path → a typed formula (`= Bm`, `= 1 - La.occ`), set after the
      *  values; `null` unties it, before them */
     ties?: Record<string, string | null>;
+    /** WP-2388: an atom path → the label and species typed in its row, last */
+    atoms?: Record<string, { label?: string; species?: string }>;
   } | Record<string, unknown>) =>
     call("PATCH", "/api/params", delta),
   /** What a typed formula would do, on a copy, nothing committed: its kind
@@ -241,6 +243,10 @@ export const api = {
   checkFormula: (path: string, formula: string,
                  variables: Record<string, { value: number }> = {}) =>
     call("POST", "/api/params/formula", { path, formula, variables }),
+  /** Whether Apply would take these atoms' labels and species, on a copy,
+   *  nothing committed: a refusal names the field in `where` (WP-2388). */
+  checkAtoms: (atoms: Record<string, { label?: string; species?: string }>) =>
+    call("POST", "/api/params/atoms", { atoms }),
   plan: () => call("GET", "/api/plan"),
   /** Either `{preset: name}` or `{plan: spec}` — a preset is stored *expanded
    *  through the mode*, so what comes back is what will actually run. */
