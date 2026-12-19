@@ -717,7 +717,8 @@ def _phase_header(text: str) -> tuple[str | None, str | None]:
     head, word, tail = text.rpartition(f" {INTENSITIES_WORD} ")
     # inside the quotes it is part of the name
     if word and '"' not in tail and head.count('"') != 1:
-        return _quoted(head), tail.strip()
+        # one word: a name with an odd quote in it keeps the line's comment
+        return _quoted(head), tail.partition("#")[0].strip()
     return _quoted(text), None
 
 

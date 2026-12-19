@@ -21,6 +21,7 @@ import rietx as rx
 from rietx.examples import build_example
 from rietx.gui import GuiSession
 from rietx.gui import method as method_mod
+from rietx.gui import textdoc as td
 from rietx.gui.server import ROUTES
 from rietx.gui.session import GuiError
 from rietx.refine import _VERSION
@@ -505,6 +506,20 @@ def test_the_text_says_which_phase_is_pawley_and_refuses_an_edit_of_it(opened, b
         "intensities pawley", "intensities structure")}), code="TEXTDOC_INVALID")
     assert refusal.details[0]["line"] == line
     assert "/api/structure/method" in refusal.details[0]["message"]
+
+
+@pytest.mark.parametrize("name", ['5" pellet', "a intensities pawley", "a # b"])
+def test_an_odd_phase_name_leaves_the_pawley_header_readable(opened, built, name):
+    """An odd quote keeps the header's comment on the line, and the method was
+    then read with it, so no edit of the text could be applied."""
+    session = opened(built)
+    ref = session.project.refinement
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[0].name = name
+    ref.edit(structure=structure)
+    session.structure_method({"phase": 0, "method": "pawley"})
+    delta, errors = td.changes(td.parse(td.render(session.project)), session.project)
+    assert errors == [] and delta.is_empty()
 
 
 def test_one_phase_of_two_is_mixed_and_keeps_the_rietveld_plan(opened, built):
