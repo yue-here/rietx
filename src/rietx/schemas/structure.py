@@ -55,8 +55,14 @@ _ZERO_BOUND = 1e-12
 #: (r²cos²α + sin²α/r)^(−3/2) divides by r, so r = 0 is a pole, and any r > 0
 #: is defined.  At this floor the largest factor (α = 0) is r⁻³ = 1e18, its
 #: r-derivative 3r⁻⁴ = 3e24, and the smallest factor (α = 90°) r^1.5 = 1e-9.
-#: Every one is finite in fp64 at every angle, so the model and its column are
-#: defined on the bound itself (root CLAUDE.md § Invariants).  The floor sits
+#: Every one is finite in fp64 at every angle because
+#: :func:`~rietx.model.preferred_orientation.cos2_alpha` clamps cos²α to
+#: [0, 1]: unclamped, an on-axis reflection can round to 1 + 2.2e-16, and below
+#: r ≈ 6e-6 (where 2.2e-16/r equals r²) the bracket is then negative and the
+#: factor NaN (WP-2018 C29).  Below that r the on-axis factor is set by the
+#: rounding of cos²α rather than by r, so the floor guards the pole and makes
+#: the model and its column defined on the bound itself (root CLAUDE.md
+#: § Invariants); it does not make the factor there accurate.  The floor sits
 #: far above :data:`_ZERO_BOUND`, so a stored ``min`` at it is never read as a
 #: bound at zero.
 #:
