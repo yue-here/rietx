@@ -72,6 +72,12 @@ On an X-ray pattern, intensity at G ± k is a superstructure reflection, at the 
 To test a candidate, declare it as `Phase.propagation_vector` and refine in Le Bail or Pawley mode.
 The satellites become reflections the extraction can put intensity on, and whether it does is the measurement.
 
+### Searching a grid of k
+
+`rietx.indexing.ksearch.search_kvector` ranks every rational k on a 1/64 grid against the unexplained peaks you pass; a row clears when its adjusted p (Boole's bound over the k scored) is at most `alpha`.
+Peaks within one nuclear FWHM of a nuclear line are set aside, and k = 0 is not on the grid: test it under a k = 0 magnetic space group ([Satellite evidence](#satellite-evidence)).
+`best_or_none()` returns `None` on every search; a warning says why.
+
 ### Forbidden lattice points
 
 A peak on a forbidden lattice point is forbidden under the space group the fit assumed, and four causes can put one there:
