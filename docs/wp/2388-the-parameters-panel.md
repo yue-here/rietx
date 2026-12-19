@@ -1,8 +1,7 @@
 # WP-2388 — the Parameters panel: U^ij under its atom, names typed in the row, and no sideways scroll
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; PR #2378 waits for the maintainer's eye on the screens
+Milestone: gui-overhaul · Status: ✅ 2026-12-19 — U^ij sits under its atom, names are typed in the row, and the panel opens wide enough; PR #2378, its screens approved by the maintainer
 Depends on: 2378 (the swap: the page this changes)
-Priority: P2 2026-12-19 — the maintainer's notes on the open milestone's page
 
 ## Goal
 
@@ -147,7 +146,7 @@ stored value moves a fit's start.
 - [x] the rows are read again at a run's end when the last read came during it
 - [x] STYLE.md, WP-2214's row 128 and the manual say what the page now does
 - [x] Skill: none; nothing here changes what an agent calls in python
-- [ ] the maintainer has looked at the screens
+- [x] the maintainer has looked at the screens: approved 2026-12-19, "go with your leans"
 
 ## Acceptance
 
@@ -182,7 +181,9 @@ npm --prefix gui test && npm --prefix gui run check
   clean, `test_gui_server.py` with the docs, style-guide and GUI-manual tests 308 passed and 1
   skipped. The 14 GUI browser files: 110 passed and 1 failed, with the load between 18 and 36.
   The failure is the slider-drag test, whose 30 s wait after Revert ran out; it passed four times
-  in four alone, and its tab is untouched here. FASTCOUNT
+  in four alone, and its tab is untouched here. Counts after main was
+  merged in: MERGEDCOUNT. The fast suite did not run here, since other suites held the machine:
+  CI's run on the pull request's head is the full one.
 
   *Gotchas.* Selecting an atom's row needs a click on a cell that is not typed in, such as the
   Wyckoff letter, since a click on a name opens its editor. A test that adds a run and reads the
@@ -193,10 +194,13 @@ npm --prefix gui test && npm --prefix gui run check
   mode (an atom's cells keep theirs); two labels cannot trade in one Apply (`Refinement.edit`
   matches by label).
 
-  *Next*, in order: the maintainer looks at the screens and answers two questions, whether the
-  names carry the tint all the time and whether the panel keeps the room for fitted coordinates.
-  Then merge, tick the last task and close. No skill row, theory equation or audit row is owed:
-  nothing an agent calls in python changed.
+  *The maintainer's answers*, 2026-12-19, on the pictures: "go with your leans". So a label and a
+  species carry the editable tint all the time, as numbers do, and the panel keeps its 50 px of
+  room for fitted coordinates.
+
+  *Next*: nothing is left here. No skill row, theory equation or audit row is owed, since nothing
+  an agent calls in python changed. Where a magnetic moment's components are drawn is the one
+  thing seen and left (§ U^ij under its atom); it has no owner until somebody asks for it.
 - **2026-12-19** — created. WP-2378 owns the swap and its Tasks are the inventory's gaps, so
   these notes on the finished page take their own file, as the maintainer's shift asked.
 

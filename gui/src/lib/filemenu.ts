@@ -140,6 +140,23 @@ export function revealLabel(mac: boolean, windows: boolean): string {
   return mac ? "Show in Finder" : windows ? "Show in File Explorer" : "Open containing folder";
 }
 
+/** A recent project's name, with its folder where another row has the same one
+ *  (WP-2386): a menu and the palette show no path, so the two read alike. Two
+ *  folders of one name take their parents too, as far up as they differ. */
+function recentLabel(path: string, name: string,
+                     all: readonly { path: string; name: string }[]): string {
+  const stem = name.replace(/\.rex$/, "");
+  const folders = (p: string) => p.split(/[\\/]/).slice(0, -1);
+  const twins = all.filter((r) => r.name === name && r.path !== path).map((r) => folders(r.path));
+  if (!twins.length) return stem;
+  const own = folders(path);
+  const tail = (parts: string[], n: number) => parts.slice(-n).join("/");
+  let n = 1;
+  while (n < own.length && twins.some((t) => tail(t, n) === tail(own, n))) n++;
+  const where = tail(own, n);
+  return where ? `${stem} (${where})` : stem;
+}
+
 /** The File menu, in the round-6 order. */
 export function fileMenu(s: MenuState): Entry[] {
   const none = !s.hasProject;
@@ -153,7 +170,7 @@ export function fileMenu(s: MenuState): Entry[] {
     { id: "recent", label: "Open recent", disabled: !others.length,
       sub: [
         ...others.map((r) => ({
-          id: `recent:${r.path}`, label: r.name.replace(/\.rex$/, ""),
+          id: `recent:${r.path}`, label: recentLabel(r.path, r.name, s.recent),
           disabled: s.busy || !!r.missing, title: r.missing ? `Not found: ${r.path}` : r.path,
         })),
         "-",
