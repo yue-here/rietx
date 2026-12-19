@@ -98,7 +98,11 @@ approving part of a proposal: the person may make an earlier step current in His
   alignment rule (WP-2387), and a browser test holds it in three states at three densities. That test fails when one
   word is moved by 1 px.
 
-  *Measured.* @@GATES@@
+  *Measured.* `[dev]` venv with playwright 1.66.1, macOS arm64, main at `eb8824b9a` merged in. All 24 browser
+  files with the GUI, manual, skill, docs, history, portability and audit files gave 1378 passed and 1 skipped. The
+  skip is the docs check of a release file that holds no bullet yet. vitest gave 1191 passed, svelte-check no errors, Ruff
+  and Vale no errors. The full suite is left to CI. `/code-review` was not run again: the session's code change is one
+  filter, a renamed status, a printed word and a chevron's path.
 
   *Gotchas.* WP-2391's PR #2381 now lands after this one, so it resolves the three conflicts named below.
 
