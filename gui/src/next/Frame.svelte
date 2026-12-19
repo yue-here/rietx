@@ -2524,12 +2524,14 @@
   }
 
   /* a label in the text face and the muted colour, its number in the mono
-     face and the ink ("try b", 2026-11-11) */
-  .ro {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 5px;
+     face and the ink ("try b", 2026-11-11). The item's own line is at the
+     bar's size, which sets both on the bar's baseline (WP-2387) */
+  .ro > span {
     font-size: var(--text-sm);
+  }
+
+  .ro .k {
+    margin-right: 5px;
   }
 
   .ro .v {

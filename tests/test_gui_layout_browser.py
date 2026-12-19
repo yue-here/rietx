@@ -138,8 +138,10 @@ NEXT_LANDMARKS = [
 ]
 
 
-def _open_next(browser, url: str, width: int, height: int = 900):
-    page = browser.new_page(viewport={"width": width, "height": height})
+def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 1, script: str = ""):
+    page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale)
+    if script:
+        page.add_init_script(script)
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     # the page mounts Parameters and its recovery offer (WP-2216), so a copy another

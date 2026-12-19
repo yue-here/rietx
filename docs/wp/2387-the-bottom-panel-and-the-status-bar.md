@@ -99,6 +99,55 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-19, follow-up** — The status bar's words sit on one line. The maintainer wrote, on a
+  picture of the bar during a fit: "The misalignment of console starting the stop button and the
+  icon is a little janky." Console and Stop were painted 1 px above the stage word, and the icon
+  1 px below the middle of "Console". Now every word in the bar shares one baseline and the icon's
+  middle is the capitals' middle. The same change lines up the rows above the graphs, the Plan
+  tab's "+ Add" and the Refine row. The work is in PR #PRNUM.
+
+  *Cause.* `app.css` gave a button a line height of 1.4 and the page's words take 1.35. Centred in
+  one row, 19.6 px and 18.9 px lines round to baselines a whole pixel apart in chromium. A button
+  and a `.file` label now inherit the line height. The hover readout is set a size smaller than the
+  bar, so its items now carry a line of the bar's own size (`Frame.svelte`, `.ro`).
+
+  *Measured* from the painted picture at device scale 2, every word set to a capital H. A baseline
+  is in px from the bar's top, and the icon's offset is its middle less the middle of "Console".
+
+  | Density, bar | Console, Stop, findings | Stage word or last line | Readout | Icon | After, all words | Icon after |
+  |---|---|---|---|---|---|---|
+  | compact, 24 px | 17 | 16 | not read | −0.25 | 16 | 0.75 |
+  | default, 28 px | 18 | 19 | 18 | 1 | 19 | 0 |
+  | reading, 32 px | 22 | 21 | not read | −0.5 | 21 | 0.5 |
+
+  At rest, running, running with a count, after a run, after a failed run, with the bottom panel
+  open, and in dark, the baselines are the same. In chromium they also agree at eight device scales
+  from 1 to 3, with the icon within 0.9 px. WebKit rounds to a screen pixel, half that here. It drew one
+  baseline before, but for Stop at compact, 0.5 px low, and draws one now. The readout at the other
+  two densities is held by the browser test.
+
+  *Siblings, fixed by the same line* (words' spread before, then after, at the worst density).
+  Pattern, Peaks and Background headers, 1 to 0. Structure header, its Balls and Ellipsoids against
+  its title, 1 to 0. Refine row, 1 to 0 at reading and compact. Plan tab's Free row against
+  "+ Add", 1 to 0. Top bar's workflow name against the project name, 1 to 0 at reading.
+
+  *Siblings left, each with another cause.* A tab's 2 px underline lifts its word, so the row's `?`,
+  Graph and Table sit 1 px lower and the maximise button's icon 1.75 to 2.5 px lower. At reading that
+  icon went from 1.5 to 2.5, since the tabs' words moved up a pixel. The top bar's 1 px rule leaves
+  its contents on a half pixel, and its icons sit 0.75 to 1.75 px low, as before. Structure's a, b
+  and c sit 1 to 2 px above the row. A step's ringed number sits 2.5 px below its name, and a plan
+  stage's number up to 1 px above its row. An atom's label and species are painted 2 px higher
+  during a run than at rest, because the fixed cell does not centre its word as the editable one does.
+
+  *Gates* (macOS arm64, Python 3.12, `[dev]` with playwright 1.66). Vitest 1188 passed, svelte-check
+  0 errors, the other `test_gui_*` files with the docs, manual and portability tests 685 passed and
+  1 skipped, and the `test_gui_*_browser.py` files 150 passed. On main's build 8 of the 9 new browser
+  cases fail. The ninth is the Refine row at the default density, which was already right. CI runs
+  none of them, and the full suite is left to CI.
+
+  Next: nothing here. PR #2381's Stop is the same button, so it lines up once that branch merges
+  main. No rulebook line, no audit-table row and no name in the Python API.
+
 - **2026-12-19** — The Console's tab row no longer lies over the status bar. It did so in every
   project whose Console was shut in the first GUI, because that GUI saved the shut height and the
   new page drew it. The bottom panel now has a button that fills the window with it, and Refine
