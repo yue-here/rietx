@@ -140,6 +140,27 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2340, a proposal on a stored format): the
+  reflection table's `f_squared` on a magnetic phase, and a column for the magnetic term.**
+  A follow-up to #613, which #633 closed by documenting that a `"total"` row's `f_squared`
+  is the nuclear ⟨|F_N|²⟩ alone while its `intensity` is built from ⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩.
+  This WP owns the magnetic structure factor and the report, and no WP cites #613. Reproduced
+  at `46aab583f` (Windows, `[dev]`) with the issue's MnF₂ script (136.499, 4.6 μ_B, CW
+  neutron 2.4 Å, seed 1): the CSV row for (1 0 0) reads `f_squared` 0 beside `intensity`
+  902.11639, the largest in the table, and nothing in the file says the column is nuclear.
+  The refinement CIF writes `.` for every row of a phase carrying moments
+  (`io/cif/powder.write_reflection_loop`), so two files carrying one quantity treat it
+  differently. **Options in the issue:** (a) leave `f_squared` empty on such a row, as the
+  CIF does; (b) add a column for p²⟨|F_⊥|²⟩ and name `f_squared` as the nuclear term in the
+  header and docstring (the reporter's pick, (a) the minimum); (c) make `f_squared` the sum,
+  rejected by the reporter since it changes a settled column's value under the same name
+  and two tests pin today's value; (d) keep today's behaviour. If (b), the new column goes
+  into #2135's `BANK_REFLECTION_COLUMNS` too (WP-2075). **Decision owed: Yue's**, since it
+  changes a stored format (the CSV columns, and whether the CIF keeps `.`), which he keeps on
+  the magnetic path (#1075 terms). Its sub-choices are the column's name and place, what a
+  `"nuclear"` or `"magnetic"` component row holds in it, and the CIF item (no vendored
+  dictionary defines a `_refln` item for a magnetic F², so it would be private).
+
 - **2026-12-19, from the issue triage (#2280, #2282, and #2281's second part): three reports
   on `magnetic_supercell`'s child group.** This WP owns the k ≠ 0 supercell (handover
   2026-09-26), and the three share its seam: the group a built child states, and the
