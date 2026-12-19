@@ -1,6 +1,6 @@
 # WP-2393 — the Rietveld/Pawley switch, and the structure it brings back
 
-Milestone: gui-overhaul · Status: ⬜
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — claimed by @yue-here
 Depends on: 2321 soft (shipped the field this writes, `Phase.intensities`); 2341 soft (what a refine tick means, which task 3 restores)
 Priority: P2 2026-12-19 — asked for by the maintainer; today the only way to change the method in the window is to edit a line of the Text tab
 
@@ -81,13 +81,15 @@ Two defects on the same path, reproduced on `9884436d8`:
    `edit_model` node whose label names the node it came from.
 6. **With no structure anywhere** (a typed cell, or a project begun by indexing) the Rietveld row
    is greyed. Its reason says the phase has a cell and no atoms, and to add them from a CIF.
-7. **A stored plan that is a preset's expansion is expanded again for the new method**; an edited
-   plan is left alone. Otherwise `pawley_default`'s stages, which never free a scale, run
-   on a Rietveld phase.
+7. **A stored plan that is a preset's expansion is expanded again when the method changes**, by
+   the switch, an Adopt, a mode edit or a checkout, because the plan is a setting no checkout
+   restores. An edited plan is left alone. Otherwise `pawley_default`'s stages, which never free
+   a scale, run on a Rietveld phase. The project's method is Pawley when every phase is.
 8. **One representation.** Adopt and a typed cell mark their phase `"pawley"` and leave
    `ProjectDoc.mode` at `"rietveld"`, so undo covers them. A project whose stored mode is
    `"pawley"` is converted at its first switch by a node of its own that marks every phase, so one ⌘Z
-   lands on all phases Pawley. `"lebail"` projects keep their mode, and the switch is greyed there.
+   lands on all phases Pawley. The whole-fit mode's one extra act, R10's closing re-solve, moved no
+   answer by more than 0.024 esd where it was widened (WP-2317, 2026-12-10). `"lebail"` projects keep their mode, and the switch is greyed there.
 
 **Kind of ambiguity** (Rule 1): none acts unasked, because the person chooses the method. **Tier**:
 named practice; no threshold. **Reference**: no independent measurement applies. The round trip
@@ -105,7 +107,8 @@ above verifies it.
 
 - [ ] A predicate beside `lebail_scaffold` that recognises its placeholder atom (label `X`, species
       `DUMMY_SPECIES`, at the origin). `project_patch` and the Text tab refuse `rietveld` over it, in
-      `project_new`'s words.
+      `project_new`'s words. The run route refuses it too, beside `NoPhasesError`, since a checkout
+      or an older project can reach the state without a settings edit.
 - [ ] The session verb: one phase, one method; design points 1 to 7, rehearsed first
       (`session.rehearse`), refused during a run. Its answer names what came back and from which node.
 - [ ] The ticks return (point 4).
