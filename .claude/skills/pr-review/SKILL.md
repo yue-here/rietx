@@ -388,6 +388,12 @@ line if the checkpoint ended it. Close with
    synced head had no conflict markers, passed `wp_index.py --check` and
    merged clean onto main. Against main it changed only the PR's own 18
    files.
+
+   **Fix a PR's title or description yourself** when a finding is only about
+   their wording: `gh pr edit N --title …` or `--body-file …`, and say in
+   the review what you changed (ruled 2026-12-19). Everything in the diff,
+   docstrings included, still goes to the contributor as a finding
+   (ruled 2026-10-21).
 5. **Run the ladder the touched paths select**, every pytest with
    `-n auto --dist loadgroup`, from the bench:
    - **docs/docs only** → `test_docs_consistency.py`, `test_manual.py`,
@@ -528,6 +534,11 @@ line if the checkpoint ended it. Close with
    questions. **Findings go public, questions come to the user** (design
    wanted at all? maintainer machinery edited?), and no review is posted while
    one is outstanding — in the `all` mode it is held for the batch.
+   A review of the recurring contributor's PR with no question outstanding is
+   posted when it is written, without waiting for the batch (ruled
+   2026-12-19: "review comments should go back without my approval"). So is a
+   rebase request to that contributor. A PR by anyone else keeps its posts
+   for the batch.
 9. **Merge only the clear-cut**, `gh pr merge --merge --body …`, when **all**
    hold: required checks green and `mergeStateStatus` `CLEAN`; the step-5
    ladder green on the merged tree, counts quoted; the **full `-m slow` suite
