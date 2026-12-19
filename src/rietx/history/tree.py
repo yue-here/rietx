@@ -288,8 +288,13 @@ class RefinementTree:
 
     @classmethod
     def load(cls, path: str | Path, *,
-             diagnostics: list[Diagnostic] | None = None) -> "RefinementTree":
+             diagnostics: list[Diagnostic] | None = None,
+             live: bool = False) -> "RefinementTree":
         """Rebuild a tree from its JSONL log.
+
+        ``live=True`` reads a log another process is appending to: a last line
+        with no newline yet is still being written, so it is left out.  By
+        default such a line raises, as the remains of a write that stopped.
 
         ``diagnostics``, when a list is passed, collects what the load
         **repaired** — the channel :func:`~rietx.io.readers.read_pattern` and
@@ -336,7 +341,7 @@ class RefinementTree:
         pending: list[HistoryNode | Annotation] = []
         earlier: list[tuple[TreeHeader, int, int, int]] = []
         last_line = 0
-        for lineno, rec in read_numbered_records(path):
+        for lineno, rec in read_numbered_records(path, live=live):
             if rec.record == "header" and rec.header is not None:
                 if header is not None:
                     earlier.append((header, header_line, last_line, sum(

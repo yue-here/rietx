@@ -41,6 +41,7 @@ from ..optimize.least_squares import DEFAULT_SOLVER
 from ..project import Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
+from . import watching
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS
 from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
 
@@ -369,6 +370,11 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/history/branch"): lambda s, q, b: s.history_branch(b),
     ("POST", "/api/history/tag"): lambda s, q, b: s.history_tag(b),
     ("POST", "/api/history/annotate"): lambda s, q, b: s.history_annotate(b),
+
+    # `rietx gui --watch` (WP-2391): which node the window draws, and an
+    # ordinary window on a copy; an ordinary session refuses both
+    ("POST", "/api/watch/show"): lambda s, q, b: watching.watching(s).show(b),
+    ("POST", "/api/watch/copy"): lambda s, q, b: watching.watching(s).open_copy(),
 }
 
 # From the session's own table rather than a second list of the kinds: this
@@ -521,6 +527,9 @@ def _handler(session: GuiSession, holder: dict):
                 if method == "POST" and path == "/api/shutdown":
                     self._shutdown()
                     return
+                if (isinstance(session, watching.WatchSession)
+                        and watching.refuses(method, path)):
+                    raise watching.refusal()
                 if method == "GET" and path == "/api/events":
                     self._events(query)
                     return
@@ -706,6 +715,8 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
         if scratch_of is not None:
             print(f"  scratch copy — {scratch_of} is not written to",
                   flush=True)
+        if isinstance(session, watching.WatchSession):
+            print(f"  watching — {session.path} is not written to", flush=True)
         if not _page_file("/").is_file():
             print("  frontend: not built — run `npm --prefix gui run build`; "
                   "the HTTP API is live either way", flush=True)
@@ -775,11 +786,27 @@ def main(argv: list[str] | None = None) -> int:
                         help="open a throwaway copy of the project; the "
                              "directory named on the command line is never "
                              "written to")
+    parser.add_argument("--watch", action="store_true",
+                        help="follow a project another process is refining, "
+                             "and change nothing in it; a project that does "
+                             "not exist yet is waited for")
     parser.add_argument("--state-dir", default=None, metavar="PATH",
                         help="where the recent list and the theme are kept "
                              f"(default: ${STATE_DIR_ENV}, else "
                              f"~/{STATE_DIR_NAME})")
     args = parser.parse_args(argv)
+
+    if args.watch:
+        if args.project is None or args.scratch:
+            print("rietx gui: --watch follows one project, so "
+                  + ("it needs its path" if args.project is None else
+                     "it cannot also open a copy (--scratch)"))
+            return 2
+        session = watching.WatchSession(args.project, backend=args.backend,
+                                        solver=args.solver, state_dir=args.state_dir)
+        serve(session, port=args.port, open_browser=args.open_browser,
+              machine=args.machine)
+        return 0
 
     project = None
     scratch_of = None

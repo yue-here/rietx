@@ -106,10 +106,18 @@ def read_records(path: str | Path) -> Iterator[HistoryRecord]:
         yield record
 
 
-def read_numbered_records(path: str | Path) -> Iterator[tuple[int, HistoryRecord]]:
-    """:func:`read_records` with each record's 1-based line number beside it."""
-    with Path(path).open(encoding="utf-8") as fh:
+def read_numbered_records(path: str | Path, *, live: bool = False,
+                          ) -> Iterator[tuple[int, HistoryRecord]]:
+    """:func:`read_records` with each record's 1-based line number beside it.
+
+    ``live`` ends at a line with no newline: :func:`append_record` writes the
+    newline last, so such a line is one another process is still writing.  The
+    cut can fall inside a character, which is then replaced and dropped.
+    """
+    with Path(path).open(encoding="utf-8", errors="replace" if live else "strict") as fh:
         for lineno, line in enumerate(fh, start=1):
+            if live and not line.endswith("\n"):
+                return
             line = line.strip()
             if not line:
                 continue

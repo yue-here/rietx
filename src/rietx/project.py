@@ -31,6 +31,7 @@ the UI's own keys.
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import shutil
 from datetime import UTC, datetime
@@ -117,6 +118,8 @@ class Project:
         #: deterministic function of the log and this release, so storing it
         #: would be a second authority.  Empty for a project this release made.
         self.history_diagnostics: list[Diagnostic] = list(history_diagnostics or [])
+        #: whether :meth:`open` was asked to write nothing here (``read_only=True``)
+        self.read_only: bool = False
 
     # ------------------------------------------------------------------
     # construction
@@ -243,8 +246,18 @@ class Project:
 
     @classmethod
     def open(cls, path: str | Path, *, backend: str = "numpy",
-             solver: str = DEFAULT_SOLVER) -> "Project":
+             solver: str = DEFAULT_SOLVER,
+             read_only: bool = False) -> "Project":
         """Open an existing project, resuming at the history head.
+
+        ``read_only=True`` opens it to look at, and writes nothing to its
+        directory.  An ordinary open appends a line to the history log and
+        every change after it appends more, so two processes that open one
+        project for writing lose each other's steps.  A read-only open is safe
+        beside a process that is fitting the project: a last line that process
+        is still writing is left for the next open.  The project is the one on
+        disk at the moment of the call, so open it again to see later steps.
+        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise on it.
 
         Every binding is re-checked rather than assumed, and each failure raises
         with its own message because each has a different cause: a missing
@@ -346,7 +359,8 @@ class Project:
                 f"{doc_path}: history log {doc.history_file} is missing; it holds "
                 "the model state (project.json holds only the settings)")
         history_notes: list[Diagnostic] = []
-        tree = RefinementTree.load(history_path, diagnostics=history_notes)
+        tree = RefinementTree.load(history_path, diagnostics=history_notes,
+                                   live=read_only)
         if tree.header.data_fingerprint and tree.header.data_fingerprint not in accepted:
             raise ValueError(
                 f"{history_path}: this history was recorded against a different "
@@ -356,19 +370,32 @@ class Project:
             raise ValueError(
                 f"{history_path}: no node to resume from; the log has no records")
 
+        if read_only:
+            tree.path = None  # in memory from here: nothing is appended
         ref = Refinement.from_node(tree, "head", backend=backend, solver=solver)
-        return cls(root, doc, data, ref, notes, history_notes)
+        project = cls(root, doc, data, ref, notes, history_notes)
+        project.read_only = read_only
+        return project
 
     # ------------------------------------------------------------------
     # persistence
     # ------------------------------------------------------------------
     def save(self) -> None:
         """Rewrite ``project.json``.  Never touches the pattern or the JSONL."""
+        self._refuse_read_only("save")
         self.doc.updated_utc = _utcnow()
         target = self.path / PROJECT_JSON
         tmp = target.with_suffix(".json.tmp")
         tmp.write_text(self.doc.model_dump_json(indent=2), encoding="utf-8")
         os.replace(tmp, target)  # a crash leaves the previous doc, not half of one
+
+    def _refuse_read_only(self, verb: str) -> None:
+        """Raise what Python raises for a write to a read-only file handle."""
+        if self.read_only:
+            raise io.UnsupportedOperation(
+                f"{self.path.name} was opened with read_only=True, so {verb}() "
+                "cannot write to it. Open it without read_only, once no other "
+                "process is refining it.")
 
     # ------------------------------------------------------------------
     # the session
@@ -448,6 +475,7 @@ class Project:
         answer instead (``Refinement._project_hint``), and never depends on
         this line having run.
         """
+        self._refuse_read_only("fit")
         kw.setdefault("mode", self.doc.mode)
         kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
         kw.setdefault("telemetry", self.live_dir)
@@ -463,6 +491,7 @@ class Project:
         default, and a Le Bail project driven one stage at a time would otherwise
         silently start in the wrong intensity model.
         """
+        self._refuse_read_only("run_stage")
         kw.setdefault("mode", self.doc.mode)
         kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
         kw.setdefault("telemetry", self.live_dir)

@@ -1,0 +1,398 @@
+"""WP-2391 — ``rietx gui --watch``: a window over a project another process fits.
+
+The other process is a real one, driven a line at a time over a pipe, because
+the claims are about two processes and one directory: that the window sees each
+step land, and that the directory holds nothing the other process did not write.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+import rietx as rx
+from rietx import runs
+from rietx.gui import ROUTES, UPLOAD_ROUTES, GuiSession, build_server
+from rietx.gui.session import GuiError
+from rietx.gui.watching import LOOKING, WatchSession, refuses
+from rietx.project import HISTORY_FILE
+from tests.test_gui_server import Client, _project
+from tests.test_project import _write_xye
+from tests.test_refine_synthetic import synthesize
+
+pytestmark = pytest.mark.xdist_group("gui-watching")
+
+#: Reads one line of Python at a time and answers ``ok`` or the exception's
+#: name.  ``slow`` gives a fit an ``events=`` callback that holds each event, so
+#: a test can act while the fit runs.  Every record appended is counted.
+_AGENT = '''
+import sys, time, os
+import rietx as rx
+from rietx.history import tree as _tree
+_append, n_records = _tree.append_record, 0
+def _count(path, record):
+    global n_records
+    n_records += 1
+    _append(path, record)
+_tree.append_record = _count
+slow = lambda e: time.sleep(0.02)
+print("ready", flush=True)
+for line in sys.stdin:
+    try:
+        exec(line)
+        print("ok", flush=True)
+    except BaseException as exc:
+        print(type(exc).__name__, flush=True)
+'''
+
+
+class Agent:
+    """A second process holding a project, as a user's agent does."""
+
+    def __init__(self) -> None:
+        self.proc = subprocess.Popen(
+            [sys.executable, "-c", _AGENT], stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, text=True, encoding="utf-8",
+            env={**os.environ, "RIETX_TELEMETRY": "1"})
+        assert self.proc.stdout.readline().strip() == "ready"
+
+    def start(self, line: str) -> None:
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+
+    def answer(self) -> str:
+        return self.proc.stdout.readline().strip()
+
+    def do(self, line: str, expect: str = "ok") -> None:
+        self.start(line)
+        assert self.answer() == expect
+
+    def end(self) -> None:
+        self.proc.kill()
+        self.proc.wait()
+        self.proc.stdin.close()
+        self.proc.stdout.close()
+
+
+@pytest.fixture(scope="module")
+def pattern_file(tmp_path_factory):
+    return _write_xye(tmp_path_factory.mktemp("watch-data") / "synth.xye", synthesize())
+
+
+@pytest.fixture
+def root(tmp_path, pattern_file):
+    """A project nobody has fitted."""
+    _project(tmp_path / "sample.rex", pattern_file)
+    return tmp_path / "sample.rex"
+
+
+@pytest.fixture
+def agent(root):
+    a = Agent()
+    a.do(f"p = rx.Project.open({str(root)!r})")
+    yield a
+    a.end()
+
+
+@pytest.fixture
+def window(tmp_path):
+    """Opens a watching session; looks only when asked, so a test names the moment."""
+    opened = []
+
+    def open_(path) -> WatchSession:
+        opened.append(WatchSession(path, state_dir=tmp_path / "state", poll=None))
+        return opened[-1]
+
+    yield open_
+    for session in opened:
+        session.close()
+
+
+def _bytes(root: Path) -> dict[str, tuple]:
+    """Every file under ``root``: its digest and the time it was last written."""
+    return {str(f.relative_to(root)): (hashlib.sha256(f.read_bytes()).hexdigest(),
+                                       f.stat().st_mtime_ns)
+            for f in sorted(root.rglob("*")) if f.is_file()}
+
+
+def _look(session: WatchSession) -> dict:
+    session._rest_until = 0.0
+    session.poll()
+    return session.run_state()
+
+
+def _until(session: WatchSession, test, timeout: float = 60.0) -> dict:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        frame = _look(session)
+        if test(frame):
+            return frame
+        time.sleep(0.02)
+    raise AssertionError(f"never seen: {frame}")
+
+
+# ----------------------------------------------------------------------
+# Project.open(read_only=True)
+# ----------------------------------------------------------------------
+def test_a_read_only_open_writes_nothing_and_its_writing_verbs_raise(root):
+    before = _bytes(root)
+    p = rx.Project.open(root, read_only=True)
+    p.refinement.checkout("head")
+    p.refinement.set_vary(["phases.0.cell.a"], True)  # in memory, as documented
+    for verb in (p.save, p.fit, lambda: p.run_stage(rx.Stage("s", turn_on=[]))):
+        with pytest.raises(io.UnsupportedOperation, match="read_only=True"):
+            verb()
+    assert _bytes(root) == before
+    rx.Project.open(root)
+    assert _bytes(root) != before  # the ordinary open this one exists beside
+
+
+def test_a_read_only_open_leaves_out_the_line_still_being_written(root):
+    log = root / HISTORY_FILE
+    whole = log.read_bytes()
+    n = len(rx.Project.open(root, read_only=True).history)
+    for torn in (b'{"record":"node","no', '{"record":"node","label":"\u00c5'.encode()[:-1]):
+        log.write_bytes(whole + torn)
+        assert len(rx.Project.open(root, read_only=True).history) == n
+        with pytest.raises(ValueError):
+            rx.Project.open(root)
+    # a whole line that does not read is damage, not a write in progress
+    log.write_bytes(whole + b'{"record":"node","no\n')
+    with pytest.raises(ValueError, match="malformed history record"):
+        rx.Project.open(root, read_only=True)
+
+
+def test_the_head_nodes_answer_comes_back_without_a_fit(root):
+    """The numbers a person reads off the window are the fit's own."""
+    fitted = rx.Project.open(root)
+    result = fitted.fit(telemetry=False)
+    seen = rx.Project.open(root, read_only=True)
+    seen.refinement._recompute_answer(seen.data)
+    again = seen.refinement.result_
+    assert again.y_calc == result.y_calc
+    for name in ("rwp", "gof", "n_free_parameters", "n_points"):
+        assert getattr(again.statistics, name) == getattr(result.statistics, name)
+    assert ([(r.path, r.value, r.stderr) for r in again.parameters]
+            == [(r.path, r.value, r.stderr) for r in result.parameters])
+    assert (seen.refinement.report().regions == fitted.refinement.report().regions)
+
+
+# ----------------------------------------------------------------------
+# the routes
+# ----------------------------------------------------------------------
+def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
+        tmp_path, root, monkeypatch):
+    """The whole table, so a route added later is refused or walked here."""
+    rx.Project.open(root).fit(telemetry=False)
+    monkeypatch.setattr("rietx.gui.session.subprocess.run", lambda *a, **k: None)
+    monkeypatch.setattr("rietx.watch._launch_gui", lambda p: {"url": "http://x/"})
+    before = _bytes(root)
+    session = WatchSession(root, state_dir=tmp_path / "state", poll=None)
+    httpd = build_server(session, port=0)
+    threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02},
+                     daemon=True).start()
+    client = Client(httpd.server_address[1])
+    assert LOOKING <= set(ROUTES)
+    node = session.history()["nodes"][1]["id"]
+    asked = {"/api/history/diff": f"?a={node}&b=head", "/api/fs": f"?path={tmp_path}",
+             "/api/history/compare": f"?ids={node}", "/api/report": "?plan=",
+             "/api/history/curves": f"?node={node}",
+             "/api/spacegroup": "?space_group=P%20m%20-3%20m"}
+    bodies = {"/api/watch/show": {"node_id": node}, "/api/settings": {"ui": {"theme": "dark"}},
+              "/api/preview": {"values": {"phases.0.cell.a": 4.16}},
+              "/api/params/formula": {"path": "phases.0.scale", "text": "1"}}
+    answered = set()
+    try:
+        for method, path in sorted([*ROUTES, *UPLOAD_ROUTES]):
+            status, payload = client.request(
+                method, path + asked.get(path, ""),
+                body=None if method == "GET" else bodies.get(path, {}))
+            refused = status == 403 and payload["error"]["code"] == "WATCHING"
+            assert refused == refuses(method, path), (method, path, status, payload)
+            assert status != 500, (method, path, payload)
+            if status == 200:
+                answered.add(path)
+        assert {"/api/result", "/api/result/curves", "/api/report", "/api/params",
+                "/api/history", "/api/history/curves", "/api/textdoc", "/api/preview",
+                "/api/structure3d", "/api/background", "/api/watch/show"} <= answered
+        assert _bytes(root) == before
+        # and it left no trace in the person's list of projects to reopen
+        assert client.get("/api/recent")[1] == {"recent": []}
+    finally:
+        session.close()
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_an_ordinary_window_refuses_the_watching_verbs(tmp_path, root):
+    from rietx.gui import watching
+
+    with pytest.raises(GuiError) as refused:
+        watching.watching(GuiSession(state_dir=tmp_path / "state"))
+    assert refused.value.code == "NOT_WATCHING"
+
+
+# ----------------------------------------------------------------------
+# another process at work
+# ----------------------------------------------------------------------
+def test_the_window_follows_each_stage_of_another_process_and_adds_nothing(
+        root, agent, window):
+    session = window(root)
+    assert session.project_doc()["watch"]["following"]
+    assert session.run_state()["state"] == "idle"
+    agent.start("r = p.fit(events=slow)")
+    heads, running = [], False
+    while not (running and session.run_state()["state"] == "idle"):
+        frame = _look(session)
+        running = running or frame["state"] == "running"
+        if frame["head"] not in heads:
+            heads.append(frame["head"])
+            # what a window asks for as each step lands, in the middle of the fit
+            session.result()
+            assert len(session.params()["parameters"])
+        time.sleep(0.01)
+    assert agent.answer() == "ok"
+    frame = _look(session)
+    assert frame["run"]["status"] == "done"
+    assert len(heads) > 3 and heads == sorted(heads)
+    assert session.result()["result"]["node_id"] == frame["watch"]["live_head"]
+    kinds = {e["kind"] for e in session.events_since(0)["events"]}
+    assert {"stage_start", "stage_end"} <= kinds
+    # the log holds the records the other process appended and no more; the
+    # open before the count began appended one
+    agent.do(f"open({str(root.parent / 'n')!r}, 'w').write(str(n_records))")
+    lines = (root / HISTORY_FILE).read_text(encoding="utf-8").splitlines()
+    created = 4  # header, root node, the checkout's head, written by the fixture
+    assert len(lines) - int((root.parent / "n").read_text(encoding="utf-8")) < created
+    run = next((root / "live").iterdir())
+    assert not (run / runs.CANCEL_FILE).exists()
+
+
+def test_looking_back_stops_following_until_asked(root, agent, window):
+    agent.do("p.fit()")
+    session = window(root)
+    nodes = [n["id"] for n in session.history()["nodes"]]
+    rwp = session.result()["result"]["statistics"]["rwp"]
+    doc = session.show({"node_id": nodes[2]})
+    assert doc["head"] == nodes[2] and not doc["watch"]["following"]
+    assert session.result()["result"]["statistics"]["rwp"] > rwp
+    # the history still says where the agent stands, and grows as it works
+    agent.do("p.refinement.set_vary(['phases.0.cell.a'], False)")
+    frame = _look(session)
+    assert frame["head"] == nodes[2]
+    assert frame["watch"]["live_head"] == session.history()["head"] != nodes[-1]
+    assert len(session.history()["nodes"]) == len(nodes) + 1
+    assert session.show({"node_id": None})["head"] == frame["watch"]["live_head"]
+    with pytest.raises(GuiError, match="no node"):
+        session.show({"node_id": "n9999"})
+
+
+def test_the_agent_moves_to_another_branch(root, agent, window):
+    agent.do("p.fit()")
+    session = window(root)
+    first = session.run_state()["head"]
+    agent.do("p.refinement.checkout(p.history.order[2])")
+    assert _look(session)["head"] == rx.Project.open(root, read_only=True).history.order[2]
+    agent.do("p.run_stage(rx.Stage('again', turn_on=['phases.*.cell.*']))")
+    head = _look(session)["head"]
+    assert head != first
+    node = next(n for n in session.history()["nodes"] if n["id"] == head)
+    assert node["parents"] == [session.history()["nodes"][2]["id"]]
+
+
+def test_a_project_that_does_not_exist_yet_is_waited_for(
+        tmp_path, pattern_file, window):
+    path = tmp_path / "later.rex"
+    session = window(path)
+    assert session.run_state()["watch"]["waiting"]
+    with pytest.raises(GuiError, match="waiting for a project") as refused:
+        session.project_doc()
+    assert refused.value.code == "NO_PROJECT"
+    _project(path, pattern_file)
+    frame = _look(session)
+    assert not frame["watch"]["waiting"] and frame["head"]
+    # made again from nothing: the ids repeat and mean other nodes
+    session.show({"node_id": frame["head"]})
+    import shutil
+
+    shutil.rmtree(path)
+    assert _look(session)["watch"]["unreadable"]
+    assert session.project_doc()["head"] == frame["head"]  # the last read stays
+    _project(path, pattern_file)
+    watch = _look(session)["watch"]
+    assert watch["following"] and watch["unreadable"] is None
+
+
+@pytest.mark.parametrize("line, answer, status", [
+    ("p.fit(events=lambda e: 1 / 0)", "ZeroDivisionError", "failed"),
+    ("p.fit(events=lambda e: e['kind'] == 'stage_end' and os._exit(1))", "", "abandoned"),
+])
+def test_a_fit_that_ends_badly_says_how(root, agent, window, line, answer, status):
+    session = window(root)
+    agent.start(line)
+    assert agent.answer() == answer
+    if status == "abandoned":
+        agent.proc.wait()
+    frame = _look(session)
+    assert (frame["state"], frame["run"]["status"]) == ("idle", status)
+    assert frame["watch"]["run"]["state"] == status
+    with pytest.raises(GuiError) as refused:
+        session.cancel()
+    assert refused.value.code == "NOT_RUNNING"
+
+
+def test_stop_asks_the_other_process_and_its_fit_raises(root, agent, window):
+    session = window(root)
+    agent.start("p.fit(events=slow)")
+    _until(session, lambda f: f["state"] == "running" and f["run"]["completed_stages"])
+    assert session.cancel()["state"] == "cancelling"
+    assert agent.answer() == "RefinementCancelled"
+    frame = _look(session)
+    assert (frame["state"], frame["run"]["status"]) == ("idle", "cancelled")
+    run = runs.discover(root / "live")[0]
+    assert run.status.cancelled_by == "rietx gui --watch"
+
+
+def test_a_fit_that_records_no_run_is_followed_by_its_nodes(root, window):
+    """Telemetry switched off: the history still says what landed."""
+    session = window(root)
+    rx.Project.open(root).fit(telemetry=False)
+    frame = _look(session)
+    assert frame["watch"]["run"] is None and frame["state"] == "idle"
+    assert frame["watch"]["n_nodes"] > 2 and session.result()["result"]["node_id"]
+
+
+def test_a_project_two_processes_write_still_opens(root, window):
+    """Two ordinary windows on one project repeat node ids; watching survives it."""
+    a, b = rx.Project.open(root), rx.Project.open(root)
+    session = window(root)
+    a.refinement.set_vary(["phases.0.cell.a"], True)
+    b.refinement.set_vary(["phases.0.cell.a"], False)
+    assert _look(session)["watch"]["unreadable"] is None
+    assert len({n["id"] for n in session.history()["nodes"]}) == 2
+
+
+def test_the_command_line(tmp_path, root, capsys, monkeypatch):
+    from rietx.gui import server
+
+    assert server.main(["--watch"]) == 2
+    assert "needs its path" in capsys.readouterr().out
+    assert server.main(["--watch", "--scratch", str(root)]) == 2
+    assert "--scratch" in capsys.readouterr().out
+    served = []
+    monkeypatch.setattr(server._Server, "serve_forever", lambda self: served.append(self))
+    before = _bytes(root)
+    assert server.main(["--watch", str(root), "--no-open", "--port", "0",
+                        "--machine", "--state-dir", str(tmp_path / "state")]) == 0
+    boot = json.loads(capsys.readouterr().out)
+    assert boot["project"] == str(root.resolve()) and boot["scratch_of"] is None
+    assert len(served) == 1 and _bytes(root) == before
