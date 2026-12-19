@@ -157,6 +157,15 @@ subagent starts at about 100k of auto-loaded context.
 The hindcast cannot answer the plan's main question, whether fewer calls reach him: every
 case was one he had ruled, so bringing it was correct, and no arm changed the routing rules.
 
+*Superseded in part, 2026-12-19:* the hindcast no longer runs blind on the live tree. An
+agent that can read the tree finds all six clean cases' answers there. Five are in
+`docs/rulings.md` (cases 1, 3, 7, 8 and 9). Case 12's is in `tests/test_gui_palette.py`,
+in the comment on the dark last-fit pair. The decision-funnel check of 2026-12-19 met
+this when its checker flagged cases 7 and 12. A tree from before 2026-11-19 still leaks
+cases 1 and 3, through `docs/wp/2003-batch/batch.md` and WP-1944's file. So a rerun
+checks out `62724a30f` (2026-11-02), the last merge on main before the earliest of the
+six rulings, and gives the checker its prompt as text.
+
 ## The routing test (2026-11-22)
 
 Twenty-four real items brought to him between 2026-10-19 and 2026-11-17, gathered from the
