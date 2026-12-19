@@ -306,7 +306,7 @@ line if the checkpoint ended it. Close with
    so nothing else ever tests it; a conflict here *is* the finding — report,
    ask for a rebase, stop. A conflict on bookkeeping alone is the exception,
    synced below. Venv:
-   `uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev,jax]"`
+   `uv venv --python 3.12 && uv pip install --python .venv -e ".[dev,jax]"`
    (on an arm64 Mac `--python cpython-3.12-macos-aarch64-none`; `session_start.python_request`),
    reinstalled only when the PR touches `pyproject.toml`; `[dev,jax]` matches
    `nightly.yml`'s full job so counts compare and cross-backend rows pass
@@ -393,8 +393,10 @@ line if the checkpoint ended it. Close with
    - **docs/docs only** → `test_docs_consistency.py`, `test_manual.py`,
      `test_manual_api.py`, the `-W` sphinx build.
    - **`gui/` only** → `npm --prefix gui ci && npm --prefix gui run build`,
-     `git diff --exit-code src/rietx/gui/static`, `npm --prefix gui test`,
-     `npm --prefix gui run check` (`gui.yml` is not a required check).
+     `git diff --exit-code src/rietx/gui/static` (a difference fails only
+     while the repository variable `GUI_DIST_PUBLISH` is off, gui.yml's
+     header), `npm --prefix gui test`, `npm --prefix gui run check`
+     (`gui.yml` is not a required check).
    - **`src/` or `tests/`** → the fast suite, then the slow tests covering the
      PR's area.
    - **always** → `.venv/bin/python -m ruff check src tests examples`.

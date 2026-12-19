@@ -16,8 +16,8 @@ docstring or milestone record the clause names.
 ## Commands
 
 ```sh
-uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"   # setup (once); a WORKTREE needs its own venv, and --python stops an inherited VIRTUAL_ENV retargeting main's; an arm64 Mac names the arch, cpython-3.12-macos-aarch64-none, or a probe's x86_64 interpreter makes it a Rosetta venv (session_start.python_request)
-uv pip install --python .venv/bin/python -e ".[dev,jax,torch]"   # + optional jax/torch backends
+uv venv --python 3.12 && uv pip install --python .venv -e ".[dev]"   # setup (once; Windows: bin/ is Scripts/); a WORKTREE needs its own venv; --python stops an inherited VIRTUAL_ENV retargeting main's; an arm64 Mac names the arch, cpython-3.12-macos-aarch64-none, or a probe's x86_64 interpreter makes it a Rosetta venv (session_start.python_request)
+uv pip install --python .venv -e ".[dev,jax,torch]"   # + optional jax/torch backends
 .venv/bin/python -m pytest -n auto --dist loadgroup    # full suite ~15-30 min, incl. real-data acceptance (counts: § Numbers)
 .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"   # skip acceptance, ~3-5 min
 .venv/bin/python -m pytest tests/test_cross_backend.py # Jacobian agreement matrix; rows self-skip without their backend
@@ -26,7 +26,7 @@ uv pip install --python .venv/bin/python -e ".[dev,jax,torch]"   # + optional ja
 .venv/bin/python examples/nac_11bm.py                  # end-to-end demo + plot
 .venv/bin/python -m sphinx -W -q -b html docs/docs docs/docs/_build/html      # the manual
 .venv/bin/rietx gui my_sample.rex [--scratch]      # the refinement GUI (localhost:8731); --scratch works on a temp-dir copy
-npm --prefix gui ci && npm --prefix gui run build      # rebuild the GUI's committed dist
+npm --prefix gui ci && npm --prefix gui run build    # build the GUI dist (gui/CLAUDE.md)
 npm --prefix gui test && npm --prefix gui run check    # vitest (jsdom mount, fnmatch parity, panel/text-sync/model-edit/3D-scene/splitter/theme/plot/peaks logic; count: § Numbers) + svelte-check
 .venv/bin/rietx watch <live-dir>                     # live viewer for a LiveSession run
 .venv/bin/rietx compare --open                       # settings-comparison UI on the standards
@@ -217,7 +217,7 @@ routinely its least informative. Default-off (WP-1003/1064): `fit(stage_reports=
 `rietx gui [PROJECT.rex]` — stdlib `http.server` on 127.0.0.1 serving a committed Svelte 5 dist,
 **documented** since WP-1017 (the manual's `gui-*.md` pages) with its **routes still
 provisional by declaration**. Rulebook — session/wire split, server contract (the 409 while a run
-is in flight), `.rxt` document, editors, the nine panels, 3D viewer, theming, the example
+is in flight), `.rxt` document, editors, the panels, 3D viewer, theming, the example
 projects: `gui/CLAUDE.md`, loaded under `gui/`.
 
 ## Invariants (do not break)
@@ -619,7 +619,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   gives it (WP-2200). The **theme** has one home and every page that shows it may set it
   (`state_dir/settings.json`, through `theme.theme_choice`/`set_theme_choice`; WP-1438); a change
   reaches an open watcher on the poll it already makes and an open GUI on its next load. The
-  glyphs and titles are the module's too, `App.svelte` held equal to it by meta-test. The
+  choices are the module's too, the GUI's Settings held equal to them by meta-test. The
   **figure** palette (`viz/plots.PALETTES`) is not in this story and stays where it is.
 - **Two things are written once and consumed everywhere; never restate either.** (1) The residual
   **row layout** `[data | background-penalty | Pawley-restraint | soft-restraint]` lives in
