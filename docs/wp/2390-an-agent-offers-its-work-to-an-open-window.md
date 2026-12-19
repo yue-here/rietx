@@ -201,7 +201,9 @@ Rows, to be filed as WPs. The two modes are WP-2392, so row B builds the notice 
   *Done.* `OpenProject` is `AttachedGui`, `copy()` is `copy_project()`, `Proposal.status`, the
   refusal (`AttachedGui.__getattr__`), both rulings. The entry below keeps the old names.
 
-  *Measured.* MEASURED
+  *Measured.* `[dev]` venv, macOS arm64, main at `b3325c217` merged in: every `tests/test_gui_*` file, browser
+  files included, with the docs, manual, skill, portability and audit files gave 960 passed and 14
+  skipped. CI's lint steps pass. One test was added, 17 in `tests/test_gui_attach.py` now.
 
   *Next.* File the rows of § Follow-ons, C first: it repairs a step lost when two windows hold
   one project. The trial was run on the old names, so nothing yet shows an agent reading the new
