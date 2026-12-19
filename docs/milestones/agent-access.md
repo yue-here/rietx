@@ -68,8 +68,13 @@ key, the offer and what the page shows of it.
 4. **The names are `rietx.gui.attach`, `AttachedGui` and `propose`.** Asked "Use attach,
    AttachedGui and propose?" on 2026-12-19, the maintainer answered "Yes, use those". The reason
    is in WP-2390 § Context.
-5. **No chat in the app, and no sign-in to Anthropic through it** (ruled 2026-11-06). The agent
-   runs beside the window.
+5. **The app hosts no model, and nobody signs in to Anthropic through it** (ruled 2026-11-06).
+   The agent runs beside the window and answers there. On what the window shows of the agent, the
+   maintainer ruled on 2026-12-19: "Changes only in the window." So the window shows a
+   proposal's title, its reason and what it changed, and none of the agent's replies. Asked the
+   same day "May the window have a box for notes from you to the agent?", he answered "Yes, we
+   can have a note box." Until then this rule read "No chat in the app". Those were this file's
+   words for the 2026-11-06 ruling, and they forbade more than he had ruled.
 6. **The extension is the one exception to having no MCP server** (2026-10-18,
    [DESIGN.md](../DESIGN.md)). The maintainer allowed it on 2026-12-19: "this mcp is allowed". He
    was answering a description of it as "a small add-on for people who don't use Python, and it
@@ -77,7 +82,69 @@ key, the offer and what the page shows of it.
    Python API. His condition of 2026-11-06 holds: an agent running the Python API must not be
    drawn into using the extension. The desktop app's Code tab is untested for that.
 
+## The panel
+
+Planned on 2026-12-19 in a session with the maintainer, after pieces 1, 2 and 3a were built or
+drafted. He asked for "a separate agent control dialog panel in the same vein as current LLM
+chatbot dialogues, so that the user can see the flow of changes", and pictured "our history
+tree, but condensed into larger semantic nodes". A fresh Opus agent reviewed the plan against
+the code before he ruled on it. The third column holds what that review settled. None of it is
+built.
+
+What he said, in order:
+
+- "Changes only in the window." It is rule 5.
+- On following the agent's fit: "If stage by stage is not expensive, it would be good to see
+  the live changes that the agent are making." It adds no time to a fit, since every fit already
+  records its curves at each stage.
+- On a file explorer: "what they want to see is an overview of the project. But sometimes
+  that's grounded by knowing what's happening to the files."
+- "we should build for the claude desktop user also."
+- "ok your proposed changes, but run a review of your plan first". The proposals were a record
+  on each step of how it was made, a `title` beside `why` on `propose`, and a prototype of the
+  agent's fit drawn live from its copy.
+- "Yes, we can have a note box."
+
+| Part | What it builds | What the review settled |
+|---|---|---|
+| A title | `propose(copy, why, title=...)`. The title is required and at most 60 characters, and an empty or longer one is refused before any work. A row shows the title, and the reason shows when the row is opened | The title is its own key in the step's `notes`. The step's `label` already holds the reason, and the person's Note… overwrites it |
+| Who made a step | The window marks each step it commits, and a proposal is marked already. The page labels them You and Agent. A step with neither mark gets no label | The mark is a `notes` key, so the stored format does not change and an older rietx still opens the project. It is left out of the comparison that matches a copy's steps to the person's. A test walks every route that commits a step |
+| Turns | One press of Refine, one proposal, or a run of hand edits is one row in History, opened to see its steps. The row carries Rwp before and after and the counts of parameters freed and held, computed by rietx from the steps | A call id is written as a `notes` key at commit, because the steps of one press cannot be recovered from what they carry today. Python computes the grouping, in the history the page already reads |
+| The agent's fit, live | The window draws the calculated curve of a fit running in the agent's copy, dashed, at each stage, with Stop | A prototype comes first. `copy_project()` puts a copy in a folder the window owns, and the window looks there, so no route takes a path. It uses WP-2391's run reader, which first comes out of the watching window's class. A copy fitted over another range draws part of a curve, and the row says so |
+| Notes to the agent | A box in the panel, present while an agent is attached. A note carries what the person has zoomed or selected (WP-2390 row A). Declining a proposal can carry a reason. A call that waits lets an agent sleep until a note or a decision arrives | A reason is a note beside the answer WP-2392 writes, and `Proposal.status` gains no value. A note on a step is an annotation, and a free note lives in the window's memory. One call to the window is capped at 120 s, so the wait repeats |
+| A released hold | An offer that releases a hold the person set says so in its row | A hold binds a plan. An agent can release one in its copy |
+
+**Rule 1 is still to be enforced, and that comes first.** Two windows on one project lose a
+step today, and so does an agent that fits a project a person then opens. It is WP-2390's row C.
+
+**The order after WP-2391 and WP-2392 merge:** row C, the three `notes` keys, the prototype of
+the live curve, History folded by turn, the notes to the agent, and the extension last.
+
+**The intended flow for one pattern.** The person asks their agent to refine. The agent creates
+the project, opens the window on it, fits on a copy and proposes. The person watches, or starts
+editing. The watching window of piece 1 stays for a series, which has no path through a copy,
+and for a fit that began before a window was open.
+
+**The Claude Desktop user.** Claude's own sandbox runs on Anthropic's servers and cannot reach
+a server on the person's machine ([Cowork safety](https://claude.com/docs/cowork/safety.md), read
+2026-12-19). The extension runs on that machine. Nothing pushes into a Desktop chat, so Claude
+learns of a note when it next calls a tool. One choice is open until piece 6 is built, and it
+is the maintainer's. The extension presses a few buttons in the window, as he allowed. Or it
+runs Python through the app's own interpreter, as Blender's connector does inside Blender.
+The second is wider than what he allowed.
+
+**The explorer** has no part yet. It is a list of projects, each with the agent's copies and
+its live runs under it, and its files one click down.
+
+### Settled by Claude
+
+| Call | Grounds | The alternative |
+|---|---|---|
+| The record of who made a step is a `notes` key | WP-2390 stored a proposal's reason the same way, and Rule 5 builds the smallest thing. The maintainer had said yes in outline to a stored field, and was told of the change | a typed field on the step, which an older rietx would refuse |
+| The row does not say where on the pattern the fit changed | no step stores a curve, so it costs two rebuilds of the model for each turn, and it would be a new heuristic. Compare draws both curves | compute it when a row is opened |
+| `title` is required | Rule 4, *A new API*: a call the window cannot show is refused before any work | optional, with the reason's first line shown in its place |
+
 ## Not in scope
 
-A chat panel, the desktop app, a general remote-control API over HTTP, and an agent on another
-machine.
+A panel that shows the agent's replies or hosts a model, the desktop app, a general
+remote-control API over HTTP, and an agent on another machine.
