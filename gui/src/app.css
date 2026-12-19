@@ -107,7 +107,8 @@ body {
 button {
   font-family: inherit;
   font-size: var(--text-sm);
-  line-height: 1.4;
+  /* the words beside it, or the two round to baselines 1 px apart (WP-2387) */
+  line-height: inherit;
   font-weight: 600;
   /* a button's label is its own, not the heading's it happens to sit in — the
      model pane's `Replace from CIF…` read as REPLACE FROM CIF… inside an `h2`
@@ -176,7 +177,7 @@ button:disabled {
 .file > span {
   display: inline-block;
   font-size: var(--text-sm);
-  line-height: 1.4;
+  line-height: inherit;
   font-weight: 400;
   text-transform: none;
   letter-spacing: normal;

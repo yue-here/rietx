@@ -33,7 +33,7 @@
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import {
     DETAILS_W, DIFF_W, diffMetrics, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount, restorePlan,
-    nodeName, rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type RestorePlan, ROW_PX,
+    nodeName, overlay, rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type Overlay, type RestorePlan, ROW_PX,
   } from "./history";
   import {
     DIFF_CAP, diffRows, formatDelta, formatPercent, formatSide, laneColor, passVerdict,
@@ -41,6 +41,7 @@
 
   let {
     head,
+    stamp = 0,
     busy = false,
     view = "graph",
     compared = null,
@@ -52,6 +53,8 @@
   }: {
     /** the working state's node: the list re-reads when it moves */
     head: string | null;
+    /** rises when an agent's proposal adds steps, or is answered */
+    stamp?: number;
     busy?: boolean;
     view?: "graph" | "table";
     /** the node whose fit is overlaid on the pattern */
@@ -60,7 +63,7 @@
     /** the node count, for the tab's label */
     oncount?: (n: number) => void;
     /** overlay a node's curve, or clear it with null */
-    oncompare: (compare: { id: string; label: string; tt: Float64Array; y: Float64Array } | null) => void;
+    oncompare: (compare: Overlay | null) => void;
     /** put a node's values into the pending edits */
     onrestore: (plan: RestorePlan) => void;
     /** the head moved from `from` to `node`: the window re-reads the
@@ -211,6 +214,7 @@
 
   $effect(() => {
     void head;
+    void stamp;
     load();
   });
 
@@ -231,12 +235,9 @@
       return;
     }
     try {
-      const { unpack } = await import("./rxplot.mjs");
-      const packed = unpack(await api.historyCurves(node.id));
+      const drawn = await overlay(node);
       if (seq !== comparing) return;
-      oncompare({ id: node.id, label: nodeName(node),
-                  tt: Float64Array.from(packed.arrays.two_theta),
-                  y: Float64Array.from(packed.arrays.y_calc) });
+      oncompare(drawn);
     } catch (exc) {
       if (seq !== comparing) return;
       note = `Compare refused:${(exc as Error).message}`;
@@ -382,7 +383,8 @@
 
 {#snippet step(node: HistoryNode)}
   {stepName(node)}{#each node.tags as tag (tag)}<span class="tag muted">{tag}</span>{/each}{#if node.label}<span
-    class="note-text muted">{node.label}</span>{/if}{#if node.id === current}<span class="cur-mark muted">current</span>{/if}
+    class="note-text muted">{node.label}</span>{/if}{#if node.id === current}<span class="cur-mark muted">current</span>{/if}{#if node.notes?.proposal_answer === "declined"}<span
+    class="cur-mark muted">declined</span>{/if}
 {/snippet}
 
 {#snippet details(n: HistoryNode)}
