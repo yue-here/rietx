@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-18 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; params round 2 (x, y, z heads, the U^ij tensor's one box, the formula hint, the wider name list, the ⋯'s clearances) is built and four of its visual choices wait on the maintainer; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow is fixed (the panel opens at the atom table's width); the swap is built (`/` serves the new page, the old one is deleted, the manual's screenshots are retaken as WebP) and waits on the maintainer's third review page and on #2368 and WP-2382
+Milestone: gui-overhaul · Status: 🔄 2026-12-18 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; params round 2 (x, y, z heads, the U^ij tensor's one box, the formula hint, the wider name list, the ⋯'s clearances) is built and four of its visual choices wait on the maintainer; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow is fixed (the panel opens at the atom table's width); the swap is built (`/` serves the new page, the old one is deleted, the manual's screenshots are retaken as WebP) with round 4's fixes, and the maintainer approved it on 2026-12-18 ("go on all")
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -220,11 +220,14 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       no longer match the page.
       *Done 2026-12-18 (the swap):* `PAGE = ""`, and all fifteen shots retaken at `/`, light
       and dark, as lossless WebP (the screenshot item below).
-- [ ] **The maintainer looks at every screen** (precondition 4): one review page in
+- [x] **The maintainer looks at every screen** (precondition 4): one review page in
       `yue-here/rietx-review` (`docs/wp/TEMPLATE-screenshots.md`), whole windows at 1440 × 900,
       light and dark, each screen of the new page beside the prototype. No PNG lands in rietx.
       *State 2026-12-18:* the third page shows the page served at `/` on the swap's branch:
-      https://github.com/yue-here/rietx-review/blob/adfa4d9249cff8e96eff3f58cb7f1cffb0bf995b/2378/round-3/README.md. It waits on the maintainer's answer.
+      https://github.com/yue-here/rietx-review/blob/adfa4d9249cff8e96eff3f58cb7f1cffb0bf995b/2378/round-3/README.md.
+      The fourth showed the screens changed since. *Done 2026-12-18:* Yue answered the
+      round-4 page's questions with "go on all": the screens clear the swap once the round-4
+      fixes below are in.
 - [x] **Question 2 of the review page, the stage badges** (Yue, 2026-12-17: "Question 2. A").
       Under Staged plan the stage number replaces the groups' boxes only, as built in PR #2318:
       the group heads and the atom table's Position, Occ and Biso heads. Every row and atom cell
@@ -586,6 +589,8 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       (shell), screen 7). Yue, 2026-12-18: "The total reads ± 3 ESD, but band drawn is
       indicated at X1. What does that mean? Can the user adjust the ESD?" `Band` reads
       `±3`, `±15` and `±60` `esd`, the numbers the title carries.
+      *Amended 2026-12-18, round 4:* the title is gone and the ± is written once,
+      `Band ± 3 15 60 esd` (the item below).
 - [x] **A rule parts the Plan menu's groups, and History's node clears the picked row's bar**
       (round-3 review fixes (shell), screen 30). Yue, 2026-12-18: "It's almost impossible to
       see the difference between the heading and the actual plans. Can we use structural
@@ -606,11 +611,46 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       Save as new plan) now take it, beside New project, export and Save a copy. Settled by
       Claude under that question and Rule 5's convention test: one drawing serves one job.
       Built in PR #2369.
+- [x] **Round-4 review fixes.** Yue's round-4 notes, 2026-12-18, verbatim (page:
+      https://github.com/yue-here/rietx-review/blob/9e56e067098b717255bb619ae917fbed8e8cd46e/2378/round-4/README.md):
+      "background: drop the title completely, since it's aleady in the tab. Can we drop the
+      +- in the band size too? looks cluttered. Either use it once or not at all. for choose
+      a folder, does every existing folder get a edge-connected rounded rectangle? this
+      feels inconsistent with our aesthetics. structure viewer: are the atoms toggle-able?
+      aside from balls or ellipsoids, we should also be able to switch them on/off."
+      Built in PR #2369:
+      1. *Background.* The graph has no title. Its title line keeps a state alone:
+         `Preview` (was "Background preview"), a refusal or the wait. The band reads
+         `Band ± 3 15 60 esd`: the ± once, before the choices, so the numbers still read as
+         half-widths. Each choice's accessible name is `±N esd`, and the group's tooltip
+         still states the level and the multiplier apart. The cut title at 1440 × 900 went
+         with the title. `gui/STYLE.md`'s graph-title rule is amended for this graph.
+      2. *Choose a folder.* Each folder was an outlined ghost button, stacked edge to edge.
+         It is now a row as the start screen's Recent list draws one (`next/Start.svelte`,
+         the Row pick register): no rule, no ground at rest, the hover ground under the
+         pointer. A project row in Open takes the same drawing.
+      3. *Structure viewer.* There was no switch for all the atoms, only one per species.
+         An `Atoms` box now heads the species in the colour key, as `Polyhedra` heads its
+         group (#2370). It is on by default and kept with the other viewer choices, in the
+         graph's own state. Cleared, it takes the balls or ellipsoids away and leaves the
+         bonds, the polyhedra and any filled ring drawn.
+- [x] **The formula name list writes an instrument value by its short name** (Yue,
+      2026-12-18, "go on all", answering the "round-3 review fixes (model)" entry's
+      question 1). `geometry.sample_displacement` stands for
+      `instrument.geometry.sample_displacement`, wherever the formula reader takes the short
+      name back to the path; a user variable or the only phase's path of that name keeps
+      the prefix. Fluorapatite's popover measures 42.4em at 1440 × 900, down from 48.9em,
+      with no name cut. Built in PR #2369.
+- [x] **The export list's order and inks stand** (Yue, 2026-12-18, "go on all", on the
+      round-4 page's question): a wholly lost setting shows its name alone under
+      "Cannot be exported:". `gui/STYLE.md`'s findings-list rule records the approval.
 - [x] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
       *Built 2026-12-18 in PR #2369*; it merges only after the maintainer approves the third
       review page. The dist is rebuilt by CI's bot on merge.
+      *Approved 2026-12-18:* Yue, on the round-4 page's questions: "go on all". The swap
+      stands approved once the round-4 fixes above are in.
 - [x] Skill: none expected. The agent skill drives the Python API, and the GUI's pages are not in
       it. Check `docs/skill/rietx/` for `--new` or `/next` before closing.
       *Checked 2026-12-18:* neither appears in `docs/skill/rietx/` or `.claude/skills/`.
