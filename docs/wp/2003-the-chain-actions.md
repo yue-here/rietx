@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-12-12 — every non-magnetic ruling built (the 2026-11-21/22 settlements in the table, the σ-consistent ranking, #1590's pair count); C8 and C11 merged as Mike's PR #1410 (`5be8fbe31`); the rows waiting on X14 and `is_shared`'s survey open
+Milestone: generality · Status: 🔄 2026-12-19 — claimed by a ghostshift runner (MacBook-Air-9db21f): the four rows waiting on X14 and `is_shared`'s survey; every non-magnetic ruling built, C8 and C11 merged as Mike's PR #1410 (`5be8fbe31`)
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
