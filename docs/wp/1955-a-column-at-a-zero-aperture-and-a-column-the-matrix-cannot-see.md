@@ -1,6 +1,6 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221); task 7 open
+Milestone: unscheduled · Status: 🔄 2026-12-19 — claimed by ghostshift runner for task 7; tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left is the Gaussian-width floor
