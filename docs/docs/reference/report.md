@@ -42,6 +42,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.rwp`, `FitReport.gof` | the result's Rwp and goodness of fit | always |
 | `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always |
 | `FitReport.unmatched` | residual peaks no calculated reflection explains, and calculated reflections with too little intensity under them | always |
+| `FitReport.tof_regions`, `FitReport.tof_unmatched` | the same two lists on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan, and on a bank report built without the compiled model |
 | `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always |
 | `FitReport.summary` | the report as prose, one sentence a line | always |
 | `FitReport.background` | a `BackgroundEvidence` ([Report evidence](report-evidence.md#background)) | `None` when the result carries no background curve |
@@ -127,6 +128,25 @@ When any entry sits on a flank, the summary's line for the unmatched peaks says 
 | `FlankEvidence.offset_fwhm` | (residual − apex) / that width, negative below | where on the flank; compare it across entries |
 | `FlankEvidence.valley_over_sigma` | the deepest dip of the observed curve on the way, in esds | how close the data come to resolving the two |
 | `FlankEvidence.lines_as_strong`, `FlankEvidence.lines_with_lobe` | calculated peaks at least as prominent, and how many carry an `on_flank` entry on the same side | a shape misfit marks most of them; a foreign line marks one |
+
+### On a time-of-flight bank
+
+On a bank `FitReport.regions` and `FitReport.unmatched` stay empty, because their positions are named in degrees.
+Layer 0 runs in the bank's own abscissa instead, into `FitReport.tof_regions` (`TOFRegion`) and `FitReport.tof_unmatched` (`TOFUnmatchedPeak`).
+The residual peaks, the flank walk and the summary are the scan's.
+A residual peak counts as explained when the nearest reflection the fit draws lies within {{ VALIDITY_RADIUS_FWHM }} of that reflection's drawn FWHM, the radius the satellite search matches within, since a bank's widths grow with the flight time and no fixed window fits it.
+Regions are cut 20 channels apart, counted on the bank's own grid.
+The radius is read off the compiled model, so `Refinement.report()` fills both lists, and `build_report(result)` without `model=` leaves them empty and says so in `FitReport.abstained_reason`.
+`FitReport.cumulative_chi2_breakpoints` stays empty on a bank.
+
+| Field | Is |
+|---|---|
+| `TOFRegion.tof_lo`, `TOFRegion.tof_hi` | the region's ends, in µs |
+| `TOFRegion.local_rwp`, `TOFRegion.chi2_share`, `TOFRegion.max_abs_delta_over_sigma`, `TOFRegion.n_reflections` | as on `Region` |
+| `TOFUnmatchedPeak.tof` | its flight time, in µs |
+| `TOFUnmatchedPeak.height_over_sigma`, `TOFUnmatchedPeak.kind` | as on `UnmatchedPeak` |
+| `TOFUnmatchedPeak.match_tol_us` | the radius it was matched within, in µs; `None` where the model draws no reflection |
+| `TOFUnmatchedPeak.flank` | a `FlankEvidence` whose drawn peak is in `FlankEvidence.peak_tof` and `FlankEvidence.peak_fwhm_us`, in µs |
 
 ### Cumulative χ² and the summary
 

@@ -396,6 +396,12 @@ class FlankEvidence(Base):
     valley_over_sigma: float | None
     lines_as_strong: int | None
     lines_with_lobe: int | None
+    #: The drawn peak's flight time and width, in µs, on a time-of-flight
+    #: row (:class:`TOFUnmatchedPeak`, #1978).  There ``peak_two_theta`` and
+    #: ``peak_fwhm_deg`` are ``None`` and these two take their place, ``None``
+    #: on the same terms.  ``None`` on every angular row.
+    peak_tof: float | None = None
+    peak_fwhm_us: float | None = None
 
 
 class UnmatchedPeak(Base):
@@ -413,6 +419,50 @@ class UnmatchedPeak(Base):
     # "unmatched_obs" (no calc tick within LAYER0_MATCH_TOL_DEG) |
     # "unmatched_calc"
     kind: str
+    flank: FlankEvidence | None = None
+
+
+class TOFRegion(Base):
+    """One Layer-0 peak-cluster region of a time-of-flight bank (#1978).
+
+    :class:`Region`'s statistics with its ends in the bank's own abscissa, a
+    flight time in µs: ``Region`` names them ``two_theta_*``, and a field
+    of that name holds degrees.  The list is ``FitReport.tof_regions``,
+    sorted by ``chi2_share`` as ``FitReport.regions`` is.
+    """
+
+    tof_lo: float
+    tof_hi: float
+    local_rwp: float
+    chi2_share: float
+    max_abs_delta_over_sigma: float
+    n_reflections: int
+
+
+class TOFUnmatchedPeak(Base):
+    """One Layer-0 peak-accounting row of a time-of-flight bank (#1978).
+
+    :class:`UnmatchedPeak` with its position as a flight time in µs; the list
+    is ``FitReport.tof_unmatched``.  ``kind`` reads as it does there.  A
+    residual peak is matched when a reflection the fit draws lies within
+    ``match_tol_us`` of it, which is
+    :data:`VALIDITY_RADIUS_FWHM` times that reflection's drawn FWHM, the
+    radius the satellite arm already matches within on a scan.  A fixed
+    window in µs would be too wide at short flight times and too narrow at
+    long ones, since a bank's widths grow with the flight time.
+    ``match_tol_us`` is that radius at the nearest drawn reflection, so a
+    reader can see how near a line had to be; ``None`` where the model draws
+    no reflection at all.
+
+    ``flank`` is :class:`FlankEvidence` with the drawn peak in
+    ``peak_tof``/``peak_fwhm_us``; ``None`` on the same terms as on
+    :class:`UnmatchedPeak`.
+    """
+
+    tof: float
+    height_over_sigma: float
+    kind: str
+    match_tol_us: float | None
     flank: FlankEvidence | None = None
 
 
@@ -1706,6 +1756,16 @@ class FitReport(Base):
     regions: list[Region] = Field(default_factory=list)
     n_regions_total: int = 0
     unmatched: list[UnmatchedPeak] = Field(default_factory=list)
+    #: Layer 0 on a time-of-flight bank (#1978): the regions and the
+    #: unmatched-peak census in µs, since ``regions`` and ``unmatched`` name
+    #: their positions in degrees and stay empty on a bank.  Filled when the
+    #: report is built with the compiled model (``Refinement.report()`` passes
+    #: it), because the matching radius is read off the widths the fit drew;
+    #: empty on every angular report, and on a bank report built from the
+    #: result alone, which then says so in ``abstained_reason``.
+    #: ``n_regions_total`` counts the regions of whichever list is filled.
+    tof_regions: list[TOFRegion] = Field(default_factory=list)
+    tof_unmatched: list[TOFUnmatchedPeak] = Field(default_factory=list)
     #: the satellite arm (WP-1326): per phase, whether the unexplained
     #: intensity indexes as satellites of an enumerated candidate set of
     #: propagation vectors.  Empty when no compiled model was supplied — the
@@ -1821,9 +1881,11 @@ class FitReport(Base):
             actions=active[:max_actions],
             n_actions_omitted=max(0, len(active) - max_actions),
             n_actions_vetoed=len(self.suggested_actions) - len(active),
-            n_unmatched_obs=sum(1 for u in self.unmatched
+            n_unmatched_obs=sum(1 for u in [*self.unmatched,
+                                            *self.tof_unmatched]
                                 if u.kind == "unmatched_obs"),
-            n_unmatched_calc=sum(1 for u in self.unmatched
+            n_unmatched_calc=sum(1 for u in [*self.unmatched,
+                                             *self.tof_unmatched]
                                  if u.kind == "unmatched_calc"),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,

@@ -34,11 +34,14 @@ from .schemas import (
     LEBAIL_GAP_CYCLES,
     OFF_REGION_CHI2_RED_HIGH,
     OFF_REGION_DW_LOW,
+    VALIDITY_RADIUS_FWHM,
     BackgroundEvidence,
     FitReport,
     FlankEvidence,
     LeBailGap,
     Region,
+    TOFRegion,
+    TOFUnmatchedPeak,
     UnmatchedPeak,
 )
 
@@ -157,14 +160,19 @@ def on_drawn_flank(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
 
 def _flank_evidence(rows: list[int], tt: np.ndarray, y_obs: np.ndarray,
                     y_calc: np.ndarray, sigma: np.ndarray, *,
-                    min_sigma: float) -> dict[int, FlankEvidence]:
+                    min_sigma: float,
+                    tof: bool = False) -> dict[int, FlankEvidence]:
     """One :class:`FlankEvidence` per ``unmatched_obs`` channel in ``rows``.
 
     Each row takes the walk with the shallowest valley, so a residual at a
     valley of the drawn curve is read against the neighbour it joins.  The
     recurrence counts read every row at once, which is why this builds them
-    together.
+    together.  ``tt`` is the fitted abscissa; with ``tof`` it is a flight time
+    in µs, and the drawn peak's position and width go to ``peak_tof`` and
+    ``peak_fwhm_us`` (#1978), the arithmetic unchanged.
     """
+    names = (("peak_tof", "peak_fwhm_us") if tof
+             else ("peak_two_theta", "peak_fwhm_deg"))
     n = len(y_calc)
     with warnings.catch_warnings():
         warnings.filterwarnings(
@@ -202,10 +210,11 @@ def _flank_evidence(rows: list[int], tt: np.ndarray, y_obs: np.ndarray,
             strong = [a for a, p in prominence_of.items() if p >= prominence]
             as_strong = len(strong)
             with_lobe = sum(1 for a in strong if (a, side) in lobes)
+        place = {"peak_two_theta": None, "peak_fwhm_deg": None,
+                 names[0]: float(tt[apex]), names[1]: fwhm}
         out[i] = FlankEvidence(
-            on_flank=on_flank, peak_two_theta=float(tt[apex]),
+            on_flank=on_flank, **place,
             peak_prominence_over_sigma=prominence / float(sigma[apex]),
-            peak_fwhm_deg=fwhm,
             offset_fwhm=float((tt[i] - tt[apex]) / fwhm) if fwhm > 0 else None,
             valley_over_sigma=valley,
             lines_as_strong=as_strong, lines_with_lobe=with_lobe)
@@ -319,46 +328,80 @@ def background_clause(bg: BackgroundEvidence) -> str | None:
 LAYER0_MATCH_TOL_DEG = 0.08
 
 
-#: What a report says when its result's abscissa is not an angle.
+#: What a bank's report says when it was built from the result alone (#1978).
 #:
-#: **Layer 0 abstains on a time-of-flight fit, and the reason is a field name
-#: rather than the arithmetic.**  Everything Layer 0 computes — the cumulative
-#: χ² breakpoints, the peak-cluster segmentation, the residual-peak census — is
-#: arithmetic on channels and would run unchanged on a flight-time grid.  What
-#: cannot run is the *reporting*: :class:`~rietx.report.schemas.Region` names
-#: its ends ``two_theta_lo``/``two_theta_hi`` and
-#: :class:`~rietx.report.schemas.UnmatchedPeak` names its position
-#: ``two_theta``, and writing microseconds into those is the one thing the
-#: whole time-of-flight axis fence exists to prevent — a consumer reading a
-#: field called ``two_theta`` is entitled to degrees.
+#: **Layer 0 runs on a time-of-flight bank in the bank's own abscissa**, into
+#: :attr:`~rietx.report.schemas.FitReport.tof_regions` and
+#: :attr:`~rietx.report.schemas.FitReport.tof_unmatched`, because
+#: :class:`~rietx.report.schemas.Region` and
+#: :class:`~rietx.report.schemas.UnmatchedPeak` name their positions
+#: ``two_theta*`` and a consumer reading a field of that name is entitled to
+#: degrees.  ``regions`` and ``unmatched`` stay empty on a bank.
 #:
-#: The second reason is a constant: ``match_tol_deg`` (0.08) decides whether a
-#: residual peak sits on a tick, and 0.08 µs is three orders too tight on a
-#: bank, so every peak would come back "unmatched observed" and the report
-#: would claim a pattern full of unindexed impurities.  A confident wrong
-#: answer, which is worse than an absent one.
-#:
-#: What still speaks is everything whose fields carry no axis: Rwp, GoF, the
-#: background evidence, the identifiability section, the geometry table and the
-#: microstructure blocks.  Giving these a Layer-0 report shaped like every
-#: other is what lets ``summary()`` and ``FitReport`` render a bank at all.
+#: What it cannot do without the compiled model is match a residual peak to a
+#: reflection.  ``match_tol_deg`` (0.08) is three orders too tight in µs, and
+#: no fixed window in µs fits a bank, whose widths grow with the flight time.
+#: So the radius is :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` times
+#: the FWHM the fit drew at the nearest reflection, the radius the satellite
+#: arm matches within on a scan, and the widths are the model's.  A report
+#: built from the result alone has none, and abstains with this reason rather
+#: than calling every peak unmatched.  What still speaks is everything whose
+#: fields carry no axis: Rwp, GoF, the background evidence, the
+#: identifiability section, the geometry table and the microstructure blocks.
 TOF_LAYER0_ABSTENTION = (
-    "the fitted abscissa is a flight time in microseconds, and Layer 0 reports "
-    "its regions and unmatched peaks in fields named two_theta; the "
-    "tick-matching tolerance is a constant in degrees besides. The residual "
-    "statistics, the background evidence and the identifiability section below "
-    "are axis-free and did run")
+    "the fitted abscissa is a flight time in microseconds, and a bank's "
+    "unmatched-peak census matches within a radius read off the peak widths "
+    "the fit drew, which a report built from the result alone does not have; "
+    "Refinement.report(), or build_report with model= and values=, fills "
+    "FitReport.tof_regions and FitReport.tof_unmatched. The residual "
+    "statistics, the background evidence and the identifiability section "
+    "below are axis-free and did run")
+
+#: The reason a bank's report gives when its Layer 0 ran (#1978): Layer 1
+#: and Layer 2 do not run on a bank (``build_report``'s time-of-flight arm
+#: says why), and the reader is told where Layer 0's rows went.
+TOF_LAYER1_ABSTENTION = (
+    "the fitted abscissa is a flight time in microseconds: Layer 1 attributes "
+    "misfit against templates in 2θ, so Layer 1 and Layer 2 did not run. "
+    "Layer 0's regions and unmatched peaks are in FitReport.tof_regions and "
+    "FitReport.tof_unmatched, in µs")
+
+def _census_summary(n_total: int, kept: list, rest: list, obs: list, *,
+                    flank_field: str = "UnmatchedPeak.flank") -> str:
+    """Layer 0's summary lines, one text for a scan and a bank (#1978)."""
+    # One sentence a line (WP-1985): a reader scans the lines, and the
+    # statistics this used to open with are the report's own rwp and gof.
+    summary = (f"{n_total} misfit regions. The top {len(kept)} carry "
+               f"{sum(r.chi2_share for r in kept):.0%} of χ²")
+    if rest:
+        summary += (f" and the other {len(rest)} carry "
+                    f"{sum(r.chi2_share for r in rest):.0%}")
+    summary += f".\n{len(obs)} observed peak(s) match no reflection"
+    # The one line every reader scans points at the evidence when any row
+    # sits on a drawn flank (WP-1977, ruled 2026-11-02): the cause is the
+    # reader's to weigh, so the count is read off the rows' own records.
+    n_flank = sum(1 for u in obs if u.flank is not None and u.flank.on_flank)
+    if n_flank:
+        summary += f" ({n_flank} on a drawn flank: see {flank_field})"
+    return summary + "."
 
 
 def build_layer0(result: RefinementResult, *, top_n: int = 15,
                  match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
-                 min_peak_sigma: float = 5.0) -> FitReport:
+                 min_peak_sigma: float = 5.0, model=None,
+                 values: dict[str, float] | None = None) -> FitReport:
     """Layer 0 only.  :func:`rietx.build_report` adds Layers 1-2 on top.
 
-    Abstains on a non-angular abscissa — see :data:`TOF_LAYER0_ABSTENTION`.
+    On a time-of-flight bank the regions and the census run in µs into
+    ``tof_regions`` and ``tof_unmatched`` when ``model`` (the compiled bank
+    model) and ``values`` are given, and abstain without them; see
+    :data:`TOF_LAYER0_ABSTENTION`.  A scan ignores both.
     """
     if result.axis == "tof":
-        return _layer0_abstained(result)
+        if model is None or values is None:
+            return _layer0_abstained(result)
+        return _layer0_tof(result, model, values, top_n=top_n,
+                           min_peak_sigma=min_peak_sigma)
     # empty, never a NaN scalar, for a result with no curve (#1548 item 13)
     tt = require_two_theta_grid(result, "build_layer0()")
     y_obs = np.asarray(result.y_obs)
@@ -427,22 +470,8 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     n_total = len(regions)
     kept = regions[:top_n]
     rest = regions[top_n:]
-    # One sentence a line (WP-1985): a reader scans the lines, and the
-    # statistics this used to open with are the report's own rwp and gof.
-    summary = (f"{n_total} misfit regions. The top {len(kept)} carry "
-               f"{sum(r.chi2_share for r in kept):.0%} of χ²")
-    if rest:
-        summary += (f" and the other {len(rest)} carry "
-                    f"{sum(r.chi2_share for r in rest):.0%}")
     obs = [u for u in unmatched if u.kind == "unmatched_obs"]
-    summary += f".\n{len(obs)} observed peak(s) match no reflection"
-    # The one line every reader scans points at the evidence when any row
-    # sits on a drawn flank (WP-1977, ruled 2026-11-02): the cause is the
-    # reader's to weigh, so the count is read off the rows' own records.
-    n_flank = sum(1 for u in obs if u.flank is not None and u.flank.on_flank)
-    if n_flank:
-        summary += f" ({n_flank} on a drawn flank: see UnmatchedPeak.flank)"
-    summary += "."
+    summary = _census_summary(n_total, kept, rest, obs)
 
     # The background section takes the *full* segmentation, not the top-N kept
     # above: a channel outside the fifteen largest regions is in a small one,
@@ -458,6 +487,149 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
         cumulative_chi2_breakpoints=breakpoints,
         regions=kept, n_regions_total=n_total,
         unmatched=unmatched, background=background, summary=summary,
+    )
+
+
+def _drawn_lines(model, values: dict[str, float]
+                 ) -> tuple[np.ndarray, np.ndarray]:
+    """(flight time, FWHM) of every reflection a bank model draws, in µs.
+
+    The bank twin of :func:`rietx.report.satellites._peak_widths`: read from
+    :meth:`~rietx.model.forward_tof.CompiledTOFModel.phase_peaks`, so the
+    radius is the width the fit drew there, the specimen's broadening
+    included, and :meth:`~rietx.model.forward_tof.CompiledTOFModel.peak_fwhm`
+    of its four shape parameters.  A line whose position or width is not
+    finite is left out.
+    """
+    pos: list[np.ndarray] = []
+    fwhm: list[np.ndarray] = []
+    for ip in range(len(model.phases)):
+        for p, alpha, beta, sig, gam, _i in model.phase_peaks(ip, values):
+            p = np.asarray(p, dtype=np.float64)
+            f = np.asarray(model.peak_fwhm(alpha, beta, sig, gam),
+                           dtype=np.float64) * np.ones_like(p)
+            good = np.isfinite(p) & np.isfinite(f)
+            pos.append(p[good])
+            fwhm.append(f[good])
+    if not pos:
+        return np.zeros(0), np.zeros(0)
+    return np.concatenate(pos), np.concatenate(fwhm)
+
+
+def _match_radius(x: np.ndarray, pos: np.ndarray, fwhm: np.ndarray
+                  ) -> tuple[np.ndarray, np.ndarray]:
+    """Distance to the nearest drawn line at each ``x``, and that line's
+    radius, :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` × its FWHM:
+    the satellite arm's ``_radius`` read on a bank."""
+    if not len(pos):
+        return np.full(len(x), np.inf), np.full(len(x), np.nan)
+    nearest = np.argmin(np.abs(x[:, None] - pos[None, :]), axis=1)
+    return (np.abs(x - pos[nearest]),
+            VALIDITY_RADIUS_FWHM * fwhm[nearest])
+
+
+def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
+                *, top_n: int, min_peak_sigma: float) -> FitReport:
+    """Layer 0 on a time-of-flight bank, in µs (#1978, ruled 2026-12-04).
+
+    The arithmetic is the scan's: the same residual peaks
+    (:func:`residual_peak_indices`), the same flank walk, the same region
+    statistics and the same summary.  Two thresholds are in degrees on a
+    scan and are read here as the bank's own:
+
+    * a residual peak is matched when the nearest drawn reflection lies within
+      :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` of that line's drawn
+      FWHM (:func:`_match_radius`), the radius the satellite arm already
+      matches within, rather than ``match_tol_deg``;
+    * regions are segmented 20 channels apart, the scan rule's channel half,
+      counted on the bank's own grid; its 0.15° floor has no bank reading and
+      is not carried.
+
+    The cumulative-χ² breakpoints stay empty: their field holds degrees.
+    """
+    x = result.x()
+    y_obs = np.asarray(result.y_obs, dtype=np.float64)
+    y_calc = np.asarray(result.y_calc, dtype=np.float64)
+    if len(x) == 0:
+        raise ValueError("result carries no pattern arrays")
+    sigma = result.sig()
+    w = 1.0 / sigma**2
+    delta = y_obs - y_calc
+    wd2 = w * delta * delta
+    resid_norm = delta / sigma
+
+    pos, fwhm = _drawn_lines(model, values)
+    ticks = (np.concatenate([np.asarray(v, dtype=np.float64)
+                             for v in result.ticks.values()])
+             if result.ticks else np.zeros(0))
+
+    # --- regions: segmented on channel index, so the gap is a channel count
+    # wherever the bank's step is
+    peaks_obs = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma)
+    all_pos = np.concatenate([ticks, x[peaks_obs]])
+    all_pos = all_pos[(all_pos >= x[0]) & (all_pos <= x[-1])]
+    # the scan's rule is max(20 * median_step, 0.15°); its channel half is
+    # read here on the bank's own grid, whose step grows with the flight time
+    # (spaced in Δt/t), so the 20 is counted in channels where they are
+    channel = np.arange(len(x), dtype=np.float64)
+    bounds_ch = _segment_regions(channel, np.interp(all_pos, x, channel),
+                                 gap_deg=20.0)
+    regions_bounds = [(float(np.interp(lo, channel, x)),
+                       float(np.interp(hi, channel, x)))
+                      for lo, hi in bounds_ch]
+    total_wd2 = float(wd2.sum())
+    regions: list[TOFRegion] = []
+    for lo, hi in regions_bounds:
+        m = (x >= lo) & (x <= hi)
+        if not np.any(m):
+            continue
+        denom = float((w[m] * y_obs[m] ** 2).sum())
+        regions.append(TOFRegion(
+            tof_lo=lo, tof_hi=hi,
+            local_rwp=float(np.sqrt(wd2[m].sum() / denom)) if denom > 0 else 0.0,
+            chi2_share=float(wd2[m].sum() / total_wd2) if total_wd2 > 0 else 0.0,
+            max_abs_delta_over_sigma=float(np.abs(resid_norm[m]).max()),
+            n_reflections=int(np.sum((ticks >= lo) & (ticks <= hi))),
+        ))
+    regions.sort(key=lambda r: -r.chi2_share)
+
+    # --- the census, each row with the radius it was matched within
+    unmatched: list[TOFUnmatchedPeak] = []
+    dist, radius = _match_radius(x[peaks_obs], pos, fwhm)
+    rows = [int(i) for i, d, r in zip(peaks_obs, dist, radius, strict=True)
+            if not d <= r]
+    tol = dict(zip(peaks_obs.tolist(), radius.tolist(), strict=True))
+    flank = _flank_evidence(rows, x, y_obs, y_calc, sigma,
+                            min_sigma=min_peak_sigma, tof=True)
+    for i in rows:
+        unmatched.append(TOFUnmatchedPeak(
+            tof=float(x[i]), height_over_sigma=float(resid_norm[i]),
+            kind="unmatched_obs",
+            match_tol_us=None if np.isnan(tol[i]) else float(tol[i]),
+            flank=flank[i]))
+    peaks_neg, _ = find_peaks(-resid_norm, height=min_peak_sigma, distance=5)
+    dist, radius = _match_radius(x[peaks_neg], pos, fwhm)
+    for i, d, r in zip(peaks_neg, dist, radius, strict=True):
+        if d <= r:
+            unmatched.append(TOFUnmatchedPeak(
+                tof=float(x[i]), height_over_sigma=float(-resid_norm[i]),
+                kind="unmatched_calc", match_tol_us=float(r)))
+
+    stats = result.statistics
+    kept, rest = regions[:top_n], regions[top_n:]
+    obs = [u for u in unmatched if u.kind == "unmatched_obs"]
+    summary = _census_summary(len(regions), kept, rest, obs,
+                              flank_field="TOFUnmatchedPeak.flank")
+    background = assess_background(result, regions_bounds)
+    if background is not None:
+        clause = background_clause(background)
+        if clause is not None:
+            summary += "\n" + clause
+    return FitReport(
+        rwp=stats.rwp, gof=stats.gof,
+        tof_regions=kept, n_regions_total=len(regions),
+        tof_unmatched=unmatched, background=background,
+        abstained_reason=TOF_LAYER1_ABSTENTION, summary=summary,
     )
 
 

@@ -839,10 +839,17 @@ def test_the_layer_clause_joins_a_summary_that_ends_a_sentence(tof_fit,
     assert ".;" not in text
     assert text.endswith("not independent. Layer 1 and Layer 2 are "
                          + TOF_NOT_EVALUATED + ".")
-    # positive arm: with no identifiability sentence the clause still joins
-    # with "; ", so the test cannot pass by always opening a sentence
+    # positive arm: with no identifiability sentence, and a Layer 0 summary
+    # that ends mid-sentence, the clause still joins with "; ", so the test
+    # cannot pass by always opening a sentence.  Layer 0's own summary ends
+    # one since a bank has a census (#1978), so the arm strips its stop.
+    import rietx.report.layer0 as layer0_module
+
+    census = layer0_module._census_summary
     monkeypatch.setattr(report_module, "identifiability_clause",
                         lambda _ident: None)
+    monkeypatch.setattr(layer0_module, "_census_summary",
+                        lambda *a, **k: census(*a, **k).rstrip("."))
     assert ref.report().summary.endswith(
         "; Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED)
 
@@ -856,12 +863,20 @@ def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):
     a crash, and what a caller must get is a rendered report that says the
     layer did not run.
     """
+    from rietx.report.layer0 import TOF_LAYER1_ABSTENTION
     from rietx.report.layer1 import POSITION_TEMPLATES
 
     ref, result = tof_fit
     report = ref.report()
+    # the fields named in degrees stay empty on a bank; Layer 0's rows are
+    # in µs (#1978), and on this one-phase fit every residual peak is
+    # matched: the control the 0.08° window would fail, calling every line
+    # an impurity
     assert report.regions == []
     assert report.unmatched == []
+    assert report.tof_regions
+    assert [u for u in report.tof_unmatched if u.kind == "unmatched_obs"] == []
+    assert report.abstained_reason == TOF_LAYER1_ABSTENTION
     assert report.attribution == []
     assert report.suggested_actions == []
     assert not report.layer1_available
@@ -874,6 +889,138 @@ def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):
     assert ref._model.geometry_kind not in POSITION_TEMPLATES
     assert set(POSITION_TEMPLATES) == {"bragg_brentano", "debye_scherrer",
                                        "flat_plate_transmission", "unstated"}
+
+
+#: The minor phase of #1978's acceptance: rock salt, whose strongest line on
+#: this bank (200, d ≈ 2.82 Å) lies where silicon has none, since Si 200 is
+#: forbidden.  A textbook cell, not compared against any certificate.
+A_HALITE = 5.6402
+
+
+def _halite() -> Phase:
+    """NaCl, Fm-3m, Na on 4a and Cl on 4b: no free coordinate."""
+    return Phase(
+        name="NaCl", space_group="F m -3 m",
+        cell=Cell(a=P(value=A_HALITE), b=P(value=A_HALITE),
+                  c=P(value=A_HALITE), alpha=P(value=90.0),
+                  beta=P(value=90.0), gamma=P(value=90.0)),
+        scale=P(value=1.0, min=0.0),
+        atoms=[Atom(label="Na", species="Na", x=P(value=0.0), y=P(value=0.0),
+                    z=P(value=0.0), biso=P(value=1.0, min=0.0)),
+               Atom(label="Cl", species="Cl", x=P(value=0.5), y=P(value=0.5),
+                    z=P(value=0.5), biso=P(value=1.0, min=0.0))])
+
+
+@pytest.fixture(scope="module")
+def bank_missing_a_phase():
+    """A two-phase synthetic bank (Si, with NaCl at about a tenth of its
+    strongest line's height) fitted with Si alone, so every NaCl line is left
+    out of the model.  Generated and fitted as ``tof_fit`` is.  One phase is
+    fitted because a two-phase bank fit raises while its result is built
+    (#2073, open); the minor phase is left out of the model either way.
+
+    Returns the refinement, its result, and the flight time and drawn FWHM of
+    the NaCl line the generating curve draws tallest.
+    """
+    from rietx.model.forward_tof import compile_tof_model
+
+    grid = np.arange(TOF_LO, TOF_HI + 0.5 * TOF_STEP, TOF_STEP)
+    blank = PatternData(intensity_basis="density", tof=grid.tolist(),
+                        intensity=[1.0] * len(grid))
+    ins = bank()
+    ins.background.coefficients[0].value = 40.0
+    ins.background.coefficients[1].value = -8.0
+    structure = silicon()
+    structure.phases[0].scale.value = 12.0
+    structure.phases.append(_halite())
+    model = compile_tof_model(structure, ins, blank)
+    table = ParameterTable(structure, ins)
+    values = table.decode(table.x0())
+    y = np.asarray(model.evaluate(values), dtype=np.float64)
+    minor = np.asarray(model.phase_component(1, values), dtype=np.float64)
+    t_strongest = float(grid[np.argmax(minor)])
+    d = ins.source.d_from_tof(np.asarray([t_strongest]))
+    fwhm = float(np.ravel(model.peak_fwhm(*model.shape_parameters(
+        d, values, 1)))[0])
+    rng = np.random.default_rng(20260906)
+    data = PatternData(intensity_basis="density", tof=grid.tolist(),
+                       intensity=rng.poisson(np.maximum(y, 0.0))
+                       .astype(np.float64).tolist())
+
+    fitted = silicon(a=A_GEN * 1.005)
+    fitted.phases[0].scale.value = 6.0
+    instrument = bank(tzero=TZERO_GEN - 20.0)
+    instrument.background.coefficients[0].value = 40.0
+    ref = rx.Refinement(fitted, instrument, history=False)
+    result = ref.fit(data, plan=_tof_plan())
+    return ref, result, t_strongest, fwhm
+
+
+def test_a_bank_reports_a_phase_left_out_unmatched_at_its_flight_time(
+        bank_missing_a_phase):
+    """#1978's acceptance (ruled 2026-12-04): a two-phase synthetic bank whose
+    minor phase's strongest line is left out of the model is reported
+    unmatched at its flight time.
+
+    Layer 0 used to abstain on every bank, so this report had no census at
+    all.  The row is in ``tof_unmatched``, in µs, matched against a radius of
+    ``VALIDITY_RADIUS_FWHM`` drawn FWHMs; the degree-named fields stay empty.
+    The control that the census does not call every line unmatched is
+    ``test_the_report_abstains_rather_than_attributing_degrees`` (no row on a
+    one-phase fit).
+    """
+    from rietx.report.layer0 import TOF_LAYER1_ABSTENTION
+    from rietx.report.schemas import VALIDITY_RADIUS_FWHM, FitReport
+
+    ref, result, t_strongest, fwhm = bank_missing_a_phase
+    report = ref.report()
+    obs = [u for u in report.tof_unmatched if u.kind == "unmatched_obs"]
+    tallest = max(obs, key=lambda u: u.height_over_sigma)
+    # the tallest unexplained peak is the minor phase's strongest line, at
+    # its flight time to within the line's own width
+    assert abs(tallest.tof - t_strongest) < fwhm
+    assert tallest.height_over_sigma > 20.0
+    # nothing the fit draws lies within the radius that row was judged by
+    assert tallest.match_tol_us is not None
+    lines = np.concatenate([np.asarray(v) for v in result.ticks.values()])
+    assert np.min(np.abs(lines - tallest.tof)) > tallest.match_tol_us
+    assert tallest.match_tol_us < VALIDITY_RADIUS_FWHM * 2 * fwhm
+    assert tallest.flank is not None and tallest.flank.peak_two_theta is None
+
+    # the region that carries the most χ² holds it, in µs
+    worst = report.tof_regions[0]
+    assert worst.tof_lo <= tallest.tof <= worst.tof_hi
+    assert report.n_regions_total >= len(report.tof_regions)
+    # nothing in µs reaches a field named for degrees
+    assert report.regions == [] and report.unmatched == []
+    assert report.cumulative_chi2_breakpoints == []
+    assert f"{len(obs)} observed peak(s) match no reflection" in report.summary
+    assert report.abstained_reason == TOF_LAYER1_ABSTENTION
+    # the stage projection counts the bank's rows
+    assert report.for_stage("final").n_unmatched_obs == len(obs)
+    # additive fields: the report round-trips, and one written before them
+    # still validates
+    assert FitReport.model_validate_json(report.model_dump_json()) == report
+    old = report.model_dump(mode="json")
+    for key in ("tof_regions", "tof_unmatched"):
+        old.pop(key)
+    assert FitReport.model_validate(old).tof_unmatched == []
+
+
+def test_a_bank_report_built_from_the_result_alone_abstains_and_says_how(
+        bank_missing_a_phase):
+    """The bank's matching radius is read off the widths the fit drew, which a
+    result does not carry, so ``build_report(result)`` keeps the census empty
+    and names the call that fills it, rather than matching at a fixed width."""
+    from rietx.report import build_report
+    from rietx.report.layer0 import TOF_LAYER0_ABSTENTION
+
+    _ref, result, _t, _w = bank_missing_a_phase
+    report = build_report(result)
+    assert report.tof_regions == [] and report.tof_unmatched == []
+    assert report.abstained_reason == TOF_LAYER0_ABSTENTION
+    assert "Refinement.report()" in report.abstained_reason
+    assert TOF_NOT_EVALUATED in report.summary
 
 
 def test_the_result_plots_on_its_own_axis(tof_fit):

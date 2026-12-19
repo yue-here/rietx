@@ -103,6 +103,8 @@ from .schemas import (
     StrainAnalysis,
     SuggestedAction,
     TextureAnalysis,
+    TOFRegion,
+    TOFUnmatchedPeak,
     TrendAnalysis,
     TrendTemplate,
     UnmatchedPeak,
@@ -147,6 +149,8 @@ __all__ = [
     "StrainAnalysis",
     "SuggestedAction",
     "TextureAnalysis",
+    "TOFRegion",
+    "TOFUnmatchedPeak",
     "TrendAnalysis",
     "TrendTemplate",
     "UnmatchedPeak",
@@ -428,8 +432,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
 
         plan = resolve_plan(plan, result.mode,
                             model.geometry_kind if model is not None else None)
+    # a bank's census reads its matching radius off the model's drawn widths
+    # (#1978), so the model goes in; a scan's Layer 0 does not read it
     report = build_layer0(result, top_n=top_n, match_tol_deg=match_tol_deg,
-                          min_peak_sigma=min_peak_sigma)
+                          min_peak_sigma=min_peak_sigma, model=model,
+                          values=values)
     # Soft-restraint deviations are model-free (carried from the result), so they
     # surface even at Layer 0 — a restraint fighting the data is worth reporting
     # regardless of whether the fit is mature enough to linearise.
