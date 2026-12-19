@@ -346,8 +346,11 @@ class AttachedGui:
                          "copy_project() does not carry them (see .unapplied)")
         for n in self.nodes:
             if PROPOSED_NOTE in n["notes"]:
-                answer = n["notes"].get(PROPOSAL_ANSWER_NOTE, "waiting")
-                if answer == "accepted" and not self._on_head_line(n["id"]):
+                on_line = self._on_head_line(n["id"])
+                # taken outside a window (`ref.checkout`), it has no answer
+                answer = n["notes"].get(PROPOSAL_ANSWER_NOTE,
+                                        "accepted" if on_line else "waiting")
+                if answer == "accepted" and not on_line:
                     answer = "accepted, and not their working state now"
                 lines.append(f"  proposed {n['id']} ({answer}): "
                              f"{n['notes'][PROPOSED_NOTE]}")

@@ -4959,8 +4959,12 @@ class GuiSession:
                 # person may stop at an earlier one.  `add` moved the log's
                 # head, so it goes back with each step, to where the working
                 # state stands now: an edit does not wait for this lock
+                # a proposal made to the copy, and its answer there, are not
+                # this window's: carried over, the step would read as answered
+                notes = {k: v for k, v in node.notes.items() if k not in (
+                    PROPOSED_NOTE, PROPOSED_SETTINGS_NOTE, PROPOSAL_ANSWER_NOTE)}
                 tree.annotate(mine.id, scores=node.scores,
-                              notes={**node.notes, PROPOSED_FROM_NOTE: str(path)},
+                              notes={**notes, PROPOSED_FROM_NOTE: str(path)},
                               refs={"head": p.refinement._head_id})
                 same[node.id] = mine.id
                 added.append(mine.id)
@@ -4995,10 +4999,17 @@ class GuiSession:
         else the proposals made current since the person last moved their fit.
         ``None`` when there is neither.  What waits is read off the history, so
         it outlives the window; what was taken is this session's.
+        ``taken`` is the proposal the person stands at, also while the notice
+        is about another that waits, so the page knows its fit has moved.
         """
         with self._cond:
             p = self._need_project()
-            return {"mode": self._agent_mode, "notice": self._agent_notice(p)}
+            node = None if self._agent_taken is None else self._agent_taken["node"]
+            taken = None
+            if node is not None and node == p.refinement._head_id:
+                taken = {"node": node, "why": _why(p.history.nodes[node])}
+            return {"mode": self._agent_mode, "notice": self._agent_notice(p),
+                    "taken": taken}
 
     def agent_mode(self, body: dict) -> dict:
         """Set whether a proposal waits (``approval``) or is taken (``auto``).
@@ -5105,23 +5116,34 @@ class GuiSession:
                 if k in line and PROPOSED_NOTE in tree.nodes[k].notes]
 
     def _agent_note(self, steps: list[str], answer: str) -> None:
-        """Write the person's answer on each proposed step."""
+        """Write the person's answer on each proposed step.
+
+        The log's head is left alone: Decline is answered during a run too,
+        whose worker may have committed a step it has not stood at yet.
+        """
         p = self._need_project()
         for k in steps:
             if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != answer:
-                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer},
-                                   refs={"head": p.refinement._head_id})
+                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer})
             self._agent_held.pop(k, None)
 
     def _stand_at(self, node_id: str) -> None:
         """Check ``node_id`` out with its fit on screen.
 
         A checkout alone leaves no curve, and the person is about to judge
-        this one.  A step no model compiles from keeps the pattern alone.
+        this one.  A step no model compiles from keeps the pattern alone, and
+        so does a Le Bail or Pawley step that records no intensities, as an
+        edit made in a reopened copy does: its curve would be drawn on made-up
+        ones.
         """
+        from ..schemas.common import phase_modes
+
         self.history_checkout({"node_id": node_id})
         p = self._need_project()
-        if p.refinement.structure.phases:
+        state = p.history.nodes[p.refinement._head_id].state
+        drawable = bool(state.reflections) or all(
+            m == "rietveld" for m in phase_modes(state.structure, state.mode))
+        if p.refinement.structure.phases and drawable:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 try:
@@ -5131,8 +5153,11 @@ class GuiSession:
 
     def _agent_notice(self, p: Project) -> dict | None:
         tree, head = p.history, p.refinement._head_id
+        # one the person already stands on or past was taken outside this window
+        mine = tree.ancestors(head)
         waiting = [k for k in tree.order if PROPOSED_NOTE in tree.nodes[k].notes
-                   and PROPOSAL_ANSWER_NOTE not in tree.nodes[k].notes]
+                   and PROPOSAL_ANSWER_NOTE not in tree.nodes[k].notes
+                   and k not in mine]
         # a proposal another one goes on from is part of that one
         behind = {k for tip in waiting for k in tree.ancestors(tip) if k != tip}
         tips = [k for k in waiting if k not in behind]
@@ -5149,11 +5174,12 @@ class GuiSession:
         node = tree.nodes[tip]
         apart = node.notes.get(PROPOSED_SETTINGS_NOTE)
         return {"state": state, "node": tip, "from": since, "count": count,
-                "more": max(len(tips) - 1, 0), "why": node.label or node.notes[PROPOSED_NOTE],
+                "more": max(len(tips) - 1, 0), "why": _why(node),
                 "held": self._agent_held.get(tip),
                 # two fits over different channels have no before and after
                 "rwp_before": None if apart else _rwp_behind(tree, since),
-                "rwp": _rwp_behind(tree, tip)}
+                # a proposal that ran no fit has no Rwp of its own to show
+                "rwp": _rwp_behind(tree, tip, tree.ancestors(since))}
 
     def history_branch(self, body: dict) -> dict:
         """Check a node out **and name it** — which is what a branch is here.
@@ -5520,9 +5546,19 @@ def _viewed(diagnostics: list) -> list[dict]:
 _AFTER_COMMIT = {"label", "notes", "scores"}
 
 
-def _rwp_behind(tree, node_id: str) -> float | None:
-    """Rwp of the last fit at or before a step, along first parents."""
+def _why(node) -> str:
+    """The sentence a proposed step is shown with."""
+    return node.label or node.notes[PROPOSED_NOTE]
+
+
+def _rwp_behind(tree, node_id: str, stop: set[str] = frozenset()) -> float | None:
+    """Rwp of the last fit at or before a step, along first parents.
+
+    ``None`` where the walk reaches a step in ``stop`` first.
+    """
     while True:
+        if node_id in stop:
+            return None
         node = tree.nodes[node_id]
         if node.metrics.statistics is not None:
             return node.metrics.statistics.rwp

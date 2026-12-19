@@ -246,6 +246,94 @@ def test_changing_the_mode_takes_nothing_that_waits(window):
     assert out.status == "accepted" and _notice(session)["count"] == 2
 
 
+def test_what_auto_took_is_said_while_an_older_proposal_waits(window):
+    """The page reads the fit again on ``taken``: the notice is about the other."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    first, second = live.copy_project(), live.copy_project()
+    _edit(first, 0.002)
+    waiting = live.propose(first, "left waiting")
+    assert session.agent()["taken"] is None
+    session.agent_mode({"mode": "auto"})
+    _edit(second, 0.003)
+    out = live.propose(second, "another line")
+    assert out.status == "accepted" and _head(session) == out.node
+    answer = session.agent()
+    assert answer["notice"]["node"] == waiting.node
+    assert answer["taken"] == {"node": out.node, "why": "another line"}
+
+
+def test_a_proposal_that_ran_no_fit_shows_no_rwp_as_its_own(window):
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.2)
+    assert live.propose(copy, "far off").rwp is None
+    assert _notice(session)["rwp"] is None and _notice(session)["rwp_before"] is not None
+
+
+def test_an_answer_given_in_the_copy_is_not_the_persons(window):
+    """A copy can be open in a window too, and take proposals of its own."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    copy.history.annotate("head", notes={attached.PROPOSED_NOTE: "to the copy",
+                                         PROPOSAL_ANSWER_NOTE: "accepted", "mine": "kept"})
+    out = live.propose(copy, "to the person")
+    assert _notice(session)["node"] == out.node and _notice(session)["count"] == 1
+    notes = session.project.history.nodes[out.node].notes
+    assert PROPOSAL_ANSWER_NOTE not in notes and notes["mine"] == "kept"
+
+
+def test_declining_during_a_run_leaves_the_logs_head_to_the_run(window):
+    """A stage is in the log a moment before the working state stands at it."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    out = live.propose(copy, "a zero shift")
+    tree, ref = session.project.history, session.project.refinement
+    was = ref._head_id
+    _edit(session.project, 0.001)
+    stage, ref._head_id = ref._head_id, was
+    session.agent_answer({"node_id": out.node, "answer": "decline"})
+    assert tree.head == stage
+
+
+def test_a_proposal_taken_outside_the_window_is_not_asked_about(window):
+    """The person goes on in Python, where no checkout writes an answer."""
+    session, state, _ = window
+    copy = attach(state_dir=state).copy_project()
+    _edit(copy, 0.002)
+    out = attach(state_dir=state).propose(copy, "a zero shift")
+    session.project.refinement.checkout(out.node)
+    _edit(session.project, 0.003)
+    assert _notice(session) is None
+    assert "(accepted): a zero shift" in str(attach(state_dir=state))
+
+
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_a_step_without_its_intensities_draws_no_curve(window, mode):
+    """Replayed, it drew equal intensities and an Rwp over 300 %."""
+    session, state, _ = window
+    session.project_patch({"mode": mode})
+    session.run({"kind": "fit"})
+    session._worker.join(120)
+    fitted_rwp = session.result()["result"]["statistics"]["rwp"]
+    copy = attach(state_dir=state).copy_project()
+    _edit(copy, 0.0005)
+    _edit(copy, 0.001)
+    out = attach(state_dir=state).propose(copy, "two edits")
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert _head(session) == out.node
+    assert session.project.refinement.result_ is None
+    # the fit the person goes back to recorded its own, and is drawn
+    session.agent_answer({"node_id": out.node, "answer": "go_back"})
+    assert session.result()["result"]["statistics"]["rwp"] == pytest.approx(
+        fitted_rwp, rel=0.05)
+
+
 def test_the_mode_is_the_open_projects_and_starts_at_approval(window):
     session, state, _ = window
     session.agent_mode({"mode": "auto"})

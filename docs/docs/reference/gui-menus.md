@@ -78,7 +78,7 @@ projects are offered.
 
 Your coding agent can work on a copy of the open project and propose the result.
 Its steps arrive in History as a branch, and the top bar shows a notice with its
-reason and both Rwp values. The `Agent` menu says what happens to a proposal.
+reason, and with both Rwp values where the agent ran a fit. The `Agent` menu says what happens to a proposal.
 
 | Mode | A proposal |
 |---|---|

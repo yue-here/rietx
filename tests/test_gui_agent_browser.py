@@ -151,6 +151,22 @@ def test_auto_shows_one_notice_for_several_and_undo_steps_through_them(window):
     assert session.project.refinement._head_id == mine
 
 
+def test_the_graph_follows_auto_while_an_older_proposal_waits(window):
+    session, state, page = window
+    live = attach(state_dir=state)
+    first, second = live.copy_project(), live.copy_project()
+    _edit(first, 0.002)
+    live.propose(first, "left waiting")
+    expect(page.locator(".topbar .notice")).to_contain_text("left waiting")
+    _choose(page, "Auto")
+    _edit(second, 0.2)
+    with page.expect_response(lambda r: r.url.endswith("/api/result/curves")):
+        assert live.propose(second, "far off").status == "accepted"
+    expect(page.locator(".topbar .notice")).to_contain_text("left waiting")
+    rwp = session.result()["result"]["statistics"]["rwp"]
+    expect(page.locator("section.graphs")).to_contain_text(f"{rwp:.2%}".replace("%", " %"))
+
+
 def test_auto_asks_while_a_typed_edit_is_not_applied(window):
     """The proposal comes the moment the edit is made, inside the half second
     the recovery copy otherwise waits."""

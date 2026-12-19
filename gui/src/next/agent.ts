@@ -24,6 +24,8 @@ export interface Notice {
 export interface Agent {
   mode: AgentMode;
   notice: Notice | null;
+  /** the proposal the person's fit stands at, whatever the notice is about */
+  taken: { node: string; why: string } | null;
 }
 
 export const MODES: { id: AgentMode; label: string; does: string; says: string }[] = [

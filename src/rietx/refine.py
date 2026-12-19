@@ -3411,6 +3411,10 @@ class Refinement:
         result, model = _replay_parts(self._require_history(), node.id, data)
         for row in result.parameters:
             row.stderr = node.metrics.stderr.get(row.path, row.stderr)
+        # an edit in another thread may have moved the head while this compiled,
+        # and dropped the result this would put back beside its values
+        if self._head_id != node.id:
+            return
         self._model, self._answer_covariance = model, None
         self._answer = self._freeze_answer()
         self.result_ = result

@@ -68,17 +68,20 @@
       return; // no project, or the server is closing: the next frame asks again
     }
     if (seq !== asking || acting) return;
-    const was = drawn;
     take(answer);
-    if (was === undefined || drawn === null || drawn === was) return;
-    say("comment", `# An agent's proposal became the current step: ${answer.notice!.why}`);
-    say("call", `ref.checkout(${JSON.stringify(drawn)})`);
-    onmoved();
   }
 
-  function take(answer: Agent) {
+  /** Every answer comes through here, since auto may have moved the fit before
+   *  any of them, under a notice about another proposal too. `mine` is the
+   *  person's own move, which `reply` says and reads. */
+  function take(answer: Agent, mine = false) {
+    const was = drawn;
     agent = answer;
-    drawn = answer.notice?.state === "current" ? answer.notice.node : null;
+    drawn = answer.taken?.node ?? null;
+    if (mine || was === undefined || drawn === null || drawn === was) return;
+    say("comment", `# An agent's proposal became the current step: ${answer.taken!.why}`);
+    say("call", `ref.checkout(${JSON.stringify(drawn)})`);
+    onmoved();
   }
 
   $effect(() => {
@@ -106,7 +109,7 @@
     acting = true;
     refusal = "";
     try {
-      take(await api.agentAnswer(node, answer));
+      take(await api.agentAnswer(node, answer), answer === "accept" || answer === "go_back");
       // what it was held against is on screen now, or is no longer offered
       if (overlaid) oncompare(null);
       if (answer === "decline") {
