@@ -84,7 +84,7 @@ does not warn. A default-plan fit emits no new warning.
 
 ## Handover log
 
-- **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #NNNN). Every task had
+- **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #2380). Every task had
   landed, the maintainer ruled the console line's look on 2026-12-12, and PR #2117 merged
   that day. So nothing was left, and this close changes only the records. The narrative
   moved to the v1.15 record. The work shipped in 1.14.0, but the record of a release in
