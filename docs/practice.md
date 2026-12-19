@@ -3256,6 +3256,45 @@ expected value from the code, 51 of 51 values derived blind from the references 
 no transcripts". rietx adds no check against gaming or enshrining and no fault-injection
 step at handover.
 
+## A script or an agent beside an open window
+
+Surveyed 2026-12-19 for WP-2390. How a program lets a script, or a person's agent, work in the
+session the person has open. ChimeraX was read in its user documentation and mailing list only.
+
+| Program | How the script finds the window | What it works on | What authorises it | How the person sees and undoes it |
+|---|---|---|---|---|
+| marimo pair 0.26 | a private record per server, file mode 0600, holding the address, a token and the process id (checked (source), [record.py](https://github.com/marimo-team/marimo/blob/main/marimo/_server/host/record.py)) | the live notebook; an edit to a cell that changed since the agent read it is refused (checked (source), [_context.py](https://github.com/marimo-team/marimo/blob/main/marimo/_code_mode/_context.py)) | token, loopback peer and Host header | no way to see or revert what the agent did, an open request ([#10620](https://github.com/marimo-team/marimo/issues/10620)) |
+| Jupyter Server | `jpserver-<pid>.json`, holding the address and token (checked (source), [serverapp.py](https://github.com/jupyter-server/jupyter_server/blob/main/jupyter_server/serverapp.py)) | the live document or the file on disk | token, on by default since 4.3 ([changelog](https://jupyter-notebook.readthedocs.io/en/v6.5.2/changelog.html)) | version control |
+| Claude Code in VS Code | a lock file holding a port and a token | a proposed diff | the token, added after CVE-2025-52882: any web page could connect | accept or reject each change |
+| ParaView | a second client joins one server ([manual](https://docs.paraview.org/en/latest/ReferenceManual/parallelDataVisualization.html)) | the live pipeline | nothing, by its manual | the shared view; deprecated since 5.8 as rarely used and costly ([thread](https://discourse.paraview.org/t/deprecating-multi-client-support/1439)) |
+| ChimeraX | a command the person types opens a port ([mcp](https://www.cgl.ucsf.edu/chimerax/docs/user/commands/mcp.html)) | the live window | loopback; no key on the pages read | the log of each command; ten undo steps |
+| GSAS-II | no attaching; window and script open one `.gpx` ([scripting](https://gsas-ii.readthedocs.io/en/latest/GSASIIscriptable.html)) | each holds the whole file, and the window saves over it at every Refine, with no lock (checked (source), not run) | file permissions | "Load new result?" after the person's own fit; numbered backups |
+| TOPAS | the editor writes a path to `launch_file.txt` ([forum](https://topas.awh.durham.ac.uk/flarum/public/d/968-after-following-tutorials-youtube-topas-5-still-not-connecting-with-jedit)) | the `.inp` text | file permissions | a prompt to update the `.inp`; "yes has no undo" ([forum](https://topas.awh.durham.ac.uk/flarum/public/d/798-input-file-not-updating)) |
+| MATERIA | its assistant lives in the page, and its MCP server does not attach to it ([repository](https://github.com/drthyang/materia-platform), documents only) | the live project, refused during a fit | a card approved per change | each change a history step naming its author |
+| Bluesky queue server | clients talk to one manager | the manager's queue | API keys, and a lock that names its holder | not searched |
+
+FullProf, Profex and MAUD: not found, in their documentation, for anything that attaches to an
+open window.
+
+### Practice adds up to
+
+- **One process owns the session.** Where two hold it, one overwrites the other. marimo removed
+  its merging of simultaneous edits in 2026, as complexity "with little benefit"
+  ([#11625](https://github.com/marimo-team/marimo/pull/11625)). Jupyter AI made its own optional
+  after reports of data loss
+  ([roadmap](https://github.com/jupyterlab/jupyter-ai/blob/main/docs/source/roadmap/completed/decouple-rtc.md)).
+- **A private file per server tells a script where the window is.** marimo, Jupyter and Claude
+  Code agree on it. Asking a person for a port is the older way.
+- **A local address is no protection by itself.** Web pages, other users of the machine and a
+  forgotten route each have an advisory. One check in front of every route is the repair.
+- **Few general tools beat many fixed ones.** marimo stopped adding tools because "each tool
+  exposed a fixed view" ([blog](https://marimo.io/blog/notebooks-as-a-tool-for-agents)).
+- **Review of each small edit tires people.** Anthropic's own figures have users rejecting 3 %
+  of single permission requests and 39 % of whole plans
+  ([blog](https://claude.com/blog/auto-mode-default-in-claude-code), one vendor, arguing for its
+  own feature). So a person reviews a whole piece of work, with its reason.
+- No source compares live edits with offers on the same task (searched, none found).
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
