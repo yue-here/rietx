@@ -51,10 +51,13 @@ if TYPE_CHECKING:
 #: The folder of the state directory that holds one record per running server.
 SERVERS_DIR_NAME = "servers"
 
-#: ``HistoryNode.notes`` keys a proposed step carries.  Notes, and no new field
-#: on the node, because a field is a stored-format change.
+#: ``HistoryNode.notes`` keys: the reason, on the step offered, and the copy's
+#: path, on every step that came with it.  Notes, and no new field on the node,
+#: because a field is a stored-format change.
 PROPOSED_NOTE = "proposed"
 PROPOSED_FROM_NOTE = "proposed_from"
+
+_SETTINGS = ("mode", "two_theta_limits", "excluded_regions")
 
 #: Seconds a request may take.  A guard against a hung server, never a timer:
 #: the report of a large model compiles it.
@@ -174,17 +177,21 @@ class Proposal:
     #: Rwp there and here, as fractions; ``None`` where a step ran no fit.
     rwp_before: float | None
     rwp: float | None
-    #: Project settings that differ from the person's and travel with no step.
+    #: Mode, 2theta range and exclusions your step was fitted under where they
+    #: are not the person's, as ``[theirs, yours]``.  Make current does not
+    #: change their project's, so their next fit uses their own.
     settings_differ: dict[str, Any]
 
     def __str__(self) -> str:
         lines = [f"proposed as {self.node}, a branch of {len(self.nodes)} "
                  f"step(s) from {self.parent}: {self.why}"]
         if self.rwp is not None and self.rwp_before is not None:
-            lines.append(f"  Rwp {self.rwp_before:.2%} -> {self.rwp:.2%}")
+            apart = (", not comparable: the settings below differ"
+                     if self.settings_differ else "")
+            lines.append(f"  Rwp {self.rwp_before:.2%} -> {self.rwp:.2%}{apart}")
         for name, (theirs, yours) in self.settings_differ.items():
             lines.append(f"  your copy's {name} is {yours!r} and theirs {theirs!r}; "
-                         "a step does not carry it, so tell them")
+                         "their next fit uses their own, so tell them")
         lines.append("  the person's working state has not moved. They see it under "
                      "History and take it with Make current")
         return "\n".join(lines)
@@ -206,6 +213,9 @@ class OpenProject:
     nodes: list[dict]
     #: ``"idle"``, ``"running"`` or ``"cancelling"``.
     running: str
+    #: The project's ``mode``, ``two_theta_limits`` and ``excluded_regions``,
+    #: which their next fit uses.
+    settings: dict[str, Any]
     #: Edits typed in the window and not applied, so in no step yet; ``None``
     #: when there are none.
     unapplied: dict | None
@@ -219,6 +229,7 @@ class OpenProject:
         return cls(url=url, path=Path(_call(url, "GET", "/api/version")["project"]),
                    head=tree["head"], nodes=tree["nodes"],
                    running=_call(url, "GET", "/api/run/state")["state"],
+                   settings={k: doc["doc"][k] for k in _SETTINGS},
                    unapplied=_call(url, "GET", "/api/recovery")["draft"],
                    scratch_of=doc.get("scratch_of"))
 
@@ -229,6 +240,7 @@ class OpenProject:
         lines = [f"{self.path.name}, open at {self.url}",
                  f"  at {self.head} ({at['name'] or at['kind']}{fit}), "
                  f"{len(self.nodes)} steps, {self.running}"]
+        lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.settings.items()))
         if self.scratch_of:
             lines.append(f"  a scratch copy of {self.scratch_of}")
         if self.unapplied:
@@ -301,6 +313,8 @@ class OpenProject:
         have.
         """
         path = Path(getattr(project, "path", project)).resolve()
+        if hasattr(project, "save") and path != self.path.resolve():
+            project.save()  # an exclusion not saved yet is in no file to compare
         out = _call(self.url, "POST", "/api/history/propose",
                     {"copy": str(path), "why": why, "node": node})
         return Proposal(**out)

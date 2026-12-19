@@ -4748,7 +4748,13 @@ class GuiSession:
             raise GuiError(f"{path} does not read as a project: {exc}",
                            code="NOT_A_COPY", where=["copy"]) from None
         with self._cond:
-            self._require_idle()
+            if self._state != "idle":
+                # not `_require_idle`'s words, whose "cancel it" would have an
+                # agent stop the person's fit
+                raise GuiError(
+                    "the person's fit is running, and it is adding steps to this "
+                    "history. Your copy is safe: propose again when it has ended",
+                    code="RUN_IN_FLIGHT", status=409)
             tree, head = p.history, p.refinement._head_id
             ours = {n.model_dump_json(exclude=_AFTER_COMMIT): n.id
                     for n in tree.nodes.values()}
@@ -4776,10 +4782,16 @@ class GuiSession:
                 except ValueError as exc:
                     raise GuiError(f"{node.id} does not build: {exc}",
                                    code="MODEL_REFUSED", where=["node"]) from None
+            # The next fit here reads all three off this project's document.
+            # The step records the mode and range it was fitted under, whatever
+            # the copy's document says; an exclusion is in the document alone.
+            state = theirs.nodes[tip].state
             differ = {
-                name: [getattr(p.doc, name), getattr(doc, name)]
-                for name in ("mode", "two_theta_limits", "excluded_regions")
-                if getattr(p.doc, name) != getattr(doc, name)}
+                name: [getattr(p.doc, name), made]
+                for name, made in (("mode", state.mode),
+                                   ("two_theta_limits", state.two_theta_limits),
+                                   ("excluded_regions", doc.excluded_regions))
+                if getattr(p.doc, name) != made}
             label = why + "".join(f" (made with {name} = {pair[1]})"
                                   for name, pair in differ.items())
             added = []
@@ -4788,13 +4800,14 @@ class GuiSession:
                     parents=[same[q] for q in node.parents if same.get(q)],
                     action=node.action, state=node.state, metrics=node.metrics,
                     diagnostics=node.diagnostics, label=node.label)
-                if node.notes or node.scores:  # `add` takes neither
-                    tree.annotate(mine.id, notes=node.notes, scores=node.scores)
+                # `add` takes neither; every step says it was offered, since the
+                # person may stop at an earlier one
+                tree.annotate(mine.id, scores=node.scores,
+                              notes={**node.notes, PROPOSED_FROM_NOTE: str(path)})
                 same[node.id] = mine.id
                 added.append(mine.id)
             tree.annotate(added[-1], label=label,
-                          notes={PROPOSED_NOTE: why, PROPOSED_FROM_NOTE: str(path)},
-                          refs={"head": head})
+                          notes={PROPOSED_NOTE: why}, refs={"head": head})
         parent = tree.nodes[added[0]].parents[0]
 
         def rwp(node_id):

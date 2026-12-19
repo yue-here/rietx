@@ -213,16 +213,6 @@ Claude, and listed under **Settled for you**.
   the roadmap. Source:
   [WP-2116](wp/2116-an-extra-components-columns-cost-no-bragg-evaluation.md).
 
-### Agents
-
-- **2026-12-19, Yue.** The Claude Desktop extension is allowed: "this mcp is allowed". He was
-  answering a description of it as "a small add-on for people who don't use Python, and it lets
-  Claude press a few buttons in the rietx window they have open". It is the one exception to
-  having no MCP server (2026-10-18, [DESIGN.md](DESIGN.md)), and coding agents keep the Python
-  API. His condition of 2026-11-06 still holds: an agent running the Python API must not be
-  drawn into using the extension. The desktop app's Code tab is untested for that.
-  Source: [WP-2390](wp/2390-an-agent-offers-its-work-to-an-open-window.md).
-
 ### Process
 
 - **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
@@ -262,6 +252,7 @@ These files carry his rulings in their own text, and they are the authority ther
 - Series: [series.md § The rules](milestones/series.md#the-rules) and § Ruled after the open.
 - Parametric refinement: [parametric.md § Scope](milestones/parametric.md#scope) (machinery
   for expert users on rietx's own terms, never TOPAS parity).
+- Agent access: [agent-access.md § The rules](milestones/agent-access.md#the-rules).
 - The magnetic and distortion-mode paths: Mike's rulings, marked "Ruled by Mike" on issue
   #1075 and in each WP.
 

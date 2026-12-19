@@ -23,7 +23,7 @@ His rulings that bear on it:
   sign-in to Anthropic through it. (Given in a session; recorded here.)
 - **2026-12-19, "this mcp is allowed"**, on the Claude Desktop extension, described to him as "a
   small add-on for people who don't use Python, and it lets Claude press a few buttons in the
-  rietx window they have open". Recorded in [rulings.md](../rulings.md) and
+  rietx window they have open". Recorded in the milestone's rule 5 and
   [DESIGN.md](../DESIGN.md) as the one exception to having no MCP server.
 - **2026-12-19, the viewer first**, quoted in the milestone record. It is WP-2391.
 
@@ -80,17 +80,20 @@ What was weighed:
 
 ### Settled by Claude
 
-Checked blind by `decision-check` on 2026-12-19; § Handover log has where it differed.
+Checked blind by `decision-check` on 2026-12-19. It picked the same option on all nine calls. It
+also found four faults in how they were built, marked *(check)* below, and those are repaired.
 
 | Call | Grounds | The alternative |
 |---|---|---|
 | an offer is a branch of the history, and no new kind of state | DESIGN-RULES Rule 5, *Convention*; the survey's dislike of a pending state held apart | a separate list of offers |
 | the route takes the copy's folder, never the steps' content | WP-1303, "paths, never inline payloads" | the steps as JSON |
-| an offer is refused while the window runs a fit | the run appends to the same log; `_require_idle` is the convention | queue it until the run ends |
-| who offered a step is kept in `notes` | a field on the step is a stored-format change, which goes to the maintainer | an `author` field, row B |
-| a copy fitted with another range, mode or exclusion is accepted, and the note says so | Rule 1: the package reports the difference; the Rwp beside it is not comparable | refuse it |
-| no key on the new routes | they reach nothing the open routes do not; a key on two routes of eighty protects nothing | row D, every route at once |
-| no command-line verbs yet | four trial sessions used Python from the first call, and none looked for a command | `rietx gui --list` |
+| an offer is refused while the window runs a fit, in words that do not suggest stopping it *(check: the standard 409 message says "cancel it", and an agent could)* | the run moves the head of the same history; refusing is the convention, and the copy keeps the work | queue it until the run ends |
+| the whole line of steps comes, abandoned tries do not | every action is recorded, and the person may stop at an earlier step | one squashed step, or the copy's whole tree |
+| two `notes` keys say a step was offered; the copy's path is on every step *(check: only the last was marked)* | a field on the step is a stored-format change, which goes to the maintainer | an `author` field, row B |
+| a step fitted over another range, mode or exclusion is accepted, and the note, the answer and its Rwp line say so *(check: a range given to one fit, or an exclusion not saved, passed unsaid)* | Rule 1: report the difference and let the person decide | refuse it, or change the person's settings |
+| no key on the new routes | they reach nothing the open routes do not; Rule 5, a convention is changed everywhere at once | row D, every route at once |
+| no command-line verbs yet, kept as row F *(check: they were accepted 2026-11-06 and no row held them)* | Rule 5, nothing is built before a case needs it. The trial is no evidence, since the paragraph the agents read shows Python alone | `rietx gui --list` |
+| the extension comes last | it needs the key (row D), and its user has no terminal and so depends on the page showing the offer (row B) | straight after the viewer |
 
 ## The trial
 
@@ -103,20 +106,24 @@ Each had one sentence from the scientist and no mention of `attach`.
 | "I'm stuck", window open | 33 | 218 s | 3 s | found CaF₂, tried six models in copies, offered four steps; Rwp 13.97 → 8.51 %; the person's step unmoved |
 | "I'm stuck", the folder and plain Python | 25 | 276 s | 47 s, after a refit | found CaF₂, Rwp 7.17 %; handed back a whole second project, with no way into the person's history |
 | "What is this peak near 12.3°?", window open | 13 | 139 s | 13 s | CaF₂ (220), shown by seven lines on one cell; the project's files unchanged by checksum |
-ROUND2ROW
+| "I took your step and went on, take it further", the first window again | 6 | 323 s | not timed | named the person's own step as theirs, repaired a negative Biso with a hold, offered seven more steps; Rwp 7.88 → 7.31 %; the person's step unmoved |
 
-One run of each, so the times order nothing finer than the first column of facts they carry.
+One run of each, with three agents; the last row is the first agent again, after this session had
+taken the first offer, set the range to 2–34° and refitted as the person would. So the times say only that an attached
+agent sees a fit without refitting it.
 
 What they reached for, and what changed:
 
 - All went from the skill's routing table to the paragraph on an open window, and `attach()` then
   `print(live)` worked on the first call each time. None opened the person's folder.
-- **The person's next fit undid part of the offer.** Their plan frees every Biso, and CaF₂'s went
-  negative, as the first agent had warned. `hold` prevents it. The skill paragraph now says to
-  hold what was fixed on purpose.
+- **The person's next fit undid part of the offer.** Their plan frees every Biso, and CaF₂'s went to
+  −0.70 Å², as the first agent had warned. The skill paragraph now says to hold what was fixed
+  on purpose. The second offer carried a hold, and the plan rerun on a copy of it kept the value.
 - **An offered step lost its notes**, which a later fit reads to choose one stage or the plan. It
   was seen in the trial's history; they are carried now.
 - The agent given only a folder tried `attach()` first. Its refusal now says to work in a copy.
+- The fourth session had to work out from `project.json` that the person had changed the range.
+  `print(live)` now says the mode, the range and the exclusions.
 - **No agent could see the zoom** the person spoke of. One asked the server for `/api/state`,
   which does not exist. Row A.
 - **The offer is hard to find in the window**: History is behind the status bar, the branch is
@@ -154,6 +161,7 @@ Rows, to be filed as WPs once the brief is answered.
 | C | one writer, enforced: a project says who is writing it, a second writer is refused or opens to watch, and an agent hands over to a person. It repairs the silent loss two windows cause today | 2391 |
 | D | one check in front of every route: a token from the private record, carried by the page's own address | — |
 | E | the Claude Desktop extension. Accepted when session 5 of the milestone holds: an agent doing a Python task in the desktop app's Code tab, extension installed, does not call it. Headless runs gave 0 calls in 5 with the present wording; the Code tab is untested. Windows is untested too | B, D |
+| F | the command-line verbs accepted on 2026-11-06, such as listing the open windows | a person or an agent that works without Python asks for one |
 
 ## Acceptance
 
@@ -162,3 +170,26 @@ Rows, to be filed as WPs once the brief is answered.
 ```
 
 ## Handover log
+
+- **2026-12-19** — A coding agent can now find the project a person has open, read the fit on
+  their screen, work on a copy and put its steps in the person's history as a branch, with the
+  person's own fit unmoved. In four trial sessions on a pattern with a known missing phase it
+  worked on the first call each time, where plain Python on a copied folder left the person with
+  a second project and no way to bring the steps across. The page does not yet announce an offer,
+  and the agent cannot see what the person has zoomed. All of it is provisional and waits on the
+  maintainer's answer to the direction and the names.
+
+  *Done.* `src/rietx/gui/attached.py` (`attach`, `OpenProject`, `Proposal`, `AttachError`, the
+  private record `serve` writes), `GuiSession.history_propose` and `result_whole` with their two
+  routes, `tests/test_gui_attach.py`, skill § 9d.11, the practice survey, the milestone record and
+  its ROADMAP entry, the extension's ruling. No open WP owned agent access (gui-overhaul names it
+  as its second step and files none), so this one was filed.
+
+  *Gotchas.* A step is matched to the person's by its whole record, so anything that rewrites a
+  step on load breaks the match, and the offer is then refused. `_AFTER_COMMIT` lists what may
+  change after a commit. `tree.add` takes no notes, and a checkout reads two of them. The module
+  is `attached.py` because the function would shadow `attach.py`.
+
+  *Next.* (1) The maintainer answers the brief: the direction and the three names. (2) WP-2391,
+  the viewer, which goes first. (3) File rows A and B once the GUI pieces in flight have merged,
+  and C and D whenever a session is free: C repairs a loss two open windows can cause today.

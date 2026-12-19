@@ -188,5 +188,5 @@ back.** `from rietx.gui import attach`, then `live = attach()` and `print(live)`
 `live.result()` and `live.report()` read the fit on their screen. `live.copy()`
 is a `Project` of your own, and `live.propose(p, "why")` adds its steps to their
 history as a branch they take or leave. Their next fit runs their plan, so `hold`
-what you fixed on purpose first. Never `Project.open` their folder: two writers
-lose a step. *(Provisional. Measured: WP-2390.)*
+what you fixed on purpose first. `Project.open` on their folder loses a step, as
+a GSAS-II window saves over a script's work. Provisional. *(Measured: WP-2390.)*
