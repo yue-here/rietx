@@ -90,7 +90,7 @@ One row under the model, in the Refinement workflow.
 
 | Control | Does |
 |---|---|
-| `As ticked` \| `Staged plan, 6 stages` | what a refine runs: every ticked parameter together until it converges, or the project's plan |
+| `Together` \| `Staged (Standard, profile only)` | what a refine runs: every ticked parameter together until it converges, or the project's plan, named in the brackets |
 | the pending count | how many edits wait, such as `3 pending`, or `invalid edit` with the refusal in its tooltip |
 | `Revert` / `Apply` | drop or apply the pending edits |
 | `Refine` | run the choice; it reads `Apply and refine` while edits wait, and applies them first |
@@ -106,10 +106,15 @@ plan (one edit however many changes), and a changed Text document (one more).
 slider values, then the plan. A refusal brings its tab forward. So a slider
 wins over a typed value on a parameter both touched.
 
-`As ticked` runs `p.run_stage(rx.Stage("cycle", turn_on=[]))`, one stage over
-exactly what is ticked. `Staged plan` runs the plan. A plan replaces the vary
-flags, so a parameter you ticked by hand stays free under `As ticked` and may be
-held again under `Staged plan`. The Plan tab lists those.
+`Together` runs `p.run_stage(rx.Stage("cycle", turn_on=[]))`, one stage over
+exactly what is ticked. `Staged` runs the plan. A plan replaces the vary
+flags, so a parameter you ticked by hand stays free under `Together` and may be
+held again under `Staged`. The Plan tab lists those.
+
+A long plan name is cut inside its brackets. Point at the button to read the
+whole name and the number of stages. The choice is kept with the project. The
+Text tab shows it too: under `Together` the plan's lines are comments, as
+[The plan, on and off](gui-power.md#the-plan-on-and-off) describes.
 
 While the graphs are hidden, `Rwp` and `GoF` sit in the action bar, so the
 answer stays in sight.
@@ -167,7 +172,31 @@ the Console adds a comment carrying the plan line `Refinement.summary()`
 prints. The Plan tab draws a one-stage re-fit as its own row after the stages,
 described under [Plan](gui-guide.md#plan).
 
-`As ticked` is always one stage, and none of these words apply to it.
+`Together` is always one stage, and none of these words apply to it.
+
+### What the last run did
+
+A refine can finish in a fifth of a second. The button reads `Refining…` and
+the status bar says what is running for at least half a second from the start.
+The result is drawn as soon as it exists, and the next `Refine` need not wait.
+
+Then the status bar keeps one line until the next run. It survives a reload of
+the page. `⌘Z` past the run, and opening another state in History, take it
+down.
+
+| The line | Means |
+|---|---|
+| `Refined together: Rwp 10.41 → 9.25 %, largest shift 4.2 esd, 3 cycles, 0.20 s` | Rwp before and after, the largest change of a free parameter in units of its esd, the least-squares iterations and the time; point at the line to read which parameter moved most |
+| `Refined together: no value changed. The fit had already converged. Rwp 9.25 %, 0.16 s` | every free parameter has exactly the value it had |
+| `Refined together: no parameter is free, so nothing was refined.` | nothing is ticked, in a Rietveld fit |
+| `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand |
+| `Refining together failed after 0.20 s: …` | the run raised an error, and its message follows |
+
+A Le Bail or Pawley run refines intensities that no parameter lists, so its
+line always gives the numbers.
+
+One Rwp stands alone after the first fit, and after a change of mode or of the
+fitted range, since the one before does not compare with it.
 
 ## The plan menu
 
