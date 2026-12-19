@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — PONKCS landed (#1969); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), a protocol ruling waits; the GUI display moved to WP-2393
+Milestone: unscheduled · Status: 🔄 2026-12-04 — PONKCS landed (#1969); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the GUI display moved to WP-2393
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -351,6 +351,8 @@ keyed by index, which a reordered phase silently breaks).
    (Fig. 5). *Open.* Ruled by Yue, 2026-12-02: PONKCS lands now, and this TOPAS
    clause stays open, unloosened. Corundum lies inside ±0.35 wt% on four of eight
    mixtures; the excess follows fluorite's Rietveld fraction.
+   The test keeps refining every Biso: settled by Claude under DESIGN-RULES
+   Rule 2 and the protocol-adoption convention, 2026-12-19 (handover entry).
 
 ```sh
 .venv/bin/python -m pytest tests/test_acceptance_qpa_roundrobin.py tests/test_cross_backend.py
@@ -369,6 +371,29 @@ keyed by index, which a reordered phase silently breaks).
   structure-free default), WP-0304 (Hill-Howard QPA).
 
 ## Handover log
+
+- **2026-12-19 (Yue's session; docs only)** — The 2026-12-04 decision is
+  settled as (a): the PONKCS acceptance test keeps refining every Biso, and the
+  TOPAS clause stays open. *Settled by Claude under DESIGN-RULES Rule 2 and the
+  protocol-adoption convention* (project `CLAUDE.md` § Conventions). A
+  comparison with another program verifies only under the same protocol. TOPAS's
+  treatment of fluorite's and zincite's Biso is stated nowhere. Scarlett & Madsen
+  (2006), Example 1 (pp. 3-5 of the PDF), names the phases' roles, the Table I
+  scales and eq. 9, and says nothing on thermal parameters. Madsen et al. (2001)
+  § 4.3(a) calls zero, unrefined thermal parameters an operator error, and gives
+  no rule for holding them at measured values. Both were re-read today. So the
+  hold adopts no known protocol, and its gain from four to seven mixtures of eight
+  measures drift. A blind `decision-check` agent picked (a) independently, as a
+  clear call. It added three points against (b). The hold was the best of three
+  arms tried on development data. The suite's one existing hold (brucite's H) has
+  a physical reason, and this one has none. And holding Biso in the PONKCS test
+  alone would split acceptance 2's comparison with the all-Rietveld fits across
+  two protocols. *Would flip it:* a physical cause for fluorite's Biso rise in
+  the mixtures, corrected; or a source stating that TOPAS held these Biso values.
+  *Noted, not proposed:* with TOPAS's protocol unstated, the TOPAS clause may not
+  be closable by measurement. Rewording it would amend Yue's 2026-12-02 ruling,
+  so it is his. Next: what raises fluorite's Biso in a mixture, as the
+  2026-12-04 entry left it.
 
 - **2026-12-04 (ghostshift runner; PR #2012, measurement and diagnosis only)** —
   The fluorite excess that keeps PONKCS corundum outside TOPAS's ±0.35 wt % band
