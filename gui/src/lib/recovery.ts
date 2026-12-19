@@ -9,8 +9,8 @@
  *
  * The draft holds *proposed* edits only, one arm per panel, and never a value
  * the project stores.  Three arms are the panels the action bar counts; the
- * Text document and the Model forms keep their own Apply and join the copy
- * uncounted (WP-2213, the maintainer's ruling of 2026-11-10).  An empty draft
+ * Text document keeps its own Apply and joins the copy uncounted (WP-2213,
+ * the maintainer's ruling of 2026-11-10).  An empty draft
  * is `null`, and writing `null` deletes the copy, which is how an Apply, a
  * Revert or a Discard removes it.
  */
@@ -61,21 +61,6 @@ export interface TextDraft {
   revision: string;
 }
 
-/** The Model panel's typed fields, by the form each belongs to, and the
- *  new-atom row.  `count` is what the panel itself shows as its edits. */
-export interface ModelDraft {
-  count: number;
-  /** model fields, keyed by the field's path in the model */
-  edits: Record<string, string>;
-  /** raw parameter rows (the ADP patterns) */
-  params: Record<string, string>;
-  /** typed coordinates, keyed by the model path `phases.i.atoms.j.x|y|z` */
-  positions: Record<string, string>;
-  /** refine flags, keyed by parameter path */
-  vary: Record<string, boolean>;
-  atom: { label: string; species: string; x: string; y: string; z: string } | null;
-}
-
 export interface Draft {
   /** what the action bar counted, for the offer's wording */
   count: number;
@@ -83,7 +68,6 @@ export interface Draft {
   interactive: InteractiveDraft | null;
   plan: PlanDraft | null;
   text: TextDraft | null;
-  model: ModelDraft | null;
 }
 
 export type Arms = Partial<Omit<Draft, "count">>;
@@ -92,8 +76,8 @@ export type Arms = Partial<Omit<Draft, "count">>;
 export function combine(count: number, arms: Arms): Draft | null {
   const out: Draft = { count, params: arms.params ?? null,
                        interactive: arms.interactive ?? null, plan: arms.plan ?? null,
-                       text: arms.text ?? null, model: arms.model ?? null };
-  if (!out.params && !out.interactive && !out.plan && !out.text && !out.model) return null;
+                       text: arms.text ?? null };
+  if (!out.params && !out.interactive && !out.plan && !out.text) return null;
   return out;
 }
 
@@ -107,16 +91,13 @@ export function readDraft(value: unknown): Draft | null {
   // a Text arm restores a buffer into an editor, so only the shape written
   const text = t && typeof t.buffer === "string" && typeof t.revision === "string"
     ? { buffer: t.buffer, revision: t.revision } : null;
-  // a Model arm restores four maps into the forms, so each must be one
-  const m = arm(d.model) as Record<string, unknown> | null;
-  const model = m && ["edits", "params", "positions", "vary"].every((k) => arm(m[k]))
-    ? m as unknown as ModelDraft : null;
+  // a copy kept by the page before the swap may hold a Model arm, for its
+  // Model panel's forms (WP-2213); no panel takes it now, so it is dropped
   return combine(typeof d.count === "number" ? d.count : 0, {
     params: arm(d.params) as ParamsDraft | null,
     interactive: arm(d.interactive) as InteractiveDraft | null,
     plan: arm(d.plan) as PlanDraft | null,
     text,
-    model,
   });
 }
 
@@ -124,19 +105,17 @@ const plural = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${nou
 
 /** What a copy holds, in words, each part named by where it lives (the
  *  maintainer's ruling of 2026-11-17): the action bar's counted edits
- *  (Parameters, Interactive, the plan), the Model forms' edits, the Text
- *  document.  Two parts join with "and", three with a serial comma.  The one
- *  authority for these words: the offer and the console line both read it. */
+ *  (Parameters, Interactive, the plan) and the Text document.  Two parts join
+ *  with "and".  The one authority for these words: the offer and the console
+ *  line both read it. */
 export function keptParts(draft: Draft): string {
   const counted = draft.params || draft.interactive || draft.plan;
   const parts: string[] = [];
-  if (counted || (!draft.text && !draft.model)) {
+  if (counted || !draft.text) {
     parts.push(`${plural(Math.max(1, draft.count), "edit")} waiting at Apply`);
   }
-  if (draft.model) parts.push(`${plural(Math.max(1, draft.model.count), "edit")} in the Model forms`);
   if (draft.text) parts.push("the Text document");
-  if (parts.length < 3) return parts.join(" and ");
-  return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+  return parts.join(" and ");
 }
 
 /** The offer's sentence: when the project closed, then what was kept. */
@@ -159,7 +138,7 @@ export function restoredText(draft: Draft): string {
  *  comes back marked out of date (`lib/sync.ts`). */
 export function movedText(draft: Draft): string {
   const out = ["The project has been refined or edited since."];
-  if (draft.params || draft.interactive || draft.plan || draft.model) {
+  if (draft.params || draft.interactive || draft.plan) {
     out.push("Restored values will replace the current ones.");
   }
   if (draft.text) {

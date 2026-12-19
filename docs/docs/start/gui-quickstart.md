@@ -60,12 +60,12 @@ Open the fluorapatite example. It is an ordinary laboratory pattern from an
 ordinary diffractometer, with seven atomic sites. At that size a refinement
 starts to need a plan rather than a button.
 
-```{image} ../screenshots/empty-state-light.png
+```{image} ../screenshots/empty-state-light.webp
 :class: only-light
 :alt: The start screen: New project, Open and the Manual and Tutorials links on the left, and the included example projects with their descriptions on the right
 ```
 
-```{image} ../screenshots/empty-state-dark.png
+```{image} ../screenshots/empty-state-dark.webp
 :class: only-dark
 :alt: The start screen: New project, Open and the Manual and Tutorials links on the left, and the included example projects with their descriptions on the right
 ```
@@ -118,12 +118,12 @@ and beside each one the Python call that would have done the same thing. That
 echo is the on-ramp described in [](../reference/gui-power.md). You can always
 find out what a button you pressed actually did.
 
-```{image} ../screenshots/first-fit-light.png
+```{image} ../screenshots/first-fit-light.webp
 :class: only-light
 :alt: The whole window after a run: the fitted pattern with its difference curve on the left under a title line reading Last fit, Rwp, GoF and In stages, the Parameters tab on the right above the action bar, and the status bar counting two findings
 ```
 
-```{image} ../screenshots/first-fit-dark.png
+```{image} ../screenshots/first-fit-dark.webp
 :class: only-dark
 :alt: The whole window after a run: the fitted pattern with its difference curve on the left under a title line reading Last fit, Rwp, GoF and In stages, the Parameters tab on the right above the action bar, and the status bar counting two findings
 ```
@@ -167,12 +167,12 @@ explanations fit the misfit equally well it says so and names both, instead of
 picking one. [](../concepts/report.md) is the full account of what those
 statements mean.
 
-```{image} ../screenshots/report-light.png
+```{image} ../screenshots/report-light.webp
 :class: only-light
 :alt: The Report tab in the bottom panel: the summary sentence, the diagnostics, and the suggested actions, each with its Apply button
 ```
 
-```{image} ../screenshots/report-dark.png
+```{image} ../screenshots/report-dark.webp
 :class: only-dark
 :alt: The Report tab in the bottom panel: the summary sentence, the diagnostics, and the suggested actions, each with its Apply button
 ```
