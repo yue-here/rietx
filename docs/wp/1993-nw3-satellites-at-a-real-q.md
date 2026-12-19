@@ -55,6 +55,29 @@ branch merges clean.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2330, a proposal on scope): several modulation
+  vectors on one magnetic phase, constrained through the irreps, with no (3+d)D group
+  catalogue.** #678's item 7 fences d > 1 and coupled modulation; this asks for the fence to
+  lift in one narrow form, after N-W5 and the candidate pass. Nothing is asked before then,
+  bar the stored form of `Modulation.q` the 2026-12-01 entry above already holds for the
+  maintainer. Three steps: positions and Pawley rows for declared harmonic vectors (m, n),
+  each vector on its own stratum; N-W5's structure factor summed over waves, each wave
+  constrained on its own line by the (3+1)D machinery, star mates tied through their
+  order-parameter direction; and the isotropy subgroup of the superposed irreps, which fixes
+  the relative phases by symmetry. The physics the report rests on: with every vector
+  incommensurate, each magnetic satellite depends on one wave alone, so wave amplitudes and
+  the rms moment per site are measured, while one relative phase between irreps is
+  invisible and sets the maximum moment. The reporter reproduces Colin et al. (2025, *Acta
+  Cryst.* B81, 37, SI Table S2: subgroups 6 and 7 refine to the same GOF 5.04 and Rwp 7.18)
+  and computes that the invisible phase moves the maximum from 11.05 to 14.50 μ_B at the same
+  rms 6.16 μ_B (not re-run here; no code on `main` carries a second vector). So the report
+  would give amplitudes and the rms as measured, and the maximum as a range or as the values
+  a stated group leaves. Nuclear modulation with two vectors, a commensurate vector beside
+  an incommensurate one, and non-linear ties stay fenced. **Two questions, both Yue's:** may
+  more than one vector leave #678's fence in this form (scope, and the v2+ fence, are his,
+  as on #1452's rung), and is step 1 scheduled with #1452's rung or after it. Placed here
+  because step 1 extends this WP's positions and the #1452 rung recorded above.
+
 - **2026-12-19, from the issue triage (#2304, a bug with no wrong number yet):
   `satellite_reflections` names a parent H off the reciprocal lattice on I, F and R
   lattices.** Where 2k is lattice-integral, Q = H − k is written as (H − 2k, m = +1) with no
