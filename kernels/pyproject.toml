@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "The compiled kernels of rietx: its model and its structure figure"
 readme = "README.md"
 license = "MIT AND BSL-1.0"
-license-files = ["LICENSE", "src/sleef.LICENSE"]
+license-files = ["LICENSE", "src/sleef.LICENSE", "LICENSE-3RD-PARTY.md"]
 authors = [{ name = "Yue Wu" }]
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26"]

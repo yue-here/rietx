@@ -65,9 +65,13 @@ Three measurements:
      fit and 8.7e-16 in the trigger fit on darwin/arm64.
 
    ``--gate`` exits 1 unless the wheel loaded, this section ran, every kernel
-   was called, every call met its bar, and each case's twins reproduced the
-   numpy path.  ``kernels.yml``'s ``test`` job runs it on each wheel's own
-   platform.
+   :data:`OUTPUTS` shadows was called, every call met its bar, and each case's
+   twins reproduced the numpy path.  ``kernels.yml``'s ``test`` job runs it on
+   each wheel's own platform.  The shadowed kernels are the model's five plain
+   ones.  The monochromator box's four (1.6.0) are not among them: no case
+   here draws a box, and their bar is a bound per element that
+   ``tests/test_compiled_kernels.py`` builds and asserts on every wheel, in the
+   same job.
 2. **End to end.**  Three arms, interleaved (bench_refinement rule 2), on the
    default thread count: the wheel, the wheel with the pool's worker count
    forced to 1 (``wheel, inline``), and the numpy path
@@ -653,8 +657,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cases", default="trigger,cpd-1a")
     ap.add_argument("--skip", default="", help="comma list of 1,2,3")
     ap.add_argument("--gate", action="store_true",
-                    help="exit 1 unless the wheel loaded, every kernel was "
-                         "called and met its bar against the numpy path, and "
+                    help="exit 1 unless the wheel loaded, every kernel this "
+                         "pass shadows was called and met its bar against the "
+                         "numpy path, and "
                          "the twins reproduced that path (kernels.yml, "
                          "WP-1940)")
     args = ap.parse_args(argv)
@@ -700,7 +705,8 @@ def main(argv: list[str] | None = None) -> int:
                   f"{', '.join(never) or 'none'}; the twins left the numpy "
                   f"path in: {', '.join(drifted) or 'none'}")
             return 1
-        print("GATE: every kernel was called and every call met its bar; "
+        print(f"GATE: every kernel this pass shadows ({', '.join(OUTPUTS)}) "
+              "was called and every call met its bar; "
               "the twins reproduced the numpy path"
               + (f" except where it does not reproduce itself: "
                  f"{', '.join(unchecked)}" if unchecked else ""))

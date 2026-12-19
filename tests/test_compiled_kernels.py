@@ -40,6 +40,7 @@ a suite that runs under ``-n auto`` measures the machine, not the change.
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import platform
 import sys
@@ -51,6 +52,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import scipy.special as scipy_special
 
 import rietx as rx
 from rietx import Instrument, PatternData
@@ -480,6 +482,586 @@ def test_the_forward_agrees_with_the_scalar_loop_on_fcj_data():
         got = model._phase_component_batched(ip, values)
         want = model._phase_component_scalar(ip, values)
         assert _rel(got, want) < 1e-13
+
+
+# -- the monochromator box (rietx-kernels 1.6.0, WP-2324) ---------------------
+#: The box's four kernels, the twins of the four profile kernels above.
+BOX_KERNELS = ("omega_sym_box", "omega_fcj_box", "bases_sym_box", "bases_fcj_box")
+BOX_PLANES = ("omega", "d_pos", "d_gamma", "d_eta", "d_box")
+
+#: Each transcendental's bound, in ulps of the true value, measured on
+#: darwin/arm64 against 50-digit arithmetic over the arguments the kernels
+#: meet: ``erf`` on |z| ≤ 6.5 (past it both sides return ±1 exactly), ``erfc``
+#: on 0 < z ≤ 27.3, 34 001 and 93 195 points, the far tail sampled every 1e-3
+#: and densest around z = 23.5; ``atan2`` with b/Γ from 0.05 to 40 and a
+#: negative second argument wherever the box is wider than Γ (WP-2324's D1
+#: table).  scipy 1.17.1 (numpy 2.4.6) and 1.18.1 (numpy 2.5.5) gave the same
+#: values at every point.  Worst measured, then the bound: the kernels' ``erf``,
+#: the ``libm`` crate's, 0.79 → 1.0 and its ``erfc`` 2.33 → 3.0; scipy's ``erf``
+#: 2.40 (z = 0.054) → 3.0; ``atan2`` and ``exp``, the C library's on both sides
+#: on darwin/arm64, 0.70 → 1.0 each.  scipy's ``erfc`` is no constant
+#: (:func:`_scipy_erfc_ulp`).  The oracle's ``erfc`` is the widest of them, so
+#: the bar is set by numpy's side, not the kernel's.
+LIBM_ERF_ULP, LIBM_ERFC_ULP = 1.0, 3.0
+SCIPY_ERF_ULP = 3.0
+#: scipy's ``erfc`` in ulps: ``SCIPY_ERFC_ULP0 + SCIPY_ERFC_ULP_Z2 · z²``.
+#: Measured as above (a black box: its source was not read), its error steps
+#: up at each power of two of z², 64 ulp from z = 8, 128 from 11.3, 256 from
+#: 16 and 512 from 22.6, to 512.85 at z = 24.152, and never passes 0.97·z²
+#: (z = 5.81); below z = 1.2 it has a bump of its own, 8.98 ulp at z = 0.941.
+#: The bound uses at most 0.752 of itself at any measured z, at z = 23.022
+#: (507.08 ulp), so its smallest headroom is 1.33×; 0.69 at z = 0.941.
+SCIPY_ERFC_ULP0, SCIPY_ERFC_ULP_Z2 = 12.0, 1.25
+LIB_ULP = 1.0
+#: Roundings of the arithmetic between the transcendentals, which is the same
+#: on both sides but meets operands that already differ: a few per output,
+#: bounded by eight ulps of the terms it combines.
+ARITH_ULP = 8.0
+
+_EPS = float(np.finfo(np.float64).eps)
+_TINY = float(np.finfo(np.float64).tiny)
+
+
+def _scipy_erfc_ulp(z):
+    """scipy's ``erfc`` bound at z, in ulps (:data:`SCIPY_ERFC_ULP0`)."""
+    return SCIPY_ERFC_ULP0 + SCIPY_ERFC_ULP_Z2 * (np.asarray(z, dtype=np.float64) ** 2)
+
+
+def _box_wheel():
+    import rietx_kernels
+
+    if not all(hasattr(rietx_kernels, n) for n in BOX_KERNELS):
+        pytest.skip(f"rietx-kernels {rietx_kernels.__version__} predates the "
+                    "monochromator box's kernels (1.6.0)")
+    return rietx_kernels
+
+
+def _box_consts():
+    from rietx.model.profiles import box
+
+    return (box.BOX_SERIES_RATIO, box._GAUSS_Z, np.array(box._GL_T),
+            np.array(box._GL_W))
+
+
+def _pv_parts(x, g):
+    """``_components``' u, 1 + 4u², L and G, for the bound's magnitudes."""
+    from rietx.model.profiles.pseudovoigt import _4LN2, _SQRT_LN2_PI
+
+    u = x / g
+    den = 1.0 + 4.0 * u * u
+    return (u, den, (2.0 / (np.pi * g)) / den,
+            (2.0 / g) * _SQRT_LN2_PI * np.exp(-_4LN2 * u * u))
+
+
+def _pvd_terms(x, g, e):
+    """Per ``pseudo_voigt_derivs`` column, (magnitude of its terms, the part
+    of it the two ``exp`` can move), both in units of their own value."""
+    from rietx.model.profiles.pseudovoigt import _4LN2
+
+    u, den, lor, gau = _pv_parts(x, g)
+    pairs = ((lor, gau), (-lor * (8.0 * u / g) / den, -gau * (2.0 * _4LN2 * u / g)),
+             ((lor / g) * (8.0 * u * u / den - 1.0),
+              (gau / g) * (2.0 * _4LN2 * u * u - 1.0)))
+    out = [(np.abs(e * lp) + np.abs((1.0 - e) * gp), np.abs((1.0 - e) * gp))
+           for lp, gp in pairs]
+    return out + [(np.abs(lor) + np.abs(gau), np.abs(gau))]
+
+
+def _box_bound(x, g, e, b):
+    """The five planes' bounds on |kernel − numpy|, element by element:
+    Ω_b, ∂/∂x, ∂/∂Γ, ∂/∂η, ∂/∂b (``profiles/box.py``'s order).
+
+    Each is ε times each transcendental's two-sided ulp bound times the
+    magnitude of what it computed, carried through ``box.py``'s arithmetic as
+    absolute values, plus :data:`ARITH_ULP` of the magnitude of every term the
+    plane combines.  So a cancelling difference, the ∂Ω/∂b of a small box above
+    all, is held to the size of its terms rather than to its own, and a value
+    not cancelled to a few ulps.  The subnormal ``erfc`` scipy flushes adds its
+    absolute size, the smallest normal, over b and b².
+    """
+    from rietx.model.profiles.box import _GAUSS_Z, _GL_T, _GL_W, BOX_SERIES_RATIO
+
+    x, g, e, b = np.broadcast_arrays(*(np.asarray(v, dtype=np.float64)
+                                       for v in (x, g, e, b)))
+    k_exp, k_at = 2 * LIB_ULP, 2 * LIB_ULP
+    small = b < BOX_SERIES_RATIO * g
+    with np.errstate(all="ignore"):
+        # the quadrature: every pseudo-Voigt column at x and the shifted nodes
+        cols0 = _pvd_terms(x, g, e)
+        series = [[m + 0.0, k_exp * err] for m, err in cols0]
+        sb = [0.0 * x, 0.0 * x]
+        for t, w in zip(_GL_T, _GL_W, strict=True):
+            s = 0.5 * t * b
+            hi, lo = _pvd_terms(x + s, g, e), _pvd_terms(x - s, g, e)
+            for c in range(4):
+                series[c][0] = series[c][0] + w * (hi[c][0] + lo[c][0] + 2 * cols0[c][0])
+                series[c][1] = series[c][1] + w * k_exp * (
+                    hi[c][1] + lo[c][1] + 2 * cols0[c][1])
+            sb[0] = sb[0] + w * 0.5 * t * (hi[1][0] + lo[1][0])
+            sb[1] = sb[1] + w * 0.5 * t * k_exp * (hi[1][1] + lo[1][1])
+        series.append(sb)
+        series_bound = [_EPS * (err + ARITH_ULP * m) for m, err in series]
+
+        # the closed form, the small rows' boxes lifted as ``_by_mask`` does
+        bc = np.where(small, BOX_SERIES_RATIO * g, b)
+        dcl = np.abs(np.arctan2(2.0 * bc / g, 1.0 + (4.0 * x * x - bc * bc) / (g * g))
+                     / np.pi)
+        ax = np.abs(x)
+        zhi = _GAUSS_Z * (ax + 0.5 * bc) / g
+        zlo = _GAUSS_Z * (ax - 0.5 * bc) / g
+        tail = zlo > 0.0
+        near = np.where(tail, scipy_special.erfc(zlo), np.abs(scipy_special.erf(zhi)))
+        far = np.where(tail, scipy_special.erfc(zhi), np.abs(scipy_special.erf(zlo)))
+
+        def k_of(z):
+            return np.where(tail, _scipy_erfc_ulp(z) + LIBM_ERFC_ULP,
+                            SCIPY_ERF_ULP + LIBM_ERF_ULP)
+
+        dcg = 0.5 * (near + far)
+        e_dcg = 0.5 * (k_of(zlo) * near + k_of(zhi) * far)
+        floor = _TINY / bc
+        ae, ce = np.abs(e), np.abs(1.0 - e)
+        t_om = (ae * dcl + ce * dcg) / bc
+        err_om = (ae * k_at * dcl + ce * e_dcg) / bc + ARITH_ULP * t_om
+        ph, pl = _pvd_terms(x + 0.5 * bc, g, e)[0], _pvd_terms(x - 0.5 * bc, g, e)[0]
+        hi_, lo_ = np.abs(x + 0.5 * bc), np.abs(x - 0.5 * bc)
+        closed = [
+            err_om,
+            (k_exp * (ph[1] + pl[1]) + ARITH_ULP * (ph[0] + pl[0])) / bc,
+            (k_exp * (hi_ * ph[1] + lo_ * pl[1])
+             + ARITH_ULP * (hi_ * ph[0] + lo_ * pl[0])) / (g * bc),
+            (k_at * dcl + e_dcg + ARITH_ULP * (dcl + dcg)) / bc,
+            (0.5 * k_exp * (ph[1] + pl[1]) + err_om
+             + ARITH_ULP * (0.5 * (ph[0] + pl[0]) + t_om)) / bc,
+        ]
+        closed_bound = [_EPS * c + floor * (1.0 + 1.0 / bc) for c in closed]
+    return [np.where(small, s, c) for s, c in zip(series_bound, closed_bound, strict=True)]
+
+
+#: The pure lines' rows: η = 0 and η = 1, which ``_mixed_rows``' uniform draw
+#: never gives and where the measured worst shares of the bound sit (a pure
+#: Gaussian carries the whole ``erfc`` error), over Γ and b/Γ spans wider than
+#: its own, either side of the switch included.
+_PURE_ETA = (0.0, 1.0)
+_PURE_GAMMA = (1e-3, 0.02, 0.3, 2.0)
+_PURE_B_OVER_GAMMA = (0.0, 1e-9, 1e-3, 0.05 * (1.0 - 2e-6), 0.05 * (1.0 + 2e-6), 0.07,
+                      0.3, 1.0, 3.0, 10.0, 40.0, 300.0)
+
+
+def _pure_rows(w: int):
+    """(x, Γ, η, b) for the pure lines' rows, ``w`` points each: a window of
+    30Γ + 2b either side, its last six points the box's edges ±b/2 and one
+    ulp either side of each."""
+    grid = np.array([(eta, gamma, ratio) for eta in _PURE_ETA for gamma in _PURE_GAMMA
+                     for ratio in _PURE_B_OVER_GAMMA])
+    e, g, r = grid[:, 0:1], grid[:, 1:2], grid[:, 2:3]
+    b = r * g
+    x = np.linspace(-1.0, 1.0, w)[None, :] * (30.0 * g + 2.0 * b)
+    half = 0.5 * b[:, 0]
+    edges = [half, np.nextafter(half, np.inf), np.nextafter(half, -np.inf)]
+    x[:, -6:] = np.stack(edges + [-v for v in edges], axis=1)
+    return x, g, e, b
+
+
+def _box_rows(fcj: bool):
+    """``tests/test_monochromator_box.py``'s one-branch grid and the pure
+    lines' rows (:data:`_PURE_ETA`), laid out as kernel rows at position 0:
+    zero boxes, rows a part in 1e6 either side of the switch, both signs of x,
+    far tails and the box's edges.  ``fcj`` adds four nodes a row with random
+    weights and node derivatives, the axial pair included."""
+    from tests.test_monochromator_box import _mixed_rows
+
+    mixed = _mixed_rows()
+    pure = _pure_rows(mixed[0].shape[1])
+    x, g, e, b = (np.concatenate(pair) for pair in zip(mixed, pure, strict=True))
+    n, w = x.shape
+    args = dict(x=np.ascontiguousarray(x), rows=np.arange(n, dtype=np.int64),
+                pos=np.zeros(n), w1=g[:, 0].copy(), w2=e[:, 0].copy(),
+                width=np.full(n, w, dtype=np.int64), bw=b[:, 0].copy())
+    if fcj:
+        rng = np.random.default_rng(2325)
+        phi = np.tile(np.linspace(-0.2, 0.2, 4), (n, 1))
+        om = rng.uniform(0.1, 1.0, (n, 4))
+        om /= om.sum(axis=1, keepdims=True)
+        args.update(phi=phi, om=om, **{k: rng.standard_normal((n, 4)) for k in (
+            "dphi", "dom", "dphi_sl", "dom_sl", "dphi_hl", "dom_hl")})
+    return args
+
+
+def _call_box(wheel, a, fcj: bool, bases: bool):
+    """One raw kernel call over every row; the planes it wrote, ``d_pos``
+    and the axial pair included where it builds them."""
+    shape = a["x"].shape
+    n = shape[0]
+    consts = _box_consts()
+    if not bases:
+        out = np.zeros(shape)
+        if fcj:
+            wheel.omega_fcj_box(out, a["x"], a["rows"], a["w1"], a["w2"], a["width"],
+                                a["bw"], a["phi"], a["om"], *consts, 0, n)
+        else:
+            wheel.omega_sym_box(out, a["x"], a["rows"], a["pos"], a["w1"], a["w2"],
+                                a["width"], a["bw"], *consts, 0, n)
+        return {"omega": out}
+    names = BOX_PLANES + (("d_sl", "d_hl") if fcj else ())
+    planes = {k: np.zeros(shape) for k in names}
+    if fcj:
+        wheel.bases_fcj_box(*(planes[k] for k in names), a["x"], a["rows"], a["w1"],
+                            a["w2"], a["width"], a["bw"], a["phi"], a["om"], a["dphi"],
+                            a["dom"], a["dphi_sl"], a["dom_sl"], a["dphi_hl"],
+                            a["dom_hl"], True, *consts, 0, n)
+    else:
+        wheel.bases_sym_box(*(planes[k] for k in BOX_PLANES), a["x"], a["rows"],
+                            a["pos"], a["w1"], a["w2"], a["width"], a["bw"], *consts,
+                            0, n)
+    return planes
+
+
+def _box_oracle(a, fcj: bool, derivs=None):
+    """The numpy builder's planes for the same rows, and each plane's bound.
+
+    Symmetric rows are ``pv_box_derivs`` on (rows, points); an FCJ bucket is
+    it on (rows, nodes, points), mixed by ``forward._node_mix`` as
+    ``derivative_bases`` mixes it.  An FCJ plane's bound is its nodes' bounds
+    through the same weights, plus a rounding of every node term on each side,
+    since numpy's matmul and the kernel's loop add the nodes in different
+    orders (the plain FCJ kernels' 1e-13 of their terms, WP-1112).
+    """
+    from rietx.model.forward import _node_mix
+    from rietx.model.profiles.box import pv_box_derivs
+
+    derivs = derivs or pv_box_derivs
+    g, e, b = a["w1"][:, None], a["w2"][:, None], a["bw"][:, None]
+    if not fcj:
+        xs = a["x"] - a["pos"][:, None]
+        got = derivs(xs, g, e, b)
+        bound = _box_bound(xs, g, e, b)
+        want = dict(zip(BOX_PLANES, got, strict=True))
+        want["d_pos"] = -want["d_pos"]
+        return want, dict(zip(BOX_PLANES, bound, strict=True))
+    x3 = a["x"][:, None, :] - a["phi"][:, :, None]
+    g, e, b = g[:, :, None], e[:, :, None], b[:, :, None]
+    vals = derivs(x3, g, e, b)
+    bnds = _box_bound(x3, g, e, b)
+    nn = a["phi"].shape[1]
+    om, aom = a["om"], np.abs(a["om"])
+    want, bound = {}, {}
+    for name, k in (("omega", 0), ("d_gamma", 2), ("d_eta", 3), ("d_box", 4)):
+        want[name] = _node_mix(om, vals[k])
+        bound[name] = (_node_mix(aom, bnds[k])
+                       + 2 * nn * _EPS * _node_mix(aom, np.abs(vals[k])))
+    for name, dp, dw in (("d_pos", "dphi", "dom"), ("d_sl", "dphi_sl", "dom_sl"),
+                         ("d_hl", "dphi_hl", "dom_hl")):
+        wdp = om * a[dp]
+        want[name] = _node_mix(a[dw], vals[0]) - _node_mix(wdp, vals[1])
+        bound[name] = (_node_mix(np.abs(a[dw]), bnds[0]) + _node_mix(np.abs(wdp), bnds[1])
+                       + 2 * nn * _EPS * (_node_mix(np.abs(a[dw]), np.abs(vals[0]))
+                                          + _node_mix(np.abs(wdp), np.abs(vals[1]))))
+    return want, bound
+
+
+def _worst_share(got, want, bound) -> float:
+    """The largest |got − want| as a share of its element's bound.  A share
+    that is not a number (a NaN on the oracle's side, or in the bound) is
+    infinite, so it can never pass: ``max`` over a dict of shares would skip a
+    NaN that was not first."""
+    d = np.abs(got - want)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        share = np.where(d == 0, 0.0, d / bound)
+    assert np.all(np.isfinite(got)), "a non-finite value"
+    return float(np.where(np.isnan(share), np.inf, share).max())
+
+
+@functools.lru_cache(maxsize=1)
+def _sqrt_pi(prec: int):
+    """√π to ``prec`` digits, from Machin's π = 16·atan(1/5) − 4·atan(1/239).
+    Computed once, at :data:`_REF_DIGITS`, and rounded to each use's context."""
+    from decimal import Decimal, localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = prec + 10
+
+        def atan_inv(n: int) -> Decimal:
+            x2, term, total, k = Decimal(n) ** 2, 1 / Decimal(n), 1 / Decimal(n), 0
+            while True:
+                k += 1
+                term /= -x2
+                add = term / (2 * k + 1)
+                if add == 0 or abs(add) < Decimal(10) ** (-ctx.prec):
+                    return total
+                total += add
+
+        return (16 * atan_inv(5) - 4 * atan_inv(239)).sqrt()
+
+
+#: The digits √π is computed to: more than :func:`_true_erf` asks at z = 27.3.
+_REF_DIGITS = 800
+
+
+def _true_erf(z: float, complement: bool):
+    """erf(z), or erfc(z), as a :class:`~decimal.Decimal` good to 40 digits:
+    the Maclaurin series (Abramowitz & Stegun 7.1.5) carried to enough digits
+    that its cancellation (its largest term is about e^(z²)) and erfc's own
+    smallness (about e^(−z²)) leave 40: 2z²/ln 10 digits more."""
+    from decimal import Decimal, localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 60 + 2 * int(z * z / 2.302585)
+        assert ctx.prec < _REF_DIGITS, z
+        zd = Decimal(z)
+        term, total, n = zd, zd, 0
+        stop = Decimal(10) ** (-ctx.prec + 5)
+        while True:
+            n += 1
+            term = -term * zd * zd / n
+            add = term / (2 * n + 1)
+            total += add
+            if n > z * z and abs(add) <= abs(total) * stop:
+                break
+        val = total * 2 / +_sqrt_pi(_REF_DIGITS)
+        return 1 - val if complement else val
+
+
+def _ulps(values: np.ndarray, truth: list) -> np.ndarray:
+    """Each value's distance from its true one (:func:`_true_erf`), in ulps of
+    the true one."""
+    from decimal import Decimal
+
+    return np.array([float(abs(Decimal(v) - t) / Decimal(float(np.spacing(abs(float(t))))))
+                     for v, t in zip(values.tolist(), truth, strict=True)])
+
+
+#: Arguments the dense measurement (:data:`SCIPY_ERFC_ULP0`'s comment) found
+#: worst, each pinned exactly: scipy's ``erfc`` at its smallest headroom
+#: (23.022), its largest error (24.152), its bump (0.941), its worst below
+#: 6.5 (5.811) and its 256-ulp step (16.318); scipy's ``erf`` (0.0537); the
+#: crate's ``erf`` (3.86e-4) and ``erfc`` (16.339).
+_WORST_ERFC = (23.02218595963796, 24.152413615818556, 0.9412592934523665,
+               5.810872750220475, 16.317999999999998, 16.338900210055673)
+_WORST_ERF = (0.05374659644542301, 0.0003858949715886888)
+
+
+def test_the_box_erf_holds_its_stated_bound():
+    """The kernels' ``erf`` and ``erfc`` against the true value on this wheel's
+    platform, as the FCJ ``exp`` is held above, and scipy's beside them: the
+    box bound is the sum of the two sides, and scipy's ``erfc`` is the wider.
+
+    Every 0.025 in z across both functions' ranges, and the arguments the
+    dense measurement found worst (:data:`_WORST_ERFC`).  scipy's ``erfc`` is
+    held at each z to :func:`_scipy_erfc_ulp`, the others to their constants.
+    On darwin/arm64 each uses 0.75 to 0.80 of its bound, its headroom
+    smallest at: scipy's ``erf`` 0.799 at z = 0.0537, the crate's ``erf``
+    0.794 at z = 3.9e-4, its ``erfc`` 0.775 at z = 16.339, and scipy's
+    ``erfc`` 0.752 at z = 23.022.  A failure prints each one's share, z and
+    ulps."""
+    wheel = _box_wheel()
+    z_erf = np.concatenate([np.linspace(-6.5, 6.5, 521),
+                            [-0.0, 0.0, 1e-300, -0.84375, 3.0, *_WORST_ERF]])
+    z_erfc = np.concatenate([np.linspace(0.0, 26.5, 1061),
+                             [0.5, 0.84375, 1.25, 2.857, *_WORST_ERFC]])
+
+    def kernel(z, complement):
+        out = np.empty_like(z)
+        wheel.box_erf(out, z, complement)
+        return out
+
+    t_erf = [_true_erf(a, False) for a in z_erf.tolist()]
+    t_erfc = [_true_erf(a, True) for a in z_erfc.tolist()]
+    rows = [("kernel erf", z_erf, _ulps(kernel(z_erf, False), t_erf), LIBM_ERF_ULP),
+            ("kernel erfc", z_erfc, _ulps(kernel(z_erfc, True), t_erfc), LIBM_ERFC_ULP),
+            ("scipy erf", z_erf, _ulps(scipy_special.erf(z_erf), t_erf), SCIPY_ERF_ULP),
+            ("scipy erfc", z_erfc, _ulps(scipy_special.erfc(z_erfc), t_erfc),
+             _scipy_erfc_ulp(z_erfc))]
+    shares = {}
+    for name, z, ulps, bar in rows:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            share = np.asarray(ulps / bar, dtype=np.float64)
+        # a share that is not a number (a zero or NaN bound) counts as past it
+        share = np.where(np.isnan(share), np.inf, share)
+        i = int(np.argmax(share))
+        shares[name] = (round(float(share[i]), 3), float(z[i]), round(float(ulps[i]), 2))
+    over = {name: s for name, s in shares.items() if not s[0] <= 1.0}
+    assert not over, f"(share of the bound, z, ulps) past the bound: {over}; all: {shares}"
+
+
+@pytest.mark.parametrize("bases", [False, True])
+@pytest.mark.parametrize("fcj", [False, True])
+def test_the_box_kernels_hold_their_bound_on_every_plane(fcj, bases):
+    """Each box kernel against the numpy builder (``profiles/box.py``), plane
+    by plane and element by element, within :func:`_box_bound`: the D1 table's
+    ulps carried through the box's own arithmetic.  The grid is the one-branch
+    test's and the pure lines' (:func:`_box_rows`), so both branches of the
+    switch, the rows a part in 1e6 either side of it, zero boxes, the far
+    tails, the box's edges and η = 0 and 1 are all in it.  The forward's Ω is
+    the bases' Ω to the bit, as ``box.py``'s one spelling says.
+
+    The share of the bound used is a property of the grid, not of the
+    kernels.  On darwin/arm64 the mixed rows use at most 0.15 of it and the
+    pure lines 0.35 (Ω, η = 0, Γ = 1e-3, b/Γ = 0.07): about 3× headroom.  A
+    grid wider still (Γ to 5, b/Γ to 3000, η = 1e-13) raised none past 0.35."""
+    wheel = _box_wheel()
+    a = _box_rows(fcj)
+    got = _call_box(wheel, a, fcj, bases)
+    want, bound = _box_oracle(a, fcj)
+    shares = {name: _worst_share(got[name], want[name], bound[name]) for name in got}
+    assert max(shares.values()) <= 1.0, shares
+    if bases:
+        assert _bits_equal(got["omega"], _call_box(wheel, a, fcj, False)["omega"])
+
+
+#: Where ``atan2`` and ``exp`` were measured bit-equal between the kernels (the
+#: C library's) and numpy, so the association check can ask for the bit.
+_MEASURED_PLATFORM = ("darwin", "arm64")
+
+
+def _kernel_erf_behind_box(monkeypatch, wheel) -> dict:
+    """Put the kernels' own ``erf`` and ``erfc`` (``box_erf``, the ``libm``
+    crate's) behind ``profiles/box.py``'s ``scipy.special`` for one test, so
+    the numpy builder and the kernels call the same ``erf``.  Returns the
+    calls each routine took, which the caller checks are not zero: a seam
+    that no longer reaches ``box.py`` would compare scipy with ``libm`` and
+    fail every bit for the wrong reason, or pass none."""
+    from rietx.model.profiles import box
+
+    calls = {"erf": 0, "erfc": 0}
+
+    def via(name: str, complement: bool):
+        def f(z):
+            z = np.ascontiguousarray(z, dtype=np.float64)
+            out = np.empty_like(z)
+            wheel.box_erf(out.reshape(-1), z.reshape(-1), complement)
+            calls[name] += 1
+            return out
+
+        return f
+
+    special = types.SimpleNamespace(erf=via("erf", False), erfc=via("erfc", True))
+    monkeypatch.setattr(box, "scipy", types.SimpleNamespace(special=special))
+    return calls
+
+
+def _association_oracle(a, fcj: bool) -> dict:
+    """The numpy builder's planes for :func:`_box_rows`' rows: symmetric rows
+    as ``derivative_bases`` stores them, and an FCJ bucket as numpy's node
+    planes summed in the kernel's order (from 0.0, node by node, ``ω·dφ``
+    formed before its multiply), which ``_node_mix``'s matmul is not."""
+    from rietx.model.profiles.box import pv_box_derivs
+
+    if not fcj:
+        return _box_oracle(a, False)[0]
+    g, e, b = (a[k][:, None, None] for k in ("w1", "w2", "bw"))
+    vals = pv_box_derivs(a["x"][:, None, :] - a["phi"][:, :, None], g, e, b)
+    want = {k: np.zeros_like(a["x"]) for k in ("omega", "d_gamma", "d_eta", "d_box",
+                                                "d_pos", "d_sl", "d_hl")}
+    pos = {k: np.zeros_like(a["x"]) for k in ("d_pos", "d_sl", "d_hl")}
+    for m in range(a["phi"].shape[1]):
+        w = a["om"][:, m, None]
+        for name, k in (("omega", 0), ("d_gamma", 2), ("d_eta", 3), ("d_box", 4)):
+            want[name] = want[name] + w * vals[k][:, m]
+        for name, dp, dw in (("d_pos", "dphi", "dom"), ("d_sl", "dphi_sl", "dom_sl"),
+                             ("d_hl", "dphi_hl", "dom_hl")):
+            want[name] = want[name] + a[dw][:, m, None] * vals[0][:, m]
+            pos[name] = pos[name] + (a["om"][:, m] * a[dp][:, m])[:, None] * vals[1][:, m]
+    for name in pos:
+        want[name] = want[name] - pos[name]
+    return want
+
+
+def _off_the_bits(got: dict, want: dict) -> set[str]:
+    """The planes whose kernel values are not the oracle's to the bit."""
+    return {name for name in got if not _bits_equal(got[name], want[name])}
+
+
+@pytest.mark.parametrize("fcj", [False, True])
+def test_the_box_kernels_keep_numpys_associations(monkeypatch, fcj):
+    """**Associations as written**, which no bound wide enough for two
+    ``erfc`` can see.  With the kernels' own ``erf`` and ``erfc`` behind
+    ``box.py`` (:func:`_kernel_erf_behind_box`), every transcendental the two
+    sides call is the same on darwin/arm64, where ``atan2`` and ``exp`` were
+    measured bit-equal to numpy's: each symmetric plane must then be the
+    builder's to the bit, and each FCJ plane the builder's node values summed
+    in the kernel's order.  A reassociated expression anywhere moves a bit
+    here (the positive arm is the next test).  Elsewhere numpy's ``atan2`` and
+    ``exp`` may be its own routines, an ulp from the C library's, so the bound
+    holds instead.  The wheel carries no seam of its own: the oracle borrows
+    the kernels' ``erf``, not the reverse."""
+    wheel = _box_wheel()
+    a = _box_rows(fcj)
+    got = _call_box(wheel, a, fcj, True)
+    assert _bits_equal(_call_box(wheel, a, fcj, False)["omega"], got["omega"])
+    bound = _box_oracle(a, fcj)[1]
+    calls = _kernel_erf_behind_box(monkeypatch, wheel)
+    want = _association_oracle(a, fcj)
+    assert calls["erf"] and calls["erfc"], f"the seam did not reach box.py: {calls}"
+    if (sys.platform, platform.machine()) == _MEASURED_PLATFORM:
+        off = _off_the_bits(got, want)
+        assert not off, (f"{sorted(off)} moved off the builder's bits with the "
+                         "kernels' erf behind it: an association changed")
+    else:
+        for name in got:
+            assert _worst_share(got[name], want[name], bound[name]) <= 1.0, name
+
+
+#: The planes a regrouped Ω (``η·(ΔC_L/b) + (1−η)·(ΔC_G/b)``) moves: Ω and
+#: ∂Ω/∂b, which is built from it, and in an FCJ bucket the three position
+#: planes too, whose node sums multiply each node's Ω.
+_REGROUPED = {False: {"omega", "d_box"},
+              True: {"omega", "d_box", "d_pos", "d_sl", "d_hl"}}
+
+
+@pytest.mark.parametrize("fcj", [False, True])
+def test_the_association_check_sees_a_regrouped_omega(monkeypatch, fcj):
+    """The positive arm of the association check (memory: a control needs
+    one), perturbing the oracle rather than the wheel so it runs on every
+    wheel.  Regroup ``box._closed``'s Ω as ``η·(ΔC_L/b) + (1−η)·(ΔC_G/b)``,
+    one ulp's worth of association, and the same comparison must put exactly
+    the planes built from Ω off the bits (:data:`_REGROUPED`), and no other.
+    A comparison made vacuous (an array against itself, the oracle run
+    through the kernel) fails here.  The bit is asked only where the check
+    asks it."""
+    from rietx.model.profiles import box
+
+    if (sys.platform, platform.machine()) != _MEASURED_PLATFORM:
+        pytest.skip("the association check asks for the bit only on darwin/arm64")
+    wheel = _box_wheel()
+    a = _box_rows(fcj)
+    got = _call_box(wheel, a, fcj, True)
+    calls = _kernel_erf_behind_box(monkeypatch, wheel)
+    real = box._closed
+
+    def regrouped(x, gamma, eta, b):
+        _, dcl, dcg = real(x, gamma, eta, b)
+        return eta * (dcl / b) + (1.0 - eta) * (dcg / b), dcl, dcg
+
+    monkeypatch.setattr(box, "_closed", regrouped)
+    want = _association_oracle(a, fcj)
+    assert calls["erf"] and calls["erfc"], f"the seam did not reach box.py: {calls}"
+    assert _off_the_bits(got, want) == _REGROUPED[fcj]
+
+
+def test_the_box_bound_sees_a_dropped_branch(monkeypatch):
+    """The positive arm of the bound (memory: a control needs one).  Drop the
+    tail branch from the oracle, erf's difference on every element as a box
+    with no ``erfc`` pair would draw it, and the same kernels must fall
+    outside the same bound, in the tails where erf loses its digits to 1
+    (measured 6e13 times the bound in Ω on darwin/arm64, on a pure Gaussian
+    row's far tail, where erf's difference is 0 and the true one is not)."""
+    from rietx.model.profiles import box
+
+    wheel = _box_wheel()
+    a = _box_rows(False)
+    got = _call_box(wheel, a, False, True)
+
+    def erf_everywhere(x, gamma, b):
+        ax = np.abs(x)
+        zhi = box._GAUSS_Z * (ax + 0.5 * b) / gamma
+        zlo = box._GAUSS_Z * (ax - 0.5 * b) / gamma
+        return 0.5 * (scipy_special.erf(zhi) - scipy_special.erf(zlo))
+
+    monkeypatch.setattr(box, "_gauss_difference", erf_everywhere)
+    want, bound = _box_oracle(a, False)
+    assert _worst_share(got["omega"], want["omega"], bound["omega"]) > 10.0
+    assert _worst_share(got["d_box"], want["d_box"], bound["d_box"]) > 10.0
 
 
 # -- a whole fit --------------------------------------------------------------
