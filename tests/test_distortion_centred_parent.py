@@ -249,3 +249,71 @@ def test_a_six_decimal_approximation_of_thirds_is_refused_at_once(decimals):
     # the exact matrix passes the gate
     exact = np.asarray(transform[0], dtype=float)
     assert len(D._lost_translations(exact, D._centrings(rot, tran))) >= 1
+
+
+def _coset_representatives(parent, ref, big, small):
+    """One operation per rotation and per class of the parent lattice modulo the child's.
+
+    The classes are the integer vectors and the centrings, taken together and
+    reduced modulo the child lattice; ``_parent_actions`` instead combines every
+    listed operation (the centrings among them) with the integer classes.
+    """
+    inv = np.linalg.inv(big)
+    rot, tran = D._operations(D._group(parent))
+    centrings = D._centrings(rot, tran)
+    classes: dict[tuple, np.ndarray] = {}
+    for z in D._lost_translations(big, centrings):
+        for c in centrings:
+            v = np.asarray(z, float) + np.asarray(c, float)
+            classes.setdefault(tuple(np.round(D._wrap(inv @ v), 6)), v)
+    first: dict[bytes, tuple] = {}
+    for r, t in zip(rot, tran):
+        first.setdefault(r.tobytes(), (r, t))
+    seen: dict[tuple, tuple] = {}
+    for r, t in first.values():
+        rc = inv @ r.astype(float) @ big
+        for v in classes.values():
+            perm = D._permutation(r, t + v, ref, inv, small)
+            seen.setdefault((r.tobytes(), perm.tobytes()), (rc, perm))
+    return list(seen.values())
+
+
+def test_the_action_set_is_a_spanning_set_with_the_coset_representatives_alone_giving_the_same_outputs():
+    """Fm-3m → P2₁/n: 96 actions, 80 one-per-coset, and no output depends on which.
+
+    The outputs read off the set are each mode field's ``parent_invariant``
+    flag and the stabiliser order the seed is checked against |H|; both are
+    compared on the 96 and on the 80, and every one of the 96 maps each mode
+    field to the image some representative gives.
+    """
+    parent, child, transform = _double_perovskite()
+    big, small = (np.asarray(x, dtype=float) for x in transform)
+    basis, ref = D._distortion_basis(parent, child, transform, "average")
+    whole = D._parent_actions(parent, ref, big, small)
+    reps = _coset_representatives(parent, ref, big, small)
+    assert (len(whole), len(reps)) == (96, 80)
+
+    labels = [a.label for a in parent.atoms]
+    fields = [v for comp in basis.components
+              for _, v in D._site_modes(comp, ref, labels, D._whitener(basis))]
+    assert fields
+
+    def invariant(v, actions):
+        scale = max(float(np.abs(v).max()), 1e-300)
+        return all(float(np.abs(D._act(a, v) - v).max()) <= D._RANK_TOL * scale for a in actions)
+
+    assert [invariant(v, whole) for v in fields] == [invariant(v, reps) for v in fields]
+    assert not all(invariant(v, whole) for v in fields)  # a positive arm: the flags can differ
+    for v in fields:
+        images = [D._act(a, v) for a in reps]
+        for a in whole:
+            image = D._act(a, v)
+            assert any(np.allclose(image, other, atol=1e-12) for other in images)
+
+    statement = D.displacive_statement(parent, child, transform)
+    n_h = len(D._operations(D._group(child))[0])
+    seed = np.tensordot(
+        np.array([m.amplitude.value for m in statement.phase.distortion_modes.modes]),
+        np.array(fields), axes=1)
+    assert D._stabiliser_order(seed, whole) == n_h
+    assert D._stabiliser_order(seed, reps) == n_h
