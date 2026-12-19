@@ -264,7 +264,8 @@ list, or a docs-only PR skips it until the nightly. Branch protection requires
 header). Nightly (`nightly.yml`): the full suite `[dev,jax]` on Linux (3.13, not
 a gate), the fast suite on 3.12 and 3.13 and on Windows (the release pre-upload
 gate, `docs/RELEASING.md` step 4), macOS fast plus the informational goldens
-step, and `[torch]`. **Read spend from the Actions usage page or `gh run list`,
+step, `[torch]`, and a PyInstaller freeze of `tests/frozen_fit.py` from the
+built wheel on Linux and Windows, the only run of the shipped hook. **Read spend from the Actions usage page or `gh run list`,
 never from comments or this file**: a written total rots (WP-1060).
 
 Two consequences for local work:
