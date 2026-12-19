@@ -2153,6 +2153,20 @@ def test_the_pointer_is_silent_where_the_app_loads_the_rulebook(
     assert folder_rulebook.pointer(deep, state) is None
 
 
+def test_the_hooks_the_desktop_app_runs_itself_name_no_shell_variable() -> None:
+    """On Windows the desktop app runs a worktree hook with no POSIX shell, from the main
+    checkout's root, so ``"$CLAUDE_PROJECT_DIR"`` reached python as literal text and no
+    session could start (WP-2385, the app's log of 2026-12-18).  The CLI runs every other
+    hook through Git Bash, which expands it."""
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    for event in ("WorktreeCreate", "WorktreeRemove"):
+        for group in settings["hooks"][event]:
+            for hook in group["hooks"]:
+                assert "$" not in hook["command"] and "%" not in hook["command"], (event, hook)
+                script = hook["command"].split()[-1]
+                assert (ROOT / script).is_file(), (event, script)
+
+
 def test_the_start_checkout_is_never_read_off_the_project_directory(
     two_checkouts: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

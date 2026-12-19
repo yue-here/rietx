@@ -2034,6 +2034,29 @@ silently, and GSAS-II makes the person pick from a list. rietx assumes the first
 and tags the line `assumed`. Claude settled that call in the round-9 design of 2026-11-08, and it
 is reversible.
 
+## The start screen's recent list and its examples
+
+Surveyed 2026-12-19 for WP-2386. The question is how a start screen holds a long recent list
+beside its samples. Checked (source) means read that day on the project's main branch. Checked
+(manual) means read in the vendor's documentation.
+
+| Program | Shown at the start | Kept | The rest | Pin, remove | A missing project | No recents yet | Samples |
+|---|---|---|---|---|---|---|---|
+| VS Code | 5, or 10 with no walkthroughs (checked (source), `gettingStarted.ts`) | 500 (checked (source), `workspacesHistoryMainService.ts`) | `More...` under the list opens a searchable picker (checked (source)) | remove on each row, no pin there (checked (source)) | an error when opened (recall) | "You have no recent folders" with a button to open one (checked (source)) | walkthroughs, in a column beside the recents (checked (source)) |
+| Word | a number the person sets, 0 hiding the list (checked (manual), "Customize the list of recently used files in Office apps"); 50 by default (recall) | the same | the Open page (recall) | both; Microsoft 365 replaces pins with a separate Favorites list (checked (manual)) | an error when opened (recall) | not checked | templates across the top, above the recents (checked (manual)) |
+| JetBrains IDEs | all, in a list that scrolls (recall) | 50 (checked (source), `ide.max.recent.projects`) | a search box (checked (manual), "Open, close, and move projects") | remove, and named groups in place of pins (checked (manual)) | named "(unavailable)" (checked (source), `IdeBundle.properties`) | not checked | a Learn page (recall) |
+| Blender | 5 (checked (source), `bl_operators/wm.py`) | 200 (checked (source), `DNA_userdef_types.h`) | `More...` under the list searches the File menu's Open Recent (checked (source)) | no pin there (checked (source)) | "File not found" in the tooltip (checked (source), `interface_template_recent_files.cc`) | links take the list's place (checked (source)) | templates under New File, in a column beside the recents (checked (source)) |
+| QGIS | all it keeps, in a list that scrolls (checked (source), `WelcomeScreen.qml`) | 20, pinned ones besides (checked (source), `qgisapp.cpp`) | — | pin, remove and clear (checked (source), `qgswelcomescreen.cpp`) | greyed (checked (source), `qgsrecentprojectsitemsmodel.cpp`) | the Recent tab is hidden, which leaves Templates (checked (source)) | a Templates tab beside Recent (checked (source)) |
+| JupyterLab | none on its launcher (checked (source)) | 10, in the File menu (checked (source), `docmanager/src/recents.ts`) | — | clear (checked (source)) | dropped without a word (checked (source)) | — | none on the launcher (checked (source)) |
+| 3D Slicer | none (checked (source), `qSlicerWelcomeModuleWidget.ui`) | — | — | — | — | — | a Download Sample Data button among the first four (checked (source)) |
+
+The practice these add up to: show about five, keep more than that, and put one control under the
+list for the rest. No program read puts its samples under an uncapped list. A missing project is usually shown as
+missing. Pinning is split, and the two programs that show five have none on that screen.
+
+rietx shows five and opens the rest in place. It keeps 20, which its File menu can list without
+scrolling. Its examples stay under the recents and lead the screen on a first run.
+
 ## A pattern recalculated while a control moves
 
 Surveyed 2026-11-09 for WP-2125, lightly: a minor decision, so one search and recall. The
@@ -3067,6 +3090,13 @@ Measured on rietx at `8627f7915`:
   `projects/<that directory, each non-alphanumeric as a hyphen>/`. In that test the hook's
   text reached a subagent in its own worktree, and the subagent read the nested file before
   it wrote (1 of 1, Sonnet).
+- On Windows the desktop app runs a `WorktreeCreate` hook itself, from the main checkout's
+  root, through no POSIX shell. `"$CLAUDE_PROJECT_DIR"` reached python as literal text and the
+  session did not start (the app's log, 2026-12-18; WP-2385). The CLI runs the other hooks
+  through Git Bash, which expands it. The hooks reference documents an exec form, a `command`
+  plus `args`, whose placeholders Claude Code substitutes itself. Whether the app's runner
+  honours it is not documented. So the two worktree hooks name their script by a path relative
+  to the root.
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
