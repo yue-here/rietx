@@ -19,6 +19,29 @@ export interface HistoryPayload {
   head: string | null;
   n_nodes: number;
   nodes: HistoryNode[];
+  /** MVP (agent panel): the history folded into turns, oldest first */
+  turns?: Turn[];
+}
+
+/** One turn: a proposal, one fit call, or a run of hand edits (MVP). */
+export interface Turn {
+  id: string;
+  tip: string;
+  nodes: string[];
+  kind: "proposal" | "fit" | "edits" | "start";
+  who: "agent" | "person" | null;
+  summary: string;
+  rwp_before: number | null;
+  rwp_after: number | null;
+  n_freed: number | null;
+  n_held: number | null;
+  n_stages: number;
+  current: boolean;
+  title?: string | null;
+  why?: string | null;
+  answer?: string | null;
+  reason?: string | null;
+  waiting?: boolean;
 }
 
 /** What the Step column says: "Start" for the root, else what the node did,

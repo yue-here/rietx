@@ -27,6 +27,7 @@
     say,
     oncompare,
     onmoved,
+    onlive = () => {},
   }: {
     /** the state frame's counter: the server has something new to say */
     stamp: number;
@@ -38,7 +39,62 @@
     oncompare: (compare: Overlay | null) => void;
     /** the working state is another step now: read the project again */
     onmoved: () => void;
+    /** MVP: the agent's running fit's curve, or null when none runs */
+    onlive?: (c: { id: string; label: string; tt: Float64Array; y: Float64Array } | null) => void;
   } = $props();
+
+  // ---- MVP (agent panel): the agent's fit, live from its copy ----
+  type Live = { id: string; liveness: string; index: number | null; n_stages: number | null;
+                rwp: number | null; snap_rwp?: number | null; written?: number; stage?: string | null };
+  let live = $state.raw<Live | null>(null);
+  let since = 0;
+  let curveOf = "";
+  let stopping = $state(false);
+
+  async function poll() {
+    let answer: any;
+    try {
+      answer = await api.agentLive(since);
+    } catch {
+      return;
+    }
+    const run: Live | null = answer.run;
+    const running = run?.liveness === "running";
+    live = running ? run : null;
+    if (!running) {
+      if (curveOf) { curveOf = ""; since = 0; onlive(null); }
+      stopping = false;
+      return;
+    }
+    if (answer.curve) {
+      since = run!.written ?? 0;
+      curveOf = run!.id;
+      onlive({ id: `agent:${run!.id}`, label: "Agent, fitting",
+               tt: Float64Array.from(answer.curve.two_theta), y: Float64Array.from(answer.curve.y_calc) });
+    }
+  }
+
+  $effect(() => {
+    if (!agent?.attached) return;
+    const timer = setInterval(() => void poll(), 500);
+    void poll();
+    return () => clearInterval(timer);
+  });
+
+  async function stopLive() {
+    if (!live) return;
+    stopping = true;
+    try {
+      await api.agentStop(live.id);
+    } catch (error) {
+      refusal = (error as Error).message;
+      stopping = false;
+    }
+  }
+
+  const liveText = $derived(live ? `Agent: fitting${live.index != null && live.n_stages
+    ? `, stage ${live.index + 1} of ${live.n_stages}` : ""}${(live.rwp ?? live.snap_rwp) != null
+    ? `, Rwp ${(100 * (live.rwp ?? live.snap_rwp)!).toFixed(2)} %` : ""}` : "");
 
   let agent = $state.raw<Agent | null>(null);
   let refusal = $state("");
@@ -143,7 +199,14 @@
   }
 </script>
 
-<div class="middle" class:empty={!notice && !refusal}>
+<div class="middle" class:empty={!notice && !refusal && !live}>
+  {#if live}
+    <div class="notice live" role="status" aria-label="The agent's fit">
+      <span class="said">{liveText}</span>
+      <button class="ghost" disabled={stopping} title="Ask the agent's fit to stop after its current step"
+        onclick={() => void stopLive()}>{stopping ? "Stopping" : "Stop"}</button>
+    </div>
+  {/if}
   {#if notice}
     <div class="notice" role="group" aria-label="An agent's proposal">
       <span class="said" role="status"

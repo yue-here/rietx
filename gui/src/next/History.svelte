@@ -34,6 +34,7 @@
   import {
     DETAILS_W, DIFF_W, diffMetrics, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount, restorePlan,
     nodeName, overlay, rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type Overlay, type RestorePlan, ROW_PX,
+    type Turn,
   } from "./history";
   import {
     DIFF_CAP, diffRows, formatDelta, formatPercent, formatSide, laneColor, passVerdict,
@@ -50,13 +51,14 @@
     oncompare,
     onrestore,
     onmoved,
+    viewRange = () => null,
   }: {
     /** the working state's node: the list re-reads when it moves */
     head: string | null;
     /** rises when an agent's proposal adds steps, or is answered */
     stamp?: number;
     busy?: boolean;
-    view?: "graph" | "table";
+    view?: "turns" | "graph" | "table";
     /** the node whose fit is overlaid on the pattern */
     compared?: string | null;
     say: (kind: LineKind, text: string, script?: string | null) => void;
@@ -69,7 +71,84 @@
     /** the head moved from `from` to `node`: the window re-reads the
      *  project, and ⌘Z does not take this move back (`undo.ts`) */
     onmoved: (node: string, from: string | null) => void;
+    /** MVP: the Pattern graph's 2θ range in view, sent with a note */
+    viewRange?: () => [number, number] | null;
   } = $props();
+
+  // ---- MVP (agent panel): turns, notes to the agent ----
+  type Sent = { seq: number; text: string; range: [number, number] | null; read: boolean };
+  let attached = $state(false);
+  let sent = $state.raw<Sent[]>([]);
+  let draft = $state("");
+  let sending = $state(false);
+  let opened = $state<string | null>(null);
+  let declining = $state<{ at: { x: number; y: number }; turn: Turn } | null>(null);
+
+  async function loadAgent() {
+    try {
+      const a = await api.agent();
+      attached = !!a.attached;
+      sent = a.notes ?? [];
+    } catch {
+      /* no project */
+    }
+  }
+
+  async function sendNote() {
+    const text = draft.trim();
+    if (!text || sending) return;
+    sending = true;
+    try {
+      const answer = await api.agentNote(text, viewRange());
+      sent = answer.notes;
+      draft = "";
+    } catch (exc) {
+      note = (exc as Error).message;
+    } finally {
+      sending = false;
+    }
+  }
+
+  function noteKey(event: KeyboardEvent) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void sendNote();
+    }
+  }
+
+  async function answerTurn(turn: Turn, answer: "accept" | "decline", reason = "") {
+    note = "";
+    const from = head;
+    try {
+      await api.agentAnswer(turn.tip, answer, reason || undefined);
+      if (compared === turn.tip) oncompare(null);
+      if (answer === "accept") {
+        say("call", `ref.checkout(${JSON.stringify(turn.tip)})`);
+        onmoved(turn.tip, from);
+      } else {
+        say("call", `p.history.annotate(${JSON.stringify(turn.tip)}, notes={"proposal_answer": "declined"})`);
+        await load();
+      }
+    } catch (exc) {
+      note = (exc as Error).message;
+    }
+  }
+
+  function whoText(t: Turn): string {
+    return t.who === "agent" ? "Agent" : t.who === "person" ? "You" : "";
+  }
+
+  function rwpChange(t: Turn): string {
+    if (t.rwp_after == null) return "";
+    return t.rwp_before == null ? rwpText(t.rwp_after) : `${rwpText(t.rwp_before)} → ${rwpText(t.rwp_after)}`;
+  }
+
+  function countText(t: Turn): string {
+    const parts = [];
+    if (t.n_freed) parts.push(`${t.n_freed} freed`);
+    if (t.n_held) parts.push(`${t.n_held} held`);
+    return parts.join(", ");
+  }
 
   let payload = $state.raw<HistoryPayload | null>(null);
   let error = $state("");
@@ -79,6 +158,7 @@
   let loading = 0;
 
   const nodes = $derived(payload?.nodes ?? []);
+  const turns = $derived(payload?.turns ?? []);
   const current = $derived(payload?.head ?? null);
   const drawn = $derived(lanes(nodes));
   const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
@@ -216,6 +296,7 @@
     void head;
     void stamp;
     load();
+    void loadAgent();
   });
 
   // a compared node the history no longer holds, after another project opened
@@ -449,6 +530,50 @@
 <div class="history" bind:this={scroller}>
   {#if error}
     <p class="empty muted">{error}</p>
+  {:else if view === "turns"}
+    <div class="turns">
+      {#each turns as t (t.id)}
+        {@const tip = byId.get(t.tip)}
+        <div class="trow" class:cur={t.current} class:open={opened === t.id} data-turn={t.id} data-who={t.who ?? ""}
+          role="row" tabindex="0" onclick={(e) => { if (!(e.target as HTMLElement).closest("button")) opened = opened === t.id ? null : t.id; }}
+          onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) opened = opened === t.id ? null : t.id; }}>
+          <span class="chev muted" aria-hidden="true">{opened === t.id ? "▾" : "▸"}</span>
+          <span class="who muted">{whoText(t)}</span>
+          <span class="what">{t.kind === "proposal" ? (t.title ?? t.why ?? "Proposal") : t.summary}{#if t.current}<span
+            class="cur-mark muted">current</span>{/if}{#if t.kind === "proposal" && t.answer}<span
+            class="cur-mark muted">{t.answer}</span>{:else if t.waiting}<span class="cur-mark muted">waiting</span>{/if}</span>
+          <span class="num mono">{rwpChange(t)}</span>
+          <span class="cnt muted">{countText(t)}</span>
+          <span class="acts">
+            {#if t.waiting && tip}
+              <button class="ib words act" aria-pressed={compared === t.tip} disabled={busy && compared !== t.tip}
+                title="Overlay the proposed fit on the pattern" onclick={() => compare(tip)}>Compare</button>
+              <button class="ib words act" disabled={busy} title={`Make it the current step\nref.checkout("${t.tip}")`}
+                onclick={() => answerTurn(t, "accept")}>Accept</button>
+              <button class="ib words act" title="Keep your own fit, and tell the agent why"
+                onclick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); declining = { at: { x: r.left, y: r.bottom }, turn: t }; }}>Decline…</button>
+            {/if}
+          </span>
+        </div>
+        {#if opened === t.id}
+          <div class="tbody">
+            {#if t.why}<p class="why">{t.why}</p>{/if}
+            {#if t.reason}<p class="muted">Declined: {t.reason}</p>{/if}
+            {#each t.nodes as id (id)}
+              {@const n = byId.get(id)}
+              {#if n}
+                <div class="tstep" class:cur={id === current} data-node={id} role="row" tabindex="0"
+                  oncontextmenu={(e) => openMenu(e, n)} onclick={(e) => pick(e, n)} onkeydown={(e) => rowKey(e, n)}>
+                  <span class="id muted">{id}</span>
+                  <span class="what">{@render step(n)}</span>
+                  <span class="num mono">{rwpText(n.rwp)}</span>
+                </div>
+              {/if}
+            {/each}
+          </div>
+        {/if}
+      {/each}
+    </div>
   {:else if view === "table"}
     <table class="hist">
       <thead>
@@ -501,6 +626,25 @@
   {/if}
 </div>
 
+{#if attached}
+  <div class="notebox" aria-label="Notes to the agent">
+    {#if sent.length}
+      <ul class="sent">
+        {#each sent.slice(-3) as n (n.seq)}
+          <li><span class="muted">You{n.range ? `, at ${n.range[0].toFixed(1)}–${n.range[1].toFixed(1)}° 2θ` : ""}:</span>
+            {n.text}{#if n.read}<span class="cur-mark muted">read</span>{/if}</li>
+        {/each}
+      </ul>
+    {/if}
+    <div class="nrow">
+      <input class="textfield nfield" placeholder="Note to the agent" aria-label="Note to the agent"
+        bind:value={draft} onkeydown={noteKey} />
+      <button class="ghost" disabled={!draft.trim() || sending} title="Send the note, with the 2θ range in view"
+        onclick={() => void sendNote()}>Send</button>
+    </div>
+  </div>
+{/if}
+
 {#if note}
   <!-- floats over the list, so a refusal appearing moves no row -->
   <div class="hnote" role="status">
@@ -527,6 +671,12 @@
     onchoose={choose} onclose={() => (menu = null)} />
 {/if}
 
+{#if declining}
+  <Ask at={declining.at} label="Decline the proposal" fields={[{ id: "text", label: "Reason", value: "" }]} submit="Decline"
+    onsubmit={async (v) => { const t = declining!.turn; declining = null; await answerTurn(t, "decline", (v.text ?? "").trim()); return ""; }}
+    onclose={() => (declining = null)} />
+{/if}
+
 {#if ask}
   <Ask at={ask.at} label={ask.verb === "note" ? "Note" : ask.verb === "name" ? "Name" : "Branch from here"}
     fields={askFields(ask)} submit={ask.verb === "branch" ? "Branch" : "Save"}
@@ -534,6 +684,86 @@
 {/if}
 
 <style>
+  /* MVP: the turns view and the note box */
+  .turns {
+    display: grid;
+    grid-template-columns: 2ch 6ch fit-content(60ch) auto auto 1fr;
+    grid-auto-rows: minmax(30px, auto);
+    column-gap: 12px;
+    padding-left: 12px;
+    min-width: max-content;
+  }
+
+  .trow,
+  .tbody {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+  }
+
+  .trow {
+    cursor: default;
+  }
+
+  .trow.cur {
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  }
+
+  .tbody {
+    padding: 2px 0 6px;
+  }
+
+  .tbody > p {
+    grid-column: 3 / -1;
+    margin: 2px 0;
+    white-space: normal;
+  }
+
+  .tstep {
+    display: contents;
+  }
+
+  .tstep > .id {
+    grid-column: 2;
+  }
+
+  .tstep > .num,
+  .trow > .num {
+    text-align: right;
+  }
+
+  .tstep.cur > .what {
+    font-weight: inherit;
+  }
+
+  .trow:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .notebox {
+    flex: none;
+    border-top: 1px solid var(--line);
+    padding: 6px 12px 8px;
+  }
+
+  .sent {
+    margin: 0 0 6px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .nrow {
+    display: flex;
+    gap: 8px;
+  }
+
+  .nfield {
+    flex: 1;
+    min-width: 0;
+  }
+
   .hwrap {
     display: flex;
     flex: 1;

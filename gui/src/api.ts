@@ -356,8 +356,14 @@ export const api = {
   /** What becomes of an agent's proposals, and the one to say something about (WP-2392). */
   agent: () => call("GET", "/api/agent"),
   agentMode: (mode: "approval" | "auto") => call("POST", "/api/agent/mode", { mode }),
-  agentAnswer: (nodeId: string, answer: "accept" | "decline" | "go_back" | "keep") =>
-    call("POST", "/api/agent/answer", { node_id: nodeId, answer }),
+  agentAnswer: (nodeId: string, answer: "accept" | "decline" | "go_back" | "keep", reason?: string) =>
+    call("POST", "/api/agent/answer", reason ? { node_id: nodeId, answer, reason } : { node_id: nodeId, answer }),
+  /** MVP (agent panel): a note to the agent, with the 2θ range in view. */
+  agentNote: (text: string, range: [number, number] | null) =>
+    call("POST", "/api/agent/note", { text, range }),
+  /** MVP: the newest fit in this window's copies; the curve only when it moved. */
+  agentLive: (since: number) => call("GET", `/api/agent/live?since=${since}`),
+  agentStop: (run: string) => call("POST", "/api/agent/stop", { run }),
   checkout: (nodeId: string) => call("POST", "/api/history/checkout", { node_id: nodeId }),
   /** Checkout **plus** a tag: this DAG has only `head` and tags, so "branch"
    *  names a fork point rather than creating a ref (WP-1008). */

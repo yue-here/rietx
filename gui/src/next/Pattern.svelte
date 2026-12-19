@@ -1269,6 +1269,12 @@
    *  242: every view-menu and context-menu entry joins it). With no menu open
    *  the plot menu holds only the rows that need no line or region under the
    *  pointer. `runMenuRow` is what a click on the row runs. */
+  /** MVP (agent panel): the 2θ range in view, sent with a note to the agent. */
+  export function viewRange(): [number, number] | null {
+    const sc = chart?.fig.panes.main.scales.x;
+    return sc && Number.isFinite(sc.min) && Number.isFinite(sc.max) ? [sc.min, sc.max] : null;
+  }
+
   export function menuRows(): MenuEntry[] {
     return [...viewItems, ...ctxItems];
   }

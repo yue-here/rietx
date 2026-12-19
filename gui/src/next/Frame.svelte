@@ -198,7 +198,9 @@
   /** The History tab (WP-2211): its view, a view choice kept for the session
    *  like the panels' layout; its node count, for the tab's label; and the
    *  node whose fit is overlaid on the pattern. */
-  let historyView = $state<"graph" | "table">("graph");
+  let historyView = $state<"turns" | "graph" | "table">("turns");
+  /** MVP (agent panel): the agent's running fit, drawn dashed where Compare draws */
+  let agentLive = $state.raw<{ id: string; label: string; tt: Float64Array; y: Float64Array } | null>(null);
   let historyCount = $state<number | null>(null);
   let compared = $state.raw<{ id: string; label: string; tt: Float64Array; y: Float64Array } | null>(null);
   let wf = $state<WorkflowId>("refine");
@@ -1906,7 +1908,8 @@
   </span>
   {#if project}{#key opens}
     <AgentBar stamp={run?.agent?.n ?? 0} {head} {busy} {say} compared={compared?.id ?? null}
-      oncompare={(c) => (compared = c)} onmoved={() => void structureMoved()} />
+      oncompare={(c) => (compared = c)} onmoved={() => void structureMoved()}
+      onlive={(c) => (agentLive = c)} />
   {/key}{:else}
     <span class="gap"></span>
   {/if}
@@ -1957,7 +1960,7 @@
               source={seriesShown?.source ?? null}
               zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
               nav={seriesShown ? { ...seriesShown, onstep: (d: number) => seriesPanel?.move(d) } : null}
-              compared={seriesShown ? null : compared} howText={howWords(result?.how, corpus)}
+              compared={seriesShown ? null : (compared ?? agentLive)} howText={howWords(result?.how, corpus)}
               peaksActive={wf === "index"} peaks={wf === "index" ? peaksPayload?.peaks ?? null : null}
               groups={wf === "index" ? peaksPayload?.groups ?? null : null}
               candidate={wf === "index" ? candidateLines : null}
@@ -2200,9 +2203,9 @@
         <span class="hright">
         {#if bottomTab === "history"}
           <span class="segmented hview" role="group" aria-label="History view">
-            {#each [["graph", "Graph", "Draw the nodes as lanes"], ["table", "Table", "List the nodes with their numbers"]] as [id, label, tip] (id)}
+            {#each [["turns", "Turns", "Fold the steps into turns: yours and the agent's"], ["graph", "Graph", "Draw the nodes as lanes"], ["table", "Table", "List the nodes with their numbers"]] as [id, label, tip] (id)}
               <button class:on={historyView === id} aria-pressed={historyView === id} title={tip}
-                onclick={() => (historyView = id as "graph" | "table")}>{label}</button>
+                onclick={() => (historyView = id as "turns" | "graph" | "table")}>{label}</button>
             {/each}
           </span>
           <HelpBox entry={HISTORY_HELP} {docsUrl} label="About the History tab" />
@@ -2227,7 +2230,8 @@
         {#key opens}
           <History stamp={run?.agent?.n ?? 0} {head} {busy} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
-            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
+            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved}
+            viewRange={() => patternPanel?.viewRange?.() ?? null} />
         {/key}
       </div>
       <div class="pane" class:gone={bottomTab !== "report"}>
