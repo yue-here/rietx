@@ -29,7 +29,7 @@ A scheduled CI job freezes a one-fit script with the PyInstaller hook rietx ship
 
 ## Tasks
 
-- [ ] A script under `tests/` (outside the wheel) that builds the one-fit inputs from package data, fits, and prints the three facts as JSON. It runs unfrozen in the fast suite, so its logic is tested on every PR.
+- [x] A script under `tests/` (outside the wheel) that builds the one-fit inputs from package data, fits, and prints the three facts as JSON. It runs unfrozen in the fast suite, so its logic is tested on every PR.
 - [ ] A `nightly.yml` job, Linux and Windows: build the wheel, install it and PyInstaller into a clean venv, freeze the script, run it from an empty directory with `RIETX_RUNS_DIR` set, and assert the three facts.
 - [ ] The job's first green run on both platforms, its wall time and bundle size recorded in the handover entry.
 - [ ] Skill: none expected, since an agent driving rietx does not freeze it (as WP-1950 said on 2026-11-17).
