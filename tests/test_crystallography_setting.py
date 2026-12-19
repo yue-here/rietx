@@ -10,7 +10,9 @@ number as a black-box cross-check.  Fixtures are COD files under
 
 from __future__ import annotations
 
+import ast
 import itertools
+import re
 from fractions import Fraction
 
 import gemmi
@@ -610,3 +612,57 @@ def test_an_oblique_basis_reaches_the_same_standard_setting(monkeypatch, symbol,
     monkeypatch.setattr(subgroups, "_reduced_probe", lambda *a: None)
     with pytest.raises(RuntimeError, match="no exact standard setting for a subgroup"):
         S.standard_setting(other)
+
+
+_RESET = re.compile(r"standard_setting\(change_basis\(phase, (\[\[.*?\]\])\)\)")
+
+
+@pytest.mark.parametrize("symbol, cell, rows", [
+    ("C 1 2/c 1", (7.0, 6.0, 5.0, 90.0, 135.5846914028418, 90.0),
+     [[-17, 56, 153], [-14, 45, 123], [0, -3, -8]]),
+    ("P m m m", (6.0, 5.999999999950467, 5.999999999900934, 90.0, 90.0, 90.0),
+     [[-98, 336, 187], [-30, 103, 57], [39, -134, -74]]),
+    ("I m m m", (5.0, 6.0, 5.999999999950467, 90.0, 90.0, 90.0),
+     [[13, -37, -6], [45, -128, -21], [9, -24, -8]]),
+], ids=["C2/c", "Pmmm", "Immm"])
+def test_a_basis_too_oblique_for_the_setting_search_names_the_re_set(symbol, cell, rows):
+    """Issue #2283: a re-set by elements up to 336 where the probe fails in the
+    phase's axes and again on a reduced basis.  On ``main`` (macOS arm64) each raised
+    "no exact standard setting for a subgroup: spglib's 'P -1' … this is a bug".
+    The phase's own cell reduces correctly; the metric averaged over the group in
+    these axes, written back as six numbers, has a volume of NaN.
+
+    Now the call answers, or raises ``ValueError`` naming a re-set, and that re-set
+    reaches the phase's standard setting.  Whether the probe fails depends on the
+    platform's rounding, so the test accepts either outcome and never the bug."""
+    phase = _phase(symbol, cell, [("Fe", (0.1234, 0.2345, 0.3456))])
+    want = S.standard_setting(phase)
+    other = S.change_basis(phase, rows)
+    try:
+        got = S.standard_setting(other)
+    except ValueError as error:
+        found = _RESET.search(str(error))
+        assert found, str(error)
+        got = S.standard_setting(S.change_basis(other, ast.literal_eval(found.group(1))))
+    assert got.symbol == want.symbol
+    np.testing.assert_allclose(_six(got.phase), _six(want.phase), atol=1e-4)
+
+
+def test_both_probes_failing_is_a_value_error_naming_the_re_set(monkeypatch):
+    """The refusal itself, on every platform: with spglib's answer planted as never
+    exact, a re-set phase fails in its own axes and on the reduced basis, and the
+    call raises ``ValueError`` naming the re-set, not "this is a bug".  The test
+    above keeps a single failed probe (no reduced basis to try) a ``RuntimeError``."""
+    from rietx.crystallography.representation import subgroups
+
+    phase = _phase("C 1 2/m 1", (13.912, 2.858, 9.845, 90.0, 135.02, 90.0),
+                   [("Fe", (0.1234, 0.2345, 0.3456))])
+    other = S.change_basis(phase, [[1, 0, 0], [-2, 1, -2], [0, 2, -3]])
+
+    def never(*args, **kwargs):
+        raise subgroups._NoExactSetting("planted")
+
+    monkeypatch.setattr(subgroups, "_exact_setting", never)
+    with pytest.raises(ValueError, match="too oblique for the setting search") as raised:
+        S.standard_setting(other)
+    assert _RESET.search(str(raised.value)), str(raised.value)

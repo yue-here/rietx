@@ -699,7 +699,10 @@ def _standardise(H: _Group, metric: np.ndarray, index: int = 1, hall_number: int
             return _exact_setting(H, data, H.L, bound, place)
         except _NoExactSetting as error:
             failure = error
-    reduced = _reduced_probe(H, metric, _PROBE_POINTS)
+    try:
+        reduced = _reduced_probe(H, metric, _PROBE_POINTS)
+    except ValueError as error:  # reduce_cell: these float64 numbers no longer fix the lattice
+        raise _NoExactSettingInEitherBasis(f"{failure}; and no reduced basis: {error}") from failure
     if reduced is not None:
         axes, probe = reduced
         data = _probe_dataset(probe, hall_number)
@@ -708,6 +711,7 @@ def _standardise(H: _Group, metric: np.ndarray, index: int = 1, hall_number: int
                 return _exact_setting(H, data, axes, bound, place)
             except _NoExactSetting:
                 pass
+        raise _NoExactSettingInEitherBasis(str(failure)) from failure
     raise failure
 
 
@@ -775,6 +779,18 @@ def _reduced_probe(H: _Group, metric: np.ndarray, points):
 
 class _NoExactSetting(RuntimeError):
     """spglib's answer for a probe is not the subgroup's exact standard setting."""
+
+
+class _NoExactSettingInEitherBasis(_NoExactSetting):
+    """:func:`_standardise` failed in the group's own axes and again on a reduced basis
+    of its lattice (or that basis could not be built from the metric's numbers).
+
+    Raised only on that path, so a caller that reads its metric from a user's
+    phase (:func:`rietx.crystallography.setting.standard_setting`) can tell an
+    input whose float64 cell no longer fixes the lattice (#2283) from a failure
+    on a reduced basis, which stays a bug.  Still a ``RuntimeError`` for every
+    other caller.
+    """
 
 
 def _exact_setting(H: _Group, data, cell, bound: int, place=None):
