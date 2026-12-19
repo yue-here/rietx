@@ -196,10 +196,11 @@ What follows from it:
 
 | Consequence | Detail |
 |---|---|
-| The window sets up no series | It gains no screen that picks files, orders patterns or builds a series plan. The agent does that through the python API |
-| The read-only viewer of piece 1 is the window for this work | It shows whatever the agent runs, from the record every fit already writes. A series, a batch and a joint fit each need a view, and a run of a kind with no view still shows its title, state and last curve |
+| The window gains no further series set-up | It already has a Series workflow for a series a person sets up by hand: add files, give each its value on the series axis, sort, run, and read the Trends and Map graphs (`docs/docs/reference/gui-workflows.md` § Series). He confirmed it: "we do have series fitting in the GUI for simple series". That stays. Nothing is added for a layout it cannot express. The agent handles those through the python API |
+| The read-only viewer of piece 1 is the window for this work | It shows whatever the agent runs, from the record every fit already writes. A series reuses the Series workflow's Pattern, Trends and Map graphs, which already draw the trends and the stepped fits he looks at first. A batch and a joint fit have no view yet. A run of a kind with no view still shows its title, state and last curve |
 | A series has no accept | The proposal, with its accept and decline, stays the path for one pattern in a project the person owns |
 | A note is the one thing the person sends | It carries what they are looking at: the run, the pattern and the 2θ range. Stop stays |
+| The agent's organisation of the data is shown | "I think showing the agent's organization of the data is valuable." A wrong order or a wrong axis value fits every pattern well and falsifies the trend. The Series workflow's Patterns table already lists each file, its place in the order and its axis value. An agent's series fills that table, with a line saying where the order and the values came from |
 | The explorer lists the agent's runs | It does not organise the person's folder |
 
 He called these ideas "still quite tentative", so this section is a direction and not yet a
