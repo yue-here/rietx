@@ -111,8 +111,13 @@
     pictureAt = null,
     onrefine = null,
     refineDisabled = false,
+    onscreen = true,
   }: {
     result: any;
+    /** false while a maximised bottom panel covers the graph, which stays
+     *  mounted: its window keys then wait, so Delete never removes a region
+     *  or a line nobody can see (WP-2387) */
+    onscreen?: boolean;
     /** bumped when the curves moved: a run landed or the history moved */
     plotKey: number;
     theme?: Theme;
@@ -142,7 +147,7 @@
     previewError?: string;
     /** the curves each fetch drew, which the sliders' ranges are measured from */
     oncurves?: (curves: Curves | null) => void;
-    /** the History tab's compared node: its step's name and its curve on its
+    /** the History tab's compared node: its number and step, and its curve on its
      *  own channels (WP-2211), or null */
     compared?: { label: string; tt: Float64Array; y: Float64Array } | null;
     /** how the last fit ran, in words (`./howran.ts`, WP-2227), said beside its Rwp */
@@ -1275,7 +1280,7 @@
 
   function keydown(ev: KeyboardEvent) {
     if (ev.key === "Alt") altHeld = true;
-    if (!isShortcutTarget(ev)) return;
+    if (!onscreen || !isShortcutTarget(ev)) return;
     if (ev.key === "Escape" && drag) {
       // a drag backs out: the lens goes back where it started (rule 2)
       host?.releasePointerCapture?.(drag.pointer);

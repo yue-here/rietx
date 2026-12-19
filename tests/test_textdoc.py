@@ -520,6 +520,110 @@ def test_a_preset_is_stored_through_the_projects_mode(tmp_path, pattern_file,
     assert f"plan {expected}" in td.render(project)
 
 
+# -- the Refine choice (WP-2389) ---------------------------------------
+def _ticked(project) -> str:
+    project.doc.ui[td.REFINE_KEY] = td.TICKED
+    return td.render(project)
+
+
+def _block(text: str) -> list[str]:
+    lines = text.splitlines()
+    at = lines.index("plan none")
+    return lines[at:lines.index("", at)]
+
+
+def test_one_fit_writes_the_plan_as_comments_and_changes_nothing(project):
+    staged = td.render(project)
+    plan = project.doc.plan.model_copy(deep=True)
+    text = _ticked(project)
+    was = [line for line in staged.splitlines()
+           if line.split(" ")[0] in ("plan", "guard", "tolerance", "passes",
+                                     "support", "closing", "shift", "stage")]
+    assert _block(text) == ["plan none", *(f"# {line}" for line in was)]
+    # no word or line kind is new, so the format's version stays
+    assert td.FORMAT_VERSION == "1" and text.startswith("rxt 1\n")
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.is_empty()
+    # and back: the plan is the project's, whichever way Refine runs
+    project.doc.ui[td.REFINE_KEY] = td.STAGED
+    assert td.render(project) == staged and project.doc.plan == plan
+
+
+def test_the_choices_word_is_one_word(project):
+    """The page's word and the document's note are written once each."""
+    page = (Path(__file__).parents[1] / "gui/src/lib/refine.ts").read_text(encoding="utf-8")
+    assert f'word: "{td.TICKED_WORD}"' in page
+    assert f'REFINE_KEY = "{td.REFINE_KEY}"' in page
+    assert f'"{td.TICKED}" | "{td.STAGED}"' in page
+    assert f"# {td.TICKED_WORD} refines every @" in _ticked(project)
+
+
+def _uncommented(text: str) -> str:
+    return "\n".join(line[2:] if line.startswith(("# plan", "# stage", "# tol",
+                                                  "# clos", "# guard", "# pass",
+                                                  "# supp", "# shift")) else line
+                     for line in text.splitlines()) + "\n"
+
+
+@pytest.mark.parametrize("turn_on", [
+    _uncommented,                                             # under `plan none`
+    lambda t: _uncommented(t).replace("plan none\n", ""),     # in its place
+    lambda t: t.replace("plan none", "plan mccusker_default"),  # the name alone
+])
+def test_the_text_alone_turns_the_plan_on(project, turn_on):
+    plan = project.doc.plan.model_copy(deep=True)
+    delta, errors = _changes(turn_on(_ticked(project)), project)
+    assert errors == []
+    assert delta.refine == td.STAGED and delta.plan is None
+    calls = td.apply(project, delta)
+    assert calls == ["p.doc.ui['refine'] = 'staged'"]
+    assert project.doc.plan == plan and "plan none" not in td.render(project)
+    assert rx.Project.open(project.path).doc.ui[td.REFINE_KEY] == td.STAGED
+
+
+@pytest.mark.parametrize("turn_off", [
+    lambda t: t.replace("plan mccusker_default", "plan none"),
+    lambda t: "\n".join(f"# {line}" if line.startswith(("plan", "stage", "tolerance",
+                                                        "closing", "shift", "passes",
+                                                        "support", "guard")) else line
+                        for line in t.splitlines()) + "\n",
+    lambda t: "\n".join(line for line in t.splitlines()
+                        if not line.startswith(("plan", "stage", "tolerance", "closing",
+                                                "shift", "passes", "support",
+                                                "guard"))) + "\n",
+])
+def test_the_text_alone_turns_the_plan_off_and_keeps_it(project, turn_off):
+    """`plan none`, the block commented out, and the block deleted."""
+    plan = project.doc.plan.model_copy(deep=True)
+    delta, errors = _changes(turn_off(td.render(project)), project)
+    assert errors == [] and delta.refine == td.TICKED and delta.plan is None
+    td.apply(project, delta)
+    assert project.doc.plan == plan and "plan none" in td.render(project)
+
+
+def test_a_fragment_has_no_opinion_on_the_plan(project):
+    delta, errors = _changes("rxt 1\nphase 0\n  cell.a @ 4.2\n", project)
+    assert errors == [] and delta.refine is None
+
+
+def test_a_plan_edited_under_plan_none_is_kept_and_stays_off(project):
+    text = _uncommented(_ticked(project)).replace("plan none\n", "")
+    text = _edit(text, "plan", "plan none")
+    text = "\n".join(line for line in text.splitlines()
+                     if not line.startswith("stage cell")) + "\n"
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.refine is None and delta.plan is not None
+
+
+def test_a_project_with_no_plan_shows_the_one_a_run_uses(tmp_path, pattern_file):
+    project = _project(tmp_path / "bare.rex", pattern_file, plan=None)
+    assert project.doc.plan is None
+    text = td.render(project)
+    assert "plan mccusker_default" in text and "plan none" not in text
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.is_empty()
+
+
 def test_changing_the_preset_and_the_stages_at_once_is_refused(project):
     """Precedence would silently discard the lines the user is looking at."""
     text = td.render(project)

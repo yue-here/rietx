@@ -95,6 +95,7 @@
     onhold = (_path: string, _held: boolean, _serverHeld: boolean) => {},
     ondropped = (_gone: (path: string) => boolean) => {},
     onmoved = () => {},
+    onscreen = true,
   }: {
     head?: string | null;
     busy?: boolean;
@@ -112,6 +113,9 @@
     ondropped?: (gone: (path: string) => boolean) => void;
     /** an instrument edit landed: the head moved under the shell */
     onmoved?: () => void;
+    /** false while a maximised bottom panel covers the graph, as on the
+     *  Pattern graph: the window keys wait (WP-2387) */
+    onscreen?: boolean;
   } = $props();
 
   type Answer = { header: BackgroundHeader; arrays: Record<string, Float64Array> };
@@ -450,7 +454,7 @@
 
   function keydown(ev: KeyboardEvent) {
     if (ev.key === "Alt") altHeld = true;
-    if (kind !== "manual" || !isShortcutTarget(ev)) return;
+    if (!onscreen || kind !== "manual" || !isShortcutTarget(ev)) return;
     if (ev.key === "Escape" && drag) {
       // a drag backs out: the point goes back where it was (rule 2)
       plotEl?.releasePointerCapture?.(drag.pointer);
@@ -819,6 +823,12 @@
   /* no title before it, so a state word starts the line */
   .gtitle > :first-child {
     margin-left: 0;
+  }
+
+  /* and the line keeps no room for a title, so beside a model panel as wide
+     as the atom table needs its controls stay inside the graph (WP-2388) */
+  .gtitle {
+    min-width: 0;
   }
 
   .view {

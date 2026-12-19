@@ -371,7 +371,7 @@ describe("no source draws an emoji", () => {
  * "One cycle" is never the name of the Refine choice that runs every ticked
  * parameter to convergence (the maintainer's ruling of 2026-11-22,
  * `gui/STYLE.md` § Numbers and words on screen). In the field a cycle is one
- * least-squares iteration, so the choice is "As ticked".
+ * least-squares iteration, and `lib/refine.ts` holds the word.
  *
  * Comments are stripped first, and tests are skipped, since their fixtures
  * quote the old label.
