@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import AttachError, GuiSession, attach, attached, serve
+from rietx.gui import session as session_mod
 from rietx.gui.attached import PROPOSED_FROM_NOTE, PROPOSED_NOTE, SERVERS_DIR_NAME
 from rietx.project import Project
 from rietx.refine import Refinement
@@ -83,7 +84,8 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     moved = ref._head_id
     out = live.propose(copy, "one more width")
     assert out.parent == before[0]
-    assert out.status == "waiting" and "waiting for the person" in str(out)
+    assert out.status == "waiting" and "has not moved" in str(out)
+    assert "approval mode" in out.waiting_because
     assert out.node not in {n["id"] for n in live.nodes} and out.node != moved
     tree = session.project.history
     assert (ref._head_id, tree.head) == (moved, moved)
@@ -99,13 +101,13 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     # the log reloads to the same tree, with the working state where it was
     again = type(tree).load(session.project.path / "history.jsonl")
     assert again.order == tree.order and again.head == moved
-    assert "(not taken): one more width" in str(attach(state_dir=state))
+    assert "(waiting): one more width" in str(attach(state_dir=state))
     session.history_checkout({"node_id": out.node})
-    assert "(taken): one more width" in str(attach(state_dir=state))
+    assert "(accepted): one more width" in str(attach(state_dir=state))
     assert ref.structure.model_dump_json() != before[3]
 
 
-def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path):
+def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path, monkeypatch):
     session, state = window
     live = attach(state_dir=state)
     n = len(session.project.history)
@@ -122,6 +124,7 @@ def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path):
         live.propose(tmp_path, "no project")
     with pytest.raises(AttachError, match="say why"):
         live.propose(copy, " ")
+    monkeypatch.setattr(session_mod, "PROPOSE_WAIT", 0.05)
     session._state = "running"
     try:
         with pytest.raises(AttachError) as err:
