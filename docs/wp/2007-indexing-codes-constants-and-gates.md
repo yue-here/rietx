@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-19 — claimed by a ghostshift runner (MacBook-Air-9db21f): the inventory refresh, then the batch to Mike
+Milestone: generality · Status: 🔄 2026-12-19 — inventory refreshed (PR #2392); the batch to Mike waits on Yue approving the post and keeping three questions
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -208,6 +208,72 @@ ranking over one population and is the regression gate, not a family.
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+- **2026-12-19** — the inventory refresh, PR #2392 (a ghostshift runner, unattended).
+  Indexing's audit inventory is current again. The 2026-11-16 snapshot had fallen behind by 32
+  items and one removed code, not the twelve the last entry counted, so the script that builds it
+  refused to run. Every new item had arrived already tiered by its own WP. This session wrote a
+  judgement for each, checked its evidence and proposed the tier it carries, so no proposal
+  moved. Two judgements add a question, and one finds that the trial-and-error engine's memory
+  cap owes the same benchmark row as the two dichotomy caps. No tier, value or behaviour changed.
+  Two code comments that contradicted a ruling or the arithmetic were corrected.
+  *Done.* `0cf08dc00`: 32 judgements added to `2007-batch/judgements.json`, the gone
+  `INDEX_VOLUME_UNPHYSICAL` dropped (WP-2249 split it), its stale text in three other judgements
+  updated, `inventory.json` regenerated, the README's counts rewritten at `4d5bea8b5` with a
+  note on `MAX_SEEN`. `cf04a3d23`: `DEFAULT_MIN_VOLUME`'s comment no longer calls the 15 Å³
+  floor physical, and `ExtinctionScreen.z_candidates`' comment says Z ≳ 33, as
+  `extinction.py` already did (1.5 % tolerance: two whole Z fit from Z = 33 up). The
+  `### Inherited` pruned in the same commit: the `DENSITY_Z_TOLERANCE` comment entry (done)
+  and the `Z_INTEGER_TOLERANCE` entry (both names gone since WP-2030) deleted, the two WP-2014
+  entries folded into one (PR #1016 merged), #1374's share rule marked built
+  (`workflow.py:977`), `MAX_SEEN` added to the caps entry. No task box changed: task 1 was
+  ticked and carries a dated note; tasks 2 and 5 to 9 wait on rulings.
+  *Measured.* `collate_inventory.py` at `4d5bea8b5`: 53 codes at 63 raise sites, 195
+  module-level numbers (169 the walk sees), 53 defaults at eight seats, 53 suggestion rows,
+  90 questions. Fast selection on `cf04a3d23` (the pushed tree less this entry), Mac darwin arm64, `.venv`
+  `[dev]`, Python 3.12, `-n auto`: 18882 passed, 582 skipped, 31 xfailed in 1147 s. The branch adds no
+  test, so no count moved by it.
+  *Not done, on purpose.* No `/code-review`: a runner may not run it, and the `src/` diff is two
+  comments, read whole. No generality judge: the branch touches no `_audit.py` row and adds no
+  heuristic; the proposals go to the judge with the batch. No acceptance run or benchmark: no
+  engine's behaviour moved. #1059 (open) is Mike's claim on this WP from 2026-10-26, starting
+  after the gate ruling; this refresh is bookkeeping and leaves that claim standing.
+  *Gotchas.* This Mac's `python3` is 3.9, and `wp_index.py` needs `.venv/bin/python`
+  (`write_text(newline=)`). The unjudged count grows about weekly, so rerun the script just
+  before the batch is sent.
+  *Decision for Yue: send the batch, and to whom.*
+  (1) Source: task 5 of this WP and the ten open questions, (2) to (11), in the 2026-11-16 entry
+  below. A ghostshift runner (Claude) wrote both; the routing below is this session's.
+  (2) The decision: approve posting indexing's tier questions to Mike on #1059 (his claim on this
+  WP), and keep three of them yourself. Trigger: a public post waits for your approval, and the
+  three read into your own rulings.
+  (3) Why it matters: the audit gives each rule indexing applies on its own a source. That is
+  physics, a published method or program default, or rietx's own choice, which then needs
+  evidence across unrelated datasets or is demoted to a report. The batch holds 90 questions;
+  ten of them decide the rest. Until they are answered, every later task of this WP waits: no
+  tier is entered, no refusing gate becomes a report, and the benchmark does not run. Nothing a
+  user sees changes meanwhile. Moderate.
+  (4) Aim: the generality milestone, so that a cell rietx ranks first rests on rules a user can
+  look up, for every user of `index_pattern`.
+  (5) Options. (a) Mike gets the indexing questions, (3) to (8), (11) and the two added today,
+  and you keep (2), (9) and (10). (b) You take the whole batch. (c) Do nothing; the WP stays
+  blocked. Dropped: one post per question, which costs Mike ten threads.
+  (6) Practice: not applicable to a routing call.
+  (7) Recommendation: (a), a clear call. Your 2026-12-15 ruling gives Mike `src/rietx/indexing/`
+  and `index_pattern`'s defaults and validation. The three kept questions fall on your own
+  triggers. (2) changes what every user sees: the printed `CELL:` line, the command-line exit
+  code and the GUI's badge. It also asks what the 2026-10-21 ruling on PR #939 meant by "no
+  default path". (9) asks whether the generality rule's seven Rietveld programs admit indexing
+  programs' published defaults (DICVOL, ITO, TREOR, McMaille) as tier 2. (10) concerns
+  constants in `background.diagnostics`, outside indexing (WP-2002's hand-over). Your pick
+  flips if your delegation was meant to cover indexing's printed result too; then (2) goes to
+  Mike.
+  *Next.* Yue answers the routing above. Then a session drafts the #1059 post for his approval:
+  the indexing questions with their `file:line`, read off `judgements.json` and `clashes.md`.
+  Rulings are entered into `_audit.py` with "Ruled by Mike on PR #N" (task 5), demotions follow
+  (task 6), and the acceptance file and the benchmark run once alone on that tree (task 7).
+  `MAX_SEEN`, `MAX_HARVEST` and `MAX_GRID_BYTES` each still owe a benchmark row under the
+  search-heuristic clause.
 
 - **2026-12-07** — repair, and the merge of PR #1591 (a ghostshift runner, close-only
   PR #2065). Part 1 is now on `main`: the inventory, the proposed tiers, the
