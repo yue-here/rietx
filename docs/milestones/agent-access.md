@@ -202,7 +202,11 @@ What follows from it:
 | A note is the one thing the person sends | It carries what they are looking at: the run, the pattern and the 2θ range. Stop stays |
 | The explorer lists the agent's runs | It does not organise the person's folder |
 
-Still open, and his to say: what a person looks at first when a series ends.
+He called these ideas "still quite tentative", so this section is a direction and not yet a
+plan. When a series ends he looks first at "parameter trends and maybe scroll through the fits
+to see that they are fitting properly". One reason for the viewer is that people often ask
+Claude for plots after an autonomous refinement. He is unsure whether a series' plots are
+constrained enough for the window to offer directly, as a single fit's are.
 
 ### Settled by Claude
 
