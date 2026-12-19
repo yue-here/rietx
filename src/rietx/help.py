@@ -4224,6 +4224,22 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "simulated two-site `Pnma` set, and are untested beyond it."
         ),
     ),
+    "MOMENT_MINIMA_TIED": HelpEntry(
+        title="Two assignments of the moment sizes fit equally well",
+        description=(
+            "A class with several magnetic sites is refined from several starts, and "
+            "they ended in places with different moment sizes on two or more sites. "
+            "These places fit the pattern within the gap that counts as a tie, in ΔBIC "
+            "counting N/f² observations. Two sites related by a translation that leaves "
+            "the magnetic intensity unchanged are the usual cause: the pattern then "
+            "measures the size of the sum and of the difference of their moments, not "
+            "which site carries which size. The trial's moments are the lowest place's, "
+            "picked by χ² alone. Quote the sum and difference the message gives, or every "
+            "tied assignment from the trial's `minima`, and no single site's size alone. "
+            "A difference in the sites' displacement parameters, or data that see the "
+            "two sites apart, is what separates them."
+        ),
+    ),
     "MOMENT_UNSUPPORTED": HelpEntry(
         title="Moment the data do not support",
         description=(

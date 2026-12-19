@@ -396,6 +396,7 @@ So every class with more than one magnetic site is refined from each one-site st
 `MagneticTrial.minima` lists every place the starts stopped, with the starts that ended there, its χ², every start's χ², and each site's |m| and esd.
 Places are told apart by their moduli, not their Rwp: two starts count apart when some site's |m| differs by more than three combined esds (`SOLVE_MINIMUM_MODULUS_SIGMA`), measured on synthetic k = 0 neutron P n m a sets only.
 Two sites related by a translation that leaves the magnetic intensity unchanged at equal Biso can swap moduli for about one unit of χ², so the pattern measures their sum and difference but not which site carries which, and both assignments are on the record.
+Places within the tie width of the lowest are such a tie, and [`MOMENT_MINIMA_TIED`](diagnostics-structures.md#moment_minima_tied) names them with what the pattern measures, picking none.
 Every start frees the moduli before the directions.
 A small moment's direction barely moves the pattern, and the default driver scales every column to the same size, so with both free it took its largest steps along the direction and stopped far from the minimum.
 
@@ -445,7 +446,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MagneticSolution.nuclear_r_magnetic` | the reference's own magnetic-only R | near 1 on a nuclear model that explains none of it; the scale every `MagneticTrial.r_magnetic` is read against |
 | `MagneticSolution.n_magnetic_channels` | channels in that region | zero makes `r_magnetic` `None` |
 | `MagneticSolution.caveats` | what the run wants you to know, as sentences | includes the N/f² count ΔBIC charged, with N and f |
-| `MagneticSolution.diagnostics` | structured diagnostics | [`K_VECTOR_UNSEPARATED`](diagnostics-structures.md#k_vector_unseparated), [`MAGNETIC_SUBGROUP_PREFERRED`](diagnostics-structures.md#magnetic_subgroup_preferred) and the assumed ion and g among them |
+| `MagneticSolution.diagnostics` | structured diagnostics | [`K_VECTOR_UNSEPARATED`](diagnostics-structures.md#k_vector_unseparated), [`MAGNETIC_SUBGROUP_PREFERRED`](diagnostics-structures.md#magnetic_subgroup_preferred), [`MOMENT_MINIMA_TIED`](diagnostics-structures.md#moment_minima_tied) and the assumed ion and g among them |
 | `MagneticSolution.subgroup_audit` | the winner's maximal magnetic subgroups at its k, each refitted from the winner's solution, one `SubgroupAudit` each | empty when k ≠ 0, or when no class already enumerated is a subgroup |
 | `MagneticSolution.subgroup_note` | which subgroup beat the winner and by how much, that none did, or why the audit was not run | set on every solved verdict |
 | `MagneticSolution.write_magcifs` | writes one magCIF per refined class and returns the paths | nothing is written unless you call it or pass `cif_dir=` |

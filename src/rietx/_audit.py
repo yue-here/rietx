@@ -2151,6 +2151,37 @@ ROWS: tuple[Row, ...] = (
                  "the withhold rule rest on one family, the simulated two-site Pnma set, "
                  "and are untested beyond it."),
         approved="2026-11-05"),
+    Row("MOMENT_MINIMA_TIED", "code", tier=3, ambiguity=2, response="warning",
+        responds=("quote no single site's moment modulus from the named sites: quote the "
+                  "listed |m_a + m_b| and |m_a - m_b|, or every tied assignment from "
+                  "MagneticTrial.minima"),
+        evidence=("warning; fires when a class's distinct minima (MagneticTrial.minima, "
+                  "counted by SOLVE_MINIMUM_MODULUS_SIGMA) lie within the solve's tie width "
+                  "(SOLVE_TIE_DELTA_BIC by default) of its lowest, as N_eff ln(chi2_b/chi2_a) "
+                  "at the ranking's N/f^2, and differ on two or more sites (an assignment); "
+                  "names each tied assignment and, for two sites, "
+                  "|m_a +- m_b| from the trial's signed components; changes no pick (the "
+                  "lowest chi2 start still continues). #1424: 24 draws of the synthetic two-site "
+                  "P n m a set (Mn1 4b / Mn2 4a, 3.5 / 0.7 muB, c/2 related at equal Biso): the "
+                  "two assignments' chi2 at polished minima differ by median -0.11, sd 0.94, "
+                  "every one inside the width on either scale; the same set with B(Mn2) = 1.2 "
+                  "puts the truth first by 3530-3870 chi2 on 8/8. End to end at this rule "
+                  "(32 draws, macOS arm64): the equal-Biso set's class 0 fires on 24/24, "
+                  "quoting |m1 + m2| 4.20 and |m1 - m2| 2.80-2.81, its truth first on 12/24; "
+                  "the B(Mn2) = 1.2 set fires on 0/8 in any class. Counting a one-site "
+                  "difference too fired on 1/8 there (two stops of one assignment, Mn2 0.701 "
+                  "and 0.714, 0.02 BIC apart)"),
+        grounds=("Reports only, beside MagneticTrial.minima, the ranking that travels with "
+                 "solve_magnetic's pick; Rare feature inside solve_magnetic, a pick verb "
+                 "whose whole ranking travels with the pick; the Kass-Raftery band is cited, "
+                 "the N/f^2 count it is applied to is rietx's own, so the row stays tier 3 "
+                 "(B12, ruled 2026-10-19). Ruled by Mike on #1424 under #1075 (2026-11-12): "
+                 "a tie of site assignments is reported as a set with what the pattern "
+                 "measures, tier 3 on SOLVE_TIE_DELTA_BIC; synthetic P n m a sets only, "
+                 "untested beyond them. The tie is minima that differ on two or more "
+                 "sites, as built (fires on 24 of 24 equal-Biso draws, on 0 of 8 with "
+                 "B(Mn2) = 1.2). Ruled by Mike on PR #2231."),
+        approved="2026-12-15"),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
     Row("MOMENT_UNSUPPORTED", "code", tier=1, ambiguity=1, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "

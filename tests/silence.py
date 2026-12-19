@@ -1143,6 +1143,38 @@ def _unsupported_silent() -> list:
                 path="phases.0.gauss_size", value=0.0, stderr=1.0, vary=True)]))
 
 
+def _minima_tied(gap: float, *, off_one_site: bool = False) -> list:
+    """``_minima_tie`` for two minima ``gap`` apart in ΔBIC at N_eff = 250
+    (width 6): the swapped assignment, or with ``off_one_site`` two stops of
+    one assignment (Mn2 0.70 against 0.71)."""
+    import math
+
+    from rietx.strategy.magnetic import _minima_tie
+    from tests.test_pair_diagnostic_class import _CELL, _PATHS, _minimum, _row
+
+    if off_one_site:
+        minima = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.70}, esd=0.001),
+                  _minimum(["swap"], 1000.1, {"Mn1": 3.5, "Mn2": 0.71}, esd=0.001))
+    else:
+        minima = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.7}),
+                  _minimum(["Mn1 only, then released"],
+                           1000.0 * math.exp(gap / 250.0),
+                           {"Mn1": 0.7, "Mn2": 3.5}))
+    found = _minima_tie(minima, (_row("Mn1", 3.5), _row("Mn2", 0.7)), _PATHS,
+                        _CELL, 1000, 250.0, 6.0)
+    return [] if found is None else [found]
+
+
+def _minima_tied_fires() -> list:
+    """#1424: the swapped assignment 0.5 ΔBIC above the first, inside the width."""
+    return _minima_tied(0.5)
+
+
+def _minima_tied_silent() -> list:
+    """The same pair just outside the width, and two stops of one assignment."""
+    return _minima_tied(6.01) + _minima_tied(0.0, off_one_site=True)
+
+
 def _form_factor_range(lam: float) -> list:
     """``_form_factor_range_diagnostics`` of a FeF₂ (Fe²⁺) model compiled at λ
     over 2θ 10-140°; the reflection list reaches s = sin 70°/λ."""
@@ -1841,6 +1873,9 @@ SILENCE: dict[str, Pair] = {
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
     "MAGNETIC_ION_ASSUMED": Pair(
         _bare_ion_fires, _bare_ion_silent, "tests/test_magnetic_bare_label.py"),
+    "MOMENT_MINIMA_TIED": Pair(
+        _minima_tied_fires, _minima_tied_silent,
+        "tests/test_pair_diagnostic_class.py"),
     "MOMENT_UNSUPPORTED": Pair(
         _unsupported_fires, _unsupported_silent, "tests/test_modulus_interval.py"),
     "PARAMETRIC_OUT_OF_RANGE": Pair(

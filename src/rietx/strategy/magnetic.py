@@ -486,8 +486,10 @@ class MagneticTrial:
     #: there, its χ², every start's χ² and every site's |m| and esd, so two
     #: assignments of
     #: the moduli the pattern cannot tell apart are both on the record, not
-    #: only the one a start happened to reach first (issue #1424).  ``None`` on
-    #: a refused trial, like :attr:`n_minima`
+    #: only the one a start happened to reach first (issue #1424); those within
+    #: the tie width of the first are named by ``MOMENT_MINIMA_TIED`` in
+    #: :attr:`MagneticSolution.diagnostics`.  ``None`` on a refused trial,
+    #: like :attr:`n_minima`
     minima: tuple["MomentMinimum", ...] | None = None
     #: which start won, named
     start: str | None = None
@@ -1732,20 +1734,23 @@ def _same_minimum(a, b) -> bool:
     Starts of one trial carry the same sites in the same order; a pair that
     does not is two minima, never one.
     """
-    from ..schemas.structure import MOMENT_FLOOR_MU_B
-
     if [site[0] for site in a] != [site[0] for site in b]:
         return False
-    for (_label, m_a, s_a), (_label_b, m_b, s_b) in zip(a, b):
-        m_a, m_b = max(m_a, MOMENT_FLOOR_MU_B), max(m_b, MOMENT_FLOOR_MU_B)
-        measured = (s_a is not None and s_b is not None
-                    and math.isfinite(s_a) and math.isfinite(s_b))
-        if not measured:
-            if not (m_a <= MOMENT_FLOOR_MU_B and m_b <= MOMENT_FLOOR_MU_B):
-                return False
-        elif not abs(m_a - m_b) <= SOLVE_MINIMUM_MODULUS_SIGMA * math.hypot(s_a, s_b):
-            return False
-    return True
+    return all(_site_agrees(m_a, s_a, m_b, s_b)
+               for (_label, m_a, s_a), (_label_b, m_b, s_b) in zip(a, b))
+
+
+def _site_agrees(m_a, s_a, m_b, s_b) -> bool:
+    """Whether one site's |m| at two stops is one value, by
+    :func:`_same_minimum`'s test for a single site."""
+    from ..schemas.structure import MOMENT_FLOOR_MU_B
+
+    m_a, m_b = max(m_a, MOMENT_FLOOR_MU_B), max(m_b, MOMENT_FLOOR_MU_B)
+    measured = (s_a is not None and s_b is not None
+                and math.isfinite(s_a) and math.isfinite(s_b))
+    if not measured:
+        return m_a <= MOMENT_FLOOR_MU_B and m_b <= MOMENT_FLOOR_MU_B
+    return abs(m_a - m_b) <= SOLVE_MINIMUM_MODULUS_SIGMA * math.hypot(s_a, s_b)
 
 
 def _distinct_minima(ranked) -> tuple[MomentMinimum, ...]:
@@ -1773,6 +1778,100 @@ def _distinct_minima(ranked) -> tuple[MomentMinimum, ...]:
         esds=tuple((label, s) for label, _m, s in sites),
         start_chi2=tuple(chi2s))
         for names, chi2s, sites in groups)
+
+
+def _moment_paths(structure) -> dict[str, str]:
+    """Each moment-carrying site's modulus path in a one-phase structure, by
+    label, as the report's moment arm names it (``phases.0.atoms.j.moment.dof0``)."""
+    return {a.label: f"phases.0.atoms.{j}.moment.dof0"
+            for j, a in enumerate(structure.phases[0].atoms)
+            if a.moment is not None}
+
+
+def _minima_tie(minima, moments, paths, cell, n_points: int,
+                n_effective: float | None,
+                tie_width: float) -> Diagnostic | None:
+    """``MOMENT_MINIMA_TIED``: the minima of one class within ``tie_width``
+    ΔBIC of its lowest, reported as a set and none picked (#1424), or ``None``.
+
+    Every minimum is the same model with the same free count, so the gap is
+    N_eff·ln(χ²_b/χ²_a) at the ranking's N/f² (:func:`rietx.report.layer2.
+    delta_bic` with nothing added), read against the same tie width the
+    ranking's classes are (:data:`SOLVE_TIE_DELTA_BIC` by default).  It is a
+    tie of *assignments* only where at least two sites' |m| differ between the
+    tied places (:func:`_site_agrees`); a difference on one site is two stops
+    of one assignment or one moment the class leaves open, and is left to the
+    record and the ``n_minima`` caveat.  The message names each tied
+    assignment by the sites that differ, never one site's modulus alone.  Where exactly
+    two sites differ it quotes |m_a + m_b| and |m_a − m_b| from the trial's
+    signed crystal-axis components (``moments``, the first minimum's): when
+    the two sites are related by a translation that leaves |F_m|² invariant at
+    equal Biso, those are what the pattern measures and swapping the moduli
+    leaves both unchanged.  ``paths`` maps a label to its modulus path, which
+    goes in ``where``; ``cell`` is the six cell constants the components are
+    read in.
+    """
+    from ..crystallography.magnetic.operators import moment_magnitude
+    from ..report.layer2 import delta_bic
+
+    if not minima or len(minima) < 2:
+        return None
+    best = minima[0]
+    tied = [(m, delta_bic(m.chi2, best.chi2, n_points, 0, n_effective=n_effective))
+            for m in minima[1:]]
+    tied = [(m, gap) for m, gap in tied if gap <= tie_width]
+    if not tied:
+        return None
+    best_esds = dict(best.esds)
+    differ = []
+    for label, m_best in best.moduli:
+        for other, _gap in tied:
+            m_other = dict(other.moduli).get(label)
+            if m_other is None or not _site_agrees(
+                    m_best, best_esds.get(label), m_other,
+                    dict(other.esds).get(label)):
+                differ.append(label)
+                break
+    if len(differ) < 2:
+        # one site's modulus at two places is not an assignment of the moduli
+        # to sites: two stops of one assignment, or one site's moment the
+        # class does not pin down, which MagneticTrial.minima and the
+        # n_minima caveat already carry (#1424 measured this on the B(Mn2) =
+        # 1.2 set, where the tie must not fire)
+        return None
+
+    def assignment(entry, gap):
+        moduli = dict(entry.moduli)
+        sites = ", ".join(f"{label} {moduli[label]:.2f}" for label in differ
+                          if label in moduli)
+        where = f"from {entry.starts[0]!r}"
+        if gap is not None:
+            where += f", ΔBIC {gap:.2f} above the first"
+        return f"{sites} μ_B ({where})"
+
+    listed = "; ".join([assignment(best, None)]
+                       + [assignment(m, gap) for m, gap in tied])
+    message = (f"{1 + len(tied)} assignments of the moduli fit within the tie "
+               f"width of {tie_width:.1f} BIC of one another: {listed}. ")
+    vectors = {row.label: row.crystalaxis for row in moments}
+    if len(differ) == 2 and all(label in vectors for label in differ):
+        a, b = differ
+        plus = moment_magnitude(
+            [x + y for x, y in zip(vectors[a], vectors[b])], cell)
+        minus = moment_magnitude(
+            [x - y for x, y in zip(vectors[a], vectors[b])], cell)
+        message += (f"The pattern measures |m({a}) + m({b})| = {plus:.2f} "
+                    f"and |m({a}) − m({b})| = {minus:.2f} μ_B, not which "
+                    f"site carries which modulus. ")
+    else:
+        message += (f"The pattern does not say which of {', '.join(differ)} "
+                    f"carries which modulus. ")
+    message += ("The trial's moments are the first assignment's, picked by "
+                "χ² alone; every assignment is in the trial's minima.")
+    return Diagnostic(
+        level="warning", code="MOMENT_MINIMA_TIED", message=message,
+        where=[paths[label] for label in differ if label in paths],
+        value=tied[0][1])
 
 
 def _dead_globs(plan, result) -> tuple[str, ...]:
@@ -2587,8 +2686,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
     # --- the nuclear reference, one per child cell --------------------------
     references: dict[tuple, tuple] = {}
-    #: the MOMENT_PAIR_DEGENERATE rows, across every class of every k tried
-    #: (``run_k`` extends this) — merged into the result's own diagnostics
+    #: the MOMENT_PAIR_DEGENERATE and MOMENT_MINIMA_TIED rows, across every
+    #: class of every k tried (``run_k`` extends this) — merged into the result's own diagnostics
     #: below, beside K_VECTOR_UNSEPARATED.
     pair_diagnostics: list[Diagnostic] = []
     #: the one ``SOLVE_B_TIED_PER_PARENT_SITE`` row, once a trial has been tied
@@ -2712,6 +2811,16 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                         f"the trial's minima with its χ². This count is measured "
                         f"only on synthetic k = 0 neutron P n m a sets of two and "
                         f"four magnetic sites; untested beyond them")
+                    phase = ref.fitted_structure.phases[0]
+                    tie = _minima_tie(
+                        minima, moments, _moment_paths(ref.fitted_structure),
+                        tuple(float(getattr(phase.cell, k).value)
+                              for k in ("a", "b", "c", "alpha", "beta", "gamma")),
+                        int(result.statistics.n_points),
+                        reference_of[(kk, index)][6], tie_width)
+                    if tie is not None:
+                        pair_diagnostics.extend(
+                            _named_for_class((tie,), index, kk))
                 if not zero:
                     drift = anti_translation_residual(
                         ref.fitted_structure.phases[0])
