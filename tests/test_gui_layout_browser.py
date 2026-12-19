@@ -1010,13 +1010,22 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     assert not failures, "\n".join(failures)
 
 
-def test_an_atoms_name_is_typed_in_its_row_and_its_uij_folds(browser, gui):
+def test_an_atoms_name_is_typed_in_its_row_and_its_uij_folds(
+        browser, tmp_path_factory):
     """WP-2388, the maintainer, 2026-12-19: "Why do we make it so that we have to click
     the 3 dots to change the atom species and label? Would it be better to just make these
     editable fields?" and "once expanded, UIJ should also have the option to refine all
     and to collapse the section". Opening either editor moves nothing; the U^ij head sits
-    one step in from its atom's name, as a group's rows do from their head."""
-    url, client = gui
+    one step in from its atom's name, as a group's rows do from their head. Its own
+    project, since making an atom anisotropic moves the history past the last fit."""
+    httpd, client = _serve(tmp_path_factory, "atom-names")
+    try:
+        _atom_names(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", client)
+    finally:
+        httpd.shutdown()
+
+
+def _atom_names(browser, url, client):
     page = _open_window(browser, url)
     page.locator("section.model .tabs button", has_text="Parameters").first.click()
     page.wait_for_selector("tr[data-atom]")
@@ -1059,26 +1068,23 @@ def test_an_atoms_name_is_typed_in_its_row_and_its_uij_folds(browser, gui):
 
     status, out = client.post("/api/structure/aniso", {"path": first, "on": True})
     assert status == 200, out
-    try:
-        page.reload()
-        head = page.get_by_role("button", name=f"{taken} Uij", exact=True)
-        head.wait_for()
-        _frames(page)
-        # staged-plan mode, as a page opens, and the box is there
-        box = page.get_by_role("checkbox", name=f"refine {taken}'s whole Uij", exact=True)
-        assert box.is_visible()
-        step = head.locator("span").last.evaluate(ink) - cell(f"{first}.label").evaluate(ink)
-        assert 12 <= step <= 24, step
-        assert page.locator("tr.uij").count() == 3
-        head.click()
-        _frames(page)
-        assert page.locator("tr.uij").count() == 1 and box.is_visible()
-        box.click()
-        assert "free" in page.locator("tr.uij").inner_text()
-        assert not page.errors, page.errors
-        page.close()
-    finally:
-        assert client.post("/api/structure/aniso", {"path": first, "on": False})[0] == 200
+    page.reload()
+    head = page.get_by_role("button", name=f"{taken} Uij", exact=True)
+    head.wait_for()
+    _frames(page)
+    # staged-plan mode, as a page opens, and the box is there
+    box = page.get_by_role("checkbox", name=f"refine {taken}'s whole Uij", exact=True)
+    assert box.is_visible()
+    step = head.locator("span").last.evaluate(ink) - cell(f"{first}.label").evaluate(ink)
+    assert 12 <= step <= 24, step
+    assert page.locator("tr.uij").count() == 3
+    head.click()
+    _frames(page)
+    assert page.locator("tr.uij").count() == 1 and box.is_visible()
+    box.click()
+    assert "free" in page.locator("tr.uij").inner_text()
+    assert not page.errors, page.errors
+    page.close()
 
 
 #: The rebuilt Interactive tab's rows (WP-2218).

@@ -177,12 +177,12 @@ npm --prefix gui test && npm --prefix gui run check
   it, an X-ray lookup on a neutron project, and the Background tab's controls pushed out of a
   597 px graph. The last is why the room for fitted coordinates now yields to the graphs.
 
-  *Measured* (macOS arm64, `[dev]` venv, loaded machine). Vitest 1160 passed, svelte-check
-  clean, `test_gui_server.py` with the docs, style-guide and GUI-manual tests 308 passed and 1
-  skipped. The 14 GUI browser files: 110 passed and 1 failed, with the load between 18 and 36.
-  The failure is the slider-drag test, whose 30 s wait after Revert ran out; it passed four times
-  in four alone, and its tab is untouched here. Counts after main was
-  merged in: MERGEDCOUNT. The fast suite did not run here, since other suites held the machine:
+  *Measured* (macOS arm64, `[dev]` venv, main merged in, a loaded machine). Vitest 1165 passed and svelte-check
+  clean. The GUI's non-browser tests with the docs-consistency and manual-API tests: 580 passed,
+  1 skipped. Five browser test files (layout, panel width, inventory, the page itself, recovery):
+  75 passed and 1 failed. This work's new layout test had moved the history of a project it
+  shared, which broke the slider-drag test after it. It serves its own project now, and the two
+  pass together; the five files were not run whole again after that. The fast suite did not run here, since other suites held the machine:
   CI's run on the pull request's head is the full one.
 
   *Gotchas.* Selecting an atom's row needs a click on a cell that is not typed in, such as the
