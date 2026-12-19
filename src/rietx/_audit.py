@@ -2991,8 +2991,10 @@ ROWS: tuple[Row, ...] = (
     Row("SEQUENTIAL_MOMENT_ONSET", "code", tier=1, ambiguity=3,
         response="info",
         responds=("read the bracket as where the per-pattern moment verdicts switch, its ± "
-                  "half the pattern spacing and no fitted esd; quote it as the onset only "
-                  "when no SEQUENTIAL_MOMENT_ONSET_UNRESOLVED row names the same site"),
+                  "half the pattern spacing and no fitted esd; quote it as where the moment "
+                  "loses support, never as the ordering temperature (for a continuous "
+                  "transition its supported end bounds it), and only when no "
+                  "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED row names the same site"),
         evidence=("arithmetic on the per-pattern verdicts, never on the |m| column "
                   "(schemas.sequential.locate_onset: the midpoint and half-gap of the two "
                   "patterns where the verdict switches; sequential._moment_diagnostics). It "
@@ -3005,7 +3007,9 @@ ROWS: tuple[Row, ...] = (
     Row("SEQUENTIAL_MOMENT_ONSET_UNRESOLVED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no onset temperature and no ordered moment at the bracket for the "
-                  "site `where` names; the message says which of the three reasons holds"),
+                  "site `where` names; the message says which of the three reasons holds, "
+                  "and the switches' envelope it gives for interleaved verdicts is the range "
+                  "one onset would lie in, not an onset"),
         evidence=("arithmetic on the verdicts the bracket is read from, with no threshold of "
                   "its own: (1) a supported side of the bracket whose fit did not converge "
                   "(MagneticOnset.bracket_verdicts_final, a solver status), (2) verdicts that "
@@ -3025,11 +3029,12 @@ ROWS: tuple[Row, ...] = (
         responds=("read the other chain's onset reading on the site `where` names as "
                   "unchecked by the forward-backward comparison; its own rows stand"),
         evidence=("opt-in: fires only under direction='both', off by default, which no "
-                  "default path sets (searched 2026-11-19: the GUI series panel "
-                  "defaults to 'forward', gui/series.py:71). It reports that one chain gave no verdict on any "
+                  "default path sets (searched 2026-12-14: the GUI series panel "
+                  "defaults to 'forward', gui/series.py:74). It reports that one chain gave no verdict on any "
                   "pattern, so the requested comparison of the onset could not run, and "
                   "moves no value and no other row's level: the forward bracket keeps its "
-                  "own advice and gains a note (sequential._with_onset_agreement). The "
+                  "message and its advice, bar advice to run the comparison, which points "
+                  "here (sequential._with_onset_agreement). The "
                   "shape SEQUENTIAL_PATH_CHECK_INCOMPLETE was given (C5). Ruled by the "
                   "magnetic-path owner under #1075 (#1411 item 8, 2026-11-12; "
                   "tests/test_magnetic_series.py)")),
@@ -9554,9 +9559,11 @@ ROWS: tuple[Row, ...] = (
                   "every kept value, esd, rung, code and step equal with an axis given, and "
                   "that the axis reached the entries (WP-2003 C11). By design the magnetic "
                   "onset is read along the axis (schemas.sequential.locate_onset sorts the "
-                  "verdicts by x), so where the given x is not monotone in the list order the "
-                  "bracket, and which onset code fires, follow the caller's axis; every "
-                  "fitted value stays invariant")),
+                  "verdicts by x): on a six-pattern magnetic ramp with x monotone, the same "
+                  "file asserts every fitted value, esd, rung, code and step equal, the onset "
+                  "codes and levels equal, and the bracket read on the given axis. Where the "
+                  "given x is not monotone in the list order the bracket, and which onset "
+                  "code fires, follow the caller's axis; every fitted value stays invariant")),
     Row("rietx.sequential.SequentialRefinement.fit:x_label", "default", tier="invariant",
         ambiguity=1, value="index",
         evidence=("answer-invariant: the axis's name; tests/test_answer_invariant_defaults.py "
@@ -10408,7 +10415,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the check that compares the bracket with the reverse "
                   "chain (direction='both'), or the unresolved row when the bracket's "
                   "supported side stopped early; folded, it names the unresolved row or says "
-                  "to quote the bracket with its spacing, and against a chain that gave no "
+                  "to quote the bracket with its spacing as where the moment loses support, "
+                  "not as the ordering temperature, and against a chain that gave no "
                   "verdict it names the unchecked row and says to quote the bracket as one "
                   "pass's; the reverse chain's own bracket names the forward rows, so no "
                   "advice asks for the run that just ran (sequential._moment_diagnostics, "
