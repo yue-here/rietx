@@ -172,7 +172,17 @@ and a Pawley run with nothing ticked was said to have refined nothing. Two of it
 test of their own: a second run request refused before the model is read, and a choice pressed
 during a run over typed text.
 
-*Measured* (macOS arm64, `[dev]` with playwright): COUNTS
+*Measured* (macOS arm64, `[dev]` with playwright): 1174 vitest
+and svelte-check clean. 781 passed, 1 skipped and 1 failed over `tests/test_gui_*.py`, the text,
+docs-consistency, portability and manual-API tests. Ruff, vale and the `-W` manual build are clean.
+The full suite is CI's run on the pushed head, not a local one.
+
+*The one failure* is row 244 in the `keys` section of `tests/test_gui_inventory_browser.py`, where a
+help box did not open within 5 s. It passes alone. Main's copy failed on the same row once in 8 runs
+under ten busy processes, so it is older than this WP, and its cause is not found. Row 235 also
+failed once here. The likely cause was the new wait in that file, which returned before the server held the run, so the `⌘.`
+after it could stop nothing. It now waits for Stop to be enabled, and the section passed 8 of 8
+under the same load.
 
 *Gotchas.* CI runs no GUI browser test, so run `tests/test_gui_refine_browser.py` by hand. `npm
 --prefix gui run build` needs the venv's `bin` first on the PATH. The choice is kept with the

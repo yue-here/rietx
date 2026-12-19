@@ -400,9 +400,12 @@ def _judge(section: str, got: dict[int, str], errors: list[str]) -> None:
 
 def _wait_refining(page) -> None:
     """Until the page says a refinement is in flight.  The status bar's words
-    cannot say so: they carry the last run's line when none is (WP-2389)."""
+    cannot say so: they carry the last run's line when none is (WP-2389).  The
+    button says so from the click, before the server has the run, so this waits
+    for Stop too: a ⌘. pressed earlier stops nothing."""
     page.wait_for_function(
-        "document.querySelector('.actions button.refine')?.textContent.trim() === 'Refining…'",
+        "document.querySelector('.actions button.refine')?.textContent.trim() === 'Refining…'"
+        " && document.querySelector('footer .stopslot button')?.matches(':enabled')",
         timeout=10_000)
 
 
