@@ -1,6 +1,6 @@
 # WP-2391 — the GUI as a live viewer of what an agent is refining
 
-Milestone: agent-access · Status: 🔄 2026-12-19 — built; the screens and the option's name wait for the maintainer
+Milestone: agent-access · Status: 🔄 2026-12-19 — built; the screens and the option's name wait for the maintainer; draft PR #2381
 Depends on: —
 
 ## Goal
@@ -83,3 +83,57 @@ another process runs.
 ```
 
 ## Handover log
+
+### 2026-12-19 — built; the screens wait for the maintainer (PR #2381, a draft)
+
+A person can now open the GUI on a project an agent is refining and see each step arrive in the
+same panels they use themselves. They can look back at an earlier step, stop the fit, or open a
+copy to try something. The project holds nothing the agent did not write. Until now any look
+through Python or the GUI added a line to the project's history, and an ordinary window on a
+fitted project drew no fitted curve.
+
+*Done.*
+- `Project.open(read_only=True)`, `rietx gui --watch PROJECT`, `gui/watching.py:WatchSession`.
+- The page: `WatchBar.svelte`, `watch.ts`, and the `watching` branches of `Frame.svelte`.
+  `busy` covers watching, so every gate on an edit closes. What only reads waits on `running`.
+- `guides/watch.md`, `reference/cli.md`, `gui-power.md`, the skill's `watching.md`, `STYLE.md`,
+  `practice.md`.
+- Merged with main twice, the second time at `8b088c85d` (WP-2386 to 2390). `Frame.svelte` was
+  the one real conflict, in seven places. `Show` takes a maximised panel down, as `Compare` does. The status
+  bar's line after a run says "Last fit finished", its Rwp and its time, because a record on disk
+  holds no shifts and no Rwp from before the run.
+- A script that attaches to a watching window (WP-2390) reads it. Its `propose` is refused, and
+  the message says the process refining the project is the one writer.
+
+*Review.* A fresh Opus reader read the diff, in place of `/code-review`. It found nine faults and
+all nine are fixed. Nobody has reviewed the fixes or the two merges. The four a person would have met:
+- A step landing while the shown one was recomputed could leave the report empty for good.
+- The window kept to an older run once a project held more than 500.
+- Only the newest run was told, so short fits in a row left gaps in the Console.
+- New settings saved by the agent did not reach the page until the next step.
+
+*Measured* (macOS arm64, `[dev]` with playwright):
+- vitest 1192 passed, svelte-check clean. Ruff, vale and the `-W` manual build are clean.
+- On the final merge: every `tests/test_gui_*browser.py`, the server, attach, manual, skill,
+  portability and audit tests. 821 passed and 1 failed, a size budget of the skill, since met.
+- Row 244 of `test_gui_inventory_browser.py`'s `keys` section failed once on the merge before,
+  passed alone, and passed in this run. WP-2389 records it as older.
+- One vitest case, "the range measured by its effect", hit its 5 s limit once in a
+  loaded run. It passes in 0.4 s on a quiet machine. The test and its module are main's, unchanged.
+- Fast selection, before the second merge: 19126 passed, 564 skipped, 31 xfailed and 1 failed, in
+  14.5 min. The failure asked for this entry. 28 test cases are new, one of them written after it.
+  No slow suite ran, since no number a fit gives is meant to move.
+
+*Declined.* A run begun in the half second before the first look at a project with no runs is
+told only if it is the newest.
+
+*Gotchas.*
+- Two tabs on one `--watch` server share the shown step. Two servers are independent.
+- The GUI's browser tests run in no CI job.
+
+*Open, for a later work package.* A failed fit's message is in no record, so the window says
+"Last fit failed" and no more. `runs.RunStatus` is where it would go.
+
+**Next.** The maintainer answers the questions on the review page: the option's name, the tint,
+staying on an older step, Stop, and the working copy. Then close this WP and write the record
+in the release in flight.

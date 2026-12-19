@@ -29,8 +29,7 @@ LaB6 case: `snapshot.json` 171 kB, `events.jsonl` 30.8 kB over 87 events,
 It serves a run list on `127.0.0.1:8899`, with `--port` to move it and `--open`
 to open a browser. They pick a run and get the obs/calc/difference plot plus the
 event console, both updating as you fit. A region they have zoomed into stays
-zoomed while the stages go past, which is what makes it worth their attention
-rather than a picture they have to re-find their place in after every stage.
+zoomed while the stages go past.
 
 Where you refine a `.rex` project, `rietx gui --watch PROJECT` gives them more:
 the parameters, the history and the report, updating as each step lands.
