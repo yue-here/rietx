@@ -23,17 +23,16 @@ is raised. The two writers take the same list (`write_topas_inp(...,
 diagnostics=[])`) for the one `_SPECIES_WRITTEN_NEUTRAL` row each emits.
 So the question a project reader answers is not "is my fit wrong"
 but **"is the model I just imported the model that file describes"**, asked
-before a fit exists; the recipe reader answers a related but distinct question
+before a fit; the recipe reader answers a related but distinct question
 of its own, below. GSAS and GSAS-II have a file of their own, §7h,
 [`references/diagnostics-gsas.md`](diagnostics-gsas.md), holding four file
-kinds between them and the writers that put three of them back, under the same
-criterion.
+kinds and three writers; Jana's, §7k, [`references/diagnostics-jana.md`](diagnostics-jana.md).
 
 The TOPAS `.inp` reader's magnetic rows (`TOPAS_MAGNETIC_GROUP_READ`,
 `TOPAS_MOMENT_CONVENTION`) and the FullProf `.pcr` reader's
 `FULLPROF_MAGNETIC_PHASE_OMITTED` are in §7j,
 [`references/magnetic.md`](magnetic.md), beside the rest of the magnetic
-family. They fire at import and never reach `result.diagnostics`.
+family; they fire at import, not on `result.diagnostics`.
 
 Each row states, as the others do, what you must *not* assume once it fires.
 Two conventions run across the family. A reader **repairs and reports** where
