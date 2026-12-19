@@ -433,7 +433,7 @@
 {/snippet}
 
 {#snippet chevron()}
-  <svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" /></svg>
+  <svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.75 5 6.25 7.5 3.75" /></svg>
 {/snippet}
 
 <div class="interactive" style:--dec={`${decimals + 1}ch`} style:--endw={`${endChars + 1}ch`}>
