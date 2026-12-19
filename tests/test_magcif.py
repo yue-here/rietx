@@ -392,6 +392,46 @@ def test_the_transform_to_the_bns_setting_is_carried_and_not_applied(tmp_path):
             == identify(database.group()).uni_number)
 
 
+@pytest.mark.parametrize("stated", [
+    "a,b,c",                        # no origin part
+    "BNS standard setting",         # prose (#610's form)
+    "a,b;0,0,0",                    # two basis expressions
+    "a,b,c;0,0",                    # two origin components
+    "a,,b,c;0,0,0",                 # an empty expression inside the basis
+    "a,b,c,;0,0",                   # a closing comma and two origin components
+    "a,b,c,;0,0,0",                 # a comma closing the basis (a held file's form)
+    "b,-a,c,;0,0,0",
+    "a,b,c+1/2;0,0,0",              # a constant in a basis expression
+    "a,a,c;0,0,0",                  # singular
+])
+def test_a_transform_with_no_transform_reading_is_refused_by_name(
+        tmp_path, stated):
+    """A stated ``transform_BNS_Pp_abc`` that is not a (P,p) transform is
+    refused naming the file and the value, as an unreadable child transform
+    already is; a stray comma is not repaired either.  On the base each of
+    these read as a ``setting`` the writer then dropped, with no word."""
+    path = _fixture(tmp_path, "Cr2WO6", transform=stated)
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    message = str(err.value)
+    assert str(path) in message
+    assert "_space_group_magn.transform_BNS_Pp_abc" in message
+    assert repr(stated) in message
+    assert "'?'" in message   # the one-step fix for a file that does not know
+
+
+@pytest.mark.parametrize("stated", ["?", "."])
+def test_a_transform_stated_as_unknown_reads_as_no_setting(tmp_path, stated):
+    """``?`` and ``.`` state no transform: the file reads with no setting,
+    as on the base."""
+    text = _fixture(tmp_path, "Cr2WO6").read_text(
+        encoding="utf-8").replace("'b,-a,c;0,0,0'", stated)
+    path = tmp_path / "unknown.mcif"
+    path.write_text(text, encoding="utf-8")
+    structure = structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    assert structure.phases[0].magnetic_symmetry.setting is None
+
+
 # ===========================================================================
 # 2. the round trip
 # ===========================================================================
@@ -3391,6 +3431,7 @@ def _magnetic_vocabulary() -> set[str]:
     tags |= {tag for tag, _what in magcif.REFUSED_TAGS}
     tags |= {tag for tag, _why in magcif.IGNORED_TAGS}
     tags |= {tag for tag, _what in magcif.DRAFT_TAGS}
+    tags |= {tag for tag, _what in magcif.REFUSED_SPELLINGS}
     keywords = {kw for feat in coverage.FEATURES for kw in feat.keywords
                 if kw.startswith("mag") or kw in ("mlx", "mly", "mlz", "mg")}
     return tags | keywords
@@ -3464,7 +3505,9 @@ def test_a_known_and_ignored_tag_is_not_listed_as_read_and_says_why():
     round trip).
     """
     ignored = {tag for tag, _why in magcif.IGNORED_TAGS}
-    assert ignored == {"_space_group_magn.name_OG",
+    # the four moved out of READ_TAGS stay ignored; the rest of the list is
+    # the dictionary census's (test_magcif_dictionary_census.py)
+    assert ignored >= {"_space_group_magn.name_OG",
                        "_parent_space_group.IT_number",
                        "_parent_space_group.transform_Pp_abc",
                        "_atom_site_moment.refinement_flags_magnetic"}
