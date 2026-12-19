@@ -155,13 +155,13 @@ describe("the action bar", () => {
     expect(tab("Parameters").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("runs one stage on what is ticked when Standard is chosen", async () => {
+  it("runs one stage on what is ticked when Together is chosen", async () => {
     await boot();
-    button("Standard")!.click();
+    button("Together")!.click();
     flushSync();
     button("Refine")!.click();
     for (let i = 0; i < 4; i++) await tick();
-    expect(runFit).toHaveBeenLastCalledWith({ kind: "stage", stage: { name: "standard", turn_on: [] } });
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "stage", stage: { name: "cycle", turn_on: [] } });
   });
 
   it("keeps the last choice pressed, though the first is still being kept", async () => {
@@ -173,13 +173,13 @@ describe("the action bar", () => {
       await new Promise<void>((done) => (answer = done));
       return real(body);
     });
-    button("Standard")!.click();
+    button("Together")!.click();
     flushSync();
     button("Staged (this project's plan)")!.click();
     flushSync();
     answer();
     for (let i = 0; i < 24; i++) await tick();
-    expect(patchProject.mock.calls.map(([body]) => body.ui.refine)).toEqual(["standard", "staged"]);
+    expect(patchProject.mock.calls.map(([body]) => body.ui.refine)).toEqual(["ticked", "staged"]);
   });
 
   it("carries Rwp and GoF only while the graphs are hidden", async () => {

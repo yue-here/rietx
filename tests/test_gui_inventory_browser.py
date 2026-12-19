@@ -36,6 +36,7 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
+from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -96,7 +97,7 @@ PALETTE = ["Refine", "Run the stage", "Undo", "Redo",
            "Filter the parameters", "Workflow: Peaks and indexing", "Run indexing",
            "Workflow: Series", "Show the report", "Show the history", "Show the Text tab",
            "Edit the instrument…", "Change space group", "Hide the graphs",
-           "Hide the model", "Run a Standard refine", "File: Open…", "Theme: Dark",
+           "Hide the model", "Refine together", "File: Open…", "Theme: Dark",
            "File: Save a copy…", "Pattern graph: Show only the data",
            "Pattern graph: Copy image"]
 
@@ -508,7 +509,7 @@ def frame_probes(state):
 
     def r18(p):
         group = p.get_by_role("group", name="Refine")
-        _see(_btn(group, "Standard"))
+        _see(_btn(group, TICKED_WORD))
         _see(group.get_by_role("button", name=re.compile(r"^Staged")))
 
     def r19_21(p):
@@ -910,7 +911,7 @@ def params_probes(state):
         _see(p.locator("section.model .band[data-section] button.bt[aria-expanded]"))
         open_band(p, "LaB6")
         # a group's box shows as ticked; the staged plan puts its badge there (row 97)
-        p.get_by_role("group", name="Refine").get_by_role("button", name="Standard").click()
+        p.get_by_role("group", name="Refine").get_by_role("button", name=TICKED_WORD).click()
         _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
         _see(p.locator("section.model .row[data-row] .label"))
 
@@ -1174,7 +1175,7 @@ def params_probes(state):
         _see(p.locator(f"section[aria-label=plan] .stg.selected[data-stage='{n - 1}']"))
         # as ticked, the group's box is back
         _model(p, "Parameters")
-        p.get_by_role("group", name="Refine").get_by_role("button", name="Standard").click()
+        p.get_by_role("group", name="Refine").get_by_role("button", name=TICKED_WORD).click()
         _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
         assert not p.locator("section.model [data-stage-badge]").count()
 
@@ -1277,12 +1278,12 @@ def params_probes(state):
         assert matrix.nth(2).locator('[data-u="U₃₃"] .ul').inner_text() == "U₃₃"
         # one box, the whole tensor: La's one ADP DOF goes free in one Apply.
         # Under Staged the matrix shows its stage as every group does; under
-        # Standard the box is back. The project keeps the choice (WP-2389), so
+        # the first choice the box is back. The project keeps the choice (WP-2389), so
         # an earlier probe's is set back first
         p.get_by_role("group", name="Refine").get_by_role(
             "button", name=re.compile(r"^Staged")).click()
         _see(matrix.first.locator("td.lk [data-stage-badge]"))
-        p.get_by_role("group", name="Refine").get_by_role("button", name="Standard").click()
+        p.get_by_role("group", name="Refine").get_by_role("button", name=TICKED_WORD).click()
         tensor = p.get_by_role("checkbox", name="refine La's whole Uij", exact=True)
         tensor.click()
         _btn(p.locator(".actions"), "Apply").click()

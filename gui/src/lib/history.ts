@@ -16,6 +16,7 @@
  * of subtracting two node states the client does not have.
  */
 
+import { TICKED, TICKED_STAGE } from "./refine";
 import { fnmatch } from "./fnmatch";
 import { plainFigures, sciAllowed } from "./numslot";
 import { num } from "./table";
@@ -226,8 +227,8 @@ export function nodeLabel(node: HistoryNode): string {
     case "root":
       return "root";
     case "stage":
-      // the action bar's Standard, under either name a build has stored it
-      if (!on && !off && (node.name === "standard" || node.name === "cycle")) return "Standard";
+      // a run of the action bar's first choice
+      if (!on && !off && node.name === TICKED_STAGE) return TICKED.word;
       return node.name || "stage";
     case "set_vary":
       return on ? `free ${on} path${on === 1 ? "" : "s"}`

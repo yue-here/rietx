@@ -64,13 +64,13 @@ against the stored one, so re-applying an untouched document is a no-op and only
 digits a human actually typed reach the model.
 
 **The plan block follows the Refine choice** (WP-2389).  ``ui["refine"]`` in
-``project.json`` is the action bar's choice, Standard or Staged.  On Staged the
-block is the plan, as above.  On Standard it is ``plan none`` with the stored
+``project.json`` is the action bar's choice, Together or Staged.  On Staged the
+block is the plan, as above.  On Together it is ``plan none`` with the stored
 plan below it as comments, so the document shows that no plan runs and loses
 nothing.  Either way the stored plan is the project's, and turning it off never
 edits it::
 
-    # Standard refines every @ parameter together. Uncomment the plan to run it.
+    # Together refines every @ parameter in one fit. Uncomment the plan to run it.
     plan none
     # plan mccusker_default
     # stage scale_bkg   free phases.*.scale, instrument.background.*
@@ -129,11 +129,13 @@ VALUE_DIGITS = 12
 #: writes any ``ui`` key; this module reads it because the plan block states it.
 #: A project with no key is on Staged, which is what a first Refine runs.
 REFINE_KEY = "refine"
-STANDARD, STAGED = "standard", "staged"
+TICKED, STAGED = "ticked", "staged"
+#: The first one's word on screen, held equal to ``gui/src/lib/refine.ts``'s.
+TICKED_WORD = "Together"
 
 #: The line above a plan that is switched off.  It stays a comment when the
 #: lines under ``plan none`` are uncommented.
-_STANDARD_NOTE = ("# Standard refines every @ parameter together. "
+_PLAN_OFF_NOTE = (f"# {TICKED_WORD} refines every @ parameter in one fit. "
                   "Uncomment the plan to run it.")
 
 #: A stage line's trailing ``<key> <number>`` pairs: every :class:`StageSpec`
@@ -491,8 +493,8 @@ def _render_peaks(project) -> list[str]:
 
 
 def refine_choice(doc: ProjectDoc) -> str:
-    """The action bar's Refine choice, :data:`STANDARD` or :data:`STAGED`."""
-    return STANDARD if doc.ui.get(REFINE_KEY) == STANDARD else STAGED
+    """The action bar's Refine choice, :data:`TICKED` or :data:`STAGED`."""
+    return TICKED if doc.ui.get(REFINE_KEY) == TICKED else STAGED
 
 
 def _plan_of(doc: ProjectDoc, geometry: str | None) -> PlanSpec:
@@ -504,11 +506,11 @@ def _plan_of(doc: ProjectDoc, geometry: str | None) -> PlanSpec:
 
 
 def _render_plan(doc: ProjectDoc, geometry: str | None = None) -> list[str]:
-    """The plan block, as comments under ``plan none`` while Standard is chosen."""
+    """The plan block, as comments under ``plan none`` while no plan will run."""
     lines = _plan_lines(doc, geometry)
     if refine_choice(doc) == STAGED:
         return lines
-    return [_STANDARD_NOTE, "plan none", *(f"# {line}" for line in lines)]
+    return [_PLAN_OFF_NOTE, "plan none", *(f"# {line}" for line in lines)]
 
 
 def _plan_lines(doc: ProjectDoc, geometry: str | None) -> list[str]:
@@ -1105,9 +1107,9 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     current_name = current.preset_name(doc.mode, geometry)
     named = parsed.plan_name
     if named is None and not parsed.stages:
-        choice = None if parsed.mode is None else STANDARD
+        choice = None if parsed.mode is None else TICKED
     else:
-        choice = STANDARD if named == "none" else STAGED
+        choice = TICKED if named == "none" else STAGED
     if choice is not None and choice != refine_choice(doc):
         delta.refine = choice
     name_changed = named is not None and named not in (

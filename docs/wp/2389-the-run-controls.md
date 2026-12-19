@@ -1,13 +1,12 @@
-# WP-2389 — the run controls: Standard or Staged, the plan in the text, and what a run leaves on screen
+# WP-2389 — the run controls: what Refine runs, the plan in the text, and what a run leaves on screen
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; waits for Yue's look at the screens
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; Yue approved the screens and the words
 Depends on: —
 Priority: P2 2026-12-19 — the maintainer's own list of GUI improvements, in the open milestone
 
 ## Goal
 
-The action bar's Refine choice reads "Standard" or "Staged (<plan name>)". The Text tab shows
-no live plan while Standard is chosen. A run is answered on screen however fast it was.
+The action bar's Refine choice reads "Together" or "Staged (<plan name>)". The Text tab shows no live plan while the first is chosen. A run is answered on screen however fast it was.
 
 ## Context
 
@@ -27,10 +26,25 @@ no live plan while Standard is chosen. A run is answered on screen however fast 
 "The name of the stage" is read as the name of the selected plan. His words replace two of his
 earlier ones, WP-2227 § Rulings 4 ("Staged plan, 6 stages") and 6 ("As ticked"), amended there.
 
+### Rulings, on the screens (Yue, 2026-12-19, through the shift's coordinator), verbatim
+
+> "go with your leans, except renaming as ticked to standard. I don't want to change all of the
+> other names. Can we say something like "together" or classic? come up with some ideas"
+
+What it settles:
+
+1. "Staged (<plan name>)", the plan as comments, the last-run line, and no marks on the moved
+   values in the Parameters tab all stand as built.
+2. The built-in plans keep their titles ("Standard (profile only)" and the two beside it). The
+   first build had retitled them so "Standard" could name the choice.
+3. The first choice is not "Standard". Shown a list of words the same day, he picked "Together".
+   It is final. It is written once for the page (`gui/src/lib/refine.ts`) and once for the document
+   (`textdoc.py:TICKED_WORD`), held equal by a test. The manual and `gui/STYLE.md` state it too.
+
 ### What was measured before the change
 
 On the fluorapatite example, at 1440 px, the status bar's words for a repeated refine were on
-screen for about 135 ms (Staged) and 180 to 200 ms (Standard), then the bar was empty. The run
+screen for about 135 ms (Staged) and 180 to 200 ms (As ticked), then the bar was empty. The run
 itself took 0.16 to 0.21 s. A repeated refine of a converged model makes one residual evaluation
 and moves no value: the largest shift over esd is exactly 0.0, on fluorapatite and on NAC. So
 "no value changed" is an equality test and needs no threshold.
@@ -68,12 +82,12 @@ the field's programs already end a job on.
   program that rewrites a file people comment in.
 - No source was found that argues comment, delete or off-flag against each other.
 
-### The three designs for the plan block under Standard
+### The three designs for the plan block while no plan will run
 
 | | Absent | Written as comments | Present, with an off line |
 |---|---|---|---|
-| What Apply does with it | an absent block means Standard | reads `plan none` and no stage | must skip live-looking stages |
-| Survives Standard and back | in the project only | in the project, and on screen | yes |
+| What Apply does with it | an absent block means no plan | reads `plan none` and no stage | must skip live-looking stages |
+| Survives off and on | in the project only | in the project, and on screen | yes |
 | On from the text alone | only by typing a whole plan | uncomment, `⌘/` | change one word |
 | What an outside agent concludes | there is no plan | no plan runs, and one is kept | stages that look live and are not |
 | Grammar or stored format | none | none: `plan none` and `#` exist | a new keyword, or a new meaning for one |
@@ -85,7 +99,8 @@ work when typed: `plan none` over live stages is off, and a deleted block is off
 
 ## Settled
 
-Settled by Claude on 2026-12-19, on the measurements and the practice above. Yue's look is open.
+Settled by Claude on 2026-12-19, on the measurements and the practice above, and then shown to
+Yue (§ Rulings, on the screens).
 
 1. **The plan is written as comments under `plan none`.** Grounds: the table. Alternative: the
    block absent, the other half of his sentence.
@@ -97,13 +112,14 @@ Settled by Claude on 2026-12-19, on the measurements and the practice above. Yue
 4. **A run's words are held 500 ms**, Android's figure. Nothing waits for them.
 5. **"Cycles" counts the solver's steps**: residual evaluations less each stage's first, which is
    the start itself. Alternative: evaluations, a word the field does not use.
-6. **Three built-in plans are retitled** from "Standard …" to "IUCr guidelines …", because the bar
-   would have read "Staged (Standard (profile only))". They follow McCusker et al. 1999, the IUCr
-   commission's guidelines. Their names in the API do not change. Open to Yue.
+6. **A title's own brackets become a comma inside the choice's**, as in "Staged (Standard, profile
+   only)", so the button closes one bracket. The title is unchanged everywhere else.
+7. **The stored value is `ticked` and the stage's name stays `cycle`**, so a change of word touches
+   no project and no history node.
 
 ## Non-goals
 
-- Marking the values a run moved in the Parameters tab. It is drawn as an option for Yue.
+- Marking the values a run moved in the Parameters tab. Drawn as an option and declined by Yue.
 - A verdict on a run. A threshold calling a fit better or worse is a trigger
   (`docs/rulings.md` § Triggers).
 - The API's own names: `mccusker_default`, `Project.fit`, `Project.run_stage`.
@@ -111,24 +127,26 @@ Settled by Claude on 2026-12-19, on the measurements and the practice above. Yue
 ## Tasks
 
 - [x] The toggle: two words, the plan's name cut inside its brackets, the row unmoved
-- [x] The text: the plan as comments under Standard, and the text moving the toggle
+- [x] The text: the plan as comments while none will run, and the text moving the toggle
 - [x] The feedback: the words held, the last-run line, its failed, stopped and unchanged forms
 - [x] Two answers drawn over a newer frame (§ Handover log)
 - [x] Tests, the manual, `gui/STYLE.md`, WP-2227's two rulings amended
 - [x] Skill: none. The GUI's choice is not on an agent's surface, and `plan none` is read as before
-- [ ] Yue's look at the screens, and his answers on the open questions
+- [x] Yue's look at the screens (§ Rulings, on the screens)
+- [x] Yue's word for the first choice, "Together", in its two constants, the manual and
+      `gui/STYLE.md`
 
 ## Acceptance
 
 `.venv/bin/python -m pytest tests/test_gui_refine_browser.py tests/test_textdoc.py` with
-playwright installed, and `npm --prefix gui test`. Yue approves the screens.
+playwright installed, and `npm --prefix gui test`. Yue approved the screens and the words on 2026-12-19.
 
 ## Handover log
 
-### 2026-12-19 — built; waits for Yue's look
+### 2026-12-19 — built and approved (PR #2379)
 
-The Refine choice now reads "Standard" or "Staged", with the plan's name in brackets, and a long
-name is cut without moving the row. With Standard chosen the Text tab shows the plan as comments,
+The Refine choice now reads "Together" or "Staged", with the plan's name in brackets, and a long
+name is cut without moving the row. With the first chosen the Text tab shows the plan as comments,
 and uncommenting it there moves the choice back to Staged. A refine that ends in a fifth of a
 second is now seen: its words stay up half a second, and the status bar then keeps a line saying
 what the run did, or that no value changed, until the next one. No stored format changed.
@@ -142,8 +160,7 @@ what the run did, or that no value changed, until the next one. No stored format
 - `gui/src/next`: `lastrun.ts` words the line, `ActionBar.svelte` draws the choice, and
   `Frame.svelte` owns the hold and the saving. `lib/sync.ts:withPlanOf` swaps the plan block and
   keeps an edit elsewhere in the text.
-- The stage a Standard run commits is named `standard`. It was `cycle`, and History shows both as
-  "Standard".
+- History labels a run of the first choice with its word. The stage's stored name stays `cycle`.
 
 *Two defects found on the way, both older than this WP and fixed here.* A run that ended before
 its route answered was reported by the stream first. The answer, which says `running`, was then
@@ -162,6 +179,5 @@ during a run over typed text.
 --prefix gui run build` needs the venv's `bin` first on the PATH. The choice is kept with the
 project now, so a browser test that shares a server sets it back.
 
-**Next:** Yue's look at the screens, then his answers to five questions: the choice's words, the
-three retitled built-in plans, comments against no block, the last-run line, and whether the
-Parameters tab should mark the values a run moved.
+**Next:** nothing is left in this work package. Yue approved the screens and the words, so the
+pull request merges on green.

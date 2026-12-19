@@ -62,7 +62,7 @@ File menu and Settings, and the action bar under the model.
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
 | Set up the model | [Parameters](#parameters) | a phase band's `⋯` changes the space group or adds an atom; the instrument band's `⋯` opens `Source and geometry…` |
-| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes under `Standard`; stages under `Staged` |
+| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes under `Together`; stages under `Staged` |
 | Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
 | Undo | anywhere outside a text field | `⌘Z`, described below |
@@ -734,7 +734,7 @@ using it belong here:
   applying it anyway would silently revert them.
 - Comments do not survive a re-render, because a document regenerated from the
   project has one authority and storing your comments would make two. The tab
-  warns when you have added some. Under `Standard` the plan itself is written
+  warns when you have added some. Under `Together` the plan itself is written
   as [comments](gui-power.md#the-plan-on-and-off).
 
 ## Console

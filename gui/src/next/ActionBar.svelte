@@ -2,7 +2,7 @@
   /**
    * The model panel's one row of actions in the rebuild (WP-2216, rows 18-24
    * of WP-2214's inventory), drawn as the prototype draws it: the word
-   * Refine and the choice of Standard or Staged on the left; the pending
+   * Refine and the choice of what it runs on the left; the pending
    * count, Revert, Apply and the one filled button on the right.
    *
    * It is today's `panels/ActionBar.svelte` with one addition, which is why
@@ -17,7 +17,8 @@
    * a person's to choose, so it is cut with an ellipsis inside its brackets,
    * and where the row wraps never depends on it (WP-2389).
    */
-  import { bracketed, type RefineChoice } from "./words";
+  import { TICKED, TICKED_CALL, type RefineChoice } from "../lib/refine";
+  import { bracketed } from "./words";
 
   let {
     touched = 0,
@@ -65,9 +66,9 @@
 <div class="actions" role="toolbar" aria-label="Actions">
   <span class="vg">Refine
     <span class="segmented" role="group" aria-label="Refine">
-      <button class:on={mode === "standard"} aria-pressed={mode === "standard"}
-        title={'Refine every ticked parameter together until it converges.\np.run_stage(rx.Stage("standard", turn_on=[]))'}
-        onclick={() => onmode("standard")}>Standard</button>
+      <button class:on={mode === "ticked"} aria-pressed={mode === "ticked"}
+        title={`Refine every ticked parameter together until it converges.\n${TICKED_CALL}`}
+        onclick={() => onmode("ticked")}>{TICKED.word}</button>
       <button class="staged" class:on={mode === "staged"} aria-pressed={mode === "staged"}
         title={`Run the project's plan${inStages}.${planName ? `\n${planName}` : ""}\np.fit()`}
         onclick={() => onmode("staged")}>{#if planName}<span>Staged (</span><span

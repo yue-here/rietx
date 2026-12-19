@@ -521,8 +521,8 @@ def test_a_preset_is_stored_through_the_projects_mode(tmp_path, pattern_file,
 
 
 # -- the Refine choice (WP-2389) ---------------------------------------
-def _standard(project) -> str:
-    project.doc.ui[td.REFINE_KEY] = td.STANDARD
+def _ticked(project) -> str:
+    project.doc.ui[td.REFINE_KEY] = td.TICKED
     return td.render(project)
 
 
@@ -532,10 +532,10 @@ def _block(text: str) -> list[str]:
     return lines[at:lines.index("", at)]
 
 
-def test_standard_writes_the_plan_as_comments_and_changes_nothing(project):
+def test_one_fit_writes_the_plan_as_comments_and_changes_nothing(project):
     staged = td.render(project)
     plan = project.doc.plan.model_copy(deep=True)
-    text = _standard(project)
+    text = _ticked(project)
     was = [line for line in staged.splitlines()
            if line.split(" ")[0] in ("plan", "guard", "tolerance", "passes",
                                      "support", "closing", "shift", "stage")]
@@ -547,6 +547,15 @@ def test_standard_writes_the_plan_as_comments_and_changes_nothing(project):
     # and back: the plan is the project's, whichever way Refine runs
     project.doc.ui[td.REFINE_KEY] = td.STAGED
     assert td.render(project) == staged and project.doc.plan == plan
+
+
+def test_the_choices_word_is_one_word(project):
+    """The page's word and the document's note are written once each."""
+    page = (Path(__file__).parents[1] / "gui/src/lib/refine.ts").read_text(encoding="utf-8")
+    assert f'word: "{td.TICKED_WORD}"' in page
+    assert f'REFINE_KEY = "{td.REFINE_KEY}"' in page
+    assert f'"{td.TICKED}" | "{td.STAGED}"' in page
+    assert f"# {td.TICKED_WORD} refines every @" in _ticked(project)
 
 
 def _uncommented(text: str) -> str:
@@ -563,7 +572,7 @@ def _uncommented(text: str) -> str:
 ])
 def test_the_text_alone_turns_the_plan_on(project, turn_on):
     plan = project.doc.plan.model_copy(deep=True)
-    delta, errors = _changes(turn_on(_standard(project)), project)
+    delta, errors = _changes(turn_on(_ticked(project)), project)
     assert errors == []
     assert delta.refine == td.STAGED and delta.plan is None
     calls = td.apply(project, delta)
@@ -587,7 +596,7 @@ def test_the_text_alone_turns_the_plan_off_and_keeps_it(project, turn_off):
     """`plan none`, the block commented out, and the block deleted."""
     plan = project.doc.plan.model_copy(deep=True)
     delta, errors = _changes(turn_off(td.render(project)), project)
-    assert errors == [] and delta.refine == td.STANDARD and delta.plan is None
+    assert errors == [] and delta.refine == td.TICKED and delta.plan is None
     td.apply(project, delta)
     assert project.doc.plan == plan and "plan none" in td.render(project)
 
@@ -598,7 +607,7 @@ def test_a_fragment_has_no_opinion_on_the_plan(project):
 
 
 def test_a_plan_edited_under_plan_none_is_kept_and_stays_off(project):
-    text = _uncommented(_standard(project)).replace("plan none\n", "")
+    text = _uncommented(_ticked(project)).replace("plan none\n", "")
     text = _edit(text, "plan", "plan none")
     text = "\n".join(line for line in text.splitlines()
                      if not line.startswith("stage cell")) + "\n"

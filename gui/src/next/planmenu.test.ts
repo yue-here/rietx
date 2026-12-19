@@ -15,7 +15,7 @@ const SERIES = "For a series. Stage two patterns or more under Series first.";
 const TUBE = "For an X-ray tube. This project's source is neutrons.";
 /** What the route answers on a neutron project, cut to one plan a group. */
 const ROUTE: PresetRow[] = [
-  { name: "mccusker_default", title: "IUCr guidelines (profile only)", description: "IUCr order",
+  { name: "mccusker_default", title: "Standard (profile only)", description: "IUCr order",
     modes: ["rietveld"], group: "general", unavailable: null },
   { name: "pawley_default", title: "Pawley whole-pattern", description: "Pawley",
     modes: ["pawley"], group: "general", unavailable: null },

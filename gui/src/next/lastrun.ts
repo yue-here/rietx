@@ -14,14 +14,12 @@
  * or Pawley run refines intensities no parameter lists, so it is never said to
  * have changed or refined nothing: its numbers are given instead.
  */
+import { TICKED, TICKED_STAGE } from "../lib/refine";
 import type { RunState } from "../lib/stream";
 
 /** The least time a run's words and the button's `Refining…` stay up. Android's
  *  ContentLoadingProgressBar holds its bar 500 ms for the same reason. */
 export const MIN_RUN_MS = 500;
-
-/** The name of the one stage a Standard refine runs. */
-export const STANDARD_STAGE = "standard";
 
 export interface LastRun {
   text: string;
@@ -52,11 +50,17 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** The choice as the action bar names it, or the one stage run by hand. */
 function whatRan(r: RunState["run"]): string {
   if (r.kind === "stage") {
-    return !r.name || r.name === STANDARD_STAGE ? "Standard" : `Stage ${r.name}`;
+    return !r.name || r.name === TICKED_STAGE ? TICKED.ran : `Stage ${r.name}`;
   }
   if (r.how?.ran === "one_stage") return "Staged, in one stage";
   const n = r.completed_stages?.length ?? 0;
   return n ? `Staged, ${plural(n, "stage")}` : "Staged";
+}
+
+/** The same, as the subject of "failed". */
+function failing(r: RunState["run"]): string {
+  const what = whatRan({ ...r, completed_stages: [] });
+  return what === TICKED.ran ? TICKED.runs : what;
 }
 
 const WHAT: Record<string, string> = {
@@ -75,7 +79,7 @@ export function lastRun(frame: RunState | null): LastRun | null {
   if (r.status === "failed") {
     // the exception's class is the Console's business, not the reader's
     const why = (r.error?.message ?? "").replace(/^\w*(Error|Exception): /, "");
-    const what = refined ? whatRan({ ...r, completed_stages: [] }) : WHAT[r.kind ?? ""] ?? "The run";
+    const what = refined ? failing(r) : WHAT[r.kind ?? ""] ?? "The run";
     return { text: `${what} failed${time && ` after ${time}`}${why && `: ${why}`}`, detail: "", failed: true };
   }
   if (!refined) return null;

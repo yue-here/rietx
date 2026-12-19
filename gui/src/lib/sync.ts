@@ -182,7 +182,7 @@ export function reduce(state: SyncState, event: SyncEvent): SyncState {
 /**
  * `buffer` with its plan block replaced by `render`'s, or null where the
  * buffer's block was edited and `replace` does not say to take it. A block
- * deleted whole, which states Standard, goes back above the model. The server
+ * deleted whole, which turns the plan off, goes back above the model. The server
  * validates the whole document at Apply whatever this returns.
  */
 export function withPlanOf(base: string, render: string, buffer: string,

@@ -163,7 +163,7 @@ function classify(word: string, opening: boolean): Token {
 /** The words that open a line of the plan block (`textdoc.py:_plan_lines`). */
 const PLAN_WORDS = "plan|guard|tolerance|passes|support|closing|shift|stage";
 /** A line of the plan block commented out: the server writes these back while
- *  Standard is chosen, so the `#` is no comment of the person's (WP-2389). */
+ *  no plan will run, so the `#` is no comment of the person's (WP-2389). */
 const PLAN_COMMENT = new RegExp(`^#\\s?(${PLAN_WORDS})\\b`);
 const PLAN_LINE = new RegExp(`^(#\\s?)*(${PLAN_WORDS})\\b`);
 

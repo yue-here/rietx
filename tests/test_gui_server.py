@@ -4027,7 +4027,7 @@ def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
     that decides the words is a converged model refined again."""
     session, client = blank
     project = _open(session, tmp_path / "moves.rex", pattern_file)
-    standard = {"kind": "stage", "stage": {"name": "standard", "turn_on": []}}
+    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
 
     def run(body) -> dict:
         assert client.post("/api/run", body)[0] == 200
@@ -4045,23 +4045,23 @@ def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
     # refined until it stops moving: equality, with no tolerance
     for _ in range(5):
         before = {r.path: r.value for r in project.parameters()}
-        again = run(standard)
+        again = run(ticked)
         still = before == {r.path: r.value for r in project.parameters()}
         assert (again["moves"]["n_moved"] == 0) is still
         if still:
             break
-    assert still, "a repeated Standard run never came to rest"
+    assert still, "a repeated run never came to rest"
     assert again["moves"]["max_shift"] is None and again["moves"]["cycles"] == 0
 
     # an edit drops the result, and the Rwp before it is still the one to quote
     assert client.patch("/api/params", {"values": {"phases.0.cell.a": 4.1565}})[0] == 200
-    edited = run(standard)
+    edited = run(ticked)
     assert edited["moves"]["rwp_before"] == again["rwp"]
     assert edited["moves"]["n_moved"] > 0
 
     # other channels: the two Rwp do not compare
     assert client.post("/api/project", {"excluded_regions": [[10.0, 10.5]]})[0] == 200
-    assert run(standard)["moves"]["rwp_before"] is None
+    assert run(ticked)["moves"]["rwp_before"] is None
 
     # a checkout leaves the state the run describes
     root = next(n["id"] for n in client.get("/api/history")[1]["nodes"]
@@ -4077,7 +4077,7 @@ def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
     intensities with no parameter free (WP-2389)."""
     session, client = blank
     project = _open(session, tmp_path / "atoms.rex", pattern_file)
-    standard = {"kind": "stage", "stage": {"name": "standard", "turn_on": []}}
+    ticked = {"kind": "stage", "stage": {"name": "cycle", "turn_on": []}}
 
     def run(body) -> dict:
         assert client.post("/api/run", body)[0] == 200
@@ -4091,7 +4091,7 @@ def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
             project.refinement.set_vary(row.path, False)
     project.refinement.set_vary("phases.*.atoms.*.dof.*", True)
     before = {r.path: r.value for r in project.parameters()}
-    moves = run(standard)
+    moves = run(ticked)
     after = {r.path: r.value for r in project.parameters()}
     assert {p for p in after if after[p] != before[p]}, "the run moved no atom"
     assert moves["n_moved"] > 0 and not moves["intensities"]
@@ -4099,7 +4099,7 @@ def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
 
     project.refinement.set_vary("phases.*.atoms.*.dof.*", False)
     assert client.post("/api/project", {"mode": "pawley"})[0] == 200
-    moves = run(standard)
+    moves = run(ticked)
     assert moves["n_free"] == 0 and moves["intensities"]
 
 

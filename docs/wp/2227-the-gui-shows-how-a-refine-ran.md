@@ -70,7 +70,8 @@ the same date):
    convergence. That is a standard refinement, and its behaviour stays. In the field a cycle is
    one least-squares iteration, so only the words were wrong. Its tooltip reads "Refine every
    ticked parameter together until it converges.", with the Python call on the second line.
-   *Replaced 2026-12-19 by his own word, "Standard"; WP-2389. The tooltip stays.*
+   *Replaced 2026-12-19: "As ticked" goes, and his word for it is "Together"; WP-2389 § Rulings. The
+   tooltip stays.*
 7. **The "As ticked" tooltip names no other program**, such as GSAS-II or TOPAS. This is a
    wording note on that one tooltip. On 2026-11-22 the branch first widened it into a rule for
    all GUI text, with a `gui/STYLE.md` line, a vitest and VESTA cut from the 3D viewer's

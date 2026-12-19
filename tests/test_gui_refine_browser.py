@@ -15,6 +15,7 @@ import pytest
 
 playwright = pytest.importorskip("playwright")
 
+from rietx.gui.textdoc import TICKED_WORD  # noqa: E402
 from tests.test_gui_inventory_browser import (  # noqa: E402
     _btn,
     _edit_a_value,
@@ -89,7 +90,7 @@ def _text_tab(page) -> None:
 def _boxes(page) -> dict:
     """Where the bar's fixed parts stand."""
     return {name: page.locator(sel).bounding_box() for name, sel in (
-        ("standard", ".actions .segmented button:first-child"),
+        ("first", ".actions .segmented button:first-child"),
         ("revert", ".actions .go button:first-of-type"), ("refine", ".actions .refine"))}
 
 
@@ -100,7 +101,7 @@ def test_a_long_plan_name_is_cut_inside_its_brackets_and_moves_nothing(
     page = _open(browser, url, width=width)
     try:
         staged = _choice(page, "Staged")
-        playwright.sync_api.expect(staged).to_have_text("Staged (IUCr guidelines, profile only)")
+        playwright.sync_api.expect(staged).to_have_text("Staged (Standard, profile only)")
         before = _boxes(page)
         # the plan becomes one saved under a long name, as Save as new plan does
         plan = client.get("/api/plan")[1]["plan"]
@@ -134,15 +135,15 @@ def test_the_choice_and_the_text_never_disagree(browser, served):  # noqa: F811
     try:
         _text_tab(page)
         assert "plan none" not in _text(page)
-        _choice(page, "Standard").click()
+        _choice(page, TICKED_WORD).click()
         page.locator(".cm-line", has_text="plan none").wait_for()
         assert "# plan mccusker_default" in _text(page)
-        assert client.get("/api/project")[1]["doc"]["ui"]["refine"] == "standard"
+        assert client.get("/api/project")[1]["doc"]["ui"]["refine"] == "ticked"
 
         # the choice is kept with the project
         page.reload()
         page.wait_for_selector(".actions .segmented")
-        _pressed(page, "Standard")
+        _pressed(page, TICKED_WORD)
         _text_tab(page)
 
         # the text alone: the plan's lines uncommented with the editor's own key
@@ -156,9 +157,9 @@ def test_the_choice_and_the_text_never_disagree(browser, served):  # noqa: F811
         _pressed(page, "Staged")
         assert "will not survive" not in page.locator("section.model").inner_text()
         # a typed choice pressed back is taken out of the text
-        _choice(page, "Standard").click()
+        _choice(page, TICKED_WORD).click()
         page.locator(".cm-line", has_text="# plan mccusker_default").wait_for()
-        _pressed(page, "Standard")
+        _pressed(page, TICKED_WORD)
         playwright.sync_api.expect(page.locator(".actions .pending")).to_have_text("")
 
         # typed and applied: the project's choice moves
@@ -187,8 +188,8 @@ def test_refine_runs_the_choice_the_text_was_just_given(browser, served):  # noq
         page.keyboard.press("Shift+Home")
         page.keyboard.type("plan none")
         page.locator("button.refine").click()
-        _wait_slot(page, "^Standard: ")
-        _pressed(page, "Standard")
+        _wait_slot(page, "^Refined together: ")
+        _pressed(page, TICKED_WORD)
         assert client.get("/api/run/state")[1]["run"]["kind"] == "stage"
         assert not page.errors, page.errors
     finally:
@@ -199,19 +200,19 @@ def test_a_run_too_fast_to_see_is_held_and_then_answered(browser, served):  # no
     url, client = served
     page = _open(browser, url)
     try:
-        _choice(page, "Standard").click()
+        _choice(page, TICKED_WORD).click()
         refine = page.locator("button.refine")
         for _ in range(5):  # until the model is at rest
             refine.click()
             playwright.sync_api.expect(refine).to_have_text("Refine")
-            if "no value changed" in _wait_slot(page, "^Standard: "):
+            if "no value changed" in _wait_slot(page, "^Refined together: "):
                 break
         page.evaluate(WATCH)
         refine.click()
         playwright.sync_api.expect(refine).to_have_text("Refining…")
         playwright.sync_api.expect(refine).to_have_text("Refine")
-        line = _wait_slot(page, "^Standard: ")
-        assert re.fullmatch(r"Standard: no value changed\. The fit had already converged\. "
+        line = _wait_slot(page, "^Refined together: ")
+        assert re.fullmatch(r"Refined together: no value changed\. The fit had already converged\. "
                             r"Rwp \d+\.\d\d %, \d+\.\d\d s", line), line
         log = page.evaluate("window.__slot")
         running = next(t for t, words in log if words == "Refining the ticked parameters")
@@ -221,13 +222,13 @@ def test_a_run_too_fast_to_see_is_held_and_then_answered(browser, served):  # no
         page.wait_for_timeout(1500)
         assert _slot(page) == line
         page.reload()
-        assert _wait_slot(page, "^Standard: ") == line
+        assert _wait_slot(page, "^Refined together: ") == line
         _edit_a_value(page)
         assert _slot(page) == line
         # the next run answers with what moved
         refine.click()
-        moved = _wait_slot(page, "^Standard: .*→")
-        assert re.fullmatch(r"Standard: Rwp [\d.]+ → [\d.]+ %, largest shift .* esd, "
+        moved = _wait_slot(page, "^Refined together: .*→")
+        assert re.fullmatch(r"Refined together: Rwp [\d.]+ → [\d.]+ %, largest shift .* esd, "
                             r"\d+ cycles?, [\d.]+ s", moved), moved
         title = page.locator("footer.statusbar .run").get_attribute("title")
         assert "The largest shift is " in title
@@ -269,7 +270,7 @@ def test_a_stopped_run_says_what_the_model_keeps(browser, served, monkeypatch): 
     monkeypatch.setattr(Project, "run_stage", slow)
     page = _open(browser, url)
     try:
-        _choice(page, "Standard").click()
+        _choice(page, TICKED_WORD).click()
         page.locator("button.refine").click()
         _wait_slot(page, "^Refining the ticked parameters")
         # a choice made while it runs is kept with the project once it ends
@@ -300,15 +301,15 @@ def test_a_failed_run_gives_its_reason_until_the_next(browser, served, monkeypat
     try:
         with monkeypatch.context() as patch:
             patch.setattr(Project, "run_stage", broken)
-            _choice(page, "Standard").click()
+            _choice(page, TICKED_WORD).click()
             page.locator("button.refine").click()
             # it fails before the run route has answered, so the frame that says
             # so reaches the page first, and the answer must not undo it
-            line = _wait_slot(page, "^Standard failed")
-        assert re.fullmatch(r"Standard failed after [\d.]+ s: no reflection in range", line), line
+            line = _wait_slot(page, "^Refining together failed")
+        assert re.fullmatch(r"Refining together failed after [\d.]+ s: no reflection in range", line), line
         assert "bad" in page.locator("footer.statusbar .run").get_attribute("class")
         page.locator("button.refine").click()
-        _wait_slot(page, "^Standard: ")
+        _wait_slot(page, "^Refined together: ")
         assert "bad" not in page.locator("footer.statusbar .run").get_attribute("class")
         assert not page.errors, page.errors
     finally:

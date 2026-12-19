@@ -22,7 +22,7 @@
   import { canApply, editedLines, initial, reduce, type Problem,
            type SyncEvent } from "../lib/sync";
   import type { TextDraft } from "../lib/recovery";
-  import type { RefineChoice } from "./words";
+  import type { RefineChoice } from "../lib/refine";
   import { PreviewQueue, type PreviewAnswer } from "../lib/interactive";
   import type { Curves } from "rxplot";
   // types only: the boot chunk still has no CodeMirror

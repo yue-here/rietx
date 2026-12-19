@@ -1171,7 +1171,7 @@ class PlanInfo:
 #: Per-preset guidance.  Keys are held in bijection with PLAN_PRESETS by a test.
 PLAN_INFO: dict[str, PlanInfo] = {
     "mccusker_default": PlanInfo(
-        title="IUCr guidelines (profile only)",
+        title="Standard (profile only)",
         description=(
             "The IUCr guideline's turn-on order (McCusker et al., 1999). It "
             "frees the scale and background, then the zero shift, then the "
@@ -1187,7 +1187,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "converges the parameters everything else depends on."),
     ),
     "mccusker_structural": PlanInfo(
-        title="IUCr guidelines + structure",
+        title="Standard + structure",
         description=(
             "The standard order continued into the structure. It frees the "
             "atomic coordinates along the directions the site symmetry leaves "
@@ -1201,7 +1201,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "Set and hold the profile first, as for `mccusker_default`."),
     ),
     "magnetic_structural": PlanInfo(
-        title="IUCr guidelines + structure + magnetic moments",
+        title="Standard + structure + magnetic moments",
         description=(
             "The structural order with the magnetic moments refined from the "
             "start. After the scale and background, the moment moduli refine "

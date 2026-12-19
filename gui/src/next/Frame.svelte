@@ -32,6 +32,7 @@
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
+  import { REFINE_KEY, TICKED, TICKED_CALL, TICKED_STAGE, refineChoice, type RefineChoice } from "../lib/refine";
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
@@ -62,7 +63,7 @@
   import { arrowStep, type SeriesView } from "./seriespattern";
   import History from "./History.svelte";
   import { howComment, howWords } from "./howran";
-  import { MIN_RUN_MS, STANDARD_STAGE, lastRun } from "./lastrun";
+  import { MIN_RUN_MS, lastRun } from "./lastrun";
   import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, REPORT_HELP, WORKFLOW_HELP } from "./helpbox";
   import Keys from "./Keys.svelte";
   import Menu, { type MenuAt } from "./Menu.svelte";
@@ -75,7 +76,6 @@
   import { dropsFor, type StatusReadout } from "./readout";
   import Settings from "./Settings.svelte";
   import Start from "./Start.svelte";
-  import { REFINE_KEY, refineChoice, type RefineChoice } from "./words";
   import { BOTTOM_TABS, GRAPH_TABS, MODEL_TABS,
            type BottomTab, type GraphTab, type ModelTab } from "./tabs";
 
@@ -1343,8 +1343,8 @@
     }
   }
 
-  /** The action bar's primary: apply the pending edits, then refine. Standard
-   *  is one stage on what is ticked; Staged is the project's plan. The bar's
+  /** The action bar's primary: apply the pending edits, then refine. One
+   *  choice is one stage on what is ticked; Staged is the project's plan. The bar's
    *  choice is read after the edits apply, since the Text tab's may change it. */
   async function refine(choice?: RefineChoice) {
     if (refining || busy || noPhases || invalid || !project) return;
@@ -1354,8 +1354,8 @@
       if ((choice ?? refineMode) === "staged") {
         await startRun({ kind: "fit" }, "p.fit()");
       } else {
-        await startRun({ kind: "stage", stage: { name: STANDARD_STAGE, turn_on: [] } },
-                       `p.run_stage(rx.Stage("${STANDARD_STAGE}", turn_on=[]))`);
+        await startRun({ kind: "stage", stage: { name: TICKED_STAGE, turn_on: [] } },
+                       TICKED_CALL);
       }
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
@@ -1607,8 +1607,8 @@
       run: () => undoWindow(true) },
     { id: "redo", label: "Redo", echo: "", key: mod === "⌘" ? "⇧⌘Z" : "Ctrl+Shift+Z",
       disabled: !canRedo, run: () => undoWindow(false) },
-    { id: "standard", label: "Run a Standard refine", echo: 'p.run_stage(rx.Stage("standard", turn_on=[]))',
-      disabled: !project || busy || noPhases || !!invalid, run: () => refine("standard") },
+    { id: "ticked", label: TICKED.command, echo: TICKED_CALL,
+      disabled: !project || busy || noPhases || !!invalid, run: () => refine("ticked") },
     { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
       echo: "", disabled: !project, run: toggleHistory },
     ...MODEL_TABS.map((t): Command => ({

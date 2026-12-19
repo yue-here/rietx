@@ -23,6 +23,7 @@ import re
 import pytest
 
 from rietx.gui import GuiSession
+from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -1650,7 +1651,7 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # a group's box shows as ticked; under the staged plan its stage's
         # badge stands in its place (WP-2378, inventory row 97)
         page.get_by_role("group", name="Refine").get_by_role(
-            "button", name="Standard", exact=True).click()
+            "button", name=TICKED_WORD, exact=True).click()
         page.locator('section.model input[aria-label="refine the background group"]').click()
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '4 pending'")
