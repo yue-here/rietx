@@ -432,7 +432,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2457",
+     "where": "src/rietx/indexing/engines.py:2460",
      "level": "warning",
      "function": "budget_exhausted_diagnostic",
      "guards": [],
@@ -462,7 +462,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2389",
+     "where": "src/rietx/indexing/engines.py:2392",
      "level": "info",
      "function": "candidates_truncated_diagnostic",
      "guards": [],
@@ -712,7 +712,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:1349",
+     "where": "src/rietx/indexing/engines.py:1352",
      "level": "info",
      "function": "inlier_retry_diagnostic",
      "guards": [],
@@ -922,7 +922,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2346",
+     "where": "src/rietx/indexing/engines.py:2349",
      "level": "warning",
      "function": "incomplete_diagnostic",
      "guards": [],
@@ -954,7 +954,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:1331",
+     "where": "src/rietx/indexing/engines.py:1334",
      "level": "info",
      "function": "shift_allowance_diagnostic",
      "guards": [],
@@ -1023,7 +1023,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:1436",
+     "where": "src/rietx/indexing/engines.py:1439",
      "level": "info",
      "function": "shift_from_pairs_diagnostic",
      "guards": [],
@@ -1090,7 +1090,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2407",
+     "where": "src/rietx/indexing/engines.py:2410",
      "level": "info",
      "function": "single_engine_diagnostic",
      "guards": [],
@@ -1291,7 +1291,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:1416",
+     "where": "src/rietx/indexing/engines.py:1419",
      "level": "info",
      "function": "weak_line_retry_diagnostic",
      "guards": [],
@@ -2611,12 +2611,14 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_MIN_VOLUME",
-   "where": "src/rietx/indexing/engines.py:107",
+   "where": "src/rietx/indexing/engines.py:110",
    "shape": "scalar",
    "value": "15.0",
    "n_numbers": 1,
    "walked_by_audit": true,
-   "cites": [],
+   "cites": [
+    "WP-2249"
+   ],
    "tier_now": "unaudited",
    "read_by": [
     "indexing.consensus.caveats_for",
@@ -2634,7 +2636,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_SEARCH_LINES",
-   "where": "src/rietx/indexing/engines.py:140",
+   "where": "src/rietx/indexing/engines.py:143",
    "shape": "scalar",
    "value": "20",
    "n_numbers": 1,
@@ -2656,7 +2658,7 @@
   },
   {
    "name": "rietx.indexing.engines.SEARCH_POOL_MULTIPLE",
-   "where": "src/rietx/indexing/engines.py:164",
+   "where": "src/rietx/indexing/engines.py:167",
    "shape": "scalar",
    "value": "2",
    "n_numbers": 1,
@@ -2677,7 +2679,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_N_UNINDEXED",
-   "where": "src/rietx/indexing/engines.py:173",
+   "where": "src/rietx/indexing/engines.py:176",
    "shape": "scalar",
    "value": "2",
    "n_numbers": 1,
@@ -2698,7 +2700,7 @@
   },
   {
    "name": "rietx.indexing.engines.INLIER_FRACTION",
-   "where": "src/rietx/indexing/engines.py:205",
+   "where": "src/rietx/indexing/engines.py:208",
    "shape": "scalar",
    "value": "0.6",
    "n_numbers": 1,
@@ -2722,7 +2724,7 @@
   },
   {
    "name": "rietx.indexing.engines.WEAK_LINE_RETRY_FLOOR",
-   "where": "src/rietx/indexing/engines.py:220",
+   "where": "src/rietx/indexing/engines.py:223",
    "shape": "scalar",
    "value": "0.05",
    "n_numbers": 1,
@@ -2746,7 +2748,7 @@
   },
   {
    "name": "rietx.indexing.engines.INLIER_DOF_MARGIN",
-   "where": "src/rietx/indexing/engines.py:226",
+   "where": "src/rietx/indexing/engines.py:229",
    "shape": "scalar",
    "value": "4",
    "n_numbers": 1,
@@ -2765,7 +2767,7 @@
   },
   {
    "name": "rietx.indexing.engines.ANCHOR_LINES",
-   "where": "src/rietx/indexing/engines.py:237",
+   "where": "src/rietx/indexing/engines.py:240",
    "shape": "scalar",
    "value": "5",
    "n_numbers": 1,
@@ -2786,7 +2788,7 @@
   },
   {
    "name": "rietx.indexing.engines.DRIVEN_MIN_LINES",
-   "where": "src/rietx/indexing/engines.py:243",
+   "where": "src/rietx/indexing/engines.py:246",
    "shape": "scalar",
    "value": "6",
    "n_numbers": 1,
@@ -2805,7 +2807,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_UNKNOWN_SHIFT_DEG",
-   "where": "src/rietx/indexing/engines.py:281",
+   "where": "src/rietx/indexing/engines.py:284",
    "shape": "scalar",
    "value": "0.05",
    "n_numbers": 1,
@@ -2830,7 +2832,7 @@
   },
   {
    "name": "rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM",
-   "where": "src/rietx/indexing/engines.py:305",
+   "where": "src/rietx/indexing/engines.py:308",
    "shape": "scalar",
    "value": "1.0",
    "n_numbers": 1,
@@ -2851,7 +2853,7 @@
   },
   {
    "name": "rietx.indexing.engines.WIDTH_ALLOWANCE_QUANTILE",
-   "where": "src/rietx/indexing/engines.py:308",
+   "where": "src/rietx/indexing/engines.py:311",
    "shape": "scalar",
    "value": "0.25",
    "n_numbers": 1,
@@ -2870,7 +2872,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_BUDGET_SECONDS",
-   "where": "src/rietx/indexing/engines.py:311",
+   "where": "src/rietx/indexing/engines.py:314",
    "shape": "scalar",
    "value": "30.0",
    "n_numbers": 1,
@@ -2889,7 +2891,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_MAX_CANDIDATES",
-   "where": "src/rietx/indexing/engines.py:331",
+   "where": "src/rietx/indexing/engines.py:334",
    "shape": "scalar",
    "value": "12",
    "n_numbers": 1,
@@ -2912,7 +2914,7 @@
   },
   {
    "name": "rietx.indexing.engines.ENGINE_POOL_MULTIPLE",
-   "where": "src/rietx/indexing/engines.py:346",
+   "where": "src/rietx/indexing/engines.py:349",
    "shape": "scalar",
    "value": "5",
    "n_numbers": 1,
@@ -2933,7 +2935,7 @@
   },
   {
    "name": "rietx.indexing.engines.MIN_AGREEMENT",
-   "where": "src/rietx/indexing/engines.py:352",
+   "where": "src/rietx/indexing/engines.py:355",
    "shape": "scalar",
    "value": "2",
    "n_numbers": 1,
@@ -2956,7 +2958,7 @@
   },
   {
    "name": "rietx.indexing.engines.PROVISIONAL_STREAM_TOP",
-   "where": "src/rietx/indexing/engines.py:840",
+   "where": "src/rietx/indexing/engines.py:843",
    "shape": "scalar",
    "value": "3",
    "n_numbers": 1,
@@ -2975,7 +2977,7 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MAX_CONDITION",
-   "where": "src/rietx/indexing/engines.py:907",
+   "where": "src/rietx/indexing/engines.py:910",
    "shape": "scalar",
    "value": "1000000.0",
    "n_numbers": 1,
@@ -2994,7 +2996,7 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MIN_DEFECT",
-   "where": "src/rietx/indexing/engines.py:914",
+   "where": "src/rietx/indexing/engines.py:917",
    "shape": "scalar",
    "value": "1e-06",
    "n_numbers": 1,
@@ -3013,7 +3015,7 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MARGIN",
-   "where": "src/rietx/indexing/engines.py:918",
+   "where": "src/rietx/indexing/engines.py:921",
    "shape": "scalar",
    "value": "1e-06",
    "n_numbers": 1,
@@ -3032,7 +3034,7 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MAX_SHARE",
-   "where": "src/rietx/indexing/engines.py:921",
+   "where": "src/rietx/indexing/engines.py:924",
    "shape": "scalar",
    "value": "0.5",
    "n_numbers": 1,
@@ -3051,7 +3053,7 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MIN_ROWS",
-   "where": "src/rietx/indexing/engines.py:928",
+   "where": "src/rietx/indexing/engines.py:931",
    "shape": "scalar",
    "value": "15000",
    "n_numbers": 1,
@@ -3072,7 +3074,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_VOLUME_CEILING",
-   "where": "src/rietx/indexing/engines.py:1293",
+   "where": "src/rietx/indexing/engines.py:1296",
    "shape": "scalar",
    "value": "8000.0",
    "n_numbers": 1,
@@ -3091,7 +3093,7 @@
   },
   {
    "name": "rietx.indexing.engines.IDENTITY_CHANGE",
-   "where": "src/rietx/indexing/engines.py:1706",
+   "where": "src/rietx/indexing/engines.py:1709",
    "shape": "tuple",
    "value": "((1, 0, 0), (0, 1, 0), (0, 0, 1))",
    "n_numbers": 9,
@@ -3110,7 +3112,7 @@
   },
   {
    "name": "rietx.indexing.engines.SAME_SOLUTION_RTOL",
-   "where": "src/rietx/indexing/engines.py:1755",
+   "where": "src/rietx/indexing/engines.py:1758",
    "shape": "scalar",
    "value": "0.001",
    "n_numbers": 1,
@@ -3129,7 +3131,7 @@
   },
   {
    "name": "rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2486",
+   "where": "src/rietx/indexing/engines.py:2489",
    "shape": "scalar",
    "value": "120.0",
    "n_numbers": 1,
@@ -3151,7 +3153,7 @@
   },
   {
    "name": "rietx.indexing.engines.VALIDATION_RESERVE_FRACTION",
-   "where": "src/rietx/indexing/engines.py:2526",
+   "where": "src/rietx/indexing/engines.py:2529",
    "shape": "scalar",
    "value": "0.15",
    "n_numbers": 1,
@@ -3175,7 +3177,7 @@
   },
   {
    "name": "rietx.indexing.engines.SEARCH_PRESET_INFO",
-   "where": "src/rietx/indexing/engines.py:2560",
+   "where": "src/rietx/indexing/engines.py:2563",
    "shape": "dict",
    "value": "{'quick': SearchPresetInfo(title='Quick (default)', description=f'All registered engines, all requested systems in SYSTEM_ORDER, with a whole-run ceiling of {QU",
    "n_numbers": 4,
@@ -3194,7 +3196,7 @@
   },
   {
    "name": "rietx.indexing.engines.MEASURED_VALIDATION_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2629",
+   "where": "src/rietx/indexing/engines.py:2632",
    "shape": "tuple",
    "value": "(0.6, 44.0)",
    "n_numbers": 2,
@@ -3216,7 +3218,7 @@
   },
   {
    "name": "rietx.indexing.engines.MEASURED_TYPICAL_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2640",
+   "where": "src/rietx/indexing/engines.py:2643",
    "shape": "tuple",
    "value": "(4.0, 440.0)",
    "n_numbers": 2,
@@ -3237,7 +3239,7 @@
   },
   {
    "name": "rietx.indexing.engines.CEILING_GRANULARITY_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2651",
+   "where": "src/rietx/indexing/engines.py:2654",
    "shape": "scalar",
    "value": "10.0",
    "n_numbers": 1,
