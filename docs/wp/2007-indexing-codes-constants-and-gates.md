@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-07 — part 1 merged (PR #1591): the inventory, proposed tiers, the best_or_none call sites and the clash table; the inventory's refresh (twelve unjudged items), then the batch to the maintainer
+Milestone: generality · Status: 🔄 2026-12-19 — claimed by a ghostshift runner (MacBook-Air-9db21f): the inventory refresh, then the batch to Mike
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
