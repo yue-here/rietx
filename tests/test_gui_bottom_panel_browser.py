@@ -220,15 +220,36 @@ def _ink(page, row: str, scale: int = 2) -> tuple[list, list]:
         top = int(y * scale)
         cut = shot[top:int(np.ceil((y + h) * scale)), int(x * scale):int(np.ceil((x + w) * scale))]
         off = np.abs(cut - cut[0, 0]).max(axis=(1, 2))
+        if off.max() < 20:
+            return None  # an icon that shows on hover alone
         inked = np.flatnonzero(off > off.max() / 2)
         return float(top + inked[0]) / scale, float(top + inked[-1] + 1) / scale
 
-    return [(t[0], *rows(t)) for t in texts], [rows(i) for i in icons]
+    return [(t[0], *rows(t)) for t in texts], [at for i in icons if (at := rows(i))]
 
 
-def _spread(texts: list) -> float:
+def _lined_up(page, row: str, where: str) -> list:
+    """The rule of `gui/STYLE.md` § Type: the words of a row share one baseline,
+    and an icon beside them is centred on their capitals."""
+    texts, icons = _ink(page, row)
     feet = [foot for _, _, foot in texts]
-    return max(feet) - min(feet)
+    assert max(feet) - min(feet) <= 0.5, (where, texts)
+    middle = np.median([(top + foot) / 2 for _, top, foot in texts])
+    assert all(abs((a + b) / 2 - middle) <= 0.75 for a, b in icons), (where, middle, icons)
+    return texts
+
+
+def _run_says(page, stage, *, running: bool, holds: str) -> None:
+    """Tell a page opened with `STREAM` what the run is doing."""
+    page.evaluate("f => __state(f)", {
+        "state": "running" if running else "idle", "project": None, "head": None,
+        "run": {"kind": "fit", "status": None if running else "converged", "stage": stage,
+                "stage_index": None, "n_stages": None, "node_id": None,
+                "completed_stages": [], "error": None}})
+    page.wait_for_function(
+        "([w, on]) => document.querySelector('footer.statusbar .run').textContent.includes(w)"
+        " && document.querySelector('.stopslot button').disabled !== on", arg=[holds, running])
+    _frames(page)
 
 
 @pytest.mark.parametrize("density", ["reading", None, "compact"])
@@ -240,27 +261,13 @@ def test_the_status_bar_s_words_share_a_baseline(browser, gui, density):  # noqa
     client.post("/api/settings", {"ui": {"density": density}})
     page = _open_next(browser, url, 1440, scale=2, script=STREAM)
     page.wait_for_selector("footer.statusbar button.findings")
-    run = {"kind": "fit", "status": None, "stage": None, "stage_index": None, "n_stages": None,
-           "node_id": None, "completed_stages": [], "error": None}
-
-    def said(state, stage, holds):
-        page.evaluate("f => __state(f)", {"state": state, "run": run | {
-            "stage": stage, "status": None if state == "running" else "converged"},
-            "project": None, "head": None})
-        page.wait_for_function(
-            "w => document.querySelector('footer.statusbar').innerText.includes(w)", arg=holds)
-        _frames(page)
 
     def check(where, *words):
-        texts, icons = _ink(page, "footer.statusbar")
+        texts = _lined_up(page, "footer.statusbar", where)
         assert set(words) <= {name for name, _, _ in texts}, (where, texts)
-        assert _spread(texts) <= 0.5, (where, texts)
-        top, foot = next((t, f) for name, t, f in texts if name == "Console")
-        (a, b), = icons
-        assert abs((a + b) / 2 - (top + foot) / 2) <= 1, (where, icons, texts)
 
     check("at rest", "Console")
-    said("running", None, "starting")
+    _run_says(page, None, running=True, holds="starting")
     check("running", "Console", "starting", "Stop")
     over = page.locator("section.graphs .u-over").first.bounding_box()
     page.mouse.move(over["x"] + over["width"] / 2, over["y"] + over["height"] / 2)
@@ -271,15 +278,47 @@ def test_the_status_bar_s_words_share_a_baseline(browser, gui, density):  # noqa
 
 
 @pytest.mark.parametrize("density", ["reading", None, "compact"])
-@pytest.mark.parametrize("row", ["section.graphs .ghead", ".actions"])
-def test_a_label_and_the_button_beside_it_share_a_baseline(browser, gui, row, density):  # noqa: F811
-    """The same cause in the rows with the words "Last fit" and "Refine"."""
+def test_words_controls_and_icons_line_up_in_every_bar(browser, gui, density):  # noqa: F811
+    """The same rule in the other rows that put a button or an icon beside words."""
     url, client = gui
     client.post("/api/settings", {"ui": {"density": density}})
     page = _open_next(browser, url, 1440, scale=2)
-    texts, _ = _ink(page, row)
-    assert len(texts) >= 2, texts
-    assert _spread(texts) <= 0.5, texts
+    _toggle(page)
+    page.mouse.move(700, 400)
+    for row in ("header.topbar", "section.graphs > .tabs", "section.model > .tabs",
+                "section.graphs .ghead", ".actions"):
+        assert len(_lined_up(page, row, row)) >= 2, row
+    for tab in ("Console", "History", "Report"):
+        page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
+        _frames(page)
+        _lined_up(page, "section.bottom > .tabs", tab)
+    page.locator("section.graphs > .tabs").get_by_role("tab", name="Structure", exact=True).click()
+    page.wait_for_selector(".structgraph .axis")
+    _frames(page)
+    _lined_up(page, ".structgraph .ghead", "Structure")
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.mark.parametrize("density", ["reading", None, "compact"])
+def test_an_atom_s_row_holds_still_through_a_run(browser, gui, density):  # noqa: F811
+    """A run fixes the label and the species, whose words jumped 2 px up."""
+    url, client = gui
+    client.post("/api/settings", {"ui": {"density": density}})
+    page = _open_next(browser, url, 1440, scale=2, script=STREAM)
+    atom = ".atomtab tr:has(td.aname .ink.name)"
+    page.locator(atom).first.scroll_into_view_if_needed()
+    page.mouse.move(400, 400)
+    seen = [_lined_up(page, atom, "before")]
+    _run_says(page, None, running=True, holds="starting")
+    assert page.locator(atom).first.locator("span.ink.name").count() == 2
+    seen.append(_lined_up(page, atom, "during"))
+    _run_says(page, None, running=False, holds="")
+    seen.append(_lined_up(page, atom, "after"))
+    for now in seen[1:]:
+        assert len(now) == len(seen[0]), seen
+        assert all(abs(a[2] - b[2]) <= 0.5 for a, b in zip(seen[0], now)), seen
+    assert not page.errors, page.errors
     page.close()
 
 

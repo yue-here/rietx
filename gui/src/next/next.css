@@ -325,7 +325,9 @@ input[type="checkbox"]:disabled {
   border-color: var(--line-strong);
 }
 
-.mbtn .chev {
+.mbtn .chev,
+.topbar .proj .fm-name .chev {
+  flex: none;
   width: 12px;
   height: 12px;
   fill: none;
@@ -334,14 +336,18 @@ input[type="checkbox"]:disabled {
 }
 
 /* Tabs: a word over a rule, the current word ink over the accent underline
-   and at the same weight (`gui/STYLE.md` § Components and § Type). */
+   and at the same weight (`gui/STYLE.md` § Components and § Type).
+
+   A strip with a 1 px rule under it takes a pixel of padding above it. Its
+   contents are then centred on a whole pixel, where an icon and a word round
+   the same way (WP-2387). */
 .tabs {
   flex: none;
   display: flex;
   align-items: stretch;
   gap: 4px;
   height: var(--tab-h);
-  padding: 0 8px;
+  padding: 1px 8px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -352,6 +358,11 @@ input[type="checkbox"]:disabled {
   font-weight: 400;
   font-size: var(--text);
   border-bottom-width: 2px;
+}
+
+/* what stands beside the tabs is centred over the underline, as their words are */
+.tabs > :not(.tab) {
+  margin-bottom: 2px;
 }
 
 .tabs .tab[aria-selected="true"],
@@ -391,7 +402,7 @@ input[type="checkbox"]:disabled {
   align-items: center;
   gap: 2px;
   height: var(--tab-h);
-  padding: 0 10px;
+  padding: 1px 10px 0;
   border-bottom: 1px solid var(--line);
 }
 

@@ -1506,7 +1506,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
         landmarks = NEXT_GRAPHS + [".key", ".key .entry", ".structgraph .view"]
         before = page.evaluate(SNAP, landmarks)
         for axis in ("a", "b", "c"):
-            page.locator(".structgraph .gctl button.axis", has_text=axis).click()
+            page.locator(".structgraph .gctl .axis", has_text=axis).click()
             _frames(page, 2)
         failures += [f"Look down: {m}" for m in _moved(before, page.evaluate(SNAP, landmarks))]
         page.locator('[aria-label="Draw atoms as"] button', has_text="Ellipsoids").click()

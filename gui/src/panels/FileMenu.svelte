@@ -414,7 +414,8 @@
   <button class="pick fm-name" bind:this={trigger} aria-haspopup="menu"
     aria-expanded={!!menuAt} title={projectTip(project)} onclick={openMenu}
     class:muted={!project} class:hidden={renaming}
-    >{project ? name : "No project"}<span class="caret" aria-hidden="true">▾</span></button>
+    >{project ? name : "No project"}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
+      ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   {#if renaming}
     <input class="fm-rename mono" bind:this={renameEl} bind:value={renameText}
       aria-label="Project name"
@@ -576,11 +577,6 @@
 
   .fm-name.hidden {
     visibility: hidden;
-  }
-
-  .caret {
-    margin-left: 4px;
-    color: var(--muted);
   }
 
   /* laid over the name, so typing in it moves nothing beside it */
