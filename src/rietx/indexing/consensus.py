@@ -42,7 +42,7 @@ constant is raised.  Closing it on real data is WP-1026.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -68,6 +68,7 @@ from .engines import (
     _engines_behind,
     absence_window,
     candidates_truncated_diagnostic,
+    corroborated,
     dedup_groups,
     match_window,
     rank_candidates,
@@ -135,18 +136,56 @@ def merge_engine_candidates(results: Sequence[EngineResult],
     they are two lattices predicting different numbers of lines and the panel
     exists to choose between them (``engines.dedup_groups``).
     """
+    return [group[0] for group in _merged_groups(results)]
+
+
+def _merged_groups(results: Sequence[EngineResult],
+                   ) -> list[list[EngineCandidate]]:
+    """:func:`merge_engine_candidates`' groups, kept member first.
+
+    The groups and not only the kept members, because :func:`consensus` must
+    say which lattice an engine's own first cell became after the merge
+    (WP-2112), and that cell is often a member the merge did not keep.
+    """
     pool: list[EngineCandidate] = []
     for result in results:
         pool.extend(result.candidates)
-    kept: list[EngineCandidate] = []
-    for group in dedup_groups(pool):
-        best = group[0]
+    groups = dedup_groups(pool)
+    for group in groups:
         # sorted, not insertion-ordered: `found_by` is compared against
         # `engines_run` as a set, and a stable order makes the reported list
         # reproducible whatever order the engines happened to run in
-        best.found_by = sorted({c.engine for c in group})
-        kept.append(best)
-    return kept
+        group[0].found_by = sorted({c.engine for c in group})
+    return groups
+
+
+def _unit_first_cells(results: Sequence[EngineResult],
+                      placed: Container[int],
+                      ) -> list[tuple[str, EngineCandidate]]:
+    """Each engine's highest-ranked cell in each crystal system it returned,
+    labelled ``engine:system`` (WP-2112).
+
+    Under the system-major scheduler a unit searches one system, ranks its own
+    list and hands it over in rank order, and ``merge_engine_units``
+    concatenates the units, so the first cell of each system in an engine's
+    list is that unit's rank 1.  An engine has one rank 1 per system it
+    searched, never one for the whole run: the units are never ranked against
+    each other before the merge.  A direct multi-system engine call gives the
+    same reading, its best cell in each system.
+
+    Only cells the merge placed count, ``placed`` holding their ``id``: a cell
+    whose reduction failed joins no group (``engines.dedup_groups``), so it
+    could never have been reported.  An engine's own ranking already drops
+    such cells, so this matters only for hand-built results.
+    """
+    firsts: list[tuple[str, EngineCandidate]] = []
+    for result in results:
+        seen: set[str] = set()
+        for cand in result.candidates:
+            if id(cand) in placed and cand.system not in seen:
+                seen.add(cand.system)
+                firsts.append((f"{result.engine}:{cand.system}", cand))
+    return firsts
 
 
 def bravais_opinion(cell: Sequence[float], centring: str,
@@ -483,7 +522,8 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
         holder = EngineResult(engine=PRIOR_FINDER)
         holder.candidates = list(priors)
         carrier = [holder]
-    merged = merge_engine_candidates([*results, *carrier])
+    groups = _merged_groups([*results, *carrier])
+    merged = [group[0] for group in groups]
     prior_only = [c for c in merged if c.found_by == [PRIOR_FINDER]]
     merged = [c for c in merged if c.found_by != [PRIOR_FINDER]]
     # the same window the engines assigned with, re-derived from the same two
@@ -536,8 +576,17 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
                     for r in results for key, value in r.stats.items()
                     if key.endswith(".pool_capped") and value)
     if len(merged) > len(ranked) or capped:
+        # whose own first choice went (WP-2112): corroboration sorts every
+        # cell one engine found alone below every cell two found, so a count
+        # cannot show that a unit's rank 1 was cut, nor whose it was
+        lattice_of = {id(c): group[0] for group in groups for c in group}
+        kept = {id(c) for c in ranked}
+        unreported = [(label, not corroborated(lattice_of[id(cand)]))
+                      for label, cand in _unit_first_cells(results, lattice_of)
+                      if id(lattice_of[id(cand)]) not in kept]
         out.diagnostics.append(candidates_truncated_diagnostic(
-            len(merged), len(ranked), capped, spec.engine_pool()))
+            len(merged), len(ranked), capped, spec.engine_pool(),
+            unreported_firsts=unreported))
     # a system is complete only if **every** engine that ran both entered it
     # and exhausted its domain (WP-1042).  The second half is the new one:
     # under the system-major scheduler a deadline can stop the run with a
