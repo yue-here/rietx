@@ -3391,6 +3391,7 @@ def _magnetic_vocabulary() -> set[str]:
     tags |= {tag for tag, _what in magcif.REFUSED_TAGS}
     tags |= {tag for tag, _why in magcif.IGNORED_TAGS}
     tags |= {tag for tag, _what in magcif.DRAFT_TAGS}
+    tags |= {tag for tag, _what in magcif.REFUSED_SPELLINGS}
     keywords = {kw for feat in coverage.FEATURES for kw in feat.keywords
                 if kw.startswith("mag") or kw in ("mlx", "mly", "mlz", "mg")}
     return tags | keywords
@@ -3464,7 +3465,9 @@ def test_a_known_and_ignored_tag_is_not_listed_as_read_and_says_why():
     round trip).
     """
     ignored = {tag for tag, _why in magcif.IGNORED_TAGS}
-    assert ignored == {"_space_group_magn.name_OG",
+    # the four moved out of READ_TAGS stay ignored; the rest of the list is
+    # the dictionary census's (test_magcif_dictionary_census.py)
+    assert ignored >= {"_space_group_magn.name_OG",
                        "_parent_space_group.IT_number",
                        "_parent_space_group.transform_Pp_abc",
                        "_atom_site_moment.refinement_flags_magnetic"}

@@ -10,7 +10,8 @@ speaks.  It sits beside :mod:`.cif` rather than inside it because the magnetic
 tag set is its own dictionary — the COMCIFS ``magnetic_dic`` (``cif_mag.dic``,
 tags checked against the 2026-06-03 revision) — and because "which tags does
 rietx know?" has to be answerable as a *list* (:data:`READ_TAGS`,
-:data:`IGNORED_TAGS`, :data:`WRITTEN_TAGS`, :data:`REFUSED_TAGS`), not as
+:data:`IGNORED_TAGS`, :data:`WRITTEN_TAGS`, :data:`REFUSED_TAGS`,
+:data:`REFUSED_SPELLINGS`), not as
 whatever the code happens to branch on.  That is `io/CLAUDE.md`'s report-or-refuse rule applied to a
 dictionary: a magnetic item this reader has no model for is **named**, never
 dropped.
@@ -82,9 +83,15 @@ READ_TAGS: tuple[str, ...] = (
     "_atom_site_moment.Cartn_x",
     "_atom_site_moment.Cartn_y",
     "_atom_site_moment.Cartn_z",
+    "_atom_site_moment.Cartn_x_su",
+    "_atom_site_moment.Cartn_y_su",
+    "_atom_site_moment.Cartn_z_su",
     "_atom_site_moment.spherical_modulus",
     "_atom_site_moment.spherical_polar",
     "_atom_site_moment.spherical_azimuthal",
+    "_atom_site_moment.spherical_modulus_su",
+    "_atom_site_moment.spherical_polar_su",
+    "_atom_site_moment.spherical_azimuthal_su",
     "_atom_site_moment.magnitude",
     "_atom_site_moment.magnitude_su",
     "_atom_site_moment.symmform",
@@ -117,6 +124,67 @@ IGNORED_TAGS: tuple[tuple[str, str], ...] = (
      "which moment components the producer refined — a plan, not a model "
      "value; what a rietx fit frees is the caller's stage globs, and a "
      "file's flags free nothing"),
+    # other notations of the group the operator loops state (as name_OG)
+    ("_space_group_magn.name_UNI",
+     "the UNI symbol of the group the operator loops already state; the "
+     "operators decide, and MagneticSymmetry keeps one symbol, the BNS name"),
+    ("_space_group_magn.Hall_symbol",
+     "the magnetic Hall symbol of the group the operator loops already state; "
+     "the operators decide, so the symbol has no field and no consumer"),
+    ("_space_group_magn.point_group_name_H-M",
+     "the magnetic point group of the group the operator loops already state; "
+     "it follows from the operators and has no field of its own"),
+    ("_space_group_magn.point_group_name_UNI",
+     "the UNI symbol of the magnetic point group the operator loops already "
+     "state; it follows from the operators and has no field of its own"),
+    ("_space_group_magn.point_group_number_Litvin",
+     "Litvin's number for the magnetic point group the operator loops already "
+     "state; it follows from the operators and has no field of its own"),
+    ("_parent_space_group.reference_setting",
+     "the parent's reference setting beside name_H-M_alt; as for IT_number, "
+     "the nuclear group is derived from the file's own operators in the "
+     "file's own setting, so this statement could change nothing that is built"),
+    # keys and free text
+    ("_space_group_magn.id",
+     "the key a block's group rows are linked by; the reader takes the block's "
+     "operator and centring loops as its one magnetic group, so the key "
+     "selects nothing"),
+    ("_space_group_symop_magn_operation.space_group_magn_id",
+     "the key tying an operator row to a _space_group_magn.id; the reader "
+     "takes every row of the loop as the block's one magnetic group, so the "
+     "key selects nothing"),
+    ("_space_group_symop_magn_centering.space_group_magn_id",
+     "the key tying a centring row to a _space_group_magn.id; the reader "
+     "takes every row of the loop as the block's one magnetic group, so the "
+     "key selects nothing"),
+    ("_structure.space_group_magn_id",
+     "the key naming which _space_group_magn.id a structure is described in; "
+     "the reader takes the block's one magnetic group, so the key selects "
+     "nothing"),
+    ("_atom_site_moment.structure_id",
+     "the key tying a moment row to one structure of the block; the reader "
+     "keeps one moment per site and refuses a second row for a label, so the "
+     "key selects nothing"),
+    ("_parent_propagation_vector.id",
+     "the key of a row of the parent propagation-vector loop; every k the "
+     "loop states is read in its own order, so the key carries no model state"),
+    ("_space_group_symop_magn_operation.description",
+     "free text describing an operator row; the operator is its xyz, which "
+     "is read"),
+    ("_space_group_symop_magn_centering.description",
+     "free text describing a centring row; the centring is its xyz, which "
+     "is read"),
+    # a file's own magnetic form-factor coefficients
+    *((f"_atom_type_scat.neutron_magnetic_j{n}_{c}",
+       "a magnetic form-factor coefficient the file states for its ion; "
+       "rietx computes every magnetic form factor from its own table for the "
+       "ion the caller names, so a file's coefficients are not used")
+      for n in (0, 2, 4, 6)
+      for c in ("A1", "a2", "B1", "b2", "C1", "c2", "D", "e")),
+    ("_atom_type_scat.neutron_magnetic_source",
+     "the source of the file's own magnetic form-factor coefficients, which "
+     "are not used: rietx computes every magnetic form factor from its own "
+     "table for the ion the caller names"),
 )
 
 #: The magnetic items the writer emits.  A subset of :data:`READ_TAGS` — the
@@ -188,6 +256,44 @@ REFUSED_TAGS: tuple[tuple[str, str], ...] = (
      "a superspace-group operator list"),
     ("_superspace_group",
      "a superspace group"),
+    # the magnetic superspace group's name, number and setting transforms
+    # (cif_mag.dic), in the dotted and the flat spelling.  The modulation
+    # itself is stated only under the prefixes above, so a file carrying one
+    # of these and none of those states a commensurate structure in its
+    # operator loops and a modulated one here: a contradiction, refused
+    # rather than read as either half (:func:`refuse_modulation` says which)
+    ("_space_group_magn.ssg",
+     "a magnetic superspace group's name or number"),
+    ("_space_group_magn_ssg",
+     "a magnetic superspace group's name, number or setting transforms"),
+)
+
+#: The :data:`REFUSED_TAGS` prefixes that name a *magnetic* superspace group
+#: (``cif_mag.dic``'s items) rather than state a modulation.  A file whose
+#: refusal rests on these alone states no modulation, so
+#: :func:`refuse_modulation` names the contradiction instead of calling the
+#: structure modulated.
+_SUPERSPACE_GROUP_PREFIXES = frozenset({
+    "_space_group_magn.ssg", "_space_group_magn_ssg"})
+
+#: ``cif_mag.dic`` items that state the magnetic group's setting transform in a
+#: spelling this reader does not take, refused **by name** where they are the
+#: file's only statement of a transform.  The reader takes the transform from
+#: ``_space_group_magn.transform_BNS_Pp_abc`` alone (into
+#: ``MagneticSymmetry.setting``, written back on a round trip).  Read past with
+#: no ``transform_BNS_Pp_abc`` beside them, one of these would leave
+#: ``setting = None`` and a rewrite stating no transform, a setting the file
+#: states lost in silence; beside it, the setting is read from it and these
+#: are read past, as they always were.  Matched as whole items, in the dotted
+#: and the flat spelling and case-blind, because ``transform_BNS_Pp`` is a
+#: prefix of the item that is read.
+REFUSED_SPELLINGS: tuple[tuple[str, str], ...] = (
+    ("_space_group_magn.transform_BNS_Pp",
+     "the BNS setting transform as a matrix"),
+    *((f"_space_group_magn_transforms.{item}",
+       "a row of the loop of setting transforms")
+      for item in ("id", "Pp", "Pp_abc", "source", "description",
+                   "space_group_magn_id")),
 )
 
 
@@ -649,7 +755,9 @@ _MOMENT_OPTIONAL = (
     "crystalaxis_x", "crystalaxis_y", "crystalaxis_z",
     "crystalaxis_x_su", "crystalaxis_y_su", "crystalaxis_z_su",
     "Cartn_x", "Cartn_y", "Cartn_z",
+    "Cartn_x_su", "Cartn_y_su", "Cartn_z_su",
     "spherical_modulus", "spherical_polar", "spherical_azimuthal",
+    "spherical_modulus_su", "spherical_polar_su", "spherical_azimuthal_su",
     "magnitude", "magnitude_su",
     "symmform", "refinement_flags_magnetic", "modulation_flag",
 )
@@ -713,12 +821,28 @@ def refuse_modulation(text: str, path: str) -> None:
     complete, which is the failure the whole coverage discipline exists to
     prevent (WP-1118).
     """
+    plain = _without_text_fields(text)
     found = [(tag, what) for tag, what in REFUSED_TAGS
-             if re.search(rf"(?m)^\s*{re.escape(tag)}[._]",
-                          _without_text_fields(text))]
+             if re.search(rf"(?m)^\s*{re.escape(tag)}[._]", plain)]
     if not found:
         return
     named = "; ".join(f"{tag}* ({what})" for tag, what in found)
+    if {tag for tag, _what in found} <= _SUPERSPACE_GROUP_PREFIXES:
+        stated = sorted({m.group(1) for tag, _what in found
+                         for m in re.finditer(
+                             rf"(?m)^\s*({re.escape(tag)}[._][A-Za-z0-9_.\-]*)",
+                             plain)})
+        raise MagCifError(
+            f"{path} names a magnetic superspace group ({', '.join(stated)}) "
+            f"and states no modulation: no wave vector, no Fourier amplitude "
+            f"and no superspace operator, so its operator loops describe a "
+            f"commensurate structure while these items say it is a section of "
+            f"a modulated one ({named}). Both cannot hold, and this reader "
+            f"will not choose: read as commensurate, the superspace statement "
+            f"would be dropped in silence. If the structure is commensurate, "
+            f"remove these items; if it is modulated, its modulation items are "
+            f"missing, and rietx has no (3+d)-dimensional moment model to read "
+            f"them into.")
     raise MagCifError(
         f"{path} states a modulated magnetic structure: {named}. rietx's "
         f"magnetic model is a single moment per site of one commensurate "
@@ -728,6 +852,44 @@ def refuse_modulation(text: str, path: str) -> None:
         f"(3+d)-dimensional moment model; nothing in this package has one, and "
         f"the incommensurate fence is stated in the manual's interchange "
         f"chapter.")
+
+
+def refuse_other_transform_spellings(block, text: str, path: str) -> None:
+    """Raise naming every :data:`REFUSED_SPELLINGS` item the file states, where
+    no ``transform_BNS_Pp_abc`` is stated beside them.
+
+    The magnetic group's setting transform is read from
+    ``_space_group_magn.transform_BNS_Pp_abc`` into
+    ``MagneticSymmetry.setting``.  ``cif_mag.dic`` also lets a file state it as
+    a matrix (``transform_BNS_Pp``) or as rows of a
+    ``_space_group_magn_transforms`` loop, and this reader takes neither, so a
+    file stating its transform only in those would read with no setting and be
+    rewritten stating no transform.  Such a file is refused rather than read
+    past, naming each item and the spelling that reads.  A file that also
+    states ``transform_BNS_Pp_abc`` has its setting read from it, and the
+    other spellings are read past.
+    """
+    if _value(block, "_space_group_magn.transform_BNS_Pp_abc") is not None:
+        return
+    plain = _without_text_fields(text)
+    found = []
+    for tag, _what in REFUSED_SPELLINGS:
+        for spelling in (tag, _flat(tag)):
+            for m in re.finditer(
+                    rf"(?mi)^\s*({re.escape(spelling)})(?![A-Za-z0-9_.\-])",
+                    plain):
+                found.append(m.group(1))
+    if not found:
+        return
+    stated = sorted(set(found))
+    raise MagCifError(
+        f"{path} states the magnetic group's setting transform only in a "
+        f"spelling this reader does not take: {', '.join(stated)}. The "
+        f"transform is read from _space_group_magn.transform_BNS_Pp_abc alone "
+        f"(the (P,p) to the BNS setting, as 'a,b,c;0,0,0'), the one transform "
+        f"a phase keeps; read past, these items would leave the phase with no "
+        f"setting and a rewrite stating none. State the BNS transform as "
+        f"_space_group_magn.transform_BNS_Pp_abc.")
 
 
 def refuse_draft_tags(text: str, path: str) -> None:
@@ -1614,8 +1776,9 @@ def _components_from_row(row: dict[str, str], label: str, cell, path: str
       of (sinθcosφ, sinθsinφ, cosθ)·|m| and needs no second convention;
     * **Cartesian** — the same frame, converted the same way.
 
-    Standard uncertainties follow the form the moment is taken from.  The
-    crystal-axis ones are the components' own.  A Cartesian row's go through
+    Standard uncertainties follow the form the moment is taken from, each
+    written inline or in the item's ``_su`` column (:func:`_value_and_su`).
+    The crystal-axis ones are the components' own.  A Cartesian row's go through
     the conversion, which is **linear**, so the propagation is exact to first
     order and needs no point to linearise at (:func:`_cartesian_esds`).  A
     spherical row's do not: (modulus, polar, azimuth) → components is
@@ -1641,20 +1804,7 @@ def _components_from_row(row: dict[str, str], label: str, cell, path: str
         values, su, texts = [], [], []
         for a in axes:
             text = row.get(f"crystalaxis_{a}", "0")
-            v, s = parse_su(text)
-            explicit = row.get(f"crystalaxis_{a}_su")
-            if explicit is not None:
-                s2, _ = parse_su(explicit)
-                if s is not None and not math.isclose(s, s2, rel_tol=1e-6,
-                                                      abs_tol=1e-12):
-                    raise MagCifError(
-                        f"{path}: site {label!r} states crystalaxis_{a} = "
-                        f"{text!r} with an inline standard uncertainty and "
-                        f"crystalaxis_{a}_su = {explicit!r} as well, and the "
-                        f"two disagree ({s} against {s2}). One of them is the "
-                        f"esd of this component and this reader will not "
-                        f"choose.")
-                s = s2
+            v, s = _value_and_su(row, f"crystalaxis_{a}", label, path)
             values.append(v)
             su.append(s)
             texts.append(text)
@@ -1662,9 +1812,11 @@ def _components_from_row(row: dict[str, str], label: str, cell, path: str
         esds = su
         raw_component_text = texts
     if all(f"spherical_{n}" in row for n in ("modulus", "polar", "azimuthal")):
-        modulus, _ = parse_su(row["spherical_modulus"])
-        polar, _ = parse_su(row["spherical_polar"])
-        azimuth, _ = parse_su(row["spherical_azimuthal"])
+        # the su is not propagated (see above), but read either way so an
+        # inline su and its column that disagree are refused in every form
+        modulus, _ = _value_and_su(row, "spherical_modulus", label, path)
+        polar, _ = _value_and_su(row, "spherical_polar", label, path)
+        azimuth, _ = _value_and_su(row, "spherical_azimuthal", label, path)
         theta, phi = math.radians(polar), math.radians(azimuth)
         cartesian = modulus * np.array([
             math.sin(theta) * math.cos(phi),
@@ -1672,7 +1824,7 @@ def _components_from_row(row: dict[str, str], label: str, cell, path: str
             math.cos(theta)], dtype=float)
         forms["spherical"] = moment_from_cartesian(cartesian, cell)
     if any(f"Cartn_{a}" in row for a in axes):
-        parsed = [parse_su(row.get(f"Cartn_{a}", "0")) for a in axes]
+        parsed = [_value_and_su(row, f"Cartn_{a}", label, path) for a in axes]
         cartesian = np.array([v for v, _s in parsed], dtype=float)
         forms["Cartesian"] = moment_from_cartesian(cartesian, cell)
         if not forms.keys() - {"Cartesian"}:     # the form the moment is taken from
@@ -1754,6 +1906,34 @@ def _components_from_row(row: dict[str, str], label: str, cell, path: str
     return (tuple(float(c) for c in components), tuple(esds), names[0])
 
 
+def _value_and_su(row: dict[str, str], item: str, label: str, path: str
+                  ) -> tuple[float, float | None]:
+    """One moment item's value and su, the su written inline or in its column.
+
+    ``cif_mag.dic`` gives every moment component (crystal-axis, Cartesian and
+    spherical) an ``_su`` item beside it, and a file may instead write the su
+    in parentheses on the value: two spellings of one number, read to one
+    result.  A file writing both is held to them agreeing; where they disagree
+    one of them is the esd and this reader will not choose.  An item the row
+    does not state reads as ``0`` with no su, as a missing component of a
+    stated form always has.
+    """
+    text = row.get(item, "0")
+    value, inline = parse_su(text)
+    column = row.get(f"{item}_su")
+    if column is None:
+        return value, inline
+    stated, _ = parse_su(column)
+    if inline is not None and not math.isclose(inline, stated, rel_tol=1e-6,
+                                               abs_tol=1e-12):
+        raise MagCifError(
+            f"{path}: site {label!r} states {item} = {text!r} with an inline "
+            f"standard uncertainty and {item}_su = {column!r} as well, and the "
+            f"two disagree ({inline} against {stated}). One of them is the esd "
+            f"of this component and this reader will not choose.")
+    return value, stated
+
+
 def _cartesian_esds(sus, cell) -> list[float | None]:
     """Cartesian component esds → crystal-axis component esds, through the
     linear map :func:`~.magnetic.operators.moment_from_cartesian` applies.
@@ -1829,7 +2009,8 @@ def _refuse_null_components(row: dict[str, str], label: str, path: str) -> None:
 
 def _spherical_su_dropped(row: dict[str, str]) -> list[str]:
     """The spherical items of a row whose su is not carried: every one with an
-    inline su, where the spherical form is the one the moment was taken from
+    inline su or an ``_su`` column (:func:`_value_and_su`), where the
+    spherical form is the one the moment was taken from
     (no crystal-axis item in the row; the spherical form outranks a Cartesian
     one in :func:`_components_from_row`)."""
     row = _stated_items(row)
@@ -1838,8 +2019,15 @@ def _spherical_su_dropped(row: dict[str, str]) -> list[str]:
     names = ("modulus", "polar", "azimuthal")
     if not all(f"spherical_{n}" in row for n in names):
         return []
-    return [f"spherical_{n} = {row[f'spherical_{n}']}" for n in names
-            if parse_su(row[f"spherical_{n}"])[1] is not None]
+    dropped = []
+    for n in names:
+        item = f"spherical_{n}"
+        if f"{item}_su" in row:                 # the su in its own column
+            dropped.append(f"{item} = {row[item]}, "
+                           f"{item}_su = {row[f'{item}_su']}")
+        elif parse_su(row[item])[1] is not None:
+            dropped.append(f"{item} = {row[item]}")
+    return dropped
 
 
 def _last_digit_half(text: str) -> float:
