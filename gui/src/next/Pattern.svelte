@@ -112,12 +112,15 @@
     onrefine = null,
     refineDisabled = false,
     onscreen = true,
+    step = null,
   }: {
     result: any;
     /** false while a maximised bottom panel covers the graph, which stays
      *  mounted: its window keys then wait, so Delete never removes a region
      *  or a line nobody can see (WP-2387) */
     onscreen?: boolean;
+    /** an older node a watching window draws, where `Last fit` would be untrue */
+    step?: string | null;
     /** bumped when the curves moved: a run landed or the history moved */
     plotKey: number;
     theme?: Theme;
@@ -309,7 +312,7 @@
   /** What the graph shows, in words (`gui/STYLE.md` § Layout: the title says it). */
   const title = $derived.by(() =>
     loadError ? "The pattern could not be drawn"
-    : !held ? "" : held.raw ? "Observed pattern" : "Last fit");
+    : !held ? "" : held.raw ? "Observed pattern" : step ? `Step ${step}` : "Last fit");
 
   /** Whether the title line describes the last fit, its Rwp and GoF. */
   const fitShown = $derived(!!held && !(held as Window).raw && !!stats);

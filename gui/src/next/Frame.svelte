@@ -2064,6 +2064,7 @@
               groups={wf === "index" ? peaksPayload?.groups ?? null : null}
               candidate={wf === "index" ? candidateLines : null}
               candidateHover={wf === "index" ? candidateHover : null}
+              step={watch && !watch.following ? result?.node_id ?? null : null}
               onscreen={graphsUp} {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
               bind:selectedPeak bind:hoveredPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}

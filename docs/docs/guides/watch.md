@@ -54,10 +54,10 @@ You can start it first: the window waits until the project exists.
 The window changes nothing in the project.
 The controls that edit the model or start a run are absent or greyed.
 
-In the History tab, **Show** draws an earlier step in every panel, and **Compare** lays its curve over the one on screen.
-The window then stays at that step while new ones arrive, and **Back to live** follows the newest again.
-**Stop** asks first, then stops the fit as below.
-**Open a working copy** starts an ordinary GUI window on a copy of the project as it stands.
+In the History tab, `Show` draws an earlier step in every panel, and `Compare` lays its curve over the one on screen.
+The window then stays at that step while new ones arrive, and `Back to live` follows the newest again.
+`Stop` asks first, then stops the fit as below.
+`Open a working copy` starts an ordinary GUI window on a copy of the project as it stands.
 
 The report is recomputed from the history, which keeps each parameter's esd and no covariance.
 So the window shows no correlations, and distances and phase fractions have no esd.

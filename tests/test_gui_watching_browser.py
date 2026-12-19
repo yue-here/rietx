@@ -205,7 +205,7 @@ def test_an_older_step_stays_on_screen_until_back_to_live(
     node = row.get_attribute("data-node")
     row.get_by_role("button", name="Show", exact=True).click()
     expect(what).to_have_text(f"Showing {node}", timeout=WAIT)
-    expect(title).not_to_have_text(last)
+    expect(title).to_contain_text(f"Step {node}")
     older = title.inner_text()
     assert [topbar.nth(i).bounding_box() for i in (0, 1)] == boxes
 
