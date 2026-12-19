@@ -157,7 +157,13 @@ error: `tests/validation_matrix.py` lines 509 and 3096 ("+-8e-6", rendered into
   (main `44de0f62a`) were with esds 1.6e-5 Å; this plan's are 1.1e-5. The λ arms:
   Pawley +124.6/−75.4 ppm, ratio off the scale by 4e-14, Rwp by 1e-12; Le Bail
   +125.2/−74.8 ppm, 5e-11 and 4e-7 (its iterated intensities are path dependent).
-  Each fit takes about a second. FAST_SUITE_PLACEHOLDER
+  Each fit takes about a second. Fast selection (`-m "not slow"`, through
+  ghostshift's serial lock, nothing else running): 18870 passed, 607 skipped,
+  31 xfailed, 13.5 min. The branch adds 16 fast cases, all in
+  `tests/test_validation_matrix.py` (1360 → 1376 collected, the guards' rows for the two
+  new claims); the 3 new acceptance cases are `slow`, so the fast tier gains no
+  test time. The full suite did not run: the change is test-only and moves no number a
+  user gets. The acceptance file (`-n auto --dist loadgroup`): 6 passed, 34 s.
   *Review.* `/code-review high --fix` found nothing important and changed nothing.
   *Gotchas.* On Windows, `python -m tests.validation_matrix` writes
   `docs/VALIDATION.md` with CRLF; the guard reads it in text mode and passes, but the
