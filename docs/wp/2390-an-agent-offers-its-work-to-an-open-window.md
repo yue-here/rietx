@@ -1,6 +1,6 @@
 # WP-2390 — an agent offers its work to an open window
 
-Milestone: agent-access · Status: 🔄 2026-12-19 — the design, its trial and the first slice; waits on the maintainer's answer to the brief
+Milestone: agent-access · Status: 🔄 2026-12-19 — the design, its trial and the first slice; the direction and the names are ruled, and the follow-on rows wait to be filed
 Depends on: 2391 soft (the viewer ships first)
 
 ## Goal
@@ -23,8 +23,16 @@ His rulings that bear on it:
   sign-in to Anthropic through it. (Given in a session; recorded here.)
 - **2026-12-19, "this mcp is allowed"**, on the Claude Desktop extension, described to him as "a
   small add-on for people who don't use Python, and it lets Claude press a few buttons in the
-  rietx window they have open". Recorded in the milestone's rule 5 and
+  rietx window they have open". Recorded in the milestone's rule 6 and
   [DESIGN.md](../DESIGN.md) as the one exception to having no MCP server.
+- **2026-12-19, the names.** Asked "Use attach, AttachedGui and propose?", he answered "Yes, use
+  those". The object `attach` returns was called `OpenProject`. That reads as the verb "open a
+  project" and as what `Project.open()` returns, so an agent would try to refine on it.
+  `GuiSession` is the server's own class. (Given in a session; recorded here.)
+- **2026-12-19, two modes.** "I think there should be the option of the branch or directly. My
+  inspiration on this would be current coding agents which have auto mode versus approval mode."
+  WP-2392 builds it. The reading of it is in the milestone record's rule 3. (Given in a
+  session; recorded here.)
 - **2026-12-19, the viewer first**, quoted in the milestone record. It is WP-2391.
 
 ### The facts
@@ -62,11 +70,14 @@ Measured on `318b7f101`, macOS arm64, on the fluorapatite example, unless a line
 2. **It reads what is on the screen**: `result()` and `report()` return the classes a Python
    caller gets, and `print(live)` says where the project stands, whether the person has typed
    edits that are not applied, and what became of earlier offers.
-3. **`copy()` returns a real `Project`** in another folder. So the agent has every verb rietx has,
-   under names it knows, and 409 never meets it.
+3. **`copy_project()` returns a real `Project`** in another folder. So the agent has every verb
+   rietx has, under names it knows, and 409 never meets it. A refining verb asked of the
+   attached window itself raises, and the message shows the same call on a copy. The verbs are
+   read off `Refinement` and `Project`, so the refusal cannot fall behind them.
 4. **`propose(copy, why)` sends the copy's folder.** The window's process reads the copy's log and
    appends the missing steps under its own numbers, where the copy branched. The head stays.
-   `why` is the branch's note, which History prints today.
+   `why` is the branch's note, which History prints today. The answer's `status` is `waiting`,
+   the one state there is until WP-2392 adds the mode that accepts.
 
 What was weighed:
 
@@ -94,6 +105,15 @@ also found four faults in how they were built, marked *(check)* below, and those
 | no key on the new routes | they reach nothing the open routes do not; Rule 5, a convention is changed everywhere at once | row D, every route at once |
 | no command-line verbs yet, kept as row F *(check: they were accepted 2026-11-06 and no row held them)* | Rule 5, nothing is built before a case needs it. The trial is no evidence, since the paragraph the agents read shows Python alone | `rietx gui --list` |
 | the extension comes last | it needs the key (row D), and its user has no terminal and so depends on the page showing the offer (row B) | straight after the viewer |
+
+Three more were put to the maintainer with the names, and he did not correct them. They were not
+in the blind check.
+
+| Call | Grounds | The alternative |
+|---|---|---|
+| `copy()` is `copy_project()` | it says what is copied, and `copy` on a python object means the object | `copy()` |
+| a refining verb on the attached window raises and shows the call on a copy | Rule 4, *A new API*: the likeliest misuse is named and refused before any work | python's own missing-attribute message |
+| `propose`'s answer says `status`, and `waiting` is its one value | an agent reads whether its work was taken; a value no code writes is not declared | declare `accepted` now |
 
 ## The trial
 
@@ -145,14 +165,15 @@ The viewer (2391), any change to the page, the extension, a key on the routes, a
 ## Tasks
 
 - [x] The facts, the survey and the sessions
-- [x] `attach`, `result`, `report`, `copy`, `propose`, the two routes and the record, with tests
+- [x] `attach`, `result`, `report`, `copy_project`, `propose`, the two routes and the record, with tests
 - [x] The trial and what it changed
 - [x] The milestone record, its ROADMAP entry, the extension's ruling
-- [ ] The maintainer's answer to the brief, and the names
+- [x] The maintainer's answer to the brief, and the names
+- [ ] File the rows of § Follow-ons, each into an open WP first where one owns it
 
 ## Follow-ons
 
-Rows, to be filed as WPs once the brief is answered.
+Rows, to be filed as WPs. The two modes are WP-2392, so row B builds the notice around them.
 
 | Row | What it builds | After |
 |---|---|---|
@@ -170,6 +191,21 @@ Rows, to be filed as WPs once the brief is answered.
 ```
 
 ## Handover log
+
+- **2026-12-19** — The maintainer has settled both questions, so nothing in PR #2376 waits on him.
+  An agent works on a copy and proposes, and WP-2392 gives the person a choice between approving
+  each proposal and letting them through. What `attach` returns is now named for the window it
+  found, so an agent does not take it for a project to refine on. If one tries, the error shows
+  the call on a copy.
+
+  *Done.* `OpenProject` is `AttachedGui`, `copy()` is `copy_project()`, `Proposal.status`, the
+  refusal (`AttachedGui.__getattr__`), both rulings. The entry below keeps the old names.
+
+  *Measured.* MEASURED
+
+  *Next.* File the rows of § Follow-ons, C first: it repairs a step lost when two windows hold
+  one project. The trial was run on the old names, so nothing yet shows an agent reading the new
+  ones.
 
 - **2026-12-19** — PR #2376. A coding agent can now find the project a person has open, read the fit on
   their screen, work on a copy and put its steps in the person's history as a branch, with the

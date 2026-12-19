@@ -4583,7 +4583,7 @@ class GuiSession:
         """The last result as ``RefinementResult`` dumps it, curves included.
 
         For a Python caller, which validates it back into the class
-        (:meth:`rietx.gui.attached.OpenProject.result`).  The page reads
+        (:meth:`rietx.gui.attached.AttachedGui.result`).  The page reads
         :meth:`result` and :meth:`result_curves`.
         """
         return self._need_result().model_dump(mode="json")
@@ -4870,7 +4870,7 @@ class GuiSession:
                     or theirs.root is None or same[theirs.root.id] is None):
                 raise GuiError(
                     f"{path} is not a copy of the project open here "
-                    f"({p.path}); work in the one live.copy() returns",
+                    f"({p.path}); work in the one live.copy_project() returns",
                     code="NOT_A_COPY", status=409, where=["copy"])
             offered: dict[tuple, str] = {}
             for n in tree.nodes.values():
@@ -4938,7 +4938,7 @@ class GuiSession:
 
         return {"nodes": added, "node": added[-1], "parent": parent, "why": why,
                 "rwp_before": rwp(parent), "rwp": rwp(added[-1]),
-                "settings_differ": differ}
+                "settings_differ": differ, "status": "waiting"}
 
     def history_branch(self, body: dict) -> dict:
         """Check a node out **and name it** — which is what a branch is here.

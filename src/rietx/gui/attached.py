@@ -13,12 +13,12 @@ works there with the whole Python API, and offers what it found::
     live = attach()
     print(live)                    # the project, where it stands, unapplied edits
     live.report()                  # the FitReport of the fit on the person's screen
-    p = live.copy()                # a Project of your own, at the same step
+    p = live.copy_project()        # a Project of your own, at the same step
     p.refinement.set_vary("phases.*.profile.lor_size", True)
     p.fit()
     live.propose(p, "Lorentzian size freed: the 2theta tails fit")
 
-:meth:`OpenProject.propose` adds the steps to the person's history as a branch
+:meth:`AttachedGui.propose` adds the steps to the person's history as a branch
 and leaves the working state where it was.  The person compares it and takes it
 with **Make current**, or leaves it.
 
@@ -41,7 +41,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from .._about import PROJECT_SUFFIX
 from ..viz import theme
@@ -159,7 +159,7 @@ def _call(url: str, method: str, path: str, body: dict | None = None, *,
 # attaching
 # ----------------------------------------------------------------------
 def attach(project: str | Path | None = None, *,
-           state_dir: str | Path | None = None) -> "OpenProject":
+           state_dir: str | Path | None = None) -> "AttachedGui":
     """The project open in a running ``rietx gui``.
 
     ``project`` is needed only where several windows are open: the project's
@@ -180,7 +180,7 @@ def attach(project: str | Path | None = None, *,
     else:
         named = servers
     if len(named) == 1:
-        return OpenProject._read(named[0]["url"])
+        return AttachedGui._read(named[0]["url"])
     listing = "".join(f"\n  {s['project']}  ({s['url']})" for s in servers)
     if not servers:
         raise AttachError("no rietx window has a project open. The person opens "
@@ -195,7 +195,7 @@ def attach(project: str | Path | None = None, *,
 
 @dataclass(frozen=True)
 class Proposal:
-    """What :meth:`OpenProject.propose` added to the person's history."""
+    """What :meth:`AttachedGui.propose` added to the person's history."""
 
     #: The steps' ids in the person's history, oldest first.
     nodes: list[str]
@@ -211,6 +211,11 @@ class Proposal:
     #: are not the person's, as ``[theirs, yours]``.  Make current does not
     #: change their project's, so their next fit uses their own.
     settings_differ: dict[str, Any]
+    #: Where the proposal stands.  ``"waiting"``: the person has not taken it,
+    #: and their fit has not moved.  It is the one state this version has.
+    #: WP-2392 adds the mode in which the window takes a proposal by itself,
+    #: and with it ``"accepted"``.
+    status: Literal["waiting"]
 
     def __str__(self) -> str:
         lines = [f"proposed as {self.node}, a branch of {len(self.nodes)} "
@@ -222,20 +227,33 @@ class Proposal:
         for name, (theirs, yours) in self.settings_differ.items():
             lines.append(f"  your copy's {name} is {yours!r} and theirs {theirs!r}; "
                          "their next fit uses their own, so tell them")
-        lines.append("  the person's working state has not moved. They see it under "
-                     "History and take it with Make current")
+        lines.append(f"  {self.status} for the person: their working state has not "
+                     "moved. They see it under History and take it with Make current")
         return "\n".join(lines)
 
 
+def _verb_home(name: str) -> str | None:
+    """How a copy ``p`` spells ``name``, read off the live classes."""
+    from ..project import Project
+    from ..refine import Refinement
+
+    if name == "refinement" or hasattr(Project, name):
+        return "p."
+    return "p.refinement." if hasattr(Refinement, name) else None
+
+
 @dataclass(frozen=True)
-class OpenProject:
-    """The project in the window, as it stood at :func:`attach`.
+class AttachedGui:
+    """The window :func:`attach` found, and its project as it stood then.
 
     The fields are read once.  Call :func:`attach` again for the state now.
+    It reads, and it refines nothing: a :class:`~rietx.refine.Refinement` or
+    :class:`~rietx.project.Project` verb asked of it raises, showing the call on
+    a copy.
     """
 
     url: str
-    #: The project's folder.  Read it through :meth:`copy`; the window writes it.
+    #: The project's folder.  Read it through :meth:`copy_project`; the window writes it.
     path: Path
     #: The step the person's working state stands at.
     head: str
@@ -253,7 +271,7 @@ class OpenProject:
     scratch_of: str | None
 
     @classmethod
-    def _read(cls, url: str) -> "OpenProject":
+    def _read(cls, url: str) -> "AttachedGui":
         doc = _call(url, "GET", "/api/project")
         tree = _call(url, "GET", "/api/history")
         return cls(url=url, path=Path(_call(url, "GET", "/api/version")["project"]),
@@ -262,6 +280,21 @@ class OpenProject:
                    settings={k: doc["doc"][k] for k in _SETTINGS},
                    unapplied=_call(url, "GET", "/api/recovery")["draft"],
                    scratch_of=doc.get("scratch_of"))
+
+    def __getattr__(self, name: str):
+        # reached only for a name this class does not have
+        if not name.startswith("_"):
+            on = _verb_home(name)
+            if on is not None:
+                raise AttributeError(
+                    f"the attached window does not have {name!r}: the project is "
+                    "the person's, and you work on a copy of it.\n"
+                    "  p = live.copy_project()\n"
+                    f"  {on}{name}{'' if name == 'refinement' else '(...)'}\n"
+                    '  live.propose(p, "why")')
+        raise AttributeError(
+            f"{type(self).__name__!r} object has no attribute {name!r}; it has "
+            "result(), report(), copy_project() and propose()")
 
     def __str__(self) -> str:
         at = next(n for n in self.nodes if n["id"] == self.head)
@@ -275,13 +308,14 @@ class OpenProject:
             lines.append(f"  a scratch copy of {self.scratch_of}")
         if self.unapplied:
             lines.append("  the person has typed edits they have not applied; "
-                         "copy() does not carry them (see .unapplied)")
+                         "copy_project() does not carry them (see .unapplied)")
         for n in self.nodes:
             if PROPOSED_NOTE in n["notes"]:
                 taken = "taken" if self._on_head_line(n["id"]) else "not taken"
                 lines.append(f"  proposed {n['id']} ({taken}): {n['notes'][PROPOSED_NOTE]}")
-        lines.append("  result() and report() read the fit on their screen; copy() is a "
-                     "Project of your own; propose(p, why) offers it back")
+        lines.append("  result() and report() read the fit on their screen; "
+                     "copy_project() is a Project of your own; propose(p, why) offers "
+                     "it back")
         return "\n".join(lines)
 
     def _on_head_line(self, node_id: str) -> bool:
@@ -319,7 +353,7 @@ class OpenProject:
         return FitReport.model_validate(answer["report"])
 
     # -- working ---------------------------------------------------------
-    def copy(self, into: str | Path | None = None) -> "Project":
+    def copy_project(self, into: str | Path | None = None) -> "Project":
         """A :class:`~rietx.project.Project` of your own, at the same step.
 
         In a new temporary folder, or inside ``into``.  ``p.path`` names it: a
@@ -347,7 +381,7 @@ class OpenProject:
                 node: str = "head") -> Proposal:
         """Offer your copy's step ``node`` to the person, as a branch.
 
-        ``project`` is what :meth:`copy` returned, or its path.  ``why`` is the
+        ``project`` is what :meth:`copy_project` returned, or its path.  ``why`` is the
         sentence the person reads beside the branch.  The steps between their
         history and ``node`` are added to it, and their working state stays
         where it is.  Raises :class:`AttachError` while a fit runs in the

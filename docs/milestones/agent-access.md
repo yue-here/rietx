@@ -6,7 +6,7 @@ lists the rows. It is the second of the four steps accepted on 2026-11-06 (redes
 access, desktop app, browser build).
 
 A Claude session wrote this file the same day. The maintainer's words are quoted. The rest is
-the session's wording and waits on the pull request that carries it.
+the session's wording.
 
 ## Aim
 
@@ -23,7 +23,7 @@ what the row says.
 | # | What the scientist says | Met when | Piece |
 |---|---|---|---|
 | 1 | "Refine this while I watch." | the window follows each stage of a project another process is fitting, and that project's files gain nothing from being watched | 1 |
-| 2 | "I'm stuck. Look at what I have open and try something." | the agent reads the fit on the screen, tries on its own copy, and its steps appear beside the person's, which have not moved | 2, 3 |
+| 2 | "I'm stuck. Look at what I have open and try something." | the agent reads the fit on the screen, tries on its own copy, and its steps appear beside the person's, which have not moved (approval mode) | 2, 3 |
 | 3 | "What is this peak?" | the agent knows which range or row the person means without being told a number, answers from the fit on the screen, and changes nothing | 2, 3 |
 | 4 | "Stop there, I'll take it from here." | the person goes on from the agent's last step in the same window, and no step of either is lost | 4 |
 | 5 | The same as 2, from a person with no Python | it completes in Claude Desktop through the extension, and an agent in the desktop app's Code tab doing a Python task does not call the extension | 6 |
@@ -41,6 +41,7 @@ out of it.
 | 1 Watch | the GUI as a live viewer of a project an agent is refining, refinement switched off | 2391 |
 | 2 Offer | a script finds the open window, reads its fit, works in a copy and offers the result as a branch | [2390](../wp/2390-an-agent-offers-its-work-to-an-open-window.md) |
 | 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | 2390 § Follow-ons, A and B |
+| 3a Two modes | approval or auto, set by the person in the window | 2392 |
 | 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | 2390 § Follow-ons, C |
 | 5 A door with a key | every route asks for a token, one check in front of all of them; `attach` loses its provisional mark only after it | 2390 § Follow-ons, D |
 | 6 The extension | the Claude Desktop extension, for people who do not use Python | 2390 § Follow-ons, E |
@@ -55,12 +56,21 @@ key, the offer and what the page shows of it.
    message (measured, WP-2390 § The facts). Everyone else watches or offers.
 2. **The Python API is the interface.** The agent gets a real `Project`, so nothing is
    re-exposed as a second, smaller API (WP-1303).
-3. **An offer moves nothing.** Only the person makes a step current. The history only grows, so an
-   offer left alone stays in it. Put to the maintainer in
-   WP-2390's brief.
-4. **No chat in the app, and no sign-in to Anthropic through it** (ruled 2026-11-06). The agent
+3. **The person chooses whether a proposal waits for them.** The maintainer, 2026-12-19: "I think
+   there should be the option of the branch or directly. My inspiration on this would be current
+   coding agents which have auto mode versus approval mode." WP-2392 builds the two modes. The
+   rest of this rule is settled by Claude as the reading of it, put to him and not corrected.
+   Approval is the default: the branch waits and the person's fit does not move. The person
+   sets the mode in the window, and the agent never does. Auto adds the same branch and makes it
+   current, with the old fit one step away in History. Auto asks instead when the person has
+   edits they have not applied or a fit running. The history only grows, so a proposal left
+   alone stays in it.
+4. **The names are `rietx.gui.attach`, `AttachedGui` and `propose`.** Asked "Use attach,
+   AttachedGui and propose?" on 2026-12-19, the maintainer answered "Yes, use those". The reason
+   is in WP-2390 § Context.
+5. **No chat in the app, and no sign-in to Anthropic through it** (ruled 2026-11-06). The agent
    runs beside the window.
-5. **The extension is the one exception to having no MCP server** (2026-10-18,
+6. **The extension is the one exception to having no MCP server** (2026-10-18,
    [DESIGN.md](../DESIGN.md)). The maintainer allowed it on 2026-12-19: "this mcp is allowed". He
    was answering a description of it as "a small add-on for people who don't use Python, and it
    lets Claude press a few buttons in the rietx window they have open". Coding agents keep the

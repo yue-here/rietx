@@ -339,7 +339,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/history` | the node graph |
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
 | `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, for Compare |
-| `POST /api/history/propose` | add the steps made in a copy of the project as a branch, the working state unmoved; `copy` is its folder, `node` its step and `why` the sentence shown beside it |
+| `POST /api/history/propose` | add the steps made in a copy of the project as a branch, the working state unmoved; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `waiting` until the person takes it |
 | `POST /api/history/checkout` · `POST /api/history/branch` | restore a state; fork from one |
 | `POST /api/history/tag` · `POST /api/history/annotate` | name a node; attach a note |
 

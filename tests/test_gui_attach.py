@@ -7,6 +7,7 @@ found that is not there.
 
 from __future__ import annotations
 
+import copy
 import http.server
 import json
 import os
@@ -20,6 +21,7 @@ import pytest
 from rietx.gui import AttachError, GuiSession, attach, attached, serve
 from rietx.gui.attached import PROPOSED_FROM_NOTE, PROPOSED_NOTE, SERVERS_DIR_NAME
 from rietx.project import Project
+from rietx.refine import Refinement
 
 LOR = "phases.0.profile.lor_size"
 
@@ -71,7 +73,7 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     ref = session.project.refinement
     before = (ref._head_id, session.project.history.head, len(session.project.history),
               ref.structure.model_dump_json())
-    copy = live.copy(tmp_path)
+    copy = live.copy_project(tmp_path)
     assert copy.path != live.path and not (copy.path / "live").exists()
     path = _free_path(copy)
     copy.refinement.set_vary(path, True)
@@ -81,6 +83,7 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     moved = ref._head_id
     out = live.propose(copy, "one more width")
     assert out.parent == before[0]
+    assert out.status == "waiting" and "waiting for the person" in str(out)
     assert out.node not in {n["id"] for n in live.nodes} and out.node != moved
     tree = session.project.history
     assert (ref._head_id, tree.head) == (moved, moved)
@@ -106,7 +109,7 @@ def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path):
     session, state = window
     live = attach(state_dir=state)
     n = len(session.project.history)
-    copy = live.copy(tmp_path / "a")
+    copy = live.copy_project(tmp_path / "a")
     with pytest.raises(AttachError, match="already has") as err:
         live.propose(copy, "nothing")
     assert err.value.code == "NOTHING_NEW"
@@ -133,7 +136,7 @@ def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path):
 def test_settings_the_person_does_not_share_are_said(window, tmp_path):
     session, state = window
     live = attach(state_dir=state)
-    copy = live.copy(tmp_path)
+    copy = live.copy_project(tmp_path)
     copy.set_excluded_regions([(30.0, 31.0)])
     # neither the exclusion nor the range of this one fit is in a saved file
     copy.fit(two_theta_limits=(20.0, 60.0))
@@ -151,7 +154,7 @@ def test_a_copy_taken_while_a_step_is_being_written_opens(window, tmp_path):
     whole = log.read_bytes()
     log.write_bytes(whole + b'{"record":"node","no')
     try:
-        copy = live.copy(tmp_path)
+        copy = live.copy_project(tmp_path)
     finally:
         log.write_bytes(whole)
     assert copy.history.order == session.project.history.order
@@ -187,7 +190,7 @@ def test_a_copy_reopens_by_path(window, tmp_path):
     """An agent works in several short scripts; the second has only the path."""
     _, state = window
     live = attach(state_dir=state)
-    at = live.copy(tmp_path).path
+    at = live.copy_project(tmp_path).path
     later = Project.open(at)
     later.refinement.set_vary(_free_path(later), True)
     out = attach(state_dir=state).propose(str(at), "from a second script")
@@ -204,7 +207,7 @@ def _wait_a_second(monkeypatch):
 def test_a_copy_that_offers_again_adds_only_what_is_new(window, tmp_path, monkeypatch):
     session, state = window
     live = attach(state_dir=state)
-    copy = live.copy(tmp_path)
+    copy = live.copy_project(tmp_path)
     copy.refinement.set_vary(_free_path(copy), True)
     _wait_a_second(monkeypatch)
     first = live.propose(copy, "one step")
@@ -219,7 +222,7 @@ def test_a_copy_that_offers_again_adds_only_what_is_new(window, tmp_path, monkey
 def test_an_edit_claims_no_range_it_was_fitted_under(window, tmp_path):
     session, state = window
     doc, live = session.project.doc, attach(state_dir=state)
-    copy = live.copy(tmp_path)
+    copy = live.copy_project(tmp_path)
     copy.refinement.set_vary(_free_path(copy), True)
     was, doc.two_theta_limits = doc.two_theta_limits, (20.0, 60.0)
     try:
@@ -252,7 +255,7 @@ def test_a_path_names_one_folder_wherever_the_window_was_started(
     both = [{"project": str(here), "url": "http://one/"},
             {"project": version["project"], "url": "http://two/"}]
     monkeypatch.setattr(attached, "_servers", lambda _: both)
-    monkeypatch.setattr(attached.OpenProject, "_read", classmethod(lambda _, url: url))
+    monkeypatch.setattr(attached.AttachedGui, "_read", classmethod(lambda _, url: url))
     assert attach(version["project"]) == "http://two/"
     monkeypatch.chdir(tmp_path)  # where the name is no folder
     with pytest.raises(AttachError) as err:
@@ -319,7 +322,7 @@ def test_a_copy_stays_out_of_the_persons_folder(window, tmp_path):
     inside.mkdir()
     try:
         with pytest.raises(ValueError, match="person's own folder"):
-            live.copy(inside)
+            live.copy_project(inside)
         assert not any(inside.iterdir())
     finally:
         inside.rmdir()
@@ -327,7 +330,7 @@ def test_a_copy_stays_out_of_the_persons_folder(window, tmp_path):
     half = live.path / "project.json.tmp"
     half.write_text("{", encoding="utf-8")
     try:
-        assert not (live.copy(tmp_path).path / half.name).exists()
+        assert not (live.copy_project(tmp_path).path / half.name).exists()
     finally:
         half.unlink()
 
@@ -344,3 +347,27 @@ def test_another_machines_record_is_left_alone(tmp_path, monkeypatch):
             encoding="utf-8")
     mine = attached.write_record(tmp_path, url="http://127.0.0.1:9/")
     assert {f.name for f in folder.iterdir()} == {"1.json", mine.name}
+
+
+def _public(cls):
+    return {n for n in dir(cls) if not n.startswith("_")}
+
+
+def test_a_refining_verb_on_the_window_says_to_copy_first(window):
+    """Every public name of the live classes, so a new verb is caught unlisted."""
+    _, state = window
+    live = attach(state_dir=state)
+    own = _public(type(live))
+    verbs = (_public(Refinement) | _public(Project) | {"refinement"}) - own
+    assert {"fit", "run_stage", "set_values", "set_vary", "tie", "hold"} <= verbs
+    for name in verbs:
+        with pytest.raises(AttributeError, match=r"live\.copy_project\(\)") as err:
+            getattr(live, name)
+        assert name in str(err.value)
+    with pytest.raises(AttributeError, match=r"p\.refinement\.set_vary\("):
+        live.set_vary("phases.*", True)
+    with pytest.raises(AttributeError, match=r"  p\.fit\("):
+        live.fit()
+    with pytest.raises(AttributeError, match="it has result"):
+        live.nothing_like_this
+    assert copy.copy(live) == live  # a protocol lookup is not answered as a verb
