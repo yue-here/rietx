@@ -100,7 +100,8 @@ Found while the width was tested, and older than this work. The panel reads its 
 history moves, and a run commits its last node just before it publishes its result. A read in
 between returned the fitted values with no esds, and no later change asked again. Under a load
 of 20 to 30 it happened on 6 of 57 pages. The route already marks such an answer `live`, so the
-panel now reads once more when the run ends.
+panel now reads once more when the run ends. After that, 54 of 54 pages showed their esds at
+a load of up to 95.
 
 ### The opening width
 
@@ -128,7 +129,7 @@ than its box.
   moves nothing.
 - **The Background tab has no title** and still kept 9em for one, which pushed its controls out of
   a 597 px graph. It keeps none now.
-- **When the window has no room**, under about 1225 px, the graphs keep their floor, the panel
+- **When the window has no room**, under about 1175 px, the graphs keep their floor, the panel
   takes the rest, and the table scrolls sideways under its fixed Atom column. At 1152 px it is
   over by 21, at 1024 by 149.
 - **A dragged width is the person's.** The project keeps it, and a double-click on the divider
