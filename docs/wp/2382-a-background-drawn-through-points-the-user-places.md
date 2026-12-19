@@ -463,6 +463,13 @@ The test would place points on the specimen pattern and report the refined curve
 against the scaled blank, and Biso against the fit holding the blank. Until it runs, the topic is
 not yet validated.
 
+*Superseded in part, 2026-12-19 (the validation run).* The run verifies and does not validate.
+The blank's scale (0.84) and the three Chebyshev terms beside it are fitted, so the reference
+curve is another result of this package (`tests/validation_matrix.py`'s `own_result` kind), not
+an independent measurement. The topic stays not yet validated, and the matrix's GAPS says what
+would close it: a blank whose scale is computed rather than fitted. *Settled by Claude under the
+matrix's written reference kinds* (`REFERENCE_KINDS`, DESIGN-RULES Rule 2).
+
 ## Non-goals
 
 - Changing what the Chebyshev and P-spline do, or any of their defaults.
@@ -491,7 +498,10 @@ not yet validated.
 - [x] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
 - [x] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
       clicks.
-- [ ] **Validation** on Si 640c and its Kapton blank, reported in the quantity's units.
+- [x] **Validation** on Si 640c and its Kapton blank, reported in the quantity's units. Run
+      2026-12-19 (`tests/test_acceptance_si640c.py` § the manual background, four rows in the
+      validation matrix). It verifies rather than validates (§ The tier, the dated note), and
+      the gap is recorded in the matrix.
 - [x] Tests (unit; the validation row) + obs/calc/diff PNGs to `tests/output/`
 
 **On the built kind.** `docs/wp/2382-probe/probe3.py` (results in `results3.jsonl`, 48 fits;
