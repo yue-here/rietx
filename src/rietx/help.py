@@ -1467,8 +1467,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "in the width has unbounded slope. Positivity of σ²(M) couples all fifteen "
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
             "default Levenberg-Marquardt solver holds it as a linear inequality, in a "
-            "joint fit too. It holds a block only from a start inside the cone. Under "
-            "`solver=\"trf\"`, or for a block that starts a stage outside the cone, "
+            "joint fit too. A block that starts a stage outside the cone moves onto the "
+            "isotropic ray first, recorded in `StageResult.strain_start_moved`. Under "
+            "`solver=\"trf\"`, or for a block no stage frees, "
             "`STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read that flag as 'these coefficients are not quotable, and the "
             "fit leaned on the clamp'. It is no evidence of anisotropy."
         ),
@@ -5671,10 +5672,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "on those reflections too. A negative value is not evidence of large "
             "anisotropy. Under `solver=\"trf\"`, refit with the default "
             "Levenberg-Marquardt driver, which holds the variance at or above zero, in "
-            "a joint fit too. That driver holds it only from a start inside the "
-            "physical set. Under it, this finding means a stage started the block "
-            "outside, so restart the block from inside, such as "
-            "`StephensStrain.isotropic`. Either refit "
+            "a joint fit too. That driver moves a block that starts a stage outside "
+            "the physical set onto the isotropic limit, recorded in "
+            "`StageResult.strain_start_moved`. Under it, this finding means no stage "
+            "freed the block, or a later stage's reflections left the set, so free "
+            "the block in the last stage. Either refit "
             "makes the coefficients admissible, not measured, so compare a few starts. "
             "Do not quote the coefficients."
         ),
@@ -7387,8 +7389,22 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "Each row this stage moved before solving, with the value it started at. An "
             "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`) or 0.01 "
             "(`axial_hl`), a freed row sitting on a floor starts at the stage's `seed`, and an all-zero "
-            "Stephens block is put on its isotropic ray by `strain_seed`. An empty "
-            "mapping lifted nothing; `None` means a result stored before the field."
+            "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
+            "moved there because it started outside its cone (`strain_start_moved`). An "
+            "empty mapping lifted nothing; `None` means a result stored before the field."
+        ),
+    ),
+    "StageResult.strain_start_moved": HelpEntry(
+        title="Stephens starts moved inside the cone",
+        description=(
+            "Each Stephens strain DOF this stage moved onto the isotropic ray before "
+            "solving, with the value your model held before the move. Under the default "
+            "LM driver a block that starts a stage outside the physical cone would be "
+            "fitted with no cone at all, so the stage starts it on the ray, at its "
+            "`strain_seed` or at 1000 ppm, and `seeded` holds the values written. Your "
+            "starting coefficients did not reach the solve. `solver=\"trf\"` moves "
+            "nothing. An empty mapping moved nothing; `None` means a result stored "
+            "before the field."
         ),
     ),
     "StageResult.moment_angle_tests": HelpEntry(

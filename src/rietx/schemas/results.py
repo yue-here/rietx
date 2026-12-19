@@ -1841,6 +1841,23 @@ class StageResult(Base):
     #: a mapping, and an empty one is a stage that lifted nothing.  A result
     #: stored before B14 lacks the Stephens rows of a stage that seeded them.
     seeded: dict[str, float] | None = None
+    #: each DOF of a Stephens block this stage **moved onto the isotropic
+    #: ray** before solving, at the value the caller's model held before the
+    #: move (WP-2018 C12, ruled by the maintainer 2026-11-17).  Under the
+    #: default LM driver σ²(M) ≥ 0 is held only from a start inside the cone,
+    #: so a freed block that starts outside it on the stage's reflections
+    #: (the drop test of
+    #: :func:`~rietx.optimize.least_squares.strain_cone_outside`) is put on
+    #: the ray at the stage's :attr:`~rietx.strategy.staged.Stage.strain_seed`,
+    #: or at :data:`~rietx.strategy.staged.STRAIN_SEED_PPM` where the stage
+    #: names none; the value written is in :attr:`seeded`.  Without the move
+    #: the driver fitted such a block with no cone for the whole plan, and
+    #: brucite ended with 19 of 43 reflections at negative variance.
+    #: ``solver="trf"`` holds no cone and moves nothing.  ``None`` means a
+    #: result stored before the field; every runner writes a mapping, and an
+    #: empty one is a stage that moved nothing, which is every stage whose
+    #: Stephens block starts inside the cone or is all zero.
+    strain_start_moved: dict[str, float] | None = None
     #: the stationary-angle test the stage's covariance ran (WP-1929), one
     #: :class:`MomentAngleTest` per round in the order they ran.  A round with
     #: ``zeroed`` set names the angles whose columns left the covariance: they
