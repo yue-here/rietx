@@ -6688,3 +6688,22 @@ def test_a_species_is_looked_up_for_the_projects_own_radiation(text, xray, neutr
             with pytest.raises(GuiError, match="form factor" if kind == "xray_cw"
                                else "scattering length"):
                 _named_structure(ref, typed)
+
+
+def test_an_edit_wakes_the_state_stream(blank, tmp_path, pattern_file):
+    """The window learns the head from the state frame (WP-2393).  Left to the
+    stream's own timeout, ⌘Z within a second of an edit restored the model and
+    left the edit on screen."""
+    session, client = blank
+    _open(session, tmp_path / "wake.rex", pattern_file)
+    _, cursor, _, key = session.follow(0, "", timeout=0)
+    got: list = []
+    # 60 s is a runaway guard: the edit wakes it in milliseconds
+    waiting = threading.Thread(
+        target=lambda: got.append(session.follow(cursor, key, timeout=60)), daemon=True)
+    waiting.start()
+    status, answer = client.post("/api/structure/method", {"phase": 0, "method": "pawley"})
+    assert status == 200, answer
+    waiting.join(20)
+    assert got, "the edit left the stream asleep"
+    assert got[0][2]["head"] == answer["node_id"]

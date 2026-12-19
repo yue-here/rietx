@@ -3059,6 +3059,17 @@ class GuiSession:
         with self._cond:
             return last_id if since <= last_id <= self._seq else since
 
+    def wake(self) -> None:
+        """Have every :meth:`follow` look again now, not at its timeout.
+
+        The server calls it after each request that may edit (WP-2393).  The
+        window reads the head from the state frame, so until that frame came,
+        up to a second, ⌘Z on an edit left the head the window already had,
+        and its panels kept drawing the edit that was gone.
+        """
+        with self._cond:
+            self._cond.notify_all()
+
     def follow(self, since: int, last_state: str = "",
                timeout: float = 1.0) -> tuple[list[dict], int, dict | None, str]:
         """Block until something changed, then hand back what did.

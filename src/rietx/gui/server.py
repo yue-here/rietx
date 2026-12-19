@@ -544,6 +544,8 @@ def _handler(session: GuiSession, holder: dict):
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
                     answer = handler(session, query, body)
+                    if method != "GET":
+                        session.wake()
                     if isinstance(answer, Packed):
                         self._send(answer.to_bytes(_dumps), PACKED_MEDIA_TYPE)
                     else:
