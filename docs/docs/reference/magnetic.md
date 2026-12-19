@@ -357,7 +357,7 @@ solution.write_magcifs("candidates/")
 | `tie_width` | 6.0 | the ΔBIC gap below which two classes are tied |
 | `generator` | `zone_boundary_candidates` | the candidate k set |
 | `nuclear_group` | `"parent"` | the group a k ≠ 0 supercell's atom positions refine under |
-| `tie_to_parent` | `False` | hold a k ≠ 0 trial's cell at the parent's and tie together the child Biso of one parent atom, in the trial and its reference, reported as [`SOLVE_B_TIED_PER_PARENT_SITE`](diagnostics-structures.md#solve_b_tied_per_parent_site) |
+| `tie_to_parent` | `False` | hold a k ≠ 0 trial's cell at the parent's and tie together the child Biso of one parent atom, in the trial and its reference, reported as [`SOLVE_B_TIED_PER_PARENT_SITE`](diagnostics-structures.md#solve_b_tied_per_parent_site); a class the parent's group cannot state (for example a k that lowers the crystal class) is held this way whatever it says, `False` included. `nuclear_group="magnetic"` ranks that identical child untied; at a k the parent's group can state, it also lowers the nuclear group of those classes |
 | `cif_dir` | `None` | a directory to write one magCIF per refined class into |
 
 ### Steps

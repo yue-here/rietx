@@ -1636,7 +1636,8 @@ def _without_cell(plan: RefinementPlan) -> RefinementPlan:
         for stage in plan.stages])
 
 
-#: the globs a tied (``tie_to_parent``) trial holds, whatever its plan names
+#: the globs a tied trial (a fallback child, or ``tie_to_parent``) holds,
+#: whatever its plan names
 _CELL_HOLD = ("phases.*.cell.*",)
 
 
@@ -2328,14 +2329,29 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     their tails; a caller's plan keeps its own ``closing_window_tol`` for every
     fit, the winner's included.
 
-    ``tie_to_parent=True`` (default ``False``, which is the behaviour above
-    unchanged) takes a k ≠ 0 trial's nuclear freedom from the parent: the child
-    cell is held at the parent-derived cell (``phases.*.cell.*`` leaves every
-    stage) and the child Biso of one parent atom are tied to one another
-    (``SupercellStatement.site_map``), for the trial **and** for the nuclear
-    reference it is scored against, so ΔBIC still compares models that free the
-    same set.  A k = 0 trial is not touched.  Reported as
-    ``SOLVE_B_TIED_PER_PARENT_SITE`` (info) on the solution.  Proposed in #724.
+    **A class the parent's group cannot state** (for example a k that lowers
+    the crystal class), under the default ``nuclear_group="parent"`` (the
+    child is then stated under the magnetic group's nuclear part,
+    :func:`_supercell`'s fallback), always takes its nuclear freedom from the
+    parent: the child cell is held at the parent-derived cell
+    (``phases.*.cell.*`` leaves every stage) and the child Biso of one parent
+    atom are tied to one another (``SupercellStatement.site_map``), for the
+    trial **and** for the nuclear reference it is scored against, so every
+    class is ranked on the parent's nuclear model and ΔBIC compares models that
+    free the same set.  Freed, the child rows fit magnetic intensity in the
+    reference and tilt powder invariances in the trial (a moment pair reported
+    as 5.65 / 0.01 μ_B where only their quadrature sum is measured).  A
+    lowered nuclear symmetry, such as a magnetostrictive strain, is not a
+    default freedom of the ranking.  ``tie_to_parent=True`` (default
+    ``False``) does the same for a k ≠ 0 trial on the parent route, whose child
+    keeps the parent's group; an explicit ``tie_to_parent=False`` still holds a
+    fallback child.  The way to rank such a child with its own nuclear freedom
+    is ``nuclear_group="magnetic"``: it states the identical child and does not
+    tie it, and at a k the parent's group can state it also lowers the nuclear
+    group of those classes.  A k = 0 trial is not touched, and neither is a
+    displacive child (:func:`~.crystallography.representation.distortion.
+    displacive_statement`).  Reported as ``SOLVE_B_TIED_PER_PARENT_SITE``
+    (info) on the solution.  Proposed in #724.
 
     ``cif_dir`` writes one magCIF per refined class (:meth:`
     MagneticSolution.write_magcifs`).  Nothing is written without it.
@@ -2657,28 +2673,55 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                         g={parent.atoms[j].label: g_map.get(label)
                            for j, label, _i in magnetic},
                         magnitude=magnitude, nuclear_group=nuclear_group)
-                    if used != nuclear_group:
+                    fallback = used != nuclear_group
+                    if fallback:
                         caveats.append(
-                            f"class {index}: the parent's own group is not a group "
-                            f"of the magnetic cell (k lowers the crystal class), so "
-                            f"the child phase is stated under the magnetic group's "
+                            f"class {index}: the parent's own group cannot state "
+                            f"this class in the magnetic cell (for example a k that "
+                            f"lowers the crystal class), so the child phase is stated under the magnetic group's "
                             f"nuclear part instead — nuclear_group={used!r}. Its "
                             f"asymmetric unit is larger than the parent's and its "
-                            f"coordinates are correspondingly less constrained; "
-                            f"they are held here, as they must be")
+                            f"cell, coordinates and Biso are correspondingly less "
+                            f"constrained; they are held to the parent's here "
+                            f"(coordinates and cell held, one Biso per parent "
+                            f"atom), in the trial and in its nuclear reference")
                     child_structure = Structure(phases=[statement.phase])
-                    if tie_to_parent:
+                    # A fallback child always takes the parent's nuclear
+                    # freedom: every class is a magnetic hypothesis on one
+                    # nuclear model, the parent's, and a child whose free
+                    # cell and per-copy Biso buy χ² in the trial and in its
+                    # own reference ranks classes on different references.
+                    # Measured on Ba2FeSbSe5 1.5 K (G4.1, k = (1/2, 0, 1/2)):
+                    # the free rows tilt an exact powder invariance of the
+                    # two Fe orbits, m1^2 + m2^2, into 5.65 / 0.01 mu_B with
+                    # child Biso -14 to +20 A^2; held, 3.85 mu_B on both
+                    # and Biso 0.02 to 2.0 A^2.  Parent-route children are
+                    # tied only under tie_to_parent=True, and displacive
+                    # children (displacive_statement) never here.
+                    if tie_to_parent or fallback:
                         extra = _parent_site_ties(statement)
                         if not tied_note:
                             tied_note.append(Diagnostic(
                                 level="info", code="SOLVE_B_TIED_PER_PARENT_SITE",
                                 message=(
-                                    "tie_to_parent: a k != 0 trial holds the "
-                                    "child cell at the parent-derived cell and "
+                                    ("tie_to_parent: a k != 0 trial holds the "
+                                     if tie_to_parent else
+                                     "a trial whose class the parent's group "
+                                     "cannot state (for example a k that lowers "
+                                     "the crystal class; the child stated under "
+                                     "the magnetic group's nuclear part) holds "
+                                     "the ")
+                                    + "child cell at the parent-derived cell and "
                                     "ties the child Biso of one parent atom to "
                                     "one another, in the trial and in its "
                                     "nuclear reference. Coordinates stay held "
-                                    "as before.")))
+                                    "as before."
+                                    + ("" if tie_to_parent else
+                                       " tie_to_parent=False does not undo "
+                                       "this; nuclear_group='magnetic' ranks the "
+                                       "identical child untied, and at a k the "
+                                       "parent's group can state it also lowers "
+                                       "the nuclear group of those classes."))))
                 trial_plan = _without_cell(plan) if extra else plan
                 reference_of[(kk, index)] = reference_for(child_structure, extra)
                 chi2_ref, p_ref = reference_of[(kk, index)][:2]
