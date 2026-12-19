@@ -161,9 +161,12 @@ def _first_fit_plan(plan):
 
     A standard declares its suite's closing stage so that ``rietx compare``
     reproduces the acceptance numbers.  An example is a person's first fit, and
-    a first fit runs the default, which has no closing stage since WP-2222
-    (ruled 2026-11-19: its time was too high for a default).  Every other field
-    is the standard's (WP-2036)."""
+    a first fit runs the default, ``"auto"``: no closing stage on a table that
+    frees no magnetic width, since WP-2222 (ruled 2026-11-19: its time was too
+    high for a default), and 1e-3 on one that does (#1850).  The project
+    stores ``"auto"`` itself, so the example's own table decides when it runs,
+    a magnetic standard's included (#1854).  Every other field is the
+    standard's (WP-2036)."""
     from dataclasses import replace
 
     from .strategy.staged import RefinementPlan

@@ -727,6 +727,41 @@ def test_the_shift_line_carries_the_stop_and_refuses_nonsense(project):
         assert delta.plan is None, bad
 
 
+def test_the_closing_line_says_auto_and_an_absent_line_means_it(project):
+    """``closing_window_tol`` (#1854): rendered always, ``auto`` on a preset
+    nobody edited, which the fit's table settles (1e-3 where it frees a
+    magnetic width); ``none`` declines the closing stage, and a document with
+    no ``closing`` line reads ``auto``, as an omitted field does in code."""
+    from rietx.schemas.plan import PlanSpec
+
+    text = td.render(project)
+    line = next(ln for ln in text.splitlines() if ln.startswith("closing "))
+    assert line.split()[1] == "auto" and "closing_window_tol" in line
+    assert project.doc.plan.preset_name() == "mccusker_default"
+
+    for typed, stored in (("none", None), ("0.001", 1e-3)):
+        delta, errors = _changes(_edit(text, "closing", f"closing {typed}"), project)
+        assert errors == []
+        assert delta.plan["plan"]["closing_window_tol"] == stored
+
+    # declined, then the line deleted or written as auto: back to the default
+    project.doc.plan = project.doc.plan.model_copy(update={"closing_window_tol": None})
+    declined = td.render(project)
+    assert next(ln for ln in declined.splitlines()
+                if ln.startswith("closing ")).split()[1] == "none"
+    for edit in ("", "closing auto"):
+        delta, errors = _changes(_edit(declined, "closing", edit), project)
+        assert errors == []
+        assert delta.plan["plan"]["closing_window_tol"] == "auto" == \
+            PlanSpec().closing_window_tol
+
+    for bad in ("closing 0", "closing 1", "closing Auto", "closing many", "closing"):
+        delta, errors = _changes(_edit(text, "closing", bad), project)
+        assert errors and errors[0].where == "closing", bad
+        assert "auto" in errors[0].message, bad
+        assert delta.plan is None, bad
+
+
 def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
     """The keys are derived from ``StageSpec``, so this is the whole set at once.
 
