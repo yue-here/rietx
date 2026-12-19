@@ -678,6 +678,9 @@ class GuiSession:
             # setting: "pawley" when every phase is, "mixed" when some are
             # (WP-2393)
             "method": method_mod.project_method(p.refinement.structure, p.doc.mode),
+            # the atoms another program's file would state
+            "has_atoms": not any(map(method_mod.needs_atoms,
+                                     p.refinement.structure.phases)),
             # What the readers repaired or assumed on the read this session
             # holds (WP-1522): the pattern reader's (a reversed scan, dropped
             # rows, a scaled intensity) and the history reader's (a declared

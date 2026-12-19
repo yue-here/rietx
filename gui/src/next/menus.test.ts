@@ -19,6 +19,12 @@ let weighted = true;
 const patchStructure = vi.fn(async (_s: unknown, _label?: string) => ({}));
 const aniso = vi.fn(async (_p: string, _on: boolean) => ({}));
 const patchParams = vi.fn(async (_b: unknown) => ({ parameters: ROWS, n_free: 1 }));
+/** the phase's `methods` arm, and what a switch answers (WP-2393) */
+const OPEN_CHOICES = { rietveld: { available: true, reason: null as string | null, restores_from: null as string | null },
+                       pawley: { available: true, reason: null as string | null } };
+let method: any = { phase: 0, method: "rietveld", choices: OPEN_CHOICES };
+const setMethod = vi.fn(async (_phase: number, _m: string): Promise<any> => ({
+  structure: STRUCTURE, restored_from: null, ticks: [], plan: null }));
 const checkAtoms = vi.fn(async (_a: unknown) => ({}));
 const patchInstrument = vi.fn(async (_m: unknown, _label?: string) => ({}));
 
@@ -58,7 +64,8 @@ vi.mock("../api", () => ({
       { path: "phases.0.atoms.0", aniso: false }, { path: "phases.0.atoms.1", aniso: true,
         ...(withAdp ? { adp_paths: ADP_ROWS.map((r) => r.path),
                         adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] } : {}) }],
-      symmetry: [] }),
+      symmetry: [], methods: [method] }),
+    setMethod: (phase: number, m: string) => setMethod(phase, m),
     symmetry: async () => ({ letters: [] }),
     patchStructure: (s: unknown, label?: string) => patchStructure(s, label),
     aniso: (p: string, on: boolean) => aniso(p, on),
@@ -198,9 +205,62 @@ describe("the Parameters panel's menus", () => {
     await open();
     named("fluorapatite actions")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Rename…", "Change space group…", "Add atom…", "Replace from CIF…"]);
+    expect(menuLabels()).toEqual(["Rename…", "Change space group…", "Add atom…", "Rietveld", "Pawley",
+                                  "Replace from CIF…"]);
     // a phase band and the Instrument band carry one each
     expect(document.querySelectorAll(".band button.ib").length).toBe(2);
+  });
+
+  describe("the Rietveld and Pawley rows (WP-2393)", () => {
+    afterEach(() => { method = { phase: 0, method: "rietveld", choices: OPEN_CHOICES }; setMethod.mockClear(); });
+    const radios = () => [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+
+    it("tick the phase's method and switch it on a click", async () => {
+      await open();
+      expect(document.querySelector(".band .method")).toBeNull();
+      named("fluorapatite actions")!.click();
+      flushSync();
+      expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+      method = { ...method, method: "pawley" };
+      radios()[1].click();
+      await settle();
+      expect(setMethod).toHaveBeenCalledWith(0, "pawley");
+      expect(onmoved).toHaveBeenCalled();
+      // the band says so while it is news
+      expect(document.querySelector(".band .method")!.textContent).toBe("Pawley");
+    });
+
+    it("leave the phase alone when its own method is chosen again", async () => {
+      await open();
+      named("fluorapatite actions")!.click();
+      flushSync();
+      radios()[0].click();
+      await settle();
+      expect(setMethod).not.toHaveBeenCalled();
+    });
+
+    it("grey Rietveld for a cell with no atoms, and refuse it in the server's words", async () => {
+      const reason = "This phase has a cell and no atoms. Add them from a CIF.";
+      method = { phase: 0, method: "pawley", choices: {
+        rietveld: { available: false, reason, restores_from: null }, pawley: { available: true, reason: null } } };
+      await open();
+      named("fluorapatite actions")!.click();
+      flushSync();
+      expect(radios()[0].getAttribute("aria-disabled")).toBe("true");
+      expect(radios()[0].title).toBe(reason);
+      radios()[0].click();
+      await settle();
+      expect(setMethod).not.toHaveBeenCalled();
+      expect(document.querySelector("p.bad")!.textContent).toBe(reason);
+    });
+
+    it("reach the palette as the method the phase is not on", async () => {
+      await open();
+      expect((app as any).menuRows().map((r: any) => r.label)).toEqual(["Fit by Pawley"]);
+      (app as any).runMenuRow("0:method:pawley");
+      await settle();
+      expect(setMethod).toHaveBeenCalledWith(0, "pawley");
+    });
   });
 
   it("opens the Instrument dialog from the Instrument band's ⋯ (WP-2218)", async () => {

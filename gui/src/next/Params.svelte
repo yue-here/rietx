@@ -48,6 +48,8 @@
    * number sits in slots sized from the last fit, never from what is typed.
    */
   import { structureScript, type Say } from "./console";
+  import { methodNotes, methodRows, methodWord, type Method,
+           type PhaseMethod } from "../lib/method";
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
@@ -129,6 +131,8 @@
   let structureAt = $state<string | null>(null);
   let sites = $state<any[]>([]);
   let symmetry = $state<any[]>([]);
+  /** each phase's method and what it can be switched to (WP-2393) */
+  let methods = $state<PhaseMethod[]>([]);
   let letters = $state<any[]>([]);
   let query = $state("");
   let error = $state("");
@@ -480,6 +484,7 @@
       structureAt = at;
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
+      methods = s.methods ?? [];
       error = "";
       const n = s.structure?.phases?.length ?? 0;
       // the Wyckoff letters are their own route (WP-1035: a miss costs
@@ -914,6 +919,8 @@
         { id: "spacegroup", label: "Change space group…", ...gate },
         { id: "add", label: "Add atom…", ...gate },
         "-",
+        ...methodRows(methods[m.phase], wait),
+        "-",
         { id: "cif", label: "Replace from CIF…", disabled: !!wait,
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
       ];
@@ -983,6 +990,8 @@
                 send: (v) => addAtom(phase, v) };
       } else if (id === "cif") {
         cifInput?.click();
+      } else if (id.startsWith("method:")) {
+        void switchMethod(phase, id.slice("method:".length) as Method);
       }
       return;
     }
@@ -1073,6 +1082,43 @@
     } catch (exc) {
       refusal = (exc as Error).message;
     }
+  }
+
+  /** Fit one phase by Rietveld or by Pawley, in one step that ⌘Z takes back.
+   *  A choice the phase cannot take is refused in the words its row gives. */
+  async function switchMethod(phase: number, method: Method) {
+    const now = methods[phase], choice = now?.choices[method];
+    if (!choice || (now.method === method && !choice.restores_from)) return;
+    if (!choice.available) {
+      refusal = choice.reason ?? "";
+      return;
+    }
+    try {
+      const answer = await api.setMethod(phase, method);
+      const value = method === "pawley" ? "pawley" : "structure";
+      say("call", answer.restored_from
+        ? `ref.edit(structure=ref.history[${JSON.stringify(answer.restored_from)}].state.structure)`
+        : `structure.phases[${phase}].intensities = ${JSON.stringify(value)}  # ref.edit(structure=…)`,
+        structureScript(answer.structure));
+      for (const line of methodNotes(answer)) say("output", line);
+      refusal = "";
+      await landed();
+    } catch (exc) {
+      refusal = (exc as Error).message;
+    }
+  }
+
+  /** The switch as palette rows: for each phase, the method it is not on. */
+  export function menuRows(): MenuEntry[] {
+    return methods.flatMap((m, i) => methodRows(m, structuralWait)
+      .filter((r) => !r.checked).map((r) => ({
+        id: `${i}:${r.id}`, disabled: r.disabled || r.dimmed, title: r.title,
+        label: methods.length === 1 ? `Fit by ${r.label}`
+          : `Fit ${structure?.phases?.[i]?.name ?? `phase ${i}`} by ${r.label}` })));
+  }
+  export function runMenuRow(id: string) {
+    const [phase, , method] = id.split(":");
+    void switchMethod(Number(phase), method as Method);
   }
 
   /** Replace from CIF…: the whole structure, in one node (today's verb). */
@@ -2518,11 +2564,14 @@
             <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<SymbolText
               symbol={section.spaceGroup} />{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
           </button>
+          {#if section.kind === "phase" && methodWord(methods[phaseOf(section)])}
+            <span class="method">{methodWord(methods[phaseOf(section)])}</span>
+          {/if}
           <span class="muted nfree">{freeCount(section)} free</span>
           {#if section.kind === "phase"}
             <button class="ib" aria-label="{section.title} actions" aria-haspopup="menu"
               aria-expanded={menu?.kind === "phase" && menu.phase === phaseOf(section)}
-              title="Rename, change the space group, add an atom"
+              title="Rename, change the space group, add an atom, fit by Rietveld or Pawley"
               onclick={(e) => toggleMenu({ kind: "phase", phase: phaseOf(section),
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
@@ -2840,6 +2889,10 @@
   .nfree {
     white-space: nowrap;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+  }
+
+  .method {
+    white-space: nowrap;
   }
 
   .ibslot {
