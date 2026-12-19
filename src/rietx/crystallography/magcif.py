@@ -119,11 +119,13 @@ IGNORED_TAGS: tuple[tuple[str, str], ...] = (
      "file's flags free nothing"),
 )
 
-#: The magnetic items the writer emits.  A subset of :data:`READ_TAGS` — the
-#: reader takes the spherical and Cartesian moment forms and the parent-cell
-#: block, the writer states the crystal-axis form only, because that is the
-#: form :class:`~rietx.schemas.structure.Moment` stores and writing a second
-#: spelling of the same vector is two places for a rounding to disagree.
+#: The magnetic items the writer emits.  The reader takes the spherical and
+#: Cartesian moment forms too; the writer states the crystal-axis form only,
+#: because that is the form :class:`~rietx.schemas.structure.Moment` stores and
+#: writing a second spelling of the same vector is two places for a rounding to
+#: disagree.  The ``_parent_*`` items are the parent record
+#: (:class:`~rietx.schemas.structure.MagneticParent`) as the reader keeps it,
+#: k as a loop with its ``id`` key (WP-1911 C-f).
 WRITTEN_TAGS: tuple[str, ...] = (
     "_space_group_symop_magn_operation.id",
     "_space_group_symop_magn_operation.xyz",
@@ -133,6 +135,10 @@ WRITTEN_TAGS: tuple[str, ...] = (
     "_space_group_magn.name_BNS",
     "_space_group_magn.number_OG",
     "_space_group_magn.transform_BNS_Pp_abc",
+    "_parent_space_group.name_H-M_alt",
+    "_parent_space_group.child_transform_Pp_abc",
+    "_parent_propagation_vector.id",
+    "_parent_propagation_vector.kxkykz",
     "_atom_site_moment.label",
     "_atom_site_moment.crystalaxis_x",
     "_atom_site_moment.crystalaxis_y",
@@ -2090,7 +2096,15 @@ def write_magnetic_block(block, phase, *,
       the esd is the modulus).  Keyed by site label;
     * the ion and the Landé g under :data:`PRIVATE_TAGS`, which no magnetic
       dictionary defines and without which a round trip loses which form factor
-      the refinement used.
+      the refinement used;
+    * the parent record, where ``MagneticSymmetry.parent`` holds one
+      (:func:`_parent_items`): ``_parent_space_group.name_H-M_alt`` and
+      ``.child_transform_Pp_abc`` as stated, and every k in a
+      ``_parent_propagation_vector`` loop, keyed ``k1``, ``k2`` … in the
+      record's order, a loop even for one k (WP-1911 C-f).  A supercell phase
+      is so stated as magCIF states one, in its own cell beside the transform
+      and k that relate it to its parent, and the nuclear group's own symbol
+      and operation loop stay beside it (``io.cif.blocks``).
     """
     from ..io.cif.numbers import text
     from .magnetic.operators import moment_magnitude
@@ -2111,6 +2125,8 @@ def write_magnetic_block(block, phase, *,
             ("_space_group_magn.number_OG", magnetic.og_number),
             ("_space_group_magn.transform_BNS_Pp_abc",
              _transform_or_none(magnetic.setting))) if value]
+    parent_pairs, k_rows = _parent_items(magnetic.parent,
+                                         getattr(phase, "name", "?"))
     sites = [a for a in phase.atoms if a.moment is not None]
     cell6 = _printed_cell(block, phase)
     esds = magnitude_esds or {}
@@ -2140,6 +2156,12 @@ def write_magnetic_block(block, phase, *,
         loop.add_row(row)
     for tag, value in metadata:
         block.set_pair(tag, value)
+    for tag, value in parent_pairs:
+        block.set_pair(tag, value)
+    if k_rows:
+        loop = block.init_loop("_parent_propagation_vector.", ["id", "kxkykz"])
+        for row in k_rows:
+            loop.add_row(row)
     if not sites:
         return
     loop = block.init_loop("_atom_site_moment.", [
@@ -2149,6 +2171,58 @@ def write_magnetic_block(block, phase, *,
     loop = block.init_loop("_rietx_atom_site_moment.", ["label", "ion", "g"])
     for row in private:
         loop.add_row(row)
+
+
+#: A k component the writer states: an integer, a fraction with a non-zero
+#: denominator, or a decimal with an optional exponent, signed or not.
+#: ``cif_mag.dic`` types ``kxkykz`` as three reals; a fraction is how MAGNDATA
+#: and the dictionary's own example state an exact k.
+_K_NUMERAL = re.compile(
+    r"^[+-]?(?:\d+/0*[1-9]\d*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)$")
+
+
+def _parent_items(parent, phase_name: str
+                  ) -> tuple[list[tuple[str, str]], list[list[str]]]:
+    """The parent record as magCIF states it: the ``_parent_space_group`` pairs
+    and the ``_parent_propagation_vector`` loop rows (WP-1911 C-f).
+
+    Every field is written **as stated**, the same record
+    :func:`read_parent` keeps, so a read and a write give back the same
+    record: no symbol is resolved, no transform normalised and no k reduced.
+    A field the record leaves ``None`` is left out of the file.  k goes out
+    in a loop keyed ``k1``, ``k2`` … in the record's order, even for one k, so
+    a file with several k has the same layout as a file with one; its value
+    is ``[kx ky kz]``, the list form ``cif_mag.dic`` defines and its own
+    example writes, which is a bracketed value gemmi splits into three, so the
+    reader takes it off the raw text (:func:`propagation_vectors`).  A
+    component that is not a number (:data:`_K_NUMERAL`) is refused before
+    anything is written: the dictionary types the item as three reals, and a
+    component holding whitespace or a bracket would change how the row
+    splits.  The record is not checked against itself: a k ≠ 0 with no child
+    transform enlarging the cell is written as stated, and the reader's
+    :func:`refuse_a_magnetic_supercell` names the case when the file is read.
+    """
+    from ..io.cif.numbers import text
+
+    if parent is None:
+        return [], []
+    pairs = [(tag, text(tag, value)) for tag, value in (
+        ("_parent_space_group.name_H-M_alt", parent.space_group),
+        ("_parent_space_group.child_transform_Pp_abc",
+         parent.child_transform_Pp_abc)) if value]
+    rows: list[list[str]] = []
+    for i, k in enumerate(parent.propagation_vectors or (), start=1):
+        bad = [c for c in k if not _K_NUMERAL.match(c)]
+        if bad:
+            raise MagCifError(
+                f"phase {phase_name!r}: magnetic_symmetry.parent."
+                f"propagation_vectors[{i - 1}] is {tuple(k)!r}, and "
+                f"{bad[0]!r} is not a number. _parent_propagation_vector."
+                f"kxkykz is three reals, each written as an integer, a "
+                f"fraction such as '1/2' or a decimal; restate that component "
+                f"as one")
+        rows.append([f"k{i}", f"[{' '.join(k)}]"])
+    return pairs, rows
 
 
 def refuse_contradicting_numbers(magnetic, phase_name: str) -> None:
