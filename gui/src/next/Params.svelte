@@ -2225,11 +2225,15 @@
   {:else}
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
-    <span class="mark muted">
-      <Help text={row.held_because} title="This row is held"
-        label="why this row is held"><HeldMark {row} /></Help>
-    </span>
+    {@render heldMark(row)}
   {/if}
+{/snippet}
+
+{#snippet heldMark(row: ParamRow)}
+  <span class="mark muted">
+    <Help text={row.held_because} title="This row is held"
+      label="why this row is held"><HeldMark {row} /></Help>
+  </span>
 {/snippet}
 
 {#snippet followedBy(path: string)}
@@ -2342,7 +2346,9 @@
 {/snippet}
 
 {#snippet cellBox(atom: AtomRow, dof: ParamRow | null, column: string)}
-  {#if dof && !atomHeld(atom)}
+  {#if dof?.mode_fixed && !atomHeld(atom)}
+    {@render heldMark(dof)}
+  {:else if dof && !atomHeld(atom)}
     <input type="checkbox" class="vary" checked={varyOf(dof, varyEdits)} disabled={busy}
       aria-label="refine {atom.label} position"
       onmousedown={(e) => boxDown(e, dof, column)}
@@ -2351,7 +2357,7 @@
 {/snippet}
 
 {#snippet atomTable(item: { key: string; phase: number; atoms: AtomRow[] })}
-  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs)}
+  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs).filter((d) => !d.mode_fixed)}
   {@const occs = item.atoms.map((a) => a.occ).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const bisos = item.atoms.map((a) => a.biso).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const posState = triState(allDofs.map((d) => varyOf(d, varyEdits)))}
