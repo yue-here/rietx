@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-11 — ruled slices landed (about 17 600 words cut); the row-by-row sort, the source test and per-file budgets landed; no eval round for now (Yue, 12-11), so the cuts by kind are next
+Milestone: generality · Status: 🔄 2026-12-19 — claimed by ghostshift runner (MacBook-Air-9db21f): task 3, kind (d) rows of abstention.md
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
