@@ -31,9 +31,11 @@ a crash left behind is skipped.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import shutil
+import socket
 import tempfile
 import urllib.error
 import urllib.request
@@ -41,6 +43,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .._about import PROJECT_SUFFIX
 from ..viz import theme
 
 if TYPE_CHECKING:
@@ -63,6 +66,9 @@ _SETTINGS = ("mode", "two_theta_limits", "excluded_regions")
 #: the report of a large model compiles it.
 _TIMEOUT = 120.0
 
+#: The window is on this machine, so a proxy the environment names is not asked.
+_urlopen = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+
 
 class AttachError(RuntimeError):
     """No window to attach to, or the window refused; ``code`` is its reason."""
@@ -76,23 +82,37 @@ class AttachError(RuntimeError):
 # the discovery record
 # ----------------------------------------------------------------------
 def write_record(state_dir: Path, *, url: str) -> Path:
-    """Record this process's server, and drop the records of dead ones."""
+    """Record this process's server, and drop the records of dead ones.
+
+    Only this machine's: a home folder shared by several (a cluster) holds
+    records whose process ids mean nothing here, as ``runs.liveness_of`` says.
+    """
     from ..runs import _pid_alive
 
     folder = Path(state_dir) / SERVERS_DIR_NAME
     folder.mkdir(parents=True, exist_ok=True)
     os.chmod(folder, 0o700)
     for old in folder.glob("*.json"):
-        if old.stem.isdigit() and _pid_alive(int(old.stem)) is False:
+        if (old.stem.isdigit() and _pid_alive(int(old.stem)) is False
+                and _record_host(old) in (None, socket.gethostname())):
             old.unlink(missing_ok=True)
     path = folder / f"{os.getpid()}.json"
     tmp = path.with_suffix(".tmp")
     # created private, so the address is never readable between write and chmod
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump({"url": url, "pid": os.getpid()}, fh)
+        json.dump({"url": url, "pid": os.getpid(),
+                   "host": socket.gethostname()}, fh)
     os.replace(tmp, path)
     return path
+
+
+def _record_host(path: Path) -> str | None:
+    """The machine a record was written on, ``None`` where it does not say."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("host")
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 def _servers(state_dir: Path) -> list[dict]:
@@ -102,7 +122,7 @@ def _servers(state_dir: Path) -> list[dict]:
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
             version = _call(record["url"], "GET", "/api/version", timeout=5.0)
-        except (OSError, ValueError, KeyError, AttachError):
+        except (OSError, ValueError, KeyError, TypeError, AttachError):
             continue
         if version.get("pid") == record.get("pid"):
             found.append({**version, "url": record["url"]})
@@ -116,17 +136,23 @@ def _call(url: str, method: str, path: str, body: dict | None = None, *,
         data=None if body is None else json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as answer:
-            return json.load(answer)
+        with _urlopen(request, timeout=timeout) as answer:
+            out = json.load(answer)
     except urllib.error.HTTPError as exc:
         try:
             error = json.load(exc)["error"]
-        except (ValueError, KeyError, TypeError):
-            error = {"message": str(exc), "code": "HTTP_ERROR"}
-        raise AttachError(error["message"], code=error["code"]) from None
-    except urllib.error.URLError as exc:
+            message, code = error["message"], error["code"]
+        except (OSError, ValueError, KeyError, TypeError):
+            message, code = str(exc), "HTTP_ERROR"
+        raise AttachError(message, code=code) from None
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        # a timeout or a closed connection while the answer is read is no
+        # URLError, and another program may hold a dead window's port by now
         raise AttachError(f"the rietx window at {url} did not answer: "
-                          f"{exc.reason}") from None
+                          f"{getattr(exc, 'reason', None) or exc!r}") from None
+    if not isinstance(out, dict):
+        raise AttachError(f"{url} is not a rietx window")
+    return out
 
 
 # ----------------------------------------------------------------------
@@ -141,12 +167,16 @@ def attach(project: str | Path | None = None, *,
     open, when ``project`` is not, or when several are and none was named; the
     message lists what is open.  Reads only.
     """
-    servers = [s for s in _servers(theme.state_dir(state_dir)) if s["project"]]
+    servers = [s for s in _servers(theme.state_dir(state_dir)) if s.get("project")]
     if project is not None:
         wanted = Path(project).expanduser()
         named = [s for s in servers
-                 if Path(s["project"]) == wanted.resolve()
-                 or Path(s["project"]).name in (wanted.name, f"{wanted.name}.rex")]
+                 if Path(s["project"]).resolve() == wanted.resolve()]
+        # a bare name alone: a path names one folder, and a namesake elsewhere
+        # is another project
+        if not named and len(wanted.parts) == 1:
+            named = [s for s in servers if Path(s["project"]).name
+                     in (wanted.name, wanted.name + PROJECT_SUFFIX)]
     else:
         named = servers
     if len(named) == 1:
@@ -276,8 +306,17 @@ class OpenProject:
         """The :class:`FitReport` of that fit, as ``ref.report()`` returns it."""
         from ..report import FitReport
 
-        return FitReport.model_validate(
-            _call(self.url, "GET", "/api/report")["report"])
+        try:
+            answer = _call(self.url, "GET", "/api/report")
+        except AttachError as exc:
+            if exc.code != "RUN_IN_FLIGHT":
+                raise
+            # not the window's words, whose "cancel it" would have an agent
+            # stop the person's fit
+            raise AttachError("the person's fit is running, and the report reads "
+                              "the model it is moving: ask again when it has "
+                              "ended", code=exc.code) from None
+        return FitReport.model_validate(answer["report"])
 
     # -- working ---------------------------------------------------------
     def copy(self, into: str | Path | None = None) -> "Project":
@@ -291,10 +330,13 @@ class OpenProject:
 
         root = Path(tempfile.mkdtemp(prefix="rietx-copy-") if into is None else into)
         dest = root / self.path.name
-        if dest.resolve() == self.path.resolve():
-            raise ValueError(f"{dest} is the person's own folder; pass another `into`")
-        shutil.copytree(self.path, dest,
-                        ignore=shutil.ignore_patterns(LIVE_DIR, EXPORTS_DIR, "series"))
+        if dest.resolve().is_relative_to(self.path.resolve()):
+            raise ValueError(f"{dest} is in the person's own folder; pass another "
+                             "`into`")
+        shutil.copytree(self.path, dest, ignore=shutil.ignore_patterns(
+            LIVE_DIR, EXPORTS_DIR, "series",
+            # `Project.save`'s, gone again before it could be copied
+            "*.json.tmp"))
         # a run in the window may be appending a step: keep the whole lines
         log = dest / HISTORY_FILE
         raw = log.read_bytes()

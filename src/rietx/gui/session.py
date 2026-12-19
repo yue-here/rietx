@@ -420,7 +420,10 @@ class GuiSession:
     def version(self) -> dict:
         return {"package_version": _VERSION, "pid": os.getpid(),
                 "backend": self.backend, "solver": self.solver,
-                "project": None if self.project is None else str(self.project.path)}
+                # absolute: `rietx gui sample.rex` opens a relative path, and
+                # a script reads this from another folder (WP-2390)
+                "project": (None if self.project is None
+                            else str(Path(self.project.path).absolute()))}
 
     # ------------------------------------------------------------------
     # uploads (WP-1014)
@@ -4724,7 +4727,9 @@ class GuiSession:
         sentence shown beside it (WP-2390).  This process is the project's one
         writer, so it reads the copy's log and appends the steps under its own
         ids.  A step is shared when the two records agree whole, so a copy
-        taken before the person went on still lands where it began.  The state
+        taken before the person went on still lands where it began.  A step
+        this copy offered before is shared too: it was added under a new id and
+        time, so it is found by its content.  The state
         of each step is built once before any is added, since a step that does
         not build is one the person could not take.
         """
@@ -4755,7 +4760,7 @@ class GuiSession:
                     "the person's fit is running, and it is adding steps to this "
                     "history. Your copy is safe: propose again when it has ended",
                     code="RUN_IN_FLIGHT", status=409)
-            tree, head = p.history, p.refinement._head_id
+            tree = p.history
             ours = {n.model_dump_json(exclude=_AFTER_COMMIT): n.id
                     for n in tree.nodes.values()}
             same = {n.id: ours.get(n.model_dump_json(exclude=_AFTER_COMMIT))
@@ -4766,6 +4771,16 @@ class GuiSession:
                     f"{path} is not a copy of the project open here "
                     f"({p.path}); work in the one live.copy() returns",
                     code="NOT_A_COPY", status=409, where=["copy"])
+            offered: dict[tuple, str] = {}
+            for n in tree.nodes.values():
+                if n.notes.get(PROPOSED_FROM_NOTE) == str(path):
+                    offered.setdefault((tuple(n.parents), _step_content(n)), n.id)
+            if offered:
+                for k in theirs.order:
+                    if same[k] is None:
+                        n = theirs.nodes[k]
+                        same[k] = offered.get(
+                            (tuple(same.get(q) for q in n.parents), _step_content(n)))
             wanted = theirs.ancestors(tip)  # a merge's second parent comes too
             new = [theirs.nodes[k] for k in theirs.order
                    if k in wanted and same[k] is None]
@@ -4785,13 +4800,17 @@ class GuiSession:
             # The next fit here reads all three off this project's document.
             # The step records the mode and range it was fitted under, whatever
             # the copy's document says; an exclusion is in the document alone.
+            # An edit carries the mode and range of whatever fit came before it
+            # (none: the defaults), so the two are said only where a fit is offered.
             state = theirs.nodes[tip].state
-            differ = {
-                name: [getattr(p.doc, name), made]
-                for name, made in (("mode", state.mode),
-                                   ("two_theta_limits", state.two_theta_limits),
-                                   ("excluded_regions", doc.excluded_regions))
-                if getattr(p.doc, name) != made}
+            made_under = {"excluded_regions": doc.excluded_regions}
+            if any(n.metrics.statistics is not None for n in new):
+                made_under = {"mode": state.mode,
+                              "two_theta_limits": state.two_theta_limits,
+                              **made_under}
+            differ = {name: [getattr(p.doc, name), made]
+                      for name, made in made_under.items()
+                      if getattr(p.doc, name) != made}
             label = why + "".join(f" (made with {name} = {pair[1]})"
                                   for name, pair in differ.items())
             added = []
@@ -4801,13 +4820,15 @@ class GuiSession:
                     action=node.action, state=node.state, metrics=node.metrics,
                     diagnostics=node.diagnostics, label=node.label)
                 # `add` takes neither; every step says it was offered, since the
-                # person may stop at an earlier one
+                # person may stop at an earlier one.  `add` moved the log's
+                # head, so it goes back with each step, to where the working
+                # state stands now: an edit does not wait for this lock
                 tree.annotate(mine.id, scores=node.scores,
-                              notes={**node.notes, PROPOSED_FROM_NOTE: str(path)})
+                              notes={**node.notes, PROPOSED_FROM_NOTE: str(path)},
+                              refs={"head": p.refinement._head_id})
                 same[node.id] = mine.id
                 added.append(mine.id)
-            tree.annotate(added[-1], label=label,
-                          notes={PROPOSED_NOTE: why}, refs={"head": head})
+            tree.annotate(added[-1], label=label, notes={PROPOSED_NOTE: why})
         parent = tree.nodes[added[0]].parents[0]
 
         def rwp(node_id):
@@ -5181,6 +5202,12 @@ def _viewed(diagnostics: list) -> list[dict]:
 _AFTER_COMMIT = {"label", "notes", "scores"}
 
 
+def _step_content(node) -> str:
+    """A step's record without what ``tree.add`` stamps on it or a note adds."""
+    return node.model_dump_json(
+        exclude=_AFTER_COMMIT | {"id", "parents", "created_utc", "schema_version"})
+
+
 def tree_payload(tree) -> dict:
     """A history tree as nodes a client can draw, without any node's full state.
 
@@ -5194,6 +5221,9 @@ def tree_payload(tree) -> dict:
     for name, node_id in tree.refs.items():
         if name != "head":
             tags.setdefault(node_id, []).append(name)
+    # before the steps are read: a run commits meanwhile, and the head sent
+    # must be one of the steps sent
+    head = tree.head
     nodes = []
     for node_id in tree.order:
         node = tree.nodes[node_id]
@@ -5215,7 +5245,7 @@ def tree_payload(tree) -> dict:
             "children": [c.id for c in tree.children(node.id)],
             "scores": dict(node.scores), "notes": dict(node.notes),
         })
-    return {"tree_id": tree.header.tree_id, "head": tree.head,
+    return {"tree_id": tree.header.tree_id, "head": head,
             "root": None if tree.root is None else tree.root.id,
             "n_nodes": len(tree), "nodes": nodes}
 

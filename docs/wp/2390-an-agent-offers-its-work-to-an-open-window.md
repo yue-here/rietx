@@ -185,8 +185,16 @@ Rows, to be filed as WPs once the brief is answered.
   its ROADMAP entry, the extension's ruling. No open WP owned agent access (gui-overhaul names it
   as its second step and files none), so this one was filed.
 
+  *Review.* `/code-review high --fix` reported fourteen findings and all were fixed, thirteen of
+  them in the code. The ones a user would have met: a window started with a relative path gave
+  `copy()` a folder that was not there; a second offer from one copy added the first one again;
+  a full path could match a namesake elsewhere; an unwritable state directory stopped the GUI
+  starting; a proxy setting hid the window. Two races (an edit applied during an offer, a step
+  committed during `attach`) are closed by reading and have no test.
+
   *Gotchas.* A step is matched to the person's by its whole record, so anything that rewrites a
-  step on load breaks the match, and the offer is then refused. `_AFTER_COMMIT` lists what may
+  step on load breaks the match, and the offer is then refused. A step the same copy offered
+  before is matched by its content, since it was added under a new id. `_AFTER_COMMIT` lists what may
   change after a commit. `tree.add` takes no notes, and a checkout reads two of them. The module
   is `attached.py` because the function would shadow `attach.py`.
 

@@ -7,13 +7,17 @@ found that is not there.
 
 from __future__ import annotations
 
+import http.server
 import json
 import os
+import shutil
 import stat
+import threading
+from pathlib import Path
 
 import pytest
 
-from rietx.gui import AttachError, GuiSession, attach, serve
+from rietx.gui import AttachError, GuiSession, attach, attached, serve
 from rietx.gui.attached import PROPOSED_FROM_NOTE, PROPOSED_NOTE, SERVERS_DIR_NAME
 from rietx.project import Project
 
@@ -188,3 +192,155 @@ def test_a_copy_reopens_by_path(window, tmp_path):
     later.refinement.set_vary(_free_path(later), True)
     out = attach(state_dir=state).propose(str(at), "from a second script")
     assert out.nodes == [out.node]
+
+
+def _wait_a_second(monkeypatch):
+    """The next step is stamped with another second than the copy's was."""
+    import rietx.history.tree as tree
+
+    monkeypatch.setattr(tree, "_utcnow", lambda: "2030-01-01T00:00:00Z")
+
+
+def test_a_copy_that_offers_again_adds_only_what_is_new(window, tmp_path, monkeypatch):
+    session, state = window
+    live = attach(state_dir=state)
+    copy = live.copy(tmp_path)
+    copy.refinement.set_vary(_free_path(copy), True)
+    _wait_a_second(monkeypatch)
+    first = live.propose(copy, "one step")
+    with pytest.raises(AttachError) as err:
+        live.propose(copy, "the same step")
+    assert err.value.code == "NOTHING_NEW"
+    copy.refinement.set_vary(_free_path(copy), True)
+    second = live.propose(copy, "and one more")
+    assert second.parent == first.node and second.nodes == [second.node]
+
+
+def test_an_edit_claims_no_range_it_was_fitted_under(window, tmp_path):
+    session, state = window
+    doc, live = session.project.doc, attach(state_dir=state)
+    copy = live.copy(tmp_path)
+    copy.refinement.set_vary(_free_path(copy), True)
+    was, doc.two_theta_limits = doc.two_theta_limits, (20.0, 60.0)
+    try:
+        assert live.propose(copy, "an edit, no fit").settings_differ == {}
+    finally:
+        doc.two_theta_limits = was
+
+
+def test_a_path_names_one_folder_wherever_the_window_was_started(
+        window, tmp_path, monkeypatch):
+    session, state = window
+    here = session.project.path
+    for name in ("a", "b"):
+        shutil.copytree(here, tmp_path / name / here.name)
+    # opened by a relative path, read from another folder
+    monkeypatch.chdir(tmp_path / "a")
+    other = GuiSession(Project.open(here.name), state_dir=tmp_path / "state")
+    server = serve(other, port=0, open_browser=False, block=False)
+    try:
+        version = other.version()
+    finally:
+        server.shutdown()
+        other.close()
+    assert Path(version["project"]).is_absolute()
+    assert Path(version["project"]).samefile(tmp_path / "a" / here.name)
+    with pytest.raises(AttachError, match="no rietx window has"):
+        attach(tmp_path / "b" / here.name, state_dir=state)
+    assert attach(here, state_dir=state).path == here
+    # two windows on namesakes: the path chooses, the name cannot
+    both = [{"project": str(here), "url": "http://one/"},
+            {"project": version["project"], "url": "http://two/"}]
+    monkeypatch.setattr(attached, "_servers", lambda _: both)
+    monkeypatch.setattr(attached.OpenProject, "_read", classmethod(lambda _, url: url))
+    assert attach(version["project"]) == "http://two/"
+    monkeypatch.chdir(tmp_path)  # where the name is no folder
+    with pytest.raises(AttachError) as err:
+        attach(here.name)
+    assert err.value.code == "SEVERAL_OPEN"
+
+
+def test_a_port_another_program_took_is_skipped(window, tmp_path):
+    _, state = window
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - stdlib API
+            body = b'{"error": "not here"}'
+            self.send_response(404)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    record = state / SERVERS_DIR_NAME / "0.json"
+    record.write_text(json.dumps(
+        {"url": f"http://127.0.0.1:{server.server_address[1]}/", "pid": 0}),
+        encoding="utf-8")
+    try:
+        assert attach(state_dir=state).running == "idle"
+    finally:
+        record.unlink()
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_window_opens_where_its_record_cannot_be_written(tmp_path, capsys):
+    (tmp_path / "state").write_text("a file, so no folder can be made in it",
+                                    encoding="utf-8")
+    session = GuiSession(state_dir=tmp_path / "state")
+    server = serve(session, port=0, open_browser=False, block=False)
+    server.shutdown()
+    session.close()
+    assert "scripts cannot find this window" in capsys.readouterr().out
+
+
+def test_a_report_asked_during_a_fit_does_not_suggest_stopping_it(window):
+    session, state = window
+    live = attach(state_dir=state)
+    session._state = "running"
+    try:
+        with pytest.raises(AttachError) as err:
+            live.report()
+    finally:
+        session._state = "idle"
+    assert err.value.code == "RUN_IN_FLIGHT"
+    assert "ancel" not in str(err.value)
+
+
+def test_a_copy_stays_out_of_the_persons_folder(window, tmp_path):
+    """An existing folder in there recursed until the path was too long."""
+    session, state = window
+    live = attach(state_dir=state)
+    inside = live.path / "trial"
+    inside.mkdir()
+    try:
+        with pytest.raises(ValueError, match="person's own folder"):
+            live.copy(inside)
+        assert not any(inside.iterdir())
+    finally:
+        inside.rmdir()
+    # a settings save in the window, caught half way
+    half = live.path / "project.json.tmp"
+    half.write_text("{", encoding="utf-8")
+    try:
+        assert not (live.copy(tmp_path).path / half.name).exists()
+    finally:
+        half.unlink()
+
+
+def test_another_machines_record_is_left_alone(tmp_path, monkeypatch):
+    import rietx.runs as runs
+
+    monkeypatch.setattr(runs, "_pid_alive", lambda _: False)
+    folder = tmp_path / SERVERS_DIR_NAME
+    folder.mkdir()
+    for pid, host in ((1, "another"), (2, attached.socket.gethostname())):
+        (folder / f"{pid}.json").write_text(json.dumps(
+            {"url": "http://127.0.0.1:9/", "pid": pid, "host": host}),
+            encoding="utf-8")
+    mine = attached.write_record(tmp_path, url="http://127.0.0.1:9/")
+    assert {f.name for f in folder.iterdir()} == {"1.json", mine.name}

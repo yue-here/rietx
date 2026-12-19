@@ -716,7 +716,13 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
                   "the HTTP API is live either way", flush=True)
         print("  Ctrl-C to stop", flush=True)
     # where a script on this machine finds the window (WP-2390)
-    record = write_record(session.state_dir, url=url)
+    try:
+        record = write_record(session.state_dir, url=url)
+    except OSError as exc:
+        # an unwritable state dir costs the scripts, never the window
+        record = None
+        if not machine:
+            print(f"  scripts cannot find this window: {exc}", flush=True)
     if open_browser:
         import webbrowser
 
@@ -729,7 +735,8 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
     except KeyboardInterrupt:
         print("\nstopped")
     finally:
-        record.unlink(missing_ok=True)
+        if record is not None:
+            record.unlink(missing_ok=True)
         session.close()
         httpd.server_close()
     return httpd
