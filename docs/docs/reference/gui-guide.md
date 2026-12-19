@@ -21,7 +21,7 @@ A bar along the top, the graphs on the left, the model on the right, a bottom
 panel under both, and a status bar along the foot.
 
 - The top bar holds the two panel toggles, the workflow menu, the project's
-  name with its File menu, and Settings.
+  name with its File menu, the [`Agent` menu](#an-agents-proposals), and Settings.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
   `Pattern`, `Trends` and `Map`.

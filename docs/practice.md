@@ -3295,6 +3295,24 @@ open window.
   own feature). So a person reviews a whole piece of work, with its reason.
 - No source compares live edits with offers on the same task (searched, none found).
 
+### Approving an agent's changes, or letting them through
+
+Surveyed 2026-12-19 for WP-2392, from each product's own pages. All of it was read; none is
+recall, and none was run. Cursor's pages had moved to Grok Build's site that week.
+
+| Product | The modes | Where the choice sits, and how long it lasts | An applied change, and its undo | When auto asks |
+|---|---|---|---|---|
+| Claude Code ([modes](https://code.claude.com/docs/en/permission-modes), [desktop](https://code.claude.com/docs/en/desktop), [checkpoints](https://code.claude.com/docs/en/checkpointing)) | Manual, Accept edits, Plan, Auto, Bypass permissions; the terminal starts in Auto | always shown: the terminal's status bar, or the row under the prompt. A session in the terminal, per folder in the desktop app | one card for all changes, opening a diff; `/rewind` | after 3 blocks in a row or 20 in all; the agent is told the reason |
+| VS Code Copilot ([approvals](https://code.visualstudio.com/docs/agents/run/approvals), [review](https://code.visualstudio.com/docs/agents/run/review-code-edits)) | Manual permissions (default), Assisted permissions, Allow all | a picker in the chat input, per session | on disk and marked pending: Keep or Undo, for one, a file or all | when its model judges a look is needed |
+| Codex ([modes](https://learn.chatgpt.com/docs/permission-modes), [auto-review](https://learn.chatgpt.com/docs/sandboxing/auto-review), [review](https://learn.chatgpt.com/docs/code-review)) | Ask for approval, Approve for me (the desktop's default), Full access | below the message box, for the current chat | a review pane with Revert, and a view of the last turn | a refusal reaches the agent with its reason; 3 in a row stop the turn |
+| Cursor, now Grok Build ([run modes](https://docs.grok.com/build/agents-window/agent/security/run-modes), [overview](https://docs.grok.com/build/agents-window/agent/overview)) | Auto-review (default), Allowlist, Run Everything | in Settings | edits save at once; Restore Checkpoint | on a block |
+
+- **The choice is the person's, sits where the agent's work appears, and can change at any
+  moment.** Three of the four show it there.
+- **An applied change is undone as one piece**, and shown as one summary.
+- **An agent that is refused is told why.**
+- They differ on how long a choice lasts and on what a first session starts in.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
