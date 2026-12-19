@@ -55,6 +55,22 @@ branch merges clean.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2304, a bug with no wrong number yet):
+  `satellite_reflections` names a parent H off the reciprocal lattice on I, F and R
+  lattices.** Where 2k is lattice-integral, Q = H − k is written as (H − 2k, m = +1) with no
+  test that H − 2k meets the centring condition. Reproduced at `46aab583f` (Windows,
+  `[dev]`): `satellite_reflections("I m -3 m", (4, 4, 4, 90, 90, 90), 1.5406, 60.0, (0, 0,
+  ½), two_theta_min=5.0)` gives 10 rows, all at m = +1, and five name a parent with h + k +
+  l odd: (1 0 0), (0 0 1), (1 1 1), (2 1 0), (2 0 1). The same Q as (1 0 0) + k is (1 0 1) −
+  k, whose parent is on the lattice. The reporter counts 1 061 of 41 709 rows in 18 of
+  WP-1326's 133 fixture cases (not re-run). Position, d and multiplicity are right, and
+  nothing reads the parent for a structure factor today, so no fit number is wrong; the
+  function's docstring calls `hkl` "the parent reciprocal-lattice vector H", which these rows
+  are not. This WP's N-W3b rows (`satellite_rows`, PR #2300, open) return these rows on the
+  lattice as (H, −1) and pin the count. **Where the fix goes:** with the first code that
+  reads the parent for a structure factor, which must read N-W3b's rows or repair this
+  function first; WP-1326, the function's owner, is closed, so the note sits with the rows.
+
 - **2026-12-01, from the issue triage (#1452, a proposal): a profile-only rung reads this
   WP's rows.** Mike proposes a Le Bail/Pawley fit whose satellite rows come from N-W3a at a
   real q, to a stated order cap |m| ≤ m_max, with q refined and no structure factor. It
