@@ -125,6 +125,27 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2341, a proposal): an irrep label is positional, so
+  say so, and identify an irrep by its kernel at the stated arm.** M-6's labels and M-7's
+  candidates. The labels `S1`, `S2`, … follow the package's own order
+  (`representation/irreps.py`, `label=f"S{idx + 1}"`), which the module docstring says are
+  not the standard labels; the label itself does not say so, and on *Pbam* at X the
+  package's `S2` carries the subgroups Perez-Mato et al. (2015, *Annu. Rev. Mater. Res.*
+  **45**, 217, Table 4) list under mX1. `satellites.cdml_label` returns `None` (#257's
+  deferred hook). Reproduced at `46aab583f` (Windows, `[dev]`): `candidates("P m m m", (0, 0,
+  0), (0, 0, 0))` gives `S2(a)`, `S4(a)` and `S6(a)`, all BNS 47.252 with `cell.transform`
+  `a,b,c;0,0,0`, so neither the number nor that transform tells the three irreps apart. The
+  reporter's kernel and character tables (*P*4/*mmm*, *P*6/*mmm*, *Pbam*, *Pnma*,
+  *P*4₁22, *P*6₁22) were not re-run. **Proposed:** (1) keep the label strings and say on
+  every surface that prints them that the order is the package's own; (2) identify an irrep
+  by its single-arm kernel, given as a BNS number with the transform to that group's
+  reference setting, equality decided on the operator set; (3) where two irreps share a
+  kernel (*P*4₁22 and *P*6₁22 at k = (0, 0, ½)), name the sharers and separate them by
+  their characters on the little group; (4) standard labels only once a label table is
+  held. The reference setting in (2) waits on #2316 and #2322 (WP-1452's entry of this
+  date) for 227 groups; equality does not. The field's name and place on
+  `MagneticCandidate` are Mike's (magnetic names, #1075), as the issue says.
+
 - **2026-12-19, from the issue triage (#2281's first part, a wording defect): the "nothing
   to solve" verdict states a fact about the specimen that the solve did not test.** M-9's
   verdict. At `46aab583f`, when no refined candidate has a supported moment,
