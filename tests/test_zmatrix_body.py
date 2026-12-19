@@ -45,7 +45,7 @@ from rietx.schemas.structure import (
     zmatrix_template,
 )
 from rietx.strategy.staged import RefinementPlan, Stage
-from tests.test_rigid_body import INS, _cell, synthesize
+from tests.test_rigid_body import INS, OUT, _cell, _save_fit_png, synthesize
 
 P = Parameter
 B0 = "phases.0.rigid_bodies.0"
@@ -360,8 +360,11 @@ def test_an_internal_and_its_own_geometry_carry_one_esd():
                     abs(value - want_v) < 1e-12, (k, name, value, want_v)
                 assert sigma == pytest.approx(want_s, rel=1e-9), (k, name)
                 seen[name].add(k)
-    # every line's bond and angle is a bonded row; dihedrals where the chain is
-    assert (len(seen["r"]), len(seen["angle"])) == (7, 6) and len(seen["dihedral"]) >= 2, seen
+    # every line's bond and angle is a bonded row; dihedrals where the chain is:
+    # lines 3 and 5 take as d an atom placed from their b, not their c, so no
+    # bonded chain runs A–b–c–d
+    assert seen == {"r": set(range(1, 8)), "angle": set(range(2, 8)),
+                    "dihedral": {4, 6, 7}}, seen
 
 
 def test_the_composed_block_matches_central_differences_and_its_reach():
@@ -506,6 +509,20 @@ def test_an_internal_that_moves_only_dummies_is_refused():
     _refusal(s, [f"{B0}.zmatrix.7.*"])
 
 
+def test_a_direction_dummys_length_is_refused_though_its_reach_is_not_empty():
+    """#1665 round 3: dummy line 8 sits off C0, and line 9 (H9) is placed from
+    C0 with the dummy as its angle and dihedral reference only.  The dummy's
+    ``r`` slides it along the ray from C0, so H9's direction never changes and
+    the column is zero, though the reach pattern says it reaches H9.  The
+    dummy's angle turns that ray, so it moves H9 and stays free."""
+    s = zbody_structure([*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0),
+                         ("H", 0, 1.0, 8, 109.5, 1, 60.0)], dummies=(8,))
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .* line 8 \(dummy\)'s r .* "
+                       r"moves nothing: the atoms it reaches \(H9\) take the dummy"):
+        _refusal(s, [f"{B0}.zmatrix.8.r"])
+    _refusal(s, [f"{B0}.zmatrix.8.angle", f"{B0}.zmatrix.8.dihedral", f"{B0}.zmatrix.9.*"])
+
+
 def test_a_site_body_may_not_move_an_atom_on_its_site():
     """M14 (1807's torsion rule): PbSO₄'s SO₄ on the Pnma mirror, rooted at S2.
     O3 is on the mirror; O5 is general and its image is the space group's."""
@@ -611,6 +628,26 @@ def test_the_refusals_run_at_stage_start_for_a_glob():
     with pytest.raises(ValueError, match="RIGID_BODY_RIDING_INTERNAL"):
         ref.fit(pattern, plan=RefinementPlan(stages=[
             Stage("z", ["phases.*.scale", f"{B0}.zmatrix.*"], max_iter=5)]))
+
+
+def test_a_series_takes_its_three_path_sets_from_one_table(monkeypatch):
+    """#1665 follow-up: ``_series_paths`` builds one ``ParameterTable`` where the
+    three single-set functions built one each, and returns what they do."""
+    from rietx import sequential
+
+    s = zbody_structure()
+    want = (sequential._relative_paths(s, INS), sequential._angle_paths(s, INS),
+            sequential._dihedral_paths(s, INS))
+    assert want[0] and want[2], want  # the body's rotations; its dihedrals
+    builds = []
+
+    class Counted(ParameterTable):
+        def __init__(self, *a, **k):
+            builds.append(1)
+            super().__init__(*a, **k)
+    monkeypatch.setattr(sequential, "ParameterTable", Counted)
+    assert sequential._series_paths(s, INS) == want
+    assert len(builds) == 1
 
 
 # ----------------------------------------------------------- T6b, M24, M30
@@ -760,6 +797,8 @@ def _recovery(monkeypatch, brk: str | None) -> list[str]:
         res = ref.fit(pattern, plan=RefinementPlan(stages=[Stage(
             "z", ["phases.*.scale", f"{B0}.zmatrix.3.r", f"{B0}.zmatrix.4.dihedral"],
             max_iter=60)], closing_window_tol=None))
+        # obs/calc/diff to tests/output/, as every test refinement does
+        _save_fit_png(res, f"zmatrix_recovery_{brk or 'clean'}")
         body = ref.fitted_structure.phases[0].rigid_bodies[0]
     except ValueError as exc:
         return [f"raised: {str(exc)[:80]}"]
@@ -785,6 +824,11 @@ def _recovery(monkeypatch, brk: str | None) -> list[str]:
 def test_a_planted_length_and_dihedral_are_recovered_and_each_break_is_caught(
         monkeypatch, brk):
     """T6c: the recovery holds, and fails with the tangents zeroed, the
-    template write-back skipped, or the commit's wrap skipped."""
+    template write-back skipped, or the commit's wrap skipped.  Each fit
+    leaves its obs/calc/diff PNG in ``tests/output/``."""
+    png = OUT / f"zmatrix_recovery_{brk or 'clean'}.png"
+    png.unlink(missing_ok=True)
     failed = _recovery(monkeypatch, brk)
+    # a fit that raised drew nothing; every other one drew its PNG
+    assert png.is_file() != any(f.startswith("raised") for f in failed), failed
     assert (not failed) if brk is None else bool(failed), failed
