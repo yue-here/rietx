@@ -125,6 +125,26 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2326, a design question): a co-sited position whose
+  group the zero-moment refit cannot pin gets no interval over its undetermined angles.** A
+  follow-up to #1692 and PR #1725 (open; `cosited_esd_excludes` is not on `main` at
+  `46aab583f`, so this waits on that merge). On #1725's head the position's |Σ occ·m| esd
+  leaves out every angle the stationary-angle test (`MOMENT_ANGLE_STATIONARY`) put at a
+  symmetry-fixed direction, and names them. The reporter's numbers on #1725's mixed-site
+  fixture (synthetic, Fe³⁺ 1.2 and Cr³⁺ 0.8 μ_B at half occupancy, CW neutron 2.4 Å; not
+  re-run here): the position reads 0.9931 ± 0.0050 μ_B against a truth of 1.0; each angle's
+  95 % profile is open over most of a turn; refitted, |M| stays within 0.9908-1.0039 μ_B;
+  folding the four angle columns back into the covariance raises its equilibrated condition
+  number from 32 to 2 049 and gives a 2.1 μ_B esd on the position, so that route gives no
+  usable number. Where the zero-moment refit runs, the position's own 95 % profile interval
+  (0.9819-1.007 μ_B, `RefinedParameter.interval`) covers it. **What is missing:** a position
+  with three or more atoms, a refined or tied occupancy, or a tied modulus, a fit with the
+  refits off, and a result read back without its fit get no interval, and still quote the
+  esd that leaves the angles out. **Three open questions, all Mike's** (magnetic report,
+  #1075): another route to an interval for such a group, or a statement that none was
+  computed; the stationary angles jointly or each singly; one interval, or the interval with
+  the share of its width the angles cause.
+
 - **2026-12-19, from the issue triage (#2279, a bug): `group_absences` tests M(h) = 0, while
   MAGNEXT also calls h absent where the allowed M(h) lies along h.** M-7's absences. Gallego
   et al. (2012, *J. Appl. Cryst.* **45**, 1236, § 3.1-3.2) call a reflection absent when the
