@@ -175,19 +175,26 @@
 </div>
 
 {#if agent}
-  <button class="mbtn mode" bind:this={control} aria-haspopup="menu" aria-expanded={!!menuAt}
-    title={`What an agent's proposal does in this window\n${mode.says}`} onclick={openMenu}
-    ><span class="wide">Agent:{" "}</span>{mode.label}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
-      ><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
-{/if}
-
-{#if menuAt}
-  <Menu at={menuAt} label="What an agent's proposal does" anchor={control} onclose={() => (menuAt = null)}
-    items={MODES.map((m) => ({ id: m.id, label: `${m.label}: ${m.does}`, title: m.says, radio: true, checked: m.id === mode.id }))}
-    onchoose={(id) => void choose(id)} />
+  <span class="modebox">
+    <button class="mbtn mode" bind:this={control} aria-haspopup="menu" aria-expanded={!!menuAt}
+      title={`What an agent's proposal does in this window\n${mode.says}`} onclick={openMenu}
+      ><span class="wide">Agent:{" "}</span>{mode.label}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
+        ><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
+    {#if menuAt}
+      <Menu at={menuAt} label="What an agent's proposal does" anchor={control} onclose={() => (menuAt = null)}
+        items={MODES.map((m) => ({ id: m.id, label: `${m.label}: ${m.does}`, title: m.says, radio: true, checked: m.id === mode.id }))}
+        onchoose={(id) => void choose(id)} />
+    {/if}
+  </span>
 {/if}
 
 <style>
+  /* holds the menu too, so opening it adds nothing to the bar's row */
+  .modebox {
+    display: inline-flex;
+    flex: none;
+  }
+
   .middle {
     flex: 1 1 0;
     min-width: 0;

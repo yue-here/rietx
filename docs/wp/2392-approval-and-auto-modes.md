@@ -84,7 +84,7 @@ approving part of a proposal: the person may make an earlier step current in His
 
 ## Handover log
 
-- **2026-12-19 (2nd session)** — A person can now choose, in the window, whether their agent's
+- **2026-12-19 (2nd session)** — PR #2383, a draft. A person can now choose, in the window, whether their agent's
   proposals wait for them or become their fit at once. The window says when one lands, why, and how
   Rwp changed, and one click accepts it, declines it or goes back. Two agents that had never seen
   the feature used it correctly, one in each mode, and each told its scientist truthfully whose fit
@@ -114,7 +114,12 @@ approving part of a proposal: the person may make an earlier step current in His
   the graph stayed on the old fit when auto took a proposal while another waited, and a Le Bail
   step with no recorded intensities drew a false Rwp of 312 %.
 
-  *Measured.* @@GATES@@
+  *Measured.* `[dev]` venv with playwright 1.66.1, macOS arm64, main at `46aab583f` merged in. All 24 browser
+  files with the GUI, manual, skill, docs, history, portability and audit files gave 1363 passed,
+  1 skipped and 2 failed. Both failures were the layout test reading the open menu as a moved
+  control. The menu now sits in the control's own box, and the layout, agent, attach and dist files
+  then gave 108 passed. vitest gave 1191 passed. Ruff, Vale (no errors) and the manual build pass. The full suite is
+  left to CI. Both trials and the pictures are from this branch, and the dist is not committed.
 
   *Gotchas.* `Refinement._recompute_answer` came from WP-2391's open branch, and here it also
   checks that the head has not moved. Whichever lands second keeps the check. Frame.svelte and
