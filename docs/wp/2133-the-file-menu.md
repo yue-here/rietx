@@ -118,7 +118,8 @@ Nothing here reads the data or decides for a fit, so no row joins `rietx._audit`
   follow-up WP.
 - `.rxt` beside the project (deferred by the maintainer, 2026-11-07).
 - Registering `.rex` as a macOS package, Show in Finder, ⌘N and ⌘W, and dragging a file onto the
-  window: the desktop app's.
+  window: the desktop app's. (Show in Finder amended 2026-12-17: built in WP-2378, through the
+  server.)
 - Exporting the pattern plot (already the plot's own PNG/SVG buttons) and the console as a
   Python script (no writer exists).
 
@@ -245,6 +246,9 @@ field joins `GuiSession._relocate`. **A destination passes `_browsable_folder` a
   12. The rename box is a 16em overlay that also commits on blur. Alternative: Enter only.
   13. ⌘N, ⌘W and Show in Finder are left out, and so are the plot and console-script exports,
       which the desktop app and the plot's own buttons hold.
+      *Amended 2026-12-17 for Show in Finder* by the maintainer's note ("We should have show in
+      Finder. Or show location, I guess, for Windows or Linux."): the server runs the
+      platform's own command, since it is on the same machine as the page (WP-2378).
 
   Next: (1) review and merge #1498, then this one, #1502; (2) a draft of pending edits that survives
   close and crash. Ruled 2026-11-09: it goes in the state directory, keyed by the project's path,

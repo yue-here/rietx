@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-11-04 — trace and scrubbing landed; the annotations ruling and the screenshots (#1397) left
 Track: Render what the fit already knows
 Depends on: —
-Priority: P3 2026-09-23 — a view over what the series already knows
+Priority: P3 2026-12-19 — a view over what the series already knows; the annotations' home exists since WP-2376 closed, and their form waits on the maintainer
 
 ## Goal
 
@@ -53,6 +53,11 @@ screenshots come from `docs/manual/make_screenshots.py`.
 
 ### Inherited
 
+- **2026-12-17, from WP-2376 tasks 2-5 (PR #2317).** The saved series exists once that PR
+  merges: Yue ruled the `series/` folder on 2026-12-17, and `series/series.json` (its own
+  `format_version` "1", `src/rietx/gui/series_store.py`) is where GUI-only annotations would
+  be one more list. Adding one is a stored-format change, so it bumps that version and comes
+  to Yue. Whether they are a library field or GUI-only stays this WP's question.
 - **2026-11-22, from the issue triage (#133, #141): both issues' asks have
   landed, so the round's batch proposes closing them now.** Checked at
   `f590981ab`. #133 asked for a trace on the experiment's own axis with the
@@ -261,6 +266,15 @@ manual partition is green with the new chapter.
 
 The shipping PR carries `Closes #133` — and `Closes #141` if that issue is
 still open, since its surviving residual lands here.
+
+## Rulings
+
+**2026-12-13, Yue, on PR #1786** (Mike's follow-ups to #1395, its item 1). That PR makes
+`SeriesResult` refuse two patterns under one name, whether the result is built or loaded. A
+saved series whose two patterns share one name therefore fails to load, where before it
+loaded. The standing ruling of 2026-11-03 says old files must always open
+(`docs/rulings.md`). Ruled by Yue, 2026-12-13: "accept the refusal; nobody keeps such a
+file." Whether it is a precedent for other stored files was not said.
 
 ## References
 

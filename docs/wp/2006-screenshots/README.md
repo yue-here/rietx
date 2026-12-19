@@ -22,21 +22,21 @@ and each scan's entry gives its range and step. The other changes follow your co
 
 | A scan chosen | No scan chosen |
 | --- | --- |
-| <img src="light-chosen.png" width="420"> | <img src="light-unchosen.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/light-chosen.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/light-unchosen.png" width="420"> |
 
 | The instrument form open |
 | --- |
-| <img src="light-form.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/light-form.png" width="420"> |
 
 <details>
 <summary>The dark theme</summary>
 
 | A scan chosen | No scan chosen |
 | --- | --- |
-| <img src="dark-chosen.png" width="420"> | <img src="dark-unchosen.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/dark-chosen.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/dark-unchosen.png" width="420"> |
 
 | The instrument form open |
 | --- |
-| <img src="dark-form.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2006-screenshots/dark-form.png" width="420"> |
 
 </details>

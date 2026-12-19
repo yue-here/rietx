@@ -195,6 +195,9 @@ CASES: dict[tuple[str, str], tuple] = {
     ("refine", "refit"): (lambda c, v: rx.refine(c.data, *perturbed_models(), refit=v),
                           REFIT_MODES),
     ("Refinement.fit", "mode"): (lambda c, v: _fresh().fit(c.data, mode=v), MODES),
+    ("BackgroundManual.from_points", "curve"): (
+        lambda c, v: rx.BackgroundManual.from_points([10.0, 40.0], [1.0, 1.0], curve=v),
+        ("cubic", "linear")),
     ("PlanSpec.preset_name", "mode"): (
         lambda c, v: PlanSpec.from_plan(PLAN_PRESETS["mccusker_default"]()).preset_name(v),
         MODES),
@@ -203,6 +206,9 @@ CASES: dict[tuple[str, str], tuple] = {
     ("Refinement.run_stage", "mode"): (
         lambda c, v: _fresh().run_stage(c.data, rx.Stage("s", turn_on=["phases.*.scale"]),
                                         mode=v), MODES),
+    ("Refinement.evaluate", "mode"): (lambda c, v: _fresh().evaluate(c.data, mode=v), MODES),
+    ("Refinement.reflection_table", "mode"): (
+        lambda c, v: _fresh().reflection_table(c.data, mode=v), MODES),
     ("Refinement.parameters", "mode"): (lambda c, v: _fresh().parameters(mode=v), MODES),
     ("Refinement.suggest", "mode"): (lambda c, v: c.fitted.suggest(c.data, mode=v), MODES),
     ("Refinement.report", "plan"): (lambda c, v: c.fitted.report(plan=v), None),

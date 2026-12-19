@@ -125,6 +125,103 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2331, a proposal): isotropy candidates at a
+  commensurate k whose 2k is outside the reciprocal lattice, one arm.** M-7's candidates.
+  Reproduced at `46aab583f` (Windows, `[dev]`): `candidates("P -6 2 m", (0, 0, 0), (⅓, ⅓,
+  0))` raises `ValueError` ("has 2k outside the reciprocal lattice, so a parent lattice
+  translation enters the order parameter with a phase that is not ±1 …"), as it does for
+  every denominator of 3 or more. The module docstring says the star, the small irreps and
+  the k/−k basis vectors exist, and only the candidate's translation subgroup and what
+  follows from it are missing. **Proposed:** add that subgroup (lattice translations with
+  their phase e^{−2πik·t}), the child cell and the magnetic group, plus two pieces the
+  reporter found building it: the operations sending k to −k act antilinearly on the complex
+  order parameter (Perez-Mato et al. 2012, *J. Phys.: Condens. Matter* 24, 163201, eqs 16 and
+  19), and those operations can force two small irreps to couple. One arm only (the k/−k
+  pair); the printed table gives the star's arm count and says the full star is not covered,
+  which WP-2069's enumeration in a stated cell (#1962) would cross-check. Not superspace, so
+  this WP's non-goal does not fence it, and `magnetic_supercell`'s explicit route already
+  takes a group and transform at any commensurate k. Acceptance: every candidate at k = 0 or
+  2k in the lattice bit-identical; Tb₁₄Ag₅₁'s published P-6′ (BNS 174.135; Pomjakushin et al.
+  2022, *Acta Cryst.* B78, 172) among the candidates at (⅓, ⅓, 0); a float k still refused by
+  name; an approximant named as one, with its distance from a refined k in esds once K3a
+  gives one. Whether and when to build it is Mike's (magnetic path, #1075).
+
+- **2026-12-19, from the issue triage (#2341, a proposal): an irrep label is positional, so
+  say so, and identify an irrep by its kernel at the stated arm.** M-6's labels and M-7's
+  candidates. The labels `S1`, `S2`, … follow the package's own order
+  (`representation/irreps.py`, `label=f"S{idx + 1}"`), which the module docstring says are
+  not the standard labels; the label itself does not say so, and on *Pbam* at X the
+  package's `S2` carries the subgroups Perez-Mato et al. (2015, *Annu. Rev. Mater. Res.*
+  **45**, 217, Table 4) list under mX1. `satellites.cdml_label` returns `None` (#257's
+  deferred hook). Reproduced at `46aab583f` (Windows, `[dev]`): `candidates("P m m m", (0, 0,
+  0), (0, 0, 0))` gives `S2(a)`, `S4(a)` and `S6(a)`, all BNS 47.252 with `cell.transform`
+  `a,b,c;0,0,0`, so neither the number nor that transform tells the three irreps apart. The
+  reporter's kernel and character tables (*P*4/*mmm*, *P*6/*mmm*, *Pbam*, *Pnma*,
+  *P*4₁22, *P*6₁22) were not re-run. **Proposed:** (1) keep the label strings and say on
+  every surface that prints them that the order is the package's own; (2) identify an irrep
+  by its single-arm kernel, given as a BNS number with the transform to that group's
+  reference setting, equality decided on the operator set; (3) where two irreps share a
+  kernel (*P*4₁22 and *P*6₁22 at k = (0, 0, ½)), name the sharers and separate them by
+  their characters on the little group; (4) standard labels only once a label table is
+  held. The reference setting in (2) waits on #2316 and #2322 (WP-1452's entry of this
+  date) for 227 groups; equality does not. The field's name and place on
+  `MagneticCandidate` are Mike's (magnetic names, #1075), as the issue says.
+
+- **2026-12-19, from the issue triage (#2281's first part, a wording defect): the "nothing
+  to solve" verdict states a fact about the specimen that the solve did not test.** M-9's
+  verdict. At `46aab583f`, when no refined candidate has a supported moment,
+  `strategy/magnetic.py` (near line 2224) ends the verdict "which is what an unmagnetised
+  pattern looks like under a magnetic model". What was tested is that every candidate's
+  moduli sit at their floor or within `MOMENT_SUPPORT_SIGMA` of their esd, on the cell and
+  strain the build allowed. The reporter's pointer, labelled simulated and measured on #1983's
+  head before it merged (not re-run on `main`): a BaFe₂As₂-type stripe order with a planted
+  ±0.40 % orthorhombic strain, solved from a parent-cell build, returned this sentence on 3
+  of 3 seeds while the true class had the lowest χ² by 2.7e4 to 5.0e4. **Proposed:** drop
+  the clause and say that no moment was supported on the model as built, and, where the
+  candidates carried no strain, that strain was not tested. Whether the default `"parent"`
+  build can carry Γ strains at all is the issue's second part, in WP-1327's entry of this
+  date (reproduced: none carried on `"parent"` for four candidates where `"magnetic"`
+  carries 0, 1, 1 and 2). The wording is Mike's call (magnetic diagnostics, #1075), and it
+  follows his answer there.
+
+- **2026-12-19, from the issue triage (#2326, a design question): a co-sited position whose
+  group the zero-moment refit cannot pin gets no interval over its undetermined angles.** A
+  follow-up to #1692 and PR #1725 (open; `cosited_esd_excludes` is not on `main` at
+  `46aab583f`, so this waits on that merge). On #1725's head the position's |Σ occ·m| esd
+  leaves out every angle the stationary-angle test (`MOMENT_ANGLE_STATIONARY`) put at a
+  symmetry-fixed direction, and names them. The reporter's numbers on #1725's mixed-site
+  fixture (synthetic, Fe³⁺ 1.2 and Cr³⁺ 0.8 μ_B at half occupancy, CW neutron 2.4 Å; not
+  re-run here): the position reads 0.9931 ± 0.0050 μ_B against a truth of 1.0; each angle's
+  95 % profile is open over most of a turn; refitted, |M| stays within 0.9908-1.0039 μ_B;
+  folding the four angle columns back into the covariance raises its equilibrated condition
+  number from 32 to 2 049 and gives a 2.1 μ_B esd on the position, so that route gives no
+  usable number. Where the zero-moment refit runs, the position's own 95 % profile interval
+  (0.9819-1.007 μ_B, `RefinedParameter.interval`) covers it. **What is missing:** a position
+  with three or more atoms, a refined or tied occupancy, or a tied modulus, a fit with the
+  refits off, and a result read back without its fit get no interval, and still quote the
+  esd that leaves the angles out. **Three open questions, all Mike's** (magnetic report,
+  #1075): another route to an interval for such a group, or a statement that none was
+  computed; the stationary angles jointly or each singly; one interval, or the interval with
+  the share of its width the angles cause.
+
+- **2026-12-19, from the issue triage (#2279, a bug): `group_absences` tests M(h) = 0, while
+  MAGNEXT also calls h absent where the allowed M(h) lies along h.** M-7's absences. Gallego
+  et al. (2012, *J. Appl. Cryst.* **45**, 1236, § 3.1-3.2) call a reflection absent when the
+  symmetry forces F(H) to zero *or parallel to H*, and their LaMnO₃ example (Pn′ma′, 62.448)
+  lists (0k0) absent for k even. `group_absences` (`crystallography/magnetic/isotropy.py`)
+  delegates to `operators.magnetically_allowed`, which tests only that M(h) vanishes, while
+  its docstring opens "The MAGNEXT computation". The `perpendicular=False` paragraph of
+  `systematic_absences` says the same, and adds that the reflections M⊥ removes are "a
+  property of the candidate rather than of its group", which this group contradicts.
+  Reproduced at `46aab583f` (Windows, `[dev]`): on the `P n m a` candidate 62.448 at k = 0,
+  `magnetically_allowed` forbids (1 0 0) and (0 0 1) and allows (0 2 0) and (0 4 0), which
+  Table 1 lists absent. No fit number moves: nothing in a fit reads `group_absences` as
+  MAGNEXT's list. **Proposed, either part or both:** (1) correct the two docstrings (no
+  behaviour change); (2) add the parallel-to-h test for a one-dimensional allowed space,
+  which needs the lattice and so changes the signature, or rename the function to say it
+  tests M. The containment of `group_absences` in `systematic_absences` holds under either.
+  Part 2's choice is Mike's (magnetic path, #1075).
+
 - **2026-12-13, from WP-2006 (§ Rulings 18, PR #2205): `isotropy._silent` is not invariant
   to an overall moment scale, for Mike.** Ruling 18 (widening `symmetry.SITE_TOL` to 2e-4)
   was reversed by Yue the same day, so `SITE_TOL` stays 1e-4. The note's first part, on the

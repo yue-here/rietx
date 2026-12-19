@@ -61,6 +61,21 @@ The signature is functional — callers must thread the return value
 ``segment_sum(vals, seg_ids, n)`` sums ``vals`` into ``n`` buckets keyed by the
 frozen integer map ``seg_ids`` (the March-Dollase orbit average).  numpy:
 ``bincount(weights=...)``; jax: ``segment_sum``; torch: ``index_add``.
+
+Loop primitive
+--------------
+``fori_loop(lower, upper, body, init)`` runs ``carry = body(i, carry)`` for
+``i`` in ``range(lower, upper)`` and returns the last carry, a tuple of arrays
+(WP-2351).  The bounds are python ints fixed in the source, so the trip count
+is static.  numpy and torch run it as a python ``for`` passing a python int
+``i``, which is the unrolled loop it replaces, operation for operation; jax
+runs ``jax.lax.fori_loop``, which compiles the body once instead of tracing
+it ``upper − lower`` times.  The reason it exists: a special function evaluated
+by a fixed number of recurrence steps (the scaled E₁'s 130-term series and
+200-step continued fraction) unrolled under jit into a graph that took
+seconds and a gigabyte to compile *per call site*.  Inside the body ``i`` is a
+traced integer on jax, so a body builds any float from it on the backend
+(``xp.asarray(i, dtype=np.float64)``), never by ``float(i)``.
 """
 
 from __future__ import annotations
@@ -134,6 +149,10 @@ class Backend(Protocol):
 
     def segment_sum(self, vals: Any, seg_ids: Any, n: int) -> Any:
         """Sum ``vals`` into ``n`` buckets keyed by the frozen ``seg_ids``."""
+        ...
+
+    def fori_loop(self, lower: int, upper: int, body: Any, init: Any) -> Any:
+        """``carry = body(i, carry)`` for ``i`` in ``range(lower, upper)``."""
         ...
 
     def scalarize(self, x: Any) -> Any:
@@ -223,6 +242,10 @@ class NumpyBackend:
         return np.bincount(seg_ids, weights=vals, minlength=n)
 
     @staticmethod
+    def fori_loop(lower: int, upper: int, body: Any, init: Any) -> Any:
+        return _python_fori_loop(lower, upper, body, init)
+
+    @staticmethod
     def scalarize(x: Any) -> Any:
         """The identity — no numpy value needs the MPS 0-d guard."""
         return x
@@ -242,11 +265,21 @@ _OP_NAMES = (
     "maximum", "minimum", "where", "isfinite", "interp", "i0e", "i1e", "erf", "erfc",
     "einsum", "matmul", "sum", "cumsum", "diff",
     "asarray", "zeros", "zeros_like", "full_like", "concatenate", "stack",
-    "conj", "real", "imag",
+    "conj", "real", "imag", "fori_loop",
 )
 #: the ops each library keeps in its special-functions module, not its top
 #: level (``scipy.special``, ``jax.scipy.special``, ``torch.special``)
 _SPECIAL_OPS = ("i0e", "i1e", "erf", "erfc")
+#: …and the ones jax keeps in ``jax.lax``, its control-flow module
+_LAX_OPS = ("fori_loop",)
+
+
+def _python_fori_loop(lower: int, upper: int, body: Any, init: Any) -> Any:
+    """``fori_loop`` as the python loop it stands for (numpy and torch)."""
+    carry = init
+    for i in range(lower, upper):
+        carry = body(i, carry)
+    return carry
 
 
 class JaxBackend:
@@ -272,7 +305,8 @@ class JaxBackend:
         # every op is jnp's by name, except the special functions, which
         # live in jax.scipy.special as they do in scipy
         for op in _OP_NAMES:
-            setattr(self, op, getattr(jsp if op in _SPECIAL_OPS else jnp, op))
+            module = jsp if op in _SPECIAL_OPS else jax.lax if op in _LAX_OPS else jnp
+            setattr(self, op, getattr(module, op))
 
     @staticmethod
     def scalarize(x: Any) -> Any:
@@ -650,6 +684,11 @@ class TorchBackend:
         t = self._t(y)
         idx = self._torch.arange(i0, i1, device=t.device)
         return t.index_add(0, idx, self._t(vals).to(t.dtype))
+
+    @staticmethod
+    def fori_loop(lower: int, upper: int, body: Any, init: Any) -> Any:
+        # eager: the python loop, which is what torch's own trace would unroll
+        return _python_fori_loop(lower, upper, body, init)
 
     def segment_sum(self, vals: Any, seg_ids: Any, n: int) -> Any:
         v = self._t(vals)

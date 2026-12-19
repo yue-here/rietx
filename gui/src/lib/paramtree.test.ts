@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, cellFoldText, triState, type AtomTable, type Group } from "./paramtree";
+import { buildTree, cellFoldText, MATRIX, phaseTitle, triState, type AtomAdp, type AtomTable,
+         type Group } from "./paramtree";
 import type { ParamRow } from "./table";
 
 function r(path: string, extra: Partial<ParamRow> = {}): ParamRow {
@@ -111,5 +112,105 @@ describe("the Parameters panel tree (WP-2126)", () => {
     expect(triState([true, true])).toBe(true);
     expect(triState([false, false])).toBe(false);
     expect(triState([true, false])).toBeNull();
+  });
+});
+
+describe("an anisotropic atom's U^ij lines (WP-2378, inventory row 130)", () => {
+  // the table's rows for a tensor: six components tied to the site's ADP
+  // DOFs or held at zero, and the DOFs themselves (`ParameterTable`)
+  const tensor = (base: string, dofs: number, zero: string[]) => [
+    ...["u11", "u22", "u33", "u12", "u13", "u23"].map((u) => r(`${base}.${u}`,
+      zero.includes(u) ? { ...locked, value: 0, help_key: `phases.*.atoms.*.${u}` }
+        : { ...tied(`${base}.adp.0`), help_key: `phases.*.atoms.*.${u}` })),
+    ...Array.from({ length: dofs }, (_, k) => r(`${base}.adp.${k}`, { help_key: "phases.*.atoms.*.adp.*" })),
+  ];
+  const aniso = (patterns: number[][], zero: string[]) => {
+    const base = "phases.0.atoms.0";
+    const rows = [...ROWS.filter((x) => !x.path.startsWith(`${base}.biso`)),
+                  r(`${base}.biso`, locked), ...tensor(base, patterns.length, zero)];
+    const info = { ...INFO, sites: [{ ...INFO.sites[0],
+      adp_paths: patterns.map((_, k) => `${base}.adp.${k}`), adp_patterns: patterns }] };
+    const tree = buildTree(rows, info);
+    return { tree, atom: (tree[0].items.at(-1) as AtomTable).atoms[0] };
+  };
+
+  /** the matrix as text, row by row, upper triangle: a free element as
+   *  `U₁₁:adp.k` (×factor where it is not 1), a tied one as its relation */
+  const matrix = (adp: AtomAdp) => MATRIX.map((line) => line.map((at) => {
+    if (at === null) return "";
+    const c = adp.cells[at];
+    if (!c.dof) return c.relation;
+    return `${c.label}:${c.dof.path.split(".").slice(-2).join(".")}${c.factor === 1 ? "" : `×${c.factor}`}`;
+  }));
+
+  it("draws the 3 × 3 matrix, free elements named by the diagonal first (2026-12-17 ruling)", () => {
+    // fluorapatite's 4f site, on a 3-fold axis: the integer basis is U33 and
+    // (2, 2, 0, 1, 0, 0), so U₁₁ is free at twice its DOF and U₁₂ = ½U₁₁
+    const { tree, atom } = aniso([[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]], ["u13", "u23"]);
+    expect(matrix(atom.adp!)).toEqual([
+      ["U₁₁:adp.1×2", "= ½U₁₁", "0"],
+      ["", "= U₁₁", "0"],
+      ["", "", "U₃₃:adp.0"]]);
+    // the free elements in reading order: what a shift-range runs over
+    expect(atom.adp!.dofs.map((d) => d.path)).toEqual(["phases.0.atoms.0.adp.1", "phases.0.atoms.0.adp.0"]);
+    // none of the tensor's rows lands anywhere but under its atom
+    const elsewhere = tree.flatMap((s) => s.items).filter((it) => it.kind !== "atoms")
+      .flatMap((it) => (it.kind === "row" ? [it.row.path] : it.kind === "group"
+        ? [...it.lines, ...(it.fold?.lines ?? [])].map((l) => l.row.path) : []));
+    expect(elsewhere.filter((p) => /\.(u\d\d|adp\.\d+)$/.test(p))).toEqual([]);
+  });
+
+  it("writes a cubic site's one DOF as equalities, and a general one all free", () => {
+    expect(matrix(aniso([[1, 1, 1, 0, 0, 0]], ["u12", "u13", "u23"]).atom.adp!)).toEqual([
+      ["U₁₁:adp.0", "0", "0"], ["", "= U₁₁", "0"], ["", "", "= U₁₁"]]);
+    const general = aniso([0, 1, 2, 3, 4, 5].map((i) => [0, 0, 0, 0, 0, 0].map((_, j) => +(i === j))), []);
+    expect(matrix(general.atom.adp!)).toEqual([
+      ["U₁₁:adp.0", "U₁₂:adp.3", "U₁₃:adp.4"], ["", "U₂₂:adp.1", "U₂₃:adp.5"], ["", "", "U₃₃:adp.2"]]);
+  });
+
+  it("writes a sign and a factor against the named element", () => {
+    // a trigonal site with U₁₃ = −U₂₃ beside U₁₂, and a monoclinic-like U₂₃ = ½U₁₃
+    const { atom } = aniso([[1, 1, 1, 0, 0, 0], [0, 0, 0, 1, -1, -1]], []);
+    expect(matrix(atom.adp!)).toEqual([
+      ["U₁₁:adp.0", "U₁₂:adp.1", "= −U₁₂"], ["", "= U₁₁", "= −U₁₂"], ["", "", "= U₁₁"]]);
+    expect(matrix(aniso([[1, 0, 0, 0, 0, 0], [0, 1, 1, 0, 0, 0], [0, 0, 0, 0, 2, 1]], []).atom.adp!))
+      .toEqual([["U₁₁:adp.0", "0", "U₁₃:adp.2×2"], ["", "U₂₂:adp.1", "= ½U₁₃"], ["", "", "= U₂₂"]]);
+  });
+
+  it("calls no element zero that a filtered-out DOF moves", () => {
+    const base = "phases.0.atoms.0";
+    const rows = [...ROWS.filter((x) => !x.path.startsWith(`${base}.biso`)),
+                  r(`${base}.biso`, locked), ...tensor(base, 2, ["u13", "u23"])];
+    const info = { ...INFO, keep: (p: string) => !p.endsWith(".adp.0"), sites: [{ ...INFO.sites[0],
+      adp_paths: [`${base}.adp.0`, `${base}.adp.1`],
+      adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] }] };
+    const atom = (buildTree(rows, info)[0].items.at(-1) as AtomTable).atoms[0];
+    const u33 = atom.adp!.cells[2];
+    expect([u33.dof, u33.relation, u33.component?.path]).toEqual([null, "", `${base}.u33`]);
+    expect(atom.adp!.cells[3].relation).toBe("= ½U₁₁");
+  });
+
+  it("places the tensor's rows by family while the site's ADP facts are absent", () => {
+    const base = "phases.0.atoms.0";
+    const rows = [...ROWS, ...tensor(base, 1, ["u12", "u13", "u23"])];
+    const tree = buildTree(rows, INFO);
+    expect((tree[0].items.at(-1) as AtomTable).atoms[0].adp).toBeNull();
+    const shown = tree.flatMap((s) => s.items).filter((it) => it.kind !== "atoms")
+      .flatMap((it) => (it.kind === "row" ? [it.row.path] : it.kind === "group"
+        ? [...it.lines, ...(it.fold?.lines ?? [])].map((l) => l.row.path) : []));
+    expect(shown).toContain(`${base}.adp.0`);
+    expect(shown).toContain(`${base}.u11`);
+  });
+
+  it("opens nothing under an isotropic atom", () => {
+    expect((buildTree(ROWS, INFO)[0].items.at(-1) as AtomTable).atoms[0].adp).toBeNull();
+  });
+});
+
+describe("phaseTitle (WP-2378, the second review)", () => {
+  it("names a phase by the model's name, and by its place where it has none", () => {
+    expect(phaseTitle("fluorapatite", 0)).toBe("fluorapatite");
+    expect(phaseTitle("", 1)).toBe("Phase 2");
+    expect(phaseTitle(undefined, 0)).toBe("Phase 1");
   });
 });
