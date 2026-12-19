@@ -58,6 +58,7 @@ Caglioti
 [cC]entrosymmetric
 [cC]entrosymmetry
 [cC]hangelog
+Cheary
 Chebyshev
 [cC]helate
 [cC]hiral
@@ -85,6 +86,7 @@ Conograph
 [cC]ontravariant
 [cC]onvolved
 [cC]onvolves
+[cC]onvolving
 [cC]oset
 [cC]ovalency
 [cC]ovariances
@@ -405,6 +407,7 @@ Ungaretti
 [uU]nrecovered
 [uU]nscaled
 [uU]ntransposed
+[uU]ntruncated
 Uurtio
 Villars
 Voigt
