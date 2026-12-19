@@ -209,10 +209,12 @@
         needs_held_cell: false, refinable: true, held_because: "", help_key: null }));
     return [...kept, ...declared];
   });
-  /** what a formula's names mean here: atom labels and user variables */
+  /** what a formula's names mean here: atom labels, user variables and the
+   *  table's paths, which let an instrument path go by its short name */
   const names = $derived<NameContext>({
     labels: (structure?.phases ?? []).map((p: any) => (p.atoms ?? []).map((a: any) => a.label)),
     variables: new Set(rows.filter((r) => r.path.startsWith("vars.")).map((r) => r.path.slice(5))),
+    known: new Set(rows.map((r) => r.path)),
   });
 
   const glob = $derived(asGlob(query));
@@ -1819,7 +1821,7 @@
     || (!!editRow.tie?.user && tieEdits.get(editRow.path) !== null)));
 
   /** what a formula's names resolve to here, as the server's reader does */
-  const resolveCtx = $derived<ResolveContext>({ ...names, known: new Set(rows.map((r) => r.path)) });
+  const resolveCtx = $derived<ResolveContext>({ ...names, known: names.known! });
 
   /** The paths `path` follows once the pending edits land: a value made
    *  equal follows its source, a typed formula the paths it names, a

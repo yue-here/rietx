@@ -7,7 +7,9 @@
  * person would type, in names that formula reader resolves to the same
  * paths: a user variable by its bare name, an atom's field as `Label.field`
  * where the label is unique, a path in the only phase without its
- * `phases.0.` prefix, and anything else as its full path.
+ * `phases.0.` prefix, an instrument path without its `instrument.` prefix
+ * where the reader takes the short name back to it, and anything else as
+ * its full path.
  */
 
 import { plainFigures, powerText, wantsSci } from "../lib/numslot";
@@ -23,6 +25,9 @@ export interface NameContext {
   labels: readonly (readonly string[])[];
   /** the user variables' bare names, pending ones included */
   variables: ReadonlySet<string>;
+  /** the table's paths; without them an instrument path keeps its prefix,
+   *  since only they show the reader takes the short name back */
+  known?: ReadonlySet<string>;
 }
 
 const ATOM = /^phases\.(\d+)\.atoms\.(\d+)\.(.+)$/;
@@ -44,6 +49,13 @@ export function formulaName(path: string, ctx: NameContext): string {
     const short = path.slice(9);
     // a bare word that is also a variable's name would read as the variable
     if (!ctx.variables.has(short)) return short;
+  }
+  // `geometry.sample_displacement` for `instrument.geometry.sample_displacement`,
+  // the name the reader already takes, wherever it resolves back to this
+  // path (Yue, 2026-12-18, "go on all", on the round-3 question of item 54)
+  if (ctx.known && path.startsWith("instrument.")) {
+    const short = path.slice(11);
+    if (resolveName(short, { ...ctx, known: ctx.known }) === path) return short;
   }
   return path;
 }

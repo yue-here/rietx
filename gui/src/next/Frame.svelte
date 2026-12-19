@@ -32,8 +32,7 @@
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
-  import { RecoveryWriter, combine, readDraft, restoredText, type Draft,
-           type ModelDraft } from "../lib/recovery";
+  import { RecoveryWriter, combine, readDraft, restoredText, type Draft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
@@ -456,18 +455,10 @@
     (path, at, draft) => api.putRecovery(path, at, draft));
   let offer = $state.raw<{ path: string; draft: Draft; savedUtc: string | null;
                            moved: boolean } | null>(null);
-  /** The kept copy's Model arm, which today's page wrote and this page has
-   *  no panel for. The copy is one per project and shared by both pages, so
-   *  it rides on every write from here: an edit on this page never drops the
-   *  other page's unapplied edits. The Interactive arm (WP-2218), and the
-   *  Plan and Text arms (WP-2231), are this page's own. */
-  const NO_CARRY = { model: null } as const;
-  let carried = $state.raw<{ model: ModelDraft | null }>(NO_CARRY);
   $effect(() => {
     const path = project?.path ?? null;
-    const extra = carried;
     const draft = combine(counted,
-                          { ...extra, params: paramsPanel?.draft(),
+                          { params: paramsPanel?.draft(),
                             interactive: interactivePanel?.draft(), plan: planPanel?.draft() ?? null,
                             text: textPanel?.draft() ?? null });
     const at = head;
@@ -1025,7 +1016,6 @@
     await recoveryWriter.flush();
     recoveryWriter.disarm();
     offer = null;
-    carried = NO_CARRY;
     paramsPanel?.revert();
     interactivePanel?.revert();
     planPanel?.leave();
@@ -1049,14 +1039,13 @@
     }
     if (project?.path !== path) return;
     const draft = readDraft(kept?.draft);
-    carried = draft?.model ? { model: draft.model } : NO_CARRY;
     if (draft?.params || draft?.interactive || draft?.plan || draft?.text) {
       offer = { path, draft, savedUtc: kept.saved_utc ?? null,
                 moved: !!kept.head && kept.head !== kept.head_now };
       return;
     }
-    // the server holds `draft`, which this page only carries
-    recoveryWriter.arm(path, draft);
+    // nothing kept: a copy holding only the old page's Model arm reads as none
+    recoveryWriter.arm(path, null);
   }
 
   function restoreKept() {
@@ -1087,10 +1076,7 @@
       }
       return;
     }
-    if (project?.path === o.path) {
-      carried = NO_CARRY;
-      recoveryWriter.arm(o.path, null);
-    }
+    if (project?.path === o.path) recoveryWriter.arm(o.path, null);
   }
 
   /** Escape on the offer: kept on the server, offered at the next open. */

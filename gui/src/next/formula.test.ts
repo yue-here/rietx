@@ -57,6 +57,41 @@ describe("the names a formula uses (WP-2378 row 94)", () => {
   });
 });
 
+describe("an instrument value's short name (Yue, 2026-12-18)", () => {
+  // "go on all", answering round 3's question on item 54: the name list
+  // writes an instrument value by the short name the reader already takes
+  const known = new Set(["instrument.zero", "instrument.geometry.sample_displacement",
+                         "instrument.profile.w", "phases.0.cell.a", "phases.0.zero"]);
+  it("drops the instrument prefix where the reader takes the short name back", () => {
+    const ctx = { ...one, known };
+    for (const path of ["instrument.geometry.sample_displacement", "instrument.profile.w"]) {
+      const name = formulaName(path, ctx);
+      expect(name).toBe(path.slice(11));
+      expect(resolveName(name, ctx)).toBe(path);
+    }
+  });
+
+  it("keeps the prefix where the short name would mean something else", () => {
+    // the only phase's own path comes first in the reader's order
+    expect(formulaName("instrument.zero", { ...one, known })).toBe("instrument.zero");
+    // an atom labelled as the first word comes after the instrument, so the
+    // short name still reads back; a user variable of the name comes first
+    const known2 = new Set(["instrument.profile.w"]);
+    expect(formulaName("instrument.profile.w", { labels: [["profile"]], variables: new Set(["w"]), known: known2 }))
+      .toBe("profile.w");
+    expect(formulaName("instrument.zero", { labels: [], variables: new Set(["zero"]),
+                                            known: new Set(["instrument.zero"]) }))
+      .toBe("instrument.zero");
+    // without the table's paths nothing shows the short name resolves
+    expect(formulaName("instrument.profile.w", one)).toBe("instrument.profile.w");
+  });
+
+  it("writes a stored tie on an instrument value by its short name", () => {
+    expect(tieFormula({ terms: [["instrument.profile.w", 2]] }, { ...one, known }))
+      .toBe("= 2*profile.w");
+  });
+});
+
 describe("a stored tie, written back as its formula", () => {
   it("spells each tie the way a person would type it", () => {
     expect(tieFormula({ terms: [["vars.Bm", 1]], const: 0 }, one)).toBe("= Bm");

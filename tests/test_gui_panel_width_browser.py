@@ -83,7 +83,7 @@ def fap(request, tmp_path_factory):
     httpd, client = _serve(tmp_path_factory, f"width-{request.param}",
                            aniso=request.param == "aniso")
     try:
-        yield request.param, f"http://127.0.0.1:{httpd.server_address[1]}/next", client
+        yield request.param, f"http://127.0.0.1:{httpd.server_address[1]}/", client
     finally:
         httpd.shutdown()
 
@@ -145,7 +145,7 @@ def test_a_dragged_width_wins_over_the_measured_one(browser, tmp_path_factory):
     """A width the person dragged is kept with the project and opens the next page,
     narrower than the table needs or not (gui/CLAUDE.md § Shell and layout)."""
     httpd, client = _serve(tmp_path_factory, "width-dragged", aniso=False)
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/next"
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     client.post("/api/settings", {"ui": {"density": "reading"}})
     try:
         page = _open(browser, url)
@@ -211,7 +211,7 @@ def test_a_second_project_opens_at_its_own_table_width(browser, tmp_path):
     assert client.get("/api/history")[1]["head"] != "n0000"
     client.post("/api/settings", {"ui": {"density": "reading"}})
     try:
-        page = _open(browser, f"http://127.0.0.1:{httpd.server_address[1]}/next")
+        page = _open(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
         page.locator("header .proj button").first.click()
         page.get_by_role("menuitem", name="Open recent").click()
         page.get_by_role("menuitem", name="fap", exact=True).click()
