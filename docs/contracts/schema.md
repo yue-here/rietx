@@ -947,6 +947,15 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
+Also in 0.63 (WP-1942): ``Structure.restraints``, a list of
+``LinearRestraint`` (a soft row on Σ c·p over (path, coefficient) pairs,
+which may span phases), with ``RestraintRow.kind`` gaining ``"linear"``;
+``PhaseQuantity.element_counts``;
+``QuantitativePhaseAnalysis.weight_fraction_covariance``; and
+``FitReport.unidentified_phase``.  Additive and defaulted (an empty list,
+``None``), the 0.25 → 0.26 rule, so every stored document opens unchanged;
+an older build refuses a document carrying any of the keys.
+
 Also in 0.63 (#1395's review): ``SeriesResult`` refuses two patterns, across
 ``entries`` and ``failures``, under one name, the label or the index where the
 label is empty, which is how every series diagnostic's ``where`` names its
