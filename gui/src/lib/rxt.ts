@@ -160,6 +160,24 @@ function classify(word: string, opening: boolean): Token {
   return "path";
 }
 
+/** The words that open a line of the plan block (`textdoc.py:_plan_lines`). */
+const PLAN_WORDS = "plan|guard|tolerance|passes|support|closing|shift|stage";
+/** A line of the plan block commented out: the server writes these back while
+ *  Standard is chosen, so the `#` is no comment of the person's (WP-2389). */
+const PLAN_COMMENT = new RegExp(`^#\\s?(${PLAN_WORDS})\\b`);
+const PLAN_LINE = new RegExp(`^(#\\s?)*(${PLAN_WORDS})\\b`);
+
+/** Where the plan block stands in a document's lines, from its first comment
+ *  to the blank line after it, or null where it has none. */
+export function planBlock(lines: readonly string[]): { from: number; to: number } | null {
+  let from = lines.findIndex((line) => PLAN_LINE.test(line));
+  if (from < 0) return null;
+  let to = from;
+  while (to < lines.length && lines[to].trim()) to += 1;
+  while (from > 0 && lines[from - 1].startsWith("#")) from -= 1;
+  return { from, to };
+}
+
 /** How many lines carry a `#` comment — the count the pane warns about.
  *
  * A re-render discards the user's own comments (WP-1009 refused to store them:
@@ -170,7 +188,8 @@ function classify(word: string, opening: boolean): Token {
 export function commentLines(text: string): number {
   let n = 0;
   for (const line of text.split("\n")) {
-    if (spans(line).some((span) => span.token === "comment")) n += 1;
+    const read = PLAN_COMMENT.test(line) ? line.replace(/^#\s?/, "") : line;
+    if (spans(read).some((span) => span.token === "comment")) n += 1;
   }
   return n;
 }

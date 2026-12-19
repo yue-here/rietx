@@ -361,7 +361,7 @@ describe("the First fit step (task 9)", () => {
     const s = setupOf(patterns, over);
     const at = s.settings.direction === "backward" ? patterns.length - 1 : 0;
     return { ...s, first_fit: {
-      at, own, phases: ["CuCr2O4", "CuO"], plan: "Standard (profile only)", limits: null,
+      at, own, phases: ["CuCr2O4", "CuO"], plan: "IUCr guidelines (profile only)", limits: null,
       fit: fit && { index: at, label: patterns[at].label, x: patterns[at].x, status: "converged",
                     rwp: 0.0841, gof: 1.53, iterations: 98, warnings: 0, stale: null, ...fit } } };
   };
@@ -378,7 +378,7 @@ describe("the First fit step (task 9)", () => {
     expect([...document.querySelectorAll(".kv dt")].map(text))
       .toEqual(["Model", "Plan", "2θ"]);
     expect([...document.querySelectorAll(".kv dd")].map(text))
-      .toEqual(["CuCr2O4 + CuO, Rietveld", "Standard (profile only)", "the whole range"]);
+      .toEqual(["CuCr2O4 + CuO, Rietveld", "IUCr guidelines (profile only)", "the whole range"]);
     const fit = button("Fit OH_00");
     expect(fit.classList.contains("ghost")).toBe(false);
     fit.click();

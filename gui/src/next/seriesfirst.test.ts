@@ -24,7 +24,7 @@ describe("the First fit step's rows", () => {
   });
 
   it("names a preset by its title and an edited plan by its stages", () => {
-    expect(planText("Standard (profile only)", 5)).toBe("Standard (profile only)");
+    expect(planText("IUCr guidelines (profile only)", 5)).toBe("IUCr guidelines (profile only)");
     expect(planText(null, 1)).toBe("Custom, 1 stage");
     expect(planText(null, 3)).toBe("Custom, 3 stages");
   });

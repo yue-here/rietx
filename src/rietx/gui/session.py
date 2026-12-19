@@ -292,6 +292,9 @@ class GuiSession:
         #: the result it describes, so the result route serves it only while
         #: that result is the refinement's (WP-2227)
         self._how: tuple[Any, dict] | None = None
+        #: the last fit or stage's Rwp, mode and channels (WP-2389): an edit
+        #: drops the refinement's result, and the page still shows this Rwp
+        self._last_rwp: tuple[float, str, Any] | None = None
         #: the last completed indexing run's answer.  Session-scoped like
         #: ``refinement.result_``: peaks.json is the durable artifact, an
         #: IndexingResult is a computation over it.
@@ -866,6 +869,7 @@ class GuiSession:
         with self._cond:
             self.project = None
             self._run = _idle_run()
+            self._last_rwp = None
             self._index_result = None
             self._extinction = None
             self._peak_ed = None
@@ -2672,6 +2676,8 @@ class GuiSession:
             label = ""
             n_stages = len(plan.run_stages())   # the closing stage counts
 
+        if kind in ("fit", "stage"):
+            summarize = self._with_moves(summarize, p)
         p.live_dir.mkdir(exist_ok=True)  # a project copied without empty dirs
         with self._cond:
             self._require_idle()
@@ -2702,7 +2708,7 @@ class GuiSession:
                          "started_utc": _utcnow(), "finished_utc": None,
                          "elapsed": None, "rwp": None, "gof": None,
                          "node_id": None, "completed_stages": [], "error": None,
-                         "lebail": None, "how": None}
+                         "lebail": None, "how": None, "moves": None}
             # in the block that publishes the running state, so a member asked
             # for the moment a series run is seen is the run's, never the last
             # record's (WP-2243); ``None`` for every other kind, as between runs
@@ -2713,6 +2719,53 @@ class GuiSession:
             self._worker.start()
             self._cond.notify_all()
         return self.state_frame()
+
+    def _with_moves(self, summarize, p: Project):
+        """``summarize``, plus what the run did to the model (WP-2389).
+
+        Read off the model before and after, so a run that moved nothing is said to
+        have moved nothing by equality, with no tolerance: a re-fit of a converged
+        model stops at its start and leaves every value bit for bit.  Numbers only,
+        and the page words them (``next/lastrun.ts``):
+
+        * ``rwp_before`` is the Rwp of the fit before, or ``None`` where there was
+          none, or where it ran in another mode or over other channels, whose Rwp
+          compares with nothing;
+        * ``n_free`` and ``n_moved`` count the free parameters, and those whose
+          value differs;
+        * ``max_shift`` is the largest such difference in the parameter's new esd,
+          with its path, the figure FullProf and GSAS-II end a job on;
+        * ``cycles`` is the solver's steps over every stage, the residual
+          evaluations less each stage's first, which is the start itself.  ``None``
+          for a Le Bail alternation, whose result holds one pass of several.
+        """
+        import numpy as np
+
+        last, mode = self._last_rwp, p.doc.mode
+        before = {row.path: row.value for row in p.parameters()}
+
+        def call(result, token) -> dict:
+            out = summarize(result, token)
+            rows = [row for row in p.parameters() if row.vary]
+            moved = [row for row in rows if row.value != before.get(row.path)]
+            shifts = [(abs(row.value - before[row.path]) / row.esd, row.path)
+                      for row in moved if row.path in before and row.esd]
+            top = max(shifts, default=None)
+            x, rwp = result.x(), result.statistics.rwp
+            same = (last is not None and last[1] == mode
+                    and np.array_equal(last[2], x))
+            out["moves"] = {
+                "rwp_before": last[0] if same else None,
+                "n_free": len(rows), "n_moved": len(moved),
+                "max_shift": None if top is None else {"esd": float(top[0]),
+                                                       "path": top[1]},
+                "cycles": (None if out.get("lebail") else
+                           sum(max(0, s.n_iterations - 1) for s in result.stages)),
+            }
+            self._last_rwp = None if rwp is None else (float(rwp), mode, x)
+            return out
+
+        return call
 
     def cancel(self) -> dict:
         """Set the token.  Cooperative: read between residual evaluations."""
@@ -4706,6 +4759,12 @@ class GuiSession:
             p.refinement.checkout(node_id)
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
+        # the model is no longer the one the last run left, so neither its
+        # record nor its Rwp describes what is on screen (WP-2389)
+        with self._cond:
+            self._run = _idle_run()
+            self._last_rwp = None
+            self._cond.notify_all()
         return {"head": p.refinement._head_id, **self.params()}
 
     def history_branch(self, body: dict) -> dict:
@@ -4949,6 +5008,7 @@ class GuiSession:
             self._events.clear()
             self._n_eval = 0
             self._run = _idle_run()
+            self._last_rwp = None
             self._index_result = None
             self._extinction = None
             self._peak_ed = None
@@ -5337,7 +5397,7 @@ def _idle_run() -> dict:
             "stage_index": None, "n_stages": None, "started_utc": None,
             "finished_utc": None, "elapsed": None, "rwp": None, "gof": None,
             "node_id": None, "completed_stages": [], "error": None,
-            "lebail": None, "how": None}
+            "lebail": None, "how": None, "moves": None}
 
 
 def _parse_utc(stamp: str) -> float:

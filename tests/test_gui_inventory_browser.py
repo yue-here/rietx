@@ -96,7 +96,7 @@ PALETTE = ["Refine", "Run the stage", "Undo", "Redo",
            "Filter the parameters", "Workflow: Peaks and indexing", "Run indexing",
            "Workflow: Series", "Show the report", "Show the history", "Show the Text tab",
            "Edit the instrument…", "Change space group", "Hide the graphs",
-           "Hide the model", "Refine as ticked", "File: Open…", "Theme: Dark",
+           "Hide the model", "Run a Standard refine", "File: Open…", "Theme: Dark",
            "File: Save a copy…", "Pattern graph: Show only the data",
            "Pattern graph: Copy image"]
 
@@ -501,8 +501,8 @@ def frame_probes(state):
 
     def r18(p):
         group = p.get_by_role("group", name="Refine")
-        _see(_btn(group, "As ticked"))
-        _see(group.get_by_role("button", name=re.compile(r"^Staged plan")))
+        _see(_btn(group, "Standard"))
+        _see(group.get_by_role("button", name=re.compile(r"^Staged")))
 
     def r19_21(p):
         _edit_a_value(p)
@@ -903,7 +903,7 @@ def params_probes(state):
         _see(p.locator("section.model .band[data-section] button.bt[aria-expanded]"))
         open_band(p, "LaB6")
         # a group's box shows as ticked; the staged plan puts its badge there (row 97)
-        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        p.get_by_role("group", name="Refine").get_by_role("button", name="Standard").click()
         _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
         _see(p.locator("section.model .row[data-row] .label"))
 
@@ -1156,7 +1156,7 @@ def params_probes(state):
 
     def r97(p):
         p.get_by_role("group", name="Refine").get_by_role(
-            "button", name=re.compile(r"^Staged plan")).click()
+            "button", name=re.compile(r"^Staged")).click()
         open_band(p, "LaB6")
         badge = p.locator("section.model button.badge[data-stage-badge]").first
         _see(badge, timeout=5000)
@@ -1167,7 +1167,7 @@ def params_probes(state):
         _see(p.locator(f"section[aria-label=plan] .stg.selected[data-stage='{n - 1}']"))
         # as ticked, the group's box is back
         _model(p, "Parameters")
-        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        p.get_by_role("group", name="Refine").get_by_role("button", name="Standard").click()
         _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
         assert not p.locator("section.model [data-stage-badge]").count()
 
@@ -1272,7 +1272,7 @@ def params_probes(state):
         # A fresh page refines by the staged plan, where the matrix shows its
         # stage as every group does; as ticked, the box is back
         _see(matrix.first.locator("td.lk [data-stage-badge]"))
-        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        p.get_by_role("group", name="Refine").get_by_role("button", name="Standard").click()
         tensor = p.get_by_role("checkbox", name="refine La's whole Uij", exact=True)
         tensor.click()
         _btn(p.locator(".actions"), "Apply").click()

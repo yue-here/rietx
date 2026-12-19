@@ -4021,6 +4021,55 @@ def test_a_single_stage_run_goes_through_the_same_machinery(blank, tmp_path,
     assert client.post("/api/run", {"kind": "stage"})[0] == 400
 
 
+def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
+                                                           pattern_file):
+    """``run.moves`` (WP-2389), and "nothing changed" is equality, so the case
+    that decides the words is a converged model refined again."""
+    session, client = blank
+    project = _open(session, tmp_path / "moves.rex", pattern_file)
+    standard = {"kind": "stage", "stage": {"name": "standard", "turn_on": []}}
+
+    def run(body) -> dict:
+        assert client.post("/api/run", body)[0] == 200
+        return _wait_idle(client)["run"]
+
+    first = run({"kind": "fit"})
+    moves = first["moves"]
+    assert moves["rwp_before"] is None
+    assert 0 < moves["n_moved"] <= moves["n_free"]
+    assert moves["cycles"] == sum(max(0, s.n_iterations - 1)
+                                  for s in project.refinement.result_.stages) > 0
+    assert moves["max_shift"]["esd"] > 0
+    assert moves["max_shift"]["path"] in {r.path for r in project.parameters()}
+
+    # refined until it stops moving: equality, with no tolerance
+    for _ in range(5):
+        before = {r.path: r.value for r in project.parameters()}
+        again = run(standard)
+        still = before == {r.path: r.value for r in project.parameters()}
+        assert (again["moves"]["n_moved"] == 0) is still
+        if still:
+            break
+    assert still, "a repeated Standard run never came to rest"
+    assert again["moves"]["max_shift"] is None and again["moves"]["cycles"] == 0
+
+    # an edit drops the result, and the Rwp before it is still the one to quote
+    assert client.patch("/api/params", {"values": {"phases.0.cell.a": 4.1565}})[0] == 200
+    edited = run(standard)
+    assert edited["moves"]["rwp_before"] == again["rwp"]
+    assert edited["moves"]["n_moved"] > 0
+
+    # other channels: the two Rwp do not compare
+    assert client.post("/api/project", {"excluded_regions": [[10.0, 10.5]]})[0] == 200
+    assert run(standard)["moves"]["rwp_before"] is None
+
+    # a checkout leaves the state the run describes
+    root = next(n["id"] for n in client.get("/api/history")[1]["nodes"]
+                if n["kind"] == "root")
+    assert client.post("/api/history/checkout", {"node_id": root})[0] == 200
+    assert client.get("/api/run/state")[1]["run"]["status"] is None
+
+
 def test_shutdown_stops_the_server(state_dir):
     session = GuiSession(state_dir=state_dir)
     httpd = build_server(session, port=0)

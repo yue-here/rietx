@@ -30,11 +30,11 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from tests.test_watch_browser import _chromium  # noqa: E402
 
-GENERAL = ["Standard (profile only)", "Standard + structure", "Pawley whole-pattern",
+GENERAL = ["IUCr guidelines (profile only)", "IUCr guidelines + structure", "Pawley whole-pattern",
            "Cell + profile, no structure"]
 LAB = ["Lab diffractometer (one pass)", "Lab: calibrate on a standard", "Lab: refine a specimen"]
 SERIES = ["Series: refine each specimen"]
-MAGNETIC = ["Standard + structure + magnetic moments", "Magnetic broadening (three steps)"]
+MAGNETIC = ["IUCr guidelines + structure + magnetic moments", "Magnetic broadening (three steps)"]
 
 
 @pytest.fixture(scope="module")

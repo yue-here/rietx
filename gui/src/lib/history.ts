@@ -226,6 +226,8 @@ export function nodeLabel(node: HistoryNode): string {
     case "root":
       return "root";
     case "stage":
+      // the action bar's Standard, under either name a build has stored it
+      if (!on && !off && (node.name === "standard" || node.name === "cycle")) return "Standard";
       return node.name || "stage";
     case "set_vary":
       return on ? `free ${on} path${on === 1 ? "" : "s"}`

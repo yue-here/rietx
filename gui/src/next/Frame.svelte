@@ -62,6 +62,7 @@
   import { arrowStep, type SeriesView } from "./seriespattern";
   import History from "./History.svelte";
   import { howComment, howWords } from "./howran";
+  import { MIN_RUN_MS, STANDARD_STAGE, lastRun } from "./lastrun";
   import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, REPORT_HELP, WORKFLOW_HELP } from "./helpbox";
   import Keys from "./Keys.svelte";
   import Menu, { type MenuAt } from "./Menu.svelte";
@@ -74,6 +75,7 @@
   import { dropsFor, type StatusReadout } from "./readout";
   import Settings from "./Settings.svelte";
   import Start from "./Start.svelte";
+  import { REFINE_KEY, refineChoice, type RefineChoice } from "./words";
   import { BOTTOM_TABS, GRAPH_TABS, MODEL_TABS,
            type BottomTab, type GraphTab, type ModelTab } from "./tabs";
 
@@ -111,8 +113,13 @@
   let readoutDrops = $state.raw<ReadonlySet<string>>(new Set());
   let readoutEl: HTMLSpanElement | undefined = $state();
   let readoutRoom = $state(0);
-  /** The action bar's refine choice and the Parameters panel's pending edits. */
-  let refineMode = $state<"cycle" | "plan">("plan");
+  /** The action bar's Refine choice, kept with the project (`ui.refine`), and
+   *  the one the Text tab's typed plan block states, which the bar shows first:
+   *  the two never disagree (WP-2389). */
+  let refineKept = $state<RefineChoice>("staged");
+  let refineTyped = $state<RefineChoice | null>(null);
+  const refineMode = $derived(refineTyped ?? refineKept);
+  let planName = $state("");
   /** The Plan tab's resolve answer for the stored plan, for the stage badges. */
   let planResolved = $state.raw<any>(null);
   let pendingTouched = $state(0);
@@ -366,6 +373,7 @@
   function readLayout(doc: any) {
     const ui = doc?.doc?.ui ?? {};
     const w = ui[UI_MODEL_WIDTH], h = ui[UI_BOTTOM_HEIGHT];
+    refineKept = refineChoice(doc);
     aimAt(doc);
     // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
     modelWidth = sized ? w : opening(wf);
@@ -385,7 +393,43 @@
   const busy = $derived(run?.state === "running" || run?.state === "cancelling");
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
-  const runText = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
+  const runNow = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
+  /** The words of a run that ended within `MIN_RUN_MS` of its start, held for
+   *  the rest of it so they can be read. The result and the next run wait for
+   *  nothing (WP-2389). */
+  let heldText = $state("");
+  let holding = $state(false);
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (runNow) heldText = runNow;
+  });
+  /** How many runs this page has seen end. A run that ends before its route
+   *  answers is reported by the stream first, and the answer, which says
+   *  `running`, must not be drawn over that. */
+  let ended = 0;
+  async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
+    const at = ended;
+    heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
+    hold();
+    try {
+      const answer = await ask();
+      if (ended === at) run = answer;
+      return answer;
+    } catch (error) {
+      holding = false;
+      throw error;
+    }
+  }
+  function hold() {
+    holding = true;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => (holding = false), MIN_RUN_MS);
+  }
+  const runText = $derived(runNow || (project && holding ? heldText : ""));
+  const refineRuns = $derived((busy && ["fit", "stage"].includes(run?.run?.kind ?? ""))
+    || (holding && !busy));
+  /** What the last run did, until the next one. */
+  const last = $derived(project ? lastRun(run) : null);
   /** The Map's count while it has a saved series' fits recomputed (WP-2376;
    *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
    *  flight outranks it. */
@@ -568,8 +612,10 @@
    *  next step or a few seconds pass. */
   let undoNote = $state("");
   /** The status bar's run slot: a run in flight, then a note answering ⌘Z,
-   *  then the Map's recompute count. */
-  const runSlot = $derived(runText || undoNote || (project ? recomputeText ?? "" : ""));
+   *  then the Map's recompute count, then what the last run did. */
+  const runSlot = $derived(runText || undoNote || (project ? recomputeText ?? "" : "")
+    || (last?.text ?? ""));
+  const lastShown = $derived(!!last && runSlot === last.text);
   let undoNoteTimer: ReturnType<typeof setTimeout> | undefined;
   function noteUndo(text: string) {
     undoNote = text;
@@ -727,7 +773,7 @@
   async function startRun(body: any, text: string, script?: string) {
     const line = write({ ...makeLine("call", text, script), run: true });
     try {
-      run = await api.run(body);
+      await starting(body.stage?.name ?? "", () => api.run(body));
     } catch (error) {
       lines = lines.filter((l) => l !== line);
       calls = calls.filter((l) => l !== line);
@@ -747,8 +793,7 @@
     if (refining || applying || busy || !project) return null;
     const line = write({ ...makeLine("call", text, serverScript(text)), run: true });
     try {
-      const payload = await api.applyAction(kind, paths);
-      run = payload;
+      const payload: any = await starting("", () => api.applyAction(kind, paths));
       const stage = payload?.applied?.stage;
       if (stage) {
         const ran = { ...line, script: stageScript(stage) };
@@ -1131,6 +1176,29 @@
     }
   }
 
+  /** The action bar's Refine choice was pressed. It is kept with the project,
+   *  which a run in flight refuses, so `keepRefine` runs again when one ends.
+   *  The Text tab then shows the plan block on or off to match. */
+  async function chooseRefine(choice: RefineChoice) {
+    if (choice === refineMode) return;
+    refineKept = choice;
+    refineTyped = null;
+    await keepRefine();
+  }
+
+  async function keepRefine() {
+    if (!project || busy) return;
+    if (refineChoice(project) !== refineKept) await saveUi({ [REFINE_KEY]: refineKept });
+    await textPanel?.replan();
+  }
+
+  /** The Text tab applied a plan block: the bar and the Plan tab follow it. */
+  function planApplied(choice: RefineChoice | null) {
+    if (choice) refineKept = choice;
+    refineTyped = null;
+    planPanel?.reread();
+  }
+
   /** A structural edit landed (a menu on a phase or an atom): the head moved,
    *  so the document (`n_phases`) and the curves are read again, as today's
    *  `App.svelte:moved` does. */
@@ -1257,18 +1325,19 @@
     }
   }
 
-  /** The action bar's primary: apply the pending edits, then refine. `cycle`
-   *  is one stage on what is ticked; `plan` is the project's plan. */
-  async function refine(mode: "cycle" | "plan" = refineMode) {
+  /** The action bar's primary: apply the pending edits, then refine. Standard
+   *  is one stage on what is ticked; Staged is the project's plan. The bar's
+   *  choice is read after the edits apply, since the Text tab's may change it. */
+  async function refine(choice?: RefineChoice) {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
     try {
       if (touched && !(await applyPending())) return;
-      if (mode === "plan") {
+      if ((choice ?? refineMode) === "staged") {
         await startRun({ kind: "fit" }, "p.fit()");
       } else {
-        await startRun({ kind: "stage", stage: { name: "cycle", turn_on: [] } },
-                       'p.run_stage(rx.Stage("cycle", turn_on=[]))');
+        await startRun({ kind: "stage", stage: { name: STANDARD_STAGE, turn_on: [] } },
+                       `p.run_stage(rx.Stage("${STANDARD_STAGE}", turn_on=[]))`);
       }
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
@@ -1373,7 +1442,10 @@
   async function stop() {
     if (!busy) return;
     try {
-      run = await api.cancel();
+      // a run that ends at once is reported before this answers (`ended`)
+      const at = ended;
+      const answer = await api.cancel();
+      if (ended === at) run = answer;
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
     }
@@ -1517,8 +1589,8 @@
       run: () => undoWindow(true) },
     { id: "redo", label: "Redo", echo: "", key: mod === "⌘" ? "⇧⌘Z" : "Ctrl+Shift+Z",
       disabled: !canRedo, run: () => undoWindow(false) },
-    { id: "cycle", label: "Refine as ticked", echo: 'p.run_stage(rx.Stage("cycle", turn_on=[]))',
-      disabled: !project || busy || noPhases || !!invalid, run: () => refine("cycle") },
+    { id: "standard", label: "Run a Standard refine", echo: 'p.run_stage(rx.Stage("standard", turn_on=[]))',
+      disabled: !project || busy || noPhases || !!invalid, run: () => refine("standard") },
     { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
       echo: "", disabled: !project, run: toggleHistory },
     ...MODEL_TABS.map((t): Command => ({
@@ -1689,14 +1761,20 @@
         // a run just ended, keyed on its outcome rather than on having seen a
         // `running` frame: a stage that starts and ends between two frames
         // sends one idle frame with a new status (today's `App.svelte`)
-        const key = `${frame.state}:${frame.run?.status ?? ""}:${frame.run?.node_id ?? ""}`;
+        // two failures in a row make no node, and the elapsed time tells them apart
+        const key = [frame.state, frame.run?.status, frame.run?.node_id, frame.run?.elapsed].join(":");
         if (seen !== null && key !== seen && frame.state === "idle" && frame.run?.status) {
+          ended += 1;
           // how the fit ran, as `Refinement.summary()` prints it (WP-2227)
           const comment = howComment(frame);
           if (comment) say("comment", comment);
           candidatesPanel?.ran(frame.run?.kind ?? null);
           void loadResult();
-          void api.project().then((doc) => (project = doc)).catch(() => {});
+          void api.project().then((doc) => {
+            project = doc;
+            // a choice made while the run was in flight, which refused to keep it
+            if (refineChoice(doc) !== refineKept) return keepRefine();
+          }).catch(() => {});
         }
         seen = key;
       },
@@ -1959,7 +2037,7 @@
         {/if}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
           <Params bind:this={paramsPanel} {head} {busy} {corpus} {say} onmoved={structureMoved}
-            staged={refineMode === "plan"} {planResolved} ongostage={showStage}
+            staged={refineMode === "staged"} {planResolved} ongostage={showStage}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
             onholds={(h) => (pendingHolds = h)} onatomwidth={atomWidth} />
@@ -1981,7 +2059,7 @@
             onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
-            onresolved={(r) => (planResolved = r)} />
+            onresolved={(r) => (planResolved = r)} onname={(name) => (planName = name)} />
         </div>
         <!-- mounted while hidden too: an edited buffer is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "text"}>
@@ -1989,6 +2067,7 @@
             active={!wfSteps && showModel && modelTab === "text"}
             name={project?.path ? projectStem(project.path) : "project"}
             onmoved={structureMoved} onapply={applyFromText}
+            onplan={(choice) => (refineTyped = choice)} onplanned={planApplied}
             onpreview={(answer, why) => {
               textPreview = answer; textPreviewError = why;
               if (answer || why) previewFrom = "text";
@@ -1997,7 +2076,7 @@
         </div>
         {/key}
         {#if !wfSteps}
-          <ActionBar bind:mode={refineMode} {touched} {invalid}
+          <ActionBar mode={refineMode} onmode={chooseRefine} {planName} refining={refineRuns} {touched} {invalid}
             {busy} {blocked} stats={barStats} stages={project?.doc?.plan?.stages?.length ?? null} onapply={() => applyPending()}
             onrevert={revertPending} onrefine={() => refine()} />
         {/if}
@@ -2070,7 +2149,8 @@
     onclick={toggleBottom} aria-label={showBottom ? "Hide the console" : "Show the console"}
     title={toggleTitle(!!project, showBottom, mod)}
     >{@render sideIcon("bottom", !!project && showBottom)}Console</button>
-  <span class="run" role="status" title={runSlot}>{runSlot}</span>
+  <span class="run" class:bad={lastShown && last?.failed} role="status"
+    title={[runSlot, lastShown ? last?.detail : ""].filter(Boolean).join("\n")}>{runSlot}</span>
   <!-- the slot is kept while no run is in flight, so Stop appearing moves nothing -->
   <span class="stopslot">
     <button class="ghost" class:gone={!busy} disabled={!busy} onclick={stop}
@@ -2275,13 +2355,19 @@
     color: var(--muted);
   }
 
+  /* at most half the bar: the readout on the right keeps its room */
   .run {
     flex: 0 1 auto;
     min-width: 0;
+    max-width: 50%;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
     color: var(--fg);
+  }
+
+  .run.bad {
+    color: var(--bad);
   }
 
   .stopslot button.gone {

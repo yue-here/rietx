@@ -122,7 +122,7 @@ def test_undo_takes_a_run_made_in_the_page_back_in_one_step(browser, fitted_one)
     try:
         # the staged plan: a run of several stages, each its own node
         page.get_by_role("group", name="Refine").get_by_role(
-            "button", name=re.compile(r"^Staged plan")).click()
+            "button", name=re.compile(r"^Staged")).click()
         _btn(page, "Refine").click()
         page.wait_for_function(
             "(document.querySelector('footer.statusbar .run')?.textContent ?? '').trim() !== ''",

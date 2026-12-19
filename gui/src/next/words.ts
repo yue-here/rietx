@@ -33,3 +33,22 @@ export function unitText(unit: string): string {
 export function shortTitle(title: string): string {
   return title.replace(/ broadening$/, "");
 }
+
+/**
+ * The action bar's two ways to refine (WP-2389, the maintainer's words of
+ * 2026-12-19), and the key `ProjectDoc.ui` keeps the choice under
+ * (`textdoc.py:REFINE_KEY`). Standard refines every ticked parameter together;
+ * Staged runs the project's plan.
+ */
+export type RefineChoice = "standard" | "staged";
+export const REFINE_KEY = "refine";
+
+export function refineChoice(doc: any): RefineChoice {
+  return doc?.doc?.ui?.[REFINE_KEY] === "standard" ? "standard" : "staged";
+}
+
+/** A plan's name as it stands inside `Staged (…)`: a title's own brackets
+ *  become a comma, so the line closes one bracket and not two. */
+export function bracketed(name: string): string {
+  return name.replace(/ \(([^()]*)\)$/, ", $1");
+}

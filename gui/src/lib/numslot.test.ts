@@ -180,6 +180,7 @@ const OWN_FORMAT: Record<string, [number, string]> = {
   "next/Pattern.svelte": [5, "Rwp, GoF and a region's 2θ ends"],
   "next/PeakFits.svelte": [7, "2θ ticks and a group's χ²"],
   "next/Peaks.svelte": [4, "Rwp and 2θ ticks"],
+  "next/lastrun.ts": [4, "the last run's Rwp, its time and its largest shift in esd"],
   "next/plan.ts": [1, "Rwp"],
   "next/readout.ts": [1, "the hover readout's places"],
   "next/Report.svelte": [25, "the report's statistics and template coefficients"],
