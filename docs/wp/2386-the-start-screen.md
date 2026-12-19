@@ -110,6 +110,10 @@ npm --prefix gui test && npm --prefix gui run check
   916 px with 12 recents, in a window whose screen ends at 776 px. It now ends at 581 px with
   12, 20 or 40. At 1440 × 900 the figures are 925, 876 and 590 px. With the five-row limit and
   the path cut undone, four of the new browser tests fail.
+  The fast selection gave 19 047 passed, 563 skipped and 31 xfailed (`[dev]` with playwright,
+  macOS arm64, other suites running beside it). That includes 11 new cases here: ten in
+  `tests/test_gui_start_browser.py`, which CI skips, and one in `tests/test_gui_server.py`.
+  The browser file cost 55 s of that run. vitest gave 1155 passed, and svelte-check no error.
 
   *Gotchas.* `npm --prefix gui run build` fails on this Mac's own `python3` (3.9), because
   `gui/scripts/vendor.py` has passed `newline=` to `write_text` since WP-2385. That needs
