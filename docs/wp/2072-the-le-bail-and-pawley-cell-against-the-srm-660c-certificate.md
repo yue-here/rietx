@@ -1,6 +1,6 @@
 # WP-2072 — The Le Bail and Pawley cell, validated against the SRM 660c certificate
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — quotations corrected; Sirota check open (paper not held); test and matrix row wait on WP-2010 (#1266)
+Milestone: unscheduled · Status: 🔄 2026-12-19 — claimed by @ghostshift runner (GUAIGUAI-7194-9db21f)
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2015 soft (the shipped presets pass the bar only once the declared geometry picks the offset)
 Priority: P3 2026-11-25 — WP-2010 closed with its registry merged, so the test and the matrix row wait on nothing; still a validation row that changes no number a user gets
