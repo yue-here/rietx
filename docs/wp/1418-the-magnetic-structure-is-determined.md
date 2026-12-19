@@ -125,6 +125,23 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2281's first part, a wording defect): the "nothing
+  to solve" verdict states a fact about the specimen that the solve did not test.** M-9's
+  verdict. At `46aab583f`, when no refined candidate has a supported moment,
+  `strategy/magnetic.py` (near line 2224) ends the verdict "which is what an unmagnetised
+  pattern looks like under a magnetic model". What was tested is that every candidate's
+  moduli sit at their floor or within `MOMENT_SUPPORT_SIGMA` of their esd, on the cell and
+  strain the build allowed. The reporter's pointer, labelled simulated and measured on #1983's
+  head before it merged (not re-run on `main`): a BaFe₂As₂-type stripe order with a planted
+  ±0.40 % orthorhombic strain, solved from a parent-cell build, returned this sentence on 3
+  of 3 seeds while the true class had the lowest χ² by 2.7e4 to 5.0e4. **Proposed:** drop
+  the clause and say that no moment was supported on the model as built, and, where the
+  candidates carried no strain, that strain was not tested. Whether the default `"parent"`
+  build can carry Γ strains at all is the issue's second part, in WP-1327's entry of this
+  date (reproduced: none carried on `"parent"` for four candidates where `"magnetic"`
+  carries 0, 1, 1 and 2). The wording is Mike's call (magnetic diagnostics, #1075), and it
+  follows his answer there.
+
 - **2026-12-19, from the issue triage (#2326, a design question): a co-sited position whose
   group the zero-moment refit cannot pin gets no interval over its undetermined angles.** A
   follow-up to #1692 and PR #1725 (open; `cosited_esd_excludes` is not on `main` at
