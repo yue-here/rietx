@@ -5882,6 +5882,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "file's. Compare a fit with the file's with that in mind."
         ),
     ),
+    "TOPAS_TOF_LAW_RANGE": HelpEntry(
+        title="A TOPAS law was judged over a narrower d range than the bank's",
+        description=(
+            "The file states a time-of-flight law as an equation (`pk_xo`, `pv_fwhm`, "
+            "`pv_lor` or `exp_conv_const`), and the reader read it as rietx's law "
+            "because the two agree over d = 0.25 to 8 Å. This bank's `start_X` to "
+            "`finish_X` reaches outside that range. An equation that is a sum of "
+            "powers of `D_spacing` reads the same over any range. A term that is not "
+            "one, an `Exp` or `Ln` of `D_spacing`, could matter only outside 0.25 to "
+            "8 Å and not have been seen. Evaluate such an equation at the d the "
+            "message names and compare it with the built bank's law."
+        ),
+    ),
     "VARIABLE_NOT_FREED": HelpEntry(
         title="A variable was never refined",
         description=(

@@ -356,6 +356,55 @@ def test_the_writer_names_the_extra_range_rietx_keeps(tmp_path):
     assert left > -math.log(1e-4) / beta
 
 
+def test_the_written_extra_range_holds_a_lorentzian_banks_pattern_at_start_x():
+    """#1548 review round 3, follow-up 1: ``_extra_x``'s resolution term is
+    6σ + 10γ, and a Lorentzian 10 FWHM out is 1/401 of its peak.  Measured
+    here on a bank whose peak is all but Lorentzian at start_X (η 0.995,
+    γ 21 µs, σ 0.67 µs): rietx's Bragg pattern at start_X, from the
+    reflections TOPAS would not generate (it generates only within extra_X
+    of the range, tests/data/README.md), as a fraction of the pattern's
+    maximum.  Measured 4.2e-5 under the written extra_X_left, 1.08e-4
+    without its 10γ term, 1.9e-3 under TOPAS's default of 0.5: so the term
+    halves an edge defect already ten times under TOPAS's own 1e-3
+    exponential cut, and the default is the arm that fails."""
+    from rietx.model.forward_tof import compile_tof_model
+    from rietx.params.vector import ParameterTable
+    from rietx.schemas.pattern import PatternData
+
+    start, finish = 5000.0, 30000.0
+    st, ins = _model(gam=(10.0, 20.0, 4.0))
+    pr = ins.source.profile_tof
+    pr = pr.model_copy(update={k: getattr(pr, k).model_copy(update={"value": v})
+                               for k, v in (("sig0", 0.2), ("sig1", 1.0), ("sig2", 0.0))})
+    ins = ins.model_copy(update={"source": ins.source.model_copy(
+        update={"profile_tof": pr})})
+    src = ins.source
+    left, _ = TT._extra_x(src, (start, finish))
+    d0 = float(src.d_from_tof(start))
+    beta = pr.beta0.value + pr.beta1.value / d0 ** 4
+    sigma = math.sqrt(pr.sig0.value + pr.sig1.value * d0 ** 2 + pr.sig2.value * d0 ** 4)
+    gamma = pr.gam0.value + pr.gam1.value * d0 + pr.gam2.value * d0 ** 2
+    assert left == pytest.approx(TT._TAIL_EFOLDS / beta + 6.0 * sigma + 10.0 * gamma)
+
+    # every reflection that can reach start_X, from a grid reaching far below
+    x = np.arange(2000.0, finish, 5.0)
+    model = compile_tof_model(st, ins, PatternData(
+        intensity_basis="density", tof=x.tolist(), intensity=[1.0] * len(x)))
+    values = {e.path: e.value for e in ParameterTable(st, ins).entries}
+    (pos, a, b, s, g, inten), = model.phase_peaks(0, values)
+    pos, inten = np.asarray(pos), np.asarray(inten)
+    y_max = float(np.max(np.asarray(model.phase_component(0, values))[x >= start]))
+
+    def missing(extra_left):
+        out = pos < start - extra_left
+        omega = model.profile(start - pos[out], *(np.asarray(q)[out] for q in (a, b, s, g)))
+        return float(np.sum(inten[out] * omega)) / y_max
+
+    written, no_gamma, default = (missing(left), missing(left - 10.0 * gamma),
+                                  missing(0.5))
+    assert written < 1e-4 < no_gamma < 1e-3 < default
+
+
 def test_the_extra_range_follows_the_windows_tolerance():
     """#1548 round-2 item 4: the writer's tail is the window's own, derived
     from the imported ``forward_tof.TOF_WINDOW_AREA_TOL`` rather than
@@ -444,7 +493,8 @@ def test_the_held_flag_counts_the_files_refined_names_not_the_coefficients(
                          diagnostics=diagnostics)
     (d,) = [d for d in diagnostics if d.code == "TOPAS_TOF_FLAG_HELD"]
     assert len(d.where) == 2
-    assert "refines 1 name (fw)" in d.message
+    assert "refines 1 name through" in d.message
+    assert "(sig1 and gam1 from fw)" in d.message
     assert "1 free parameter fewer" in d.message
     assert "larger space than the file's" in d.suggestion
 
@@ -458,3 +508,58 @@ def test_the_held_flag_counts_the_files_refined_names_not_the_coefficients(
     assert "refines 2 names" in d.message
     assert "2 free parameters fewer" in d.message
     assert "larger space" not in d.suggestion
+
+
+def test_the_held_flag_names_each_refined_argument_once(tmp_path):
+    """#1548 round 5, follow-up 3 (and the round-1 review of #1940, which
+    located the repeat): ``TOF_PV(@, 50, @, 0.3)`` feeds both its arguments
+    to σ₁ and γ₁, and the message listed the two names, then both again for
+    each coefficient.  Coefficients that follow the same names now share one
+    entry.  Positive arm: every held coefficient is still named."""
+    model, bank = _bank(tmp_path)
+    diagnostics = []
+    TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0,
+                         diagnostics=diagnostics)
+    (d,) = [d for d in diagnostics if d.code == "TOPAS_TOF_FLAG_HELD"]
+    names = {n for _, ns in bank.held for n in ns}
+    assert len(names) == 2
+    for name in names:
+        assert d.message.count(name) == 1, (name, d.message)
+    for path, _ in bank.held:
+        assert path.rsplit(".", 1)[-1] in d.message
+
+
+#: The shape of ``test_exp_conv_const_is_a_rate_by_its_sign``: every law
+#: stated as an equation the reader evaluates.
+_EQUATION_SHAPE = ('    peak_type pv pv_lor 0 pv_fwhm = 3 D_spacing;\n'
+                   '    exp_conv_const = Ln(0.001) / (0.1 + 0.4 / D_spacing);\n'
+                   '    exp_conv_const = -Ln(0.001) / (0.03 + 0.002 / D_spacing^4);\n')
+
+
+@pytest.mark.parametrize("start, shape, fires", [
+    (1000.0, _EQUATION_SHAPE, True),     # d from 0.1 A: below the sampled range
+    (5000.0, _EQUATION_SHAPE, False),    # d 0.5 to 3 A: inside it
+    (1000.0, _SHAPE, False),             # macros only: a sum of powers of d
+])
+def test_a_bank_outside_the_range_an_equation_was_judged_over_is_named(
+        tmp_path, start, shape, fires):
+    """#1548 review round 3, follow-up 2: a law the file states as an
+    equation is read by agreeing with rietx's over d = 0.25 to 8 Å
+    (``_D_SAMPLE_RANGE``), and a bank whose own range leaves that interval
+    says so at info, naming both ranges; a macro's law, a sum of powers of d,
+    reads the same over any range and says nothing."""
+    head = _HEAD.replace("start_X 5000", f"start_X {start:g}")
+    model, bank = _bank(tmp_path, head=head, phase=_PHASE + shape)
+    assert not bank.refused
+    found: list = []
+    TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0,
+                         diagnostics=found)
+    hits = [d for d in found if d.code == "TOPAS_TOF_LAW_RANGE"]
+    assert len(hits) == int(fires)
+    if fires:
+        (hit,) = hits
+        assert hit.level == "info"
+        assert "0.25 to 8 Å" in hit.message and "0.09925" in hit.message
+        assert {"instrument.source.profile_tof.alpha0",
+                "instrument.source.profile_tof.sig1"} <= set(hit.where)
+        assert bank.evaluated == ["pv_fwhm", "pv_lor", "exp_conv_const"]
