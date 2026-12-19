@@ -193,6 +193,44 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
 
+- **2026-12-15** — the follow-ups from the maintainer's last two reviews of PR #1480 (round 3,
+  2026-12-07; round 4, 2026-12-12), recorded after the merge of 2026-12-13, docs only.
+  Two facts were missing from this log. A time-of-flight bank's fit records no fit range: the
+  record is in degrees 2θ, a bank's cuts are in microseconds, and the empty record is the honest
+  answer until the record has a bank's own axis. And the record ships in 1.14 at schema 0.63,
+  not at 0.62 as task 1's note and the 2026-11-09 entry say (1.13.0 shipped 0.62 without it).
+  Of the 2026-11-09 entry's four questions, three are answered; task 5 and the keyword task are
+  what is left.
+
+  *Done on PR #1480, recorded here.*
+  - `Refinement._attach_fit_range` returns before building the record when the pattern has no
+    2θ axis, so `RefinementResult.fit_range` is `None` on a bank's fit (merge `4318b9473`).
+    Before the guard every bank fit raised `ValueError` from `PatternData.tt()` once #1548's
+    banks reached the branch. `test_a_time_of_flight_bank_records_no_fit_range`
+    (`tests/test_fit_range.py`) fails on the unguarded code with that error.
+  - The help entry, `docs/docs/reference/fit-range.md` and the `FitRange` docstring name a
+    bank's fit among the `None` cases, and say 0.63 (`09e2fdb12`). `docs/contracts/schema.md`
+    lists the field under 0.63.
+
+  *The 2026-11-09 questions* (the maintainer's notes on PR #1480 of 2026-11-17, read in his
+  round-3 review):
+  - (a) answered 2026-11-17 and 2026-11-22 (the 2026-11-25 entry).
+  - (b) the `fit range:` line stays beside `excluded:`, accepted 2026-11-17.
+  - (c) plain `(lo, hi)` tuples, as `schemas/project.py` uses, settled 2026-11-17.
+  - (d) task 5 went to #1481 as a measure-first item on 2026-11-17 (measured 2026-11-25, see
+    `### Inherited`). It stays unticked, built only if ruled.
+
+  Next:
+  1. The keyword task, and with it the question the maintainer's round 4 attached to it: once
+     `d_limits` exists, a caller on a 2θ scan can ask for the window in Å, while
+     `FitRange.limits_requested` is documented in degrees 2θ. The task should say what the field
+     holds then, before 1.14 is cut, while `fit_range` is unreleased and a rename needs no
+     migration. The addendum on #2174 asks that the request and the realised edges both be
+     recorded, which this record's `limits_requested` and `limits_applied` already are on a scan.
+  2. Then the record on a bank. With `tof_limits` in place, a bank's window has a stated unit,
+     so `fit_range` could be recorded on the bank's own axis rather than left `None` (#1481).
+  3. Task 5, only if ruled.
+
 - **2026-12-12** — Yue's ruling on #2174, recorded on his word, docs only. The fit window
   takes option (c), unit-named keywords: `two_theta_limits` on a 2θ scan, `tof_limits` on a
   time-of-flight bank (µs), `d_limits` on any pattern. `two_theta_limits` on a bank is refused
