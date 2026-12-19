@@ -127,9 +127,18 @@ whether a maintainer has commented — **and the reason for its rank**:
    is a conflict, and the lines after the tree name the conflicted paths. It
    runs in the bench because any other tree's row merge hides an index
    conflict (§ Where this command runs).
-4. **Collision degree** (`degree`: files shared with other open PRs),
+4. **The recurring contributor's priority** (ruled 2026-12-19). He keeps a
+   dated page that orders his open PRs by what merging each one unblocks.
+   The session's memory or the runner's brief says where it is. It is in a
+   private repository, so never quote it in public text. Read it at triage
+   and print its date. Rank his PRs in its order ahead of degree and size,
+   though not exclusively. A PR low on the page moves up when it is small
+   enough to clear in minutes, or when its degree means merging it first
+   stales fewer others. A PR high on the page moves down when it waits on a
+   question. Name the factor in the reason column.
+5. **Collision degree** (`degree`: files shared with other open PRs),
    ascending — every merge stales the diffs sharing a file with it.
-5. **Reviewable lines** (`reviewable`), ascending.
+6. **Reviewable lines** (`reviewable`), ascending.
 
 **Name every PR by another author first, above the ranked rows.** That means
 an author outside `KNOWN_AUTHORS` in `.claude/skills/issue-review/backlog.py`,
@@ -137,8 +146,9 @@ which lists the maintainer and the recurring contributor. Such a PR keeps
 its rank, but `all` does not merge it on its own authority: it goes to the
 batch, named first (the maintainer asked for this on 2026-10-11).
 
-List the maintainer's own open PRs, marked, last. Two limits, stated once: the
-rank does not know which small PR unblocks unstarted work, and degree counts
+List the maintainer's own open PRs, marked, last. Two limits, stated once: beyond
+the contributor's page, the rank does not know which small PR unblocks
+unstarted work, and degree counts
 files, not difficulty. The user overrules with arguments.
 
 ## Working the backlog — the `all` mode
@@ -172,8 +182,8 @@ bookkeeping syncs, and nothing beyond them.
   review's `submittedAt` (keyed on the sha alone it skips forever a contributor
   who answered without pushing).
 
-**Pass B — review what is left, in throughput order**: collision degree, then
-reviewable lines (print the attention rank once; work this order). Steps 1-10
+**Pass B — review what is left, in rank order**: the contributor's
+priority, then collision degree, then reviewable lines (print the attention rank once; work this order). Steps 1-10
 apply with five changes: conformance always goes to `pr-conformance` agents
 (the run's length is the constraint, not one PR's size); step 6b's judge runs
 once, after the last PR; a review held on a question (step 8) joins the batch;
