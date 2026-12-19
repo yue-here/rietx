@@ -1,6 +1,6 @@
 # WP-2392 — the person chooses whether an agent's proposal waits for them
 
-Milestone: agent-access · Status: 🔄 2026-12-19 — the design is settled and being built; the screens wait for the maintainer
+Milestone: agent-access · Status: 🔄 2026-12-19 — built and tried by two agents; the screens and two names wait for the maintainer
 Depends on: 2391 soft (the viewer draws the same top bar, and has no proposal to answer)
 
 ## Goal
@@ -42,6 +42,23 @@ Surveyed 2026-12-19 from each product's own pages:
 | An accepted fit is recomputed, so its curve and report are on screen | a checkout leaves an empty graph, and the person is deciding whether to keep what they see | leave the graph empty until a fit, as Make current does today |
 | The two routes that decide answer a page and refuse a script | an agent that reads the source could call them by mistake. It is no lock: a program can pretend to be a page until every route has a key (row D) | no guard before row D |
 
+**The blind check** (`decision-check`, 2026-12-19; it had met some of the picks in code comments).
+It agreed with every row above and widened one: an undo counts as leaving a proposal, as Go back
+does. Where it differed, the call is under § Open.
+
+### Open, for the maintainer
+
+1. **The look and the place** of the menu and the notice (a visual question, his by
+   `docs/rulings.md` § Triggers).
+2. **Two names an agent reads**: `AttachedGui.proposal_mode` and `Proposal.waiting_because`. The
+   values `approval` and `auto` are his words.
+3. **The status word.** `accepted` is also what auto writes. One trial agent noted that it reads
+   as if a person had agreed. The blind check leans to `current`, after the page's "Make current".
+4. **Make current and ⌘Z still empty the graph** until the next fit, as WP-2389 left them. Accept,
+   auto and Go back recompute it, in about 130 ms on the example. The blind check would change
+   every checkout here, under Rule 5's convention test. It is left, because those two also land on
+   steps that ran no fit, and the graph would draw an edited model's curve as "Last fit".
+
 The window calls the proposer "Agent". Nothing tells it more, and a step that names its author is a
 stored-format change (WP-2390 row B).
 
@@ -55,8 +72,8 @@ approving part of a proposal: the person may make an earlier step current in His
 - [x] The mode, the answers and the fallbacks in the server, with tests
 - [x] `Proposal.status` and `waiting_because`, `AttachedGui.proposal_mode`
 - [x] The control and the notice on the page, with browser tests
-- [ ] The manual, the practice survey, the skill row
-- [ ] An agent trial in each mode
+- [x] The manual, the practice survey, the skill row
+- [x] An agent trial in each mode
 - [ ] The maintainer's eye on the screens, then the close
 
 ## Acceptance
@@ -66,5 +83,46 @@ approving part of a proposal: the person may make an earlier step current in His
 ```
 
 ## Handover log
+
+- **2026-12-19 (2nd session)** — A person can now choose, in the window, whether their agent's
+  proposals wait for them or become their fit at once. The window says when one lands, why, and how
+  Rwp changed, and one click accepts it, declines it or goes back. Two agents that had never seen
+  the feature used it correctly, one in each mode, and each told its scientist truthfully whose fit
+  was on screen. The maintainer has not seen the screens.
+
+  *Done.* Server: `GuiSession.agent`, `agent_mode`, `agent_answer`, `history_propose`'s status,
+  three routes, of which two refuse a script. Python: `proposal_mode`, `status`,
+  `waiting_because`. Page: `gui/src/next/AgentBar.svelte` and `agent.ts`, and one `overlay` helper
+  that History's Compare and the notice share. Docs: gui-menus § An agent's proposals, gui-power
+  § An agent beside the window, the practice survey, skill § 9d.11. WP-2390 row B keeps only the
+  name of who made a step.
+
+  *The trial.* Two fresh Opus agents had the skill and the manual. Each was given the public
+  Na2Ca3Al2F14 pattern, with its CaF2 left out of the model, in an open window. `attach`,
+  `copy_project` and `propose` each worked on the first call, and neither agent opened the person's folder.
+
+  | Window | Request | What it did |
+  |---|---|---|
+  | approval | "try something, and give me what you find" | one proposal, Rwp 13.97 to 9.09 %. It told the person that the fit waits and that theirs had not moved |
+  | auto | "show me each improvement as you get it" | five proposals, 13.97 to 5.30 %, all taken. The window showed one notice that counted five. It told the person about Go back and ⌘Z |
+
+  It changed three things. `propose`'s docstring says that `node` is the step the copy stands at,
+  since a side trial had moved one copy's. It asks for one sentence of `why`, since both wrote a
+  paragraph. The manual shows the Python calls, since neither agent found them there by name.
+
+  *Review.* `/code-review high --fix` found seven faults, all fixed. A person would have met two:
+  the graph stayed on the old fit when auto took a proposal while another waited, and a Le Bail
+  step with no recorded intensities drew a false Rwp of 312 %.
+
+  *Measured.* @@GATES@@
+
+  *Gotchas.* `Refinement._recompute_answer` came from WP-2391's open branch, and here it also
+  checks that the head has not moved. Whichever lands second keeps the check. Frame.svelte and
+  History.svelte conflict with that branch too: the menu belongs in its `{:else}` arm, since a
+  watching window has nothing to answer. If the recovery copy cannot be written, auto does not know
+  about unapplied edits. The page at 375 px was 7 px too wide before this and still is.
+
+  *Next.* The maintainer looks at the screens and answers § Open. Then merge, before or after
+  WP-2391. The trial's side findings went to WP-2062 and WP-2004.
 
 - **2026-12-19** — created. No open WP owned the two modes: 2390 names this number for them.
