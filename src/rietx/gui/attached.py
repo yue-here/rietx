@@ -472,13 +472,7 @@ class AttachedGui:
         such as "Add hkl-dependent strain broadening": required, at most
         :data:`TITLE_MAX` characters, refused before any work.
         """
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError("propose() needs a title: a few words the person reads "
-                             "as the History row, such as 'Free the Lorentzian size'")
-        if len(title.strip()) > TITLE_MAX:
-            raise ValueError(f"the title is {len(title.strip())} characters and a "
-                             f"History row holds {TITLE_MAX}: shorten it, and put "
-                             "the rest in `why`")
+        _check_title(title)
         path = Path(getattr(project, "path", project)).resolve()
         if hasattr(project, "save") and path != self.path.resolve():
             project.save()  # an exclusion not saved yet is in no file to compare
@@ -486,6 +480,23 @@ class AttachedGui:
                     {"copy": str(path), "why": why, "node": node,
                      "title": title.strip()})
         return Proposal(**out)
+
+    def working(self, title: str) -> None:
+        """Say in the window what you are doing now, in a few words.
+
+        The feed shows "Agent: <title>" until :meth:`propose` or
+        :meth:`no_offer`.  At most :data:`TITLE_MAX` characters.
+        **Provisional name.**
+        """
+        _call(self.url, "POST", "/api/agent/working", {"title": _check_title(title)})
+
+    def no_offer(self, title: str) -> None:
+        """End the work :meth:`working` named with nothing to propose.
+
+        The feed keeps a row "Agent: <title>, no proposal"; the history does
+        not change.  **Provisional name.**
+        """
+        _call(self.url, "POST", "/api/agent/no_offer", {"title": _check_title(title)})
 
     def wait(self, timeout: float = 600.0) -> list[dict]:
         """Sleep until the person writes a note or answers a proposal.
@@ -505,6 +516,17 @@ class AttachedGui:
                         timeout=slice_ + 15.0)["items"]
             if got or left <= WAIT_SLICE:
                 return got
+
+
+def _check_title(title) -> str:
+    """A feed row's words: refused before any work when empty or too long."""
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("a title is needed: a few words the person reads as a row "
+                         "in the window, such as 'Free the Lorentzian size'")
+    if len(title.strip()) > TITLE_MAX:
+        raise ValueError(f"the title is {len(title.strip())} characters and a row "
+                         f"holds {TITLE_MAX}: shorten it")
+    return title.strip()
 
 
 def _item_text(item: dict) -> str:

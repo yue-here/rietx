@@ -725,6 +725,17 @@
     chart?.fig.reset();
   }
 
+  /** MVP rework: a fixed 3° window around the largest |calc − compared|/σ. */
+  const DIFFERS_HALF = 1.5;
+  function showDiffers() {
+    const x = chart?.differsMostAt();
+    if (x == null) return;
+    const ends = spanned();
+    let lo = x - DIFFERS_HALF, hi = x + DIFFERS_HALF;
+    if (ends) { lo = Math.max(lo, ends[0]); hi = Math.min(hi, ends[1]); }
+    chart!.fig.setX(lo, hi);
+  }
+
   /** The 2θ the pattern spans, which a pan stays inside. */
   function spanned(): [number, number] | null {
     const x = curves?.arrays?.two_theta ?? held?.two_theta;
@@ -1271,6 +1282,8 @@
    *  pointer. `runMenuRow` is what a click on the row runs. */
   /** MVP (agent panel): the 2θ range in view, sent with a note to the agent. */
   export function viewRange(): [number, number] | null {
+    // the whole pattern is no range (MVP rework R3)
+    if (!zoomed) return null;
     const sc = chart?.fig.panes.main.scales.x;
     return sc && Number.isFinite(sc.min) && Number.isFinite(sc.max) ? [sc.min, sc.max] : null;
   }
@@ -1464,7 +1477,7 @@
     const c = colors;
     if (!c) return "currentColor";
     return ({ obs: c.obs, calc: previewing ? c.last : c.calc, preview: c.calc, bkg: c.bkg,
-              diff: c.diff, compare: c.compare } as any)[id]
+              diff: c.diff, compare: c.peak } as any)[id]
       ?? "currentColor";
   }
 </script>
@@ -1518,6 +1531,10 @@
       {/if}
     </div>
     <div class="gctl">
+      {#if compared}
+        <button class="ghost" onclick={showDiffers}
+          title="Zoom to where the compared curve differs most from the last fit, in esd">Show where it differs</button>
+      {/if}
       <button class="ghost" disabled={!zoomed} onclick={showAll}
         title="Show the whole pattern">Show all</button>
       <button class="ib" bind:this={viewButton} aria-label="View" aria-haspopup="menu"
@@ -1611,7 +1628,7 @@
         <svg class="sw" viewBox="0 0 16 12" aria-hidden="true" style:color={swatchColor(l.id)}>
           {#if l.id === "obs"}
             <path d="M5 3l6 6M11 3l-6 6" />
-          {:else if l.id === "bkg" || l.id === "compare"}
+          {:else if l.id === "bkg"}
             <path d="M0 6h4M6 6h4M12 6h4" />
           {:else if l.id === "candidate"}
             <!-- a line the plot's full height, as the candidate's are drawn -->

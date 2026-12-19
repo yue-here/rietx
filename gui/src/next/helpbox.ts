@@ -46,6 +46,15 @@ export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
     ],
     anchor: "plan",
   },
+  agent: {
+    title: "Agent",
+    lead: "What an agent beside this window did, and your notes to it, oldest first.",
+    items: [
+      "Open a row to see the agent's reason and its steps.",
+      "A note carries the 2θ range you have zoomed to.",
+    ],
+    anchor: "agent",
+  },
   text: {
     title: "Text",
     lead: "The model as rietx text, the same file you can edit in any editor.",

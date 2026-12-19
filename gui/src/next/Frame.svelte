@@ -51,6 +51,7 @@
            type WorkflowId } from "../lib/workflows";
   import ActionBar from "./ActionBar.svelte";
   import AgentBar from "./AgentBar.svelte";
+  import AgentFeed, { type LiveRun } from "./AgentFeed.svelte";
   import Console from "./Console.svelte";
   import { eventLine, makeLine, pushLine, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
@@ -198,10 +199,17 @@
   /** The History tab (WP-2211): its view, a view choice kept for the session
    *  like the panels' layout; its node count, for the tab's label; and the
    *  node whose fit is overlaid on the pattern. */
-  let historyView = $state<"turns" | "graph" | "table">("turns");
+  let historyView = $state<"graph" | "table">("graph");
   /** MVP (agent panel): the agent's running fit, drawn dashed where Compare draws */
   let agentLive = $state.raw<{ id: string; label: string; tt: Float64Array; y: Float64Array } | null>(null);
   let historyCount = $state<number | null>(null);
+  /** MVP rework: the agent's running fit's status, and the Agent tab's mark */
+  let agentRun = $state.raw<LiveRun>(null);
+  let agentRows = $state(0);
+  let agentSeen = $state(0);
+  $effect(() => {
+    if (modelTab === "agent") agentSeen = agentRows;
+  });
   let compared = $state.raw<{ id: string; label: string; tt: Float64Array; y: Float64Array } | null>(null);
   let wf = $state<WorkflowId>("refine");
   let step = $state(0);
@@ -1909,7 +1917,7 @@
   {#if project}{#key opens}
     <AgentBar stamp={run?.agent?.n ?? 0} {head} {busy} {say} compared={compared?.id ?? null}
       oncompare={(c) => (compared = c)} onmoved={() => void structureMoved()}
-      onlive={(c) => (agentLive = c)} />
+      onlive={(c) => (agentLive = c)} onrun={(r) => (agentRun = r)} />
   {/key}{:else}
     <span class="gap"></span>
   {/if}
@@ -1982,6 +1990,7 @@
               onrefit={(g) => void indexingPanel?.refit(g)} />
           {:else if graphTab === "peaks"}
             <Peaks {plotKey} {theme} preview={previewAnswer} {previewError}
+              compared={seriesShown ? null : (compared ?? agentLive)}
               rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
           {:else if graphTab === "background"}
             <Background {head} {busy} {theme} {say} protocol={protocolKey} holds={pendingHolds}
@@ -2086,7 +2095,8 @@
           <div class="tabs" role="tablist" aria-label="Model">
             {#each MODEL_TABS as t (t.id)}
               <button class="tab" role="tab" aria-selected={modelTab === t.id} disabled={!project}
-                onclick={() => (modelTab = t.id)}>{t.label}</button>
+                onclick={() => (modelTab = t.id)}>{t.label}{#if t.id === "agent" && modelTab !== "agent" && agentRows > agentSeen}<span
+                  class="tabmark" aria-label="{agentRows - agentSeen} new">{agentRows - agentSeen}</span>{/if}</button>
             {/each}
             {#if project}
               <HelpBox entry={MODEL_HELP[modelTab]} {docsUrl}
@@ -2152,6 +2162,13 @@
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
             onresolved={(r) => (planResolved = r)} onname={(name) => (planName = name)} />
         </div>
+        <!-- MVP rework: the agent's feed, mounted while hidden so the tab can count new rows -->
+        <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
+          <AgentFeed stamp={run?.agent?.n ?? 0} {head} {busy} {say} compared={compared?.id ?? null}
+            live={agentRun} oncount={(n) => (agentRows = n)}
+            oncompare={(c) => (compared = c)} onmoved={() => void structureMoved()}
+            viewRange={() => patternPanel?.viewRange?.() ?? null} />
+        </div>
         <!-- mounted while hidden too: an edited buffer is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "text"}>
           <Text bind:this={textPanel} {head} {busy} {say} dark={theme === "dark"}
@@ -2203,9 +2220,9 @@
         <span class="hright">
         {#if bottomTab === "history"}
           <span class="segmented hview" role="group" aria-label="History view">
-            {#each [["turns", "Turns", "Fold the steps into turns: yours and the agent's"], ["graph", "Graph", "Draw the nodes as lanes"], ["table", "Table", "List the nodes with their numbers"]] as [id, label, tip] (id)}
+            {#each [["graph", "Graph", "Draw the nodes as lanes"], ["table", "Table", "List the nodes with their numbers"]] as [id, label, tip] (id)}
               <button class:on={historyView === id} aria-pressed={historyView === id} title={tip}
-                onclick={() => (historyView = id as "turns" | "graph" | "table")}>{label}</button>
+                onclick={() => (historyView = id as "graph" | "table")}>{label}</button>
             {/each}
           </span>
           <HelpBox entry={HISTORY_HELP} {docsUrl} label="About the History tab" />
@@ -2230,8 +2247,7 @@
         {#key opens}
           <History stamp={run?.agent?.n ?? 0} {head} {busy} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
-            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved}
-            viewRange={() => patternPanel?.viewRange?.() ?? null} />
+            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
         {/key}
       </div>
       <div class="pane" class:gone={bottomTab !== "report"}>
@@ -2576,5 +2592,15 @@
     gap: 6px;
     padding: 0 6px;
     width: auto;
+  }
+
+  .tabmark {
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--bg);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
   }
 </style>

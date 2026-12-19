@@ -42,6 +42,8 @@ export interface Turn {
   answer?: string | null;
   reason?: string | null;
   waiting?: boolean;
+  /** when the turn began, seconds since the epoch */
+  t?: number | null;
 }
 
 /** What the Step column says: "Start" for the root, else what the node did,

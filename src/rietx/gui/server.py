@@ -377,6 +377,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/agent/inbox"): lambda s, q, b: s.agent_inbox(q),
     ("GET", "/api/agent/live"): lambda s, q, b: s.agent_live(q),
     ("POST", "/api/agent/stop"): lambda s, q, b: s.agent_stop(b),
+    ("POST", "/api/agent/working"): lambda s, q, b: s.agent_working(b),
+    ("POST", "/api/agent/no_offer"): lambda s, q, b: s.agent_no_offer(b),
     ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),
     ("POST", "/api/agent/answer"): lambda s, q, b: s.agent_answer(b),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),

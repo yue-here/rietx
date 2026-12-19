@@ -331,6 +331,13 @@ class GuiSession:
         self._agent_seen = False
         self._inbox: list[dict] = []
         self._inbox_read = 0
+        #: the agent's own rows in the feed (working titles that ended in no
+        #: offer, the end of its fits), its live status, and its long polls
+        self._feed: list[dict] = []
+        self._agent_status: dict | None = None
+        self._polls = 0
+        self._last_poll = 0.0
+        self._live_running: dict[str, dict] = {}
         self._live_cache: dict = {}
         self._stamp_person()
         #: ``(result, how)``: how the last fit ran (:func:`_how_ran`), beside
@@ -4859,8 +4866,13 @@ class GuiSession:
         with self._cond:
             # a proposal made current is accepted, whichever control did it
             steps = self._proposals(p.refinement._head_id)
-            if steps and not body.get("_internal"):
-                self._inbox_add("decision", node=steps[-1], answer="accepted")
+            # only a proposal not answered before is news to the agent: every
+            # later checkout on its line finds it again (the trial's second
+            # "accepted", MVP rework R7)
+            new = [k for k in steps
+                   if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != "accepted"]
+            if new and not body.get("_internal"):
+                self._inbox_add("decision", node=new[-1], answer="accepted")
             self._agent_note(steps, "accepted")
             self._agent_n += bool(steps)
             self._run = _idle_run()
@@ -4979,6 +4991,9 @@ class GuiSession:
             tree.annotate(added[-1], label=label, notes={
                 PROPOSED_NOTE: why, PROPOSED_TITLE_NOTE: title,
                 **({PROPOSED_SETTINGS_NOTE: ", ".join(differ)} if differ else {})})
+            self._agent_status = None
+            # the feed's clock: created_utc keeps whole seconds only
+            tree.__dict__.setdefault("offered_t", {})[added[-1]] = time.time()
             held = self._why_held(added[-1], waited=waited)
             if held is None:
                 self._agent_take(added[-1])
@@ -5032,7 +5047,7 @@ class GuiSession:
         return self.state_dir / COPIES_DIR_NAME / str(os.getpid())
 
     def _inbox_add(self, kind: str, **fields) -> dict:
-        item = {"seq": len(self._inbox) + 1, "kind": kind,
+        item = {"seq": len(self._inbox) + 1, "kind": kind, "t": time.time(),
                 "utc": datetime.now(UTC).isoformat(timespec="seconds"), **fields}
         self._inbox.append(item)
         self._agent_changed()
@@ -5059,18 +5074,63 @@ class GuiSession:
         return [{**i, "read": i["seq"] <= self._inbox_read}
                 for i in self._inbox if i["kind"] == "note"]
 
+    def _feed_add(self, kind: str, **fields) -> None:
+        self._feed.append({"seq": len(self._feed) + 1, "kind": kind,
+                           "t": time.time(), **fields})
+        self._agent_changed()
+
+    def _listening(self) -> bool:
+        """A ``wait()`` is connected, or was within the last few seconds."""
+        return self._polls > 0 or time.time() - self._last_poll < LISTEN_GRACE
+
+    def agent_working(self, body: dict) -> dict:
+        """The agent says what it is doing: the feed's live status."""
+        title = _title(body)
+        with self._cond:
+            self._agent_seen = True
+            self._agent_status = {"title": title, "t": time.time()}
+            self._agent_changed()
+        return {"ok": True}
+
+    def agent_no_offer(self, body: dict) -> dict:
+        """The agent ends its work with nothing to propose; history unchanged."""
+        title = _title(body)
+        with self._cond:
+            self._agent_seen = True
+            self._agent_status = None
+            self._feed_add("no_offer", title=title)
+        return {"ok": True}
+
     def agent_inbox(self, query: dict) -> dict:
         """What the agent has not read; ``wait`` long-polls, ``peek`` reads only."""
         wait = min(float((query.get("wait") or ["0"])[0] or 0), 100.0)
         peek = bool((query.get("peek") or [""])[0])
         with self._cond:
             self._agent_seen = True
-            if wait > 0:
-                self._cond.wait_for(lambda: len(self._inbox) > self._inbox_read
-                                    or self.closed, wait)
+            if not peek:
+                # back to listening with no title of work: nothing is running
+                if self._agent_status is not None and self._agent_status["title"] is None:
+                    self._agent_status = None
+                self._polls += 1
+                self._last_poll = time.time()
+                self._agent_changed()
+            try:
+                if wait > 0:
+                    self._cond.wait_for(lambda: len(self._inbox) > self._inbox_read
+                                        or self.closed, wait)
+            finally:
+                if not peek:
+                    self._polls -= 1
+                    self._last_poll = time.time()
             items = self._inbox[self._inbox_read:]
             if not peek and items:
                 self._inbox_read = len(self._inbox)
+                for item in items:
+                    item["picked_t"] = time.time()
+                # picked up: the agent is at work until its next word
+                if self._agent_status is None:
+                    self._agent_status = {"title": None, "t": time.time()}
+            if not peek:
                 self._agent_changed()
             return {"items": items}
 
@@ -5092,6 +5152,23 @@ class GuiSession:
         run = found[0]
         live = runs_mod.liveness_of(run)
         st = run.status
+        with self._cond:
+            for r in found[:5]:
+                seen = self._live_running.get(r.run_id)
+                state = runs_mod.liveness_of(r).state
+                if state == "running" and seen is None:
+                    self._live_running[r.run_id] = {}
+                elif state != "running" and seen is not None:
+                    del self._live_running[r.run_id]
+                    rs = r.status
+                    self._feed_add("fit_end", state=state,
+                                   stopped=bool(rs and rs.cancelled_by),
+                                   rwp=None if rs is None else rs.rwp)
+                    # placed when the run last wrote, not when this poll saw it
+                    try:
+                        self._feed[-1]["t"] = (r.path / runs_mod.STATUS_FILE).stat().st_mtime
+                    except OSError:
+                        pass
         out = {"run": {"id": run.run_id, "liveness": live.state,
                        "state": None if st is None else st.state,
                        "stage": None if st is None else st.stage,
@@ -5109,6 +5186,12 @@ class GuiSession:
             if snap is not None:
                 out["run"]["written"] = snap.get("written")
                 out["run"]["snap_stage"] = snap.get("stage")
+                # the stages the curve has finished: status.json's index
+                # (1-based) is the stage that started last, which may be the
+                # one after the curve's; the closing stage is not counted
+                if st is not None and st.index is not None:
+                    done = st.index - 1 + (st.stage == snap.get("stage"))
+                    out["run"]["done"] = min(done, st.n_stages or done)
                 out["run"]["snap_rwp"] = (snap.get("statistics") or {}).get("rwp")
                 if snap.get("written") != since:
                     out["curve"] = {"two_theta": snap["two_theta"],
@@ -5151,7 +5234,9 @@ class GuiSession:
                 taken = {"node": node, "why": _why(p.history.nodes[node])}
             return {"mode": self._agent_mode, "notice": self._agent_notice(p),
                     "taken": taken, "attached": self._agent_seen,
-                    "copies": str(self.copies_dir()), "notes": self._sent()}
+                    "copies": str(self.copies_dir()), "notes": self._sent(),
+                    "feed": list(self._feed), "status": self._agent_status,
+                    "listening": self._listening()}
 
     def agent_mode(self, body: dict) -> dict:
         """Set whether a proposal waits (``approval``) or is taken (``auto``).
@@ -5224,6 +5309,8 @@ class GuiSession:
         self._agent_taken = None
         self._inbox = []
         self._inbox_read = 0
+        self._feed = []
+        self._agent_status = None
         self._agent_n += 1
 
     def _why_held(self, tip: str, *, waited: bool) -> str | None:
@@ -5700,6 +5787,19 @@ def _viewed(diagnostics: list) -> list[dict]:
 _AFTER_COMMIT = {"label", "notes", "scores"}
 
 
+#: Seconds after a ``wait()`` returns during which the agent still counts as
+#: listening: its loop calls again within that.
+LISTEN_GRACE = 5.0
+
+
+def _title(body: dict) -> str:
+    title = str(body.get("title") or "").strip()
+    if not title or len(title) > TITLE_MAX:
+        raise GuiError(f"a title is 1 to {TITLE_MAX} characters: it is a feed row",
+                       where=["title"])
+    return title
+
+
 def _why(node) -> str:
     """The sentence a proposed step is shown with."""
     return node.label or node.notes[PROPOSED_NOTE]
@@ -5845,7 +5945,14 @@ def _turns(tree, head: str | None) -> list[dict]:
             summary = "Start"
         else:
             summary = ""
-        turn = {"id": ids[0], "tip": ids[-1], "nodes": ids, "kind": g["kind"],
+        try:
+            # a turn takes its place in the feed when it ended
+            when = getattr(tree, "offered_t", {}).get(ids[-1]) or datetime.strptime(
+                tree.nodes[ids[-1]].created_utc, "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=UTC).timestamp()
+        except ValueError:
+            when = None
+        turn = {"id": ids[0], "tip": ids[-1], "nodes": ids, "kind": g["kind"], "t": when,
                 "who": g["who"], "summary": summary,
                 "rwp_before": rwp_before, "rwp_after": rwp_after,
                 "n_freed": freed, "n_held": held, "n_stages": len(stages),

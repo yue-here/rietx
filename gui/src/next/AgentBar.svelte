@@ -28,6 +28,7 @@
     oncompare,
     onmoved,
     onlive = () => {},
+    onrun = () => {},
   }: {
     /** the state frame's counter: the server has something new to say */
     stamp: number;
@@ -41,6 +42,8 @@
     onmoved: () => void;
     /** MVP: the agent's running fit's curve, or null when none runs */
     onlive?: (c: { id: string; label: string; tt: Float64Array; y: Float64Array } | null) => void;
+    /** MVP rework: the running fit's status, which the Agent tab shows */
+    onrun?: (run: any) => void;
   } = $props();
 
   // ---- MVP (agent panel): the agent's fit, live from its copy ----
@@ -49,7 +52,6 @@
   let live = $state.raw<Live | null>(null);
   let since = 0;
   let curveOf = "";
-  let stopping = $state(false);
 
   async function poll() {
     let answer: any;
@@ -61,15 +63,15 @@
     const run: Live | null = answer.run;
     const running = run?.liveness === "running";
     live = running ? run : null;
+    onrun(live);
     if (!running) {
       if (curveOf) { curveOf = ""; since = 0; onlive(null); }
-      stopping = false;
       return;
     }
     if (answer.curve) {
       since = run!.written ?? 0;
       curveOf = run!.id;
-      onlive({ id: `agent:${run!.id}`, label: "Agent, fitting",
+      onlive({ id: `agent:${run!.id}`, label: "Agent's fit",
                tt: Float64Array.from(answer.curve.two_theta), y: Float64Array.from(answer.curve.y_calc) });
     }
   }
@@ -81,20 +83,6 @@
     return () => clearInterval(timer);
   });
 
-  async function stopLive() {
-    if (!live) return;
-    stopping = true;
-    try {
-      await api.agentStop(live.id);
-    } catch (error) {
-      refusal = (error as Error).message;
-      stopping = false;
-    }
-  }
-
-  const liveText = $derived(live ? `Agent: fitting${live.index != null && live.n_stages
-    ? `, stage ${live.index + 1} of ${live.n_stages}` : ""}${(live.rwp ?? live.snap_rwp) != null
-    ? `, Rwp ${(100 * (live.rwp ?? live.snap_rwp)!).toFixed(2)} %` : ""}` : "");
 
   let agent = $state.raw<Agent | null>(null);
   let refusal = $state("");
@@ -199,14 +187,7 @@
   }
 </script>
 
-<div class="middle" class:empty={!notice && !refusal && !live}>
-  {#if live}
-    <div class="notice live" role="status" aria-label="The agent's fit">
-      <span class="said">{liveText}</span>
-      <button class="ghost" disabled={stopping} title="Ask the agent's fit to stop after its current step"
-        onclick={() => void stopLive()}>{stopping ? "Stopping" : "Stop"}</button>
-    </div>
-  {/if}
+<div class="middle" class:empty={!notice && !refusal}>
   {#if notice}
     <div class="notice" role="group" aria-label="An agent's proposal">
       <span class="said" role="status"

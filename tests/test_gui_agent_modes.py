@@ -357,7 +357,8 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
     monkeypatch.setattr(attached, "_call", spy)
     calls = {"propose": lambda: live.propose(copy, "why", title="t"),
              "copy_project": live.copy_project, "result": live.result, "report": live.report,
-             "wait": lambda: live.wait(0)}
+             "wait": lambda: live.wait(0), "working": lambda: live.working("w"),
+             "no_offer": lambda: live.no_offer("n")}
     public = {n for n, _ in inspect.getmembers(AttachedGui, callable)
               if not n.startswith("_")}
     assert public == set(calls)
@@ -410,3 +411,30 @@ def test_the_stream_says_that_something_changed(window):
     attach(state_dir=state).propose(copy, "a zero shift", title="t")
     _, _, frame, _ = session.follow(seq, key, timeout=0)
     assert frame["agent"]["mode"] == "approval" and frame["agent"]["n"] > 0
+
+
+def test_a_second_checkout_on_an_accepted_line_is_no_news(window):
+    """MVP rework R7: the person's own checkout onto the line of a proposal
+    already accepted tells the agent nothing; ``working``/``no_offer`` leave
+    the history alone and a feed row behind."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.004)
+    out = live.propose(copy, "a zero shift", title="t")
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert [i["answer"] for i in live.wait(0.1)] == ["accepted"]
+    mine = _edit(session.project, 0.005) or _head(session)
+    session.history_checkout({"node_id": out.node})
+    session.history_checkout({"node_id": mine})
+    session.history_checkout({"node_id": out.node})
+    assert live.wait(0.1) == []
+    n = len(session.project.history.nodes)
+    live.working("Trying a wider background")
+    assert session.agent()["status"]["title"] == "Trying a wider background"
+    live.no_offer("Trying a wider background")
+    answer = session.agent()
+    assert answer["status"] is None and answer["feed"][-1]["kind"] == "no_offer"
+    assert len(session.project.history.nodes) == n
+    with pytest.raises(ValueError):
+        live.working("x" * 61)

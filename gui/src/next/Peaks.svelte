@@ -34,6 +34,7 @@
            windowRange, type PeakWindow } from "../lib/peakwin";
   import { curveColors } from "../lib/plot";
   import { fontLoads } from "./fonts";
+  import { comparedResidual, type Compared } from "./compare";
 
   let {
     plotKey = 0,
@@ -41,6 +42,7 @@
     previewError = "",
     rwp = null,
     theme = "light",
+    compared = null,
     oncurves = () => {},
   }: {
     /** bumped by the frame whenever the last fit's curves moved */
@@ -50,6 +52,8 @@
     /** the last fit's Rwp, a fraction */
     rwp?: number | null;
     theme?: string;
+    /** MVP rework: a compared or live curve, drawn in the peak blue */
+    compared?: Compared | null;
     oncurves?: (curves: Curves | null) => void;
   } = $props();
 
@@ -121,6 +125,8 @@
              net: calc ? netCurve(calc, bkg) : null };
   });
 
+  const cmpResid = $derived(compared ? comparedResidual(curves, compared) : null);
+
   /** The preview's model over its background, built once per answer rather
    *  than once per window per frame. */
   const previewNet = $derived.by(() => {
@@ -149,6 +155,7 @@
     void height;
     void picks;
     void preview;
+    void compared;
     void windows;
     void show;
     // one microtask: the shell stamps the theme in an effect of the same flush
@@ -285,6 +292,7 @@
     const fitY = data ? calc : lastFit.net;
     if (fitTT && fitY) line(fitTT, fitY, pv ? c.last : c.calc, pv ? 1.2 : 1.3);
     if (pv) line(pv.two_theta, data ? pv.y_calc : previewNet ?? pv.y_calc, c.calc, 1.5);
+    if (compared && data) line(compared.tt, compared.y, c.peak, 1.4);
     ctx.restore();
     if (data) {
       // the residual strip: the preview's when there is one, else the last fit's
@@ -317,6 +325,18 @@
           pen = true;
         }
         ctx.stroke();
+        if (cmpResid) {
+          ctx.strokeStyle = c.peak;
+          ctx.beginPath();
+          pen = false;
+          for (let q = 0; q < cmpResid.tt.length; q++) {
+            const x0 = cmpResid.tt[q], r = cmpResid.d[q];
+            if (x0 < w.lo || x0 > w.hi || !Number.isFinite(r)) { pen = false; continue; }
+            if (pen) ctx.lineTo(px(x0), qy(r)); else ctx.moveTo(px(x0), qy(r));
+            pen = true;
+          }
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }

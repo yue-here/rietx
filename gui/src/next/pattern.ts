@@ -22,6 +22,7 @@ import "uplot/dist/uPlot.min.css";
 import { pattern, unpack, vlines, type Curves, type Pattern } from "./rxplot.mjs";
 
 import { api } from "../api";
+import { comparedResidual, largestDifference } from "./compare";
 import { channelIndex } from "../lib/interactive";
 import { joinCurves, type GroupCurve, type PeakRow } from "../lib/peaks";
 import { togetherTable, type TogetherLine } from "./together";
@@ -158,6 +159,9 @@ export class PatternChart {
   /** A history node's curve the History tab compares (WP-2211), on the
    *  node's own channels, or null while none is. */
   private compared: { tt: Float64Array; y: Float64Array } | null = null;
+  /** MVP: the compared curve's Δ/σ on the last fit's channels, built lazily */
+  private comparedResid: { of: unknown; curves: unknown; r: ReturnType<typeof comparedResidual> } | null = null;
+  private residKind: ResidualKind = "weighted";
   /** Several patterns drawn together in the observed points' place. */
   private together: readonly TogetherLine[] = [];
   private readonly ringEl: HTMLDivElement;
@@ -199,9 +203,12 @@ export class PatternChart {
         main: { under: [shade, (u) => this.candidateLines(u), (u) => this.hoveredLines(u)],
                 over: [(u) => this.drawTogether(u), (u) => this.previewLines(u), (u) => this.compareLine(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
         ticks: { under: [shade] },
-        resid: { under: [shade] },
+        resid: { under: [shade], over: [(u) => this.compareResid(u)] },
       },
     });
+    this.residKind = opts.kind;
+    const setResidual = this.fig.setResidual;
+    this.fig.setResidual = (k: ResidualKind) => { this.residKind = k; setResidual(k); };
     const table = this.fig.table;
     this.fig.table = () => {
       if (!this.together.length) return table!();
@@ -481,14 +488,39 @@ export class PatternChart {
     ctx.restore();
   }
 
-  /** The compared node's curve, dashed in its own ink (`--plot-compare`),
-   *  as the design drew it. Its legend label is its switch. */
+  /** The compared node's curve. MVP rework: solid, in the peak marks' blue
+   *  (`--plot-peak`, "the complement of the orange fits"), which the Refine
+   *  workflow draws nothing else in. Its legend label is its switch. */
   private compareLine(u: any): void {
     const on = this.compared;
     if (!on || this.overlay.hidden.includes("compare")) return;
     u.ctx.save();
-    trace(u, on.tt, on.y, this.colors.compare, 1.2, [4, 3]);
+    trace(u, on.tt, on.y, this.colors.peak, 1.4, []);
     u.ctx.restore();
+  }
+
+  /** MVP rework: the compared curve's Δ/σ over the residual pane's own, in
+   *  the same blue, on the weighted residual only. */
+  private compareResid(u: any): void {
+    const on = this.compared;
+    if (!on || this.overlay.hidden.includes("compare") || this.residKind !== "weighted") return;
+    if (this.comparedResid?.of !== on || this.comparedResid.curves !== this.curves)
+      this.comparedResid = { of: on, curves: this.curves, r: comparedResidual(this.curves, on) };
+    const r = this.comparedResid.r;
+    if (!r) return;
+    const { ctx, bbox } = u;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
+    ctx.clip();
+    trace(u, r.tt, r.d, this.colors.peak, 1, []);
+    ctx.restore();
+  }
+
+  /** MVP rework: the 2θ where the compared curve differs most from the last
+   *  fit, in esd, or null. */
+  differsMostAt(): number | null {
+    return largestDifference(this.curves, this.compared);
   }
 
   /** A chosen cell's lines, full height and under everything, in the strong
