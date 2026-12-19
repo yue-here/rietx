@@ -40,7 +40,7 @@ import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +120,8 @@ class Upload:
     path: Path
     size: int
     sha256: str
+    #: its reads so far, by effective reader options (:func:`read_upload`)
+    reads: dict[tuple, tuple] = field(default_factory=dict, repr=False, compare=False)
 
     def as_dict(self) -> dict:
         # deliberately no ``path``: see the module docstring
@@ -170,6 +172,28 @@ class UploadStore:
                         size=len(data), sha256=hashlib.sha256(data).hexdigest())
         self._items[token] = upload
         return upload
+
+    def adopt(self, kind: str, path: Path, sha256: str) -> Upload:
+        """A file already on this machine, registered under a fresh token.
+
+        A saved series' member files sit in the project (WP-2376), so they
+        are named in place and never copied: :meth:`close` removes only this
+        store's own directory, so it leaves them alone.  ``sha256`` is the
+        digest the caller has checked the bytes against.
+        """
+        token = uuid.uuid4().hex[:16]
+        upload = Upload(token=token, kind=kind, filename=path.name, path=path,
+                        size=path.stat().st_size, sha256=sha256)
+        self._items[token] = upload
+        return upload
+
+    def relocate(self, source: Path, target: Path) -> None:
+        """Follow a folder that moved: each upload :meth:`adopt` named inside
+        ``source`` now sits at the same place under ``target``."""
+        for token, upload in list(self._items.items()):
+            if upload.path.is_relative_to(source):
+                self._items[token] = replace(
+                    upload, path=target / upload.path.relative_to(source))
 
     def get(self, token: str, kind: str | None = None) -> Upload:
         upload = self._items.get(token)
@@ -248,6 +272,22 @@ def _suggested_project(upload: Upload, suggest_in: Path | None) -> str:
                / f"{Path(upload.filename).stem}{PROJECT_SUFFIX}")
 
 
+def read_upload(upload: Upload, options: dict[str, Any]) -> tuple[Any, list]:
+    """A staged pattern read with ``options``, and what the reader said of it.
+
+    Read once: a staged file's bytes never change.  The upload's preview, the
+    series list and the series checks each read the file, so 300 patterns took
+    19 s to accept after 6 s of uploading (measured 2026-12-16, WP-2243).
+    """
+    from ..io.readers import read_pattern
+
+    key = tuple(sorted((k, str(v)) for k, v in options.items()))
+    if key not in upload.reads:
+        notes: list = []
+        upload.reads[key] = (read_pattern(upload.path, diagnostics=notes, **options), notes)
+    return upload.reads[key]
+
+
 def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = None,
                     suggest_in: Path | None = None) -> dict:
     """Read a staged pattern and describe it — reader included.
@@ -279,7 +319,7 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     import numpy as np
 
     from ..io.formats.base import ScanNotChosen
-    from ..io.readers import identify_format, read_pattern, reader_options_for
+    from ..io.readers import identify_format, reader_options_for
     from ..schemas.pattern import require_two_theta
     from ..viz.compare import decimation_index
 
@@ -295,7 +335,8 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     facts = {"name": fmt.name, "title": fmt.title, "sniff": fmt.sniff,
              "sigma": fmt.sigma, "options": list(fmt.options)}
     try:
-        data = read_pattern(upload.path, diagnostics=notes, **options)
+        data, said = read_upload(upload, options)
+        notes += said
     except ScanNotChosen as exc:
         return {
             **upload.as_dict(),

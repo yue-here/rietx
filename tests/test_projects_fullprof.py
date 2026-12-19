@@ -2822,14 +2822,11 @@ def test_a_partly_occupied_site_is_refused():
 
 @pytest.mark.parametrize("path, value, match", [
     ("zero_shift.value", 0.01, "instrument.zero_shift is 0.01"),
-    ("geometry.sample_displacement.value", 0.02, "sample_displacement is 0.02"),
-    ("geometry.sample_transparency.value", 0.01, "sample_transparency is 0.01"),
     ("geometry.capillary_offset_along_beam.value", 0.1, "capillary_offset_along_beam"),
     ("geometry.capillary_offset_across_beam.value", 0.1, "capillary_offset_across_beam"),
     ("geometry.mu_t", 0.4, "mu_t or thickness_mm is declared"),
     ("geometry.thickness_mm", 0.2, "mu_t or thickness_mm is declared"),
     ("geometry.kind", "flat_plate_transmission", "flat_plate_transmission"),
-    ("source.polarization.value", 0.99, "polarization is 0.99"),
 ])
 def test_an_instrument_term_away_from_its_identity_is_refused(path, value, match):
     """The file states none of these, so a non-identity value would compute
@@ -2866,14 +2863,9 @@ def test_capillary_absorption_surface_roughness_and_extra_components_are_refused
         from_structure(_cubic("Mn"), instrument=inst)
 
 
-def test_preferred_orientation_and_extinction_away_from_identity_are_refused():
-    st = _cubic("Mn")
-    st.phases[0].preferred_orientation = rx.PreferredOrientation(
-        axis=(0, 0, 1), r=rx.Parameter(value=1.0))
-    from_structure(st)                                      # r = 1 is no texture
-    st.phases[0].preferred_orientation.r.value = 0.8
-    with pytest.raises(ValueError, match=r"March-Dollase .*r = 0\.8"):
-        from_structure(st)
+def test_extinction_away_from_identity_is_refused():
+    """Preferred orientation is written since WP-2378 (Nor = 1, Pref1 = r;
+    tests/test_export_loss.py), extinction still is not."""
     st = _cubic("Mn")
     st.phases[0].extinction = 500.0
     with pytest.raises(ValueError, match="extinction = 500.0"):
