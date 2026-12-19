@@ -930,6 +930,60 @@ def _structure_block(doc, path: str, diagnostics: list[Diagnostic] | None):
         f"supported: write the structure to a file of its own.")
 
 
+def _origin_assumed(path: str, block, small, sg, cell, atoms) -> list[Diagnostic]:
+    """``SPACE_GROUP_SETTING_ASSUMED`` for a bare two-origin symbol a CIF leaves open.
+
+    The core CIF dictionary's ``_space_group.name_H-M_alt`` "may contain
+    information on the choice of basis, but not on the choice of origin"; the
+    Hall symbol or the operators fix the setting.  A file stating neither
+    leaves the origin open, and gemmi's reading of it (origin choice 2) is a
+    choice made for the caller, which DESIGN-RULES Rule 1 says is surfaced.
+    The typed route reports it through the same builder.  The reading itself
+    is not changed here.
+
+    Only an origin choice is reported: a bare rhombohedral symbol is read on
+    the axes its cell states (``:H`` or ``:R``), so nothing is assumed there.
+    A file that states its operators or Hall symbol only under the DDLm
+    spellings (``_space_group_symop.operation_xyz``, ``_space_group.name_Hall``)
+    reaches here too, since gemmi's small-structure read does not take them;
+    the suggestion then names the tag rather than claiming the file is silent.
+    """
+    from .symmetry import setting_alternatives, setting_diagnostics
+
+    if small.symops or small.spacegroup_hall.strip() or not isinstance(sg, gemmi.SpaceGroup):
+        return []
+    stated = (small.spacegroup_hm or "").strip().strip("'\"")
+    try:
+        first, others = setting_alternatives(stated)
+    except ValueError:
+        return []
+    settings = (first, *others)
+    if sg.xhm() not in settings or not all(s.endswith((":1", ":2")) for s in settings):
+        return []
+    found = setting_diagnostics(
+        stated, source=path, where=["phases.0.space_group"], cell=cell,
+        sites=[(a.species, a.x.value, a.y.value, a.z.value, a.occ.value)
+               for a in atoms],
+        taken=sg.xhm())
+    other = next(s for s in settings if s != sg.xhm())
+    tags = {t.lower() for t in _block_tags(block)}
+    unread = [t for t in ("_space_group_symop.operation_xyz", "_space_group.name_Hall")
+              if t.lower() in tags]
+    if unread:
+        said = (f"The file states {' and '.join(unread)} only in the DDLm "
+                f"spelling, which this reader does not take, and an H-M symbol "
+                f"carries no origin. If {other!r} is meant, restate it as "
+                f"_space_group_symop_operation_xyz or _space_group_name_Hall")
+    else:
+        said = (f"The file states no _space_group_symop_operation_xyz loop and "
+                f"no _space_group_name_Hall, and an H-M symbol carries no "
+                f"origin. If {other!r} is meant, add its operator loop or Hall "
+                f"symbol")
+    return [d.model_copy(update={"suggestion": (
+        f"{said}, or write {other!r} as the symbol; otherwise write "
+        f"{sg.xhm()!r}.")}) for d in found]
+
+
 def _magnetic_content(text: str) -> bool:
     """Whether a CIF's text states a magnetic construct of any kind.
 
@@ -1393,6 +1447,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         diagnostics.extend(snap_diagnostics(
             sg, [(a.label, (a.x.value, a.y.value, a.z.value)) for a in atoms],
             source=path, prefix="phases.0"))
+        if block is None and listed is None:
+            diagnostics.extend(_origin_assumed(
+                path, source, small, sg, (*lengths.values(), *angles.values()),
+                atoms))
         # the loop's tensors are dropped here, so the reader says how many
         # (WP-1468, #1056): an ellipsoid figure of this structure is spheres
         collapsed_labels = set(collapsed)

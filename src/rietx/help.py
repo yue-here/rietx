@@ -5499,7 +5499,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Space group setting chosen by default",
         description=(
             "The symbol names a space group that the tables hold in more than one "
-            "setting, and it does not name the setting. The package took the first. The "
+            "setting, and it does not name the setting. The package took one, and the "
+            "message names it: the first for a symbol typed into a phase, origin choice 2 "
+            "for a CIF that states no operators and no Hall symbol. The "
             "settings put different numbers of atoms on the same coordinates, so the "
             "choice changes the cell contents and every weight fraction while leaving "
             "Rwp alone. If the first is the one you meant, write its setting into the "
