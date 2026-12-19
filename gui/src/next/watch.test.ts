@@ -7,7 +7,7 @@ import { looks, watchWords, wentWrong, type Watch } from "./watch";
 
 const watch = (over: Partial<Watch> = {}): Watch => ({
   path: "/w/fap.rex", log: "a", waiting: false, following: true, live_head: "n0004",
-  n_nodes: 5, run: null, unreadable: null, ...over });
+  n_nodes: 5, fresh: 0, settings: 1, reads: 1, run: null, unreadable: null, ...over });
 const ended = (state: string) => watch({ run: { state, label: "", id: "r", stoppable: false } });
 
 describe("the watching window's words (WP-2391)", () => {

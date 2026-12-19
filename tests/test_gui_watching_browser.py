@@ -96,6 +96,8 @@ def test_the_window_follows_a_fit_from_before_it_exists(opened, agent, tmp_path,
     expect(page.locator(".waiting")).to_contain_text("Waiting for a project at")
     expect(page.locator(".topbar .mode")).to_have_text("Watching")
     expect(page.locator(".start")).to_have_count(0)
+    ground = "e => getComputedStyle(document.querySelector(e)).backgroundColor"
+    assert page.evaluate(ground, "header.topbar") != page.evaluate(ground, "footer.statusbar")
 
     _project(root, pattern_file)
     expect(_tab(page, "Parameters")).to_be_visible(timeout=WAIT)
@@ -124,7 +126,8 @@ def test_the_window_follows_a_fit_from_before_it_exists(opened, agent, tmp_path,
     console = page.locator(".bottom")
     expect(console).to_contain_text("read_only=True")
     expect(console).to_contain_text("set_vary")
-    expect(console).to_contain_text("the other process started a fit")
+    said = console.inner_text()
+    assert said.index("set_vary") < said.index("the other process started a fit")
     expect(console.locator("button", has_text="engine events")).to_be_visible()
     before = _bytes(root)
 
@@ -211,9 +214,26 @@ def test_an_older_step_stays_on_screen_until_back_to_live(
     assert title.inner_text() == older
     expect(page.locator(".history [data-node]").last).to_contain_text("current")
 
+    page.reload()  # what was picked, and what came since, are the server's
+    expect(what).to_have_text(f"Showing {node}, 1 new step", timeout=WAIT)
+    expect(title).to_have_text(older, timeout=WAIT)
+
     live.click()
     expect(what).to_have_text("Following the newest step", timeout=WAIT)
     expect(title).to_have_text(last)
+
+
+def test_new_settings_reach_the_panels_without_a_new_step(
+        opened, agent, tmp_path, pattern_file):
+    root = tmp_path / "sample.rex"
+    _project(root, pattern_file)
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    page = opened(root)
+    _tab(page, "Plan").click()
+    plan = page.locator("section.model")
+    expect(plan.locator("input.sn").first).to_be_visible(timeout=WAIT)
+    agent.do("p.doc.plan.stages[0].name = 'renamed_by_the_agent'; p.save()")
+    expect(plan.locator("input.sn").first).to_have_value("renamed_by_the_agent", timeout=WAIT)
 
 
 def test_stop_asks_before_it_ends_the_other_fit(opened, agent, tmp_path, pattern_file):

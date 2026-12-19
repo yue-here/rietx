@@ -75,7 +75,7 @@
   import Settings from "./Settings.svelte";
   import Start from "./Start.svelte";
   import WatchBar from "./WatchBar.svelte";
-  import { WATCHING_WHY, isEdit, looks, watchWords, wentWrong, type Watch } from "./watch";
+  import { WATCHING_WHY, looks, watchWords, wentWrong, type Watch } from "./watch";
   import { BOTTOM_TABS, GRAPH_TABS, MODEL_TABS,
            type BottomTab, type GraphTab, type ModelTab } from "./tabs";
 
@@ -409,6 +409,9 @@
   const graphTabs = $derived(GRAPH_TABS.filter((t) => workflow(wf).graphs
     ? workflow(wf).graphs!.includes(t.id) : !("workflowOnly" in t)));
   const head = $derived(run?.head ?? project?.head ?? null);
+  /** What the panels re-read on. The other process can also save new settings,
+   *  a plan or a range, at the same head. */
+  const readAt = $derived((watch?.settings ?? 0) > 1 ? `${head} ${watch?.settings}` : head);
   const noPhases = $derived(project ? (project.n_phases ?? 1) === 0 : false);
   const blocked = $derived(noPhases ? "Add a phase before refining" : null);
   const protocol = $derived({
@@ -580,7 +583,7 @@
   let undoNote = $state("");
   /** The status bar's run slot: a run in flight, then a note answering ⌘Z,
    *  then the Map's recompute count. */
-  const runSlot = $derived(runText || undoNote || (project ? recomputeText ?? "" : ""));
+  const runSlot = $derived((watching && undoNote) || runText || undoNote || (project ? recomputeText ?? "" : ""));
   let undoNoteTimer: ReturnType<typeof setTimeout> | undefined;
   function noteUndo(text: string) {
     undoNote = text;
@@ -1400,13 +1403,12 @@
     }
   }
 
-  /** The last node the Console has been told of, so each edit is written once. */
-  let told: string | null = null;
   /** What was last read, so a frame that changes none of it reads nothing. */
   let watchedAt = "";
   let watchedLog: string | null = null;
   /** The page's own first read is done. A frame before it waits for it. */
   let booted = false;
+  const openedAt = Date.now();
   let catching = false;
 
   /** The latest frame of a watching window: the project appeared, the node on
@@ -1418,22 +1420,27 @@
     try {
       for (;;) {
         const w = run?.watch, at = run?.head ?? null;
-        const key = JSON.stringify([w?.log, at, w?.live_head, w?.n_nodes]);
+        const key = JSON.stringify([w?.log, at, w?.live_head, w?.n_nodes, w?.settings]);
         if (!w || w.waiting || key === watchedAt) return;
         watchedAt = key;
-        if (!project) await loadProject();
+        if (!project) {
+          await loadProject();
+          if (!project) throw new Error(openError || "the project is not read yet");
+        }
         // made again at this path: its node ids mean other nodes
         else if (w.log !== watchedLog) await opened(await api.project());
-        else if (at !== project.head || w.n_nodes !== project.n_nodes) await structureMoved();
-        if (w.log !== watchedLog) told = null;
+        else if (at !== project.head || w.n_nodes !== project.n_nodes
+          || w.settings !== project.watch?.settings) {
+          project = await api.project();
+          await loadResult();
+        }
         watchedLog = w.log;
-        const nodes: any[] = (await api.history()).nodes ?? [];
-        const from = told === null ? nodes.length : nodes.findIndex((n) => n.id === told) + 1;
-        for (const n of nodes.slice(from)) if (isEdit(n)) say("call", n.api_call);
-        told = nodes[nodes.length - 1]?.id ?? null;
       }
     } catch (error) {
       noteUndo((error as Error).message);
+      // no frame need come after this one, so the read is tried again
+      watchedAt = "";
+      setTimeout(() => void catchUp(), 2000);
     } finally {
       catching = false;
     }
@@ -1564,7 +1571,7 @@
 
   /** Every command the frame has, each with its key and the Python it runs
    *  where it runs any (WP-2214 rows 241-242). Later pieces add theirs. */
-  const allCommands = $derived<Command[]>([
+  const commands = $derived<Command[]>([
     { id: "graphs", label: showGraphs ? "Hide the graphs" : "Show the graphs", echo: "",
       key: `${mod}1`, disabled: !project || !showModel, run: toggleGraphs },
     { id: "model", label: showModel ? "Hide the model" : "Show the model", echo: "",
@@ -1634,7 +1641,8 @@
       run: () => (paletteOpen = true) },
     { id: "keys", label: "Keyboard shortcuts", echo: "", key: "?", run: () => (keysOpen = true) },
   ]);
-  const commands = $derived<Command[]>(allCommands.filter((c) => !watching || looks(c.id)));
+  /** What the palette and the key list offer: a watching window's looking only. */
+  const offered = $derived(watching ? commands.filter((c) => looks(c.id)) : commands);
 
   /** A single letter and the palette command it runs (WP-2214 rows 231, 233,
    *  234). Pressed outside a text field only; `.` and `?` keep their own
@@ -1770,8 +1778,15 @@
     let seen: string | null = null;
     const unfollow = follow(
       (event: EngineEvent) => {
-        if (watching && event.kind === "fit_start")
+        if (event.kind === "edit") {
+          // the stream replays its ring to a new page; the project line has those
+          if (event.t * 1000 >= openedAt) say("call", event.data.api_call);
+          return;
+        }
+        if (event.kind === "run") {
           write({ ...makeLine("comment", "# the other process started a fit"), run: true });
+          return;
+        }
         write(eventLine(event));
         candidatesPanel?.event(event);
         seriesPanel?.event(event);
@@ -1821,9 +1836,7 @@
   </svg>
 {/snippet}
 
-<svelte:head><title>{watch ? `Watching ${projectStem(watch.path)}` : "rietx"}</title></svelte:head>
-
-<header class="topbar" class:watching>
+<header class="topbar">
   <button class="ib" aria-pressed={showGraphs} disabled={!project || !showModel}
     onclick={toggleGraphs} aria-label={showGraphs ? "Hide the graphs" : "Show the graphs"}
     title={`${showGraphs ? "Hide" : "Show"} the graphs\n${mod}1`}
@@ -2060,7 +2073,7 @@
           {/key}
         {/if}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
-          <Params bind:this={paramsPanel} {head} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
+          <Params bind:this={paramsPanel} head={readAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
             staged={refineMode === "plan"} {planResolved} ongostage={showStage}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
@@ -2079,7 +2092,7 @@
         </div>
         <!-- mounted while hidden too: an edited plan is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "plan"}>
-          <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} {head} {busy} {busyWhy}
+          <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} head={readAt} {busy} {busyWhy}
             onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
@@ -2087,7 +2100,7 @@
         </div>
         <!-- mounted while hidden too: an edited buffer is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "text"}>
-          <Text bind:this={textPanel} {head} {busy} readonly={watching} {say} dark={theme === "dark"}
+          <Text bind:this={textPanel} head={readAt} {busy} readonly={watching} {say} dark={theme === "dark"}
             active={!wfSteps && showModel && modelTab === "text"}
             name={project?.path ? projectStem(project.path) : "project"}
             onmoved={structureMoved} onapply={applyFromText}
@@ -2158,7 +2171,7 @@
         <!-- keyed on the project, as History is: a head id names a node of
              one project only -->
         {#key opens}
-          <Report {head} {busy} {watching} {say} bind:applied shown={bottomTab === "report"}
+          <Report head={readAt} {busy} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
@@ -2172,7 +2185,7 @@
     onclick={toggleBottom} aria-label={showBottom ? "Hide the console" : "Show the console"}
     title={toggleTitle(!!project, showBottom, mod)}
     >{@render sideIcon("bottom", !!project && showBottom)}Console</button>
-  <span class="run" class:bad={runText && wentWrong(watch)} role="status" title={runSlot}>{runSlot}</span>
+  <span class="run" class:bad={runText && (undoNote || wentWrong(watch))} role="status" title={runSlot}>{runSlot}</span>
   <!-- the slot is kept while no run is in flight, so Stop appearing moves nothing -->
   <span class="stopslot">
     <button class="ghost" class:gone={!running} disabled={!running} bind:this={stopButton}
@@ -2212,11 +2225,11 @@
 {/if}
 
 {#if paletteOpen}
-  <Palette {commands} onclose={() => (paletteOpen = false)} />
+  <Palette commands={offered} onclose={() => (paletteOpen = false)} />
 {/if}
 
 {#if keysOpen}
-  <Keys {commands} onclose={() => (keysOpen = false)} />
+  <Keys commands={offered} onclose={() => (keysOpen = false)} />
 {/if}
 
 {#if offer}
@@ -2246,11 +2259,6 @@
   .topbar {
     height: var(--frame-h);
     border-bottom: 1px solid var(--line);
-  }
-
-  /* the mode at a glance: the one bar no editing window draws this way */
-  .topbar.watching {
-    background: color-mix(in srgb, var(--accent) 14%, var(--bar));
   }
 
   .waiting {

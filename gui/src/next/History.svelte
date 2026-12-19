@@ -222,7 +222,7 @@
     void head;
     // the other process writes while an older step is shown
     void watch?.live_head;
-    void watch?.n_nodes;
+    void watch?.reads;
     load();
   });
 

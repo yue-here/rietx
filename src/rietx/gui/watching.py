@@ -25,9 +25,11 @@ request.  Every other route answers for the shown node.
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 import warnings
+from contextlib import contextmanager
 from pathlib import Path
 
 from .. import _about, runs
@@ -74,6 +76,7 @@ class WatchSession(GuiSession):
     def __init__(self, path: str | Path, *, backend: str = "numpy",
                  solver: str = DEFAULT_SOLVER, state_dir: str | Path | None = None,
                  poll: float | None = POLL_SECONDS) -> None:
+        self._answering = threading.local()
         # no project is handed over: the base would put it on the recent list,
         # from which `rietx gui` with no argument opens it for writing
         super().__init__(None, backend=backend, solver=solver, state_dir=state_dir)
@@ -85,6 +88,10 @@ class WatchSession(GuiSession):
         #: the project's own head and node count at the last read
         self._live: str | None = None
         self._n_nodes = 0
+        #: the node count when the window last followed, so what came since is told
+        self._n_followed = 0
+        #: how often the settings, and the project, have been read anew
+        self._n_settings = self._n_reads = 0
         #: why the last read failed, shown until one succeeds
         self._unreadable: str | None = None
         #: which log the node ids belong to
@@ -98,7 +105,8 @@ class WatchSession(GuiSession):
         self._seen: runs.Run | None = None
         self._offset = 0
         self._inode: int | None = None
-        self._run_cache: dict = {}
+        #: every run directory met, with the key that orders it
+        self._runs: dict[str, tuple[float, str]] = {}
         self._run_says: dict | None = None
         self.poll()
         self._stop = threading.Event()
@@ -121,11 +129,15 @@ class WatchSession(GuiSession):
         with self._reading:
             # the run before the project: a run that reads finished has already
             # written its last node, so the two are published in that order
-            found = self._look_at_run()
+            found = self._look_at_runs()
             stamp = tuple(_stamp(self.path / name) for name in (PROJECT_JSON, HISTORY_FILE))
             if stamp != self._stamp and time.monotonic() >= self._rest_until:
                 self._read(stamp)
-            self._publish_run(found)
+            elif stamp == self._stamp and self._unreadable:
+                with self._cond:  # the files last read are back
+                    self._unreadable = None
+                    self._cond.notify_all()
+            self._publish_runs(found)
 
     def _read(self, stamp: tuple) -> None:
         """Open the project again and stand at the shown node."""
@@ -154,32 +166,71 @@ class WatchSession(GuiSession):
         if picked is not None:
             project.refinement.checkout(picked)
         before, was = self.project, self._stamp
-        if (before is not None and was is not None and log == self._log and was[0] == stamp[0]
-                and before.refinement._head_id == project.refinement._head_id):
+        same_settings = was is not None and was[0] == stamp[0]
+        if before is not None and log == self._log and same_settings and (
+                _node(before) == _node(project)):
             # the same node of the same log under the same settings: what was
             # recomputed for it stands, though the other process wrote a step
-            for name in ("result_", "_model", "_answer", "_answer_covariance"):
-                setattr(project.refinement, name, getattr(before.refinement, name))
+            with self._filling:
+                for name in ("result_", "_model", "_answer", "_answer_covariance"):
+                    setattr(project.refinement, name, getattr(before.refinement, name))
+        if before is not None and log == self._log:
+            # an edit between fits is in no run's events.  It is told here, ahead
+            # of the events of a fit that followed it
+            for node in tree.nodes.values():
+                if node.id not in before.history.nodes and node.action.kind not in ("stage", "root"):
+                    self._push({"kind": "edit", "t": time.time(),
+                                "data": {"node_id": node.id, "api_call": node.action.api_call()}})
         with self._cond:
             self.project = project
             self._picked, self._live, self._n_nodes = picked, live, len(tree)
+            if picked is None:
+                self._n_followed = len(tree)
+            self._n_reads += 1
+            self._n_settings += not same_settings
             self._log, self._stamp, self._unreadable = log, stamp, None
             self._rest_until = time.monotonic() + _READ_REST * (time.monotonic() - started)
             self._cond.notify_all()
 
-    def _look_at_run(self) -> tuple[runs.Run, runs.Liveness] | None:
-        live = self.path / LIVE_DIR
-        if not live.is_dir():
-            return None
-        found = runs.discover(live, cache=self._run_cache)
-        return (found[0], runs.liveness_of(found[0])) if found else None
+    def _look_at_runs(self) -> list[tuple[runs.Run, runs.Liveness]]:
+        """The run last told of, then every run begun since, oldest first.
 
-    def _publish_run(self, found) -> None:
-        """Turn the newest run's record into the state and events a run of this
+        A run is a directory, and an agent makes one per fit, so a record is
+        read only for a directory not met before and for the run last told of.
+        """
+        live = self.path / LIVE_DIR
+        try:
+            with os.scandir(live) as entries:
+                names = {e.name for e in entries if e.is_dir(follow_symlinks=False)}
+        except OSError:
+            names = set()
+        for name in self._runs.keys() - names:
+            del self._runs[name]
+        for name in names - self._runs.keys():
+            run = runs.read_run(live / name, root=live)
+            if run is not None:  # one without its event log yet is met again
+                self._runs[name] = (run.created, name)
+        seen = None if self._seen is None else self._runs.get(self._seen.path.name)
+        if seen is None:
+            due = sorted(self._runs.values())[-1:]
+        else:
+            due = sorted(key for key in self._runs.values() if key >= seen)
+        found = [runs.read_run(live / name, root=live) for _, name in due]
+        return [(run, runs.liveness_of(run)) for run in found if run is not None]
+
+    def _publish_runs(self, found: list[tuple[runs.Run, runs.Liveness]]) -> None:
+        """Turn the runs' records into the state and events runs of this
         session would have had."""
-        if found is None:
-            return
-        run, liveness = found
+        if not found and self._seen is not None and not self._runs:
+            # the project was removed or made again, and its runs with it
+            self._seen = None
+            with self._cond:
+                self._state, self._run, self._run_says = "idle", _idle_run(), None
+                self._cond.notify_all()
+        for run, liveness in found:
+            self._publish_run(run, liveness)
+
+    def _publish_run(self, run: runs.Run, liveness: runs.Liveness) -> None:
         if self._seen is None or self._seen.path != run.path:
             self._offset, self._inode = 0, None
             with self._cond:
@@ -187,6 +238,7 @@ class WatchSession(GuiSession):
                 self._run = {**_idle_run(), "kind": "fit", "name": run.label,
                              "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ",
                                                           time.gmtime(run.created))}
+            self._push({"kind": "run", "t": run.created, "data": {"label": run.label}})
         self._seen = run
         tail = runs.tail_events(run.path / runs.EVENTS_FILE, self._offset,
                                 inode=self._inode, max_events=EVENT_RING,
@@ -199,7 +251,8 @@ class WatchSession(GuiSession):
         with self._cond:
             was = self._state
             if says == "running":
-                asked = (run.path / runs.CANCEL_FILE).exists()
+                # the recorder takes the request file away as it reads it
+                asked = (run.path / runs.CANCEL_FILE).exists() or (st and st.cancelled_by)
                 self._state = "cancelling" if asked else "running"
             else:
                 self._state = "idle"
@@ -226,7 +279,8 @@ class WatchSession(GuiSession):
         return {"path": str(self.path), "log": self._log and "-".join(map(str, self._log)),
                 "waiting": self.project is None,
                 "following": self._picked is None, "live_head": self._live,
-                "n_nodes": self._n_nodes, "run": self._run_says,
+                "n_nodes": self._n_nodes, "fresh": self._n_nodes - self._n_followed,
+                "settings": self._n_settings, "reads": self._n_reads, "run": self._run_says,
                 "unreadable": self._unreadable}
 
     def _state_frame_locked(self) -> dict:
@@ -240,22 +294,48 @@ class WatchSession(GuiSession):
         with self._cond:
             return {**doc, "watch": self._watch()}
 
+    @property
+    def project(self) -> Project | None:
+        """The project as last read, or the one this thread is answering from."""
+        return getattr(self._answering, "project", None) or self._project
+
+    @project.setter
+    def project(self, project: Project | None) -> None:
+        self._project = project
+
+    @contextmanager
+    def _one_read(self):
+        """Answer from one read of the project, its shown node recomputed.
+
+        A re-read puts another object in place at any moment, and an answer
+        that took its result from one and its settings from the next would
+        describe neither.
+        """
+        p = self._need_project()
+        self._fill(p)
+        outer = getattr(self._answering, "project", None)
+        self._answering.project = p
+        try:
+            yield
+        finally:
+            self._answering.project = outer
+
     def params(self) -> dict:
-        self._fill()
-        # a completed node's values, whatever the other process is doing
-        return {**super().params(), "live": False}
+        with self._one_read():
+            # a completed node's values, whatever the other process is doing
+            return {**super().params(), "live": False}
 
     def result(self) -> dict:
-        self._fill()
-        return super().result()
+        with self._one_read():
+            return super().result()
 
     def result_curves(self):
-        self._fill()
-        return super().result_curves()
+        with self._one_read():
+            return super().result_curves()
 
-    def _report_object(self, plan: str | None = None):
-        self._fill()
-        return super()._report_object(plan)
+    def report(self, plan: str | None = None) -> dict:
+        with self._one_read():
+            return super().report(plan)
 
     def history(self) -> dict:
         # the tree in memory stands at the shown node; the head is the agent's
@@ -264,10 +344,9 @@ class WatchSession(GuiSession):
     def recovery(self) -> dict:
         return {"draft": None}  # a person's kept edits are for a window that edits
 
-    def _fill(self) -> None:
+    def _fill(self, p: Project) -> None:
         """Recompute the shown node's result, once per read and only when asked."""
         with self._filling:
-            p = self._need_project()
             ref = p.refinement
             if ref.result_ is not None or not ref.structure.phases:
                 return
@@ -347,6 +426,13 @@ def _stamp(path: Path) -> tuple | None:
     except OSError:
         return None
     return st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def _node(project: Project) -> tuple[str, str]:
+    """Which node the project stands at. Two writers can each make an ``n0005``,
+    so the id alone does not say."""
+    head = project.refinement._head_id
+    return head, project.history.nodes[head].created_utc
 
 
 def watching(session: GuiSession) -> WatchSession:

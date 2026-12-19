@@ -20,6 +20,12 @@ export interface Watch {
   /** the project's own head, which the other process moves */
   live_head: string | null;
   n_nodes: number;
+  /** steps the project gained since the window last followed */
+  fresh: number;
+  /** counts the settings read anew, and every read: a plan, a range or a note
+   *  changes without a new step */
+  settings: number;
+  reads: number;
   /** the newest recorded run, or null while there is none */
   run: { state: string; label: string; id: string; stoppable: boolean } | null;
   /** why the last read failed; the window keeps the read before it */
@@ -54,8 +60,3 @@ export function watchWords(watch: Watch, run: RunState | null): string {
 /** Whether those words say something went wrong. */
 export const wentWrong = (watch: Watch | null): boolean =>
   !!watch?.unreadable || watch?.run?.state === "failed" || watch?.run?.state === "abandoned";
-
-/** A node the fit's own events do not announce in the Console: an edit the
- *  other process made between fits. */
-export const isEdit = (node: { kind?: string }): boolean =>
-  node.kind !== "stage" && node.kind !== "root";

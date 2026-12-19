@@ -292,10 +292,66 @@ def test_looking_back_stops_following_until_asked(root, agent, window):
     assert frame["head"] == nodes[2]
     assert session.project.refinement.result_ is kept  # nothing recomputed for it
     assert frame["watch"]["live_head"] == session.history()["head"] != nodes[-1]
+    assert frame["watch"]["fresh"] == 1
     assert len(session.history()["nodes"]) == len(nodes) + 1
+    edits = [e["data"] for e in session.events_since(0)["events"] if e["kind"] == "edit"]
+    assert [e["node_id"] for e in edits] == [frame["watch"]["live_head"]]
+    assert "set_vary" in edits[0]["api_call"]
     assert session.show({"node_id": None})["head"] == frame["watch"]["live_head"]
     with pytest.raises(GuiError, match="no node"):
         session.show({"node_id": "n9999"})
+
+
+def test_an_answer_is_made_from_one_read_of_the_project(root, agent, window, monkeypatch):
+    """A step that lands while the shown one is recomputed changes neither."""
+    agent.do("p.fit()")
+    session = window(root)
+    shown = session.run_state()["head"]
+    recompute = type(session.project.refinement)._recompute_answer
+
+    def slow(self, data):
+        recompute(self, data)
+        agent.do("p.set_excluded_regions([(20.0, 20.5)]); p.save()")
+        _look(session)
+
+    for ask in (session.result, session.params, session.report):
+        session._read((None, None))  # what was recomputed is dropped
+        monkeypatch.setattr(type(session.project.refinement), "_recompute_answer", slow)
+        answer = ask()
+        monkeypatch.setattr(type(session.project.refinement), "_recompute_answer", recompute)
+        if ask == session.result:
+            assert answer["result"]["node_id"] == shown
+        elif ask == session.params:
+            assert any(row["esd"] for row in answer["parameters"])
+
+
+def test_new_settings_are_told_without_a_new_step(root, agent, window):
+    agent.do("p.fit()")
+    session = window(root)
+    before = session.run_state()["watch"]
+    rwp = session.result()["result"]["statistics"]["n_points"]
+    agent.do("p.set_excluded_regions([(20.0, 21.0)]); p.save()")
+    after = _look(session)["watch"]
+    assert after["settings"] == before["settings"] + 1
+    assert after["n_nodes"] == before["n_nodes"]
+    assert session.result()["result"]["statistics"]["n_points"] < rwp
+    assert session.project_doc()["doc"]["excluded_regions"]
+    agent.do("p.history.annotate(p.refinement._head_id, notes={'why': 'the line at 20.4 is the holder'})")
+    noted = _look(session)["watch"]
+    assert (noted["settings"], noted["reads"]) == (after["settings"], after["reads"] + 1)
+
+
+def test_a_run_that_began_and_ended_between_two_looks_is_told(root, agent, window):
+    """And so is the end of the run before it."""
+    session = window(root)
+    agent.do("p.fit()")
+    agent.do("for _ in range(2): p.run_stage(rx.Stage('cell', turn_on=['phases.*.cell.*']))")
+    _look(session)  # the first look at runs takes the newest alone
+    agent.do("for _ in range(3): p.run_stage(rx.Stage('cell', turn_on=['phases.*.cell.*']))")
+    _look(session)
+    kinds = [e["kind"] for e in session.events_since(0)["events"]]
+    assert kinds.count("run") == kinds.count("stage_end") == 4
+    assert session._seen.path == runs.discover(root / "live")[0].path
 
 
 def test_the_agent_moves_to_another_branch(root, agent, window):
@@ -332,6 +388,18 @@ def test_a_project_that_does_not_exist_yet_is_waited_for(
     _project(path, pattern_file)
     watch = _look(session)["watch"]
     assert watch["following"] and watch["unreadable"] is None
+
+
+def test_a_project_moved_away_and_back_reads_again(root, agent, window):
+    agent.do("p.fit()")
+    session = window(root)
+    away = root.rename(root.with_name("away.rex"))
+    frame = _look(session)
+    assert frame["watch"]["unreadable"]
+    assert frame["watch"]["run"] is None and frame["run"]["status"] is None
+    away.rename(root)
+    frame = _look(session)
+    assert frame["watch"]["unreadable"] is None and frame["run"]["status"] == "done"
 
 
 @pytest.mark.parametrize("line, answer, status", [

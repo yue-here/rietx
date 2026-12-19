@@ -30,12 +30,7 @@
 
   let opening = $state(false);
   let refusal = $state("");
-  /** steps the project gained while the person looks at an older one */
-  let seen = $state(0);
-  $effect(() => {
-    if (watch.following) seen = watch.n_nodes;
-  });
-  const fresh = $derived(Math.max(0, watch.n_nodes - seen));
+  const fresh = $derived(watch.fresh);
 
   async function copy() {
     if (opening) return;
@@ -47,6 +42,8 @@
     }
   }
 </script>
+
+<svelte:head><title>Watching {name}</title></svelte:head>
 
 <b class="mode"><svg viewBox="0 0 16 16" aria-hidden="true"><path
     d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="1.9" /></svg
@@ -67,6 +64,11 @@
 {/if}
 
 <style>
+  /* the mode at a glance: the one bar no editing window draws this way */
+  :global(header.topbar:has(> .mode)) {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bar));
+  }
+
   .mode {
     display: inline-flex;
     align-items: center;
