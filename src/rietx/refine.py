@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import fnmatch
+import functools
 import math
 import os
 import re
@@ -2953,6 +2955,36 @@ REFIT_FREES_NOTE = "refit_frees"
 #: ``stderr`` (each fit writes its esds back).  Every other field is a value
 #: or a statement about the specimen, and a change to it ends a re-fit.
 _REFIT_KEY_SKIPS = frozenset({"vary", "stderr"})
+
+#: The node note every step one ``fit`` or ``run_stage`` call commits shares
+#: (MVP, agent panel): the steps of one press of Refine cannot be told apart
+#: from what they carry otherwise.
+CALL_NOTE = "call"
+
+
+@contextlib.contextmanager
+def _call_stamp(tree):
+    """Stamp each step committed inside with one call id; an outer call wins."""
+    if tree is None or CALL_NOTE in getattr(tree, "stamp", {}):
+        yield
+        return
+    import uuid
+
+    before = dict(tree.stamp)
+    tree.stamp = {**before, CALL_NOTE: uuid.uuid4().hex[:12]}
+    try:
+        yield
+    finally:
+        tree.stamp = before
+
+
+def _stamped(method):
+    """Run ``method`` under :func:`_call_stamp` of the refinement's tree."""
+    @functools.wraps(method)
+    def inner(self, *args, **kw):
+        with _call_stamp(getattr(self, "history", None)):
+            return method(self, *args, **kw)
+    return inner
 
 
 def _refit_key_payload(obj):
@@ -6876,6 +6908,7 @@ class Refinement:
             lebail_settled=lebail_settled, movement_slack=movement_slack,
             pawley_layout=layout_start)
 
+    @_stamped
     def fit(self, data: PatternData, *, mode: Mode = "rietveld",
             plan: RefinementPlan | PlanSpec | str = "mccusker_default",
             two_theta_limits: tuple[float, float] | None = None,
@@ -8012,6 +8045,7 @@ class Refinement:
                               covariance=covariance)
         return report.for_stage(name)
 
+    @_stamped
     def run_stage(self, data: PatternData, stage: Stage, *,
                   mode: Mode | None = None,
                   two_theta_limits: tuple[float, float] | None = None,

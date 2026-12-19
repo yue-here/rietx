@@ -82,7 +82,7 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     # the person goes on meanwhile, so the ids the copy minted are taken
     ref.set_vary(path, True)
     moved = ref._head_id
-    out = live.propose(copy, "one more width")
+    out = live.propose(copy, "one more width", title="t")
     assert out.parent == before[0]
     assert out.status == "waiting" and "has not moved" in str(out)
     assert "approval mode" in out.waiting_because
@@ -113,22 +113,22 @@ def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path, monkeypatc
     n = len(session.project.history)
     copy = live.copy_project(tmp_path / "a")
     with pytest.raises(AttachError, match="already has") as err:
-        live.propose(copy, "nothing")
+        live.propose(copy, "nothing", title="t")
     assert err.value.code == "NOTHING_NEW"
     other = GuiSession(state_dir=tmp_path / "other")
     other.example_open({"name": "nac"})
     with pytest.raises(AttachError, match="not a copy of the project"):
-        live.propose(other.project, "another pattern")
+        live.propose(other.project, "another pattern", title="t")
     other.close()
     with pytest.raises(AttachError, match="does not read as a project"):
-        live.propose(tmp_path, "no project")
+        live.propose(tmp_path, "no project", title="t")
     with pytest.raises(AttachError, match="say why"):
-        live.propose(copy, " ")
+        live.propose(copy, " ", title="t")
     monkeypatch.setattr(session_mod, "PROPOSE_WAIT", 0.05)
     session._state = "running"
     try:
         with pytest.raises(AttachError) as err:
-            live.propose(copy, "now")
+            live.propose(copy, "now", title="t")
         assert err.value.code == "RUN_IN_FLIGHT"
         assert "ancel" not in str(err.value)  # an agent must not stop their fit
     finally:
@@ -143,7 +143,7 @@ def test_settings_the_person_does_not_share_are_said(window, tmp_path):
     copy.set_excluded_regions([(30.0, 31.0)])
     # neither the exclusion nor the range of this one fit is in a saved file
     copy.fit(two_theta_limits=(20.0, 60.0))
-    out = live.propose(copy, "a holder line left out")
+    out = live.propose(copy, "a holder line left out", title="t")
     assert out.settings_differ["excluded_regions"][1] == [[30.0, 31.0]]
     assert out.settings_differ["two_theta_limits"][1] == [20.0, 60.0]
     assert "not comparable" in str(out)
@@ -196,7 +196,7 @@ def test_a_copy_reopens_by_path(window, tmp_path):
     at = live.copy_project(tmp_path).path
     later = Project.open(at)
     later.refinement.set_vary(_free_path(later), True)
-    out = attach(state_dir=state).propose(str(at), "from a second script")
+    out = attach(state_dir=state).propose(str(at), "from a second script", title="t")
     assert out.nodes == [out.node]
 
 
@@ -213,12 +213,12 @@ def test_a_copy_that_offers_again_adds_only_what_is_new(window, tmp_path, monkey
     copy = live.copy_project(tmp_path)
     copy.refinement.set_vary(_free_path(copy), True)
     _wait_a_second(monkeypatch)
-    first = live.propose(copy, "one step")
+    first = live.propose(copy, "one step", title="t")
     with pytest.raises(AttachError) as err:
-        live.propose(copy, "the same step")
+        live.propose(copy, "the same step", title="t")
     assert err.value.code == "NOTHING_NEW"
     copy.refinement.set_vary(_free_path(copy), True)
-    second = live.propose(copy, "and one more")
+    second = live.propose(copy, "and one more", title="t")
     assert second.parent == first.node and second.nodes == [second.node]
 
 
@@ -229,7 +229,7 @@ def test_an_edit_claims_no_range_it_was_fitted_under(window, tmp_path):
     copy.refinement.set_vary(_free_path(copy), True)
     was, doc.two_theta_limits = doc.two_theta_limits, (20.0, 60.0)
     try:
-        assert live.propose(copy, "an edit, no fit").settings_differ == {}
+        assert live.propose(copy, "an edit, no fit", title="t").settings_differ == {}
     finally:
         doc.two_theta_limits = was
 
@@ -374,3 +374,32 @@ def test_a_refining_verb_on_the_window_says_to_copy_first(window):
     with pytest.raises(AttributeError, match="it has result"):
         live.nothing_like_this
     assert copy.copy(live) == live  # a protocol lookup is not answered as a verb
+
+
+def test_marks_on_steps_do_not_duplicate_a_second_offer(window, tmp_path, monkeypatch):
+    """MVP (agent panel): the window's `by` mark, a fit's `call` id and the
+    proposal's title are notes, left out of the match, so a second offer from
+    one copy adds only its new steps."""
+    from rietx.gui.attached import MADE_BY_NOTE, PROPOSED_TITLE_NOTE
+    from rietx.refine import CALL_NOTE
+
+    session, state = window
+    tree = session.project.history
+    # the window's fit marked its steps as the person's, one call id for all
+    fitted = [tree.nodes[k] for k in tree.order if CALL_NOTE in tree.nodes[k].notes]
+    assert fitted and all(n.notes.get(MADE_BY_NOTE) == "person" for n in fitted)
+    live = attach(state_dir=state)
+    copy = live.copy_project(tmp_path)
+    copy.refinement.set_vary(_free_path(copy), True)
+    _wait_a_second(monkeypatch)
+    first = live.propose(copy, "one step", title="Free one more width")
+    offered = tree.nodes[first.node]
+    assert offered.notes[PROPOSED_TITLE_NOTE] == "Free one more width"
+    assert MADE_BY_NOTE not in offered.notes       # the agent's, not the person's
+    assert offered.label.startswith("one step")    # the label is still the reason
+    copy.refinement.set_vary(_free_path(copy), True)
+    second = live.propose(copy, "and one more", title="And one more")
+    assert second.parent == first.node and second.nodes == [second.node]
+    for bad in ("", " ", "x" * 61):
+        with pytest.raises(ValueError):
+            live.propose(copy, "why", title=bad)

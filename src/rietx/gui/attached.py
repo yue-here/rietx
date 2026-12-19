@@ -66,6 +66,19 @@ PROPOSED_FROM_NOTE = "proposed_from"
 #: ``declined``, absent while they have given none (WP-2392).
 PROPOSED_SETTINGS_NOTE = "proposed_settings"
 PROPOSAL_ANSWER_NOTE = "proposal_answer"
+#: MVP (agent panel).  The proposal's title, on the step offered; the reason
+#: the person gave with a Decline, beside the answer; and who committed a
+#: step, written by the window on each step it commits (``"person"``).
+PROPOSED_TITLE_NOTE = "proposed_title"
+PROPOSAL_REASON_NOTE = "proposal_reason"
+MADE_BY_NOTE = "by"
+#: A proposal's title is a History row: at most this many characters.
+TITLE_MAX = 60
+#: The folder of the state directory that holds each window's copies, one
+#: sub-folder per window process, so the window finds an agent's fits.
+COPIES_DIR_NAME = "copies"
+#: One long poll of :meth:`AttachedGui.wait`, in seconds; under ``_TIMEOUT``.
+WAIT_SLICE = 90.0
 
 #: What a window does with a proposal.  The person sets it, in the window.
 AgentMode = Literal["approval", "auto"]
@@ -241,6 +254,8 @@ class Proposal:
     status: Literal["waiting", "accepted"]
     #: Why it waits, in a sentence; ``None`` when it was accepted.
     waiting_because: str | None
+    #: The History row's words (MVP).
+    title: str | None = None
 
     def __str__(self) -> str:
         lines = [f"proposed as {self.node}, a branch of {len(self.nodes)} "
@@ -303,18 +318,30 @@ class AttachedGui:
     unapplied: dict | None
     #: The folder this one is a ``--scratch`` copy of, or ``None``.
     scratch_of: str | None
+    #: The window's folder for copies: :meth:`copy_project` puts one there,
+    #: so the window draws a fit running in it.  ``None`` from an older window.
+    copies: Path | None = None
+    #: The person's notes and answers the agent has not yet been given by
+    #: :meth:`wait`, as they stood when this was read.
+    unread: tuple = ()
 
     @classmethod
     def _read(cls, url: str) -> "AttachedGui":
         doc = _call(url, "GET", "/api/project")
         tree = _call(url, "GET", "/api/history")
+        # ``attach=1`` tells the window an agent has reached it, so it shows
+        # the note box
+        agent = _call(url, "GET", "/api/agent?attach=1")
+        inbox = _call(url, "GET", "/api/agent/inbox?peek=1")
         return cls(url=url, path=Path(_call(url, "GET", "/api/version")["project"]),
                    head=tree["head"], nodes=tree["nodes"],
                    running=_call(url, "GET", "/api/run/state")["state"],
-                   proposal_mode=_call(url, "GET", "/api/agent")["mode"],
+                   proposal_mode=agent["mode"],
                    settings={k: doc["doc"][k] for k in _SETTINGS},
                    unapplied=_call(url, "GET", "/api/recovery")["draft"],
-                   scratch_of=doc.get("scratch_of"))
+                   scratch_of=doc.get("scratch_of"),
+                   copies=Path(agent["copies"]) if agent.get("copies") else None,
+                   unread=tuple(inbox["items"]))
 
     def __getattr__(self, name: str):
         # reached only for a name this class does not have
@@ -354,13 +381,16 @@ class AttachedGui:
                     answer = "accepted, and not their working state now"
                 lines.append(f"  proposed {n['id']} ({answer}): "
                              f"{n['notes'][PROPOSED_NOTE]}")
+        for item in self.unread:
+            lines.append("  unread: " + _item_text(item))
         lines.append("  " + {
             "approval": "approval mode: a proposal waits for the person to accept it",
             "auto": "auto mode: the window makes a proposal current as it lands",
         }[self.proposal_mode] + " (theirs to set, in the window)")
         lines.append("  result() and report() read the fit on their screen; "
-                     "copy_project() is a Project of your own; propose(p, why) offers "
-                     "it back")
+                     "copy_project() is a Project of your own; propose(p, why, "
+                     "title=...) offers it back; wait() sleeps until the person "
+                     "writes a note or answers")
         return "\n".join(lines)
 
     def _on_head_line(self, node_id: str) -> bool:
@@ -407,7 +437,10 @@ class AttachedGui:
         """
         from ..project import EXPORTS_DIR, HISTORY_FILE, LIVE_DIR, Project
 
-        root = Path(tempfile.mkdtemp(prefix="rietx-copy-") if into is None else into)
+        if into is None and self.copies is not None:
+            self.copies.mkdir(parents=True, exist_ok=True)
+        root = Path(tempfile.mkdtemp(prefix="rietx-copy-", dir=self.copies)
+                    if into is None else into)
         dest = root / self.path.name
         if dest.resolve().is_relative_to(self.path.resolve()):
             raise ValueError(f"{dest} is in the person's own folder; pass another "
@@ -423,7 +456,7 @@ class AttachedGui:
         return Project.open(dest)
 
     def propose(self, project: "Project | str | Path", why: str, *,
-                node: str = "head") -> Proposal:
+                title: str, node: str = "head") -> Proposal:
         """Offer your copy's step ``node`` to the person, as a branch.
 
         ``project`` is what :meth:`copy_project` returned, or its path.  ``node``
@@ -435,11 +468,51 @@ class AttachedGui:
         :attr:`Proposal.waiting_because` says why the window asks them instead.
         A fit running in the window is waited for.  Raises :class:`AttachError`
         when that fit goes on past a minute, for a copy of another project, and
-        for a step they already have.
+        for a step they already have.  ``title`` is the History row's words,
+        such as "Add hkl-dependent strain broadening": required, at most
+        :data:`TITLE_MAX` characters, refused before any work.
         """
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("propose() needs a title: a few words the person reads "
+                             "as the History row, such as 'Free the Lorentzian size'")
+        if len(title.strip()) > TITLE_MAX:
+            raise ValueError(f"the title is {len(title.strip())} characters and a "
+                             f"History row holds {TITLE_MAX}: shorten it, and put "
+                             "the rest in `why`")
         path = Path(getattr(project, "path", project)).resolve()
         if hasattr(project, "save") and path != self.path.resolve():
             project.save()  # an exclusion not saved yet is in no file to compare
         out = _call(self.url, "POST", "/api/history/propose",
-                    {"copy": str(path), "why": why, "node": node})
+                    {"copy": str(path), "why": why, "node": node,
+                     "title": title.strip()})
         return Proposal(**out)
+
+    def wait(self, timeout: float = 600.0) -> list[dict]:
+        """Sleep until the person writes a note or answers a proposal.
+
+        Returns what arrived, oldest first, each a dict with ``kind`` (``note``
+        or ``decision``) and its words; an empty list when ``timeout`` seconds
+        pass first.  Each item is returned once.  A note carries the 2theta
+        range the person had in view.  **Provisional name.**
+        """
+        import time
+
+        end = time.monotonic() + max(float(timeout), 0.0)
+        while True:
+            left = end - time.monotonic()
+            slice_ = max(min(WAIT_SLICE, left), 0.0)
+            got = _call(self.url, "GET", f"/api/agent/inbox?wait={slice_:.1f}",
+                        timeout=slice_ + 15.0)["items"]
+            if got or left <= WAIT_SLICE:
+                return got
+
+
+def _item_text(item: dict) -> str:
+    """One line for a note or a decision, as ``print(attach())`` shows it."""
+    if item.get("kind") == "decision":
+        reason = f": {item['reason']}" if item.get("reason") else ""
+        return f"the person {item['answer']} {item['node']}{reason}"
+    where = item.get("range")
+    seen = (f" (viewing 2theta {where[0]:.2f} to {where[1]:.2f})"
+            if where else "")
+    return f"note{seen}: {item['text']}"

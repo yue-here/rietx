@@ -251,6 +251,10 @@ class RefinementTree:
         self.nodes: dict[str, HistoryNode] = {}
         self.order: list[str] = []
         self.refs: dict[str, str] = {}
+        #: notes every node :meth:`add` commits carries, set by whoever holds
+        #: the tree in memory (MVP: the window's ``by`` and a fit's ``call``).
+        #: Never stored as such: each node keeps its own copy in ``notes``.
+        self.stamp: dict[str, str] = {}
 
     # -- construction ---------------------------------------------------
     @classmethod
@@ -399,6 +403,7 @@ class RefinementTree:
             diagnostics=list(diagnostics),
             label=label,
             created_utc=_utcnow(),
+            notes=dict(getattr(self, "stamp", {})),
         )
         self.nodes[node.id] = node
         self.order.append(node.id)

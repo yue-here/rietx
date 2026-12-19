@@ -78,7 +78,7 @@ def test_a_proposal_waits_is_compared_accepted_and_taken_back(window):
     before = _ends(page)
     copy = attach(state_dir=state).copy_project()
     copy.fit()
-    out = attach(state_dir=state).propose(copy, "fitted again from here")
+    out = attach(state_dir=state).propose(copy, "fitted again from here", title="t")
     notice = page.locator(".topbar .notice")
     expect(notice).to_contain_text("Agent proposes")
     expect(notice).to_contain_text("fitted again from here")
@@ -110,7 +110,7 @@ def test_decline_leaves_the_fit_and_the_notice_goes(window):
     mine = session.project.refinement._head_id
     copy = attach(state_dir=state).copy_project()
     _edit(copy, 0.002)
-    attach(state_dir=state).propose(copy, "a zero shift")
+    attach(state_dir=state).propose(copy, "a zero shift", title="t")
     _button(page, "Decline").click()
     expect(page.locator(".topbar .notice")).to_have_count(0)
     assert session.project.refinement._head_id == mine
@@ -130,7 +130,7 @@ def test_auto_shows_one_notice_for_several_and_undo_steps_through_them(window):
     nodes = []
     for n, value in enumerate((0.002, 0.003, 0.004), start=1):
         _edit(copy, value)
-        nodes.append(live.propose(copy, f"try {n}").node)
+        nodes.append(live.propose(copy, f"try {n}", title="t").node)
         expect(page.locator(".topbar .notice")).to_contain_text(f"try {n}")
     assert page.locator(".topbar .notice").count() == 1
     expect(page.locator(".topbar .notice")).to_contain_text("(3 proposals)")
@@ -156,12 +156,12 @@ def test_the_graph_follows_auto_while_an_older_proposal_waits(window):
     live = attach(state_dir=state)
     first, second = live.copy_project(), live.copy_project()
     _edit(first, 0.002)
-    live.propose(first, "left waiting")
+    live.propose(first, "left waiting", title="t")
     expect(page.locator(".topbar .notice")).to_contain_text("left waiting")
     _choose(page, "Auto")
     _edit(second, 0.2)
     with page.expect_response(lambda r: r.url.endswith("/api/result/curves")):
-        assert live.propose(second, "far off").status == "accepted"
+        assert live.propose(second, "far off", title="t").status == "accepted"
     expect(page.locator(".topbar .notice")).to_contain_text("left waiting")
     rwp = session.result()["result"]["statistics"]["rwp"]
     expect(page.locator("section.graphs")).to_contain_text(f"{rwp:.2%}".replace("%", " %"))
@@ -185,7 +185,7 @@ def test_auto_asks_while_a_typed_edit_is_not_applied(window):
                              timeout=400):
         page.keyboard.press("Enter")
     _frames(page)
-    out = live.propose(copy, "a zero shift")
+    out = live.propose(copy, "a zero shift", title="t")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["unapplied"])
     expect(page.locator(".topbar .notice")).to_contain_text("You have unapplied edits.")
     assert session.project.refinement._head_id == mine
@@ -212,7 +212,7 @@ def test_a_narrow_window_keeps_the_answers_in_reach(window):
         wide[width] = at(width)
     copy = attach(state_dir=state).copy_project()
     _edit(copy, 0.002)
-    attach(state_dir=state).propose(copy, "a zero shift " * 20)
+    attach(state_dir=state).propose(copy, "a zero shift " * 20, title="t")
     for width in widths:
         assert at(width) <= wide[width]
         for name in ("Accept", "Decline"):

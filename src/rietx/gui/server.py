@@ -372,7 +372,11 @@ ROUTES: dict[tuple[str, str], Any] = {
     # steps made in a copy of the project, added as a branch (WP-2390)
     ("POST", "/api/history/propose"): lambda s, q, b: s.history_propose(b),
     # what the window does with one, and the person's answer (WP-2392)
-    ("GET", "/api/agent"): lambda s, q, b: s.agent(),
+    ("GET", "/api/agent"): lambda s, q, b: s.agent(q),
+    ("POST", "/api/agent/note"): lambda s, q, b: s.agent_note(b),
+    ("GET", "/api/agent/inbox"): lambda s, q, b: s.agent_inbox(q),
+    ("GET", "/api/agent/live"): lambda s, q, b: s.agent_live(q),
+    ("POST", "/api/agent/stop"): lambda s, q, b: s.agent_stop(b),
     ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),
     ("POST", "/api/agent/answer"): lambda s, q, b: s.agent_answer(b),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),
@@ -393,7 +397,8 @@ del _kind
 #: A browser says where a POST came from and a script does not, so this stops an
 #: agent that found the route and means no harm.  It is no lock: a program can
 #: send the header, until every route asks for a key (WP-2390 row D).
-PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer")})
+PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer"),
+                           ("POST", "/api/agent/note"), ("POST", "/api/agent/stop")})
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
@@ -556,6 +561,8 @@ def _handler(session: GuiSession, holder: dict):
                         "the mode from attach().proposal_mode and cannot set it "
                         "or answer a proposal", code="PERSON_ONLY", status=403)
                 if handler is not None:
+                    if method == "POST":
+                        session._stamp_person()
                     body = self._body() if method != "GET" else {}
                     answer = handler(session, query, body)
                     if isinstance(answer, Packed):
