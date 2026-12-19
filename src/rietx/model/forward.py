@@ -136,7 +136,14 @@ from ..schemas.plan import (
     PHASE_SUPPORT_SIGMA,  # noqa: F401
 )
 from ..schemas.project import check_interval
-from ..schemas.structure import BANK_SIZE_UNITS, SCAN_SIZE_UNITS, Phase, Structure
+from ..schemas.structure import (
+    BANK_SIZE_UNITS,
+    MOMENT_MODEL_FIELDS,
+    SCAN_SIZE_UNITS,
+    Phase,
+    Structure,
+    refuse_moment_model_with_k,
+)
 from . import compiled
 from .absorption import (
     cylinder_absorption,
@@ -1284,6 +1291,89 @@ class CompiledExtraPeak:
 
 
 
+@dataclass(frozen=True)
+class RowContribution:
+    """One scattering kind's term in a phase's |F|², over every row (WP-2380).
+
+    ``f2(model, ip, d, values, cell)`` returns the kind's |F|² on every row of
+    the phase's reflection list, in fm² for a neutron phase, before
+    ``support``; it owns any coherent sum within its kind, and the kinds'
+    intensities add (:meth:`CompiledModel._family_f2`).  It may return
+    ``None``, a kind with nothing to add this stage, which is skipped rather
+    than added as zeros.
+
+    ``support`` is (N,) 1.0/0.0, the rows on which the kind has a structure
+    factor at all, or ``None``.  ``None`` is not an array of ones: the
+    multiply never happens, so a phase with neither a propagation vector nor a
+    moment reaches the arithmetic it reached before WP-1326 and WP-1327.
+
+    ``kind`` names the scattering kind, ``"nuclear"`` or ``"magnetic"``: the
+    two ``compile_model`` writes.
+    """
+    kind: str
+    f2: Callable
+    support: np.ndarray | None = None
+
+
+@dataclass(frozen=True)
+class RowBlock:
+    """Every reflection row of one phase, labelled, with its contributions
+    (WP-2380, the forward seam).
+
+    Built once per phase at stage compile (:func:`_row_block`) and never
+    changed during a least-squares run, so it is frozen-per-stage data like
+    the windows.  Both WP-1326's propagation vector and WP-1327's magnetic
+    space group fill it, and every structure-factor reader of the forward
+    model reads it rather than re-deriving which rows carry which kind.
+
+    * ``harmonic`` (N,) int: the harmonic index of each row, the m of
+      Q = H + m·k, 0 on every main reflection.  Its own array: the
+      reflection list's ``satellite_order`` is ``None`` on a phase without k
+      and the history format stores it that way.
+    * ``contributions``: the nuclear one always first, then the magnetic one
+      where ``magnetic_wanted`` holds.  Their order is the order the kinds
+      add in, which is what keeps every number bit-identical.
+    * ``width`` (N, len(contributions)) int: the frozen width family each row
+      of each contribution is drawn on, in ``phase_peaks``' ``component``
+      numbering: 0 is the phase's own family (``CompiledPhase.win``), 1 is
+      WP-1343's separate magnetic family (``CompiledPhase.win_mag``), written
+      only where that family was built.
+    """
+    harmonic: np.ndarray
+    contributions: tuple[RowContribution, ...]
+    width: np.ndarray
+
+    def index(self, kind: str) -> int | None:
+        """The position of the first contribution of ``kind``, or ``None``."""
+        for j, c in enumerate(self.contributions):
+            if c.kind == kind:
+                return j
+        return None
+
+    def family(self, j: int) -> int | None:
+        """The one family contribution ``j`` draws on, or ``None`` where it
+        draws on more than one (row by row)."""
+        col = self.width[:, j]
+        if not len(col):
+            return 0
+        first = int(col[0])
+        return first if bool(np.all(col == first)) else None
+
+    def draws(self, family: int) -> bool:
+        """Whether any row of any contribution is drawn on ``family``."""
+        return bool(np.any(self.width == family))
+
+    def with_contribution(self, contribution: RowContribution,
+                          width: np.ndarray | int = 0) -> RowBlock:
+        """This block with ``contribution`` appended, drawn on ``width`` (a
+        family, or one family per row)."""
+        col = np.broadcast_to(np.asarray(width, dtype=np.int64),
+                              (len(self.harmonic),))
+        return RowBlock(harmonic=self.harmonic,
+                        contributions=self.contributions + (contribution,),
+                        width=np.column_stack([self.width, col]))
+
+
 @dataclass
 class CompiledPhase:
     reflections: ReflectionSet
@@ -1477,6 +1567,15 @@ class CompiledPhase:
     # is the uniform ``CompiledModel.window_slack_deg``: a caller's declared
     # slack, a compile making no claim, or a phase a shift equation moves.
     window_slack_shape: np.ndarray | None = None  # (n_lines, N)
+    # WP-2380.  The phase's row block: every reflection row labelled by its
+    # harmonic, one contribution per scattering kind, and the width family
+    # each contribution draws on (:class:`RowBlock`).  ``compile_model``
+    # always fills it; ``None`` is a phase built elsewhere, which
+    # ``CompiledModel._rows`` reads as the nuclear contribution alone over
+    # ``nuclear_mask``.  ``satellites``, ``nuclear_mask`` and ``batch_mag``
+    # above keep their values for the readers outside the forward model:
+    # ``nuclear_mask`` is the block's nuclear support, the same array.
+    rows: RowBlock | None = None
 
 
 @dataclass
@@ -2563,9 +2662,23 @@ class CompiledModel:
                                      for u in U_NAMES]) for j in range(n)])
         return xyz, occ, biso, uaniso, reciprocal_axis_lengths(*cell)
 
+    def _rows(self, ip: int) -> RowBlock:
+        """Phase ip's row block (WP-2380): the one place the forward model
+        learns which rows carry which scattering kind.
+
+        ``compile_model`` fills it for every phase it builds.  A phase built
+        elsewhere carries none, and reads as the nuclear contribution alone
+        over its ``nuclear_mask``, which is what the pre-WP-2380 code did.
+        """
+        cp = self.phases[ip]
+        if cp.rows is None:
+            cp.rows = _row_block(cp.reflections, cp.nuclear_mask, magnetic=False,
+                                 mag_split=False)
+        return cp.rows
+
     def _nuclear_mask(self, ip: int):
         """(N,) 1.0 on a nuclear row, 0.0 on a satellite or a parent-forbidden
-        row — or ``None``.
+        row — or ``None``: the nuclear contribution's support in the row block.
 
         ``None`` is the phase with neither a propagation vector nor a moment,
         and it is not the same as an array of ones: the multiply never happens,
@@ -2577,12 +2690,86 @@ class CompiledModel:
         a θ-derived value (root ``CLAUDE.md``: ``ndarray * tensor`` raises on
         torch and ``tensor * ndarray`` goes through a deprecated path), so the
         traced backends see an ``xp`` array exactly as they do for the
-        multiplicity.
+        multiplicity.  The structure-factor path and the analytic structural
+        columns both read it here, so the two cannot disagree about a row.
+        """
+        rows = self._rows(ip)
+        support = rows.contributions[rows.index("nuclear")].support
+        if support is None:
+            return None
+        return get_backend().asarray(support, dtype=np.float64)
+
+    def _contribution_f2(self, ip: int, j: int, d, values: dict[str, float],
+                         cell: tuple):
+        """Contribution ``j``'s |F|² over every row of phase ip, its support
+        applied (WP-2380), or ``None`` where it has nothing this stage."""
+        c = self._rows(ip).contributions[j]
+        f2 = c.f2(self, ip, d, values, cell)
+        if f2 is None or c.support is None:
+            return f2
+        return f2 * get_backend().asarray(c.support, dtype=np.float64)
+
+    def _family_f2(self, ip: int, family: int, d, values: dict[str, float],
+                   cell: tuple):
+        """The |F|² phase ip draws on width ``family``: the kinds' intensities
+        added, in the block's order, over the contributions (and rows) whose
+        width slot names that family (WP-2380).
+
+        The addition happens **only** where a second term exists, and a
+        contribution drawn on one family throughout is added whole, so a phase
+        whose block holds the nuclear contribution alone reaches the
+        arithmetic it reached before the block existed, and one holding the
+        nuclear and magnetic contributions on one family reaches
+        ⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩ in that order.  A contribution whose slot
+        differs row by row (none that ``compile_model`` writes) is selected
+        row by row.  ``None`` where no contribution is drawn there.
+        """
+        rows = self._rows(ip)
+        out = None
+        for j in range(len(rows.contributions)):
+            fam = rows.family(j)
+            if fam is not None and fam != family:
+                continue
+            f2 = self._contribution_f2(ip, j, d, values, cell)
+            if f2 is None:
+                continue
+            if fam is None:
+                f2 = f2 * get_backend().asarray(
+                    (rows.width[:, j] == family).astype(np.float64),
+                    dtype=np.float64)
+            out = f2 if out is None else out + f2
+        return out
+
+    def _nuclear_structure_f2(self, ip: int, d, values: dict[str, float],
+                              cell: tuple):
+        """The nuclear contribution's |F|² on every row, before its support:
+        ⟨|F|²⟩ from the sites, or an hkl phase's held table (WP-2380's
+        ``RowContribution.f2`` for ``kind="nuclear"``).
+
+        The structure-factor call is made with the **parent** integer hkl of
+        every row — the op subsets frozen on ``cp.sites`` are indexed by
+        nothing else — and the support sets the rows where that number is not
+        the kind's structure factor to exactly zero (:meth:`_nuclear_f2`).
         """
         cp = self.phases[ip]
-        if cp.nuclear_mask is None:
-            return None
-        return get_backend().asarray(cp.nuclear_mask, dtype=np.float64)
+        if cp.f2_table is not None:
+            # an hkl phase's held table (PONKCS): a constant of the stage,
+            # lifted onto the backend like any frozen factor
+            return get_backend().asarray(cp.f2_table, dtype=np.float64)
+        if type(d) is np.ndarray and d.ndim == 2:
+            # a batch of cell columns (WP-1945): the orbit sums once, each
+            # column's amplitudes at its own d
+            if cp.sites.any_aniso:
+                return np.stack([structure_factors_squared(
+                    cp.reflections.hkl, dk, cp.sites,
+                    *self._site_values(ip, values, one))
+                    for dk, one in zip(d, _column_cells(cell), strict=True)])
+            return structure_factors_squared_columns(
+                cp.reflections.hkl, d, cp.sites,
+                *self._site_values(ip, values, cell)[:3])
+        return structure_factors_squared(
+            cp.reflections.hkl, d, cp.sites,
+            *self._site_values(ip, values, cell))
 
     def _nuclear_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
         """⟨|F|²⟩ with a satellite's or a parent-forbidden row set to exactly zero.
@@ -2594,43 +2781,21 @@ class CompiledModel:
         reflection's |F|² evaluated at a d it does not have.  A Rietveld stage
         therefore contributes nothing there and the peak is drawn by whatever
         a Le Bail or Pawley stage extracted, which is the whole shape of the
-        hypothesis test.  The structure-factor call is made with the
-        **parent** integer hkl — the op subsets frozen on ``cp.sites`` are
-        indexed by nothing else.
+        hypothesis test.
 
         A k = 0 magnetic space group (WP-1327) drops the parent's glide and
         screw operations, so its reflection list carries rows the nuclear
         structure factor forbids; the nuclear term there is zero by the
-        absence condition, and the mask makes it exactly zero rather than
+        absence condition, and the support makes it exactly zero rather than
         whatever roundoff the orbit sum leaves.
 
-        The result is masked, rather than the reflection list being split in
-        two: one array per quantity is what every consumer downstream was
+        Both are the nuclear contribution's support in the row block
+        (WP-2380), read per row, rather than the reflection list being split
+        in two: one array per quantity is what every consumer downstream was
         written over.
         """
-        cp = self.phases[ip]
-        if cp.f2_table is not None:
-            # an hkl phase's held table (PONKCS): a constant of the stage,
-            # lifted onto the backend like any frozen factor
-            return get_backend().asarray(cp.f2_table, dtype=np.float64)
-        if type(d) is np.ndarray and d.ndim == 2:
-            # a batch of cell columns (WP-1945): the orbit sums once, each
-            # column's amplitudes at its own d
-            if cp.sites.any_aniso:
-                f2 = np.stack([structure_factors_squared(
-                    cp.reflections.hkl, dk, cp.sites,
-                    *self._site_values(ip, values, one))
-                    for dk, one in zip(d, _column_cells(cell), strict=True)])
-            else:
-                f2 = structure_factors_squared_columns(
-                    cp.reflections.hkl, d, cp.sites,
-                    *self._site_values(ip, values, cell)[:3])
-        else:
-            f2 = structure_factors_squared(
-                cp.reflections.hkl, d, cp.sites,
-                *self._site_values(ip, values, cell))
-        nuc = self._nuclear_mask(ip)
-        return f2 if nuc is None else f2 * nuc
+        return self._contribution_f2(ip, self._rows(ip).index("nuclear"),
+                                     d, values, cell)
 
     def _moment_dofs(self, ip: int, values: dict[str, float]) -> list:
         """Each atom's moment DOF vector, decoded — empty where there is none."""
@@ -2640,16 +2805,11 @@ class CompiledModel:
                          dtype=np.float64)
                 for j in range(cp.sites.n_asym)]
 
-    def _magnetic_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
-        """p²·⟨|F_⊥|²⟩ in fm², or ``None`` when this phase has no moment.
-
-        Added to ⟨|F_N|²⟩ rather than carried beside it, because both are in
-        fm² and the phase's **one** scale multiplies both — a separate magnetic
-        scale is the easiest route to a plausible fit and a wrong moment, and
-        WP-1327 declines to offer one.  The heavy lifting is in
-        ``crystallography.magnetic.scattering``; what belongs here is the
-        dispatch and the frozen orbit layout.
-        """
+    def _magnetic_structure_f2(self, ip: int, d, values: dict[str, float],
+                               cell: tuple):
+        """The magnetic contribution's p²·⟨|F_⊥|²⟩ in fm² on every row, or
+        ``None`` where the phase compiled no magnetic sites (WP-2380's
+        ``RowContribution.f2`` for ``kind="magnetic"``)."""
         cp = self.phases[ip]
         if cp.magnetic is None:
             return None
@@ -2659,20 +2819,67 @@ class CompiledModel:
                            cp.magnetic, cell, xyz, occ, biso,
                            self._moment_dofs(ip, values))
 
+    def _magnetic_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
+        """p²·⟨|F_⊥|²⟩ in fm², or ``None`` when this phase has no moment.
+
+        Added to ⟨|F_N|²⟩ rather than carried beside it, because both are in
+        fm² and the phase's **one** scale multiplies both — a separate magnetic
+        scale is the easiest route to a plausible fit and a wrong moment, and
+        WP-1327 declines to offer one.  The heavy lifting is in
+        ``crystallography.magnetic.scattering``; what belongs here is the
+        dispatch, through the row block's magnetic contribution (WP-2380),
+        and the frozen orbit layout.
+        """
+        j = self._rows(ip).index("magnetic")
+        if j is None:
+            return None
+        return self._contribution_f2(ip, j, d, values, cell)
+
     def _total_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
         """⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩ — the nuclear and magnetic terms, one scale.
 
-        The addition happens **only** where a magnetic term exists, so a phase
-        with no moment reaches the same arithmetic in the same order and every
-        number it produces is bit-identical to what it produced before this WP.
+        Every contribution in the row block, whatever family it is drawn on,
+        added in the block's order (WP-2380).  The addition happens **only**
+        where a magnetic term exists, so a phase with no moment reaches the
+        same arithmetic in the same order and every number it produces is
+        bit-identical to what it produced before WP-1327.
         Primary extinction reads this total, which is the physical reading:
         the attenuation is of the reflection, and the reflection is whatever
         the crystal actually diffracts.  It changes nothing at the default
         ``extinction = 0``, where Sabine's E is exactly 1.
         """
-        f2 = self._nuclear_f2(ip, d, values, cell)
-        mag = self._magnetic_f2(ip, d, values, cell)
-        return f2 if mag is None else f2 + mag
+        out = None
+        for j in range(len(self._rows(ip).contributions)):
+            f2 = self._contribution_f2(ip, j, d, values, cell)
+            if f2 is None:
+                continue
+            out = f2 if out is None else out + f2
+        return out
+
+    def _attach_contribution(self, ip: int, contribution: RowContribution,
+                             width: np.ndarray | int = 0) -> None:
+        """Append ``contribution`` to phase ip's row block, drawn on ``width``
+        (WP-2380).
+
+        The seam a later structure factor plugs into, and the one the tests
+        attach a stub through.  Called between compile and the first
+        evaluation, like every frozen-per-stage fill: the phase's scalar memo
+        is emptied so no |F|² cached without it is reused.  A family this
+        stage did not build is refused rather than drawn on no windows.
+        """
+        cp = self.phases[ip]
+        fams = np.unique(np.asarray(width, dtype=np.int64))
+        if np.any(fams == 1) and cp.batch_mag is None:
+            raise ValueError(
+                f"phase {ip}: a contribution drawn on the magnetic width "
+                f"family, which this stage did not build (WP-1343's "
+                f"mag_split is off)")
+        if np.any((fams != 0) & (fams != 1)):
+            raise ValueError(f"phase {ip}: width families are 0 and 1, "
+                             f"got {sorted(int(f) for f in fams)}")
+        cp.rows = self._rows(ip).with_contribution(contribution, width)
+        if cp.scalar_cache is not None:
+            cp.scalar_cache = {}
 
     def _po_factors(self, ip: int, values: dict[str, float], cell: tuple
                     ) -> np.ndarray | None:
@@ -3056,8 +3263,12 @@ class CompiledModel:
         forward, the derivative bases, the column builders and the solver's
         refusal cannot disagree about which draw this stage is doing.  False
         is the off state and the pre-WP-1343 code path.
+
+        Read off the row block's width slot (WP-2380): a phase draws on the
+        magnetic family exactly where some contribution's slot names it, and
+        ``compile_model`` writes that slot only where it built the family.
         """
-        return self.phases[ip].batch_mag is not None
+        return self._rows(ip).draws(1)
 
     def rietveld_factor(self, ip: int, values: dict[str, float]) -> np.ndarray:
         """m·Lp·A·R per reflection of phase ``ip`` on the primary line.
@@ -3150,7 +3361,8 @@ class CompiledModel:
                 _COLUMN_BATCH.reset(token)
         xp = get_backend()
         cp = self.phases[ip]
-        if component and cp.batch_mag is None:
+        split = self.mag_split(ip)
+        if component and not split:
             raise ValueError(
                 f"phase_peaks(component={component}) on phase {ip}, whose "
                 f"second frozen family was not built: this stage's magnetic "
@@ -3215,10 +3427,13 @@ class CompiledModel:
             def f2_key():
                 return (cell_key(), self._atom_key(ip, values))
 
-            if cp.batch_mag is None:
+            # WP-2380: each component draws the contributions whose width
+            # slot names its family (``RowBlock.width``).  With one family
+            # that is every contribution, the total |F|².
+            if not split:
                 f2 = self._memo(
                     cp, "f2", f2_key,
-                    lambda: self._total_f2(ip, d, values, cell))
+                    lambda: self._family_f2(ip, 0, d, values, cell))
                 # the extinction variable reads the same array it always did
                 f2_ext = f2
             else:
@@ -3230,12 +3445,12 @@ class CompiledModel:
                 # actually evaluated.
                 f2_nuc = self._memo(
                     cp, "f2", f2_key,
-                    lambda: self._nuclear_f2(ip, d, values, cell))
+                    lambda: self._family_f2(ip, 0, d, values, cell))
                 f2_m = None
                 if component or not cp.skip_extinction:
                     f2_m = self._memo(
                         cp, "f2mag", f2_key,
-                        lambda: self._magnetic_f2(ip, d, values, cell))
+                        lambda: self._family_f2(ip, 1, d, values, cell))
                 f2 = f2_nuc if component == 0 else f2_m
                 f2_ext = f2_nuc if cp.skip_extinction else f2_nuc + f2_m
             # multiplicity lifted onto the backend: a frozen numpy factor in a
@@ -5699,6 +5914,84 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
 
 
 # ----------------------------------------------------------------------
+def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
+               gen_min: float, source):
+    """Every reflection row of one phase, filled by its two tracks (WP-2380).
+
+    Returns ``(refl, satellites, magnetic_mask, magnetic_group)``: the merged
+    reflection list, WP-1326's satellite set (``None`` without k), and
+    WP-1327's (N,) nuclear mask and magnetic group (``None`` without a
+    moment this source sees).  The refusals are reached here, with their
+    messages unchanged: ``refuse_moment_model_with_k`` (the schema's, asserted
+    again so that no route past the validator reaches both tracks) and
+    ``magnetic_wanted``'s source dispatch on ``MAGNETIC_SOURCE_KINDS``.
+
+    WP-1326: a declared propagation vector adds the satellites at Q = H ± k
+    as a second ReflectionSet, frozen here with the nuclear one and merged
+    into a single list (see ``CompiledPhase.satellites``).  The generation
+    runs over the reciprocal *lattice* and applies no glide/screw absence —
+    those are conditions on the nuclear structure factor, which a satellite
+    does not have.
+
+    WP-1327: a magnetic space group generally drops the parent's glide and
+    screw operations, so a k = 0 magnetic structure puts intensity on
+    reciprocal-lattice points the nuclear structure factor forbids —
+    Cr₂WO₆'s (0 0 1) and (1 0 2), its two strongest 4 K peaks, are both
+    there.  Those rows are not in the nuclear list at all, so they are
+    generated and merged, with a mask that keeps the nuclear term at exactly
+    zero on them (which is the absence condition, not a tolerance).  Only for
+    a phase that declares a moment; every other phase enumerates the list it
+    always did.
+    """
+    satellites = None
+    if phase.propagation_vector is not None:
+        # at most one of the two tracks fills a phase: the schema refuses a
+        # k beside a moment model, and the fill asserts it with that refusal
+        refuse_moment_model_with_k(
+            phase.name, [f for f in MOMENT_MODEL_FIELDS
+                         if getattr(phase, f, None) is not None])
+        satellites = satellite_reflections(
+            phase.space_group, cell, lam_gen, hi_eff,
+            phase.propagation_vector, two_theta_min=gen_min)
+        refl = merge_satellites(refl, satellites)
+    magnetic_mask = magnetic_group = None
+    if magnetic_wanted(phase, source):
+        magnetic_group = phase.magnetic_symmetry.group()
+        extra = magnetic_reflections(
+            group, cell, lam_gen, hi_eff, two_theta_min=gen_min,
+            magnetic_group=magnetic_group)
+        refl, magnetic_mask = merge_magnetic(refl, extra)
+    return refl, satellites, magnetic_mask, magnetic_group
+
+
+def _row_block(refl, nuclear_support: np.ndarray | None, *, magnetic: bool,
+               mag_split: bool) -> RowBlock:
+    """The phase's :class:`RowBlock` over the merged list ``refl`` (WP-2380).
+
+    The harmonic label is the list's ``satellite_order`` where it has one and
+    0 on every row otherwise.  The nuclear contribution carries
+    ``nuclear_support`` (``None`` for a phase with neither track); the
+    magnetic one, present where ``magnetic_wanted`` held, carries none, its
+    structure factor being zero by symmetry wherever the group forbids it.
+    Each is drawn on the phase's own family, the magnetic one on WP-1343's
+    where ``mag_split`` built it.
+    """
+    n = len(refl)
+    harmonic = (np.zeros(n, dtype=np.int64) if refl.satellite_order is None
+                else np.asarray(refl.satellite_order, dtype=np.int64))
+    contributions = [RowContribution("nuclear",
+                                     CompiledModel._nuclear_structure_f2,
+                                     nuclear_support)]
+    families = [0]
+    if magnetic:
+        contributions.append(RowContribution(
+            "magnetic", CompiledModel._magnetic_structure_f2, None))
+        families.append(1 if mag_split else 0)
+    width = np.tile(np.asarray(families, dtype=np.int64), (n, 1))
+    return RowBlock(harmonic=harmonic, contributions=tuple(contributions),
+                    width=width)
+
+
 def magnetic_wanted(phase, source) -> bool:
     """Whether this phase's moment contributes to *this* pattern (WP-1327).
 
@@ -6496,35 +6789,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                 refl = _omit_reflections(generate_reflections(
                     group, cell, lam_gen, two_theta_max=min(hi_eff + widest, 180.0),
                     two_theta_min=max(gen_min - widest, 0.05)))
-        # WP-1326: a declared propagation vector adds the satellites at
-        # Q = H ± k as a second ReflectionSet, frozen here with the nuclear one
-        # and merged into a single list (see ``CompiledPhase.satellites``).
-        # The generation runs over the reciprocal *lattice* and applies no
-        # glide/screw absence — those are conditions on the nuclear structure
-        # factor, which a satellite does not have.  The schema refuses a k
-        # beside a moment model, so at most one of the two branches runs.
-        satellites = None
-        if phase.propagation_vector is not None:
-            satellites = satellite_reflections(
-                phase.space_group, cell, lam_gen, hi_eff,
-                phase.propagation_vector, two_theta_min=gen_min)
-            refl = merge_satellites(refl, satellites)
-        # WP-1327: a magnetic space group generally drops the parent's glide
-        # and screw operations, so a k = 0 magnetic structure puts intensity
-        # on reciprocal-lattice points the nuclear structure factor forbids —
-        # Cr₂WO₆'s (0 0 1) and (1 0 2), its two strongest 4 K peaks, are both
-        # there.  Those rows are not in the nuclear list at all, so they are
-        # generated and merged, with a mask that keeps the nuclear term at
-        # exactly zero on them (which is the absence condition, not a
-        # tolerance).  Only for a phase that declares a moment; every other
-        # phase enumerates the list it always did.
-        magnetic_mask = magnetic_group = None
-        if magnetic_wanted(phase, instrument.source):
-            magnetic_group = phase.magnetic_symmetry.group()
-            extra = magnetic_reflections(
-                group, cell, lam_gen, hi_eff, two_theta_min=gen_min,
-                magnetic_group=magnetic_group)
-            refl, magnetic_mask = merge_magnetic(refl, extra)
+        # WP-2380: the row block's rows — every reflection row of the phase,
+        # main reflections included — filled by the two tracks
+        # (``_fill_rows``); the block itself is built once the windows are.
+        refl, satellites, magnetic_mask, magnetic_group = _fill_rows(
+            phase, group, refl, cell, lam_gen, hi_eff, gen_min,
+            instrument.source)
         f_anom = None
         # The source decides the radiation, exactly as it decides f_anom: a
         # neutron source resolves bound coherent scattering lengths instead of
@@ -6754,10 +7024,18 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                            win_mag=win_mag, fcj_n_mag=fcj_n_mag,
                            peq=None if frame is None else PhasePeakEquations(eqs, frame),
                            window_slack_shape=slack_shape)
+        # WP-2380: the row block, and ``nuclear_mask`` as its nuclear
+        # support (the same array) for the readers outside this module
+        support = None
         if satellites is not None:
-            cp.nuclear_mask = (~refl.is_satellite).astype(np.float64)
+            support = (~refl.is_satellite).astype(np.float64)
         if magnetic_mask is not None:
-            cp.nuclear_mask = magnetic_mask
+            support = magnetic_mask
+        cp.rows = _row_block(refl, support,
+                             magnetic=magnetic_mask is not None,
+                             mag_split=mag_split)
+        cp.nuclear_mask = cp.rows.contributions[0].support
+        if magnetic_mask is not None:
             cp.magnetic = compile_magnetic_sites(phase, sites.ops)
             if cp.magnetic is not None and len(refl.index):
                 stol_hi = 0.5 / float(np.min(d_spacings(refl.index, *cell)))
