@@ -1056,4 +1056,4 @@ def write_bodies(into: _Path = GENERATED_DIR) -> None:
     for name, build in BODIES.items():
         path, text = into / name, build()
         if not path.exists() or path.read_text(encoding="utf-8") != text:
-            path.write_text(text, encoding="utf-8")
+            path.write_text(text, encoding="utf-8", newline="\n")

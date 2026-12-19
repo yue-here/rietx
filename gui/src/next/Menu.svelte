@@ -45,6 +45,14 @@
     }
     return out;
   }
+  /** Whether a group's heading takes a rule above it: every group but one
+   *  that opens the menu or already follows a separator, so the groups are
+   *  told apart by structure as a platform menu's sections are (Yue,
+   *  2026-12-18: "Can we use structural elements instead to separate them
+   *  out?"). */
+  export function ruledAbove(blocks: readonly MenuBlock[], i: number): boolean {
+    return i > 0 && blocks[i - 1] !== "-";
+  }
   let menus = 0;
   /** Where the menu opens: `x` is its left edge, or its right edge under `align: "right"`. */
   export type MenuAt = { x: number; y: number; align?: "left" | "right" };
@@ -201,9 +209,10 @@
     {:else if "heading" in block}
       <!-- the heading names the group for a screen reader, and is no row. It is
            an h3 for the page's heading role, and hidden so it is read once,
-           as the group's name -->
+           as the group's name. A rule above it parts it from the group before -->
       <!-- svelte-ignore a11y_hidden -->
       <div class="group" role="group" aria-labelledby="{uid}-{inSub ? 's' : ''}{i}">
+        {#if ruledAbove(menuBlocks(list), i)}<div class="sep" aria-hidden="true"></div>{/if}
         <h3 class="heading" id="{uid}-{inSub ? 's' : ''}{i}" aria-hidden="true">{block.heading}</h3>
         {#each block.rows as entry (entry.id)}
           {@render row(entry, inSub)}
@@ -336,13 +345,16 @@
 
   /* a group's heading: the page's heading role (`h3`, the words' size and
      the heading weight, which move with density; gui/STYLE.md § Type) in the
-     muted ink, its words on the labels' edge (the tick's column, 16px, and
-     the row's gap and padding, 6px each). It was the step below the words,
-     which no density moved (Yue, 2026-12-17: "I don't like the small text
-     for the plans and rietx preset headings") */
+     muted ink. It was the step below the words, which no density moved (Yue,
+     2026-12-17: "I don't like the small text for the plans and rietx preset
+     headings"). Weight alone did not part it from the rows (Yue, 2026-12-18:
+     "It's almost impossible to see the difference between the heading and the
+     actual plans"), so structure does: a rule above each group after the
+     first (`ruledAbove`), and the heading set out to the tick's column, the
+     row's own padding, so the rows hang under it */
   .heading {
     margin: 0;
-    padding: 6px 10px 2px 28px;
+    padding: 6px 10px 2px 6px;
     color: var(--muted);
     white-space: nowrap;
   }

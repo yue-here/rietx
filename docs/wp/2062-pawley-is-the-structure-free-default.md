@@ -159,6 +159,13 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-19, from [2392](2392-approval-and-auto-modes.md) (an agent trial): one phase fitted as
+  Pawley inside a Rietveld fit is reported as unseen.** On the Na2Ca3Al2F14 pattern the agent set
+  `phases[1].intensities = "pawley"` for CaF2 and ran one stage freeing that phase's `cell.a` and
+  `lor_size`. The result carries `PHASE_UNCONSTRAINED`: "scale was at most 0σ from zero", both
+  parameters held, and the advice to take the phase out. CaF2's lines are plain in the data.
+  Running the project's whole plan from that state gave no such row. Not reproduced outside the
+  trial. Check what `refine._answer_significance` reads for such a phase.
 - **2026-11-19, from WP-2017 group J (PR #1577, Q14): Le Bail's doublet-weight gap and FAP's
   Rwp.** With the Kα2/Kα1 weight free in every mode, Le Bail read it 4.3 and 11 plain esds
   below Rietveld and Pawley on FAP and SRM 1976a, and its FAP Rwp sits above Rietveld's. No

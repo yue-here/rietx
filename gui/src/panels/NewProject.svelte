@@ -81,6 +81,11 @@
   const anodes = $derived<any[]>(capabilities?.anodes ?? []);
   const readerOptions = $derived<any[]>(capabilities?.reader_options ?? []);
   const reason = $derived(blocked(wiz));
+  /** The footer's line: why Create is off, unless the pattern's own box
+   *  already asks for the file, so the dialog never says it twice (Yue,
+   *  2026-12-18: "choose a pattern file is written twice"). Create's hover
+   *  still gives the reason. */
+  const footReason = $derived(wiz.pattern ? reason : "");
   const cellReason = $derived(cellBlocked(wiz.cellDraft));
   const CELL_GLYPH: Record<string, string> = { alpha: "α", beta: "β", gamma: "γ" };
 
@@ -273,12 +278,14 @@
       <div class="nlabel">Pattern</div>
       <div class="nbody">
         {#if !wiz.pattern}
-          <div class="slot">
-            <label class="file">
-              <input type="file" onchange={(e) => upload("pattern", e)} />
-              <span>{staging === "pattern" ? "Reading…" : "Choose a pattern file…"}</span>
-            </label>
-          </div>
+          <!-- the dashed box is the one control, as the prototype draws it: a
+               button inside it was a second box saying the same thing (Yue,
+               2026-12-18: "Choose a pattern file button is a button within a
+               box. Do we need both?") -->
+          <label class="slot">
+            <input type="file" onchange={(e) => upload("pattern", e)} />
+            <span>{staging === "pattern" ? "Reading…" : "Choose a pattern file…"}</span>
+          </label>
         {:else}
           <div class="line">
             <span class="mono fname">{wiz.pattern.filename}</span>
@@ -324,7 +331,7 @@
                 && wiz.pattern.format.options.includes(o.name)) as opt (opt.name)}
               <label class="inline">
                 <Help for="reader_options:{opt.name}">{opt.name}</Help>
-                <input class="mono" value={wiz.readerOptions[opt.name] ?? ""}
+                <input class="textfield mono" value={wiz.readerOptions[opt.name] ?? ""}
                   inputmode={opt.kind === "int" ? "numeric" : undefined}
                   onchange={(e) => rereadPattern(opt.name,
                     (e.currentTarget as HTMLInputElement).value.trim())} />
@@ -377,7 +384,7 @@
           <div class="tc">
             <label class="inline">
               <span class="muted">Space group</span>
-              <input class="mono" bind:value={wiz.cellDraft.symbol} onchange={lookupSymbol} />
+              <input class="textfield mono" bind:value={wiz.cellDraft.symbol} onchange={lookupSymbol} />
             </label>
             {#if wiz.cellDraft.facts}
               <p class="muted">{wiz.cellDraft.facts.setting}; {wiz.cellDraft.facts.constraints}</p>
@@ -386,7 +393,7 @@
                   <label class="fld">
                     <span class="muted"><Help for="parameters:phases.*.cell.{name}"
                       >{CELL_GLYPH[name] ?? name}</Help>{name in CELL_GLYPH ? " (°)" : " (Å)"}</span>
-                    <input class="mono" bind:value={wiz.cellDraft.cell[name]} />
+                    <input class="textfield mono" bind:value={wiz.cellDraft.cell[name]} />
                   </label>
                 {/each}
               </div>
@@ -468,7 +475,7 @@
                     {/each}
                   </select>
                 {:else}
-                  <input class="mono" value={wiz.values[f.name] ?? ""}
+                  <input class="textfield mono" value={wiz.values[f.name] ?? ""}
                     placeholder={f.kind === "optnumber" ? "default" : ""}
                     oninput={(e) => setValue(f.name, (e.currentTarget as HTMLInputElement).value)} />
                 {/if}
@@ -500,15 +507,15 @@
         <label class="fld">
           <span class="muted">Name</span>
           <span class="pjn">
-            <input class="mono" value={wiz.name}
+            <input class="textfield" value={wiz.name}
               oninput={(e) => { wiz.name = (e.currentTarget as HTMLInputElement).value; wiz.nameSet = true; }} />
-            <span class="muted mono">.rex</span>
+            <span class="muted">.rex</span>
           </span>
         </label>
         <label class="fld">
           <span class="muted">Where</span>
           <span class="pjn">
-            <input class="mono" value={wiz.where}
+            <input class="textfield" value={wiz.where}
               oninput={(e) => { wiz.where = (e.currentTarget as HTMLInputElement).value; wiz.whereSet = true; }} />
             <button class="ghost" onclick={() => (picking = true)}>Browse…</button>
           </span>
@@ -518,9 +525,10 @@
 
     {#if error}<p class="bad">{error}</p>{/if}
     <footer class="npf">
-      <span class="muted reason">{reason}</span>
+      <span class="muted reason">{footReason}</span>
       <button class="ghost" onclick={onclose}>Cancel</button>
-      <button disabled={!!reason || busy || creating} onclick={create}>Create project</button>
+      <button disabled={!!reason || busy || creating} title={reason || undefined}
+        onclick={create}>Create project</button>
     </footer>
   </div>
 </div>
@@ -589,13 +597,36 @@
     margin: 0;
   }
 
+  /* the dashed box is the control: the whole box takes the click, the hover
+     ground and the focus ring, and its words are the ink */
   .slot {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 52px;
     border: 1px dashed var(--line);
     border-radius: 8px;
+    color: var(--fg);
+    cursor: pointer;
+  }
+
+  .slot > input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+
+  .slot:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  @media (hover: hover) {
+    .slot:hover {
+      background: var(--hover);
+    }
   }
 
   .line {

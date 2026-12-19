@@ -102,11 +102,23 @@ describe("the Change space group dialog's list", () => {
     const field = await open();
     await type(field, "176");
     expect(rows().map((r) => [...r.children].map((c) => c.textContent!.trim())))
-      .toEqual([["176", "P63/m", "", "hexagonal"]]);
+      .toEqual([["176", "P63/m", "hexagonal"]]);
     rows()[0].click();
     await settle();
     expect(field.value).toBe("P 63/m");
     expect(preview).toHaveBeenCalledWith(0, "P 63/m");
+  });
+
+  it("heads its three columns, outside the options a reader walks (round 3)", async () => {
+    const field = await open();
+    await type(field, "227");
+    const head = document.querySelector<HTMLElement>("#sg-list .head")!;
+    expect([...head.children].map((c) => c.textContent)).toEqual(["No.", "Symbol", "Crystal system"]);
+    expect(head.getAttribute("aria-hidden")).toBe("true");
+    expect(head.getAttribute("role")).toBeNull();
+    // a setting is a muted word in the symbol's column, after the symbol
+    expect(rows().map((r) => [...r.children].length)).toEqual([3, 3]);
+    expect(rows()[1].children[1].querySelector(".set")!.textContent).toBe("origin choice 2");
   });
 
   it("shows both settings of a symbol, each named, and previews the one walked to", async () => {
