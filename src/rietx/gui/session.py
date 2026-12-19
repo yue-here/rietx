@@ -68,7 +68,7 @@ from ..optimize.cancel import CancelToken, RefinementCancelled
 from ..optimize.least_squares import DEFAULT_SOLVER
 from ..params.expression import FUNCTIONS, REFLECTION_FUNCTIONS
 from ..params.vector import VAR_PREFIX
-from ..project import PROJECT_JSON, Project
+from ..project import HISTORY_FILE, PROJECT_JSON, Project
 from ..refine import (
     _VERSION,
     NoPhasesError,
@@ -4481,6 +4481,15 @@ class GuiSession:
         }
         return {"result": payload}
 
+    def result_whole(self) -> dict:
+        """The last result as ``RefinementResult`` dumps it, curves included.
+
+        For a Python caller, which validates it back into the class
+        (:meth:`rietx.gui.attached.OpenProject.result`).  The page reads
+        :meth:`result` and :meth:`result_curves`.
+        """
+        return self._need_result().model_dump(mode="json")
+
     def result_curves(self) -> Packed:
         """Every channel of the pattern, and the last fit's curves on the ones it kept.
 
@@ -4707,6 +4716,92 @@ class GuiSession:
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
         return {"head": p.refinement._head_id, **self.params()}
+
+    def history_propose(self, body: dict) -> dict:
+        """Add steps made in a copy of this project as a branch, head unmoved.
+
+        ``copy`` is the copy's path, ``node`` its step to offer and ``why`` the
+        sentence shown beside it (WP-2390).  This process is the project's one
+        writer, so it reads the copy's log and appends the steps under its own
+        ids.  A step is shared when the two records agree whole, so a copy
+        taken before the person went on still lands where it began.  The state
+        of each step is built once before any is added, since a step that does
+        not build is one the person could not take.
+        """
+        from ..history.tree import RefinementTree
+        from ..refine import Refinement, _refined_state
+        from ..schemas.project import ProjectDoc
+        from .attached import PROPOSED_FROM_NOTE, PROPOSED_NOTE
+
+        p = self._need_project()
+        why = str(_need(body, "why")).strip()
+        if not why:
+            raise GuiError("say why in a sentence: it is what the person reads "
+                           "beside the branch", where=["why"])
+        path = Path(str(_need(body, "copy")))
+        try:
+            theirs = RefinementTree.load(path / HISTORY_FILE)
+            doc = ProjectDoc.model_validate_json(
+                (path / PROJECT_JSON).read_text(encoding="utf-8"))
+            tip = theirs.resolve(str(body.get("node") or "head"))
+        except (OSError, ValueError, KeyError) as exc:
+            raise GuiError(f"{path} does not read as a project: {exc}",
+                           code="NOT_A_COPY", where=["copy"]) from None
+        with self._cond:
+            self._require_idle()
+            tree, head = p.history, p.refinement._head_id
+            ours = {n.model_dump_json(exclude=_AFTER_COMMIT): n.id
+                    for n in tree.nodes.values()}
+            same = {n.id: ours.get(n.model_dump_json(exclude=_AFTER_COMMIT))
+                    for n in theirs.nodes.values()}
+            if (theirs.header.tree_id != tree.header.tree_id
+                    or theirs.root is None or same[theirs.root.id] is None):
+                raise GuiError(
+                    f"{path} is not a copy of the project open here "
+                    f"({p.path}); work in the one live.copy() returns",
+                    code="NOT_A_COPY", status=409, where=["copy"])
+            wanted = theirs.ancestors(tip)  # a merge's second parent comes too
+            new = [theirs.nodes[k] for k in theirs.order
+                   if k in wanted and same[k] is None]
+            if not new:
+                raise GuiError(
+                    f"{tip} is a step this project already has, so there is "
+                    "nothing to propose: fit or edit the copy first, through "
+                    "its own .refinement", code="NOTHING_NEW", status=409,
+                    where=["node"])
+            for node in new:
+                try:
+                    with _refined_state():
+                        Refinement(node.state.structure, node.state.instrument)
+                except ValueError as exc:
+                    raise GuiError(f"{node.id} does not build: {exc}",
+                                   code="MODEL_REFUSED", where=["node"]) from None
+            differ = {
+                name: [getattr(p.doc, name), getattr(doc, name)]
+                for name in ("mode", "two_theta_limits", "excluded_regions")
+                if getattr(p.doc, name) != getattr(doc, name)}
+            label = why + "".join(f" (made with {name} = {pair[1]})"
+                                  for name, pair in differ.items())
+            added = []
+            for node in new:
+                mine = tree.add(
+                    parents=[same[q] for q in node.parents if same.get(q)],
+                    action=node.action, state=node.state, metrics=node.metrics,
+                    diagnostics=node.diagnostics, label=node.label)
+                same[node.id] = mine.id
+                added.append(mine.id)
+            tree.annotate(added[-1], label=label,
+                          notes={PROPOSED_NOTE: why, PROPOSED_FROM_NOTE: str(path)},
+                          refs={"head": head})
+        parent = tree.nodes[added[0]].parents[0]
+
+        def rwp(node_id):
+            stats = tree.nodes[node_id].metrics.statistics
+            return None if stats is None else stats.rwp
+
+        return {"nodes": added, "node": added[-1], "parent": parent, "why": why,
+                "rwp_before": rwp(parent), "rwp": rwp(added[-1]),
+                "settings_differ": differ}
 
     def history_branch(self, body: dict) -> dict:
         """Check a node out **and name it** — which is what a branch is here.
@@ -5064,6 +5159,11 @@ def _viewed(diagnostics: list) -> list[dict]:
     items = [d.model_dump(mode="json") for d in diagnostics]
     _view_fields(diagnostics, items)
     return items
+
+
+#: What a node's record gains after its commit, through ``tree.annotate``: a
+#: step the person named is still the step the copy holds.
+_AFTER_COMMIT = {"label", "notes", "scores"}
 
 
 def tree_payload(tree) -> dict:
