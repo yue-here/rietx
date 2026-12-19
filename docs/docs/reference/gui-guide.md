@@ -42,11 +42,12 @@ all survive a look at another tab.
 (`Ctrl` off a Mac). One of the graphs and the model always stays, so the toggle
 of the last one showing is disabled. What is hidden or maximised is not kept.
 The width of the model and the height of the bottom panel are kept with the
-project, and double-clicking a sash resets it. The model opens wide enough for the project's atom table,
-and at least 785 px wide. An anisotropic atom's displacement matrix counts
-only when the project has one. The graphs keep their floor, so in a narrow
-window the table scrolls sideways. The Peaks and indexing workflow opens the
-model at 952 px for its candidate table. A width you dragged wins over both.
+project, and double-clicking a sash resets it. The model opens wide enough for
+the project's atom table, and at least 785 px wide. In a wide window it also
+leaves room for refined coordinates, which are longer. The graphs keep their
+floor, so in a narrow window the table scrolls sideways. The Peaks and indexing
+workflow opens the model at 952 px for its candidate table. A width you dragged
+wins over both.
 
 Below an 817 px window the graphs and the model cannot both meet their floors,
 382 px of graph and 435 px of model, so they stack. The graphs go on top and
@@ -440,9 +441,10 @@ heading has a box that frees or fixes every member at once; it shows a dash when
 only some are free. The atom table's column headings carry the same kind of box
 for every position, every occupancy and every Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
-An anisotropic atom's displacement matrix has one box, left of its brackets.
-It frees or fixes every element the site symmetry allows. To refine one element
-alone, use the matrix's own `⋯` or its right-click menu. With `Staged` chosen in the action bar, a group shows the plan stage that
+An anisotropic atom's displacement matrix stands one step in, under its atom.
+The box beside Uᵢⱼ frees or fixes every element the site symmetry allows, and
+a press on Uᵢⱼ folds the matrix away. To refine one element alone, use the
+matrix's own `⋯` or its right-click menu. With `Staged` chosen in the action bar, a group shows the plan stage that
 frees it in place of its box.
 
 A row that cannot be freed has no box. It carries a mark naming the reason it is
@@ -528,9 +530,11 @@ counts them.
 ### Changing the model
 
 A value goes through the parameter table: a lattice parameter, an occupancy, a
-Biso or a profile term. A species, a label, an atom added or removed, the
-geometry or the space group changes what the table contains, so it goes as a
-whole validated model and is offered on a menu.
+Biso or a profile term. An atom's label and species are edited in its row as a
+number is, and wait for Apply. `Tab` moves from the label to the species. A
+label the phase already has, or a species with no form factor (no scattering
+length in a neutron project), is refused where you typed it. An atom added or
+removed, the geometry or the space group is offered on a menu.
 
 | Where | Item | Does |
 |---|---|---|
@@ -538,10 +542,9 @@ whole validated model and is offered on a menu.
 | | `Change space group…` | a dialog that previews what the change would invalidate before it commits; typing a number or part of a symbol narrows its list of every setting, each with its crystal system |
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
-| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Rename…`, `Change species…` | the atom's label and species |
-| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom, in brackets. Each element is named, from U₁₁ to U₂₃. A free element shows its value, and an element the site ties names what it equals |
-| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
+| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
+| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
 | the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
 
 These items wait while edits are pending, since a model edit would leave them

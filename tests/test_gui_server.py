@@ -6557,3 +6557,130 @@ def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_
     assert status == 200, payload
     assert not {r["path"]: r for r in payload["parameters"]}["vars.Bf"]["vary"]
 
+
+
+def test_typed_names_land_with_the_rest_of_the_apply(blank, tmp_path, pattern_file):
+    """An atom's label and species are one arm of the Parameters Apply (WP-2388).
+
+    Both are typed in the atom's row and wait for Apply beside its numbers, so
+    they land as one ``edit_model`` node after the other arms' nodes.  A tie
+    and a hold on a renamed atom keep it.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "names.rex", pattern_file)
+    biso = "phases.0.atoms.1.biso"
+    assert client.patch("/api/params", {
+        "ties": {biso: "= phases.0.atoms.0.biso"},
+        "hold": {"phases.0.atoms.1.occ": True}})[0] == 200
+    nodes = len(project.history.nodes)
+
+    status, out = client.patch("/api/params", {
+        "values": {"phases.0.atoms.0.biso": 0.41},
+        "atoms": {"phases.0.atoms.1": {"label": " B2 ", "species": "C"}}})
+    assert status == 200, out
+    assert out["changed"]["atoms"] == {
+        "phases.0.atoms.1": {"label": " B2 ", "species": "C"}}
+    assert [n.action.kind for n in project.history.nodes.values()][nodes:] == [
+        "set_value", "edit_model"]
+    atom = project.refinement.structure.phases[0].atoms[1]
+    assert (atom.label, atom.species) == ("B2", "C")
+    rows = {r["path"]: r for r in out["parameters"]}
+    assert rows[biso]["tie"]["user"] and rows[biso]["value"] == pytest.approx(0.41)
+    assert "phases.0.atoms.1.occ" in project.refinement._user_holds
+
+
+@pytest.mark.parametrize("field, text, says", [
+    ("label", "", "An atom needs a label."),
+    ("label", "B.1", "may not hold"),
+    ("label", "7", "needs a letter"),
+    ("label", "La", "is called La"),
+    ("species", "Xx", "No form factor for 'Xx'"),
+    ("species", "", "Type an element or an ion"),
+])
+def test_a_refused_name_is_refused_at_the_check_and_at_apply(
+        blank, tmp_path, pattern_file, field, text, says):
+    """``POST /api/params/atoms`` answers before Apply, in the same words, and
+    each refusal names the field the panel draws red (WP-2388)."""
+    session, client = blank
+    project = _open(session, tmp_path / "refused.rex", pattern_file)
+    before = _untouched(project)
+    assert project.refinement.structure.phases[0].atoms[0].label == "La"
+    atoms = {"phases.0.atoms.1": {field: text}}
+    for status, payload in (client.post("/api/params/atoms", {"atoms": atoms}),
+                            client.patch("/api/params", {"atoms": atoms, "values": {
+                                "phases.0.atoms.0.biso": 0.41}})):
+        assert status == 400, payload
+        assert says in payload["error"]["message"]
+        assert payload["error"]["where"] == [f"phases.0.atoms.1.{field}"]
+        assert payload["error"]["details"][0]["arm"] == "atoms"
+    assert _untouched(project) == before
+
+
+def test_the_name_check_commits_nothing_and_refuses_what_it_cannot_read(
+        blank, tmp_path, pattern_file):
+    session, client = blank
+    project = _open(session, tmp_path / "check.rex", pattern_file)
+    before = _untouched(project)
+    assert client.post("/api/params/atoms", {
+        "atoms": {"phases.0.atoms.1": {"label": "B9", "species": "B3+"}}})[0] == 200
+    assert client.post("/api/params/atoms", {
+        "atoms": {"phases.0.atoms.9": {"label": "B9"}}})[0] == 404
+    for bad in ({"phases.0.atoms.1": {"x": "0.1"}}, {"phases.0.atoms.1": {}},
+                {"phases.0.atoms.1": "B9"}, {"phases.0.atoms.1": {"label": 3}}):
+        assert client.post("/api/params/atoms", {"atoms": bad})[0] == 400
+    # a swap in one edit would carry each atom's holds and ties to the other
+    assert client.post("/api/params/atoms", {"atoms": {
+        "phases.0.atoms.0": {"label": "B"}, "phases.0.atoms.1": {"label": "La"}}})[0] == 400
+    assert _untouched(project) == before
+
+
+def test_a_rename_reaches_the_records_that_name_atoms_by_label():
+    """A rigid body lists its members by label, in five places (WP-2388)."""
+    from types import SimpleNamespace
+
+    from rietx.crystallography.bodies import body_from_atoms
+    from rietx.gui.session import _named_structure
+    from rietx.schemas.structure import BodyTorsion
+
+    structure, instrument = perturbed_models()
+    phase = structure.phases[0]
+    one = phase.atoms[1]
+    phase.atoms = [phase.atoms[0], *(
+        one.model_copy(deep=True, update={
+            "label": f"B{k}", "x": rx.Parameter(value=0.2 + 0.1 * k),
+            "y": rx.Parameter(value=0.3 + 0.05 * k * k), "z": rx.Parameter(value=0.1 * k)})
+        for k in range(1, 5))]
+    body = body_from_atoms(phase, ["B1", "B2", "B3", "B4"], "unit")
+    body.torsions = [BodyTorsion(name="t", axis=("B1", "B2"), moves=["B3"])]
+    phase.rigid_bodies = [body]
+    renamed = _named_structure(SimpleNamespace(structure=structure, instrument=instrument), {
+        "phases.0.atoms.1": {"label": "C1"}, "phases.0.atoms.3": {"label": "C3"}})
+    moved = renamed.phases[0].rigid_bodies[0]
+    assert moved.atoms == ["C1", "B2", "C3", "B4"]
+    assert moved.torsions[0].axis == ("C1", "B2") and moved.torsions[0].moves == ["C3"]
+    assert structure.phases[0].rigid_bodies[0].atoms[0] == "B1"   # a copy
+
+
+@pytest.mark.parametrize("text, xray, neutron", [
+    ("Pu", True, False),      # an X-ray form factor, no natural-abundance b
+    ("Fe+3", False, True),    # the sign-first charge the neutron table reads
+    ("Ca2+", True, True),
+])
+def test_a_species_is_looked_up_for_the_projects_own_radiation(text, xray, neutron):
+    """The fit reads neutron scattering lengths on a neutron source, so the name
+    check does too (WP-2388)."""
+    from types import SimpleNamespace
+
+    from rietx.gui.session import GuiError, _named_structure
+
+    structure, _ = perturbed_models()
+    for kind, takes in (("xray_cw", xray), ("neutron_cw", neutron), ("neutron_tof", neutron)):
+        ref = SimpleNamespace(structure=structure, instrument=SimpleNamespace(
+            source=SimpleNamespace(kind=kind)))
+        typed = {"phases.0.atoms.1": {"species": text}}
+        if takes:
+            assert _named_structure(ref, typed).phases[0].atoms[1].species == text
+        else:
+            with pytest.raises(GuiError, match="form factor" if kind == "xray_cw"
+                               else "scattering length"):
+                _named_structure(ref, typed)

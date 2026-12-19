@@ -15,6 +15,7 @@ import pytest
 
 pytest.importorskip("playwright")
 
+from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_layout_browser import (  # noqa: E402, F401
     SNAP,
     _frames,
@@ -228,7 +229,7 @@ def test_a_run_starts_and_stops_under_a_maximised_panel(browser, gui):  # noqa: 
     _toggle(page)
     page.get_by_role("button", name=MAXIMISE, exact=True).click()
     head = client.get("/api/project")[1]["head"]
-    page.locator(".actions").get_by_role("button", name="As ticked", exact=True).click()
+    page.locator(".actions").get_by_role("button", name=TICKED_WORD, exact=True).click()
     page.locator(".actions button.refine").click()
     page.wait_for_function(
         "document.querySelector('section.console')?.textContent.includes('p.run_stage')")

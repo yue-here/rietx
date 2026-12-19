@@ -825,6 +825,12 @@
     margin-left: 0;
   }
 
+  /* and the line keeps no room for a title, so beside a model panel as wide
+     as the atom table needs its controls stay inside the graph (WP-2388) */
+  .gtitle {
+    min-width: 0;
+  }
+
   .view {
     flex: 1 1 auto;
     min-height: 0;
