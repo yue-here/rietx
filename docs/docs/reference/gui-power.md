@@ -52,12 +52,12 @@ instrument
   background.c0                         @       0
 ```
 
-```{image} ../screenshots/text-document-light.png
+```{image} ../screenshots/text-document-light.webp
 :class: only-light
 :alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
 
-```{image} ../screenshots/text-document-dark.png
+```{image} ../screenshots/text-document-dark.webp
 :class: only-dark
 :alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
@@ -83,7 +83,7 @@ Document-level keywords:
 | `mode` | `rietveld`, `lebail` or `pawley` |
 | `limits` | the fitted 2θ range, or `none` |
 | `excluded` | one excluded region, low then high; repeatable |
-| `plan` | the plan preset name |
+| `plan` | the plan preset name, `custom` for any other plan, or `none` while `Together` is chosen |
 | `tolerance` | the intermediate-stage convergence tolerance, or `none` |
 | `passes` | the Le Bail cap (`lebail_passes`); written only above 1, and absent means one pass |
 | `support` | the absent-phase hold's threshold in esds (`phase_support_sigma`), or `none` for no significance hold (a phase with no line in range is still held); written only away from 3, and absent means 3 |
@@ -117,6 +117,29 @@ narrow value from being padded into its neighbour.
 Everything after `#` is a comment. Comments do not survive a re-render: a
 document regenerated from the project has one authority, and storing your
 comments in the project would make two.
+
+### The plan, on and off
+
+The document shows what `Refine` will run. With `Staged` chosen in the action
+bar, the plan's lines are live. With `Together` chosen no plan runs, so the
+block reads `plan none` and the project's plan stands under it as comments:
+
+```text
+# Together refines every @ parameter in one fit. Uncomment the plan to run it.
+plan none
+# plan custom
+# stage scale_bkg   free phases.*.scale, instrument.background.*
+# stage cell        free phases.*.cell.*
+```
+
+The text and the action bar move together. Take the `#` off the plan's lines and
+`Staged` lights up. Select them and press `⌘/` to do that in one step. Write
+`plan none`, comment the block out or delete it, and `Together` lights up.
+`Apply` keeps the choice with the project. Where two `plan` lines are live, the
+last one counts.
+
+Turning the plan off never changes it. An edit inside a commented line does
+nothing and is gone at the next render, so turn the plan on before you edit it.
 
 ### What is safe to edit
 
@@ -264,8 +287,9 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
 | `POST /api/project/reveal` | show the project's folder in the file manager, with the platform's own command; it takes no path, and a run does not refuse it |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
-| `GET /api/params` · `PATCH /api/params` | every parameter row, and the functions a formula may call; value, vary, hold, limit, restraint and position edits, user variables (a declared one's limits too), ties, and Make equal's groups (`equal`, `tie_equal`) |
-| `POST /api/params/formula` | what a value typed as a formula would do, without doing it: `{path, formula, variables}` answers its kind (a value, a linear tie or a formula tie), the call it makes and the value it gives |
+| `GET /api/params` · `PATCH /api/params` | every parameter row, and the functions a formula may call; value, vary, hold, limit, restraint and position edits, user variables (a declared one's limits too), ties, Make equal's groups (`equal`, `tie_equal`), and atoms' labels and species (`atoms`) |
+| `POST /api/params/formula` | what a value typed as a formula would do, without doing it: `{path, formula, variables}` answers its kind (a value, a linear tie or a formula tie), the call it makes and the value it gives. A bare atom label, such as `La`, is refused. The refusal names a value it may mean, such as `La.occ` |
+| `POST /api/params/atoms` | whether an Apply would take these labels and species, `{atoms: {path: {label, species}}}`, without doing it; a refusal names the field |
 | `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it with `{preset}`, `{saved}` or `{plan}`; the presets |
 | `GET /api/plans/saved` · `POST /api/plans/saved` · `POST /api/plans/saved/delete` | the plans saved under a name, kept in the state directory so every project sees them; save `{name, plan}`, which refuses a name already saved unless `replace` is true; delete `{name}`; not behind the 409 |
 | `GET /api/plan/resolve` | the ladder: per stage, what it frees and what stays held |
@@ -286,6 +310,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is |
 | `GET /api/result` | the fit's numbers, without the curves |
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |
+| `GET /api/result/whole` | the whole `RefinementResult` as one document, curves included, as a script reads it |
 | `POST /api/preview` | the calculated curve, the background, each phase, the three residuals and the ticks at values sent in the body and never applied; writes nothing, and says whether it evaluated the last compile, resized its windows or compiled afresh. Every compile cuts the peak tails where the last fit did, so at the head's values the curve and Rwp are the fit's |
 | `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; writes nothing |
 | `GET /api/report` · `POST /api/report/apply` | the `FitReport`; run the stage one of its suggestions names |
@@ -314,6 +339,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/history` | the node graph |
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
 | `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, for Compare |
+| `POST /api/history/propose` | add the steps made in a copy of the project as a branch, the working state unmoved; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `waiting` until the person takes it |
 | `POST /api/history/checkout` · `POST /api/history/branch` | restore a state; fork from one |
 | `POST /api/history/tag` · `POST /api/history/annotate` | name a node; attach a note |
 

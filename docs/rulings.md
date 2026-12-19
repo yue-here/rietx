@@ -3,12 +3,12 @@
 This file lists the maintainer's standing rulings. A standing ruling decides cases beyond the
 one it was given on. Read it whole before you settle a call or bring one to the maintainer.
 
-The decision funnel (WP-2238) works in three steps:
+The decision funnel (WP-2238):
 
 1. A design rule ([DESIGN-RULES.md](DESIGN-RULES.md)), a CLAUDE.md or a ruling here may already
    decide the call. Then settle it on that ground and name the ground.
 2. A trigger may send the call to the maintainer. The general triggers are in his own
-   instructions file. The triggers this project adds are in § Triggers below.
+   instructions file, this project's in § Triggers below.
 3. Otherwise settle it. The `decision-check` agent checks the batch blind: give it each
    call's evidence and options, never your pick. Where that type is not registered, a
    general-purpose Opus agent follows `.claude/agents/decision-check.md`. Where the two picks
@@ -240,7 +240,7 @@ Claude, and listed under **Settled for you**.
 
 ### Rulebooks that hold their own rulings
 
-These files carry his rulings in their own text, and they are the authority there.
+These files carry his rulings and are the authority.
 
 - The audit's tiers and evidence: [generality.md § The rule](milestones/generality.md#the-rule)
   (numerical settings, rare features, the seven programs, the `caller` class, solver
@@ -252,6 +252,7 @@ These files carry his rulings in their own text, and they are the authority ther
 - Series: [series.md § The rules](milestones/series.md#the-rules) and § Ruled after the open.
 - Parametric refinement: [parametric.md § Scope](milestones/parametric.md#scope) (machinery
   for expert users on rietx's own terms, never TOPAS parity).
+- Agent access: [agent-access.md](milestones/agent-access.md#the-rules).
 - The magnetic and distortion-mode paths: Mike's rulings, marked "Ruled by Mike" on issue
   #1075 and in each WP.
 

@@ -62,15 +62,28 @@ export const EXPORT_KINDS = [
     program: "GSAS", ext: ".EXP", also: ".prm" },
 ] as const;
 
-/** One line of the export dialog's "Not exported:" list, as the server
+/** One line of the export dialog's "Cannot be exported:" list, as the server
  *  groups them (WP-2378, the maintainer's ruling of 2026-12-17): the setting,
  *  and the closest equivalent the file holds, `null` when it leaves it out. */
 export type LostItem = { setting: string; instead: string | null };
 export type LostGroup = { group: string; items: LostItem[] };
 
-/** How the file states a setting it does not state as rietx computes it. */
+/** The list's heading (Yue, 2026-12-18: "Instead of not exported, should we
+ *  say cannot be exported?"). */
+export const LOST_HEADING = "Cannot be exported:";
+
+/** How the file states a setting it does not state as rietx computes it: ""
+ *  for one it leaves out, since the heading already says so, and the closest
+ *  equivalent for one it states in part. */
 export function lostState(item: LostItem): string {
-  return item.instead ? `partly: ${item.instead}` : "not exported";
+  return item.instead ? `partly: ${item.instead}` : "";
+}
+
+/** A group's lines, those the file leaves out wholly first, so what is lost
+ *  leads and an approximation follows (Yue, 2026-12-18: "not enough to
+ *  distinguish where the eye should be drawn"). Stable within each kind. */
+export function lostFirst(items: readonly LostItem[]): LostItem[] {
+  return [...items.filter((it) => !it.instead), ...items.filter((it) => it.instead)];
 }
 
 /** The programs the one "For another program…" dialog offers (WP-2378). */
@@ -127,6 +140,23 @@ export function revealLabel(mac: boolean, windows: boolean): string {
   return mac ? "Show in Finder" : windows ? "Show in File Explorer" : "Open containing folder";
 }
 
+/** A recent project's name, with its folder where another row has the same one
+ *  (WP-2386): a menu and the palette show no path, so the two read alike. Two
+ *  folders of one name take their parents too, as far up as they differ. */
+function recentLabel(path: string, name: string,
+                     all: readonly { path: string; name: string }[]): string {
+  const stem = name.replace(/\.rex$/, "");
+  const folders = (p: string) => p.split(/[\\/]/).slice(0, -1);
+  const twins = all.filter((r) => r.name === name && r.path !== path).map((r) => folders(r.path));
+  if (!twins.length) return stem;
+  const own = folders(path);
+  const tail = (parts: string[], n: number) => parts.slice(-n).join("/");
+  let n = 1;
+  while (n < own.length && twins.some((t) => tail(t, n) === tail(own, n))) n++;
+  const where = tail(own, n);
+  return where ? `${stem} (${where})` : stem;
+}
+
 /** The File menu, in the round-6 order. */
 export function fileMenu(s: MenuState): Entry[] {
   const none = !s.hasProject;
@@ -140,7 +170,7 @@ export function fileMenu(s: MenuState): Entry[] {
     { id: "recent", label: "Open recent", disabled: !others.length,
       sub: [
         ...others.map((r) => ({
-          id: `recent:${r.path}`, label: r.name.replace(/\.rex$/, ""),
+          id: `recent:${r.path}`, label: recentLabel(r.path, r.name, s.recent),
           disabled: s.busy || !!r.missing, title: r.missing ? `Not found: ${r.path}` : r.path,
         })),
         "-",

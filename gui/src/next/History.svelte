@@ -33,7 +33,7 @@
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import {
     DETAILS_W, DIFF_W, diffMetrics, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount, restorePlan,
-    rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type RestorePlan, ROW_PX,
+    nodeName, rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type RestorePlan, ROW_PX,
   } from "./history";
   import {
     DIFF_CAP, diffRows, formatDelta, formatPercent, formatSide, laneColor, passVerdict,
@@ -234,7 +234,7 @@
       const { unpack } = await import("./rxplot.mjs");
       const packed = unpack(await api.historyCurves(node.id));
       if (seq !== comparing) return;
-      oncompare({ id: node.id, label: stepName(node),
+      oncompare({ id: node.id, label: nodeName(node),
                   tt: Float64Array.from(packed.arrays.two_theta),
                   y: Float64Array.from(packed.arrays.y_calc) });
     } catch (exc) {
@@ -404,12 +404,12 @@
 {#snippet diffPane(a: HistoryNode | null)}
   <div class="dv">
     <div class="dvhead">
-      <span class="pair">{diffOf} {a ? stepName(a) : ""} against</span>
+      <span class="pair">{a ? nodeName(a) : diffOf} against</span>
       <select aria-label="Compare against" value={other ?? ""}
         onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; against = v === current ? null : v; }}>
         {#each nodes as n (n.id)}
           {#if n.id !== diffOf}
-            <option value={n.id}>{n.id} {stepName(n)}{n.id === current ? " (current)" : ""}</option>
+            <option value={n.id}>{nodeName(n)}{n.id === current ? " (current)" : ""}</option>
           {/if}
         {/each}
       </select>
@@ -659,10 +659,16 @@
   /* One grid for every row, each row a subgrid of it, so a column is as wide
      as its widest cell and Rwp and the row's actions sit beside the step name.
      Two rows then read across at a glance; the free width is the last track. */
+  /* `--rail-in` sets the rails in from the row's edge, where a picked row's
+     accent bar stands (3px), so a node never touches the bar: 10px leaves the
+     current node's ring 8px clear of it (Yue, 2026-12-18: "I don't like how
+     the orange line highlight touches the graph node. There should definitely
+     be some space between them") */
   .graph {
+    --rail-in: 10px;
     position: relative;
     display: grid;
-    grid-template-columns: var(--lanes) 6ch fit-content(48ch) 9ch auto 1fr;
+    grid-template-columns: calc(var(--rail-in) + var(--lanes)) 6ch fit-content(48ch) 9ch auto 1fr;
     grid-auto-rows: 30px;
     column-gap: 12px;
     padding-left: 12px;
@@ -671,7 +677,7 @@
   .rails {
     position: absolute;
     top: 0;
-    left: 12px;
+    left: calc(12px + var(--rail-in));
     overflow: visible;
   }
 

@@ -8491,6 +8491,14 @@ class Refinement:
         ``compile_model(...,
         window_area_tol=recorded_window_tol(result.stages[-1].window_area_tol))``
         rebuilds a fit's curve from its record alone.
+
+        **A moment whose ion is a bare element label is read as that
+        element's most common ion, and ``predict`` does not say so.**  A site
+        with ``Moment(ion="Mn")`` is evaluated with the ``"Mn2+"`` form
+        factor, the most common Mn oxidation state in the ICSD, and only a fit
+        records the pick, as ``MAGNETIC_ION_ASSUMED``.  State the charge
+        (``"Mn3+"``), or ``"Mn0"`` for the neutral atom, before quoting a
+        predicted magnetic intensity.
         """
         table = ParameterTable(self.structure, self.instrument)
         if two_theta is None:

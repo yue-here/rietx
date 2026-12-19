@@ -1,9 +1,8 @@
 # WP-1947 — the model read at its values, without a solve
 
-Milestone: unscheduled · Status: 🔄 2026-11-17 — built in PR #1640; `Refinement.evaluate`, `reflection_table(data)` and `background` read the model at its values without a fit or a write, and a new stage refuses `max_iter < 1`; two follow-ups in issue #1652
+Milestone: unscheduled · Status: ✅ 2026-12-19 — `Refinement.evaluate`, `reflection_table(data)` and `background` read the model at its values without a fit or a write, and a new stage refuses `max_iter < 1`; merged in PR #1640 (2026-12-15), closed in PR #2380; two follow-ups in issue #1652
 Track: Render what the fit already knows
 Depends on: —
-Priority: P3 2026-10-11 — an application reads statistics, ticks and the background before a fit through an undocumented empty stage or by mutating its own refinement; each has a workaround
 
 ## Goal
 
@@ -104,26 +103,6 @@ driver (WP-1938 landed): a freeing stage with `max_iter=0` raises scipy's
 still accepted. `cherry_pick` now passes `max_iter` and `lebail_cycles`
 through unchanged, an explicit 0 included (`refine.py:4895`). The
 displacement tick defect is fixed (WP-1908, ✅).
-
-### Inherited
-
-- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
-  measurement of the agent-written tests): `Refinement.background()` after a cancelled refit
-  is reached by no test.** WP-2374 planted small errors, one at a time, in the lines PR
-  #1640 wrote and ran every fast test that executes each line. Each error below changes a
-  result or a message, and no test fails. These are missing tests: no defect was found in
-  the code. The judge's reading of each, and the test that would catch it, are in
-  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
-  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
-  there and none is caught by a test changed since (how: WP-2374's handover entry of that
-  date).
-  - `background` (`refine.py`, 1640-02, medium confidence). With no grid it reads the frozen
-    answer of the last completed fit. Negating `self._answer is not None` passes every test,
-    because after an ordinary fit the live models equal the answer. They differ after a
-    later fit that is cancelled past a completed stage: the result stays the earlier fit's
-    and the models hold the cancelled run's values, so `background()` would disagree with
-    `result_.y_background`. Missing: fit, start a second fit that moves the background,
-    cancel it after its first stage, and assert the two are equal.
 
 ## Non-goals
 
@@ -241,6 +220,53 @@ fit reports.
 - Issues #890, #891, #894.
 
 ## Handover log
+
+- **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #2380). The work merged
+  on 2026-12-15 as PR #1640, so the WP closes. Two things stood between it and the close.
+  The log stopped at 2026-11-17, while three commits landed on the branch after it: the two
+  reconstructed entries below record them. And WP-2374 had filed one missing test here:
+  nothing checked that `background()` with no grid reads the last completed fit, not the
+  live models, and the two differ only after a later fit is cancelled past a completed stage.
+  That test now exists and fails when the planted error is put back. No code changed.
+
+  *Done.* `test_background_after_a_cancelled_refit_is_the_last_answer` in
+  `tests/test_refine_synthetic.py`: a fit that frees only the scale, then a two-stage refit
+  whose first stage frees the background and is cancelled when it ends. It asserts that the
+  live background moved, that `result_` is still the first fit's, and that `background()`
+  equals that fit's `y_background`. Negating `self._answer is not None` in `background`
+  (WP-2374's fault 1640-02) fails it, and the restored line passes. `predict()`'s twin of the
+  same branch already has this test, in `tests/test_run_control.py`, so it was not repeated.
+  The `### Inherited` section is consumed and removed, with the `Priority:` line. The
+  narrative is already in the v1.14 record (§ The model read at its values), moved there on
+  2026-12-06, and 1.14.0 shipped the work, so nothing moved to the v1.15 record.
+
+  *Measured* (Windows 11 AMD64, `[dev]`, this worktree's venv): the new test passes in about
+  7 s serial, and costs
+  0.24 s inside the fast run (`tests.added_test_times` on its junit file). The fast
+  selection on this branch at `8da9bc261` (current `main` merged, nothing to merge):
+  18805 passed, 607 skipped, 31 xfailed, 0 failed, about 15 min under `-n auto` through
+  ghostshift's serial queue, no other suite running. The +1 is the one added test; `main`
+  was not re-run here for an exact baseline. `tests.reader_output`: exit 0, unchanged.
+  Vale over the manual: 0 errors. No full suite: no fitted number can move.
+
+  *Next:* none here. WP-1948 builds on the verb; issue #1652 holds the two follow-ups.
+
+- **2026-12-06** — (reconstructed post hoc, from `git log --stat` of `18f28d3d6`; dated by the
+  commit.) The milestone section moved from the v1.13 record to the v1.14 record, and the
+  release note was staged as a fragment, `docs/releases/unreleased/1640.new.md`. The commit
+  does not say why.
+
+- **2026-11-24** — (reconstructed post hoc, from `git log --stat` of `352367a4f` and
+  `ad6bf1547`; dated by the commits.) The review of PR #1640 reversed one change of
+  2026-11-17. `StageSpec.max_iter` no longer carries `ge=1`, so a `project.json` or history
+  header holding a budget of 0 opens as it did. The refusal sits where new input enters:
+  `Stage.__post_init__`, and the GUI's `PUT /api/plan`, which answers 400 at
+  `plan.stages.N.max_iter`. `GET /api/plan` serves the stored spec, so the editor shows a 0
+  it can correct. `evaluate`'s docstring says why it records no run directory. Tests:
+  `tests/test_gui_server.py` and `tests/test_project.py` gained cases, and
+  `tests/test_lm_solver.py` changed; the second commit gave the new project test an explicit
+  text encoding for `test_portability`. The WP kept 🔄 until the PR merged. Task 2 carries a
+  dated *Superseded in part* note for this.
 
 - **2026-11-17** — closed (ghostshift runner, PR #1640). An application
   can now ask rietx three things before any fit, each in one documented call

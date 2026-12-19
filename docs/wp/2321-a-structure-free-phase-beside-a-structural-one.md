@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — PONKCS landed (#1969); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), a protocol ruling waits; the GUI display next
+Milestone: unscheduled · Status: 🔄 2026-12-04 — PONKCS landed (#1969); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), a protocol ruling waits; the GUI display moved to WP-2393
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -137,12 +137,9 @@ on the main surface, so the third task is a brief, and no code precedes the ruli
 
 ### Inherited
 
-- From WP-2243 (2026-12-16): Yue asked of the series workflow's First fit step, "do we make
-  allowance for the fact that maybe we do one phase as pawley and one phase as rietveld?" The
-  step now names each phase's method where they differ, off `Phase.intensities`, and a series
-  carries the intensities. No GUI control sets the method, in the Refinement workflow or the
-  text document, so a person can reach such a fit only from Python. That control is part of the
-  open task on the GUI's display of a per-phase mode.
+- From WP-2393 (2026-12-19): the window's control for a phase's method, which WP-2243 left to
+  task 8 here on 2026-12-16, is WP-2393's, with the text document's line for it. Task 8 keeps the
+  theory equation, the help entries and the audit rows.
 - From WP-2317 (2026-12-03, R10): a Pawley fit's last stage now re-solves once when its
   solve changed which reflections overlap. The gate reads `mode == "pawley"`, so a Pawley
   phase beside Rietveld ones still ends a width-reshaping stage under its start's groups,
@@ -336,7 +333,7 @@ keyed by index, which a reordered phase silently breaks).
   `fm-pawley-mixed`, the reference rows, and a skill row in `abstention.md`. No
   `help.py` arm covers a `Phase` field, and nothing new is an audit row. Open: the
   PONKCS equation, and the GUI display, which is a visual question for the
-  maintainer.* *PONKCS 2026-12-02: equation `corr-ponkcs`, the reference
+  maintainer.* *The GUI display moved to WP-2393 on 2026-12-19.* *PONKCS 2026-12-02: equation `corr-ponkcs`, the reference
   section, contract notes, two skill rows; still no `help.py` arm and no audit row.*
 
 ## Acceptance

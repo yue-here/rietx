@@ -14,9 +14,18 @@ describe("the hint's examples (the maintainer's question of 2026-12-17)", () => 
   });
 
   it("names the phase's first atom for any other value, as the reader names it", () => {
-    expect(formulaExamples("phases.0.cell.a", one)).toEqual(["2*La.biso", "1 - La.occ"]);
+    expect(formulaExamples("phases.0.cell.a", one))
+      .toEqual(["2*La.biso", "(La.biso + B.biso)/2", "1 - La.occ"]);
     expect(formulaExamples("phases.1.atoms.0.biso", two))
       .toEqual(["2*Si.biso", "1 - Si.occ"]);
+  });
+
+  it("shows a sum of two parameters where the phase has two other atoms (round 3)", () => {
+    const three = { labels: [["CA1", "CA2", "P3"]], variables: new Set<string>() };
+    expect(formulaExamples("phases.0.atoms.2.biso", three))
+      .toEqual(["2*CA1.biso", "(CA1.biso + CA2.biso)/2", "1 - CA1.occ"]);
+    expect(formulaExamples("phases.0.atoms.0.occ", three))
+      .toEqual(["2*CA2.biso", "(CA2.biso + P3.biso)/2", "1 - CA2.occ"]);
   });
 
   it("gives none where there is no other atom to name", () => {
@@ -45,6 +54,41 @@ describe("the names a formula uses (WP-2378 row 94)", () => {
     // a bare word that is a variable's name would read as the variable
     expect(formulaName("phases.0.scale", { ...one, variables: new Set(["scale"]) }))
       .toBe("phases.0.scale");
+  });
+});
+
+describe("an instrument value's short name (Yue, 2026-12-18)", () => {
+  // "go on all", answering round 3's question on item 54: the name list
+  // writes an instrument value by the short name the reader already takes
+  const known = new Set(["instrument.zero", "instrument.geometry.sample_displacement",
+                         "instrument.profile.w", "phases.0.cell.a", "phases.0.zero"]);
+  it("drops the instrument prefix where the reader takes the short name back", () => {
+    const ctx = { ...one, known };
+    for (const path of ["instrument.geometry.sample_displacement", "instrument.profile.w"]) {
+      const name = formulaName(path, ctx);
+      expect(name).toBe(path.slice(11));
+      expect(resolveName(name, ctx)).toBe(path);
+    }
+  });
+
+  it("keeps the prefix where the short name would mean something else", () => {
+    // the only phase's own path comes first in the reader's order
+    expect(formulaName("instrument.zero", { ...one, known })).toBe("instrument.zero");
+    // an atom labelled as the first word comes after the instrument, so the
+    // short name still reads back; a user variable of the name comes first
+    const known2 = new Set(["instrument.profile.w"]);
+    expect(formulaName("instrument.profile.w", { labels: [["profile"]], variables: new Set(["w"]), known: known2 }))
+      .toBe("profile.w");
+    expect(formulaName("instrument.zero", { labels: [], variables: new Set(["zero"]),
+                                            known: new Set(["instrument.zero"]) }))
+      .toBe("instrument.zero");
+    // without the table's paths nothing shows the short name resolves
+    expect(formulaName("instrument.profile.w", one)).toBe("instrument.profile.w");
+  });
+
+  it("writes a stored tie on an instrument value by its short name", () => {
+    expect(tieFormula({ terms: [["instrument.profile.w", 2]] }, { ...one, known }))
+      .toBe("= 2*profile.w");
   });
 });
 

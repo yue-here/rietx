@@ -26,6 +26,13 @@ export function stepName(node: HistoryNode): string {
   return node.kind === "root" ? "Start" : nodeLabel(node);
 }
 
+/** A node named away from its row (the plot's legend, the panes): its number
+ *  first, as the rows show it, so the two match and a cut name keeps it
+ *  (Yue, 2026-12-19, WP-2387). */
+export function nodeName(node: HistoryNode): string {
+  return `${node.id} ${stepName(node)}`;
+}
+
 /** Rwp in per cent at two decimals, or a dash where the node ran no fit. */
 export function rwpText(rwp: number | null | undefined): string {
   return rwp == null || !Number.isFinite(rwp) ? "—" : `${(100 * rwp).toFixed(2)} %`;
