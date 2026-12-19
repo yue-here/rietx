@@ -219,9 +219,17 @@ try:  # pragma: no cover - present in every spglib this package supports
 except ImportError:  # pragma: no cover - a spglib without the error module
     pass
 
-#: Relative tolerance on |M⊥|² below which a reflection counts as absent, and
-#: on a singular value below which an amplitude counts as undeterminable.
+#: Relative tolerance on |M⊥|² below which a reflection counts as absent.
+#: :func:`determinable_amplitudes` does not read it: its floor on a singular
+#: value is :data:`AMPLITUDE_RANK_FLOOR`.
 INTENSITY_RTOL = 1e-9
+
+#: Relative floor on a singular value of ∂(shell intensities)/∂(amplitudes)
+#: below which a direction counts as one the powder cannot determine.
+#: :func:`determinable_amplitudes` reads it per site, and so does
+#: ``solve_magnetic``'s ΔBIC charge, on the rows a trial leaves free jointly
+#: over its sites; ΔBIC's k is a rank at this floor.
+AMPLITUDE_RANK_FLOOR = 1e-7
 
 #: Draws per direction on a pair no certificate settles, when the caller
 #: names none (issue #565, decision 3): 12 between two irreps, where 8 % of
@@ -2936,7 +2944,8 @@ def determinable_amplitudes(candidate: MagneticCandidate, refl: ReflectionSet, *
         rows = 2.0 * (grams @ a).T                         # dI_s/da_q = 2 (G_s a)_q
         s = np.linalg.svd(rows, compute_uv=False)
         scale = float(s.max()) if s.size else 0.0
-        best = max(best, int(np.sum(s > 1e-7 * max(scale, 1e-300))))
+        best = max(best, int(np.sum(
+            s > AMPLITUDE_RANK_FLOOR * max(scale, 1e-300))))
     return best
 
 

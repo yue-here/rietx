@@ -196,6 +196,29 @@ def test_the_150k_pattern_has_nothing_to_solve(solved_150k):
     assert not classes & unpaired
 
 
+@CR2WO6
+def test_amplitudes_the_150k_powder_cannot_see_are_not_charged(solved_150k):
+    """ΔBIC charges what the powder can determine, not the basis (ruled on #1576, Q14).
+
+    The two 2.7 classes at k = (0, ½, ½) state six amplitudes on Cr1, and the
+    shell intensities are exactly invariant to two of them: M-7's singular
+    values fall from about 0.1 to 1e-16, and no other class is there to fold
+    them into.  Each is charged four, the class's determinable
+    count, and every other class its full basis, which here is the same
+    number.  The verdict does not move: no class improves on the nuclear model.
+    """
+    s = solved_150k
+    assert s.verdict == "nothing to solve", s.reason
+    refined = [t for t in s.trials if t.status == "refined"]
+    for t in refined:
+        assert t.n_moment_parameters == t.determinable_amplitudes, t.bns_number
+    invisible = [t for t in refined if t.bns_number == "2.7"]
+    assert len(invisible) == 2, [t.bns_number for t in refined]
+    for t in invisible:
+        assert (t.free_amplitudes, t.determinable_amplitudes) == (6, 4)
+        assert t.n_moment_parameters == 4
+
+
 @LAMNO3
 def test_lamno3_at_50k_ranks_a_type_first_of_four(solved_lamno3):
     """Pn′ma′ (62.448, A-type) is named the winner, far outside the tie.
