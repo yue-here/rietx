@@ -136,6 +136,48 @@ The second is wider than what he allowed.
 **The explorer** has no part yet. It is a list of projects, each with the agent's copies and
 its live runs under it, and its files one click down.
 
+### What a prototype changed
+
+A throwaway prototype was built the same day on branch `mvp-agent-panel`, which is never to
+merge. The maintainer drove the window while a Claude session played the agent from Python.
+Notes, accepts, declines and a go-back each reached the agent within 0.1 s. He then ruled:
+
+- "the agent interaction should be in the right side panel rather than the console. users will
+  want to view the fit on one side and view the chat on the other." The feed is a tab of the
+  right panel, and the Turns view leaves History.
+- "the user messages should be positioned in chronological order with the agent actions." The
+  feed is one list in time order, and the note box sits at its foot.
+- "It will be important to have immediate feedback when the agent starts to work." A note shows
+  that it was sent, then that the agent read it. The agent then sends a working title of at
+  most 60 characters. A line says whether an agent is waiting on the window.
+- "The initial proposed fit in dotted gray is quite difficult to view against the data." A
+  proposal is drawn in a colour, with its difference curve, and the graph can zoom to where the
+  two fits differ most. He added that "the individual peaks view might become more useful in
+  agent mode". The colour is his to choose.
+- "any autonomous fitting process can be led by the agent. So, for example, switching to poly
+  mode, adding excluded zones, adding other phases. These should all be possible." He meant
+  Pawley mode. This amends what WP-2390 built. There a proposal carries steps, the mode, the 2θ
+  limits and the excluded regions stay the person's, and the agent is only warned. In the trial
+  he asked the agent to exclude the pattern below 20°, accepted its proposal, and the window
+  moved to the refitted step with nothing excluded. A proposal therefore offers its settings
+  with its steps, the row names each one, and accepting applies both. One that differs in a
+  setting it does not offer is refused. A new phase is a step already and needs nothing new.
+
+What the trial found beyond his rulings:
+
+| Finding | What follows |
+|---|---|
+| A fit the agent tried and did not offer drew live and then left nothing | The agent closes a try with a title, and the feed keeps a row "no proposal". A finished or stopped fit leaves a row too |
+| In auto mode a proposal lands with its reason folded away, and he asked why | A proposal that lands by itself opens with its reason showing |
+| A note sent at full zoom carried the whole pattern as its range | It carries no range |
+| A decline with no reason gives the agent nothing to act on | The skill says to stop and wait |
+| While the agent fits it cannot wait on the window, so the line says nobody is listening | The line needs a third state |
+| At full scale the proposal's curve covers the data and the last fit | Open, and his to judge |
+| Console and Report stay in the bottom panel in the prototype | Open, and his to judge |
+
+The two calls the prototype added, `working(title)` and `no_offer(title)`, carry prototype
+names. The names are the maintainer's.
+
 ### Settled by Claude
 
 | Call | Grounds | The alternative |
