@@ -89,6 +89,30 @@ through axis discovery and `nexus` would describe less than it reads. The
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2329, a proposal): read one bank of a Mantid
+  `SaveNexusProcessed` workspace as a time-of-flight pattern.** This WP owns the reader
+  (`io/formats/hdf5.py`). It builds on PR #2328 (open, Mike's), which reads a declared
+  flight-time axis in µs from a standard `NXdata` group with the basis from the signal's
+  `@units`; on `main` a flight-time axis is still refused. Such a file stops at one of four
+  points: N+1 bin edges against N counts; Mantid's fastest-first `@axes` order; one
+  `mantid_workspace_N` entry per bank; and a basis stated by a `distribution` flag on the
+  axis rather than a unit. Checked at `46aab583f` (Windows, `[dev]`, h5py) on a synthetic
+  file of that layout (values (1, 4610), `axis1` 4611 points in `TOF`, `axis2` 1 point): one
+  bank is refused at the first point ("declares 'axis1' (4611 points) as the axis of
+  dimension 0 of 'values', which has 1 — the declaration contradicts itself"), three banks
+  at the third, the refusal naming the three entries. **Proposed:** bin edges become
+  centres, the convention stated and carried in provenance, and the edges kept where given
+  so the bin width is exact (the reporter's comment of 2026-12-18); `@axes` read in Mantid's
+  order only when the file's structure says it is a Mantid workspace; one bank per call,
+  several with none named refused listing them; `distribution="1"` a declared density
+  basis, `"0"` counts, neither left unknown. Instrument parameters and raw event data stay
+  out (#618, #1447, #1446), and the layout is read from the NeXus documentation and the
+  files, never Mantid's source. **Who decides:** the several-bank refusal is DESIGN-RULES
+  Rule 1's multi-scan form, already ruled; the rest are time-of-flight calls, Mike's
+  (rulings 2026-12-09). The acceptance needs a real focused file whose licence lets it be
+  vendored, or the synthetic arm with the real file's facts in `tests/data/README.md`; the
+  issue names a focused HRPD file but not its source. Waits on PR #2328's merge.
+
 - **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
   measurement of the agent-written tests): the HDF5 reader of PR #1607 has two results no
   fast test checks, and two messages.** WP-2374 planted small errors, one at a time, in the
