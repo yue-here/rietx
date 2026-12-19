@@ -833,8 +833,9 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     ``two_theta_limits`` is a window on the pattern, not a crop of a whole-range
     figure: the intensity scale, the residual offset and the tick rows are all
     built from what the window contains, so a zoom is a figure of its own data.
-    It is in 2θ whatever ``x_axis`` is, because it selects channels rather than
-    describing the drawing.  The name says *limits* because it requests a window;
+    It is in the pattern's own abscissa unit, degrees 2θ on a scan and µs on a
+    time-of-flight bank, whatever ``x_axis`` is, because it selects channels
+    rather than describing the drawing.  The name says *limits* because it requests a window;
     a field named ``two_theta_range`` describes the span something covers
     (``DataRef.two_theta_range``).
 
@@ -898,7 +899,16 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     if two_theta_limits is not None:
         keep = (tt >= two_theta_limits[0]) & (tt <= two_theta_limits[1])
         if not keep.any():
-            raise ValueError(f"two_theta_limits {two_theta_limits} contains no points")
+            bank = ""
+            if axis == "tof" and tt.size:
+                # the keyword says 2θ and a bank's channels are flight times:
+                # name the unit and the range the next call can choose from
+                bank = (f". On a time-of-flight bank the limits are flight "
+                        f"times in µs, and this result's channels run from "
+                        f"{float(tt.min()):g} to {float(tt.max()):g} µs. Pass "
+                        f"two_theta_limits in µs inside that range")
+            raise ValueError(
+                f"two_theta_limits {two_theta_limits} contains no points{bank}")
         tt, y_obs, y_calc = tt[keep], y_obs[keep], y_calc[keep]
         sigma = sigma[keep]
         y_bkg = y_bkg[keep] if y_bkg.size == keep.size else y_bkg[:0]
