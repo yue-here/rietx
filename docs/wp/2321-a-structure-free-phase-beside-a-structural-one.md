@@ -327,7 +327,7 @@ keyed by index, which a reordered phase silently breaks).
   and `PhaseQuantity.weight_fraction_calibration_stderr` carries the constant's share
   (equation `corr-ponkcs-share`), on every measured phase of a fit holding a
   calibrated phase.
-- [ ] The equation and its source in the manual's Theory tab; `help.py` entries; a
+- [x] The equation and its source in the manual's Theory tab; `help.py` entries; a
   skill row; `rietx._audit` rows for anything new; the GUI's display of a per-phase
   mode (`gui/CLAUDE.md`). *Partly done 2026-12-02 for the Pawley phase: equation
   `fm-pawley-mixed`, the reference rows, and a skill row in `abstention.md`. No
@@ -335,6 +335,14 @@ keyed by index, which a reordered phase silently breaks).
   PONKCS equation, and the GUI display, which is a visual question for the
   maintainer.* *The GUI display moved to WP-2393 on 2026-12-19.* *PONKCS 2026-12-02: equation `corr-ponkcs`, the reference
   section, contract notes, two skill rows; still no `help.py` arm and no audit row.*
+  *Done 2026-12-19: five existing help entries that the Pawley phase and PONKCS had
+  left wrong or incomplete now describe them (handover entry). The
+  `MICROABSORPTION_SKIPPED` audit row's evidence stays with WP-2073, whose
+  `### Inherited` already holds it.*
+- [ ] **Acceptance 2's TOPAS clause.** Find what raises fluorite's Biso in the
+  mixtures above its pure-phase value (2026-12-04 entry, *Next* (3)), and correct
+  it if it is a modelling gap. The hold of Biso at pure-phase values is settled
+  against (2026-12-19 entry).
 
 ## Acceptance
 
