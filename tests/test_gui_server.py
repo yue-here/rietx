@@ -1134,7 +1134,10 @@ def test_a_typed_cell_refuses_rietveld_rather_than_overriding_it(blank, tmp_path
     # and the default is rietveld, so leaving it out is the same refusal
     assert client.post("/api/project/new", body)[0] == 400
     assert not (tmp_path / "rietveld.rex").exists()
-    assert client.post("/api/project/new", {**body, "mode": "pawley"})[0] == 200
+    status, payload = client.post("/api/project/new", {**body, "mode": "pawley"})
+    assert status == 200, payload
+    # the phase carries the choice and the whole-fit mode stays (WP-2393)
+    assert payload["method"] == "pawley" and payload["doc"]["mode"] == "rietveld"
 
 
 def test_a_file_that_does_not_parse_leaves_nothing_behind(blank, tmp_path):
@@ -3910,6 +3913,7 @@ def test_mutating_verbs_refuse_while_a_run_is_in_flight(blocked):
             # deliberately an *invalid* body: the state refusal has to outrank
             # the body complaint, or the user debugs the wrong thing
             ("PATCH", "/api/structure", {"structure": {"phases": []}}),
+            ("POST", "/api/structure/method", {}),
             ("POST", "/api/export/cif", {}),
             ("GET", "/api/report", None),
             # …and the state refusal outranks "there is no result to apply to",

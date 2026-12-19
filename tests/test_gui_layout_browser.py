@@ -2566,13 +2566,14 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
         groups = page.locator(".sgs button")
         assert groups.first.get_attribute("aria-pressed") == "true"
         foot.get_by_role("button", name="Adopt as a Pawley start", exact=True).click()
-        assert client.get("/api/project")[1]["doc"]["mode"] != "pawley"
+        assert client.get("/api/project")[1]["method"] != "pawley"
         assert foot.get_by_role("button", name="Revert", exact=True).count() == 1
         with page.expect_response("**/api/index/adopt"):
             foot.get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "document.querySelector('button.mbtn.wf').innerText.includes('Refinement')")
-        assert client.get("/api/project")[1]["doc"]["mode"] == "pawley"
+        # the phase carries it; the whole-fit mode stays (WP-2393)
+        assert client.get("/api/project")[1]["method"] == "pawley"
         assert not page.errors, page.errors
     finally:
         page.close()

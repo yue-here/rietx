@@ -77,13 +77,15 @@ Two defects on the same path, reproduced on `9884436d8`:
    on the first-parent path where this phase was `"structure"`. No stored format changes.
 5. **After an Adopt, switching back restores the structure the history holds**: the phases of the
    last first-parent node whose phases are not placeholders, with their own cell, since an
-   indexed cell can be in another setting or group. The instrument and background stay. It is an
+   indexed cell can be in another setting or group. A phase with atoms added since the Adopt
+   follows them. The instrument and background stay. It is an
    `edit_model` node whose label names the node it came from.
 6. **With no structure anywhere** (a typed cell, or a project begun by indexing) the Rietveld row
    is greyed. Its reason says the phase has a cell and no atoms, and to add them from a CIF.
 7. **A stored plan that is a preset's expansion is expanded again when the method changes**, by
    the switch, an Adopt, a mode edit or a checkout, because the plan is a setting no checkout
-   restores. An edited plan is left alone. Otherwise `pawley_default`'s stages, which never free
+   restores. Pawley has one preset, so the Rietveld preset it replaces is kept by name in
+   `ui["rietveld_plan"]` and comes back with the method. An edited plan is left alone. Otherwise `pawley_default`'s stages, which never free
    a scale, run on a Rietveld phase. The project's method is Pawley when every phase is.
 8. **One representation.** Adopt and a typed cell mark their phase `"pawley"` and leave
    `ProjectDoc.mode` at `"rietveld"`, so undo covers them. A project whose stored mode is
@@ -105,17 +107,17 @@ above verifies it.
 
 ## Tasks
 
-- [ ] A predicate beside `lebail_scaffold` that recognises its placeholder atom (label `X`, species
+- [x] A predicate beside `lebail_scaffold` that recognises its placeholder atom (label `X`, species
       `DUMMY_SPECIES`, at the origin). `project_patch` and the Text tab refuse `rietveld` over it, in
       `project_new`'s words. The run route refuses it too, beside `NoPhasesError`, since a checkout
       or an older project can reach the state without a settings edit.
-- [ ] The session verb: one phase, one method; design points 1 to 7, rehearsed first
+- [x] The session verb: one phase, one method; design points 1 to 7, rehearsed first
       (`session.rehearse`), refused during a run. Its answer names what came back and from which node.
-- [ ] The ticks return (point 4).
-- [ ] Point 8. List every reader of `doc.mode` in `gui/session.py` first. Known: the foreign-export
+- [x] The ticks return (point 4).
+- [x] Point 8. List every reader of `doc.mode` in `gui/session.py` first. Known: the foreign-export
       gate, which must ask whether the phases have atoms to write; `resolve_plan`'s substitution, which must
       see that every phase is Pawley; the series protocol; the preview.
-- [ ] `.rxt`: a phase whose method is not `"structure"` says so, under the field's own name,
+- [x] `.rxt`: a phase whose method is not `"structure"` says so, under the field's own name,
       `intensities`. The parser, `lib/rxt.ts` and `test_textdoc` follow.
 - [ ] Where the switch sits: a review page for Yue (`TEMPLATE-screenshots.md`), before the frontend
       is finished. Options to draw: (a) two radio rows in the phase band's ⋯ menu, with the word

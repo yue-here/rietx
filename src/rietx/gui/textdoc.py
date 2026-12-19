@@ -110,6 +110,7 @@ from ..schemas.plan import (
 )
 from ..schemas.project import ProjectDoc, check_interval
 from ..strategy.staged import PLAN_PRESETS, resolve_plan
+from . import method as method_mod
 
 #: The ``<magic> N`` header, where the magic is :data:`.._about.TEXTDOC_MAGIC`
 #: — the token is a format contract and lives with the other name-bearing
@@ -129,6 +130,11 @@ VALUE_DIGITS = 12
 #: writes any ``ui`` key; this module reads it because the plan block states it.
 #: A project with no key is on Staged, which is what a first Refine runs.
 REFINE_KEY = "refine"
+
+#: The word a phase header writes its method after, where that is not its
+#: structure: ``phase 0 "x"  intensities pawley`` (WP-2393).  Rendered and
+#: checked, never applied, like the name before it.
+INTENSITIES_WORD = "intensities"
 TICKED, STAGED = "ticked", "staged"
 #: The first one's word on screen, held equal to ``gui/src/lib/refine.ts``'s.
 TICKED_WORD = "Together"
@@ -306,6 +312,7 @@ class ParsedDocument:
     stages: list[StageSpec] = field(default_factory=list)
     stage_lines: list[int] = field(default_factory=list)
     phases: dict[int, tuple[int, str | None]] = field(default_factory=dict)
+    intensities: dict[int, str] = field(default_factory=dict)
     rows: list[Row] = field(default_factory=list)
     has_peaks: bool = False
     peaks_count: int | None = None
@@ -430,7 +437,9 @@ def render(project) -> str:
     lines.append("excluded none" if not doc.excluded_regions else "excluded " +
                  "  ".join(f"{_fmt(a)} {_fmt(b)}" for a, b in doc.excluded_regions))
 
-    lines.extend(["", *_render_plan(doc, ref.instrument.geometry.kind)])
+    lines.extend(["", *_render_plan(
+        doc, ref.instrument.geometry.kind,
+        method_mod.plan_mode(ref.structure, doc.mode))])
     rows = project.parameters()
     if not ref.structure.phases:
         # Said rather than left blank (WP-1207): a document with no phase block
@@ -441,6 +450,10 @@ def render(project) -> str:
                           "(a fit is refused until then)"])
     for index, phase in enumerate(ref.structure.phases):
         header = f'phase {index} "{phase.name}"'
+        if phase.intensities != "structure":
+            # the field's own name and value, said only where it is news, so a
+            # document of Rietveld phases reads as it did (WP-2393)
+            header += f"  {INTENSITIES_WORD} {phase.intensities}"
         note = _phase_comment(phase)
         lines.extend(["", *_render_block(
             header.ljust(34) + f"# {note}" if note else header,
@@ -497,25 +510,34 @@ def refine_choice(doc: ProjectDoc) -> str:
     return TICKED if doc.ui.get(REFINE_KEY) == TICKED else STAGED
 
 
-def _plan_of(doc: ProjectDoc, geometry: str | None) -> PlanSpec:
+def _plan_of(doc: ProjectDoc, geometry: str | None,
+             mode: Mode | None = None) -> PlanSpec:
     """The plan a Staged Refine runs: the project's, or the default one that
-    ``fit`` falls back to where the project names none."""
+    ``fit`` falls back to where the project names none.
+
+    ``mode`` is the one a name is resolved under
+    (:func:`rietx.gui.method.plan_mode`), Pawley where every phase is marked
+    so; ``None`` takes the document's.
+    """
     if doc.plan is not None:
         return doc.plan
-    return PlanSpec.from_plan(resolve_plan("mccusker_default", doc.mode, geometry))
+    return PlanSpec.from_plan(resolve_plan("mccusker_default", mode or doc.mode,
+                                           geometry))
 
 
-def _render_plan(doc: ProjectDoc, geometry: str | None = None) -> list[str]:
+def _render_plan(doc: ProjectDoc, geometry: str | None = None,
+                 mode: Mode | None = None) -> list[str]:
     """The plan block, as comments under ``plan none`` while no plan will run."""
-    lines = _plan_lines(doc, geometry)
+    lines = _plan_lines(doc, geometry, mode)
     if refine_choice(doc) == STAGED:
         return lines
     return [_PLAN_OFF_NOTE, "plan none", *(f"# {line}" for line in lines)]
 
 
-def _plan_lines(doc: ProjectDoc, geometry: str | None) -> list[str]:
-    spec = _plan_of(doc, geometry)
-    name = spec.preset_name(doc.mode, geometry)
+def _plan_lines(doc: ProjectDoc, geometry: str | None,
+                mode: Mode | None) -> list[str]:
+    spec = _plan_of(doc, geometry, mode)
+    name = spec.preset_name(mode or doc.mode, geometry)
     head = f"plan {name or 'custom'}"
     if doc.plan is None:
         head = head.ljust(34) + "# no plan chosen yet, so a run uses this one"
@@ -688,6 +710,15 @@ def _quoted(text: str) -> str | None:
     if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
         return text[1:-1]
     return None
+
+
+def _phase_header(text: str) -> tuple[str | None, str | None]:
+    """The quoted name and the ``intensities`` word of what follows the index."""
+    head, word, tail = text.rpartition(f" {INTENSITIES_WORD} ")
+    # inside the quotes it is part of the name
+    if word and '"' not in tail and head.count('"') != 1:
+        return _quoted(head), tail.strip()
+    return _quoted(text), None
 
 
 def _number(token: str) -> float | None:
@@ -888,7 +919,10 @@ def parse(text: str) -> ParsedDocument:
                 prefix = None
                 continue
             phase_index = int(float(rest[0]))
-            doc.phases[phase_index] = (n, _quoted(body.partition(rest[0])[2]))
+            name, method = _phase_header(body.partition(rest[0])[2])
+            doc.phases[phase_index] = (n, name)
+            if method is not None:
+                doc.intensities[phase_index] = method
             prefix = f"phases.{phase_index}."
         elif keyword == "instrument":
             prefix, phase_index = "instrument.", None
@@ -1043,6 +1077,9 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             fail(_line_of(parsed, "mode"),
                  f"unknown mode {parsed.mode!r}; expected one of "
                  f"{', '.join(get_args(Mode))}", "mode")
+        elif refused := method_mod.conflict(project.refinement.structure,
+                                            parsed.mode):
+            fail(_line_of(parsed, "mode"), refused, "mode")
         else:
             delta.settings["mode"] = parsed.mode
     if parsed.has_limits and _limits(parsed.limits) != _limits(doc.two_theta_limits):
@@ -1052,7 +1089,8 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
         delta.settings["excluded_regions"] = [list(r) for r in parsed.excluded]
 
     _plan_changes(parsed, doc, delta, fail,
-                  project.refinement.instrument.geometry.kind)
+                  project.refinement.instrument.geometry.kind,
+                  method_mod.plan_mode(project.refinement.structure, doc.mode))
 
     # Blocks before their rows, and a bad block *suppresses* its rows: a
     # mistyped 'phase 7' otherwise reports itself once and then twenty
@@ -1070,6 +1108,13 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             fail(line, f"phase {index} is named {phases[index].name!r}; renaming "
                        "a phase is a model edit (PATCH /api/structure)",
                  f"phases.{index}.name")
+        typed = parsed.intensities.get(index)
+        if 0 <= index < len(phases) and typed not in (None, phases[index].intensities):
+            fail(line, f"phase {index} has {INTENSITIES_WORD} "
+                       f"{phases[index].intensities!r}; switching a phase between "
+                       "Rietveld and Pawley is a model edit "
+                       "(POST /api/structure/method)",
+                 f"phases.{index}.{INTENSITIES_WORD}")
     models = {"phases": phases, "instrument": project.refinement.instrument}
     _row_changes(parsed, rows, models, delta, fail, orphaned)
     _peak_changes(parsed, project, delta, fail)
@@ -1091,7 +1136,7 @@ def _regions(regions) -> list[tuple[float, float]]:
 
 
 def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
-                  fail, geometry: str | None = None) -> None:
+                  fail, geometry: str | None, mode: Mode) -> None:
     """The ``plan`` line names a preset; the ``stage`` lines are the plan itself.
 
     Both can be edited, and they can contradict each other, so the rule is
@@ -1103,8 +1148,8 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     it is read beside the plan: ``plan none`` over edited stages keeps the edit
     and runs none of it.
     """
-    current = _plan_of(doc, geometry)
-    current_name = current.preset_name(doc.mode, geometry)
+    current = _plan_of(doc, geometry, mode)
+    current_name = current.preset_name(mode, geometry)
     named = parsed.plan_name
     if named is None and not parsed.stages:
         choice = None if parsed.mode is None else TICKED
@@ -1347,7 +1392,8 @@ _ANNOTATION_REASONS = {
     "max": "bounds come from the schema, not from this document",
     "locked": "locked is structural (symmetry, or a representation that owns "
               "this channel)",
-    "mode-fixed": "mode-fixed follows the intensity mode; change 'mode' instead",
+    "mode-fixed": "mode-fixed follows how the phase's intensities are fitted; switch "
+                  "the phase to Rietveld, or change 'mode' where that holds it",
     "held": "held is a declaration you made with ref.hold(); ref.unhold() "
             "takes it back, and until then no plan's glob frees it",
     "esd": "an esd is a result of a fit, not an input to one",
@@ -1433,18 +1479,29 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     if delta.values or delta.vary:
         rehearse(project.refinement, verbs)
     calls: list[str] = verbs(project.refinement)
+    # the plan's mode before and after: a mode edited in the same delta is the
+    # one the project will run in (:func:`rietx.gui.method.plan_mode`)
+    structure = project.refinement.structure
+    geometry = project.refinement.instrument.geometry.kind
+    was = method_mod.plan_mode(structure, project.doc.mode)
+    mode = method_mod.plan_mode(
+        structure, delta.settings.get("mode", project.doc.mode))
     if delta.plan is not None:
         # a preset is stored expanded through the mode the project will run
         # in, as the GUI's preset route stores it, because a project's plan
-        # runs verbatim (WP-2102); a mode edited in the same delta is that mode
-        mode = delta.settings.get("mode", project.doc.mode)
-        spec = (PlanSpec.from_plan(resolve_plan(delta.plan["preset"], mode,
-                                       project.refinement.instrument.geometry.kind))
+        # runs verbatim (WP-2102)
+        spec = (PlanSpec.from_plan(resolve_plan(delta.plan["preset"], mode, geometry))
                 if "preset" in delta.plan
                 else PlanSpec.model_validate(delta.plan["plan"]))
         project.doc.plan = spec
         calls.append("p.doc.plan = rx.PlanSpec(…"
                      f"{len(spec.stages)} stage(s))")
+    else:
+        # a stored preset follows the mode, as it does from the window (WP-2393)
+        if method_mod.follow_plan(project.doc, was, mode, geometry_was=geometry,
+                                  geometry=geometry):
+            calls.append("p.doc.plan = rx.PlanSpec(…"
+                         f"{len(project.doc.plan.stages)} stage(s))")
     if delta.refine is not None:
         project.doc.ui[REFINE_KEY] = delta.refine
         calls.append(f"p.doc.ui[{REFINE_KEY!r}] = {delta.refine!r}")
