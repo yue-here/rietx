@@ -187,5 +187,6 @@ result, 0.0411 and 0.0613.)*
 back.** `from rietx.gui import attach`, then `live = attach()` and `print(live)`.
 `live.result()` and `live.report()` read the fit on their screen. `live.copy()`
 is a `Project` of your own, and `live.propose(p, "why")` adds its steps to their
-history as a branch they take or leave. Never `Project.open` their folder: two
-writers lose a step. *(Provisional. Measured: WP-2390.)*
+history as a branch they take or leave. Their next fit runs their plan, so `hold`
+what you fixed on purpose first. Never `Project.open` their folder: two writers
+lose a step. *(Provisional. Measured: WP-2390.)*

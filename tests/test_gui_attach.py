@@ -82,6 +82,9 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     assert (ref._head_id, tree.head) == (moved, moved)
     assert tree[out.node].notes[PROPOSED_NOTE] == "one more width"
     assert tree[out.node].state == copy.history["head"].state
+    # what the copy's fit noted on its step comes too: a checkout reads it
+    assert copy.history["head"].notes.items() <= tree[out.node].notes.items()
+    assert copy.history["head"].notes
     # the log reloads to the same tree, with the working state where it was
     again = type(tree).load(session.project.path / "history.jsonl")
     assert again.order == tree.order and again.head == moved

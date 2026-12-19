@@ -151,7 +151,8 @@ def attach(project: str | Path | None = None, *,
     listing = "".join(f"\n  {s['project']}  ({s['url']})" for s in servers)
     if not servers:
         raise AttachError("no rietx window has a project open. The person opens "
-                          "one with `rietx gui <project>.rex`.")
+                          "one with `rietx gui <project>.rex`. A project no window "
+                          "has open is worked on in a copy of its folder.")
     if not named:
         raise AttachError(f"no rietx window has {str(project)!r} open. Open now:"
                           f"{listing}")

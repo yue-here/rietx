@@ -4788,6 +4788,8 @@ class GuiSession:
                     parents=[same[q] for q in node.parents if same.get(q)],
                     action=node.action, state=node.state, metrics=node.metrics,
                     diagnostics=node.diagnostics, label=node.label)
+                if node.notes or node.scores:  # `add` takes neither
+                    tree.annotate(mine.id, notes=node.notes, scores=node.scores)
                 same[node.id] = mine.id
                 added.append(mine.id)
             tree.annotate(added[-1], label=label,
