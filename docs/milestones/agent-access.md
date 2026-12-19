@@ -117,8 +117,13 @@ What he said, in order:
 **Rule 1 is still to be enforced, and that comes first.** Two windows on one project lose a
 step today, and so does an agent that fits a project a person then opens. It is WP-2390's row C.
 
-**The order after WP-2391 and WP-2392 merge:** row C, the three `notes` keys, the prototype of
-the live curve, History folded by turn, the notes to the agent, and the extension last.
+**The order, as ruled on 2026-12-19 after the prototype.** The maintainer lifted his hold on
+WP-2391 and WP-2392 ("go on everything") and expects "more testing to work out all of the
+kinks". WP-2392 merges first, since the panel builds on it, with a proposal marked accepted
+once and not at every later move to its line. Row C follows. Then the panel: the three `notes`
+keys, the feed tab with its note states, and settings in a proposal. WP-2391 follows for
+many-pattern work, showing an agent's series in the Series workflow's graphs. The extension is
+last. The sections below say what the prototype and his later rulings changed in each.
 
 **The intended flow for one pattern.** The person asks their agent to refine. The agent creates
 the project, opens the window on it, fits on a copy and proposes. The person watches, or starts
