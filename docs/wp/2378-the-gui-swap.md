@@ -1034,6 +1034,39 @@ npm --prefix gui test && npm --prefix gui run check
   "Cannot be exported:"; should the formula name list show an instrument value by its short
   accepted name.
   Next: Yue answers the round-4 page. The PR merges on his approval; it is ready for CI now.
+
+  *Third runner, 2026-12-18 (evening), round 4b.* Yue's round-4 notes and his "go on all"
+  are quoted in the checklist above, under "Round-4 review fixes" and the two items after
+  it. *Built*, each with a vitest and a real-click browser check that failed on the
+  previous build: (1) the Background graph has no title, and its band reads
+  `Band ± 3 15 60 esd`; (2) Choose a folder lists each folder as a row, not an outlined
+  button; (3) an `Atoms` box heads the structure key's species and hides every ball or
+  ellipsoid, leaving bonds and polyhedra; (4) the formula name list writes an instrument
+  value by its short name, and fluorapatite's popover measures 42.4em at 1440 × 900, down
+  from 48.9em. The manual's Background and Structure screenshots were retaken and looked
+  at; only those two pairs are committed. `gui/STYLE.md` carries the
+  graph-title amendment, the folder row, the atoms switch and the findings-list approval.
+  *Round 4b review page*:
+  https://github.com/yue-here/rietx-review/blob/d6bb4efd637f98771839e88c4fe4ac1fe9c0b2cb/2378/round-4/README.md#round-4b-the-fixes-for-your-round-4-notes
+  *Settled by Claude* (under `gui/STYLE.md`, the prototype and Rule 5's convention test):
+  the ± kept once rather than dropped, so the numbers read as half-widths without a
+  hover; "Preview" alone for the background preview, since the tab names the graph; the
+  folder row copies the Recent list's padding, radius and hover ground; the `Atoms` box
+  heads the species, mirroring `Polyhedra`, rather than standing beside the `Polyhedra`
+  box; the species switches stay live with the atoms off, since they still hide that
+  species' bonds. Each is on the round-4b page.
+  *Gates* (`[dev]` + playwright 1.66 venv, CPython 3.12 arm64, macOS; the GUI built from
+  source): vitest 86 files, 1150 passed; svelte-check 0 errors, 0 warnings,
+  516 files; every `tests/*_browser.py` under `-n 4`: 235 passed; `test_gui_manual`,
+  `test_manual`, `test_gui_dist` and `test_docs_consistency` 152 passed, 1 skipped; ruff
+  clean; Vale 0 errors; `tests.reader_output` unchanged. All on the tree merged with main
+  at f47e857ba. The merge kept the swap's side of four conflicts: `App.test.ts` stays
+  deleted, and three old-page browser tests stay gone. WP-2385's Windows fix for a
+  copied line's `\r\n` was carried into the kept Copy data check.
+  *Seen, not fixed*: main's `gui/scripts/vendor.py` now passes `newline=` to
+  `Path.write_text`, which Python 3.9 lacks, so `npm run build` fails where `python3` is
+  this Mac's 3.9.6. It builds with the venv first on `PATH`. WP-2385 owns that script.
+  Next: Yue looks at round 4b. The PR then merges on his approval.
 - **2026-12-18, panel width** — The model panel now opens at the width the project's atom
   table needs. This answers the U^ij overflow item above. PR #2366 carries this work.
 
