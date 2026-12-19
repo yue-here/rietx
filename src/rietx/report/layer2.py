@@ -783,7 +783,9 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
 #: background over any of the last three *hides* it while improving every
 #: statistic.  The evidence cannot separate them, so
 #: this direction is never a confident call (the never-a-confident-wrong-
-#: singleton rule; ``add_impurity_phase`` rides in ``alternatives``).
+#: singleton rule; ``add_impurity_phase`` rides in ``alternatives``, and so do
+#: the two sample-width kinds, since a Lorentzian width is theirs to carry:
+#: ``refine_profile_widths`` frees the Gaussian U, V, W only).
 BACKGROUND_INCREASE_CAP = 0.6
 
 
@@ -868,12 +870,18 @@ def background_actions(background) -> list[SuggestedAction]:
                 f"broader than the drawn profile produce exactly this "
                 f"signature, and a background bent over any of them *hides* "
                 f"it while improving every statistic — so check the "
-                f"between-peak shape before adding flexibility.  A hump is "
+                f"between-peak shape before adding flexibility.  A misfit "
+                f"that decays away from each line, on both sides, is line "
+                f"tails, and points at the profile's Lorentzian width, which "
+                f"the sample size and strain terms carry; a hump is broad and "
+                f"ignores where the lines are.  A hump is "
                 f"declared as instrument.extra_components = "
                 f"[HumpComponent(...)], which the plans then free; if you "
                 f"add it anyway, read any QPA from the result as fractions of "
                 f"the crystalline content you did model"),
-            alternatives=["add_impurity_phase"]))
+            alternatives=["add_impurity_phase",
+                          "refine_sample_size_broadening",
+                          "refine_sample_strain_broadening"]))
     return out
 
 
