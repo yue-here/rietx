@@ -200,7 +200,11 @@ def test_a_round_trip_moves_no_atom_and_returns_to_the_rietveld_answer(opened, f
 def test_a_switch_with_the_ticks_still_on_commits_one_node(opened, fitted):
     session = opened(fitted)
     n = len(session.project.history)
+    free = session.params()["n_free"]
     _switch(session, "pawley")
+    # the stored ticks stay, and no count calls them free
+    assert _rows(session)["phases.0.scale"].vary
+    assert session.params()["n_free"] == free - 8
     out = _switch(session, "rietveld")
     assert out["ticks"] == [] and len(session.project.history) == n + 2
     # already there: no node, and the answer says so

@@ -63,7 +63,7 @@
   import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
-  import { asGlob, editState, matches, normalize, selection,
+  import { asGlob, editState, matches, panelRows, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
   import Instrument from "./Instrument.svelte";
@@ -471,7 +471,7 @@
     const at = head;
     try {
       const [p, s] = await Promise.all([api.params(), api.structure()]);
-      served = normalize(p.parameters);
+      served = panelRows(p.parameters);
       nFree = p.n_free;
       live = !!p.live;
       functions = p.functions ?? [];
@@ -533,7 +533,7 @@
   async function patch(body: Record<string, unknown>): Promise<any | null> {
     try {
       const payload = await api.patchParams(body);
-      served = normalize(payload.parameters);
+      served = panelRows(payload.parameters);
       nFree = payload.n_free;
       functions = payload.functions ?? functions;
       refusal = "";

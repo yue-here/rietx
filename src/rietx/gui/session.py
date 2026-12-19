@@ -1366,7 +1366,8 @@ class GuiSession:
             item["held_because"] = row.held_because
             rows.append(item)
         return {"parameters": rows,
-                "n_free": sum(1 for r in rows if r["vary"]),
+                # a row the method holds keeps its tick and refines nothing
+                "n_free": sum(1 for r in rows if r["vary"] and not r["mode_fixed"]),
                 # the functions a typed formula may call, for its name list
                 "functions": [f for f in FUNCTIONS if f not in REFLECTION_FUNCTIONS],
                 "mode": p.doc.mode,
@@ -2985,7 +2986,8 @@ class GuiSession:
                     and np.array_equal(last[2], x))
             out["moves"] = {
                 "rwp_before": last[0] if same else None,
-                "n_free": sum(row.vary for row in rows), "n_moved": len(moved),
+                "n_free": sum(row.vary and not row.mode_fixed for row in rows),
+                "n_moved": len(moved),
                 "intensities": any(m in ("lebail", "pawley")
                                    for m in phase_modes(ref.structure, p.doc.mode)),
                 "max_shift": None if top is None else {"esd": float(top[0]),

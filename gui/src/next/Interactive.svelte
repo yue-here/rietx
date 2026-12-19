@@ -63,7 +63,7 @@
   import { editText } from "../lib/numslot";
   import { numberFormat } from "../lib/prefs.svelte";
   import type { InteractiveDraft } from "../lib/recovery";
-  import { normalize, type ParamRow } from "../lib/table";
+  import { panelRows, type ParamRow } from "../lib/table";
   import { anodeOf, type Anode } from "./instrument";
   import { unitText } from "./words";
 
@@ -134,7 +134,7 @@
     try {
       const [params, instrument] = await Promise.all([
         api.params(), Promise.resolve().then(() => api.instrument()).catch(() => null)]);
-      rows = normalize(params.parameters);
+      rows = panelRows(params.parameters);
       radiusMm = instrument?.instrument?.geometry?.goniometer_radius_mm ?? null;
       loadError = "";
     } catch (exc) {
