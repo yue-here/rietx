@@ -3038,7 +3038,9 @@ CLAIMS: tuple[Claim, ...] = (
         reference="the seventeen-point arm and the measured-blank arm on the "
                   "same channels; the mechanism is the Berar-Lelann factor "
                   "each fit reports (Statistics.esd_inflation)",
-        measured="halo bins 23.3 % under at 5 deg, rms 17.3 % against 4.4 %; "
+        measured="the click aimed at 6.36 deg lands at 7.81 deg, past the "
+                 "(111), so no point lies in the halo; "
+                 "halo bins 23.3 % under at 5 deg, rms 17.3 % against 4.4 %; "
                  "Biso 0.42267(1935), within its esd of the blank arm; esd "
                  "4.4x the seventeen-point arm's, Berar-Lelann 11.61 against "
                  "3.13.  [dev] venv, win32 x86-64",

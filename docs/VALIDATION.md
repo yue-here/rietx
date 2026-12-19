@@ -2112,7 +2112,7 @@ The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, 
 
 **Referenced to:** the seventeen-point arm and the measured-blank arm on the same channels; the mechanism is the Berar-Lelann factor each fit reports (Statistics.esd_inflation)
 
-**Measured:** halo bins 23.3 % under at 5 deg, rms 17.3 % against 4.4 %; Biso 0.42267(1935), within its esd of the blank arm; esd 4.4x the seventeen-point arm's, Berar-Lelann 11.61 against 3.13.  [dev] venv, win32 x86-64
+**Measured:** the click aimed at 6.36 deg lands at 7.81 deg, past the (111), so no point lies in the halo; halo bins 23.3 % under at 5 deg, rms 17.3 % against 4.4 %; Biso 0.42267(1935), within its esd of the blank arm; esd 4.4x the seventeen-point arm's, Berar-Lelann 11.61 against 3.13.  [dev] venv, win32 x86-64
 
 #### `test_held_clicked_points_are_read_and_none_is_named`
 

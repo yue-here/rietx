@@ -1190,7 +1190,9 @@ def manual_halo():
 
 @pytest.fixture(scope="module")
 def manual_even():
-    """Twelve refined points, evenly spaced: one falls inside the halo."""
+    """Twelve refined points, evenly spaced.  The one placed inside the halo
+    (6.36°) is clicked onto the trough past the (111), at 7.81°, so no point
+    lies in the halo."""
     _require_the_pair()
     return _fit_manual(EVEN_POINTS)
 
@@ -1237,8 +1239,10 @@ def test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds(
         manual_even, manual_halo, blank_free):
     """The curve follows only what the points sample.
 
-    Twelve even points put one inside the halo, and the spline through them
-    passes 23 % under the halo's crest at 5°.  Biso does not move: 0.4227
+    Twelve even points place one inside the halo, at 6.36°, but its click
+    lands on the trough past the (111), at 7.81°.  So no point lies between
+    2.0° and 7.8°, and the spline through them passes 23 % under the halo's
+    crest at 5°.  Biso does not move: 0.4227
     against the blank arm's 0.4216.  Its esd grows 4.4×, to 0.019 Å², and
     the Bérar-Lelann factor grows from 3.1 to 11.6: the halo misfit runs over
     thousands of neighbouring channels, which is the serial correlation that
