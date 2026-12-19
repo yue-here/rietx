@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-18 — the workflow and both test suites run on Windows; six Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378) before any ruling
+Milestone: unscheduled · Status: 🔄 2026-12-19 — the workflow and both test suites run on Windows, the fast suite in ~15 min; the worktree hooks the desktop app runs need no shell; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
 Track: The repo's own process
 Depends on: —
 
@@ -99,6 +99,47 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 - Node.js `url.fileURLToPath`.
 
 ## Handover log
+
+- **2026-12-19** — The desktop app can now start a rietx session on Windows, and the fast suite
+  runs here in about 15 minutes instead of 51. The app runs the two worktree hooks itself,
+  with no shell to expand `$CLAUDE_PROJECT_DIR`, so every session start had failed. The slow
+  suite was not the antivirus: the maintainer's Defender exclusions moved it from 52 to 51.5
+  minutes. It was numpy's BLAS starting 24 threads in each of the 24 test workers. One BLAS
+  thread per worker, the rule the suite already applied to the compiled kernels, cut three of
+  the slowest files from 53.8 to 19.5 minutes and the whole fast run to 15.5. Failures fell from 27
+  to 3, and the three left are recorded GUI findings that wait on the GUI swap. Next: once this
+  merges and the main checkout pulls, start one session from the desktop app to confirm the
+  hook fix there; then the three findings follow WP-2378's reconciliation.
+  - *Done*: the WorktreeCreate and WorktreeRemove commands name their script relative to the
+    root (`python3 .claude/hooks/worktree_create.py`), with a test that neither carries a `$`
+    or `%` and that the script exists; `docs/practice.md` records why. `conftest.pytest_configure`
+    sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1 in the controller
+    of a parallel run. Setting them in the worker is too late: a plugin has loaded numpy before
+    the worker reads `conftest.py`. A ctypes probe of both OpenBLAS copies (numpy's 64-bit,
+    scipy's 32-bit) read 24 threads per worker before and 1 after; a serial run keeps 24.
+    `test_the_folder_list_draws_rows_not_boxes` waits for the home listing before counting
+    rows and reads either path separator; it failed alone on Windows, so not a load effect.
+  - *Review* (by hand on a 25-line diff): one point, kept as is. The relative hook path holds
+    only while the hook starts at the repository root. A session whose working directory had
+    moved into a subfolder would fail loudly with Python's "can't open file", and
+    `no_top_level_cd.py` already refuses that move.
+  - *Measured* (Windows 11, Ryzen 3900X 12 cores / 24 threads, worktree `.venv` `[dev]` +
+    playwright, Python 3.12.16, `-n auto` = 24 workers, nothing else running). Fast selection
+    after the Defender exclusions, before the thread change: 27 failed, 18981 passed, 589
+    skipped, 31 xfailed, 1 error, 51:30. Summed test time 595 min; against CI's Linux junit on
+    the 19322 shared cases, 519 min here against 77 there, led by `test_magnetic_isotropy`
+    (112 min against 5.5). `test_extinction_prior` alone: 59 s at default threads, 53 s at one,
+    both CI's figure, so the slowdown was load. Three slowest files in parallel
+    (`test_magnetic_isotropy`, `_extinction_prior`, `_extinction_margin`, 319 passed): 53:46 at
+    default threads, 19:31 at one BLAS thread. Fast selection on the final tree: 4 failed,
+    19006 passed, 589 skipped, 31 xfailed, 15:31. Passed+skipped moved +25 against the first
+    run: 1 added test, 23 failures that now pass, and the error's test. Of the 4, the folder
+    list is fixed since (8 passed serially); the other 3 are § Found by the browser tests'
+    watch heading, /next band and recovery write. The 15 layout rows pass, so main's swap
+    removed those three findings. Added test: 0.00 s. Full suite not run: no measured number
+    can move.
+  - *Gotchas*: the Defender exclusions cannot be read back without an admin shell.
+    `OPENBLAS_NUM_THREADS` set inside a worker reaches the environment but not the library.
 
 - **2026-12-18** — A maintainer on Windows can now start a session, get a worktree whose venv
   is built, and run the hooks, the GUI's vitest and the browser tests without failures that
