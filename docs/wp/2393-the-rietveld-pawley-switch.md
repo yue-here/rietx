@@ -1,6 +1,6 @@
 # WP-2393 — the Rietveld/Pawley switch, and the structure it brings back
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — claimed by @yue-here
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; where the switch sits waits on Yue's look
 Depends on: 2321 soft (shipped the field this writes, `Phase.intensities`); 2341 soft (what a refine tick means, which task 3 restores)
 Priority: P2 2026-12-19 — asked for by the maintainer; today the only way to change the method in the window is to edit a line of the Text tab
 
@@ -151,6 +151,43 @@ npm --prefix gui test && npm --prefix gui run check
 Pawley (1981), *J. Appl. Cryst.* 14, 357. The survey of per-phase methods is in `docs/practice.md`.
 
 ## Handover log
+
+- **2026-12-19 (2nd session)** — built, and waiting on one look. A person can now switch a phase
+  between Rietveld and Pawley from the phase's `⋯` in the Parameters tab, and back, without losing
+  anything: the atoms stay, the refine ticks return, and a structure replaced by an indexed cell
+  comes back from the history. Undo takes any of it back. Building it also showed that `⌘Z` within
+  a second of any model edit left the old picture on screen, which is fixed for every panel. What
+  is open is where the switch sits, which is Yue's to choose from a page of pictures.
+  - *Done.* `gui/method.py` (the rules), `GuiSession.structure_method`, the refusals at every route
+    that could fit the placeholder, the plan following the method, the `.rxt` word, the panel, the
+    palette rows, the manual section (`gui-workflows.md`), the release note. Option (a) is what is built.
+  - *Measured* (`[dev]`, darwin/arm64, beside another session's suite; `main` at `6ebd019f7` merged in):
+    fast selection 18943 passed, 589 skipped, 31 xfailed, none failed. 24 of the 25 added tests ran there
+    (8.3 s in all, 5.6 s of it the `fap` round trip's three fits), and the browser one only with playwright; vitest 1200 passed; svelte-check 0. Browser files, run with a scratch
+    playwright 1.66.1 since no job in CI runs them: all GUI files passed before the merge (44 + 120),
+    and six of them, 70 cases, after it. `⌘Z` straight after a switch left the panel stale in 79 of 80
+    tries, and in 0 of 80 once an edit woke the state stream. No full selection: nothing here moves a
+    fit's number.
+  - *Settled by Claude, Yue's to reverse.* A row Pawley holds draws the held mark and leaves the free
+    count, while its stored tick stays for the switch back; the ticks drawn live had said 12 free where
+    4 were. The Rietveld preset put aside is kept by name in `ui["rietveld_plan"]`. Phases with atoms
+    added after an Adopt stay when the structure returns. A pattern-only project created as Pawley
+    keeps the whole-fit mode until a cell is adopted, having no phase to mark. Adopt over a project
+    in the old whole-fit mode converts it first, in its own step.
+  - *Known and left.* A tie or hold on an atom that an Adopt removed does not return with the
+    structure. Undoing an Adopt in a Le Bail project leaves it in
+    Rietveld mode, since only the model is in the history. A TOPAS, FullProf or GSAS file of a Pawley phase with atoms is written, and does
+    not say the phase was last fitted by Pawley.
+  - *Review.* `/code-review high --fix`, two passes: an odd quote in a Pawley phase's name made the
+    Text tab refuse every edit. Fixed, with a test. *Generality*: no row of the audit table changed,
+    and the session added no threshold or unasked action, so the judge was not sent. *Reader output*:
+    unchanged.
+  - *Gotchas.* `test_gui_dist.py` fails locally without `RIETX_STALE_DIST=skip`, since the dist is
+    main's to rebuild. `gui-guide.md` sits just under the page cap, so the next section goes elsewhere.
+  - Next: Yue's pick on the review page
+    ([2393](https://github.com/yue-here/rietx-review/blob/94a9c510930c3fd41fd3f795f012e5d905b49a2b/2393/README.md)).
+    (a) closes the WP as it stands. (b) or (c) is a change to `Params.svelte` alone, with the menu
+    test in `menus.test.ts` and the browser test following it.
 
 - **2026-12-19** — created. A person will be able to change a phase between Rietveld and Pawley
   without editing text, and lose nothing by trying. Measuring first showed that the atoms already
