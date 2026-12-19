@@ -201,9 +201,10 @@ Rows, to be filed as WPs. The two modes are WP-2392, so row B builds the notice 
   *Done.* `OpenProject` is `AttachedGui`, `copy()` is `copy_project()`, `Proposal.status`, the
   refusal (`AttachedGui.__getattr__`), both rulings. The entry below keeps the old names.
 
-  *Measured.* `[dev]` venv, macOS arm64, main at `b3325c217` merged in: every `tests/test_gui_*` file, browser
-  files included, with the docs, manual, skill, portability and audit files gave 960 passed and 14
-  skipped. CI's lint steps pass. One test was added, 17 in `tests/test_gui_attach.py` now.
+  *Measured.* `[dev]` venv, macOS arm64, main at `b3325c217` merged in: every `tests/test_gui_*` file with the
+  docs, manual, skill, portability and audit files gave 960 passed and 14 skipped. The browser files
+  skip there, since `[dev]` has no playwright. With playwright 1.66.1 installed, those files and the
+  attach and GUI-manual ones gave 172 passed and none skipped. CI's lint steps pass. One test was added, 17 in `tests/test_gui_attach.py` now.
 
   *Next.* File the rows of § Follow-ons, C first: it repairs a step lost when two windows hold
   one project. The trial was run on the old names, so nothing yet shows an agent reading the new
@@ -225,8 +226,8 @@ Rows, to be filed as WPs. The two modes are WP-2392, so row B builds the notice 
 
   *Measured.* Fast selection, `[dev]` venv, macOS arm64, before main moved to `c48a3b386`: 18816
   passed, 578 skipped, 31 xfailed, one error. The error was a manual build that passed its time
-  limit on a loaded machine; that test passed when rerun with the manual and two browser files
-  (132 passed, 2 skipped). The 16 added tests cost 51 s in that loaded run. The full selection did
+  limit on a loaded machine; that test passed when rerun with the manual files
+  (132 passed; the 2 skipped were browser files, for want of playwright). The 16 added tests cost 51 s in that loaded run. The full selection did
   not run, since nothing here reaches a fit.
 
   *Review.* `/code-review high --fix` reported fourteen findings and all were fixed, thirteen of
