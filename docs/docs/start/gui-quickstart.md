@@ -41,8 +41,9 @@ temporary directory.
 you closed it from the File menu. Otherwise it shows the start screen. The left
 column opens with the rietx name and the version you are running. Under them are
 `New project…`, `Open…`, and links to this manual and its tutorials. On
-the right are the projects you opened recently and the example projects included
-in the package. A first run has no recent list, so it shows the examples alone.
+the right are the five projects you opened last and the example projects included
+in the package. `Show all` lists the other recent projects, up to 20 in all. A
+first run has no recent list, so it shows the examples alone.
 Start from an example if you have no data of your own.
 
 Each row opens with one click. Its `⋯` button, or a right-click, offers the

@@ -467,6 +467,24 @@ def test_new_open_and_recent_round_trip(blank, tmp_path, pattern_file):
     assert status == 400 and payload["error"]["code"] == "PROJECT_ERROR"
 
 
+def test_the_recent_list_keeps_a_fixed_number(tmp_path, pattern_file):
+    """The oldest entry goes when one more is opened (WP-2386); its project stays."""
+    from rietx.gui.session import _MAX_RECENT
+
+    state = tmp_path / "state"
+    state.mkdir()
+    old = [{"path": str(tmp_path / f"p{i:02d}.rex")} for i in range(_MAX_RECENT)]
+    (state / "recent.json").write_text(json.dumps(old), encoding="utf-8")
+    root = tmp_path / "new.rex"
+    _project(root, pattern_file)
+    session = GuiSession(state_dir=state)
+    session.project_open({"path": str(root)})
+    names = [row["name"] for row in session.recent()]
+    session.close()
+    assert len(names) == _MAX_RECENT
+    assert names[0] == "new.rex" and names[-1] == f"p{_MAX_RECENT - 2:02d}.rex"
+
+
 def test_a_moved_project_stays_on_the_recent_list_until_removed(tmp_path, pattern_file):
     """The start screen lists a moved project as "Not found" beside Locate…
     and Remove from list (WP-2131), so the list keeps it and says so, and
