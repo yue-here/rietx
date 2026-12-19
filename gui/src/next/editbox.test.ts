@@ -96,19 +96,37 @@ describe("the Interactive tab's value box (WP-2223)", () => {
     expect(JSON.stringify(preview.mock.calls.at(-1))).toContain("0.0015");
   });
 
-  it("takes a range end typed back to the text it opened on", async () => {
+  it("takes a range end typed beside the track, and its old text back (Yue, 2026-12-17)", async () => {
     await open();
     const thumb = () => document.querySelector<HTMLInputElement>('input[type="range"]')!.value;
-    const from = () => document.querySelector<HTMLInputElement>('input[aria-label="Lowest value"]')!;
+    const end = (side: string) => document.querySelector<HTMLInputElement>(`input.end.${side}`)!;
     const before = thumb();
-    document.querySelector<HTMLButtonElement>("button.pname")!.click();
-    await settle();
-    const shown = from().value;
-    await key(from(), "Enter", "0.0001");
+    const shown = end("lo").value;
+    end("lo").dispatchEvent(new FocusEvent("focus"));
+    await key(end("lo"), "Enter", "0.0001");
     expect(thumb()).not.toBe(before);
+    expect(end("lo").value).toBe("0.1×10⁻³");
     // the old text is now a change back, never "the end as shown"
-    await key(from(), "Enter", shown);
+    end("lo").dispatchEvent(new FocusEvent("focus"));
+    await key(end("lo"), "Enter", shown);
     expect(thumb()).toBe(before);
+  });
+
+  it("refuses a lowest value at or above the highest, inline, and Escape drops it", async () => {
+    await open();
+    const end = (side: string) => document.querySelector<HTMLInputElement>(`input.end.${side}`)!;
+    const hi = end("hi").value;
+    end("lo").dispatchEvent(new FocusEvent("focus"));
+    await key(end("lo"), "Enter", "1");
+    expect(end("lo").classList.contains("bad")).toBe(true);
+    expect(end("lo").getAttribute("aria-invalid")).toBe("true");
+    expect(end("lo").title).toBe("must be below the highest value");
+    // the refused text stays in the field until it is fixed or dropped
+    expect(end("lo").value).toBe("1");
+    await key(end("lo"), "Escape");
+    expect(end("lo").classList.contains("bad")).toBe(false);
+    expect(end("hi").value).toBe(hi);
+    expect(preview).not.toHaveBeenCalled();
   });
 });
 
