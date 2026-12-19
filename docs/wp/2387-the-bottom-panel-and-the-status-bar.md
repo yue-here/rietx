@@ -1,6 +1,6 @@
 # WP-2387 — the bottom panel and the status bar under it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; the PR waits for the maintainer's eye on the screens
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built, PR #2377; the maintainer approved the screens
 Depends on: —
 Priority: P2 2026-12-19 — three faults the maintainer met in the swapped-in page, each with a workaround
 
@@ -49,7 +49,12 @@ prototype's values. WCAG 2.2's minimum target is 24 by 24 px.
   bar's whole height, so the last pixel row of the window is a hit.
 - **WCAG 2.2, 2.5.8 Target Size (Minimum)**: 24 by 24 CSS px, with an exception for spacing.
 
-### Choices made here, for the maintainer to overturn
+### Choices made here
+
+The maintainer approved the screens on 2026-12-19: "go with your leans" (relayed by the shift
+lead). The review page put five to him, and all five stand as built: the bar's height, the icon,
+the bar with Refine under a maximised panel, Compare restoring the panel, and the legend's width.
+The other rows were not put to him.
 
 | Choice | Alternative |
 |---|---|
@@ -58,6 +63,8 @@ prototype's values. WCAG 2.2's minimum target is 24 by 24 px.
 | A double click on the tab row's empty part maximises, as in JetBrains | The button alone, as in VS Code |
 | No key, as in VS Code | Ctrl+Shift+J opens the browser's developer tools |
 | Maximised is not kept with the project, like every other hidden or shown panel here | Kept per project, as VS Code does |
+| The bar with Refine stays at the foot under a maximised panel | The panel covers it, and the status bar's Stop is left |
+| The legend keeps its width and cuts a long step name after its number | The legend widens to the name and covers more of the plot |
 | Compare from a maximised History restores the panel, so the curve shows | Stay maximised |
 
 ## Non-goals
@@ -74,7 +81,7 @@ The run controls' own design (WP-2389), the parameters panel (WP-2388) and the s
 - [x] Tests: vitest, and `tests/test_gui_bottom_panel_browser.py`
 - [x] `gui/STYLE.md` and the manual's GUI guide
 - [x] Skill: none. An agent driving rietx calls Python and meets none of this
-- [ ] The maintainer has seen the screens
+- [x] The maintainer has seen the screens
 
 ## Acceptance
 
@@ -98,4 +105,31 @@ npm --prefix gui test && npm --prefix gui run check
   new page drew it. The bottom panel now has a button that fills the window with it, and Refine
   stays in reach while it does. The status bar is a little taller, and its buttons take a click
   anywhere in its height. A compared History node is named by its number and then its step. The
-  maintainer has not seen the screens yet.
+  maintainer approved the screens the same day. The work is in PR #2377.
+
+  *Done.* `Frame.svelte` (`BOTTOM_MIN`, `maxed`, `filled`, `openGraphs`, `openModel`), `next.css`
+  (`--status-h` and the buttons' `::after`), `history.ts` (`nodeName`), `gui/STYLE.md`, the GUI
+  guide. No open WP owned this; number 2387 was assigned by the shift.
+
+  *Measured* (macOS arm64, Python 3.12, `[dev]` with playwright). @@GATES@@
+  On main's build ten of the eleven browser tests first written fail. The eleventh drags the sash,
+  which never produced the fault. CI runs none of them.
+
+  *Review* (`/code-review high --fix`). Five findings, all accepted, in the second commit. A
+  maximised panel covers the graphs and the model and leaves them mounted, which hiding the
+  graphs never did. So Delete removed an excluded region nobody could see, and the palette
+  offered to save a picture of a plot with no size. A new window key handler on a graph has to
+  read `onscreen` for the same reason. Structure's and Interactive's handlers take Esc alone and
+  were left.
+
+  *Gotchas.* `npm run build` needs `python3` at 3.10 or later, so put the venv first on PATH.
+  Two browser tests failed once each in a parallel run and passed in later ones: inventory row
+  244, and `test_undo_steps_back_across_an_applied_edit_and_a_run`. The second fails the same way
+  on unmodified main.
+
+  *Audit.* No rulebook line, no audit-table row, no name in the Python API. The skill has nothing
+  to gain.
+
+  Next: close this WP once PR #2377 merges. WP-2388 and WP-2389 merge after it and touch the same
+  window. A new graph or panel under `.app` is hidden and stays mounted while the bottom panel is
+  maximised. Code that brings one forward calls `openGraphs` or `openModel`.
