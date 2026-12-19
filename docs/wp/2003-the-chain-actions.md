@@ -199,6 +199,14 @@ which Yue decided on 2026-11-29.
 
 ### Inherited
 
+- **2026-12-15, from WP-2373: a reader's 2θ span is a `code_counts` path.** `_code_counts`
+  makes one row per (code, `where` entry). `PATTERN_INTENSITY_NOT_COUNTS`,
+  `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_ROWS_DROPPED` put up to three 2θ spans in `where`
+  (WP-2373 cut it from every run). Spans differ from pattern to pattern, so a series of
+  background-subtracted exports should read as many "1 of N" rows rather than one "N of N".
+  Read from the code, not measured on a series. WP-2373's blind check named one fix: `where`
+  names the column (`intensity`, `sigma`, the axis). Another is to key those codes on no path
+  here.
 - **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
   from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
   reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
