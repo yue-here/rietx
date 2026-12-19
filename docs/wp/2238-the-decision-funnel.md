@@ -164,7 +164,9 @@ in the comment on the dark last-fit pair. The decision-funnel check of 2026-12-1
 this when its checker flagged cases 7 and 12. A tree from before 2026-11-19 still leaks
 cases 1 and 3, through `docs/wp/2003-batch/batch.md` and WP-1944's file. So a rerun
 checks out `62724a30f` (2026-11-02), the last merge on main before the earliest of the
-six rulings, and gives the checker its prompt as text.
+six rulings, and gives the checker its prompt as text. That tree has no
+`docs/rulings.md` and no `docs/DESIGN-RULES.md`; its design rules are `docs/DESIGN.md`
+§ Rules, so the rerun's prompt names that file in their place.
 
 ## The routing test (2026-11-22)
 
