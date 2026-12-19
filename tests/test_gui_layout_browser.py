@@ -1433,12 +1433,19 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
         _frames(page, 3)
         assert "Ellipsoids at 50 %" in page.locator(".gtitle").inner_text()
         failures += [f"Ellipsoids: {m}" for m in _moved(before, page.evaluate(SNAP, landmarks))]
-        entry = page.locator(".structgraph .key .entry").first
+        entry = page.locator(".structgraph .key button.entry").first
         entry.click()
         _frames(page, 2)
         assert entry.get_attribute("aria-pressed") == "false"
         failures += [f"key switch: {m}" for m in _moved(before, page.evaluate(SNAP, landmarks))]
         entry.click()
+        # the Atoms box (round 4) moves no place either
+        atoms = page.get_by_role("group", name="Atoms").get_by_role("checkbox", name="Atoms", exact=True)
+        atoms.click()
+        _frames(page, 2)
+        assert not atoms.is_checked()
+        failures += [f"Atoms box: {m}" for m in _moved(before, page.evaluate(SNAP, landmarks))]
+        atoms.click()
         page.locator('[aria-label="Draw atoms as"] button', has_text="Balls").click()
         _frames(page, 3)
 
