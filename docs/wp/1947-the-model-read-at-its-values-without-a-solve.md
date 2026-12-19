@@ -1,6 +1,6 @@
 # WP-1947 — the model read at its values, without a solve
 
-Milestone: unscheduled · Status: ✅ 2026-12-19 — `Refinement.evaluate`, `reflection_table(data)` and `background` read the model at its values without a fit or a write, and a new stage refuses `max_iter < 1`; merged in PR #1640 (2026-12-15), closed in PR #NNNN; two follow-ups in issue #1652
+Milestone: unscheduled · Status: ✅ 2026-12-19 — `Refinement.evaluate`, `reflection_table(data)` and `background` read the model at its values without a fit or a write, and a new stage refuses `max_iter < 1`; merged in PR #1640 (2026-12-15), closed in PR #2380; two follow-ups in issue #1652
 Track: Render what the fit already knows
 Depends on: —
 
@@ -221,7 +221,7 @@ fit reports.
 
 ## Handover log
 
-- **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #NNNN). The work merged
+- **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #2380). The work merged
   on 2026-12-15 as PR #1640, so the WP closes. Two things stood between it and the close.
   The log stopped at 2026-11-17, while three commits landed on the branch after it: the two
   reconstructed entries below record them. And WP-2374 had filed one missing test here:
@@ -241,7 +241,13 @@ fit reports.
   2026-12-06, and 1.14.0 shipped the work, so nothing moved to the v1.15 record.
 
   *Measured* (Windows 11 AMD64, `[dev]`, this worktree's venv): the new test passes in about
-  7 s serial. FASTCOUNTS
+  7 s serial, and costs
+  0.24 s inside the fast run (`tests.added_test_times` on its junit file). The fast
+  selection on this branch at `8da9bc261` (current `main` merged, nothing to merge):
+  18805 passed, 607 skipped, 31 xfailed, 0 failed, about 15 min under `-n auto` through
+  ghostshift's serial queue, no other suite running. The +1 is the one added test; `main`
+  was not re-run here for an exact baseline. `tests.reader_output`: exit 0, unchanged.
+  Vale over the manual: 0 errors. No full suite: no fitted number can move.
 
   *Next:* none here. WP-1948 builds on the verb; issue #1652 holds the two follow-ups.
 
