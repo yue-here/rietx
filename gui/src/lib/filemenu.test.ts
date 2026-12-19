@@ -39,6 +39,14 @@ describe("the File menu", () => {
     expect(rows[2].disabled).toBe(false);
   });
 
+  it("names the folder of two recent projects that share a name", () => {
+    const s = { ...OPEN, recent: [{ path: "/w/a/apatite.rex", name: "apatite.rex" },
+      { path: "C:\\w\\b\\apatite.rex", name: "apatite.rex" }, { path: "/w/c.rex", name: "c.rex" }] };
+    const rows = item(fileMenu(s), "recent").sub!.filter((e) => e !== "-") as MenuItem[];
+    expect(rows.map((r) => r.label)).toEqual(
+      ["apatite (a)", "apatite (b)", "c", "Clear the list"]);
+  });
+
   it("disables Open recent when only the open project is listed", () => {
     const s = { ...OPEN, recent: [{ path: "/w/a.rex", name: "a.rex" }] };
     expect(item(fileMenu(s), "recent").disabled).toBe(true);
