@@ -5799,11 +5799,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: (1 fm in A)^2 x 1e8 A^2/um^2 = 1e-10 x 1e8, for a neutron |F|^2 in fm^2; "
                   "the writer restates rietx's model.extinction._NEUTRON_XPOL so TOPAS computes "
                   "rietx's extinction")),
-    Row("rietx.io.projects.topas_input._SABINE_XPOL", "constant", tier=2, value=0.079411,
-        evidence=("GSAS-II's own Sabine polarisation prefactor, 0.079411, named as such in "
-                  'model/extinction.py:77 (Sabine, Von Dreele & Jorgensen 1988, Acta Cryst. A44, '
-                  "374); the writer restates rietx's constant so TOPAS computes rietx's "
-                  'extinction')),
+    Row("rietx.io.projects.topas_input._SABINE_XPOL", "constant", tier=1, value=0.079411,
+        evidence=("physics: (r_e x 1e4 A/um)^2 with r_e = 2.8180 fm is 0.079411 (CODATA's r_e gives "
+                  "0.0794079, 3.9e-5 below; the constant keeps the 2.8180 fm of GSAS-II's own value, "
+                  "named at model/extinction.py:103; Sabine, Von Dreele & Jorgensen 1988, Acta Cryst. "
+                  "A44, 374); the writer restates rietx's model.extinction._XPOL so TOPAS computes "
+                  "rietx's extinction")),
     Row("rietx.io.projects.topas_input._TCH_ETA", "constant", tier=2, value=(1.36603, -0.47719, 0.11116),
         evidence=('Thompson, Cox & Hastings (1987), J. Appl. Cryst. 20, 79, the eta polynomial '
                   '(1.36603, -0.47719, 0.11116); equal to model.profiles.pseudovoigt._TCH_ETA '
