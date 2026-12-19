@@ -125,6 +125,27 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-19, from the issue triage (#2331, a proposal): isotropy candidates at a
+  commensurate k whose 2k is outside the reciprocal lattice, one arm.** M-7's candidates.
+  Reproduced at `46aab583f` (Windows, `[dev]`): `candidates("P -6 2 m", (0, 0, 0), (⅓, ⅓,
+  0))` raises `ValueError` ("has 2k outside the reciprocal lattice, so a parent lattice
+  translation enters the order parameter with a phase that is not ±1 …"), as it does for
+  every denominator of 3 or more. The module docstring says the star, the small irreps and
+  the k/−k basis vectors exist, and only the candidate's translation subgroup and what
+  follows from it are missing. **Proposed:** add that subgroup (lattice translations with
+  their phase e^{−2πik·t}), the child cell and the magnetic group, plus two pieces the
+  reporter found building it: the operations sending k to −k act antilinearly on the complex
+  order parameter (Perez-Mato et al. 2012, *J. Phys.: Condens. Matter* 24, 163201, eqs 16 and
+  19), and those operations can force two small irreps to couple. One arm only (the k/−k
+  pair); the printed table gives the star's arm count and says the full star is not covered,
+  which WP-2069's enumeration in a stated cell (#1962) would cross-check. Not superspace, so
+  this WP's non-goal does not fence it, and `magnetic_supercell`'s explicit route already
+  takes a group and transform at any commensurate k. Acceptance: every candidate at k = 0 or
+  2k in the lattice bit-identical; Tb₁₄Ag₅₁'s published P-6′ (BNS 174.135; Pomjakushin et al.
+  2022, *Acta Cryst.* B78, 172) among the candidates at (⅓, ⅓, 0); a float k still refused by
+  name; an approximant named as one, with its distance from a refined k in esds once K3a
+  gives one. Whether and when to build it is Mike's (magnetic path, #1075).
+
 - **2026-12-19, from the issue triage (#2341, a proposal): an irrep label is positional, so
   say so, and identify an irrep by its kernel at the stated arm.** M-6's labels and M-7's
   candidates. The labels `S1`, `S2`, … follow the package's own order
