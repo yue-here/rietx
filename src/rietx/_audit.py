@@ -4706,9 +4706,9 @@ ROWS: tuple[Row, ...] = (
                   "8-93 %; no measured form factor past s = 1.157), and CW neutrons reach s = 6 "
                   "only at lambda < 0.167 A; past it every row is refused, never extrapolated"),
         grounds=("chosen with margin past any constant-wavelength neutron pattern; a time-of-"
-                 "flight bank reaching d < 0.083 A would need it raised, a data change only; settled by Claude under the "
-                 "magnetic-path owner's ruling on #1691 (#1075)"),
-        approved="2026-11-23", approved_by="checked"),
+                 "flight bank reaching d < 0.083 A would need it raised, a data change only. "
+                 "Ruled by Mike on #1691."),
+        approved="2026-11-23"),
     Row("rietx.crystallography.magnetic.form_factor.TABLE_STEP", "constant", tier=1,
         value=0.01,
         evidence=("measured on all 17 tables against the same curves at 0.005 (the ten high-charge 4d "
@@ -4966,8 +4966,10 @@ ROWS: tuple[Row, ...] = (
         grounds=("A refusal only, and one step fixes the input: 1/96 is refused on the "
                  "satellite rung and in the k grid whatever its form, and only as_kvector "
                  "admits it exactly, as a Fraction; the float refusal says to pass one. No "
-                 "dissenter found. Tier 3 ruled by Mike on PR #1636 (2026-11-23) under #1075."),
-        approved="2026-11-24", approved_by="checked"),
+                 "dissenter found. Tier 3 ruled by Mike on PR #1636 (2026-11-23) under #1075; "
+                 "a refusal threshold's approval is the maintainer's, the generality judge's "
+                 "check of 2026-11-24 its evidence. Ruled by Mike on PR #2335."),
+        approved="2026-12-17"),
     Row("rietx.crystallography.representation.irreps._H", "constant", tier=1, value=0.5,
         evidence=('arithmetic: the exact rational Fraction(1, 2) used to write the '
                   'primitive-basis tables (irreps.py:333)')),
@@ -5842,7 +5844,9 @@ ROWS: tuple[Row, ...] = (
                   "or Ln of D_spacing), which agreement at _D_SAMPLE_COUNT points settles "
                   "anywhere; chosen to cover every bank in the archive the reader was built "
                   "on, whose reflections lie inside it; measured on that archive only, "
-                  "untested beyond it"),
+                  "untested beyond it. Its silent-read side is closed by #2237's "
+                  "TOPAS_TOF_LAW_RANGE (info), which names a bank whose start_X to "
+                  "finish_X reaches d outside this range"),
         grounds=("A domain bound of rietx's choosing: no physics fixes where a time-of-flight "
                  "reflection may fall, and a law that differs from rietx's only below 0.25 A "
                  "or above 8 A would be read as rietx's there.  Read-or-refuse on a law is an "
@@ -5855,10 +5859,10 @@ ROWS: tuple[Row, ...] = (
                  "one interval and above it on the other; no test law has one.  Judging over "
                  "the bank's own range is a design for its own change. "
                  "Ruling: #1548, review round 3 of 2026-11-25 (pullrequestreview-6055554267), "
-                 "item 2, where the generality judge confirmed tier 3; on a constant the "
-                 "judge's agreement is the approval (docs/milestones/generality.md, ruled "
-                 "2026-11-22, WP-2238)."),
-        approved="2026-11-25", approved_by="checked"),
+                 "item 2, where the generality judge confirmed tier 3; a refusal threshold's "
+                 "approval is the maintainer's, the judge's check its evidence. "
+                 "Ruled by Mike on PR #2335."),
+        approved="2026-12-17"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "
                   "rietx's (topas_tof._exact_fit) and a declared value as the evaluated one "
