@@ -1,6 +1,6 @@
 # WP-2386 — the start screen keeps the examples in view
 
-Milestone: gui-overhaul · Status: ✅ 2026-12-19 — five recents and a Show all button, so the examples stay on screen; the list keeps 20 projects; PR #PRNUM, whose merge waits on the maintainer's look
+Milestone: gui-overhaul · Status: ✅ 2026-12-19 — five recents and a Show all button, so the examples stay on screen; the list keeps 20 projects; PR #2375, whose merge waits on the maintainer's look
 Depends on: 2131 (the start screen); 2378 (the swap)
 
 ## Goal
@@ -59,7 +59,7 @@ reverse.
    720 px window with it. Word and JetBrains keep 50, which would need a scrolling menu.
 4. **A long folder is cut at its start.** It was cut at its end, which hid what tells two
    projects of one name apart. `File › Open recent` and the palette show no folder, so two rows
-   of one name there carry it in brackets.
+   of one name there carry it in brackets, with as many parent folders as tell them apart.
 
 ## Non-goals
 
@@ -94,4 +94,27 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
-HANDOVER
+- **2026-12-19** — built, PR #2375. A person with many projects now sees rietx's two examples on
+  the start screen without scrolling. Before, ten recents or more pushed them out of
+  sight in a 1280 × 800 window. The recent list was never endless: it held 12 projects, and the screen drew all 12. It
+  now draws five and keeps 20.
+
+  *Done.* § Settled by Claude lists the calls. The review (`/code-review high --fix`) found five
+  things. Four were fixed: the tag's form; a full Open recent could not be reached in a window
+  under 720 px, so the submenu scrolls; two folders of one name still read alike, so the label
+  takes more parents; and a refused open printed its message out of view once the list was
+  scrolled. The fifth was this file's own placeholders. No open WP owned the start screen:
+  WP-2131, which built it, is closed.
+
+  *Measured* on this branch in chromium, macOS arm64. At 1280 × 800 the last example ended at
+  916 px with 12 recents, in a window whose screen ends at 776 px. It now ends at 581 px with
+  12, 20 or 40. At 1440 × 900 the figures are 925, 876 and 590 px. With the five-row limit and
+  the path cut undone, four of the new browser tests fail.
+
+  *Gotchas.* `npm --prefix gui run build` fails on this Mac's own `python3` (3.9), because
+  `gui/scripts/vendor.py` has passed `newline=` to `write_text` since WP-2385. That needs
+  Python 3.10. Put `.venv/bin` first on `PATH`. The build's output is left out of the commits,
+  since the bot rebuilds it on main. CI runs no browser test.
+
+  *Next:* the maintainer looks at the screens (the review page's WP-2386 section, three
+  questions with a lean each), then the PR merges.
