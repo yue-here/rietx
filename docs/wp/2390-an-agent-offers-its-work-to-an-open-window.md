@@ -185,6 +185,12 @@ Rows, to be filed as WPs once the brief is answered.
   its ROADMAP entry, the extension's ruling. No open WP owned agent access (gui-overhaul names it
   as its second step and files none), so this one was filed.
 
+  *Measured.* Fast selection, `[dev]` venv, macOS arm64, before main moved to `c48a3b386`: 18816
+  passed, 578 skipped, 31 xfailed, one error. The error was a manual build that passed its time
+  limit on a loaded machine; that test passed when rerun with the manual and two browser files
+  (132 passed, 2 skipped). The 16 added tests cost 51 s in that loaded run. The full selection did
+  not run, since nothing here reaches a fit.
+
   *Review.* `/code-review high --fix` reported fourteen findings and all were fixed, thirteen of
   them in the code. The ones a user would have met: a window started with a relative path gave
   `copy()` a folder that was not there; a second offer from one copy added the first one again;
