@@ -117,7 +117,8 @@ def test_the_window_follows_a_fit_from_before_it_exists(opened, agent, tmp_path,
     expect(page.locator(".graphs .gtitle")).to_contain_text("Rwp", timeout=WAIT)
     during = rows.count()
     assert agent.answer() == "ok"
-    expect(_status(page)).to_have_text("Last fit finished", timeout=WAIT)
+    expect(_status(page)).to_have_text(
+        re.compile(r"^Last fit finished: Rwp \d+\.\d\d %, [\d.]+ s$"), timeout=WAIT)
     assert rows.count() > during > 1
     expect(stop).to_be_hidden()
 
@@ -221,6 +222,31 @@ def test_an_older_step_stays_on_screen_until_back_to_live(
     live.click()
     expect(what).to_have_text("Following the newest step", timeout=WAIT)
     expect(title).to_have_text(last)
+
+
+def test_a_maximised_panel_gives_way_to_the_step_asked_for(
+        opened, agent, tmp_path, pattern_file):
+    """The panel maximised follows on, keeps its modes and hides no answer."""
+    root = tmp_path / "sample.rex"
+    _project(root, pattern_file)
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    page = opened(root)
+    title = page.locator(".graphs .gtitle")
+    expect(title).to_contain_text("Rwp", timeout=WAIT)
+    page.get_by_role("button", name="Show the console").click()
+    _tab(page, "History").click()
+    page.get_by_role("button", name="Maximise the panel").click()
+    expect(title).to_be_hidden()
+    expect(page.locator(".topbar .mode")).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("^(Refine|Together|Staged)"))).to_have_count(0)
+    rows = page.locator(".history [data-node]")
+    n = rows.count()
+    agent.do("p.refinement.set_vary(['instrument.zero_shift'], False)")
+    expect(rows).to_have_count(n + 1, timeout=WAIT)
+    expect(title).to_be_hidden()  # a step that lands takes no room back
+    rows.nth(2).get_by_role("button", name="Show", exact=True).click()
+    expect(title).to_be_visible(timeout=WAIT)
+    expect(page.locator(".topbar .what")).to_contain_text("Showing n0002")
 
 
 def test_new_settings_reach_the_panels_without_a_new_step(

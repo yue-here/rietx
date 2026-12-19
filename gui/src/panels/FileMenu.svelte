@@ -432,7 +432,8 @@
     {@render list(items, true)}
   </div>
   {#if sub}
-    <div class="fm-menu fm-sub" role="menu" style="left: {sub.left}px; top: {sub.top}px">
+    <div class="fm-menu fm-sub" role="menu"
+      style="left: {sub.left}px; top: {sub.top}px; max-height: calc(100vh - {sub.top}px)">
       {@render list(subItems, false)}
     </div>
   {/if}
@@ -606,6 +607,12 @@
     font-family: var(--font, inherit);
   }
 
+  /* a full Open recent scrolls in a window too short for it (WP-2386) */
+  .fm-sub {
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+
   .item {
     display: flex;
     align-items: baseline;
@@ -635,6 +642,7 @@
   }
 
   .sep {
+    flex: none;
     height: 1px;
     margin: 4px 6px;
     background: var(--line);

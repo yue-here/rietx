@@ -2,6 +2,7 @@
 import { mount, unmount } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 
+import type { RunState } from "../lib/stream";
 import WatchBar from "./WatchBar.svelte";
 import { looks, watchWords, wentWrong, type Watch } from "./watch";
 
@@ -15,6 +16,9 @@ describe("the watching window's words (WP-2391)", () => {
     expect(watchWords(watch({ waiting: true }), null)).toBe("");
     expect(watchWords(watch(), null)).toBe("No fit yet");
     expect(watchWords(ended("done"), null)).toBe("Last fit finished");
+    const idle = { state: "idle", run: { rwp: 0.0932, elapsed: 12.34 } } as RunState;
+    expect(watchWords(ended("done"), idle)).toBe("Last fit finished: Rwp 9.32 %, 12.3 s");
+    expect(watchWords(ended("failed"), idle)).toBe("Last fit failed");
     expect(watchWords(ended("failed"), null)).toBe("Last fit failed");
     expect(watchWords(ended("cancelled"), null)).toBe("Last fit stopped");
     expect(watchWords(ended("abandoned"), null)).toBe("Last fit ended without finishing");

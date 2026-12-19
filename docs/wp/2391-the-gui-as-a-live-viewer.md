@@ -17,8 +17,8 @@ the refinement functionality and just have it as a live viewer for what agentic 
 doing in a project."
 
 This is the first piece of the agent-access milestone. Its record is on the branch of WP-2390
-(pull request #2376) and not on main, so this file sits under gui-overhaul and moves there when
-that record merges.
+(pull request #2376) and was not on main when this file was written. So the file sits under
+gui-overhaul, and it moves there when that record merges.
 
 Files: `src/rietx/gui/watching.py` (the session), `Project.open(read_only=True)`,
 `gui/src/next/WatchBar.svelte` and the `watching` branches of `Frame.svelte`.
@@ -57,7 +57,9 @@ another process runs.
    own directory.
 4. *The shown node and the live node are two facts.* The page's `head` is the shown node, so
    every panel re-reads as it does after a fit. History's head is the agent's.
-5. *A report and its curve are recomputed from the node*, through `replay`. Nothing is asked of
+5. *An answer is made from one read of the project.* The follower puts a new object in place at
+   any moment, so each answering thread keeps the one it started with (`_one_read`).
+6. *A report and its curve are recomputed from the node*, through `replay`. Nothing is asked of
    the agent, and an older node answers the same way.
 
 ## Fences
@@ -71,9 +73,10 @@ another process runs.
 
 - [x] `Project.open(read_only=True)`, and a log read while it is being written.
 - [x] The watching session, its refusals and its verbs.
-- [ ] The page.
-- [ ] Browser tests with a second process; the manual; practice.
-- [ ] Review pictures and the open questions.
+- [x] The page.
+- [x] Browser tests with a second process; the manual; practice.
+- [x] Review pictures and the open questions.
+- [ ] The maintainer's eye on the screens and the option's name, then the close.
 
 ## Acceptance
 

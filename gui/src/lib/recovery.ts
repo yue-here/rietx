@@ -15,7 +15,7 @@
  * Revert or a Discard removes it.
  */
 
-/** The Parameters panel's six pending maps, as plain objects. */
+/** The Parameters panel's pending maps, as plain objects. */
 export interface ParamsDraft {
   edits: Record<string, string>;
   vary: Record<string, boolean>;
@@ -23,6 +23,9 @@ export interface ParamsDraft {
   limits: Record<string, unknown>;
   restraints: Record<string, unknown>;
   positions: Record<string, Record<string, string>>;
+  /** atoms' labels and species typed in their rows, by atom path (WP-2388);
+   *  absent in a copy written before them */
+  atoms?: Record<string, AtomNames>;
   /** typed formulas by path, `null` to untie (WP-2378 row 94); absent in a
    *  copy written before them */
   ties?: Record<string, string | null>;
@@ -32,6 +35,12 @@ export interface ParamsDraft {
   /** Make equal: each follower and the path it follows; absent in a copy
    *  written before it */
   equal?: Record<string, string>;
+}
+
+/** The names typed for one atom; a field nobody typed is absent. */
+export interface AtomNames {
+  label?: string;
+  species?: string;
 }
 
 /** A user variable as the Parameters panel declares it: a value, and its

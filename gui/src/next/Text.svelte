@@ -22,6 +22,7 @@
   import { canApply, editedLines, initial, reduce, type Problem,
            type SyncEvent } from "../lib/sync";
   import type { TextDraft } from "../lib/recovery";
+  import type { RefineChoice } from "../lib/refine";
   import { PreviewQueue, type PreviewAnswer } from "../lib/interactive";
   import type { Curves } from "rxplot";
   // types only: the boot chunk still has no CodeMirror
@@ -39,6 +40,8 @@
     onpending = (_edited: boolean, _why: string) => {},
     onapply = () => {},
     onpreview = (_answer: PreviewAnswer | null, _error: string) => {},
+    onplan = () => {},
+    onplanned = () => {},
   }: {
     head?: string | null;
     busy?: boolean;
@@ -58,6 +61,11 @@
     onapply?: () => void;
     /** the pattern at the typed values, or null to take it down */
     onpreview?: (answer: PreviewAnswer | null, error: string) => void;
+    /** the Refine choice the typed text states, or null while it states the
+     *  project's own */
+    onplan?: (typed: RefineChoice | null) => void;
+    /** the applied text changed the plan or the Refine choice */
+    onplanned?: (refine: RefineChoice | null) => void;
   } = $props();
 
   /** Long enough that a burst of typing is one request, short enough that a
@@ -148,6 +156,38 @@
     onpending(edited, why);
   });
 
+  /** The Refine choice the checked buffer states, where it changes it. A buffer
+   *  back in step, unreadable or stale states none. */
+  let typedChoice = $state<RefineChoice | null>(null);
+  /** the checked buffer changes the plan itself, beside or without the choice */
+  let typedPlan = false;
+  $effect(() => {
+    if (!edited || sync.stale || sync.phase === "invalid") typedChoice = null;
+  });
+  $effect(() => {
+    onplan(typedChoice);
+  });
+
+  /** The action bar's Refine choice was kept with the project: read the plan
+   *  block again, around an edit elsewhere in the buffer. */
+  export async function replan() {
+    if (!loaded || restoring) return;
+    const at = generation;
+    try {
+      const payload = await api.textdoc();
+      if (at !== generation) return;
+      dispatch({ kind: "replanned", text: payload.text, revision: payload.revision,
+                 replace: typedChoice !== null && !typedPlan });
+      readError = "";
+      if (sync.phase === "dirty" && !sync.stale && !busy) {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(check, DEBOUNCE_MS);
+      }
+    } catch (error) {
+      if (at === generation) readError = (error as Error).message;
+    }
+  }
+
   function dispatch(event: SyncEvent) {
     sync = reduce(sync, event);
   }
@@ -235,6 +275,8 @@
       dispatch({ kind: "checked", seq, wouldChange: Boolean(payload.would_change) });
       // a newer keystroke has its own check coming, which previews its values
       if (seq !== sync.seq) return;
+      typedChoice = (payload.delta?.refine ?? null) as RefineChoice | null;
+      typedPlan = Boolean(payload.delta?.plan);
       const values = (payload.delta?.values ?? {}) as Record<string, number>;
       if (!Object.keys(values).length) dropPreview();
       else {
@@ -270,6 +312,7 @@
       for (const call of verbs) say("call", call, serverScript(call));
       dispatch({ kind: "applied", text: payload.text, revision: payload.revision, verbs });
       if (verbs.length) onmoved();
+      if (payload.delta?.plan || payload.delta?.refine) onplanned(payload.delta.refine ?? null);
       return true;
     } catch (error) {
       absorb(error);

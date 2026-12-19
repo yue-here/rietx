@@ -577,6 +577,10 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 🔄 2026-12-18 | P2 | [2214](2214-the-gui-rebuild-plan-and-inventory.md), [2243](2243-the-series-workflow.md) |
 | [2379](2379-the-gui-rulebooks-visual-rules-move-to-the-style-guide.md) | The GUI rulebook's visual rules move to the style guide | ✅ 2026-12-17 | — | — |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 🔄 2026-12-18 | P3 | — |
+| [2386](2386-the-start-screen.md) | The start screen keeps the examples in view | ✅ 2026-12-19 | — | [2131](2131-the-start-screen-and-new-project.md), [2378](2378-the-gui-swap.md) |
+| [2387](2387-the-bottom-panel-and-the-status-bar.md) | The bottom panel and the status bar under it | ✅ 2026-12-19 | — | — |
+| [2388](2388-the-parameters-panel.md) | The Parameters panel: U^ij under its atom, names typed in the row, and no sideways scroll | ✅ 2026-12-19 | — | [2378](2378-the-gui-swap.md) |
+| [2389](2389-the-run-controls.md) | The run controls: what Refine runs, the plan in the text, and what a run leaves on screen | ✅ 2026-12-19 | — | — |
 | [2391](2391-the-gui-as-a-live-viewer.md) | The GUI as a live viewer of what an agent is refining | 🔄 2026-12-19 | — | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive

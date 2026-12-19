@@ -155,6 +155,21 @@ export function numText(value: number, esd: number | null | undefined,
   return p.exp === null ? body : `${body}${powerText(p.exp)}`;
 }
 
+/** The decimal places an ADP without an esd is written to, in Å². A step of
+ *  1e-6 Å² in U is 8e-5 Å² in Biso (8π²·U), under any esd a powder gives, and
+ *  it makes a U^ij as wide as a coordinate, so the matrix under an atom never
+ *  widens the atom table (WP-2388). Six significant figures wrote U₁₃'s
+ *  round-off, −7e-19, with 24 decimal places. */
+export const U_PLACES = 6;
+
+/** A U^ij as the atom table draws it: the value itself where an esd sets its
+ *  last place, else rounded to `U_PLACES`, a round-off zero as 0. The editor
+ *  still opens on the stored value. */
+export function drawnU(value: number, esd: number | null | undefined): number {
+  if (!Number.isFinite(value) || (esd != null && Number.isFinite(esd) && esd > 0)) return value;
+  return Number(value.toFixed(U_PLACES)) || 0;
+}
+
 /** Width in `ch` of the `×10ⁿ` slot: three cells of "×10", then the exponent
  *  at 0.8 em, plus a 0.3 ch gap before it. */
 export function expWidth(exp: number | null): number {

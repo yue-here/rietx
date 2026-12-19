@@ -2034,6 +2034,49 @@ silently, and GSAS-II makes the person pick from a list. rietx assumes the first
 and tags the line `assumed`. Claude settled that call in the round-9 design of 2026-11-08, and it
 is reversible.
 
+## The start screen's recent list and its examples
+
+Surveyed 2026-12-19 for WP-2386. The question is how a start screen holds a long recent list
+beside its samples. Checked (source) means read that day on the project's main branch. Checked
+(manual) means read in the vendor's documentation.
+
+| Program | Shown at the start | Kept | The rest | Pin, remove | A missing project | No recents yet | Samples |
+|---|---|---|---|---|---|---|---|
+| VS Code | 5, or 10 with no walkthroughs (checked (source), `gettingStarted.ts`) | 500 (checked (source), `workspacesHistoryMainService.ts`) | `More...` under the list opens a searchable picker (checked (source)) | remove on each row, no pin there (checked (source)) | an error when opened (recall) | "You have no recent folders" with a button to open one (checked (source)) | walkthroughs, in a column beside the recents (checked (source)) |
+| Word | a number the person sets, 0 hiding the list (checked (manual), "Customize the list of recently used files in Office apps"); 50 by default (recall) | the same | the Open page (recall) | both; Microsoft 365 replaces pins with a separate Favorites list (checked (manual)) | an error when opened (recall) | not checked | templates across the top, above the recents (checked (manual)) |
+| JetBrains IDEs | all, in a list that scrolls (recall) | 50 (checked (source), `ide.max.recent.projects`) | a search box (checked (manual), "Open, close, and move projects") | remove, and named groups in place of pins (checked (manual)) | named "(unavailable)" (checked (source), `IdeBundle.properties`) | not checked | a Learn page (recall) |
+| Blender | 5 (checked (source), `bl_operators/wm.py`) | 200 (checked (source), `DNA_userdef_types.h`) | `More...` under the list searches the File menu's Open Recent (checked (source)) | no pin there (checked (source)) | "File not found" in the tooltip (checked (source), `interface_template_recent_files.cc`) | links take the list's place (checked (source)) | templates under New File, in a column beside the recents (checked (source)) |
+| QGIS | all it keeps, in a list that scrolls (checked (source), `WelcomeScreen.qml`) | 20, pinned ones besides (checked (source), `qgisapp.cpp`) | — | pin, remove and clear (checked (source), `qgswelcomescreen.cpp`) | greyed (checked (source), `qgsrecentprojectsitemsmodel.cpp`) | the Recent tab is hidden, which leaves Templates (checked (source)) | a Templates tab beside Recent (checked (source)) |
+| JupyterLab | none on its launcher (checked (source)) | 10, in the File menu (checked (source), `docmanager/src/recents.ts`) | — | clear (checked (source)) | dropped without a word (checked (source)) | — | none on the launcher (checked (source)) |
+| 3D Slicer | none (checked (source), `qSlicerWelcomeModuleWidget.ui`) | — | — | — | — | — | a Download Sample Data button among the first four (checked (source)) |
+
+The practice these add up to: show about five, keep more than that, and put one control under the
+list for the rest. No program read puts its samples under an uncapped list. A missing project is usually shown as
+missing. Pinning is split, and the two programs that show five have none on that screen.
+
+rietx shows five and opens the rest in place. It keeps 20, which its File menu can list without
+scrolling. Its examples stay under the recents and lead the screen on a first run.
+
+## A bottom panel that fills the window, and a status bar's buttons
+
+Surveyed 2026-12-19 for WP-2387, over two programs. Checked (source) means read that day on the
+project's main branch. Checked (manual) means read in the vendor's documentation.
+
+| | VS Code | JetBrains IDEs |
+|---|---|---|
+| The control | one button at the right of the panel's title, before Hide, that maximises and restores (checked (source), `panelActions.ts`) | Maximize Tool Window, in the Window menu (checked (manual), "Manipulating the tool windows") |
+| A double click on the header | no handler found (checked (source), `panelPart.ts`) | maximises and restores (checked (source), `ToolWindowHeader.kt`) |
+| A default key | none (checked (source)) | Ctrl+Shift+Quote (checked (manual)) |
+| Kept | per workspace; a panel hidden while maximised comes back so (checked (source), `layout.ts`) | not checked |
+| Asking for what it covers | opening an editor restores the panel (checked (source)) | not checked |
+| The status bar | 22 px, each item the bar's whole height (checked (source)) | not checked |
+
+WCAG 2.2 asks for a target of at least 24 by 24 CSS px, with an exception for spacing (2.5.8).
+
+rietx takes VS Code's button and JetBrains' double click, and adds no key. It does not keep the
+state with the project, since it keeps no other hidden or shown panel. Its status bar is at least
+24 px at every density.
+
 ## A pattern recalculated while a control moves
 
 Surveyed 2026-11-09 for WP-2125, lightly: a minor decision, so one search and recall. The

@@ -41,8 +41,9 @@ temporary directory.
 you closed it from the File menu. Otherwise it shows the start screen. The left
 column opens with the rietx name and the version you are running. Under them are
 `New project…`, `Open…`, and links to this manual and its tutorials. On
-the right are the projects you opened recently and the example projects included
-in the package. A first run has no recent list, so it shows the examples alone.
+the right are the five projects you opened last and the example projects included
+in the package. `Show all` lists the other recent projects, up to 20 in all. A
+first run has no recent list, so it shows the examples alone.
 Start from an example if you have no data of your own.
 
 Each row opens with one click. Its `⋯` button, or a right-click, offers the
@@ -109,14 +110,15 @@ a link to the section of this manual about it.
 ## Run the fit
 
 Press `Refine` in the action bar, or `⌘⏎` (`Ctrl+Enter` off a Mac), or the `r`
-key. With `Staged plan, 6 stages` chosen beside it, a refine runs the project's
-plan.
+key. With `Staged` chosen beside it, a refine runs the project's plan, whose
+name stands in the brackets.
 
 While it runs, the status bar names the stage and counts them off, and `Stop`
 appears beside it. The Console prints each stage as it starts and finishes,
 and beside each one the Python call that would have done the same thing. That
 echo is the on-ramp described in [](../reference/gui-power.md). You can always
-find out what a button you pressed actually did.
+find out what a button you pressed actually did. When the run ends, the status
+bar keeps a line with the Rwp before and after and the time it took.
 
 ```{image} ../screenshots/first-fit-light.webp
 :class: only-light

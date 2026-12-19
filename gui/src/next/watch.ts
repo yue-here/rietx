@@ -5,6 +5,7 @@
  * document. These functions are how the window says it. */
 import { runWords } from "../lib/statusbar";
 import type { RunState } from "../lib/stream";
+import { pct, seconds } from "./lastrun";
 
 /** What the server sends beside `head` while the window watches
  *  (`gui/watching.py`, `_watch`). */
@@ -54,7 +55,10 @@ export function watchWords(watch: Watch, run: RunState | null): string {
   if (watch.unreadable) return `Not read: ${watch.unreadable}`;
   if (run?.state === "running" || run?.state === "cancelling") return runWords(run);
   if (!watch.run) return "No fit yet";
-  return ENDED[watch.run.state] ?? "";
+  const said = ENDED[watch.run.state] ?? "", r = run?.run;
+  if (watch.run.state !== "done" || r?.rwp == null) return said;
+  // the numbers an editing window gives after a run, as far as a record holds them
+  return `${said}: Rwp ${pct(r.rwp)} %${r.elapsed == null ? "" : `, ${seconds(r.elapsed)}`}`;
 }
 
 /** Whether those words say something went wrong. */

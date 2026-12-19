@@ -33,7 +33,7 @@
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import {
     DETAILS_W, DIFF_W, diffMetrics, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount, restorePlan,
-    rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type RestorePlan, ROW_PX,
+    nodeName, rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type RestorePlan, ROW_PX,
   } from "./history";
   import {
     DIFF_CAP, diffRows, formatDelta, formatPercent, formatSide, laneColor, passVerdict,
@@ -246,7 +246,7 @@
       const { unpack } = await import("./rxplot.mjs");
       const packed = unpack(await api.historyCurves(node.id));
       if (seq !== comparing) return;
-      oncompare({ id: node.id, label: stepName(node),
+      oncompare({ id: node.id, label: nodeName(node),
                   tt: Float64Array.from(packed.arrays.two_theta),
                   y: Float64Array.from(packed.arrays.y_calc) });
     } catch (exc) {
@@ -433,12 +433,12 @@
 {#snippet diffPane(a: HistoryNode | null)}
   <div class="dv">
     <div class="dvhead">
-      <span class="pair">{diffOf} {a ? stepName(a) : ""} against</span>
+      <span class="pair">{a ? nodeName(a) : diffOf} against</span>
       <select aria-label="Compare against" value={other ?? ""}
         onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; against = v === current ? null : v; }}>
         {#each nodes as n (n.id)}
           {#if n.id !== diffOf}
-            <option value={n.id}>{n.id} {stepName(n)}{n.id === current ? " (current)" : ""}</option>
+            <option value={n.id}>{nodeName(n)}{n.id === current ? " (current)" : ""}</option>
           {/if}
         {/each}
       </select>

@@ -192,8 +192,8 @@ agreeing bytes + disagreeing fingerprint = a reader change, not a corrupt projec
 authority for **which channels the next run fits** (`compile_model`'s first act; a function, so
 a series member asks the same question); and an inverted or empty interval is **refused, not
 reordered** by `schemas.project.check_interval`, which the verb, the `.rxt` parser and the
-document's validators all quote. **There is no read-only way to open one** (`Project.open`
-appends a head annotation), so looking without changing means a copy — `rietx gui --scratch`.
+document's validators all quote. **`Project.open` writes** (a head annotation): look with
+`read_only=True` (`rietx gui --watch`), change on a copy — `rietx gui --scratch`.
 
 **Entry points**: `Refinement.fit()` / `refine()` in `refine.py`. Modes: `"rietveld"`;
 `"lebail"` (intensity partitioning in `CompiledModel.lebail_update`); `"pawley"` (per-hkl
