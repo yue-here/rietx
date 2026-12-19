@@ -807,12 +807,59 @@ def _trirutile(moment=None, magnetic=None) -> Phase:
         magnetic_symmetry=magnetic)
 
 
-@pytest.mark.parametrize("parent, site, k, bns, ion", [
-    (tetragonal, (0.0, 0.0, 0.0), (0, 0, "1/2"), "124.360", "Mn3+"),
-    (_trirutile, (0.0, 0.0, 0.3315), (0, "1/2", "1/2"), "2.7", "Cr3+"),
+#: A flat pattern to d = 1.32 Å at ``LAMBDA_CW``: the free-row rank reads
+#: reflections only, never counts, so no intensity is needed.
+FLAT = rx.PatternData(two_theta=GRID.tolist(), intensity=[1.0] * len(GRID))
+
+
+def _plan(*globs):
+    stages = [rx.Stage("scale", ["phases.*.scale"])]
+    if globs:
+        stages.append(rx.Stage("moment", ["phases.*.scale", *globs]))
+    return rx.RefinementPlan(stages=stages)
+
+
+PACKAGE_MOMENTS = "phases.*.atoms.*.moment.dof*"
+
+
+def _per_site_sum(sets, candidate) -> int:
+    """Each site's ``determinable_amplitudes`` added up, the count the ΔBIC
+    charged before it charged the joint rank: the family whose operator list
+    is the class's, on every named site."""
+    ops, cent = candidate.group.xyz_strings()
+    key = (frozenset(ops), frozenset(cent))
+    total = 0
+    for _label, cs in sets:
+        for i, other in enumerate(cs):
+            o_ops, o_cent = other.group.xyz_strings()
+            if (frozenset(o_ops), frozenset(o_cent)) == key:
+                total += int(cs.determinable[i]) if cs.determinable else 0
+                break
+    return total
+
+
+def _child(parent, candidate, labels, ions):
+    """The trial's statement and Refinement as ``solve_magnetic`` states them
+    (``_supercell``, then ``anti_translation_ties`` in the tie register)."""
+    from rietx.crystallography.magnetic.supercell import anti_translation_ties
+
+    statement, _route = _magnetic_module._supercell(
+        parent, candidate, species=list(labels), ions=ions, magnitude=2.0,
+        nuclear_group="parent")
+    structure = rx.Structure(phases=[statement.phase])
+    ref = rx.Refinement(structure, neutron())
+    ties = anti_translation_ties(structure.phases[0], 0)
+    for target, source, scale, offset in ties:
+        ref.tie(target, source, scale=scale, offset=offset)
+    return structure, ref, ties
+
+
+@pytest.mark.parametrize("parent, site, k, bns, ion, k_charged", [
+    (tetragonal, (0.0, 0.0, 0.0), (0, 0, "1/2"), "124.360", "Mn3+", 1),
+    (_trirutile, (0.0, 0.0, 0.3315), (0, "1/2", "1/2"), "2.7", "Cr3+", 4),
 ], ids=["P4/mmm-124.360", "P4_2/mnm-2.7"])
 def test_a_tied_moment_whose_source_a_stage_frees_is_not_caller_fixed(
-        parent, site, k, bns, ion):
+        parent, site, k, bns, ion, k_charged):
     """At k ≠ 0 a trial ties each anti-translated moment to its source
     (``anti_translation_ties``) in the Refinement's own tie register.  A plan
     that frees exactly the model's free moment rows, the sources, states the
@@ -821,45 +868,165 @@ def test_a_tied_moment_whose_source_a_stage_frees_is_not_caller_fixed(
     ``ParameterTable``, which does not see that register, so every tied row
     read as never freed and the charge fell to 0 (d25 census, T1).
 
+    The charge is the joint rank of the free rows, stated before the run: 1
+    on 124.360, and 4 on the Cr₂WO₆ site's 2.7, whose six rows the shell
+    intensities are exactly invariant along two of (ruled on #2273).
     Positive arm: a plan that frees no moment lists every source row, and no
-    tied one, and is charged that many fewer, so the count still sees a row
-    the caller's plan fixes.
+    tied one, and is charged 0.
     """
-    from rietx.crystallography.magnetic.supercell import anti_translation_ties
-
     label = parent().atoms[0].label
     sets = [(label, analyse(candidates(parent().space_group, site, k).verified_only(),
                             d_min=_magnetic_module.SOLVE_D_MIN))]
     candidate = next(c for c in sets[0][1].candidates if c.bns_number == bns)
-    statement, _route = _magnetic_module._supercell(
-        parent(), candidate, species=[label], ions={label: ion}, magnitude=2.0,
-        nuclear_group="parent")
-    ref = rx.Refinement(rx.Structure(phases=[statement.phase]), neutron())
-    ties = anti_translation_ties(ref.structure.phases[0], 0)
+    structure, ref, ties = _child(parent(), candidate, [label], {label: ion})
     assert ties, "no anti-translation tie: the case no longer reaches the register"
-    for target, source, scale, offset in ties:
-        ref.tie(target, source, scale=scale, offset=offset)
     rows = [e for e in ref.parameters()
             if ".moment.dof" in e.path and not e.locked]
     sources = sorted(e.path for e in rows if e.tie is None)
     tied = {e.path for e in rows if e.tie is not None}
     assert sources and tied, (sources, tied)
 
-    def plan(*moment_globs):
-        stages = [rx.Stage("scale", ["phases.*.scale"])]
-        if moment_globs:
-            stages.append(rx.Stage("moment", list(moment_globs)))
-        return rx.RefinementPlan(stages=stages)
+    def count(plan):
+        c = _magnetic_module._free_row_rank(structure, neutron(), FLAT, ref, plan)
+        return c.k, c.caller_fixed
 
-    count = _magnetic_module._charged_moment_count
-    package = count(sets, candidate, ref, plan("phases.*.atoms.*.moment.dof*"))
-    assert package[1] == () and package[0] == package[2] > 0, package
-    assert count(sets, candidate, ref, plan(*sources)) == package
-
-    k_none, fixed, dimension = count(sets, candidate, ref, plan())
+    assert count(_plan(PACKAGE_MOMENTS)) == (k_charged, ())
+    assert count(_plan(*sources)) == (k_charged, ())
+    k_none, fixed = count(_plan())
     assert sorted(fixed) == sources, (fixed, sources)
     assert not set(fixed) & tied
-    assert k_none == max(dimension - len(sources), 0)
+    assert k_none == 0
+
+
+#: The smallest census family whose joint rank exceeds the per-site sum: P b a m
+#: 12.64 at k = (½ ½ ½), two sites, 4h (..m) and 4f (..2).  Cell, coordinates
+#: and ions typed here, generic, not a published structure.
+PBAM_SITES = (("M0", "Mn", (0.137, 0.389, 0.5), "Mn3+"),
+              ("M1", "Fe", (0.0, 0.5, 0.263), "Fe3+"))
+
+
+def _pbam() -> Phase:
+    return Phase(name="pbam", space_group="P b a m", cell=_cell(5.53, 7.31, 3.87),
+                 atoms=[_atom(label, sp, xyz) for label, sp, xyz, _i in PBAM_SITES])
+
+
+def test_the_dbic_charges_the_joint_rank_where_the_sites_overlap():
+    """ΔBIC's k is the rank of the rows a trial leaves free, taken jointly over
+    its sites (ruled on #2273): two sites' amplitudes that the pattern can tell
+    apart only together are charged together.  Each site's own
+    ``determinable_amplitudes`` added up misses that: on P b a m 12.64 at
+    k = (½ ½ ½) the sum is one short on all four irreps, S2 (a,b) 3 against 2.
+    The counts were stated before the build, from an independent instrument
+    (each site's own form factor, d ≥ ``SOLVE_D_MIN``).
+    """
+    k = ("1/2", "1/2", "1/2")
+    sets = [(label, analyse(candidates("P b a m", xyz, k).verified_only(),
+                            d_min=_magnetic_module.SOLVE_D_MIN))
+            for label, _sp, xyz, _i in PBAM_SITES]
+    ions = {label: ion for label, _sp, _xyz, ion in PBAM_SITES}
+    stated = {"S1": (5, 4), "S2": (3, 2), "S5": (5, 4), "S6": (7, 6)}
+    found = {}
+    for _members, rep, _site in _magnetic_module._merge_classes(sets):
+        if rep.bns_number != "12.64":
+            continue
+        structure, ref, _ties = _child(_pbam(), rep, ions, ions)
+        count = _magnetic_module._free_row_rank(
+            structure, neutron(), FLAT, ref, _plan(PACKAGE_MOMENTS))
+        found[rep.irrep_label] = (count.k, _per_site_sum(sets, rep))
+        assert count.caller_fixed == ()
+        assert not _magnetic_module._rank_is_marginal(count), count
+    assert found == stated
+
+
+def test_a_class_on_two_sites_is_charged_its_joint_rank_six():
+    """The two-site P n m a fixture at k = 0: every class states three
+    amplitudes on each site and the pattern determines all six, so the joint
+    rank is 6, 62.446 included, stated before the run (ruled on #2273)."""
+    magnetic = [(0, "Mn1", "Mn3+"), (1, "Mn2", "Mn3+")]
+    sets = [(label, analyse(candidates("P n m a", xyz, (0, 0, 0)).verified_only(),
+                            d_min=_magnetic_module.SOLVE_D_MIN))
+            for label, xyz in (("Mn1", (0.0, 0.0, 0.5)), ("Mn2", (0.0, 0.0, 0.0)))]
+    charged = {}
+    for _members, rep, _site in _magnetic_module._merge_classes(sets):
+        child = _magnetic_module._state_k0(two_site(), rep, magnetic, 2.0, {})
+        structure = rx.Structure(phases=[child])
+        ref = rx.Refinement(structure, neutron())
+        charged[rep.bns_number] = _magnetic_module._free_row_rank(
+            structure, neutron(), FLAT, ref, _plan(PACKAGE_MOMENTS)).k
+    assert charged == {"62.448": 6, "62.447": 6, "62.446": 6, "62.441": 6}
+
+
+def test_a_moment_tied_to_a_variable_is_charged_only_when_the_plan_frees_it():
+    """One answer to "can this row move?" (``ParameterTable.moving_paths``,
+    ruled on #2273): a moment row tied to a variable moves when the plan frees
+    the variable, and only then.  A tied row used to be charged whatever the
+    plan freed.  Positive arm: the same model with the variable freed is
+    charged its one row.
+    """
+    sets = [("Mn1", analyse(candidates("P 4/m m m", (0.0, 0.0, 0.0),
+                                       (0, 0, 0)).verified_only(),
+                            d_min=_magnetic_module.SOLVE_D_MIN))]
+    rep = next(c for c in sets[0][1].candidates if c.bns_number == "123.345")
+    child = _magnetic_module._state_k0(tetragonal(), rep, [(0, "Mn1", "Mn3+")],
+                                       2.0, {})
+    structure = rx.Structure(phases=[child])
+    ref = rx.Refinement(structure, neutron())
+    (row,) = [e.path for e in ref.parameters() if ".moment.dof" in e.path]
+    ref.add_variable("m", 2.0)
+    ref.tie(row, "vars.m")
+
+    def count(*globs):
+        return _magnetic_module._free_row_rank(
+            structure, neutron(), FLAT, ref, _plan(*globs))
+
+    assert count("vars.m").k == 1
+    assert count().k == 0
+    assert count().caller_fixed == ()      # a tied row is not a row of the model
+
+
+def test_a_counted_singular_value_near_the_floor_is_said():
+    """Where a counted singular value sits within ``SOLVE_RANK_MARGIN_DECADES``
+    of ``AMPLITUDE_RANK_FLOOR`` the larger count is charged and the caveats
+    say so (ruled on #2273); outside that band they do not."""
+    from rietx.crystallography.magnetic.isotropy import AMPLITUDE_RANK_FLOOR
+
+    def count(smallest):
+        return _magnetic_module._MomentCount(3, (), smallest)
+
+    top = AMPLITUDE_RANK_FLOOR * 10.0 ** _magnetic_module.SOLVE_RANK_MARGIN_DECADES
+    assert _magnetic_module._rank_is_marginal(count(2.0 * AMPLITUDE_RANK_FLOOR))
+    assert _magnetic_module._rank_is_marginal(count(top))
+    assert not _magnetic_module._rank_is_marginal(count(2.0 * top))
+    assert not _magnetic_module._rank_is_marginal(count(None))
+
+
+def test_the_solve_table_prints_the_charged_k():
+    """The ``k`` column is :attr:`MagneticTrial.n_moment_parameters`, the count
+    the ΔBIC charges, beside the per-site ``free`` and ``det``; ``-`` on a
+    refused class."""
+    from dataclasses import replace
+
+    refined = replace(_trial(0, delta_bic=900.0, r_mag=0.1, free=1),
+                      n_moment_parameters=7)
+    refused = MagneticTrial(
+        class_index=1, representative="S1(a)", members=("2.2 S1(a)",),
+        site="Mn1", irrep="S1", direction="(a)", bns_number="2.2",
+        uni_number=None, msg_type=1, free_amplitudes=2,
+        determinable_amplitudes=None, status="refused", refusal="no orbit")
+    s = MagneticSolution(
+        verdict="solved", reason="r", criterion="c", phase="p",
+        space_group="P 1", k=("0", "0", "0"), k_route="given", k_reason="r",
+        k_candidates=(), sites=("Mn1",), n_residual_peaks=0,
+        n_on_nuclear_lines=0, n_on_forbidden_lattice_points=0,
+        n_unexplained=0, trials=(refined, refused), tied=(0,),
+        tie_width=SOLVE_TIE_DELTA_BIC, d_min=1.0, nuclear_rwp=0.2,
+        nuclear_gof=1.0, nuclear_r_magnetic=0.5, n_magnetic_channels=10)
+    lines = str(s).splitlines()
+    head = next(i for i, line in enumerate(lines) if line.startswith("class"))
+    cells = [line.split() for line in lines[head:head + 3]]
+    at = cells[0].index("k")
+    assert cells[0][at - 2:at + 2] == ["free", "det", "k", "Rwp"]
+    assert cells[1][at] == "7" and cells[2][at] == "-", lines[head:head + 3]
 
 
 @pytest.mark.slow
@@ -1649,12 +1816,9 @@ def test_descend_reports_a_subgroup_and_does_not_let_it_win_on_noise():
         _structure=winner_ref.fitted_structure, _result=winner_result)
     classes = [((sub_candidate.label,), sub_candidate, "Mn1")]
 
-    sets = [("Mn1", analyse(cs.verified_only(),
-                            d_min=_magnetic_module.SOLVE_D_MIN))]
-
     audits, note, diagnostics = _descend(
         cubic(), winner_trial, winner_candidate, classes, magnetic, {},
-        plan, instrument, data, None, SOLVE_TIE_DELTA_BIC, True, sets)
+        plan, instrument, data, None, SOLVE_TIE_DELTA_BIC, True)
 
     assert len(audits) == 1, audits
     assert audits[0].bns_number == "12.62"
@@ -1669,7 +1833,7 @@ def test_descend_reports_a_subgroup_and_does_not_let_it_win_on_noise():
 def test_descend_is_not_attempted_off_k_equals_zero():
     audits, note, diagnostics = _descend(
         None, None, None, [], [], {}, None, None, None, None,
-        SOLVE_TIE_DELTA_BIC, False, ())
+        SOLVE_TIE_DELTA_BIC, False)
     assert audits == ()
     assert "only a k = 0 statement is warm-started" in note
     assert diagnostics == ()

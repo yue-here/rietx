@@ -369,7 +369,7 @@ solution.write_magcifs("candidates/")
 
 A candidate with more free amplitudes always reaches a lower Rwp, so ordering by Rwp orders by freedom.
 The ranking is `MagneticTrial.delta_bic` against a nuclear reference refined under the same stages minus the moment paths, so the two models differ only by the moment block.
-The added parameters, `MagneticTrial.n_moment_parameters`, are the class's moment dimension: the amplitudes the powder can determine, summed over the magnetic sites before any fit.
+The added parameters, `MagneticTrial.n_moment_parameters`, are the rank of the moment rows the trial leaves free, taken over all its sites together before any fit.
 A direction a stage held is charged; amplitudes the powder cannot see are not, nor is a moment row the caller's plan never frees (named in `MagneticSolution.caveats`).
 The −n<sub>added</sub>·ln N term of ΔBIC charges every extra amplitude {cite}`schwarz1978`, so a nested set of groups reaching one profile ranks smallest group first.
 ΔBIC charges N/f² observations in place of the N fitted channels, as `compare_freed` does, with f the Bérar-Lelann factor of the nuclear reference's fit.
@@ -459,7 +459,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `KTrialSummary.best_delta_bic` | the best eligible class's ΔBIC for this k, or `None` |
 | `KTrialSummary.n_refined` | how many of this k's classes refined |
 | `SubgroupAudit.bns_number`, `SubgroupAudit.label` | which subgroup |
-| `SubgroupAudit.n_moment_parameters` | its moment dimension, counted as a trial's is |
+| `SubgroupAudit.n_moment_parameters` | its charged moment count, as a trial's |
 | `SubgroupAudit.delta_bic_over_winner` | ΔBIC with the winner as the restricted model; positive favours the subgroup, `None` when it refused |
 | `SubgroupAudit.status`, `SubgroupAudit.refusal` | `"refined"` or `"refused"`, and why |
 
@@ -474,7 +474,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MagneticTrial.site` | the site whose representation produced it | |
 | `MagneticTrial.irrep`, `MagneticTrial.direction` | the labels, such as `S2` and `(a)` | |
 | `MagneticTrial.bns_number`, `MagneticTrial.uni_number`, `MagneticTrial.msg_type` | what spglib recognised the operator list as | `"unidentified"` and `None` are answers, not errors |
-| `MagneticTrial.free_amplitudes` | the representative site's amplitudes before any data | per site; `n_moment_parameters` sums the determinable ones over the sites |
+| `MagneticTrial.free_amplitudes` | the representative site's amplitudes before any data | per site; `n_moment_parameters` is the whole model's count |
 | `MagneticTrial.determinable_amplitudes` | how many of them a powder to `d_min` can determine | the deficit is the flat directions; `None` on a refused trial |
 | `MagneticTrial.status`, `MagneticTrial.refusal` | `"refined"` or `"refused"`, and why | a refusal such as a magnetic orbit that cannot cover the nuclear one |
 | `MagneticTrial.fit_status`, `MagneticTrial.reference_status` | the trial fit's status and its nuclear reference's, after the continuations | anything but `"converged"` lists the trial and leaves it out of the ranking |
