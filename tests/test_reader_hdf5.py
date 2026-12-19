@@ -516,16 +516,6 @@ def test_every_exception_a_parser_can_raise_leaves_as_a_value_error(error,
     assert type(r.value) is ValueError
 
 
-def test_a_declared_flight_time_axis_is_refused_by_name(tmp_path):
-    """The reader's choice, written in ``io/CLAUDE.md``'s ``hdf5`` row: a bank
-    fit needs an intensity basis no NXdata field states."""
-    tt, block = reel(n_scans=1)
-    path = write_nexus(tmp_path / "t.nxs", np.linspace(1000.0, 20000.0, len(tt)),
-                       block[0], axis_name="tof", axis_units="us")
-    with pytest.raises(ValueError, match="neutron flight time"):
-        rx.read_pattern(path)
-
-
 def test_a_found_span_that_fits_both_2theta_and_q_is_read_and_names_q(tmp_path):
     """One reading kept and the other named (Rule 1): a span of 5-25 is a scan
     of 2θ or a Q axis in Å⁻¹, read as 2θ with the warning saying so; a span only
@@ -544,6 +534,268 @@ def test_a_found_span_that_fits_both_2theta_and_q_is_read_and_names_q(tmp_path):
                                      axis_name="x"), scan=0)
     assert [d.code for d in found] == ["PATTERN_X_AXIS_ASSUMED"]
     assert "momentum transfer" not in found[0].message
+
+
+# ------------------------------------------------------ a declared flight time
+#: A flight-time axis in µs, as an NXdata group declares one (``tof`` against
+#: ``@units``), for the block :func:`reel` writes.
+_TOF = np.linspace(2000.0, 20000.0, 300)
+
+
+def _silicon_and_bank():
+    from rietx.schemas.structure import Atom, Cell, Phase, Structure
+    P = rx.Parameter
+    a = 5.4311946
+    cell = Cell(a=P(value=a), b=P(value=a), c=P(value=a), alpha=P(value=90.0),
+                beta=P(value=90.0), gamma=P(value=90.0))
+    si = Structure(phases=[Phase(
+        name="Si", space_group="F d -3 m :2", cell=cell, scale=P(value=1.0),
+        atoms=[Atom(label="Si", species="Si", x=P(value=0.125),
+                    y=P(value=0.125), z=P(value=0.125), biso=P(value=0.5))])])
+    profile = rx.ProfileTOF(alpha1=P(value=0.45), beta0=P(value=0.055),
+                            beta1=P(value=0.003), sig1=P(value=300.0))
+    return si, rx.Instrument.tof_neutron_bank(
+        difc=12000.0, tzero=-5.0, two_theta_bank_deg=90.0, profile=profile)
+
+
+def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
+    """A declared µs axis reads onto ``PatternData.tof``, silently as to the
+    axis (the policy's second row).  No NXdata field but the signal's unit can
+    state the intensity basis, and this signal states none, so the basis is
+    ``None``, the reader says so, and a fit refuses until the caller declares
+    it, the shape ``gsas`` and ``xy`` have (``require_intensity_basis``)."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name="tof",
+                       axis_units="microsecond")
+    pat, found = _read(path)
+    assert pat.axis == "tof" and pat.two_theta is None
+    assert pat.tof == list(_TOF) and pat.intensity == list(block[0])
+    assert pat.intensity_basis is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_BASIS_UNKNOWN"]
+    assert "states no unit" in found[0].message
+    assert pat.metadata["scan_axis"] == "tof [microsecond]"
+
+    si, bank = _silicon_and_bank()
+    ref = rx.Refinement(si, bank, history=False)
+    with pytest.raises(ValueError, match="intensity_basis is None") as err:
+        ref.fit(pat)
+    assert str(err.value).startswith("Refinement.fit(): ")
+    # the caller's declaration is the way past it
+    from rietx.schemas.pattern import require_intensity_basis
+    require_intensity_basis(pat.model_copy(update={"intensity_basis": "counts"}),
+                            "Refinement.fit()")
+
+
+@pytest.mark.parametrize("units,basis", [
+    ("counts", "counts"), ("Counts", "counts"),
+    ("counts/us", "density"), ("counts per microsecond", "density"),
+    ("counts/µs", "density")])
+def test_a_stated_signal_unit_sets_the_basis(units, basis, tmp_path):
+    """The signal's ``@units`` is read as ``xy``'s y unit is
+    (``base.basis_from_unit``): a count per µs is a density, any other count
+    a count per channel.  The unit sets σ too: a count keeps the Poisson
+    fallback and says nothing; a count per µs is the channel's count over its
+    width, so σ is the Poisson σ of y·W over W, and the reader says it derived
+    it (``PATTERN_SIGMA_FROM_DENSITY``), whole numbers or not."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name="tof",
+                       axis_units="us", signal_units=units)
+    pat, found = _read(path)
+    assert pat.axis == "tof" and pat.intensity_basis == basis
+    if basis == "counts":
+        assert pat.sigma is None and found == []
+        return
+    width = _TOF[1] - _TOF[0]
+    expected = np.sqrt(np.maximum(block[0] * width, 1.0)) / width
+    np.testing.assert_allclose(pat.sigma, expected, rtol=1e-12)
+    assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
+    assert found[0].level == "info" and found[0].where == ["sigma"]
+    assert repr(units) in found[0].message
+
+
+#: Flight times at which :func:`_density_bank` puts peaks, µs.
+_PEAKS_US = 12000.0 * np.array([1.637, 1.357, 1.108, 0.960, 0.858])
+
+
+def _density_bank(edges, *, level=400.0, seed=3):
+    """A flight-time bank histogrammed on ``edges``: the channel centres, the
+    widths, the Poisson counts N per channel, and N/W, the count per µs a
+    reduction writes.  Peaks 0.2 % of T wide on a smooth spectrum."""
+    c = 0.5 * (edges[1:] + edges[:-1])
+    w = np.diff(edges)
+    shape = 0.15 + sum(np.exp(-0.5 * ((c - t) / (0.002 * t / 2.355)) ** 2)
+                       for t in _PEAKS_US)
+    expected = level * np.exp(-((c - 20000.0) / 25000.0) ** 2) * shape * w / np.median(w)
+    n = np.random.default_rng(seed).poisson(expected).astype(np.float64)
+    return c, w, n, n / w
+
+
+@pytest.mark.parametrize("rounded", [False, True], ids=["float", "whole"])
+def test_a_stated_density_on_a_constant_step_takes_the_counts_sigma(rounded,
+                                                                     tmp_path):
+    """Positive arm, the exact case: on a constant 4 µs step the centres'
+    spacing is the width, so σ is √max(N, 1)/W to rounding, where the Poisson
+    fallback √y it replaces is 2× too large.  A density stored as whole
+    numbers takes the same σ and none of the counts tier's codes: the stated
+    unit decides, not the arithmetic."""
+    c, w, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    if rounded:
+        y = np.round(y)
+    pat, found = _read(write_nexus(tmp_path / "d.nxs", c, y, axis_name="tof",
+                                   axis_units="us", signal_units="counts/us"))
+    true = np.sqrt(np.maximum(y * w, 1.0)) / w
+    np.testing.assert_allclose(np.asarray(pat.sigma) / true, 1.0, rtol=0,
+                               atol=1e-12)
+    assert np.median(np.asarray(pat.sig()) / true) == pytest.approx(1.0)
+    assert np.median(np.sqrt(np.maximum(y, 1.0)) / true) == pytest.approx(2.0)
+    assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
+    assert "4 to 4 µs" in found[0].message
+
+
+@pytest.mark.parametrize("ratio", [1.001, 1.004])
+def test_a_stated_density_on_a_log_binned_bank_is_within_the_gradients_error(
+        ratio, tmp_path):
+    """Positive arm, the case the fallback gets most wrong: on a bank binned
+    at constant Δt/t the width grows with T, so √y overstates σ by a factor
+    rising across the bank (2.5 to 5.4 at Δt/t = 0.001), and the relative
+    weights move.  The reader's W is the centres' spacing, so its error is
+    known in closed form: with ρ = 1 + Δt/t the centred difference is
+    w·(1 + ρ)²/(4ρ) inside and the one-sided one w·(1 + ρ)/2 at each end,
+    and σ goes as W^-1/2.  So σ/true is 1 − (ρ − 1)²/(8ρ) to first order
+    inside and 1 ∓ (ρ − 1)/4 at the ends (the last end is the first's with
+    1/ρ for ρ), the bound stated here."""
+    c, w, _, y = _density_bank(6000.0 * ratio ** np.arange(0, 401))
+    pat, found = _read(write_nexus(tmp_path / "log.nxs", c, y, axis_name="tof",
+                                   axis_units="us", signal_units="counts/us"))
+    q = np.asarray(pat.sigma) / (np.sqrt(np.maximum(y * w, 1.0)) / w)
+    assert np.max(np.abs(q - 1.0)) <= (ratio - 1.0) / 4.0
+    # the closed form, channel by channel, where no count sits at the floor
+    exact = np.full_like(w, (1.0 + ratio) ** 2 / (4.0 * ratio))
+    exact[0] = (1.0 + ratio) / 2.0
+    exact[-1] = (1.0 + 1.0 / ratio) / 2.0
+    floor = y * w < 1.0
+    np.testing.assert_allclose(q[~floor], exact[~floor] ** -0.5, rtol=1e-9)
+    # what the Poisson fallback gave: √W too large, W rising across the bank
+    before = np.sqrt(np.maximum(y, 1.0)) / (np.sqrt(np.maximum(y * w, 1.0)) / w)
+    ok = (y >= 1.0) & ~floor
+    np.testing.assert_allclose(before[ok], np.sqrt(w[ok]), rtol=1e-12)
+    assert w[-1] / w[0] > 1.4
+    assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
+
+
+def test_a_density_with_errors_or_a_stated_count_takes_no_derived_sigma(tmp_path):
+    """Negative arms.  An errors dataset is σ under any unit; a stated count
+    keeps the counts tier, and its whole numbers its Poisson fallback; neither
+    reports a derivation."""
+    c, _, n, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    esd = np.full_like(y, 0.7)
+    pat, found = _read(write_nexus(tmp_path / "e.nxs", c, y, errors=esd,
+                                   axis_name="tof", axis_units="us",
+                                   signal_units="counts/us"))
+    assert pat.sigma == list(esd)
+    assert "PATTERN_SIGMA_FROM_DENSITY" not in [d.code for d in found]
+    pat, found = _read(write_nexus(tmp_path / "n.nxs", c, n, axis_name="tof",
+                                   axis_units="us", signal_units="counts"))
+    assert pat.intensity_basis == "counts" and pat.sigma is None
+    assert found == []
+
+
+def test_a_density_takes_its_widths_from_the_axis_as_read(tmp_path):
+    """W is measured on the flight times ``ascending`` hands back, the array
+    the flight-time model measures it on: a bank stored high to low gets the
+    same σ reversed, and a channel with no flight time is dropped before the
+    widths are taken, so its neighbours' σ is the clean bank's without it."""
+    c, w, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    clean, _ = _read(write_nexus(tmp_path / "up.nxs", c, y, axis_name="tof",
+                                 axis_units="us", signal_units="counts/us"))
+    down, found = _read(write_nexus(tmp_path / "down.nxs", c[::-1], y[::-1],
+                                    axis_name="tof", axis_units="us",
+                                    signal_units="counts/us"))
+    assert down.sigma == clean.sigma
+    assert [d.code for d in found] == ["PATTERN_SCAN_REVERSED",
+                                       "PATTERN_SIGMA_FROM_DENSITY"]
+    gap = c.copy()
+    gap[1000] = np.nan
+    holed, found = _read(write_nexus(tmp_path / "nan.nxs", gap, y, axis_name="tof",
+                                     axis_units="us", signal_units="counts/us"))
+    keep = np.arange(c.size) != 1000
+    from rietx.io.formats.base import sigma_from_density
+    assert holed.sigma == list(sigma_from_density(c[keep], y[keep], "", path="x"))
+    assert np.isfinite(holed.sigma).all()
+    assert [d.code for d in found] == ["PATTERN_ROWS_DROPPED",
+                                       "PATTERN_SIGMA_FROM_DENSITY"]
+
+
+def test_a_signal_unit_naming_neither_leaves_the_basis_unknown(tmp_path):
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name="tof",
+                       axis_units="us", signal_units="arbitrary units")
+    pat, found = _read(path)
+    assert pat.intensity_basis is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_BASIS_UNKNOWN"]
+    assert "'arbitrary units'" in found[0].message
+
+
+@pytest.mark.parametrize("name,units", [
+    ("tof", "µs"), ("tof", "μs"), ("time_of_flight", "microseconds"),
+    ("x", "us"), ("tof_us", None), ("axis1", "TOF")])
+def test_a_microsecond_unit_is_the_declaration(name, units, tmp_path):
+    """The unit declares the flight time, whatever spells the prefix, on an
+    axis whose name says nothing or says a flight time, and as a name suffix;
+    Mantid's unit word ``TOF`` (on its ``axis1``) is µs, as ``xy`` reads it."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name=name,
+                       axis_units=units)
+    pat, _ = _read(path)
+    assert pat.axis == "tof" and pat.tof[0] == pytest.approx(2000.0)
+
+
+@pytest.mark.parametrize("name,units,what", [
+    ("tof", None, "no unit stated"), ("tof", "ms", "in 'ms'"),
+    ("two_theta", "us", "contradicts itself"), ("q", "microsecond",
+                                                 "contradicts itself")])
+def test_a_flight_time_without_a_microsecond_unit_is_refused(name, units, what,
+                                                             tmp_path):
+    """A flight-time name in no unit or another is not read (the container
+    holds µs, and the reader does not pick the file's unit), and a µs unit on
+    an axis named for another quantity contradicts itself."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name=name,
+                       axis_units=units)
+    with pytest.raises(ValueError, match=what) as refusal:
+        rx.read_pattern(path)
+    assert "t.nxs" in str(refusal.value)
+
+
+def test_a_flight_time_reel_reads_by_scan_against_its_temperatures(tmp_path):
+    _, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "r.nxs", _TOF, block, axis_name="tof",
+                       axis_units="us", signal_units="counts",
+                       series=("temperature", [10.0, 20.0, 30.0], "K"))
+    pat, found = _read(path, scan=2)
+    assert pat.axis == "tof" and pat.intensity == list(block[2])
+    assert pat.metadata["temperature_k"] == "30.0" and found == []
+    assert [s.temperature_k for s in list_scans(path)] == [10.0, 20.0, 30.0]
+
+
+def test_a_flight_time_on_both_dimensions_is_a_map_and_refused(tmp_path):
+    _, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "m.nxs", _TOF, block, axis_name="tof",
+                       axis_units="us", series=("two_theta", [30.0, 60.0, 90.0],
+                                                "degrees"))
+    with pytest.raises(ValueError, match="two-axis map"):
+        rx.read_pattern(path, scan=0)
+
+
+def test_a_found_flight_time_is_refused_only_a_declared_one_reads(tmp_path):
+    """The search tier reads no flight time: a found axis is inference."""
+    _, block = reel(n_scans=2)
+    path = write_bare_hdf5(tmp_path / "b.h5", np.linspace(5.0, 25.0, 300),
+                           block, axis_name="tof")
+    with h5py.File(path, "a") as f:
+        f["entry1/data/tof"].attrs["units"] = "us"
+    with pytest.raises(ValueError, match="declares it as the axis"):
+        rx.read_pattern(path, scan=0)
 
 
 # ------------------------------------------------- the Poisson self-check
@@ -607,6 +859,27 @@ def test_an_errors_dataset_with_no_positive_entry_is_checked(tmp_path):
     assert pat.sigma is None
     assert sorted(d.code for d in found) == ["PATTERN_SIGMA_NONPOSITIVE",
                                              "PATTERN_SUB_POISSON"]
+
+
+@pytest.mark.parametrize("units,codes", [
+    ("counts", ["PATTERN_SUB_POISSON"]),
+    (None, ["PATTERN_INTENSITY_BASIS_UNKNOWN", "PATTERN_SUB_POISSON"])])
+def test_a_flight_time_block_of_whole_numbers_is_checked_as_counts(units, codes,
+                                                                   tmp_path):
+    """The check follows the σ, not the axis: a flight-time block of whole
+    numbers takes the same Poisson σ a 2θ one does, so a noise-free one is
+    reported whatever its basis, and Poisson counts on it read silently."""
+    _, block = reel(n_scans=1, noise=False)
+    pat, found = _read(write_nexus(tmp_path / "sim.nxs", _TOF, block[0],
+                                   axis_name="tof", axis_units="us",
+                                   signal_units=units))
+    assert pat.axis == "tof" and pat.sigma is None
+    assert sorted(d.code for d in found) == codes
+    _, block = reel(n_scans=1)
+    _, found = _read(write_nexus(tmp_path / "counts.nxs", _TOF, block[0],
+                                 axis_name="tof", axis_units="us",
+                                 signal_units=units))
+    assert [d.code for d in found] == codes[:-1]
 
 
 def test_a_scan_too_short_to_judge_is_not_checked(tmp_path):
