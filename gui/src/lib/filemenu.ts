@@ -141,12 +141,20 @@ export function revealLabel(mac: boolean, windows: boolean): string {
 }
 
 /** A recent project's name, with its folder where another row has the same one
- *  (WP-2386): a menu and the palette show no path, so the two read alike. */
-function recentLabel(path: string, name: string, all: readonly { name: string }[]): string {
+ *  (WP-2386): a menu and the palette show no path, so the two read alike. Two
+ *  folders of one name take their parents too, as far up as they differ. */
+function recentLabel(path: string, name: string,
+                     all: readonly { path: string; name: string }[]): string {
   const stem = name.replace(/\.rex$/, "");
-  if (all.filter((r) => r.name === name).length < 2) return stem;
-  const parent = path.split(/[\\/]/).at(-2);
-  return parent ? `${stem} (${parent})` : stem;
+  const folders = (p: string) => p.split(/[\\/]/).slice(0, -1);
+  const twins = all.filter((r) => r.name === name && r.path !== path).map((r) => folders(r.path));
+  if (!twins.length) return stem;
+  const own = folders(path);
+  const tail = (parts: string[], n: number) => parts.slice(-n).join("/");
+  let n = 1;
+  while (n < own.length && twins.some((t) => tail(t, n) === tail(own, n))) n++;
+  const where = tail(own, n);
+  return where ? `${stem} (${where})` : stem;
 }
 
 /** The File menu, in the round-6 order. */

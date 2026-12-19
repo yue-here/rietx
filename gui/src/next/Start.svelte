@@ -312,6 +312,16 @@
     min-width: 0;
   }
 
+  /* a refused open says so in view, however far down the list its row is
+     (WP-2386) */
+  .right > .bad {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    padding: 4px 10px;
+    background: var(--bg);
+  }
+
   /* sentence case, the maintainer's heading ruling of 2026-11-06, over the
      app's uppercase section heading (app.css); placed over the rows' text */
   h2 {

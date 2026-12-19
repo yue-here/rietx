@@ -125,7 +125,7 @@ EVENT_RING = 4096
 #: How many projects the recent list keeps: QGIS's default, and as many as the
 #: File menu's Open recent holds in a 720 px window.  The start screen shows the
 #: newest five and the rest on request.
-#: *(Chosen: WP-2386, 2026-12-19, from a survey of seven programs.)*
+#: *(Chosen: WP-2386, 2026-12-19 — QGIS's 20 over the 12 kept before and Word's 50)*
 _MAX_RECENT = 20
 
 #: How many predicted positions one candidate overlay carries (WP-1211).

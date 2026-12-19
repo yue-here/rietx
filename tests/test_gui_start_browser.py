@@ -131,6 +131,28 @@ def test_show_all_lists_the_rest_and_folds_them_away(browser, served):
     page.close()
 
 
+def test_a_refused_open_says_so_beside_a_row_far_down(browser, served, tmp_path):
+    """The message heads the list, which is scrolled away under a long one."""
+    url, session = served(20)
+    state = tmp_path / "state20" / "recent.json"
+    rows = json.loads(state.read_text(encoding="utf-8"))
+    broken = tmp_path / "broken.rex"
+    broken.mkdir()
+    (broken / "project.json").write_text("{}", encoding="utf-8")
+    rows[18]["path"] = str(broken)
+    state.write_text(json.dumps(rows), encoding="utf-8")
+    page = _page(browser, url)
+    page.get_by_role("button", name="Show all 20", exact=True).click()
+    _recent(page).nth(18).locator(".row").click()
+    error = page.locator(".start .bad")
+    error.wait_for()
+    assert page.evaluate("document.querySelector('.start').scrollTop") > 0
+    box, view = error.bounding_box(), page.locator(".start").bounding_box()
+    assert view["y"] <= box["y"] and box["y"] + box["height"] <= view["y"] + view["height"]
+    assert session.project is None
+    page.close()
+
+
 def test_two_projects_of_one_name_are_told_apart(browser, served):
     """A long path keeps its end, which is where the two differ."""
     url, _ = served(5)
@@ -169,10 +191,21 @@ def test_a_full_list_fits_the_file_menu(browser, served):
     """The kept number is also what Open recent lists, with Clear the list under it."""
     from rietx.gui.session import _MAX_RECENT
 
-    url, _ = served(_MAX_RECENT)
+    url, session = served(_MAX_RECENT)
     page = _page(browser, url, (1280, 720))
     page.locator("header .fm-name").click()
     page.get_by_role("menuitem", name="Open recent").click()
     last = page.get_by_role("menuitem", name="Clear the list").bounding_box()
     assert last["y"] + last["height"] <= 720
+    page.close()
+
+    # a shorter window scrolls the list, so its last row can still be reached
+    page = _page(browser, url, (1280, 600))
+    page.locator("header .fm-name").click()
+    page.get_by_role("menuitem", name="Open recent").click()
+    box = page.locator(".fm-sub").bounding_box()
+    assert box["y"] + box["height"] <= 600
+    with page.expect_response("**/api/recent/clear"):
+        page.get_by_role("menuitem", name="Clear the list").click()
+    assert session.recent() == []
     page.close()
