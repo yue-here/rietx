@@ -1,8 +1,7 @@
 # WP-2387 — the bottom panel and the status bar under it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built, PR #2377; the maintainer approved the screens
+Milestone: gui-overhaul · Status: ✅ 2026-12-19 — the panel stays off the status bar and can be maximised; PR #2377, screens approved by the maintainer
 Depends on: —
-Priority: P2 2026-12-19 — three faults the maintainer met in the swapped-in page, each with a workaround
 
 ## Goal
 
@@ -34,7 +33,7 @@ than 360 px, the action bar was drawn over the bottom panel, by 11 to 71 px.
 **The bar.** It measured 24 px with its 1 px rule, and the Console button 20 px. Those are the
 prototype's values. WCAG 2.2's minimum target is 24 by 24 px.
 
-### Practice (surveyed 2026-12-19)
+### Practice (surveyed 2026-12-19; the table is in `docs/practice.md`)
 
 - **VS Code, maximise** (`panelActions.ts`, `layout.ts`, microsoft/vscode main; the custom-layout
   page of its docs). One button at the right of the panel's title toggles "Maximize Panel" and
@@ -130,6 +129,6 @@ npm --prefix gui test && npm --prefix gui run check
   *Audit.* No rulebook line, no audit-table row, no name in the Python API. The skill has nothing
   to gain.
 
-  Next: close this WP once PR #2377 merges. WP-2388 and WP-2389 merge after it and touch the same
+  Next: nothing here. WP-2388 and WP-2389 merge after PR #2377 and touch the same
   window. A new graph or panel under `.app` is hidden and stays mounted while the bottom panel is
   maximised. Code that brings one forward calls `openGraphs` or `openModel`.
