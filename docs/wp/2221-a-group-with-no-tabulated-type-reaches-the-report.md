@@ -1,6 +1,6 @@
 # WP-2221 — A phase whose group has no tabulated type still gets its report and its CIF
 
-Milestone: unscheduled · Status: 🔄 2026-11-21 — the raise fixed, PR #1721 merged 2026-11-20; Mike ruled on #1688 (R-group k-points, parent-frame wording) and the maintainer on the panel line (2026-11-21); three tasks remain
+Milestone: unscheduled · Status: 🔄 2026-12-19 — claimed by a ghostshift runner (tasks a, b, c)
 Track: What fires, and what stays silent
 Depends on: — (1918 soft: its I-d reads phases of this kind)
 Priority: P2 2026-11-21 — the raise is fixed (PR #1721); what remains is Mike's ruling: every R group's satellite candidates include two k-points that are not points of symmetry, and a child's moment note prints a direction that sits 2.19° off its axis when read as a lattice direction; a path few fits run
