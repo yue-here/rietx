@@ -31,7 +31,6 @@ the UI's own keys.
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,7 +48,8 @@ from .io.formats.base import ScanNotChosen
 from .io.formats.gsas import _first_bank_number
 from .io.readers import identify_format, read_pattern, reader_options_for
 from .optimize.least_squares import DEFAULT_SOLVER, SOLVERS
-from .refine import _VERSION, Refinement
+from .refine import _VERSION, Refinement, _refuse_read_only
+from .runs import _replace
 from .schemas.common import Diagnostic, Mode, check_mode
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
@@ -118,9 +118,24 @@ class Project:
         #: deterministic function of the log and this release, so storing it
         #: would be a second authority.  Empty for a project this release made.
         self.history_diagnostics: list[Diagnostic] = list(history_diagnostics or [])
+        #: whether :meth:`open` was asked to write nothing here (``read_only=True``)
+        self.read_only: bool = False
         #: ``project.json`` as this object last read or wrote it, so a save
         #: never replaces settings another program put there (WP-2397)
         self._saved: bytes | None = None
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """Refuse a setting assigned here, where no fit would read it.
+
+        The settings are ``doc``'s, so ``project.mode = "lebail"`` made an
+        attribute nothing looks at and the next fit ran in the old mode.
+        """
+        if name in ProjectDoc.model_fields:
+            how = ("project.set_excluded_regions(regions) sets them"
+                   if name == "excluded_regions" else f"project.doc.{name} = … sets it")
+            raise AttributeError(f"a Project has no {name!r} of its own, so assigning it "
+                                 f"would change no fit: {how}, and project.save() keeps it")
+        super().__setattr__(name, value)
 
     # ------------------------------------------------------------------
     # construction
@@ -247,8 +262,15 @@ class Project:
 
     @classmethod
     def open(cls, path: str | Path, *, backend: str = "numpy",
-             solver: str = DEFAULT_SOLVER) -> "Project":
+             solver: str = DEFAULT_SOLVER,
+             read_only: bool = False) -> "Project":
         """Open an existing project, resuming at the history head.
+
+        ``read_only=True`` opens it to look at: nothing done to the project
+        reaches its directory.  Its history moves in memory alone, and
+        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise, as do ``fit``
+        and ``run_stage`` of its ``refinement``.  The project is the one on
+        disk at the moment of the call, so open it again to see later steps.
 
         Every binding is re-checked rather than assumed, and each failure raises
         with its own message because each has a different cause: a missing
@@ -365,8 +387,12 @@ class Project:
             raise ValueError(
                 f"{history_path}: no node to resume from; the log has no records")
 
+        if read_only:
+            tree.path = None  # in memory from here: nothing is appended
         ref = Refinement.from_node(tree, "head", backend=backend, solver=solver)
         project = cls(root, doc, data, ref, notes, history_notes)
+        project.read_only = read_only
+        ref._read_only = root.name if read_only else None
         project._saved = saved
         return project
 
@@ -380,6 +406,7 @@ class Project:
         program has the project or has saved other settings since this one was
         opened.
         """
+        self._refuse_read_only("save")
         with self.history._end.lock:     # a window asks `_check_writer` as it saves
             self._check_settings()
             self.doc.updated_utc = _utcnow()
@@ -387,7 +414,7 @@ class Project:
             target = self.path / PROJECT_JSON
             tmp = target.with_suffix(".json.tmp")
             tmp.write_bytes(text)
-            os.replace(tmp, target)  # a crash leaves the previous doc, not half of one
+            _replace(tmp, target)  # a crash leaves the previous doc, not half of one
             self._saved = text
 
     def _check_settings(self) -> None:
@@ -409,6 +436,9 @@ class Project:
         with self.history._end.lock:
             self._check_settings()
             self.history._check_writer()
+
+    def _refuse_read_only(self, verb: str) -> None:
+        _refuse_read_only(self.path.name if self.read_only else None, verb)
 
     # ------------------------------------------------------------------
     # the session
@@ -488,6 +518,7 @@ class Project:
         answer instead (``Refinement._project_hint``), and never depends on
         this line having run.
         """
+        self._refuse_read_only("fit")
         kw.setdefault("mode", self.doc.mode)
         kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
         kw.setdefault("telemetry", self.live_dir)
@@ -503,6 +534,7 @@ class Project:
         default, and a Le Bail project driven one stage at a time would otherwise
         silently start in the wrong intensity model.
         """
+        self._refuse_read_only("run_stage")
         kw.setdefault("mode", self.doc.mode)
         kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
         kw.setdefault("telemetry", self.live_dir)

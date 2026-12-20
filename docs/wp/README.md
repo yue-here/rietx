@@ -597,8 +597,9 @@ Not started and rated P1 or P2. The rest are in the tables below.
 
 | WP | Title | Status | Priority | Depends on |
 |---|---|---|---|---|
-| [2390](2390-an-agent-offers-its-work-to-an-open-window.md) | An agent offers its work to an open window | ✅ 2026-12-20 | — | — |
-| [2392](2392-approval-and-auto-modes.md) | The person chooses whether an agent's proposal waits for them | ✅ 2026-12-19 | — | — |
+| [2390](2390-an-agent-offers-its-work-to-an-open-window.md) | An agent offers its work to an open window | ✅ 2026-12-20 | — | — ([2391](2391-the-gui-as-a-live-viewer.md) soft) |
+| [2391](2391-the-gui-as-a-live-viewer.md) | The GUI as a live viewer of what an agent is refining | ✅ 2026-12-20 | — | — |
+| [2392](2392-approval-and-auto-modes.md) | The person chooses whether an agent's proposal waits for them | ✅ 2026-12-19 | — | — ([2391](2391-the-gui-as-a-live-viewer.md) soft) |
 | [2397](2397-one-writer-per-project.md) | One writer per project | ✅ 2026-12-20 | — | — |
 | [2398](2398-the-agent-panel.md) | The agent panel | 🔄 2026-12-20 | — | [2392](2392-approval-and-auto-modes.md) ([2397](2397-one-writer-per-project.md) soft) |
 | [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) | An attached agent reads what the person is looking at | ⬜ | P3 | [2398](2398-the-agent-panel.md), #2413 |

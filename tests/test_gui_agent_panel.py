@@ -88,6 +88,7 @@ COMMITS_NONE = {
     "structure": ["symmetry/preview"],
     "cancel": [""], "plan": [""], "preview": [""], "recovery": [""],
     "settings": [""], "structure3d": [""],
+    "watch": ["copy", "show"],  # a window that writes nothing (WP-2391)
 }
 
 
@@ -371,12 +372,10 @@ def test_two_spellings_of_one_method_are_no_change(window):  # noqa: F811
 
 
 def test_a_setting_that_does_not_differ_is_refused(window):  # noqa: F811
-    """`copy.excluded_regions = [...]` sets nothing and raises nothing, and a
-    script written from the names alone has that line (the WP-2398 name probe)."""
+    """A script that names a setting and never set it is told how to set it."""
     _, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.excluded_regions = [(15.0, 20.0)]
     _edit(copy, 0.004)
     with pytest.raises(AttachError, match=r"set_excluded_regions") as exc:
         live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
