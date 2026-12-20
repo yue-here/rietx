@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — path-segment labels, GUI/edit agreement and op_index refusal landed (#2183); Yue ruled the bumps covered (Q1, 12-11), so restraints on labels and label paths are next; Q2 ruled 12-11: labels are ASCII letters, digits and `_` only
+Milestone: unscheduled · Status: 🔄 2026-12-20 — the label allow-list (ASCII letters, digits and `_`, ruled 12-11) landed; restraints on labels and label paths are next, their bumps covered (Q1, 12-11)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -259,7 +259,9 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       rename. Split from the task above on 2026-12-02; unblocked by the (A) ruling the same day
       (§ Findings, 2026-12-02). (2026-12-11: `structure.label_segment_fault`, an empty label
       included; `twins.renamed_labels` for the five readers and the recipe, a CIF renaming in
-      every loop that names the label; `ATOM_LABELS_RENAMED` widened.)
+      every loop that names the label; `ATOM_LABELS_RENAMED` widened.) (2026-12-20: the
+      allow-list of question 2, `structure.LABEL_ALLOWED_CHARACTERS`, replaces the refuse-list;
+      `_label_stem` writes `_` for each other character.)
 - [x] **Labels unique per phase, at read.** (2026-12-02, #1956: renamed with
       `ATOM_LABELS_RENAMED` by `.gpx`, `.EXP`, `.pcr`, `.inp` and CIF; a CIF whose aniso or
       moment loop names a repeated label is refused; a recipe repeating a JSON key is refused.)

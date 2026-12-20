@@ -2200,16 +2200,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Each atom of a phase needs its own label, because restraints, rigid "
             "bodies, a series and an edit find an atom by its label. A label is "
-            "also one segment of a parameter path, so it may not be empty, hold "
-            "'.', '*', '?', '[' or ']', or be digits only. The file broke one of "
-            "these rules. GSAS-II, GSAS and FullProf name an atom by its number, "
-            "and TOPAS writes a mixed site as two sites with one name, so their "
-            "files may repeat a label. A CIF may not, but nothing else in it "
-            "named the label. Of a repeated label, the first atom keeps it, the "
-            "second takes the suffix _2 and the third _3. A label that cannot be "
-            "a segment has each of those characters replaced by _, and a "
-            "digits-only label takes its element in front (3 on an iron site "
-            "becomes Fe3). No position, occupancy or displacement changes."
+            "also one segment of a parameter path, so it holds only ASCII letters, "
+            "digits and _, and at least one of them is not a digit. The file "
+            "broke one of these rules. GSAS-II, GSAS and FullProf name an atom "
+            "by its number, and TOPAS writes a mixed site as two sites with one "
+            "name, so their files may repeat a label. A CIF may not, but nothing "
+            "else in it named the label. Of a repeated label, the first atom "
+            "keeps it, the second takes the suffix _2 and the third _3. A label "
+            "that cannot be a segment has each other character replaced by _ "
+            "(O(1) becomes O_1_; a space or a non-ASCII letter becomes _ too), "
+            "and a digits-only label takes its element in front (3 on an iron "
+            "site becomes Fe3). No position, occupancy or displacement changes."
         ),
     ),
     "BACKGROUND_ABSORPTION": HelpEntry(
