@@ -69,6 +69,7 @@ from __future__ import annotations
 import math
 import re
 
+from .._writer import ProjectInUseError
 from ..optimize.cancel import RefinementCancelled
 from ..schemas.interval import (
     PARAMETER_INTERVAL_BRACKET_GROWTH,
@@ -323,6 +324,8 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             trial = fresh()
         try:
             trial.set_values({path: v})
+        except ProjectInUseError:
+            raise                     # says nothing about this value
         except Exception as exc:  # a value the model refuses ends the side too
             points.append(ParameterIntervalPoint(value=v, runs=0, error=str(exc)))
             raise _SideStopped("error") from exc
@@ -342,7 +345,7 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
                                     telemetry=False, cancel=cancel,
                                     **{**trial._plan_settings,
                                        "shift_over_esd_tol": None})
-            except RefinementCancelled:
+            except (RefinementCancelled, ProjectInUseError):
                 raise                 # the caller's stop, not this point's
             except Exception as exc:  # an unmeasurable point ends the side
                 error = str(exc)
@@ -511,7 +514,7 @@ def profile_interval(refinement, data, path: str, *,
     frozen = tuple(p for p in (result.stages[-1].held if result.stages else ())
                    if p != path)
     split_turn = _pinned_turn(table, path, frozen)
-    with head_restored(refinement):
+    with head_restored(refinement, writes=record):
         for sign, limit in ((-1, lo), (1, hi)):
             if sign in ends:
                 continue
