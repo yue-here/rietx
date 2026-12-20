@@ -1,9 +1,9 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: ⬜
+Milestone: generality · Status: 🔄 2026-12-20 — inventory landed (task 1), refused allow reported (task 8), four quoted thresholds read and tiered 2; tiers, clashes and the batch open (PR #2406)
 Track: The audits
 Depends on: 2002, 2003
-Priority: P2 2026-10-26 — 2003 ruled its batch (its width-growth ruling is in Inherited); 2003 is still open, so the bump waits on its demotions landing
+Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
 
 ## Goal
 
@@ -24,7 +24,7 @@ constants.
 confident wrong singleton" is right and stays. Its four gates are the question: resolvability
 on the scale-normalised Gram, a 0.4·FWHM validity radius, local-χ²_red significance, and
 share-based global maturity. `report/schemas.py` carries 18 `ActionKind` members, 4
-`GateCode`s, 3 `AbstentionKind`s, and `THRESHOLDS_VERSION = "1.12"` (~line 270) over a
+`GateCode`s, 3 `AbstentionKind`s, and `THRESHOLDS_VERSION = "1.12"` (~line 270; *1.16 on 2026-12-20, and the 1.15 bump already carried 2003's two removals, so the bump this WP owes carries its own demotions only*) over a
 block of constants, some of which (`WIDTH_GROWTH_*` in `sequential.py`) belong to 2003's
 seam. ΔBIC's effective sample size N/f² (~lines 255–262) is rietx's own under a cited
 statistic: tier the statistic 2 and the threshold on its own evidence.
@@ -66,6 +66,13 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **2026-12-19, from [2392](2392-approval-and-auto-modes.md) (an agent trial): three places the
+  report slowed an agent.** The summary says "81 observed peak(s) match no reflection", and most
+  of those rows are points on one broad hump near 5° 2θ. The lines that named the missing phase
+  were buried among them, and both agents ran their own peak search. `rx.report.compare_freed`
+  given two results raises `AttributeError: 'RefinementResult' object has no attribute 'result_'`,
+  where it wants refinements. `UnmatchedPeak.flank` is `None` on `unmatched_calc` rows, and skill
+  rule 10 writes `flank.on_flank` without saying so.
 - **2026-12-04, from WP-2334 (a pattern with no counts is refused by name): a
   Layer-0 region with no counts reports a local Rwp of 0.0.** `report/layer0.py`
   (`build_layer0`, the `local_rwp = ... if denom > 0 else 0.0` line) gives a region
@@ -187,7 +194,7 @@ open under the same track; neither tiers a gate.
 
 ## Tasks
 
-- [ ] Inventory: one row per gate, action kind, abstention kind, template and constant
+- [x] Inventory: one row per gate, action kind, abstention kind, template and constant
       under `THRESHOLDS_VERSION`, with what it withholds or asserts and what the caller
       sees without it.
 - [ ] Tier each row per part; for the three quoted screens, open the paper and record
@@ -204,7 +211,7 @@ open under the same track; neither tiers a gate.
       in; the eval fixtures that pin the version updated in the same commit.
 - [ ] Goldens re-pinned only if no further from reference; the FAP report golden and the
       slow NAC golden regenerated once, on the final tree.
-- [ ] A refused `allow` is reported, never dropped (ruled by the maintainer 2026-10-24,
+- [x] A refused `allow` is reported, never dropped (ruled by the maintainer 2026-10-24,
       `docs/milestones/generality.md` § The rule, clause 4). A caller's `levels=` map keeps
       errors unlowerable, but today an `allow` on a diagnostic raised as an error is ignored
       in silence. `schemas.results.diagnostic_view` gives that row `override=None`, and
@@ -215,6 +222,13 @@ open under the same track; neither tiers a gate.
       (Rwp > 0.8 on a well-fitted pattern averaging under about 1.6 counts a channel,
       inferred) is that code's threshold, which WP-2005 owns.
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
+- [ ] `layer2.py`'s impurity-cap action (~713) and `reindex_or_recheck_cell` (~1022) name
+      `refine_sample_displacement` among their alternatives on every geometry, a parameter
+      force-fixed outside Bragg-Brentano (found by the inventory, 2026-12-20). Key them by
+      geometry as `_POSITION_ACTIONS_BY_GEOMETRY` is, once Mike's PR #2248 (same file) lands.
+- [ ] The batch summary's half of task 8: `diagnostics_summary` counts a refused word as
+      "set by levels=" and says nothing of the refusal. It needs a new public field on
+      `DiagnosticsSummary`, whose name is the maintainer's (question in the 2026-12-20 entry).
 - [ ] Skill: none here. List each `references/judging.md` (5 546 words) and
       `diagnostics-reading.md` row that names a demoted gate, for 2008 (DESIGN.md § Rules,
       3; the record § Decisions, the skill's role).
@@ -239,6 +253,49 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-20 (later) — the decision funnel (ghostshift runner, docs only, PR #2432)
+
+The batch summary's field (task 8's second half) was re-checked: `DiagnosticsSummary` on main
+(`report/batch.py:72`) still has no field for a refused word, and its header still counts one as
+"set by levels=". It stays with Yue, as a new public name with no standard term (2026-12-02);
+the brief is unchanged and held with the shift's batch. One call this WP's inventory marks was
+settled: Mike's #2312 puts both magnetic-width rungs in `RefinementResult.magnetic_width_rungs`.
+*Settled by Claude under the 2026-11-22 delegation* (result fields are settled in their PR with
+a blind check), on Mike's ruling of 2026-11-25 on #1075 ("keep both rungs in a result field with
+no verdict") and the convention that per-fit technique fields sit on `RefinementResult`
+(`distortion_totals`, `cell_volumes`); a blind `decision-check` agent agreed, a clear call.
+Alternatives: the magnetic report object; a method computing it on demand; no field. The PR's
+deletion of two shipped codes goes to Yue as a deletion.
+
+### 2026-12-20 — the inventory, a refused allow reported, four quoted thresholds read in their papers (ghostshift runner, PR #2406)
+
+The report's decisions are now listed in one place. `2004-batch/` holds 205 items, each saying what the report states or holds back because of it and what a caller would see without it. A caller who passes `levels=` to `summary()` and tries to quiet an error is now told the word was refused, where before it was ignored in silence. Four numbers the report quotes from the literature were read in the papers and are tier 2: the observation-to-parameter band of 3 and 5, the shift/esd bar of 0.1, and the overlap interval of 2 FWHM behind the effective observation count. Nothing was demoted, so `THRESHOLDS_VERSION` stays 1.16. The background-absorption bar of R² 0.25 has no paper behind it: it is rietx's own, and goes to its tier-3 trial.
+
+**Done.**
+- Task 1, the inventory: `2004-batch/` (README, `collate_inventory.py`, `judgements.json`, `inventory.json`). 37 vocabulary items with no audit row, 126 audit rows (76 constants still `unaudited`), 36 numbers the table cannot see, 6 orderings. The README lists which thresholds the report already prints beside their verdict and which flip a verdict silently. The judgements were written by a lane. Ten were read here, and three checked against their code lines; all three held.
+- Task 8: `DiagnosticRow.refused` carries an `allow` or `warn` the view refused on an error; the diagnostics header adds "1 allow refused: an error stays an error"; `usable_under`'s and the summaries' docstrings, the manual's `reference/result.md` and a release note say so. `warn` is reported too: settled by Claude under `docs/rulings.md` (a reported defect's siblings are fixed), blind-checked. `schemas/sequential.py`'s `SeriesResult.summary` docstring was left alone (WP-2003's file); it prints through the same header.
+- Task 2, in part: `EFFECTIVE_OBS_ALPHA` (Altomare et al. 1995 § 2(b), pp. 4 and 6 of the PDF), `MAX_SHIFT_CONVERGED` (McCusker et al. 1999 § 7, p. 11), `OBS_PER_PARAMETER_MIN`/`_PREFERRED` (§ 9, p. 12) at tier 2; `STEPS_PER_FWHM_MIN`/`_MAX`'s evidence now quotes § 2, p. 2. Of the three screens the Context names, the paper sets two bands (the observation count's and the step size's); the background-absorption R² is rietx's own (LaB₆ fixtures, WP-1055).
+- `MAX_SHIFT_CONVERGED` has no reader in `src/`: its comment said it set a report sentence's level, and now says the tests hold the last stage's stop equal to it.
+
+**Measured** (`[dev]`, darwin arm64, worktree venv, other shifts' suites running beside it). Fast suite on the final tree: 18 924 passed, 583 skipped, 31 xfailed in 16 min, no failure (the base's count was not measured here, so the +1 is read off the diff, not off two runs); the added test takes under 0.01 s. One test added (`test_a_refused_allow_is_reported_never_dropped`). The lane's cost could not be measured: `session_usage.py` reads `~/.claude/projects`, and this runner's transcript is a subagent's under another config directory.
+
+**Findings, not acted on** (detail in `2004-batch/README.md`): the displacement alternative on every geometry (now a task; waits on #2248); `report/satellites.py:102-105`'s comment misses `strategy/magnetic.py`'s read of `_FWHM_FALLBACK_DEG` (magnetic, Mike's); an unreachable branch at `report/layer1.py:551`; three unreached defaults; three values spelled twice; `build_report(top_n=15)` bounds every Layer-1 gate and fraction, not only the listing.
+
+**Open PRs and fences.** Mike's #2248 edits `layer2.py`'s stiff-background alternatives and #2312 removes `MAGNETIC_WIDTH_MOVED_MOMENT` with its threshold; the inventory marks both items. Issue #1106 (the noise-only t on `BasisCoefficient`, under Inherited) stays this WP's; another shift's issue triage claimed it on 2026-12-20, so this branch does not touch it. Nothing of WP-2003's was edited.
+
+**Generality.** The `generality-review` judge read the six rows and the four baseline removals on 2026-12-20: every one **holds**. `EFFECTIVE_OBS_ALPHA`: the paper chose 2 and tested 4 against it; the case against, that 2 counts a little high, is the paper's own and is in the manual. `MAX_SHIFT_CONVERGED`: McCusker § 7, checkCIF and RIETAN-FP's manual agree on 0.1; nothing in `src/` decides on it (the judge's finding that `docs/practice.md` still said otherwise is fixed on this branch). `OBS_PER_PARAMETER_MIN`/`_PREFERRED` and `STEPS_PER_FWHM_MIN`: the values hold, and the judge flags that each sets where a warning or info fires (`DATA_SUPPORT_LOW`, `PATTERN_UNDERSAMPLED`), the maintainer's trigger area, whose code rows are WP-2005's. It also notes a case against the warning, not the number: a heavily restrained molecular fit can be well determined below 3 reflections per parameter, since the count has no restraint rows (for WP-2005). `STEPS_PER_FWHM_MAX` is read by nothing. Tier-2 constants carry no approval date, so nothing here is approved by the judge; the maintainer reads the rows.
+
+**Question for the maintainer: the name of the batch summary's refused-word field.**
+1. *Source.* This session's `/code-review` of the branch, on task 8 (your ruling of 2026-10-24).
+2. *The decision.* What to call a new public field on `DiagnosticsSummary`, the batch tally of diagnostics; new public names are yours.
+3. *Why it matters.* `diagnostics_summary(results, levels=…)` counts diagnostics over many fits. Its header says "N code(s) set by levels=" and counts a code whose `allow` was refused as one the map set, and nothing says it was refused: the silence your ruling removes from `summary()`. A batch pipeline that quiets an error sees it still counted as an error with no reason. Minor.
+4. *Aim.* An honest report to a pipeline caller, the one most likely to pass a `levels=` map.
+5. *Options.* (a) `DiagnosticsSummary.refused: dict[str, str]`, code to the refused word, the same name as the row's field; the header prints "1 allow refused: an error stays an error" as `summary()` does. (b) `n_refused: int`, a count only. (c) Do nothing: the batch header keeps miscounting. Each is a small reversible change.
+6. *Practice.* Compilers that take allow/warn/deny levels diagnose a level they cannot apply (recall, not checked). No Rietveld program has the feature.
+7. *Recommendation.* (a), a lean: the crux is whether a pipeline needs to know which code was refused, and a count cannot say. (b) would flip it only if you want the batch view to stay counts-only.
+
+Next: (1) the maintainer names the field, then the batch half lands with a test; (2) task 2's tiers for the 76 unaudited constants, starting with the thresholds the README lists as withheld silently; (3) the clash table; (4) the batch, then the eval round after its spend is approved.
 
 - **2026-12-12** — Mike's PR #1917 merged on 2026-12-12 as `89fbf7437`, and issue #1849 closed with it. It is the text half of the #1849 entry under Inherited, landed ahead of the WP. A flank shoulder now has a fifth listed cause: a class of lines drawn narrower than it is, with Rodríguez-Carvajal (1993) as the published case. That cause is in the help entry, the manual's report page and the skill's `abstention.md` row, tagged there as a hypothesis. The stiff-background action now names line tails broader than the drawn profile as a third thing a bent background hides. That text is in the `increase_background_flexibility` rationale, the comment above `BACKGROUND_INCREASE_CAP` and the skill's `diagnostics.md`. No code path, field, default or diagnostic changed. The PR wrote no handover entry, so this is the record. The Inherited line dated the landing 2026-11-30; it now carries the merge date and sha. No task is ticked and the Status stays ⬜, because the inventory has not started. Post-merge bookkeeping by a ghostshift runner, PR #2193. Next: task 1, the inventory, once WP-2003's demotions land (the Priority line's condition).
 

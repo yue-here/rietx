@@ -39,8 +39,13 @@ export interface HowRan {
 
 export interface RunState {
   state: "idle" | "running" | "cancelling";
+  /** set once another program has the open project, or changed it, and this
+   *  window has stopped saving to it (WP-2397): `next/inuse.ts`'s facts */
+  stopped?: any;
   run: {
     kind: string | null;
+    /** the stage's name, for a run of one stage */
+    name?: string | null;
     status: string | null;
     stage: string | null;
     stage_index: number | null;
@@ -60,8 +65,22 @@ export interface RunState {
     /** How a fit ran (WP-2227): set while a re-fit's one stage runs, and at
      *  the fit's end. `/next` words it (`next/howran.ts`). */
     how?: HowRan | null;
+    /** What a finished fit or stage did to the model (WP-2389), numbers only:
+     *  `next/lastrun.ts` words it. */
+    moves?: {
+      rwp_before: number | null;
+      n_free: number;
+      n_moved: number;
+      /** a phase's intensities were refined too, which the counts leave out */
+      intensities?: boolean;
+      max_shift: { esd: number; path: string } | null;
+      cycles: number | null;
+    } | null;
   };
   project: string | null;
+  /** What an agent's proposals do here, and a count that rises when the page
+   *  has something new to ask `GET /api/agent` (WP-2392). */
+  agent?: { mode: "approval" | "auto"; n: number };
   head: string | null;
 }
 

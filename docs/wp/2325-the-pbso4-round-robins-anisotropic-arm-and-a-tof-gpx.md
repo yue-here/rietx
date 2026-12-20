@@ -46,14 +46,44 @@ JSON and `gsas2_gpx` are not (they are #1482's); both tests call `_read_tree`.
 
 Tiers: none new. The convention is physics with a source; the unit is a measurement.
 
+**No `rietx compare` standard for this case, for now** (settled by Claude 2026-12-15, checked
+blind; it came from WP-1943's inherited note). `rietx compare` shows where a new correction
+acts on one reference fit. This case's reference is a spread of eighteen laboratories'
+parameters, and no correction under test is measured on PbSO₄. Ask again when one is: that
+change, not this WP's Table 9 arm, is what would need the panel.
+
 ### Inherited
 
-- **2026-12-13, from WP-1943 (closed; PR #1482 merged as `7d6ce811a`): a question for the
-  maintainer that its 2026-11-09 entry left open.** Should the PbSO₄ case also be a
-  `rietx compare` standard? WP-1943 built none, because the compare panel shows where a
-  correction acts and this case's reference is a parameter envelope. Nothing on `main`
-  answers it. Ask it when this WP's arm lands, since a Table 9 arm is the next change to
-  the case.
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): the `gsas2_gpx` reader of PR #1482 has four
+  results no fast test checks, and one message.** WP-1943, which built the reader, is
+  closed. This work package extends the reader, so the gaps are filed here. WP-2374 planted
+  small errors, one at a time, in the lines PR #1482 wrote and ran every fast test that
+  executes each line. Each error below changes a result or a message, and no test fails.
+  These are missing tests: no defect was found in the code. The judge's reading of each, and
+  the test that would catch it, are in `2374-measure/rulings/rulings-*.json` under the fault
+  id. Line numbers are those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17):
+  every faulted line is still there and none is caught by a test changed since (how:
+  WP-2374's handover entry of that date).
+  - The histogram's title (1482-03 and -06, one effect). `read_gpx_pattern` reads
+    `histTitle` from the payload. With either guard negated the title is the GSAS-II tree
+    name, and no test fails: the PbSO₄ fixture's `histTitle` is empty and no test asserts a
+    title. Missing: a `.gpx` whose payload carries `histTitle`, asserting
+    `metadata["title"]`, or that the PbSO₄ pattern carries no title.
+  - A refined wavelength (1482-07). A GSAS-II instrument entry is
+    `[original, current, refine flag]` and `_instrument_value` takes the current value. With
+    the comparison flipped it takes the original. Every fixture writes the two equal.
+    Missing: `Lam: [1.54, 1.5406, True]` reading as 1.5406.
+  - `excluded_runs` (`io/formats/base.py`, 1482-05; the pdCIF reader shares it). No test has
+    a zero-weight run that starts at the scan's first point. With `-` for `+` the region's
+    lower edge sits half the scan span below the data, at -42.5° on a scan from 5° to 100°.
+    The masked channels do not change. Missing: `mask[0]` true, such as
+    `tt = [10.0, 10.1, 10.2, 10.4]` expecting `[(9.95, 10.05)]`.
+  - σ at a zero-weight point holding under one count (1482-04, medium confidence).
+    `sqrt(max(y, 1))` can become `sqrt(max(y, 1.01))`. The point is excluded by default, so
+    only `PatternData.sigma` differs there, by 0.5 %.
+  - Message text (1482-01). The scan numbers in the `scan=` refusal ("numbered 0 to 1") are
+    not asserted.
 
 ## Non-goals
 
@@ -83,6 +113,18 @@ the Table 9 arm reporting each β's distance from its reference.
 - Hill, R. J. (1992). *J. Appl. Cryst.* 25, 589-610.
 
 ## Handover log
+
+- **2026-12-15** — bookkeeping in PR #2255, written by a ghostshift runner; no task started
+  and no code changed. WP-1943 left a question here for the maintainer: should the PbSO₄
+  round robin also be a `rietx compare` standard? It no longer waits on him. It is settled as
+  "not now", and is asked again when a correction is measured on PbSO₄ (Context).
+  - **Settled by Claude under DESIGN-RULES Rule 5 *Direction* and the purpose of `rietx
+    compare`, checked blind.** Nothing is built before a case needs it. The compare panel
+    localises where a correction acts on one reference fit, and this case's reference is a
+    parameter envelope. The registry holds 8 standards; `tests/` has 22 files named for acceptance, so an
+    acceptance case is not by that fact a standard. Alternative weighed: add the standard now.
+  - The consumed `### Inherited` note is folded into Context and the section removed.
+  - **Next:** the first task, the β convention, unchanged.
 
 - **2026-12-01** — created, from the 2026-12-01 issue triage (issue #1485). Checked against
   the tree at `adc4fcd79`: the fixtures and the `_read_tree` tests as above. No open WP owns

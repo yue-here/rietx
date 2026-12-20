@@ -1010,6 +1010,40 @@ def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():
     assert joint.for_pattern(1).restraints == joint.patterns[1].restraints
 
 
+def test_a_joint_stage_weights_its_restraints_by_its_cw():
+    """``Stage.restraint_weight_scale`` acts in a joint stage as in a single
+    one: one pattern fitted twice at weight ½ under a one-stage plan carrying
+    c_w lands on the single fit under the same plan, at c_w = 1
+    and at c_w = 25, and the two c_w answers are apart, so a joint stage that
+    dropped its c_w would land on the other one (Yue's round-2 review of
+    #1492, follow-up 4)."""
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    pattern = synthesize_rutile()
+    bond = BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.05)
+    free = ["phases.*.scale", "instrument.background.*"]
+
+    def plan(c_w):
+        # one stage: a scale stage before it moves the joint answer off the
+        # single one by ~1e-7 at c_w = 1 too, a stopping point, not the weight
+        return RefinementPlan(stages=[
+            Stage("coords", [*free, "phases.*.atoms.*.dof.*"],
+                  restraint_weight_scale=c_w)])
+
+    answers = {}
+    for c_w in (1.0, 25.0):
+        s, (ins,) = _joint_rutile([bond], n=1)
+        single = Refinement(s, ins, history=False).fit(
+            pattern, plan=plan(c_w), telemetry=False)
+        s, instruments = _joint_rutile([bond])
+        joint = JointRefinement(s, instruments).fit(
+            [pattern, pattern], plan=plan(c_w), weights=[0.5, 0.5], telemetry=False)
+        assert joint.status == single.status == "converged"
+        assert _o_x(joint) == pytest.approx(_o_x(single), abs=1e-9)
+        answers[c_w] = _o_x(single)
+    assert abs(answers[25.0] - answers[1.0]) > 1e-5, "the arm must be separable"
+
+
 def test_a_per_pattern_restraint_carries_the_patterns_weight():
     """A row held per pattern is a prior on that pattern's own parameter, so it
     carries ``√w_h`` like the background penalty: each pattern minimises

@@ -1,8 +1,7 @@
 # WP-2253 — the last four panes at one type size, and the Console's calls in every code colour
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-09 — every pane at one type size and the Console coloured by kind (PR #2151); waits on the maintainer's answer to the review page's question 1, a Console call's brackets and dots
+Milestone: gui-overhaul · Status: ✅ 2026-12-17 — every pane at one type size and the Console coloured by kind (PR #2151); every canvas draws again once a web font arrives, and an error note says Error (PR #2308)
 Depends on: —
-Priority: P2 2026-12-05 — P3 by its row (a drawing inconsistency a reader works around), up a rung: it is the last rung of WP-2252's pass, whose rulings, tokens and guard are paid for
 
 ## Goal
 
@@ -68,28 +67,23 @@ names with the code tokens the Text tab already uses.
 - [x] The committed dist rebuilt.
 - [x] The maintainer's answer to the review page's question 1: a Console call's brackets and
       dots plain (A, built) or muted like operators (B). Ruled 2026-12-12: A stays.
+- [x] A note at level `error` says "Error." in the Pick peaks and Judge steps, from one
+      word table both read, with a vitest case in each step that mounts an error.
+- [x] Every canvas at `/next` that draws text redraws once a web font arrives, so the
+      chart's axis numbers never stay in the fallback face, with a browser test that holds
+      the font back and reads what was drawn after it came.
 
 ## Follow-ups
 
-Found on this WP's pictures, outside its scope, recorded here since no open WP owns either.
-
-- **The chart's axis numbers draw in a fallback face until the chart redraws.** On a fresh
-  load of `/next`, the pattern's tick labels on the canvas (`rxplot.mjs`'s 11 px
-  IBM Plex Mono) come out in a narrower fallback monospace. A resize redraws them in Plex
-  Mono. The canvas does not wait for the web font, and nothing redraws when it arrives
-  (`History.svelte` waits on `document.fonts.ready` for its own measure). Compare
-  `2253-screenshots/pattern-after-light.png` (first draw) with `foot-after-light.png`
-  (redrawn).
-- **A note at level `error` says "Warning."** Both the Pick peaks step
-  (`Indexing.svelte`) and the Judge step (`Candidates.svelte`) print "Warning." for a
-  warning and an error alike, in the error's ink for an error, so the word and the colour
-  disagree. Found by the blind check of 2026-12-09.
+Found on this WP's pictures, outside its first scope, and since done here as the last two
+tasks (2026-12-17): the chart's axis numbers in a fallback face until a redraw, and a note at
+level `error` that said "Warning.".
 
 ## Acceptance
 
 ```sh
 npm --prefix gui test && npm --prefix gui run check
-.venv/bin/python -m pytest tests/test_gui_layout_browser.py tests/test_gui_browser.py
+.venv/bin/python -m pytest tests/test_gui_layout_browser.py tests/test_gui_browser.py tests/test_gui_fonts_browser.py
 ```
 
 ## References
@@ -98,6 +92,51 @@ npm --prefix gui test && npm --prefix gui run check
 - `gui/STYLE.md` § Type, § Colour and § Checks.
 
 ## Handover log
+
+- **2026-12-17** — the two follow-ups fixed, and the WP closed (a ghostshift runner; PR
+  #2308, branch `wp2253-close-followups`). On a fresh load of `/next` the pattern's axis
+  numbers drew in a narrower fallback monospace until something redrew the chart. The page's
+  faces are web fonts, a face still loading draws in a fallback, and nothing repainted a canvas
+  when the face arrived. Every canvas at `/next` that draws text now draws again after each
+  finished font load, and a browser test holds the fonts back to prove it. A note at level
+  `error` in the Pick peaks and Judge steps now says "Error." where it said "Warning.".
+  - *Done.* `next/rxplot.mjs` (the `/next` copy) listens for `document.fonts`'
+    `loadingdone` in `panes` and repaints every pane; `destroy` removes the listener.
+    `next/fonts.ts` turns the same event into a reactive count through svelte's
+    `createSubscriber`, and the draw effect of every hand-drawn canvas reads it: Background,
+    Peaks (both effects), PeakFits, SeriesStrip, SeriesMap and SeriesTrends.
+    `lib/report.ts:levelWord` gives a note's word from its level, beside `diagnosticTone`, and
+    both steps read it.
+  - *Not generalised, on purpose.* The shared `src/rietx/viz/static/rxplot.mjs` is untouched:
+    today's page, `rietx watch` and `rietx compare` load no web font (no `@font-face` under
+    their static trees), so their canvases draw in a system face that is always there. The 3D
+    viewer's exported letters are drawn on a click, after the fonts have loaded.
+  - *Settled.* "Error." for a note at level `error`: the diagnostic's own level name, which the
+    Report tab already prints, and the word the error's ink already implies. No visual question
+    arose: no colour, size or layout changed.
+  - *Review.* `/code-review high --fix` found one miss: SeriesTrends' canvas, which the first
+    search had not caught. Fixed in its own commit. A second pass found nothing.
+  - *Measured* (`[dev]` venv plus playwright, darwin/arm64, node v24.22.1, load 10-40 from
+    other runners). The two new vitest cases fail on the old wording and pass on the new. The
+    two browser rows fail without the font fix ("drew nothing once its face arrived") and pass
+    with it, four runs in a row. All 14 `tests/*_browser.py` files (CI runs none): the nine
+    GUI files 97 passed, and the font file with the other five 127 passed. The fast selection
+    on the merged tree with the browser files set apart: 18619 passed, 561 skipped, 31
+    xfailed, 2 failed, 23 errors. The two failures are `test_gui_dist.py`'s freshness checks:
+    with `GUI_DIST_PUBLISH` on, a branch leaves the dist to main's rebuild and CI skips them
+    (`RIETX_STALE_DIST=skip`). The 23 errors are the manual build's 300 s ceiling on a loaded
+    machine, and a rerun of the two files errored the same way beside other runners' suites. The manual itself builds: `sphinx -W -E` on this tree exits 0, in 473 s of wall clock for 90 s of CPU. This branch touches nothing under `docs/docs`. Vitest 1214 of 1217 in 79 files at load 30-40; the three failures were 5 s timeouts in `structure3d.test.ts` and `projectSwitch.test.ts`, and those two files pass alone, 52 of 52. svelte-check 527 files, 0 errors. Ruff,
+    Vale (0 errors), `skill_caps`, `skill_surface`, `audit_delta`, `code_references --delta`,
+    `rulebook_limits` and `reader_output --cap` all clean. The added python tests are all in
+    the browser file, so the fast selection gains none.
+    Main was merged in a second time before the PR went ready, bringing only rulebook, docs
+    and test-file changes outside this diff (WP-2379, WP-2351, the analytics page); the docs
+    consistency, style-guide and analytics tests passed on that tree, 66 passed, 1 skipped.
+  - *Gotchas.* A held font delays the page's load event, so the browser test waits for
+    `domcontentloaded`. `document.fonts.check` answered true for a held Instrument Sans, so
+    the test times each draw against the `loadingdone` events instead.
+
+  *Next:* none. The WP is closed once PR #2308 merges.
 
 - **2026-12-12** — the maintainer's ruling recorded, and `main` merged in (a ghostshift
   runner; PR #2151). The maintainer (Yue), 2026-12-12, on question 1: "I cannot tell the

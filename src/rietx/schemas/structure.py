@@ -185,6 +185,10 @@ def _operation_list_refusal(xyz: tuple[str, ...],
 #: indexing (WP-1206).  That module re-exports the name.
 DUMMY_SPECIES = "C"
 
+#: The label :func:`lebail_scaffold` gives that atom, which tells it from a
+#: real one-carbon phase (:func:`is_scaffold_phase`).
+SCAFFOLD_LABEL = "X"
+
 
 class Cell(Base):
     """The lattice parameters: three lengths (Å) and three angles (degrees).
@@ -2317,10 +2321,11 @@ class Phase(_InheritsDeclaredDefaults):
                     f"the origin and the parameter cannot move — seed a "
                     f"physical estimate (1-5 μ_B for a 3d ion) instead")
             try:
-                # existence only; j0 searches both stored forms, coefficients
-                # only Brown's (Pr3+ is Lisher & Forsyth's)
+                # existence only; j0 searches both stored forms.  A bare
+                # label is read as its census ion here too, and one whose
+                # census ion has no moment or no row is refused (#1806 ruling)
                 j0(atom.moment.ion, 0.0)
-            except KeyError as exc:
+            except (KeyError, ValueError) as exc:
                 # pydantic wraps a ValueError into its own report and lets a
                 # KeyError through raw, which would reach a caller as an
                 # unhandled exception with no path in it
@@ -2611,6 +2616,20 @@ def lebail_scaffold(space_group: str, cell: Sequence[float], *,
                   c=Parameter(value=c),
                   alpha=Parameter(value=alpha), beta=Parameter(value=beta),
                   gamma=Parameter(value=gamma)),
-        atoms=[Atom(label="X", species=DUMMY_SPECIES,
+        atoms=[Atom(label=SCAFFOLD_LABEL, species=DUMMY_SPECIES,
                     x=Parameter(value=0.0), y=Parameter(value=0.0),
                     z=Parameter(value=0.0))])])
+
+
+def is_scaffold_phase(phase: Phase) -> bool:
+    """Whether ``phase`` holds :func:`lebail_scaffold`'s placeholder and no atoms
+    of its own (WP-2393).
+
+    The placeholder is one atom with the scaffold's label and species, at the
+    origin.  A one-carbon phase under any other label is a structure.
+    """
+    if len(phase.atoms) != 1:
+        return False
+    atom = phase.atoms[0]
+    return (atom.label == SCAFFOLD_LABEL and atom.species == DUMMY_SPECIES
+            and atom.x.value == atom.y.value == atom.z.value == 0.0)
