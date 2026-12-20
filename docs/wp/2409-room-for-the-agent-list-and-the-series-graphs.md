@@ -16,14 +16,32 @@ cannot know that.
 Each item changes what the page looks like, so each design goes to the maintainer with pictures
 (his standing ruling: visual questions are his).
 
-1. **The agent list is too short.** In a window 968 px wide and 1135 px tall, the list got 57 px of
-   height. A waiting proposal's row with its three buttons needs about 90 px, so its title was cut
-   off under the tab's head. The note box and the Refine bar below take the rest. The maintainer,
+1. **The agent list is too short.** Its height depends on the window and on whether the
+   console is open. Measured 2026-12-20 on merged main, the fap example with one waiting
+   proposal and four other rows, in headless Chromium:
+
+   | Window (px) | Layout | Console | List height |
+   |---|---|---|---|
+   | 968×1135 | side by side | closed | 815 px |
+   | 968×1135 | side by side | open | 615 px |
+   | 800×1135 | stacked | closed | 314 px |
+   | 800×800 | stacked | closed | 147 px |
+   | 800×800 | stacked | open | 47 px |
+   | 1280×720 | side by side | open | 235 px |
+
+   Below about 850 px wide the frame stacks the graphs above the panels (`frameStacks` in
+   `gui/src/next/Frame.svelte`). In the 47 px case one row shows, and the waiting proposal and
+   its Accept button are scrolled out of sight. A waiting proposal's row with its three buttons
+   needs about 90 px. The note box and the Refine bar below take the rest. The maintainer,
    2026-12-20: "it's very narrow. flag it for improvement in a later session."
+   *(Superseded in part 2026-12-20: this item first said the list got 57 px in a window 968 px
+   wide and 1135 px tall. That size gives 815 px with the console closed.)*
 2. **A watched series' graphs are a narrow column.** Under `rietx gui --watch` on a series, in a
-   window 1228 px wide, the Pattern, Trends and Map graphs got about 290 px and the run table about
-   900 px, with nothing stored in the page's settings, so this is the default split. The Trends key
-   covered the Rwp plot's title, and the phase plot's title was cut to "LaB6 …".
+   window 1228×900 px, the Pattern, Trends and Map graphs got about 440 px and the run table about
+   780 px, with nothing stored in the page's settings, so this is the default split. The Trends
+   key covered the Rwp plot's title, and the phase plot's title was cut to "LaB6 …".
+   *(Superseded in part 2026-12-20: this item first said about 290 px and 900 px, measured in a
+   narrower pane.)*
 3. **An agent that has gone still reads as working.** An agent script that called
    `live.working(...)` and then crashed left the head at "Agent is working" for the 45 s it was watched, and nothing
    in the window would change it. `AgentDesk.state()` says what the window was last told, by
@@ -54,6 +72,8 @@ The defects WP-2408 fixed.
 - [ ] Item 2: the same for the series split under `--watch`, and the Series workflow beside it
 - [ ] Item 3: put the question to the maintainer, with what each answer would show
 - [ ] Build what he rules, with browser tests that measure ink against room
+- [x] Correct items 1 and 2's measurements: the list's heights by window size, and the
+      series split at 1228×900
 - [x] Item 4: `attach()` passes over a `--watch` window and names it as watching, with a test
       in `tests/test_gui_attach.py`
 
