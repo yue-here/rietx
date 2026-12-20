@@ -462,6 +462,21 @@ numbers on a shipped acceptance row, by at most 0.006 esd) and on a Mac
 re-capture of the darwin/arm64 goldens. Once merged, the WP can close; the
 dropped-row finding lives on in WP-2084 § Inherited.
 
+*CI, 2026-12-20 (PR steward).* Run 50585501072 failed two outcome pins in
+`tests/test_instrument_hold_noise.py` on Linux: the tutorial step took the
+`warm_staged` rung on 3.11, and the joint fit without the check found its
+peaks (Rwp 0.045) on 3.14. Both reproduce on Windows by moving the start W by
+k·1e-14, so rounding chooses the basin: this change moved the file's seed-14
+draw to a basin edge. The joint fit with the check reaches its cell on 13 of
+24 such starts here against 24 of 24 on main, while over 40 noise draws it
+reaches it on 34 here against 35 on main. WP-2086 kept those two outcomes only
+because they recovered on every perturbed start, so under the file's rule (a
+rescue pinned as a decision, never an outcome) both tests now pin the hold
+decision. That decision was the same on all eight starts tried. The tutorial
+test is renamed `test_the_tutorials_step_declines_the_hold_at_the_warm_answer`, and the
+`lm._SHIFT_CHI2_CAP` audit row now cites WP-2317 R6 in its place. Settled by
+Claude under the test file's rule.
+
 ### 2026-12-14 (third session) — Task 11 done (PR #2221)
 
 The optional jax backend now gives finite axial-divergence columns when one

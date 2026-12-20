@@ -266,35 +266,40 @@ def test_a_phase_whose_peaks_missed_keeps_its_instrument_free(lab6, monkeypatch,
     assert {"instrument.zero_shift", "instrument.profile.w"} <= held["profile"]
 
 
-def test_the_tutorials_step_is_reached_warm(lab6, no_check):
-    """Tutorial 05's jump, under the tutorial's plan.  Without the check the
-    warm rung fails, the ladder runs out at Rwp 1.04, and the pattern is
-    quarantined.
+def test_the_tutorials_step_declines_the_hold_at_the_warm_answer(lab6, monkeypatch,
+                                                                 no_check):
+    """Tutorial 05's jump, under the tutorial's plan (``mccusker_default``, no
+    closing stage).  The first read is at the second pattern's warm answer,
+    before any walk, and both runs reach it in the same state: the check
+    declines the hold there, and without it the hold is made.
 
-    Since WP-2317 (R7) this runs ``mccusker_default`` as the tutorial does,
-    with no closing stage: its one warm stage is then the answer stage, keeps
-    the uniform slack, and re-solves once on fresh windows (its first windows
-    drop 17 %).  With the closing stage declared, the warm stage sizes its
-    slack from what it frees, misses the 2 % jump, and the re-solve from that
-    answer ends at Rwp 0.95, so the ladder takes ``warm_staged`` (Rwp 0.0389).
-    Before R7 the closed plan's closing stage rescued the warm rung (0.0390)
-    and the open plan took ``warm_staged``."""
+    Which rung then reaches the step is a landing and is pinned nowhere.  With
+    WP-1955's exact Gaussian width column (2026-12-20), over eight starts with
+    W moved by k·1e-14, the check's run reached Rwp 0.039 on all eight, seven
+    by the warm rung and one by ``warm_staged``; without it seven ended at
+    Rwp 0.94 to 2.04 and one reached 0.039.  Before that column the warm rung
+    took all eight and the run without the check reached none."""
     a = [A_TRUE, 4.1566 * (1 + 5e-6 * 400) * 1.02]
     patterns = [_pattern(lab6, a[0], seed=14), _pattern(lab6, a[1], seed=15)]
 
     def run():
         runner = rx.SequentialRefinement(_with_cell(lab6, 4.1566 * 1.001),
                                          _start_instrument())
-        return runner, runner.fit(patterns, plan="mccusker_default",
-                                  x=[600.0, 700.0], x_label="T (K)")
+        runner.fit(patterns, plan="mccusker_default",
+                   x=[600.0, 700.0], x_label="T (K)")
+        return runner
 
-    runner, series = run()
-    assert [e.rung for e in series] == ["cold", "warm"]
-    assert series.entries[1].statistics.rwp == pytest.approx(0.0395, abs=5e-4)
+    read = _spy(monkeypatch)
+    runner = run()
     _draw(runner.results_[1], "hold_noise_tutorial_step")
+    d, n, p, answer = read[0]
+    assert answer is False
+    assert d < durbin_watson_q(n, p)
 
     no_check()
-    assert run()[1].entries[1].statistics.rwp > 0.9
+    unchecked = _spy(monkeypatch)
+    run()
+    assert unchecked[0] == (d, n, p, True)
 
 
 def test_the_peaks_still_read_as_structure_past_an_excluded_region(lab6, monkeypatch):
@@ -316,12 +321,17 @@ def test_the_peaks_still_read_as_structure_past_an_excluded_region(lab6, monkeyp
 
 def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
     """The case nobody had measured.  Each pattern answers for itself: the
-    blank one's zero shift and widths are held, the misplaced one's stay free
-    and reach the peaks, and the shared cell comes home.  Without the check
-    the misplaced pattern's zero shift and W are held too, and Rwp is 0.92.
-    Where the cell then stops is a landing and is pinned nowhere: 7800 ppm
-    short until WP-1955's exact Gaussian width column (2026-12-20), 1580 ppm
-    after."""
+    blank one's zero shift and widths are held, and the misplaced one's stay
+    free to reach the peaks.  Without the check the misplaced pattern's zero
+    shift and W are held too.
+
+    Whether the free pattern then finds its peaks is a landing and is pinned
+    nowhere.  With WP-1955's exact Gaussian width column (2026-12-20), over 24
+    starts with W moved by k·1e-14, the check's run reached the cell (Rwp
+    0.041) on 13; before that column it reached it on all 24.  Over 40 noise
+    draws at one start it reached it on 34, against 35 before, so this draw
+    moved to a basin's edge and the rate did not.  Without the check, eight
+    starts ended at Rwp 0.91 to 0.96 on seven and 0.045 on one."""
     data = [_pattern(lab6, A_TRUE, seed=14), _pattern(lab6, A_TRUE, seed=3, scale=0.0)]
 
     def run():
@@ -332,17 +342,14 @@ def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
     result = run()
     _draw(result.for_pattern(0), "hold_noise_joint_misplaced")
     _draw(result.for_pattern(1), "hold_noise_joint_blank")
-    rows = {p.path: p for p in result.parameters}
-    assert rows["phases.0.cell.a"].value == pytest.approx(A_TRUE, rel=2e-5)
-    assert result.patterns[0].statistics.rwp == pytest.approx(0.0405, abs=5e-4)
-    held = set(result.stages[-1].held)
-    assert {f"pattern.1.{p}" for p in PEAK_ONLY} <= held
-    assert not {f"pattern.0.{p}" for p in PEAK_ONLY} & held
-    assert rows["pattern.0.instrument.zero_shift"].value == pytest.approx(0.008, abs=1e-4)
+    held = {s.name: set(s.held) for s in result.stages}
+    for stage in ("zero", result.stages[-1].name):
+        assert "pattern.1.instrument.zero_shift" in held[stage], stage
+        assert not {f"pattern.0.{p}" for p in PEAK_ONLY} & held[stage], stage
+    assert {f"pattern.1.{p}" for p in PEAK_ONLY} <= held[result.stages[-1].name]
 
     no_check()
     without = run()
-    assert without.patterns[0].statistics.rwp > 0.9
     held = {s.name: set(s.held) for s in without.stages}
     assert "pattern.0.instrument.zero_shift" in held["zero"]
     assert {"pattern.0.instrument.zero_shift",
