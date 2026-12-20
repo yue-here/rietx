@@ -834,7 +834,7 @@ def write_fixtures(episodes_dir: Path, truth_dir: Path, *, condition: str,
         edir = episodes_dir / eid
         edir.mkdir(exist_ok=True)
         (edir / "episode.json").write_text(
-            json.dumps(ep["core"], indent=1) + "\n", encoding="utf-8")
+            json.dumps(ep["core"], indent=1) + "\n", encoding="utf-8", newline="\n")
         condition_marker_path(episodes_dir, eid).write_text(json.dumps({
             "protocol_version": PROTOCOL_VERSION,
             "condition": condition,
@@ -844,13 +844,13 @@ def write_fixtures(episodes_dir: Path, truth_dir: Path, *, condition: str,
             "include_execution": spec.execution,
             "prompt_sections": list(spec.sections),
             "max_calls": MAX_CALLS,
-        }, indent=1) + "\n", encoding="utf-8")
+        }, indent=1) + "\n", encoding="utf-8", newline="\n")
         (edir / "prompt.md").write_text(
             render_prompt(eid, edir, condition=condition, python=python,
                           deliverable=ep["truth"].get("deliverable")),
-            encoding="utf-8")
+            encoding="utf-8", newline="\n")
         (truth_dir / f"{eid}.json").write_text(
-            json.dumps(ep["truth"], indent=1) + "\n", encoding="utf-8")
+            json.dumps(ep["truth"], indent=1) + "\n", encoding="utf-8", newline="\n")
         written.append(edir)
     return written
 

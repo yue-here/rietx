@@ -19,8 +19,7 @@ fires when none comes within 3× either way; `value` is the ratio, `where` the
 closest phase. A phase below `PHASE_SUPPORT_SIGMA` is left out, so a runaway
 width on a phase at its scale floor cannot silence it. Above 3 the data is broader than the model can make it: free the
 phase's `lor_size`/`lor_strain`, or calibrate the instrument, before quoting
-intensities. Below 1/3 a width term ran away. A phase with a Stephens
-`microstrain` block is not judged.
+intensities. Below 1/3 a width term ran away.
 
 ## Step 11 — the geometry table's esds
 
