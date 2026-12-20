@@ -434,7 +434,7 @@ same reason. Rules the pattern readers do not need:
   (`SGData['SGOps']` × `SGCen` × `SGInv`), and phases in its public corpus
   state a bare two-setting symbol whose operators are the other origin choice (`tests/data/README.md`). A `.EXP`, a `.inp` and a
   CIF with a bare two-origin symbol, no operator loop or Hall symbol (read
-  as origin 2) state only a symbol, so they cannot be read this way and raise
+  as origin 1) state only a symbol, so they cannot be read this way and raise
   `SPACE_GROUP_SETTING_ASSUMED` **at read** instead — from
   `symmetry.setting_diagnostics`, the builder a fit uses too, so reader and
   fit report one fact. The next reader answers which

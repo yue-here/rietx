@@ -1,5 +1,7 @@
-- `Structure.from_cif` reports `SPACE_GROUP_SETTING_ASSUMED` for a bare symbol of a
-  group with two origin choices (`F d -3 m`, `P n n n`, `I 41/a m d` and the 21 others)
-  when the file states no operator loop and no Hall symbol, as a symbol typed into a
-  `Phase` already did. Such a file is still read in origin choice 2. It was silent before,
-  at read and at fit, even when the coordinates were origin choice 1.
+- `Structure.from_cif` reads a bare symbol of a group with two origin choices
+  (`F d -3 m`, `P n n n`, `I 41/a m d` and the 21 others) in origin choice 1 when the
+  file states no operator loop and no Hall symbol, as a symbol typed into a `Phase`
+  already was, and reports `SPACE_GROUP_SETTING_ASSUMED` with the cell contents each
+  origin implies. Such a file was read in origin choice 2 before, silently at read and
+  at fit. A file in origin choice 2 coordinates now needs its setting stated: an
+  operator loop, a Hall symbol or a symbol such as `'F d -3 m:2'`.

@@ -25,6 +25,8 @@ from .magnetic.scattering import check_group_is_structure_symmetry
 from .symmetry import (
     TWIN_DISTANCE,  # noqa: F401  (re-export; the constant and its audit row live in .symmetry)
     OperatorGroup,
+    setting_alternatives,
+    setting_diagnostics,
     site_orbit,
     snap_diagnostics,
     split_group_label,
@@ -930,58 +932,103 @@ def _structure_block(doc, path: str, diagnostics: list[Diagnostic] | None):
         f"supported: write the structure to a file of its own.")
 
 
+#: The core dictionary's item for an origin choice, in both spellings.  Its
+#: values are ``1``/``2`` (tetragonal or cubic) and ``1abc``, ``2cab``, ...
+#: (orthorhombic): the leading digit is the origin choice.
+_COORDINATE_CODE_TAGS = ("_space_group_IT_coordinate_system_code",
+                         "_space_group.IT_coordinate_system_code")
+
+
+def _bare_two_origin(small, sg) -> tuple[str, ...] | None:
+    """The two origin choices of a CIF's bare symbol, first first, or ``None``.
+
+    ``None`` unless the file states no operators and no Hall symbol (either
+    fixes the setting), its H-M symbol names no setting, and the group's two
+    settings are origin choices.  A bare rhombohedral symbol is read on the
+    axes its cell states (``:H`` or ``:R``), so nothing is open there.
+    """
+    if small.symops or small.spacegroup_hall.strip() or not isinstance(sg, gemmi.SpaceGroup):
+        return None
+    stated = (small.spacegroup_hm or "").strip().strip("'\"")
+    try:
+        first, others = setting_alternatives(stated)
+    except ValueError:
+        return None
+    settings = (first, *others)
+    if sg.xhm() not in settings or not all(s.endswith((":1", ":2")) for s in settings):
+        return None
+    return settings
+
+
 def _origin_assumed(path: str, block, small, sg, cell, atoms) -> list[Diagnostic]:
     """``SPACE_GROUP_SETTING_ASSUMED`` for a bare two-origin symbol a CIF leaves open.
 
     The core CIF dictionary's ``_space_group.name_H-M_alt`` "may contain
     information on the choice of basis, but not on the choice of origin"; the
     Hall symbol or the operators fix the setting.  A file stating neither
-    leaves the origin open, and gemmi's reading of it (origin choice 2) is a
-    choice made for the caller, which DESIGN-RULES Rule 1 says is surfaced.
-    The typed route reports it through the same builder.  The reading itself
-    is not changed here.
+    leaves the origin open, and ``structure_from_cif`` reads it in origin
+    choice 1, as a symbol typed into a ``Phase`` is read: a choice made for
+    the caller, which DESIGN-RULES Rule 1 says is surfaced, through the
+    builder the typed route uses.
 
-    Only an origin choice is reported: a bare rhombohedral symbol is read on
-    the axes its cell states (``:H`` or ``:R``), so nothing is assumed there.
-    A file that states its operators or Hall symbol only under the DDLm
-    spellings (``_space_group_symop.operation_xyz``, ``_space_group.name_Hall``)
-    reaches here too, since gemmi's small-structure read does not take them;
-    the suggestion then names the tag rather than claiming the file is silent.
+    The suggestion names what the file does state about its origin, so it never
+    claims the file is silent where it is not.  A file that states its
+    operators or Hall symbol only under the DDLm spellings
+    (``_space_group_symop.operation_xyz``, ``_space_group.name_Hall``) reaches
+    here, since gemmi's small-structure read does not take them.  So does one
+    that states ``_space_group_IT_coordinate_system_code``: the core dictionary
+    says that item "is not computer-interpretable and cannot be used to define
+    the coordinate system", so it is named and not read.
     """
-    from .symmetry import setting_alternatives, setting_diagnostics
-
-    if small.symops or small.spacegroup_hall.strip() or not isinstance(sg, gemmi.SpaceGroup):
+    settings = _bare_two_origin(small, sg)
+    if settings is None:
         return []
     stated = (small.spacegroup_hm or "").strip().strip("'\"")
-    try:
-        first, others = setting_alternatives(stated)
-    except ValueError:
-        return []
-    settings = (first, *others)
-    if sg.xhm() not in settings or not all(s.endswith((":1", ":2")) for s in settings):
-        return []
     found = setting_diagnostics(
         stated, source=path, where=["phases.0.space_group"], cell=cell,
         sites=[(a.species, a.x.value, a.y.value, a.z.value, a.occ.value)
-               for a in atoms],
-        taken=sg.xhm())
-    other = next(s for s in settings if s != sg.xhm())
+               for a in atoms])
+    taken = sg.xhm()
+    other = next(s for s in settings if s != taken)
     tags = {t.lower() for t in _block_tags(block)}
     unread = [t for t in ("_space_group_symop.operation_xyz", "_space_group.name_Hall")
               if t.lower() in tags]
+    said: list[str] = []
     if unread:
-        said = (f"The file states {' and '.join(unread)} only in the DDLm "
-                f"spelling, which this reader does not take, and an H-M symbol "
-                f"carries no origin. If {other!r} is meant, restate it as "
-                f"_space_group_symop_operation_xyz or _space_group_name_Hall")
+        said.append(f"states {' and '.join(unread)} only in the DDLm spelling, "
+                    f"which this reader does not take")
+    named = None
+    for tag in _COORDINATE_CODE_TAGS:
+        code = ((block.find_value(tag) or "").strip().strip("'\"")
+                if tag.lower() in tags else "")
+        named = next((s for s in settings if code[:1] in ("1", "2")
+                      and s.endswith(":" + code[:1])), None)
+        if named is not None:
+            said.append(f"states origin choice {code[:1]} in {tag}, which the "
+                        f"core dictionary says cannot define the coordinate "
+                        f"system, so this reader does not take it")
+            break
+    head = ("The file " + "; it ".join(said) if said else
+            "The file states no _space_group_symop_operation_xyz loop and no "
+            "_space_group_name_Hall")
+    if named == taken:
+        tail = (f"It was read as {taken!r}, the origin the file states there. "
+                f"To state that origin in an item that is read, write {taken!r} "
+                f"as the symbol or add its operator loop or Hall symbol.")
+    elif named is not None:
+        tail = (f"If {named!r} is meant, add its operator loop or Hall symbol, "
+                f"or write {named!r} as the symbol; otherwise write {taken!r}.")
+    elif unread:
+        it = "it" if len(unread) == 1 else "them"
+        tail = (f"Restate {it} as _space_group_symop_operation_xyz or "
+                f"_space_group_name_Hall to have {it} decide the origin, or "
+                f"write the setting meant as the symbol: {taken!r} (the one "
+                f"taken) or {other!r}.")
     else:
-        said = (f"The file states no _space_group_symop_operation_xyz loop and "
-                f"no _space_group_name_Hall, and an H-M symbol carries no "
-                f"origin. If {other!r} is meant, add its operator loop or Hall "
-                f"symbol")
+        tail = (f"If {other!r} is meant, add its operator loop or Hall symbol, "
+                f"or write {other!r} as the symbol; otherwise write {taken!r}.")
     return [d.model_copy(update={"suggestion": (
-        f"{said}, or write {other!r} as the symbol; otherwise write "
-        f"{sg.xhm()!r}.")}) for d in found]
+        f"{head}, and an H-M symbol carries no origin. {tail}")}) for d in found]
 
 
 def _magnetic_content(text: str) -> bool:
@@ -1158,6 +1205,14 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                                          [str(op) for op in small.symops])
     sg = (OperatorGroup(label=small.spacegroup_hm.strip(), xyz=tuple(listed))
           if listed else small.spacegroup)
+    # A bare two-origin symbol with no operators and no Hall symbol leaves the
+    # origin open, and gemmi's small-structure read takes origin choice 2.  It
+    # is read in origin choice 1, as the same symbol typed into a Phase is
+    # (DESIGN-RULES Rule 1), and reported at read by _origin_assumed.
+    if block is None and listed is None:
+        bare = _bare_two_origin(small, sg)
+        if bare is not None:
+            sg = gemmi.SpaceGroup(bare[0])
     if sg is None:
         # fall back on the raw H-M string in the file, then on the magCIF
         # parent symbol: a magCIF states no ordinary H-M symbol at all — the
