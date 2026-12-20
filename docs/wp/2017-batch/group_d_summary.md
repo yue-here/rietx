@@ -57,5 +57,16 @@ past the cut, which `docs/wp/1325-measure/scaling_results.txt` measured. The row
 `tests/test_parametric_series.py` and the PbSO4 joint pair in
 `tests/test_acceptance_pbso4_round_robin.py`.
 
+## Where the claim stops
+
+The two layouts compute the same normal equations, so the refined values agree to
+rounding. The covariance differs in one place. The blocked path applies the
+pseudo-inverse cut per block, so a direction near the cut can be discarded by one
+layout and kept by the other. On the PbSO4 pair the smallest eigenvalue of the
+equilibrated normal matrix sits 5.0e11 times above the cut, and the slow test asserts
+a margin of 1e6. Past the shipped cut, WP-1325's synthetic 70-pattern library (1.10 GiB
+dense, 704 columns) read 1.6e-8 esd between the layouts on its coefficients
+(`docs/wp/1325-measure/scaling_results.txt`). No real fit that large was run.
+
 Figures: `tests/output/group_d_<family>_<layout>_h<k>.png`, first and last pattern of
 each family (not committed).
