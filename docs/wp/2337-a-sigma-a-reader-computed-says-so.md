@@ -169,6 +169,33 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-20** — the decision funnel on PR #2121 (a ghostshift runner, docs only, PR #TBD).
+  Two of the PR's settled calls rested on "no release contains the `Ins = 0` reader". That is
+  now false: 1.14.0 shipped it (`docs/releases/1.14.0.md:504`). Both were re-settled, each
+  checked blind by a `decision-check` agent.
+  (1) **A caller who passes `nonpositive_sigma=` to this reader** gets `READER_OPTION_IGNORED`,
+  as built. *Settled by Claude under `src/rietx/io/CLAUDE.md` § Options* (an option a format
+  does not take is dropped and reported). Under the PR the reader returns no σ, so no σ ≤ 0
+  reaches the option. The 1.14.0 diagnostic advised passing it, and that weights a zero count
+  at σ = 1: about 2×10⁸ of χ² from one point against about 900 from the rest of
+  `MAB_200K.dat` (WP-2309's measurement). The checker agreed, a clear call, and suggested the
+  ignored-option message say how to fit the point anyway (remove its excluded region).
+  Alternatives: keep honouring the option; refuse it; accept it silently.
+  (2) **A project 1.14.0 saved over such a file with a count ≤ 0**: on open, add the reader's
+  zero-count excluded regions when the project predates the change, with a diagnostic, keyed
+  (for example on `ProjectDoc.package_version`) so a region the user removed is not re-added,
+  and written to disk only on the user's save. The author's pick was to leave it (nobody holds
+  a `.rex` archive). The checker's facts decided it: `Project.open` already keeps an old
+  project's fit unchanged across a reader change (`project.py:301-317`, `:547-563`), and
+  without the region the zero count enters the next run at σ = 1, the 2×10⁸ case. *Settled by
+  Claude by reason* (`docs/rulings.md` funnel step 3), under that convention and the root
+  CLAUDE.md's "a pattern reader may repair a file only where it can say that it did". If the
+  key needs a new `DataRef` field, that is a stored-format change and goes to Yue.
+  Alternatives: leave it; warn only.
+  *Still with Yue* (brief held with the shift's batch): Q1, the three checks that decline a
+  derived σ, and Q2, the tier of the `Ins = 0` exclusion; both are audit rows needing his date.
+  Next: rebase #2121 (schema note to 0.64) and build (2).
+
 - **2026-12-05** — created (ghostshift runner, filing only). A σ that a reader works out
   for itself now has a WP. Today the GUI calls it "σ from file", and on FullProf's Ins = 0
   files two checks either skip or blame the file. No open WP owns σ provenance. WP-2309

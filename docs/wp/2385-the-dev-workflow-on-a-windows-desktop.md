@@ -66,6 +66,17 @@ threshold or automatic action to the package.
   falls back to a plain text merge) and `npm --prefix gui run build` (`gui/scripts/vendor.py`,
   which stops the build). Both failed on the maintainer's Mac. `write_bytes(text.encode("utf-8"))`
   writes LF on every version.
+  *Addendum, 2026-12-20 (the #2372 review, recorded by the decision funnel; PR #TBD).* A third
+  write the entry missed: `gui/scripts/build_info.py:115`, run by the same `npm run build` line
+  after `vite build`. Today `vendor.py` fails first, which hides it. So the fix has four sites:
+  `.claude/hooks/wp_index.py:467` and `:489`, `gui/scripts/vendor.py:114` and
+  `gui/scripts/build_info.py:115`. Reproduced on the maintainer's Mac (`/usr/bin/python3` 3.9.6,
+  first on `PATH`): two branches editing adjacent index rows, merged through the repo's driver
+  line. Under 3.9 the driver raises `TypeError` on `newline`, the `git merge-file` fallback leaves
+  two conflict markers and the merge exits 1. With a 3.12 `python3` first the same merge is
+  clean. The 13 hooks otherwise parse under `feature_version=(3, 9)`, and nothing tests that,
+  since CI runs 3.11 and 3.14. A guard to add with the fix: a test that scans
+  `.claude/hooks/*.py` and `gui/scripts/*.py` for `write_text(..., newline=...)`.
 
 ## Non-goals
 

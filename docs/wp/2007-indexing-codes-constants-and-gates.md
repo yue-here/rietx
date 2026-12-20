@@ -209,6 +209,21 @@ ranking over one population and is the regression gate, not a family.
 
 ## Handover log
 
+- **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #TBD). The routing
+  the 2026-12-19 entry put to Yue is *settled by Claude under `docs/rulings.md` § Triggers,
+  2026-12-15 and 2026-12-16* ("give Mike his indexing calls"; "decisions on distortion modes,
+  time of flight, and indexing can go to him"). Questions (3) to (8) and (11), and the two the
+  refresh added (`INDEX_WEAK_LINE_RETRY`'s tier-2 row, and whether a lowered `min_volume`
+  silences `INDEX_VOLUME_TOO_SMALL`), go to Mike on #1059. Yue keeps three, each on a trigger
+  of his own: (2) reads a meaning into his 2026-10-21 ruling and changes the CLI's and the GUI's
+  output; (9) reads a meaning into `generality.md` § The rule's seven programs; (10) is
+  `background.diagnostics`, outside indexing, and its constants set a warning's threshold
+  (CONTRIBUTING.md § A heuristic needs its tier). Premise re-checked at `2bf9decda`: the routing
+  was the only call; no question has been answered since 12-19. The post itself is public, so
+  it waits on Yue's approval; the draft (nine questions, each with its `file:line`) is held
+  with the shift's batch for him.
+  Next: Yue approves the post; then the 2026-12-19 entry's *Next*.
+
 - **2026-12-19** — the inventory refresh, PR #2392 (a ghostshift runner, unattended).
   Indexing's audit inventory is current again. The 2026-11-16 snapshot had fallen behind by 32
   items and one removed code, not the twelve the last entry counted, so the script that builds it

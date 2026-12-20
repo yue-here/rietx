@@ -254,6 +254,20 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-20 (later) — the decision funnel (ghostshift runner, docs only, PR #TBD)
+
+The batch summary's field (task 8's second half) was re-checked: `DiagnosticsSummary` on main
+(`report/batch.py:72`) still has no field for a refused word, and its header still counts one as
+"set by levels=". It stays with Yue, as a new public name with no standard term (2026-12-02);
+the brief is unchanged and held with the shift's batch. One call this WP's inventory marks was
+settled: Mike's #2312 puts both magnetic-width rungs in `RefinementResult.magnetic_width_rungs`.
+*Settled by Claude under the 2026-11-22 delegation* (result fields are settled in their PR with
+a blind check), on Mike's ruling of 2026-11-25 on #1075 ("keep both rungs in a result field with
+no verdict") and the convention that per-fit technique fields sit on `RefinementResult`
+(`distortion_totals`, `cell_volumes`); a blind `decision-check` agent agreed, a clear call.
+Alternatives: the magnetic report object; a method computing it on demand; no field. The PR's
+deletion of two shipped codes goes to Yue as a deletion.
+
 ### 2026-12-20 — the inventory, a refused allow reported, four quoted thresholds read in their papers (ghostshift runner, PR #2406)
 
 The report's decisions are now listed in one place. `2004-batch/` holds 205 items, each saying what the report states or holds back because of it and what a caller would see without it. A caller who passes `levels=` to `summary()` and tries to quiet an error is now told the word was refused, where before it was ignored in silence. Four numbers the report quotes from the literature were read in the papers and are tier 2: the observation-to-parameter band of 3 and 5, the shift/esd bar of 0.1, and the overlap interval of 2 FWHM behind the effective observation count. Nothing was demoted, so `THRESHOLDS_VERSION` stays 1.16. The background-absorption bar of R² 0.25 has no paper behind it: it is rietx's own, and goes to its tier-3 trial.
