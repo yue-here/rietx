@@ -125,6 +125,25 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#724): the default question has a
+  ruling from Mike, and the 2026-10-08 entry's "Open" line is stale.** On #724
+  (2026-11-23) Mike ruled, as his position with `main` left to the maintainer:
+  tie child Biso per parent site by default for k ≠ 0 magnetic children, in
+  four ordered steps. (1) #1081's group-required ties go into `ParameterTable`
+  first, always on. (2) Check whether `magnetic_supercell(parent_cell=True)`
+  makes the 2026-10-13 route gate moot. (3) A planted control (arms S, P, N;
+  arm N amended the same evening to add 8×, 16× and 32× rungs and one failure
+  definition) passes before the flip merges. (4) Then `tie_to_parent=True`
+  becomes the default in the trial and the reference. Distortion-mode
+  children get no automatic tie. The flip PR carries the skip of
+  already-symmetry-tied targets, `where` and counts on
+  `SOLVE_B_TIED_PER_PARENT_SITE`, an info row for the opt-out, the audit
+  re-tier and every moved pin. Landed: the opt-in (`a82b16acb`, PR #746). In
+  flight: PR #2327 (the fallback route holds cell and Biso). Remains: steps
+  1-4. Mike asked for the atoms of the three-site Pnma fixture (k = (½, 0, ½),
+  BNS 11.55) behind the 2026-10-05 comment; they are recorded nowhere in the
+  tree. Checked at `286820c77`.
+
 - **2026-12-19, from the issue triage (#2331, a proposal): isotropy candidates at a
   commensurate k whose 2k is outside the reciprocal lattice, one arm.** M-7's candidates.
   Reproduced at `46aab583f` (Windows, `[dev]`): `candidates("P -6 2 m", (0, 0, 0), (⅓, ⅓,
