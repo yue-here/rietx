@@ -396,6 +396,8 @@ main `6ebd019f7`):
   where the fit without the noise check gets stuck (cell 7800 ppm short,
   bar 5000 ppm); it now stops 1580 ppm short. Fixed in `e7cd386bf` (below);
   its file then ran 25 passed. One fast test added (0.06 s).
+  Rerun on origin/main `aa44441bb` merged in (the tree this PR hands
+  over): 18925 passed, 608 skipped, 31 xfailed, 0 failed in 12 min 23 s.
 - Slow rows through `serial.py` on the merged tree, two files per command:
   SRM 660c, NAC, FAP, QPA round robin, Si 640c and LaB6/cBN acceptance,
   plus the slow rows of `test_gaussian_width_floor`, `test_window_domain`,
