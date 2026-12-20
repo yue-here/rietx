@@ -824,7 +824,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "polynomial on top cannot correct this, because it is additive and the "
             "error is multiplicative. Free the scale only against a low-order "
             "polynomial. Expect `HIGH_CORRELATION` against c0 and read it as an "
-            "expected report. A curve another program computed for one phase, such as "
+            "expected report. The refined scale therefore depends on the polynomial "
+            "order beside it, so quote that order with it. A curve another program computed for one phase, such as "
             "a DIFFaX faulted-minus-ideal term, scales with that phase. Store "
             "it as c*·D, with c* converting the program's units to counts at phase "
             "scale 1, and tie this scale to the phase scale with `Refinement.tie`. The "
@@ -5283,7 +5284,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "displacement parameters at the values you supplied. The weight fraction is "
             "therefore conditional on those values, and its esd carries none of their "
             "uncertainty. Supply the values from elsewhere, or widen the range to a "
-            "second d-spacing."
+            "second d-spacing. On a capillary, absorption is exactly a constant times a "
+            "displacement factor, so an absorption you did not "
+            "declare in `geometry.mu_r` would shift B. With B held, it lands on this "
+            "phase's weight fraction instead."
         ),
     ),
     "SEQUENTIAL_CANCELLED": HelpEntry(
