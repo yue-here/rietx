@@ -1,6 +1,6 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-19 — claimed by ghostshift runner for task 7; tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221)
+Milestone: unscheduled · Status: 🔄 2026-12-20 — every task landed; task 7 in PR #2397, whose merge waits on Yue (fitted numbers move ≤0.006 esd) and a Mac golden re-capture
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left is the Gaussian-width floor
@@ -323,6 +323,142 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+### 2026-12-20 (fourth session) — Task 7 done (PR #2397)
+
+A peak's Gaussian width now has an exact derivative with respect to U, V, W
+and the phase's Gaussian size and strain terms. Before, the package took it
+by a small forward step. Near the width's floor of 1e-8 deg² that step
+crossed a curve bent on the floor's own scale, and on the SRM 660c protocol
+answer the U column came out 5 % wrong. On cpd-1a a term sitting at zero was
+stepped by 1e-12 and rounding spoiled it, which one nearly flat pair of
+parameters turned into an esd wrong by a factor of 7e5. Both are fixed, and
+the two tests that failed on them pass. Every fit that refines U, V, W or a
+Gaussian size or strain term moves a little: at most 0.006 esd on the four
+protocol fits measured. The third test this task was meant to clear still
+fails, for a different reason found here: a mechanism WP-2084 already
+owns, so the finding went to WP-2084 § Inherited. This entry is a
+ghostshift runner's.
+
+*Done.* `CompiledModel.gauss_step_widths` (`model/forward.py`): along a step
+that moves Γ_G² alone, the change of the two width scalars to first order,
+Δg/(2Γ_G) through TCHZ's partials (or the Voigt's two divisions), g's own slope on
+the floor itself. Under the floor the caller keeps its forward difference,
+the only slope a stage started under the floor has (code review). `_peak_chain_at` and
+`_batched_chain_columns` (`optimize/least_squares.py`) take it in place of
+the differenced widths when every moved physical row is one of U, V, W,
+`gauss_size`, `gauss_strain` (`_moves_gauss_only`, named variables left
+out); the chained path reaches it through `_peak_chain_at`.
+`caglioti.gaussian_fwhm` is now `floor_gaussian_fwhm(gaussian_fwhm_squared(…))`,
+the same operations in the same order. Sibling fixed:
+`peak_equation_partials` took 0 on the floor itself (`gam_g == √ε`), where
+the select gives g's slope; it now tests g < ε. Tests:
+`test_fd_columns_hold_at_every_protocol_answer` loses its two strict xfails
+and its oracle takes each column's step off a ladder (1e3 to 1e-2 times the
+package's) by least own error, since at the package's step it did not
+converge at either place. New fast test
+`test_a_gaussian_width_column_does_not_depend_on_its_step`. The closing-stage
+xfail keeps its mark with the cause re-measured and cited to WP-2084; the
+staged-start lab6 xfail (also WP-2084) keeps its mark, 0.602 → 0.557 esd on
+U. Release note `docs/releases/unreleased/2397.numbers-that-move.md`. The WP-1467 Context bullet
+carries a dated "superseded in part" note.
+
+*Measured* (Windows 11, Ryzen 3900X, Python 3.12.16, venv `[dev]`, branch on
+main `6ebd019f7`):
+
+- SRM 660c protocol answer, columns against a one-sided difference converged
+  at 1e-3 of the package's step: U 5.4e-2 → 4.6e-6, V 3.4e-2 → 3.4e-6,
+  W 9.0e-4 → 1.1e-5 (rel-L2). A √-only tangent factor (tried first, as
+  `_strain_tangent` does for Stephens) reached only 6.0e-3 and 3.7e-3: TCHZ's
+  Γ is curved in Γ_G on the same scale when Γ_G ≪ Γ_L.
+- The protocol test's three numbers, new oracle, without → with the change:
+  SRM 660c worst column 5.4e-2 (U) → 1.9e-4 (cell a), answer shift 0.046 →
+  4.7e-4 esd, esd ratio 4.4e-3 → 2.5e-5; cpd-1a 7.7e-6 → 2.6e-6, 3.3e-5 →
+  3.5e-5 esd, esd ratio 6.9e5 (phase 2 `gauss_size`) → 1.1e-5. FAP and NAC
+  unchanged (1.5e-6 and 1.0e-6 worst columns).
+- Answers, without → with, largest move per family: SRM 660c 6.3e-3 esd (U
+  and V), cpd-1a 1.0e-6, NAC 1.4e-7, FAP bit-identical. Rwp identical to 7
+  digits on all four.
+- cpd-1a's answer has no reflection near the floor (least Γ_G² 4.8e-3 deg²);
+  SRM 660c's least used one is 2.2 ε.
+- New fast test: the U, V, W columns at the package step and at 1e-6 agree
+  to 6e-11 rel-L2 or better with the change, 2.7e-2, 4.8e-2 and 0.15
+  without.
+- Closing stage (SRM 660c): 0.555 esd on U without, 0.553 with. From the
+  closing answer, two used reflections sit at g = −0.6 ε; the first polish
+  drops their rows as violated and takes them to −2.7e4 ε, χ² 3.5577 →
+  3.5489 (0.25 %), U −5.055e-4 → −5.431e-4 (0.53 of its esd); polishes 2-4
+  move nothing.
+- Fast suite through `serial.py`, on origin/main `286820c77` merged in:
+  18898 passed, 608 skipped, 31 xfailed, 1 failed in 14 min 38 s. The
+  failure was this change's:
+  `test_a_joint_fit_with_one_misplaced_and_one_blank_histogram` pinned
+  where the fit without the noise check gets stuck (cell 7800 ppm short,
+  bar 5000 ppm); it now stops 1580 ppm short. Fixed in `e7cd386bf` (below);
+  its file then ran 25 passed. One fast test added (0.06 s).
+- Slow rows through `serial.py` on the merged tree, two files per command:
+  SRM 660c, NAC, FAP, QPA round robin, Si 640c and LaB6/cBN acceptance,
+  plus the slow rows of `test_gaussian_width_floor`, `test_window_domain`,
+  `test_cross_backend` and `test_staged_start_invariance`: 135 passed,
+  9 skipped, 12 xfailed, 0 failed. A first attempt died twice: `serial.py`
+  crashed decoding the process list (`UnicodeDecodeError` in its
+  `others()` check), and the memory reaper stopped the next command.
+- `python -m tests.reader_output` exits 1: on the demo fit, three numbers
+  move (sample displacement by 0.01 esd, worst Γ_G² −3.33e-4 → −3.34e-4,
+  the biso stage's last step 0.000 → 0.004 esd); no line is new or gone. A
+  blind subagent read them as number moves, none junk. Quoted in the PR.
+
+*Review.* `/code-review high` (findings only) on the branch before the
+under-floor fix. Three findings. (1) The first-order change gave a
+reflection under the floor an exactly zero slope, where the difference that
+crosses onto the floor kept one: a stage started under the floor (its
+inequality rows dropped) lost its only slope there. Fixed in `de489b16e`:
+under the floor the caller keeps its difference. (2) The darwin/arm64
+goldens will fail: see *Gotchas*. (3) The staged-start lab6 strict xfail
+could turn XPASS: re-run with and without the change, it fails at 0.557 and
+0.602 esd on U against a bar of 0.1, so the mark stays with the number
+updated. No second review pass on the three-line fix; its rows are covered
+by the tests above.
+
+*Decisions.* Settled by Claude under the rules in `docs/rulings.md`'s funnel,
+each checked blind by an Opus `decision-check` agent, which picked the same:
+(A) the exact width change through TCHZ's partials over a √-only tangent
+factor, settled by Claude under measurement (4.6e-6 against 6.0e-3 on U;
+alternative: the tangent factor as `_strain_tangent` does, or a larger step);
+(B) on the floor itself take g's side, as the clamp's select does, with the
+sibling `peak_equation_partials` fixed to match, settled by Claude under the
+code's own select (alternative: the floor side's zero slope); (C) the test
+oracle takes each column's step off a ladder by least own error, settled by
+Claude under measurement, a lean (the old oracle's own error was 3.9e-3 on
+SRM 660c; alternative: a fixed larger step); (D) the closing-stage xfail
+keeps its mark and cites WP-2084, settled by Claude under the measurement
+that its cause is a dropped row (alternative: retire it or file a new task);
+(E) the joint hold-noise counterfactual pins the hold it makes (pattern 0's
+zero shift at stage `zero`, zero shift and W at `profile_w`) in place of
+where its stuck fit lands, settled by Claude under the test file's own rule
+("a single fit's rescue is pinned as a decision, never as an outcome").
+The blind check found that rule, which my first pick (lower the bar to
+1000 ppm) had missed, so its pick was adopted; alternatives: the lower bar,
+or drop the cell assertion and keep Rwp > 0.9 alone.
+Brought to Yue, not settled: whether to merge a change that moves fitted
+numbers on a shipped acceptance row (SRM 660c U and V by 0.006 esd), the
+trigger the shift lead named. Recommendation: merge.
+
+*Not generalised.* The magnetic component's Gaussian is the nuclear one, so
+the change covers both components; no other Gaussian term exists. The
+Lorentzian width (X, Y, `lor_*`) is linear in its terms and has no floor,
+so its difference carries only TCHZ curvature at the package's step and was
+left as it is. The Stephens tangent is unchanged.
+
+*Gotchas.* The bit-identity goldens (`tests/test_backend_shim.py`, pinned
+to darwin/arm64, skipped elsewhere) hold the Jacobian, and every
+U/V/W/`gauss_*` column now differs from the forward difference in its last
+digits: they need re-capture on a Mac. Not done here (Windows).
+
+Next: every task is ticked. Merge waits on Yue (the change moves fitted
+numbers on a shipped acceptance row, by at most 0.006 esd) and on a Mac
+re-capture of the darwin/arm64 goldens. Once merged, the WP can close; the
+dropped-row finding lives on in WP-2084 § Inherited.
 
 ### 2026-12-14 (third session) — Task 11 done (PR #2221)
 
