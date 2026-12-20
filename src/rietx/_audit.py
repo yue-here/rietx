@@ -8662,7 +8662,11 @@ ROWS: tuple[Row, ...] = (
                   "decades outside; tests/test_magnetic_solve.py::"
                   "test_a_counted_singular_value_near_the_floor_is_said"),
         grounds=("A reporting margin of rietx's own, the two decades the ruling on PR #2273 "
-                 "names; its date is the maintainer's.")),
+                 "names; it decides whether a sentence prints, never a count. Provisional, as "
+                 "the joint-rank charge is: checked again if a ranked class's counted singular "
+                 "value comes within this band, or when the split-orbit records refused at "
+                 "compile today become solve trials. Ruled by Mike on PR #2273."),
+        approved="2026-12-15"),
     Row("rietx.strategy.magnetic.SOLVE_K_OFFSET_MARGIN_DEG", "constant", tier=3, value=0.5,
         evidence=("magnetic.py docstring: the Ba2FeSbSe5 pair sits 0.081 deg apart, inside 0.5 deg "
                   "by 6x; one family"),
