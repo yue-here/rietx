@@ -8,7 +8,8 @@ over a dict.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -52,6 +53,11 @@ from .store import (
 )
 
 HEAD = "head"
+
+#: The ``HistoryNode.notes`` key that says which steps one ``fit`` or
+#: ``run_stage`` call made: the id of the call's first step (WP-2398).  Nothing
+#: else in a step says it.
+CALL_NOTE = "call"
 
 def _utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -270,6 +276,11 @@ class RefinementTree:
         self.nodes: dict[str, HistoryNode] = {}
         self.order: list[str] = []
         self.refs: dict[str, str] = {}
+        #: notes every step :meth:`add` commits gets, set by whoever holds the
+        #: tree: an open window marks the person's steps (WP-2398)
+        self._marks: dict[str, str] = {}
+        self._in_call = False
+        self._call: str | None = None
         #: where this process left the log, so a second writer is met at the
         #: next append rather than written over (WP-2397)
         self._end = LogEnd()
@@ -418,6 +429,20 @@ class RefinementTree:
         return tree
 
     # -- mutation -------------------------------------------------------
+    @contextmanager
+    def _one_call(self) -> Iterator[None]:
+        """Steps added inside carry one :data:`CALL_NOTE`, the first one's id.
+
+        A call made inside another belongs to the outer one.
+        """
+        if self._in_call:
+            yield
+            return
+        self._in_call, self._call = True, None
+        try:
+            yield
+        finally:
+            self._in_call = False
     def _append(self, record: HistoryRecord) -> None:
         """Write one record, before the tree in memory takes it: a step that
         could not be written is not in the tree either."""
@@ -441,7 +466,15 @@ class RefinementTree:
 
     def add(self, *, parents: Sequence[str], action: NodeAction,
             state: RefinementState, metrics: NodeMetrics | None = None,
-            diagnostics: Iterable = (), label: str = "") -> HistoryNode:
+            diagnostics: Iterable = (), label: str = "",
+            notes: dict[str, str] | None = None) -> HistoryNode:
+        """Commit a step.  ``notes`` replaces the marks a new step gets here,
+        for one made elsewhere that brings its own."""
+        if notes is None:
+            notes = dict(self._marks)
+            if self._in_call:
+                self._call = self._call or f"n{len(self.order):04d}"
+                notes[CALL_NOTE] = self._call
         node = HistoryNode(
             schema_version=SCHEMA_VERSION,
             id=f"n{len(self.order):04d}",
@@ -452,6 +485,7 @@ class RefinementTree:
             diagnostics=list(diagnostics),
             label=label,
             created_utc=_utcnow(),
+            notes=dict(notes),
         )
         self._append(HistoryRecord(record="node", node=node))
         self.nodes[node.id] = node
