@@ -155,7 +155,7 @@ The LF fix of the 2026-12-20 entry broke the Mac. Its `python3` is the system's 
 used arrived in 3.10. On the Mac the WP index's merge driver fell back to a plain text merge, the GUI build stopped,
 and the Stop hook raised. Eight writes in seven scripts now write bytes, which keeps LF on Windows and runs on 3.9.
 A new test fails on anything newer than 3.9 in the scripts a bare `python3` runs. Before, no test could see this,
-because the venv and CI run 3.11 or later. A ghostshift runner did this. PR: #PRNUM. Next: unchanged from the
+because the venv and CI run 3.11 or later. A ghostshift runner did this. PR: #2433. Next: unchanged from the
 entries below. The maintainer decides on the partial liveness probe, then its measurement, then Mike rules on
 seed 16.
 
