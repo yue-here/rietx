@@ -338,7 +338,7 @@ def _pitschke_fit(family: str, seed: float | None):
     "fap", "lab6", "fluorite", "zincite",
     pytest.param("corundum", marks=pytest.mark.xfail(strict=True, reason=(
         "Pitschke's c is not start-invariant on CPD corundum: from c = 0 the fit "
-        "walks tau to its 0.3 ceiling and Al Biso moves 0.83 plain esd (WP-2018 "
+        "walks tau to its 0.3 ceiling and Al Biso moves 0.79 plain esd (WP-2018 "
         "C20, Q11); the shipped seed keeps it off")))])
 def test_the_pitschke_seed_does_not_change_the_answer(family):
     """Pitschke's c, seeded as shipped or started at 0, reaches one answer on four
