@@ -75,6 +75,34 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): three results of PR #1477 and PR #1598 no fast
+  test checks, and three messages.** WP-2374 planted small errors, one at a time, in the
+  lines PR #1477 and PR #1598 wrote and ran every fast test that executes each line. Each
+  error below changes a result or a message, and no test fails. These are missing tests: no
+  defect was found in the code. The judge's reading of each, and the test that would catch
+  it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are
+  those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is
+  still there and none is caught by a test changed since (how: WP-2374's handover entry of
+  that date).
+  - `conditional_on` away from a direct single fit (1477-05, -06). `refine._build_result` on
+    the replay path and `joint._build_result` each choose the flagged paths a QPA row is
+    conditional on. `!=` for `==` in either passes, because the tests assert the list on a
+    direct single fit only. The row then lists unrelated flagged paths and drops the bound.
+    Missing: replay the answer node of the issue-1213 `absorbed` fit and assert
+    `qpa.phases[1].conditional_on` is the `BOUND_HIT` paths; and a joint twin of
+    `test_a_bound_is_a_condition_and_a_floor_is_not`.
+  - `partial_occupancy_sites` (`optimize/qpa.py`, 1598-01). It came with PR #1598, whose
+    WP-1340 is closed, so it is filed with the open QPA work package. The full-occupancy
+    window can move from [0.98, 1.02] to [0.99, 1.03] and nothing fails: no test puts an
+    occupancy in either edge band. A site at 0.985 would then cost its phase the
+    per-formula-unit mole fractions. Missing: 0.985 reads as full and 1.025 as partial.
+  - Message text (1477-01 and -04, 1477-02, 1477-07). Each test checks that the message
+    fires and not what it says: the pattern's label on the `PHASE_UNCONSTRAINED` line of
+    `str()` of a `QPATrajectory`, the "N× the flag threshold" figure in
+    `_strain_flag_diagnostics`, and the "have none" clause of `Refinement.qpa`'s
+    shape-mismatch error.
+
 - **2026-11-16, from [1340](1340-qpa-on-a-molar-basis.md).** `PhaseQuantity` now
   carries `mole_fraction` (per unit cell), `mole_fraction_formula_unit` (per
   formula unit, `None` on every row unless every measured phase's Z is

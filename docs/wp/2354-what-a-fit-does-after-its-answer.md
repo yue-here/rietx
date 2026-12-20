@@ -123,6 +123,41 @@ default: `direction="forward"`, `verify_steps=0`, and the escalation ladder
 fires only on a rejected pattern. Its own overhead outside the per-pattern
 fits was 0.12-0.28 s, 0.6-1.5 % of the series.
 
+### Inherited
+
+- **2026-12-20, from the issue triage (#1075): C1b is ruled, and the Status
+  line's "Mike's to decide" is stale.** Ruled by Mike on #1075 (2026-12-10),
+  option (c), a split of the 2026-12-09 question. The modulus interval of a
+  flagged site stays automatic: at a stationary angle the modulus esd is read
+  with the angle columns out, `tests/test_modulus_interval.py` pins such a row
+  2.6 esd off its truth (seed 14), and `modulus_profile_withheld` runs only
+  because the profile does. The angle intervals become opt-in: an angle row
+  carries no esd, so it shows a blank, and `MOMENT_ANGLE_STATIONARY` and
+  `MOMENT_UNSUPPORTED` already name `Refinement.profile_interval(data, path)`
+  as the call. His timing on a quiet arm64 Mac: 88 refits in 6.4 s on a 0.6 s
+  fit, of which the modulus's 29 take 2.3 s. C1a lands as planned. Not built:
+  `strategy/parameter_interval.py:536` (`attach_stationary_intervals`) still
+  attaches both. Checked at `286820c77`.
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): `rietx watch`'s start-up pointer line is asserted
+  by no test (message text).** No open work package owns `watch.serve`: WP-1950, whose PR
+  #1644 wrote the line, is closed. This is the open one that works in the recorder and the
+  viewer, so the note is left here. WP-2374 planted small errors, one at a time, in the
+  lines PR #1644 wrote and ran every fast test that executes each line. Each error below
+  changes a result or a message, and no test fails. These are missing tests: no defect was
+  found in the code. The judge's reading of each, and the test that would catch it, are in
+  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
+  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
+  there and none is caught by a test changed since (how: WP-2374's handover entry of that
+  date).
+  - `serve` (`watch/__init__.py`, 1644-01, -02). It prints where fits record when a runs
+    root is configured outside the watched directory. Negating either condition passes.
+    Every start then prints "records under None", or the one case that needs the pointer
+    gets none and shows an empty run list. Missing: capture the output of
+    `serve(block=False)` and assert the "records under" line is absent with recording off,
+    and present with `runs.set_root` elsewhere and no directory argument.
+
 ## Non-goals
 
 - The cost of `ref.report()` and `stage_reports=True` (WP-1335).
