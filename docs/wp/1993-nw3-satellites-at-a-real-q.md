@@ -143,7 +143,7 @@ branch merges clean.
 
 ## Handover log
 
-- **2026-12-20** — PR #2300 merged (a ghostshift runner, bookkeeping-only PR #PRNUM).
+- **2026-12-20** — PR #2300 merged (a ghostshift runner, bookkeeping-only PR #2443).
   N-W3b is on `main`: `satellites.satellite_rows` gives satellite reflections as integer
   (h k l m) rows with their multiplicities, d-spacings and what the superspace operators
   allow at each row. Both halves of N-W3 are now on `main`, so every task here is ticked.
