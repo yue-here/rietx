@@ -231,6 +231,7 @@ The transition is meant to be gradual. The project the GUI made is an ordinary
 `.rex` directory ([](../concepts/project.md)), so open it from Python and the history the GUI
 wrote is the history `Refinement.history` gives you.
 
+(gui-attach)=
 ### An agent beside the window
 
 A script or a coding agent on the same computer can work with the project you have
@@ -243,14 +244,25 @@ from rietx.gui import attach
 live = attach()
 print(live)                  # the project, its current step, and the mode
 copy = live.copy_project()   # a Project of the agent's own
-copy.fit(plan="mccusker_structural")
-proposal = live.propose(copy, "Atom positions refined too")
+live.working("Refining the atom positions")   # you see it in the window
+copy.fit(plan="mccusker_structural")          # drawn in the window as it runs
+proposal = live.propose(copy, "The positions were still the CIF's",
+                        title="Refine the atom positions")
 print(proposal)              # whether it waits for you, and why
+for reply in live.wait_for_reply():    # your notes, and your answer
+    print(reply)
 ```
 
-What the window then shows is [An agent's proposals](#an-agents-proposals).
+What the window then shows is [Working with your agent](gui-agent.md).
 `live.proposal_mode` reads the mode you chose, and `proposal.status` is `waiting` or
 `current`. `current` says the window took it in Auto, and you may not have looked yet.
+
+An agent that fits with another mode, 2θ range or excluded region names it, as in
+`project_settings=["excluded_regions"]`. Accepting then changes the setting with the fit. A
+difference it does not name is refused. `live.finish_without_proposal("Preferred orientation did not
+help")` ends a try that it offers nothing from. One `wait` lasts at most two minutes, and
+an agent calls it again to go on waiting. A call raises once you have opened another
+project in the window, and the agent attaches again.
 
 ## The routes
 
@@ -360,10 +372,15 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/series/map` | every staged pattern's counts on one 2θ grid, and each fitted one's difference in esd, as float64 arrays |
 | `GET /api/history` | the node graph |
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
-| `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, for Compare |
+| `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, and its difference from the data in esd, for Compare |
 | `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
-| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, and in `taken` the one the fit stands at |
-| `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline`, `go_back` or `keep` for the proposal `node_id`; a page's to call, and a script gets 403 `PERSON_ONLY` |
+| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
+| `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
+| `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
+| `GET /api/agent/live` | the fit running in one of the agent's copies, with the curve and difference of its last finished stage, and what the agent is doing |
+| `GET /api/agent/wait_for_reply` | the notes and answers the agent has not read, waiting up to `seconds` for one |
+| `POST /api/agent/working` · `POST /api/agent/finish_without_proposal` | a `title` for what the agent is doing, or for a try it proposes nothing from |
+| `POST /api/agent/copies` | the folder the window follows an agent's copies in |
 | `POST /api/history/checkout` · `POST /api/history/branch` | restore a state; fork from one |
 | `POST /api/history/tag` · `POST /api/history/annotate` | name a node; attach a note |
 

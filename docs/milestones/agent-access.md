@@ -42,6 +42,7 @@ out of it.
 | 2 Offer | a script finds the open window, reads its fit, works in a copy and offers the result as a branch | [2390](../wp/2390-an-agent-offers-its-work-to-an-open-window.md) |
 | 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | [2401](../wp/2401-an-attached-agent-reads-what-the-person-is-looking-at.md) (what the person looks at), [2402](../wp/2402-a-proposal-names-the-agent-that-made-it.md) (which agent proposed) |
 | 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
+| 3b The panel | one list in the right panel: notes, turns and proposals, the agent's fit drawn live | [2398](../wp/2398-the-agent-panel.md) |
 | 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | [2397](../wp/2397-one-writer-per-project.md) |
 | 5 A door with a key | every route asks for a token, one check in front of all of them; `attach` loses its provisional mark only after it | [2403](../wp/2403-every-gui-route-asks-for-a-key.md) |
 | 6 The extension | the Claude Desktop extension, for people who do not use Python | [2404](../wp/2404-the-claude-desktop-extension.md) |
@@ -63,8 +64,8 @@ key, the offer and what the page shows of it.
    Approval is the default: the branch waits and the person's fit does not move. The person
    sets the mode in the window, and the agent never does. Auto adds the same branch and makes it
    current, with the old fit one step away in History. Auto asks instead when the person has
-   edits they have not applied or a fit running, has gone on to another step, or has already
-   left what the proposal builds on. The history only grows, so a proposal left alone stays in
+   edits they have not applied or a fit running, has gone on to another step, has already
+   left what the proposal builds on, or has sent a note or answer the agent has not read. The history only grows, so a proposal left alone stays in
    it.
 4. **The names are `rietx.gui.attach`, `AttachedGui` and `propose`.** Asked "Use attach,
    AttachedGui and propose?" on 2026-12-19, the maintainer answered "Yes, use those". The reason
@@ -158,7 +159,7 @@ Notes, accepts, declines and a go-back each reached the agent within 0.1 s. He t
 - "The initial proposed fit in dotted gray is quite difficult to view against the data." A
   proposal is drawn in a colour, with its difference curve, and the graph can zoom to where the
   two fits differ most. He added that "the individual peaks view might become more useful in
-  agent mode". The colour is his to choose.
+  agent mode". He chose violet on 2026-12-20.
 - "any autonomous fitting process can be led by the agent. So, for example, switching to poly
   mode, adding excluded zones, adding other phases. These should all be possible." He meant
   Pawley mode. This amends what WP-2390 built. There a proposal carries steps, the mode, the 2θ
@@ -181,7 +182,8 @@ What the trial found beyond his rulings:
 | Console and Report stay in the bottom panel in the prototype | Open, and his to judge |
 
 The two calls the prototype added, `working(title)` and `no_offer(title)`, carry prototype
-names. The names are the maintainer's.
+names. The names are the maintainer's, and he has ruled on them
+(§ What he chose on the built panel).
 
 ### Many patterns
 
@@ -213,6 +215,18 @@ plan. When a series ends he looks first at "parameter trends and maybe scroll th
 to see that they are fitting properly". One reason for the viewer is that people often ask
 Claude for plots after an autonomous refinement. He is unsure whether a series' plots are
 constrained enough for the window to offer directly, as a single fit's are.
+
+### What he chose on the built panel
+
+On 2026-12-20 the maintainer answered the five questions on WP-2398's pictures with "your leans on the agent panel."
+He took each recommendation put to him:
+
+- the proposed fit is violet, and so is any step compared in History;
+- it lies over the last fit;
+- Console and Report stay in the bottom panel;
+- the Approval or Auto menu sits at the head of the Agent tab;
+- the names are `working`, `finish_without_proposal`, `wait_for_reply`, `Reply`, `unread`, `title`
+  and `project_settings`, the last on `propose` and on `Proposal`.
 
 ### Settled by Claude
 

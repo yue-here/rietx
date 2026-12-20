@@ -1002,6 +1002,39 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-20** — the decision funnel on the follow-up PRs' open calls (a ghostshift runner,
+  docs only, PR #2432). Each premise was re-checked on main `2bf9decda`; a blind
+  `decision-check` agent read the evidence without the author's pick.
+  *Settled.* (1) **#2270's moved number** (Q8): the profile interval's upper end moves from
+  2.10 to 2.56 esd above the value on the two-basin trace fixture, because a refit no longer
+  adds a hold the fit did not make. *Settled by Claude under the profile likelihood's
+  definition (a profile is taken over one model; Venzon & Moolgavkar 1988) and Yue's 2026-10-23
+  ruling that physics precedes existing workflows*; the checker agreed, a clear call. The
+  docstring at `strategy/parameter_interval.py:37-38` already promised that a refit keeps the
+  fit's own free set. Alternatives: keep main's refits; hold the PR for a ruling on the number.
+  Merging still needs Yue's word in the session, since auto mode will not merge a moved number.
+  (2) **#2273's follow-up scope** (Q14): a follow-up carries the held-column ΔBIC charge into
+  `compare_freed` (`report/layer2.py:320`) and the rigid-body misfit test
+  (`report/body_misfit.py:550-551`), and asks Mike about the distortion block test
+  (`report/distortion.py`, his under #1075). *Settled by Claude under DESIGN-RULES Rule 5,
+  Convention* ("a convention found wrong is changed everywhere in one change"); the checker
+  agreed, a lean. It added one point, adopted: the proposed count of affected calls reports
+  which numbers move and does not decide whether the fix lands, since how often a case occurs
+  cannot decide a fix. The follow-up shifts `rigid_body_misfit`'s pass against `MISFIT_BIC`, so
+  its author checks it against the 2026-11-16 trigger on thresholded verdicts. Alternatives: a
+  docstring saying why a hold may lower k there; nothing.
+  *Sent to Yue* (briefs held with the shift's batch): #2269's dated approval of
+  `StageResult.strain_start_moved`; #2271's stored field `MomentAngleTest.flat_rotation` and
+  its split of the manual's API page (page layout, his visual trigger); and
+  `MAX_HKL_GRID_POINTS`. The last was proposed as settled (the judge's `holds` stands as the
+  approval); the checker found two facts against that, so it goes to him: the propagation-vector
+  satellite code reads the constant too (`crystallography/satellites.py:95,306,354`), and of the
+  two caps its row calls its siblings, one has a caller override and the other reports the
+  search incomplete rather than refusing. Whether a refusal is an "automatic action" under
+  CONTRIBUTING.md § A heuristic needs its tier is a reading of his rule.
+  Next: the follow-ups' merges, each with its handover entry here (#2264 and #2372 still owe a
+  slow-suite run on current main).
+
 - **2026-12-12** — Mike's PR #1576 merged on 2026-12-12 as `4bf3bc1d4`. The measurements of 21 of the 22 live pairs are now on `main`, with their scripts, their raw output and § Verdicts. The 2026-12-09 entry and the four 2026-11-16 entries below record what the PR landed, and nothing is added to them here. The WP stays open. Task 3 waits on C35 and on the CuCr₂O₄ ramp halves of C3 and C18, which need a series harness for WP-2003's family B. Task 4's table is written, but none of the owed changes in § Verdicts is built, and no PR for one was open on 2026-12-12. Post-merge bookkeeping by a ghostshift runner, PR #2193. Next: (1) the six follow-up PRs the 2026-12-09 entry groups, off `main` now that #1576 has merged; (2) the series harness.
 
 - **2026-12-09** — The 21 questions this WP asked on 2026-11-16 were all answered between 2026-11-16 and 2026-11-18, and this entry records the answers, so that the next session does not ask them again (the maintainer's round 1 on PR #1576, 2026-12-09, at `cd6b317b1`). The answers came in three notes on the PR: the maintainer's decisions walk of 2026-11-16 (posted 2026-11-17), the maintainer's answers of 2026-11-17, and Mike's rulings of 2026-11-18 on the two magnetic-path questions under #1075. "Ruled" is the maintainer's word, or Mike's on the magnetic path; "settled" is Claude's call, with its grounds, and the maintainer may reverse it. Five questions carry a ruling (Q3, Q6, Q14 wholly; Q7 and Q20 in one part each) and the other answers are settlements: 16 questions wholly, and Q7a and Q20a.
