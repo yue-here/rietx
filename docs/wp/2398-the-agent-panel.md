@@ -70,7 +70,15 @@ in the folder, where that class tells of the newest. `_tell`, which reads the ev
 | one drawing for a compared step and a proposal, solid; the fit that still runs is the same colour, dashed | both are another fit over the same data, and a dash already means unfinished in the preview | a colour each |
 | a proposal is said on the status bar while the tab is off screen, and counted on the tab | the report's findings are said there and open their tab the same way | the top bar, where it took the title's room |
 | Largest difference sits under the plot's key | the title line has no room, and a control that arrives may move nothing (`gui/STYLE.md`, principle 4); the preview's choice sits there too | the title line |
+| a setting they changed while a proposal waited is what Go back returns | undo restores the state just before the act | the value as it was when the agent proposed |
+| an agent's call raises once the window has another project open | step ids repeat between projects, and an empty list from `wait` already means that the time passed | serve the new project |
 | the manual has a page for the tab | `gui-guide.md` is 200 bytes under its cap | a section in the guide |
+
+A fresh agent checked eight of these on 2026-12-20 without being shown the picks: Go back, the
+unread note, Stop, the refused setting, the kept titles, the setting changed while waiting, the
+other project and the manual page. It chose the same each time. It also found that `result()`
+and `report()` did not check the project, which is fixed. The drawing, the status bar and the
+place of Largest difference are visual, so they go to the maintainer with the pictures.
 
 ## Non-goals
 
@@ -86,6 +94,9 @@ that shows the agent's replies (rule 5).
       the fits differ most
 - [x] The skill and the manual
 - [x] A trial with a real agent, in both modes
+- [ ] `Project` refuses an assignment such as `p.excluded_regions = [...]`, naming the verb, once
+      WP-2397 has merged (it has `project.py` open). `propose(settings=...)` catches only an agent
+      that names the setting
 - [ ] The maintainer's answers: the colour, over or under, the bottom panel, the mode menu's place, the names
 
 ## Acceptance

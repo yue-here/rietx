@@ -64,8 +64,8 @@ key, the offer and what the page shows of it.
    Approval is the default: the branch waits and the person's fit does not move. The person
    sets the mode in the window, and the agent never does. Auto adds the same branch and makes it
    current, with the old fit one step away in History. Auto asks instead when the person has
-   edits they have not applied or a fit running, has gone on to another step, or has already
-   left what the proposal builds on. The history only grows, so a proposal left alone stays in
+   edits they have not applied or a fit running, has gone on to another step, has already
+   left what the proposal builds on, or has sent a note or answer the agent has not read. The history only grows, so a proposal left alone stays in
    it.
 4. **The names are `rietx.gui.attach`, `AttachedGui` and `propose`.** Asked "Use attach,
    AttachedGui and propose?" on 2026-12-19, the maintainer answered "Yes, use those". The reason

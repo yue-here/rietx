@@ -475,20 +475,24 @@ class AttachedGui:
                 todo.extend(parents.get(at, []))
         return node_id in line
 
+    def _mine(self) -> str:
+        """Names the project this is about, so a window that has moved on says so."""
+        return urllib.parse.urlencode({"project": str(self.path)})
+
     # -- reading ---------------------------------------------------------
     def result(self) -> "RefinementResult":
         """The :class:`RefinementResult` of the fit on the person's screen."""
         from ..schemas.results import RefinementResult
 
         return RefinementResult.model_validate(
-            _call(self.url, "GET", "/api/result/whole"))
+            _call(self.url, "GET", f"/api/result/whole?{self._mine()}"))
 
     def report(self) -> "FitReport":
         """The :class:`FitReport` of that fit, as ``ref.report()`` returns it."""
         from ..report import FitReport
 
         try:
-            answer = _call(self.url, "GET", "/api/report")
+            answer = _call(self.url, "GET", f"/api/report?{self._mine()}")
         except AttachError as exc:
             if exc.code != "RUN_IN_FLIGHT":
                 raise
@@ -602,6 +606,5 @@ class AttachedGui:
         if not 0 <= seconds <= WAIT_MAX:
             raise ValueError(f"seconds is at most {WAIT_MAX:g}, not {seconds!r}: call "
                              "wait() again to go on waiting")
-        return _replies(_call(self.url, "GET", f"/api/agent/wait?seconds={seconds:g}&"
-                              + urllib.parse.urlencode({"project": str(self.path)}),
+        return _replies(_call(self.url, "GET", f"/api/agent/wait?seconds={seconds:g}&{self._mine()}",
                               timeout=seconds + 15.0)["items"])

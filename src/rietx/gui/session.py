@@ -4624,13 +4624,14 @@ class GuiSession:
         }
         return {"result": payload}
 
-    def result_whole(self) -> dict:
+    def result_whole(self, query: dict) -> dict:
         """The last result as ``RefinementResult`` dumps it, curves included.
 
         For a Python caller, which validates it back into the class
         (:meth:`rietx.gui.attached.AttachedGui.result`).  The page reads
         :meth:`result` and :meth:`result_curves`.
         """
+        self.agents_project(query.get("project", [None])[0])
         return self._need_result().model_dump(mode="json")
 
     def result_curves(self) -> Packed:
@@ -5183,7 +5184,7 @@ class GuiSession:
         note handed to a dead one would be marked read and reach nobody.
         """
         with self._cond:
-            p = self._agents_project((query.get("project") or [None])[0])
+            p = self.agents_project((query.get("project") or [None])[0])
             desk = self._desk
             if not desk.attached:
                 desk.attached = True
@@ -5204,14 +5205,16 @@ class GuiSession:
             items = desk.wait_ends(heard=not left)
             self._agent_changed()
             if self.project is not p and not self.closed:
-                self._agents_project(str(p.path))
+                self.agents_project(str(p.path))
             return {"items": items}
 
-    def _agents_project(self, path: str | None) -> Project:
+    def agents_project(self, path: str | None) -> Project:
         """The project open here, refused where the agent attached to another."""
+        if path is None:
+            return self._need_project()
         p = self.project
-        if p is None or (path is not None and Path(path).resolve() != p.path.resolve()):
-            raise GuiError(f"the window no longer has {path or 'a project'} open. "
+        if p is None or Path(path).resolve() != p.path.resolve():
+            raise GuiError(f"the window no longer has {path} open. "
                            "attach() again to see what it has",
                            code="NO_PROJECT" if p is None else "OTHER_PROJECT", status=409)
         return p
@@ -5221,7 +5224,7 @@ class GuiSession:
         title = _title(body)
         with self._cond:
             # a fit that has ended belongs to the work named before this
-            self._agent_runs(self._agents_project(body.get("project")))
+            self._agent_runs(self.agents_project(body.get("project")))
             self._desk.attached = True
             self._desk.working(title)
             self._agent_changed()
@@ -5231,7 +5234,7 @@ class GuiSession:
         """The agent ends a try it offers nothing from; the panel keeps a row."""
         title = _title(body)
         with self._cond:
-            p = self._agents_project(body.get("project"))
+            p = self.agents_project(body.get("project"))
             self._desk.attached = True
             self._agent_runs(p)
             rwp = self._desk.fits_told()
@@ -5243,7 +5246,7 @@ class GuiSession:
     def agent_copies(self, body: dict) -> dict:
         """The folder this window looks in for an agent's fits."""
         with self._cond:
-            self._agents_project(body.get("project"))
+            self.agents_project(body.get("project"))
             if self._copies is None or not self._copies.is_dir():
                 self._copies = Path(tempfile.mkdtemp(prefix="rietx-copies-"))
                 root = self._copies

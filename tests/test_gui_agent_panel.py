@@ -543,7 +543,7 @@ def test_an_agent_is_told_when_the_window_has_another_project(window, tmp_path):
     waiter.join(20)
     assert heard == ["OTHER_PROJECT"]
     for call in (lambda: live.working("t"), lambda: live.no_proposal("t"),
-                 live.copy_project, lambda: live.wait(0)):
+                 live.copy_project, lambda: live.wait(0), live.result, live.report):
         with pytest.raises(AttachError, match="attach"):
             call()
     assert session.agent()["attached"] is False

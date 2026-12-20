@@ -218,6 +218,7 @@ def _series_history(s: GuiSession, q: dict, _body: dict) -> dict:
 
 def _report(s: GuiSession, q: dict, _body: dict) -> dict:
     plan = q.get("plan", [None])[0]
+    s.agents_project(q.get("project", [None])[0])
     return s.report(plan=plan or None)
 
 
@@ -316,7 +317,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/result"): lambda s, q, b: s.result(),
     # every channel once, as float64 arrays rather than JSON (WP-1461, D4)
     # the whole result as one document, what `gui.attach().result()` reads
-    ("GET", "/api/result/whole"): lambda s, q, b: s.result_whole(),
+    ("GET", "/api/result/whole"): lambda s, q, b: s.result_whole(q),
     ("GET", "/api/result/curves"): lambda s, q, b: s.result_curves(),
     # the curves at values nobody has applied, writing nothing (WP-2125)
     ("POST", "/api/preview"): lambda s, q, b: s.preview(b),
