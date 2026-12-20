@@ -2268,31 +2268,11 @@ def read_private_moment_items(block) -> tuple[dict[str, str], dict[str, float]]:
 
 
 def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
-                         cell, *, assumed_ions: dict[str, tuple[str, str]] | None = None,
-                         assumed_g: dict[str, float] | None = None
-                         ) -> list[Diagnostic]:
+                         cell) -> list[Diagnostic]:
     """What the magnetic read did that the model cannot show on its own.
 
     Each a fact a caller would otherwise have to reconstruct from the file:
 
-    * ``MAGNETIC_ION_ASSUMED`` (a warning) — the form-factor ion was taken
-      from ``_atom_site_type_symbol`` and that symbol states no oxidation
-      state (MAGNDATA writes a bare ``Mn`` for a site that is chemically
-      Mn³⁺), so it was read as the element's most common ICSD oxidation state
-      (:func:`~.magnetic.form_factor.read_bare_label`, the #1806 ruling). The
-      moment depends on the pick, and the message names the alternatives —
-      ``label`` is in ``assumed_ions`` exactly when
-      :func:`.cif.structure_from_cif` made it.
-    * ``LANDE_G_ASSUMED`` — the site's ion was itself just assumed
-      (``MAGNETIC_ION_ASSUMED`` fired on the same label) and that ion needs an
-      explicit Landé g (:func:`~.magnetic.form_factor.needs_explicit_g`), which
-      magCIF has no item for either. Its free-ion Hund's-rule
-      g_J (:func:`~.magnetic.form_factor.assumed_lande_g`) was used instead of
-      refusing on a quantity the file could never have carried — ``label`` is
-      in ``assumed_g`` exactly when :func:`.cif.structure_from_cif` used it.
-      Never fires for a site whose ion was *stated* (``moment_ions=``): there
-      an absent g is unrelated to this default and still refuses, unchanged
-      (issue #257 A5).
     * ``CIF_MAGNETIC_SYMMFORM`` — ``_atom_site_moment.symmform`` is a record of
       the producer's own constraint, and rietx derives its constraint from the
       operators instead (D-4).  Where the two disagree in the number of free
@@ -2310,37 +2290,11 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
 
     out: list[Diagnostic] = []
     group = magnetic.group()
-    assumed_ions = assumed_ions or {}
-    assumed_g = assumed_g or {}
     for label, (moment, row) in moments.items():
         atom = atoms_by_label.get(label)
         if atom is None:
             continue
         index = atom[0]
-        if label in assumed_ions:
-            assumed_ion, reason = assumed_ions[label]
-            element = re.match(r"[A-Za-z]{1,2}", assumed_ion).group(0)
-            out.append(Diagnostic(
-                level="warning", code="MAGNETIC_ION_ASSUMED",
-                where=[f"phases.0.atoms.{index}.moment.ion"],
-                message=(f"{path} states no oxidation state for the magnetic "
-                         f"site {label!r} ({element!r}), so its form factor "
-                         f"is {reason}. The moment depends on that pick."),
-                suggestion=(f"State the ion before quoting the moment: pass "
-                            f"moment_ions={{{label!r}: '<ion>'}} to "
-                            f"Structure.from_cif.")))
-            if label in assumed_g:
-                g_value = assumed_g[label]
-                out.append(Diagnostic(
-                    level="info", code="LANDE_G_ASSUMED",
-                    where=[f"phases.0.atoms.{index}.moment.g"],
-                    value=g_value,
-                    message=(f"{path} states no Landé g for the magnetic site "
-                             f"{label!r}. The assumed ion {assumed_ion!r} "
-                             f"needs one, so its free-ion Hund's-rule "
-                             f"g_J = {g_value:g} was used."),
-                    suggestion=(f"Pass moment_g={{{label!r}: {g_value:g}}} to "
-                                f"Structure.from_cif to state g.")))
         if row.get("magnitude_su") is not None:
             out.append(Diagnostic(
                 level="info", code="CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED",

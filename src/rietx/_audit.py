@@ -2099,18 +2099,6 @@ ROWS: tuple[Row, ...] = (
                   "Level by the #1806 ruling (2026-11-24, reversing the 2026-11-23 warning): past Brown's "
                   "range f^2 is 6e-5 (Mn2+) to 7e-3 (Nd3+) of its low-angle value, so the "
                   "record is info and the advice to cut the data is dropped")),
-    Row("MAGNETIC_ION_ASSUMED", "code", tier=1, ambiguity=3, response="warning",
-        responds=("state the site's ion before quoting its moment, since the moment depends "
-                  "on which oxidation state the form factor is"),
-        evidence=("arithmetic: fires exactly when a moment's ion is a bare element label, read "
-                  "as the element's most common oxidation state in one ICSD census (Ding, "
-                  "Kumagai, Oba & Burton 2020, J. Phys. Chem. Lett. 11, 8264, SI Table 1; "
-                  "form_factor._ICSD_REPORTS, a hand row: a dict the walk cannot see), at "
-                  "the CIF read (magcif.py), in solve_magnetic and at the fit "
-                  "(refine._bare_magnetic_ion_diagnostics); the message names the pick, its "
-                  "share and the alternatives. The #1806 ruling (2026-11-24): keep-and-warn, "
-                  "reversing the 2026-11-23 neutral-atom reading; a census ion with no moment is "
-                  "refused instead (tests/test_magnetic_bare_label.py)")),
     Row("MAGNETIC_SITE_CHARGE_NOT_STATED", "code", tier=1, ambiguity=1, response="info",
         responds=("note that the moment site's X-ray scattering factor is the neutral atom "
                   "its bare species names; nothing is owed"),
@@ -2118,8 +2106,9 @@ ROWS: tuple[Row, ...] = (
                   "moment has a bare element species, whose X-ray scattering factor is the "
                   "neutral atom (International Tables Vol. C Table 6.1.1.4 and every "
                   "Rietveld program read a bare symbol so) while its magnetic form factor "
-                  "reads an ion; the #1806 ruling (2026-11-24), read for moment sites "
-                  "only (tests/test_magnetic_bare_label.py)")),
+                  "reads the moment's own stated ion (a bare one is refused, the "
+                  "2026-12-20 ruling reversing #1806); read for moment sites only "
+                  "(tests/test_magnetic_bare_label.py)")),
     Row("MAGNETIC_SUBGROUP_PREFERRED", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when a maximal subgroup refit from the winner beats it by "
                   "more than SOLVE_TIE_DELTA_BIC at the winner's own N/f² (WP-2002 B12); never "
@@ -10245,7 +10234,7 @@ ROWS: tuple[Row, ...] = (
                   "k, so the suggestion names the calls that would separate them (score the "
                   "partner's neighbourhood; a moment or modulation model reading intensities) "
                   "and ranks neither")),
-    Row("LANDE_G_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+    Row("LANDE_G_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the argument that overrides the default"),
     Row("LAUE_CLASS_NOT_SEPARABLE.suggestion", "suggestion", value=1),
     Row("LEBAIL_ALTERNATION_STOPPED.suggestion", "suggestion", value=1),
@@ -10267,9 +10256,6 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: says nothing is owed, since past Brown's ranges f^2 is under "
                   "1 % of its low-angle value (6e-5 Mn2+ to 7e-3 Nd3+; the #1806 ruling)")),
-    Row("MAGNETIC_ION_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
-        evidence=("arithmetic: names the argument or field that states the ion, at each of "
-                  "the three raise sites")),
     Row("MAGNETIC_SITE_CHARGE_NOT_STATED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence="arithmetic: names the species spelling that states the charge"),

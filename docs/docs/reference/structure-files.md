@@ -269,23 +269,13 @@ The last is the producer's plan, and what a rietx fit frees is set by its stages
 
 The magnetic ion is not in the file.
 The magnetic dictionary has no item for it, and MAGNDATA writes a bare `Mn` for a site that is chemically Mn³⁺.
-Without `moment_ions=`, a bare type symbol is read as its element's most common oxidation state in one census of the ICSD {cite}`ding2020`, and [`MAGNETIC_ION_ASSUMED`](diagnostics-structures.md#magnetic_ion_assumed) reports it as a warning naming the pick, its share of the element's reports and the alternatives.
-The pick is often wrong, and a moment refined under the wrong ion absorbs the difference into its size, so state the ion before quoting the moment.
-
-| Element | Ion read |
-|---|---|
-| Cr, Fe, Gd, Tb, Dy, Ho, Er, Tm, Yb, Ce, Pr, Nd, Sm | the 3+ ion |
-| Mn, Co, Ni, Cu | the 2+ ion |
-| Ru, Pu | the 4+ ion |
-| Np | Np⁵⁺ |
-
-Where the common ion carries no moment (Sc³⁺, Ti⁴⁺, V⁵⁺, Y³⁺, Zr⁴⁺, Nb⁵⁺, Mo⁶⁺, Eu³⁺, U⁶⁺, Am³⁺), or the table has no form factor for it (Tc³⁺, Rh³⁺, Pd²⁺), a bare symbol on a moment is refused, naming the ions to state.
-The neutral atom is written with a 0, `"Fe0"`.
-A bare symbol of an element the table carries no row of is refused.
+Without `moment_ions=`, the site's type symbol is the ion, and a bare one is refused, because the moment depends on the oxidation state and the symbol leaves it open.
+The refusal names the site and lists the ions the table carries for the element, each with its share of that element's reports in one census of the ICSD {cite}`ding2020`, and the neutral spelling.
+The shares say how often each ion is reported, not which one your site is: MAGNDATA's bare `Mn` is Mn³⁺ in some files and Mn²⁺ in others.
+State the ion with `moment_ions={"Mn1": "Mn3+"}`, or `"Mn0"` for the neutral atom.
 The X-ray scattering factor of a bare symbol is the neutral atom's, as before.
 
 `moment_g=` states the Landé g a 4f or 5f moment needs.
-Where the ion was assumed, its free-ion Hund's-rule g<sub>J</sub> is assumed too, and [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed) reports it.
 A magCIF has no item for g any more than for the ion.
 An ion you state with `moment_ions=` still needs its `moment_g=`, and a 4f or 5f ion without one is refused when the phase is built.
 
@@ -375,7 +365,7 @@ A crystal-axis reading misses the median pair by about 58 %, and a Cartesian one
 With the moment along b alone, where the three readings coincide, all three match.
 So the comparison can tell the readings apart.
 
-A moment-bearing site whose species has no charge (`occ Cr` rather than `Cr+3`) keeps the bare symbol as its moment's ion, which the fit reads as the element's most common oxidation state and reports as [`MAGNETIC_ION_ASSUMED`](diagnostics-structures.md#magnetic_ion_assumed).
+A moment-bearing site whose species has no charge (`occ Cr` rather than `Cr+3`) is refused, naming the ions to choose from; write the charge on the site line, TOPAS's own spelling.
 
 `mg` is the site's Landé g, which enters only the ⟨j<sub>2</sub>⟩ weight of the magnetic form factor.
 TOPAS can refine it (Technical Reference § 9, p. 66), and `Moment.g` is a fixed number.

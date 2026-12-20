@@ -768,9 +768,10 @@ def test_a_widened_tie_of_equally_free_classes_is_an_abstention(a_type, a_type_s
 # with no g and no ion-inference at all, so a 4f/5f site abstained on every
 # candidate class regardless of what structure_from_cif's own g/ion defaults
 # would have done for it (WP-1327; found on a MAGNDATA sweep, where most
-# 4f/5f entries abstained this way).  These tests are the positive arm (both
-# the direct ion-in-species shape the sweep measured, and the bare-element read_bare_label fallback
-# the CIF reader already had) and the negative controls: a caller-stated ion
+# 4f/5f entries abstained this way).  These tests are the positive arm (the
+# direct ion-in-species shape the sweep measured; a bare element is refused
+# until its ion is stated, the 2026-12-20 ruling, as the CIF reader refuses
+# it) and the negative controls: a caller-stated ion
 # still needs an explicit g (issue #257 A5, carried over unchanged), a
 # caller-stated g always wins, and a 3d ion's behaviour never moves.
 
@@ -813,24 +814,12 @@ DY_G = assumed_lande_g("Dy3+")  # Hund's rule, 4f9 6H15/2: g_J = 4/3
 def dy_charged_type():
     """A 4f site whose nuclear species already states its charge (``"Dy3+"``)
     — the shape most of the sweep's g-abstentions took: the
-    ion needs no ``read_bare_label`` fallback at all, only a Landé g."""
+    ion is stated, and only a Landé g is missing."""
     instrument = neutron()
     truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
     data = simulate(
         stated_re("Dy3+", "Dy3+", truth, (3.5, 0.0, 0.0), DY_G), instrument)
     return nuclear_fit(perovskite_re(species="Dy3+"), data, instrument), data, truth
-
-
-@pytest.fixture(scope="module")
-def dy_bare_element():
-    """A 4f site whose nuclear species is the bare element (``"Dy"``, no
-    neutral-atom ⟨j0⟩ row at all) — needs both the ``read_bare_label``
-    fallback and the Landé g default."""
-    instrument = neutron()
-    truth = candidate_named("P n m a", MN_SITE, (0, 0, 0), A_TYPE_BNS)
-    data = simulate(
-        stated_re("Dy", "Dy3+", truth, (3.5, 0.0, 0.0), DY_G), instrument)
-    return nuclear_fit(perovskite_re(species="Dy"), data, instrument), data, truth
 
 
 @pytest.mark.slow
@@ -853,31 +842,37 @@ def test_a_charged_rare_earth_species_defaults_g_and_recovers_the_moment(
     assert not any("neutral-atom" in c for c in solution.caveats), solution.caveats
     codes = {d.code for d in solution.diagnostics}
     assert "LANDE_G_ASSUMED" in codes
-    assert "MAGNETIC_ION_ASSUMED" not in codes  # the ion was already stated
     lande = next(d for d in solution.diagnostics if d.code == "LANDE_G_ASSUMED")
     assert lande.value == pytest.approx(DY_G)
     assert "Dy1" not in lande.message  # the label is RE1, not a stale copy
 
 
-@pytest.mark.slow
-@pytest.mark.xdist_group("magnetic-solve-dy-bare")
-def test_a_bare_rare_earth_element_resolves_through_the_cif_readers_own_fallback(
-        dy_bare_element):
-    """The sweep's second shape: a bare 4f element with no neutral-atom row
-    at all resolves through the same ``read_bare_label`` the CIF reader
-    already applies at read, and its Landé g defaults alongside it."""
-    ref, data, truth = dy_bare_element
-    solution = rx.solve_magnetic(ref, data)
+def test_a_bare_species_that_could_carry_a_moment_is_refused_until_its_ion_is_stated():
+    """A bare ``Dy`` (or ``Mn``) species states no oxidation state, and the
+    moment depends on it, so the site pick refuses before any candidate is
+    built, naming every such site with the ions to choose from (the 2026-12-20
+    ruling, reversing #1806's reading as the census's Dy3+).  Stating the ion
+    selects it, and a bare species of an element with no form-factor row
+    (La, O) is not a magnetic site and stays silent."""
+    from rietx.strategy.magnetic import _magnetic_sites
 
-    assert solution.verdict == "solved", solution.reason
-    assert solution.best.bns_number == truth.bns_number
-    assert solution.best.moments[0].ion == "Dy3+"
-    codes = {d.code for d in solution.diagnostics}
-    assert {"MAGNETIC_ION_ASSUMED", "LANDE_G_ASSUMED"} <= codes
-    ion_diag = next(d for d in solution.diagnostics if d.code == "MAGNETIC_ION_ASSUMED")
-    assert "Dy3+" in ion_diag.message
-    assert "moment_ions" not in ion_diag.message  # solve_magnetic's own route
-    assert "ion={'RE1'" in ion_diag.suggestion.replace('"', "'")
+    phase = perovskite_re(species="Dy")
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, None)
+    text = str(err.value)
+    for part in ("'RE1' (Dy) state no oxidation state", "'Dy3+'",
+                 "ion={label: ion}", "sites=[...]"):
+        assert part in text, (part, text)
+    assert "'A1'" not in text and "'O1'" not in text
+    with pytest.raises(ValueError, match="'RE1' \\(Dy\\) state no oxidation state"):
+        _magnetic_sites(phase, ["RE1"], None, None)
+    with pytest.raises(ValueError, match="ion='Dy' for 'RE1'.*'Dy' states no oxidation state"):
+        _magnetic_sites(phase, ["RE1"], None, "Dy")
+    chosen, g_map, g_assumed = _magnetic_sites(phase, None, None, {"RE1": "Dy3+"}, DY_G)
+    assert chosen == [(1, "RE1", "Dy3+")] and g_map == {"RE1": DY_G} and g_assumed == {}
+    # a species that states its ion is used, and only then is a g assumed
+    chosen, g_map, g_assumed = _magnetic_sites(perovskite_re(species="Dy3+"), None, None, None)
+    assert chosen == [(1, "RE1", "Dy3+")] and g_assumed == {"RE1": DY_G}
 
 
 @pytest.mark.slow
@@ -885,7 +880,7 @@ def test_a_bare_rare_earth_element_resolves_through_the_cif_readers_own_fallback
 def test_a_caller_stated_ion_still_needs_an_explicit_g_issue_257_a5(dy_charged_type):
     """A caller who names the ion explicitly gets the pre-existing refusal,
     unchanged: the g default is only for an ion this call inferred itself
-    (from the table or from ``read_bare_label``), never for one the
+    (from the site's own species), never for one the
     caller stated — mirroring issue #257 A5's rule for
     ``structure_from_cif``'s ``moment_ions=``.  Every candidate class fails
     to build (the g requirement is a validation error, not a raise from this
@@ -934,7 +929,6 @@ def test_a_3d_ion_never_sees_the_g_default_bit_identical(a_type, a_type_solution
     solution = a_type_solution
     codes = {d.code for d in solution.diagnostics}
     assert "LANDE_G_ASSUMED" not in codes
-    assert "MAGNETIC_ION_ASSUMED" not in codes
 
 
 @pytest.mark.slow
@@ -943,8 +937,8 @@ def test_the_g_default_also_threads_through_the_k_nonzero_supercell_route():
     (``magnetic_supercell``) are two different code paths threading g into
     the candidate's ``Moment`` — this exercises the second one, mirroring
     ``test_a_class_the_powder_cannot_separate_is_refined_once_and_named``'s
-    own P4/mmm, k = (0,0,½) fixture with the site's ion swapped for a bare
-    4f element."""
+    own P4/mmm, k = (0,0,½) fixture with the site's species swapped for a
+    charged 4f ion and no g stated."""
     from rietx.crystallography.magnetic.supercell import magnetic_supercell
 
     instrument = neutron()
@@ -961,13 +955,13 @@ def test_the_g_default_also_threads_through_the_k_nonzero_supercell_route():
                                    magnetic_species=["RE1"], ion={"RE1": "Dy3+"},
                                    g=DY_G, magnitude=3.0)
     data = simulate(statement.phase, instrument)
-    ref = nuclear_fit(dy_tetragonal(species="Dy"), data, instrument)
+    ref = nuclear_fit(dy_tetragonal(species="Dy3+"), data, instrument)
     solution = rx.solve_magnetic(ref, data)
 
     assert solution.k == ("0", "0", "1/2")
     assert solution.verdict == "solved", solution.reason
     codes = {d.code for d in solution.diagnostics}
-    assert {"MAGNETIC_ION_ASSUMED", "LANDE_G_ASSUMED"} <= codes
+    assert "LANDE_G_ASSUMED" in codes
 
 
 # ======================================================== the unnamed parent

@@ -505,7 +505,10 @@ class Moment(_InheritsDeclaredDefaults):
     ``ion`` is the magnetic form-factor key — ``"Cr3+"``, ``"Ho3+"`` — and is
     **not** ``Atom.species``: the nuclear scattering length is keyed by
     nuclide and the form factor by oxidation state, and an ion the table does
-    not carry is refused by name rather than mapped to a neighbour.  ``g`` is
+    not carry is refused by name rather than mapped to a neighbour.  A bare
+    element (``"Fe"``) is refused too, naming the ions to choose from, since
+    the moment depends on the oxidation state; ``"Fe0"`` is the neutral
+    atom.  ``g`` is
     the Landé factor; ``None`` means the spin-only 2 for a 3d/4d ion and is
     **refused** for a 4f/5f one, where the ⟨j₂⟩ term does not vanish
     (``crystallography.magnetic.form_factor``).
@@ -2322,8 +2325,8 @@ class Phase(_InheritsDeclaredDefaults):
                     f"physical estimate (1-5 μ_B for a 3d ion) instead")
             try:
                 # existence only; j0 searches both stored forms.  A bare
-                # label is read as its census ion here too, and one whose
-                # census ion has no moment or no row is refused (#1806 ruling)
+                # label is refused here, naming the ions to state (the
+                # 2026-12-20 ruling, reversing #1806)
                 j0(atom.moment.ion, 0.0)
             except (KeyError, ValueError) as exc:
                 # pydantic wraps a ValueError into its own report and lets a

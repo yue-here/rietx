@@ -179,7 +179,8 @@ def test_a_magnetic_site_listed_twice_with_its_image_moment_is_counted_once(tmp_
     path = tmp_path / "mnf2.mcif"
     path.write_text(_MNF2.format(m2="-4.6"), encoding="utf-8")
     diagnostics: list = []
-    read = structure_from_cif(path, diagnostics=diagnostics)
+    read = structure_from_cif(path, moment_ions={"Mn1": "Mn2+"},
+                              diagnostics=diagnostics)
     assert [a.label for a in read.phases[0].atoms] == ["Mn1", "F1"]
     assert "CIF_SITE_LISTED_TWICE" in [d.code for d in diagnostics]
 
@@ -215,7 +216,8 @@ def test_paths_name_the_site_after_the_magnetic_pass_drops_one(tmp_path):
     text = _MNF2.format(m2="-4.6").replace("F1 F 0.305", "F1 F1 0.305")
     path.write_text(text, encoding="utf-8")
     diagnostics: list = []
-    atoms = structure_from_cif(path, diagnostics=diagnostics).phases[0].atoms
+    atoms = structure_from_cif(path, moment_ions={"Mn1": "Mn2+"},
+                              diagnostics=diagnostics).phases[0].atoms
     assert [a.label for a in atoms] == ["Mn1", "F1"]
     (species,) = [d for d in diagnostics if d.code == "CIF_SPECIES_NORMALISED"]
     assert species.where == ["phases.0.atoms.1.species"]
