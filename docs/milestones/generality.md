@@ -850,8 +850,8 @@ reverse it knowing what it would be giving up.
   survey of what each program shares across histograms by default. Settled by Claude
   2026-12-20 under this record's tier-2 clause, on that survey (`docs/practice.md` § What a
   joint fit shares across patterns) and a blind check that picked the same: a hand row at
-  tier 2, ambiguity 3. Every part of the split has a program that makes it by default, and
-  MAUD makes all of it. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
+  tier 2, ambiguity 3. Every part of the split has a program that makes it by default.
+  MAUD shares the specimen terms as rietx does, and four programs keep the scale per pattern. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
   orientation per pattern, and FullProf and TOPAS the cell. Preferred orientation across two
   mounts is brought to the maintainer separately (WP-2003's handover of 2026-12-20).
 - **Three items from the same pass, answered 2026-11-22.** They waited on the maintainer
