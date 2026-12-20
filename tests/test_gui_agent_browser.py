@@ -147,7 +147,7 @@ def test_a_proposal_is_said_compared_accepted_and_taken_back(window):
     _say_why(page, "Go back", "the strong lines moved off")
     expect(_row(page, "A zero shift")).to_contain_text("declined")
     assert session.project.refinement._head_id == mine
-    assert [(r.kind, r.text) for r in live.wait(0)] == [
+    assert [(r.kind, r.text) for r in live.wait_for_reply(0)] == [
         ("accepted", ""), ("went_back", "the strong lines moved off")]
 
 
@@ -165,7 +165,7 @@ def test_decline_tells_the_agent_why_and_an_empty_reason_is_allowed(window):
         expect(_row(page, f"Try {n}")).to_contain_text("declined")
         expect(_button(page, f"Try {n}", "Accept")).to_have_count(0)
     assert session.project.refinement._head_id == mine
-    assert [r.text for r in live.wait(0)] == ["", "the cell should not move"]
+    assert [r.text for r in live.wait_for_reply(0)] == ["", "the cell should not move"]
     page.locator(".agent .pick", has_text="Try 1").click()
     expect(_row(page, "Try 1")).to_contain_text("You said: the cell should not move")
 
@@ -194,7 +194,7 @@ def test_a_proposal_names_the_settings_and_holds_it_changes(window):
     copy = live.copy_project()
     copy.set_excluded_regions([(15.0, 20.0)])
     copy.refinement.unhold(path)
-    live.propose(copy, "the hump", title="Without the hump", settings=["excluded_regions"])
+    live.propose(copy, "the hump", title="Without the hump", project_settings=["excluded_regions"])
     _tab(page)
     row = _row(page, "Without the hump")
     expect(row).to_contain_text("Excludes 15.0–20.0° 2θ")
@@ -210,7 +210,7 @@ def test_a_proposal_by_pawley_agrees_with_the_phases_switch(window):
     live = attach(state_dir=state)
     copy = live.copy_project()
     copy.fit(mode="pawley")
-    live.propose(copy, "to see what the atoms cost", title="Fit by Pawley", settings=["mode"])
+    live.propose(copy, "to see what the atoms cost", title="Fit by Pawley", project_settings=["mode"])
     switch = page.locator(".band .mbtn.method")
     expect(switch).to_have_text("Rietveld")
     _tab(page)
@@ -321,16 +321,16 @@ def test_a_note_is_sent_read_and_answered_with_a_title(window):
     expect(note).to_contain_text("sent")
     expect(box).to_have_value("")
     assert page.locator(".agent .with").inner_text() == ""
-    got = live.wait(1)
+    got = live.wait_for_reply(1)
     assert [(r.text, r.two_theta) for r in got] == [("Is this one phase?", None)]
     expect(note).to_contain_text("read")
     expect(page.locator(".agent .doing")).to_have_text("Agent has read your note")
     live.working("Looking for a second phase")
     expect(page.locator(".agent .now")).to_contain_text("Looking for a second phase")
-    live.no_proposal("One phase accounts for every line")
+    live.finish_without_proposal("One phase accounts for every line")
     expect(page.locator(".agent .now")).to_have_count(0)
     expect(_row(page, "One phase accounts")).to_contain_text("no proposal")
-    wait = threading.Thread(target=live.wait, args=(3,))
+    wait = threading.Thread(target=live.wait_for_reply, args=(3,))
     wait.start()
     expect(page.locator(".agent .doing")).to_have_text("Agent is waiting for you")
     wait.join()
@@ -346,7 +346,7 @@ def test_a_note_is_sent_read_and_answered_with_a_title(window):
     expect(page.locator(".agent .with")).to_contain_text("Goes with ")
     box.fill("And here?")
     page.get_by_role("button", name="Send").click()
-    lo, hi = live.wait(1)[0].two_theta
+    lo, hi = live.wait_for_reply(1)[0].two_theta
     assert 30 < lo < hi < 100
     expect(page.locator(".agent .note .words")).to_have_text(["Is this one phase?", "And here?"])
 
@@ -449,6 +449,6 @@ def test_the_tabs_words_keep_one_baseline_in_every_row(window, density):
     expect(page.locator(".agent .note")).to_be_visible()
     check(".agent .note", "You", "Why?", "sent")
     live.working("Looking")
-    live.no_proposal("Nothing better")
+    live.finish_without_proposal("Nothing better")
     expect(_row(page, "Nothing better")).to_be_visible()
     check(".agent .row[data-row]", "Agent", "Nothing better", "no proposal")

@@ -17,7 +17,10 @@ Seven things live here, in the order they have to happen:
    bound, not arithmetic bound; jax keys its on-disk cache by a content hash of
    the computation, so it is safe to share across processes (and across xdist
    workers).  A miss costs exactly what today's run costs.  ``rm -rf
-   tests/.jax_cache`` is a clean reset.
+   tests/.jax_cache`` is a clean reset.  Off on Windows: writing an entry
+   serialises the compiled executable, which overflows the 2 MB stack
+   python.exe reserves there (8 MB is Linux's usual) and kills the process
+   (WP-2385).
 3. **Figure autoclose.**  ``result.plot()`` hands back a live figure; most
    plotting tests never close theirs.  The autouse fixture below closes them
    *only* if pyplot was imported, so the ~700 tests that never plot do not pay
@@ -77,6 +80,9 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 os.environ.setdefault("RIETX_TELEMETRY", "0")
 os.environ.setdefault("JAX_COMPILATION_CACHE_DIR",
                       str(Path(__file__).parent / ".jax_cache"))
+if sys.platform == "win32":
+    # item 2 above: writing the cache overflows the stack on Windows
+    os.environ.setdefault("JAX_ENABLE_COMPILATION_CACHE", "false")
 # The compiled kernels split their rows across threads (WP-1115).  Under
 # ``-n auto`` the suite is already parallel one rank up, so a second layer only
 # oversubscribes: N workers × 8 threads on N cores is slower than N × 1, and it

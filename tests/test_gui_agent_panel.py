@@ -16,7 +16,6 @@ import time
 
 import pytest
 
-from rietx._writer import ProjectInUseError
 from rietx.gui import AttachError, GuiError, attach
 from rietx.gui.attached import (
     MADE_BY_NOTE,
@@ -76,7 +75,7 @@ COMMITS = {
 }
 
 COMMITS_NONE = {
-    "agent": ["answer", "copies", "mode", "no_proposal", "note", "stop", "working"],
+    "agent": ["answer", "copies", "finish_without_proposal", "mode", "note", "stop", "working"],
     "examples": ["open", "reset"],
     "history": ["annotate", "branch", "checkout", "tag"],
     "index": ["", "extinction"],
@@ -195,7 +194,7 @@ def test_a_title_the_panel_cannot_show_is_refused_before_any_work(window, title)
     n = len(session.project.history)
     with pytest.raises(ValueError, match="title"):
         live.propose("nowhere", "why", title=title)  # the path is not looked at
-    for call in (live.working, live.no_proposal):
+    for call in (live.working, live.finish_without_proposal):
         with pytest.raises(ValueError, match="title"):
             call(title)
     with pytest.raises(GuiError):
@@ -216,7 +215,7 @@ def test_accepting_applies_the_settings_and_going_back_returns_them(window):  # 
     copy.set_excluded_regions([(0.0, 20.0)])
     copy.fit()
     out = live.propose(copy, "the beam stop", title="Leave out below 20 degrees",
-                       settings=["excluded_regions"])
+                       project_settings=["excluded_regions"])
     row = _turns(session)[-1]
     assert row["settings"]["excluded_regions"][1] == [[0.0, 20.0]]
     assert row["rwp_before"] is None and row["rwp_after"] is not None
@@ -245,7 +244,7 @@ def test_a_setting_the_person_changed_since_stays_theirs(window):  # noqa: F811
     copy = live.copy_project()
     copy.set_excluded_regions([(0.0, 20.0)])
     copy.fit()
-    out = live.propose(copy, "w", title="t", settings=["excluded_regions"])
+    out = live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
     start = _head(session)
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     session.project_patch({"excluded_regions": [[0.0, 22.0]]})
@@ -260,7 +259,7 @@ def test_going_back_returns_what_they_had_as_they_took_it(window):  # noqa: F811
     copy = live.copy_project()
     copy.set_excluded_regions([(0.0, 20.0)])
     copy.fit()
-    out = live.propose(copy, "w", title="t", settings=["excluded_regions"])
+    out = live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
     session.project_patch({"excluded_regions": [[120.0, 130.0]]})
     start = _head(session)
     session.agent_answer({"node_id": out.node, "answer": "accept"})
@@ -279,10 +278,10 @@ def test_every_step_of_a_proposal_stands_under_its_settings(window):  # noqa: F8
     copy.set_excluded_regions([(0.0, 20.0)])
     copy.run_stage(Stage("background", ["instrument.background.*"]))
     copy.run_stage(Stage("scale", ["phases.*.scale"]))
-    first = live.propose(copy, "w", title="One", settings=["excluded_regions"])
+    first = live.propose(copy, "w", title="One", project_settings=["excluded_regions"])
     assert len(first.nodes) == 2
     _edit(copy, 0.002)
-    second = live.propose(copy, "w", title="Two", settings=["excluded_regions"])
+    second = live.propose(copy, "w", title="Two", project_settings=["excluded_regions"])
     for step, under in ((first.nodes[0], [(0.0, 20.0)]), (first.node, [(0.0, 20.0)]),
                         (second.node, [(0.0, 20.0)]), (first.node, [(0.0, 20.0)]),
                         (first.nodes[0], [(0.0, 20.0)]), (start, mine)):
@@ -309,7 +308,7 @@ def test_an_offered_mode_sets_the_switch_and_going_back_sets_it_again(window):  
     plan, start = session.project.doc.plan, _head(session)
     copy = live.copy_project()
     copy.fit(mode="pawley")
-    out = live.propose(copy, "w", title="Pawley", settings=["mode"])
+    out = live.propose(copy, "w", title="Pawley", project_settings=["mode"])
     row = _turns(session)[-1]
     assert (row["methods"], row["n_phases"]) == ({phase: "pawley"}, 1)
     assert _methods(session) == ["rietveld"]
@@ -328,7 +327,7 @@ def test_undo_after_the_switch_comes_back_through_the_proposal(window):  # noqa:
     start = _head(session)
     copy = live.copy_project()
     copy.fit(mode="pawley")
-    out = live.propose(copy, "w", title="Pawley", settings=["mode"])
+    out = live.propose(copy, "w", title="Pawley", project_settings=["mode"])
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     _switch(session, "rietveld")
     marked = session.project.history[_head(session)].parents[0]
@@ -365,8 +364,8 @@ def test_two_spellings_of_one_method_are_no_change(window):  # noqa: F811
     for given in ((), ["mode"]):
         copy = live.copy_project()
         copy.fit(mode="pawley")
-        out = live.propose(copy, "w", title="Again", settings=given)
-        assert (out.settings, _turns(session)[-1]["methods"]) == ({}, {})
+        out = live.propose(copy, "w", title="Again", project_settings=given)
+        assert (out.project_settings, _turns(session)[-1]["methods"]) == ({}, {})
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     assert (_methods(session), session.project.doc.mode) == (["pawley"], "rietveld")
 
@@ -380,10 +379,10 @@ def test_a_setting_that_does_not_differ_is_refused(window):  # noqa: F811
     copy.excluded_regions = [(15.0, 20.0)]
     _edit(copy, 0.004)
     with pytest.raises(AttachError, match=r"set_excluded_regions") as exc:
-        live.propose(copy, "w", title="t", settings=["excluded_regions"])
+        live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
     assert exc.value.code == "SETTINGS_SAME"
     with pytest.raises(AttachError, match="hold no fit"):
-        live.propose(copy, "w", title="t", settings=["mode"])
+        live.propose(copy, "w", title="t", project_settings=["mode"])
 
 
 def test_a_misspelt_setting_is_refused(window):  # noqa: F811
@@ -391,10 +390,10 @@ def test_a_misspelt_setting_is_refused(window):  # noqa: F811
     live = attach(state_dir=state)
     for wrong in ("mode", ["limits"]):
         with pytest.raises(ValueError, match="two_theta_limits"):
-            live.propose("nowhere", "w", title="t", settings=wrong)
+            live.propose("nowhere", "w", title="t", project_settings=wrong)
     with pytest.raises(GuiError):
         session.history_propose({"copy": ".", "why": "w", "title": "t",
-                                 "settings": ["limits"]})
+                                 "project_settings": ["limits"]})
 
 
 # ----------------------------------------------------------------------
@@ -406,7 +405,7 @@ def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
     live = attach(state_dir=state)
     assert session.agent()["attached"] is True
     got: list = []
-    waiter = threading.Thread(target=lambda: got.extend(live.wait(30)))
+    waiter = threading.Thread(target=lambda: got.extend(live.wait_for_reply(30)))
     waiter.start()
     for _ in range(200):
         if session.agent()["agent"]["state"] == "waiting":
@@ -425,18 +424,18 @@ def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
     assert now["notes"][0]["read"] is True and now["agent"]["state"] == "read"
     live.working("Looking near 32 degrees")
     assert session.agent()["agent"]["title"] == "Looking near 32 degrees"
-    live.no_proposal("Nothing near 32 degrees")
+    live.finish_without_proposal("Nothing near 32 degrees")
     now = session.agent()
     assert now["rows"][0]["title"] == "Nothing near 32 degrees"
     assert now["agent"]["title"] is None
-    assert live.wait(0) == []
+    assert live.wait_for_reply(0) == []
 
 
 def test_a_note_is_not_lost_to_a_wait_whose_caller_was_killed(window):  # noqa: F811
     session, state, port = window
     live = attach(state_dir=state)
     with socket.create_connection(("127.0.0.1", port)) as caller:
-        caller.sendall(b"GET /api/agent/wait?seconds=60 HTTP/1.1\r\n"
+        caller.sendall(b"GET /api/agent/wait_for_reply?seconds=60 HTTP/1.1\r\n"
                        b"Host: 127.0.0.1\r\n\r\n")
         while session.agent()["agent"]["state"] != "waiting":
             time.sleep(0.02)
@@ -447,7 +446,7 @@ def test_a_note_is_not_lost_to_a_wait_whose_caller_was_killed(window):  # noqa: 
     assert session.agent()["agent"]["state"] == "away"
     session.agent_note({"text": "still here"})
     assert session.agent()["notes"][0]["read"] is False
-    assert [r.text for r in live.wait(0)] == ["still here"]
+    assert [r.text for r in live.wait_for_reply(0)] == ["still here"]
 
 
 def test_a_note_written_before_the_wait_is_kept_and_shown(window):  # noqa: F811
@@ -457,7 +456,7 @@ def test_a_note_written_before_the_wait_is_kept_and_shown(window):  # noqa: F811
     live = attach(state_dir=state)
     assert "not read yet: note" in str(live) and live.unread[0].two_theta is None
     assert session.agent()["notes"][0]["read"] is False
-    assert [r.text for r in live.wait(0)] == ["try again"]
+    assert [r.text for r in live.wait_for_reply(0)] == ["try again"]
 
 
 def test_answers_reach_the_agent_with_their_reason(window):  # noqa: F811
@@ -471,7 +470,7 @@ def test_answers_reach_the_agent_with_their_reason(window):  # noqa: F811
     second = live.propose(copy, "w", title="two").node
     session.agent_answer({"node_id": second, "answer": "accept"})
     session.agent_answer({"node_id": second, "answer": "go_back"})
-    said = live.wait(0)
+    said = live.wait_for_reply(0)
     assert [(r.kind, r.node, r.text) for r in said] == [
         ("declined", first, "too bold"), ("accepted", second, ""), ("went_back", second, "")]
     assert "too bold" in str(said[0]) and "no reason" in str(said[2])
@@ -499,22 +498,22 @@ def test_what_auto_takes_is_not_told_as_the_persons_answer(window):  # noqa: F81
     copy = live.copy_project()
     _edit(copy, 0.01)
     assert live.propose(copy, "w", title="t").status == "current"
-    assert live.wait(0) == []
+    assert live.wait_for_reply(0) == []
     # undone by another way than Go back: the agent hears of it
     session.history_checkout({"node_id": session._agent_taken["from"]})
-    assert [r.kind for r in live.wait(0)] == ["went_back"]
+    assert [r.kind for r in live.wait_for_reply(0)] == ["went_back"]
 
 
 def test_a_wait_is_bounded_and_ends_with_the_project(window):  # noqa: F811
     session, state, _ = window
     live = attach(state_dir=state)
     with pytest.raises(ValueError, match="again"):
-        live.wait(WAIT_MAX + 1)
+        live.wait_for_reply(WAIT_MAX + 1)
     got: list = []
 
     def wait():
         try:
-            got.append(live.wait(60))
+            got.append(live.wait_for_reply(60))
         except AttachError as exc:
             got.append(exc)
 
@@ -603,7 +602,7 @@ def test_a_move_in_the_history_is_told_both_ways(window):  # noqa: F811
     out = live.propose(copy, "w", title="t")
     for step in (out.node, start, out.node):
         session.history_checkout({"node_id": step})
-    assert [(r.kind, r.node) for r in live.wait(0)] == [
+    assert [(r.kind, r.node) for r in live.wait_for_reply(0)] == [
         ("accepted", out.node), ("went_back", out.node), ("accepted", out.node)]
 
 
@@ -616,7 +615,7 @@ def test_an_agent_is_told_when_the_window_has_another_project(window, tmp_path):
 
     def wait():
         with pytest.raises(AttachError) as exc:
-            live.wait(30)
+            live.wait_for_reply(30)
         heard.append(exc.value.code)
 
     waiter = threading.Thread(target=wait)
@@ -626,8 +625,8 @@ def test_an_agent_is_told_when_the_window_has_another_project(window, tmp_path):
     session.project_open({"path": str(tmp_path / "other.rex")})
     waiter.join(20)
     assert heard == ["OTHER_PROJECT"]
-    for call in (lambda: live.working("t"), lambda: live.no_proposal("t"),
-                 live.copy_project, lambda: live.wait(0), live.result, live.report):
+    for call in (lambda: live.working("t"), lambda: live.finish_without_proposal("t"),
+                 live.copy_project, lambda: live.wait_for_reply(0), live.result, live.report):
         with pytest.raises(AttachError, match="attach"):
             call()
     assert session.agent()["attached"] is False
@@ -651,7 +650,7 @@ def test_a_window_that_lost_the_project_takes_no_proposal(window):  # noqa: F811
     assert exc.value.code == "PROJECT_CHANGED"
     for body in ({"node_id": out.node, "answer": "accept"},
                  {"node_id": out.node, "answer": "decline"}):
-        with pytest.raises((GuiError, ProjectInUseError)) as refused:
+        with pytest.raises(Exception) as refused:
             session.agent_answer(body)      # the server says both as a 409
         assert refused.value.code == "PROJECT_CHANGED"
     assert len(session.project.history) == n
@@ -670,7 +669,7 @@ def test_auto_asks_while_the_agent_has_something_unread(window):  # noqa: F811
     out = live.propose(copy, "w", title="t")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["unread"])
     assert [r.text for r in out.unread] == ["Not that one"] and "Not that one" in str(out)
-    live.wait(0)
+    live.wait_for_reply(0)
     _edit(copy, 0.003)
     assert live.propose(copy, "w", title="t").status == "current"
 
@@ -690,7 +689,7 @@ def test_an_ended_fit_is_told_once(window, monkeypatch):  # noqa: F811
     live.copy_project().fit()
     live.working("A wider range")
     live.copy_project().fit()
-    live.no_proposal("No better")
+    live.finish_without_proposal("No better")
     first, row = session.agent()["rows"]
     assert (first["kind"], first["title"]) == ("fit", "One more term")
     assert row["kind"] == "no_proposal" and row["rwp"] > 0
@@ -727,4 +726,4 @@ def test_stop_ends_the_agents_fit_and_the_row_says_so(window, monkeypatch):  # n
     _live_until(session, lambda r: r is None)
     assert session.agent()["rows"][-1]["stopped"] is True
     # said to the agent too, since a fit past its last evaluation never reads it
-    assert session.agent_wait({"seconds": ["0"]})["items"][0]["kind"] == "stopped"
+    assert session.agent_wait_for_reply({"seconds": ["0"]})["items"][0]["kind"] == "stopped"

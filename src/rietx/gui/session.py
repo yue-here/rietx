@@ -5320,11 +5320,11 @@ class GuiSession:
         from ..schemas.project import ProjectDoc
         p = self._need_project()
         title = _title(body)
-        offered_names = set(body.get("settings") or [])
+        offered_names = set(body.get("project_settings") or [])
         if offered_names - set(SETTINGS):
-            raise GuiError(f"settings are {list(SETTINGS)}, not "
+            raise GuiError(f"project_settings are {list(SETTINGS)}, not "
                            f"{sorted(offered_names - set(SETTINGS))}",
-                           where=["settings"])
+                           where=["project_settings"])
         why = str(_need(body, "why")).strip()
         if not why:
             raise GuiError("say why in a sentence: it is what the person reads "
@@ -5432,7 +5432,7 @@ class GuiSession:
                     "your step was made under settings that are not the person's: "
                     + "; ".join(f"{name} is {differ[name][1]!r} in your copy and "
                                 f"{differ[name][0]!r} in theirs" for name in alone)
-                    + f". Offer them too, settings={alone!r}, so accepting applies "
+                    + f". Offer them too, project_settings={alone!r}, so accepting applies "
                     "both, or refit your copy under theirs",
                     code="SETTINGS_DIFFER", status=409, where=alone)
             same_as = [name for name in offered_names if name not in differ]
@@ -5445,7 +5445,7 @@ class GuiSession:
                         if name in made_under else
                         f"your steps hold no fit, so they carry no {name}"
                         for name in same_as)
-                    + f": settings={same_as!r} offers no change. Set it in the copy "
+                    + f": project_settings={same_as!r} offers no change. Set it in the copy "
                     "before you fit (copy.set_excluded_regions([...]) and copy.save(), or "
                     "fit's mode= and two_theta_limits=), or leave it out",
                     code="SETTINGS_SAME", status=409, where=same_as)
@@ -5494,7 +5494,7 @@ class GuiSession:
                 "title": title, "why": why,
                 "rwp_before": None if was is None or apart else was.rwp,
                 "rwp": None if made is None else made.rwp,
-                "settings": differ,
+                "project_settings": differ,
                 "status": "current" if held is None else "waiting",
                 "waiting_because": None if held is None else WAITING[held],
                 "unread": self._desk.unread()}
@@ -5610,7 +5610,7 @@ class GuiSession:
             self._agent_changed()
             return self.agent()
 
-    def agent_wait(self, query: dict, *,
+    def agent_wait_for_reply(self, query: dict, *,
                    gone: Callable[[], bool] = lambda: False) -> dict:
         """What the person has sent and the agent has not been given.
 
@@ -5667,7 +5667,7 @@ class GuiSession:
             self._agent_changed()
         return {"title": title}
 
-    def agent_no_proposal(self, body: dict) -> dict:
+    def agent_finish_without_proposal(self, body: dict) -> dict:
         """The agent ends a try it offers nothing from; the panel keeps a row."""
         title = _title(body)
         with self._cond:

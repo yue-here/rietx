@@ -1,6 +1,6 @@
 # WP-1419 — a child structure refined on its mode amplitudes
 
-Milestone: magnetic · Status: 🔄 2026-12-07 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; C4b (the verdict) remains
+Milestone: magnetic · Status: 🔄 2026-12-20 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; a complex irrep checked against a printed AMPLIMODES table as PR #2008 (`dde20c7f9`), 2026-12-05; one pairing with its margin as PR #1998 (`1dc7d769b`) and `DistortionTotal.driving` renamed `primary` as PR #2058 (`fd9a5f4d9`, #2020), 2026-12-13; the totals read off the fitted structure, with `DISTORTION_LATTICE_SHIFTED`, as PR #2011 (`a8193e957`), 2026-12-14, and its message glossed as PR #2222 (`e16325a43`), 2026-12-20; C4b (the verdict) remains
 Depends on: 1418 (the mode vectors: irreps, projection, isotropy subgroups);
 1327 soft (the operator-list phase both would share)
 Priority: P2 2026-12-05 — was P3: 1418's mode vectors landed (C1, PR #950), so this line's own "P2 when they land" applies; and #2026 is a raise that costs every double-perovskite user a workaround (`mode_amplitudes` with the fit's covariance), the rubric's P2 row
@@ -277,6 +277,9 @@ the transposed rotation set is a group too and passes any dimension count.
   of the old name in one release), and whether `DistortionCandidate.driving` (a frozen
   dataclass at `crystallography/magnetic/isotropy.py:2160`, not stored) should read
   `built_from`.
+  *Answered 2026-12-13:* PR #2058 merged as `fd9a5f4d9` and closed #2020 on Yue's
+  ruling there: `DistortionTotal.driving` is renamed `primary`, with the old name refused
+  and a stored one read, and `DistortionCandidate.driving` keeps its name.
 - **2026-11-28, from the issue triage (#1829, a proposal): report the mirror-well
   Δχ² for a distortion block.** A mode amplitude or a strain whose sign only a
   weak symmetry breaker sets converges to whichever well its start points at,
@@ -827,6 +830,50 @@ every shipped fixture are bit-identical.
   `operator-list-basis`, as a reference implementation only.
 
 ## Handover log
+
+- **2026-12-20** — PR #2222 merged from outside, with four earlier PRs of Mike's that
+  had no entry here (a ghostshift runner, close-only PR #2424). A fit on mode amplitudes
+  can land with some atoms a whole lattice translation from the structure the amplitudes
+  describe. The crystal and χ² are those of an ordinary landing. Since #2011 the reported
+  totals are read off the fitted structure, and `DISTORTION_LATTICE_SHIFTED` (info) names
+  each translated atom. Since #2222 that message explains its two terms the first time it
+  uses them. `mode_amplitudes` now pairs atoms the way `displacive_statement` does and says
+  how firm the pairing was (#1998). `DistortionTotal.driving` is now `primary` (#2058). A
+  complex irrep is now checked against a printed AMPLIMODES table (#2008). C4b, the
+  verdict, remains.
+  - *Done.* #2222 (`fu/owed-2011`, Mike) merged as `e16325a43` on 2026-12-20, merged by
+    Yue after one review. Its two commits are #2011's round-3 follow-ups. `716b4ed10`
+    names `DISTORTION_LATTICE_SHIFTED` (§7) in `references/magnetic.md`'s mode-amplitude
+    paragraph, in all three skill copies. `1d4faa3d3` glosses "child fractions" and
+    "paired with another image of its species" once per message, and
+    `test_the_message_glosses_its_two_terms_once` fails on the old code. The review
+    corrected one premise of the description. The code shipped in 1.14.0, but a gloss
+    still needs no release note under `CONTRIBUTING.md` § Release notes.
+  - *Done, owed here before today.* #2011 merged as `a8193e957` (2026-12-14). It adds
+    `fitted_reading` (`crystallography/representation/distortion.py`), which decomposes
+    the fitted structure onto the modes at fit close. `a_tau`, `largest_displacement`,
+    `esd` and `t2` come from that reading where it differs from the parameters, and
+    `DISTORTION_LATTICE_SHIFTED` gives both sets of block norms with a `set_values`
+    suggestion. On the LaMnO₃ reproducer the shifted landings read 9 to 49 Å blocks
+    before it. After it, their reported totals match their unshifted partners to 1e-4 Å. #1998 merged as
+    `1dc7d769b` (2026-12-13): one pairing routine `_pair` for both callers, a refusal
+    where the child's own modes cannot reach the paired field, and
+    `ModeDecomposition.pairing_margin` in Å. #2058 merged as `fd9a5f4d9` (2026-12-13)
+    and closed #2020 on Yue's ruling there. Reading `.driving` raises with a "did you
+    mean" hint, and a stored `driving` key opens as `primary`.
+    `DistortionCandidate.driving` keeps its name. #2008 merged as `dde20c7f9`
+    (2026-12-05). It reproduces the KNiCl₃ K3 decomposition printed by Perez-Mato et al.
+    (2010)'s supplement, which pays the "Owed: a complex irrep (convention 6)" of the
+    2026-12-04 entry. The #2020 note in `### Inherited` is marked answered. Status line
+    extended. No task box moves. Not run here: docs only.
+  - *Follow-ups from #2222's review.* `references/magnetic.md` is 34 596 B against its
+    34 600 B budget in `tests/skill_caps.py`, so 4 B are left. Mike's open #2297 (the
+    `anti_translation_ties` docs row) adds a row to that file. It now needs 511 B of
+    cuts instead of 502 B, unless Mike's open #2063 (the split of the magnetic page)
+    lands first.
+  - *Next.* C4b, the verdict, per the 2026-12-20 `### Inherited` record of Mike's
+    ruling. The missing tests WP-2374 found in #1998's, #2011's and #2058's lines stay in
+    `### Inherited`.
 
 - **2026-12-07** — PRs #2046 and #2024 merged from outside (a ghostshift runner,
   close-only PR #2065). Two changes reach a user of mode amplitudes. A double perovskite

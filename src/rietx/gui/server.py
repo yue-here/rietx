@@ -387,9 +387,9 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/agent/note"): lambda s, q, b: s.agent_note(b),
     ("GET", "/api/agent/live"): lambda s, q, b: s.agent_live(q),
     ("POST", "/api/agent/stop"): lambda s, q, b: s.agent_stop(b),
-    ("GET", "/api/agent/wait"): lambda s, q, b: s.agent_wait(q),
+    ("GET", "/api/agent/wait_for_reply"): lambda s, q, b: s.agent_wait_for_reply(q),
     ("POST", "/api/agent/working"): lambda s, q, b: s.agent_working(b),
-    ("POST", "/api/agent/no_proposal"): lambda s, q, b: s.agent_no_proposal(b),
+    ("POST", "/api/agent/finish_without_proposal"): lambda s, q, b: s.agent_finish_without_proposal(b),
     ("POST", "/api/agent/copies"): lambda s, q, b: s.agent_copies(b),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),
     ("POST", "/api/history/branch"): lambda s, q, b: s.history_branch(b),
@@ -580,9 +580,9 @@ def _handler(session: GuiSession, holder: dict):
                     raise GuiError(
                         "the person decides this, in the window. A script reads "
                         "the mode from attach().proposal_mode and the person's "
-                        "answers from attach().wait()", code="PERSON_ONLY", status=403)
-                if path == "/api/agent/wait":
-                    self._json(session.agent_wait(query, gone=self._gone))
+                        "answers from attach().wait_for_reply()", code="PERSON_ONLY", status=403)
+                if path == "/api/agent/wait_for_reply":
+                    self._json(session.agent_wait_for_reply(query, gone=self._gone))
                     return
                 if handler is not None:
                     body = self._body() if method != "GET" else {}

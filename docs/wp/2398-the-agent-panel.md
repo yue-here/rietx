@@ -1,6 +1,6 @@
 # WP-2398 — the agent panel
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — built and tried with an agent; the draft PR waits for the maintainer's eye
+Milestone: agent-access · Status: 🔄 2026-12-20 — built, tried with an agent, and its look and names ruled; PR #2413 merges after #2411
 Depends on: 2392; 2397 soft (one writer per project merges first)
 
 ## Goal
@@ -20,7 +20,7 @@ and [2392](2392-approval-and-auto-modes.md) (the two modes). A throwaway prototy
 
 | Piece | Where |
 |---|---|
-| notes, answers, the wait, the agent's state and rows | `src/rietx/gui/agent.py:AgentDesk`, `GuiSession.agent_note`, `.agent_wait`, `.agent_working`, `.agent_no_proposal` |
+| notes, answers, the wait, the agent's state and rows | `src/rietx/gui/agent.py:AgentDesk`, `GuiSession.agent_note`, `.agent_wait_for_reply`, `.agent_working`, `.agent_finish_without_proposal` |
 | the history as turns | `src/rietx/gui/agent.py:turns`, in `GET /api/history` |
 | the Agent tab | `gui/src/next/AgentPanel.svelte`, its words and order in `gui/src/next/agent.ts` |
 | the overlaid fit and the zoom to the largest difference | `gui/src/next/pattern.ts` (`setCompared`, `overlaid`), `gui/src/next/compare.ts`, `gui/src/next/Peaks.svelte` |
@@ -52,11 +52,22 @@ place of `_runs`, `_open` and `_look_at_runs`. Two behaviours differ. It re-read
 ended once, where that class also re-reads the run it shows. Its first look answers with every run
 in the folder, where that class tells of the newest. `_tell`, which reads the event log, stays there.
 
+### Ruled by the maintainer on the built panel
+
+On 2026-12-20 he answered the five questions put to him with pictures: "your leans on the agent panel."
+So each recommendation stands. The proposed fit is violet. It lies over the last fit. Console and
+Report stay in the bottom panel. The mode menu sits at the head of the Agent tab. In the script's
+calls, `wait` became `wait_for_reply`, `no_proposal` became `finish_without_proposal`, and `settings`
+on `propose` and `Proposal` became `project_settings`. `working`, `Reply`, `unread` and `title` stay.
+Nothing had shipped, so no old name is kept.
+
 ### Settled by Claude
 
 | Call | Grounds | The alternative |
 |---|---|---|
-| `propose` names the settings it offers, in `settings=[...]` | the ruling refuses a difference that is not offered, so offering has to be said; Rule 4, *A new API*, has the refusal name the argument | offer every difference |
+| `AttachedGui.settings` became `project_settings` too | it holds the same three settings, its keys are what `propose(project_settings=[...])` takes, and the window has settings of its own, such as the theme | keep `settings` there |
+| the two routes took the new names | a route here carries its call's name | leave the routes |
+| `propose` names the settings it offers, in `project_settings=[...]` | the ruling refuses a difference that is not offered, so offering has to be said; Rule 4, *A new API*, has the refusal name the argument | offer every difference |
 | copies sit in a temporary folder made by this window | a copy was in the temporary folder before, which the system empties; nothing of ours deletes an agent's work | the state directory, which would need a rule for deleting them |
 | a restarted window does not follow the copies of the one before | the agent attaches again, and an old copy can still be proposed | keep the folder between windows |
 | a wait lasts at most 120 s a call, 100 by default | the ruling; a coding agent's shell ends a command at about two minutes | a wait that repeats by itself |
@@ -65,7 +76,7 @@ in the folder, where that class tells of the newest. `_tell`, which reads the ev
 | a step the person accepted is theirs, so Go back from a later fit auto took stops there | the trial: going back dropped an excluded range they had accepted and marked it declined | back to the last step they made themselves |
 | auto asks while the agent has something unread (`WAITING["unread"]`) | the trial's agent proposed the fit the person had just stopped, over a note that said so | refuse the proposal, which loses the agent's work |
 | Stop also reaches the agent as a `stopped` reply | in the trial the request came after the fit's last evaluation, and the agent heard nothing | the exception alone |
-| a name in `settings=` whose value is the same in both is refused | `copy.excluded_regions = [...]` sets nothing and raises nothing, and a script written from the names alone has that line | offer it in silence |
+| a name in `project_settings=` whose value is the same in both is refused | `copy.excluded_regions = [...]` sets nothing and raises nothing, and a script written from the names alone has that line | offer it in silence |
 | a fit that ended under a `working` title keeps the title | the trial's agent named seven tries and closed none, and the row read "7 fits" | ask the agent to close each |
 | one drawing for a compared step and a proposal, solid; the fit that still runs is the same colour, dashed | both are another fit over the same data, and a dash already means unfinished in the preview | a colour each |
 | a proposal is said on the status bar while the tab is off screen, and counted on the tab | the report's findings are said there and open their tab the same way | the top bar, where it took the title's room |
@@ -98,9 +109,9 @@ that shows the agent's replies (rule 5).
 - [x] The skill and the manual
 - [x] A trial with a real agent, in both modes
 - [ ] `Project` refuses an assignment such as `p.excluded_regions = [...]`, naming the verb, once
-      WP-2397 has merged (it has `project.py` open). `propose(settings=...)` catches only an agent
+      WP-2397 has merged (it has `project.py` open). `propose(project_settings=...)` catches only an agent
       that names the setting
-- [ ] The maintainer's answers: the colour, over or under, the bottom panel, the mode menu's place, the names
+- [x] The maintainer's answers: the colour, over or under, the bottom panel, the mode menu's place, the names
 
 ## Acceptance
 
@@ -110,6 +121,20 @@ npm --prefix gui test
 ```
 
 ## Handover log
+
+- **2026-12-20 (names)** — PR #2413, still a draft. The maintainer ruled on the look and the names
+  (§ Ruled by the maintainer on the built panel), and the names are changed in the code, the skill, the
+  manual and the tests. The newest WP-2397 branch and main are merged in.
+
+  *Measured.* macOS arm64, Python 3.12, `[dev]` venv with playwright. `tests/test_gui_agent_browser.py`:
+  15 passed. The same Python selection as the entry below: 3122 passed, 2 skipped, 1 failed. The
+  failure was a Windows line-ending guard from main meeting `tests/silence.py` of WP-2397's branch. It is
+  fixed here in one word, and PR #2411 needs the same. The other browser files were not run
+  again, since `gui/src` did not change. The whole fast selection is left to a CI run started by hand on
+  the draft.
+
+  *Gotchas.* The feed's row kind is still `no_proposal`, and the steps' note is still `proposed_settings`.
+  Both are internal.
 
 - **2026-12-20** — branch `wp2398-the-agent-panel`, draft PR #2413. The window's right panel has an
   Agent tab. It lists the person's notes, the agent's proposals and both sides' fits in time order. The
@@ -155,7 +180,7 @@ npm --prefix gui test
   "open it again" would send an agent to the person's folder. A browser test needs
   `npm --prefix gui run build` first, with the venv's python on `PATH`.
 
-  *Next.* The maintainer's answers on the pictures and names. Then the refusal in `Project` (§ Tasks).
+  *Next.* The refusal in `Project` (§ Tasks), once PR #2411 has merged.
 
 - **2026-12-20 (handoff)** — branch `wp2398-the-agent-panel`, no PR yet. The window's server and the
   Python calls for the panel are built, and the page is not. An agent can now title its proposal, offer

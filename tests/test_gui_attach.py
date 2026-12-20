@@ -97,7 +97,7 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     # every step that came says so, the reason is on the one offered
     assert all(tree[k].notes[PROPOSED_FROM_NOTE] == str(copy.path) for k in out.nodes)
     assert [k for k in out.nodes if PROPOSED_NOTE in tree[k].notes] == [out.node]
-    assert out.settings == {}
+    assert out.project_settings == {}
     # the log reloads to the same tree, with the working state where it was
     again = type(tree).load(session.project.path / "history.jsonl")
     assert again.order == tree.order and again.head == moved
@@ -144,15 +144,15 @@ def test_a_setting_the_person_does_not_share_is_offered_or_refused(window, tmp_p
     # neither the exclusion nor the range of this one fit is in a saved file
     copy.fit(two_theta_limits=(20.0, 60.0))
     n = len(session.project.history)
-    with pytest.raises(AttachError, match="settings=") as refused:
-        live.propose(copy, "a holder line", title="A try", settings=["excluded_regions"])
+    with pytest.raises(AttachError, match="project_settings=") as refused:
+        live.propose(copy, "a holder line", title="A try", project_settings=["excluded_regions"])
     assert refused.value.code == "SETTINGS_DIFFER"
     assert "two_theta_limits" in str(refused.value)
     assert len(session.project.history) == n
     out = live.propose(copy, "a holder line", title="Leave out a holder line",
-                       settings=["excluded_regions", "two_theta_limits"])
-    assert out.settings["excluded_regions"][1] == [[30.0, 31.0]]
-    assert out.settings["two_theta_limits"][1] == [20.0, 60.0]
+                       project_settings=["excluded_regions", "two_theta_limits"])
+    assert out.project_settings["excluded_regions"][1] == [[30.0, 31.0]]
+    assert out.project_settings["two_theta_limits"][1] == [20.0, 60.0]
     # offered, and not applied until the person accepts
     assert session.project.doc.two_theta_limits != (20.0, 60.0)
     assert "not comparable" in str(out)
@@ -237,7 +237,7 @@ def test_an_edit_claims_no_range_it_was_fitted_under(window, tmp_path):
     copy.refinement.set_vary(_free_path(copy), True)
     was, doc.two_theta_limits = doc.two_theta_limits, (20.0, 60.0)
     try:
-        assert live.propose(copy, "an edit, no fit", title="A try").settings == {}
+        assert live.propose(copy, "an edit, no fit", title="A try").project_settings == {}
     finally:
         doc.two_theta_limits = was
 

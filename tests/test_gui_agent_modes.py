@@ -402,8 +402,8 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
     monkeypatch.setattr(attached, "_call", spy)
     calls = {"propose": lambda: live.propose(copy, "why", title="A try"),
              "copy_project": live.copy_project, "result": live.result, "report": live.report,
-             "working": lambda: live.working("A try"), "wait": lambda: live.wait(0),
-             "no_proposal": lambda: live.no_proposal("A try")}
+             "working": lambda: live.working("A try"), "wait_for_reply": lambda: live.wait_for_reply(0),
+             "finish_without_proposal": lambda: live.finish_without_proposal("A try")}
     public = {n for n, _ in inspect.getmembers(AttachedGui, callable)
               if not n.startswith("_")}
     assert public == set(calls)
@@ -415,7 +415,7 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
     assert ("POST", "/api/history/propose") in asked
     assert not PERSON_ROUTES & set(asked)
     assert {p for p in inspect.signature(live.propose).parameters} == {
-        "project", "why", "title", "settings", "node"}
+        "project", "why", "title", "project_settings", "node"}
     assert session.agent()["mode"] == "approval"
     with pytest.raises(AttributeError):
         live.proposal_mode = "auto"
