@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: ⬜
+Milestone: generality · Status: 🔄 2026-12-20 — claimed by @yue-here (ghostshift runner)
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-10-26 — 2003 ruled its batch (its width-growth ruling is in Inherited); 2003 is still open, so the bump waits on its demotions landing
