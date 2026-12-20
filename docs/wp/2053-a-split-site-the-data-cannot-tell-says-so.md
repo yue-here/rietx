@@ -1,6 +1,6 @@
 # WP-2053 — a split site the data cannot tell from one elongated atom says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — the on-demand test is in PR #2412; its method name waits on Yue, task 4 is not ruled
+Milestone: unscheduled · Status: 🔄 2026-12-20 — the on-demand test is in PR #2412; its name ruled 12-20, task 4 is not ruled
 Track: What fires, and what stays silent
 Depends on: 2052 soft (#1088's WP: the stage compile halved a collapsed split pair, which corrupted this WP's d = 0 arm; fixed within one call by PR #1307)
 Priority: P3 2026-10-26 — a diagnostic that would say more than the fit does today, with nothing wrong in the numbers; its first task is the maintainer's ruling on the reporter's two questions
@@ -178,10 +178,13 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
   *Question for Yue.* The method's name. `Refinement.split_site_tests`, following
   `distortion_block_tests` (rows, no verdict); `check_` is taken by verbs that warn. "Split
   site" is the field's term, but the test has no standard name, and the API-naming
-  delegation covers only the series names. Lean: keep `split_site_tests`.
+  delegation covers only the series names. Lean: keep `split_site_tests`. *Answered.*
 
-  *Next.* Yue answers the name; rename if he chooses another (one method, its docs and
-  tests), then `gh pr ready`. Task 4 (the opt-in refit comparison) and the history-node half
+  *Ruled by Yue 2026-12-20:* keep `Refinement.split_site_tests`, the name following its
+  sibling `distortion_block_tests` ("go", answering "keep `Refinement.split_site_tests`, or
+  give another"). Nothing is renamed; PR #2412 is marked ready.
+
+  *Next.* Review and merge PR #2412. Task 4 (the opt-in refit comparison) and the history-node half
   of the Context stay unruled; the WP closes when Yue rules task 4 out or in.
 
 - **2026-11-17** — Ruled by Yue 2026-11-17: the split-site test runs on demand only, with
