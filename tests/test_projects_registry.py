@@ -349,11 +349,10 @@ def test_a_reader_error_reaches_the_caller_naming_the_file(tmp_path):
 def _stub_format(**overrides) -> ProjectFormat:
     """A registry member that exists only for this module.
 
-    Two of the front door's promises are about members no real format is: one
-    that reports before it refuses, and one recognised in order to be declined.
-    Both are contracts of `read_project_model`/`identify_project_format` rather
-    than of any parser, so they are exercised at that level instead of being
-    asserted from the table and believed.
+    One of the front door's promises is about a member no real format is: one
+    that reports before it refuses.  It is a contract of `read_project_model`
+    rather than of any parser, so it is exercised at that level instead of
+    being asserted from the table and believed.
     """
     fields = dict(
         name="stub", title="Stub Format", extensions=(".stub",),
@@ -389,28 +388,6 @@ def test_a_read_that_repairs_then_refuses_keeps_what_it_repaired(tmp_path, monke
         read_project_model(_write(tmp_path, "x.stub", "anything"),
                            diagnostics=notes)
     assert [d.code for d in notes] == ["STUB_REPAIRED"]
-
-
-def test_a_refusing_member_is_left_out_of_the_supported_list(tmp_path, monkeypatch):
-    """`refuses` has no writer among the members, so exercise the filter itself.
-
-    Root CLAUDE.md: a declared name is a claim, and an absent writer fails no
-    test.  `None` is the honest empty state here rather than a defaulted
-    `False`, and the field is deliberate symmetry with `PatternFormat.refuses`
-    — but the `if f.refuses is None` filter it exists for is unreachable while
-    no member sets it, so it is tested against a member that does rather than
-    left to be believed.
-    """
-    declined = _stub_format(matches=lambda _p: False,
-                            refuses="recognised in order to be declined")
-    monkeypatch.setattr(registry, "PROJECT_FORMATS",
-                        (*PROJECT_FORMATS, declined))
-    with pytest.raises(ValueError) as exc:
-        registry.identify_project_format(
-            _write(tmp_path, "nothing.txt", "10.0 3\n10.1 5\n"))
-    # in the registry, and absent from the sentence listing what is supported
-    assert "Stub Format" not in str(exc.value)
-    assert "FullProf .pcr" in str(exc.value)
 
 
 # --------------------------------------------------------------------------
@@ -520,6 +497,15 @@ def test_the_order_is_strongest_evidence_first():
     text = [f.name for f in PROJECT_FORMATS]
     assert text.index("fullprof_pcr") < text.index("topas_inp")
     assert "COMM" in PROJECT_FORMATS[text.index("fullprof_pcr")].sniff
+
+
+def test_the_pcr_sniff_states_the_count_its_matcher_tests():
+    """``capabilities()`` quotes the ``sniff`` string, and the matcher counts
+    ``len(fullprof._CONTROL_FIELDS)`` integers, so the string is built from
+    the same tuple rather than spelled by hand (#2189 review, follow-up 2)."""
+    from rietx.io.projects import fullprof
+    sniff = next(f for f in PROJECT_FORMATS if f.name == "fullprof_pcr").sniff
+    assert f"the {len(fullprof._CONTROL_FIELDS)}-integer control line" in sniff
 
 
 def test_the_sniff_budgets_differ_by_kind_not_by_taste():

@@ -131,6 +131,26 @@ def test_cos2_alpha_orthogonal_known():
     assert c2 == pytest.approx([0.0, 1.0, 0.5])
 
 
+def test_on_axis_cos2_stays_in_the_unit_interval_and_the_floor_is_finite():
+    """cos²α is clamped to [0, 1], so the March factor at the floor is finite on the axis.
+
+    On an orthorhombic MoO₃ cell (a 3.962, b 13.858, c 3.697 Å) the multiples
+    of (001) and (100) round to cos²α = 1 + 2.2e-16 unclamped; at r =
+    MARCH_R_MIN the bracket's sin²α/r term is then −2.2e-10, larger than r²·cos²α
+    = 1e-12, and the factor is NaN (WP-2018 C29, Q18).  On the axis the factor
+    is r⁻³.
+    """
+    gstar = np.diag([1.0 / 3.962**2, 1.0 / 13.858**2, 1.0 / 3.697**2])
+    for axis in ([0, 0, 1], [1, 0, 0]):
+        ax = np.array(axis)
+        members = np.array([k * ax for k in (*range(1, 12), *range(-11, 0))])
+        c2 = np.asarray(cos2_alpha(members, ax, gstar))
+        assert np.all((c2 >= 0.0) & (c2 <= 1.0))
+        term = np.asarray(march_term(c2, MARCH_R_MIN))
+        assert np.all(np.isfinite(term))
+        assert term == pytest.approx(MARCH_R_MIN ** -3, rel=1e-6)
+
+
 def test_march_term_derivative_matches_fd():
     c2 = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
     for r in (0.6, 0.85, 1.0, 1.3, 2.0):

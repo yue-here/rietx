@@ -439,7 +439,12 @@ def _ftol_sentence(ftol: float | None) -> str:
 
 def plan_ladder() -> str:
     """The body of `reference/plans.md`: a summary table, then one ladder per preset."""
-    from rietx.strategy.staged import _MODE_SUBSTITUTES, PLAN_INFO, PLAN_PRESETS
+    from rietx.strategy.staged import (
+        _GEOMETRY_SWAPS,
+        _MODE_SUBSTITUTES,
+        PLAN_INFO,
+        PLAN_PRESETS,
+    )
 
     plans = {name: build() for name, build in PLAN_PRESETS.items()}
     out = [_BANNER.format(source="PLAN_PRESETS and PLAN_INFO"), "",
@@ -452,6 +457,11 @@ def plan_ladder() -> str:
     out.append("")
     for (name, mode), twin in _MODE_SUBSTITUTES.items():
         out.append(f"Under `{mode}`, `{name}` runs as `{twin}`.")
+    for (name, kind), (freed, held) in _GEOMETRY_SWAPS.items():
+        out.append(f"On a `{kind}` geometry, `{name}` frees "
+                   f"{', '.join(f'`{g}`' for g in freed)} in place of "
+                   f"{', '.join(f'`{g}`' for g in held)} in the stage that "
+                   "frees the zero, under every mode.")
     ftols = {plan.intermediate_ftol for plan in plans.values()}
     shared = len(ftols) == 1
     if shared:
@@ -649,20 +659,18 @@ def _levels(entry: dict[str, set]) -> str:
 
 
 def diagnostic_page() -> str:
-    """The body of `reference/diagnostics.md`: every code, its name and its page."""
-    from rietx.help import explain
+    """The body of `reference/diagnostics.md`: every code, linked to its section.
 
+    One link a line and nothing else, so the page stays under the page
+    contract's 50 000-character cap as codes are added.  The table it replaced
+    carried each code's title and page too, and reached 48 346 characters at
+    318 codes (ruled 2026-12-15, WP-2371).
+    """
     index = diagnostic_index()
-    titles = {stem: title for stem, title, _areas in DIAGNOSTIC_GROUPS}
     out = [_BANNER.format(source="the source tree under src/rietx/"), "",
-           f"The package raises {len(index)} codes.", "",
-           "| Code | Name | Page |", "| --- | --- | --- |"]
-    for code in sorted(index):
-        stem = diagnostic_group(index[code]["files"], code)
-        entry = explain(code)
-        name = "" if entry is None else entry.title
-        out.append(f"| [`{code}`]({stem}.md#{code.lower()}) "
-                   f"| {name} | {titles[stem]} |")
+           f"The package raises {len(index)} codes.", ""]
+    out += [f"- [`{code}`]({diagnostic_group(index[code]['files'], code)}.md#{code.lower()})"
+            for code in sorted(index)]
     return "\n".join(out + [""])
 
 
@@ -1069,4 +1077,4 @@ def write_bodies(into: _Path = GENERATED_DIR) -> None:
     for name, build in BODIES.items():
         path, text = into / name, build()
         if not path.exists() or path.read_text(encoding="utf-8") != text:
-            path.write_text(text, encoding="utf-8")
+            path.write_text(text, encoding="utf-8", newline="\n")

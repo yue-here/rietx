@@ -26,7 +26,7 @@ from rietx.gui import GuiSession, background, build_server, preview
 from rietx.gui.session import GuiError
 from rietx.optimize.least_squares import _make_jacobian, _make_residual
 from rietx.optimize.statistics import berar_lelann_factor
-from rietx.schemas.instrument import BackgroundPSpline
+from rietx.schemas.instrument import BackgroundManual, BackgroundPSpline
 from rietx.viz.packed import MEDIA_TYPE, unpack
 
 pytestmark = pytest.mark.xdist_group("gui-background")
@@ -89,6 +89,26 @@ def test_the_band_is_the_curve_s_esd_through_the_whole_covariance(fap):
     np.testing.assert_array_equal(answer.arrays["y_background"],
                                   model.background(table.decode(table.x0())))
     np.testing.assert_array_equal(answer.arrays["y_obs"], model.y_obs)
+
+
+def test_a_pawley_band_counts_the_intensity_block():
+    """The tooltip's "N background and M other parameters free" counts the
+    Pawley intensities the band was marginalised over, as its χ²_red does
+    (WP-2354): read off the table alone, M left the whole block out."""
+    import rietx as rx
+    from tests.test_pawley import _overlapped_lab6, _synth_overlapped
+
+    pattern, _, _ = _synth_overlapped()
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
+    ref = rx.Refinement(s, ins, history=False)
+    result = ref.fit(pattern, mode="pawley")
+    model, table = ref._model, ref._probe_table("pawley")
+    table.set_vary(["instrument.background.*"], True)
+    _esd, facts = background.band_esd(model, table)
+    assert model.pawley.n > 0
+    assert facts["n_free"] == len(table.free_paths) + model.pawley.n
+    assert facts["n_background_free"] + facts["n_other_free"] == facts["n_free"]
+    assert facts["chi2_red"] == pytest.approx(result.statistics.chi2, rel=1e-9)
 
 
 def test_the_header_quotes_the_terms_and_the_statistics(fap):
@@ -261,9 +281,13 @@ def test_a_pending_glob_hold_is_held_as_the_hold_verb_resolves_it(tmp_path_facto
     np.testing.assert_array_equal(swept.arrays["band_esd"],
                                   session.background().arrays["band_esd"])
     assert swept.header["pending_holds"] == ["phases.0.atoms.*.adp.*"]
-    # the verb's sweep, which since WP-2303 warns that the pattern names nothing
+    # the verb's sweep, which since WP-2303 warns that the pattern names
+    # nothing, and Apply's answer carries that sentence to the console
     with pytest.warns(UserWarning, match=r"'phases\.0\.atoms\.\*\.adp\.\*'"):
         assert project.refinement.hold("phases.0.atoms.*.adp.*") == []
+    answer = session.params_patch({"hold": {"phases.0.atoms.*.adp.*": True}})
+    assert answer["changed"]["hold"] == {"phases.0.atoms.*.adp.*": []}
+    assert answer["warnings"][0].startswith("hold held nothing for 'phases.0.atoms.*.adp.*'")
 
 
 def test_releasing_a_pending_hold_reuses_the_unheld_answer(tmp_path_factory, tmp_path, monkeypatch):
@@ -541,6 +565,217 @@ def test_a_built_path_the_model_fixes_leaves_the_free_register(tmp_path_factory,
     assert answer["freed"] == [] and answer["fixed"] == []
     rows = _coefficients(project)
     assert [rows[f"instrument.background.c{k}"][0] for k in range(6)] == [True] * 4 + [False] * 2
+
+
+def _fixed(project, prefix: str) -> list[str]:
+    """The rows the caller fixed under ``prefix``, read off the models (WP-2341):
+    a fix is the entry's own setting, so it moves with the entry."""
+    return sorted(r.path for r in project.parameters()
+                  if r.vary is False and r.path.startswith(prefix))
+
+
+def _manual(session, project, tt: list[float] | None = None) -> dict:
+    """Switch ``project`` to a manual background over its fitted range, as the
+    graph's Type switch does: five points at the curve's heights (WP-2382)."""
+    answer = background.answer(project)
+    channels, curve = answer.arrays["two_theta"], answer.arrays["y_background"]
+    idx = [round(f * (len(channels) - 1)) for f in (0, 0.25, 0.5, 0.75, 1)]
+    points = tt or [float(channels[i]) for i in idx]
+    heights = [float(np.interp(t, channels, curve)) for t in points]
+    ins = session.instrument()["instrument"]
+    bg = BackgroundManual.from_points(points, heights).model_dump(mode="json")
+    assert answer.header["manual_seed"]["two_theta"][0] == channels[0]
+    return session.instrument_patch({"instrument": {**ins, "background": bg}})
+
+
+def test_a_manual_background_serves_its_points_and_curve(tmp_path_factory, tmp_path):
+    """The graph draws a manual background's points over its curve, so the
+    answer carries each point's path, 2θ, height and hold, in 2θ order, and
+    the curve's kind. The band is the generic one: the heights are columns."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    switched = _manual(session, project)
+    # a placed point is set to refine on the model (WP-2341), so no verb frees it
+    assert switched["freed"] == []
+    assert all(r.vary is True for r in project.parameters()
+               if r.path.startswith("instrument.background.h"))
+    project.refinement.hold("instrument.background.h2")
+    header = background.answer(project).header
+    assert header["kind"] == "manual" and header["curve"] == "cubic"
+    bkg = project.refinement.instrument.background
+    assert [p["path"] for p in header["points"]] == [f"instrument.background.h{k}" for k in range(5)]
+    assert [p["two_theta"] for p in header["points"]] == bkg.two_theta
+    assert [p["height"] for p in header["points"]] == [h.value for h in bkg.heights]
+    assert [p["held"] for p in header["points"]] == [False, False, True, False, False]
+    assert header["band_absent"] is None and header["n_background_free"] == 4
+    assert "manual_seed" not in header
+
+
+def test_the_seed_keeps_the_curve_within_its_counting_noise():
+    """A Type switch to a manual background must not move the curve (the
+    maintainer's ruling 6, WP-2382). The prototype's five points are kept and
+    points are added where the spline through them misses the curve by more
+    than a channel's σ: a steep low-angle rise takes more, a flat curve none."""
+    from rietx.background.models import manual_design_matrix
+
+    tt = np.linspace(15.0, 130.0, 5751)
+    steep = 50.0 + 520.0 * np.exp(-(tt - 15.0) / 8.0)
+    sigma = np.sqrt(steep)
+    seed = background.manual_seed(tt, steep, sigma)
+    assert seed["two_theta"][0] == tt[0] and seed["two_theta"][-1] == tt[-1]
+    quarters = [float(tt[round(f * (len(tt) - 1))]) for f in background.SEED_FRACTIONS]
+    assert set(quarters) <= set(seed["two_theta"])
+    assert 5 < len(seed["two_theta"]) <= background.SEED_MAX_POINTS
+    drawn = np.array(seed["heights"]) @ manual_design_matrix(
+        tt, np.array(seed["two_theta"]), "cubic")
+    assert (np.abs(drawn - steep) / sigma).max() < 1.0
+    flat = background.manual_seed(tt, np.full_like(tt, 200.0), np.full_like(tt, 14.0))
+    assert flat["two_theta"] == quarters
+    assert flat["heights"] == [200.0] * 5
+    # a channel without a weight is out of the test, as it is out of the fit
+    unweighted = background.manual_seed(tt, steep, np.zeros_like(tt))
+    assert len(unweighted["two_theta"]) == 5
+
+
+def test_every_background_kind_is_served():
+    """Each member of the ``Background`` union has a branch in the answer, so
+    a new kind is a red test here rather than a graph with no controls."""
+    from typing import get_args
+
+    from rietx.schemas.instrument import Background, Instrument
+
+    for cls in get_args(Background):
+        kind = cls.model_fields["kind"].default
+        ins = Instrument.model_construct(background=cls.model_construct(
+            kind=kind, two_theta=[10.0, 20.0], heights=[], curve="cubic",
+            lambda_smooth=1.0, lambda_units="dimensionless"))
+        assert background._kind(ins, [])["kind"] == kind
+
+
+def test_a_point_added_or_deleted_carries_the_holds_of_the_points_it_renumbers(
+        tmp_path_factory, tmp_path):
+    """A height's path is its point's place in 2θ order, so a point added
+    before a held one renumbers it. The fix is the point's own setting, so it
+    moves to the point's new path with the point (WP-2341), the answer names
+    the move for the client's pending edits, and a delete moves it back
+    (WP-2382)."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    _manual(session, project)
+    project.refinement.hold("instrument.background.h2")
+    held_at = project.refinement.instrument.background.two_theta[2]
+    ins = session.instrument()["instrument"]
+    ins["background"]["two_theta"].insert(1, 30.0)
+    ins["background"]["heights"].insert(1, {"value": 100.0, "vary": True})
+    added = session.instrument_patch({"instrument": ins})
+    assert _fixed(project, "instrument.background.") == ["instrument.background.h3"]
+    assert project.refinement.instrument.background.two_theta[3] == held_at
+    assert added["held"] == [] and added["released"] == []
+    assert added["renamed"] == {f"instrument.background.h{k}": f"instrument.background.h{k + 1}"
+                                for k in range(1, 5)}
+    assert added["ended"] == [f"instrument.background.h{k}" for k in range(1, 5)]
+    rows = {r.path: (r.vary, r.held) for r in project.parameters()
+            if r.path.startswith("instrument.background.h")}
+    assert rows["instrument.background.h3"] == (False, True)
+    assert rows["instrument.background.h1"] == (True, False)
+    ins = session.instrument()["instrument"]
+    del ins["background"]["two_theta"][1], ins["background"]["heights"][1]
+    deleted = session.instrument_patch({"instrument": ins})
+    assert _fixed(project, "instrument.background.") == ["instrument.background.h2"]
+    assert deleted["renamed"] == {f"instrument.background.h{k}": f"instrument.background.h{k - 1}"
+                                  for k in range(2, 6)}
+
+
+def test_a_moved_point_keeps_every_path_and_hold(tmp_path_factory, tmp_path):
+    """A drag keeps a point between its neighbours, so the count is unchanged
+    and point k is point k: nothing is renumbered, released or ended, and a
+    held point moved stays held. A curve change redefines nothing."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    _manual(session, project)
+    project.refinement.hold("instrument.background.h2")
+    ins = session.instrument()["instrument"]
+    ins["background"]["two_theta"][2] += 1.0
+    ins["background"]["heights"][2]["value"] *= 1.1
+    moved = session.instrument_patch({"instrument": ins})
+    assert (moved["released"], moved["held"], moved["renamed"], moved["ended"]) == ([], [], {}, [])
+    assert _fixed(project, "instrument.background.") == ["instrument.background.h2"]
+    ins = session.instrument()["instrument"]
+    ins["background"]["curve"] = "linear"
+    linear = session.instrument_patch({"instrument": ins})
+    assert (linear["released"], linear["ended"]) == ([], [])
+    assert background.answer(project).header["curve"] == "linear"
+
+
+def test_a_point_added_on_an_old_model_with_no_table_keeps_its_hold(tmp_path_factory,
+                                                                    tmp_path):
+    """With no old table the edit still lands, and the fix rides on its point
+    to the point's new path (WP-2341), so nothing is released (WP-2382's code
+    review)."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    _manual(session, project)
+    project.refinement.hold("instrument.background.h2")
+    ins = session.instrument()["instrument"]
+    ins["background"]["two_theta"].insert(1, 30.0)
+    ins["background"]["heights"].insert(1, {"value": 100.0, "vary": True})
+    # the old model past its validator, as a vary set after construction leaves it
+    project.refinement.instrument.geometry.capillary_offset_along_beam.vary = True
+    answer = session.instrument_patch({"instrument": ins})
+    assert answer["release_after"] is True and answer["released"] == []
+    assert _fixed(project, "instrument.background.") == ["instrument.background.h3"]
+
+
+def test_a_tied_point_the_edit_cannot_tell_refuses_it_in_the_gui_too(tmp_path_factory,
+                                                                     tmp_path):
+    """One request that deletes a tied point and adds another elsewhere: the
+    edit cannot say which point the tie now names, so it refuses, the tie
+    stays and nothing is recorded.  A fix needs no refusal: it rides on its
+    point (WP-2341)."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    _manual(session, project)
+    project.refinement.tie("instrument.background.h1", "instrument.background.h0")
+    ins = session.instrument()["instrument"]
+    tt = ins["background"]["two_theta"]
+    del tt[1], ins["background"]["heights"][1]
+    tt.insert(3, (tt[2] + tt[3]) / 2)
+    ins["background"]["heights"].insert(3, {"value": 100.0, "vary": True})
+    head = project.refinement._head_id
+    with pytest.raises(GuiError, match="one change per edit"):
+        session.instrument_patch({"instrument": ins})
+    assert list(project.refinement._ties) == ["instrument.background.h1"]
+    assert project.refinement._head_id == head
+
+
+def test_an_extra_component_deleted_carries_the_holds_after_it(tmp_path_factory, tmp_path):
+    """The extra components name their entries by place too: deleting the first
+    of three moves the second's and third's fixes to their new paths with
+    their entries (WP-2341), and the
+    answer names the moves, so a pending edit on the second follows it (WP-2382's
+    code review)."""
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.instrument import HumpComponent
+
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    ins = session.instrument()["instrument"]
+    ins["extra_components"] = [
+        HumpComponent(position=Parameter(value=p), height=Parameter(value=10.0, min=0.0),
+                      fwhm=Parameter(value=5.0, min=1.0)).model_dump(mode="json")
+        for p in (20.0, 30.0, 40.0)]
+    session.instrument_patch({"instrument": ins})
+    project.refinement.hold(["instrument.extra_components.1.height",
+                             "instrument.extra_components.2.height"])
+    ins = session.instrument()["instrument"]
+    del ins["extra_components"][0]
+    answer = session.instrument_patch({"instrument": ins})
+    assert _fixed(project, "instrument.extra_components.") == [
+        "instrument.extra_components.0.height", "instrument.extra_components.1.height"]
+    assert answer["renamed"]["instrument.extra_components.1.height"] == (
+        "instrument.extra_components.0.height")
+    assert answer["renamed"]["instrument.extra_components.2.height"] == (
+        "instrument.extra_components.1.height")
 
 
 #: Fit ranges the rebuilt graph's Type switch builds a P-spline over: round

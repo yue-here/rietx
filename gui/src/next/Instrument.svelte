@@ -272,7 +272,7 @@
       {:else if f.help}<Help for={f.help}>{named(f.label)}</Help>
       {:else}{named(f.label)}{/if}
     </span>
-    <input class="num" class:edited={edited(f)} data-field={f.path} value={text(f)}
+    <input class="textfield num" class:edited={edited(f)} data-field={f.path} value={text(f)}
       disabled={!!row} autocomplete="off" spellcheck="false" inputmode="decimal"
       placeholder={f.kind === "optnumber" ? "unset" : ""}
       oninput={(e) => type(f.path, (e.currentTarget as HTMLInputElement).value)} />
@@ -303,7 +303,7 @@
                 {#if !anode}<option value="" disabled>Other</option>{/if}
                 {#each choices as a (a.name)}
                   <option value={a.name}>
-                    {anodeLabel(a.name)} · {a.wavelengths.map((w) => w.toFixed(5)).join(", ")} Å
+                    {anodeLabel(a.name)} ({a.wavelengths.map((w) => w.toFixed(5)).join(", ")} Å)
                   </option>
                 {/each}
               </select>
@@ -465,7 +465,13 @@
     align-self: flex-start;
   }
 
-  .fld input,
+  /* a field is drawn as every dialog field is (`textfield`, next.css); a
+     choice keeps the control's own box */
+  .fld input {
+    min-width: 0;
+    width: 100%;
+  }
+
   .fld select {
     min-width: 0;
     width: 100%;

@@ -69,6 +69,7 @@ from __future__ import annotations
 import math
 import re
 
+from .._writer import ProjectInUseError
 from ..optimize.cancel import RefinementCancelled
 from ..schemas.interval import (
     PARAMETER_INTERVAL_BRACKET_GROWTH,
@@ -167,6 +168,28 @@ def _stationary_half_width(result, path: str) -> float | None:
     return None
 
 
+def _pinned_turn(table, path: str, held: tuple[str, ...]) -> str | None:
+    """Why no refit of a pinned ``path`` can run, where the pin splits a turn.
+
+    Pinning one rotation DOF of a body whose turn is free in all three
+    directions leaves two, the shape every stage refuses at its start
+    (``RIGID_BODY_PARTIAL_TURN``, the maintainer's answer (c) on #801).  That
+    refusal's text is written for a caller choosing a free set, and its
+    remedies (free all, hold all, tie to one axis) undo the pin the profile
+    is made of, so a profile point carries this line instead (WP-2114).
+    ``held`` is what every refit holds besides the pin.  ``None`` where the
+    pin leaves every turn whole.
+    """
+    turns = table.free_turn_directions(without=(path, *held))
+    split = [f"rigid body {name!r} free to turn in {free} of its {k} directions"
+             for name, free, k in turns.values() if free not in (0, 1, k)]
+    if not split:
+        return None
+    return (f"RIGID_BODY_PARTIAL_TURN: pinning {path} leaves "
+            f"{' and '.join(split)}, which every refit refuses, so this "
+            "direction has no profile interval")
+
+
 class _SideStopped(Exception):
     """One side of the interval stopped without an end, and why."""
 
@@ -231,7 +254,7 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
           step: float, cut: float, chi2_fit: float, budget: int,
           points: list[ParameterIntervalPoint], *, record: bool = True,
           cancel=None, limit_stop: IntervalStop = "bound",
-          frozen: tuple[str, ...] = ()
+          frozen: tuple[str, ...] = (), split_turn: str | None = None
           ) -> tuple[float | None, IntervalStop]:
     """One side: bracket the root by doubling steps, then solve it with Brent.
 
@@ -243,6 +266,8 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
     ``limit`` means: ``"bound"``, the parameter's own limit and so the end, or
     ``"period"``, half a turn of a moment angle and so no end.  ``frozen`` is
     what the fit's answer stage held, kept fixed in every refit.
+    ``split_turn`` is :func:`_pinned_turn`'s line, recorded in place of the
+    stage's refusal when a refit is refused for the turn the pin splits.
 
     **A first probe already past the threshold steps back in** (WP-2060).
     The step is the esd, and an esd measures the curvature at the fit, which
@@ -272,11 +297,12 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
         # would free the cell the fit held, and the profile would then measure
         # a different model from the fit it is quoted for (#1075).  A refit
         # may still hold more, since a lower pinned scale can hide a phase the
-        # fit saw.
+        # fit saw.  Each refit returns its statistics alone, since χ², the
+        # status and the node are all a point reads (WP-2354, C1a).
         # Pinned row by row (``Refinement._pin``), never by the setting,
         # which a moment's modulus shares with its angles and one turn
         # direction of a rigid body with the other two (WP-2341, A9).
-        t = refinement._trial(record=record)
+        t = refinement._trial(record=record, statistics_only=True)
         t._pin([path, *frozen])
         return t
 
@@ -301,6 +327,8 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             trial = fresh()
         try:
             trial.set_values({path: v})
+        except ProjectInUseError:
+            raise                     # says nothing about this value
         except Exception as exc:  # a value the model refuses ends the side too
             points.append(ParameterIntervalPoint(value=v, runs=0, error=str(exc)))
             raise _SideStopped("error") from exc
@@ -320,10 +348,13 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
                                     telemetry=False, cancel=cancel,
                                     **{**trial._plan_settings,
                                        "shift_over_esd_tol": None})
-            except RefinementCancelled:
+            except (RefinementCancelled, ProjectInUseError):
                 raise                 # the caller's stop, not this point's
             except Exception as exc:  # an unmeasurable point ends the side
                 error = str(exc)
+                if split_turn is not None and error.startswith(
+                        "RIGID_BODY_PARTIAL_TURN:"):
+                    error = split_turn
                 break
             chi2 = data_chi2(r.statistics)
             if best is None or chi2 < best[0]:
@@ -488,7 +519,8 @@ def profile_interval(refinement, data, path: str, *,
     # what the fit's answer stage held, kept held by every refit
     frozen = tuple(p for p in (result.stages[-1].held if result.stages else ())
                    if p != path)
-    with head_restored(refinement):
+    split_turn = _pinned_turn(table, path, frozen)
+    with head_restored(refinement, writes=record):
         for sign, limit in ((-1, lo), (1, hi)):
             if sign in ends:
                 continue
@@ -496,7 +528,7 @@ def profile_interval(refinement, data, path: str, *,
                                step, cut, chi2_fit, max_refits, points,
                                record=record, cancel=cancel,
                                limit_stop="period" if sign in half_turn else "bound",
-                               frozen=frozen)
+                               frozen=frozen, split_turn=split_turn)
 
     lowest = min([chi2_fit, *(p.chi2 for p in points if p.chi2 is not None)])
     (lower, lower_stop), (upper, upper_stop) = ends[-1], ends[1]

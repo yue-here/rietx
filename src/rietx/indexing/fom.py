@@ -806,7 +806,7 @@ def fom_panel(q_obs: np.ndarray, q_esd: np.ndarray, intensity: np.ndarray,
     window widens the coverage members alone.
 
     Defaulting ``q_match`` to ``q_esd`` is the identity, and that default is what
-    every published-figure comparison uses.  Measured on the certified corundum
+    every published-figure comparison uses.  Measured on the round-robin corundum
     pattern, where the two differ by 11× (fitted σ 0.0045° against a 0.05°
     allowance): ``indexed_fraction`` reads **0.11-0.20** on candidates the search's
     own assignment indexed at **0.65-0.89**, so every candidate was refuted by
@@ -947,7 +947,7 @@ def _log_sum_scores(panels: list[list[FigureOfMerit]], *,
     :func:`borda_scores`.  Measured across six known-cell datasets (WP-1041), a
     plain log-sum ranks the truth first on **5 of 6** — exactly Borda's score,
     with a different failure: it fixes 11-BM NAC, where the truth wins ``m_rev``
-    by 516×, and breaks certified corundum, where it promotes a half-volume
+    by 516×, and breaks the round-robin corundum, where it promotes a half-volume
     subcell that indexes 43 of 55 lines against the truth's 51.
 
     The mechanism is general, so read it before reaching for this again: summing

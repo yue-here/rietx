@@ -140,6 +140,8 @@ interface StreamState {
  */
 const rxtLanguage = StreamLanguage.define<StreamState>({
   name: "rxt",
+  // ⌘/ comments lines in and out, which is how a plan is turned off and on
+  languageData: { commentTokens: { line: "#" } },
   startState: () => ({ spans: [], at: 0 }),
   token(stream, state) {
     if (stream.sol()) {

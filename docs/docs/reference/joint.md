@@ -45,7 +45,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.hold`, `unhold`, `tie`, `tie_equal`, `untie`, `add_variable`, `set_values`, `refit` | the steering verbs ([Steering a joint fit](#steering-a-joint-fit)) |
 | `JointRefinement.parametric` | the parametric declarations as resolved at construction ([Reference and scale](parametric.md#reference-and-scale)) |
 | `JointRefinement.fitted_structures`, `JointRefinement.fitted_instruments` | after a fit, each pattern's refined models; the shared parameters are identical across the structures |
-| `JointRefinement.result_` | after a fit, the result |
+| `JointRefinement.result_` | after a fit, the result; `None` again once a verb edits the table, as on `Refinement`, while `refit` still restarts from that fit |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
 | `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
 
@@ -169,7 +169,8 @@ And `untie` refuses a formula tie, because a pattern's table cannot take a formu
 
 `JointRefinement.refit` compiles its stage at the window fraction the answer was solved at, so a converged fit restarted stops after one iteration of that one stage and moves no parameter by more than 0.01 esd (measured on the two LaB6 patterns below: 0.0 esd, in process and from a result saved to JSON).
 That is TOPAS's restart from stored values: a hold or a tie declared after the fit is honoured by the restart, so it is how a 100-pattern fit is rerun after one edit without starting again.
-The restart runs under the fit's own `weights` and `two_theta_limits` unless they are passed.
+A row held since the fit is left out of the stage, so it stays put and no `HOLD_BLOCKED_PLAN` names the stage `restart`, which the caller did not write.
+The restart runs under the fit's own `weights` and `two_theta_limits` unless they are passed, and at the `ftol` and restraint weight c<sub>w</sub> its closing stage ran at.
 A result keeps each pattern's weight but not its limits, so `refit(result=)` raises for a pattern the result fitted on fewer channels than the pattern holds, until `two_theta_limits` is passed.
 It raises too for a result of another pattern count, since a pattern the result lacks would restart with none of its rows freed.
 
@@ -320,7 +321,7 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.tick_hkl` | which reflection each of those is, paired by index |
 | `PatternResult.radiation` | its source kind and line wavelengths, which its figure names |
 | `PatternResult.qpa` | its phase quantities |
-| `PatternResult.restraints` | always `None`: a joint fit refuses soft restraints |
+| `PatternResult.restraints` | its copy of the structure against every soft restraint ([Soft restraints](#soft-restraints)) |
 | `PatternResult.phase_agreement` | its R<sub>Bragg</sub> and R<sub>F</sub>, per phase |
 | `PatternResult.diagnostics` | what that pattern reported |
 
@@ -345,6 +346,29 @@ These are a finding whose `where` names one of its `pattern.<h>.` rows, a `STAGE
 `RefinementResult.statistics` carries the joint solve's `Statistics.max_shift_over_esd`, one shift per column of the joint parameter vector against its esd, and every view carries the same figure.
 On the two LaB6 patterns a converged fit reads between 5 × 10⁻⁷ and 2.2 × 10⁻³ across both solvers, and a stage starved to one iteration reads 4.0 under LM and 17.9 under TRF.
 
+### Soft restraints
+
+A structure's soft restraints ([Restrain the geometry](../guides/restrain.md)) hold in a joint fit too.
+Each pattern compiles the one structure, so each carries every restraint's row.
+The joint residual holds a restraint on the shared structure once, since counted once per pattern it would weigh N times against the data.
+A restraint row on the shared structure carries no pattern weight, being a prior on the structure and no pattern's measurement.
+It stays in the covariance and out of χ², Rwp and the Bérar-Lelann factor, as in a single fit.
+`Stage.restraint_weight_scale` scales it stage by stage, as in a single fit.
+
+A restraint that reads a per-pattern parameter restrains a different quantity in each pattern, so each pattern holds its own row.
+That row is a prior on the pattern's own parameter and pulls against data scaled by the pattern's weight, so it carries `√w_h` like the background penalty: each pattern minimises `w_h·(S_y + S_G)`, whose minimum is the single fit's.
+A `ValueRestraint` on `instrument.zero_shift` restrains every pattern's zero shift.
+A bond under a per-pattern or parametric cell restrains the bond as each pattern's cell gives it.
+A `ValueRestraint` path with a `pattern.<h>.` prefix is refused, because a restraint on one pattern alone is not built.
+
+`PatternResult.restraints` reports each pattern's copy of the structure against every restraint, and `RefinementResult.restraints` mirrors pattern 0's.
+A restraint the pattern holds of its own is read at that pattern's values, and a shared one at pattern 0's, the row the fit held.
+The two readings differ for a shared size coefficient, which each pattern carries at its own wavelength ([Size in a joint fit](derived.md#size-in-a-joint-fit)), so the shared row's deviation is the one measured in pattern 0's units, where its target is.
+Each pattern's report lists the shared restraints too, so its `RestraintReport.restraint_chi2` counts them, and a sum over patterns counts a shared restraint once per pattern.
+`RESTRAINT_TENSION` follows the placement rule below.
+A restraint on the shared structure raises it once at the top level, and a per-pattern one on its pattern's list.
+`RESTRAINT_ON_FIXED_BODY_GEOMETRY` is about the declared restraints, which every pattern compiles alike, so it is raised once at the top level.
+
 ### Diagnostic placement
 
 A joint fit reports each diagnostic in one of two places, and the place follows from what the diagnostic is about.
@@ -361,6 +385,7 @@ A shared path is named once, bare, and a per-pattern one by its `pattern.<h>.` p
 `CELL_RUNAWAY` names a cell that a free `vars.` coefficient drives out of its window, with the coefficient, as a single fit does.
 `PHASE_HELD_IN_PATTERNS` (info) names a phase whose per-pattern structure or scale the last stage held in the patterns that cannot see it, with their count.
 A scale held in one pattern is named here and nowhere else while another pattern sees the phase, because `PHASE_UNCONSTRAINED` is a joint statement that stays silent then.
+A pattern that sees no phase also holds its own zero shift and profile widths, which reach it only through phase peaks, and one more `PHASE_HELD_IN_PATTERNS` finding names those rows and patterns.
 `PHASE_UNCONSTRAINED` names a phase that no pattern sees, and `PHASE_HELD_IN_PATTERNS` is not raised for a phase held in every pattern.
 
 `BACKGROUND_ABSORPTION` is the one finding on both lists.
@@ -370,7 +395,7 @@ Each copy is the same finding about one pattern, so count it once.
 The rule is written as data.
 `rietx.joint.DIAGNOSTIC_SCOPES` places the output of each function that writes diagnostics, and `rietx.joint.GUARD_SCOPES` each field of a `GuardReport`, each row with its reason.
 Rows marked absent are diagnostics a joint fit does not compute, each with its reason.
-Among them are `RESTRAINT_TENSION` (restraints are refused), `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused), `WARM_REFIT_REJECTED` (a joint fit has no one-stage collapse to fall back from) and the two magnetic-width checks, `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` and `MAGNETIC_WIDTH_MOVED_MOMENT`.
+Among them are `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused), `WARM_REFIT_REJECTED` (a joint fit has no one-stage collapse to fall back from) and the two magnetic-width checks, `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` and `MAGNETIC_WIDTH_MOVED_MOMENT`.
 The magnetic-width checks read the single-pattern plan, so a joint fit's width-before-moment ordering is unchecked.
 `DATA_SUPPORT_LOW` is withheld on purpose.
 Its ratio of observations to parameters has no agreed definition across patterns, and one pattern's reflections counted against the shared columns would warn about a fit the other patterns support.
@@ -381,8 +406,9 @@ Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are 
 A rigid body refines in a joint fit as it does in a single fit ([Rigid bodies](../theory/parameterisation.md#rigid-bodies)).
 Its origin, rotation and torsions are shared by default, so every pattern's table holds the same body.
 `hold` and `tie_equal` take a body's DOFs, and `RIGID_BODY_PARTIAL_TURN` refuses a turn freed in some of its directions only.
+`RIGID_BODY_SHARED_TURN` refuses a turn shared across bodies in a form a commit cannot carry.
 Two body verbs of a single fit are absent.
-`check_rigid_bodies` refits each body against a released arm held near its template by bond and angle restraints ([Rigid bodies against the data](comparison.md#rigid-bodies-against-the-data)), and a joint fit refuses soft restraints.
+`check_rigid_bodies` refits each body against a released arm held near its template by bond and angle restraints ([Rigid bodies against the data](comparison.md#rigid-bodies-against-the-data)), and that refit is not built on the joint solve, though soft restraints do reach a joint fit.
 `geometry` would carry the joint covariance through one pattern's table, which is not built, and a joint result has no bonding table.
 Each raises `NotImplementedError` before any work.
 For either, fit one pattern with `rx.Refinement(joint.fitted_structures[h], joint.fitted_instruments[h])` and call the verb there.

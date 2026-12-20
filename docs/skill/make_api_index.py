@@ -111,7 +111,8 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
          "rx.AnisoU", "rx.PreferredOrientation", "rx.StephensStrain",
          "rx.Instrument", "rx.Source", "rx.NeutronSource", "rx.Geometry",
          "rx.ProfileTCHZ", "rx.BackgroundChebyshev", "rx.BackgroundPSpline",
-         "rx.BackgroundFixedPlusChebyshev", "rx.Dispersion", "rx.PatternData"),
+         "rx.BackgroundFixedPlusChebyshev", "rx.BackgroundManual", "rx.Dispersion",
+         "rx.PatternData"),
     ),
     (
         "Refinement",
@@ -123,10 +124,15 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "fixes a parameter through every plan, `None` (the default) leaves it "
         "to the plan, and `True` refines it in every fit, which the plan must "
         "free at one of its stages or `fit` refuses. `ref.set_vary(globs, "
-        "value)` writes it on the model (§8.25, §7 `HOLD_BLOCKED_PLAN`).",
+        "value)` writes it on the model (§8.25, §7 `HOLD_BLOCKED_PLAN`). Before "
+        "any fit, `ref.evaluate(data)`, `ref.reflection_table(data)` and "
+        "`ref.background(data)` read the model at its values and write "
+        "nothing; a stage takes `max_iter` ≥ 1.",
         ("rx.Refinement", "rx.Refinement.fit", "rx.Refinement.report",
          "rx.Refinement.summary", "rx.Refinement.suggest",
-         "rx.Refinement.predict", "rx.Refinement.run_stage",
+         "rx.Refinement.predict", "rx.Refinement.evaluate",
+         "rx.Refinement.reflection_table", "rx.Refinement.background",
+         "rx.Refinement.run_stage",
          "rx.Refinement.parameters", "rx.Refinement.set_vary",
          "rx.Refinement.set_values", "rx.Refinement.tie",
          "rx.Refinement.tie_equal", "rx.Refinement.untie",
@@ -954,7 +960,7 @@ def main(argv: list[str]) -> int:
                 print(f"{path} is stale; run {Path(__file__).name}", file=sys.stderr)
                 stale = 1
             continue
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote {path} ({len(text.encode('utf-8'))} B)")
     return stale
 

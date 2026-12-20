@@ -154,6 +154,7 @@ FEATURES: dict[str, Feature] = {
             "profiles § When $U$, $V$ and $W$ are determined at all",
             "profiles § Thompson-Cox-Hastings pseudo-Voigt",
             "profiles § Origin and accuracy of the coefficients",
+            "profiles § What the approximation costs a refinement",
             "profiles § The true Voigt, via the Faddeeva function",
         ),
     ),
@@ -166,6 +167,23 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "profiles § Finger-Cox-Jephcoat axial divergence",
             "method § The FCJ corner at $s = h$",
+        ),
+    ),
+    "monochromator_box": Feature(
+        "Monochromator box: the pseudo-Voigt convolved with a box of width |box_a + box_b tan theta|",
+        parameters=(
+            "instrument.profile.box_a",
+            "instrument.profile.box_b",
+        ),
+        theory=("profiles § Monochromator box (flat-topped lines)",),
+    ),
+    "exponential_tail": Feature(
+        "One-sided tail: the pseudo-Voigt convolved with a truncated exponential whose length is a peak equation",
+        theory=(
+            "tail § The kernel and its extent",
+            "tail § The convolved line",
+            "tail § Near zero extent",
+            "tail § What a tail changes beside the line",
         ),
     ),
     "bragg_intensities": Feature(
@@ -427,6 +445,15 @@ FEATURES: dict[str, Feature] = {
             "background § A measured background",
         ),
     ),
+    "manual_background": Feature(
+        "A manual background through user-placed points",
+        parameters=(
+            "instrument.background.h*",
+        ),
+        theory=(
+            "background § A manual background",
+        ),
+    ),
     "background_estimation": Feature(
         "Model-free background estimate (auto_background)",
         theory=(
@@ -510,6 +537,7 @@ FEATURES: dict[str, Feature] = {
             "esds § Why the uncorrected esd is too small",
             "esds § The factor",
             "esds § What other programs report",
+            "esds § The background curve of a Pawley fit",
         ),
     ),
     "sequential_series": Feature(

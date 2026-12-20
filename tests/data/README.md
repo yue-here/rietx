@@ -38,7 +38,8 @@ docstring holds the rules.
 | `INST_XRY.PRM` | GSAS instrument parameter file for the above (λ = 1.5405/1.5443 Å, POLA **0.7**, Kα2/Kα1 0.5, starting GU/GV/GW = 2/−2/5 centideg²). Its value is that it states POLA and KRATIO *separately* where `FAP.EXP` states only POLA: both are conventionally 0.5, so this is the file that tells the two ICONS fields apart (this row read 0.5 for POLA until WP-1118 measured it). `read_gsas_prm` **refuses** it — its GU/GV/GW/GP are GSAS's stock placeholders, and the refusal names the GP of 0.1 | same | same |
 | `FAP.EXP` | GSAS's **converged** refinement of `FAP.XRA` — the source of every reference value and of the refinement protocol the acceptance test mirrors. Since WP-1118 it is also the corroborating fixture for `rx.read_gsas_exp`, and the acceptance test reads the protocol from it rather than restating it | same | same |
 | `fluorapatite.cif` | The `FAP.EXP` starting model (7 sites, P 6₃/m, a = 9.3717, c = 6.8859 Å) transcribed to CIF. Ships in the wheel (`src/rietx/data/examples/`, byte-identical) for the tutorial notebooks and the landing page's worked example (WP-1545). **Not** used by `test_acceptance_fap.py`, which builds the same model from the `CRS1 AT` records instead — one authority per number, and it is not this file | transcribed from `FAP.EXP` (same tutorial repo); the published structure it descends from is Hughes, Cameron & Crowley (1989), *Am. Mineral.* **74**, 870-876 | same |
-| `gsas2_pbso4.gpx` | GSAS-II's CIF-tutorial PbSO₄ refinement: one `P n m a` phase against a constant-wavelength neutron histogram (λ = 1.909 Å) **and** a laboratory Cu Kα doublet, converged at Rwp 6.171 % over 8 739 channels with 49 variables, every site refining `XU`. The corroborating fixture for `rx.read_gsas2_gpx`, and the file that states its own variable count twice — `Rvals['Nvars']` and the length of `varyList` — which is the one assertion no single-field bug passes | GSAS-II tutorials repo, `CIFtutorial/data/NXPbSO4.gpx` (github.com/AdvancedPhotonSource/GSAS-II-tutorials), renamed | GSAS-II Open Source License (UChicago Argonne): royalty-free use and redistribution with the notice; vendored verbatim, test data only — nothing enters the wheel |
+| `gsas2_pbso4.gpx` | GSAS-II's CIF-tutorial PbSO₄ refinement: one `P n m a` phase against a constant-wavelength neutron histogram (λ = 1.909 Å) **and** a laboratory Cu Kα doublet, converged at Rwp 6.171 % over 8 739 channels with 49 variables, every site refining `XU`. The corroborating fixture for `rx.read_gsas2_gpx`, and the file that states its own variable count twice — `Rvals['Nvars']` and the length of `varyList` — which is the one assertion no single-field bug passes. Since WP-1943 also the real fixture of the `gsas2_gpx` **pattern** reader: its two histograms are the IUCr CPD round-robin patterns of Hill (1992), and σ = 1/√w from the stored weights reproduces each histogram's stored `wR` (4.2054 % over 2 918, 10.1078 % over 5 821) and the project's 6.1707 % to 1e-12, with w·y a whole number of D1A counters, 1 to 10, on every neutron point and 1 on every X-ray point | GSAS-II tutorials repo, `CIFtutorial/data/NXPbSO4.gpx` (github.com/AdvancedPhotonSource/GSAS-II-tutorials), renamed | GSAS-II Open Source License (UChicago Argonne): royalty-free use and redistribution with the notice; vendored verbatim, test data only — nothing enters the wheel |
+| `hill1992_pbso4_round_robin.json` | Tables 7, 8 and 9 of Hill (1992), the IUCr CPD Rietveld round robin on PbSO₄: for each cell edge, coordinate and B the X-ray and neutron range, weighted mean, σ_ext, σ_int and ℜ, and the single-crystal value (Miyake et al. 1978) the paper treats as true; for each neutron β_ij its range, mean, σ_ext, σ_int, ℜ, the X-ray range where printed, and the single-crystal value. Each row names its page and table, and keeps the mean as printed. Transcribed 2026-11-09 from page images (pp. 601, 604; 400–500 dpi crops of every table), cross-checked against the PDF text layer; `tests/test_round_robin_pbso4_tables.py` holds its self-consistency checks. The reference of `test_acceptance_pbso4_round_robin.py` | Hill, R. J. (1992). *J. Appl. Cryst.* **25**, 589–610, doi:10.1107/S0021889892003649 | published numbers, transcribed with their citation; no text or figure of the paper is reproduced |
 | `gsas2_lacamno3_magnetic.gpx` | The SimpleMagnetic tutorial's La₀.₈Ca₀.₂MnO₃ at 50 K: a nuclear phase **and** a magnetic one, fourteen constraints naming their variables with GSAS-II's own `G2VarObj`, and a pickle stream with no protocol header. It carries the three things the PbSO₄ file cannot — the magnetic refusal, the constraint decoding, and the third of the corpus a magic-byte sniff would have declined | GSAS-II tutorials repo, `SimpleMagnetic/data/LaCaMnO3 bbb.gpx`, renamed | same |
 | `gsas2_mn3o4_setting.gpx` | The Magnetic-V tutorial's hausmannite Mn₃O₄ at 10 K, vendored for one property: it writes its space group as the bare `I 41/a m d`, which the tables hold in two settings, and its own `SGData['SGOps']` are origin choice **2** where the symbol alone resolves to choice 1. It is also the case the *composition* cannot separate — Mn₁₂O₁₆ either way, because both cation sites are Mn — while the two Mn sites exchange multiplicities (8c/4b against 4a/8d), so it is the fixture behind both halves of WP-1118's setting work. Two time-of-flight histograms; the nuclear phase carries a `magPhases` key | GSAS-II tutorials repo, `Magnetic-V/data/Mn3O4 10K.gpx`, renamed | same |
 | `gsas2_hb2a.instprm` | A GSAS-II **text instrument file**, HFIR's HB-2A at λ = 2.40627 Å (`PNC`, constant-wavelength neutron): the one file in the tutorial corpus's twelve that `rx.read_gsas2_instprm` reads end to end, and the one the writer is checked against character for character. It states all 13 items of a single-bank constant-wavelength file, a non-zero `Zero` among them, so it pins the degrees convention as well as the centidegree one | GSAS-II tutorials repo, `MDtutorials/k_vec_tutorial/data/HB2A_ge113_op2112_Si_cycle866.instprm` (github.com/AdvancedPhotonSource/GSAS-II-tutorials), renamed | GSAS-II Open Source License (UChicago Argonne): royalty-free use and redistribution with the notice; vendored verbatim, test data only — nothing enters the wheel |
@@ -68,7 +69,7 @@ docstring holds the rules.
 | `qarr/cpd-1a.prn` … `qarr/cpd-1h.prn` | IUCr CPD QPA round-robin **Sample 1** suite: eight three-phase corundum (Al₂O₃) / zincite (ZnO) / fluorite (CaF₂) mixtures spanning trace→major for each phase; weighed compositions known (below). 2-column ASCII (2θ°, counts), 5–150° 2θ, 0.02° step, 7251 pts — v0.3 QPA acceptance (`test_acceptance_qpa_roundrobin.py`) | IUCr CPD Quantitative Phase Analysis Round Robin, "col" (2θ,counts) format, `www.iucr.org/__data/iucr/powder/QARR/col/`; retrieved via the Internet Archive (the live IUCr site is behind a Cloudflare JS challenge). **The live site is the better route now** — the challenge clears for a real browser session, which is how the `.rd` files below were fetched in 2026-09; see the WP-1407 section | IUCr CPD / CSIRO Minerals round-robin data, freely released on the web (Nov 1999) "for re-analysis with a standard Rietveld code"; no explicit open licence — redistributed here as an academic QPA benchmark, with attribution (see licence note below) |
 | `qarr/cpd-2.prn` | **Sample 2** = sample-1 phases + brucite Mg(OH)₂ (strongly platy → preferred-orientation test) | same | same |
 | `qarr/cpd-4.prn` | **Sample 4** = corundum / coarse magnetite (Fe₃O₄) / zircon (ZrSiO₄) — microabsorption test | same | same |
-| `qarr/corundum.prn`, `qarr/fluorite.prn`, `qarr/zincite.prn`, `qarr/brucite.prn`, `qarr/magnetit.prn`, `qarr/zircon.prn` | Pure single-phase patterns of the round-robin component phases, same instrument/conditions — component references for the mixtures and the SRM 676a corundum comparison | same | same |
+| `qarr/corundum.prn`, `qarr/fluorite.prn`, `qarr/zincite.prn`, `qarr/brucite.prn`, `qarr/magnetit.prn`, `qarr/zircon.prn` | Pure single-phase patterns of the round-robin component phases, same instrument/conditions — component references for the mixtures and the corundum comparison with SRM 676a's certified cell | same | same |
 | `qarr/corundum.rd`, `qarr/cpd-1e.rd` | The **original logged Philips `.rd`** files behind two of the `.prn` patterns above — binary `V3RD`, 250-byte header, 7251 √-compressed `uint16` intensities, 14752 bytes each. The v1.4 Philips reader's only real fixtures, and the `.prn` beside each is an independent value oracle already in the tree | The same IUCr CPD kit, "Binary Philips RD format (Original logged files)" column, `www.iucr.org/__data/iucr/powder/QARR/philips.zip`, logged 19–21 Dec 1997 — see the WP-1407 section below | same as the `.prn` files (same release, same page, same licence note) |
 | `fm3m_gamma_witnesses.json` | The fourteen Farkas witnesses rietx's own `_classify` found on the `F m -3 m` Γ general-site set (site (0.11, 0.13, 0.17), d_min 1.5 Å, 10 shells, seed 20260906, 12 draws per direction across irreps, restarts 32; nine of them in the consistency rule's rejoin pass), each as the draw's intensity on every shell, the target's live shells, the quoted certificate y on them, the dual's maximiser direction and the d bracket, with the pair's labels. The stored-witness acceptance arm of issue #565 part 5 (`test_magnetic_isotropy.py::test_the_fm3m_set_splits_s8_and_s9_from_the_stored_witnesses`) rebuilds each from these numbers, re-verifies it against the stack the module builds, and injects it in place of the draw | A group × k enumeration at a general site: no measured data. Written on 2026-10-13 (macOS arm64, numpy 2.5.2, scipy 1.18.1) by the part-5 run recorded in that test's docstring | This repository's own numbers (MIT) |
 | `bethanechol_indexing.json` | The **indexing benchmark**: ten sets of twenty 2θ positions for bethanechol chloride (C₇H₁₇ClN₂O₂), the known answer (monoclinic P2₁/n, a = 8.875, b = 16.408, c = 7.137 Å, β = 93.84°, V = 1036.9 Å³), the published M(20) = 197 / F(20) = 1080, and Table 5's scores — v1.0 indexing acceptance (`test_acceptance_indexing.py`) | Bergmann, Le Bail, Shirley & Zlokazov (2004), *Z. Kristallogr.* **219**, 783-790, Tables 5 and 6 | Published tables, transcribed with attribution; **no program output and no code** — see the section below |
@@ -116,6 +117,7 @@ docstring holds the rules.
 | `fullprof_ins0/MAB_200K.dat` | Mn₂AlB₂ at **200 K**, neutron, a FullProf `Ins = 0` file written by WinPLOTR ("INSTRM_0"). Seven `!` lines, the count line `4.635370 0.150000 136.335373`, then 879 whole-number counts ten to a line (the last line nine), CRLF. The 879th count is **0**. FullProf reports it as "Zero counts at step no. 879" and fits it at no weight. The header carries WinPLOTR's "Sigmas will not be rigourously right" line and **no NUL**. 7 842 B, SHA-256 `1c0de19e7adbadd21fa6ae26df5990f6c0bf301302d80eba5a0ef0881628ddc8`. The deposit's `.pcr` refines it at λ = 2.43645 Å with 0–12° excluded. The header's `WAVE (A): 1.54060` is WinPLOTR's own value. Format facts: § FullProf `Ins = 0` below | Mendeley Data deposit doi:10.17632/btb6s33sxp.1 (Potashnikov, Felner, Keren, Hoser, Kota, Barsoum, Rivin, Pesach and Verger, published 2018-10-09), `Refinement Data.zip` (SHA-256 `62010dfd2977922a3d808722d2893cceb6bc8d9f32d591ee05af81ca33b982ac`), member `NPD/200 K/MAB_200K.dat`. Data of D. Potashnikov *et al.*, *J. Magn. Magn. Mater.* (2019), doi:10.1016/j.jmmm.2018.09.078. Fetched 2026-12-05 through the Mendeley Data public API (issue #1834, WP-2309) | **CC BY 4.0**, the deposit's stated data licence (`data_licence` in its public-API record). Attribution: the deposit's DOI and the article above. Committed byte for byte into this directory; no other change. Test data only, nothing enters the wheel |
 | `fullprof_ins0/MAB_1p6K.dat` | Mn₂AlB₂ at **1.6 K**, the same layout. Count line `4.573990 0.150000 136.423996`, 880 counts ten to a line, none zero. Line 3 (`! Initial format:`) holds **7 NUL bytes** and other uninitialised bytes from WinPLOTR's buffer. This is the file issue #1834 reported refused as binary. 7 850 B, SHA-256 `ac4c685cb52e8b3c32c707a80a91c5f6c73338fb7371b9a5071f22e815edb404` | Mendeley Data deposit doi:10.17632/btb6s33sxp.1 (Potashnikov, Felner, Keren, Hoser, Kota, Barsoum, Rivin, Pesach and Verger, published 2018-10-09), `Refinement Data.zip` (SHA-256 `62010dfd2977922a3d808722d2893cceb6bc8d9f32d591ee05af81ca33b982ac`), member `NPD/1.6 K/MAB_1p6K.dat`. Data of D. Potashnikov *et al.*, *J. Magn. Magn. Mater.* (2019), doi:10.1016/j.jmmm.2018.09.078. Fetched 2026-12-05 through the Mendeley Data public API (issue #1834, WP-2309) | **CC BY 4.0**, the deposit's stated data licence (`data_licence` in its public-API record). Attribution: the deposit's DOI and the article above. Committed byte for byte into this directory; no other change. Test data only, nothing enters the wheel |
 | `fullprof_ins0/MAB_100K.dat` | Mn₂AlB₂ at **100 K**, the same layout as the 200 K file (879 counts, the last 0), six `!` lines. Its `! Initial format:` line holds 23 NULs and **a bare LF** inside the CRLF file. Split at LF, it becomes three lines, and the two continuations carry no `!`. FullProf reads it (its `.out` in the deposit, and FullProf 8.20 here), since a header line is any line that does not read as the count line. 7 787 B, SHA-256 `50d316d2d08a22a4a044a6af1aa265251630a0d11927c6fd3918629695683fa8` | Mendeley Data deposit doi:10.17632/btb6s33sxp.1 (Potashnikov, Felner, Keren, Hoser, Kota, Barsoum, Rivin, Pesach and Verger, published 2018-10-09), `Refinement Data.zip` (SHA-256 `62010dfd2977922a3d808722d2893cceb6bc8d9f32d591ee05af81ca33b982ac`), member `NPD/100 K/MAB_100K.dat`. Data of D. Potashnikov *et al.*, *J. Magn. Magn. Mater.* (2019), doi:10.1016/j.jmmm.2018.09.078. Fetched 2026-12-05 through the Mendeley Data public API (issue #1834, WP-2309) | **CC BY 4.0**, the deposit's stated data licence (`data_licence` in its public-API record). Attribution: the deposit's DOI and the article above. Committed byte for byte into this directory; no other change. Test data only, nothing enters the wheel |
+| `magnetic_form_factor_reference.csv` | Reference values for `test_magnetic_form_factor_range.py`: Brown-to-tail blends, every computed table at its grid points, and each table between them at 0.005 Å⁻¹; its header says what each kind is | Computed for rietx with `tools/magnetic_form_factors/` (Cowan RCN, GRASP2018), from the curves `src/rietx/data/mff_computed.dat` was written from (#1806) | as `mff_computed.dat`, whose terms are in `ATTRIBUTION.md` |
 
 Note — the Rouse fixture carries only the blocks that could be read
 unambiguously from the available scan (each cell holds five *consecutive* µR
@@ -175,7 +177,7 @@ Radiation is the Cu Kα doublet — the Sietronics `.cpi` header records
 λ = 1.54056 Å (Kα1); the diffracted-beam graphite monochromator removes Kβ but
 passes the Kα1/Kα2 doublet. The acceptance tests model it on the
 **NIST/Hölzer wavelength scale** (1.5405929/1.5444274 Å — what the `CuKa`
-preset ships): the SRM 676a certificate anchor lives on that scale, and the
+preset ships): the SRM 676a certificate's values are on that scale, and the
 `.cpi` header's 1.54056 is the same emission line quoted at its older nominal
 value (a 22 ppm d-scale choice that would map straight onto the cell being
 compared). The `.prn` files are plain two-column ASCII (2θ°, counts) — the
@@ -249,15 +251,15 @@ equiaxed grains (chosen to be non-orienting).
   quantity → *outside* the WP-0310 scope; recorded here for completeness only.
 - Certified lattice parameters **at 22.5 °C** (k = 2, Type A ⊕ Type B):
   **a = 4.759355 Å ± 0.000080 Å**, **c = 12.99231 Å ± 0.00015 Å**. Certificate
-  peak positions use Cu Kα λ = 1.5405929 Å (Hölzer et al. 1997). This is the
-  **absolute anchor** the corundum test compares a refined lab-data cell
-  against — but NIST publishes **no raw 676a pattern**, and lab
+  peak positions use Cu Kα λ = 1.5405929 Å (Hölzer et al. 1997). The corundum test compares a refined lab-data cell
+  with these values — but NIST publishes **no raw 676a pattern**, and lab
   zero/displacement systematics dominate ordinary Bragg–Brentano data, so the
   practical cell tolerance is far looser than the certificate's ~17 ppm(a) /
   ~12 ppm(c) uncertainty (a point the test task must set honestly). The
   round-robin `qarr/corundum.prn` is a lab α-Al₂O₃ pattern whose provenance is
   **not** documented as SRM 676a, so it stands in as a corundum *specimen*, not
-  as the certified material itself.
+  as the certified material itself. A comparison with the certified cell
+  therefore measures drift and claims no accuracy (WP-2308).
 
 **Licence note (round-robin data).** The `qarr/*.prn` patterns were placed on
 the public IUCr CPD web site in 1999 explicitly for anyone to download and
@@ -302,8 +304,8 @@ at the beamline against LaB6 itself, so refining a LaB6 cell against it is
 circular: a is pinned by construction to reproduce the standard. It does
 (a = 4.156850 Å vs the certificate's 4.1569162 Å at 22.5 °C, 16 ppm, with the
 scan at 295.0 K worth ≈ −4 ppm of that), and that is quotable as a consistency
-check only. The absolute cell anchors remain SRM 660c (`nist_srm660c_100a.cif`,
-lab flat plate) and SRM 676a (`qarr/corundum.prn`).
+check only. The absolute cell anchor remains SRM 660c (`nist_srm660c_100a.cif`,
+lab flat plate).
 
 **What the acceptance asserts instead.** The Rouse transmission factor is
 *exactly* a constant times exp(c·sin²θ), so applying it is an exact
@@ -376,8 +378,8 @@ standard deviations of the starting value"*. The paper gives the Cu(311)
 monochromator as λ = 1.5402(2) Å with a **second-order contribution at λ/2**.
 
 **Cross-code consistency, not an absolute anchor** — the distinction this file
-draws elsewhere. `nist_srm660c_100a.cif` and `qarr/corundum.prn` are absolute
-cell anchors because a certificate says what the answer is; here the reference is
+draws elsewhere. `nist_srm660c_100a.cif` is the absolute cell anchor
+because a certificate says what the answer is; here the reference is
 another refinement of the same data, so agreement bounds a modelling difference
 rather than an error. The single-phase fit in the acceptance suite lands
 a = 10.342904(60) Å, **+57 ppm** above the published value. Three modelling
@@ -831,7 +833,7 @@ rather than the best of a bad list.
 No new file: `test_acceptance_indexing.py` builds this pattern through
 `test_acceptance_srm660c.build_srm_inputs()` so the two suites cannot disagree
 about the protocol, then throws the `Structure` away.  Three things make it the
-right second known-cell dataset after SRM 676a corundum, and each is a property
+right second known-cell dataset after the round-robin corundum, and each is a property
 of the *specimen* rather than a convenience:
 
 * **P m -3 m has no systematic absences at all.**  That makes it the control for
@@ -1944,6 +1946,27 @@ run on the deposit's own 200 K `.pcr` with 19 variants of `MAB_200K.dat`, measur
 GSAS-II 5.8.4's importer (`imports/G2pwd_FP.py`) agrees on the count line and on the free
 format. It gives a count of zero or below no weight, as FullProf does. It reads until the
 2θ of a point reaches Tf, so it reads a short file without a word.
+
+
+## NeXus/HDF5 reels (WP-1316) — real-file facts, no files
+
+About 1290 `.nxs`/`.h5` files exist in the maintainer's archive and **none may
+ship**, so every HDF5 fixture is synthesized by `tests/writers_hdf5.py` with the
+NeXus structure written literally (`NX_class`, `@signal`, `@axes`,
+`<signal>_errors`) and nothing imported from the reader. What the real files
+established, from the maintainer-local prototype recorded on issue #135:
+
+| fact | value | what it set |
+|---|---|---|
+| block shapes seen | `(3134, 2051)` and `(27, 3590)` | a reel is one 2-D block of N patterns against one shared 1-D axis, and the axis length is what picks the orientation |
+| the 2θ span a found axis must have | 0 ≤ x₀ < 180°, x₁ ≤ 180°, span > 5° | `hdf5.MIN_TWO_THETA_SPAN_DEG`; the search tier only, never a declared axis |
+| the Q span | 0 ≤ x₀ < 30 Å⁻¹, x₁ ≤ 30, span > 1 Å⁻¹ | `hdf5.MAX_Q_PER_ANGSTROM`, `MIN_Q_SPAN_PER_ANGSTROM`; a found axis in this span and too narrow for 2θ is refused, naming both readings, since its values cannot tell Q from a narrow 2θ window |
+| the machine-learning trap | 1290 square 256×256 weight matrices among the archive's HDF5 | a "2-D and big enough" test would take each for a reel; the monotonic-axis requirement refuses them (`test_a_file_of_weight_matrices_is_refused`) |
+| the Poisson self-check | on a simulated file the adjacent-channel difference std was 0.39, against the ~13 that √(2·mean) predicts for counts | not implemented in this slice; at most a diagnostic, never a refusal (the WP's follow-up) |
+
+The synthesized arm of `test_readers_robust.py` truncates both tiers (`hdf5`,
+`hdf5_bare`) at the twenty offsets, and `hdf5` is classified for non-finite
+values like every other reader.
 
 ## PSI HRPT pattern files, FullProf `Ins = 8` (WP-2338)
 

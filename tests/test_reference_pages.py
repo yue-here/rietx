@@ -193,6 +193,25 @@ def test_the_mode_substitutions_are_what_resolve_plan_runs():
         assert f"Under `{mode}`, `{name}` runs as `{twin}`." in text
 
 
+def test_the_geometry_swaps_are_what_resolve_plan_runs():
+    """WP-2015: the page states each swap, and resolve_plan makes it."""
+    from rietx.strategy.staged import _GEOMETRY_SWAPS, resolve_plan
+
+    text = reference_pages.plan_ladder()
+    for (name, kind), (freed, held) in _GEOMETRY_SWAPS.items():
+        freed_text = ", ".join(f"`{g}`" for g in freed)
+        held_text = ", ".join(f"`{g}`" for g in held)
+        assert (f"On a `{kind}` geometry, `{name}` frees {freed_text} in place "
+                f"of {held_text} in the stage that frees the zero, under "
+                "every mode.") in text
+        for mode in ("rietveld", "lebail", "pawley"):
+            plan = resolve_plan(name, mode, kind)
+            stage = next(s for s in plan.stages
+                         if set(freed) <= set(s.turn_on))
+            assert not set(held) & set(stage.turn_on)
+            assert not set(held) & {g for s in plan.stages for g in s.turn_on}
+
+
 # ----------------------------------------------------------------------
 # The diagnostic index
 # ----------------------------------------------------------------------
@@ -275,6 +294,34 @@ def test_every_link_into_a_diagnostic_page_names_the_page_that_files_the_code():
     assert _misfiled_links(stale, index, "t.md") == [
         "t.md: diagnostics-refinement#stage_max_iter",
         "t.md: diagnostics-series#stage-max-iter"]
+
+
+def test_the_index_is_one_link_per_code_in_order():
+    """The index page is a bare list (ruled 2026-12-15, WP-2371): each line one
+    code linked to its own section, and nothing else, so the page stays under
+    the page contract's cap as codes are added.  Which page files a code is
+    `test_every_link_into_a_diagnostic_page_names_the_page_that_files_the_code`'s."""
+    index = reference_pages.diagnostic_index()
+    stems = {stem for stem, _title, _areas in reference_pages.DIAGNOSTIC_GROUPS}
+    item = re.compile(r"- \[`([A-Z0-9_]+)`\]\((diagnostics-[a-z]+)\.md#([a-z0-9_]+)\)")
+    rows = [line for line in reference_pages.diagnostic_page().splitlines()
+            if line.startswith("- ")]
+    matches = [item.fullmatch(row) for row in rows]
+    assert all(matches), [row for row, m in zip(rows, matches) if not m][:3]
+    assert [m.group(1) for m in matches] == sorted(index)
+    wrong = [m.group(0) for m in matches
+             if m.group(2) not in stems or m.group(3) != m.group(1).lower()]
+    assert not wrong, wrong[:3]
+
+
+def test_the_index_names_each_area_page_by_its_title():
+    """The table that carried each area's title is gone, so the committed page's
+    hand-written list of areas is where a title shows; it follows the source."""
+    page = (REFERENCE_DIR / "diagnostics.md").read_text(encoding="utf-8")
+    listed = re.findall(r"^- \[([^\]]+)\]\((diagnostics-[a-z]+)\.md\):", page, re.M)
+    assert sorted(listed, key=lambda pair: pair[1]) == sorted(
+        ((title, stem) for stem, title, _areas in reference_pages.DIAGNOSTIC_GROUPS),
+        key=lambda pair: pair[1])
 
 
 # ----------------------------------------------------------------------

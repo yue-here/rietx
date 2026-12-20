@@ -195,6 +195,7 @@ def _refused_cases() -> dict:
         "restraints": {"restraints": [BondRestraint(atom_i=0, atom_j=1,
                                                     target=2.0, sigma=0.01)]},
         "peak_equations": {"peak_equations": [_peak_equation()]},
+        "tables": {"tables": {"G": _table()}},
         "distortion_modes": {"distortion_modes": DistortionModes.model_construct(
             parent_space_group="P m m m", transform="a,b,c;0,0,0",
             base=[(0, 0, 0)] * 2, modes=[mode])},
@@ -217,6 +218,12 @@ def _peak_equation():
                         coefficients={"y": P(value=0.01)})
 
 
+def _table():
+    from rietx.schemas.peak_equation import Table1D
+
+    return Table1D(nodes=[10.0, 100.0], values=[1.0, 1.2])
+
+
 @pytest.mark.parametrize("field", list(_refused_cases()))
 def test_a_block_the_child_cannot_carry_is_refused_by_name(field):
     """The refusal names the block and what the caller can do about it."""
@@ -235,7 +242,7 @@ def test_a_propagation_vector_the_child_lattice_holds_is_carried_by_the_lattice(
     parent = pbcm_parent().model_copy(update={"propagation_vector": ("1/2", "0", "0")})
     child = _child(parent, HALF_A)
     assert child.propagation_vector is None
-    assert child.magnetic_symmetry.propagation_vector_parent == ("1/2", "0", "0")
+    assert child.magnetic_symmetry.parent.propagation_vectors == (("1/2", "0", "0"),)
     y_parent = _pattern_with_moments_at_zero(parent)
     y_child = _pattern_with_moments_at_zero(child)
     live = y_parent > 1e-3 * y_parent.max()
@@ -307,6 +314,8 @@ PATTERN_NEUTRAL = {
                                                      max=0.3, unit="deg")},
     # Brindley's radius enters the weight fractions, never the pattern
     "particle_radius_um": {"particle_radius_um": 3.0},
+    # QPA's declared Z: the child cell holds |det P| = 2 parent cells
+    "formula_units": {"formula_units": 4},
 }
 
 
@@ -319,6 +328,8 @@ def _arrived(parent_value, child_value) -> bool:
         return ((child_value.value, child_value.min, child_value.max,
                  child_value.unit) == (parent_value.value, parent_value.min,
                                        parent_value.max, parent_value.unit))
+    if isinstance(parent_value, int) and not isinstance(parent_value, bool):
+        return child_value == 2 * parent_value  # both KS have |det P| = 2
     if isinstance(parent_value, (int, float, str)):
         return child_value == parent_value
     return type(child_value) is type(parent_value)
@@ -491,3 +502,48 @@ def test_child_axis_reads_only_the_direction_of_a_fractional_row():
     assert child_axis((1, 0, 0), basis) == (1, 1, 0)
     assert child_axis((0, 0, 1), basis) == (0, 0, 1)
     assert child_axis((1, 1, 1), basis) == (0, 1, 2)
+
+
+# ------------------------------- the cells a fractional P's cosets now build
+#: Two explicit cells on a centred parent whose P is fractional and whose
+#: ℤ³ classes outnumber |det P|.  Before #1983 ``lattice_cosets`` listed
+#: |det P| of them and both builds were refused at the orbit partition, so the
+#: candidate route's ``C m c m`` cell above, which built before #1983 too,
+#: cannot reach them.
+FRACTIONAL_CELLS = [
+    pytest.param("C 1", "1/2a-1/2b,1/2a+1/2b,4c;0,0,0", (0.1234, 0.2718, 0.3141),
+                 id="C1 a/2-b/2,a/2+b/2,4c"),
+    pytest.param("I 1", "a,2b,1/2a+1/2b+1/2c;0,0,0", (0.1234, 0.2718, 0.3141),
+                 id="I1 a,2b,(a+b+c)/2"),
+]
+
+
+@pytest.mark.parametrize("group, transform, xyz", FRACTIONAL_CELLS)
+@pytest.mark.parametrize("block", list(CARRIED_BLOCKS))
+def test_a_fractional_cell_with_every_coset_keeps_the_parents_pattern(block, group,
+                                                                     transform, xyz):
+    """child/parent = 1 ± 1e-9 with each carried block, on the two cells #1983
+    newly builds (``nuclear_group='magnetic'``, the identity magnetic group).
+
+    ``none`` is the control.  On the tree before #1983 every row raises "the
+    orbit … has 1 members but only 2 of them are in the child position list",
+    so these are the cells only the full coset list builds.
+    """
+    from rietx.crystallography.magnetic.operators import MagneticGroup
+
+    parent = Phase(
+        name="parent", space_group=group, cell=_cell(5.0, 5.5, 6.5, 90.0, 90.0, 90.0),
+        scale=P(value=1.7, min=0.0),
+        atoms=[Atom(label="Fe", species="Fe", x=P(value=xyz[0]), y=P(value=xyz[1]),
+                    z=P(value=xyz[2]), biso=P(value=0.4))],
+    ).model_copy(update=CARRIED_BLOCKS[block])
+    child = magnetic_supercell(parent, group=MagneticGroup.from_xyz(["x,y,z,+1"]),
+                               transform=transform, nuclear_group="magnetic",
+                               magnetic_species="Fe", ion="Fe3+").phase
+    y_parent = _pattern_with_moments_at_zero(parent)
+    y_child = _pattern_with_moments_at_zero(child)
+    live = y_parent > 1e-3 * y_parent.max()
+    assert live.sum() > 100
+    ratio = y_child[live] / y_parent[live]
+    assert np.allclose(ratio, 1.0, rtol=1e-9, atol=0.0), (
+        f"{block}: child/parent from {ratio.min():.6f} to {ratio.max():.6f}")

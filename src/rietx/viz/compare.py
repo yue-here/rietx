@@ -55,6 +55,7 @@ from pathlib import Path
 import numpy as np
 
 from ..background import arpls
+from ..model.profiles.caglioti import gaussian_fwhm
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
     HUMP_FWHM_MIN,
@@ -69,6 +70,7 @@ from ..schemas.instrument import (
     RoughnessSuortti,
     Source,
 )
+from ..schemas.peak_equation import PeakEquation
 from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
@@ -482,10 +484,11 @@ STANDARDS: tuple[Standard, ...] = (
         reader_options=(("block", "_meas"),), build=_build_srm660c,
         geometry="bragg_brentano"),
     Standard(
-        key="corundum", title="SRM 676a corundum — α-Al₂O₃ (lab CuKα)",
-        description=("IUCr CPD round-robin pure phase, also the SRM 676a cell "
-                     "anchor. c/a is the certificate-grade assertion (+30 ppm); "
-                     "the absolute axes carry a ≈−300 ppm lab d-scale offset."),
+        key="corundum", title="Round-robin corundum — α-Al₂O₃ (lab CuKα)",
+        description=("IUCr CPD round-robin pure phase, set beside SRM 676a's "
+                     "certified cell, which belongs to another specimen: c/a "
+                     "drifts +30 ppm from it and the absolute axes carry a "
+                     "≈−300 ppm lab d-scale offset."),
         files=("qarr/corundum.prn",), pattern="qarr/corundum.prn",
         build=_build_qarr(corundum_phase, "qarr/corundum.prn"),
         geometry="bragg_brentano"),
@@ -668,6 +671,51 @@ def _with_hump(inputs: StandardInputs) -> None:
         Stage("extra_components", ["instrument.extra_components.*"]))
 
 
+def _with_tail(inputs: StandardInputs) -> None:
+    """Declare a constant one-sided tail, ``tail_extent = m0``, and free it late.
+
+    Constant because a comparison has to mean the same thing on standards
+    that share no 2θ range, and because it is the one shape a zero shift half
+    absorbs: to first order in m a tail moves every centroid by the same
+    0.14·m, so what this variant measures is the *asymmetry* left once the
+    position is placed (WP-2351 § Measured: zero alone took a constant tail's
+    cells to within 2.5 esd, never an angle-dependent one's).
+
+    Seeded at minus the instrument's Gaussian FWHM at mid-range, never at
+    zero.  At m = 0 the tail's column is exactly a constant shift's, the
+    zero shift's column, so a fit started there starts on a singular normal
+    matrix; one Gaussian width below the line is a size every standard here
+    can resolve, on its own width scale, and on the side transparency and a
+    beam footprint put a tail.  It is a *declared assumption of the
+    comparison*, like the capillary variant's radius.
+
+    The stage is appended, as the hump's is: a free extent over lines whose
+    positions and widths are not yet placed hunts whatever misfit they leave.
+
+    Measured 2026-12-16 (``[dev,jax,torch]``, Linux x86-64, other fits
+    sharing the machine, two runs each): corundum m0 = -0.456(11)°, Rwp
+    0.1436 → 0.1159, zero -0.075 → -0.053(30), displacement 0.0075 →
+    -0.042(47), cell a 1.2 esd; 322-339 s against the baseline's 2 s, since
+    the closed form's E₁ is paid at every point of windows widened by |m|.
+    NAC m0 = -0.0057(7)°, Rwp 0.09288 → 0.09185; 12-19 s against 4 s.  No
+    correlation with m0 flagged on either.
+    """
+    lo, hi = inputs.two_theta_limits or (None, None)
+    tt = np.asarray(inputs.data.two_theta)
+    lo = float(tt.min()) if lo is None else lo
+    hi = float(tt.max()) if hi is None else hi
+    profile = inputs.instrument.profile
+    width = float(gaussian_fwhm(np.asarray([(lo + hi) / 4.0]), profile.u.value,
+                                profile.v.value, profile.w.value)[0])
+    j = len(inputs.instrument.peak_equations)
+    inputs.instrument.peak_equations = [*inputs.instrument.peak_equations,
+                                        PeakEquation(
+        target="tail_extent", expression="m0",
+        coefficients={"m0": Parameter(value=-width, unit="deg")})]
+    inputs.plan.stages.append(
+        Stage("tail", [f"instrument.peak_equations.{j}.m0"]))
+
+
 def _with_roughness_suortti(inputs: StandardInputs) -> None:
     inputs.instrument.geometry.surface_roughness = RoughnessSuortti()
     inputs.plan.stages.append(
@@ -832,8 +880,10 @@ VARIANTS: tuple[Variant, ...] = (
             _with_dispersion),
     Variant("voigt", "+ true Voigt peak shape",
             "Exact Gaussian⊗Lorentzian instead of the TCHZ pseudo-Voigt "
-            "approximation, on identical U,V,W,X,Y. Differences should be "
-            "concentrated in the peak flanks.",
+            "approximation, from the same U,V,W,X,Y. Differences sit on the "
+            "peaks, in their cores as well as their flanks, and the refined "
+            "widths move most: measured on SRM 660c, the 11-BM LaB₆ "
+            "capillary and NAC, X rose about 7 %.",
             _with_voigt),
     Variant("pspline", "+ P-spline background",
             "Penalised spline (8° knots) instead of Chebyshev-6. If Rwp improves "
@@ -860,6 +910,17 @@ VARIANTS: tuple[Variant, ...] = (
             "with an unconstrained position improve Rwp whether or not there "
             "is anything there, which is why the width guard exists.",
             _with_hump),
+    Variant("tail", "+ one-sided tail",
+            "Every line convolved with a one-sided exponential of constant "
+            "extent m0, seeded one Gaussian width below the line and freed in a "
+            "late stage. To first order a tail is a shift, so read m0 beside the "
+            "zero shift and displacement and the difference curve's asymmetry "
+            "under each peak, not Rwp alone. On corundum (lab, Bragg-Brentano) "
+            "m0 lands at -0.456(11)° and Rwp falls 0.1436 → 0.1159; on NAC "
+            "(synchrotron capillary) at -0.0057(7)°. Slow: every window point "
+            "pays the tail's E₁, and corundum's fit took minutes against the "
+            "baseline's seconds.",
+            _with_tail),
     Variant("roughness_suortti", "+ surface roughness (Suortti)",
             "Low-angle intensity depression, Suortti (1972). Bounded ≤ 1 "
             "everywhere. Note b is bimodal — both b → 0 and b → ∞ are the "
@@ -1022,7 +1083,7 @@ _REPORT_PATHS = (
     "instrument.zero_shift", "instrument.geometry.sample_displacement",
     "instrument.geometry.capillary_offset",
     "instrument.geometry.surface_roughness", ".extinction",
-    ".preferred_orientation.r", ".texture.",
+    ".preferred_orientation.r", ".texture.", "instrument.peak_equations.",
 )
 
 

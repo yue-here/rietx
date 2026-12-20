@@ -359,6 +359,30 @@ def test_fcj_quadrature_matches_direct_singular_integral(sl, hl):
     assert np.max(np.abs(quad - direct)) < 0.01 * np.max(direct)
 
 
+@pytest.mark.parametrize("two_theta", [25.0, 40.0, 65.0, 115.0, 140.0])
+def test_fcj_at_equal_apertures_is_the_circles_kernel(two_theta):
+    """At S/L = H/L = a the FCJ density is √(E/x) − 1 on [0, E], with
+    E = −½·(180/π)·(2a)²/tan 2θ: the trapezoid is then the triangle 2a − ξ,
+    and x ∝ ξ² to first order in ξ² (WP-2351).  It is the kernel TOPAS calls
+    `circles_conv`, so `docs/docs/switching/topas.md` sends that keyword here.
+    Both sides are computed: the kernel by its own quadrature, in x = E·u²,
+    where its weight is 2(1 − u)."""
+    a, gamma, eta = 0.036, 0.1, 0.4
+    extent = -0.5 * np.degrees((2 * a) ** 2) / np.tan(np.radians(two_theta))
+    node, weight = np.polynomial.legendre.leggauss(200)
+    u, weight = 0.5 * (node + 1.0), 0.5 * weight
+    x = np.arange(two_theta - 1.5, two_theta + 1.5, 0.005)
+    circles = (weight * 2.0 * (1.0 - u)) @ pseudo_voigt(
+        x[None, :] - two_theta - extent * u[:, None] ** 2, gamma, eta)
+
+    fcj = _fcj_composite(x, two_theta, gamma, eta, a, a, 256)
+    symmetric = pseudo_voigt(x - two_theta, gamma, eta)
+    gap = np.max(np.abs(fcj - circles)) / circles.max()
+    assert gap < 0.002  # measured 5.5e-4 at 25°, 6e-5 elsewhere
+    # the kernel is doing something the bar can see
+    assert np.max(np.abs(symmetric - circles)) > 0.05 * circles.max()
+
+
 def test_fcj_residual_smooth_in_axial_parameters():
     """The frozen-node design must give a smooth response to S/L (no jumps),
     or FD Jacobians break.  Probe the low-angle tail, where the aberration
@@ -642,6 +666,77 @@ def test_an_aperture_an_earlier_stage_refined_is_not_lifted_again():
             stage1_end = dict(zip(free_paths, d["values"], strict=True))
     assert stage1_end[_HL] == floor, stage1_end
     assert res.stages[1].seeded == {}
+
+
+_SUGGEST_BASE = ["phases.*.scale", "instrument.background.*", "instrument.profile.w"]
+
+
+def _suggest_on_zero_apertures(truth, seed, exclude=()):
+    """``_noisy_rutile_pair`` converged with the apertures held on zero, its
+    weighted SSR, and ``suggest``'s answer there."""
+    start, data = _noisy_rutile_pair(truth, seed)
+    start.set_vary(["*"], False)
+    start.set_vary(_SUGGEST_BASE, True)
+    start.run_stage(data, rx.Stage("base", _SUGGEST_BASE, max_iter=60),
+                    telemetry=False)
+    res = start.suggest(data, top_n=50, exclude=list(exclude))
+    return start, data, res
+
+
+@pytest.mark.parametrize("truth", [(0.03, 0.02), (0.05, 0.01)])
+@pytest.mark.parametrize("route", ["pair", "sl"])
+def test_suggest_scores_an_aperture_on_zero_from_the_stages_lift(truth, route):
+    """WP-1955 task 8, WP-1913's seed ask: ``suggest`` scores an aperture on
+    zero at the start a stage freeing it takes (``axial_lift_start``), the
+    roughness and Stephens convention, and the gain it predicts is one a
+    refit realises.  ``route`` is the pair both on zero, or S/L alone with
+    H/L held there (``lab_bragg_brentano``'s route).
+
+    Before the seed the pair was scored from its exact column at zero: on
+    these data second to the {zero, displacement} tie, at 0.63 to 0.81 of the
+    Δχ² a refit reached (four noise seeds each, truths 0.03/0.02, 0.05/0.01
+    and 0.035/0.025).  Seeded it leads at 0.75 to 0.98 of it, never above
+    on these data (on the tutorial fluorapatite, after the widths, a seeded
+    gain is up to 1.5× one refit: ``strategy.suggest``'s seed note).
+    The low end is S/L alone on 0.05/0.01: held at zero, H/L leaves S/L to
+    carry the whole asymmetry, and it ends at 0.051, far from its 0.02 start,
+    so a one-step prediction from there falls short of the refit.
+
+    The test does not assert that ratio.  The refit's Δχ² is the difference of
+    two separately converged fits, so it depends on where the solver stops,
+    and the ratio has no bound that holds across platforms (above 1 on
+    fluorapatite).  It asserts what does not: the aperture group leads, the
+    probe started where the stage did and said so, and its gain clears the
+    noise floor, which the control below keeps an absent aperture under.
+    """
+    exclude = [_HL] if route == "sl" else []
+    start, data, res = _suggest_on_zero_apertures(truth, 0, exclude)
+    top = {m.path: m for m in res.groups[0].members}
+    freed = [_SL] if route == "sl" else list(_AXIAL)
+    assert set(top) == set(freed), [m.path for g in res.groups[:2]
+                                    for m in g.members]
+    refit = rx.Refinement(start.structure, start.instrument)
+    refit.set_vary(["*"], False)
+    refit.set_vary([*_SUGGEST_BASE, *freed], True)
+    out = refit.run_stage(data, rx.Stage("axial", [*_SUGGEST_BASE, *freed],
+                                         max_iter=60), telemetry=False)
+    # the probe started where the stage did, and said so
+    assert all(m.seeded for m in top.values())
+    assert {p: m.seed_value for p, m in top.items()} == out.stages[-1].seeded
+    assert res.groups[0].gain > res.noise_floor, (
+        res.groups[0].gain, res.noise_floor)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_suggest_does_not_raise_an_aperture_the_data_lack(seed):
+    """The control (WP-1955 task 8's condition, "without manufacturing a
+    gain"): on data with S/L = H/L = 0 the seeded probe leaves both apertures
+    below the noise floor.  Measured: gains 0.00 to 1.02 against a floor of
+    9.4 to 9.8, where the width seed that ``strategy.suggest`` retired put
+    widths at the top with gains of 7e3 to 2e4 that no refit realised."""
+    _, _, res = _suggest_on_zero_apertures((0.0, 0.0), seed)
+    listed = [m.path for g in res.groups for m in g.members]
+    assert not set(listed) & set(_AXIAL), listed
 
 
 # ---------------------------------------------------------------------------

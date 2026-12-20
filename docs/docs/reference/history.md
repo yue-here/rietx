@@ -150,6 +150,7 @@ import rietx as rx
 
 action = rx.NodeAction(kind="stage", name="cell",
                        turn_on=["phases.*.cell.*"], max_iter=200,
+                       lebail_cycles=25000, lebail_tol=1e-7,
                        shift_over_esd_tol=0.1)
 assert action.api_call() == (
     "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], max_iter=200))")
@@ -162,7 +163,8 @@ A node written before 1.13 records no shift test, so its line names `shift_over_
 
 The line is computed from the fields, so it cannot disagree with them.
 A stage's line always carries `max_iter`.
-It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg` and `lorentz_window_tol` where they differ from the `Stage` default, and it never carries `lebail_cycles`.
+It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol` and `lorentz_window_tol` where they differ from the `Stage` default.
+The `Stage` default is compared, not the `NodeAction` one, so a node written without the two partition settings renders the `3` and `0.0` it ran at.
 Two kinds render a line that does not run.
 An `edit_model` node renders a comment naming the edit, because the models it installed are in its state and in no argument.
 A `merge` renders `ref.merge(...)` followed by its name as a comment.
@@ -543,9 +545,9 @@ with tempfile.TemporaryDirectory() as tmp:
     def tags():
         return [json.loads(line)["record"] for line in log.read_text().splitlines()]
 
-    # appended: the checkout and the tag are lines of their own
-    assert tags() == ["header", "node", "annotation", "node", "annotation"]
-    tree.save(log)
+    # appended: the tag is a line of its own
+    assert tags() == ["header", "node", "node", "annotation"]
+    tree.save(log)                       # the same lines, written whole
     assert tags() == ["header", "node", "node", "annotation"]
     assert rx.RefinementTree.load(log).refs == {"head": "n0001", "freed": "n0001"}
 ```
@@ -563,10 +565,14 @@ Each earlier tree is skipped and reported as a [`HISTORY_EARLIER_TREE_SKIPPED`](
 Pass `diagnostics=[]` to collect it.
 Nothing is deleted from the file, so an earlier tree is read by copying its lines into a file of their own and loading that.
 A line that does not parse raises `ValueError` naming the file and the line number.
+The exception is a last line with no line break, which a crash in the middle of a write leaves.
+It is skipped and reported as a [`HISTORY_LAST_LINE_SKIPPED`](diagnostics-files.md#history_last_line_skipped) warning.
+The next write moves it to `history.jsonl.torn` beside the log.
 
 A log has one writer.
-A node line is several kB, longer than the operating system appends in one piece, so two processes appending to one file can interleave their lines.
-Each append takes a file lock where the platform offers one, and nothing depends on it.
+A tree remembers how long the log was when it last read or wrote it.
+An append to a log of another length raises [`ProjectInUseError`](project.md#who-may-write) and writes nothing, so a step is never written over one another process added.
+Load the log again to go on from what it holds.
 A parallel search gives each worker its own file and reads them all afterwards.
 
 ### Repairs on read

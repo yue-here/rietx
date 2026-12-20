@@ -45,11 +45,14 @@ The readers are tried in a fixed order, and the first whose test matches reads t
 Magic bytes and archive manifests come first, then a required first line or XML root, then a suffix, then a looser text test.
 The two peak-list refusals and the total-scattering refusal come next, then the ASCII reader, and the refusal of an unrecognised `.raw` comes last, so it can shadow no reader.
 `ReaderCapability.sniff` gives each format's test in words, `ReaderCapability.sigma` says where its esds come from, and `ReaderCapability.refuses` says why a refused format is declined.
+`ReaderCapability.available` is `False` for a format whose optional dependency, named by `ReaderCapability.requires`, does not import in this install. Such a format is still recognised, and a file in it is refused with the install line.
 
 | Format | `name` | Suffixes | Option | Esds |
 |---|---|---|---|---|
 | Bruker/Siemens DIFFRAC binary, versions 2, 3 and 4 | `bruker_raw` | `.raw` | `scan` | measured per file: whole numbers are counts, a rate whose product with the step time is whole gets √(y·t)/t, anything else withholds σ |
 | Philips PC-APD binary scan | `philips_rd` | `.rd`, `.sd` | none | Poisson on the decoded counts |
+| NeXus/HDF5 reel, one pattern per row of a block (needs the `hdf5` extra) | `hdf5` | `.nxs`, `.h5`, `.hdf5`, `.hdf` | `scan`, `nonpositive_sigma` | the `NXdata` group's errors dataset where it declares one; Poisson for whole numbers; withheld otherwise |
+| GSAS-II project, one powder histogram | `gsas2_gpx` | `.gpx` | `scan` | σ = 1/√w from the histogram's stored least-squares weight |
 | Rigaku SmartLab Studio II measurement | `rasx` | `.rasx` | `scan` | measured per file, as for `.ras` |
 | Bruker DIFFRAC.MEASUREMENT experiment | `brml` | `.brml` | `scan` | through the automatic absorber factor a, σ = √(y/a)·a |
 | Zip archive of pattern files | `zip_collection` | `.zip` | `axis`, `bank`, `block`, `nonpositive_sigma`, `scan` | the member's own reader's, unchanged |
@@ -80,10 +83,9 @@ from rietx import capabilities
 
 caps = capabilities()
 assert [fmt.name for fmt in caps.reader_formats] == [
-    "bruker_raw", "philips_rd", "rasx", "brml", "zip_collection", "ras", "uxd",
-    "xrdml", "udf", "pdcif", "gsas", "chi", "dif_peaklist", "peak_list",
-    "total_scattering", "fullprof_ins8", "fullprof_ins0", "xy",
-    "raw_unclaimed"]
+    "bruker_raw", "philips_rd", "hdf5", "gsas2_gpx", "rasx", "brml", "zip_collection", "ras",
+    "uxd", "xrdml", "udf", "pdcif", "gsas", "chi", "dif_peaklist", "peak_list",
+    "total_scattering", "fullprof_ins8", "fullprof_ins0", "xy", "raw_unclaimed"]
 assert [opt.name for opt in caps.reader_options] == [
     "axis", "bank", "block", "nonpositive_sigma", "scan"]
 ```
@@ -94,6 +96,8 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 
 - `bruker_raw` reads versions 2 (`RAW2`), 3 (`RAW1.01`) and 4 (`RAW4.00`). Version 1 is refused by name, because no description of it exists. A version 2 file is read when it holds one range and its header and counts account for its size exactly; a version 2 file with more than one range is refused by name. A version 3 file whose declared ranges leave non-zero bytes over is refused, naming the offset. A trailing run of zeros is accepted.
 - `philips_rd` stores each intensity √-compressed, and the reader decodes it as counts = v²//100. The header states the file's length twice and its maximum intensity once, and a disagreement is refused.
+- `hdf5` is recognised by the HDF5 signature at offset 0, and reading it needs h5py, which `pip install 'rietx[hdf5]'` installs; without it the file is refused with that line. The patterns are the signal an `NXdata` group declares, read against the axis its `@axes` names, one scan per row or column as the declaration says; `@default` picks the group when there are several. A file with no `NXdata` group is searched for the one 2-D block whose dimension matches a monotonic 1-D axis spanning what a 2θ scan can, and reads with [`PATTERN_X_AXIS_ASSUMED`](diagnostics-files.md#pattern_x_axis_assumed), since nothing in the file declared it. An axis whose name or units say it is Q, a d-spacing, ω, φ, or an angle in radians is refused, and so is a found axis too narrow for a 2θ scan whose span fits Q in Å⁻¹; an unnamed found axis that spans what 2θ can is read as 2θ, with the warning. A block no axis fits, such as a file of square weight matrices, is refused, and so is an `NXdata` group whose only declared axis is a temperature. A declared axis of the other dimension labels each scan in `list_scans`, and a temperature in kelvin becomes `temperature_k`.
+- `gsas2_gpx` reads the observed data of one powder histogram in a GSAS-II project; `scan` counts the project's histograms from 0 in file order, and `list_scans` names them. The file is opened through the same allow-list of names as `rx.read_gsas2_gpx`, which refuses any other name the pickle stream carries. σ is 1/√w from the histogram's stored weight, a scale checked against the project's own stored Rwp; a zero weight excludes its point, as `pdcif`'s does. The project's limits and excluded regions are its protocol and stay on the `read_gsas2_gpx` model. Only constant-wavelength histograms are read; a time-of-flight one is refused by name.
 - `rasx` and `ras` read an attenuator column and never apply it. [`RAS_ATTENUATOR_PRESENT`](diagnostics-files.md#ras_attenuator_present) names the 2θ range it covers.
 - `brml` locates every column from the file's own data views. A detector frame (a recorded view longer than one point) is refused.
 - `zip_collection` reads a plain `.zip` whose members are patterns, without extracting it. A member is a pattern when another reader claims it, and `scan=k` reads the k-th pattern in sorted member-name order. Directory entries, files whose name starts with a dot (lock files among them), a zip inside the zip, a member no reader claims and a member only a refusal claims are skipped and not counted. The member is read by the reader that claims it, which decides its σ and axis, and the other reader options are passed to that reader. `list_scans` labels each pattern with its member name, and `PatternData.metadata["source_file"]` is that name. A member that only the ASCII catch-all or a `.cif` suffix claims is a pattern only when it holds a row of two numbers or a `_pd_meas`, `_pd_proc` or `_pd_calc` tag, so a log, a parameter file or a structure CIF is skipped and not counted.
@@ -148,6 +152,7 @@ A deviation that makes the measurement ambiguous is refused.
 | a σ of zero or below on some points | keeps the values and leaves the points out of the fit, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
 | a σ column with no positive entry | does not read the column, so the Poisson σ applies, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
 | no usable σ, and an intensity between 0 and 1 or below 0 | weights it at the Poisson floor σ = 1, [`PATTERN_INTENSITY_NOT_COUNTS`](diagnostics-files.md#pattern_intensity_not_counts) |
+| whole numbers with far less point-to-point noise than counts carry (NeXus/HDF5) | keeps them and the Poisson σ, [`PATTERN_SUB_POISSON`](diagnostics-files.md#pattern_sub_poisson) |
 | dead detector channels | keeps them, [`PATTERN_DEAD_CHANNELS`](diagnostics-files.md#pattern_dead_channels) |
 
 A constant σ makes the fit unweighted.
@@ -181,7 +186,7 @@ No obtainable `.ras` or `.rasx` file has a varying attenuator, so those two read
 Whichever way it goes, σ goes through the same factor.
 
 The package never subtracts an estimated background from the intensities.
-Hold a measured background additively with `BackgroundFixedPlusChebyshev`, or refine it under a smoothness penalty with `BackgroundPSpline` ([Background](instrument.md#background)).
+Hold a measured background additively with `BackgroundFixedPlusChebyshev`, or refine it under a smoothness penalty with `BackgroundPSpline` ([Background models](background.md)).
 
 ## The scanned axis
 
@@ -269,13 +274,14 @@ A reader refuses to write any other key, because the GUI's import wizard and a p
 | `declared_axis` | the abscissa the caller declared with the `axis` reader option; a declaration, not a finding |
 | `scan` | which scan was read, counting from 0 |
 | `scan_count` | how many scans the file holds |
+| `probe` | the radiation the file states, `xray` or `neutron`; the GUI's import wizard pre-fills no X-ray instrument for a neutron pattern |
 | `anode` | the X-ray target element the file names |
 | `wavelength` | the primary wavelength in Å the file states; recorded and never used |
 | `wavelength_alpha2` | the Kα2 wavelength in Å the file states; a stated zero says no doublet was used |
 | `intensity_item` | the pdCIF intensity item read, where its definition says more than a count (`_pd_proc_intensity_net`, defined as background-subtracted); a label, not a measurement |
 | `intensity_unit` | the intensity unit the file declares, a claim the reader checks before trusting |
 | `count_time_s` | seconds per step, where the file gives enough to derive it |
-| `temperature_k` | the specimen temperature the scan records; the series coordinate of an in-situ run |
+| `temperature_k` | the specimen temperature in kelvin that the file states: a Bruker `.raw` version 3 range header, the `TEMP` line of a FullProf `XYDATA` file, `T` in an `Ins = 8` file, an HDF5 file's temperature, or the `# Temp (K) =` line of an APS 11-BM `.fxye` or `.xye` file. It is the series coordinate of an in-situ run. A value of zero or below is dropped |
 | `goniometer_radius_mm` | the goniometer radius the file records, in mm |
 | `beam_optics` | the optic elements the file lists in its beam paths, named only |
 | `diffracted_beam_optics` | the part of `beam_optics` after the sample, which sets `Source.kbeta` in the GUI's import wizard |
@@ -288,9 +294,9 @@ from rietx.io.formats.base import METADATA_KEYS
 
 assert list(METADATA_KEYS) == [
     "source_file", "format", "block", "title", "sample", "x_label",
-    "scan_axis", "declared_axis", "scan", "scan_count", "anode", "wavelength",
-    "wavelength_alpha2", "intensity_item", "intensity_unit", "count_time_s",
-    "temperature_k", "goniometer_radius_mm", "beam_optics",
+    "scan_axis", "declared_axis", "scan", "scan_count", "probe", "anode",
+    "wavelength", "wavelength_alpha2", "intensity_item", "intensity_unit",
+    "count_time_s", "temperature_k", "goniometer_radius_mm", "beam_optics",
     "diffracted_beam_optics", "total_flight_path_m", "two_theta_bank_deg",
     "difc_geometric"]
 ```

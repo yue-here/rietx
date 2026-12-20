@@ -89,7 +89,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...crystallography.symmetry import setting_diagnostics
-from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_repeats
+from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 
@@ -1591,9 +1591,11 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
     # ``io/CLAUDE.md`` forbids a reader.  The shape the corpus contains (an
     # anisotropic site) is refused by name above; this is the class rather
     # than a second instance.
-    # GSAS names an atom by its number, so a repeated label is legal there and
-    # renaming it loses nothing; a phase here refuses one (WP-2140)
-    renames = renamed_repeats([site["label"] for site in sites])
+    # GSAS names an atom by its number, so a repeated label, or one that
+    # cannot be a path segment, is legal there and renaming it loses nothing;
+    # a phase here refuses one (WP-2140)
+    renames = renamed_labels([site["label"] for site in sites],
+                             [site["species"] for site in sites])
     for k, _, new in renames:
         sites[k]["label"] = new
     if renames and diagnostics is not None:
@@ -2035,24 +2037,52 @@ def from_structure(structure: Structure, *, title: str = "",
 
     cards.append(write_record(TERMINATOR, "  Last EXP file record"))
 
+    # a .EXP with no histogram holds no histogram-phase record, so the phase
+    # scale and every term GSAS keeps there (the sample broadening, preferred
+    # orientation, extinction) are left out; the export dialog lists each in
+    # use (WP-2378)
+    from .export_loss import record
+    for i, phase in enumerate(structure.phases):
+        record(f"phases.{i}.scale", "Phase scale")
+        if any(getattr(phase, name).value for name in (
+                "lor_size", "lor_strain", "gauss_size", "gauss_strain")) \
+                or phase.microstrain is not None:
+            record(f"phases.{i}", "Sample broadening")
+        po = phase.preferred_orientation
+        if po is not None and po.r.value != 1.0:
+            record(f"phases.{i}.preferred_orientation.r", "Preferred orientation")
+        if phase.texture is not None:
+            record(f"phases.{i}.texture", "Spherical-harmonics texture")
+        if phase.extinction is not None and phase.extinction.value != 0.0:
+            record(f"phases.{i}.extinction", "Extinction")
     if diagnostics is not None:
+        from ...help import _setting_words
+
         if narrowed:
             what, value, written = max(
                 narrowed, key=lambda row: abs(row[2] - row[1]) / (abs(row[1]) or 1.0))
+            # `what` is a dot-path, kept in `where`; the message names it in
+            # words, as the export dialog shows it (WP-2378)
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS_EXP_VALUE_NARROWED",
                 message=(
                     f"{len(narrowed)} value(s) need more than "
                     f"{_WRITE_NUMBER} characters and were narrowed to fit "
-                    f"the fixed columns of a .EXP. The largest change is "
-                    f"{what} {value!r} → {written!r}."),
+                    f"the fixed columns of a .EXP. The largest change is the "
+                    f"{_setting_words([what], structure, start=False)}: "
+                    f"{value!r} → {written!r}."),
                 where=[row[0] for row in narrowed]))
         if merged:
+            # the export dialog's line per group (WP-2378)
+            for group in merged:
+                record(group, f"Refine flags of {_setting_words([group], start=False, place=False)}",
+                       "all freed")
             diagnostics.append(Diagnostic(
                 level="warning", code="GSAS_EXP_REFINE_FLAG_MERGED",
                 message=(
                     f"{len(merged)} group(s) hold some members and free "
-                    f"others ({', '.join(merged)}). They were written free, "
+                    f"others ({_setting_words(merged, structure, start=False)}). "
+                    f"They were written free, "
                     f"so the file frees a parameter this structure holds."),
                 suggestion="Hold or free the whole group before you write.",
                 where=list(merged)))

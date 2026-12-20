@@ -26,7 +26,7 @@ from .._nearmiss import check_choice, did_you_mean
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-SCHEMA_VERSION = "0.63"
+SCHEMA_VERSION = "0.64"
 
 #: Intensity model.  ``rietveld`` computes |F|² from the structure; ``lebail``
 #: partitions the observed intensity among reflections by an iterated
@@ -339,7 +339,7 @@ def combined_setting(settings) -> bool | None:
 #: no ``fit()`` read, and every model wrote one, so a ``Structure`` or
 #: ``Instrument`` stamped earlier, or carrying no stamp, has its flags read as
 #: ``None`` by :func:`read_flags_as_unset`.
-VARY_SETTING_SINCE = "0.63"
+VARY_SETTING_SINCE = "0.64"
 
 #: The keys that hold a refine setting in a stored model: a ``Parameter``'s
 #: ``vary``, a ``BodyTorsion``'s ``vary`` and a rigid body's ``rotation_vary``.
@@ -488,6 +488,24 @@ def reading_stored_document(info) -> bool:
     """Whether this validation is a stored document's read (:data:`STORED_DOCUMENT`)."""
     context = info.context
     return isinstance(context, Mapping) and bool(context.get("stored_document"))
+
+
+#: The pydantic validation context for a structure that is the **candidate of
+#: ``Refinement.edit``**, written in the atom numbering of the structure it
+#: replaces.  ``edit`` reads each carried restraint into the candidate's own
+#: numbering (``twins.carry_restraints``), drops one on a removed atom with a
+#: warning, and then checks every atom reference
+#: (``Structure._check_atom_references``).  Validating the candidate's
+#: restraint indices before that would refuse the removal of a restrained atom
+#: that ``edit`` accepts, so under this context they are left to ``edit``
+#: (WP-2140).  Read only through :func:`validating_edit_candidate`.
+EDIT_CANDIDATE = MappingProxyType({"edit_candidate": True})
+
+
+def validating_edit_candidate(info) -> bool:
+    """Whether this validation is an edit candidate's (:data:`EDIT_CANDIDATE`)."""
+    context = info.context
+    return isinstance(context, Mapping) and bool(context.get("edit_candidate"))
 
 
 def declared_fills(declared: Parameter, present) -> dict[str, object]:

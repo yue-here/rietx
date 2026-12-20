@@ -99,6 +99,7 @@ either fine or broken depending on which seed the suite happened to pin.
 | `cr2wo6_hb2a` | `tests/data/gsas2_hb2a_cr2wo6_4K.dat` | characterisation | HFIR HB-2A constant-wavelength neutron (lambda 2.4067 A) Cr2WO6 at 4 K, below its ordering temperature, and its 150 K partner gsas2_hb2a_cr2wo6_150K.dat, above it -- the GSAS-II Magnetic-II tutorial pair, vendored verbatim.  No certified moment exists, so every row referenced to it is characterisation: a moment the report supports below T_N and refuses above it |
 | `lamno3_bt1` | `tests/data/gsas2_bt1_lamno3_50K.gsas` | characterisation | NIST BT-1 constant-wavelength neutron (lambda 1.5403 A, Cu(311)) LaMnO3 at 50 K, below its ordering temperature, with the tutorial's own structure file -- the GSAS-II Magnetic-I tutorial, vendored verbatim.  k = 0, and two magnetic groups index every line.  The tutorial quotes no moment, so every row referenced to it is characterisation: which group the data prefers, and the shape of the moment it carries |
 | `srm1976a_plate` | `tests/data/srm1976a_corundum_xpert.xy` | cross-code | NIST SRM 1976a sintered corundum plate, lab Cu Ka on a Philips/PANalytical X'Pert with X'Celerator, 2013; a genuinely textured flat specimen, committed with its solved TOPAS refinement (PO_Spherical_Harmonics at order 4).  The certificate certifies relative intensities on another instrument, not this texture, so every row referenced to it is cross-code |
+| `pbso4_rr` | `tests/data/gsas2_pbso4.gpx` | cross-code | The IUCr CPD Rietveld round robin on PbSO4, Hill (1992) J. Appl. Cryst. 25, 589-610 (doi:10.1107/S0021889892003649): one ILL D1A neutron pattern (lambda 1.909 A as given to the participants) and one Cu Ka Bragg-Brentano pattern of one specimen, the two histograms of the vendored GSAS-II tutorial project, read through the gsas2_gpx pattern reader.  The only published inter-laboratory spread of Rietveld parameters: 23 participants' 18 X-ray and 20 neutron refinements with 11 programs, each parameter's range, weighted mean (over 16 and 17 of them) and sigma_ext (Tables 7-9, hill1992_pbso4_round_robin.json).  Every reference is other programs' answers to the same data, so it is cross-code |
 | `acridine_ix` | `tests/data/cod_2242872.cif` | characterisation | Acridine form IX, C13H9N, P2_1/n, Stephens, Schur, Lapidus & Bernstein (2019) Acta Cryst. E75, 489: synchrotron capillary data at lambda 0.699789 A deposited with the structure in one CC0 COD file.  A molecular crystal refined as one rigid body and as free atoms; no row asserts against the deposited coordinates, cell or esds, which are another model's answer under another protocol (docs/DESIGN.md Rule 2), so every row referenced to it is about the body machinery, not the structure's accuracy |
 
 `consistency` is a fence, not a label: 11-BM calibrated its wavelength against
@@ -198,6 +199,22 @@ Caglioti/TCH pseudo-Voigt and true Voigt.
 Finger-Cox-Jephcoat axial divergence.
 
 **Verified by:** `test_the_refined_wavelength_recovers_xnds_calibration_error`, `test_the_symmetric_window_recovers_xnd_to_sub_ppm`
+
+**State:** not yet validated.
+
+### `monochromator_box`
+
+Monochromator box: the pseudo-Voigt convolved with a box of width |box_a + box_b tan theta|.
+
+**Verified by:** unit tests `tests/test_monochromator_box.py::test_closed_form_is_the_box_mean_of_the_pseudo_voigt`, `tests/test_monochromator_box.py::test_a_planted_box_is_recovered_in_one_stage`
+
+**State:** not yet validated.
+
+### `exponential_tail`
+
+One-sided tail: the pseudo-Voigt convolved with a truncated exponential whose length is a peak equation.
+
+**Verified by:** unit tests `tests/test_exponential_tail.py::test_the_kernel_is_the_convolution`, `tests/test_exponential_tail.py::test_tail_columns_alone_are_live_and_match_fd`
 
 **State:** not yet validated.
 
@@ -436,6 +453,14 @@ Chebyshev / P-spline background and air scatter.
 A measured (blank) background and its scale.
 
 **Verified by:** `test_a_measured_blank_beats_the_polynomial_and_the_fitted_hump`, `test_the_refined_scale_rejects_the_only_value_the_code_could_express`, `test_the_hand_set_scan_puts_the_minimum_where_the_scale_landed`, `test_a_longer_polynomial_eats_the_measured_scale`
+
+**State:** not yet validated.
+
+### `manual_background`
+
+A manual background through user-placed points.
+
+**Verified by:** `test_refined_points_across_the_halo_follow_the_measured_blank`, `test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds`, `test_held_clicked_points_are_read_and_none_is_named`; unit tests `tests/test_background_manual.py::test_the_cubic_rows_are_the_natural_spline_of_the_derivation`, `tests/test_background_manual.py::test_a_hundred_percent_step_reproduces_each_height_column`, `tests/test_background_manual.py::test_refined_points_recover_the_structure_on_broad_peaks`
 
 **State:** not yet validated.
 
@@ -821,7 +846,7 @@ A lab corundum cell set beside SRM 676a's certified cell, which was certified fo
 
 **Claims:** that the two axis descriptions of corundum's R lattice are one lattice: the cell ties hold bitwise through a fit on rhombohedral axes, and the hexagonal image of that answer equals the independently-fitted hexagonal answer
 
-**Referenced to:** ITA's rhombohedral/hexagonal relations for an R lattice (a_H = 2 a_R sin(alpha/2), c_H = a_R sqrt(3 + 6 cos alpha), V_H = 3 V_R) as the identity bar, and this package's own hexagonal-axes Le Bail fit of the same pattern from the same physical starting lattice as the own_result bar.  **No certificate claim**: the +-1e-3 band against SRM 676a is a sanity check that the fit found the right lattice, not a graded comparison — this is Le Bail with only w/u/v/x/y and lor_size free, deliberately looser than the Rietveld row above, which owns this specimen's certificate claim.  Registered because WP-1036 made the RHOMBOHEDRAL description representable at all; before it, c refined free of a and all three angles were locked, so this row could not have been written
+**Referenced to:** ITA's rhombohedral/hexagonal relations for an R lattice (a_H = 2 a_R sin(alpha/2), c_H = a_R sqrt(3 + 6 cos alpha), V_H = 3 V_R) as the identity bar, and this package's own hexagonal-axes Le Bail fit of the same pattern from the same physical starting lattice as the own_result bar.  **No certificate claim**: the +-1e-3 band against SRM 676a is a sanity check that the fit found the right lattice, not a graded comparison — this is Le Bail with only w/u/v/x/y and lor_size free, deliberately looser than the Rietveld row above, which owns this specimen's comparison with the certified cell.  Registered because WP-1036 made the RHOMBOHEDRAL description representable at all; before it, c refined free of a and all three angles were locked, so this row could not have been written
 
 **Measured:** a = b = c and alpha = beta = gamma bitwise after the fit; alpha walks 54.987 -> 55.287 from a 0.3 deg displacement (certificate 55.287); the two descriptions agree to 1.9e-9 (a) and 9.1e-9 (c) relative with Rwp equal to five decimals; V_H = 3 V_R to 1e-9; against the certificate a -326 / c -332 ppm, the same uniform d-scale systematic the Rietveld row measures at -314 / -284; Rwp 0.144, GoF 1.61.  1.9.0 read alpha 55.288, agreement 4.8e-10 and 4.9e-9, -328 / -336 ppm, Rwp 0.147 and GoF 1.64
 
@@ -1217,6 +1242,16 @@ A correction that provably cannot improve the fit, on real data. The whole of it
 
 **Measured:** Delta Rwp -3.4e-14, Delta a +2.0e-14 A, every Biso +0.016875 against a predicted 0.016875 (to 3e-9); 1.9.0 read 4.0e-9, -1.8e-11 A and +0.01687, before WP-2002's closing stage (#1085)
 
+#### `test_the_result_records_both_cuts_and_the_lines_above_60_degrees`
+
+`identity` `characterisation` · dataset `srm660a_capillary`
+
+**Claims:** the result's fit_range restates the suite's own limits against the file's range, and the stretch above the upper limit is reported with its share of the counts and its largest excess (WP-2075)
+
+**Referenced to:** the file's own first and last channels and the suite's limits (identity); the fitted count against len(result.two_theta); the largest excess above 60 deg against the same statistic below 2 deg and against the refined cell's LaB6 lines (characterisation)
+
+**Measured:** 116001 of 132992 points; above 60 deg: share 0.030, an 11.6 sigma excess at 62.82 deg
+
 #### `test_fit_quality_and_the_circular_cell`
 
 `characterisation` `ceiling` · dataset `srm660a_capillary`
@@ -1365,7 +1400,7 @@ Anisotropic strain, and the matrix's canonical inadmissibility result — an imp
 
 **Claims:** freeing the block on an isotropic specimen is inert, and both statistics say so at N/f^2 while Hamilton at the raw channel count blesses it
 
-**Referenced to:** Hamilton's R-ratio test at alpha = 0.05 and raw N **passes** a 0.25 % chi^2 improvement from three inert parameters, exactly as it passes brucite's 8.0 % one, on 7251 channels.  At N/f^2 (issue #270, WP-1417) both tests refuse it: Delta BIC -18.0 against brucite's +21.0.  The certificate-grade c/a is asserted not to move (rel=1e-4)
+**Referenced to:** Hamilton's R-ratio test at alpha = 0.05 and raw N **passes** a 0.25 % chi^2 improvement from three inert parameters, exactly as it passes brucite's 8.0 % one, on 7251 channels.  At N/f^2 (issue #270, WP-1417) both tests refuse it: Delta BIC -18.0 against brucite's +21.0.  The corundum c/a is asserted not to move (rel=1e-4)
 
 **Measured:** Delta BIC -18.1 at N/f^2 (-18.0 on 1.9.0) and Hamilton refuses; Hamilton at raw N says justified; c/a unmoved
 
@@ -1505,7 +1540,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** max_collinearity 1.0000 and separable=False on all ten sets over their 6-31 deg span.  Magnitude: PDF 43-1748 carries +0.080 deg and 46-1964 +0.058, not the quoted 0.10 -- so subtracting 0.100 overshoots to -0.020 and -0.043, which is why Table 5 does not show C as uniformly easier than A
 
-#### `test_a_certified_lab_pattern_indexes_and_is_graded_honestly`
+#### `test_a_lab_corundum_pattern_indexes_and_is_graded_honestly`
 
 `characterisation` `ceiling` · dataset `srm676a`
 
@@ -1663,7 +1698,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 `certificate` `characterisation` · dataset `srm660c`
 
-**Claims:** an assumed matching allowance costs the relative weighting the peak fitter measured, which is why declaring a shift template recovers corundum's certificate and not this one's
+**Claims:** an assumed matching allowance costs the relative weighting the peak fitter measured, which is why declaring a shift template brings corundum's c/a to SRM 676a's certified ratio and does not bring this one's cell to its certificate
 
 **Referenced to:** The displacement is PREDICTED, parameter-free, from NIST's own recorded -0.07877 mm at R = 217.5 mm through model.corrections.displacement_shift_deg: +0.0415 deg cos theta.  fit_shift_model weights by each line's own sigma; the search adds DEFAULT_UNKNOWN_SHIFT_DEG = 0.05 deg in quadrature to every sigma, which is flat
 
@@ -1761,7 +1796,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Claims:** the cross-code cell is reachable, every engine agrees on it, it leads the ranking because of that agreement and not because the panel prefers it, and the gate declines it anyway
 
-**Referenced to:** GSAS's own converged FAP.EXP cell for this exact pattern.  The band is 500 ppm, NOT the refinement suite's +-300: an indexed cell has no displacement parameter and absorbs the displacement instead, worth a measured 127 ppm on SRM 660c and ~180 on SRM 676a.  The row asserts MEMBERSHIP and REFUSAL rather than rank, because writing it as 'rank 0 is the answer' would mean tuning the panel on a dataset whose reference is another code's fit
+**Referenced to:** GSAS's own converged FAP.EXP cell for this exact pattern.  The band is 500 ppm, NOT the refinement suite's +-300: an indexed cell has no displacement parameter and absorbs the displacement instead, worth a measured 127 ppm on SRM 660c and ~180 on the round-robin corundum.  The row asserts MEMBERSHIP and REFUSAL rather than rank, because writing it as 'rank 0 is the answer' would mean tuning the panel on a dataset whose reference is another code's fit
 
 **Measured:** a +131 ppm, c +410 ppm, found by EVERY engine, 130 of 135 lines (1.9.0: +123 and +414 ppm, 131 of 136, before the peak picker's changes ahead of #1050 took one line from the usable list).  Ranked FOURTH until WP-1046, below three cells 966-1396 ppm out that index 152 and score a higher M20 (today's single-engine cells scoring a higher M20 are 607-1028 ppm out and index 110-119); it leads since, because those three are one engine's and corroboration is the ranking's first key.  The panel was NOT touched and still prefers a wrong cell -- the row now pins that directly.  best_or_none() None and nothing reaches high, which is the half that did not move
 
@@ -2059,6 +2094,48 @@ The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, 
 
 **Measured:** four PNGs to tests/output/si640c_blank_{held,free}[_halo].png
 
+#### `test_refined_points_across_the_halo_follow_the_measured_blank`
+
+`own_result` · dataset `si640c`
+
+**Claims:** seventeen refined points, six of them across the container halo, draw the curve the measured blank draws, and the structural answer and its esds are the blank arm's
+
+**Referenced to:** this package's measured-blank arm on the same channels (run 4736 at its refined scale 0.84 plus three Chebyshev terms), read in 1 deg bins since the blank's own sigma/I is 8-17 % a channel.  That curve's level is fitted, so it is another result of this package and not a measurement
+
+**Measured:** 1 deg bins: rms 4.41 % over 2-50 deg, every halo bin (2-7 deg) within 8.64 % (bar 10 %), the largest bin 14.8 % at 7-8 deg; Biso 0.42428(442) against 0.42165(426), 0.6 of its esd; lambda +30.67(110) ppm against +30.55(105); Berar-Lelann 3.13 against 2.98.  [dev] venv, win32 x86-64
+
+#### `test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds`
+
+`characterisation` `own_result` · dataset `si640c`
+
+**Claims:** the curve follows only what the points sample: twelve even points pass under the halo, which leaves Biso where it was and widens its esd through the serial correlation of the residual
+
+**Referenced to:** the seventeen-point arm and the measured-blank arm on the same channels; the mechanism is the Berar-Lelann factor each fit reports (Statistics.esd_inflation)
+
+**Measured:** the click aimed at 6.36 deg lands at 7.81 deg, past the (111), so no point lies in the halo; halo bins 23.3 % under at 5 deg, rms 17.3 % against 4.4 %; Biso 0.42267(1935), within its esd of the blank arm; esd 4.4x the seventeen-point arm's, Berar-Lelann 11.61 against 3.13.  [dev] venv, win32 x86-64
+
+#### `test_held_clicked_points_are_read_and_none_is_named`
+
+`characterisation` `own_result` · dataset `si640c`
+
+**Claims:** on a sharp synchrotron pattern, held clicked points are named as held, each reading sits near zero, and none is named above the data
+
+**Referenced to:** the held-point reading's own definition (the mean of (obs - calc)/sigma over 21 channels, in standard errors) recomputed from the result's arrays, against the warning's cut of -15; Biso against the measured-blank arm
+
+**Measured:** 17 of 17 heights held; the lowest reading -0.8; no BACKGROUND_POINT_ABOVE_DATA; Biso 0.41633(1321) against 0.42165(426), 0.4 of its esd; the held curve passes under the halo's crest, which the difference curve shows and no point reading does.  [dev] venv, win32 x86-64
+
+**Diagnostics:** `BACKGROUND_POINTS_HELD`, `BACKGROUND_POINT_ABOVE_DATA` asserted *absent*
+
+#### `test_the_manual_arms_render`
+
+`ceiling` · dataset `si640c`
+
+**Claims:** the three manual arms render, each with the halo window below the (111)
+
+**Referenced to:** existence, not a number -- a ceiling row
+
+**Measured:** six PNGs to tests/output/si640c_manual_{halo,even,held}[_halo].png
+
 #### `test_the_fit_renders`
 
 `ceiling` · dataset `si640c`
@@ -2130,6 +2207,16 @@ The second moment dataset, and the k = 0 case: LaMnO3 at 50 K on BT-1, from the 
 ### `tests/test_acceptance_srm1976a_texture.py`
 
 The spherical-harmonics texture (WP-1960) on a sintered NIST SRM 1976a corundum plate, against the solved TOPAS refinement committed beside the pattern, coefficient by coefficient (#131).  TOPAS states no normalisation, so the conversion is measured: the n = 0 terms close at ratio 1 and two other readings are excluded.  The one n != 0 term is zero in both codes, so its factor, sign and azimuth wait for a forward TOPAS run (WP-1973).
+
+#### `test_the_result_records_the_range_cut_below_20_degrees`
+
+`identity` `characterisation` · dataset `srm1976a_plate`
+
+**Claims:** the result's fit_range restates the suite's limits (the upper one clipped to the scan's end) and reports the stretch below 20 deg with its share of the counts and its level at the cut (WP-2075)
+
+**Referenced to:** the file's own first and last channels and the suite's limits (identity); statistics.n_points; the level at the cut against the fitted channels' median, and no corundum reflection listed below the cut (characterisation)
+
+**Measured:** 11793 of 13528 points; below 20 deg: share 0.225, level at the cut 2.80x the fitted median
 
 #### `test_the_protocol_matches_before_any_number_is_compared`
 
@@ -2299,6 +2386,58 @@ WP-1806: the rigid body on acridine form IX (COD 2242872, CC0), whose synchrotro
 
 **Measured:** 1.4153 A against 1.4154 A, 7e-5 A apart (bar 1e-3 A)
 
+### `tests/test_acceptance_pbso4_round_robin.py`
+
+WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the **inter-laboratory reference** for refined parameters.  Both round-robin patterns, read from the vendored GSAS-II project through the gsas2_gpx pattern reader, are refined from the published single-crystal model under a protocol frozen in the module docstring, and every cell edge, coordinate and B is asserted against the envelope the 16 X-ray and 17 neutron refinements bracket: inside their range and within 3 of their own standard deviations of their mean.  Two of Hill's qualitative findings ride on top: a physical axial model raises the neutron cell toward the X-ray cell, and a joint fit measures the neutron wavelength above the nominal 1.909 A, where Hill's cells put it.  No esd is compared with the spread: Hill's spread is one dataset refined many ways, not replicate measurements.
+
+#### `test_every_table7_value_lies_inside_the_participants_envelope`
+
+`characterisation` `ceiling` · dataset `pbso4_rr`
+
+**Claims:** a single-radiation refinement from the published single-crystal model, neutron and X-ray each, puts every cell edge, coordinate and B of Hill's Table 7 inside the participants' range and within 3 spreads of their weighted mean
+
+**Referenced to:** Hill (1992) Table 7 p. 601: the range and the weighted mean of 16 X-ray and 17 neutron refinements; a spread is sigma_ext*sqrt(n) (Table 8), the participants' own standard deviation, so 3 spreads passes a participant-like fit on all 19 values with probability ~95 %.  The participants' protocols varied, so the bar is their spread and the comparison is a characterisation, not a validation
+
+**Measured:** neutron 19/19 inside, worst 1.52 spreads (O3 x); X-ray 19/19 inside, worst 1.26 spreads (B O1); bar 3 spreads
+
+#### `test_the_agreement_indices_are_a_participants`
+
+`ceiling` · dataset `pbso4_rr`
+
+**Claims:** Rwp and GoF of each single-radiation fit inside Table 5's participant ranges
+
+**Measured:** neutron Rwp 4.27 % in 2.4-12.3, GoF 2.20 in 1.0-3.1; X-ray Rwp 9.36 % in 8.2-20.0, GoF 1.94 in 1.3-7.4
+
+#### `test_an_axial_model_raises_the_neutron_cell_towards_the_xray_cell`
+
+`characterisation` · dataset `pbso4_rr`
+
+**Claims:** freeing the FCJ axial model (one SH/L) on the neutron pattern raises every cell edge toward, and not past, the X-ray mean cell, while the values stay inside the neutron range: Hill's Simpson's-rule finding
+
+**Referenced to:** Hill (1992) p. 605: the participants who modelled the detector-height asymmetry physically reported larger neutron cells, nearer the X-ray ones; the X-ray mean cell of Table 7 is the ceiling.  The participants' protocols varied, so the bar is their spread and the comparison is a characterisation, not a validation
+
+**Measured:** each edge +0.08 %; b and c then 5.5 spreads above the neutron mean, still inside its range
+
+#### `test_the_joint_fit_finds_the_wavelength_hill_back_calculated`
+
+`characterisation` · dataset `pbso4_rr`
+
+**Claims:** a joint neutron + X-ray fit with the X-ray wavelength held and the neutron one free measures lambda_N inside the band Hill's own cells imply, and above the nominal 1.909 A by more than 10 esd
+
+**Referenced to:** Hill (1992) p. 605 ('closer to 1.912 A'); the band is 1.909 * (X-ray mean edge) / (neutron edge) over every neutron edge in Table 7's range, 1.91083-1.91290 A.  The participants' protocols varied, so the bar is their spread and the comparison is a characterisation, not a validation
+
+**Measured:** lambda_N 1.91252(5) A
+
+#### `test_the_blocked_joint_solve_lands_on_the_dense_answer`
+
+`own_result` · dataset `pbso4_rr`
+
+**Claims:** the same joint neutron + X-ray fit with its Jacobian forced dense and forced blocked lands every free parameter within 0.01 esd of the other arm, the esds within 1e-3 relative and the same diagnostics, with its smallest equilibrated eigenvalue over 1e6 times the pseudo-inverse cut
+
+**Referenced to:** the dense arm of the same fit (WP-2017 group D): two arithmetic routes of one model, so the bar is a verification of the blocked layout, not of PbSO4
+
+**Measured:** worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp 2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11
+
 ## The one default this matrix decided
 
 `Source.dispersion` shipped opt-in through v0.6 so that landing it did not
@@ -2366,3 +2505,5 @@ should know about before trusting a number, each with what would close it.
 - **Windows passes, once, and nothing keeps it that way.** Probed on a throwaway branch 2026-07-29: the fast suite is 982 passed / 115 skipped / 0 failed on windows-latest with Python 3.13.  Getting there fixed one real bug — write_qpa_table handed csv.writer output, which already ends \r\n, to write_text, so text mode translated each \n again and every row ended \r\r\n, i.e. corrupt CSV for Windows users and invisible on POSIX — plus every text read/write in the tree now names encoding=utf-8, since the default is cp1252 there and UTF-8 here.  tests/test_portability.py guards both by AST.  But **no scheduled job runs Windows**, so this is a point measurement, not a supported platform, and pyproject claims no OS classifier.
 
 - **CI reports; it does not gate.** Branch protection needs a paid plan or a public repository, so nothing stops a red push landing on main today.  Every number in this document was produced by a green tree, but the enforcement that would keep it that way arrives with the v1.0 release (WP-1003).
+
+- **The manual background is not yet validated.** Its real-data rows compare it with the measured-blank arm on SRM 640c (WP-2382), and that arm's level is fitted: the blank's scale (0.84) and three Chebyshev terms.  So they verify the curve against another of this package's backgrounds.  What would close it: a background known without a refinement, such as an empty-container scan at the specimen scan's own monitor count with the specimen's transmission measured, so that its scale is computed rather than fitted.

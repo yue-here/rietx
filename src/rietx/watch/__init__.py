@@ -30,9 +30,8 @@ should be stopping things.
 
 **Neither verb touches the project the fit is writing.** Stopping writes into
 the *run* directory. The GUI launch copies the project first and opens the
-copy, because there is no read-only way to open one and two appenders on one
-``history.jsonl`` is the interleaving WP-1403 separated the run directories to
-avoid. The copy is frozen at the click and never follows the fit.
+copy, because the fit holds the project and a project has one writer (WP-2397).
+The copy is frozen at the click and never follows the fit.
 
 **A click here raises in another process.** That is the sharpest fact in this
 module: a fit that did not ask to be cancellable is cancellable, and a script
@@ -65,7 +64,7 @@ import urllib.parse
 from pathlib import Path
 
 from .. import runs as runs_mod
-from .._about import DIST_NAME, PROJECT_SUFFIX
+from .._about import DIST_NAME, PROJECT_SUFFIX, RUNS_DIR_NAME, STATE_DIR_NAME
 from ..viz import theme as theme_mod
 from ..viz.chart import CHART_DIR, CHART_FILES
 
@@ -355,10 +354,8 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             except ValueError:                      # pragma: no cover - Windows
                 where = str(project)
             # `--scratch`, always: the run this row is about is *writing* that
-            # project, and there is no read-only way to open one — `Project.open`
-            # appends a head annotation before any verb runs (WP-1428). Without
-            # the flag this row hands a reader the one command that puts a
-            # second appender on a `history.jsonl` a fit is still growing.
+            # project, so without the flag the command is refused until the fit
+            # ends (WP-1428, WP-2397).
             row["gui_command"] = f"{DIST_NAME} gui --scratch {where}"
         return row
 
@@ -449,8 +446,13 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
                     run.path / runs_mod.EVENTS_FILE,
                     _int("offset") or 0, inode=_int("inode"),
                     max_events=_limit(), from_end=from_end))
+                # the inode travels as a string: an NTFS file id passes 2**53,
+                # past what a javascript number holds exactly, so a page that
+                # echoed it as a number sent back a different file and read
+                # a reset on every poll (WP-2385)
+                inode = None if tail.inode is None else str(tail.inode)
                 self._json({"events": tail.events, "offset": tail.offset,
-                            "inode": tail.inode, "reset": tail.reset,
+                            "inode": inode, "reset": tail.reset,
                             "bad_lines": tail.bad_lines, "size": tail.size,
                             "skipped": tail.skipped,
                             "skipped_bytes": tail.skipped_bytes})
@@ -623,13 +625,9 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
     def _open_gui(self, run_id: str) -> None:
         """Start a GUI on a throwaway copy of this run's project (WP-1428).
 
-        A **copy**, and never the project itself. There is no read-only way to
-        open one: ``Project.open`` appends a head annotation before any verb
-        runs, every verb after that appends more, and the fit is appending to
-        the same ``history.jsonl`` at every stage. Two appenders on one log is
-        the interleaving WP-1403 separated the run directories to avoid, and
-        this log has no such separation. So the copy is the whole safety
-        argument, and ``--scratch`` is not a convenience here.
+        A **copy**, and never the project itself: the fit holds the project, and
+        a project has one writer (WP-2397). So ``--scratch`` is not a
+        convenience here.
 
         The copy is frozen at the click. It cannot follow the fit — the GUI's
         live panel reads an in-process ring, which is why ``rietx watch``
@@ -800,6 +798,38 @@ def _launch_gui(project: Path) -> dict:
                      f"{GUI_BOOT_TIMEOUT:.0f} s"}
 
 
+def _configured_root_elsewhere(directory: Path) -> Path | None:
+    """The process's configured runs root, when it lies outside ``directory``.
+
+    With :data:`~rietx._about.RUNS_DIR_ENV` set (or :func:`runs.set_root
+    <rietx.runs.set_root>` called), a plain fit records there and not under
+    the working directory, so a ``watch`` that defaulted to the working
+    directory would list none of it (WP-1950). The banner names it rather
+    than the default moving: a project in the working directory still
+    records into its own ``live/``, and silently swapping which directory is
+    scanned would hide those.
+
+    Quiet only where the scan is sure to list the root: the directory itself,
+    or its ``.rietx/runs``. Anywhere else under it may sit below a dotted or
+    pruned directory, or past the depth bound, which ``discover`` never
+    enters, so the line is printed. A root that cannot even be resolved is
+    no reason to stop a viewer, and prints nothing; nor does a process with
+    recording switched off, where a fit records nowhere.
+    """
+    if not runs_mod.enabled():
+        return None
+    try:
+        root = runs_mod.configured_root()
+        if root is None:
+            return None
+        resolved = root.resolve()
+    except (RuntimeError, OSError):
+        return None
+    if resolved in (directory, directory / STATE_DIR_NAME / RUNS_DIR_NAME):
+        return None
+    return root
+
+
 def serve(directory: str | Path | None = None, *, port: int = 8899,
           open_browser: bool = False, block: bool = True,
           allow_cancel: bool = True, allow_gui: bool = True):
@@ -825,6 +855,7 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
     really about: a reader who is not the person who should be stopping things,
     which is a situation you know about beforehand.
     """
+    defaulted = directory is None
     directory = Path.cwd() if directory is None else Path(directory)
     if not directory.is_dir():
         raise FileNotFoundError(f"{directory} is not a directory")
@@ -843,6 +874,10 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
     found = index.runs()
     print(f"rietx watch: {len(found)} run(s) under {directory}")
     print(f"             {url}  (Ctrl-C to stop)")
+    elsewhere = _configured_root_elsewhere(directory) if defaulted else None
+    if elsewhere is not None:
+        print(f"             a fit here records under {elsewhere} "
+              f"({DIST_NAME} watch {elsewhere} lists those)")
     # Read off both flags, because they are two. `--read-only` clears the pair
     # and this line then reads as it always did; a caller that declines one of
     # them gets a banner that is true rather than one that names the other.
