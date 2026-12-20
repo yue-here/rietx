@@ -142,7 +142,5 @@ because an amorphous hump, an unmodelled broad crystalline phase and line
 tails broader than the drawn profile give the same between-peak signature as
 a too-stiff background, and bending the background over any of the three
 **hides** it while improving every statistic. `add_impurity_phase` rides in
-its `alternatives` for that reason, and each names the other. The two
-`refine_sample_*_broadening` kinds ride there too: tails that decay away from
-each line are the profile's Lorentzian width; a hump ignores the lines. If you add the
+its `alternatives` for that reason, and each names the other. If you add the
 flexibility anyway, read any QPA as fractions of the crystalline content you did model.
