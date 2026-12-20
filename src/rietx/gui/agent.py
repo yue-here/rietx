@@ -147,7 +147,8 @@ def turns(tree: "RefinementTree", head: str | None) -> list[dict]:
     """The history folded into the panel's rows, oldest first (WP-2398).
 
     A turn is one proposal, the steps of one ``fit`` or ``run_stage`` call, or a
-    run of edits each made on the last.  ``who`` is ``"agent"``, ``"person"`` or
+    run of edits each made on the last.  Steps of fits older than the call's mark
+    are one turn while they go on from each other.  ``who`` is ``"agent"``, ``"person"`` or
     ``None`` where the steps do not say.  Rwp is before and after the turn, both
     ``None`` where its fit and the one before counted different channels.
     ``freed`` and ``held`` count the parameters refined after it that were not
@@ -162,7 +163,8 @@ def turns(tree: "RefinementTree", head: str | None) -> list[dict]:
         node = tree.nodes[node_id]
         key = _turn_key(node, proposed)
         on = (groups and keys[-1] == key
-              and (key[0] != "edits" or node.parents[:1] == [groups[-1][-1].id]))
+              # nothing but the line says these steps belong together
+              and (key[2] is not None or node.parents[:1] == [groups[-1][-1].id]))
         if on:
             groups[-1].append(node)
         else:

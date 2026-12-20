@@ -151,6 +151,17 @@ def test_one_press_of_refine_is_one_turn_and_a_proposal_another(window):  # noqa
     assert offer["rwp_after"] is None  # it ran no fit
 
 
+def test_edits_made_from_two_places_are_two_turns(window):  # noqa: F811
+    session, _, _ = window
+    start = _head(session)
+    session.params_patch({"values": {"instrument.zero_shift": 0.01}})
+    session.history_checkout({"node_id": start})
+    session.params_patch({"values": {"instrument.zero_shift": 0.02}})
+    *_, left, here = _turns(session)
+    assert [(t["kind"], len(t["nodes"]), t["current"]) for t in (left, here)] == [
+        ("edits", 1, False), ("edits", 1, True)]
+
+
 def test_a_released_hold_is_named_on_the_proposal(window):  # noqa: F811
     session, state, _ = window
     path = next(r.path for r in session.project.refinement.parameters() if r.refinable)
