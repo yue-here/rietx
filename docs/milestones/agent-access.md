@@ -41,7 +41,7 @@ out of it.
 | 1 Watch | the GUI as a live viewer of a project an agent is refining, refinement switched off | 2391 |
 | 2 Offer | a script finds the open window, reads its fit, works in a copy and offers the result as a branch | [2390](../wp/2390-an-agent-offers-its-work-to-an-open-window.md) |
 | 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | 2390 § Follow-ons, A and B |
-| 3a Two modes | approval or auto, set by the person in the window | 2392 |
+| 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
 | 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | 2390 § Follow-ons, C |
 | 5 A door with a key | every route asks for a token, one check in front of all of them; `attach` loses its provisional mark only after it | 2390 § Follow-ons, D |
 | 6 The extension | the Claude Desktop extension, for people who do not use Python | 2390 § Follow-ons, E |
@@ -63,8 +63,9 @@ key, the offer and what the page shows of it.
    Approval is the default: the branch waits and the person's fit does not move. The person
    sets the mode in the window, and the agent never does. Auto adds the same branch and makes it
    current, with the old fit one step away in History. Auto asks instead when the person has
-   edits they have not applied or a fit running. The history only grows, so a proposal left
-   alone stays in it.
+   edits they have not applied or a fit running, has gone on to another step, or has already
+   left what the proposal builds on. The history only grows, so a proposal left alone stays in
+   it.
 4. **The names are `rietx.gui.attach`, `AttachedGui` and `propose`.** Asked "Use attach,
    AttachedGui and propose?" on 2026-12-19, the maintainer answered "Yes, use those". The reason
    is in WP-2390 § Context.
@@ -119,8 +120,7 @@ step today, and so does an agent that fits a project a person then opens. It is 
 
 **The order, as ruled on 2026-12-19 after the prototype.** The maintainer lifted his hold on
 WP-2391 and WP-2392 ("go on everything") and expects "more testing to work out all of the
-kinks". WP-2392 merges first, since the panel builds on it, with a proposal marked accepted
-once and not at every later move to its line. Row C follows. Then the panel: the three `notes`
+kinks". WP-2392 came first, since the panel builds on it. Row C follows. Then the panel: the three `notes`
 keys, the feed tab with its note states, and settings in a proposal. WP-2391 follows for
 many-pattern work, showing an agent's series in the Series workflow's graphs. The extension is
 last. The sections below say what the prototype and his later rulings changed in each.

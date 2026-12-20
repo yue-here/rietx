@@ -498,6 +498,15 @@ def test_the_order_is_strongest_evidence_first():
     assert "COMM" in PROJECT_FORMATS[text.index("fullprof_pcr")].sniff
 
 
+def test_the_pcr_sniff_states_the_count_its_matcher_tests():
+    """``capabilities()`` quotes the ``sniff`` string, and the matcher counts
+    ``len(fullprof._CONTROL_FIELDS)`` integers, so the string is built from
+    the same tuple rather than spelled by hand (#2189 review, follow-up 2)."""
+    from rietx.io.projects import fullprof
+    sniff = next(f for f in PROJECT_FORMATS if f.name == "fullprof_pcr").sniff
+    assert f"the {len(fullprof._CONTROL_FIELDS)}-integer control line" in sniff
+
+
 def test_the_sniff_budgets_differ_by_kind_not_by_taste():
     """A first-line test needs ``HEAD_BYTES``; a keyword scan needs more.
 

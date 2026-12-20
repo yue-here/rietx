@@ -353,6 +353,11 @@ export const api = {
     call("POST", "/api/report/apply", paths ? { kind, paths } : { kind }),
 
   history: () => call("GET", "/api/history"),
+  /** What becomes of an agent's proposals, and the one to say something about (WP-2392). */
+  agent: () => call("GET", "/api/agent"),
+  agentMode: (mode: "approval" | "auto") => call("POST", "/api/agent/mode", { mode }),
+  agentAnswer: (nodeId: string, answer: "accept" | "decline" | "go_back" | "keep") =>
+    call("POST", "/api/agent/answer", { node_id: nodeId, answer }),
   checkout: (nodeId: string) => call("POST", "/api/history/checkout", { node_id: nodeId }),
   /** Checkout **plus** a tag: this DAG has only `head` and tags, so "branch"
    *  names a fork point rather than creating a ref (WP-1008). */

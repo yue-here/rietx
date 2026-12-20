@@ -75,6 +75,9 @@ export interface RunState {
     } | null;
   };
   project: string | null;
+  /** What an agent's proposals do here, and a count that rises when the page
+   *  has something new to ask `GET /api/agent` (WP-2392). */
+  agent?: { mode: "approval" | "auto"; n: number };
   head: string | null;
 }
 
