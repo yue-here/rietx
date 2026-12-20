@@ -1134,7 +1134,10 @@ def test_a_typed_cell_refuses_rietveld_rather_than_overriding_it(blank, tmp_path
     # and the default is rietveld, so leaving it out is the same refusal
     assert client.post("/api/project/new", body)[0] == 400
     assert not (tmp_path / "rietveld.rex").exists()
-    assert client.post("/api/project/new", {**body, "mode": "pawley"})[0] == 200
+    status, payload = client.post("/api/project/new", {**body, "mode": "pawley"})
+    assert status == 200, payload
+    # the phase carries the choice and the whole-fit mode stays (WP-2393)
+    assert payload["method"] == "pawley" and payload["doc"]["mode"] == "rietveld"
 
 
 def test_a_file_that_does_not_parse_leaves_nothing_behind(blank, tmp_path):
@@ -3910,6 +3913,7 @@ def test_mutating_verbs_refuse_while_a_run_is_in_flight(blocked):
             # deliberately an *invalid* body: the state refusal has to outrank
             # the body complaint, or the user debugs the wrong thing
             ("PATCH", "/api/structure", {"structure": {"phases": []}}),
+            ("POST", "/api/structure/method", {}),
             ("POST", "/api/export/cif", {}),
             ("GET", "/api/report", None),
             # …and the state refusal outranks "there is no result to apply to",
@@ -6684,3 +6688,22 @@ def test_a_species_is_looked_up_for_the_projects_own_radiation(text, xray, neutr
             with pytest.raises(GuiError, match="form factor" if kind == "xray_cw"
                                else "scattering length"):
                 _named_structure(ref, typed)
+
+
+def test_an_edit_wakes_the_state_stream(blank, tmp_path, pattern_file):
+    """The window learns the head from the state frame (WP-2393).  Left to the
+    stream's own timeout, ⌘Z within a second of an edit restored the model and
+    left the edit on screen."""
+    session, client = blank
+    _open(session, tmp_path / "wake.rex", pattern_file)
+    _, cursor, _, key = session.follow(0, "", timeout=0)
+    got: list = []
+    # 60 s is a runaway guard: the edit wakes it in milliseconds
+    waiting = threading.Thread(
+        target=lambda: got.append(session.follow(cursor, key, timeout=60)), daemon=True)
+    waiting.start()
+    status, answer = client.post("/api/structure/method", {"phase": 0, "method": "pawley"})
+    assert status == 200, answer
+    waiting.join(20)
+    assert got, "the edit left the stream asleep"
+    assert got[0][2]["head"] == answer["node_id"]

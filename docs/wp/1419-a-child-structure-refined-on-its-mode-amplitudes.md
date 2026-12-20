@@ -161,6 +161,28 @@ the transposed rotation set is a group too and passes any dimension count.
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#286): Mike's ruling on C4b, the
+  per-block verdict, is recorded here.** Ruled by Mike on #286 (2026-11-27),
+  answering the 2026-10-22 questions 1-4 under the 2026-11-22 delegation of
+  distortion modes to him. (1) The gate is each block's ΔBIC with the block
+  held at zero, at N_eff = N/f²; T² and Λ are reported and decide nothing.
+  (2) The bar is `SOLVE_TIE_DELTA_BIC` (6.0) itself;
+  `DISTORTION_SUPPORT_DELTA_BIC` and `DISTORTION_SUPPORT_ALPHA` are dropped.
+  (3) No warning ships: no `DISTORTION_MODE_UNSUPPORTED`. (4) The verdict
+  goes on C4a's `DistortionBlockTest` row as
+  `Literal["supported", "undecided"] | None` with a `reason`, and
+  `DistortionSupport` is dropped; `None` means no verdict was given. Each row
+  also carries the raw cost, the divisor, Λ and its p, a collinearity number
+  with `collinearity_partners`, and the pre-restart and reduced-child rows
+  (the reduced child runs by default for ΔBIC ≤ 0 and Λ p ≥ 0.05). The
+  on-request magCIF release of the file group's freedoms rides on 4b.
+  Landed: the numbers-only machinery PR #1916, and PR #2024 (amplitudes read
+  against the stated parent cell, per Mike's 2026-12-04 comment). Remains:
+  the verdict and reason, their help entries, the magCIF release call, the
+  analytic column, and their tests. Mike said he would file one issue on a
+  single verdict spelling across `SupercellCheck`, the moment family and
+  these rows. Checked at `286820c77`: no `undecided` in `src/`.
+
 - **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
   measurement of the agent-written tests): six results of the distortion-mode code no fast
   test checks, and two wordings of one message (PR #1998, #2011, #2058).** WP-2374 planted
