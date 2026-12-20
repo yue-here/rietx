@@ -46,6 +46,7 @@ from .store import (
     fingerprint,
     read_numbered_records,
     refuse_existing_log,
+    set_aside,
     torn_file,
     write_records,
 )
@@ -695,6 +696,8 @@ class RefinementTree:
     def save(self, path: str | Path) -> None:
         if self.path is not None and Path(path) == self.path:
             self._check_writer()
+            if self._end.torn:      # the rewrite below would drop it
+                set_aside(self.path, self._end.torn)
         write_records(path, self.records())
         self.path = Path(path)
         self._end = LogEnd(size=self.path.stat().st_size)

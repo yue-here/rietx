@@ -452,3 +452,152 @@ def test_the_claim_goes_with_a_renamed_project_and_stays_out_of_a_copy(rex, tmp_
     session.params_patch({"values": {ZERO: 0.01}})
     session.project_close()
     assert not (moved / _writer.WRITER_FILE).exists()
+
+
+def test_a_rename_that_another_program_crosses_still_follows_the_folder(rex, tmp_path, other,
+                                                                        monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    session, crossing = GuiSession(state_dir=tmp_path / "state"), other(rex)
+    session.project_open({"path": str(rex)})
+    move = shutil.move
+
+    def crossed(source, target):
+        assert crossing("c = _writer.hold(path, program='window')") == "ok"
+        return move(source, target)
+
+    monkeypatch.setattr(shutil, "move", crossed)
+    moved = Path(session.project_rename({"name": "renamed"})["path"])
+    assert session.params_patch({"values": {ZERO: 0.01}})["head"] == "n0001"
+    assert ids(moved) == ["n0000", "n0001"]
+    assert session.events_since(0)["stopped"] is None
+    session.close()
+
+
+def test_a_look_that_a_rename_overtakes_is_no_loss(rex, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    session = GuiSession(state_dir=tmp_path / "state")
+    session.project_open({"path": str(rex)})
+    project = session.project
+
+    def overtaken():
+        monkeypatch.undo()
+        monkeypatch.chdir(tmp_path)
+        session.project_rename({"name": "renamed"})
+        raise rx.ProjectInUseError("the history is no longer there")
+
+    monkeypatch.setattr(project, "_check_writer", overtaken)
+    session._look_for_writer()
+    assert session._stopped is None
+    session.close()
+
+
+def test_a_disk_that_does_not_answer_is_a_refusal_or_nothing(rex, tmp_path, monkeypatch):
+    session = GuiSession(state_dir=tmp_path / "state")
+    is_file = Path.is_file
+
+    def refused(path):
+        if path.parent == rex:
+            raise PermissionError(13, "Permission denied", str(path))
+        return is_file(path)
+
+    with monkeypatch.context() as m:
+        m.setattr(Path, "is_file", refused)
+        with pytest.raises(GuiError, match="Permission denied"):
+            session.project_open({"path": str(rex)})
+    session.project_open({"path": str(rex)})
+    with monkeypatch.context() as m:
+        m.setattr(Path, "is_file", refused)
+        assert session.events_since(0)["stopped"] is None
+    session.close()
+
+
+def test_a_claim_written_again_is_never_without_its_lock(rex, other, monkeypatch):
+    claim, second = _writer.hold(rex, program="window"), other(rex)
+    replace = os.replace
+
+    def look(*args):
+        said = second("_writer.check(path)")
+        assert said[:2] == ["ProjectInUseError", "PROJECT_IN_USE"]
+        return replace(*args)
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "replace", look)
+        _writer.readdress(claim, "http://127.0.0.1:1/")
+    with monkeypatch.context() as m:        # a full disk: the old claim stands
+        m.setattr(os, "replace", lambda *_: (_ for _ in ()).throw(OSError("full")))
+        _writer.readdress(claim, "http://127.0.0.1:2/")
+    assert second("_writer.check(path)")[1] == "PROJECT_IN_USE"
+    _writer.release(claim)
+    assert second("_writer.check(path)") == "ok"
+
+
+def test_a_claim_somebody_is_reading_is_still_removed(rex, monkeypatch):
+    """Windows removes no file that is open, and another window reads this one."""
+    claim, unlink, tries = _writer.hold(rex, program="fit.py"), Path.unlink, []
+
+    def busy(path, **kw):
+        tries.append(path)
+        if len(tries) < 3:
+            raise PermissionError(13, "in use")
+        return unlink(path, **kw)
+
+    monkeypatch.setattr(Path, "unlink", busy)
+    _writer.release(claim)
+    assert not (rex / _writer.WRITER_FILE).exists()
+
+
+def test_a_log_saved_over_itself_keeps_its_half_line(torn):
+    log, whole, start = torn
+    log.write_bytes(whole[:start] + b'{"rec')
+    tree = rx.RefinementTree.load(log)
+    tree.save(log)
+    assert log.with_name("history.jsonl.torn").read_bytes() == b'{"rec'
+
+
+# ----------------------------------------------------------------------
+# a verb of many fits, and a script beside two windows
+# ----------------------------------------------------------------------
+def test_a_profile_holds_the_project_between_its_refits(rex, other, monkeypatch):
+    """Taken between two, the log would stay at a pinned refit, as its head."""
+    project, second, said = Project.open(rex), other(rex), []
+    project.fit()
+    head, run_stage = project.history.head, rx.Refinement.run_stage
+
+    def then_asked(self, *args, **kw):
+        result = run_stage(self, *args, **kw)
+        said.append(second("_writer.check(path)"))
+        return result
+
+    monkeypatch.setattr(rx.Refinement, "run_stage", then_asked)
+    path = next(r.path for r in project.parameters() if r.vary)
+    project.refinement.profile_interval(project.data, path)
+    assert len(said) > 1
+    assert all(s != "ok" and s[1] == "PROJECT_IN_USE" for s in said)
+    assert second("_writer.check(path)") == "ok"
+    assert Project.open(rex).history.head == head
+
+
+def test_an_action_nobody_could_try_is_not_rejected(rex, other):
+    from types import SimpleNamespace
+
+    from rietx.report import predict_then_verify
+
+    project = Project.open(rex)
+    project.fit()
+    assert other(rex)("c = _writer.hold(path, program='window')") == "ok"
+    action = SimpleNamespace(kind="refine_zero_shift", parameter_paths=[ZERO],
+                             expected_delta_chi2=-1.0)
+    with pytest.raises(rx.ProjectInUseError):
+        predict_then_verify(project.refinement, project.data, action)
+
+
+def test_a_script_finds_the_window_that_took_over_and_its_copy_is_free(rex, window, tmp_path):
+    from rietx.gui import attach
+
+    window(rex)
+    second = window(rex)
+    second("POST", "api/project/open", {"path": str(rex), "take_over": True})
+    live = attach(rex, state_dir=tmp_path / "state")     # the first still shows it
+    assert live.url == second.url
+    copy = live.copy_project(tmp_path / "mine")
+    assert not (copy.path / _writer.WRITER_FILE).exists()

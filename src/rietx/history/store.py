@@ -172,7 +172,7 @@ def append_record(path: str | Path, record: HistoryRecord, *,
             if size != end.size:    # between the check above and the lock
                 raise _changed(p, end.size, size)
             if end.torn:
-                _set_aside(p, end.torn)
+                set_aside(p, end.torn)
                 size -= len(end.torn)
                 fh.truncate(size)
                 end.size, end.torn = size, b""
@@ -200,7 +200,7 @@ def torn_file(path: str | Path) -> Path:
     return beside
 
 
-def _set_aside(path: Path, torn: bytes) -> None:
+def set_aside(path: Path, torn: bytes) -> None:
     """Keep the bytes a repair is about to cut from the log, on disk first."""
     with torn_file(path).open("xb") as fh:
         fh.write(torn)

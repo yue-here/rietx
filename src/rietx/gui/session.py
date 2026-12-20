@@ -474,15 +474,19 @@ class GuiSession:
         p = self.project
         if p is None or self._moving or self._stopped is not None:
             return
+        root = p.path
         try:
             p._check_writer()
+        except OSError:     # the disk did not answer, which names no other writer
+            return
         except _writer.ProjectInUseError as exc:
             # kept as of now, while a run there comes and goes, so whether it can
             # be taken back is asked when it is tried
-            stopped = {**self._writer_payload(Path(p.path), exc.writer),
+            stopped = {**self._writer_payload(Path(root), exc.writer),
                        "running": False, "can_take_over": exc.writer is not None}
             with self._cond:
-                if self.project is p and not self._moving:
+                # a move that ended since looks the same: the old place is empty
+                if self.project is p and not self._moving and p.path == root:
                     self._stopped = stopped
                     self._cond.notify_all()
 
@@ -552,12 +556,16 @@ class GuiSession:
         return {"space_groups": list(symmetry.space_group_table())}
 
     def version(self) -> dict:
+        self._look_for_writer()     # no page may be open to have asked
+        stopped = self._stopped
         return {"package_version": _VERSION, "pid": os.getpid(),
                 "backend": self.backend, "solver": self.solver,
                 # absolute: `rietx gui sample.rex` opens a relative path, and
                 # a script reads this from another folder (WP-2390)
                 "project": (None if self.project is None
-                            else str(Path(self.project.path).absolute()))}
+                            else str(Path(self.project.path).absolute())),
+                # another program has it, so this window only shows it (WP-2397)
+                "taken_over": stopped is not None and stopped["reason"] == "in_use"}
 
     # ------------------------------------------------------------------
     # uploads (WP-1014)
@@ -731,8 +739,12 @@ class GuiSession:
         """
         self._require_idle(writes=False)
         root = Path(str(_need(body, "path"))).expanduser()
-        if root.name == PROJECT_JSON and root.is_file():
-            root = root.parent
+        try:
+            if root.name == PROJECT_JSON and root.is_file():
+                root = root.parent
+            is_project = (root / PROJECT_JSON).is_file()
+        except OSError as exc:      # a folder this user cannot read
+            raise GuiError(str(exc), code="PROJECT_ERROR") from None
         source = None
         if body.get("copy"):
             from .server import scratch_copy
@@ -745,7 +757,7 @@ class GuiSession:
                                code="PROJECT_ERROR") from None
         # before the read, so nobody writes between the two
         claim = (self._hold(root, take_over=bool(body.get("take_over")))
-                 if (root / PROJECT_JSON).is_file() else None)
+                 if is_project else None)
         try:
             project = Project.open(root, backend=self.backend, solver=self.solver)
         except (OSError, ValueError) as exc:
@@ -1091,15 +1103,18 @@ class GuiSession:
         try:
             shutil.move(str(source), str(target))
         except OSError as exc:
-            self._claim = self._hold(source) if source.is_dir() else None
             self._moving = False
+            self._claim = self._hold(source) if source.is_dir() else None
             raise GuiError(f"could not move the project to {target}: {exc}",
                            code="PROJECT_ERROR") from None
         with self._cond:
-            self._claim = self._hold(target)
-            self._moving = False
+            # over a claim made at the old place since the let-go: that program
+            # has lost the folder, and the next write there is refused
+            self._claim = _writer.hold(target, program=_writer.WINDOW, url=self.url,
+                                       take_over=True)
             p.path = target
             p.history.path = target / p.doc.history_file
+            self._moving = False        # last, so no look meets the old place
             self._peak_ed = None
             # a saved series (WP-2376) holds the old place twice: its member
             # files, registered in place, and the folder its logs replay from

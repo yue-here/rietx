@@ -39,6 +39,7 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Literal
@@ -260,17 +261,30 @@ def refusal(root: str | Path, writer: Writer) -> ProjectInUseError:
 # ----------------------------------------------------------------------
 # making one
 # ----------------------------------------------------------------------
+def _once_closed(act: Callable[[], object]) -> None:
+    """``act`` on the claim's file, tried again while a reader has it open:
+    Windows neither replaces nor removes an open file."""
+    for attempt in range(20):
+        try:
+            act()
+            return
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.01)
+
+
 def _publish(claim: Claim) -> None:
     """Write the claim's file, locked before anybody can see it.
+
+    The lock on the file it replaces is kept until the new one is in place, so
+    the claim never reads as a dead program's, and stands where this fails.
 
     A folder that takes no new file is left unclaimed, since the claim is
     advice and the log's own check still stands.
     """
     path = claim.root / WRITER_FILE
     tmp = path.with_name(f"{WRITER_FILE}.{claim.token[:8]}.tmp")
-    if claim.handle is not None:
-        claim.handle.close()
-        claim.handle = None
     try:
         fh = open(tmp, "wb")
     except OSError:
@@ -292,20 +306,14 @@ def _publish(claim: Claim) -> None:
         fh.flush()
         if not locked:
             fh.close()           # Windows replaces no file that is open
-        for attempt in range(20):
-            try:
-                os.replace(tmp, path)
-                break
-            except PermissionError:
-                if attempt == 19:
-                    raise
-                time.sleep(0.01)  # a reader has the old one open (Windows)
+        _once_closed(lambda: os.replace(tmp, path))
     except OSError:
         fh.close()
         tmp.unlink(missing_ok=True)
         return
-    if locked:
-        claim.handle = fh
+    if claim.handle is not None:
+        claim.handle.close()
+    claim.handle = fh if locked else None
 
 
 def check(root: str | Path) -> None:
@@ -370,7 +378,7 @@ def release(claim: Claim) -> None:
         found = _read(claim.root)
         if found is not None and found[0]["token"] == claim.token:
             try:
-                (claim.root / WRITER_FILE).unlink(missing_ok=True)
+                _once_closed(lambda: (claim.root / WRITER_FILE).unlink(missing_ok=True))
             except OSError:
                 pass             # the lock goes with the handle, below
         if claim.handle is not None:
