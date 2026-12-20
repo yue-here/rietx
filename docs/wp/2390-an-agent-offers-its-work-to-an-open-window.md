@@ -218,6 +218,26 @@ Each row is filed as the WP its first cell names (2026-12-20). The two modes and
   of new public calls and verbs, and the graph's word for a curve that is not a fit (WP-2401,
   WP-2405, WP-2406).
 
+  *Settled by Claude*, under the fold-first rule of `docs/wp/TEMPLATE.md` and the priority
+  rubric there. A general-purpose Opus agent following `.claude/agents/decision-check.md` checked
+  the six calls without the picks and chose the same on each. It noted the worktree already showed
+  the picks, so its agreement may be anchored.
+
+  | Call | Grounds | The alternative |
+  |---|---|---|
+  | rows A and B: the parts WP-2398 leaves are new WPs that depend on it | WP-2398 is another shift's claim, so nothing is written into it; the template never parks a row in a closed WP | keep this WP open until #2413 merges |
+  | A and B are two WPs, D and E are two | each pair lands apart, with its own dependency and its own open call | one WP per pair |
+  | row G sits under gui-overhaul | Make current and ⌘Z are that milestone's, and its acceptance row 6 asks what a graph calls a curve | agent-access, where the row arose |
+  | row F is a WP at P4 | a closed WP is no place to fold a later request; P3 down a rung, as nothing starts until someone asks | a line in the milestone record |
+  | row C's cell matches #2411's own edit | the smallest conflict, and a pointer that survives either merge order | name the PR, or leave it |
+
+  The check found two facts, both adopted. WP-2404 depended hard on WP-2402, but the extension's
+  user needs the window to show the offer (WP-2398), and the agent's name only helps. It is now
+  2403 and 2398 hard, 2402 soft. And the index drops a dependency whose WP file is not on main, so
+  WP-2401, WP-2402 and WP-2404 also name #2413 to show the wait. Its view that a new `notes` key
+  may not change the stored format at all is written into WP-2402 as one of the options, and the
+  call stays the maintainer's there, as row B said.
+
   *Gotchas.* Draft PR #2411 (and #2413, which carries it) adds an eighth row to this file's
   table, a second "G": reading a log that holds one step number twice says so. This WP is
   closed now, so `closed_wp_writes.py` will report that row at #2411's handover, and it needs a

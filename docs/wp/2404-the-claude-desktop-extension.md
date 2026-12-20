@@ -1,8 +1,8 @@
 # WP-2404 — the Claude Desktop extension
 
 Milestone: agent-access · Status: ⬜
-Depends on: 2402 (which agent proposed); 2403 (the key)
-Priority: P3 2026-12-20 — was P2, the milestone's last piece; down a rung until WP-2402 and WP-2403 ship
+Depends on: 2403 (the key); 2398, on draft PR #2413 (the window shows the offer); 2402 soft (which agent proposed)
+Priority: P3 2026-12-20 — was P2, the milestone's last piece; down a rung until WP-2403 and WP-2398 ship
 
 ## Goal
 
@@ -39,8 +39,9 @@ server on the person's machine (Cowork safety, read 2026-12-19). The extension r
 machine. Nothing pushes into a Desktop chat, so Claude learns of a note when it next calls a
 tool.
 
-**Why it comes last.** It uses the key (WP-2403), and its user has no terminal, so depends on
-the window showing which agent proposed (WP-2402) and the offer itself (WP-2392, WP-2398).
+**Why it comes last.** It uses the key (WP-2403). Its user has no terminal, so it depends on
+the window showing the offer (WP-2392, shipped, and WP-2398's panel). Naming which agent proposed
+(WP-2402) helps that user and is a preferred order only.
 
 **Practice to read first.** The current Claude Desktop extension format and its manifest, and
 how other scientific programs ship one. Agent tooling moves fast, so read the docs at the time
@@ -76,5 +77,5 @@ Milestone session 5 holds, as its row states, with the two trials' counts record
 
 - **2026-12-20** — created from WP-2390 § Follow-ons row E, by a ghostshift runner closing
   WP-2390. No open WP owns the extension. The choice between buttons and Python through the
-  app's interpreter is the maintainer's and was not settled. Next: once WP-2402 and WP-2403
+  app's interpreter is the maintainer's and was not settled. Next: once WP-2403 and WP-2398
   ship, the first task.

@@ -1,7 +1,7 @@
 # WP-2402 — a proposal names the agent that made it
 
 Milestone: agent-access · Status: ⬜
-Depends on: WP-2398 (the agent panel, draft PR #2413)
+Depends on: WP-2398, on draft PR #2413 (the agent panel)
 Priority: P3 2026-12-20 — was P2, a piece the milestone was opened for; down a rung while it waits on the maintainer's call on the stored record and on WP-2398
 
 ## Goal
@@ -31,8 +31,11 @@ starting.
 stored-format question, and a stored-format change is his (his instructions, "Bring a call to
 me only when"). WP-2390's row B said so. The milestone record's § Settled by Claude chose a
 `notes` key on 2026-12-19, because an older rietx then still opens the project. That
-settlement is Claude's. It is evidence for the call, and it is not his ruling. So this WP brings
-him the call before building the stored part. The options a brief would weigh:
+settlement is Claude's. It is evidence for the call, and it is not his ruling. WP-2392 added
+keys to `notes` on the same reading, and a blind check of this filing (2026-12-20) doubted that a
+new key in an open dict changes the stored format at all. Row B and the brief that filed this WP
+both call it his, so this WP brings him the call before building the stored part, with that
+reading as one of the options. The options a brief would weigh:
 
 - a `notes` key, as WP-2398 does for `made_by`;
 - a typed field on the step, which an older rietx refuses to read;
