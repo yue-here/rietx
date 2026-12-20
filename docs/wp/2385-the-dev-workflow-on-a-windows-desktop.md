@@ -146,7 +146,8 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
     "test_jacobian_matches_analytic and jax"` serially died after 3 tests ("Windows fatal exception:
     stack overflow", exit 127). The base `python.exe` reserves a 2,000,000-byte stack (its PE header).
     The same selection run in a thread with a 64 MB stack passed about 31 tests and wrote 27 cache
-    entries with no overflow (stopped early). JAXRESULT FASTRESULT `validation_matrix` and
+    entries with no overflow (stopped early). With the fix, the same selection in a scratch `[dev,jax]` venv (jax 0.12.1) passed 86, skipped 8, with no crash and no cache entry written, 10:44 serially. The `--jax-cases -n auto` run was queued on the suite lock behind five other suites and was stopped there when the machine ran low on memory, so it did not run.
+    Fast selection, `[dev]`, `-n auto` through the suite lock: 18898 passed, 608 skipped, 31 xfailed, 0 failed, 13:55, other sessions' small selections running beside it. One test was renamed and widened and none added, so passed+skipped does not move for this branch. `validation_matrix` and
     `api_surface --write-deferred` now leave their committed outputs byte-identical. The theme's output
     matches `gui/src/tokens.css` with `PYTHONUTF8=0`. The widened guard takes 0.67 s and failed on
     purpose with one write reverted. Lint as CI runs it: ruff 0, format 0, Vale 0 errors.
