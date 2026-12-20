@@ -17,7 +17,7 @@ name = "rietx"
 # shipped.  The value itself is stamped into every RefinementResult's Provenance
 # and every history node, so a stale one mislabels the provenance of real
 # results, and the release workflow refuses a tag that disagrees with it.
-version = "1.14.0.dev0"
+version = "1.15.0.dev0"
 description = "Python-API-first analysis and Rietveld refinement of powder diffraction data"
 readme = "README.md"
 license = "MIT"
@@ -226,20 +226,20 @@ exclude = ["**/CLAUDE.md"]
 "docs/skill/rietx" = "rietx/data/skill/rietx"
 
 [tool.hatch.build.targets.sdist]
+# What a build reads, named, so a new directory stays out until someone lists
+# it.  It was a list of excludes until WP-2377, and that failed three times: a
+# bare "gui" dropped src/rietx/gui's python modules, .gitignore's `!` negations
+# outrank a directory exclude, and docs/wp's screenshots took 1.14.0 to 131 MB,
+# past PyPI's 100 MB per file.  Hatchling adds pyproject.toml, .gitignore,
+# README.md and the licence files itself.
 # tests/ stays out: the QARR round-robin patterns are not redistributable
-# outside the IUCr distribution, and the data + darwin-only goldens are
-# ~25 MB nobody installs.  gui/ is the TS workspace; the wheel carries the
-# committed build output under src/rietx/gui/static instead.
-# Leading slashes are load-bearing: these are gitignore-style patterns, and a
-# bare "gui" also matched src/rietx/gui — which silently dropped the GUI
-# server's *python* modules from every build while .gitignore's
-# `!src/rietx/gui/static/**` negation kept the static assets, so the wheel
-# imported until capabilities() touched gui.textdoc (caught by the fresh-venv
-# smoke test, 2026-08-16).  /gui/index.html still needs naming beside /gui:
-# its own `!` negation (vite's entry module) outranks the directory exclude.
-# kernels/ is a distribution of its own, rietx-kernels, built from its own tag
-# (WP-1940).
-exclude = ["/tests", "/gui", "/gui/index.html", "/kernels"]
+# outside the IUCr distribution.
+only-include = [
+    "src/rietx",
+    "docs/skill/rietx",  # the wheel's force-include above
+    "ATTRIBUTION.md",
+    "CITATION.cff",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

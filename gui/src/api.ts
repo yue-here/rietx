@@ -115,6 +115,11 @@ export interface InstrumentEdit {
   fixed: string[];
   /** the release ran after the edit: the old model built no table (WP-2212) */
   release_after?: boolean;
+  /** a manual background's renumbered points the register held, held again
+   *  at their new paths after the edit (WP-2382) */
+  held?: string[];
+  /** each renumbered point's old path → its new one (WP-2382) */
+  renamed?: Record<string, string>;
   ended: string[];
 }
 
@@ -131,6 +136,9 @@ export const api = {
    *  itself stays on the server. */
   spacegroup: (symbol: string) =>
     call("GET", `/api/spacegroup?space_group=${encodeURIComponent(symbol)}`),
+  /** Every space-group setting, from gemmi's tables: number, `xhm`, the
+   *  short symbol, the crystal system and any origin or axes choice. */
+  spacegroups: () => call("GET", "/api/spacegroups"),
   recent: () => call("GET", "/api/recent"),
   /** Drop one entry from the recent list; the project itself is untouched. */
   removeRecent: (path: string) => call("POST", "/api/recent/remove", { path }),
@@ -198,6 +206,8 @@ export const api = {
   renameProject: (name: string) => call("POST", "/api/project/rename", { name }),
   moveProject: (directory: string) => call("POST", "/api/project/move", { directory }),
   closeProject: () => call("POST", "/api/project/close"),
+  /** Show the project's folder in the platform's file manager (WP-2378). */
+  revealProject: () => call("POST", "/api/project/reveal"),
 
   params: () => call("GET", "/api/params"),
   /** Values, vary flags and (WP-2126) holds, limits and value restraints, in
@@ -217,13 +227,36 @@ export const api = {
     limits?: Record<string, [number | null, number | null]>;
     restraints?: Record<string, { target: number; sigma: number } | null>;
     positions?: Record<string, readonly (number | null)[]>;
+    /** WP-2378 row 94: a name → `{value}` declares a user variable, first;
+     *  `null` removes it, last */
+    variables?: Record<string, { value: number } | null>;
+    /** a path → a typed formula (`= Bm`, `= 1 - La.occ`), set after the
+     *  values; `null` unties it, before them */
+    ties?: Record<string, string | null>;
+    /** WP-2388: an atom path → the label and species typed in its row, last */
+    atoms?: Record<string, { label?: string; species?: string }>;
   } | Record<string, unknown>) =>
     call("PATCH", "/api/params", delta),
+  /** What a typed formula would do, on a copy, nothing committed: its kind
+   *  (`value`, `linear`, `expression`), the `call` it makes and the `value`
+   *  it gives `path`. `variables` are the pending declarations it may read. */
+  checkFormula: (path: string, formula: string,
+                 variables: Record<string, { value: number }> = {}) =>
+    call("POST", "/api/params/formula", { path, formula, variables }),
+  /** Whether Apply would take these atoms' labels and species, on a copy,
+   *  nothing committed: a refusal names the field in `where` (WP-2388). */
+  checkAtoms: (atoms: Record<string, { label?: string; species?: string }>) =>
+    call("POST", "/api/params/atoms", { atoms }),
   plan: () => call("GET", "/api/plan"),
   /** Either `{preset: name}` or `{plan: spec}` — a preset is stored *expanded
    *  through the mode*, so what comes back is what will actually run. */
-  putPlan: (body: { preset?: string; plan?: unknown }) => call("PUT", "/api/plan", body),
+  putPlan: (body: { preset?: string; saved?: string; plan?: unknown }) => call("PUT", "/api/plan", body),
   plans: () => call("GET", "/api/plans"),
+  /** The plans saved under a name, in the state directory (WP-2378 row 104). */
+  savedPlans: () => call("GET", "/api/plans/saved"),
+  savePlan: (name: string, plan: unknown, replace = false) =>
+    call("POST", "/api/plans/saved", { name, plan, replace }),
+  deleteSavedPlan: (name: string) => call("POST", "/api/plans/saved/delete", { name }),
   /** The stages resolved against the live parameter table (WP-1208): per stage
    *  what its globs reach, what it frees on top of the last, what it cannot
    *  free and why, and the Rwp of the node that ran it. */
@@ -291,6 +324,11 @@ export const api = {
    *  wrong. */
   aniso: (path: string, on: boolean) =>
     call("POST", "/api/structure/aniso", { path, on }),
+  /** Fit one phase by Rietveld or by Pawley (WP-2393).  The answer names what
+   *  came back with it: `restored_from` the step an Adopt's structure was taken
+   *  from, `ticks` the refine ticks, `plan` the stored preset. */
+  setMethod: (phase: number, method: "rietveld" | "pawley") =>
+    call("POST", "/api/structure/method", { phase, method }),
   run: (body: Record<string, unknown> = { kind: "fit" }) => call("POST", "/api/run", body),
   cancel: () => call("POST", "/api/cancel"),
   runState: () => call("GET", "/api/run/state"),
@@ -320,6 +358,11 @@ export const api = {
     call("POST", "/api/report/apply", paths ? { kind, paths } : { kind }),
 
   history: () => call("GET", "/api/history"),
+  /** What becomes of an agent's proposals, and the one to say something about (WP-2392). */
+  agent: () => call("GET", "/api/agent"),
+  agentMode: (mode: "approval" | "auto") => call("POST", "/api/agent/mode", { mode }),
+  agentAnswer: (nodeId: string, answer: "accept" | "decline" | "go_back" | "keep") =>
+    call("POST", "/api/agent/answer", { node_id: nodeId, answer }),
   checkout: (nodeId: string) => call("POST", "/api/history/checkout", { node_id: nodeId }),
   /** Checkout **plus** a tag: this DAG has only `head` and tags, so "branch"
    *  names a fork point rather than creating a ref (WP-1008). */
@@ -421,7 +464,7 @@ export const api = {
   /** One export kind; with `directory` it is written there rather than into
    *  `exports/`, and an existing file is refused unless `overwrite` (WP-2133). */
   export: (kind: string, body: { directory?: string; filename?: string; overwrite?: boolean;
-                                 script?: string } = {}) =>
+                                 script?: string; preview?: boolean } = {}) =>
     call("POST", `/api/export/${kind}`, body),
   events: (since: number) => call("GET", `/api/events?poll=1&since=${since}`),
 };

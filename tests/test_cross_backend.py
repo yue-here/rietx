@@ -171,6 +171,27 @@ def _state_families():
     return _families_state()
 
 
+def _state_manual_background():
+    """A manual background's heights free beside the analytic families
+    (WP-2382).  Its cardinal rows are design rows, the same branch as a
+    Chebyshev coefficient's, so the traced backends must build the identical
+    linear block from the cubic spline's rows."""
+    from rietx.schemas.instrument import BackgroundManual
+
+    structure, ins, pattern = _lab_state()
+    ins.background = BackgroundManual.from_points(
+        [18.0, 30.0, 47.5, 71.0, 96.0, 119.98], [52.0, 58.0, 55.0, 61.0, 54.0, 50.0])
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in [*ANALYTIC_FAMILIES, "instrument.background.h*"]:
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.bkg_points is not None
+    return model, table, {}
+
+
 def _state_families_voigt():
     return _families_state(shape="voigt")
 
@@ -198,6 +219,48 @@ def _state_families_box():
                           moving_paths=set(table.moving_paths),
                           window_area_tol=WINDOW_AREA_TOL)
     assert model.box
+    return model, table, {}
+
+
+def _state_families_tail():
+    """The analytic families with an instrument tail live and free (WP-2351).
+
+    The tail extent m = m0 + m1·tanθ, read at each line's drawn 2θ, is a
+    fifth per-reflection scalar in the box's slot: its two coefficients take
+    the exact column (``least_squares._tail_equation_column``), and every
+    column that moves a drawn position moves m too, through the chain.  The
+    coefficients put m's sign change at tanθ = 0.12/0.42 (2θ ≈ 31.9°), inside
+    the pattern, so each branch has a reflection under the FCJ quadrature the
+    lab state carries: (100) at 21.4° takes the high-angle tail (m ≈ +0.69Γ),
+    (110) at 30.4° the small-extent rule (+0.098Γ, under
+    ``TAIL_SERIES_RATIO``), and (111) at 37.4° the low-angle tail (−0.36Γ).
+
+    The pattern stops at 40°, and that is the jax row's size.  The traced
+    backends evaluate the tail per reflection, and jax compiles each call
+    site's scaled E₁ (two ``fori_loop`` bodies) and erfcx separately, so its
+    cost goes with the reflection count: one measurement each, Linux x86-64,
+    2026-12-15, put the jax Jacobian at about 60 s and 2.7 GB peak RSS cut at
+    60°, 45 s and 1.9 GB at 45°, and 30 s and 1.6 GB at 40° (torch 17 s and
+    0.8 GB).  Every analytic family stays free.
+    """
+    from rietx.schemas.peak_equation import PeakEquation
+
+    structure, ins, pattern = _lab_state()
+    ins.peak_equations = [PeakEquation(
+        target="tail_extent", expression="m0 + m1*tan(theta)",
+        coefficients={"m0": Parameter(value=0.12), "m1": Parameter(value=-0.42)})]
+    keep = np.asarray(pattern.two_theta) < 40.0
+    pattern = PatternData(two_theta=np.asarray(pattern.two_theta)[keep].tolist(),
+                          intensity=np.asarray(pattern.intensity)[keep].tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in [*ANALYTIC_FAMILIES, "instrument.peak_equations.0.m0",
+                 "instrument.peak_equations.0.m1"]:
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.inst_tail is not None and model.phases[0].fcj_n.any()
     return model, table, {}
 
 
@@ -1700,6 +1763,36 @@ def _state_pawley_merged():
     return model, table, {}
 
 
+def _state_pawley_penalty():
+    """WP-2368: Wright's intensity penalty, a diagonal of rows below the
+    restraint matrix.  ``pawley_merged``'s state ending at 107.2°, where one
+    reflection lies just past the data and carries the off-data ridge, so the
+    two kinds of row stack, and a merged column's weight √q_c is in the rows.
+    A traced backend reaches the diagonal through a frozen dense map, where
+    numpy gathers."""
+    from tests.test_pawley import _overlapped_lab6
+
+    structure, instrument = _overlapped_lab6()
+    instrument.source.dispersion = None
+    grid = np.arange(15.0, 107.2, 0.03)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=(50.0 + 0.0 * grid).tolist())
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.cell.a", "instrument.profile.w",
+                 "instrument.background.c0"):
+        table.set_vary([path], True)
+    model = compile_model(structure, instrument, pattern, mode="pawley",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    model.lebail_update(table.decode(table.x0()), n_cycles=3)
+    model.build_pawley_restraint(intensity_penalty=4.0e3)
+    pb = model.pawley
+    assert pb.penalty_cols is not None and pb.restraint is not None
+    assert len(set(pb.penalty_scale.round(15))) > 1, "a merged column must weigh apart"
+    return model, table, {}
+
+
 def _state_pawley_mixed():
     """WP-2321: a Pawley phase beside a Rietveld phase.  The block owns the
     Pawley phase's columns alone (the Rietveld phase's slices are empty), the
@@ -1736,8 +1829,10 @@ def _state_pawley_mixed():
 
 
 CONFIGS = {"families": _state_families,
+           "manual_background": _state_manual_background,
            "pawley_merged": _state_pawley_merged,
            "pawley_mixed": _state_pawley_mixed,
+           "pawley_penalty": _state_pawley_penalty,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
            "peak_equation_tables": _state_peak_equation_tables,
@@ -1752,6 +1847,7 @@ CONFIGS = {"families": _state_families,
            "bodies_site_fixed": _state_bodies_site_fixed,
            "families_voigt": _state_families_voigt,
            "families_box": _state_families_box,
+           "families_tail": _state_families_tail,
            "axial_one_zero": _state_axial_one_zero,
            "sharp_widths": _state_sharp_widths,
            "families_tied": _state_families_tied,
@@ -1793,8 +1889,10 @@ def _config(name: str, *marks, group: str | None = None):
 
 CONFIG_PARAMS = [
     _config("families"),
+    _config("manual_background"),
     _config("families_voigt"),
     _config("families_box"),
+    _config("families_tail"),
     _config("texture"),
     _config("peak_equations"),
     _config("peak_equations_wavelength"),
@@ -1835,6 +1933,7 @@ CONFIG_PARAMS = [
     _config("toy_pawley"),
     _config("pawley_merged"),
     _config("pawley_mixed"),
+    _config("pawley_penalty"),
     _config("toy_rich"),
     _config("toy_restraints"),
     _config("toy_capillary"),

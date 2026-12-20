@@ -1,0 +1,296 @@
+# WP-2385 — the development workflow on a Windows desktop
+
+Milestone: unscheduled · Status: 🔄 2026-12-20 — the workflow and both test suites run on Windows, the jax rows included, and every script writes LF; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
+Track: The repo's own process
+Depends on: —
+
+## Goal
+
+A maintainer on a Windows desktop can start a session, get a worktree with a working venv,
+and run both test suites without failures that come from the platform alone.
+
+## Context
+
+Found on 2026-12-17 on a Windows 11 desktop (Git for Windows 2.35.1, Store Python 3.10 as
+`python3`, uv 0.13.17, node 24.18). CI's nightly Windows leg runs the Python suite, so the
+library itself is green there; what breaks is what CI never runs on Windows: the `.claude/`
+hooks, the GUI's vitest, and one clock assumption the nightly's runner happens to satisfy.
+
+- **The worktree venv is never installed.** `session_start.VENV_FIX` installs into
+  `--python .venv/bin/python`. A Windows venv keeps its interpreter at
+  `.venv\Scripts\python.exe`, so uv refuses the path, and `WorktreeCreate` leaves an empty
+  venv. `uv pip install --python .venv` takes the venv directory on every OS.
+- **The SessionStart report crashes.** Hooks print `⚠` and `—`; a piped stdout on Windows is
+  cp1252, so `print` raises `UnicodeEncodeError` and the report is replaced by one line.
+- **Three GUI test files read files through `new URL(...).pathname`**, which on Windows is
+  `/C:/...` and resolves to `C:\C:\...`. `fileURLToPath` is node's supported conversion.
+- **`App.test.ts` pins a US date format** while the component formats in the machine's
+  locale (`10 Nov 2026, 9:05 am` on an en-GB desktop).
+- **`Deadline` reads `time.monotonic`**, whose resolution on Windows before Python 3.13 is the
+  15.6 ms system tick, so `Deadline(1e-9)` is not yet expired when read back at once.
+- **Live sessions are found with `ps` and `lsof`**, absent on Windows. `live_sessions()`
+  returns an empty list, so a tree another session sits in reads `dormant`, an answer nobody
+  measured.
+
+### Found by the browser tests
+
+Measured 2026-12-18 on the same desktop, serial runs, Chromium 160 headless shell. One was
+a defect and is fixed here: `rietx watch`'s events route sent the log's inode as a JSON
+number, an NTFS file id passes 2^53, the page echoed a rounded id, and every poll read a
+reset from offset 0, so the console never showed a log's newest lines. The rest are the
+GUI's own behaviour on Windows. They are visual or unverified, so they wait on the
+maintainer, and their tests stay red:
+
+- **The run button widens 8 px on the first edit** (15 rows of `test_gui_layout_browser.py`).
+  `.refine { min-width: 19ch }` (`gui/src/panels/ActionBar.svelte`) holds "Refine ⌘⏎" in
+  Segoe UI but not "Apply and refine ⌘⏎", so Revert and Apply shift left.
+- **The graph title row grows 2 px when Rwp and GoF appear** (`.gtitle` in `App.svelte`):
+  Consolas' line box is 19.80 px against the sans title's 18.84 px.
+- **Today's page labels the run shortcut ⌘⏎ on Windows** (`ActionBar.svelte`, hard-coded);
+  the key handler takes Ctrl+Enter and the /next page already writes Ctrl.
+- **The watch list's floor overflows the "run" heading by 1 px** (`test_watch_browser.py`'s
+  drag-floor test): the 71ch floor leaves 5ch, enough in Menlo, 0.8 px short in Consolas.
+- **The /next chart's noisy-band markers ink 0.476 of the band** against the test's 0.5
+  (`test_rxplot_browser.py`): 1-px crosses antialias thinner on Windows.
+- **A tab close sends no recovery write** (`test_gui_recovery_browser.py`): `pagehide`
+  fires, the keepalive fetch never arrives. Not checked in a headed Chrome.
+
+The tier of each rule this WP adds: none. It changes tooling and tests, and adds no flag,
+threshold or automatic action to the package.
+
+### Inherited
+
+- **From WP-2399, 2026-12-20: this WP's `newline="\n"` breaks scripts that a Mac runs with its
+  own Python 3.9.** `Path.write_text` takes `newline=` from Python 3.10. The bare `python3` calls
+  that reach it are the WP index's merge driver (`.claude/hooks/wp_index.py`, so an index merge
+  falls back to a plain text merge) and `npm --prefix gui run build` (`gui/scripts/vendor.py`,
+  which stops the build). Both failed on the maintainer's Mac. `write_bytes(text.encode("utf-8"))`
+  writes LF on every version.
+
+## Non-goals
+
+- Live-session detection *on* Windows. No supported call reads another process's cwd there,
+  and Claude Code's `~/.claude/sessions/<pid>.json` records no cwd. This WP makes the probe
+  say it could not look. *Superseded in part 2026-12-20:* the session files of Claude Code
+  2.1.353 do carry a `cwd`, so detection is now an open task below rather than a non-goal.
+- Upgrading the machine's Git (2.38+ is needed by `tests/merge_replay.py`'s
+  `merge-tree --write-tree`); that is the machine's, not the repo's.
+- The parallel-load failures seen once (three `test_examples.py` guide scripts and the
+  manual build under `-n auto`), which pass alone; re-measure after the Defender exclusion.
+
+## Tasks
+
+- [x] `VENV_FIX` and the root CLAUDE.md setup line install with `--python .venv`; the venv check reads `Lib/site-packages` and drive-letter paths too
+- [x] Hooks write UTF-8 whatever the console's code page
+- [x] GUI tests read files through `fileURLToPath` (a jsdom test strips `/@fs/` before a drive letter); `App.test.ts` takes its expected date from the formatter
+- [x] `Deadline` reads a clock fine enough for its smallest budget (`Budget` takes `perf_counter`)
+- [x] The live-session probe reports "could not look" where `ps` is absent, never `dormant`
+- [x] The browser tests (`tests/*_browser.py`, never run by CI) pass on Windows, or each failure that is the GUI's
+  own behaviour there is named for the maintainer: tests now read the clipboard by line, press `ControlOrMeta`, read
+  the page's own modifier glyph, date fixture logs apart and pin Menlo metrics only on a Mac; `rietx watch` sends the
+  log's inode as a string; the rest is § Found by the browser tests
+- [x] The desktop app starts a session on Windows: the two worktree hooks, which the app runs itself through no
+  POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR`
+- [x] A parallel run starts one BLAS thread per test worker, as it already does for the compiled kernels: 24
+  workers each starting 24 OpenBLAS threads made the fast suite's slowest files run 10-20x their CI time
+- [x] Archiving a session on Windows removes its worktree: the remove hook retries for 20 s, and once git has
+  dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself
+- [x] The jax rows run on Windows: `conftest.py` turns jax's on-disk compilation cache off there, since writing an
+  entry overflows the interpreter's stack and kills the process
+- [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API
+  list, the release notes, the alarm pin, the Vale vocabulary, the form-factor table and the theme's stylesheet among
+  them; the fixture-generator guard now reads every committed script outside `src/`, `examples/` and `docs/wp/`
+- [ ] Windows sessions read as live or dormant in `wp_claim.py status`, not `unknown`. Open: on 2026-12-20 every
+  live session's `~/.claude/sessions/<pid>.json` (Claude Code 2.1.353, desktop app) named a `cwd`, and
+  `procStart` is the process's creation time as a Windows FILETIME (within 1 s of the file's `startedAt`), which
+  a stdlib `ctypes` call (`GetProcessTimes`) can compare to rule out a reused pid. Not built, because one fact is unmeasured: whether that `cwd` follows `EnterWorktree`
+  mid-session or stays where the session started. If it stays, a CLI session that entered a tree would leave the
+  tree reading `dormant`, the false answer `unknown` exists to prevent. Measure it first: start a CLI session in
+  the main checkout, enter a worktree, and read its file. A partial build is safe under either answer: a tree a
+  live session's file names reads `held`, and every other tree stays `unknown`. Whether to build that before the
+  measurement waits on the maintainer (2026-12-20 entry)
+- [ ] `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`
+  (slow tier) fails only on Windows: the restarted fit's collinearity reads 0.9906791 against the canon
+  0.9835043 ± 0.003 (`C3_RESTARTED_CANON`, `C3_CANON_TOL`), 26 s alone, Windows 11, Python 3.12.16, `[dev]`. The
+  tolerance was set for the 1.7e-3 spread seed 16 showed between platforms (WP-1419, `fbc517f93`); Windows is
+  7.2e-3 off. CI never sees it, because the nightly Windows job runs only `-m "not slow"`. One option is to add
+  this file to that job, a workflow change and so the maintainer's merge; not done here. Any change to what the
+  test asserts (a wider tolerance, or dropping the cross-platform canon) is Mike's call, since he holds the
+  distortion-mode work (`docs/rulings.md` § Triggers); the question goes on #1075
+- [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
+  call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
+- [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
+- [x] Skill: none — nothing here reaches an agent driving rietx
+
+## Acceptance
+
+`npm --prefix gui test` green on Windows; the fast selection on Windows fails nothing a Mac
+run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
+
+## References
+
+- Python 3.13 "What's new": `time.monotonic()` uses the high-resolution performance counter on Windows.
+- Node.js `url.fileURLToPath`.
+
+## Handover log
+
+- **2026-12-20** — The jax test rows now run on Windows, and every script in the repository writes
+  committed files with LF endings. Before, any jax test on this desktop killed its process when jax
+  wrote its on-disk compilation cache. And regenerating the validation page here rewrote every line of
+  it with Windows line endings. Two Windows findings stay open with their evidence: session liveness in
+  the claim tool, and one slow test's number. A ghostshift runner did this from the 2026-12-19 health
+  check. PR: #2409. Next: the maintainer decides whether to build the partial liveness probe before
+  the measurement (below); then that measurement; Mike rules on seed 16's tolerance.
+  - *Done*: `conftest.py` sets `JAX_ENABLE_COMPILATION_CACHE=false` on Windows only; Linux and macOS keep
+    the cache. 68 text writes in 27 scripts pass `newline="\n"` (the validation page, the deferred API
+    list, release notes, the alarm pin, the Vale accept list, the form-factor table, eval harnesses,
+    hooks' state files, site builders). `python -m rietx.viz.theme` reconfigures stdout to UTF-8 and LF.
+    The static newline guard in `test_portability.py` now reads every committed script outside `src/`,
+    `examples/` and `docs/wp/` and test modules, where it read `tests/data/` alone.
+  - *Not generalised*: `src/` writes a user's files, so the platform ending stays theirs. `examples/` is
+    teaching code writing to temp dirs. `docs/wp/` holds about 150 such writes in frozen measurement
+    scripts of past WPs. The CR guard on the committed tree still covers all three.
+  - *Measured* (Windows 11, Ryzen 3900X, Python 3.12.16). The crash is in `executable.serialize()`, the
+    first step of jax 0.12.1's cache write. Before the fix, `test_cross_backend -k
+    "test_jacobian_matches_analytic and jax"` serially died after 3 tests ("Windows fatal exception:
+    stack overflow", exit 127). The base `python.exe` reserves a 2,000,000-byte stack (its PE header).
+    The same selection run in a thread with a 64 MB stack passed about 31 tests and wrote 27 cache
+    entries with no overflow (stopped early). With the fix, the same selection in a scratch `[dev,jax]` venv (jax 0.12.1) passed 86, skipped 8, with no crash and no cache entry written, 10:44 serially. The `--jax-cases -n auto` run was queued on the suite lock behind five other suites and was stopped there when the machine ran low on memory, so it did not run.
+    Fast selection, `[dev]`, `-n auto` through the suite lock: 18898 passed, 608 skipped, 31 xfailed, 0 failed, 13:55, other sessions' small selections running beside it. One test was renamed and widened and none added, so passed+skipped does not move for this branch. `validation_matrix` and
+    `api_surface --write-deferred` now leave their committed outputs byte-identical. The theme's output
+    matches `gui/src/tokens.css` with `PYTHONUTF8=0`. The widened guard takes 0.67 s and failed on
+    purpose with one write reverted. Lint as CI runs it: ruff 0, format 0, Vale 0 errors.
+    `tests.reader_output`: exit 0, unchanged.
+  - *Review* (`/code-review high --fix`): one finding, fixed. Without UTF-8 mode a redirected stdout on
+    Windows encodes cp1252, so the theme's em dashes came out as single bytes.
+  - *Settled by Claude* under the decision funnel, each checked blind by a fresh agent who agreed:
+    (a) the jax switch, on the measured 86-passed configuration, over leaving the cache directory unset;
+    (b) the cause recorded in `conftest.py`'s docstring, not `docs/practice.md`, which surveys programs'
+    defaults; (c) the whole-scope guard over a list of generator modules, since which scripts write a
+    committed file cannot be read off the code; (e) seed 16 recorded, not fixed, since its assertion is
+    Mike's. On (d), liveness, the checker leaned to a partial build where this session recorded a task.
+    That differs in judgement only, so it goes to the maintainer.
+  - *Gotchas*: a nested `read_text(...)` on the same line as a `write_text` must not get `newline=`;
+    `Path.read_text(newline=)` exists only from Python 3.13. The scratch jax venv and the 27 cache
+    entries are outside the tree or ignored.
+
+- **2026-12-19** — Archiving a session on Windows now removes its worktree. A test session
+  started from the app proved the create hook fix through the app itself, but archiving it left
+  the worktree folder behind while the app's log said "Removed". The app removes the tree while
+  the session's shell still sits in it, and Windows will not delete a directory a live process
+  uses. The remove hook now retries, and it deletes the directory itself once git has given up on
+  it.
+  - *Done*: `worktree_remove.py` retries for up to 20 s (`RETRY_SECONDS`, under the hook's 60 s
+    timeout). While git still lists the tree it runs `git worktree remove --force`. Once git has
+    unlisted it, the hook deletes the directory, but only for a path git listed under
+    `.claude/worktrees/` when the hook started. A path git never listed is left alone and
+    reported. Three tests in `test_workflow_hooks.py`: an ordinary removal keeps the branch, a
+    folder git never listed survives, and (Windows only) a tree held by a running process goes
+    once the process exits.
+  - *Measured*: reproduced with a process sitting in a fresh worktree. `git worktree remove
+    --force` exited 255 with "failed to delete …: Permission denied", git no longer listed the tree,
+    and a second call exited 128 with "is not a working tree". So a plain retry of git cannot
+    work. The app's log of the archive: removal at 10:27:26, the session's shell exited at
+    10:27:27. Against the old hook the Windows test fails with that "Permission denied"; against
+    the new one it passes. `tests/test_workflow_hooks.py` from Git Bash: 141 passed, 1 skipped
+    (`[dev]` + playwright, Python 3.12.16, Windows 11). From PowerShell one older test fails
+    because it calls `sh`, which is on the path only under Git Bash.
+  - *Gotchas*: the hook prints its failures and exits 0 by design, and the app logs "Removed
+    hook-based worktree" whatever happened. Check the folder, not the log.
+  - Next: the GUI findings, as the entry below says.
+
+- **2026-12-19** — The desktop app can now start a rietx session on Windows, and the fast suite
+  runs here in about 15 minutes instead of 51. The app runs the two worktree hooks itself,
+  with no shell to expand `$CLAUDE_PROJECT_DIR`, so every session start had failed. The slow
+  suite was not the antivirus: the maintainer's Defender exclusions moved it from 52 to 51.5
+  minutes. It was numpy's BLAS starting 24 threads in each of the 24 test workers. One BLAS
+  thread per worker, the rule the suite already applied to the compiled kernels, cut three of
+  the slowest files from 53.8 to 19.5 minutes and the whole fast run to 15.5. Failures fell from 27
+  to 3, and the three left are recorded GUI findings that wait on the GUI swap. Next: once this
+  merges and the main checkout pulls, start one session from the desktop app to confirm the
+  hook fix there; then the three findings follow WP-2378's reconciliation.
+  - *Done*: the WorktreeCreate and WorktreeRemove commands name their script relative to the
+    root (`python3 .claude/hooks/worktree_create.py`), with a test that neither carries a `$`
+    or `%` and that the script exists; `docs/practice.md` records why. `conftest.pytest_configure`
+    sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1 in the controller
+    of a parallel run. Setting them in the worker is too late: a plugin has loaded numpy before
+    the worker reads `conftest.py`. A ctypes probe of both OpenBLAS copies (numpy's 64-bit,
+    scipy's 32-bit) read 24 threads per worker before and 1 after; a serial run keeps 24.
+    `test_the_folder_list_draws_rows_not_boxes` waits for the home listing before counting
+    rows and reads either path separator; it failed alone on Windows, so not a load effect.
+  - *Review* (by hand on a 25-line diff): one point, kept as is. The relative hook path holds
+    only while the hook starts at the repository root. A session whose working directory had
+    moved into a subfolder would fail loudly with Python's "can't open file", and
+    `no_top_level_cd.py` already refuses that move.
+  - *Measured* (Windows 11, Ryzen 3900X 12 cores / 24 threads, worktree `.venv` `[dev]` +
+    playwright, Python 3.12.16, `-n auto` = 24 workers, nothing else running). Fast selection
+    after the Defender exclusions, before the thread change: 27 failed, 18981 passed, 589
+    skipped, 31 xfailed, 1 error, 51:30. Summed test time 595 min; against CI's Linux junit on
+    the 19322 shared cases, 519 min here against 77 there, led by `test_magnetic_isotropy`
+    (112 min against 5.5). `test_extinction_prior` alone: 59 s at default threads, 53 s at one,
+    both CI's figure, so the slowdown was load. Three slowest files in parallel
+    (`test_magnetic_isotropy`, `_extinction_prior`, `_extinction_margin`, 319 passed): 53:46 at
+    default threads, 19:31 at one BLAS thread. Fast selection on the final tree: 4 failed,
+    19006 passed, 589 skipped, 31 xfailed, 15:31. Passed+skipped moved +25 against the first
+    run: 1 added test, 23 failures that now pass, and the error's test. Of the 4, the folder
+    list is fixed since (8 passed serially); the other 3 are § Found by the browser tests'
+    watch heading, /next band and recovery write. The 15 layout rows pass, so main's swap
+    removed those three findings. Added test: 0.00 s. Full suite not run: no measured number
+    can move.
+  - *Gotchas*: the Defender exclusions cannot be read back without an admin shell.
+    `OPENBLAS_NUM_THREADS` set inside a worker reaches the environment but not the library.
+
+- **2026-12-18** — A maintainer on Windows can now start a session, get a worktree whose venv
+  is built, and run the hooks, the GUI's vitest and the browser tests without failures that
+  come from the platform alone. Two fixes reach users as well as developers. `rietx watch` on
+  Windows never showed a large log's newest lines, because the page rounded the log's file id
+  and every poll restarted the read. And an indexing time budget read a clock too coarse for
+  its smallest setting. What remains is how the GUI looks on Windows: six behaviours, listed
+  in § Found by the browser tests, each a visual call for the maintainer. Next: the maintainer
+  rules on those six. Three of them sit in today's page and close with WP-2378's swap if it
+  lands first, so rule on the other three first (the watch heading, the /next chart's markers,
+  the tab-close recovery write, which needs a headed Chrome check before any fix).
+  - *Done*: the venv command takes `--python .venv` everywhere it is written; every hook writes
+    UTF-8; the session scan reports "unknown" rather than `dormant` where `ps` cannot list
+    sessions, and `/wp-start` says to ask; GUI vitest reads files through `fileURLToPath` and
+    dates through the formatter; `engines.Budget` and `Progress` read `perf_counter`, fakes
+    too; browser tests read the clipboard by line, press `ControlOrMeta`, read the page's
+    modifier glyph, and pin Menlo metrics only on a Mac; `rietx watch` sends the inode as a
+    string; `session_usage.py` finds project directories by Claude Code's slug (any
+    non-alphanumeric is `-`); the six scripts that write committed text (the WP and API
+    indexes, reference pages, GUI build and vendor records, shard times) write LF, and a test
+    fails on committed text outside the data folders carrying a CR.
+  - *Review* (`/code-review high --fix`): one finding fixed. This branch's own index
+    regeneration had committed CRLF, 1028 lines, since `.gitattributes` turns conversion off.
+    One skipped, outside the diff: the documented `python -m rietx.viz.theme >
+    gui/src/tokens.css` writes CRLF through a Windows stdout (UTF-16 under PowerShell); the new
+    test catches it before a commit, and an output-path argument would fix it.
+  - *Measured* (Windows 11, Ryzen 3900X, worktree `.venv` `[dev]` + playwright, Python
+    3.12.16): GUI vitest 85 files, 1314 passed; svelte-check 0 errors. Hooks and portability
+    157 passed, 1 skipped; watch app and runs 139 passed, 8 skipped; usage 12 passed. Browser
+    files, serial, after all fixes: inventory, switch and watch 69 passed, 2 failed (the watch
+    heading at `test_watch_browser.py:1256`, and inventory `[plan]`, which failed 2 of 4 runs
+    and is WP-2378's row 104). Before the browser fixes all browser files serially: 23
+    failed, 227 passed. Fast selection on the final tree bar the faster CR guard, `-n auto`,
+    nothing else running: 48 failed, 18862 passed, 585 skipped, 31 xfailed, 1 error, 52 min.
+    Against the first run's 18830 + 585, passed+skipped moved +32: 8 added tests plus
+    browser tests that now pass. Of the 48, 42 are browser tests: 11 inventory sections and
+    the recovery file timing out at 30 s under twelve workers (they pass serially), 15 layout
+    rows and the watch heading (§ Found by the browser tests), rxplot's band and one 3D-view
+    row. The other 6: `test_gui_dist` ×2 (by design on a branch), `test_merge_replay` ×2 (Git
+    2.35), and two guide scripts, which pass alone (29 passed, 9 min). The error is the
+    manual-build fixture, which passes alone. Added tests' seconds under that load: the CR
+    guard 24.1 s before it moved to `git grep` (4.3 s serial after), the ANSI-pipe report 7.4 s,
+    every other added test under 1.5 s; per file, `test_portability.py` 31.8 s. Full suite not
+    run: a tooling-and-test WP whose one `src` change (the watch route's inode type) moves no
+    measured number.
+  - *Lanes*: one, `browser-tests-on-windows ~40`, 137 requests (3.42× its estimate), lane
+    $9.03, main $4.23, saved $1.30 (+5 % of the session). It died once on the usage limit and
+    was resumed by `SendMessage`. Selective policy on this machine's 2 sessions: +22 %.
+  - *Gotchas*: Git for Windows 2.35.1 here lacks `merge-tree --write-tree`, so
+    `tests/merge_replay.py`'s two tests fail until it is upgraded, and the installer refuses
+    while any Claude session's bash runs. `test_gui_dist` fails on any branch by design
+    (`GUI_DIST_PUBLISH=on`). Hooks run under the Store's Python 3.10 as `python3`.
+
+- **2026-12-17** — created. No open WP owns Windows tooling: every Windows row in the index is
+  closed (1439, 2036, 2143, 2241).
