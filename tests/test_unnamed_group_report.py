@@ -317,3 +317,17 @@ def test_a_parent_cell_moment_is_stated_in_the_parents_frame():
     angle = np.degrees(np.arctan2(np.linalg.norm(np.cross(printed, axis)),
                                   abs(printed @ axis)))
     assert angle < 1e-6, angle
+
+
+@pytest.mark.parametrize("bns", ["?", "unknown", "999.1"])
+def test_a_bns_number_that_names_no_type_leaves_the_label_without_a_system(bns):
+    """``bns_number`` is metadata a magCIF states as text: an odd one never raises."""
+    from types import SimpleNamespace
+
+    from rietx.report.magnetic import _phase_label
+
+    phase = SimpleNamespace(
+        name="NiO", magnetic_symmetry=SimpleNamespace(bns_number=bns),
+        parent_cell=SimpleNamespace(space_group="R -3 m:R",
+                                    transform="2a,a+b,a+c;0,0,0"))
+    assert _phase_label(phase).endswith(f", magnetic group BNS {bns}")

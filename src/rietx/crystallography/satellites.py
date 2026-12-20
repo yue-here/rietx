@@ -1102,7 +1102,11 @@ def _zone_boundary_candidates(sg, parent=None) -> tuple[KCandidate, ...]:
             stars[arms] = kk
     raw: list[KVector] = sorted(stars.values())
     # (⅓, ⅓, ·) is K/H only on a hexagonal P lattice (ruled by Mike on #1688).
-    raw.extend(_hexagonal_p_points(sg, parent))
+    # A parent's K or H carried into a child that lost the parent's
+    # translations (a √3 × √3 cell) can land on the child's reciprocal
+    # lattice, k ≡ 0, where every satellite sits on a nuclear line.
+    raw.extend(kk for kk in _hexagonal_p_points(sg, parent)
+               if not equivalent_kvectors(sg, kk, (0, 0, 0)))
     out: list[KCandidate] = []
     seen: set[frozenset[KVector]] = set()
     for kk in raw:

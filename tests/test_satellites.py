@@ -957,6 +957,23 @@ def test_a_child_of_a_hexagonal_p_parent_gets_k_and_h_carried():
     assert {"(1/3, 1/3, 1/3)", "(1/3, 1/3, 5/6)"} <= {c.vector
                                                        for c in arm.candidates}
 
+
+@pytest.mark.parametrize("child", ["P -3 1 m", "P 3"])
+def test_a_carried_k_that_lands_on_the_childs_lattice_is_dropped(child):
+    """A √3 × √3 child that lost the parent's translations takes K to (1, 0, 0).
+
+    That is a vector of the child's own reciprocal lattice, k ≡ 0, which puts
+    every satellite on a nuclear line; ``check_candidate_denominators`` refuses
+    only the literal zero, so the generator must not emit it.
+    """
+    from rietx.crystallography.representation.irreps import equivalent_kvectors
+
+    candidates = zone_boundary_candidates(
+        child, parent=("P 6/m m m", "2a+b,-a+b,c;0,0,0"))
+    assert not [c.vector for c in candidates
+                if equivalent_kvectors(child, c.k, (0, 0, 0))]
+
+
 def test_arms_of_one_star_generate_the_same_satellite_list():
     """Which is why the generator keeps one representative per star."""
     symbol, cell = "P m -3 m", (4.0, 4.0, 4.0, 90, 90, 90)

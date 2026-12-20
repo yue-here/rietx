@@ -579,10 +579,20 @@ def _parent_of(structure, ip: int):
     return getattr(structure.phases[ip], "parent_cell", None)
 
 
-def _system_of_number(number: int) -> str:
+def _system_of_bns(bns) -> str | None:
+    """The crystal system of the type a BNS number leads with, or ``None``.
+
+    ``bns_number`` is metadata a magCIF states as text, so a value that does
+    not lead with an IT number (1-230) names no system rather than raising.
+    """
     import gemmi
 
-    return gemmi.find_spacegroup_by_number(number).crystal_system_str()
+    try:
+        number = int(str(bns).split(".")[0])
+    except ValueError:
+        return None
+    sg = gemmi.find_spacegroup_by_number(number) if 1 <= number <= 230 else None
+    return sg.crystal_system_str() if sg is not None else None
 
 
 def _phase_label(phase) -> str:
@@ -607,8 +617,9 @@ def _phase_label(phase) -> str:
     block = getattr(phase, "magnetic_symmetry", None)
     bns = getattr(block, "bns_number", None) if block is not None else None
     if bns:
-        text += (f", magnetic group BNS {bns} "
-                 f"({_system_of_number(int(str(bns).split('.')[0]))})")
+        system = _system_of_bns(bns)
+        text += (f", magnetic group BNS {bns}"
+                 + (f" ({system})" if system else ""))
     return text
 
 
