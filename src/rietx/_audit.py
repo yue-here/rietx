@@ -7088,8 +7088,12 @@ ROWS: tuple[Row, ...] = (
                   "against 2 ms); past the cut the step has the exact (shifted) Cholesky factor "
                   "and a projected search, measured on the ill-conditioned case past it: zircon "
                   "and corundum as monoclinic (601, 576 columns, 0.06), 157 and 128 products a "
-                  "solve against 1204 and 1154, readings unchanged; two families; second pass "
-                  "owed (refits of three families on either side)"),
+                  "solve against 1204 and 1154, readings unchanged; two families. Since WP-2315 "
+                  "the sparse side takes its free block's complete factor too, so both sides "
+                  "solve the step the same way and the cut chooses only how A is built "
+                  "(tests/test_pawley.py::test_the_sparse_pawley_normal_equations_are_the_dense_"
+                  "ones, 1e-12 of A's largest entry). WP-2017 took it off its second-pass list "
+                  "on 2026-11-05 for that reason: it owes no refits"),
         grounds=("A solver-path switch no refiner has a view on: which arithmetic forms JtJ, "
                  "never which answer.  Confirmed under the maintainer's delegation of "
                  "2026-10-28 ('use your best judgement'), once its unmeasured case was built "
