@@ -384,7 +384,7 @@ keyed by index, which a reordered phase silently breaks).
 
 ## Handover log
 
-- **2026-12-20 (third session; ghostshift runner; PR #NNNN, measurement only)** —
+- **2026-12-20 (third session; ghostshift runner; PR #2420, measurement only)** —
   Fluorite's measured intensities differ between its pure pattern and the
   four mixtures, and fluorite's Biso absorbs that difference. A comparison
   that uses no structure model shows it: fluorite fitted by Pawley gives line
