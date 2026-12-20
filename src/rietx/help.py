@@ -5319,7 +5319,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "result is a bracket between two patterns, set by their spacing. It is no "
             "fitted critical point. When `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` names "
             "the same site, do not quote the bracket. Otherwise run both directions "
-            "and compare before you quote a transition value."
+            "and compare before you quote it. Quote it as where the moment loses "
+            "support: for a continuous transition the moment drops below detection "
+            "before it vanishes, so the last supported pattern bounds the ordering "
+            "temperature and does not locate it."
         ),
     ),
     "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED": HelpEntry(
