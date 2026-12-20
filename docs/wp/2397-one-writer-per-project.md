@@ -1,6 +1,6 @@
 # WP-2397 — one writer per project
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — built and tested; the draft PR waits for the maintainer's eye
+Milestone: agent-access · Status: 🔄 2026-12-20 — built and tested; draft PR #2411 waits for the maintainer's eye
 Depends on: —
 
 ## Goal
@@ -116,7 +116,7 @@ the open.
 
 ## Handover log
 
-### 2026-12-20 — the claim, the length check, the window, two trials; draft PR
+### 2026-12-20 — the claim, the length check, the window, two trials; draft PR #2411
 
 Two rietx programs that write one project no longer lose each other's steps. A window, a script or
 an agent that comes second is told who has the project and since when, before it does any work, and
