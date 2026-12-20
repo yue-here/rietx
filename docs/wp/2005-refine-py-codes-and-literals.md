@@ -52,6 +52,7 @@ its tier.
 
 ### Inherited
 
+- **2026-12-20, from WP-2004 (PR #2406): the two bands under `DATA_SUPPORT_LOW` and the step band under `PATTERN_UNDERSAMPLED` are tier 2, read in McCusker et al. (1999).** `OBS_PER_PARAMETER_MIN` (3) and `_PREFERRED` (5) quote § 9 (p. 12 of the PDF), `EFFECTIVE_OBS_ALPHA` (2) quotes Altomare et al. (1995) § 2(b), and `STEPS_PER_FWHM_MIN` quotes § 2 (p. 2). So this WP's class C proposal for `DATA_SUPPORT_LOW` now has its constants tiered. The generality judge raised one case against the warning, not the numbers: `DataSupport` counts reflections only, with no restraint rows, so a heavily restrained molecular fit that is well determined below 3 per parameter still gets the warning. That is the code row's question.
 - **2026-11-19, from WP-2017 groups E and F (PR #1577, Q11): `AIR_SCATTER_UNDECLARED` fired where
   declaring the term moved nothing, and its row is still `unaudited`.** The groups fitted Si SRM
   640c, cpd-1a and qarr corundum, and cpd-1c with the air term off and on. The code fired on
@@ -63,7 +64,6 @@ its tier.
   documentation, never detected from the residual; `342daf5ed`). Read that ruling before
   re-measuring. Routed by the maintainer's walk on #1577 (comment 6963408737), settled under the
   WP-filing rule.
-
 - **From WP-2075 (2026-11-09, PR #1480): `RefinementResult.fit_range` exists on that branch**,
   so the `LOW_ANGLE_UNMODELLED` retext can point at it once #1480 merges. A "below" span
   (`fit_range.outside[*]`, `kind == "below"`) carries `count_share`, `level_ratio_at_cut`

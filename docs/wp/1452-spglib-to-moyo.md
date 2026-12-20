@@ -308,6 +308,25 @@ spglib convention, as PRs against the migration branch once it exists.
 
 ## Handover log
 
+- **2026-12-20** — one sub-question of #2316 settled (ghostshift runner, decision-funnel
+  batch). Mike asked whether `tests/` may hold, per magnetic space group, a digest of the
+  closed generator set in Campbell et al. 2022's Table S3, so a test can check rietx's
+  magnetic settings against the published ones without the table in the repository. No
+  trigger holds: Mike's areas are the magnetic path's physics, names and audit rows, and
+  test-data policy is not among them.
+  - **Settled by Claude under `tests/data/README.md`'s convention for a public file with no
+    redistribution licence, checked blind: yes, digests in `tests/`.** That convention
+    already commits a sha256 per such file (`tests/local_data.py`), and a digest holds none
+    of the table's content. `tests/` ships in neither the wheel nor the sdist. Two
+    conditions: the table's source is registered in `tests/local_data.py` by URL and sha256,
+    and the script that rebuilds the digests from it is committed, so a mismatch traces to
+    its group. If the supplement carries an open licence, the table itself is committed
+    instead, as with the COD file. The blind checker picked the same, as a lean, and added
+    both conditions. Alternatives weighed: a test against the table fetched at test time,
+    which always skips in CI and so verifies nothing on a push; no such test.
+  - The main question of #2316 and #2322, which origin a bare two-origin symbol names, still
+    waits on the maintainer.
+
 - **2026-11-03** — Yue's direction ruling folded in (Context's first
   paragraph, the Priority line and a new first task, the inventory). The
   brief asked for a new WP. This one already owns the migration, so the

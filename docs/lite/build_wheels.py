@@ -152,7 +152,7 @@ def main(argv: list[str] | None = None) -> None:
             if old not in text:
                 raise SystemExit(f"{name}: pyproject.toml no longer reads {old!r}")
             text = text.replace(old, new)
-        pyproject.write_text(text, encoding="utf-8")
+        pyproject.write_text(text, encoding="utf-8", newline="\n")
         pkg_env = dict(env)
         if "cmake_args" in spec:
             pkg_env["SKBUILD_CMAKE_ARGS"] = spec["cmake_args"]
