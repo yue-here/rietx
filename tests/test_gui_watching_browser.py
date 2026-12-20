@@ -370,3 +370,62 @@ def test_both_bars_keep_one_baseline(opened, agent, tmp_path, pattern_file, dens
     assert inset[0] <= 10.5 and inset[1] >= inset[0] - 0.5, inset
     ask.click()
     assert agent.answer() == "RefinementCancelled"
+
+
+def test_a_series_is_watched_on_the_series_graphs(opened, agent, tmp_path, pattern_file):
+    """Pattern, Trends and Map while it runs, after it stops, and nothing that steers it."""
+    root, where = tmp_path / "sample.rex", tmp_path / "runs"
+    _project(root, pattern_file)
+    where.mkdir()
+    agent.do(f"p = rx.Project.open({str(root)!r}, read_only=True);"
+             f" data = rx.read_pattern({str(pattern_file)!r})")
+    page = opened(where)
+    expect(page.locator(".waiting")).to_contain_text("Waiting for a run in")
+    agent.start("s = rx.refine_sequential([data] * 8, p.refinement.structure,"
+                " p.refinement.instrument, x=range(300, 380, 10), x_label='T (K)',"
+                f" label='heating ramp', telemetry={str(where)!r},"
+                " events=lambda e: e['kind'] == 'stage_end' and time.sleep(1.5))")
+    rows = page.locator(".steppane table.places tbody tr")
+    expect(rows).to_have_count(8, timeout=WAIT)
+    expect(page.locator(".topbar .name")).to_have_text("heating ramp")
+    # each landed pattern has its Rwp, and the graph its fit once it is clicked
+    expect(rows.nth(1).locator("td").nth(3)).to_have_text(re.compile(r"^\d+\.\d\d$"), timeout=WAIT)
+    rows.nth(0).click()
+    expect(page.locator(".gtitle")).to_contain_text("1 of 8, Rwp")
+    _tab(page, "Trends").click()
+    expect(page.locator(".graphs .stack")).to_be_visible()
+    _tab(page, "Map").click()
+    expect(page.locator(".graphs .gtitle")).to_contain_text("synth")
+    page.locator(".steps .step", has_text="Patterns").click()
+    expect(page.locator(".steppane")).to_contain_text("The order and the values of T (K) came from")
+    expect(page.locator(".steppane td", has_text="synth.xye")).to_have_count(8)
+    expect(page.locator(".steps .step")).to_have_count(3)  # no first fit to set up
+    for name in ("Add files…", "Run series", "First fit", "Open a working copy"):
+        expect(page.get_by_role("button", name=name)).to_have_count(0)
+    # Stop asks first, and what landed stays
+    page.locator(".stopslot button").click()
+    page.get_by_role("menuitem", name="Stop the other process").click()
+    assert agent.answer() == "ok"  # a stopped series returns what it has
+    expect(_status(page)).to_contain_text("Last series stopped", timeout=WAIT)
+    page.locator(".steps .step", has_text=re.compile("Run")).click()
+    expect(page.locator(".steppane .status")).to_contain_text(re.compile(r"Stopped after \d of 8 fits"))
+    _tab(page, "Trends").click()
+    expect(page.locator(".graphs .stack")).to_be_visible()
+
+
+def test_a_fit_with_no_project_shows_its_name_its_state_and_its_last_curve(
+        opened, agent, tmp_path, pattern_file):
+    root, where = tmp_path / "sample.rex", tmp_path / "runs"
+    _project(root, pattern_file)
+    where.mkdir()
+    agent.do(f"p = rx.Project.open({str(root)!r}, read_only=True);"
+             f" data = rx.read_pattern({str(pattern_file)!r})")
+    page = opened(where)
+    agent.do("r = rx.Refinement(p.refinement.structure, p.refinement.instrument)"
+             f".fit(data, label='candidate 3', telemetry={str(where)!r})")
+    expect(page.locator(".topbar .name")).to_have_text("candidate 3", timeout=WAIT)
+    expect(page.locator(".gtitle")).to_contain_text("Rwp", timeout=WAIT)
+    expect(_status(page)).to_contain_text("Last fit finished")
+    expect(page.locator(".graphs canvas").first).to_be_visible()
+    expect(page.locator(".model")).to_be_hidden()
+    expect(page.locator(".graphs .tab")).to_have_text(["Pattern"])

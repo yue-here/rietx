@@ -2558,8 +2558,11 @@
 
 {#if stopAt && running}
   <Menu at={stopAt} label="Stop the run" anchor={stopButton} onclose={() => (stopAt = null)}
-    items={[{ id: "stop", label: "Stop the other process's fit",
-              title: "Its fit raises RefinementCancelled and keeps the stages it finished" }]}
+    items={[watch?.run?.kind === "series"
+      ? { id: "stop", label: "Stop the other process's series",
+          title: "Its series returns the patterns that have landed" }
+      : { id: "stop", label: "Stop the other process's fit",
+          title: "Its fit raises RefinementCancelled and keeps the stages it finished" }]}
     onchoose={() => void stop()} />
 {/if}
 
