@@ -1162,6 +1162,12 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       arm (`generator=`, already pluggable), labelled.
 - [ ] M-9: the verb, the ranking, the abstention, the magCIF per candidate;
       `capabilities()` feature flag; `help.py` entries.
+- [ ] #458's recipe in the package, as the 2026-09-27 decisions and the
+      2026-10-21 entry left it: the nuclear-reference seam, the alternation
+      verb with its stopping rule, the opt-in plan and the scale-shift
+      diagnostic. Names, defaults and diagnostics are Mike's (magnetic path).
+      Added 2026-12-20 by the issue triage, which found the box the
+      2026-10-21 entry asked for missing.
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
       powder-equivalence criterion, each with a *Source* line; Part 1 chapter
       under the magnetic one.
