@@ -1427,7 +1427,7 @@ class FlatRotationCheck(Base):
     rotation the pattern cannot see (#1576 Q6).
 
     A uniaxial powder cannot see a rotation of the moment about its unique
-    axis (Shirane 1959).  The flat-moment hold turns the moment onto that
+    axis (Shirane, G., 1959, *Acta Cryst.* **12**, 282).  The flat-moment hold turns the moment onto that
     axis's meridian and holds the azimuth, so the polar angle then measures
     the angle to the axis.  Where the caller leaves the rotation free
     instead (the azimuth held or turned off by the caller, absent from the
@@ -1441,8 +1441,9 @@ class FlatRotationCheck(Base):
     (``refine._flat_rotation_axis``), in crystal-axis components.
     ``sin_psi`` is |u × s|, how far that rotation moves the unit direction
     s.  ``overlap`` is the length of the rotation's unit tangent projected on
-    the span of the tangents of every site angle a free column moves, read
-    through ``ParameterTable.column_reach`` so a variable counts: 1 when the
+    the span of the free columns' own tangents, each read off the column's
+    coefficients on the site's two angles (``ParameterTable.local_jacobian``),
+    so a variable counts and one driving both angles counts once: 1 when the
     rotation lies in that span, 0 when the free angles are orthogonal to it,
     as the hold's turn makes them.  ``fired`` is ``sin_psi`` above
     ``refine.FLAT_ROTATION_MOVE_FLOOR`` with ``overlap`` within

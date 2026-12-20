@@ -394,15 +394,26 @@ def _axis_text(axis) -> str:
 
 def _caller_action(stage, path: str, mover: str | None) -> str:
     """What left one angle of a flat rotation's site as the stage had it,
-    read off the stage's record: a variable driving it, the caller's hold
-    (``blocked_by_hold``), the stage's ``turn_off`` (``fixed``), or a plan
-    that never freed it."""
+    read off the stage's record: a variable driving it, the stage's own hold
+    (``held``, the column itself or one whose ``held_reach`` names it), the
+    caller's hold (``blocked_by_hold``), the stage's ``turn_off``
+    (``fixed``), or a plan that never freed it."""
     from ..params.vector import is_variable_path
 
     if mover is not None:
         if is_variable_path(mover):
             return f"{path} is driven by {mover}"
         return f"{path} is free"
+    held = getattr(stage, "held", None) or []
+    reach = getattr(stage, "held_reach", None) or {}
+    by = next((c for c in held if c == path or path in reach.get(c, [])), None)
+    if by is not None:
+        site = path.rsplit(".moment.", 1)[0]
+        hold = ("the flat-moment hold"
+                if site in (getattr(stage, "moment_flat_axes", None) or {})
+                else "the stage's own hold")
+        through = "" if by == path else f" through {by}"
+        return f"{path} is held by {hold}{through} (StageResult.held)"
     if path in (getattr(stage, "blocked_by_hold", None) or []):
         return f"{path} is held by Refinement.hold"
     if path in (getattr(stage, "fixed", None) or []):
@@ -410,15 +421,32 @@ def _caller_action(stage, path: str, mover: str | None) -> str:
     return f"{path} is not freed by the stage's plan"
 
 
+def _fired_paths(passed, fired) -> list[str]:
+    """The round's columns that move a firing site's angles: the angle
+    itself, or the column :class:`~rietx.schemas.results.FlatRotationCheck`
+    names as moving it (review of #2271, item 1).  A round over two sites,
+    one at a real even direction, blames only the other."""
+    sites = {c.site for c in fired}
+    movers = {m for c in fired for m in c.angles.values() if m is not None}
+    return [p for p in passed.paths
+            if p in movers or p.rsplit(".moment.", 1)[0] in sites]
+
+
 def _flat_rotation_head(stage, passed, fired) -> str:
     """``MOMENT_ANGLE_FLAT_ROTATION``'s opening (#1576 Q6, ruled by Mike
-    2026-11-18): the passing round's angles did not reach a direction the
-    pattern is even about, because a rotation the powder cannot see lay in
+    2026-11-18): the passing round's angles on the firing sites did not
+    reach a direction the pattern is even about, because a rotation the
+    powder cannot see (Shirane, G., 1959, *Acta Cryst.* **12**, 282) lay in
     the free angles' span.  Names, per firing site, the axis, ψ to it, the
     overlap, the round's Δχ² against its cut and the caller action that left
     the rotation free, all read off :class:`~rietx.schemas.results.FlatRotationCheck`.
+    The claim covers only the firing sites' angles (:func:`_fired_paths`);
+    the round's other angles keep ``MOMENT_ANGLE_STATIONARY``'s reading.
     """
     k = len(passed.paths)
+    blamed = _fired_paths(passed, fired) or list(passed.paths)
+    rest = [p for p in passed.paths if p not in blamed]
+    b = len(blamed)
     parts = []
     for c in fired:
         psi = math.degrees(math.asin(min(max(c.sin_psi, 0.0), 1.0)))
@@ -426,24 +454,32 @@ def _flat_rotation_head(stage, passed, fired) -> str:
         parts.append(
             f"on {c.site} the rotation of the moment about {_axis_text(c.axis)} "
             f"(crystal axes), which the powder average cannot see (Shirane "
-            f"1959), lies in the span of the free angles (overlap "
-            f"{c.overlap:.6f}) and moves the moment there (psi {psi:.2f} deg "
-            f"from the axis, sin psi {c.sin_psi:.3g}): {actions}")
+            f"1959, Acta Cryst. 12, 282), lies in the span of the free angles "
+            f"(overlap {c.overlap:.6f}) and moves the moment there (psi "
+            f"{psi:.2f} deg from the axis, sin psi {c.sin_psi:.3g}): {actions}")
+    others = ""
+    if rest:
+        others = (
+            f"{', '.join(rest)} {'sits' if len(rest) == 1 else 'sit'} at a "
+            f"direction the pattern is even about: one the site symmetry "
+            f"fixes, or one the powder average cannot tell from its mirror "
+            f"image. ")
     return (
-        f"{', '.join(passed.paths)} {'sits' if k == 1 else 'sit'} where "
-        f"{'its column vanishes' if k == 1 else 'their columns vanish'}, but "
+        f"{', '.join(blamed)} {'sits' if b == 1 else 'sit'} where "
+        f"{'its column vanishes' if b == 1 else 'their columns vanish'}, but "
         f"not at a direction the site symmetry fixes or the powder average "
         f"cannot tell from its mirror image: {'; '.join(parts)}. "
         f"Along that rotation a free angle's column vanishes where its path "
         f"touches the cone about the axis, and the stationary-angle test reads "
-        f"that point as such a direction. The test's statistic is "
+        f"that point as such a direction. {others}The test's statistic is "
         f"{passed.statistic:.3g} x chi2_red x f^2 against the cut of "
         f"{passed.cut:.3g} for {k} one-sided "
         f"{'direction' if k == 1 else 'directions'} at "
         f"{100 * _stationary_level():g} %. "
         f"{'Its column' if k == 1 else 'Their columns'} left the covariance, "
         f"so {'it carries' if k == 1 else 'they carry'} no esd. The values "
-        f"are kept. Each profile interval quoted here is conditional on the "
+        f"are kept. Each profile interval quoted here"
+        f"{' for ' + ', '.join(blamed) if rest else ''} is conditional on the "
         f"rotation being left where the caller left it: below, the direction "
         f"is that point.")
 
@@ -583,7 +619,8 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     if fired:
         return [Diagnostic(
             level="warning", code="MOMENT_ANGLE_FLAT_ROTATION",
-            where=list(passed.paths), value=passed.statistic, message=message,
+            where=_fired_paths(passed, fired) or list(passed.paths),
+            value=passed.statistic, message=message,
             suggestion=(
                 "Do not read these angles as a direction the symmetry or the "
                 "powder average fixes. To measure the angle to the axis, free "

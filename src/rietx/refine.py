@@ -1743,11 +1743,63 @@ def _flat_moment_scan(model: CompiledModel, table: ParameterTable,
         # after it finds the moment still on that meridian.  A column moving
         # the azimuth and anything else is not held ("all, never any"): the
         # stationary-angle test's own guard then reads the rotation as free.
-        column = (_azimuth_column(table, base, reach) if through_variables
-                  else azimuth)
+        # Nor is one whose turn cannot be written (review of #2271, item 2):
+        # the hold and the turn read one test (:func:`_angle_source`), and a
+        # polar angle no single entry sets would leave the azimuth held
+        # unturned, #599's trap, unless the axis is the pole and no turn is
+        # needed.
+        writable = (_angle_source(table, polar, reach) is not None
+                    or _axis_is_pole(axis))
+        column = ((_azimuth_column(table, base, reach) if writable else None)
+                  if through_variables else azimuth)
         if column in columns and column not in flat:
             flat.append(column)
     return flat, axes
+
+
+def _angle_source(table: ParameterTable, path: str,
+                  reach: dict[str, list[str]] | None = None
+                  ) -> tuple[str, float, float] | None:
+    """The one entry that sets a moment angle, as ``(source, c, const)`` with
+    ``angle = c·source + const``, or ``None`` where no single entry does.
+
+    The one test of "this entry drives the angle" that the hold
+    (:func:`_azimuth_column`) and the turn (:func:`_angle_writes`) both read
+    (review of #2271, item 2), so the hold never holds a column the turn
+    cannot write through.  An untied angle is its own source.  A tied one is
+    read through its **flattened** tie, as :meth:`ParameterTable.entry_reach`
+    is, so a chain ``angle ← vars.phi ← vars.psi`` resolves to ``vars.psi``:
+    the source is the one untied entry left with a nonzero coefficient, and
+    only when it moves nothing else a model reads (variables dropped,
+    WP-1342), so writing it moves only the moment.
+    """
+    reach = table.entry_reach() if reach is None else reach
+    if path not in reach:
+        return None
+    by_path = {e.path: e for e in table.entries}
+    e = by_path[path]
+    if e.tie is None:
+        return path, 1.0, 0.0
+    terms, const = table._flatten(e.tie, (path,))
+    summed: dict[int, float] = {}
+    for j, coeff in terms:
+        summed[j] = summed.get(j, 0.0) + coeff
+    live = [(j, c) for j, c in summed.items() if c != 0.0]
+    if len(live) != 1:
+        return None
+    source, coeff = table.entries[live[0][0]].path, live[0][1]
+    if [p for p in reach.get(source, [source]) if not is_variable_path(p)] != [path]:
+        return None
+    return source, coeff, const
+
+
+def _axis_is_pole(axis: np.ndarray) -> bool:
+    """Whether a flat axis is the frame's polar row, where the azimuth is the
+    flat rotation already and :func:`_onto_flat_meridian` has nothing to turn
+    (its own test, the in-plane normal's length)."""
+    u = np.asarray(axis, dtype=np.float64)
+    pole = np.array([0.0, 0.0, 1.0])
+    return bool(np.linalg.norm(pole - float(pole @ u) * u) <= 1e-9)
 
 
 def _azimuth_column(table: ParameterTable, base: str,
@@ -1755,18 +1807,9 @@ def _azimuth_column(table: ParameterTable, base: str,
     """The entry whose column moves a site's azimuth and nothing else a
     model reads (WP-1342), or ``None``: the azimuth itself when nothing
     drives it, else the one entry that drives it — a caller's ``vars.X`` —
-    when that entry moves no other model path."""
-    reach = table.entry_reach() if reach is None else reach
-    azimuth = f"{base}.dof2"
-    if azimuth not in reach:
-        return None
-    sources = [q for q, moved in reach.items() if q != azimuth and azimuth in moved]
-    if not sources:
-        return azimuth
-    if len(sources) == 1 and [p for p in reach[sources[0]]
-                              if not is_variable_path(p)] == [azimuth]:
-        return sources[0]
-    return None
+    when that entry moves no other model path (:func:`_angle_source`)."""
+    source = _angle_source(table, f"{base}.dof2", reach)
+    return None if source is None else source[0]
 
 
 def _angle_writes(table: ParameterTable, targets: dict[str, float]
@@ -1774,29 +1817,21 @@ def _angle_writes(table: ParameterTable, targets: dict[str, float]
     """The entry values that put each moment angle in ``targets`` at its
     target, or ``None`` where one cannot be written.
 
-    An untied angle is written as itself.  One tied directly to a single
-    entry, ``value = c·source + const``, is written through that source —
-    the #599 turn of an angle a caller's ``vars.X`` drives (#1576 Q6) — when
-    the source moves nothing else a model reads, so the turn moves only the
-    moment.  Anything else declines, and the caller leaves the site unturned.
+    Each angle is written through its :func:`_angle_source`: an untied angle
+    as itself, a tied one through the one untied entry its flattened tie
+    reads — the #599 turn of an angle a caller's ``vars.X`` drives (#1576
+    Q6), a chain of variables included — when that entry moves nothing else
+    a model reads, so the turn moves only the moment.  Anything else
+    declines, and the caller leaves the site unturned.
     """
-    by_path = {e.path: e for e in table.entries}
     reach = table.entry_reach()
     writes: dict[str, float] = {}
     for path, target in targets.items():
-        e = by_path[path]
-        if e.tie is None:
-            writes[path] = target
-            continue
-        if len(e.tie.terms) != 1:
+        found = _angle_source(table, path, reach)
+        if found is None:
             return None
-        source, coeff = e.tie.terms[0]
-        src = by_path.get(source)
-        if (src is None or src.tie is not None or coeff == 0.0
-                or [p for p in reach.get(source, [source])
-                    if not is_variable_path(p)] != [path]):
-            return None
-        writes[source] = (target - e.tie.const) / coeff
+        source, coeff, const = found
+        writes[source] = (target - const) / coeff
     return writes
 
 
@@ -1840,7 +1875,8 @@ def _flat_rotation_checks(model: CompiledModel, table: ParameterTable,
     filled on every round that passed.
 
     The test reads a vanishing column as a direction the pattern is even
-    about.  On a uniaxial site whose flat rotation (Shirane 1959) lies in the
+    about.  On a uniaxial site whose flat rotation (Shirane, G., 1959, *Acta
+    Cryst.* **12**, 282) lies in the
     span of the free angles, a column also vanishes where sliding along that
     rotation is tangent to the cone about the axis: the trap of #599, 27.84°
     from [111], which the hold's turn removes.  The hold acts only on angles
@@ -1852,9 +1888,11 @@ def _flat_rotation_checks(model: CompiledModel, table: ParameterTable,
     for each three-DOF site the round's columns move: the hold's own probe
     (:func:`_flat_rotation_axis`) finds the axis u; ``sin_psi`` is |u × s|;
     ``overlap`` is the unit tangent u × s / |u × s| projected on the span of
-    the tangents of the site's angles that a free column moves, read through
-    ``column_reach`` with variables dropped (WP-1342), so a ``vars.X``
-    counts.  It fires when ``sin_psi`` exceeds
+    the free columns' own tangents, each Σ c·∂s/∂angle over the site's two
+    angles with c the column's coefficient on the angle
+    (:meth:`ParameterTable.local_jacobian`), so a ``vars.X`` counts, and one
+    column driving both angles counts once, along the combination it moves
+    ("all, never any", WP-1342).  It fires when ``sin_psi`` exceeds
     :data:`FLAT_ROTATION_MOVE_FLOOR` and the overlap is within
     :data:`FLAT_ROTATION_SPAN_TOL` of 1.  A site with no flat axis is left
     out of the list.
@@ -1881,6 +1919,7 @@ def _flat_rotation_checks(model: CompiledModel, table: ParameterTable,
         for p in angles_moved(column):
             mover.setdefault(p, column)
     frames = table.moment_frames()
+    row = {e.path: i for i, e in enumerate(table.entries)}
     out = list(tests)
     for i, test in enumerate(tests):
         if not test.zeroed:
@@ -1890,6 +1929,8 @@ def _flat_rotation_checks(model: CompiledModel, table: ParameterTable,
             if p in index:
                 xs[index[p]] = v
         values = table.decode(xs)
+        # ∂ entry / ∂ column at the round's point, one row per angle below
+        jac = table.local_jacobian(xs).tocsr()
         bases = dict.fromkeys(p.rsplit(".", 1)[0] for c in test.paths
                               for p in angles_moved(c))
         checks = []
@@ -1904,8 +1945,14 @@ def _flat_rotation_checks(model: CompiledModel, table: ParameterTable,
             move = np.cross(axis, s)
             sin_psi = float(np.linalg.norm(move))
             tangents = _angle_tangents(values[polar], values[azimuth])
-            span = [tangents[p.rsplit(".", 1)[1]] for p in (polar, azimuth)
-                    if p in mover]
+            # one tangent per free column, from its coefficients on the
+            # site's two angles ("all, never any", WP-1342; review of #2271,
+            # item 4): a column driving both angles moves the moment along
+            # one combination of their tangents, never along both
+            column_tangents = (
+                np.outer(jac[row[polar]].toarray().ravel(), tangents["dof1"])
+                + np.outer(jac[row[azimuth]].toarray().ravel(), tangents["dof2"]))
+            span = [t for t in column_tangents if np.any(t)]
             overlap = 0.0
             if span and sin_psi > 0.0:
                 u, sv, _ = lapack.svd(np.column_stack(span),
@@ -1999,11 +2046,25 @@ def _turn_onto_meridians(model: CompiledModel, table: ParameterTable,
 
 
 def _asks_moment_angle(free_paths: Iterable[str],
-                       moment_held: Iterable[str]) -> bool:
+                       moment_held: Iterable[str],
+                       reach: dict[str, list[str]] | None = None) -> bool:
     """Whether a stage's answer asks a moment-direction question: a moment
-    angle DOF free, or held by the moment hold."""
+    angle DOF free, or held by the moment hold.
+
+    With ``reach`` (:meth:`ParameterTable.entry_reach`) each column is read
+    by what it moves, variables dropped, as :func:`_flat_moment_scan` reads
+    it (WP-1342; review of #2271, item 3): a site whose angles are driven by
+    ``vars.theta`` and ``vars.phi`` has no angle *name* free or held, yet the
+    hold holds ``vars.phi`` and the answer asks about it.  Without it, the
+    names, as the joint path reads them (``through_variables=False``).
+    """
+    def moved(column: str) -> list[str]:
+        if reach is None:
+            return [column]
+        return [p for p in reach.get(column, [column]) if not is_variable_path(p)]
+
     return any(_MOMENT_DOF.match(p) and not p.endswith(".dof0")
-               for p in (*free_paths, *moment_held))
+               for c in (*free_paths, *moment_held) for p in moved(c))
 
 
 def _reframe_at_answer(model: CompiledModel, table: ParameterTable,
@@ -2034,7 +2095,7 @@ def _reframe_at_answer(model: CompiledModel, table: ParameterTable,
     orthogonal, tetragonal, hexagonal or cubic cell, and a stage that holds
     its angles, is bit-identical.  Returns the atom base paths reframed.
     """
-    if not _asks_moment_angle(table.free_paths, moment_held):
+    if not _asks_moment_angle(table.free_paths, moment_held, table.entry_reach()):
         return []
     moved = table.reframe_moments_at_values()
     if moved:

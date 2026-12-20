@@ -2181,6 +2181,171 @@ def test_a_variable_driving_an_angle_does_not_hide_the_flat_rotation(dof, name):
     assert "cone of equally good ones" in row.note
 
 
+def _rh_tied(truth, ties, free):
+    """#599's fixture with caller ties declared before the fit: ``ties``
+    is ``[(path, source, kwargs)]``, each ``source`` a variable created at
+    the stated value of the first path tied to it, ``kwargs`` the tie's or a
+    function of the stated values giving them."""
+    import rietx as rx
+
+    model, _t, values, *_ = _compiled(_rhombohedral(truth))
+    y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
+    ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
+                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+    for path, source, kwargs in ties:
+        stated = {r.path: r.value for r in ref.parameters()}
+        name = source.removeprefix("vars.")
+        if source not in {r.path for r in ref.parameters()}:
+            ref.add_variable(name, stated[path], vary=True)
+        ref.tie(path, source, **(kwargs(stated) if callable(kwargs) else kwargs))
+    result = ref.fit(
+        rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist()),
+        plan=rx.RefinementPlan(stages=_rh_stages(*free),
+                               closing_window_tol=CLOSING_WINDOW_TOL))
+    return ref, result
+
+
+def test_a_chain_of_variables_on_the_azimuth_is_turned_before_it_is_held():
+    """Review of #2271, item 2: the hold and the turn read one test.
+
+    ``dof2 ← vars.phi ← vars.psi``: the hold read the flattened reach and
+    held ``vars.psi``, while the turn read the raw tie, met a tied source and
+    declined, so the azimuth was held unturned, #599's trap: the polar angle
+    stopped 27.84° from [111] and the guard fired on the package's own hold.
+    Both now read :func:`rietx.refine._angle_source`, so the turn is written
+    through ``vars.psi`` and the fit lands on the truth's 10.2°.
+    """
+    base = "phases.0.atoms.0.moment"
+    truth = (1.5, 2.0, 3.0)
+    ref, result = _rh_tied(
+        truth, [(f"{base}.dof2", "vars.phi", {}), ("vars.phi", "vars.psi", {})],
+        [f"{base}.dof0", f"{base}.dof1", "vars.psi"])
+    stage = result.stages[-1]
+    assert stage.held == ["vars.psi"]
+    assert stage.moment_turned == ["phases.0.atoms.0"]
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.01)
+    assert not [d for d in result.diagnostics if d.code.startswith("MOMENT_ANGLE")]
+
+
+def test_an_azimuth_whose_turn_cannot_be_written_is_not_held():
+    """Review of #2271, item 2: the azimuth is held only where the turn is
+    written (or not needed).  The polar angle is driven by ``vars.t``, which
+    also moves a Biso, so no single entry sets it and the turn declines.
+    Holding the azimuth anyway left it unturned: the polar angle stopped
+    27.84° from [111] with the truth 10.2° off it.  Left free, the rotation
+    is reported as the flat direction it is, and the angle lands on the truth.
+    """
+    base = "phases.0.atoms.0.moment"
+    truth = (1.5, 2.0, 3.0)
+    ref, result = _rh_tied(
+        truth, [(f"{base}.dof1", "vars.t", {}),
+                ("phases.0.atoms.0.biso", "vars.t", lambda stated: {
+                    "scale": 1e-3, "offset": 0.3 - 1e-3 * stated[f"{base}.dof1"]})],
+        [f"{base}.dof0", f"{base}.dof2", "vars.t"])
+    stage = result.stages[-1]
+    assert stage.held == [] and stage.moment_turned == []
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.1)
+    assert "FLAT_DIRECTION" in {d.code for d in result.diagnostics}
+
+
+def test_the_flat_rotation_names_the_package_s_own_hold():
+    """Review of #2271, item 2: where the stage's own hold left an angle as
+    it was, the finding names it (``StageResult.held``, through the variable
+    whose ``held_reach`` carries the angle), not the plan."""
+    from types import SimpleNamespace
+
+    from rietx.report.magnetic import _caller_action
+
+    base = "phases.0.atoms.0.moment"
+    stage = SimpleNamespace(
+        held=["vars.psi"], held_reach={"vars.psi": [f"{base}.dof2", "vars.phi"]},
+        moment_flat_axes={"phases.0.atoms.0": [1.0, 1.0, 1.0]},
+        blocked_by_hold=[], fixed=[])
+    assert _caller_action(stage, f"{base}.dof2", None) == (
+        f"{base}.dof2 is held by the flat-moment hold through vars.psi "
+        f"(StageResult.held)")
+    assert _caller_action(stage, f"{base}.dof1", None) == (
+        f"{base}.dof1 is not freed by the stage's plan")
+
+
+def test_a_round_over_two_sites_blames_only_the_site_that_fired():
+    """Review of #2271, item 1: the flat-rotation claim and ``where`` cover
+    the firing site's angles; the other site's angle keeps the
+    ``MOMENT_ANGLE_STATIONARY`` reading, a direction the pattern is even
+    about."""
+    import math
+    from types import SimpleNamespace
+
+    from rietx.report.magnetic import moment_angle_stationary_diagnostics
+    from rietx.schemas.results import FlatRotationCheck, MomentAngleTest
+
+    a, b = "phases.0.atoms.0.moment.dof1", "phases.0.atoms.1.moment.dof1"
+    checks = [FlatRotationCheck(site="phases.0.atoms.0", axis=[1.0, 1.0, 1.0],
+                                sin_psi=0.467, overlap=1.0, fired=True,
+                                angles={a: a, a.replace("dof1", "dof2"): None}),
+              FlatRotationCheck(site="phases.0.atoms.1", axis=[1.0, 1.0, 1.0],
+                                sin_psi=1.0, overlap=0.4, fired=False,
+                                angles={b: b, b.replace("dof1", "dof2"): b.replace(
+                                    "dof1", "dof2")})]
+    test = MomentAngleTest(paths=[a, b], reached=True, statistic=0.01, cut=4.6,
+                           zeroed=True, stationary_at={a: 0.5, b: math.pi / 2},
+                           flat_rotation=checks)
+    (finding,) = moment_angle_stationary_diagnostics(
+        SimpleNamespace(moment_angle_tests=[test]))
+    assert finding.code == "MOMENT_ANGLE_FLAT_ROTATION"
+    assert finding.where == [a]
+    assert finding.message.startswith(f"{a} sits where its column vanishes, but not")
+    assert (f"{b} sits at a direction the pattern is even about"
+            in finding.message)
+    assert f"Each profile interval quoted here for {a} is conditional" in finding.message
+
+
+@pytest.mark.parametrize("columns, fires", [("one", False), ("two", True)])
+def test_one_column_driving_both_angles_spans_one_direction(columns, fires):
+    """Review of #2271, item 4: the guard's span is built per free column.
+
+    At a moment perpendicular to [111] (ψ = 90°, a direction the powder
+    average cannot tell from its mirror image) one ``vars.x`` driving both
+    angles moves the moment along one combination of their tangents, so the
+    rotation about [111] lies in its span only partly (overlap 0.93) and the
+    guard stays quiet; counted per angle, as before, the span was the whole
+    tangent plane and it fired.  Both angles free on their own columns span
+    the plane, and it fires (the positive arm).
+    """
+    import rietx as rx
+    from rietx.refine import _flat_rotation_checks
+    from rietx.schemas.results import MomentAngleTest
+
+    base = "phases.0.atoms.0.moment"
+    phase = _rhombohedral((2.0, -2.0, 0.0))
+    model, *_ = _compiled(phase)
+    ref = rx.Refinement(rx.Structure(phases=[phase]),
+                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+    stated = {r.path: r.value for r in ref.parameters()}
+    cols = [f"{base}.dof1", f"{base}.dof2"]
+    if columns == "one":
+        ref.add_variable("x", stated[f"{base}.dof1"], vary=True)
+        ref.tie(f"{base}.dof1", "vars.x")
+        ref.tie(f"{base}.dof2", "vars.x",
+                offset=stated[f"{base}.dof2"] - stated[f"{base}.dof1"])
+        cols = ["vars.x"]
+    table = ref._working_table()
+    table.set_vary([e.path for e in table.entries], False)
+    table.set_vary([*cols, f"{base}.dof0"], True)
+    test = MomentAngleTest(paths=cols, reached=True, statistic=0.0, cut=1.0,
+                           zeroed=True)
+    (out,) = _flat_rotation_checks(model, table, table.x0(), [test])
+    (check,) = out.flat_rotation
+    assert check.sin_psi == pytest.approx(1.0, abs=1e-9)
+    assert check.fired is fires
+    if columns == "one":
+        assert check.overlap == pytest.approx(0.9326, abs=1e-3)
+    else:
+        assert check.overlap == pytest.approx(1.0, abs=1e-12)
+
+
 def test_the_null_test_reports_the_moment_unsupported_rather_than_small():
     """A pattern with no magnetic intensity: held at the floor, not fitted.
 
