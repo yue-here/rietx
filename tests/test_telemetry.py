@@ -938,6 +938,43 @@ def test_the_probe_is_rate_limited_to_the_cadence(tmp_path):
     recorder.close()
 
 
+def test_a_viewer_reading_a_file_does_not_stop_its_writer(tmp_path, monkeypatch):
+    """Windows replaces no file a reader has open, and viewers poll these.
+
+    A GUI polling ``status.json`` made the recorder's rename fail, and the
+    recorder stopped recording the rest of the run. Each writer here meets a
+    reader that lets go after 50 ms, and its file must say the new thing.
+    """
+    import threading
+
+    from rietx.viz import snapshot
+
+    def held_open(path: Path) -> None:
+        reader = open(path, "rb")
+        threading.Timer(0.05, reader.close).start()
+
+    def said(path: Path) -> dict:
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    recorder = runs.RunRecorder(tmp_path / "run", flush_interval=30.0)
+    status = recorder.dir / runs.STATUS_FILE
+    held_open(status)
+    recorder._write_status(now=123.0)
+    assert said(status)["heartbeat"] == 123.0
+
+    runs.request_cancel(recorder.dir, who="a first click")
+    held_open(recorder.dir / runs.CANCEL_FILE)
+    runs.request_cancel(recorder.dir, who="a second click")
+    assert said(recorder.dir / runs.CANCEL_FILE)["who"] == "a second click"
+    recorder.close()
+
+    monkeypatch.setattr(snapshot, "build_snapshot", lambda *a, **k: {"stage": "second"})
+    (tmp_path / runs.SNAPSHOT_FILE).write_text("{}", encoding="utf-8")
+    held_open(tmp_path / runs.SNAPSHOT_FILE)
+    snapshot.write_snapshot(tmp_path, None, None, None, "second")
+    assert said(tmp_path / runs.SNAPSHOT_FILE)["stage"] == "second"
+
+
 def test_a_stale_request_does_not_stop_the_next_fit(tmp_path):
     """Impossible in the run-id layout, reachable the moment anything reuses a
     directory — and there it would cancel instantly, blaming a watcher that had
