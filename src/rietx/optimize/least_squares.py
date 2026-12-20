@@ -4949,7 +4949,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     status = "converged" if res.status > 0 else ("max_iter" if res.status == 0 else "diverged")
     termination = (res.termination if solver == "lm"
                    else _TRF_TERMINATION.get(res.status, str(res.status)))
-    shift_reading = res.gauss_newton_shift if solver == "lm" else None
+    shift_reading = (getattr(res, "gauss_newton_shift", None) if solver == "lm"
+                     else None)
 
     # esds from the *full* augmented covariance (table ↔ intensity correlation
     # feeds the table esds too), then split: table columns stay in the outcome,
@@ -5534,7 +5535,8 @@ def run_multi_least_squares(models: list[CompiledModel],
     status = "converged" if res.status > 0 else ("max_iter" if res.status == 0 else "diverged")
     termination = (res.termination if solver == "lm"
                    else _TRF_TERMINATION.get(res.status, str(res.status)))
-    shift_reading = res.gauss_newton_shift if solver == "lm" else None
+    shift_reading = (getattr(res, "gauss_newton_shift", None) if solver == "lm"
+                     else None)
 
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
     stderr_full = discards = subspace = corr_full = subspace_full = None
