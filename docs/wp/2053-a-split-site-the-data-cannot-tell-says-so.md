@@ -98,7 +98,8 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
   with a positive arm, Williams-Kloot λ, bond-valence sums, the alternatives named).
 - [x] Tests: both arms, plus a site outside the zone that stays silent.
   `tests/test_split_site_tests.py`.
-- [ ] Skill: the reference row for the new code.
+- [x] Skill: the reference row for the new code. `references/surprises.md` §8.31 (judging.md
+  had 59 B of budget left).
 
 ## Acceptance
 
