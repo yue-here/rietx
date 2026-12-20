@@ -396,8 +396,9 @@ TOPAS integrates whole Lorentzian tails and rietx's windows keep 98 % of a peak'
 | `beq` | `phases.*.atoms.*.biso` |
 | `r_wp`, `gof` | `RefinementResult.statistics` |
 
-The reader builds no `Instrument`, so these rows are where an input's instrument goes.
-The signs of `Zero_Error` and `Specimen_Displacement` were measured against TOPAS's output.
+The reader builds no `Instrument`, so the instrument rows are where an input's instrument goes.
+The signs of `Zero_Error` and `Specimen_Displacement` and the `LP_Factor` relation were measured against TOPAS's output (issue #661).
+The `bkg` basis was not compared with TOPAS's, so give `BackgroundChebyshev` the file's number of terms (its default is 4) and check the fit.
 
 rietx has no `circles_conv` of its own, because the Finger-Cox-Jephcoat model with equal apertures draws the same shape.
 Where the extent is written as −½·(180/π)·(A/R)²/tan 2θ, set S/L = H/L = A/(2R).
