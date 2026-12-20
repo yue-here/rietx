@@ -96,7 +96,8 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
   diagnostic code, default, action field or walked constant (generality-review at handover).
 - [ ] If ruled in: the opt-in comparison (two fits, a profile over d, a parametric bootstrap
   with a positive arm, Williams-Kloot λ, bond-valence sums, the alternatives named).
-- [ ] Tests: both arms, plus a site outside the zone that stays silent.
+- [x] Tests: both arms, plus a site outside the zone that stays silent.
+  `tests/test_split_site_tests.py`.
 - [ ] Skill: the reference row for the new code.
 
 ## Acceptance
