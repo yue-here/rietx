@@ -60,13 +60,14 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   heuristic needs its tier. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Mike.** The magnetic path is Mike's: physics, defaults, diagnostics, names,
   reader output and magCIF reading. Since 2026-11-21 he holds the distortion-mode work too
-  ("let mike own the distortion modes work"), and since 2026-12-03 (PR
-  #1916) the dated `approved` and the tier on its `rietx._audit` rows, even on a row his own
-  PR adds ("B: Mike decides"). On 2026-11-28 (#1836) Yue added each new ambiguous-input case on a magnetic reader, refused or kept with a warning
-  (Rule 1). A non-magnetic reader's case still goes to Yue. Ask before counting
-  distortion-mode readers as magnetic. Yue keeps anything that reaches a non-magnetic fit,
-  releases, stored formats and deletions. A question on either path goes to Mike on issue
-  #1075. Source: [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
+  ("let mike own the distortion modes work"). On both paths a `rietx._audit` row's dated
+  `approved` and tier are his, even a row his own PR adds: distortion modes since 2026-12-03
+  ("B: Mike decides", #1916), magnetic since 2026-12-20 ("mike signs off magnetic", #2335).
+  Since 2026-11-28 (#1836) a new ambiguous-input case on a magnetic reader is his (Rule 1);
+  another reader's goes to Yue. Ask before counting distortion-mode
+  readers as magnetic. Yue keeps anything that reaches a non-magnetic fit, releases, stored
+  formats and deletions. Questions go to Mike on #1075. Source:
+  [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
 - **2026-12-09, Yue.** Time-of-flight calls go to Mike: "Send future time of flight calls to
   Mike." A question goes on its issue, or on #1075 where it has none. Since 2026-12-11 the
   dated `approved` on a time-of-flight `rietx._audit` row is his too ("mike approves", PR
