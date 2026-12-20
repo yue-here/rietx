@@ -732,10 +732,12 @@ def _probe_lock(path: Path) -> Literal["held", "free", "unavailable"]:
     try:
         try:
             flock(fh.fileno(), LOCK_SH | LOCK_NB)
-        except OSError:
+        except BlockingIOError:
             # somebody holds it exclusively; the kernel releases it however
             # they die
             return "held"
+        except OSError:          # a network disk that keeps no locks (WP-2397)
+            return "unavailable"
         flock(fh.fileno(), LOCK_UN)
         return "free"
     finally:
