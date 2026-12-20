@@ -1,9 +1,8 @@
 # WP-2303 — A glob a caller passes that matches nothing says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — every task landed (PRs #1885, #2069, #2117); the console line's look waits on Yue
+Milestone: unscheduled · Status: ✅ 2026-12-19 — a caller's glob that matches nothing warns, in the five verbs, `suggest`, a series' `carry` and the GUI's consoles; PRs #1885, #2069 and #2117; the console line's look ruled A by Yue on 2026-12-12
 Track: What fires, and what stays silent
 Depends on: — (2300 soft: it owns how a series declares a parameter fixed)
-Priority: P2 2026-11-23 — a misspelt glob in `hold` holds nothing and the parameter refines, with no word; the workaround is reading the return value
 
 ## Goal
 
@@ -84,6 +83,20 @@ does not warn. A default-plan fit emits no new warning.
 - Russell, R. (2008), "How Do I Make This Hard to Misuse?", ozlabs.org/~rusty, 30 March.
 
 ## Handover log
+
+- **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #2380). Every task had
+  landed, the maintainer ruled the console line's look on 2026-12-12, and PR #2117 merged
+  that day. So nothing was left, and this close changes only the records. The narrative
+  moved to the v1.15 record. The work shipped in 1.14.0, but the record of a release in
+  flight is where a close lands.
+
+  *Done.* Status set to ✅ and the `Priority:` line removed. The WP had no `### Inherited`
+  section. `docs/wp/2303-screenshots/README.md` stays: it is the review page's text, and its
+  pictures left the repository under WP-2377.
+
+  *Next:* none. Two limits the 2026-12-09 entry left unbuilt on purpose stay as written
+  there: the values-only GUI callers print nothing, and a series run judges its `carry`
+  globs at the PUT rather than again at the run.
 
 - **2026-12-12** — the maintainer's ruling recorded, and `main` merged in (a ghostshift
   runner; PR #2117). The maintainer (Yue), 2026-12-12, on the review page's question: "A".

@@ -210,6 +210,14 @@ Monochromator box: the pseudo-Voigt convolved with a box of width |box_a + box_b
 
 **State:** not yet validated.
 
+### `exponential_tail`
+
+One-sided tail: the pseudo-Voigt convolved with a truncated exponential whose length is a peak equation.
+
+**Verified by:** unit tests `tests/test_exponential_tail.py::test_the_kernel_is_the_convolution`, `tests/test_exponential_tail.py::test_tail_columns_alone_are_live_and_match_fd`
+
+**State:** not yet validated.
+
 ### `bragg_intensities`
 
 Bragg intensities: structure factor, X-ray f0, occupancy, Lorentz-polarisation, Rietveld mode.
@@ -445,6 +453,14 @@ Chebyshev / P-spline background and air scatter.
 A measured (blank) background and its scale.
 
 **Verified by:** `test_a_measured_blank_beats_the_polynomial_and_the_fitted_hump`, `test_the_refined_scale_rejects_the_only_value_the_code_could_express`, `test_the_hand_set_scan_puts_the_minimum_where_the_scale_landed`, `test_a_longer_polynomial_eats_the_measured_scale`
+
+**State:** not yet validated.
+
+### `manual_background`
+
+A manual background through user-placed points.
+
+**Verified by:** `test_refined_points_across_the_halo_follow_the_measured_blank`, `test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds`, `test_held_clicked_points_are_read_and_none_is_named`; unit tests `tests/test_background_manual.py::test_the_cubic_rows_are_the_natural_spline_of_the_derivation`, `tests/test_background_manual.py::test_a_hundred_percent_step_reproduces_each_height_column`, `tests/test_background_manual.py::test_refined_points_recover_the_structure_on_broad_peaks`
 
 **State:** not yet validated.
 
@@ -2090,6 +2106,48 @@ The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, 
 
 **Measured:** four PNGs to tests/output/si640c_blank_{held,free}[_halo].png
 
+#### `test_refined_points_across_the_halo_follow_the_measured_blank`
+
+`own_result` · dataset `si640c`
+
+**Claims:** seventeen refined points, six of them across the container halo, draw the curve the measured blank draws, and the structural answer and its esds are the blank arm's
+
+**Referenced to:** this package's measured-blank arm on the same channels (run 4736 at its refined scale 0.84 plus three Chebyshev terms), read in 1 deg bins since the blank's own sigma/I is 8-17 % a channel.  That curve's level is fitted, so it is another result of this package and not a measurement
+
+**Measured:** 1 deg bins: rms 4.41 % over 2-50 deg, every halo bin (2-7 deg) within 8.64 % (bar 10 %), the largest bin 14.8 % at 7-8 deg; Biso 0.42428(442) against 0.42165(426), 0.6 of its esd; lambda +30.67(110) ppm against +30.55(105); Berar-Lelann 3.13 against 2.98.  [dev] venv, win32 x86-64
+
+#### `test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds`
+
+`characterisation` `own_result` · dataset `si640c`
+
+**Claims:** the curve follows only what the points sample: twelve even points pass under the halo, which leaves Biso where it was and widens its esd through the serial correlation of the residual
+
+**Referenced to:** the seventeen-point arm and the measured-blank arm on the same channels; the mechanism is the Berar-Lelann factor each fit reports (Statistics.esd_inflation)
+
+**Measured:** the click aimed at 6.36 deg lands at 7.81 deg, past the (111), so no point lies in the halo; halo bins 23.3 % under at 5 deg, rms 17.3 % against 4.4 %; Biso 0.42267(1935), within its esd of the blank arm; esd 4.4x the seventeen-point arm's, Berar-Lelann 11.61 against 3.13.  [dev] venv, win32 x86-64
+
+#### `test_held_clicked_points_are_read_and_none_is_named`
+
+`characterisation` `own_result` · dataset `si640c`
+
+**Claims:** on a sharp synchrotron pattern, held clicked points are named as held, each reading sits near zero, and none is named above the data
+
+**Referenced to:** the held-point reading's own definition (the mean of (obs - calc)/sigma over 21 channels, in standard errors) recomputed from the result's arrays, against the warning's cut of -15; Biso against the measured-blank arm
+
+**Measured:** 17 of 17 heights held; the lowest reading -0.8; no BACKGROUND_POINT_ABOVE_DATA; Biso 0.41633(1321) against 0.42165(426), 0.4 of its esd; the held curve passes under the halo's crest, which the difference curve shows and no point reading does.  [dev] venv, win32 x86-64
+
+**Diagnostics:** `BACKGROUND_POINTS_HELD`, `BACKGROUND_POINT_ABOVE_DATA` asserted *absent*
+
+#### `test_the_manual_arms_render`
+
+`ceiling` · dataset `si640c`
+
+**Claims:** the three manual arms render, each with the halo window below the (111)
+
+**Referenced to:** existence, not a number -- a ceiling row
+
+**Measured:** six PNGs to tests/output/si640c_manual_{halo,even,held}[_halo].png
+
 #### `test_the_fit_renders`
 
 `ceiling` · dataset `si640c`
@@ -2382,6 +2440,16 @@ WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the **inter-lab
 
 **Measured:** lambda_N 1.91252(5) A
 
+#### `test_the_blocked_joint_solve_lands_on_the_dense_answer`
+
+`own_result` · dataset `pbso4_rr`
+
+**Claims:** the same joint neutron + X-ray fit with its Jacobian forced dense and forced blocked lands every free parameter within 0.01 esd of the other arm, the esds within 1e-3 relative and the same diagnostics, with its smallest equilibrated eigenvalue over 1e6 times the pseudo-inverse cut
+
+**Referenced to:** the dense arm of the same fit (WP-2017 group D): two arithmetic routes of one model, so the bar is a verification of the blocked layout, not of PbSO4
+
+**Measured:** worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp 2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11
+
 ## The one default this matrix decided
 
 `Source.dispersion` shipped opt-in through v0.6 so that landing it did not
@@ -2449,3 +2517,5 @@ should know about before trusting a number, each with what would close it.
 - **Windows passes, once, and nothing keeps it that way.** Probed on a throwaway branch 2026-07-29: the fast suite is 982 passed / 115 skipped / 0 failed on windows-latest with Python 3.13.  Getting there fixed one real bug — write_qpa_table handed csv.writer output, which already ends \r\n, to write_text, so text mode translated each \n again and every row ended \r\r\n, i.e. corrupt CSV for Windows users and invisible on POSIX — plus every text read/write in the tree now names encoding=utf-8, since the default is cp1252 there and UTF-8 here.  tests/test_portability.py guards both by AST.  But **no scheduled job runs Windows**, so this is a point measurement, not a supported platform, and pyproject claims no OS classifier.
 
 - **CI reports; it does not gate.** Branch protection needs a paid plan or a public repository, so nothing stops a red push landing on main today.  Every number in this document was produced by a green tree, but the enforcement that would keep it that way arrives with the v1.0 release (WP-1003).
+
+- **The manual background is not yet validated.** Its real-data rows compare it with the measured-blank arm on SRM 640c (WP-2382), and that arm's level is fitted: the blank's scale (0.84) and three Chebyshev terms.  So they verify the curve against another of this package's backgrounds.  What would close it: a background known without a refinement, such as an empty-container scan at the specimen scan's own monitor count with the specimen's transmission measured, so that its scale is computed rather than fitted.

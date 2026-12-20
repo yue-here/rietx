@@ -260,7 +260,10 @@ def _repo_dirs() -> list[Path]:
     """This repository's project directories: the main checkout's and its worktrees'."""
     common = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute",
                              "--git-common-dir"], capture_output=True, encoding="utf-8", errors="replace").stdout.strip()
-    slug = re.sub(r"[/.]", "-", str(Path(common).parent))
+    # Claude Code names a project directory by its path with every character
+    # but a letter or digit made "-": a Windows path's ":", "\" and "_" too,
+    # and a glob from an unreplaced drive letter raises (WP-2385)
+    slug = re.sub(r"[^A-Za-z0-9]", "-", str(Path(common).parent))
     return [p for p in PROJECTS.glob(slug + "*")
             if p.name == slug or p.name.startswith(slug + "--claude-worktrees-")]
 
@@ -502,4 +505,7 @@ def main(argv=None) -> None:
 
 
 if __name__ == "__main__":
+    # A Windows pipe is cp1252, and these hooks print ⚠ and em dashes (WP-2385).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     main()

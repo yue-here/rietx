@@ -255,6 +255,13 @@ reading defaults.
 
 ## Handover log
 
+- **2026-12-14** — a repair of this log, by a maintainer session. The session-start scan
+  flagged this WP because `d6df923dd` was committed at 00:16 UTC on 14 Dec, after the
+  2026-12-13 entry's date. That commit only added the reverted tree's fast-selection
+  counts to the 2026-12-13 entry below. That entry is complete, so nothing is
+  reconstructed. PR #2205 merged it as `8857a8aeb`, and no other WP-2006 commit is dated
+  14 Dec. This repair touched only this log. PR #2192 (the readers rulings) is still open
+  on its own branch. *Next:* as the 2026-12-13 entry says.
 - **2026-12-13** — the crystallography and project half, by four ghostshift runners in turn. PR #2205.
   The project-format capability's `refuses` field, which no format had set since WP-2013, is
   gone. Ruling 18, which widened the special-position reach from 1e-4 to 2e-4 per
