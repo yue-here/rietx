@@ -333,6 +333,11 @@ which Yue decided on 2026-11-29.
       Superseded in part 2026-11-29: C8 and C11 are built in Mike's PR #1410. The rung
       fields, `fit:refit` and C10 q1 are the next task. The rows waiting on X14 are the
       four `PARAMETRIC_FORM_REJECTED`/`PARAMETRIC_TARGET_UNSEEN` rows.
+      Superseded in part 2026-12-20: WP-2350 tiered those four rows on 2026-12-08
+      (`2c2784ab9`; the form test tier 2 on Rao 1948, the rest tier 1), and both codes stay
+      on `RESPONSE_BASELINE`. X14 is measured (`2003-batch/clashes.md` § X14): above and
+      below `BVLS_MAX_COLUMNS` the form test held the same columns and gave the same verdict,
+      so the tier-2 row stands and its evidence names the measurement.
 - [x] The 2026-11-21/22 settlements written into the table (`../milestones/generality.md`
       § Decisions, its WP-2003 entries). `SequentialRefinement.fit:refit` at tier 2, value
       `"single"`. `SeriesEntry.rungs_tried` and `.rungs_raised` at tier 3, approved
