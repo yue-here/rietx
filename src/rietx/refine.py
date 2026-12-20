@@ -3403,6 +3403,29 @@ class Refinement:
                 "held": list(self._held),
                 "free_paths": list(self._free_paths)}
 
+    def _recompute_answer(self, data: PatternData) -> None:
+        """Give the head node its result back, without a fit (WP-2391).
+
+        A checkout leaves ``result_`` empty, since a node stores its state and
+        its metrics and no curve.  A window that watches another process's
+        project has only nodes, so it recomputes the head's curves, statistics
+        and compiled model by :func:`replay`'s evaluate-only path, and takes
+        each refined value's esd from the node, which recorded the fit's own.
+        :meth:`report` then answers as after the fit, less what needs the
+        covariance, which no node keeps.  Writes nothing, and no node.
+        """
+        node = self._require_history()["head"]
+        result, model = _replay_parts(self._require_history(), node.id, data)
+        for row in result.parameters:
+            row.stderr = node.metrics.stderr.get(row.path, row.stderr)
+        # an edit in another thread may have moved the head while this compiled,
+        # and dropped the result this would put back beside its values
+        if self._head_id != node.id:
+            return
+        self._model, self._answer_covariance = model, None
+        self._answer = self._freeze_answer()
+        self.result_ = result
+
     def _require_history(self) -> RefinementTree:
         if self.history is None:
             # the tree is built at the first fit (``_ensure_history``), so a
@@ -8498,6 +8521,14 @@ class Refinement:
         ``compile_model(...,
         window_area_tol=recorded_window_tol(result.stages[-1].window_area_tol))``
         rebuilds a fit's curve from its record alone.
+
+        **A moment whose ion is a bare element label is read as that
+        element's most common ion, and ``predict`` does not say so.**  A site
+        with ``Moment(ion="Mn")`` is evaluated with the ``"Mn2+"`` form
+        factor, the most common Mn oxidation state in the ICSD, and only a fit
+        records the pick, as ``MAGNETIC_ION_ASSUMED``.  State the charge
+        (``"Mn3+"``), or ``"Mn0"`` for the neutral atom, before quoting a
+        predicted magnetic intensity.
         """
         table = ParameterTable(self.structure, self.instrument)
         if two_theta is None:
@@ -16039,6 +16070,13 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     the extracted intensities in place — inspecting a checkpoint must not
     change it.
     """
+    return _replay_parts(tree, node_id, data)[0]
+
+
+def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
+                  ) -> tuple[RefinementResult, CompiledModel]:
+    """:func:`replay`'s answer with the model it compiled, which
+    :meth:`Refinement._recompute_answer` keeps for the report."""
     node = tree[node_id]
     expected = tree.header.data_fingerprint
     if expected:
@@ -16151,7 +16189,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
         held_scales=set(node.metrics.held_scale_phases))
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
-    return result
+    return result, model
 
 
 def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:

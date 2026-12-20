@@ -155,7 +155,7 @@
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sg-title">
     <h2 id="sg-title">Change the space group of {name}</h2>
     <form class="row" onsubmit={(e) => { e.preventDefault(); submit(); }}>
-      <input class="mono" bind:this={field} bind:value={typed} aria-label="Space group"
+      <input class="textfield mono" bind:this={field} bind:value={typed} aria-label="Space group"
         placeholder="Number or symbol" role="combobox" aria-expanded={matches.length > 0}
         aria-controls="sg-list" aria-autocomplete="list"
         aria-activedescendant={active >= 0 ? `sg-row-${active}` : undefined}
@@ -163,15 +163,22 @@
         oninput={() => { active = -1; choose = false; }} onkeydown={fieldKey} />
       <button type="submit" class="ghost" disabled={busy || !typed.trim()}>Preview</button>
     </form>
+    <!-- the list's columns carry heads (the maintainer, round 3,
+         2026-12-18), which stay in view as it scrolls. It sits on the
+         dialog's own ground between two rules, so no box stands inside the
+         dialog's box. A setting is a muted word after the symbol it sets -->
     <div class="list" id="sg-list" role="listbox" aria-label="Space groups" bind:this={list}>
+      <div class="sgrow head" aria-hidden="true">
+        <span class="num">No.</span><span>Symbol</span><span>Crystal system</span>
+      </div>
       {#each matches as row, i (row.xhm)}
         <button class="pick sgrow" id="sg-row-{i}" data-index={i} role="option"
           aria-selected={i === active} class:active={i === active} tabindex="-1"
           disabled={busy} onclick={() => pick(row)}>
           <span class="num mono">{row.number}</span>
-          <span class="sym"><SymbolText symbol={row.xhm.split(":")[0]} /></span>
-          <span class="muted set">{row.setting}</span>
-          <span class="muted sys">{row.system}</span>
+          <span class="sym"><SymbolText symbol={row.xhm.split(":")[0]} />{#if row.setting}<span
+            class="muted set">{row.setting}</span>{/if}</span>
+          <span class="sys">{row.system}</span>
         </button>
       {:else}
         {#if table.length}<p class="muted none">No space group matches.</p>{/if}
@@ -238,28 +245,28 @@
     gap: 8px;
   }
 
+  /* drawn as every dialog field is (`textfield`, next.css) */
   .row input {
     flex: 1 1 auto;
     min-width: 0;
-    border: 1px solid var(--line-strong);
-    background: var(--bg);
-    color: var(--fg);
   }
 
-  /* the search's rows: number, symbol, setting and system in four columns,
-     the list a fixed height so typing never moves the preview below it */
+  /* the search's rows: number, symbol (with any setting) and system in
+     three columns under their heads. The list is a fixed height, so typing
+     never moves the preview below it, and a rule closes it at each end */
   .list {
     height: 220px;
-    margin-top: 8px;
+    margin-top: 12px;
     overflow-y: auto;
-    border: 1px solid var(--line);
-    border-radius: var(--r-control);
-    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    /* the sticky heads' height (a line, 8px of padding and their rule), so
+       a row ↑ walks to is scrolled clear of them, never under them */
+    scroll-padding-top: calc(1lh + 9px);
   }
 
   .sgrow {
     display: grid;
-    grid-template-columns: 4ch minmax(0, 1fr) auto 10ch;
+    grid-template-columns: 4ch minmax(0, 1fr) 8.5em;
     gap: 12px;
     align-items: baseline;
     width: 100%;
@@ -267,8 +274,24 @@
     text-align: left;
   }
 
+  /* the heads, muted as the atom table's are, over the rule that opens the
+     list, held in view while it scrolls */
+  .sgrow.head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+  }
+
+  .set {
+    margin-left: 8px;
+  }
+
   .sgrow.active {
-    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel));
   }
 
   @media (hover: hover) {
