@@ -7113,13 +7113,22 @@ ROWS: tuple[Row, ...] = (
                   "against 2 ms); past the cut the step has the exact (shifted) Cholesky factor "
                   "and a projected search, measured on the ill-conditioned case past it: zircon "
                   "and corundum as monoclinic (601, 576 columns, 0.06), 157 and 128 products a "
-                  "solve against 1204 and 1154, readings unchanged; two families; second pass "
-                  "owed (refits of three families on either side)"),
+                  "solve against 1204 and 1154, readings unchanged; two families. WP-2017 took "
+                  "it off its second-pass list on 2026-11-05: the two builds of A agree to "
+                  "2e-15 (tests/test_pawley.py::test_the_sparse_pawley_normal_equations_are_"
+                  "the_dense_ones holds them to 1e-12 of A's largest entry). Since WP-2315 "
+                  "(2026-11-30, PR #1902) both sides solve the step with the free block's "
+                  "complete factor. The cut still chooses how lm._max_shift_over_esd reads A: "
+                  "the Cauchy-Schwarz bound on a sparse A past BVLS_MAX_COLUMNS, the exact "
+                  "ratio on a dense one. The bound is never under the largest exact ratio, so "
+                  "a sparse stage can stop later, never earlier, and both stops meet the 0.1 "
+                  "shift/esd test; the cost is iterations, unmeasured. So it owes no refits"),
         grounds=("A solver-path switch no refiner has a view on: which arithmetic forms JtJ, "
-                 "never which answer.  Confirmed under the maintainer's delegation of "
-                 "2026-10-28 ('use your best judgement'), once its unmeasured case was built "
-                 "(WP-2011, PR #1191)."),
-        approved="2026-10-28"),
+                 "never which answer beyond the stop tolerance.  Confirmed under the "
+                 "maintainer's delegation of 2026-10-28 ('use your best judgement'), once its "
+                 "unmeasured case was built (WP-2011, PR #1191); its evidence re-read by the "
+                 "generality judge in WP-2017 (holds)."),
+        approved="2026-12-20", approved_by="checked"),
     Row("rietx.optimize.least_squares.STATIONARY_ANGLE_LEVEL", "constant", tier=3, value=0.95,
         evidence=("the profile interval's own level, PARAMETER_INTERVAL_LEVEL, held equal by "
                   "test; at one angle its chi-bar-squared cut is the one-sided interval's 2.706 "
