@@ -299,6 +299,11 @@ A directory is deleted only if its name is a run id, it sits directly under the 
 
 `events.jsonl` holds every free parameter's value at every recorded evaluation, with the stage boundaries and the statistics at each.
 `snapshot.json` holds the observed, calculated and difference curves of the last finished stage, decimated for drawing, and is rewritten each stage.
+A series adds files of its own, which `rietx gui --watch` draws from.
+`series.json` lists the patterns, their axis values and their order, and `series.jsonl` gains a line of values and esds as each pattern lands.
+`series-0000.bin` and its siblings hold one pattern each with its fit, decimated as the snapshot is, and `series_result.json` is the whole `SeriesResult` at the end.
+They take about 170 kB a pattern on a laboratory pattern of 5753 points, so 17 MB for a hundred patterns.
+A series inside a project's `live/` writes no curve files.
 No pattern file is copied into a run.
 
 The decimation keeps the minimum and the maximum of every curve in each of 2000 bins, the 4000-point budget the GUI and the comparison page use too.

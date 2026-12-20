@@ -8,10 +8,13 @@ every claim is checked against the answer that process holds.
 from __future__ import annotations
 
 import json
+import time
 
 import numpy as np
 import pytest
 
+import rietx as rx
+from rietx import runs
 from rietx.gui.session import GuiError
 from rietx.schemas.sequential import SeriesResult
 from rietx.viz import series_files
@@ -23,6 +26,7 @@ from tests.test_gui_watching import (  # noqa: F401 - fixtures
     root,
     window,
 )
+from tests.test_refine_synthetic import perturbed_models
 
 pytestmark = pytest.mark.xdist_group("gui-watching")
 
@@ -163,3 +167,41 @@ def test_the_stage_counted_and_the_stage_drawn_are_each_named(root, window):  # 
         assert {(1, None), (2, 1)} <= seen <= {(1, None), (1, 1), (2, 1), (2, 2)}
     finally:
         agent.end()
+
+
+def test_a_series_record_that_cannot_be_written_stops_no_series(
+        tmp_path, pattern_file, monkeypatch):  # noqa: F811
+    """The files are telemetry: none with it off, and a full disk ends them alone."""
+    data = rx.read_pattern(pattern_file)
+    structure, instrument = perturbed_models()
+    fit = dict(patterns=[data] * 2, structure=structure, instrument=instrument)
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    monkeypatch.chdir(tmp_path)
+    rx.refine_sequential(**fit, telemetry=False)
+    assert not list(tmp_path.iterdir())
+
+    def full(*args, **kwargs):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(series_files, "_write_curves", full)
+    with pytest.warns(UserWarning, match="No space left"):
+        series = rx.refine_sequential(**fit, telemetry=tmp_path / "runs")
+    assert len(series) == 2
+    (folder,) = (f for f in (tmp_path / "runs").iterdir() if f.is_dir())
+    run = runs.read_run(folder)
+    assert "No space left" in run.status.error and run.label
+
+
+def test_a_series_files_are_sized_and_removed_with_their_run(
+        tmp_path, pattern_file, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    data = rx.read_pattern(pattern_file)
+    structure, instrument = perturbed_models()
+    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path)
+    (folder,) = (f for f in tmp_path.iterdir() if f.is_dir())
+    files = list(folder.iterdir())
+    assert {"series.json", "series.jsonl", "series-0001.bin", "series_result.json"} <= {
+        f.name for f in files}
+    assert runs._dir_size(folder) == sum(f.stat().st_size for f in files)
+    later = time.time() + 60 * 86400
+    assert runs.prune(tmp_path, max_bytes=0, now=later) == [folder] and not folder.exists()

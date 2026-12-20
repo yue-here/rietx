@@ -108,9 +108,9 @@ that shows the agent's replies (rule 5).
       the fits differ most
 - [x] The skill and the manual
 - [x] A trial with a real agent, in both modes
-- [ ] `Project` refuses an assignment such as `p.excluded_regions = [...]`, naming the verb, once
+- [x] `Project` refuses an assignment such as `p.excluded_regions = [...]`, naming the verb, once
       WP-2397 has merged (it has `project.py` open). `propose(project_settings=...)` catches only an agent
-      that names the setting
+      that names the setting. Done on WP-2391's branch (PR #2381)
 - [x] The maintainer's answers: the colour, over or under, the bottom panel, the mode menu's place, the names
 
 ## Acceptance

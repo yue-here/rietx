@@ -488,7 +488,7 @@ A project that will not open exits 2 and prints the reason.
 | `--port N` | the port to serve on (default 8731) |
 | `--no-open` | do not open a browser |
 | `--scratch` | open a copy of the project in a temporary directory; the project you named is never written to |
-| `--watch` | follow a project another process is refining, and change nothing in it; needs the project's path, which need not exist yet |
+| `--watch` | follow a project another process is refining, or the newest run in a folder, and change nothing in it; needs the path, and a project's need not exist yet |
 | `--state-dir PATH` | keep the recent list and the theme here; default `$RIETX_STATE_DIR`, else `~/.rietx` |
 | `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process |
 | `--backend`, `--solver` | the Jacobian backend and the least-squares driver, by the names `capabilities()` reports |

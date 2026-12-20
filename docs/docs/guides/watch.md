@@ -63,7 +63,30 @@ Where the other process has changed a value since its last fit, the curve is cal
 
 The report is recomputed from the history, which keeps each parameter's esd and no covariance.
 So the window shows no correlations, and distances and phase fractions have no esd.
-A fit made without a project is not shown here, and `rietx watch` shows it.
+A fit made without a project is followed in its folder, as below.
+
+## Watch a series, a batch or a fit with no project
+
+```console
+$ rietx gui --watch .
+```
+
+Give `--watch` a folder in place of a project, and the window follows the newest run recorded there.
+It finds the runs a fit leaves in `.rietx/runs/` when it is started from that folder.
+A fit started with `telemetry=` writes into that folder instead, and the window reads runs there too.
+
+A series opens on the Series workflow's own graphs.
+`Patterns` lists each file, its place in the order and its axis value, with the script that gave them.
+`Run` fills as each pattern lands.
+`Trends` plots the values and esds of the patterns that have landed, and `Map` shows every pattern's counts and the difference of the fitted ones.
+A row draws that pattern with its fit.
+All of it stays after the series ends, is stopped or crashes.
+
+Any other run shows its name, its state and the curve of its last finished stage.
+A joint fit records no curve.
+
+A series run inside a project's `live/` folder is shown in that project's window, under `Series`.
+It records its values and no curves, so `Pattern` and `Map` are empty there.
 
 ## Stop a fit from the page
 

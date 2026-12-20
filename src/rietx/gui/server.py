@@ -859,9 +859,10 @@ def main(argv: list[str] | None = None) -> int:
                              "directory named on the command line is never "
                              "written to")
     parser.add_argument("--watch", action="store_true",
-                        help="follow a project another process is refining, "
-                             "and change nothing in it; a project that does "
-                             "not exist yet is waited for")
+                        help="follow a project another process is refining, or "
+                             "the newest run in a folder, and change nothing "
+                             "in it; a project that does not exist yet is "
+                             "waited for")
     parser.add_argument("--state-dir", default=None, metavar="PATH",
                         help="where the recent list and the theme are kept "
                              f"(default: ${STATE_DIR_ENV}, else "
@@ -870,7 +871,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.watch:
         if args.project is None or args.scratch:
-            print("rietx gui: --watch follows one project, so "
+            print("rietx gui: --watch follows one project or folder, so "
                   + ("it needs its path" if args.project is None else
                      "it cannot also open a copy (--scratch)"))
             return 2

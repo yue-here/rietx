@@ -1,13 +1,14 @@
 # WP-2391 — the GUI as a live viewer of what an agent is refining
 
-Milestone: agent-access · Status: 🔄 2026-12-19 — built; the screens and the option's name wait for the maintainer; draft PR #2381
+Milestone: agent-access · Status: 🔄 2026-12-20 — built, with series; the screens, the option's name and the series files wait for the maintainer; draft PR #2381
 Depends on: —
 
 ## Goal
 
 `rietx gui --watch PROJECT` opens the ordinary window on a project another process is
 refining. The graph, parameters, history, console and report follow each stage as it lands.
-The window changes nothing in the project.
+The window changes nothing in the project. `rietx gui --watch FOLDER` follows the newest run
+recorded in a folder, and draws a series on the Series workflow's own graphs.
 
 ## Context
 
@@ -63,10 +64,12 @@ another process runs.
 
 ## Fences
 
-- A fit with no project is not shown. It records a curve and statistics and no model, so the
-  Parameters, History and Report tabs would be empty. `rietx watch` shows it.
+- A fit with no project shows its name, its state and its last curve. It records no model, so the
+  Parameters, History and Report tabs are absent. A joint fit records no curve.
+- A batch has no view. The window shows its newest run ([agent-access](../milestones/agent-access.md)
+  § Many patterns).
+- Nothing here sets up or steers a series, and there is no note box.
 - `rietx watch` is unchanged. Retiring it is the maintainer's decision.
-- A series is not shown. Its patterns are in no project's history.
 
 ## Tasks
 
@@ -75,15 +78,58 @@ another process runs.
 - [x] The page.
 - [x] Browser tests with a second process; the manual; practice.
 - [x] Review pictures and the open questions.
-- [ ] The maintainer's eye on the screens and the option's name, then the close.
+- [x] One shared run reader and no claim on the project, after WP-2397 and WP-2398.
+- [x] A series on the Series graphs, a run with no view, and the drawn stage named.
+- [ ] The maintainer's eye on the screens, the option's name and the series files, then the close.
+
+Follow-ons, not for this WP: a note from this window to the agent about a many-pattern run, a view
+of a batch as a list, a curve in a joint fit's record, and a failed fit's message in its record.
 
 ## Acceptance
 
 ```sh
-.venv/bin/python -m pytest tests/test_gui_watching.py tests/test_gui_watching_browser.py
+.venv/bin/python -m pytest tests/test_gui_watching.py tests/test_gui_watching_series.py \
+    tests/test_gui_watching_browser.py
 ```
 
 ## Handover log
+
+### 2026-12-20 — a series can be watched; the questions wait for the maintainer (PR #2381, a draft)
+
+A person can now open one window on the folder an agent works in and see a series there: which file
+is where in the order and at what axis value, each fit as it lands, the trends and the map. All of
+it stays when the series ends, is stopped or crashes. Before this the window showed projects alone.
+
+*Done.*
+- The window reads runs through `gui/runreader.py`, the one reader, and opens a project somebody
+  else holds. Its refusal and the "In use" message share a sentence.
+- `viz/series_files.py`: what a series adds to its run's folder. The record held the last stage's
+  curve and each fit's Rwp, and lacked every pattern's curve, values, axis value and file name.
+  `RunRecorder.write_series` writes them behind the recorder's latch.
+- `gui/watchedseries.py` answers the Series routes from those files, so the graphs are the ones an
+  editing window has. `Series.svelte` takes `watch` and then only shows.
+- The status bar names the drawn stage where it is not the one running: "cell (3/5), showing stage
+  2". A run counts a stage as it starts, and its curve lands as it ends.
+- A menu with no tick keeps no column for one, and a browser test holds both bars to one baseline.
+- `refine_sequential(telemetry=False)` left a run folder for each pattern. It now leaves none. This
+  was older than the WP.
+- `project.excluded_regions = [...]`, and the same for the project's other settings, raises and
+  names the way (left open in WP-2398). `project.doc.excluded_regions = ...` still reaches the saved
+  settings and not the pattern in hand: only `set_excluded_regions` does both.
+
+*Measured* (macOS arm64, `[dev]` with playwright, a loaded machine), on a chain of one-stage fits,
+the shortest there is: the files cost 7 ms a pattern at 5753 points, 1.6 % of the fit, and 25 ms at
+59 498 points, 5.1 %. They take 168 kB and 99 kB a pattern, so a hundred patterns take 10 to 17 MB
+and a thousand 100 to 170 MB, against the 1 GiB at which old runs are removed.
+
+*Gotchas.*
+- A stopped series returns, so its run is recorded as done. The window reads
+  `SEQUENTIAL_CANCELLED` and calls it stopped.
+- The Map reads a decimated row along the line through its kept channels, where the editing window
+  averages every channel of a cell.
+
+**Next.** The maintainer answers the questions on the review page: the option's name, the tint, and
+the files a series adds. Then close this WP.
 
 ### 2026-12-19 — built; the screens wait for the maintainer (PR #2381, a draft)
 

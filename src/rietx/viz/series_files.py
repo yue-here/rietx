@@ -29,6 +29,8 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+
 from ..schemas.sequential import SeriesEntry, SeriesResult
 from .packed import Packed, curve_arrays, unpack
 from .snapshot import MAX_POINTS
@@ -54,12 +56,13 @@ def write_header(folder: Path, *, patterns: "list[PatternData]", labels: list[st
                  n_stages: int, carry: list[str], limits, relative: frozenset[str],
                  angles: frozenset[str], phase_names: list[str],
                  atom_labels: list[list[str]], curves: bool) -> None:
-    if curves:
-        for i, d in enumerate(patterns):
-            _write_curves(folder, i, None, d, limits)
+    from ..project import fitted_mask
+
     rows = []
     for i, d in enumerate(patterns):
         axis = d.x()
+        if curves:
+            _write_curves(folder, i, None, d, axis, fitted_mask(d, limits))
         rows.append({
             "label": labels[i], "x": xs[i],
             "filename": str(d.metadata.get("source_file", "") or ""),
@@ -85,21 +88,24 @@ def _whole(path: Path, body: bytes) -> None:
 
 
 def _write_curves(folder: Path, index: int, result: "RefinementResult | None",
-                  data: "PatternData", limits) -> None:
-    from ..project import fitted_mask
-
-    packed = curve_arrays(data.x(), data.y(), fitted_mask(data, limits), result,
+                  data: "PatternData", axis: np.ndarray, kept: np.ndarray) -> None:
+    packed = curve_arrays(axis, data.y(), kept, result,
                           weighted=data.sigma is not None, ceiling=SERIES_POINTS)
     _whole(folder / curve_file(index), packed.to_bytes())
 
 
 def write_member(folder: Path, index: int, entry: SeriesEntry,
-                 result: "RefinementResult", data: "PatternData", *, limits,
+                 result: "RefinementResult", data: "PatternData", *,
                  phase_names: list[str], atom_labels: list[list[str]],
                  curves: bool) -> None:
     """The curve before the line, so a line that reads has its curve."""
     if curves:
-        _write_curves(folder, index, result, data, limits)
+        # the fit has this moment kept these channels: read off it, since the
+        # mask's own sums cost a third of this call on a synchrotron pattern
+        axis = data.x()
+        kept = np.zeros(len(axis), dtype=bool)
+        kept[np.searchsorted(axis, result.x())] = True
+        _write_curves(folder, index, result, data, axis, kept)
     line = json.dumps({"phase_names": phase_names, "atom_labels": atom_labels,
                        "entry": entry.model_dump(mode="json")})
     with open(folder / ENTRIES_FILE, "a", encoding="utf-8", newline="\n") as fh:

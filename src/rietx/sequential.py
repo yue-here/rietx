@@ -2220,7 +2220,7 @@ class SequentialRefinement:
             record = runs.recorder_of(stream) if publish else None
             if record is not None:
                 record.write_series("member", k, entry, best, data,
-                                    limits=two_theta_limits, **self._numbering.stamp())
+                                    **self._numbering.stamp())
             if on_result is not None:
                 on_result(k, best)
             if cancelled:
@@ -2343,6 +2343,9 @@ class SequentialRefinement:
                              two_theta_limits=two_theta_limits,
                              events=(None if stream is None
                                      else _SeriesStream(stream, **(stamp or {}))),
+                             # the series is the run, recorded on ``stream`` or
+                             # declined for it; a pattern never records its own
+                             telemetry=False,
                              cancel=cancel)
         except RefinementCancelled:
             raise

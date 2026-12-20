@@ -1030,3 +1030,17 @@ def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):
     # run, the stored stage is refused in rietx's words, before any fit
     with pytest.raises(ValueError, match=r"max_iter=0.*ref\.evaluate\(data\)"):
         reopened.fit()
+
+
+@pytest.mark.parametrize("name, value, how", [
+    ("excluded_regions", [(20.0, 22.0)], r"set_excluded_regions\(regions\)"),
+    ("two_theta_limits", (20.0, 60.0), r"project\.doc\.two_theta_limits ="),
+    ("mode", "lebail", r"project\.doc\.mode ="),
+    ("plan", "mccusker_structural", r"project\.doc\.plan =")])
+def test_a_setting_assigned_to_the_project_is_refused_and_names_the_way(tmp_path, name, value, how):
+    """It made an attribute nothing read, and the next fit ignored it (WP-2398)."""
+    project = _create(tmp_path / "s.rex", pattern_file)
+    before = project.doc.model_dump()
+    with pytest.raises(AttributeError, match=how):
+        setattr(project, name, value)
+    assert project.doc.model_dump() == before and not hasattr(project, name)

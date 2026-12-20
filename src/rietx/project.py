@@ -124,6 +124,19 @@ class Project:
         #: never replaces settings another program put there (WP-2397)
         self._saved: bytes | None = None
 
+    def __setattr__(self, name: str, value: object) -> None:
+        """Refuse a setting assigned here, where no fit would read it.
+
+        The settings are ``doc``'s, so ``project.mode = "lebail"`` made an
+        attribute nothing looks at and the next fit ran in the old mode.
+        """
+        if name in ProjectDoc.model_fields:
+            how = ("project.set_excluded_regions(regions) sets them"
+                   if name == "excluded_regions" else f"project.doc.{name} = … sets it")
+            raise AttributeError(f"a Project has no {name!r} of its own, so assigning it "
+                                 f"would change no fit: {how}, and project.save() keeps it")
+        super().__setattr__(name, value)
+
     # ------------------------------------------------------------------
     # construction
     # ------------------------------------------------------------------
