@@ -423,6 +423,8 @@ Each such site's modulus gets one, since its esd assumes the angles sit on
 the direction. Where a refit finds $\chi^2$ a whole cut lower, the fit
 missed its minimum and the interval is withheld.
 
+{source}`rietx.strategy.parameter_interval.attach_stationary_intervals`
+
 A uniaxial powder cannot see a rotation of the moment about the unique axis
 $\mathbf{u}$ {cite}`shirane1959`. Where the caller leaves that rotation in the
 span of the free angles, a free angle's column also vanishes where its path
@@ -432,15 +434,17 @@ round is checked at its point $\mathbf{s}$, one `FlatRotationCheck` per site in
 the flat-moment hold's own probe, `FlatRotationCheck.sin_psi` is
 $\lvert \mathbf{u} \times \mathbf{s} \rvert$, and `FlatRotationCheck.overlap`
 is the length of the unit tangent $\mathbf{u} \times \mathbf{s} / \lvert
-\mathbf{u} \times \mathbf{s} \rvert$ projected on the span of the free angles'
-tangents: 1 when both angles are free, 0 once the hold has turned the moment and
-held the azimuth. `FlatRotationCheck.fired` is the first above the stationary
-test's response floor with the second 1 to roundoff, and then
+\mathbf{u} \times \mathbf{s} \rvert$ projected on the span of the free
+columns' own tangents, each column's coefficients on the two angles times their
+tangents, so one column driving both angles adds one direction: 1 when both
+angles are free, 0 once the hold has turned the moment and held the azimuth.
+`FlatRotationCheck.fired` is the first above the stationary test's response
+floor with the second 1 to roundoff, and then
 `MOMENT_ANGLE_FLAT_ROTATION` replaces `MOMENT_ANGLE_STATIONARY`.
 `FlatRotationCheck.site` names the site and `FlatRotationCheck.angles` each
 angle's free column. No value, esd or interval moves.
 
-{source}`rietx.strategy.parameter_interval.attach_stationary_intervals`
+{source}`rietx.refine._flat_rotation_checks`
 
 ## A scale and a B the range cannot separate
 

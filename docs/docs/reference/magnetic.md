@@ -227,7 +227,6 @@ The azimuth is then the flat rotation and is held, and the polar angle measures 
 The turn changes the direction the fit reports.
 `StageResult.moment_flat_axes` gives the axis per site, `StageResult.moment_turned` lists the sites turned, and the moment's note says the reported direction is one of a cone of equally good ones.
 Quote the angle to the axis, not the direction.
-Leave that rotation free (the azimuth held, turned off or left out) and a free angle can stop where its path touches the cone about the axis, a point no symmetry fixes: [`MOMENT_ANGLE_FLAT_ROTATION`](diagnostics-structures.md#moment_angle_flat_rotation) then replaces `MOMENT_ANGLE_STATIONARY`.
 
 ### An angle at a symmetry direction
 
