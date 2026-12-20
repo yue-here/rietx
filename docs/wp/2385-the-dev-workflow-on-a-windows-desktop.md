@@ -60,9 +60,6 @@ threshold or automatic action to the package.
 
 ### Inherited
 
-- **Done 2026-12-20: the entry below, in full.** Its two scripts were four of eight such writes. The task "Every
-  script a bare `python3` runs keeps LF on Python 3.9" lists all eight and the guard. Delete the entry with this
-  line once both this branch and PR #2432, which appends to it, have merged.
 - **From WP-2399, 2026-12-20: this WP's `newline="\n"` breaks scripts that a Mac runs with its
   own Python 3.9.** `Path.write_text` takes `newline=` from Python 3.10. The bare `python3` calls
   that reach it are the WP index's merge driver (`.claude/hooks/wp_index.py`, so an index merge
