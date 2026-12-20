@@ -39,9 +39,14 @@ describe("the agent panel's one list (WP-2398)", () => {
   it("says each setting and hold a proposal changes, in a line of its own", () => {
     expect(changes(turn({ released: ["phases.0.cell.a"], settings: {
       two_theta_limits: [null, [20, 130]], mode: ["rietveld", "pawley"],
-      excluded_regions: [[[30, 31]], [[5, 20]]] } }))).toEqual([
-      "Fits 20.0–130.0° 2θ", "Mode Pawley", "Excludes 5.0–20.0° 2θ", "Includes 30.0–31.0° 2θ again",
+      excluded_regions: [[[30, 31]], [[5, 20]]] }, methods: { NAC: "pawley" }, n_phases: 1 }))).toEqual([
+      "Fits 20.0–130.0° 2θ", "Excludes 5.0–20.0° 2θ", "Includes 30.0–31.0° 2θ again", "Fits by Pawley",
       "Releases your hold on phases.0.cell.a"]);
+  });
+
+  it("names a phase's method where the phases differ", () => {
+    expect(changes(turn({ methods: { NAC: "pawley" }, n_phases: 2 }))).toEqual(["Fits NAC by Pawley"]);
+    expect(changes(turn({ methods: { NAC: "rietveld", CaF2: "rietveld" }, n_phases: 2 }))).toEqual(["Fits by Rietveld"]);
   });
 
   it("gives the change, or one number where the two do not compare", () => {

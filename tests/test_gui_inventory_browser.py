@@ -1238,6 +1238,18 @@ def params_probes(state):
           return l.querySelector('[role=option][aria-selected=true]').getBoundingClientRect().top
             - edge; }""")
         assert hidden >= -0.5, hidden
+        # the filters and a typed crystal system narrow the list (WP-2399)
+        options = listing.locator("[role=option]")
+        field.fill("")
+        dialog.get_by_label("Centring").select_option("R")
+        assert options.count() == 14
+        dialog.get_by_label("Crystal system").select_option("cubic")
+        dialog.get_by_label("Centring").select_option("F")
+        assert options.count() == 14
+        dialog.get_by_label("Crystal system").select_option("")
+        dialog.get_by_label("Centring").select_option("")
+        field.fill("cubic F")
+        assert options.count() == 14
 
     def atom_menu(p):
         open_band(p, "LaB6")

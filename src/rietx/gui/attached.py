@@ -77,6 +77,9 @@ PROPOSED_FROM_NOTE = "proposed_from"
 PROPOSED_SETTINGS_NOTE = "proposed_settings"
 PROPOSAL_ANSWER_NOTE = "proposal_answer"
 PROPOSED_TITLE_NOTE = "proposed_title"
+#: How each phase is fitted after it, as JSON, ``name -> method``, for the phases
+#: whose method it changes: by the mode it offers or by a mark in the model.
+PROPOSED_METHODS_NOTE = "proposed_methods"
 #: What the person said with a decline or a return.
 PROPOSAL_REASON_NOTE = "proposal_reason"
 #: Who made a step (WP-2398): :data:`PERSON` on each one an open window commits.

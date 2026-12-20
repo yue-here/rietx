@@ -133,7 +133,8 @@ textarea.textfield {
   font: inherit;
 }
 
-input.textfield {
+input.textfield,
+select.textfield {
   height: 30px;
 }
 

@@ -27,6 +27,7 @@ from .attached import (
     PROPOSAL_ANSWER_NOTE,
     PROPOSAL_REASON_NOTE,
     PROPOSED_FROM_NOTE,
+    PROPOSED_METHODS_NOTE,
     PROPOSED_NOTE,
     PROPOSED_SETTINGS_NOTE,
     PROPOSED_TITLE_NOTE,
@@ -149,9 +150,14 @@ class AgentDesk:
 # settings a proposal carries
 # ----------------------------------------------------------------------
 def offered_settings(node) -> dict[str, list]:
-    """``name -> [the person's, the proposal's]`` on a proposed step."""
+    """``name -> [the person's, the proposal's]`` on a proposed step, and on a
+    step of the window's own that moved a setting into the model."""
+    return _json_note(node, PROPOSED_SETTINGS_NOTE)
+
+
+def _json_note(node, key: str) -> dict:
     try:
-        return json.loads(node.notes.get(PROPOSED_SETTINGS_NOTE, "{}"))
+        return json.loads(node.notes.get(key, "{}"))
     except ValueError:
         return {}
 
@@ -249,7 +255,8 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
     if kind == "proposal":
         notes = last.notes
         out.update(title=notes.get(PROPOSED_TITLE_NOTE), why=notes[PROPOSED_NOTE],
-                   settings=settings, answer=notes.get(PROPOSAL_ANSWER_NOTE),
+                   settings=settings, methods=_json_note(last, PROPOSED_METHODS_NOTE),
+                   n_phases=len(last.state.structure.phases), answer=notes.get(PROPOSAL_ANSWER_NOTE),
                    reason=notes.get(PROPOSAL_REASON_NOTE))
     return out
 

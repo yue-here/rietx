@@ -71,6 +71,9 @@ in the folder, where that class tells of the newest. `_tell`, which reads the ev
 | a proposal is said on the status bar while the tab is off screen, and counted on the tab | the report's findings are said there and open their tab the same way | the top bar, where it took the title's room |
 | Largest difference sits under the plot's key | the title line has no room, and a control that arrives may move nothing (`gui/STYLE.md`, principle 4); the preview's choice sits there too | the title line |
 | a setting they changed while a proposal waited is what Go back returns | undo restores the state just before the act | the value as it was when the agent proposed |
+| a proposal's row names a changed method by phase, in the Parameters panel's words, whether the agent set the mode or marked the phase | WP-2393's switch is where the person reads it | `Mode Pawley` |
+| `mode="pawley"` over phases already marked Pawley is no difference | it is one fit under two spellings | ask the agent to offer the mode |
+| the step that puts an old mode into the model says so, and an undo over it brings the mode back | a Pawley fit was shown as Rietveld after switching and undoing twice | leave it, as before for old projects |
 | an agent's call raises once the window has another project open | step ids repeat between projects, and an empty list from `wait` already means that the time passed | serve the new project |
 | the manual has a page for the tab | `gui-guide.md` is 200 bytes under its cap | a section in the guide |
 

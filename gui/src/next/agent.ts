@@ -1,5 +1,6 @@
 /** The words and the order of the agent panel's one list (WP-2392, WP-2398). */
 
+import { METHOD_WORDS, type PhaseMethod } from "../lib/method";
 import { rwpText, stepName, type HistoryNode } from "./history";
 
 export type AgentMode = "approval" | "auto";
@@ -27,6 +28,9 @@ export interface Turn {
   why?: string;
   /** name → the person's value and the proposal's */
   settings?: Record<string, [unknown, unknown]>;
+  /** phase → how it is fitted after, for each phase whose method it changes */
+  methods?: Record<string, PhaseMethod["method"]>;
+  n_phases?: number;
   answer?: string | null;
   reason?: string | null;
 }
@@ -174,7 +178,7 @@ export function changes(t: Turn): string[] {
   const out: string[] = [];
   for (const [name, [was, now]] of Object.entries(t.settings ?? {})) {
     if (name === "two_theta_limits") out.push(now ? `Fits ${rangeText(now as [number, number])}` : "Fits the whole pattern");
-    else if (name === "mode") out.push(`Mode ${MODE_WORDS[String(now)] ?? String(now)}`);
+    else if (name === "mode") continue; // said by phase, below
     else if (name === "excluded_regions") {
       const [a, b] = [REGIONS(was), REGIONS(now)];
       const added = b.filter((x) => !a.includes(x)), gone = a.filter((x) => !b.includes(x));
@@ -182,11 +186,16 @@ export function changes(t: Turn): string[] {
       if (gone.length) out.push(`Includes ${gone.join(", ")} again`);
     } else out.push(`Changes ${name}`);
   }
+  // in the words of the Parameters panel's switch, whichever way the agent set it
+  const methods = Object.entries(t.methods ?? {});
+  const one = methods.length === t.n_phases && new Set(methods.map(([, m]) => m)).size === 1;
+  for (const [name, m] of one ? methods.slice(0, 1) : methods) {
+    const how = m === "extracted" ? "with its extracted intensities" : `by ${METHOD_WORDS[m]}`;
+    out.push(`Fits ${one ? "" : `${name} `}${how}`);
+  }
   if (t.released.length) out.push(`Releases your hold on ${t.released.join(", ")}`);
   return out;
 }
-
-const MODE_WORDS: Record<string, string> = { rietveld: "Rietveld", lebail: "Le Bail", pawley: "Pawley" };
 
 /** The agent's rows: fits it did not offer, or work it closed with a title. */
 export function rowsText(rows: readonly Row[]): string {

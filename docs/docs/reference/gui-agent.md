@@ -44,9 +44,10 @@ that to open the tab.
 | `Accept` | makes it the current step. `Go back…` returns to the step you last chose yourself. |
 | `Decline…` | leaves your fit where it is, and asks for a reason. The reason is optional, and the agent reads it. |
 
-A proposal can change more than parameters. Its row names each 2θ range, excluded
-region and mode it offers, and each hold of yours it releases. Accepting applies
-them with the steps, and going back puts yours back. Where two fits count different
+A proposal can change more than parameters. Its row names each 2θ range and excluded
+region it offers, and each hold of yours it releases. Where it changes how a phase is
+fitted, the row says so in the words of the Parameters panel's switch, as in
+`Fits by Pawley`. Accepting applies them with the steps, and going back puts yours back. Where two fits count different
 channels, the row gives one Rwp, because the two do not compare.
 
 Nothing is deleted. A proposal you decline or go back from stays in History, marked

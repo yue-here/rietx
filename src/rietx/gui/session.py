@@ -108,6 +108,7 @@ from .attached import (
     PROPOSAL_ANSWER_NOTE,
     PROPOSAL_REASON_NOTE,
     PROPOSED_FROM_NOTE,
+    PROPOSED_METHODS_NOTE,
     PROPOSED_NOTE,
     PROPOSED_SETTINGS_NOTE,
     PROPOSED_TITLE_NOTE,
@@ -2522,9 +2523,11 @@ class GuiSession:
             except ValueError as exc:  # pragma: no cover - rows filtered above
                 raise GuiError(str(exc), where=lost) from None
 
-        was = self._method_now(p)
+        was, n = self._method_now(p), len(p.history)
         rehearse(ref, apply)
         ticks, said = _warned(lambda: apply(ref))
+        if convert:
+            self._mode_into_model(p, n)
         moved = p.doc.mode != "rietveld"
         p.doc.mode = "rietveld"
         plan = self._plan_follows(p, was)
@@ -2533,6 +2536,14 @@ class GuiSession:
         return {"node_id": ref._head_id, "changed": True, "restored_from": source,
                 "ticks": ticks, "plan": plan, "warnings": said, "api_call": call,
                 **self.structure()}
+
+    @staticmethod
+    def _mode_into_model(p: Project, n: int) -> None:
+        """Say on step ``n``, which marked every phase Pawley, that it did so in
+        place of the mode, so a move back over it brings the mode back
+        (:meth:`_settings_follow`)."""
+        p.history.annotate(p.history.order[n], notes={
+            PROPOSED_SETTINGS_NOTE: json.dumps({"mode": [p.doc.mode, "rietveld"]})})
 
     def _method_now(self, p: Project) -> tuple:
         """The mode a plan's name is read under, and the geometry beside it, as
@@ -4071,7 +4082,10 @@ class GuiSession:
 
         if convert:
             rehearse(ref, apply)
+        n = len(p.history)
         node = apply(ref)
+        if convert:
+            self._mode_into_model(p, n)
         whole = "rietveld" if mode == "pawley" else mode
         moved = p.doc.mode != whole
         p.doc.mode = whole
@@ -5395,6 +5409,18 @@ class GuiSession:
                 made_under = {"mode": state.mode,
                               "two_theta_limits": state.two_theta_limits,
                               **made_under}
+            made = made_under.get("mode", p.doc.mode)
+            before = theirs.nodes[new[0].parents[0]].state.structure
+            fitted = method_mod.methods(state.structure, made)
+            if fitted is not None and fitted == method_mod.methods(state.structure,
+                                                                   p.doc.mode):
+                # one fit under two spellings, such as mode="pawley" over phases
+                # the window's switch set to Pawley
+                made_under.pop("mode", None)
+                made = p.doc.mode
+                offered_names = [n for n in offered_names
+                                 if n != "mode" or state.mode == p.doc.mode]
+            method = method_mod.changed(before, p.doc.mode, state.structure, made)
             differ = {name: [getattr(p.doc, name), made]
                       for name, made in made_under.items()
                       if getattr(p.doc, name) != made}
@@ -5430,8 +5456,8 @@ class GuiSession:
                 # and its answer there, are not this window's
                 notes = {k: v for k, v in node.notes.items() if k not in (
                     MADE_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
-                    PROPOSED_SETTINGS_NOTE, PROPOSAL_ANSWER_NOTE,
-                    PROPOSAL_REASON_NOTE)}
+                    PROPOSED_SETTINGS_NOTE, PROPOSED_METHODS_NOTE,
+                    PROPOSAL_ANSWER_NOTE, PROPOSAL_REASON_NOTE)}
                 mine = tree.add(
                     parents=[same[q] for q in node.parents if same.get(q)],
                     action=node.action, state=node.state, metrics=node.metrics,
@@ -5446,7 +5472,8 @@ class GuiSession:
                 added.append(mine.id)
             tree.annotate(added[-1], label=why, notes={
                 PROPOSED_NOTE: why, PROPOSED_TITLE_NOTE: title,
-                **({PROPOSED_SETTINGS_NOTE: json.dumps(differ)} if differ else {})})
+                **({PROPOSED_SETTINGS_NOTE: json.dumps(differ)} if differ else {}),
+                **({PROPOSED_METHODS_NOTE: json.dumps(method)} if method else {})})
             self._desk.attached = True
             self._agent_runs(p)
             self._desk.done()
@@ -5745,6 +5772,9 @@ class GuiSession:
         tree = p.history
         new, old = tree.ancestors(head), tree.ancestors(stood)
         tip_of = proposal_of(tree)
+        # the window's own step that put the mode into the model is one more
+        tip_of.update({k: k for k in tree.order if k not in tip_of
+                       and PROPOSED_SETTINGS_NOTE in tree.nodes[k].notes})
 
         def governing(line: set[str]) -> dict[str, str]:
             """Setting name -> the last proposal on ``line`` that offered it."""

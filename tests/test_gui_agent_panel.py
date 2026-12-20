@@ -290,6 +290,87 @@ def test_every_step_of_a_proposal_stands_under_its_settings(window):  # noqa: F8
         assert list(session.project.doc.excluded_regions) == under, step
 
 
+# ----------------------------------------------------------------------
+# a proposal and the window's Rietveld / Pawley switch (WP-2393)
+# ----------------------------------------------------------------------
+def _methods(session):
+    """What the switch on each phase's title line shows."""
+    return [m["method"] for m in session.structure()["methods"]]
+
+
+def _switch(session, method):
+    return session.structure_method({"phase": 0, "method": method})
+
+
+def test_an_offered_mode_sets_the_switch_and_going_back_sets_it_again(window):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    phase = session.project.refinement.structure.phases[0].name
+    plan, start = session.project.doc.plan, _head(session)
+    copy = live.copy_project()
+    copy.fit(mode="pawley")
+    out = live.propose(copy, "w", title="Pawley", settings=["mode"])
+    row = _turns(session)[-1]
+    assert (row["methods"], row["n_phases"]) == ({phase: "pawley"}, 1)
+    assert _methods(session) == ["rietveld"]
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert _methods(session) == ["pawley"]
+    session.agent_answer({"node_id": out.node, "answer": "go_back"})
+    assert (_methods(session), _head(session)) == (["rietveld"], start)
+    assert (session.project.doc.mode, session.project.doc.plan) == ("rietveld", plan)
+
+
+def test_undo_after_the_switch_comes_back_through_the_proposal(window):  # noqa: F811
+    """The switch puts the mode into the model, where an undo of that step used
+    to leave a Pawley fit shown as Rietveld."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    start = _head(session)
+    copy = live.copy_project()
+    copy.fit(mode="pawley")
+    out = live.propose(copy, "w", title="Pawley", settings=["mode"])
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    _switch(session, "rietveld")
+    marked = session.project.history[_head(session)].parents[0]
+    while session.project.history[marked].parents[0] != out.node:
+        marked = session.project.history[marked].parents[0]
+    for step, method in ((out.node, "pawley"), (marked, "pawley"), (start, "rietveld"),
+                         (marked, "pawley"), (out.node, "pawley"), (start, "rietveld")):
+        session.history_checkout({"node_id": step})
+        assert _methods(session) == [method], step
+
+
+def test_a_mark_in_the_agents_model_is_named_and_comes_and_goes(window):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    phase = session.project.refinement.structure.phases[0].name
+    copy = live.copy_project()
+    marked = copy.refinement.structure.model_copy(deep=True)
+    marked.phases[0].intensities = "pawley"
+    copy.refinement.edit(structure=marked)
+    out = live.propose(copy, "w", title="Pawley")
+    row = _turns(session)[-1]
+    assert (row["methods"], row["settings"]) == ({phase: "pawley"}, {})
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert _methods(session) == ["pawley"]
+    session.agent_answer({"node_id": out.node, "answer": "go_back"})
+    assert _methods(session) == ["rietveld"]
+
+
+def test_two_spellings_of_one_method_are_no_change(window):  # noqa: F811
+    """The switch marks the phase and an agent says `mode="pawley"`."""
+    session, state, _ = window
+    _switch(session, "pawley")
+    live = attach(state_dir=state)
+    for given in ((), ["mode"]):
+        copy = live.copy_project()
+        copy.fit(mode="pawley")
+        out = live.propose(copy, "w", title="Again", settings=given)
+        assert (out.settings, _turns(session)[-1]["methods"]) == ({}, {})
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert (_methods(session), session.project.doc.mode) == (["pawley"], "rietveld")
+
+
 def test_a_setting_that_does_not_differ_is_refused(window):  # noqa: F811
     """`copy.excluded_regions = [...]` sets nothing and raises nothing, and a
     script written from the names alone has that line (the WP-2398 name probe)."""

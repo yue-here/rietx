@@ -204,6 +204,27 @@ def test_a_proposal_names_the_settings_and_holds_it_changes(window):
     assert [tuple(r) for r in session.project.doc.excluded_regions] == [(15.0, 20.0)]
 
 
+def test_a_proposal_by_pawley_agrees_with_the_phases_switch(window):
+    session, state, page = window
+    _fit_on_screen(session, page)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.fit(mode="pawley")
+    live.propose(copy, "to see what the atoms cost", title="Fit by Pawley", settings=["mode"])
+    switch = page.locator(".band .mbtn.method")
+    expect(switch).to_have_text("Rietveld")
+    _tab(page)
+    expect(_row(page, "Fit by Pawley")).to_contain_text("Fits by Pawley")
+    for name, word in (("Accept", "Pawley"), ("Go back…", "Rietveld")):
+        _button(page, "Fit by Pawley", name).click()
+        if name != "Accept":
+            _say_why(page, "Go back")
+        page.get_by_role("tab", name="Parameters").click()
+        expect(switch).to_have_text(word)
+        _tab(page)
+    assert session.project.doc.mode == "rietveld"
+
+
 def test_auto_opens_the_reason_and_undo_steps_through(window):
     session, state, page = window
     mine = session.project.refinement._head_id
