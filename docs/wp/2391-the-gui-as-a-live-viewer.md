@@ -1,6 +1,6 @@
 # WP-2391 — the GUI as a live viewer of what an agent is refining
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — built, with series; the screens, the option's name and the series files wait for the maintainer; draft PR #2381
+Milestone: agent-access · Status: ✅ 2026-12-20 — a project, a run or a series watched in the ordinary window, its look and name ruled; PR #2381
 Depends on: —
 
 ## Goal
@@ -62,6 +62,30 @@ another process runs.
 6. *A report and its curve are recomputed from the node*, through `replay`. Nothing is asked of
    the agent, and an older node answers the same way.
 
+### Answered by the maintainer, 2026-12-20
+
+He answered the four questions on the review page with "Yes to all", taking each lean as it was put
+to him:
+
+1. **A series writes each pattern's values and curves beside its run record.** The cost he saw, on
+   a chain of one-stage fits, the shortest there is:
+
+   | | 5753 points | 59 498 points |
+   |---|---|---|
+   | Time per pattern | 7 ms, 1.6 % of the fit | 25 ms, 5.1 % of the fit |
+   | Disk, 100 patterns | 17 MB | 10 MB |
+   | Disk, 1000 patterns | 170 MB | 100 MB |
+
+   The other choice was values without curves, which leaves Pattern and Map empty.
+2. **A series inside a project records its values and no curves**, as his ruling of 2026-12-16
+   (WP-2376, "save without curves") was read to cover this record too.
+3. **The option is `--watch`**, for a project or a folder.
+4. **The watching window's top bar is tinted and starts with an eye and the word Watching.**
+
+Put to him on the same page and not corrected, so these are no rulings of his: a click on an older
+step stops following and `Back to live` follows again; `Open a working copy` stays in the top bar;
+a running series shows the pattern being fitted.
+
 ## Fences
 
 - A fit with no project shows its name, its state and its last curve. It records no model, so the
@@ -80,7 +104,7 @@ another process runs.
 - [x] Review pictures and the open questions.
 - [x] One shared run reader and no claim on the project, after WP-2397 and WP-2398.
 - [x] A series on the Series graphs, a run with no view, and the drawn stage named.
-- [ ] The maintainer's eye on the screens, the option's name and the series files, then the close.
+- [x] The maintainer's eye on the screens, the option's name and the series files, then the close.
 
 Follow-ons, not for this WP: a note from this window to the agent about a many-pattern run, a view
 of a batch as a list, a curve in a joint fit's record, and a failed fit's message in its record.
@@ -93,6 +117,33 @@ of a batch as a list, a curve in a joint fit's record, and a failed fit's messag
 ```
 
 ## Handover log
+
+### 2026-12-20 (2nd session) — the maintainer's answers recorded, main merged; closed (PR #2381)
+
+The four open questions are answered, so the work package closes as built. A series keeps its
+curves beside its run record, a series in a project keeps none, the option is `--watch`, and the
+watching window keeps its tinted bar. An older rietx was shown to read a folder this branch wrote,
+which until now was a claim with no test behind it.
+
+*Done.*
+- The answers are recorded above, in [agent-access](../milestones/agent-access.md) and in
+  `gui/STYLE.md`. The PR body no longer says it waits.
+- Merged `origin/main` at `a46b496b0`. Two conflicts, in `runs.py` and `viz/snapshot.py`, where
+  WP-2397 had wrapped the same three renames in `_writer._once_closed`. This branch's
+  `runs._replace` calls `_once_closed`, so the three places keep `_replace`. No judgement was needed.
+
+*Measured.* rietx 1.14.0 from PyPI, in a scratch venv (macOS arm64, Python 3.12), read series run
+folders this branch wrote:
+- `runs.discover`, `liveness_of`, `tail_events` and `job_summary` gave the same answer with the
+  series files present and with them deleted: 58 events, no bad line, state done.
+- `rietx watch` 1.14.0 listed the run and served its events and snapshot. Its page drew the fit
+  with no error other than its own missing `favicon.ico`, which it shows without these files too.
+- On a series still running, its page drew pattern 3 of 4. Its stop button stopped it: the series
+  returned 3 entries with `SEQUENTIAL_CANCELLED`, recorded as stopped by `rietx watch`.
+- Its `prune` sized the run at 715 716 bytes, the folder's true size, kept it while young and
+  removed it once aged.
+
+**Next.** None in this work package. The follow-ons listed under Tasks wait for a case.
 
 ### 2026-12-20 — a series can be watched; the questions wait for the maintainer (PR #2381, a draft)
 

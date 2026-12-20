@@ -14,7 +14,8 @@ passes them by.
   (:func:`~rietx.viz.packed.curve_arrays`), at :data:`SERIES_POINTS` channels:
   its counts as the series starts, so a list can be looked through before it has
   run, and its fit with them once it lands.  None is written for a run inside a
-  project, whose saved series keeps no curves either (ruled 2026-12-16, WP-2376).
+  project, whose saved series keeps no curves either (ruled 2026-12-16, WP-2376,
+  and for this record 2026-12-20, WP-2391).
 - ``series_result.json``, as the series ends: the whole
   :class:`~rietx.schemas.sequential.SeriesResult`, the comparisons between
   patterns included.

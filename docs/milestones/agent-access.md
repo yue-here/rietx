@@ -228,6 +228,17 @@ He took each recommendation put to him:
 - the names are `working`, `finish_without_proposal`, `wait_for_reply`, `Reply`, `unread`, `title`
   and `project_settings`, the last on `propose` and on `Proposal`.
 
+### What he chose on the viewer
+
+On 2026-12-20 he answered the four questions on WP-2391's pictures with "Yes to all", taking each
+lean put to him:
+
+- a series writes each pattern's values and curves beside its run record, at the cost recorded in
+  [WP-2391](../wp/2391-the-gui-as-a-live-viewer.md) § Answered by the maintainer;
+- a series inside a project records its values and no curves;
+- the option is `--watch`, for a project or a folder;
+- the watching window's top bar is tinted and starts with an eye and the word Watching.
+
 ### Settled by Claude
 
 | Call | Grounds | The alternative |
