@@ -323,7 +323,7 @@ spglib convention, as PRs against the migration branch once it exists.
   - Still open: items (1) to (3) of the 2026-12-19 proposal, and the other routes #2322
     lists (a superspace basic group and `standard_setting` at origin 2). The ruling was given
     for the CIF route, so it is not widened to them (rulings.md, 2026-11-22). Recorded in
-    PR #NNNN; no code changed.
+    PR #2428; no code changed.
 
 - **2026-12-20** — one sub-question of #2316 settled (ghostshift runner, decision-funnel
   batch). Mike asked whether `tests/` may hold, per magnetic space group, a digest of the
