@@ -107,6 +107,10 @@ threshold or automatic action to the package.
 - [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API
   list, the release notes, the alarm pin, the Vale vocabulary, the form-factor table and the theme's stylesheet among
   them; the fixture-generator guard now reads every committed script outside `src/`, `examples/` and `docs/wp/`
+- [x] Every script a bare `python3` runs keeps LF on Python 3.9, the Mac's own (§ Inherited): eight writes in seven
+  scripts write bytes instead of `write_text(newline=)`, which 3.9 lacks. They are the Stop hook's nudge stamp, the
+  claim file, the WP index and its merge driver, the issue-review backlog, the GUI build's vendor and build-info
+  steps, and the Lite wheel builder's `pyproject.toml` patch
 - [ ] Windows sessions read as live or dormant in `wp_claim.py status`, not `unknown`. Open: on 2026-12-20 every
   live session's `~/.claude/sessions/<pid>.json` (Claude Code 2.1.353, desktop app) named a `cwd`, and
   `procStart` is the process's creation time as a Windows FILETIME (within 1 s of the file's `startedAt`), which
