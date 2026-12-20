@@ -6721,16 +6721,19 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: FWHM = 2 sqrt(2 ln2) sigma; pinned against GSAS-II's drawn LaB6 "
                   "peaks, tests/test_gsas2_instprm.py")),
     Row("rietx.model.profiles.caglioti.SCHERRER_K", "constant", tier=2, value=0.9,
-        evidence=("Scherrer (1918); Langford & Wilson (1978) J. Appl. Cryst. 11, 102, section 3: K "
+        evidence=("Scherrer (1918); Langford & Wilson (1978) J. Appl. Cryst. 11, 102, section 3, "
+                  "pp. 106-107: K "
                   "\"does not display a wide variation with hkl or crystallite shape and a value "
                   "of 0.90 may be taken as a first approximation\" (their size is the cube root "
                   "of the crystallite volume, for crystallites of one size), so 0.9 is their own "
-                  "value, not a rounding of 0.89; the paper gives 0.829 for spheres; GSAS-II's "
+                  "value, not a rounding of 0.89; they give 0.892 for spheres (printed 0·8290 on "
+                  "p. 107, a misprint: their own K_beta = 1.0747 and K_w/K_beta = 0.8300 give "
+                  "0.892), within 1 % of 0.9; GSAS-II's "
                   "code implies K = 1.0 (Yue's review of #1577, 2026-11-21); WP-2017 group S, 2026-11-17: metadata confirmed "
                   "(Scherrer, Nachr. Ges. Wiss. Goettingen, Math.-Phys. Kl. 1918, 98-100; Langford "
                   "& Wilson 11, 102-113, doi:10.1107/S0021889878012844) and K is applied to a FWHM "
-                  "(caglioti.apparent_size), the right family for a FWHM constant; neither paper is "
-                  "in our corpus, so the section 3 quotation is as given in Yue's review")),
+                  "(caglioti.apparent_size), the right family for a FWHM constant; Scherrer (1918) "
+                  "has not been read")),
     Row("rietx.model.profiles.caglioti._MIN_GAMMA_G2", "constant", tier=3, value=1e-08,
         evidence=("Gaussian-variance floor (WP-2002, 2026-10-21, tests/test_gaussian_width_floor.py): "
                   "max |dy|/sigma at fixed parameters 0 on SRM 660c, FAP and NAC and 4.8e-9 on cpd-1a; "

@@ -43,7 +43,9 @@ crystallite shape and on which of the two breadths is used. For the FWHM,
 Langford and Wilson (§ 3) find that it "does not display a wide variation with
 hkl or crystallite shape" and that 0.90 may be taken as a first approximation,
 with the size taken as the cube root of the crystallite volume for crystallites
-of one size; they give 0.829 for spheres. An apparent size
+of one size; they give 0.892 for spheres (printed 0·8290 on p. 107, a
+misprint: their own $K_\beta = 1.0747$ and $K_w/K_\beta = 0.8300$ give 0.892).
+An apparent size
 is therefore an order-of-magnitude statement rather than a quotable two-figure
 one. It is also a lower bound unless the instrument and strain contributions
 have been taken out first, since Scherrer attributes every degree it is handed
