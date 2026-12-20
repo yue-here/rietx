@@ -2214,17 +2214,11 @@ def _read_npatt_phase(cur: _Cursor, path: Path, index: int, views: list) -> None
                 what, f"expected {len(_PHASE_ORIENTATION_FIELDS)} numbers (Pr1 "
                       f"Pr2 Pr3 Brind Rmua Rmub Rmuc), found {len(numbers)} in "
                       f"{line.text!r}", line)
+        # Brind, the Brindley coefficient, is read at any value: it enters only
+        # the weight fractions, never the calculated pattern (manual p. 89),
+        # so a value other than 1 is refused at build (`_brindley`), where the
+        # file's other numbers stay readable (design decision 1).
         orientation = dict(zip(_PHASE_ORIENTATION_FIELDS, numbers, strict=True))
-        if orientation["brind"] != 1.0:
-            # Brindley's particle-absorption factor (manual p. 89) scales the
-            # phase's contribution; a single-pattern file states it only on
-            # LINE 19-1, which this reader refuses (More ≠ 0).
-            raise FullProfPcrError(
-                f"{where}, pattern {k + 1}: line {line.number}: Brind = "
-                f"{orientation['brind']!r}, the Brindley coefficient. Only 1, "
-                f"which leaves the phase's scale as it stands, is read: a "
-                f"Structure built from the file carries no absorption-contrast "
-                f"factor, so another value would be dropped.")
         merged[k] = {**shared, **own, **orientation}
 
     def control_for(k: int) -> dict:
@@ -4107,6 +4101,30 @@ def _set_bounds(phases: list, reading: LimitReading) -> None:
     target.min, target.max = reading.limit.low, reading.limit.high
 
 
+def _brindley(phase: FullProfPhase, where: str) -> None:
+    """Refuse a stated Brindley coefficient other than 1.
+
+    ``Brind`` is the Brindley particle-absorption contrast factor t of a
+    multi-pattern file's LINE 19-4n (Rodríguez-Carvajal, *An Introduction to
+    the Program FullProf 2000*, July 2001, pp. 41 and 89; Brindley 1945,
+    *Phil. Mag.* 36, 347). It divides the phase's term in the weight fraction
+    W_j = (S_j Z_j M_j V_j / t_j) / Σ_i (S_i Z_i M_i V_i / t_i) and touches
+    nothing else, "required for quantitative phase analysis only". A
+    :class:`~rietx.schemas.Structure` has no slot for a stated t (rietx
+    computes Brindley's correction from a particle radius instead), so a value
+    other than 1 would be dropped from every phase fraction in silence.
+    """
+    brind = phase.control.get("brind", 1.0)
+    if brind != 1.0:
+        raise FullProfPcrError(
+            f"{where}: Brind = {brind!r}, the Brindley coefficient this pattern "
+            f"states for the phase. It corrects the weight fractions for "
+            f"microabsorption and nothing else, and a Structure has no field "
+            f"for a stated value, so building would drop it from every phase "
+            f"fraction. Only Brind = 1 builds; the value stays readable on "
+            f"model.patterns[N].phases[...].control.")
+
+
 def _preferred_orientation(model: FullProfModel, phase: FullProfPhase,
                            where: str, parameter):
     """``Pref1``/``Pref2`` under the file's ``Nor``, as rietx's March-Dollase.
@@ -4557,6 +4575,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                                 f"atom {atom.label!r}'s Biso"),
                         moment=_moment(atom_index))
                 for atom_index, atom in enumerate(ph.atoms)]
+            _brindley(ph, where)
             phases.append(rx.Phase(
                 name=ph.name, space_group=ph.space_group, cell=cell, atoms=atoms,
                 preferred_orientation=_preferred_orientation(model, ph, where, _p),

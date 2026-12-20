@@ -102,7 +102,7 @@ def _joint(*, npatt="NPATT 2 1 1", w_pat="W_PAT 1.0 1.0", extra4="0 0",
 
     pbso4_19 = "".join(
         per_pattern(f"! Irf Npr Jtyp Nsp_Ref Ph_Shift for Pattern# {k}\n0 5 {p['job']} {extra193}".rstrip(),
-                    f"! Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc for Pattern# {k}\n0.0 0.0 1.0 {brind} 0.0 0.0 0.0")
+                    f"! Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc for Pattern# {k}\n0.0 0.0 1.0 {brind if k == 1 else '1.0'} 0.0 0.0 0.0")
         for k, p in ((1, _P1), (2, _P2)))
     flags = [int(x) for x in jcontr_cu.split()]
     cu_19 = "".join(
@@ -295,7 +295,6 @@ def test_a_single_pattern_file_takes_dataset_0_only(tmp_path):
     (dict(w_pat="W_PAT 1.0 0.0"), r"each must be a positive number"),
     (dict(extra4="1 0"), r"pattern 1 of NPATT 2.*Anm = 1.*only 0"),
     (dict(extra193="0 1"), r"pattern 1: line \d+: Ph_shift = 1"),
-    (dict(brind="0.8"), r"pattern 1: line \d+: Brind = 0.8"),
     (dict(jbt_pbso4="1"), r"Jbt = 1 in a multi-pattern file"),
     (dict(jcontr_cu="0 0"), r"JCONTR = 0 0.*contributing to no pattern"),
     (dict(ranges=("10.000 155.450 1", "15.000 160.000 3")),
@@ -304,6 +303,17 @@ def test_a_single_pattern_file_takes_dataset_0_only(tmp_path):
 def test_what_the_layout_does_not_establish_is_refused_by_name(tmp_path, kw, match):
     with pytest.raises(FullProfPcrError, match=match):
         read_fullprof_pcr(_write(tmp_path, "planted.pcr", _joint(**kw)))
+
+
+def test_a_brindley_coefficient_reads_and_refuses_at_build(tmp_path):
+    """Brind enters only the weight fractions (manual p. 89), so it is read
+    at any value and refused where a Structure would drop it, at build, for
+    the pattern that states it; the other pattern still builds."""
+    model = read_fullprof_pcr(_write(tmp_path, "brind.pcr", _joint(brind="0.8")))
+    assert model.patterns[0].phases[0].control["brind"] == 0.8
+    with pytest.raises(FullProfPcrError, match=r"Brind = 0.8, the Brindley"):
+        to_structure(model, dataset=0)
+    to_structure(model, dataset=1)
 
 
 def test_a_time_of_flight_pattern_is_refused_naming_it(tmp_path):
