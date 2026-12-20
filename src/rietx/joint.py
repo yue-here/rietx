@@ -1653,22 +1653,42 @@ def _vars_driven_cell_escapes_multi(mtable, start_values: list[dict[str, float]]
     return list(merged.items())
 
 
-def _restraint_rows_held(report, model, shared: list[bool], *, once: bool):
-    """``report`` cut to the restraints a joint fit holds once (``once``) or
-    per pattern (WP-1995).
+def _restraint_rows_held(model, values: dict, shared: list[bool], *, once: bool):
+    """The report of the restraints a joint fit holds once (``once``) or per
+    pattern (WP-1995), at ``values``.
 
     ``shared`` is :func:`~rietx.optimize.least_squares._joint_restraint_shared`'s
-    answer, one flag per compiled item, whose rows the report lists in item
-    order (a planarity item's one per atom).  ``restraint_chi2`` is summed over
-    the rows kept, so the cut is a report of its own.
+    answer, one flag per compiled item.  The cut is
+    :func:`~rietx.model.restraints.summarise_restraints` over the items kept,
+    so its ``restraint_chi2`` comes from the one place every report's does.
     """
-    rows = [row for (sl, _), flag in zip(model.restraints.item_rows(), shared,
-                                         strict=True)
-            if flag == once for row in report.rows[sl]]
-    return report.model_copy(update={
-        "rows": rows, "n_restraints": len(rows),
-        "restraint_chi2": float(sum(r.weight * r.deviation_over_sigma ** 2
-                                    for r in rows))})
+    return summarise_restraints(model.restraints, values,
+                                model.restraint_weight_scale,
+                                keep=[flag == once for flag in shared])
+
+
+def _held_restraint_values(model, values: dict, values0: dict,
+                           shared: list[bool]) -> dict:
+    """``values`` with each path a restraint held once reads set to pattern 0's.
+
+    The joint residual holds a shared restraint's row once, from pattern 0
+    (:func:`~rietx.optimize.least_squares._joint_restraint_layout`), so that
+    row, at pattern 0's values, is the one every pattern's report lists.  The
+    two differ only where a shared column decodes differently per pattern: a
+    shared size coefficient is pattern 0's column times (λ_h/λ_0)^p in
+    pattern h (WP-1131, ``params.multi.size_value_scales``), so a
+    ``ValueRestraint`` on it read at pattern h's value would report a
+    deviation from a target in pattern 0's units that nothing held (#1492
+    review).  A restraint each pattern holds of its own keeps its pattern's
+    values.
+    """
+    if not shared or values is values0:
+        return values
+    held = {path: values0[path]
+            for (_, paths), once in zip(model.restraints.item_rows(), shared,
+                                        strict=True)
+            if once for path in paths}
+    return {**values, **held} if held else values
 
 
 #: A keyword the joint call took before v1.14, answered with what replaced it
@@ -3534,15 +3554,19 @@ class JointRefinement:
                                                 ticks, tick_support))
             diags.extend(_air_scatter_undeclared_diagnostics(model, values,
                                                              y_calc, stats))
-            # this pattern's copy of the structure against every restraint,
-            # as its values give it (WP-1995); a restraint each pattern holds
-            # of its own is told here, a shared one once for the fit below
-            restraints = summarise_restraints(model.restraints, values,
-                                              model.restraint_weight_scale)
+            # this pattern's copy of the structure against every restraint
+            # (WP-1995): one it holds of its own at its values, a shared one
+            # at pattern 0's, where the solve held it (``_held_restraint_values``);
+            # a per-pattern restraint's tension is told here, a shared one's
+            # once for the fit below
+            restraints = summarise_restraints(
+                model.restraints,
+                _held_restraint_values(model, values, per_values[0], shared),
+                model.restraint_weight_scale)
             restraint_reports.append(restraints)
             if restraints is not None:
                 diags.extend(_restraint_tension_diagnostics(
-                    _restraint_rows_held(restraints, model, shared, once=False),
+                    _restraint_rows_held(model, values, shared, once=False),
                     struct))
             diags.extend(_reader_diagnostics(model, diags))
 
@@ -3604,7 +3628,7 @@ class JointRefinement:
         # residual and so told once (WP-1995, SPECIMEN)
         if restraint_reports[0] is not None:
             diagnostics = diagnostics + _restraint_tension_diagnostics(
-                _restraint_rows_held(restraint_reports[0], models[0], shared,
+                _restraint_rows_held(models[0], per_values[0], shared,
                                      once=True), mt.structures[0])
         # the compile-time findings about the declared rows (WP-1814 C1), as
         # the single fit appends them: every pattern compiles the one

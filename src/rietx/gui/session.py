@@ -49,6 +49,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import warnings
@@ -100,13 +101,22 @@ from . import method as method_mod
 from . import named_plans, series_store, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
+from .agent import CHANNELS, AgentDesk, narrower, offered_settings, proposal_of, turns
 from .attached import (
+    MADE_BY_NOTE,
+    PERSON,
     PROPOSAL_ANSWER_NOTE,
+    PROPOSAL_REASON_NOTE,
     PROPOSED_FROM_NOTE,
+    PROPOSED_METHODS_NOTE,
     PROPOSED_NOTE,
     PROPOSED_SETTINGS_NOTE,
+    PROPOSED_TITLE_NOTE,
+    SETTINGS,
+    WAIT_MAX,
     WAITING,
     AgentMode,
+    check_title,
 )
 from .imports import (
     UPLOAD_KINDS,
@@ -122,6 +132,7 @@ from .imports import (
     scrub,
     unknown_species,
 )
+from .runreader import RunReader
 
 #: ``idle`` → ``running`` → (``cancelling``) → ``idle``.  There is no ``failed``
 #: state: a failure ends the run, and *what* happened is on the run record.
@@ -338,6 +349,13 @@ class GuiSession:
         #: the proposals made current since the person last moved their fit:
         #: ``from`` is the step they were at, ``node`` the last one taken
         self._agent_taken: dict | None = None
+        #: the notes, answers and rows of the agent panel (WP-2398)
+        self._desk = AgentDesk()
+        #: where this window puts an agent's copies, made when one is asked
+        #: for, and the reader of the fits that run in them.  The system's
+        #: temporary folder, private to this user, as a copy had before
+        self._copies: Path | None = None
+        self._copy_runs: RunReader | None = None
         #: ``(result, how)``: how the last fit ran (:func:`_how_ran`), beside
         #: the result it describes, so the result route serves it only while
         #: that result is the refinement's (WP-2227)
@@ -2505,9 +2523,11 @@ class GuiSession:
             except ValueError as exc:  # pragma: no cover - rows filtered above
                 raise GuiError(str(exc), where=lost) from None
 
-        was = self._method_now(p)
+        was, n = self._method_now(p), len(p.history)
         rehearse(ref, apply)
         ticks, said = _warned(lambda: apply(ref))
+        if convert:
+            self._mode_into_model(p, n)
         moved = p.doc.mode != "rietveld"
         p.doc.mode = "rietveld"
         plan = self._plan_follows(p, was)
@@ -2516,6 +2536,14 @@ class GuiSession:
         return {"node_id": ref._head_id, "changed": True, "restored_from": source,
                 "ticks": ticks, "plan": plan, "warnings": said, "api_call": call,
                 **self.structure()}
+
+    @staticmethod
+    def _mode_into_model(p: Project, n: int) -> None:
+        """Say on step ``n``, which marked every phase Pawley, that it did so in
+        place of the mode, so a move back over it brings the mode back
+        (:meth:`_settings_follow`)."""
+        p.history.annotate(p.history.order[n], notes={
+            PROPOSED_SETTINGS_NOTE: json.dumps({"mode": [p.doc.mode, "rietveld"]})})
 
     def _method_now(self, p: Project) -> tuple:
         """The mode a plan's name is read under, and the geometry beside it, as
@@ -4054,7 +4082,10 @@ class GuiSession:
 
         if convert:
             rehearse(ref, apply)
+        n = len(p.history)
         node = apply(ref)
+        if convert:
+            self._mode_into_model(p, n)
         whole = "rietveld" if mode == "pawley" else mode
         moved = p.doc.mode != whole
         p.doc.mode = whole
@@ -4993,13 +5024,14 @@ class GuiSession:
         }
         return {"result": payload}
 
-    def result_whole(self) -> dict:
+    def result_whole(self, query: dict) -> dict:
         """The last result as ``RefinementResult`` dumps it, curves included.
 
         For a Python caller, which validates it back into the class
         (:meth:`rietx.gui.attached.AttachedGui.result`).  The page reads
         :meth:`result` and :meth:`result_curves`.
         """
+        self.agents_project(query.get("project", [None])[0])
         return self._need_result().model_dump(mode="json")
 
     def result_curves(self) -> Packed:
@@ -5179,7 +5211,8 @@ class GuiSession:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
 
     def history_curves(self, node_id: str) -> Packed:
-        """One node's calculated curve, for the History tab's Compare (WP-2211).
+        """One node's calculated curve, for Compare (WP-2211), and its
+        difference from the data in esd, drawn under it (WP-2398).
 
         Through :func:`refine.replay`, which compiles the node's own model at
         its own values, 2θ range and extracted intensities, so it answers a
@@ -5211,15 +5244,19 @@ class GuiSession:
         except ValueError as exc:
             raise GuiError(str(exc), code="MODEL_REFUSED") from None
         y = np.asarray(res.y_calc, dtype=np.float64)
+        delta = (np.asarray(res.y_obs, dtype=np.float64) - y) / res.sig()
         # past the curves route's ceiling, thinned as that route thins (WP-1461)
         if len(tt) > _packed.CURVES_CEILING:
-            keep = decimation_index(tt, [y], _packed.CURVES_CEILING)
-            tt, y = tt[keep], y[keep]
+            keep = decimation_index(tt, [y, delta], _packed.CURVES_CEILING)
+            tt, y, delta = tt[keep], y[keep], delta[keep]
         return Packed({"node": node, "rwp": res.statistics.rwp},
-                      {"two_theta": tt, "y_calc": y})
+                      {"two_theta": tt, "y_calc": y, "delta": delta})
 
-    def history_checkout(self, body: dict) -> dict:
+    def history_checkout(self, body: dict, *, _by_window: bool = False) -> dict:
         """Restore a node's state as the working state (``git checkout``).
+
+        The agent hears of it where it takes or leaves a proposal, unless the
+        window did it for a reason it tells the agent itself.
 
         The method of each phase is in the model, so it comes back with it.
         Two settings follow it (WP-2393): a stored preset is expanded for the
@@ -5230,16 +5267,20 @@ class GuiSession:
         self._require_idle()
         p = self._need_project()
         node_id = _need(body, "node_id")
-        was = self._method_now(p)
+        stood, was, stored = p.refinement._head_id, self._method_now(p), p.doc.plan
         try:
             p.refinement.checkout(node_id)
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
+        # before the mode is looked at: it records what the person had
+        self._settings_follow(p, stood, p.refinement._head_id)
         if (p.doc.mode != "rietveld"
                 and method_mod.conflict(p.refinement.structure, p.doc.mode)):
             p.doc.mode = "rietveld"
             p.save()
-        plan = self._plan_follows(p, was)
+        self._plan_follows(p, was)
+        plan = (None if p.doc.plan == stored
+                else p.doc.plan.preset_name(*self._method_now(p)))
         # the model is no longer the one the last run left, so neither its
         # record nor its Rwp describes what is on screen (WP-2389)
         with self._cond:
@@ -5249,6 +5290,12 @@ class GuiSession:
                      if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != "accepted"]
             self._agent_note(steps, "accepted")
             self._agent_n += bool(steps)
+            if not _by_window:
+                head = p.refinement._head_id
+                for kind, crossed in (("went_back", self._proposals(stood, head)),
+                                      ("accepted", self._proposals(head, stood))):
+                    if crossed:
+                        self._desk.send(kind, len(p.history), node=crossed[-1])
             self._run = _idle_run()
             self._last_rwp = None
             self._cond.notify_all()
@@ -5257,8 +5304,9 @@ class GuiSession:
     def history_propose(self, body: dict) -> dict:
         """Add steps made in a copy of this project as a branch, head unmoved.
 
-        ``copy`` is the copy's path, ``node`` its step to offer and ``why`` the
-        sentence shown beside it (WP-2390).  This process is the project's one
+        ``copy`` is the copy's path, ``node`` its step to offer, ``title`` the
+        panel's row and ``why`` the sentence shown under it (WP-2390, WP-2398).
+        ``settings`` names the ones offered with the steps.  This process is the project's one
         writer, so it reads the copy's log and appends the steps under its own
         ids.  A step is shared when the two records agree whole, so a copy
         taken before the person went on still lands where it began.  A step
@@ -5271,6 +5319,12 @@ class GuiSession:
         from ..refine import Refinement, _refined_state
         from ..schemas.project import ProjectDoc
         p = self._need_project()
+        title = _title(body)
+        offered_names = set(body.get("project_settings") or [])
+        if offered_names - set(SETTINGS):
+            raise GuiError(f"project_settings are {list(SETTINGS)}, not "
+                           f"{sorted(offered_names - set(SETTINGS))}",
+                           where=["project_settings"])
         why = str(_need(body, "why")).strip()
         if not why:
             raise GuiError("say why in a sentence: it is what the person reads "
@@ -5297,6 +5351,16 @@ class GuiSession:
             if self.project is not p:
                 raise GuiError("the person opened another project while you waited "
                                "for their fit", code="NOT_A_COPY", status=409)
+            self._look_for_writer()
+            if self._stopped is not None:
+                # not `_require_idle`'s words, whose "open it again" would have
+                # an agent open the person's folder
+                raise GuiError(
+                    "another program has written the person's project, so their window "
+                    "no longer saves to it and takes no proposal. Your copy is safe: "
+                    "tell them, then attach again once they have opened it again",
+                    code=("PROJECT_IN_USE" if self._stopped["reason"] == "in_use"
+                          else "PROJECT_CHANGED"), status=409)
             tree = p.history
             ours = {n.model_dump_json(exclude=_AFTER_COMMIT): n.id
                     for n in tree.nodes.values()}
@@ -5345,33 +5409,75 @@ class GuiSession:
                 made_under = {"mode": state.mode,
                               "two_theta_limits": state.two_theta_limits,
                               **made_under}
+            made = made_under.get("mode", p.doc.mode)
+            before = theirs.nodes[new[0].parents[0]].state.structure
+            fitted = method_mod.methods(state.structure, made)
+            if fitted is not None and fitted == method_mod.methods(state.structure,
+                                                                   p.doc.mode):
+                # one fit under two spellings, such as mode="pawley" over phases
+                # the window's switch set to Pawley
+                made_under.pop("mode", None)
+                made = p.doc.mode
+                offered_names = [n for n in offered_names
+                                 if n != "mode" or state.mode == p.doc.mode]
+            method = method_mod.changed(before, p.doc.mode, state.structure, made)
             differ = {name: [getattr(p.doc, name), made]
                       for name, made in made_under.items()
                       if getattr(p.doc, name) != made}
-            label = why + "".join(f" (made with {name} = {pair[1]})"
-                                  for name, pair in differ.items())
+            alone = [name for name in differ if name not in offered_names]
+            if alone:
+                # taken without it, the step would be shown over channels or in
+                # a mode it was not fitted in
+                raise GuiError(
+                    "your step was made under settings that are not the person's: "
+                    + "; ".join(f"{name} is {differ[name][1]!r} in your copy and "
+                                f"{differ[name][0]!r} in theirs" for name in alone)
+                    + f". Offer them too, project_settings={alone!r}, so accepting applies "
+                    "both, or refit your copy under theirs",
+                    code="SETTINGS_DIFFER", status=409, where=alone)
+            same_as = [name for name in offered_names if name not in differ]
+            if same_as:
+                # likeliest an assignment: `copy.excluded_regions = [...]` makes a
+                # python attribute the project never reads
+                raise GuiError(
+                    "; ".join(
+                        f"{name} is {getattr(p.doc, name)!r} in your copy and in theirs"
+                        if name in made_under else
+                        f"your steps hold no fit, so they carry no {name}"
+                        for name in same_as)
+                    + f": project_settings={same_as!r} offers no change. Set it in the copy "
+                    "before you fit (copy.set_excluded_regions([...]) and copy.save(), or "
+                    "fit's mode= and two_theta_limits=), or leave it out",
+                    code="SETTINGS_SAME", status=409, where=same_as)
             added = []
             for node in new:
+                # every step says it was offered, since the person may stop at
+                # an earlier one.  Who made it, and a proposal made to the copy
+                # and its answer there, are not this window's
+                notes = {k: v for k, v in node.notes.items() if k not in (
+                    MADE_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
+                    PROPOSED_SETTINGS_NOTE, PROPOSED_METHODS_NOTE,
+                    PROPOSAL_ANSWER_NOTE, PROPOSAL_REASON_NOTE)}
                 mine = tree.add(
                     parents=[same[q] for q in node.parents if same.get(q)],
                     action=node.action, state=node.state, metrics=node.metrics,
-                    diagnostics=node.diagnostics, label=node.label)
-                # `add` takes neither; every step says it was offered, since the
-                # person may stop at an earlier one.  `add` moved the log's
-                # head, so it goes back with each step, to where the working
-                # state stands now: an edit does not wait for this lock
-                # a proposal made to the copy, and its answer there, are not
-                # this window's: carried over, the step would read as answered
-                notes = {k: v for k, v in node.notes.items() if k not in (
-                    PROPOSED_NOTE, PROPOSED_SETTINGS_NOTE, PROPOSAL_ANSWER_NOTE)}
+                    diagnostics=node.diagnostics, label=node.label,
+                    notes={**notes, PROPOSED_FROM_NOTE: str(path)})
+                # `add` moved the log's head, so it goes back with each step, to
+                # where the working state stands now: an edit does not wait for
+                # this lock
                 tree.annotate(mine.id, scores=node.scores,
-                              notes={**notes, PROPOSED_FROM_NOTE: str(path)},
                               refs={"head": p.refinement._head_id})
                 same[node.id] = mine.id
                 added.append(mine.id)
-            tree.annotate(added[-1], label=label, notes={
-                PROPOSED_NOTE: why,
-                **({PROPOSED_SETTINGS_NOTE: ", ".join(differ)} if differ else {})})
+            tree.annotate(added[-1], label=why, notes={
+                PROPOSED_NOTE: why, PROPOSED_TITLE_NOTE: title,
+                **({PROPOSED_SETTINGS_NOTE: json.dumps(differ)} if differ else {}),
+                **({PROPOSED_METHODS_NOTE: json.dumps(method)} if method else {})})
+            self._desk.attached = True
+            self._agent_runs(p)
+            self._desk.done()
+            self._desk.fits_told(str(Path(path).resolve()))
             held = self._why_held(added[-1], waited=waited)
             if held is None:
                 self._agent_take(added[-1])
@@ -5380,15 +5486,18 @@ class GuiSession:
             self._agent_changed()
         parent = tree.nodes[added[0]].parents[0]
 
-        def rwp(node_id):
-            stats = tree.nodes[node_id].metrics.statistics
-            return None if stats is None else stats.rwp
-
-        return {"nodes": added, "node": added[-1], "parent": parent, "why": why,
-                "rwp_before": rwp(parent), "rwp": rwp(added[-1]),
-                "settings_differ": differ,
+        was, made = (tree.nodes[k].metrics.statistics for k in (parent, added[-1]))
+        # an exclusion of the person's own, newer than the step this started from
+        apart = (was is not None and made is not None and was.n_points != made.n_points
+                 and not CHANNELS & differ.keys())
+        return {"nodes": added, "node": added[-1], "parent": parent,
+                "title": title, "why": why,
+                "rwp_before": None if was is None or apart else was.rwp,
+                "rwp": None if made is None else made.rwp,
+                "project_settings": differ,
                 "status": "current" if held is None else "waiting",
-                "waiting_because": None if held is None else WAITING[held]}
+                "waiting_because": None if held is None else WAITING[held],
+                "unread": self._desk.unread()}
 
     # ------------------------------------------------------------------
     # the person's side of a proposal (WP-2392)
@@ -5402,15 +5511,26 @@ class GuiSession:
         it outlives the window; what was taken is this session's.
         ``taken`` is the proposal the person stands at, also while the notice
         is about another that waits, so the page knows its fit has moved.
+        ``waiting`` lists every proposal that can be answered, and ``held`` why
+        each was not taken (a key of ``WAITING``).  The rest is the panel's: the person's notes, the rows no step stands for, and what the
+        agent is doing (:meth:`AgentDesk.state`).
         """
         with self._cond:
             p = self._need_project()
             node = None if self._agent_taken is None else self._agent_taken["node"]
             taken = None
             if node is not None and node == p.refinement._head_id:
-                taken = {"node": node, "why": _why(p.history.nodes[node])}
+                taken = {"node": node, "from": self._agent_taken["from"],
+                         "why": _why(p.history.nodes[node])}
+            desk, tips = self._desk, self._agent_waiting(p)[1]
             return {"mode": self._agent_mode, "notice": self._agent_notice(p),
-                    "taken": taken}
+                    "waiting": tips, "taken": taken,
+                    "held": {k: self._agent_held[k] for k in tips
+                             if k in self._agent_held},
+                    "attached": desk.attached, "agent": desk.state(),
+                    "notes": desk.notes(),
+                    "rows": [{k: v for k, v in r.items() if k != "copy"}
+                             for r in desk.rows]}
 
     def agent_mode(self, body: dict) -> dict:
         """Set whether a proposal waits (``approval``) or is taken (``auto``).
@@ -5429,40 +5549,269 @@ class GuiSession:
             return self.agent()
 
     def agent_answer(self, body: dict) -> dict:
-        """The person's answer to the notice about ``node_id``.
+        """The person's answer to the proposal at ``node_id``.
 
         ``accept`` makes a waiting proposal current.  ``decline`` leaves their
         fit where it is.  ``go_back`` returns from what was made current to the
-        step they were at, and ``keep`` puts that notice away.  Nothing is
-        deleted: an answer is a note on the proposal's step.
+        step they were at.  Nothing is deleted: an answer is a note on the proposal's step.  ``reason`` is
+        what the person says with a decline or a return, for the agent to act
+        on.  The agent's next wait brings it the answer.
         """
         node, answer = _need(body, "node_id"), _need(body, "answer")
+        reason = str(body.get("reason") or "").strip()
         with self._cond:
             p = self._need_project()
-            notice = self._agent_notice(p)
-            wanted = {"accept": "waiting", "decline": "waiting",
-                      "go_back": "current", "keep": "current"}.get(answer)
-            if wanted is None:
+            if answer not in ("accept", "decline", "go_back"):
                 raise GuiError(f"{answer!r} is no answer to a proposal",
                                where=["answer"])
-            if notice is None or (notice["node"], notice["state"]) != (node, wanted):
+            # the fit to go back from is the one on screen, whatever else waits
+            can = (self._agent_waiting(p)[1] if answer != "go_back" else
+                   [self._agent_taken["node"]] if self._agent_taken is not None
+                   and self._agent_taken["node"] == p.refinement._head_id else [])
+            if node not in can:
                 raise GuiError(f"{node} is not what the window asks about now",
                                code="NOT_FOUND", status=409, where=["node_id"])
             if answer == "accept":
                 self._require_idle()
-                self._agent_take(node)
+                self._agent_take(node, accepted=True)
+                self._desk.send("accepted", len(p.history), node=node)
             elif answer == "decline":
                 self._agent_note(self._proposals(node, p.refinement._head_id),
                                  "declined")
-            elif answer == "go_back":
+                self._desk.send("declined", len(p.history), node=node, text=reason)
+            else:
                 self._require_idle()
                 taken, self._agent_taken = self._agent_taken, None
                 self._stand_at(taken["from"])
                 self._agent_note(self._proposals(node, taken["from"]), "declined")
-            else:
-                self._agent_taken = None
+                self._desk.send("went_back", len(p.history), node=node, text=reason)
+            if reason and answer != "accept":
+                p.history.annotate(node, notes={PROPOSAL_REASON_NOTE: reason})
             self._agent_changed()
             return {"head": p.refinement._head_id, **self.agent()}
+
+    # -- what the two say to each other (WP-2398) ------------------------
+    def agent_note(self, body: dict) -> dict:
+        """The person's note to their agent, with what they are looking at.
+
+        ``two_theta`` is the range the graph is zoomed to, left out at full
+        scale.  The step they stand at goes with it.
+        """
+        text = str(_need(body, "text")).strip()
+        if not text:
+            raise GuiError("the note is empty", where=["text"])
+        view = body.get("two_theta")
+        if view is not None:
+            view = list(_pair(view, "two_theta"))
+        with self._cond:
+            p = self._need_project()
+            self._desk.send("note", len(p.history), text=text, two_theta=view,
+                            node=p.refinement._head_id)
+            self._agent_changed()
+            return self.agent()
+
+    def agent_wait_for_reply(self, query: dict, *,
+                   gone: Callable[[], bool] = lambda: False) -> dict:
+        """What the person has sent and the agent has not been given.
+
+        ``seconds`` is how long to wait for something, at most
+        :data:`~rietx.gui.attached.WAIT_MAX`.  ``look=1`` answers at once and
+        leaves it all unread: :func:`attach` asks so.  ``gone`` says whether the
+        caller has left.  A coding agent's shell ends a long command, and a
+        note handed to a dead one would be marked read and reach nobody.
+        """
+        with self._cond:
+            p = self.agents_project((query.get("project") or [None])[0])
+            desk = self._desk
+            if not desk.attached:
+                desk.attached = True
+                self._agent_changed()
+            if query.get("look"):
+                return {"items": desk.unread()}
+            try:
+                seconds = float((query.get("seconds") or ["0"])[0])
+            except ValueError:
+                raise GuiError("seconds is a number", where=["seconds"]) from None
+            desk.wait_begins()
+            self._agent_changed()
+            end = time.monotonic() + min(max(seconds, 0.0), WAIT_MAX)
+            while not (left := gone()) and not (
+                    desk.unread() or self.closed or self.project is not p
+                    or time.monotonic() >= end):
+                self._cond.wait(min(max(end - time.monotonic(), 0.0), 1.0))
+            items = desk.wait_ends(heard=not left)
+            self._agent_changed()
+            if self.project is not p and not self.closed:
+                self.agents_project(str(p.path))
+            return {"items": items}
+
+    def agents_project(self, path: str | None) -> Project:
+        """The project open here, refused where the agent attached to another."""
+        if path is None:
+            return self._need_project()
+        p = self.project
+        if p is None or Path(path).resolve() != p.path.resolve():
+            raise GuiError(f"the window no longer has {path} open. "
+                           "attach() again to see what it has",
+                           code="NO_PROJECT" if p is None else "OTHER_PROJECT", status=409)
+        return p
+
+    def agent_working(self, body: dict) -> dict:
+        """The agent names what it is doing; the panel shows it until it ends."""
+        title = _title(body)
+        with self._cond:
+            # a fit that has ended belongs to the work named before this
+            self._agent_runs(self.agents_project(body.get("project")))
+            self._desk.attached = True
+            self._desk.working(title)
+            self._agent_changed()
+        return {"title": title}
+
+    def agent_finish_without_proposal(self, body: dict) -> dict:
+        """The agent ends a try it offers nothing from; the panel keeps a row."""
+        title = _title(body)
+        with self._cond:
+            p = self.agents_project(body.get("project"))
+            self._desk.attached = True
+            self._agent_runs(p)
+            rwp = self._desk.fits_told()
+            self._desk.done()
+            self._desk.row("no_proposal", len(p.history), title=title, rwp=rwp)
+            self._agent_changed()
+        return {"title": title}
+
+    def agent_copies(self, body: dict) -> dict:
+        """The folder this window looks in for an agent's fits."""
+        with self._cond:
+            self.agents_project(body.get("project"))
+            if self._copies is None or not self._copies.is_dir():
+                self._copies = Path(tempfile.mkdtemp(prefix="rietx-copies-"))
+                root = self._copies
+                self._copy_runs = RunReader(lambda: root.glob(f"*/*/{LIVE_DIR}"))
+            return {"folder": str(self._copies)}
+
+    def agent_live(self, query: dict) -> dict:
+        """The fit running in one of the agent's copies, with its curve.
+
+        Reads the record every fit writes, in this window's own folder, so no
+        path comes from the request.  ``since`` is the ``written`` time of the
+        curve the page holds, which is then not sent again.  A fit that has
+        ended leaves a row in the panel.  ``agent`` is what :meth:`agent` says
+        the agent is doing, which goes stale with no event to say so.
+        """
+        with self._cond:
+            p = self._need_project()
+            going = self._agent_runs(p)
+            agent = self._desk.state()
+        if not going:
+            return {"run": None, "agent": agent}
+        run, st = going[-1], going[-1].status
+        out = {"id": run.run_id, "stage": None, "n_stages": None, "rwp": None,
+               "stopping": (run.path / runs.CANCEL_FILE).exists(), "written": None}
+        if st is not None:
+            out.update(stage=st.stage, index=st.index, n_stages=st.n_stages,
+                       rwp=st.rwp)
+            out["stopping"] = out["stopping"] or st.cancelled_by is not None
+        try:
+            snap = json.loads((run.path / runs.SNAPSHOT_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # no stage has ended yet
+            return {"run": out, "agent": agent}
+        out.update(written=snap["written"], drawn_stage=snap["stage"],
+                   drawn_rwp=snap["statistics"]["rwp"])
+        tt = snap["two_theta"]
+        ours = p.data.x()[p.fitted_mask()]
+        if tt and len(ours):
+            out["range"] = narrower((tt[0], tt[-1]), (ours[0], ours[-1]))
+        if (query.get("since") or [""])[0] != str(snap["written"]):
+            out["curve"] = {"two_theta": tt, "y_calc": snap["y_calc"],
+                            "delta": snap["delta"]}
+        return {"run": out, "agent": agent}
+
+    def _agent_runs(self, p: Project) -> list[runs.Run]:
+        """The fits running in the agent's copies; one that has ended gets a row."""
+        going = []
+        for run, says in [] if self._copy_runs is None else self._copy_runs.look():
+            if says.state == "running":
+                going.append(run)
+            elif (st := run.status) is not None:
+                self._desk.row("fit", len(p.history), state=says.state,
+                               title=self._desk.title,
+                               stopped=st.cancelled_by is not None, rwp=st.rwp,
+                               copy=str(run.path.parent.parent.resolve()))
+                self._agent_changed()
+        return going
+
+    def agent_stop(self, body: dict) -> dict:
+        """Ask a fit in one of the agent's copies to stop, as Stop does here.
+
+        The agent is told as well: a fit past its last evaluation ends without
+        having read the request.
+        """
+        wanted = _need(body, "run")
+        with self._cond:
+            p = self._need_project()
+            root = self._copies
+        for folder in () if root is None else root.glob(f"*/*/{LIVE_DIR}/*"):
+            if runs.run_id_for(folder) == wanted:
+                runs.request_cancel(folder, who="the person, in the rietx window")
+                with self._cond:
+                    self._desk.send("stopped", len(p.history),
+                                    node=p.refinement._head_id)
+                    self._cond.notify_all()
+                return {"stopping": wanted}
+        raise GuiError(f"no fit of the agent's is called {wanted!r}",
+                       code="NOT_FOUND", status=404, where=["run"])
+
+    def _settings_follow(self, p: Project, stood: str, head: str) -> None:
+        """Apply or take back the settings of the proposals a move crosses.
+
+        A proposal's step was fitted under them, so it is shown and refitted
+        under them, and the step the person left it for under theirs.  One they
+        have changed since stays as they set it.
+        """
+        tree = p.history
+        new, old = tree.ancestors(head), tree.ancestors(stood)
+        tip_of = proposal_of(tree)
+        # the window's own step that put the mode into the model is one more
+        tip_of.update({k: k for k in tree.order if k not in tip_of
+                       and PROPOSED_SETTINGS_NOTE in tree.nodes[k].notes})
+
+        def governing(line: set[str]) -> dict[str, str]:
+            """Setting name -> the last proposal on ``line`` that offered it."""
+            return {name: tip_of[k] for k in tree.order if k in line and k in tip_of
+                    for name in offered_settings(tree.nodes[tip_of[k]])}
+
+        was, will = governing(old), governing(new)
+        values: dict[str, Any] = {}
+        for name in was.keys() | will.keys():
+            now = _as_json(getattr(p.doc, name))
+            mine = name not in was or now == self._offered(tree, was[name], name)[1]
+            if will.get(name) == was.get(name):
+                continue
+            if name in will:
+                if mine or not any(tip_of.get(k) == will[name] for k in old):
+                    values[name] = self._offered(tree, will[name], name)[1]
+                if name not in was:
+                    # what they go back to is what they have as they take it
+                    for tip in {tip_of[k] for k in new - old if k in tip_of}:
+                        offered = offered_settings(tree.nodes[tip])
+                        if name in offered and offered[name][0] != now:
+                            offered[name][0] = now
+                            tree.annotate(tip, notes={
+                                PROPOSED_SETTINGS_NOTE: json.dumps(offered)})
+            elif mine:
+                first = next(tip_of[k] for k in tree.order if k in old - new and k in tip_of
+                             and name in offered_settings(tree.nodes[tip_of[k]]))
+                values[name] = self._offered(tree, first, name)[0]
+        # a mode the model now on screen cannot be fitted under stays behind
+        if method_mod.conflict(p.refinement.structure, values.get("mode", p.doc.mode)):
+            values.pop("mode", None)
+        if values:
+            self.project_patch(values)
+
+    @staticmethod
+    def _offered(tree, tip: str, name: str) -> list:
+        return offered_settings(tree.nodes[tip])[name]
 
     def _agent_changed(self) -> None:
         self._agent_n += 1
@@ -5473,6 +5822,8 @@ class GuiSession:
         self._agent_mode = "approval"
         self._agent_held = {}
         self._agent_taken = None
+        self._desk = AgentDesk()
+        self._copies = self._copy_runs = None
         self._agent_n += 1
 
     def _why_held(self, tip: str, *, waited: bool) -> str | None:
@@ -5496,17 +5847,24 @@ class GuiSession:
         # by Go back or an undo, and auto would otherwise bring it straight back
         if any(PROPOSAL_ANSWER_NOTE in tree.nodes[k].notes for k in new):
             return "declined"
+        # what they sent may be about this very step, as a stop or a "not that" is
+        if any(i["kind"] != "accepted" for i in self._desk.unread()):
+            return "unread"
         return None
 
-    def _agent_take(self, tip: str) -> None:
-        """Make ``tip`` the working state and remember where the person was."""
+    def _agent_take(self, tip: str, *, accepted: bool = False) -> None:
+        """Make ``tip`` the working state and remember where the person was.
+
+        Go back from one auto took returns past the others it took before, to the
+        step the person last chose.  One they accepted is such a step.
+        """
         head = self._need_project().refinement._head_id
         before = self._agent_taken
-        if before is None or before["node"] != head:
+        if accepted or before is None or before["node"] != head or before["accepted"]:
             before = {"from": head, "count": 0}
         waiting = self._proposals(tip, head)
         self._stand_at(tip)
-        self._agent_taken = {"from": before["from"], "node": tip,
+        self._agent_taken = {"from": before["from"], "node": tip, "accepted": accepted,
                              "count": before["count"] + len(waiting)}
 
     def _proposals(self, tip: str, since: str | None = None) -> list[str]:
@@ -5539,7 +5897,7 @@ class GuiSession:
         """
         from ..schemas.common import phase_modes
 
-        self.history_checkout({"node_id": node_id})
+        self.history_checkout({"node_id": node_id}, _by_window=True)
         p = self._need_project()
         state = p.history.nodes[p.refinement._head_id].state
         drawable = bool(state.reflections) or all(
@@ -5552,7 +5910,8 @@ class GuiSession:
                 except (ValueError, RuntimeError):
                     pass
 
-    def _agent_notice(self, p: Project) -> dict | None:
+    def _agent_waiting(self, p: Project) -> tuple[list[str], list[str]]:
+        """The proposed steps with no answer, and those another does not go on from."""
         tree, head = p.history, p.refinement._head_id
         # one the person already stands on or past was taken outside this window
         mine = tree.ancestors(head)
@@ -5561,7 +5920,11 @@ class GuiSession:
                    and k not in mine]
         # a proposal another one goes on from is part of that one
         behind = {k for tip in waiting for k in tree.ancestors(tip) if k != tip}
-        tips = [k for k in waiting if k not in behind]
+        return waiting, [k for k in waiting if k not in behind]
+
+    def _agent_notice(self, p: Project) -> dict | None:
+        tree, head = p.history, p.refinement._head_id
+        waiting, tips = self._agent_waiting(p)
         taken = self._agent_taken
         if tips:
             tip, state, since = tips[-1], "waiting", head
@@ -5573,9 +5936,10 @@ class GuiSession:
         else:
             return None
         node = tree.nodes[tip]
-        apart = node.notes.get(PROPOSED_SETTINGS_NOTE)
+        apart = CHANNELS & offered_settings(node).keys()
         return {"state": state, "node": tip, "from": since, "count": count,
                 "more": max(len(tips) - 1, 0), "why": _why(node),
+                "title": node.notes.get(PROPOSED_TITLE_NOTE),
                 "held": self._agent_held.get(tip),
                 # two fits over different channels have no before and after
                 "rwp_before": None if apart else _rwp_behind(tree, since),
@@ -5884,6 +6248,9 @@ class GuiSession:
             raise GuiError("no project is open; POST /api/project/new or "
                            "/api/project/open first",
                            code="NO_PROJECT", status=409)
+        # every verb that commits a step comes through here, and a step this
+        # window commits is the person's (WP-2398)
+        self.project.history._marks[MADE_BY_NOTE] = PERSON
         return self.project
 
     def _need_result(self):
@@ -5973,6 +6340,19 @@ def _viewed(diagnostics: list) -> list[dict]:
 _AFTER_COMMIT = {"label", "notes", "scores"}
 
 
+def _title(body: dict) -> str:
+    """A title the panel can show as a row, or the refusal's own words."""
+    try:
+        return check_title(body.get("title"))
+    except ValueError as exc:
+        raise GuiError(str(exc), where=["title"]) from None
+
+
+def _as_json(value):
+    """A setting as it comes back from a note."""
+    return json.loads(json.dumps(value))
+
+
 def _why(node) -> str:
     """The sentence a proposed step is shown with."""
     return node.label or node.notes[PROPOSED_NOTE]
@@ -6039,7 +6419,7 @@ def tree_payload(tree) -> dict:
         })
     return {"tree_id": tree.header.tree_id, "head": head,
             "root": None if tree.root is None else tree.root.id,
-            "n_nodes": len(tree), "nodes": nodes}
+            "n_nodes": len(tree), "nodes": nodes, "turns": turns(tree, head)}
 
 
 def _summarize_refinement(result, _token) -> dict:
@@ -6569,32 +6949,29 @@ def _validate(model, payload, where: str, context=None):
 _LEADING_PATH = re.compile(r"\b((?:phases|instrument)\.[\w.]*[\w])")
 
 
-def _manual_moves(before, after) -> dict[str, str] | None:
-    """Where each kept point of a manual background goes, old path → new path.
+def _entry_renames(refinement, instrument: Instrument, paths
+                   ) -> tuple[dict[str, str | None], set[str]]:
+    """Where each of ``paths`` goes when ``instrument`` replaces the working one.
 
-    ``None`` unless both backgrounds are manual (WP-2382). A height's path is
-    its point's place in 2θ order, so adding or deleting a point renumbers every
-    point after it, and a hold on ``h3`` would land on another point. The Background
-    graph adds or deletes one point an edit, and a move keeps its neighbours, so
-    a point is told by these two rules:
-
-    - the same number of points: point k is point k (a move, or a height typed);
-    - another number: a point is the one at the same 2θ, exactly, since every
-      point the edit did not touch is sent back as the server served it.
-
-    A point with no partner in the new list was deleted, and a new point with
-    none was added.
+    ``{old path: new path, or None}``, for the paths whose list entry the edit
+    renumbers or removes, and no other. A manual background's points, the extra
+    components and the peak equations name their entries by place, so adding or
+    deleting one renumbers those after it, and ``Refinement.edit`` carries each
+    hold, tie and free path by the same rule
+    (:func:`~rietx.crystallography.twins.entry_moves`, WP-2382): a point told by
+    its 2θ, exactly, since every point the edit did not touch is sent back as
+    the server served it, a peak equation by its target, a component by its
+    content. The set beside it holds those of ``paths`` whose entry the rule
+    cannot tell (``EntryMoves.unsure``), on which ``Refinement.edit`` refuses a
+    hold or a tie.
     """
-    if before.kind != "manual" or after.kind != "manual":
-        return None
-    old, new = list(before.two_theta), list(after.two_theta)
-    if len(old) == len(new):
-        pairs = {k: k for k in range(len(old))}
-    else:
-        at = {tt: j for j, tt in enumerate(new)}
-        pairs = {k: at[tt] for k, tt in enumerate(old) if tt in at}
-    return {f"instrument.background.h{k}": f"instrument.background.h{j}"
-            for k, j in pairs.items()}
+    from ..crystallography.twins import entry_moves, renumber_entry
+
+    moves = entry_moves(refinement.structure, refinement.structure,
+                        refinement.instrument, instrument)
+    unsure = {p for p in paths
+              if any(p == k or p.startswith(k + ".") for k in moves.unsure)}
+    return {p: q for p in paths if (q := renumber_entry(p, moves)) != p}, unsure
 
 
 def _register_arms(refinement, instrument: Instrument
@@ -6637,13 +7014,16 @@ def _register_arms(refinement, instrument: Instrument
     - ``ended``: every path whose old parameter the edit removed or
       redefined, where a pending edit typed against the old model no longer
       applies.
-    - ``hold`` and ``renamed`` (WP-2382): a manual background's point keeps
-      its identity across a renumbering (:func:`_manual_moves`). ``renamed``
-      maps each renumbered point's old path to its new one, so a client moves
-      its pending edits with it. Its old path is *ended* and its new one
-      *built*, as above, and ``hold`` lists the new paths of the points the
-      register held, held again after the edit. A held point stays out of
-      ``free`` and ``fix``, since a hold outranks a vary flag.
+    - ``hold`` and ``renamed`` (WP-2382): a manual background's point, an
+      extra component and a peak equation keep their identity across a
+      renumbering (:func:`_entry_renames`). ``renamed`` maps each renumbered
+      entry's old path to its new one, so a client moves its pending edits
+      with it. Its old path is *ended* and its new one *built*, as above, and
+      ``hold`` lists the new paths of the entries the register held, held
+      again after the edit. A held entry stays out of ``free`` and ``fix``,
+      since a hold outranks a vary flag. On an old model with no table the
+      edit carries the holds itself, and the release reads them in the new
+      numbering.
 
     Instrument paths only. A structure edit carries its holds through a
     renumbering of atoms (``Refinement.edit``, #1264), which a comparison by
@@ -6658,28 +7038,28 @@ def _register_arms(refinement, instrument: Instrument
     before, after = refinement.instrument.background, instrument.background
     rebased = (before.kind != after.kind
                or getattr(before, "breakpoints", None) != getattr(after, "breakpoints", None))
-    moves = _manual_moves(before, after)
-    renamed = {a: b for a, b in (moves or {}).items() if a != b}
     try:
         old = {e.path for e in ParameterTable(refinement.structure,
                                               refinement.instrument).entries}
     except ValueError:
-        release = sorted(h for h in refinement._user_holds if h.startswith("instrument.")
+        # the release runs after the edit, which has carried each hold to its
+        # entry's new path and dropped one on a removed entry, so it reads the
+        # holds in that numbering
+        moved, _ = _entry_renames(refinement, instrument, refinement._user_holds)
+        held = {moved.get(h, h) for h in refinement._user_holds} - {None}
+        release = sorted(h for h in held if h.startswith("instrument.")
                          and (h not in new
-                              or ((rebased or renamed)
-                                  and h.startswith("instrument.background."))))
+                              or (rebased and h.startswith("instrument.background."))))
         return release, [], [], release, True, [], {}
-    redefined: set[str] = set()
+    renames, unsure = _entry_renames(refinement, instrument, old)
+    redefined: set[str] = {p for p in renames if p in new}
     if rebased:
-        redefined = {p for p in old if p.startswith("instrument.background.")}
-    elif moves is not None:
-        # a manual background's height is redefined where its point is not the
-        # one that held the path before: deleted, added or renumbered
-        redefined = {p for p in old & new.keys()
-                     if p.startswith("instrument.background.h") and moves.get(p) != p}
+        redefined |= {p for p in old if p.startswith("instrument.background.")}
+    renamed = {p: q for p, q in renames.items() if q is not None}
     ended = (old - new.keys()) | redefined
     built = {p for p in new if p not in old or p in redefined}
-    release = sorted(refinement._user_holds & (ended | built))
+    # a hold on an entry the rule cannot tell is left for the edit to refuse
+    release = sorted((refinement._user_holds & (ended | built)) - unsure)
     hold = sorted(renamed[p] for p in refinement._user_holds if p in renamed)
     free = sorted(p for p in built if new[p].vary and p not in hold)
     declared = set(refinement._free_paths)
