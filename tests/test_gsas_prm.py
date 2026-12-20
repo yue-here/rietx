@@ -1220,7 +1220,7 @@ def test_the_written_file_says_what_it_could_not_state(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "debye_scherrer" in row.message
+    assert "Debye-Scherrer geometry" in row.message
     assert "S/L and H/L are the two geometry numbers that do cross" in row.message
     assert "every refine flag" in row.message
 
@@ -1345,7 +1345,8 @@ def test_a_value_that_did_not_fit_its_field_is_named(tmp_path):
     (row,) = [d for d in diagnostics if d.code == "GSAS_PRM_VALUE_NARROWED"]
     assert row.level == "info"
     assert "7.882525029657254" in row.message
-    assert row.where == ["PRCF GU"]
+    assert row.where == ["instrument.profile.u"]
+    assert "Caglioti U, written as GU" in row.message
 
 
 def test_a_calibration_that_fits_says_nothing_about_narrowing(tmp_path):

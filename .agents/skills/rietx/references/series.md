@@ -36,8 +36,8 @@ WP-1310.)
 `x` is the series coordinate, and where it comes from is the file: a reader
 puts a scan's own temperature in `data.metadata["temperature_k"]`, and
 `rx.io.readers.list_scans(path)` reports the same number per scan before any of
-them is read.  Today only the Bruker `.raw` v3 range header has such a field,
-and none is guessed from an axis named for something else.  A missing key is a
+them is read.  Bruker `.raw` v3, FullProf, HDF5 and APS 11-BM headers can state one;
+none is guessed from an axis named for something else.  A missing key is a
 file that recorded nothing: **refuse rather than substitute an ambient value**,
 or the trajectory is a fiction made of good fits.
 

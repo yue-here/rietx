@@ -71,3 +71,38 @@ export function isShortcutTarget(event: KeyboardEvent): boolean {
   if (target.isContentEditable) return false;
   return !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 }
+
+/** One row of a menu, as both menu modules spell it. */
+export type MenuRow = { id: string; label: string; key?: string; disabled?: boolean;
+                        sub?: readonly (MenuRow | "-")[] };
+
+/**
+ * A menu's rows as palette commands (WP-2214 row 242: the palette holds every
+ * command, the menus' entries among them, as VS Code's palette does). Each
+ * leaf becomes a command named `prefix: label`, the palette's own grammar
+ * ("Workflow: Series"); a submenu's leaf is named under its parent's label,
+ * `File: Export › CIF…`. Separators and a second row with an id already taken
+ * drop, so a row both of a panel's menus hold is listed once. `run` gets the
+ * row's id, the one its menu's own handler takes.
+ */
+export function menuCommands(prefix: string, rows: readonly (MenuRow | "-")[],
+                             run: (id: string) => void, echo = ""): Command[] {
+  const out: Command[] = [];
+  const seen = new Set<string>();
+  const walk = (entries: readonly (MenuRow | "-")[], path: string, blocked: boolean) => {
+    for (const row of entries) {
+      if (row === "-") continue;
+      const label = path ? `${path} › ${row.label}` : row.label;
+      if (row.sub) {
+        walk(row.sub, label, blocked || !!row.disabled);
+        continue;
+      }
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      out.push({ id: `${prefix}:${row.id}`, label: `${prefix}: ${label}`, echo, key: row.key,
+                 disabled: blocked || !!row.disabled, run: () => run(row.id) });
+    }
+  };
+  walk(rows, "", false);
+  return out;
+}

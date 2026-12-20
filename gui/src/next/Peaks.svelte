@@ -33,6 +33,7 @@
   import { FIGURE_MIN, firstPicks, gridShape, netCurve, peakWindows, shapeRange, SHOWN,
            windowRange, type PeakWindow } from "../lib/peakwin";
   import { curveColors } from "../lib/plot";
+  import { fontLoads } from "./fonts";
 
   let {
     plotKey = 0,
@@ -143,6 +144,7 @@
 
   $effect(() => {
     void theme;
+    void fontLoads();
     void width;
     void height;
     void picks;
@@ -157,6 +159,7 @@
   // DOM over it, so stepping a window repaints nothing
   $effect(() => {
     void theme;
+    void fontLoads();
     void width;
     const cv = overview, c = curves;
     void Promise.resolve().then(() => cv && c && drawOverview(cv, c));
