@@ -1,6 +1,6 @@
 # WP-2399 — The space-group dialog filters by crystal system and centring
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-20 — claimed by @yue-here
+Milestone: gui-overhaul · Status: 🔄 2026-12-20 — built in PR #2405; the look waits on the maintainer
 Depends on: —
 Priority: P3 2026-12-20 — a view over what the list already holds; typing part of a symbol is the workaround
 
@@ -41,8 +41,8 @@ R 14.
    hexagonal setting `H-3m`.
 2. **A system word of two letters or more collides with no symbol.** No prefix of two to five
    letters of a system's name occurs in any of the 564 symbols with spaces removed. One letter does
-   collide: `c` is in 177 settings, `m` in 239, `h` in 7. So a word of two letters or more that begins a system's
-   name is a system, and one letter stays a symbol fragment. `tri` is both triclinic and
+   collide: `c` is in 177 settings, `m` in 239, `h` in 7. So a word of two letters or more
+   that begins a system's name is a system, and one letter stays a symbol fragment. `tri` is both triclinic and
    trigonal, and keeps both.
 
 ### Behaviour the filters must not break
@@ -100,6 +100,40 @@ npm --prefix gui test && npm --prefix gui run check
   hexagonal and rhombohedral axes.
 
 ## Handover log
+
+### 2026-12-20 (2nd session) — built; the look is out for review
+
+A person changing a phase's space group can now cut the list of 564 settings down by crystal
+system and by centring, or type `cubic` or `cubic F` in the search. Nothing on the server
+changed, and no fit can be affected. The one thing left is the maintainer's look.
+
+*Done.* Two drop-down lists under the search field. `spacegroups.ts` gains `filterGroups`,
+`latticeLetter` and `readQuery`. The `textfield` drawing in `next.css` now covers a `select` that
+asks for it. No other select on the page changed.
+
+*Settled by Claude.* (1) The server row gained no field, because the letter is the first of
+`xhm`. (2) Each filter holds one choice. (3) Text naming a symbol the filters hide clears the
+filters, so the named group is on screen when it is previewed. (4) Picking a row under a filter
+leaves the list in place with the row marked; with no filter the list narrows to the pick, as
+before. (5) `R` gives both settings of an R group.
+
+*Measured* (macOS arm64, `[dev]` plus playwright). Centring R 14 settings, cubic 43, cubic with F
+14, `cubic F` typed 14, read in chromium in both themes with no page error. Vitest 1200 passed
+before the review's two fixes and the two tests that hold them. The server, manual, docs and dist
+tests: 346 passed, 1 skipped. The browser walk's parameters section and the layout-shift sweep
+(43) passed. The fast and full suites did not run here: the change touches no package Python, and
+other sessions were running suites. CI runs the fast one.
+
+*Review.* `/code-review high` found two defects, both fixed, each with a test that fails without
+its fix. A filter changed after a pick still narrowed by text the field no longer showed, and
+Enter under a filter marked a row out of view.
+
+*Gotcha.* `npm --prefix gui run build` and `wp_index.py` fail under the Mac's own Python 3.9,
+which has no `newline=` in `Path.write_text`. Put `.venv/bin` first on `PATH`. Left for WP-2385.
+
+*Next.* The maintainer answers
+[the review page](https://github.com/yue-here/rietx-review/blob/629d17d75fe3debb94c0326ca90f505485016f46/2399/README.md). If the
+drop-down lists stand, tick the last task and close.
 
 - **2026-12-20** — created from the maintainer's request of the same day. The dialog already
   searches numbers and symbols and shows each row's system, so what is missing is the centring,
