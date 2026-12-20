@@ -850,6 +850,8 @@ def integral(values: Any) -> bool:
 def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
                         declared: str, *, path: str | Path,
                         diagnostics: list[Diagnostic] | None = None,
+                        no_time: str = ("no counting time could be derived "
+                                        "from the file"),
                         ) -> np.ndarray | None:
     """σ where the file's own word on its intensity unit cannot be trusted.
 
@@ -873,6 +875,10 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
     *structurally* — in the token that opens the data block, in an attribute on
     the data element — where it cannot disagree with itself, and are trusted.
 
+    ``no_time`` is the message's reason where ``count_time_s`` is ``None``,
+    in the format's own terms (a Rigaku header states a scan speed, a NeXus
+    file a ``count_time``).
+
     A NaN or infinite count is left out of the vote (:func:`integral`).  A
     finite count on a row :func:`ascending` drops for its 2θ still votes: it is
     evidence about its column's unit whatever its position (WP-2079).
@@ -883,8 +889,7 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
     if count_time_s is not None and count_time_s > 0 and integral(y * count_time_s):
         return sigma_from_cps(y, count_time_s)
     if diagnostics is not None:
-        derived = ("the header gives no scan speed with a unit to derive a "
-                   "counting time from" if count_time_s is None else
+        derived = (no_time if count_time_s is None else
                    f"a counting time of {count_time_s:.6g} s per step does not "
                    "make them whole numbers either")
         diagnostics.append(Diagnostic(

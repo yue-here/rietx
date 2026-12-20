@@ -158,3 +158,22 @@ def write_legacy_nexus(path: Path, axis, block, *, axis_number=1,
             if primary is not None:
                 data[name].attrs["primary"] = primary
     return path
+
+
+def add_count_time(path: Path, values, *, units="s", nx_class="NXdetector",
+                   group="entry/instrument/detector") -> Path:
+    """Write a ``count_time`` field, "elapsed actual counting time" in the
+    NeXus NXdetector and NXmonitor base classes, into a file
+    :func:`write_nexus` made: a scalar, or one value per scan."""
+    import h5py
+
+    with h5py.File(path, "a") as f:
+        g = f.require_group(group)
+        g.attrs["NX_class"] = nx_class
+        parent = f[group.rsplit("/", 1)[0]]
+        if parent.name != "/entry" and "NX_class" not in parent.attrs:
+            parent.attrs["NX_class"] = "NXinstrument"
+        g["count_time"] = np.asarray(values, dtype=np.float64)
+        if units is not None:
+            g["count_time"].attrs["units"] = units
+    return path

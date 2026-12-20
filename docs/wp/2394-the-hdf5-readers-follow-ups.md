@@ -93,8 +93,16 @@ in it meant WP-1316, the reader's owner until then.
 
 - [ ] A reader option that names one of several `NXdata` groups or found block/axis pairs
       (#1618 item 2). The keyword's name goes to the maintainer.
-- [ ] A rate's σ from an `NXmonitor` or a counting time the file states, √(y·t)/t (#1618
-      item 3).
+- [x] A rate's σ from an `NXmonitor` or a counting time the file states, √(y·t)/t (#1618
+      item 3). *Done 2026-12-20: `hdf5._count_time` reads an NXmonitor or NXdetector
+      `count_time` in the block's NXentry, with a unit of time, scalar or one per scan;
+      several must agree. `base.sigma_by_arithmetic` still measures it: used only where
+      every y·t is whole. Not read: a per-point time, and a monitor's `integral` (a
+      normalisation by monitor counts usually carries a constant too). Sibling fixed:
+      `_norm` dropped the µ sign, so an axis in µs read as 2θ; it is now refused as a
+      flight time. The no-time reason in `PATTERN_INTENSITY_SCALED` is now the format's
+      own (`no_time=`): the Rigaku "scan speed" text had reached hdf5, udf and Bruker
+      files too.*
 - [ ] The wavelength and other series coordinates as metadata, only where the format names
       them (#1618 item 4; WP-1110 item 17's rule).
 - [x] The legacy `@axis=N` attribute read as a declaration (#1618 item 6). *Done 2026-12-20:

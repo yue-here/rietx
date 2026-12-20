@@ -21,6 +21,7 @@ from rietx.io.formats.base import ScanNotChosen
 from rietx.io.formats.hdf5 import SUB_POISSON_MIN_POINTS
 from rietx.io.readers import identify_format, list_scans
 from tests.writers_hdf5 import (
+    add_count_time,
     reel,
     write_bare_hdf5,
     write_legacy_nexus,
@@ -723,3 +724,86 @@ def test_a_legacy_axis_whose_length_fits_no_dimension_is_refused(tmp_path):
     path = write_legacy_nexus(tmp_path / "bad.nxs", tt[:-5], block[0])
     with pytest.raises(ValueError, match="no dimension of the signal"):
         rx.read_pattern(path)
+
+
+# ------------------------------------------- a rate's counting time (#1618)
+def _rate_reel(tmp_path, name="rate.nxs"):
+    tt, counts = reel(n_scans=2)
+    return tt, counts, write_nexus(tmp_path / name, tt, counts / 3.7,
+                                   signal_units="counts/s")
+
+
+@pytest.mark.parametrize("value,units", [(3.7, "s"), (3700.0, "ms"),
+                                         (3.7, "seconds")])
+def test_a_rate_with_its_stated_counting_time_gets_sigma(value, units,
+                                                         tmp_path):
+    """σ of a rate is √(c)/t for the count c = y·t, the time read from an
+    NXdetector's count_time with its unit."""
+    _, counts, path = _rate_reel(tmp_path)
+    add_count_time(path, value, units=units)
+    pat, found = _read(path, scan=1)
+    assert found == []
+    assert pat.sigma == pytest.approx(list(np.sqrt(counts[1]) / 3.7))
+
+
+def test_a_counting_time_per_scan_is_read_for_its_scan(tmp_path):
+    tt, counts = reel(n_scans=2)
+    rates = counts / np.array([[2.0], [5.0]])
+    path = write_nexus(tmp_path / "two.nxs", tt, rates)
+    add_count_time(path, [2.0, 5.0], nx_class="NXmonitor",
+                   group="entry/monitor")
+    for scan, t in ((0, 2.0), (1, 5.0)):
+        pat, found = _read(path, scan=scan)
+        assert found == []
+        assert pat.sigma == pytest.approx(list(np.sqrt(counts[scan]) / t))
+
+
+@pytest.mark.parametrize("units,why", [
+    (None, "states no unit of time"),
+    ("degrees", "states no unit of time"),
+])
+def test_a_counting_time_with_no_time_unit_is_not_used(units, why, tmp_path):
+    _, _, path = _rate_reel(tmp_path)
+    add_count_time(path, 3.7, units=units)
+    pat, found = _read(path, scan=0)
+    assert pat.sigma is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+    assert why in found[0].message
+
+
+def test_counting_times_that_disagree_are_not_chosen_between(tmp_path):
+    _, _, path = _rate_reel(tmp_path)
+    add_count_time(path, 3.7)
+    add_count_time(path, 7.4, nx_class="NXmonitor", group="entry/monitor")
+    pat, found = _read(path, scan=0)
+    assert pat.sigma is None
+    assert "disagree" in found[0].message
+    assert "/entry/monitor/count_time = 7.4 s" in found[0].message
+
+
+def test_a_counting_time_the_rates_contradict_is_not_used(tmp_path):
+    """The arithmetic measures the stated time: 2 s does not make these
+    rates whole numbers, so σ is withheld and the message says so."""
+    _, _, path = _rate_reel(tmp_path)
+    add_count_time(path, 2.0)
+    pat, found = _read(path, scan=0)
+    assert pat.sigma is None
+    assert "a counting time of 2 s per step does not make them whole" \
+        in found[0].message
+
+
+def test_a_rate_with_no_counting_time_says_what_the_file_lacks(tmp_path):
+    _, _, path = _rate_reel(tmp_path)
+    _, found = _read(path, scan=0)
+    assert "NXmonitor or NXdetector count_time" in found[0].message
+
+
+def test_an_axis_in_microseconds_is_refused_as_a_flight_time(tmp_path):
+    """The micro sign normalised away once, so "µs" read as "s" and the
+    axis as an unclassified 2θ."""
+    tt, block = reel(n_scans=1)
+    for units in ("µs", "μs"):
+        path = write_nexus(tmp_path / "t.nxs", tt, block[0], axis_name="x",
+                           axis_units=units)
+        with pytest.raises(ValueError, match="flight time"):
+            rx.read_pattern(path)

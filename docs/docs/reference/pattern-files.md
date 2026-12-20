@@ -51,7 +51,7 @@ The two peak-list refusals and the total-scattering refusal come next, then the 
 |---|---|---|---|---|
 | Bruker/Siemens DIFFRAC binary, versions 2, 3 and 4 | `bruker_raw` | `.raw` | `scan` | measured per file: whole numbers are counts, a rate whose product with the step time is whole gets √(y·t)/t, anything else withholds σ |
 | Philips PC-APD binary scan | `philips_rd` | `.rd`, `.sd` | none | Poisson on the decoded counts |
-| NeXus/HDF5 reel, one pattern per row of a block (needs the `hdf5` extra) | `hdf5` | `.nxs`, `.h5`, `.hdf5`, `.hdf` | `scan`, `nonpositive_sigma` | the `NXdata` group's errors dataset where it declares one; Poisson for whole numbers; withheld otherwise |
+| NeXus/HDF5 reel, one pattern per row of a block (needs the `hdf5` extra) | `hdf5` | `.nxs`, `.h5`, `.hdf5`, `.hdf` | `scan`, `nonpositive_sigma` | the `NXdata` group's errors dataset where it declares one; Poisson for whole numbers; for a rate, √(y·t)/t where an `NXmonitor` or `NXdetector` `count_time` states the time t and every y·t is whole; withheld otherwise |
 | GSAS-II project, one powder histogram | `gsas2_gpx` | `.gpx` | `scan` | σ = 1/√w from the histogram's stored least-squares weight |
 | Rigaku SmartLab Studio II measurement | `rasx` | `.rasx` | `scan` | measured per file, as for `.ras` |
 | Bruker DIFFRAC.MEASUREMENT experiment | `brml` | `.brml` | `scan` | through the automatic absorber factor a, σ = √(y/a)·a |

@@ -58,7 +58,9 @@ converted, since the conversion needs a wavelength the reader must not assume.
 
 **σ, in the tiers the other formats use**: the ``errors`` dataset where the
 group declares one (structural, trusted); the Poisson fallback where every
-intensity in the scan is a whole number (counts); and otherwise **withheld**
+intensity in the scan is a whole number (counts); a rate's σ, √(y·t)/t, where
+an NXmonitor or NXdetector ``count_time`` states the time t with its unit and
+every y·t is a whole number (:func:`_count_time`); and otherwise **withheld**
 with ``PATTERN_INTENSITY_SCALED`` (:func:`base.sigma_by_arithmetic`), since a
 normalised block's scale cannot be verified from the file.
 
@@ -141,7 +143,10 @@ _HALF_NORMAL_MEDIAN = NormalDist().inv_cdf(0.75)
 
 
 def _norm(text: str) -> str:
-    return re.sub(r"[^a-z0-9å]", "", text.lower())
+    # the micro sign and the Greek mu are both written for µ, and both fall
+    # outside the kept characters, so "µs" would otherwise read as "s"
+    lowered = text.lower().replace("\u00b5", "u").replace("\u03bc", "u")
+    return re.sub(r"[^a-z0-9å]", "", lowered)
 
 
 #: Axis names that are 2θ, normalised.  ``polar_angle`` is the NeXus name for
@@ -178,6 +183,17 @@ _OTHER_UNITS: dict[str, str] = {
 _TEMPERATURE_NAMES = frozenset({"temperature", "temp", "sampletemperature"})
 #: Units of a temperature, normalised (``°C`` normalises to ``c``).
 _TEMPERATURE_UNITS = frozenset({"k", "kelvin", "c", "degc", "celsius"})
+#: Units of a counting time, normalised, each with its length in seconds.  A
+#: ``count_time`` stating none of these has no known length and is not used.
+_TIME_UNITS: dict[str, float] = {
+    **dict.fromkeys(("s", "sec", "secs", "second", "seconds"), 1.0),
+    **dict.fromkeys(("ms", "millisecond", "milliseconds"), 1e-3),
+    **dict.fromkeys(("us", "microsecond", "microseconds"), 1e-6),
+    **dict.fromkeys(("min", "minute", "minutes"), 60.0),
+}
+#: The NeXus base classes that carry a ``count_time`` field, "elapsed actual
+#: counting time", in units of time.
+_COUNTING_CLASSES = ("NXmonitor", "NXdetector")
 
 
 @dataclass(frozen=True)
@@ -668,13 +684,74 @@ def _check_axis(f: Any, reel: _Reel, *, path: Path,
     return stated
 
 
-def _entry_text(f: Any, block: str, h5py: Any) -> tuple[str | None, str | None]:
-    """The enclosing NXentry's ``title`` and its NXsample's ``name``."""
+def _entry_of(f: Any, block: str) -> Any | None:
+    """The NXentry enclosing ``block``, else ``None``."""
     parts = block.strip("/").split("/")
     for depth in range(len(parts) - 1, 0, -1):
         node = f["/" + "/".join(parts[:depth])]
-        if _attr(node, "NX_class") != "NXentry":
-            continue
+        if _attr(node, "NX_class") == "NXentry":
+            return node
+    return None
+
+
+def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
+                n_points: int, h5py: Any) -> tuple[float | None, str]:
+    """The counting time in seconds the file states for scan ``index``, or
+    ``None`` with the reason in words.
+
+    The time is a ``count_time`` field of an NXmonitor or NXdetector in the
+    block's NXentry (NeXus base classes: "elapsed actual counting time"),
+    read only where its ``@units`` names a time.  It is a scalar, or one value
+    per scan of the reel.  Several such fields must state the same time; a
+    per-point time (a step scan whose dwell varied) is not read.  The time is
+    then *measured* against the block, never trusted: it is used only where
+    every rate times it is a whole number (:func:`base.sigma_by_arithmetic`).
+    """
+    entry = _entry_of(f, reel.block)
+    if entry is None:
+        return None, "the file states no counting time (no NXentry holds one)"
+    stated: list[tuple[str, Any]] = []
+
+    def visit(name: str, obj: Any) -> None:
+        if (isinstance(obj, h5py.Group)
+                and _attr(obj, "NX_class") in _COUNTING_CLASSES
+                and "count_time" in obj and _numeric(obj["count_time"], h5py)):
+            stated.append((obj["count_time"].name, obj["count_time"]))
+
+    entry.visititems(visit)
+    if not stated:
+        return None, ("the file states no counting time (an NXmonitor or "
+                      "NXdetector count_time)")
+    times: dict[str, float] = {}
+    for name, ds in stated:
+        unit = _TIME_UNITS.get(_norm(_attr(ds, "units") or ""))
+        if unit is None:
+            return None, (f"its counting time {name} states no unit of time, "
+                          "so its length is not known")
+        values = np.asarray(ds[()], dtype=np.float64).reshape(-1)
+        if values.size == 1:
+            value = values[0]
+        elif values.size == n_scans and n_scans != n_points:
+            value = values[index]
+        else:
+            return None, (f"its counting time {name} holds {values.size} "
+                          f"values, neither one nor one per scan ({n_scans})")
+        times[name] = float(value) * unit
+    distinct = sorted(set(times.values()))
+    if not all(np.isfinite(distinct)) or distinct[0] <= 0:
+        return None, ("its counting time is not a positive number ("
+                      f"{', '.join(f'{k} = {v:g} s' for k, v in times.items())})")
+    if distinct[-1] - distinct[0] > 1e-9 * distinct[-1]:
+        return None, ("its counting times disagree ("
+                      f"{', '.join(f'{k} = {v:g} s' for k, v in times.items())}"
+                      "), and which one the block was divided by is not stated")
+    return distinct[0], ""
+
+
+def _entry_text(f: Any, block: str, h5py: Any) -> tuple[str | None, str | None]:
+    """The enclosing NXentry's ``title`` and its NXsample's ``name``."""
+    node = _entry_of(f, block)
+    if node is not None:
         title = (_text(node["title"][()])
                  if "title" in node and isinstance(node["title"], h5py.Dataset)
                  else None)
@@ -818,8 +895,13 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             else:
                 # whole numbers are counts and get the fallback; anything else
                 # is withheld and says so — the block's scale is unverifiable
-                sigma = sigma_by_arithmetic(y, None, units or "", path=p,
-                                            diagnostics=diagnostics)
+                # a rate whose counting time the file states is converted
+                # back to counts, where the arithmetic confirms the time
+                count_time, why = _count_time(f, reel, index, n_scans=n_scans,
+                                              n_points=y.size, h5py=h5py)
+                sigma = sigma_by_arithmetic(y, count_time, units or "", path=p,
+                                            diagnostics=diagnostics,
+                                            no_time=why)
             _, temperature = _series_value(f, reel, index)
             title, sample = _entry_text(f, reel.block, h5py)
             counts = reel.errors is None and integral(y)
@@ -886,7 +968,9 @@ HDF5 = PatternFormat(
            "2-D block a monotonic 2θ-like axis matches. Reading needs the "
            f"'{HDF5_EXTRA}' extra (h5py)"),
     sigma=("the NXdata group's errors dataset where it declares one; the Poisson "
-           "fallback for a scan of whole numbers, which are counts; otherwise "
+           "fallback for a scan of whole numbers, which are counts; for a rate, "
+           "√(y·t)/t where an NXmonitor or NXdetector count_time states t and "
+           "makes every y·t whole; otherwise "
            "withheld (PATTERN_INTENSITY_SCALED), since a normalised block's scale "
            "cannot be verified from the file"),
     matches=looks_hdf5,
