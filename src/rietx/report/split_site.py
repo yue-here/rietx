@@ -85,6 +85,7 @@ from ..crystallography.cif import OCCUPANCY_TOLERANCE
 from ..crystallography.structure_factor import select_orbit_ops
 from ..crystallography.symmetry import _group_arrays, group_key, resolve_group, site_orbit
 from ..crystallography.wyckoff import adp_basis, adp_projection, stabilizer_rotations
+from ..optimize import lapack
 from ..schemas.structure import AnisoU, Atom, Phase
 from .schemas import SplitSiteTest
 
@@ -117,7 +118,7 @@ def _nearest(frac: np.ndarray, ref: np.ndarray) -> np.ndarray:
 
 def _bound(ucart: np.ndarray) -> tuple[float, np.ndarray, float, float]:
     """2√(U∥ − U⊥), the major axis n, U∥ and U⊥ of a Cartesian tensor."""
-    lam, vec = np.linalg.eigh(ucart)
+    lam, vec = lapack.eigh(ucart)
     u_perp = 0.5 * (lam[0] + lam[1])
     return 2.0 * np.sqrt(max(lam[2] - u_perp, 0.0)), vec[:, 2], lam[2], u_perp
 
