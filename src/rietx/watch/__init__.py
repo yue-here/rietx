@@ -30,7 +30,8 @@ should be stopping things.
 
 **Neither verb touches the project the fit is writing.** Stopping writes into
 the *run* directory. The GUI launch copies the project first and opens the
-copy, because the fit holds the project and a project has one writer (WP-2397). The copy is frozen at the click and never follows the fit.
+copy, because the fit holds the project and a project has one writer (WP-2397).
+The copy is frozen at the click and never follows the fit.
 
 **A click here raises in another process.** That is the sharpest fact in this
 module: a fit that did not ask to be cancellable is cancellable, and a script

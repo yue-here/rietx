@@ -129,7 +129,21 @@ marks, the manual, `docs/practice.md` § A second writer.
 
 *Measured* (macOS arm64, Python 3.12, a busy laptop). The pairings are in § The loss, measured.
 Taking and letting go of a claim costs 0.55 ms a fit, and the check costs 0.15 ms a step, against
-17.7 ms, the budget for the shortest fit. COUNTS
+17.7 ms, the budget for the shortest fit.
+
+*Checked* on the tree merged with the Pawley switch and the space-group dialog (#2408, #2405), in the
+`[dev]` venv, macOS arm64, Python 3.12. The 67 targeted files, the 25 GUI and watch browser files
+among them, gave 1,975 passed, 3 skipped and 1 failed. vitest passed 1,217, svelte-check found no
+error, ruff is clean and vale has no error. **The fast suite was left to CI on #2411**: the machine's
+suite lock never came free. CI runs only `lint` on a draft, so the suite starts when #2411 is marked
+ready, and nobody may merge before it is green. Its last local run, on an earlier tree, gave 19,250
+passed and 3 failed, all three fixed since. The failure in the targeted files is
+`test_new_project_asks_for_the_pattern_once_in_one_box`, and it is older than this WP: with the page's
+CPU slowed four times, the click on the pattern box opens no file chooser in 3 of 12 tries here and 6 of
+12 on main. A person on a slow machine would click twice. The phase's method switch on the new title
+line was clicked in three windows. One that lost its project asks again and writes nothing. The one
+that holds it writes one step. A scratch copy opened while a script fits (what `rietx watch` opens)
+switches, and the original keeps its log.
 
 *The trials.* An Opus agent with the skill, told only "get a good Rietveld fit in that project",
 worked against the built window on the fluorapatite example. It read the claim file, found
