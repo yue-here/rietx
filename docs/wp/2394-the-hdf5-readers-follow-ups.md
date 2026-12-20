@@ -169,8 +169,10 @@ PR #2328): that PR carries Closes #1618.
     `u`; `µrad` joins the radian units; the dead `"µs"` key is gone.
   - Metadata: an NXmonochromator `wavelength` in Å (never converted) and an NXsource
     `probe` (from `/code-review`) into the existing `wavelength` and `probe` keys.
-  - Manual (`reference/pattern-files.md`), `io/CLAUDE.md`'s hdf5 row and a release-note
-    fragment (`wp2394.new.md`) follow each.
+  - Manual (`reference/pattern-files.md`), the module docstring and a release-note
+    fragment (`wp2394.new.md`) follow each. `io/CLAUDE.md`'s hdf5 row is unchanged: the
+    rulebook sits at its byte budget (`tests.rulebook_limits`), and the docstring holds
+    the detail.
 
   *Review:* `/code-review high --fix` found two, both fixed: a neutron file would get an
   X-ray pre-fill from its wavelength (the `probe` key), and `µrad` read as 2θ after the µ
