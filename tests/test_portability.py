@@ -454,24 +454,52 @@ def _writes_without_newline(source: str, *, write_text: bool) -> list[int]:
     return lines
 
 
-def test_a_fixture_generator_writes_the_bytes_it_committed():
-    """A script under ``tests/data/`` names the newline of every text file it writes.
+#: Where a text write may leave its newline to the platform: the package, which
+#: writes a user's files; the examples, teaching code writing to a temp dir;
+#: and ``docs/wp/``, the frozen scripts of past measurements.
+_PLATFORM_NEWLINE_DIRS = ("src/", "examples/", "docs/wp/")
 
-    Such a script exists to reproduce committed bytes, and ``.gitattributes``
-    keeps those bytes LF on every platform.  ``write_text`` translates each
-    ``\\n`` to ``\\r\\n`` on Windows, so a generator left to the default writes
-    a different file there.  The 2026-12-02 Windows nightly failed both cases
-    of ``test_tof_topas_synthetic.py`` on exactly this, a byte comparison of
-    ``generate.py``'s output against the vendored ``.inp``.  So here, unlike
-    the tree-wide rule above, ``write_text`` is in scope.
+
+def _repository_scripts() -> list[Path]:
+    """Every committed script outside ``_PLATFORM_NEWLINE_DIRS`` that is not a test module.
+
+    A test module writes into ``tmp_path`` and reads back what it wrote, so
+    its line ending never reaches a commit.
     """
-    offenders = [f"{path.relative_to(ROOT)}:{line}"
-                 for path in sorted((ROOT / "tests" / "data").rglob("*.py"))
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "*.py"],
+                         capture_output=True, check=False)
+    if out.returncode != 0:
+        pytest.skip(f"git ls-files could not run: {out.stderr.decode('utf-8', 'replace')}")
+    return [ROOT / name for name in out.stdout.decode("utf-8").split("\0")
+            if name and not name.startswith(_PLATFORM_NEWLINE_DIRS)
+            and not Path(name).name.startswith("test_")
+            and Path(name).name != "conftest.py"]
+
+
+def test_a_script_writes_the_bytes_it_would_commit():
+    """A script of the repository names the newline of every text file it writes.
+
+    Such scripts regenerate committed files (the WP and API indexes, the
+    validation page, the release notes, the fixtures under ``tests/data/``),
+    and ``.gitattributes`` keeps those bytes LF on every platform.
+    ``write_text`` translates each ``\\n`` to ``\\r\\n`` on Windows, so a
+    generator left to the default writes a different file there.  The
+    2026-12-02 Windows nightly failed both cases of
+    ``test_tof_topas_synthetic.py`` on exactly this, and on 2026-12-19
+    ``python -m tests.validation_matrix`` rewrote every line of
+    ``docs/VALIDATION.md`` (WP-2385).  So here, unlike the tree-wide rule
+    above, ``write_text`` is in scope.  The scope is every script, because
+    which ones write a committed file cannot be read off the code, and LF
+    costs nothing where nobody commits the output.
+    """
+    offenders = [f"{path.relative_to(ROOT).as_posix()}:{line}"
+                 for path in _repository_scripts()
                  for line in _writes_without_newline(
                      path.read_text(encoding="utf-8"), write_text=True)]
     assert not offenders, (
-        "a fixture generator writes text without newline=, so on Windows it "
-        "writes CRLF where the committed file is LF:\n  " + "\n  ".join(offenders))
+        "a script writes text without newline=, so on Windows it writes CRLF "
+        "where the committed file is LF; pass newline=\"\\n\":\n  "
+        + "\n  ".join(offenders))
 
 
 #: Committed files whose bytes are a foreign program's, where a CR may be the

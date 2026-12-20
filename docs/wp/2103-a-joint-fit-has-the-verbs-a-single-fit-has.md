@@ -1,6 +1,6 @@
 # WP-2103 — a joint fit has the verbs a single fit has
 
-Milestone: parametric · Status: 🔄 2026-12-13 — a joint fit holds, ties, sets values and restarts from its answer in one stage (PR #1643, merged 2026-12-07); kept open, settled by Claude: three tasks added, the declined verbs refused by name, the restart's restraint weight and ftol, a held coefficient's hold report (follow-ups #1649)
+Milestone: parametric · Status: 🔄 2026-12-20 — a joint fit holds, ties, sets values and restarts from its answer in one stage (PR #1643, merged 2026-12-07); the restart keeps the fit's restraint weight and ftol (PR #2238, merged 2026-12-20); left: the declined verbs refused by name, a held coefficient's hold report, the stale scan sentence in the manual (follow-ups #1649)
 Depends on: 2102 soft; 2081 soft (how a series holds what the setup fixes)
 
 ## Goal
@@ -97,7 +97,7 @@ goes red with the filter removed.
   `set_vary`, `run_stage`, `profile_interval`, `remove_variable` and `checkout`. Today
   each raises Python's plain `AttributeError`. A test calls each. WP-2332's
   `check_rigid_bodies` refusal is the shape to copy. (Added 2026-12-13.)
-- [ ] `refit`'s restart stage runs at the last stage's `restraint_weight_scale` and
+- [x] `refit`'s restart stage runs at the last stage's `restraint_weight_scale` and
   `ftol`, as a single fit's warm refit does (`strategy/refit.py`). `StageResult`
   records neither weight, so the object keeps what it needs from the fit. A test
   restarts a converged restrained fit at c_w ≠ 1 and moves nothing past 0.01 esd.
@@ -105,6 +105,10 @@ goes red with the filter removed.
 - [ ] A stage whose glob reaches a held coefficient's target reports the hold
   (`blocked_by_hold`, `HOLD_BLOCKED_PLAN`). Found 2026-11-20 and not re-measured since:
   reproduce it first, and check whether a single fit shares it. (Added 2026-12-13.)
+- [ ] `reference/joint.md` § Profile scan says `JointRefinement` "keeps no history and
+  has no `set_values` or `hold` verb". That has been false since PR #1643. Rewrite the
+  joint scan recipe around `set_values` and `hold`, and run it. Mike flagged it in
+  PR #2238, and its review left it here. (Added 2026-12-20.)
 
 ### The survey (2026-11-17)
 
@@ -152,6 +156,36 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-20** — Mike's PR #2238 merged on 2026-12-20 as `f65958f25`, after
+  review. A restarted joint fit now solves at the restraint weight and tolerance its
+  last stage ran at, so a restrained fit at a weight other than 1 restarts in place.
+  An edit since the fit now clears the old esds, as in a single fit. A restart leaves
+  out a row the caller holds, so it no longer reports a hold about a stage the caller
+  never wrote. Two of the 2026-12-13 tasks are still open, and the review added a third.
+  Post-merge bookkeeping by a ghostshift runner, PR #2429.
+  - *Done.* The restart task is ticked. Its tests are
+    `test_refit_solves_at_the_closing_stages_tolerance` and
+    `test_refit_restarts_at_the_fits_restraint_weight` in `test_joint_verbs.py`, each
+    in process and from a saved result. The PR also closed two items carried in the
+    2026-11-22/23 entry. Round 1's point 4 is done: every editing verb calls
+    `_invalidate_fit()`, and `refit()` restarts from a private handle the fit sets
+    (`test_an_edit_since_the_fit_clears_its_esds_and_refit_still_restarts`). The
+    restart drops held rows from its `free` list
+    (`test_a_restart_after_a_hold_leaves_the_held_row_out_of_its_stage`). That is a
+    different case from the held-coefficient task, which stays open.
+  - *Measured by the review* (Windows 11, Python 3.12, the review bench's `[dev,jax]`
+    venv, the PR merged onto `main`). The touched files gave 537 passed, 1 skipped,
+    0 failed. Stacked with PR #2236, the fast suite gave 19229 passed, 369 skipped,
+    31 xfailed, 0 failed. The slow suite gave 1034 passed, 28 skipped, 18 xfailed,
+    1 xpassed and 1 failed. The failure is the known
+    Windows-only `test_distortion_block_machinery.py` row, which fails on plain
+    `main` too. `tests.reader_output` exited 0. Nothing was run in this entry's PR.
+  - *Follow-up from the review.* `reference/joint.md` line 299 still says the joint
+    fit has no `set_values` or `hold` verb. It is a task now (§ Tasks, dated), since
+    this WP owns it and stays open.
+  - *Next.* The named refusals first, then the held-coefficient report after
+    reproducing it, then the scan recipe. #1649's three items stay on the issue.
 
 - **2026-12-13** — **Kept open, settled by Claude** (a ghostshift runner, PR #2209).
   The 2026-12-07 Status line sent the close to the maintainer. A Claude session wrote

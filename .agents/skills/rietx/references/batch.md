@@ -41,16 +41,13 @@ of four ramp cells stopped on a §4b deliverable row, against 0 of 6 in the
 86-run campaign and 0 in round 1.0, when §4b had no such row to reach for.)*
 
 **9c.2 A candidate the data cannot see is unseen, not refuted.**
-`PHASE_UNCONSTRAINED` says the phase was held for the stage because nothing of
-it moved the residual (§6, rule 21): its scale at the floor is not a
-measurement of 0 wt %, and its cell is the one you handed in. Screening
-candidates, sort such a fit into "not testable on this pattern", never into
-the rejects — and never let the batch walk it: before the hold existed, one
-absent phase cost 27 % of a 35-minute session, and its chain, reproduced on 13
-sub-onset patterns, took 6.7 s with cell bounds and was killed unfinished at
-13 minutes without them. A candidate the data sees only through a walked cell
-is the other half, and 9c.35 has it. *(Measured: WP-1301, and WP-1307's baseline ramp run
-— the flat direction's share of wall.)*
+`PHASE_UNCONSTRAINED`'s `message` says what was held or refined without signal.
+Its `where` lists the paths. A scale at the floor, or a missing fraction, is not a
+measured 0 wt %. Sort such a fit into "not testable on this pattern". It does not
+belong among the rejects. Bound each candidate's cell near its template, so the
+batch cannot walk an unseen one. 9c.35 covers the opposite case: a candidate the
+data sees only through a walked cell. *(Measured: WP-1301, and WP-1307's baseline
+ramp run.)*
 
 **9c.3 Rank candidates only on fits of the same channels, the same excluded
 regions and the same background flexibility.** §4 makes Rwp a relative number
@@ -65,14 +62,13 @@ gap ratio and ΔBIC for nested models, each on an identical protocol. *(Hypothes
 §4's same-channels rule and WP-1055's single-fit measurement; no batch has
 measured the ranking itself.)*
 
-**9c.18 Read a code that fires on most fits as a statement about the model or the
-plan.** Roll the batch up first: `rx.diagnostics_summary(results)` counts the fits
-each code fired on and ranks the codes by their share of the warnings (signatures:
-[`api-batch.md`](api-batch.md)). One `BOUND_HIT` is a pattern that hit a bound. A
-`BOUND_HIT` in most of them is a wrong bound, one you imposed included. Change the
-model or the plan, since refitting reproduces it. Read which parameter `where`
-names. *(Measured: archive screening campaign, a bound the operator had set, hit in
-178 of 215 patterns.)*
+**9c.18 Roll the batch up before you read one fit's codes.**
+`rx.diagnostics_summary(results)` counts the fits each code fired on and ranks the
+codes by their share of the warnings (signatures: [`api-batch.md`](api-batch.md)).
+A code that fires on most fits survives a refit, because the fits share the model
+and the plan. Change one of them. A `BOUND_HIT` on most fits is a wrong bound. It
+may be one you imposed. `where` names the parameter. *(Measured: archive screening
+campaign, a bound the operator had set, hit in 178 of 215 patterns.)*
 
 **9c.19 Drop undetermined values before you compute a summary statistic, and state
 the screen and the number left beside it.** Reference rows carry them too. Screen by
