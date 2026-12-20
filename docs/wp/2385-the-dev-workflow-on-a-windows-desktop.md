@@ -62,7 +62,8 @@ threshold or automatic action to the package.
 
 - Live-session detection *on* Windows. No supported call reads another process's cwd there,
   and Claude Code's `~/.claude/sessions/<pid>.json` records no cwd. This WP makes the probe
-  say it could not look.
+  say it could not look. *Superseded in part 2026-12-20:* the session files of Claude Code
+  2.1.353 do carry a `cwd`, so detection is now an open task below rather than a non-goal.
 - Upgrading the machine's Git (2.38+ is needed by `tests/merge_replay.py`'s
   `merge-tree --write-tree`); that is the machine's, not the repo's.
 - The parallel-load failures seen once (three `test_examples.py` guide scripts and the
@@ -90,6 +91,19 @@ threshold or automatic action to the package.
 - [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API
   list, the release notes, the alarm pin, the Vale vocabulary, the form-factor table and the theme's stylesheet among
   them; the fixture-generator guard now reads every committed script outside `src/`, `examples/` and `docs/wp/`
+- [ ] Windows sessions read as live or dormant in `wp_claim.py status`, not `unknown`. Open: on 2026-12-20 every
+  live session's `~/.claude/sessions/<pid>.json` (Claude Code 2.1.353, desktop app) named a `cwd`, and
+  `procStart` is the process's creation time as a Windows FILETIME (within 1 s of the file's `startedAt`), which
+  a stdlib `ctypes` call (`GetProcessTimes`) can compare to rule out a reused pid. Not built, because one fact is unmeasured: whether that `cwd` follows `EnterWorktree`
+  mid-session or stays where the session started. If it stays, a CLI session that entered a tree would leave the
+  tree reading `dormant`, the false answer `unknown` exists to prevent. Measure it first: start a CLI session in
+  the main checkout, enter a worktree, and read its file
+- [ ] `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`
+  (slow tier) fails only on Windows: the restarted fit's collinearity reads 0.9906791 against the canon
+  0.9835043 ± 0.003 (`C3_RESTARTED_CANON`, `C3_CANON_TOL`), 26 s alone, Windows 11, Python 3.12.16, `[dev]`. The
+  tolerance was set for the 1.7e-3 spread seed 16 showed between platforms (WP-1419, `fbc517f93`); Windows is
+  7.2e-3 off. CI never sees it, because the nightly Windows job runs only `-m "not slow"`. One option is to add
+  this file to that job, a workflow change and so the maintainer's merge; not done here
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
