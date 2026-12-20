@@ -60,7 +60,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from .. import _about
+from .. import _about, _writer, runs
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
@@ -71,7 +71,7 @@ from ..optimize.cancel import CancelToken, RefinementCancelled
 from ..optimize.least_squares import DEFAULT_SOLVER
 from ..params.expression import FUNCTIONS, REFLECTION_FUNCTIONS
 from ..params.vector import VAR_PREFIX
-from ..project import HISTORY_FILE, PROJECT_JSON, Project
+from ..project import HISTORY_FILE, LIVE_DIR, PROJECT_JSON, Project
 from ..refine import (
     _VERSION,
     NoPhasesError,
@@ -300,6 +300,19 @@ class GuiSession:
         #: object, which a rename or a move keeps (WP-2133), so the fact ends
         #: when another project is opened and survives a rename of the copy
         self.scratch: tuple[Project, str] | None = None
+        #: this window's address, which its claims carry (set by ``server.serve``)
+        self.url = ""
+        #: this window's claim on the open project (WP-2397), held for as long
+        #: as the project is open here
+        self._claim: _writer.Claim | None = None
+        #: why this window no longer writes its project, or ``None`` while it
+        #: does: the payload of :meth:`_writer_payload`.  Kept until a project
+        #: is opened here, since what is on screen is behind what is on disk
+        self._stopped: dict | None = None
+        #: a move in hand: the project is at neither place for a moment
+        self._moving = False
+        #: the project the command line named, where another program had it
+        self._refused: Path | None = None
 
         self._state: RunState = "idle"
         self._cancel: CancelToken | None = None
@@ -384,8 +397,85 @@ class GuiSession:
         #: and its parse on the first read (``_series_read``)
         self._series_fp: dict[tuple, str] = {}
         if project is not None:
+            self._claim = _writer.hold(project.path, program=_writer.WINDOW)
             self._remember(project)
             self._series_restore(project)
+
+    # ------------------------------------------------------------------
+    # one writer per project (WP-2397)
+    # ------------------------------------------------------------------
+    def _writer_payload(self, root: Path, writer: _writer.Writer | None) -> dict:
+        """What the page says about another program's hold on ``root``.
+
+        ``writer`` is ``None`` where nobody holds it and the files moved under
+        this window.  ``can_take_over`` is refused while a fit runs there,
+        which would lose the fit.  A script's claim lasts as long as its fit.
+        """
+        out: dict[str, Any] = {"path": str(root.resolve()), "name": root.name,
+                               "reason": "changed" if writer is None else "in_use"}
+        if writer is None:
+            return out
+        running = writer.program != _writer.WINDOW or any(
+            runs.liveness_of(r).state == "running"
+            for r in runs.discover(root / LIVE_DIR))
+        return {**out, "who": writer.who(), "since": writer.when(),
+                "window": writer.program == _writer.WINDOW,
+                "here": writer.here, "url": writer.url if writer.here else "",
+                "sure": writer.state == "running", "running": running,
+                "can_take_over": writer.state != "running" or not running}
+
+    def _in_use(self, root: Path, writer: _writer.Writer) -> GuiError:
+        d = self._writer_payload(root, writer)
+        return GuiError(f"{d['name']} is in use by {d['who']}, since {d['since']}. "
+                        "One program writes a project at a time.",
+                        code="PROJECT_IN_USE", status=409, details=[d])
+
+    def refuse(self, path: str | Path) -> None:
+        """Start on the start screen, which then says who has ``path``."""
+        self._refused = Path(path)
+
+    def set_url(self, url: str) -> None:
+        """This window's address, put on the claim it already holds."""
+        self.url = url
+        if self._claim is not None:
+            _writer.readdress(self._claim, url)
+
+    def _hold(self, root: Path, take_over: bool = False) -> _writer.Claim:
+        """This window's claim on ``root``, or the refusal naming who has it."""
+        writer = _writer.other_writer(root)
+        if writer is not None:
+            refused = self._in_use(root, writer)
+            if not (take_over and refused.details[0]["can_take_over"]):
+                raise refused
+        try:
+            return _writer.hold(root, program=_writer.WINDOW, url=self.url,
+                                take_over=take_over)
+        except _writer.ProjectInUseError as exc:   # claimed since the line above
+            raise self._in_use(root, exc.writer) from None
+
+    def _let_go(self) -> None:
+        claim, self._claim = self._claim, None
+        if claim is not None:
+            _writer.release(claim)
+
+    def _look_for_writer(self) -> None:
+        """Ask whether the open project is still this window's to write.
+
+        Asked each second by the page's stream and before every verb that
+        writes.  The first no is kept in :attr:`_stopped`, which the state
+        frame carries to the page.
+        """
+        p = self.project
+        if p is None or self._moving or self._stopped is not None:
+            return
+        try:
+            p._check_writer()
+        except _writer.ProjectInUseError as exc:
+            stopped = self._writer_payload(Path(p.path), exc.writer)
+            with self._cond:
+                if self.project is p and not self._moving:
+                    self._stopped = stopped
+                    self._cond.notify_all()
 
     # ------------------------------------------------------------------
     # introspection
@@ -557,7 +647,7 @@ class GuiSession:
         does set the mode, because there the caller chose a *candidate*, not a
         mode.)
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         path = _need(body, "path")
         pattern = self._as_pattern_path(_need(body, "pattern"))
         if "structure" not in body:
@@ -594,7 +684,7 @@ class GuiSession:
                                      solver=self.solver, **kw)
         except (FileExistsError, FileNotFoundError, ValueError, KeyError) as exc:
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
-        self._adopt(project)
+        self._adopt(project, self._hold(Path(project.path)))
         return self.project_doc()
 
     def _as_pattern_path(self, pattern: Any) -> str:
@@ -623,16 +713,41 @@ class GuiSession:
         multi-pattern document — seven causes with seven remedies.  Collapsing
         them into "could not open project" would throw away the only place a
         user will ever read which one happened.
+
+        A project another program is writing is a 409, ``PROJECT_IN_USE``, whose
+        one ``details`` entry says who and since when (WP-2397).  Two keys
+        answer it: ``copy`` opens a working copy, as ``--scratch`` does, and
+        ``take_over`` claims the project, after which the other window stops
+        writing.  Nothing takes over a project while a fit runs on it.
         """
-        self._require_idle()
-        path = _need(body, "path")
+        self._require_idle(writes=False)
+        root = Path(str(_need(body, "path"))).expanduser()
+        if root.name == PROJECT_JSON and root.is_file():
+            root = root.parent
+        source = None
+        if body.get("copy"):
+            from .server import scratch_copy
+
+            source = str(root.resolve())
+            try:
+                root = scratch_copy(root)
+            except OSError as exc:
+                raise GuiError(f"could not copy the project: {exc}",
+                               code="PROJECT_ERROR") from None
+        # before the read, so nobody writes between the two
+        claim = (self._hold(root, take_over=bool(body.get("take_over")))
+                 if (root / PROJECT_JSON).is_file() else None)
         try:
-            project = Project.open(path, backend=self.backend, solver=self.solver)
+            project = Project.open(root, backend=self.backend, solver=self.solver)
         except (OSError, ValueError) as exc:
+            if claim is not None:
+                _writer.release(claim)
             # OSError, not only FileNotFoundError: a folder this user cannot
             # read is a refusal to report, never a 500 or a failed launch
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
-        self._adopt(project)
+        self._adopt(project, claim)
+        if source is not None:
+            self.scratch = (project, source)
         return self.project_doc()
 
     def project_doc(self) -> dict:
@@ -818,7 +933,7 @@ class GuiSession:
         project it had, and the copy is a project of its own from the moment
         it exists, opened later through Open or Open recent like any other.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         target = self._destination(_need(body, "directory"), _need(body, "name"))
         if target.is_relative_to(Path(p.path).resolve()):
@@ -826,7 +941,8 @@ class GuiSession:
                            where=["directory"])
         _refuse_existing(target)
         try:
-            shutil.copytree(p.path, target, symlinks=True)
+            shutil.copytree(p.path, target, symlinks=True,
+                            ignore=shutil.ignore_patterns(f"{_writer.WRITER_FILE}*"))
         except OSError as exc:
             raise GuiError(f"could not copy the project to {target}: {exc}",
                            code="PROJECT_ERROR") from None
@@ -898,10 +1014,12 @@ class GuiSession:
         recent list's entry is marked ``closed``, so the next launch shows the
         start screen rather than reopening a project its user closed.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         path = str(Path(p.path).resolve())
         with self._cond:
+            self._let_go()
+            self._stopped = None
             self.project = None
             self._agent_reset()
             self._run = _idle_run()
@@ -958,12 +1076,19 @@ class GuiSession:
         # finds its own folder at the target; shutil.move renames it in place
         if not (target.exists() and os.path.samefile(target, source)):
             _refuse_existing(target)
+        # the claim goes with the folder: let go here, made again at the target
+        self._moving = True
+        self._let_go()
         try:
             shutil.move(str(source), str(target))
         except OSError as exc:
+            self._claim = self._hold(source) if source.is_dir() else None
+            self._moving = False
             raise GuiError(f"could not move the project to {target}: {exc}",
                            code="PROJECT_ERROR") from None
         with self._cond:
+            self._claim = self._hold(target)
+            self._moving = False
             p.path = target
             p.history.path = target / p.doc.history_file
             self._peak_ed = None
@@ -1149,7 +1274,7 @@ class GuiSession:
         it ends in — an example is a project like any other from the moment it
         exists, and nothing downstream should be able to tell.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         name = str(_need(body, "name"))
         root = self._example_path(name)
         if not (root / "project.json").is_file():
@@ -1165,12 +1290,13 @@ class GuiSession:
         person's edits to *the example*, which is the whole request — the
         confirmation belongs in the UI, not in a refusal here.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         name = str(_need(body, "name"))
         root = self._example_path(name)
         if (root / "project.json").is_file():
-            import shutil
-
+            writer = _writer.other_writer(root)
+            if writer is not None:      # it is on screen in another window
+                raise self._in_use(root, writer)
             # drop it from the session first: between the removal and the open
             # the directory does not exist, and a reader finding NO_PROJECT is
             # better than one finding half a project.  The run frame goes with
@@ -1179,6 +1305,8 @@ class GuiSession:
             # WP-1201's "a statistic outlives the thing it describes"
             if self.project is not None and self.project.path == root:
                 with self._cond:
+                    self._let_go()
+                    self._stopped = None
                     self.project = None
                     self._run = _idle_run()
                     self._cond.notify_all()
@@ -1215,7 +1343,9 @@ class GuiSession:
             row = _recent_entry(entry)
             path = Path(row["path"])
             out.append({**row, "name": path.name,
-                        "missing": not (path / "project.json").is_file()})
+                        "missing": not (path / "project.json").is_file(),
+                        # another program is writing it now (WP-2397)
+                        "in_use": _writer.other_writer(path) is not None})
         return out
 
     def _recent_raw(self) -> list[dict]:
@@ -1470,7 +1600,7 @@ class GuiSession:
         reading (``kind``, ``call``) and ``value``, the path's value after it.
         Nothing is committed.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         path = body.get("path")
         text = body.get("formula")
@@ -2038,7 +2168,7 @@ class GuiSession:
         an answer computed against a model a running stage is about to move is an
         answer about nothing.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         return self._preview(body)
 
     def symmetry_patch(self, body: dict) -> dict:
@@ -2138,7 +2268,7 @@ class GuiSession:
         if body is not None:
             from . import preview
 
-            self._require_idle()
+            self._require_idle(writes=False)
             structure = preview.structure_at(self._need_project(), body)
         else:
             structure = self._need_project().refinement.structure
@@ -2870,6 +3000,9 @@ class GuiSession:
     def _state_frame_locked(self) -> dict:
         return {"state": self._state, "run": dict(self._run),
                 "agent": {"mode": self._agent_mode, "n": self._agent_n},
+                # set once another program has the project or its files moved
+                # under this window, which has stopped writing (WP-2397)
+                "stopped": self._stopped,
                 "project": None if self.project is None else str(self.project.path),
                 "head": (None if self.project is None
                          else self.project.refinement._head_id)}
@@ -2881,6 +3014,7 @@ class GuiSession:
         ``since + 1 < oldest`` the run emitted more than the ring holds and the
         gap is real, not a renumbering.
         """
+        self._look_for_writer()
         with self._cond:
             events = [e for e in self._events if e["seq"] > since]
             oldest = self._events[0]["seq"] if self._events else self._seq + 1
@@ -2910,6 +3044,7 @@ class GuiSession:
         ``n_eval`` is not in it — a frame per residual evaluation would make the
         state channel a duplicate of the event channel.
         """
+        self._look_for_writer()
         with self._cond:
             if not self._changed(since, last_state):
                 self._cond.wait(timeout)
@@ -2928,6 +3063,7 @@ class GuiSession:
         """Release followers so a shutdown does not wait on a heartbeat."""
         with self._cond:
             self.closed = True
+            self._let_go()
             self._cond.notify_all()
         self.uploads.close()  # staged bytes outlive nothing
 
@@ -4661,7 +4797,7 @@ class GuiSession:
         """
         from . import preview
 
-        self._require_idle()
+        self._require_idle(writes=False)
         return preview.evaluate(self._need_project(), body)
 
     def background(self, hold: list[str] | None = None) -> Packed:
@@ -4671,7 +4807,7 @@ class GuiSession:
         paths held for this answer alone, a person's pending holds (WP-2218)."""
         from . import background
 
-        self._require_idle()
+        self._require_idle(writes=False)
         try:
             return background.answer(self._need_project(), hold)
         except background.UnknownHold as exc:
@@ -4714,7 +4850,7 @@ class GuiSession:
                 for row in self._need_project().parameters()}
 
     def _report_object(self, plan: str | None = None):
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         self._need_result()
         try:
@@ -4810,7 +4946,7 @@ class GuiSession:
 
         from ..refine import replay
 
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         try:
             node = p.history.resolve(node_id)
@@ -5248,7 +5384,7 @@ class GuiSession:
         a replaced file has no undo.  Without ``directory`` the export goes to
         ``exports/`` and replaces its namesake, as it always has.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         if kind not in EXPORT_DEFAULTS:
             raise GuiError(f"unknown export {kind!r}; "
@@ -5414,8 +5550,10 @@ class GuiSession:
     # ------------------------------------------------------------------
     # internals
     # ------------------------------------------------------------------
-    def _adopt(self, project: Project) -> None:
+    def _adopt(self, project: Project, claim: "_writer.Claim | None" = None) -> None:
         with self._cond:
+            self._let_go()      # the project this window is leaving
+            self._claim, self._stopped, self._refused = claim, None, None
             self.project = project
             self._agent_reset()
             # the ring is the old project's and goes; ``_seq`` keeps rising, as
@@ -5467,6 +5605,11 @@ class GuiSession:
 
     def _need_project(self) -> Project:
         if self.project is None:
+            if self._refused is not None:
+                writer = _writer.other_writer(self._refused)
+                if writer is not None:
+                    raise self._in_use(self._refused, writer)
+                self._refused = None    # free now: an ordinary empty window
             raise GuiError("no project is open; POST /api/project/new or "
                            "/api/project/open first",
                            code="NO_PROJECT", status=409)
@@ -5482,7 +5625,11 @@ class GuiSession:
                            code="NO_RESULT", status=409)
         return result
 
-    def _require_idle(self) -> None:
+    def _require_idle(self, *, writes: bool = True) -> None:
+        """Refuse a verb while a run is in flight, and one that ``writes`` the
+        project once it is no longer this window's to write (WP-2397)."""
+        if writes:
+            self._look_for_writer()
         with self._cond:
             if self._state != "idle":
                 raise GuiError(
@@ -5490,6 +5637,15 @@ class GuiSession:
                     "model a compiled stage was built from (frozen-per-stage "
                     "discreteness). Cancel it or wait for it to finish.",
                     code="RUN_IN_FLIGHT", status=409)
+            if writes and self._stopped is not None:
+                d = self._stopped
+                raise GuiError(
+                    f"{d['name']} is in use by {d['who']}. This window no longer "
+                    "writes to it" if d["reason"] == "in_use" else
+                    f"{d['name']} was changed by another program. This window no "
+                    "longer writes to it. Open it again to go on",
+                    code=("PROJECT_IN_USE" if d["reason"] == "in_use"
+                          else "PROJECT_CHANGED"), status=409, details=[d])
 
     def _effective_plan(self, override: Any = None):
         """The plan a run would use: an override, the document's, or the default."""

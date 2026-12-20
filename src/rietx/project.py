@@ -380,8 +380,21 @@ class Project:
         program has the project or has saved other settings since this one was
         opened.
         """
-        target = self.path / PROJECT_JSON
+        with self.history._end.lock:     # a window asks `_check_writer` as it saves
+            self._check_settings()
+            self.doc.updated_utc = _utcnow()
+            text = self.doc.model_dump_json(indent=2).encode("utf-8")
+            target = self.path / PROJECT_JSON
+            tmp = target.with_suffix(".json.tmp")
+            tmp.write_bytes(text)
+            os.replace(tmp, target)  # a crash leaves the previous doc, not half of one
+            self._saved = text
+
+    def _check_settings(self) -> None:
+        """Raise ``ProjectInUseError`` when a save would replace another
+        program's settings."""
         _writer.check(self.path)
+        target = self.path / PROJECT_JSON
         if self._saved is not None and target.is_file() \
                 and target.read_bytes() != self._saved:
             raise ProjectInUseError(
@@ -389,12 +402,13 @@ class Project:
                 "script or Project after it was opened here. Nothing was written "
                 "here. Open it again to go on from them: "
                 f"Project.open({str(self.path.resolve())!r})", code="PROJECT_CHANGED")
-        self.doc.updated_utc = _utcnow()
-        text = self.doc.model_dump_json(indent=2).encode("utf-8")
-        tmp = target.with_suffix(".json.tmp")
-        tmp.write_bytes(text)
-        os.replace(tmp, target)  # a crash leaves the previous doc, not half of one
-        self._saved = text
+
+    def _check_writer(self) -> None:
+        """Raise ``ProjectInUseError`` when this project is no longer this
+        object's to write: the question a window asks each second (WP-2397)."""
+        with self.history._end.lock:
+            self._check_settings()
+            self.history._check_writer()
 
     # ------------------------------------------------------------------
     # the session

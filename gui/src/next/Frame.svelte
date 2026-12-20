@@ -29,6 +29,8 @@
   import Peaks from "./Peaks.svelte";
   import Structure from "./Structure.svelte";
   import Recovery from "../panels/Recovery.svelte";
+  import InUse from "./InUse.svelte";
+  import type { InUseFacts } from "./inuse";
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
@@ -410,6 +412,25 @@
 
   const mod = modifier(typeof navigator === "undefined" ? "" : navigator.platform ?? "");
   const busy = $derived(run?.state === "running" || run?.state === "cancelling");
+  /** The dialog saying another program has a project (WP-2397): the one just
+   *  asked for, or with `stopped` the one this window has lost. */
+  let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
+  const stopped = $derived((run?.stopped ?? null) as InUseFacts | null);
+  /** the loss this page has already asked about, so Escape is an answer */
+  let askedStopped = "";
+  $effect(() => {
+    const key = stopped ? JSON.stringify(stopped) : "";
+    untrack(() => {
+      if (key === askedStopped) return;
+      askedStopped = key;
+      if (stopped) {
+        inUse = { facts: stopped, stopped: true };
+        // the copy of unapplied edits is the other window's from here: it is
+        // kept once more as it stands, and read when that window opened it
+        void recoveryWriter.flush().then(() => { if (askedStopped) recoveryWriter.disarm(); });
+      } else if (inUse?.stopped) inUse = null;
+    });
+  });
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
   const runNow = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
@@ -1003,7 +1024,9 @@
       await offerRecovery();
     } catch (error) {
       project = null;
-      if (!(error instanceof ApiError && error.code === "NO_PROJECT"))
+      if (error instanceof ApiError && error.code === "PROJECT_IN_USE")
+        inUse = { facts: error.details[0], stopped: false };
+      else if (!(error instanceof ApiError && error.code === "NO_PROJECT"))
         openError = (error as Error).message;
       await loadLists();
     }
@@ -1397,18 +1420,30 @@
     }
   }
 
-  async function open(path: string): Promise<string> {
+  /** A refused open: in view above the lists, or as the dialog that offers
+   *  the ways on where another program has the project. */
+  function refusedOpen(error: unknown): string {
+    const message = (error as Error).message;
+    if (error instanceof ApiError && error.code === "PROJECT_IN_USE") {
+      inUse = { facts: error.details[0], stopped: false };
+      openError = "";
+    } else openError = message;
+    return message;
+  }
+
+  async function open(path: string, how: { copy?: boolean; take_over?: boolean } = {}): Promise<string> {
     // a write still on the timer lands first, for the project it was made in
     await recoveryWriter.flush();
     const refused = expectOpen();
     try {
       // opened() writes the session's first entry, the open among it
-      await opened(await api.openProject(path));
+      const doc = await api.openProject(path, how);
+      inUse = null;
+      await opened(doc);
       return "";
     } catch (error) {
       refused();
-      openError = (error as Error).message;
-      return openError;
+      return refusedOpen(error);
     }
   }
 
@@ -1423,8 +1458,7 @@
       return "";
     } catch (error) {
       refused();
-      openError = (error as Error).message;
-      return openError;
+      return refusedOpen(error);
     }
   }
 
@@ -1434,6 +1468,17 @@
     } catch (error) {
       openError = (error as Error).message;
     }
+  }
+
+  async function leaveStopped() {
+    try {
+      await api.closeProject();
+    } catch (error) {
+      say("refusal", `refused: ${(error as Error).message}`);
+      return;
+    }
+    inUse = null;
+    await closed();
   }
 
   async function closed() {
@@ -1712,7 +1757,7 @@
 
   /** Whether a modal layer is up. A key never opens a second one over it:
    *  each layer takes Esc on the window, so two open at once close together. */
-  const layered = $derived(settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
+  const layered = $derived(!!inUse || settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
 
   /** The frame's keys (WP-2214 rows 12, 228, 239, 240): ⌘1 and ⌘2 the side
    *  panels, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
@@ -2255,6 +2300,10 @@
     <button class="ghost" class:gone={!busy} disabled={!busy} onclick={stop}
       title={`Stop the run\n${mod}.`}>Stop</button>
   </span>
+  {#if project && stopped}
+    <button class="ib words lost" onclick={() => (inUse = { facts: stopped, stopped: true })}
+      >Not saving</button>
+  {/if}
   <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom}>
     {#if reading}
       {#each reading.items as it (it.id)}
@@ -2292,6 +2341,12 @@
 {#if offer}
   <Recovery draft={offer.draft} savedUtc={offer.savedUtc} moved={offer.moved}
     onrestore={restoreKept} ondiscard={discardKept} onlater={setAsideKept} />
+{/if}
+
+{#if inUse}
+  <InUse facts={inUse.facts} stopped={inUse.stopped}
+    onopen={(how) => open(inUse!.facts.path, how)} onclose={() => (inUse = null)}
+    onleave={leaveStopped} />
 {/if}
 
 {#if settingsOpen}
@@ -2506,6 +2561,12 @@
 
   .run.bad {
     color: var(--bad);
+  }
+
+  /* a state, so the warning ink (gui/STYLE.md) */
+  .lost {
+    flex: none;
+    color: var(--warn);
   }
 
   .stopslot button.gone {

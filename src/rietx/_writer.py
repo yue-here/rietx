@@ -82,6 +82,8 @@ class Writer:
     #: ``"running"``: the process was found.  ``"unknown"``: it is on another
     #: computer, or this platform cannot say.
     state: Literal["running", "unknown"]
+    #: a window's address, ``""`` for a script
+    url: str = ""
 
     @property
     def here(self) -> bool:
@@ -116,6 +118,8 @@ class Claim:
     #: how many holders inside this process share it: a window's fit takes the
     #: claim its window already has
     count: int = 0
+    #: a window's address, so whoever it stops can find it
+    url: str = ""
     #: kept open for its lock; ``None`` where the platform has none
     handle: IO[bytes] | None = None
 
@@ -225,7 +229,7 @@ def other_writer(root: str | Path) -> Writer | None:
         state = "running" if alive else "unknown"
     return Writer(program=str(data.get("program", "")), pid=pid, host=host,
                   user=str(data.get("user", "")), since=float(data["since"]),
-                  state=state)
+                  state=state, url=str(data.get("url", "")))
 
 
 def refusal(root: str | Path, writer: Writer) -> ProjectInUseError:
@@ -244,8 +248,9 @@ def refusal(root: str | Path, writer: Writer) -> ProjectInUseError:
                      "  from rietx.gui import attach\n"
                      f"  live = attach({path!r})\n"
                      "  p = live.copy_project()\n"
-                     "To write it here instead, close the project in that window, then "
-                     "open it again with Project.open.")
+                     "To write it here instead, close the project in that window"
+                     + (f" ({writer.url})" if writer.url else "")
+                     + ", then open it again with Project.open.")
     else:
         lines.append("Wait for it to finish and open the project again with "
                      "Project.open, or work in a copy of the folder.")
@@ -282,7 +287,7 @@ def _publish(claim: Claim) -> None:
         fh.write(json.dumps({
             "program": claim.program, "pid": claim.pid,
             "host": socket.gethostname(), "user": _user(), "since": claim.since,
-            "project": _key(claim.root), "token": claim.token,
+            "project": _key(claim.root), "token": claim.token, "url": claim.url,
             "locked": locked}).encode("utf-8"))
         fh.flush()
         if not locked:
@@ -321,7 +326,7 @@ def check(root: str | Path) -> None:
                 _publish(claim)
 
 
-def hold(root: str | Path, *, program: str | None = None,
+def hold(root: str | Path, *, program: str | None = None, url: str = "",
          take_over: bool = False) -> Claim:
     """Claim ``root`` for this process, or raise :class:`ProjectInUseError`.
 
@@ -336,7 +341,7 @@ def hold(root: str | Path, *, program: str | None = None,
         claim = _mine(root)
         if claim is None:
             claim = Claim(root=root, program=_script_name() if program is None
-                          else program)
+                          else program, url=url)
             _held[_key(root)] = claim
             _publish(claim)
         elif take_over and other_writer(root) is not None:
@@ -344,6 +349,14 @@ def hold(root: str | Path, *, program: str | None = None,
             _publish(claim)
         claim.count += 1
         return claim
+
+
+def readdress(claim: Claim, url: str) -> None:
+    """Put a window's address on a claim it made before it had one."""
+    with _guard:
+        claim.url = url
+        if other_writer(claim.root) is None:
+            _publish(claim)
 
 
 def release(claim: Claim) -> None:
