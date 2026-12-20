@@ -423,11 +423,14 @@ P = 7. Its one note was adopted: the rows are now skipped where every on-data in
 note from WP-2352 stays: Le Bail on the crowded fixtures is still unmeasured, and it is outside
 Part B.
 
-**Measured** (Windows 11, worktree `[dev]`, no jax or torch). Fast selection: running when this entry was first pushed. The 7 added
-tests take 4 s together. The cross-backend row runs `fd`, `numpy+fp32` and the FD-oracle test
-here. Its `jax`, `torch`, `jax+fp32` and `torch+fp32` rows skip for want of the backend, so the
-traced path (`PawleyBlock.penalty_rows` through a frozen dense map) is checked by CI's `[dev,jax]`
-job and the nightly `[torch]` job, not locally. `tests.reader_output`: exit 0, printed text unchanged.
+**Measured** (Windows 11, worktree `[dev]`, no jax or torch). Fast selection, through
+ghostshift's suite queue: 18908 passed, 613 skipped, 31 xfailed in 13.1 min, started once the
+queue found no other suite running. The branch adds 15 cases (7 new tests, 8 cross-backend
+cases). No baseline was measured here, so CI shows the exact +15. The 7 new tests take 0.12 s
+together (this run's junit). The cross-backend row runs `fd`, `numpy+fp32` and the FD-oracle
+test here. Its `jax`, `torch`, `jax+fp32` and `torch+fp32` cases skip for want of the backend,
+so the traced path (`PawleyBlock.penalty_rows` through a frozen dense map) is checked by CI's
+`[dev,jax]` job and the nightly `[torch]` job, not locally. `tests.reader_output`: exit 0, printed text unchanged.
 
 **Settled by Claude** (checked blind; the checker picked the same in each case):
 1. The rows sit inside the Pawley-restraint block, below the restraint matrix, and not in a new
