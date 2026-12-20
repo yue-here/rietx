@@ -3162,9 +3162,10 @@ Measured on rietx at `8627f7915`:
   directory has moved, but `WorktreeRemove` in the session's directory: the tree, or a folder
   inside it once the PowerShell tool has moved there. From that folder a relative script path
   was not found and the tree stayed. A hook process sitting in the tree, or its Git Bash parent,
-  kept Windows from deleting the tree's folder. So the create hook keeps its relative path,
-  and the remove hook takes the exec form, with `${CLAUDE_PROJECT_DIR}` in `args`, and moves
-  out of the tree before it deletes anything.
+  kept Windows from deleting the tree's folder. So both worktree hooks take the exec form, with
+  `${CLAUDE_PROJECT_DIR}` in `args`: the create hook because the reference promises no start
+  directory, the remove hook because a relative path failed. The remove hook also moves out of
+  the tree before it deletes anything.
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the

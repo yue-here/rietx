@@ -2240,16 +2240,35 @@ def test_the_remove_hook_as_configured_runs_from_a_folder_inside_the_tree(
     inside = wt / "sub"
     inside.mkdir()
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(repo if project_dir == "main" else wt)}
-    # A venv's python.exe on Windows is a launcher whose own process would sit in the
-    # folder; the hook is stdlib-only, so the base interpreter runs it as a host's would.
-    python = getattr(sys, "_base_executable", sys.executable)
     done = subprocess.run(
-        [python, *_hook_argv("WorktreeRemove")[1:]],
+        [sys.executable, *_hook_argv("WorktreeRemove")[1:]],
         cwd=inside, input=json.dumps({"worktree_path": str(wt), "cwd": str(inside)}),
         capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
     )
     assert (done.returncode, done.stderr) == (0, "")
     assert not wt.exists()
+
+
+def test_the_remove_hook_does_not_wait_on_its_own_parent_sitting_in_the_tree(
+    repo_with_worktree: tuple[Path, Path]
+) -> None:
+    """A parent process the hook was started from in the tree, such as the Git Bash of the
+    shell form, holds the tree on Windows until the hook exits.  The hook waited its whole
+    20 s for it (CLI 2.1.353, 2026-12-20); git's record goes at the first attempt."""
+    repo, wt = repo_with_worktree
+    parent = "import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:]).returncode)"
+    start = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, "-c", parent, sys.executable, *_hook_argv("WorktreeRemove")[1:]],
+        cwd=wt, input=json.dumps({"worktree_path": str(wt), "cwd": str(wt)}),
+        capture_output=True, text=True, encoding="utf-8",
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(repo)}, timeout=60,
+    )
+    assert done.returncode == 0
+    assert time.monotonic() - start < 10
+    listed = subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"],
+                            capture_output=True, text=True, encoding="utf-8").stdout
+    assert wt.name not in listed
 
 
 def test_the_start_checkout_is_never_read_off_the_project_directory(

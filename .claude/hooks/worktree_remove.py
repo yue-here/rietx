@@ -85,15 +85,20 @@ def main() -> int:
         print("worktree_remove: no worktree_path in payload", file=sys.stderr)
         return 0
     path = Path(raw)
-    root = _main_checkout(Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()))
+    start = Path.cwd()
+    root = _main_checkout(Path(os.environ.get("CLAUDE_PROJECT_DIR") or start))
     os.chdir(root)
     if not _listed(root, path):
         if path.exists():
             print(f"worktree_remove: {path} is not a git worktree; left alone", file=sys.stderr)
         return 0
     ours = Path(_key(root / ".claude" / "worktrees")) in Path(_key(path)).parents
+    # Started inside the tree, a parent that started this hook there (the Git Bash of a
+    # shell-form command) holds it until this hook exits, so waiting cannot help.  The
+    # CLI removed the empty folder git left once the hook had exited (2026-12-20).
+    inside = Path(_key(path)) in (Path(_key(start)), *Path(_key(start)).parents)
 
-    deadline = time.monotonic() + RETRY_SECONDS
+    deadline = time.monotonic() + (0.0 if inside else RETRY_SECONDS)
     error = ""
     while True:
         if _listed(root, path):
