@@ -148,7 +148,7 @@ and set F's leaf share); WP-1030 (why the centred pass replays at the leaf).
 ## Handover log
 
 - **2026-12-20** — the count, by a ghostshift runner; nothing built, and the
-  gate's reading goes to Mike. PR #PRNUM (docs only).
+  gate's reading goes to Mike. PR #2423 (docs only).
 
   An indexing search solves the same cell refinement twice almost never in a
   2-D unit and most of the time in a monoclinic one. In the five real 2-D
