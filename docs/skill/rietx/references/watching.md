@@ -67,9 +67,8 @@ offset)` returns events from a byte offset with the next offset, and
 in the run is the termination view as `print(result)` gives it, which is the
 cheapest way to see how a fit ended without recomputing anything.
 
-The reader constructs nothing on purpose. `Project.open` appends an annotation
-to a project's history before you have done anything, so opening a project to
-look at a run would change the thing you came to look at.
+The reader constructs nothing on purpose, so it also reads a run whose project
+does not open.
 
 *(Measured: WP-1406, against rietx 1.4.0 — `discover` returned the
 run, `read_run` its id, `tail_events` 87 events at offset 30782 with 0 bad
@@ -185,8 +184,8 @@ result, 0.0411 and 0.0613.)*
 
 **9d.11 A person has the project open in `rietx gui`: work in a copy, offer it
 back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit is
-`live.result()` and `live.report()`. Fit in `p = live.copy_project()`: only the
-window writes their folder. Say `live.working("title")`, then
+`live.result()` and `live.report()`. Fit in `p = live.copy_project()`: writing
+to their folder raises `ProjectInUseError`. Say `live.working("title")`, then
 `live.propose(p, "why", title="title", settings=[...])` or `live.no_proposal("title")`.
 Read `.status`. `hold` any value
 you fixed, or their next fit frees it. Then loop on

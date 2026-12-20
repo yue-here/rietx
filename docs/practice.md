@@ -3313,6 +3313,44 @@ recall, and none was run. Cursor's pages had moved to Grok Build's site that wee
 - **An agent that is refused is told why.**
 - They differ on how long a choice lasts and on what a first session starts in.
 
+## A second writer
+
+Read 2026-12-20 for WP-2397 by one agent, through a page fetcher, so no wording is quoted. How a
+program treats a file or project somebody else is writing, and a lock left by a crash.
+
+| Program | What it does at a second writer | After a crash |
+|---|---|---|
+| JupyterLab | compares the file at save; offers Cancel, Reload or Overwrite. Its collaboration add-on merges live (checked (source), checked (manual)) | nothing is locked |
+| marimo | one editor per session; a second tab reads, with a Take over button, and both tabs are told (checked (source)) | nothing is locked |
+| VS Code | compares the file at save; offers Compare or Overwrite. Opening a folder again brings its window to the front (checked (source)) | nothing is locked |
+| Word, Excel | an owner file with the user's name; read-only, a copy, or notify (checked (manual)) | the owner file is deleted by hand |
+| LibreOffice | a lock file beside the document; read-only, notify or open anyway (checked (source)) | the same user, host and profile is taken as its own leftover; anyone else's is asked about |
+| Emacs | a lock naming user, host, process and boot, taken at the first change; steal, go on or quit (checked (source)) | a dead process on this host is cleared without asking; another host is always taken as live |
+| Vim | a swap file naming user, host and process; read-only, edit anyway, recover or quit (checked (manual)) | delete is offered only where the process seems dead |
+| SQLite | an OS lock for the length of a transaction; the second writer gets an error, and one that read an older state must start again (checked (manual)) | the next opener rolls the half-done write back; advises against network disks |
+| git | a lock file; the command fails and names the file (checked (source)) | removed by hand |
+| HDF5 | an OS lock; opening fails (checked (manual)) | the kernel drops the lock; a flag left in the file is cleared by a tool |
+| GSAS-II | not found; a save replaces the project file, with numbered backups (source, read in part) | nothing is locked |
+| TOPAS | no lock documented; its editor reloads a changed file (manual) | not found |
+| FullProf | not found | not found |
+
+A log cut short by a crash: Redis drops a torn last record with a warning, and refuses to start on
+damage in the middle. SQLite's WAL is read up to its first bad record, and LevelDB skips a torn
+tail, both without a word. RocksDB lets the caller choose between the two. journald keeps the
+damaged file under another name.
+
+### Practice adds up to
+
+- A file names the holder and an OS lock dies with it. Neither alone is enough.
+- A reader is never refused by an editor. A library returns an error on the write.
+- Interactive programs offer a way past the lock and name the holder. None clears another
+  computer's lock unasked.
+- Nothing solves a synced folder. The programs that cope compare the file before they write.
+- A torn last record is dropped. Whether damage in the middle is an error varies, and the one that
+  says what it dropped, Redis, makes it one.
+
+rietx follows all five (WP-2397).
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
@@ -3432,3 +3470,11 @@ Tests an agent writes for its own code (WP-2374, read 2026-12-16):
 - Read through a page fetcher cut at about 40 000 characters, by three agents: https://arxiv.org/html/2510.20270v1 ; https://metr.org/blog/2025-06-05-recent-reward-hacking ; https://arxiv.org/html/2607.01213v1 ; https://arxiv.org/html/2410.21136v1 ; https://arxiv.org/html/2412.14137v1 ; https://arxiv.org/html/2409.09464 (v3) ; https://arxiv.org/html/2610.11835 ; https://arxiv.org/html/2612.22284 ; https://arxiv.org/html/2611.23334 ; https://arxiv.org/html/2606.20158 ; https://code.claude.com/docs/en/best-practices
 - Abstract only: https://arxiv.org/abs/2610.35297 (its HTML page returned 404)
 - Search excerpts only, none read: arXiv:2607.05031; arXiv:2312.13010; arXiv:2501.12862; arXiv:2402.13521; Knight & Leveson (1986), doi 10.1109/TSE.1986.6312924; Kanewala & Bieman (2014), arXiv:1804.01954; the Claude Opus 4 and Sonnet 4 system card; Beck's newsletter; dev.to/chrisships
+
+A second writer (WP-2397, read 2026-12-20, through a page fetcher):
+
+- `jupyterlab/jupyterlab` `packages/docregistry/src/context.ts`; https://jupyterlab-realtime-collaboration.readthedocs.io ; `marimo-team/marimo` pull request 9746; `microsoft/vscode` `src/vs/platform/files/common/fileService.ts`, `windowsFinder.ts`, `textFileSaveErrorHandler.ts`, issue 47926
+- Microsoft KB 313472 and the support team's "definitive locked file" post; LibreOffice `svl/source/misc/documentlockfile.cxx`, `lockfilecommon.cxx`, `sfx2/source/doc/docfile.cxx`, `uui/inc/strings.hrc`
+- Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page at support.hdfgroup.org
+- GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
+- Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245

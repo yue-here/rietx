@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .. import _writer
 from .._nearmiss import check_choice
 from ..crystallography.twins import (
     carry_action_constraints,
@@ -41,10 +42,13 @@ from ..schemas.migrate import (
 )
 from ..schemas.pattern import PatternData
 from .store import (
+    LogEnd,
     append_record,
     fingerprint,
     read_numbered_records,
     refuse_existing_log,
+    set_aside,
+    torn_file,
     write_records,
 )
 
@@ -243,6 +247,21 @@ def _earlier_tree_skipped(path: str | Path, n_trees: int, loaded_from: int,
         value=float(n))
 
 
+def _last_line_skipped(path: str | Path, lineno: int, torn: bytes) -> Diagnostic:
+    """The ``HISTORY_LAST_LINE_SKIPPED`` note for a log that ends mid-record."""
+    size = f"{len(torn)} byte" + ("" if len(torn) == 1 else "s")
+    return Diagnostic(
+        level="warning", code="HISTORY_LAST_LINE_SKIPPED",
+        message=(f"{path} ends in half a line (line {lineno}, {size}): a program "
+                 "was stopped while it wrote it, or the file was not copied whole. "
+                 "Every line before it was read. What the half line would have "
+                 "recorded is not in this history."),
+        suggestion=("Check the last step, and run again what is missing after it. "
+                    "The next write moves the half line to "
+                    f"{torn_file(path).name} beside the log, and nothing is deleted."),
+        value=float(len(torn)))
+
+
 class RefinementTree:
     """A record of every state a refinement passed through, and how.
 
@@ -262,6 +281,9 @@ class RefinementTree:
         self._marks: dict[str, str] = {}
         self._in_call = False
         self._call: str | None = None
+        #: where this process left the log, so a second writer is met at the
+        #: next append rather than written over (WP-2397)
+        self._end = LogEnd()
 
     # -- construction ---------------------------------------------------
     @classmethod
@@ -294,7 +316,7 @@ class RefinementTree:
         )
         tree = cls(header, path=path)
         if tree.path is not None:
-            append_record(tree.path, HistoryRecord(record="header", header=header))
+            tree._append(HistoryRecord(record="header", header=header))
         return tree
 
     @classmethod
@@ -341,13 +363,20 @@ class RefinementTree:
         committed on the loaded tree lands at the end of the file, inside the
         last tree, so only that choice reloads with the node in it.  Merging
         the trees, as those releases read them, held each restarted id twice.
+
+        A log whose **last** line is half a record opens without it, said once
+        as ``HISTORY_LAST_LINE_SKIPPED`` (WP-2397): a process stopped while it
+        wrote that line.  The load changes nothing on disk.  The next append
+        moves the half line to a file beside the log first.  A malformed line
+        anywhere else still raises.
         """
+        end = LogEnd()
         header: TreeHeader | None = None
         header_line = 0
         pending: list[HistoryNode | Annotation] = []
         earlier: list[tuple[TreeHeader, int, int, int]] = []
         last_line = 0
-        for lineno, rec in read_numbered_records(path):
+        for lineno, rec in read_numbered_records(path, end=end):
             if rec.record == "header" and rec.header is not None:
                 if header is not None:
                     earlier.append((header, header_line, last_line, sum(
@@ -383,10 +412,13 @@ class RefinementTree:
         notes.extend(_tie_stored_cells(pending))
         notes.extend(_merge_stored_twins(pending))
         notes.extend(_stored_atom_references(pending))
+        if end.torn:
+            notes.append(_last_line_skipped(path, last_line + 1, end.torn))
         if diagnostics is not None:
             diagnostics.extend(notes)
 
         tree = cls(header, path=path)
+        tree._end = end
         for item in pending:
             if isinstance(item, HistoryNode):
                 tree.nodes[item.id] = item
@@ -411,6 +443,26 @@ class RefinementTree:
             yield
         finally:
             self._in_call = False
+    def _append(self, record: HistoryRecord) -> None:
+        """Write one record, before the tree in memory takes it: a step that
+        could not be written is not in the tree either."""
+        if self.path is None:
+            return
+        self._check_writer()
+        append_record(self.path, record, end=self._end)
+
+    def _check_writer(self) -> None:
+        """Raise ``ProjectInUseError`` when another program writes this log.
+
+        Two questions (:mod:`rietx._writer`): does somebody else hold the
+        project, and did anybody write the log since this process read it.
+        """
+        if self.path is None:
+            return
+        root = _writer.project_root_of(self.path)
+        if root is not None:
+            _writer.check(root)
+        self._end.check(self.path)
 
     def add(self, *, parents: Sequence[str], action: NodeAction,
             state: RefinementState, metrics: NodeMetrics | None = None,
@@ -435,11 +487,10 @@ class RefinementTree:
             created_utc=_utcnow(),
             notes=dict(notes),
         )
+        self._append(HistoryRecord(record="node", node=node))
         self.nodes[node.id] = node
         self.order.append(node.id)
         self.refs[HEAD] = node.id  # committing advances HEAD, as in git
-        if self.path is not None:
-            append_record(self.path, HistoryRecord(record="node", node=node))
         return node
 
     def annotate(self, node_id: str, *, label: str | None = None,
@@ -448,9 +499,8 @@ class RefinementTree:
                  refs: dict[str, str] | None = None) -> None:
         ann = Annotation(node_id=self.resolve(node_id), label=label,
                          scores=scores or {}, notes=notes or {}, refs=refs or {})
+        self._append(HistoryRecord(record="annotation", annotation=ann))
         self._apply_annotation(ann)
-        if self.path is not None:
-            append_record(self.path, HistoryRecord(record="annotation", annotation=ann))
 
     def _apply_annotation(self, ann: Annotation) -> None:
         self.refs.update(ann.refs)
@@ -469,6 +519,8 @@ class RefinementTree:
         self.annotate(node_id, refs={name: self.resolve(node_id)})
 
     def set_head(self, node_id: str) -> None:
+        if self.resolve(node_id) == self.head:
+            return          # a reload already resumes here, so opening writes nothing
         self.annotate(node_id, refs={HEAD: self.resolve(node_id)})
 
     # -- queries --------------------------------------------------------
@@ -676,5 +728,10 @@ class RefinementTree:
         return recs
 
     def save(self, path: str | Path) -> None:
+        if self.path is not None and Path(path) == self.path:
+            self._check_writer()
+            if self._end.torn:      # the rewrite below would drop it
+                set_aside(self.path, self._end.torn)
         write_records(path, self.records())
         self.path = Path(path)
+        self._end = LogEnd(size=self.path.stat().st_size)

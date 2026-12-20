@@ -16,10 +16,12 @@ import time
 
 import pytest
 
+from rietx._writer import ProjectInUseError
 from rietx.gui import AttachError, GuiError, attach
 from rietx.gui.attached import (
     MADE_BY_NOTE,
     PERSON,
+    PROPOSAL_ANSWER_NOTE,
     TITLE_MAX,
     WAIT_MAX,
     WAITING,
@@ -61,6 +63,7 @@ COMMITS = {
     ("POST", "/api/structure/aniso"): lambda s: {"path": "phases.0.atoms.0", "on": True},
     ("POST", "/api/structure/position"): lambda s: {
         "atom": "phases.0.atoms.4", "xyz": [0.33, 0.48, 0.25]},
+    ("POST", "/api/structure/method"): lambda s: {"phase": 0, "method": "pawley"},
     ("POST", "/api/structure/symmetry"): lambda s: {
         "phase": 0, "space_group": "P 63", "cell": None},
     ("POST", "/api/index/adopt"): lambda s: {"candidate": 0},
@@ -547,6 +550,32 @@ def test_an_agent_is_told_when_the_window_has_another_project(window, tmp_path):
         with pytest.raises(AttachError, match="attach"):
             call()
     assert session.agent()["attached"] is False
+
+
+def test_a_window_that_lost_the_project_takes_no_proposal(window):  # noqa: F811
+    """WP-2397's one writer: the agent's copy is its own to write, and its
+    offer is refused with the window's own words once another program has the
+    project. Nothing lands in a log somebody else is writing."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.fit()      # beside an open window, which holds only its own folder
+    out = live.propose(copy, "w", title="One")
+    _edit(copy, 0.003)
+    n = len(session.project.history)
+    # another reading of the folder, which writes a step the window has not seen
+    _edit(Project.open(session.project.path), 0.004)
+    with pytest.raises(AttachError, match="Your copy is safe") as exc:
+        live.propose(copy, "w", title="Two")
+    assert exc.value.code == "PROJECT_CHANGED"
+    for body in ({"node_id": out.node, "answer": "accept"},
+                 {"node_id": out.node, "answer": "decline"}):
+        with pytest.raises((GuiError, ProjectInUseError)) as refused:
+            session.agent_answer(body)      # the server says both as a 409
+        assert refused.value.code == "PROJECT_CHANGED"
+    assert len(session.project.history) == n
+    assert PROPOSAL_ANSWER_NOTE not in session.project.history[out.node].notes
+    assert session.run_state()["state"] == "idle"
 
 
 def test_auto_asks_while_the_agent_has_something_unread(window):  # noqa: F811

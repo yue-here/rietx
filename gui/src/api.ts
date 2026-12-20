@@ -8,11 +8,14 @@
  * toast) and `NO_RESULT` / `NO_PROJECT` (an empty state, not an error).
  */
 
+import { refused } from "./next/inuse";
+
 export class ApiError extends Error {
   code: string;
   status: number;
   where: string[];
-  details: Array<{ line?: number; message: string; where?: string; text?: string }>;
+  /** per refusal code; `PROJECT_IN_USE` carries one `InUseFacts` */
+  details: any[];
 
   constructor(status: number, payload: any) {
     const error = payload?.error ?? {};
@@ -48,7 +51,12 @@ async function call(method: string, path: string, body?: unknown): Promise<any> 
   } catch {
     payload = { error: { code: "BAD_RESPONSE", message: text.slice(0, 200) } };
   }
-  if (!response.ok) throw new ApiError(response.status, payload);
+  if (!response.ok) {
+    const error = new ApiError(response.status, payload);
+    if (["PROJECT_IN_USE", "PROJECT_CHANGED"].includes(error.code)
+        && !(body && typeof body === "object" && "ui" in body)) refused.inUse?.(error.details[0]);
+    throw error;
+  }
   return payload;
 }
 
@@ -194,7 +202,10 @@ export const api = {
     call("GET", path ? `/api/fs?path=${encodeURIComponent(path)}` : "/api/fs"),
 
   project: () => call("GET", "/api/project"),
-  openProject: (path: string) => call("POST", "/api/project/open", { path }),
+  /** `how`: a working copy, or taking the project over from the window that
+   *  has it; without either a project in use is refused (WP-2397). */
+  openProject: (path: string, how: { copy?: boolean; take_over?: boolean } = {}) =>
+    call("POST", "/api/project/open", { path, ...how }),
   patchProject: (settings: Record<string, unknown>) => call("POST", "/api/project", settings),
   /** A flush a client may call and never must: every settings verb already
    *  saved and the model was on disk the moment its node was appended. */
