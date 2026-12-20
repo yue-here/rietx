@@ -5604,7 +5604,13 @@ class GuiSession:
         if view is not None:
             # a zoom's ends are pixel arithmetic (32.739999999999995); a
             # thousandth of a degree is under any step a diffractometer takes
-            view = [round(v, 3) for v in _pair(view, "two_theta")]
+            view = _pair(view, "two_theta")
+            if len(view) != 2 or not all(
+                    isinstance(v, (int, float)) and not isinstance(v, bool)
+                    and math.isfinite(v) for v in view):
+                raise GuiError(f"'two_theta' takes two numbers, got {list(view)!r}",
+                               where=["two_theta"])
+            view = [round(v, 3) for v in view]
         with self._cond:
             p = self._need_project()
             self._desk.send("note", len(p.history), text=text, two_theta=view,

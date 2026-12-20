@@ -422,6 +422,9 @@ def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
     now = session.agent()
     assert now["notes"][0]["read"] is True and now["agent"]["state"] == "read"
     assert now["agent"]["heard"] == "note"
+    for odd in (["30", 35], [30, None], [30, 31, 32]):  # refused by name, never a 500
+        with pytest.raises(GuiError, match="two_theta"):
+            session.agent_note({"text": "x", "two_theta": odd})
     live.working("Looking near 32 degrees")
     assert session.agent()["agent"]["title"] == "Looking near 32 degrees"
     live.finish_without_proposal("Nothing near 32 degrees")
