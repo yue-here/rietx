@@ -552,8 +552,8 @@ def test_six_numbers_with_no_volume_are_refused(cell):
 ], ids=["NaN volume", "finite input volume", "control"])
 def test_a_re_set_whose_float64_numbers_lost_the_lattice_is_refused(cell, rows, lost):
     """A unimodular re-set with elements in the hundreds puts the cell's angles
-    within a few hundredths of a degree of 0° or 180°, where float64 no longer
-    fixes the lattice.  Which of the two checks fires depends on the platform's
+    near 0° or 180° (0.01° away in the first case, 0.95° in the second), where
+    float64 no longer fixes the lattice.  Which of the two checks fires depends on the platform's
     rounding of the input volume, so the test asks only that one does."""
     from rietx.crystallography.lattice import direct_metric_tensor
     from rietx.indexing.reduce import _cell_from_metric

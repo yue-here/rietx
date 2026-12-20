@@ -247,16 +247,16 @@ def reduce_cell(cell: tuple[float, ...], centring: str = "P", *,
     cell in one more pass where the input's own float64 metric fixes it.
 
     **Raises** ``ValueError`` where the six numbers no longer fix a lattice
-    in float64 (issue #2283), which a basis re-set by integer matrices with
-    elements in the hundreds, or angles within a few tenths of a degree of 0°
-    or 180°, can do.  Two ways, each a failure that already happens and
-    neither a bound: the input's volume is not finite and positive (before
-    any work; ε would be NaN and fail every comparison), or the reduction
-    comes back as a cell whose own volume is not (the input's volume can be
-    finite and wrong).  Before this the cell came back unreduced, or as a
-    cell thousands of Å long, with nothing said.  The fix is the caller's:
-    give the cell in a less oblique basis, for instance reduce it before the
-    change of basis that made it oblique.
+    in float64 (issue #2283), which angles near 0° or 180°, as a re-set by
+    integer matrices with elements in the hundreds gives, can do.  Two ways,
+    each a failure that already happens and neither a bound: the input's
+    volume is not finite and positive (before any work; ε would be NaN and
+    fail every comparison), or the reduction comes back as a cell whose own
+    volume is not (the input's volume can be finite and wrong).  Before this
+    the cell came back unreduced, or as a cell thousands of Å long, with
+    nothing said.  The fix is the caller's: give the cell in a less oblique
+    basis, for instance reduce it before the change of basis that made it
+    oblique.
     """
     import gemmi
 
@@ -305,8 +305,8 @@ def _refuse_lost_lattice(cell, volume: float, reduced_volume: float | None = Non
         raise ValueError(
             f"reduce_cell: cell {six(cell)} has volume {volume:.6g}, so these six numbers "
             f"describe no lattice in float64: either the three angles close no cell, or "
-            f"the basis is so oblique (angles within a fraction of a degree of 0° or "
-            f"180°) that rounding has lost it. {fix}")
+            f"the basis is so oblique (angles near 0° or 180°, as a re-set by integer "
+            f"matrices with elements in the hundreds gives) that rounding has lost it. {fix}")
     if reduced_volume is not None and not (np.isfinite(reduced_volume) and reduced_volume > 0.0):
         raise ValueError(
             f"reduce_cell: cell {six(cell)} (volume {volume:.6g}) reduced to {six(reduced)}, "
