@@ -60,6 +60,9 @@ threshold or automatic action to the package.
 
 ### Inherited
 
+- **Done 2026-12-20: the entry below, in full.** Its two scripts were four of eight such writes. The task "Every
+  script a bare `python3` runs keeps LF on Python 3.9" lists all eight and the guard. Delete the entry with this
+  line once both this branch and PR #2432, which appends to it, have merged.
 - **From WP-2399, 2026-12-20: this WP's `newline="\n"` breaks scripts that a Mac runs with its
   own Python 3.9.** `Path.write_text` takes `newline=` from Python 3.10. The bare `python3` calls
   that reach it are the WP index's merge driver (`.claude/hooks/wp_index.py`, so an index merge
@@ -110,7 +113,9 @@ threshold or automatic action to the package.
 - [x] Every script a bare `python3` runs keeps LF on Python 3.9, the Mac's own (§ Inherited): eight writes in seven
   scripts write bytes instead of `write_text(newline=)`, which 3.9 lacks. They are the Stop hook's nudge stamp, the
   claim file, the WP index and its merge driver, the issue-review backlog, the GUI build's vendor and build-info
-  steps, and the Lite wheel builder's `pyproject.toml` patch
+  steps, and the Lite wheel builder's `pyproject.toml` patch. `test_portability.py` fails on syntax, a keyword
+  or a module newer than 3.9 in those scripts: `.claude/`, `gui/scripts/`, and any script a committed file says
+  to run as `python3 <path>.py`
 - [ ] Windows sessions read as live or dormant in `wp_claim.py status`, not `unknown`. Open: on 2026-12-20 every
   live session's `~/.claude/sessions/<pid>.json` (Claude Code 2.1.353, desktop app) named a `cwd`, and
   `procStart` is the process's creation time as a Windows FILETIME (within 1 s of the file's `startedAt`), which
