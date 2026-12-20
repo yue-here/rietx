@@ -4,7 +4,7 @@ import { EXPORT_KINDS, FOREIGN_ROW, PROGRAMS, type Entry, type MenuItem, type Me
          shortcut } from "./filemenu";
 
 const OPEN: MenuState = {
-  hasProject: true, busy: false, hasResult: true, nPhases: 2, mode: "rietveld",
+  hasProject: true, busy: false, hasResult: true, nPhases: 2, method: "rietveld", hasAtoms: true,
   recent: [{ path: "/w/a.rex", name: "a.rex" }, { path: "/w/b.rex", name: "b.rex" },
            { path: "/w/gone.rex", name: "gone.rex", missing: true }],
   current: "/w/a.rex", mac: true,
@@ -82,8 +82,12 @@ describe("the File menu", () => {
     // the instrument profile is answered from the project, fit or no fit
     expect(exportBlocked(k("instrument_profile"), { ...OPEN, hasResult: false })).toBeUndefined();
     expect(exportBlocked(k("qpa"), { ...OPEN, nPhases: 1 })).toBe("One phase: nothing to quantify");
-    expect(exportBlocked(k("qpa"), { ...OPEN, mode: "lebail" }))
+    expect(exportBlocked(k("qpa"), { ...OPEN, method: "lebail" }))
       .toBe("Phase fractions need a Rietveld fit");
+    expect(exportBlocked(k("qpa"), { ...OPEN, method: "pawley" }))
+      .toBe("Phase fractions need a Rietveld fit");
+    // a phase on Pawley beside a Rietveld one leaves the Rietveld fractions
+    expect(exportBlocked(k("qpa"), { ...OPEN, method: "mixed" })).toBeUndefined();
     expect(exportBlocked(k("html"), { ...OPEN, busy: true })).toBe("A run is in flight");
     // the series table needs a series answer and no fit (WP-2243 task 12)
     expect(exportBlocked(k("series_table"), OPEN)).toBe("Run a series first");
@@ -146,9 +150,12 @@ describe("the File menu", () => {
     // the dialog picks among the four, in this order
     expect(PROGRAMS.map((k) => k.program)).toEqual(["TOPAS", "FullProf", "GSAS-II", "GSAS"]);
     const k = EXPORT_KINDS.find((e) => e.kind === "fullprof")!;
-    expect(exportBlocked(k, { ...OPEN, mode: "pawley" })).toBe("Needs a Rietveld project");
+    // a phase on Pawley keeps its atoms, so there is a structure to write (WP-2393)
+    expect(exportBlocked(k, { ...OPEN, method: "pawley" })).toBeUndefined();
+    expect(exportBlocked(k, { ...OPEN, method: "pawley", hasAtoms: false }))
+      .toBe("A phase has a cell and no atoms");
     expect(exportBlocked(k, { ...OPEN, busy: true })).toBe("A run is in flight");
-    expect(item(fileMenu({ ...OPEN, mode: "lebail" }), "export").sub!
+    expect(item(fileMenu({ ...OPEN, method: "lebail" }), "export").sub!
       .find((e) => e !== "-" && e.id === FOREIGN_ROW)).toMatchObject({
         disabled: true, title: "Needs a Rietveld project" });
   });

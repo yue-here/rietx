@@ -18,9 +18,11 @@ works there with the whole Python API, and offers what it found::
     p.fit()
     live.propose(p, "Lorentzian size freed: the 2theta tails fit")
 
-:meth:`AttachedGui.propose` adds the steps to the person's history as a branch
-and leaves the working state where it was.  The person compares it and takes it
-with **Make current**, or leaves it.
+:meth:`AttachedGui.propose` adds the steps to the person's history as a branch.
+The person chooses in the window what happens next (WP-2392).  In approval mode
+their working state stays where it was, and they accept the branch or decline it.
+In auto mode the window makes it current, and they can go back.
+:attr:`AttachedGui.proposal_mode` says which, and nothing here can change it.
 
 **How the window is found.**  ``rietx gui`` writes one record per server under
 the state directory, readable by its owner alone, with the address and the
@@ -59,6 +61,28 @@ SERVERS_DIR_NAME = "servers"
 #: because a field is a stored-format change.
 PROPOSED_NOTE = "proposed"
 PROPOSED_FROM_NOTE = "proposed_from"
+#: The settings the offered step was fitted under that are not the person's,
+#: by name, on the step offered; and what became of it, absent while it waits
+#: (WP-2392).  ``accepted``: it was made current, by Accept, by auto or by a move
+#: to its step.  ``declined``: by Decline or Go back.
+PROPOSED_SETTINGS_NOTE = "proposed_settings"
+PROPOSAL_ANSWER_NOTE = "proposal_answer"
+
+#: What a window does with a proposal.  The person sets it, in the window.
+AgentMode = Literal["approval", "auto"]
+
+#: Why a proposal waits, as its author is told (:attr:`Proposal.waiting_because`).
+WAITING = {
+    "approval": "the window is in approval mode, so the person decides",
+    "running": "the window is in auto mode, and the person's own fit was running "
+               "when you proposed, so it asks them",
+    "unapplied": "the window is in auto mode, and the person has typed edits they "
+                 "have not applied, so it asks them",
+    "moved": "the window is in auto mode, and the person has gone on to another "
+             "step since the one your copy started from, so it asks them",
+    "declined": "the window is in auto mode, and your steps go on from a proposal "
+                "the person declined or went back from, so it asks them",
+}
 
 _SETTINGS = ("mode", "two_theta_limits", "excluded_regions")
 
@@ -211,11 +235,13 @@ class Proposal:
     #: are not the person's, as ``[theirs, yours]``.  Make current does not
     #: change their project's, so their next fit uses their own.
     settings_differ: dict[str, Any]
-    #: Where the proposal stands.  ``"waiting"``: the person has not taken it,
-    #: and their fit has not moved.  It is the one state this version has.
-    #: WP-2392 adds the mode in which the window takes a proposal by itself,
-    #: and with it ``"accepted"``.
-    status: Literal["waiting"]
+    #: ``"current"``: the window is in auto mode and made it current, so the
+    #: person's working state is ``node``.  ``"waiting"``: their working state
+    #: has not moved, and they will accept or decline it.  This is the answer at
+    #: the moment of proposing; ``print(attach())`` says what became of it.
+    status: Literal["waiting", "current"]
+    #: Why it waits, in a sentence; ``None`` when it is current.
+    waiting_because: str | None
 
     def __str__(self) -> str:
         lines = [f"proposed as {self.node}, a branch of {len(self.nodes)} "
@@ -227,8 +253,13 @@ class Proposal:
         for name, (theirs, yours) in self.settings_differ.items():
             lines.append(f"  your copy's {name} is {yours!r} and theirs {theirs!r}; "
                          "their next fit uses their own, so tell them")
-        lines.append(f"  {self.status} for the person: their working state has not "
-                     "moved. They see it under History and take it with Make current")
+        if self.status == "current":
+            lines.append(f"  current: the window is in auto mode, so {self.node} is "
+                         "now the person's working state. They can go back to their "
+                         "own step")
+        else:
+            lines.append(f"  waiting: {self.waiting_because}. Their working state has "
+                         "not moved, and the window shows them the proposal")
         return "\n".join(lines)
 
 
@@ -261,6 +292,10 @@ class AttachedGui:
     nodes: list[dict]
     #: ``"idle"``, ``"running"`` or ``"cancelling"``.
     running: str
+    #: ``"approval"``: a proposal waits for the person.  ``"auto"``: the window
+    #: makes it current as it lands.  The person sets it in the window, and a
+    #: script cannot.
+    proposal_mode: AgentMode
     #: The project's ``mode``, ``two_theta_limits`` and ``excluded_regions``,
     #: which their next fit uses.
     settings: dict[str, Any]
@@ -277,6 +312,7 @@ class AttachedGui:
         return cls(url=url, path=Path(_call(url, "GET", "/api/version")["project"]),
                    head=tree["head"], nodes=tree["nodes"],
                    running=_call(url, "GET", "/api/run/state")["state"],
+                   proposal_mode=_call(url, "GET", "/api/agent")["mode"],
                    settings={k: doc["doc"][k] for k in _SETTINGS},
                    unapplied=_call(url, "GET", "/api/recovery")["draft"],
                    scratch_of=doc.get("scratch_of"))
@@ -311,8 +347,18 @@ class AttachedGui:
                          "copy_project() does not carry them (see .unapplied)")
         for n in self.nodes:
             if PROPOSED_NOTE in n["notes"]:
-                taken = "taken" if self._on_head_line(n["id"]) else "not taken"
-                lines.append(f"  proposed {n['id']} ({taken}): {n['notes'][PROPOSED_NOTE]}")
+                on_line = self._on_head_line(n["id"])
+                # taken outside a window (`ref.checkout`), it has no answer
+                answer = n["notes"].get(PROPOSAL_ANSWER_NOTE,
+                                        "accepted" if on_line else "waiting")
+                if answer == "accepted":
+                    answer = "current" if on_line else "was current, and they left it"
+                lines.append(f"  proposed {n['id']} ({answer}): "
+                             f"{n['notes'][PROPOSED_NOTE]}")
+        lines.append("  " + {
+            "approval": "approval mode: a proposal waits for the person to accept it",
+            "auto": "auto mode: the window makes a proposal current as it lands",
+        }[self.proposal_mode] + " (theirs to set, in the window)")
         lines.append("  result() and report() read the fit on their screen; "
                      "copy_project() is a Project of your own; propose(p, why) offers "
                      "it back")
@@ -381,12 +427,16 @@ class AttachedGui:
                 node: str = "head") -> Proposal:
         """Offer your copy's step ``node`` to the person, as a branch.
 
-        ``project`` is what :meth:`copy_project` returned, or its path.  ``why`` is the
-        sentence the person reads beside the branch.  The steps between their
-        history and ``node`` are added to it, and their working state stays
-        where it is.  Raises :class:`AttachError` while a fit runs in the
-        window, for a copy of another project, and for a step they already
-        have.
+        ``project`` is what :meth:`copy_project` returned, or its path.  ``node``
+        is the step your copy stands at unless you name one, so name it after a
+        side trial.  ``why`` is the sentence the person reads in the window's
+        notice and beside the step, so say it in one.  The steps between their
+        history and ``node`` are added to it.  In approval mode their working
+        state stays where it is.  In auto mode it moves to ``node``, unless
+        :attr:`Proposal.waiting_because` says why the window asks them instead.
+        A fit running in the window is waited for.  Raises :class:`AttachError`
+        when that fit goes on past a minute, for a copy of another project, and
+        for a step they already have.
         """
         path = Path(getattr(project, "path", project)).resolve()
         if hasattr(project, "save") and path != self.path.resolve():

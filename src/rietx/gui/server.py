@@ -288,6 +288,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/structure3d"): _structure3d,
     ("PATCH", "/api/structure"): lambda s, q, b: s.structure_patch(b),
     ("POST", "/api/structure/aniso"): lambda s, q, b: s.structure_aniso(b),
+    # one phase between Rietveld and Pawley (WP-2393)
+    ("POST", "/api/structure/method"): lambda s, q, b: s.structure_method(b),
     # a typed coordinate, projected onto the site's DOFs (WP-1215) — a
     # ``set_value`` node rather than a model edit, since a position reaches
     # theta as displacements and changes nothing the table *contains*
@@ -371,6 +373,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/history/curves"): _history_curves,
     # steps made in a copy of the project, added as a branch (WP-2390)
     ("POST", "/api/history/propose"): lambda s, q, b: s.history_propose(b),
+    # what the window does with one, and the person's answer (WP-2392)
+    ("GET", "/api/agent"): lambda s, q, b: s.agent(),
+    ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),
+    ("POST", "/api/agent/answer"): lambda s, q, b: s.agent_answer(b),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),
     ("POST", "/api/history/branch"): lambda s, q, b: s.history_branch(b),
     ("POST", "/api/history/tag"): lambda s, q, b: s.history_tag(b),
@@ -384,6 +390,12 @@ for _kind in sorted(EXPORT_DEFAULTS):
     ROUTES[("POST", f"/api/export/{_kind}")] = (
         lambda s, q, b, _k=_kind: s.export(_k, b))
 del _kind
+
+#: The routes that are the person's to call, so a script is refused (WP-2392).
+#: A browser says where a POST came from and a script does not, so this stops an
+#: agent that found the route and means no harm.  It is no lock: a program can
+#: send the header, until every route asks for a key (WP-2390 row D).
+PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer")})
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
@@ -478,7 +490,7 @@ def _handler(session: GuiSession, holder: dict):
             return self.rfile.read(length) if length else b""
 
         def _origin_ok(self) -> bool:
-            """Reject cross-site drivers; a same-origin fetch sends no Origin.
+            """Reject cross-site drivers; a same-origin GET sends no Origin.
 
             The check is the one thing standing between a localhost API and any
             page the user happens to have open, since a browser will resolve a
@@ -539,9 +551,17 @@ def _handler(session: GuiSession, holder: dict):
                         options=_upload_options(query)))
                     return
                 handler = ROUTES.get((method, path))
+                if ((method, path) in PERSON_ROUTES
+                        and not self.headers.get("Origin")):
+                    raise GuiError(
+                        "the person decides this, in the window. A script reads "
+                        "the mode from attach().proposal_mode and cannot set it "
+                        "or answer a proposal", code="PERSON_ONLY", status=403)
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
                     answer = handler(session, query, body)
+                    if method != "GET":
+                        session.wake()
                     if isinstance(answer, Packed):
                         self._send(answer.to_bytes(_dumps), PACKED_MEDIA_TYPE)
                     else:

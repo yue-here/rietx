@@ -374,8 +374,8 @@
   async function pick(name: string) {
     const before = snapshot();
     if (await put({ preset: name })) {
-      say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, p.doc.mode))`,
-          `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, p.doc.mode))`);
+      say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`,
+          `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`);
       history.record(before);
       typing = "";
       undoTick += 1;
