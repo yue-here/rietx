@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-19 — the workflow and both test suites run on Windows, the fast suite in ~15 min; the desktop app starts and archives a session in a worktree; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
+Milestone: unscheduled · Status: 🔄 2026-12-20 — the workflow and both test suites run on Windows, the jax rows included, and every script writes LF; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
 Track: The repo's own process
 Depends on: —
 
@@ -71,7 +71,8 @@ threshold or automatic action to the package.
 
 - Live-session detection *on* Windows. No supported call reads another process's cwd there,
   and Claude Code's `~/.claude/sessions/<pid>.json` records no cwd. This WP makes the probe
-  say it could not look.
+  say it could not look. *Superseded in part 2026-12-20:* the session files of Claude Code
+  2.1.353 do carry a `cwd`, so detection is now an open task below rather than a non-goal.
 - Upgrading the machine's Git (2.38+ is needed by `tests/merge_replay.py`'s
   `merge-tree --write-tree`); that is the machine's, not the repo's.
 - The parallel-load failures seen once (three `test_examples.py` guide scripts and the
@@ -94,6 +95,28 @@ threshold or automatic action to the package.
   workers each starting 24 OpenBLAS threads made the fast suite's slowest files run 10-20x their CI time
 - [x] Archiving a session on Windows removes its worktree: the remove hook retries for 20 s, and once git has
   dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself
+- [x] The jax rows run on Windows: `conftest.py` turns jax's on-disk compilation cache off there, since writing an
+  entry overflows the interpreter's stack and kills the process
+- [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API
+  list, the release notes, the alarm pin, the Vale vocabulary, the form-factor table and the theme's stylesheet among
+  them; the fixture-generator guard now reads every committed script outside `src/`, `examples/` and `docs/wp/`
+- [ ] Windows sessions read as live or dormant in `wp_claim.py status`, not `unknown`. Open: on 2026-12-20 every
+  live session's `~/.claude/sessions/<pid>.json` (Claude Code 2.1.353, desktop app) named a `cwd`, and
+  `procStart` is the process's creation time as a Windows FILETIME (within 1 s of the file's `startedAt`), which
+  a stdlib `ctypes` call (`GetProcessTimes`) can compare to rule out a reused pid. Not built, because one fact is unmeasured: whether that `cwd` follows `EnterWorktree`
+  mid-session or stays where the session started. If it stays, a CLI session that entered a tree would leave the
+  tree reading `dormant`, the false answer `unknown` exists to prevent. Measure it first: start a CLI session in
+  the main checkout, enter a worktree, and read its file. A partial build is safe under either answer: a tree a
+  live session's file names reads `held`, and every other tree stays `unknown`. Whether to build that before the
+  measurement waits on the maintainer (2026-12-20 entry)
+- [ ] `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`
+  (slow tier) fails only on Windows: the restarted fit's collinearity reads 0.9906791 against the canon
+  0.9835043 ± 0.003 (`C3_RESTARTED_CANON`, `C3_CANON_TOL`), 26 s alone, Windows 11, Python 3.12.16, `[dev]`. The
+  tolerance was set for the 1.7e-3 spread seed 16 showed between platforms (WP-1419, `fbc517f93`); Windows is
+  7.2e-3 off. CI never sees it, because the nightly Windows job runs only `-m "not slow"`. One option is to add
+  this file to that job, a workflow change and so the maintainer's merge; not done here. Any change to what the
+  test asserts (a wider tolerance, or dropping the cross-platform canon) is Mike's call, since he holds the
+  distortion-mode work (`docs/rulings.md` § Triggers); the question goes on #1075
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
@@ -110,6 +133,46 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 - Node.js `url.fileURLToPath`.
 
 ## Handover log
+
+- **2026-12-20** — The jax test rows now run on Windows, and every script in the repository writes
+  committed files with LF endings. Before, any jax test on this desktop killed its process when jax
+  wrote its on-disk compilation cache. And regenerating the validation page here rewrote every line of
+  it with Windows line endings. Two Windows findings stay open with their evidence: session liveness in
+  the claim tool, and one slow test's number. A ghostshift runner did this from the 2026-12-19 health
+  check. PR: #2409. Next: the maintainer decides whether to build the partial liveness probe before
+  the measurement (below); then that measurement; Mike rules on seed 16's tolerance.
+  - *Done*: `conftest.py` sets `JAX_ENABLE_COMPILATION_CACHE=false` on Windows only; Linux and macOS keep
+    the cache. 68 text writes in 27 scripts pass `newline="\n"` (the validation page, the deferred API
+    list, release notes, the alarm pin, the Vale accept list, the form-factor table, eval harnesses,
+    hooks' state files, site builders). `python -m rietx.viz.theme` reconfigures stdout to UTF-8 and LF.
+    The static newline guard in `test_portability.py` now reads every committed script outside `src/`,
+    `examples/` and `docs/wp/` and test modules, where it read `tests/data/` alone.
+  - *Not generalised*: `src/` writes a user's files, so the platform ending stays theirs. `examples/` is
+    teaching code writing to temp dirs. `docs/wp/` holds about 150 such writes in frozen measurement
+    scripts of past WPs. The CR guard on the committed tree still covers all three.
+  - *Measured* (Windows 11, Ryzen 3900X, Python 3.12.16). The crash is in `executable.serialize()`, the
+    first step of jax 0.12.1's cache write. Before the fix, `test_cross_backend -k
+    "test_jacobian_matches_analytic and jax"` serially died after 3 tests ("Windows fatal exception:
+    stack overflow", exit 127). The base `python.exe` reserves a 2,000,000-byte stack (its PE header).
+    The same selection run in a thread with a 64 MB stack passed about 31 tests and wrote 27 cache
+    entries with no overflow (stopped early). With the fix, the same selection in a scratch `[dev,jax]` venv (jax 0.12.1) passed 86, skipped 8, with no crash and no cache entry written, 10:44 serially. The `--jax-cases -n auto` run was queued on the suite lock behind five other suites and was stopped there when the machine ran low on memory, so it did not run.
+    Fast selection, `[dev]`, `-n auto` through the suite lock: 18898 passed, 608 skipped, 31 xfailed, 0 failed, 13:55, other sessions' small selections running beside it. One test was renamed and widened and none added, so passed+skipped does not move for this branch. `validation_matrix` and
+    `api_surface --write-deferred` now leave their committed outputs byte-identical. The theme's output
+    matches `gui/src/tokens.css` with `PYTHONUTF8=0`. The widened guard takes 0.67 s and failed on
+    purpose with one write reverted. Lint as CI runs it: ruff 0, format 0, Vale 0 errors.
+    `tests.reader_output`: exit 0, unchanged.
+  - *Review* (`/code-review high --fix`): one finding, fixed. Without UTF-8 mode a redirected stdout on
+    Windows encodes cp1252, so the theme's em dashes came out as single bytes.
+  - *Settled by Claude* under the decision funnel, each checked blind by a fresh agent who agreed:
+    (a) the jax switch, on the measured 86-passed configuration, over leaving the cache directory unset;
+    (b) the cause recorded in `conftest.py`'s docstring, not `docs/practice.md`, which surveys programs'
+    defaults; (c) the whole-scope guard over a list of generator modules, since which scripts write a
+    committed file cannot be read off the code; (e) seed 16 recorded, not fixed, since its assertion is
+    Mike's. On (d), liveness, the checker leaned to a partial build where this session recorded a task.
+    That differs in judgement only, so it goes to the maintainer.
+  - *Gotchas*: a nested `read_text(...)` on the same line as a `write_text` must not get `newline=`;
+    `Path.read_text(newline=)` exists only from Python 3.13. The scratch jax venv and the 27 cache
+    entries are outside the tree or ignored.
 
 - **2026-12-19** — Archiving a session on Windows now removes its worktree. A test session
   started from the app proved the create hook fix through the app itself, but archiving it left
