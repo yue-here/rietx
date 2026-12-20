@@ -1,6 +1,6 @@
 # WP-2394 — The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-20 — claimed by @yue-here (ghostshift runner)
 Track: One file, many patterns
 Depends on: —
 Priority: P3 2026-12-19 — carried from WP-1316 at its close: no user is waiting; each task is a file the reader refuses by name today, a value it leaves out, or a test it lacks
