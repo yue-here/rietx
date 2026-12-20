@@ -14,6 +14,7 @@
  * the fit.
  */
 import type { SeriesPattern } from "../lib/series";
+import { coordText } from "./seriesrun";
 
 /** Which list a place is in: the run's (in flight or last) or the staged one. */
 export type ListName = "run" | "staged";
@@ -21,6 +22,15 @@ export type ListName = "run" | "staged";
 export interface Selection {
   of: ListName;
   index: number;
+  /** the rows ⌘-click or Shift-click added, drawn together with `index` */
+  also?: readonly number[];
+}
+
+/** One pattern of several drawn together: its name, and its curves. */
+export interface Member {
+  key: string;
+  name: string;
+  load: () => Promise<ArrayBuffer>;
 }
 
 /** What the Pattern graph draws for the series: where its curves come from,
@@ -31,7 +41,36 @@ export interface SeriesView {
   sub: string;
   canPrev: boolean;
   canNext: boolean;
+  /** the patterns drawn together, in series order, or none for one alone */
+  together: Member[];
 }
+
+/**
+ * The selection a click on row `index` makes (the maintainer, 2026-12-16:
+ * "if you click on a particular file name, it plots that one … if you select
+ * more than one, it should plot those together"). A plain click takes the row
+ * alone; ⌘ (Ctrl elsewhere) adds it or takes it off; Shift takes the rows from
+ * the selected one to it (`gui/STYLE.md` § Interaction). `now` is null when
+ * the list marks no row.
+ */
+export function picked(now: Selection | null, of: ListName, index: number,
+                       keys: { add?: boolean; range?: boolean } = {}): Selection {
+  if (!now || (!keys.add && !keys.range)) return { of, index };
+  if (keys.range) {
+    const lo = Math.min(now.index, index), hi = Math.max(now.index, index);
+    const also = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).filter((k) => k !== now.index);
+    return { of, index: now.index, also };
+  }
+  const also = now.also ?? [];
+  if (index !== now.index && !also.includes(index)) return { of, index, also: [now.index, ...also] };
+  if (index !== now.index) return { of, index: now.index, also: also.filter((k) => k !== index) };
+  // the last row stays: something is always drawn
+  return also.length ? { of, index: also[0], also: also.slice(1) } : { of, index };
+}
+
+/** Every row a selection holds, in series order. */
+export const rowsOf = (s: Selection | null): number[] =>
+  s ? [s.index, ...(s.also ?? [])].sort((a, b) => a - b) : [];
 
 /** Whether two lists hold the same files in the same places: a coordinate
  *  typed after a run changes the axis, never which file is where. */
@@ -40,10 +79,10 @@ export function sameMembers(a: readonly SeriesPattern[], b: readonly SeriesPatte
     && JSON.stringify(p.reader_options) === JSON.stringify(b[i].reader_options));
 }
 
-/** The row a table over `list` marks for the place the graph draws: its
- *  own, or the other list's while the two are the same. */
-export function markedIn(drawn: Selection | null, list: ListName, same: boolean): number | null {
-  return drawn && (drawn.of === list || same) ? drawn.index : null;
+/** What a table over `list` marks for the place the graph draws: its own
+ *  rows, or the other list's while the two are the same. */
+export function markedIn(drawn: Selection | null, list: ListName, same: boolean): Selection | null {
+  return drawn && (drawn.of === list || same) ? drawn : null;
 }
 
 /** The list and place the graph draws. With nothing chosen it is the first
@@ -56,7 +95,9 @@ export function drawnPlace(sel: Selection | null, hasRun: boolean, same: boolean
     : hasRun && same ? "run" : "staged";
   const n = of === "run" ? nRun : nStaged;
   if (!n) return null;
-  return { of, index: Math.min(Math.max(want.index, 0), n - 1) };
+  const index = Math.min(Math.max(want.index, 0), n - 1);
+  const also = (want.also ?? []).filter((k) => k < n && k !== index);
+  return also.length ? { of, index, also } : { of, index };
 }
 
 /** One step through a list of `n`, held at its ends. */
@@ -66,8 +107,8 @@ export const stepped = (index: number, delta: number, n: number) =>
 /** The graph title's second half: the coordinate, the place, then the fit's
  *  Rwp, "fitting…" or "not fitted". */
 export function subText(x: number | null | undefined, index: number, n: number,
-                        rwp: number | null | undefined, fitting: boolean): string {
-  const at = `${x == null ? "" : `at ${x}, `}${index + 1} of ${n}`;
+                        rwp: number | null | undefined, fitting: boolean, axis = ""): string {
+  const at = `${x == null ? "" : `at ${coordText(x, axis)}, `}${index + 1} of ${n}`;
   if (rwp != null) return `${at}, Rwp ${(rwp * 100).toFixed(2)} %`;
   return `${at}, ${fitting ? "fitting…" : "not fitted"}`;
 }

@@ -868,7 +868,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"mine_transcripts: {exc}", file=sys.stderr)
         return 2
     if args.json is not None:
-        args.json.write_text(json.dumps(mined, indent=1), encoding="utf-8")
+        args.json.write_text(json.dumps(mined, indent=1), encoding="utf-8", newline="\n")
     sys.stdout.write(render(mined))
     return 0
 

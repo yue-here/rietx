@@ -48,7 +48,7 @@ from .model.forward import (
     window_loss,
 )
 from .model.microstructure import floored_paths, microstructure_table
-from .model.origin import check_joint_origin_sharing
+from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
 from .optimize.blocked import BlockJacobian
 from .optimize.cancel import RefinementCancelled
@@ -104,11 +104,13 @@ from .refine import (
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
+    _bare_magnetic_ion_diagnostics,
     _body_contacts_unchecked_diagnostics,
     _capillary_offset_diagnostics,
     _carry_lebail,
     _cell_runaway_diagnostic,
     _cell_runaway_withheld,
+    _charge_not_stated_diagnostics,
     _check_declaration,
     _column_separation,
     _constraint_diagnostics,
@@ -126,6 +128,7 @@ from .refine import (
     _fitted_scale_theta,
     _fixed_literal_diagnostics,
     _flat_moment_scan,
+    _form_factor_range_diagnostics,
     _frozen_compile_diagnostics,
     _geometry_unstated_diagnostics,
     _guard_diagnostics,
@@ -295,6 +298,12 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "neutron pattern resolves species through another table"),
     "_harmonic_diagnostics": (
         (PATTERN,), "a λ/n line is declared on one pattern's source"),
+    "_charge_not_stated_diagnostics": (
+        (PATTERN,), "the neutral-atom X-ray scattering factor is asked of an "
+                      "X-ray pattern only"),
+    "_form_factor_range_diagnostics": (
+        (PATTERN,), "the s a magnetic form factor is evaluated at is one "
+                      "pattern's reflection list, set by its λ and range"),
     "_wavelength_calibration_diagnostics": (
         (PATTERN,), "each pattern declares and may free its own λ"),
     # -- per pattern: the pattern's instrument and specimen mount ----------
@@ -342,6 +351,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
     "_air_scatter_undeclared_diagnostics": (
         (PATTERN,), "one pattern's residual against its own background"),
+    "_background_point_diagnostics": (
+        (ABSENT,), "a joint fit refuses a manual background (WP-2382), so "
+                   "there is no held point to read"),
     "_qpa_esd_unavailable_diagnostics": (
         (PATTERN,), "through _quantify_phases, which partitions one "
                       "pattern's scales"),
@@ -358,6 +370,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "hump width per pattern, correlations, bounds and "
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
+    "_bare_magnetic_ion_diagnostics": (
+        (SPECIMEN,), "a moment's ion is the one structure's, whatever "
+                     "radiation looks at it, so its reading is told once"),
     "_symmetry_silence_diagnostics": (
         (SPECIMEN,), "a snapped site or an assumed setting is a fact about the "
                      "one structure, asked of it as declared, before any stage"),
@@ -1773,6 +1788,16 @@ class JointRefinement:
         instruments = list(instruments)
         if len(instruments) < 1:
             raise ValueError("joint needs at least one instrument")
+        # A manual background's held-point check reads one pattern's own fit
+        # (WP-2382), and a joint fit builds its report elsewhere, so the kind
+        # is refused here rather than run with its check missing.
+        if manual := [h for h, ins in enumerate(instruments)
+                      if ins.background.kind == "manual"]:
+            raise ValueError(
+                f"pattern {manual[0]}'s instrument has a manual background, which a "
+                "joint fit does not take: its held-point check reads one pattern's "
+                "fit. Fit each pattern alone, or give the joint fit a Chebyshev or "
+                "P-spline background")
         # one structure for every pattern, or one per pattern (WP-1325); each
         # distinct one is a caller's statement and is judged as one
         starts = ([structure] * len(instruments) if isinstance(structure, Structure)
@@ -2577,6 +2602,11 @@ class JointRefinement:
         # the single runner's read of the plan's threshold (WP-2002, B1): a
         # dataclass validates nothing, so it is checked where it is read
         phase_support_sigma = check_phase_support_sigma(plan.phase_support_sigma)
+        # a "centroid" phase a tie couples to another (WP-2029): the tie verbs
+        # here record nothing, so the run refuses it, before any stage writes
+        # a vary flag or a seed into the joint table
+        for table in self.mtable.tables:
+            check_origin_ties(table)
         # staged plan, cumulative like the single-pattern runner: start all
         # fixed, free each stage's globs across every pattern, recompile each
         # pattern (⇒ per-pattern frozen discreteness) and joint-solve.
@@ -2587,6 +2617,7 @@ class JointRefinement:
         opening_diags = (
             self._drain_twin_findings()
             + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
+            + _bare_magnetic_ion_diagnostics(self.mtable.structures[0])
             + _joint_fixed_literals(plan.stages, self.mtable)
             + _joint_site_globs(plan.stages, self.mtable))
         # the anti-bump phases as the run starts, which the stale-pair search
@@ -3423,6 +3454,8 @@ class JointRefinement:
             diags.extend(_dispersion_diagnostics(struct, instrument))
             diags.extend(_resonant_absorber_diagnostics(struct, instrument))
             diags.extend(_species_fallback_diagnostics(struct, instrument))
+            diags.extend(_charge_not_stated_diagnostics(struct, instrument))
+            diags.extend(_form_factor_range_diagnostics(model))
             diags.extend(_harmonic_diagnostics(
                 model, values, set(table.free_paths), esd_h))
             diags.extend(_roughness_regime_diagnostics(model, values))

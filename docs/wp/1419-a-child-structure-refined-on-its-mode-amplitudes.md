@@ -161,6 +161,60 @@ the transposed rotation set is a group too and passes any dimension count.
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#286): Mike's ruling on C4b, the
+  per-block verdict, is recorded here.** Ruled by Mike on #286 (2026-11-27),
+  answering the 2026-10-22 questions 1-4 under the 2026-11-22 delegation of
+  distortion modes to him. (1) The gate is each block's ΔBIC with the block
+  held at zero, at N_eff = N/f²; T² and Λ are reported and decide nothing.
+  (2) The bar is `SOLVE_TIE_DELTA_BIC` (6.0) itself;
+  `DISTORTION_SUPPORT_DELTA_BIC` and `DISTORTION_SUPPORT_ALPHA` are dropped.
+  (3) No warning ships: no `DISTORTION_MODE_UNSUPPORTED`. (4) The verdict
+  goes on C4a's `DistortionBlockTest` row as
+  `Literal["supported", "undecided"] | None` with a `reason`, and
+  `DistortionSupport` is dropped; `None` means no verdict was given. Each row
+  also carries the raw cost, the divisor, Λ and its p, a collinearity number
+  with `collinearity_partners`, and the pre-restart and reduced-child rows
+  (the reduced child runs by default for ΔBIC ≤ 0 and Λ p ≥ 0.05). The
+  on-request magCIF release of the file group's freedoms rides on 4b.
+  Landed: the numbers-only machinery PR #1916, and PR #2024 (amplitudes read
+  against the stated parent cell, per Mike's 2026-12-04 comment). Remains:
+  the verdict and reason, their help entries, the magCIF release call, the
+  analytic column, and their tests. Mike said he would file one issue on a
+  single verdict spelling across `SupercellCheck`, the moment family and
+  these rows. Checked at `286820c77`: no `undecided` in `src/`.
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): six results of the distortion-mode code no fast
+  test checks, and two wordings of one message (PR #1998, #2011, #2058).** WP-2374 planted
+  small errors, one at a time, in the lines PR #1998, PR #2011 and PR #2058 wrote and ran
+  every fast test that executes each line. Each error below changes a result or a message,
+  and no test fails. These are missing tests: no defect was found in the code. The judge's
+  reading of each, and the test that would catch it, are in
+  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
+  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
+  there and none is caught by a test changed since (how: WP-2374's handover entry of that
+  date).
+  - `_nearest_other` (`crystallography/representation/distortion.py`, 1998-02, -05; two
+    different missing inputs). On a child cell in a strongly skewed setting, with a plane
+    spacing under 1 Å, `ModeDecomposition.pairing_margin` can read 0.1 to 0.3 Å too large,
+    so a pairing near a tie reads as safe. Missing: a `[[2, 12, 0], [0, 1, 0], [0, 0, 1]]`
+    row in `test_the_margin_is_the_geometrys_on_a_child_cell_far_from_reduced`, expecting
+    3.4 Å; and a one-atom P 1 child of the 4 Å cubic Fe parent on axes (1,1,0), (0,−1,1),
+    (0,0,−1) with the atom moved 0.1 Å along −x, expecting 3.8 Å.
+  - `fitted_reading` and `_record_cell` (same file; 2011-04, -05, -06, medium confidence).
+    Every test has exactly two species, small displacements and translations of 0 or ½.
+    Three inputs are never reached: a one-element phase (the fault raises `ValueError` while
+    the fit report is built), an atom displaced a quarter of a child-cell edge or more with
+    no lattice translation (a spurious `DISTORTION_LATTICE_SHIFTED`), and a child group with
+    ⅓, ¼ or ⅙ translations, such as an R-centred one (the same spurious code on every fit).
+    Missing: `fitted_reading` on each, asserting `shifted == {}`.
+  - `distortion_totals` (`report/distortion.py`, 2058-01). `DistortionTotal.primary` can be
+    inverted, because the tests check only that it is a bool. Missing: each
+    `DistortionTotal.primary` equals `IrrepModes.primary` of the same irrep, on the K3 case.
+  - Message text (2011-01 and -03, 2011-07), both in `_lattice_shifted`
+    (`report/distortion.py`): the plural in "N listed atoms", and which atoms the message
+    says were paired with another image.
+
 - **2026-12-05, from the issue triage (#2026, a defect, reproduced): `displacive_statement`
   raises on a centred parent whose child cell is smaller than the conventional one.** The
   reporter's case is a P2₁/n double perovskite from Fm-3m, child a and b along the parent's

@@ -43,15 +43,15 @@ show. Every click was a real pointer event. "Before" is PR #1964 as you saw it o
 
 | Before | After |
 |---|---|
-| ![The details pane before](q1-details-before-light.png) | ![The details pane after](q1-details-after-light.png) |
+| ![The details pane before](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q1-details-before-light.png) | ![The details pane after](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q1-details-after-light.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
 | Before | After |
 |---|---|
-| ![](q1-details-before-dark.png) | ![](q1-details-after-dark.png) |
-| ![](q1-details-before-light-window.png) | ![](q1-details-after-light-window.png) |
-| ![](q1-details-before-dark-window.png) | ![](q1-details-after-dark-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q1-details-before-dark.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q1-details-after-dark.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q1-details-before-light-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q1-details-after-light-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q1-details-before-dark-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q1-details-after-dark-window.png) |
 
 </details>
 
@@ -59,19 +59,19 @@ show. Every click was a real pointer event. "Before" is PR #1964 as you saw it o
 
 | Before | After |
 |---|---|
-| ![The Graph view's rows before](q2-rows-before-light.png) | ![The Graph view's rows after](q2-rows-after-light.png) |
-| ![The Table view's rows before](q2-table-before-light.png) | ![The Table view's rows after](q2-table-after-light.png) |
+| ![The Graph view's rows before](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-rows-before-light.png) | ![The Graph view's rows after](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-rows-after-light.png) |
+| ![The Table view's rows before](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-table-before-light.png) | ![The Table view's rows after](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-table-after-light.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
 | Before | After |
 |---|---|
-| ![](q2-rows-before-dark.png) | ![](q2-rows-after-dark.png) |
-| ![](q2-table-before-dark.png) | ![](q2-table-after-dark.png) |
-| ![](q2-rows-before-light-window.png) | ![](q2-rows-after-light-window.png) |
-| ![](q2-rows-before-dark-window.png) | ![](q2-rows-after-dark-window.png) |
-| ![](q2-table-before-light-window.png) | ![](q2-table-after-light-window.png) |
-| ![](q2-table-before-dark-window.png) | ![](q2-table-after-dark-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-rows-before-dark.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-rows-after-dark.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-table-before-dark.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-table-after-dark.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-rows-before-light-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-rows-after-light-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-rows-before-dark-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-rows-after-dark-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-table-before-light-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-table-after-light-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-table-before-dark-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q2-table-after-dark-window.png) |
 
 </details>
 
@@ -79,15 +79,15 @@ show. Every click was a real pointer event. "Before" is PR #1964 as you saw it o
 
 | Before | After |
 |---|---|
-| ![The value diff before](q3-diff-before-light.png) | ![The value diff after](q3-diff-after-light.png) |
+| ![The value diff before](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q3-diff-before-light.png) | ![The value diff after](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q3-diff-after-light.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
 | Before | After |
 |---|---|
-| ![](q3-diff-before-dark.png) | ![](q3-diff-after-dark.png) |
-| ![](q3-diff-before-light-window.png) | ![](q3-diff-after-light-window.png) |
-| ![](q3-diff-before-dark-window.png) | ![](q3-diff-after-dark-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q3-diff-before-dark.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q3-diff-after-dark.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q3-diff-before-light-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q3-diff-after-light-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q3-diff-before-dark-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q3-diff-after-dark-window.png) |
 
 </details>
 
@@ -98,19 +98,19 @@ second row is a click on `sample_lor`.
 
 | Before | After |
 |---|---|
-| ![The diff at 1000 px before](q4-narrow-diff-before-light.png) | ![The diff at 1000 px after](q4-narrow-diff-after-light.png) |
-| ![The details at 1000 px before](q4-narrow-details-before-light.png) | ![The details at 1000 px after](q4-narrow-details-after-light.png) |
+| ![The diff at 1000 px before](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-diff-before-light.png) | ![The diff at 1000 px after](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-diff-after-light.png) |
+| ![The details at 1000 px before](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-details-before-light.png) | ![The details at 1000 px after](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-details-after-light.png) |
 
 <details><summary>Dark, and whole windows</summary>
 
 | Before | After |
 |---|---|
-| ![](q4-narrow-diff-before-dark.png) | ![](q4-narrow-diff-after-dark.png) |
-| ![](q4-narrow-details-before-dark.png) | ![](q4-narrow-details-after-dark.png) |
-| ![](q4-narrow-diff-before-light-window.png) | ![](q4-narrow-diff-after-light-window.png) |
-| ![](q4-narrow-diff-before-dark-window.png) | ![](q4-narrow-diff-after-dark-window.png) |
-| ![](q4-narrow-details-before-light-window.png) | ![](q4-narrow-details-after-light-window.png) |
-| ![](q4-narrow-details-before-dark-window.png) | ![](q4-narrow-details-after-dark-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-diff-before-dark.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-diff-after-dark.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-details-before-dark.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-details-after-dark.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-diff-before-light-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-diff-after-light-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-diff-before-dark-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-diff-after-dark-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-details-before-light-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-details-after-light-window.png) |
+| ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-details-before-dark-window.png) | ![](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q4-narrow-details-after-dark-window.png) |
 
 </details>
 
@@ -207,148 +207,148 @@ Rows are WP-2214's inventory rows 152-160 (the bottom panel's History).
 
 `alt-compare-prototype-ink-dark.png`
 
-![alt-compare-prototype-ink-dark.png](alt-compare-prototype-ink-dark.png)
+![alt-compare-prototype-ink-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/alt-compare-prototype-ink-dark.png)
 
 `alt-graph-capped-dark.png`
 
-![alt-graph-capped-dark.png](alt-graph-capped-dark.png)
+![alt-graph-capped-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/alt-graph-capped-dark.png)
 
 `alt-graph-capped-light.png`
 
-![alt-graph-capped-light.png](alt-graph-capped-light.png)
+![alt-graph-capped-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/alt-graph-capped-light.png)
 
 `history-compare-dark.png`
 
-![history-compare-dark.png](history-compare-dark.png)
+![history-compare-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-compare-dark.png)
 
 `history-compare-light.png`
 
-![history-compare-light.png](history-compare-light.png)
+![history-compare-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-compare-light.png)
 
 `history-details-dark.png`
 
-![history-details-dark.png](history-details-dark.png)
+![history-details-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-details-dark.png)
 
 `history-details-light.png`
 
-![history-details-light.png](history-details-light.png)
+![history-details-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-details-light.png)
 
 `history-diff-dark.png`
 
-![history-diff-dark.png](history-diff-dark.png)
+![history-diff-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-diff-dark.png)
 
 `history-diff-light.png`
 
-![history-diff-light.png](history-diff-light.png)
+![history-diff-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-diff-light.png)
 
 `history-graph-1000-dark.png`
 
-![history-graph-1000-dark.png](history-graph-1000-dark.png)
+![history-graph-1000-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-graph-1000-dark.png)
 
 `history-graph-1000-light.png`
 
-![history-graph-1000-light.png](history-graph-1000-light.png)
+![history-graph-1000-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-graph-1000-light.png)
 
 `history-graph-dark.png`
 
-![history-graph-dark.png](history-graph-dark.png)
+![history-graph-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-graph-dark.png)
 
 `history-graph-light.png`
 
-![history-graph-light.png](history-graph-light.png)
+![history-graph-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-graph-light.png)
 
 `history-help-dark.png`
 
-![history-help-dark.png](history-help-dark.png)
+![history-help-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-help-dark.png)
 
 `history-help-light.png`
 
-![history-help-light.png](history-help-light.png)
+![history-help-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-help-light.png)
 
 `history-menu-dark.png`
 
-![history-menu-dark.png](history-menu-dark.png)
+![history-menu-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-menu-dark.png)
 
 `history-menu-light.png`
 
-![history-menu-light.png](history-menu-light.png)
+![history-menu-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-menu-light.png)
 
 `history-restore-dark.png`
 
-![history-restore-dark.png](history-restore-dark.png)
+![history-restore-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-restore-dark.png)
 
 `history-restore-light.png`
 
-![history-restore-light.png](history-restore-light.png)
+![history-restore-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-restore-light.png)
 
 `history-table-dark.png`
 
-![history-table-dark.png](history-table-dark.png)
+![history-table-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-table-dark.png)
 
 `history-table-light.png`
 
-![history-table-light.png](history-table-light.png)
+![history-table-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/history-table-light.png)
 
 `q155-a-disclosure-dark.png`
 
-![q155-a-disclosure-dark.png](q155-a-disclosure-dark.png)
+![q155-a-disclosure-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q155-a-disclosure-dark.png)
 
 `q155-a-disclosure-light.png`
 
-![q155-a-disclosure-light.png](q155-a-disclosure-light.png)
+![q155-a-disclosure-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q155-a-disclosure-light.png)
 
 `q155-b-pane-1000-dark.png`
 
-![q155-b-pane-1000-dark.png](q155-b-pane-1000-dark.png)
+![q155-b-pane-1000-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q155-b-pane-1000-dark.png)
 
 `q155-b-pane-1000-light.png`
 
-![q155-b-pane-1000-light.png](q155-b-pane-1000-light.png)
+![q155-b-pane-1000-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q155-b-pane-1000-light.png)
 
 `q155-b-pane-dark.png`
 
-![q155-b-pane-dark.png](q155-b-pane-dark.png)
+![q155-b-pane-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q155-b-pane-dark.png)
 
 `q155-b-pane-light.png`
 
-![q155-b-pane-light.png](q155-b-pane-light.png)
+![q155-b-pane-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q155-b-pane-light.png)
 
 `q155-c-popover-dark.png`
 
-![q155-c-popover-dark.png](q155-c-popover-dark.png)
+![q155-c-popover-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q155-c-popover-dark.png)
 
 `q155-c-popover-light.png`
 
-![q155-c-popover-light.png](q155-c-popover-light.png)
+![q155-c-popover-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q155-c-popover-light.png)
 
 `q158-a-pane-1000-dark.png`
 
-![q158-a-pane-1000-dark.png](q158-a-pane-1000-dark.png)
+![q158-a-pane-1000-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q158-a-pane-1000-dark.png)
 
 `q158-a-pane-1000-light.png`
 
-![q158-a-pane-1000-light.png](q158-a-pane-1000-light.png)
+![q158-a-pane-1000-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q158-a-pane-1000-light.png)
 
 `q158-a-pane-dark.png`
 
-![q158-a-pane-dark.png](q158-a-pane-dark.png)
+![q158-a-pane-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q158-a-pane-dark.png)
 
 `q158-a-pane-light.png`
 
-![q158-a-pane-light.png](q158-a-pane-light.png)
+![q158-a-pane-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q158-a-pane-light.png)
 
 `q158-b-replace-dark.png`
 
-![q158-b-replace-dark.png](q158-b-replace-dark.png)
+![q158-b-replace-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q158-b-replace-dark.png)
 
 `q158-b-replace-light.png`
 
-![q158-b-replace-light.png](q158-b-replace-light.png)
+![q158-b-replace-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q158-b-replace-light.png)
 
 `q158-c-dialog-dark.png`
 
-![q158-c-dialog-dark.png](q158-c-dialog-dark.png)
+![q158-c-dialog-dark.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q158-c-dialog-dark.png)
 
 `q158-c-dialog-light.png`
 
-![q158-c-dialog-light.png](q158-c-dialog-light.png)
+![q158-c-dialog-light.png](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2211-screenshots/q158-c-dialog-light.png)
