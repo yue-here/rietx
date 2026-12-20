@@ -9,6 +9,7 @@ agent's fit that leaves no trace.
 from __future__ import annotations
 
 import re
+import socket
 import threading
 import time
 
@@ -273,6 +274,24 @@ def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
     assert now["rows"][0]["title"] == "Nothing near 32 degrees"
     assert now["agent"]["title"] is None
     assert live.wait(0) == []
+
+
+def test_a_note_is_not_lost_to_a_wait_whose_caller_was_killed(window):  # noqa: F811
+    session, state, port = window
+    live = attach(state_dir=state)
+    with socket.create_connection(("127.0.0.1", port)) as caller:
+        caller.sendall(b"GET /api/agent/wait?seconds=60 HTTP/1.1\r\n"
+                       b"Host: 127.0.0.1\r\n\r\n")
+        while session.agent()["agent"]["state"] != "waiting":
+            time.sleep(0.02)
+    for _ in range(100):  # the window notices within a second or so
+        if session.agent()["agent"]["state"] == "away":
+            break
+        time.sleep(0.05)
+    assert session.agent()["agent"]["state"] == "away"
+    session.agent_note({"text": "still here"})
+    assert session.agent()["notes"][0]["read"] is False
+    assert [r.text for r in live.wait(0)] == ["still here"]
 
 
 def test_a_note_written_before_the_wait_is_kept_and_shown(window):  # noqa: F811

@@ -88,9 +88,11 @@ class AgentDesk:
         self.title, self._thinking = None, False
         self.since = time.time()
 
-    def wait_ends(self) -> list[dict]:
+    def wait_ends(self, *, heard: bool) -> list[dict]:
         """What the agent takes away, which is thereby read."""
         self._waits -= 1
+        if not heard:
+            return []
         self._waited = time.monotonic()
         taken, self.n_read = self.unread(), len(self.sent)
         if taken:

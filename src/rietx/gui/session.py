@@ -5152,12 +5152,15 @@ class GuiSession:
             self._agent_changed()
             return self.agent()
 
-    def agent_wait(self, query: dict) -> dict:
+    def agent_wait(self, query: dict, *,
+                   gone: Callable[[], bool] = lambda: False) -> dict:
         """What the person has sent and the agent has not been given.
 
         ``seconds`` is how long to wait for something, at most
         :data:`~rietx.gui.attached.WAIT_MAX`.  ``look=1`` answers at once and
-        leaves it all unread: :func:`attach` asks so.
+        leaves it all unread: :func:`attach` asks so.  ``gone`` says whether the
+        caller has left.  A coding agent's shell ends a long command, and a
+        note handed to a dead one would be marked read and reach nobody.
         """
         with self._cond:
             p, desk = self._need_project(), self._desk
@@ -5172,13 +5175,13 @@ class GuiSession:
                 raise GuiError("seconds is a number", where=["seconds"]) from None
             desk.wait_begins()
             self._agent_changed()
-            try:
-                self._cond.wait_for(
-                    lambda: desk.unread() or self.closed or self.project is not p,
-                    min(max(seconds, 0.0), WAIT_MAX))
-            finally:
-                items = desk.wait_ends()
-                self._agent_changed()
+            end = time.monotonic() + min(max(seconds, 0.0), WAIT_MAX)
+            while not (left := gone()) and not (
+                    desk.unread() or self.closed or self.project is not p
+                    or time.monotonic() >= end):
+                self._cond.wait(min(max(end - time.monotonic(), 0.0), 1.0))
+            items = desk.wait_ends(heard=not left)
+            self._agent_changed()
             return {"items": items}
 
     def agent_working(self, body: dict) -> dict:

@@ -26,6 +26,7 @@ from __future__ import annotations
 import http.server
 import json
 import math
+import select
 import shutil
 import socket
 import sys
@@ -497,6 +498,15 @@ def _handler(session: GuiSession, holder: dict):
                     "limit", code="UPLOAD_TOO_LARGE", status=413)
             return self.rfile.read(length) if length else b""
 
+        def _gone(self) -> bool:
+            """Whether the other end has closed: a request is read whole by
+            now, so anything to read is the end of the stream."""
+            ready, _, _ = select.select([self.connection], [], [], 0)
+            try:
+                return bool(ready) and not self.connection.recv(1, socket.MSG_PEEK)
+            except OSError:
+                return True
+
         def _origin_ok(self) -> bool:
             """Reject cross-site drivers; a same-origin GET sends no Origin.
 
@@ -565,6 +575,9 @@ def _handler(session: GuiSession, holder: dict):
                         "the person decides this, in the window. A script reads "
                         "the mode from attach().proposal_mode and the person's "
                         "answers from attach().wait()", code="PERSON_ONLY", status=403)
+                if path == "/api/agent/wait":
+                    self._json(session.agent_wait(query, gone=self._gone))
+                    return
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
                     answer = handler(session, query, body)
