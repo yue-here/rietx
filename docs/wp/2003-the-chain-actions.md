@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-12-12 — every non-magnetic ruling built (the 2026-11-21/22 settlements in the table, the σ-consistent ranking, #1590's pair count); C8 and C11 merged as Mike's PR #1410 (`5be8fbe31`); the rows waiting on X14 and `is_shared`'s survey open
+Milestone: generality · Status: 🔄 2026-12-20 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); whether a joint fit shares preferred orientation waits on Yue; the Inherited items, goldens and tests tasks open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -303,7 +303,7 @@ which Yue decided on 2026-11-29.
       dates stand until each is approved or reversed. Ruled by the maintainer 2026-11-03,
       five briefs one at a time and a consent list (`batch.md`, the 2026-11-03 paragraphs;
       every entry's `ruling` in `rows.json`).
-- [ ] Approved demotions, each its own commit; `SEQUENTIAL_DISCONTINUITY` replaced by the
+- [x] Approved demotions, each its own commit; `SEQUENTIAL_DISCONTINUITY` replaced by the
       `SeriesResult.steps` field and its help entry (no diagnostic), if the batch agrees; the
       release notes staged. C4 landed 2026-10-26 (fourth session, a lane): the code, its
       suggestion and three constants gone, `SeriesResult.steps` (every step in esds of the
@@ -327,13 +327,19 @@ which Yue decided on 2026-11-29.
       and `fit:labels` `invariant`, their arms in `test_answer_invariant_defaults.py`
       (`labels` compared blind to the names). Built in 2026-11-18 as ruled on #1411 (items 1, 8,
       10): `SEQUENTIAL_MOMENT_HOLD` tier 1 on unsupported patterns only,
-      `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` at `info`, four labels a list. Owed: C10 q1's
-      hand rows, and the rows waiting on X14.
-      Superseded in part 2026-11-29: C8 and C11 are built in Mike's PR #1410. C10 q1 is
-      the next task. The rows waiting on X14 are the four
-      `PARAMETRIC_FORM_REJECTED`/`PARAMETRIC_TARGET_UNSEEN` rows. The tiers of
-      `SeriesEntry.rungs_tried`/`.rungs_raised` and `fit:refit` (C2) are settled: the
-      next item, landed 2026-11-29 (#1410 round 3, follow-up 2).
+      `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` at `info`, four labels a list. Owed: the tiers
+      of `SeriesEntry.rungs_tried`/`.rungs_raised` and `fit:refit` (C2), C10 q1's hand
+      rows, and the rows waiting on X14.
+      Superseded in part 2026-11-29: C8 and C11 are built in Mike's PR #1410. The rung
+      fields, `fit:refit` and C10 q1 are the next task. The rows waiting on X14 are the
+      four `PARAMETRIC_FORM_REJECTED`/`PARAMETRIC_TARGET_UNSEEN` rows.
+      Superseded in part 2026-12-20: WP-2350 tiered those four rows on 2026-12-08
+      (`2c2784ab9`; the form test tier 2 on Rao 1948, the rest tier 1), and both codes stay
+      on `RESPONSE_BASELINE`. X14 is measured (`2003-batch/clashes.md` § X14): above and
+      below `BVLS_MAX_COLUMNS` the form test held the same columns and gave the same verdict,
+      so the tier-2 row stands and its evidence names the measurement.
+      Done 2026-12-20: the last owed items, C10 q1's hand rows (`is_shared` at tier 2 on
+      the joint-sharing survey) and X14, are in.
 - [x] The 2026-11-21/22 settlements written into the table (`../milestones/generality.md`
       § Decisions, its WP-2003 entries). `SequentialRefinement.fit:refit` at tier 2, value
       `"single"`. `SeriesEntry.rungs_tried` and `.rungs_raised` at tier 3, approved
@@ -381,9 +387,13 @@ which Yue decided on 2026-11-29.
       the handover says which each number was held to.
 - [x] Width-growth rulings handed to 2004 as an `### Inherited` entry there (2026-10-26).
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
-- [ ] Skill: none here. List each `references/series.md` row (5 308 words) that names a
+- [x] Skill: none here. List each `references/series.md` row (5 308 words) that names a
       demoted verdict, for 2008 (DESIGN.md § Rules, 3; the record § Decisions, the
-      skill's role).
+      skill's role). Checked 2026-12-20: none. Every `SEQUENTIAL_*`, `SERIES_*`,
+      `PARAMETRIC_*` and `JOINT_*` name in `docs/skill/rietx/` is a live code row of
+      `rietx._audit` (the one non-match is the `SEQUENTIAL_MOMENT_*` family pointer at
+      `series.md:256`), and no skill line names the removed fence, discontinuity or
+      first-rung numbers. Nothing goes to WP-2008.
 
 ## Acceptance
 
@@ -405,6 +415,142 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-20 (eighth session, a ghostshift runner, from 2026-12-19, PR #2395) — X14 measured; `is_shared` tiered on a seven-program survey; one question for Yue
+
+A joint fit that reports whether a declared equation fits its data now has evidence that the
+verdict does not depend on how many parameters the fit has. Above 128 free parameters the
+solver stops reporting exactly which parameters sit on a bound, and rietx falls back to an
+approximate test. On a synthetic ramp at 48 and 136 parameters, with a bound planted on
+every pattern, the two tests named the same parameters and the verdicts were identical. The
+second result is a survey of what seven Rietveld programs share between patterns in a joint
+fit. rietx shares everything but the instrument and the scale, which is MAUD's default.
+GSAS-II, FullProf and TOPAS keep crystallite size, strain and preferred orientation per
+pattern. That puts rietx's default inside established practice. It also exposes one case
+where sharing gives a wrong number: preferred orientation across two specimen mounts. That
+case is a question for Yue, below.
+
+*Done.*
+- **Premise checked.** The four audit rows the 2026-11-30 entry listed as waiting on X14
+  (`PARAMETRIC_FORM_REJECTED`, `PARAMETRIC_TARGET_UNSEEN` and their suggestions) had been
+  tiered by WP-2350 on 2026-12-08 (`2c2784ab9`), without X14. What was still owed was the
+  measurement. Both codes stay on `RESPONSE_BASELINE`, where WP-2350 left them.
+- **X14 measured** (`5d31d0e4d`): `2003-batch/clashes.md` § X14 holds the table, and
+  `2003-batch/measure-2026-12-20/` the script and both JSONL grids. The row's evidence names it.
+- **The joint-sharing survey** (`f501e3a81`): `docs/practice.md` § What a joint fit shares
+  across patterns. A Sonnet subagent read GSAS-II and MAUD and EasyDiffraction in source,
+  FullProf's manual, TOPAS's Technical Reference, and searched RIETAN-FP's and BGMN's manuals.
+  Two pointers were spot-checked here (GSAS-II's new-link defaults, FullProf's per-pattern
+  phase lines); both held.
+- **`SharingMap.is_shared` tiered** (`4f18c6fb4`, revised `551559125`): the hand row in `2003-batch/rows.json` at
+  tier 2, ambiguity 3, dissenters named, and `generality.md` § Decisions marks it settled by
+  Claude. Von Dreele (1997) is the spherical-harmonics texture paper; it stays the source for
+  stacking patterns and is no longer the sharing split's evidence.
+- **Skill rows for WP-2008** (`6d37a827a`): none name a demoted series verdict. Task ticked.
+- **The approved-demotions task** ticked: its last owed items (C10 q1's hand rows, the X14
+  rows) are done.
+
+*Measured* (macOS arm64, worktree venv `[dev]`, compiled tier on). X14, the LaB6 ramp of
+`tests/test_parametric_series.py`. Each problem solved with the BVLS cut raised past its
+column count and lowered under it. Unplanted: 0 columns at a bound either way; form
+statistics 8.649823 (10 patterns, line), 4348.418 (bowed), 39.44364 (32, line), 10974.07
+(bowed), identical on both paths. Every pattern's scale capped 1 % under truth: 10 of 10 and
+32 of 32 scales at their bound on both paths; statistics 6.172218, 3207.2818, 28.293441,
+8082.4983, agreeing to 4e-8 of their value or better, slopes to 3e-12; verdicts kept, rejected, kept, rejected on
+both. A cap on the shared Lorentzian Y was planted too and Y moved away from it, so no shared
+column was tested at a bound. Joint fits took 0.7-3.7 s unplanted and 2.4-14.5 s planted.
+Fast selection (`-m "not slow"`) on `5ded5c4c7`, the branch at the merge-base `eb8824b9a`:
+18885 passed, 582 skipped, 31 xfailed, 16 min, through the serial gate. No test was added, and
+the junit reports none. The full selection was not run: nothing here moves a measured number.
+`tests.audit_delta`: 0 added, 1 changed, 0 new at `unaudited`. `tests.reader_output`:
+unchanged.
+
+*Review.* `/code-review high --fix` found three faults in § X14's record, all fixed
+(`551559125`): the summary row's columns, one statistic's fifth figure, and an agreement
+overstated as 1e-9 (it is 4e-8 of a statistic, 3e-12 of a slope).
+
+*Generality.* The judge's report, unedited with the author's answers, is
+`2003-batch/generality-2026-12-20.md`. `PARAMETRIC_FORM_REJECTED` holds; its one gap (a bound
+that barely carries load is untested) is now named in § X14. `is_shared` read weak: tier 2
+holds by the letter, but the row named no ground for picking MAUD's side and used the refused
+name `per_histogram`. Fixed: the row names Rule 5's *Convention* and the joint fit's intent,
+and argues why Rule 1's input clause is not stretched here. The judge's remaining weight is
+the preferred-orientation case, which goes to Yue as the question below. Not done: a record
+field saying which shared rows were declared, since the declaration is the caller's own input.
+
+*Settled by Claude* (`docs/rulings.md`'s blind `decision-check` picked the same).
+`SharingMap.is_shared` at tier 2 under `generality.md` § The rule's tier-2 clause (ruled
+2026-10-21: a dissenter does not move a default off tier 2; rietx's split is MAUD's).
+Alternatives weighed: tier 3 with approval; GSAS-II's per-pattern specimen terms; refusing a
+joint fit until the caller declares each term (TOPAS's shape); nothing.
+
+*Question for Yue: should a joint fit share preferred orientation between patterns by default?*
+
+1. **Source.** Raised in this session (a ghostshift runner on WP-2003), by the blind check of
+   the `is_shared` tier above, from the seven-program survey in `docs/practice.md`.
+2. **The decision.** Whether preferred orientation stays one value for every pattern of a
+   joint fit, or becomes one value per pattern unless the caller shares it. The trigger: it
+   changes what a default does for every joint-fit user, and it rests on how people combine
+   patterns, which nobody has observed.
+3. **Why it matters.** A joint fit refines one structure against several patterns at once.
+   By default it shares everything except the instrument and each pattern's scale, on the
+   reasoning "one specimen, one crystal". Preferred orientation (the March-Dollase r, or the
+   spherical-harmonics coefficients) describes the specimen as it sits in its holder, not the
+   crystal. The same powder packed in a flat plate and loaded in a capillary orients
+   differently. In rietx's own convention r < 1 means platy on a plate and needle-like in a
+   capillary. So a joint fit of a lab plate and a synchrotron capillary is forced to one r
+   that suits neither. The fit would compensate through scales and ADPs, and the reported r
+   would describe no real mount. Only callers who declare preferred orientation and combine
+   two mounts are affected. Nobody gets an error message: the fit converges. Moderate.
+4. **Aim.** Correct numbers by default for a user combining instruments, which is the
+   commonest reason to fit jointly at all. Neither choice costs the one-mount user anything
+   in accuracy, only in what they must declare.
+5. **Options.**
+   - (a) Keep it shared (today). Nothing changes. A two-mount user must write
+     `Declaration(per_pattern=["phases.*.preferred_orientation.*"])`. Undoable.
+   - (b) Per pattern by default. A one-mount user fitting several wavelengths or temperatures
+     gets one r per pattern. Each is less precise, and the user must write
+     `Declaration(shared=["phases.*.preferred_orientation.*"])` to pool them. A two-mount user gets the
+     right model unasked. Cost: a few lines in `SharingMap.is_shared` and its docstring, the
+     help entry, and any joint golden that declares preferred orientation re-pinned (not yet
+     counted). Undoable.
+   - (c) Keep it shared, and warn when a joint fit shares a declared preferred orientation
+     across patterns whose geometries differ (plate against capillary). It fires exactly on
+     the case with a known wrong number and costs the one-mount user nothing. It misses two
+     plates mounted twice. A new warning, so its text and its trigger are also yours.
+   - Dropped: refusing a joint fit that declares preferred orientation until the caller
+     chooses. It widens the input-ambiguity ruling of 2026-11-21 beyond file readings.
+   - Measured: nothing. The wrong-number claim rests on the physics of the mount and rietx's
+     own docstring (`model/preferred_orientation.py`), not on a run.
+6. **Practice.** From this session's survey (sources and pointers in `docs/practice.md`):
+   GSAS-II keeps preferred orientation per histogram-phase pair by default, as do FullProf
+   (per pattern in the PCR) and EasyDiffraction (per experiment). TOPAS shares nothing unless
+   two places use one name. MAUD alone shares texture across datasets. It applies each
+   dataset's sample orientation to one orientation distribution (inferred from its field
+   lists, not run). rietx's single-r March model has no such per-mount transform. So (b) is
+   what four of five joint-fitting programs do. None states a reason.
+7. **Recommendation.** (b), a lean. The crux: is a joint fit more often two mounts, or one
+   mount seen several ways? rietx's own joint-fit docstring names "different wavelengths,
+   geometries or temperatures". Two of those three usually mean two mounts. A one-mount user
+   who keeps the per-pattern default gets a correct but less precise answer, while a two-mount
+   user who keeps today's default gets a wrong one. That asymmetry decides it against (a). (c) loses to (b) only on the two-plates case it
+   cannot see. A count of real
+   joint fits mostly on one mount (a resonant series on one beamline, say) would flip it to (a).
+
+*Gotchas.*
+- `SharingMap` lives in `params/multi.py`, the joint runner in `joint.py`; the WP's Context
+  still says `multi.py` for the runner.
+- `lm.BVLS_MAX_COLUMNS` is read as a module global at call time, so a probe can move it
+  (`measure-2026-12-20/x14_measure.py` does).
+- `mccusker_default` frees no Biso on the ramp, so a bound planted on Biso tests nothing.
+
+*Next*, in order:
+1. Yue's answer on preferred orientation across mounts. If (b), a small change to
+   `SharingMap.is_shared` plus a joint golden re-pinned, and the row's evidence updated.
+2. Inherited #1556 § 3: size a step over the combined esd. It changes what `steps` reports,
+   so its reader diff goes through `tests.reader_output`.
+3. Inherited, the blank-frame reading: needs a design and more than WP-2017's fixtures.
+4. The goldens and tests-and-PNGs tasks, at close.
 
 ### 2026-12-14 — #1410's follow-ups: the onset bracket's wording, review follow-ups 1, 2 and 4
 

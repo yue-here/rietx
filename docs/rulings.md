@@ -3,12 +3,12 @@
 This file lists the maintainer's standing rulings. A standing ruling decides cases beyond the
 one it was given on. Read it whole before you settle a call or bring one to the maintainer.
 
-The decision funnel (WP-2238) works in three steps:
+The decision funnel (WP-2238):
 
 1. A design rule ([DESIGN-RULES.md](DESIGN-RULES.md)), a CLAUDE.md or a ruling here may already
    decide the call. Then settle it on that ground and name the ground.
 2. A trigger may send the call to the maintainer. The general triggers are in his own
-   instructions file. The triggers this project adds are in § Triggers below.
+   instructions file, this project's in § Triggers below.
 3. Otherwise settle it. The `decision-check` agent checks the batch blind: give it each
    call's evidence and options, never your pick. Where that type is not registered, a
    general-purpose Opus agent follows `.claude/agents/decision-check.md`. Where the two picks
@@ -60,23 +60,23 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   heuristic needs its tier. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Mike.** The magnetic path is Mike's: physics, defaults, diagnostics, names,
   reader output and magCIF reading. Since 2026-11-21 he holds the distortion-mode work too
-  ("let mike own the distortion modes work"). That it carries the same terms is Claude's
-  reading, for Yue to correct. He confirmed it for audit rows alone on 2026-12-03, on PR
-  #1916: "B: Mike decides". So the dated `approved` and the tier on a distortion-mode
-  `rietx._audit` row are Mike's, even on a row his own PR adds. Yue keeps anything that reaches a non-magnetic fit,
+  ("let mike own the distortion modes work"), and since 2026-12-03 (PR
+  #1916) the dated `approved` and the tier on its `rietx._audit` rows, even on a row his own
+  PR adds ("B: Mike decides"). On 2026-11-28 (#1836) Yue added each new ambiguous-input case on a magnetic reader, refused or kept with a warning
+  (Rule 1). A non-magnetic reader's case still goes to Yue. Ask before counting
+  distortion-mode readers as magnetic. Yue keeps anything that reaches a non-magnetic fit,
   releases, stored formats and deletions. A question on either path goes to Mike on issue
   #1075. Source: [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
-- **2026-11-28, Yue.** Each new ambiguous-input case on a magnetic reader is Mike's to place,
-  as a refusal or as one reading kept with a warning (Rule 1). On a non-magnetic reader each
-  new case still goes to Yue. Whether distortion-mode readers count as magnetic was not said,
-  so ask before applying it there. Given in the session triaging issue #1836. (recorded here)
 - **2026-12-09, Yue.** Time-of-flight calls go to Mike: "Send future time of flight calls to
-  Mike." This widens his 2026-12-04 ruling, which sent him #1980 alone. A question goes on its
-  issue, or on #1075 where it has none. That Yue keeps releases, stored formats, deletions and
-  anything that reaches a constant-wavelength fit, as on the magnetic path, is Claude's
-  reading, for Yue to correct. On 2026-12-11 Yue added audit rows: the dated `approved` on a
-  time-of-flight `rietx._audit` row is Mike's ("mike approves", PR #2018). Source:
-  [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
+  Mike." A question goes on its issue, or on #1075 where it has none. Since 2026-12-11 the
+  dated `approved` on a time-of-flight `rietx._audit` row is his too ("mike approves", PR
+  #2018). Source: [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
+- **2026-12-15, Yue.** Indexing calls go to Mike: "give Mike his indexing calls". That covers
+  `src/rietx/indexing/`, `index_pattern`'s defaults and validation fit (PR #1472).
+  (recorded here)
+- **2026-12-16, Yue.** Asked what he keeps on those three areas, he set no terms: "decisions on
+  distortion modes, time of flight, and indexing can go to him". His general triggers, such
+  as a release or a stored format, still apply: Claude's reading. (recorded here)
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
   given. Widening one is reading into his words a meaning they do not state, which his own
@@ -96,8 +96,10 @@ Claude, and listed under **Settled for you**.
   judged by Rules 4 and 5, with no weight on how many names a rename touches ("you make the
   calls"). On 2026-12-02 he confirmed it covers only these names. Any other public API name
   with no standard term goes to him, under his own trigger for names on the main user
-  surface. Sessions between those dates had applied it to API names in general. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
+  surface. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
   [WP-2305](wp/2305-the-joint-call-speaks-of-patterns.md).
+- **2026-12-12, Yue.** Calls that concern Le Bail alone: "Your call on all le bail stuff". It is
+  deprioritised and stays supported. Removing it is his. (recorded here)
 - **2026-11-22, Yue.** Changes to what a reader receives (printed results, reports,
   diagnostic text, result and report fields) are settled in their PR with a blind check. He
   reads the whole diff once per release. Source: [RELEASING.md](RELEASING.md) step 2.
@@ -231,14 +233,11 @@ Claude, and listed under **Settled for you**.
 - **2026-11-22, Yue.** An audit row's `approved` date is the approval of that row's own choice.
   A ruling on a neighbouring thing does not date it. Where Claude settled part of a choice,
   the date waits for his approval of the PR. (recorded here)
-- **2026-10-29, Yue.** A contributor's PR may claim a WP, add a handover entry, tick tasks,
-  move `Status:` and record its decisions. Closing the WP stays the maintainer's. Source:
-  [/pr-review](../.claude/skills/pr-review/SKILL.md).
 - **2026-11-03, Yue.** Symmetry moves from spglib to moyopy "for everything at some point". Source: [WP-1452](wp/1452-spglib-to-moyo.md).
 
 ### Rulebooks that hold their own rulings
 
-These files carry his rulings in their own text, and they are the authority there.
+These files carry his rulings and are the authority.
 
 - The audit's tiers and evidence: [generality.md § The rule](milestones/generality.md#the-rule)
   (numerical settings, rare features, the seven programs, the `caller` class, solver
@@ -250,6 +249,10 @@ These files carry his rulings in their own text, and they are the authority ther
 - Series: [series.md § The rules](milestones/series.md#the-rules) and § Ruled after the open.
 - Parametric refinement: [parametric.md § Scope](milestones/parametric.md#scope) (machinery
   for expert users on rietx's own terms, never TOPAS parity).
+- Agent access: [agent-access.md](milestones/agent-access.md#the-rules).
+- Outside PRs: [/pr-review](../.claude/skills/pr-review/SKILL.md) (a contributor's WP
+  bookkeeping, reviews posted without the batch, titles the reviewer fixes, his
+  priority order in triage).
 - The magnetic and distortion-mode paths: Mike's rulings, marked "Ruled by Mike" on issue
   #1075 and in each WP.
 

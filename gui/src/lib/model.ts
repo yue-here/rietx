@@ -268,17 +268,19 @@ export function clone<T>(model: T): T {
 
 /** The console lines for an instrument edit (`PATCH /api/instrument`), the
  *  registers' part the server answered included (WP-2229): a release runs
- *  before the edit and a free after it. On an old model with no table the
+ *  before the edit, and a renumbered point's hold (WP-2382) and a free after
+ *  it. On an old model with no table the
  *  release runs after the edit (`release_after`), and the lines follow the
  *  server's order, since the Console's script repeats them. */
 export function registerEcho(answer: Partial<InstrumentEdit>, edit: string): string[] {
   const released = answer.released ?? [], freed = answer.freed ?? [];
-  const fixed = answer.fixed ?? [];
+  const fixed = answer.fixed ?? [], held = answer.held ?? [];
   const release = released.length ? [`ref.unhold(${py(released)})`] : [];
   return [
     ...(answer.release_after ? [] : release),
     edit,
     ...(answer.release_after ? release : []),
+    ...(held.length ? [`ref.hold(${py(held)})`] : []),
     ...(freed.length ? [`ref.set_vary(${py(freed)}, True)`] : []),
     ...(fixed.length ? [`ref.set_vary(${py(fixed)}, False)`] : []),
   ];
