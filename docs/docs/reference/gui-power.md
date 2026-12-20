@@ -89,7 +89,7 @@ Document-level keywords:
 | `support` | the absent-phase hold's threshold in esds (`phase_support_sigma`), or `none` for no significance hold (a phase with no line in range is still held); written only away from 3, and absent means 3 |
 | `closing` | the closing stage's window area fraction (`closing_window_tol`), or `none` for no closing stage; always written, and absent means 1e-3 |
 | `stage` | one stage: its name, then `free` and a comma-separated glob list, then optionally `fix` and the globs the stage fixes after its frees (`turn_off`) |
-| `phase` | opens a phase block: its index, then its name quoted |
+| `phase` | opens a phase block: its index, then its name quoted, then `intensities pawley` while the phase is fitted by Pawley (or `intensities extracted`); to read, not to edit |
 | `instrument` | opens the instrument block |
 | `peaks` | opens the picked-line block |
 | `guard` | a guard setting |
@@ -104,7 +104,7 @@ They render in this order:
 | `min` / `max` | the bound the solver is given | no; bounds come from the schema rather than from this document |
 | `softplus` / `logit` | read only from a document written before 1.8, as the bound it enforced: `min 0`, and `max 1` for `logit` | no; nothing writes it now |
 | `locked` | structurally fixed, by symmetry or by a representation that owns the value | no |
-| `mode-fixed` | held because the intensity mode holds it; Le Bail and Pawley force-fix every atom parameter, the phase scale and a texture coefficient | no |
+| `mode-fixed` | held because of how the phase's intensities are fitted; Le Bail and Pawley force-fix every atom parameter, the phase scale and a texture coefficient | no |
 | `esd` | the standard uncertainty the last fit produced | no; an esd is a result of a fit and not an input to one |
 | `= …` | this parameter is tied, and its value follows the expression | no |
 
@@ -316,6 +316,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/plan/resolve` | the ladder: per stage, what it frees and what stays held |
 | `GET /api/structure` · `PATCH /api/structure` | the model, its sites and its symmetry; a whole validated replacement |
 | `POST /api/structure/aniso` | switch one atom between isotropic and anisotropic displacement |
+| `POST /api/structure/method` | switch one phase, `{phase, method}`, between `rietveld` and `pawley`; the answer names the refine ticks that came back, and the step the atoms came from where an Adopt had replaced them |
 | `POST /api/structure/position` | one atom's typed coordinate, projected onto the site's own directions; the Parameters Apply sends positions in `PATCH /api/params` instead, so a refused one refuses the whole edit |
 | `GET /api/structure/symmetry` | the Wyckoff letter per atom, which costs a search per atom |
 | `POST /api/structure/symmetry/preview` · `POST /api/structure/symmetry` | what a space-group change would invalidate; the change |
@@ -346,7 +347,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/peaks/undo` · `POST /api/peaks/redo` | put the list back as it was before the last edit; make that edit again |
 | `POST /api/index` · `GET /api/index/result` | search for a cell; the ranked candidates |
 | `GET /api/index/ticks` | one candidate's predicted lines, for the overlay |
-| `POST /api/index/adopt` | adopt any candidate as a structure-free scaffold, in Pawley mode unless `mode` says `lebail` |
+| `POST /api/index/adopt` | adopt any candidate as a phase with a cell and no atoms, fitted by Pawley unless `mode` says `lebail` |
 | `POST /api/index/extinction` · `GET /api/index/extinction` | screen the extinction classes; the answer |
 
 ### Series and history
@@ -374,7 +375,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/export/reflections` · `POST /api/export/result_json` | the reflection list; the whole result |
 | `POST /api/export/instrument_profile` | the instrument, answered from the project because it needs no result |
 | `POST /api/export/script` | the console as a Python script; the page holds the session's calls, so the body carries the text as `script` and the route only writes it |
-| `POST /api/export/topas` · `POST /api/export/fullprof` | the working model as another program's input, through `write_topas_inp` (a whole input, the data beside it as `.xye`) and `write_fullprof_pcr`, both under `strict=False`; refused for a Le Bail or Pawley project. `notes` lists each setting the file changed or left out, as `level`, `code`, `message` and `where`. With `"preview": true` the route writes nothing and answers `notes`, `lost` and `manual`: `lost` is the export dialog's list, groups of `setting` and `instead` (`null` for a setting left out), and `manual` the link to that program's part of the manual |
+| `POST /api/export/topas` · `POST /api/export/fullprof` | the working model as another program's input, through `write_topas_inp` (a whole input, the data beside it as `.xye`) and `write_fullprof_pcr`, both under `strict=False`; refused for a Le Bail project and for a phase with a cell and no atoms. `notes` lists each setting the file changed or left out, as `level`, `code`, `message` and `where`. With `"preview": true` the route writes nothing and answers `notes`, `lost` and `manual`: `lost` is the export dialog's list, groups of `setting` and `instead` (`null` for a setting left out), and `manual` the link to that program's part of the manual |
 | `POST /api/export/gsas2` · `POST /api/export/gsas` | the phases with the instrument file beside them: `write_gsas2_phase_cif` and `write_gsas2_instprm`, or `write_gsas_exp` and `write_gsas_prm` (under `strict=False`); the answer lists both files, `notes` holds what each writer left out, and `"preview": true` answers `notes`, `lost` and `manual` as above |
 | `POST /api/export/series_table` | the last series answer, one row per pattern, as `SeriesResult.write_csv` writes it; refused with `NO_SERIES_RESULT` until a series has completed |
 | `POST /api/upload/pattern` · `POST /api/upload/cif` · `POST /api/upload/instrument` | the three routes whose body is raw bytes rather than JSON: a file goes up as itself, with its name and reader options in the query string |

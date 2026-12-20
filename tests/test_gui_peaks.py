@@ -461,6 +461,9 @@ def test_adopt_takes_the_structure_free_mode_it_is_asked_for(served, client):
     assert adopted["api_call"] == "session.adopt_candidate(0, mode='lebail')"
     status, adopted = client.post("/api/index/adopt", {"candidate": 0})
     assert status == 200 and adopted["mode"] == "pawley"
+    # Pawley is marked on the phase, so an undo takes it back (WP-2393)
+    assert project.doc.mode == "rietveld"
+    assert adopted["structure"]["phases"][0]["intensities"] == "pawley"
 
 
 def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
@@ -478,9 +481,10 @@ def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
     assert adopted["api_call"] == "session.adopt_candidate(0)"
     assert adopted["node_id"] and adopted["node_id"] != head_before
     # a bare cell is a structure-free scaffold: dummy atom, absence-free group,
-    # and the document's mode follows — a Rietveld fit over it is not offered
+    # marked Pawley — a Rietveld fit over it is not offered
     assert adopted["mode"] == "pawley"
     phase = adopted["structure"]["phases"][0]
+    assert phase["intensities"] == "pawley" and project.doc.mode == "rietveld"
     assert phase["space_group"] == "P m -3 m"
     assert len(phase["atoms"]) == 1
     node = project.history.nodes[adopted["node_id"]]

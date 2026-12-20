@@ -37,6 +37,7 @@
   import { REFINE_KEY, TICKED, TICKED_CALL, TICKED_STAGE, refineChoice, type RefineChoice } from "../lib/refine";
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
+  import { planMode } from "../lib/method";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
@@ -499,7 +500,7 @@
   });
   /** What changes the background's channels and free set without moving the
    *  head: the mode, the fit range and the excluded regions (WP-2129). */
-  const protocolKey = $derived(JSON.stringify([project?.doc?.mode ?? null, protocol.limits, protocol.regions]));
+  const protocolKey = $derived(JSON.stringify([project?.method ?? null, protocol.limits, protocol.regions]));
   const extent = $derived((project?.data?.two_theta_range ?? null) as [number, number] | null);
   const wavelengths = $derived((project?.data?.wavelengths ?? null) as number[] | null);
   const theme = $derived(resolveTheme(themeChoice, systemDark));
@@ -1669,6 +1670,10 @@
                                     (id) => patternPanel?.runMenuRow(id)) : []),
     ...(graphsUp && structurePanel ? menuCommands("Structure graph", structurePanel.menuRows(),
                                       (id) => structurePanel?.runMenuRow(id)) : []),
+    ...(paramsPanel ? menuCommands("Phase", paramsPanel.menuRows(), (id) => {
+      showModelTab("params");
+      paramsPanel?.runMenuRow(id);
+    }, "ref.edit(structure=…)") : []),
   ]);
 
   // the File menu reads its recent list only on opening, so the palette asks
@@ -2193,7 +2198,7 @@
         </div>
         <!-- mounted while hidden too: an edited plan is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "plan"}>
-          <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} {head} {busy}
+          <Plan bind:this={planPanel} mode={planMode(project?.method)} {head} {busy}
             onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}

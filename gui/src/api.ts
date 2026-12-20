@@ -335,6 +335,11 @@ export const api = {
    *  wrong. */
   aniso: (path: string, on: boolean) =>
     call("POST", "/api/structure/aniso", { path, on }),
+  /** Fit one phase by Rietveld or by Pawley (WP-2393).  The answer names what
+   *  came back with it: `restored_from` the step an Adopt's structure was taken
+   *  from, `ticks` the refine ticks, `plan` the stored preset. */
+  setMethod: (phase: number, method: "rietveld" | "pawley") =>
+    call("POST", "/api/structure/method", { phase, method }),
   run: (body: Record<string, unknown> = { kind: "fit" }) => call("POST", "/api/run", body),
   cancel: () => call("POST", "/api/cancel"),
   runState: () => call("GET", "/api/run/state"),
