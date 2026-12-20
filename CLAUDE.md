@@ -16,8 +16,8 @@ docstring or milestone record the clause names.
 ## Commands
 
 ```sh
-uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"   # setup (once); a WORKTREE needs its own venv, and --python stops an inherited VIRTUAL_ENV retargeting main's; an arm64 Mac names the arch, cpython-3.12-macos-aarch64-none, or a probe's x86_64 interpreter makes it a Rosetta venv (session_start.python_request)
-uv pip install --python .venv/bin/python -e ".[dev,jax,torch]"   # + optional jax/torch backends
+uv venv --python 3.12 && uv pip install --python .venv -e ".[dev]"   # setup (once; Windows: bin/ is Scripts/); a WORKTREE needs its own venv; --python stops an inherited VIRTUAL_ENV retargeting main's; an arm64 Mac names the arch, cpython-3.12-macos-aarch64-none, or a probe's x86_64 interpreter makes it a Rosetta venv (session_start.python_request)
+uv pip install --python .venv -e ".[dev,jax,torch]"   # + optional jax/torch backends
 .venv/bin/python -m pytest -n auto --dist loadgroup    # full suite ~15-30 min, incl. real-data acceptance (counts: § Numbers)
 .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"   # skip acceptance, ~3-5 min
 .venv/bin/python -m pytest tests/test_cross_backend.py # Jacobian agreement matrix; rows self-skip without their backend
@@ -192,8 +192,8 @@ agreeing bytes + disagreeing fingerprint = a reader change, not a corrupt projec
 authority for **which channels the next run fits** (`compile_model`'s first act; a function, so
 a series member asks the same question); and an inverted or empty interval is **refused, not
 reordered** by `schemas.project.check_interval`, which the verb, the `.rxt` parser and the
-document's validators all quote. **There is no read-only way to open one** (`Project.open`
-appends a head annotation), so looking without changing means a copy — `rietx gui --scratch`.
+document's validators all quote. **One program writes a project at a time** (WP-2397, `_writer.py`):
+a new writer of `history.jsonl` goes through `RefinementTree._append`.
 
 **Entry points**: `Refinement.fit()` / `refine()` in `refine.py`. Modes: `"rietveld"`;
 `"lebail"` (intensity partitioning in `CompiledModel.lebail_update`); `"pawley"` (per-hkl
@@ -217,7 +217,7 @@ routinely its least informative. Default-off (WP-1003/1064): `fit(stage_reports=
 `rietx gui [PROJECT.rex]` — stdlib `http.server` on 127.0.0.1 serving a committed Svelte 5 dist,
 **documented** since WP-1017 (the manual's `gui-*.md` pages) with its **routes still
 provisional by declaration**. Rulebook — session/wire split, server contract (the 409 while a run
-is in flight), `.rxt` document, editors, the nine panels, 3D viewer, theming, the example
+is in flight), `.rxt` document, editors, the panels, 3D viewer, theming, the example
 projects: `gui/CLAUDE.md`, loaded under `gui/`.
 
 ## Invariants (do not break)
@@ -619,7 +619,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   gives it (WP-2200). The **theme** has one home and every page that shows it may set it
   (`state_dir/settings.json`, through `theme.theme_choice`/`set_theme_choice`; WP-1438); a change
   reaches an open watcher on the poll it already makes and an open GUI on its next load. The
-  glyphs and titles are the module's too, `App.svelte` held equal to it by meta-test. The
+  choices are the module's too, the GUI's Settings held equal to them by meta-test. The
   **figure** palette (`viz/plots.PALETTES`) is not in this story and stays where it is.
 - **Two things are written once and consumed everywhere; never restate either.** (1) The residual
   **row layout** `[data | background-penalty | Pawley-restraint | soft-restraint]` lives in

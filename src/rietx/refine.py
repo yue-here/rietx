@@ -16,6 +16,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
+from functools import wraps
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
     from .schemas.results import QuantitativePhaseAnalysis, Statistics
     from .schemas.suggest import SuggestionResult
 
-from . import runs
+from . import _writer, runs
 from ._about import DIST_NAME
 from ._nearmiss import check_choice, did_you_mean
 from .backend.api import backend_dtype_note
@@ -96,7 +97,12 @@ from .model.forward import (
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
 from .model.geometry import cell_volumes, fit_geometry_table
 from .model.microstructure import floored_paths, microstructure_table
-from .model.origin import CompiledOrigin, OriginPhaseRows, compile_origin
+from .model.origin import (
+    CompiledOrigin,
+    OriginPhaseRows,
+    check_origin_ties,
+    compile_origin,
+)
 from .model.peak_equations import WIDTH_TARGETS
 from .model.profiles.caglioti import (
     SCHERRER_K,
@@ -2875,7 +2881,7 @@ def _refuse_without_phases(structure: Structure, verb: str) -> None:
         "GUI's Peaks panel), then adopt a candidate cell; or build the Le Bail "
         "scaffold directly from a symbol and a cell "
         "(rietx.schemas.structure.lebail_scaffold). To evaluate the background "
-        "as it stands without refining, call ref.predict(pattern).")
+        "as it stands without refining, call ref.background(pattern).")
 
 
 def _snapshot_sinks(*candidates) -> list:
@@ -3035,6 +3041,21 @@ def _judge_magnetic_groups(structure: Structure) -> None:
     """
     for phase in structure.phases:
         check_group_is_structure_symmetry(phase)
+
+
+def _one_call(method):
+    """Run a fitting verb with its steps marked as one call's (``CALL_NOTE``).
+
+    A refinement with no tree yet, which is one outside a project, gets no mark
+    on the fit that starts it.
+    """
+    @wraps(method)
+    def marked(self, *args, **kw):
+        if self.history is None:
+            return method(self, *args, **kw)
+        with self.history._one_call():
+            return method(self, *args, **kw)
+    return marked
 
 
 class Refinement:
@@ -3306,6 +3327,28 @@ class Refinement:
             self._head_id = root.id
         return self.history
 
+    def _before_write(self) -> None:
+        """Refuse a verb that commits a step, while nothing has moved yet.
+
+        Raises ``ProjectInUseError`` when another program writes this history
+        (:meth:`RefinementTree._check_writer`).  First in every such verb, since
+        each changes the model before it records it (WP-2397).
+        """
+        if self.history is not None:
+            self.history._check_writer()
+
+    def _hold_project(self) -> "_writer.Claim | None":
+        """Claim the project a fit is about to write, until ``_writer.release``.
+
+        ``None`` for a history that is not a project's, which has nobody to
+        tell.  A window's own fit shares the claim its window already has.
+        """
+        self._before_write()
+        tree = self.history
+        root = (None if tree is None or tree.path is None
+                else _writer.project_root_of(tree.path))
+        return None if root is None else _writer.hold(root)
+
     def _project_hint(self) -> Path | None:
         """``<project>.rex/live`` when this refinement was built from a project.
 
@@ -3391,6 +3434,29 @@ class Refinement:
                 "held": list(self._held),
                 "free_paths": list(self._free_paths)}
 
+    def _recompute_answer(self, data: PatternData) -> None:
+        """Give the head node its result back, without a fit (WP-2391).
+
+        A checkout leaves ``result_`` empty, since a node stores its state and
+        its metrics and no curve.  A window that watches another process's
+        project has only nodes, so it recomputes the head's curves, statistics
+        and compiled model by :func:`replay`'s evaluate-only path, and takes
+        each refined value's esd from the node, which recorded the fit's own.
+        :meth:`report` then answers as after the fit, less what needs the
+        covariance, which no node keeps.  Writes nothing, and no node.
+        """
+        node = self._require_history()["head"]
+        result, model = _replay_parts(self._require_history(), node.id, data)
+        for row in result.parameters:
+            row.stderr = node.metrics.stderr.get(row.path, row.stderr)
+        # an edit in another thread may have moved the head while this compiled,
+        # and dropped the result this would put back beside its values
+        if self._head_id != node.id:
+            return
+        self._model, self._answer_covariance = model, None
+        self._answer = self._freeze_answer()
+        self.result_ = result
+
     def _require_history(self) -> RefinementTree:
         if self.history is None:
             # the tree is built at the first fit (``_ensure_history``), so a
@@ -3460,10 +3526,14 @@ class Refinement:
         """Restore the state recorded at ``node_id`` (a node id or a tag).
 
         Mutates this object's working state, like ``git checkout``.  The node
-        itself is untouched.
+        itself is untouched.  A project's log records the move, so it raises
+        ``ProjectInUseError`` while another program writes the project.  To read
+        a step without moving to it, take ``history[node_id].state``.
         """
         tree = self._require_history()
         node = tree[node_id]
+        if node.id != tree.head:    # moving the head is a write; opening is not
+            self._before_write()
         self._restore_state(node.state)
         self._head_id = node.id
         self._refit_key = _node_refit_key(tree, node.id)
@@ -3747,6 +3817,7 @@ class Refinement:
         the edit too and names the restraint
         (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
         """
+        self._before_write()
         candidate = self.structure if structure is None else structure
         # a proposed structure meets the twin merge before its table is built,
         # since moving a site changes the symmetry its table is checked against
@@ -3789,32 +3860,51 @@ class Refinement:
             raise ValueError(
                 f"this model has no parameter table, so the edit is refused "
                 f"rather than recorded: {exc}") from None
-        if restraints_dropped:
-            warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
-                          stacklevel=2)
         moves = numbering_moves(self.structure, candidate)
         origin_before = self._origin_held_now(moves, candidate)
+        # the registers the reconciliation below rewrites, put back if the
+        # proposed model is refused once the constraints are on its table
+        registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
+                     ("_user_holds", "_ties", "_free_paths", "_held")
+                     if k in self.__dict__}
         # Reconcile the user constraints with the model being accepted, here
         # rather than at the next table build: this is the recorded verb, so the
         # register it leaves is the one the node carries, and a tie that stopped
         # applying is said once — at the edit that ended it — instead of on
-        # every listing afterwards (WP-1070).
-        self._carry_twin_moves(moves, merged)
-        self._declare_variables(table)
-        applied = self._apply_ties(table)
-        self._ties = {p: s for p, s in self._ties.items() if p in applied}
-        # The holds are reconciled here too, and the outcome is the opposite
-        # one: a tie that stopped applying is *dropped*, because the model it
-        # described is gone and a stale affine relation would silently
-        # reimpose itself.  A hold that stopped applying is **kept**.  It
-        # forbids rather than describes, so there is nothing in it to go
-        # stale, and dropping it at an edit would be the one way a
-        # declaration could lapse without anybody saying so.  The warning
-        # ``_apply_holds`` gives is the saying-so.  A hold on an atom the edit
-        # removed is the one exception, and only where another atom took its
-        # number: kept, it would hold that atom, so the carry above drops it
-        # with its own warning (#1264).
-        self._apply_holds(table)
+        # every listing afterwards (WP-1070).  What the reconciliation says it
+        # dropped is said only once the edit is accepted, since a refused edit
+        # drops nothing (WP-2029's refusal below).
+        with warnings.catch_warnings(record=True) as said:
+            self._carry_twin_moves(moves, merged)
+            self._declare_variables(table)
+            applied = self._apply_ties(table)
+            self._ties = {p: s for p, s in self._ties.items() if p in applied}
+            # The holds are reconciled here too, and the outcome is the
+            # opposite one: a tie that stopped applying is *dropped*, because
+            # the model it described is gone and a stale affine relation would
+            # silently reimpose itself.  A hold that stopped applying is
+            # **kept**.  It forbids rather than describes, so there is nothing
+            # in it to go stale, and dropping it at an edit would be the one
+            # way a declaration could lapse without anybody saying so.  The
+            # warning ``_apply_holds`` gives is the saying-so.  A hold on an
+            # atom the edit removed is the one exception, and only where
+            # another atom took its number: kept, it would hold that atom, so
+            # the carry above drops it with its own warning (#1264).
+            self._apply_holds(table)
+        try:
+            # a "centroid" declaration over phases a caller's tie couples
+            # (WP-2029); only on the constrained table, so asked here
+            check_origin_ties(table)
+        except ValueError as exc:
+            self.__dict__.update(registers)
+            raise ValueError(
+                f"the edit is refused rather than recorded: {exc}") from None
+        if restraints_dropped:
+            warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
+                          stacklevel=2)
+        for w in said:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno,
+                                   source=w.source)
         self._release_origin_fixed(table, origin_before)
         if structure is not None:
             self.structure = candidate.model_copy(deep=True)
@@ -4087,6 +4177,7 @@ class Refinement:
         rather than a refusal, because a declined row exists and a retired
         pattern is a pattern, so the return value already says what changed.
         """
+        self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -4215,6 +4306,7 @@ class Refinement:
         coordinate after its Wyckoff DOF).  Like :meth:`set_vary`, the node is
         recorded only once the history tree exists.
         """
+        self._before_write()
         table = self._working_table()
         by_path = self._refuse_value_edits(table, values)
         for path, value in values.items():
@@ -4558,6 +4650,7 @@ class Refinement:
         with an existing entry, and a redeclaration — :meth:`remove_variable`
         first, so the history records that the old one ended.
         """
+        self._before_write()
         if not name or not name.isidentifier():
             raise ValueError(
                 f"variable name {name!r} must be a single identifier — no dots "
@@ -4606,6 +4699,7 @@ class Refinement:
 
         Returns the path removed.
         """
+        self._before_write()
         if name not in self._variables:
             raise ValueError(
                 f"no variable named {name!r}; declared: "
@@ -4710,6 +4804,7 @@ class Refinement:
         Returns ``path``.  Like :meth:`set_vary`, the node is recorded only
         once the history tree exists.
         """
+        self._before_write()
         if expression is not None:
             if source is not None:
                 raise TypeError("tie() takes a source or an expression, not both")
@@ -4818,6 +4913,7 @@ class Refinement:
         warns when the others tie a group (WP-2303), and nothing matching at
         all raises.
         """
+        self._before_write()
         globs = [paths] if isinstance(paths, str) else list(paths)
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -4851,6 +4947,7 @@ class Refinement:
         it, not free: releasing a constraint is not a decision to refine, and
         :meth:`set_vary` is where that decision is spelled.
         """
+        self._before_write()
         globs = [paths] if isinstance(paths, str) else list(paths)
         import fnmatch
 
@@ -4877,6 +4974,7 @@ class Refinement:
             _warn_each(empty)
             return []
         derived = table.derived_paths()
+        previous = dict(self._ties)
         for path in hits:
             del self._ties[path]
             if path in self._applied_ties and path not in derived:
@@ -4887,7 +4985,11 @@ class Refinement:
                 # value the block last gave it, and the next build, without
                 # the register entry, holds it there (WP-2118)
                 table.set_tie(path, None)
-        self._commit_tie_edit(table, ties={}, untied=hits)
+        try:
+            self._commit_tie_edit(table, ties={}, untied=hits)
+        except BaseException:
+            self._ties = previous   # a refused untie releases nothing
+            raise
         _warn_each(empty)
         return hits
 
@@ -4934,6 +5036,7 @@ class Refinement:
         way its ties do: a hold lives on the ``Refinement``, and
         ``refine_sequential`` builds one of those per pattern (WP-1441).
         """
+        self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         known = {e.path for e in table.entries}
@@ -5082,6 +5185,7 @@ class Refinement:
         ``held_because`` then says.  Which of the two holds a path is
         ``ParameterTable.held_by``'s answer.
         """
+        self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         hits = sorted(p for p in self._user_holds
@@ -5112,6 +5216,21 @@ class Refinement:
         if not hits and not origin_hits:
             _warn_each(empty)
             return []
+        structure = None
+        if origin_hits:
+            structure = self.structure.model_copy(deep=True)
+            for ip in released:
+                structure.phases[ip].floating_origin = None
+            # the state the whole call leads to, asked before the hold edit
+            # below lands: a declaration whose hold fixed a "centroid"
+            # phase's shift with a tied phase is refused here, in this verb's
+            # voice, and the caller's holds stay as they were (WP-2029)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                probe = self._table_for(structure)
+            if hits:
+                probe.set_held(hits, False)
+            check_origin_ties(probe)
         if hits:
             # the register first, then the same table: ``set_held`` re-runs the
             # origin fix, so a DOF it takes over shows as held in the node.
@@ -5119,14 +5238,18 @@ class Refinement:
             # declaration, the edit below records both in its snapshot.
             self._user_holds.difference_update(hits)
             table.set_held(hits, False)
+            try:
+                # a caller's hold can be what fixes a "centroid" phase's shift
+                # with a tied phase (WP-2029)
+                check_origin_ties(table)
+            except ValueError:
+                self._user_holds.update(hits)
+                raise
             self._commit_hold_edit(table, held=[], unheld=hits,
                                    record=not origin_hits)
         if origin_hits:
             # released fixed, as a user hold is: ``edit`` takes each origin
             # hold it ends out of the free set (``_release_origin_fixed``)
-            structure = self.structure.model_copy(deep=True)
-            for ip in released:
-                structure.phases[ip].floating_origin = None
             label = "unhold: floating origin"
             if hits:
                 label += f", and the hold on {', '.join(hits)}"
@@ -5253,6 +5376,10 @@ class Refinement:
     def _commit_tie_edit(self, table: ParameterTable, *,
                          ties: dict[str, TieSpec], untied: list[str]) -> None:
         """Land a tie edit: values follow, models are written, a node is added."""
+        # a tie that lets a "centroid" phase slide only with another phase is
+        # refused before anything is written (WP-2029); the callers put the
+        # register back on the raise
+        check_origin_ties(table)
         table.refresh_ties()  # a new dependent takes its source's value at once
         self._write_back(table)
         self._free_paths = list(table.free_paths)
@@ -5709,7 +5836,11 @@ class Refinement:
     @classmethod
     def from_node(cls, tree: RefinementTree, node_id: str, *,
                   backend: str = "numpy", solver: str = DEFAULT_SOLVER) -> "Refinement":
-        """Open a refinement positioned at an existing checkpoint."""
+        """Open a refinement positioned at an existing checkpoint.
+
+        It moves the tree's ``head`` there, as :meth:`checkout` does.  To read a
+        step without moving to it, take ``tree[node_id].state``.
+        """
         node = tree[node_id]
         with _refined_state():
             ref = cls(node.state.structure, node.state.instrument,
@@ -5732,6 +5863,7 @@ class Refinement:
         merging a phase-added branch into a phase-removed one path-by-path is
         not meaningful.  Returns the merge node's id.
         """
+        self._before_write()
         check_choice("prefer", prefer, ("ours", "theirs"))
         tree = self._require_history()
         ours_id = self._head_id
@@ -6801,6 +6933,7 @@ class Refinement:
             lebail_settled=lebail_settled, movement_slack=movement_slack,
             pawley_layout=layout_start)
 
+    @_one_call
     def fit(self, data: PatternData, *, mode: Mode = "rietveld",
             plan: RefinementPlan | PlanSpec | str = "mccusker_default",
             two_theta_limits: tuple[float, float] | None = None,
@@ -6855,7 +6988,9 @@ class Refinement:
         accident (WP-1322 measured three of three doing exactly that).  A path
         names the *root* to put the run directory in; ``False`` declines;
         ``None`` derives one — a project's ``live/`` if this refinement came
-        from one, else ``.rietx/runs`` under the working directory.
+        from one, else the root ``RIETX_RUNS_DIR`` or
+        :func:`rietx.runs.set_root` names for the process, else
+        ``.rietx/runs`` under the working directory.
         :data:`~rietx._about.TELEMETRY_ENV` outranks all of it, and there is
         deliberately no value here that argues back.  Recording never breaks a
         fit: a failure latches, says so in the run's status, and warns once.
@@ -6901,6 +7036,7 @@ class Refinement:
         # its first pass, so a refusal there is not "before any work" (WP-2334)
         require_counts(data, "Refinement.fit()",
                        two_theta_limits=two_theta_limits)
+        self._before_write()
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
         converged_here = (refit == "single" and self._refit_key is not None
@@ -6927,21 +7063,25 @@ class Refinement:
         kw = dict(two_theta_limits=two_theta_limits, events=events,
                   cancel=cancel, telemetry=telemetry, label=label,
                   stage_reports=stage_reports, progress=progress)
+        claim = None
         try:
+            claim = self._hold_project()
             if is_refit:
                 result = self._fit_refit(data, mode=mode, plan=plan, **kw)
             else:
                 result = self._fit_plan(data, mode=mode, plan=plan, **kw)
+            self._refit_plan = plan if is_refit else None
+            if is_refit:
+                self._refit_how = (
+                    "fallback" if any(d.code == "WARM_REFIT_REJECTED"
+                                      for d in result.diagnostics) else "single")
+            self._note_refit_key(result, data, mode, two_theta_limits, plan)
+            return result
         finally:
             if owns_split:
                 self._orbit_split = None
-        self._refit_plan = plan if is_refit else None
-        if is_refit:
-            self._refit_how = (
-                "fallback" if any(d.code == "WARM_REFIT_REJECTED"
-                                  for d in result.diagnostics) else "single")
-        self._note_refit_key(result, data, mode, two_theta_limits, plan)
-        return result
+            if claim is not None:
+                _writer.release(claim)
 
     def _plan_frees(self, plan: RefinementPlan) -> frozenset[str]:
         """The paths ``plan`` leaves free at its end, asked of the table.
@@ -7240,7 +7380,9 @@ class Refinement:
                 "a plan with no stages refines nothing: every stage is a group "
                 "of parameters to free, so an empty list frees none. To "
                 "evaluate the model as it stands without refining it, call "
-                "ref.predict(pattern) — that needs no prior fit. To run a "
+                "ref.evaluate(pattern) for the result a fit would report, or "
+                "ref.predict(pattern) for the curve alone — neither needs a "
+                "prior fit. To run a "
                 "refinement, name a preset "
                 f"({', '.join(sorted(PLAN_PRESETS))}) or list at least one "
                 "stage.")
@@ -7310,6 +7452,10 @@ class Refinement:
             # `fit(plan="profile_only")` refines no biso — and the GUI's plan panel
             # now names the difference, since nothing a user could read said it.
             table = self._prepare_table(restore=False)
+            # a "centroid" phase a tie couples to another (WP-2029), refused
+            # before any stage writes a seed: a state restored from history
+            # can carry one the verbs would have refused
+            check_origin_ties(table)
             # the phases before any stage moves an atom, whose contacts inside
             # r₀ RESTRAINT_PAIRS_STALE needs to tell a drifted pair from one
             # the caller left out of the list on purpose
@@ -7329,6 +7475,9 @@ class Refinement:
                 + _resonant_absorber_diagnostics(self.structure,
                                                  self.instrument)
                 + _species_fallback_diagnostics(self.structure, self.instrument)
+                + _charge_not_stated_diagnostics(self.structure,
+                                                 self.instrument)
+                + _bare_magnetic_ion_diagnostics(self.structure)
                 # WP-1343: the one check in the package that reads a *plan*
                 # rather than a solved state, and it is here because that is
                 # the only place it can be true to its own claim — the
@@ -7926,6 +8075,7 @@ class Refinement:
                               covariance=covariance)
         return report.for_stage(name)
 
+    @_one_call
     def run_stage(self, data: PatternData, stage: Stage, *,
                   mode: Mode | None = None,
                   two_theta_limits: tuple[float, float] | None = None,
@@ -8006,6 +8156,7 @@ class Refinement:
         mode = mode or self._mode
         ttl = two_theta_limits if two_theta_limits is not None else self._two_theta_limits
         require_counts(data, "Refinement.run_stage()", two_theta_limits=ttl)
+        self._before_write()
         self._mode = mode
         self._two_theta_limits = ttl
         # the trajectory belongs to the last *fit*: one stage on top of it
@@ -8021,9 +8172,12 @@ class Refinement:
         sinks = _snapshot_sinks(stream, events, recorder)
 
         owns_split = False
+        claim = None
         try:
+            claim = self._hold_project()
             owns_split = self._decide_orbit_split()
             table = self._prepare_table(restore=True)
+            check_origin_ties(table)   # before the stage writes (WP-2029)
             stale_since = _anti_bump_start_phases(self.structure, mode)
             # the constructed (or last-edited) λ, not the value the previous stage
             # left behind: a second λ-freeing stage reports cumulatively, matching
@@ -8251,6 +8405,8 @@ class Refinement:
         finally:
             if owns_split:
                 self._orbit_split = None
+            if claim is not None:
+                _writer.release(claim)
             if recorder is not None:
                 recorder.close()
 
@@ -8291,6 +8447,71 @@ class Refinement:
             result.tree_id = tree.header.tree_id
 
     # ------------------------------------------------------------------
+    def evaluate(self, data: PatternData, *, mode: Mode | None = None,
+                 two_theta_limits: tuple[float, float] | None = None
+                 ) -> RefinementResult:
+        """The result a fit would report at the current values, without a fit.
+
+        The statistics, ``y_calc``, ``y_background``, the ticks and the
+        diagnostics of the model as it stands, as the
+        :class:`~rietx.schemas.results.RefinementResult` a fit returns, with
+        nothing refined: ``n_free_parameters`` is 0 under Rietveld, no row
+        carries an esd, and every structural and instrument value is the one
+        the models hold (WP-1947, issue #890).
+
+        **It is the empty stage, run where the caller cannot see it.**
+        ``fit(data, plan=RefinementPlan(stages=[Stage("evaluate", [])]))``
+        evaluated without moving anything and nothing documented it; it also
+        wrote history nodes and a run directory, and replaced ``result_``.
+        This runs that same plan on a private working tree carrying this one's
+        declarations (:meth:`_trial`, history-free, ``telemetry=False``), so
+        the answer is the empty-stage fit's by construction, and this
+        refinement's values, history, ``result_`` and compiled model are left
+        as they were.  ``mode`` defaults to this refinement's own, the last
+        fit's (``"rietveld"`` before one), so a Le Bail refinement is read in
+        Le Bail; ``two_theta_limits`` likewise defaults to the last fit's, as
+        :meth:`run_stage` and :meth:`suggest` read it (the whole pattern before
+        a fit, or after one that had none), so a fitted refinement is
+        evaluated over the range it was fitted on and the statistics are
+        comparable with its own.  Pass the pattern's own ends to evaluate the
+        whole of it after a restricted fit.
+
+        **Under Le Bail and Pawley the intensities are still extracted**, at
+        the current cell and profile, because they are not computed from a
+        structure: the result is the extraction at the start values, which is
+        what a statistic in those modes is measured against.  Under Pawley the
+        intensity block is therefore free and ``n_free_parameters`` counts it.
+
+        :meth:`predict` is the cheaper call when only the curve is wanted: one
+        compile, no statistics, and no extraction.
+
+        **It records no run directory, though it runs a fit internally.** An
+        evaluation is not a fit (WP-1947), as :meth:`predict` is not one, and
+        a run directory for each call would only feed retention in a loop
+        that evaluates many times.
+        """
+        if mode is not None:
+            check_mode(mode)
+        require_two_theta(data, "Refinement.evaluate()", instrument=self.instrument)
+        _refuse_without_phases(self.structure, "evaluate")
+        return self._evaluated(data, mode, two_theta_limits).result_
+
+    def _evaluated(self, data: PatternData, mode: Mode | None,
+                   two_theta_limits: tuple[float, float] | None) -> "Refinement":
+        """A private trial that has run the empty stage on ``data``.
+
+        The one route :meth:`evaluate` and ``reflection_table(data)`` share,
+        so the result and the rows are the same evaluation's.  Unset, the
+        mode and the limits are this refinement's own, the last fit's.
+        """
+        trial = self._trial(record=False)
+        trial.fit(data, mode=mode or self._mode,
+                  two_theta_limits=(two_theta_limits if two_theta_limits is not None
+                                    else self._two_theta_limits),
+                  plan=RefinementPlan(stages=[Stage("evaluate", [])]),
+                  telemetry=False)
+        return trial
+
     def predict(self, two_theta=None) -> np.ndarray:
         """Evaluate ``y_calc`` at the current parameters, without a fit.
 
@@ -8362,6 +8583,14 @@ class Refinement:
         ``compile_model(...,
         window_area_tol=recorded_window_tol(result.stages[-1].window_area_tol))``
         rebuilds a fit's curve from its record alone.
+
+        **A moment whose ion is a bare element label is read as that
+        element's most common ion, and ``predict`` does not say so.**  A site
+        with ``Moment(ion="Mn")`` is evaluated with the ``"Mn2+"`` form
+        factor, the most common Mn oxidation state in the ICSD, and only a fit
+        records the pick, as ``MAGNETIC_ION_ASSUMED``.  State the charge
+        (``"Mn3+"``), or ``"Mn0"`` for the neutral atom, before quoting a
+        predicted magnetic intensity.
         """
         table = ParameterTable(self.structure, self.instrument)
         if two_theta is None:
@@ -8430,6 +8659,48 @@ class Refinement:
         if structure_free:
             _carry_lebail(self._model, model)
         return model.evaluate(table.decode(table.x0()))
+
+    def background(self, two_theta=None) -> np.ndarray:
+        """The background alone at the current parameters, without a fit.
+
+        :meth:`predict`'s twin over
+        :meth:`~rietx.model.forward.CompiledModel.background`, the one
+        authority every background curve in the package reads (the linear
+        block, a measured background, declared background peaks), and with
+        :meth:`predict`'s two forms (WP-1947, issue #894).  With a grid, an
+        array of 2θ values or a :class:`~rietx.PatternData`, it compiles the
+        models as they stand on that grid; with none it is the last fit's
+        answer on that fit's model, which is ``result_.y_background``.
+
+        Nothing is written or replaced.  It replaces two workarounds: setting
+        the phase scales to zero and predicting, which writes ``set_value``
+        nodes and drops ``result_``; and predicting a phase-free twin,
+        ``Refinement(Structure(phases=[]), ref.instrument).predict(data)``,
+        which this equals.
+        """
+        table = ParameterTable(self.structure, self.instrument)
+        if two_theta is None:
+            if self._model is None:
+                raise RuntimeError(
+                    "background() with no grid reads the grid the last fit "
+                    "ran on, and this Refinement has not been fitted. Pass "
+                    "the pattern (or a 2θ array) to evaluate the background "
+                    "as it stands: ref.background(data).")
+            if self._answer is not None:
+                # the answer frozen with the result, as predict() reads it
+                return self._model.background(self._answer["values"])
+            table.pull_moment_frames(self._model)
+            return self._model.background(table.decode(table.x0()))
+        if isinstance(two_theta, PatternData):
+            require_two_theta(two_theta, "Refinement.background()",
+                              instrument=self.instrument)
+            two_theta = two_theta.two_theta
+        tt = np.asarray(two_theta, dtype=np.float64)
+        grid = PatternData(two_theta=tt.tolist(), intensity=[0.0] * len(tt))
+        model = compile_model(self.structure, self.instrument, grid,
+                              mode=self._mode,
+                              moving_paths=set(table.moving_paths))
+        return model.background(table.decode(table.x0()))
 
     def qpa(self, data: PatternData, *, scale_cov=None) -> QuantitativePhaseAnalysis:
         """Weight fractions at the parameter values this object holds, with no fit.
@@ -8648,8 +8919,9 @@ class Refinement:
         ``levels`` is the caller's per-code override,
         ``{code: "allow" | "warn" | "deny"}`` (WP-2037 clause 4,
         :func:`~rietx.schemas.results.diagnostic_view`): the caller's word
-        replaces the audited level, and never lowers an error.  Its default,
-        ``None``, overrides nothing.  An unknown code or word is refused before
+        replaces the audited level, and never lowers an error: an ``allow``
+        or ``warn`` on an error is refused, and the diagnostics header counts
+        it.  Its default, ``None``, overrides nothing.  An unknown code or word is refused before
         anything is built, as an unknown deliverable is.
 
         ``plot`` writes :func:`~rietx.viz.plots.plot_for_vlm` to that path and
@@ -9001,16 +9273,47 @@ class Refinement:
                              stderr_internal=stderr_internal,
                              correlation=correlation, discarded=discarded)
 
-    def reflection_table(self) -> list["ReflectionRow"]:
-        """Every (emission line, reflection) of the last fit as typed rows.
+    def reflection_table(self, data: PatternData | None = None, *,
+                         mode: Mode | None = None,
+                         two_theta_limits: tuple[float, float] | None = None
+                         ) -> list["ReflectionRow"]:
+        """Every (emission line, reflection) as typed rows, after a fit or from a pattern.
 
         See :func:`rietx.io.exporters.reflection_table`.  In Le Bail/Pawley
         mode the intensities are the extracted/refined ones held on the model.
+
+        With no ``data``, the rows of the last fit.  **With ``data`` no fit is
+        needed** (WP-1947, issue #891): the rows of :meth:`evaluate` on that
+        pattern at the current values, which are the rows an empty-stage fit
+        reports, from the same phase peaks the forward model draws, so a tick
+        list needs no extinction test of its own.  ``mode`` and
+        ``two_theta_limits`` (default this refinement's own, the last fit's, as
+        the no-pattern form reads them) mean what they mean to
+        :meth:`evaluate`, and only with ``data``; after a fit, on the pattern it
+        ran on, the two forms therefore list the same reflections.  Nothing
+        on this refinement is written or replaced.
         """
         from .io.exporters import reflection_table
 
+        if mode is not None:
+            check_mode(mode)
+        if data is not None:
+            require_two_theta(data, "Refinement.reflection_table()",
+                              instrument=self.instrument)
+            _refuse_without_phases(self.structure, "reflection_table")
+            return self._evaluated(data, mode, two_theta_limits).reflection_table()
+        if mode is not None or two_theta_limits is not None:
+            raise ValueError(
+                "reflection_table(mode=..., two_theta_limits=...) describe an "
+                "evaluation and need the pattern to evaluate on: "
+                "ref.reflection_table(data, mode=...). With no pattern the "
+                "rows are the last fit's, under its own mode and limits.")
         if self._model is None or self.result_ is None:
-            raise RuntimeError("call fit() first")
+            raise RuntimeError(
+                "reflection_table() with no pattern lists the last fit's "
+                "rows, and this Refinement has not been fitted. Pass the "
+                "pattern to list them at the current values: "
+                "ref.reflection_table(data).")
         # the answer frozen with the result, as in report() (WP-1421)
         answer = self._answer
         return reflection_table(self._model, answer["values"], answer["structure"])
@@ -12212,6 +12515,9 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # WP-2060: a modulus the data do not support, the FitReport's verdict on
     # the result, where its esd would otherwise read as an interval
     diagnostics = diagnostics + moment_unsupported_diagnostics(params)
+    # a form-factor row evaluated past its fitted range, read off the
+    # model's own compile-time check, once per result
+    diagnostics = diagnostics + _form_factor_range_diagnostics(model)
 
     # Specimen absorption: report what was applied and, crucially, the Biso
     # bias it removed — for a capillary Rwp is provably unchanged by it, so
@@ -12342,6 +12648,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # reflection, and auto_background's trigger reads the envelope (#636).
     diagnostics = diagnostics + _air_scatter_undeclared_diagnostics(
         model, values, y_calc, stats)
+
+    # A manual background's held heights: what the absorption screen left out,
+    # and each held point read against the data (WP-2382).
+    diagnostics = diagnostics + _background_point_diagnostics(model, table, y_calc)
 
     # What a declared sharp peak did, once the fit has an answer about it
     # (WP-1103).  Built after ``ticks`` because "is this component sitting on a
@@ -12828,6 +13138,129 @@ def _symmetry_silence_diagnostics(structure: Structure,
             sites=([(a.species, a.x.value, a.y.value, a.z.value, a.occ.value)
                     for a in phase.atoms] if structural else None)))
     return out
+
+
+def _form_factor_range_diagnostics(model: CompiledModel) -> list[Diagnostic]:
+    """``MAGNETIC_FORM_FACTOR_COMPUTED_TAIL``: the Brown form-factor rows this
+    model's reflection list evaluates past the range he fitted them over,
+    where the value is the blend onto (then) the row's computed free-ion tail,
+    once per result (in a joint fit, once per histogram that reaches it), as
+    ``info``: it records that the computed tail was used
+    (the #1806 ruling: past Brown's range f² is 6 × 10⁻⁵ (Mn²⁺) to 7 × 10⁻³ (Nd³⁺)
+    of its low-angle value, so nothing is owed), which
+    :func:`~.crystallography.magnetic.form_factor.approximation_name` also
+    names on every result.
+
+    Read off ``MagneticSites.past_range``, which the stage compile wrote from
+    the table's one range check (``form_factor.past_fitted_range``), so this is
+    a projection of that decision and never a second comparison.  An ion
+    served from a computed table never appears: it is computed on its whole
+    range.  ``where`` is the moment parameters of every atom carrying such a
+    row, ``value`` the largest s.
+    """
+    rows: dict[tuple[str, int], object] = {}
+    where: list[str] = []
+    for ip, cp in enumerate(model.phases):
+        msites = getattr(cp, "magnetic", None)
+        if msites is None or not msites.past_range:
+            continue
+        for j, rec in msites.past_range:
+            key = (rec.ion, rec.order)
+            if key not in rows or rec.stol > rows[key].stol:
+                rows[key] = rec
+            for k in range(msites.n_dofs(j)):
+                path = f"phases.{ip}.atoms.{j}.moment.dof{k}"
+                if path not in where:
+                    where.append(path)
+    if not rows:
+        return []
+    recs = sorted(rows.values(), key=lambda r: (r.ion, r.order))
+    named = "; ".join(
+        f"{r.ion} ⟨j{r.order}⟩ to s = {r.stol:.3g} Å⁻¹ (Brown's fit ends at "
+        f"{r.s_max:g})" for r in recs)
+    return [Diagnostic(
+        level="info", code="MAGNETIC_FORM_FACTOR_COMPUTED_TAIL",
+        where=where, value=max(r.stol for r in recs),
+        message=(f"past the range Brown fitted these magnetic form factors "
+                 f"over, their values at the highest angles come from "
+                 f"computed free-ion curves (computed for rietx, not "
+                 f"peer-reviewed): {named}. A crystal's form factor departs "
+                 f"from a free ion's out there (covalency, the aspherical "
+                 f"⟨j4⟩ term)."),
+        suggestion=("Nothing to do: past Brown's ranges a magnetic form "
+                    "factor is already below 1 % of its low-angle value in "
+                    "f², so these reflections carry little magnetic "
+                    "intensity."))]
+
+
+def _bare_magnetic_ion_diagnostics(structure: Structure) -> list[Diagnostic]:
+    """``MAGNETIC_ION_ASSUMED``: a moment whose ion is a bare element label
+    (``Moment(ion="Fe")``), which the form-factor table reads as the
+    element's most common ICSD oxidation state (the #1806 ruling,
+    :func:`~.crystallography.magnetic.form_factor.read_bare_label`).  A
+    warning, one row per site: the moment depends on the pick.  A label the
+    census cannot read was refused when the phase was built, so every bare
+    label here has a reading.  The CIF reader and ``solve_magnetic`` state the
+    ion they read on the site and report it themselves, so they never reach
+    this.
+    """
+    from .crystallography.magnetic.form_factor import is_bare, read_bare_label
+
+    out: list[Diagnostic] = []
+    for ip, phase in enumerate(structure.phases):
+        for j, atom in enumerate(phase.atoms):
+            if atom.moment is None or not is_bare(atom.moment.ion):
+                continue
+            reading = read_bare_label(atom.moment.ion)
+            out.append(Diagnostic(
+                level="warning", code="MAGNETIC_ION_ASSUMED",
+                where=[f"phases.{ip}.atoms.{j}.moment.ion"],
+                message=(f"site {atom.label!r} states its moment's ion as the "
+                         f"bare {atom.moment.ion!r}, so its form factor is "
+                         f"{reading.text()}. The moment depends on that "
+                         f"pick."),
+                suggestion=(f"State the ion before quoting the moment: "
+                            f"Atom.moment.ion = '{reading.ion}', another "
+                            f"charge, or '{atom.moment.ion}0' for the "
+                            f"neutral atom.")))
+    return out
+
+
+def _charge_not_stated_diagnostics(structure: Structure,
+                                   instrument: Instrument) -> list[Diagnostic]:
+    """``MAGNETIC_SITE_CHARGE_NOT_STATED``: on an X-ray histogram, a site that
+    carries a moment and whose species is a bare element.  Its X-ray
+    scattering factor is the neutral atom's, as every program and the
+    International Tables read a bare label, while its magnetic form factor
+    (on a neutron histogram) is read as the most common ICSD ion (the
+    #1806 ruling).  An ``info`` record: the X-ray reading is the standard one and
+    nothing is owed.  Read narrowly (moment sites only), since a row on every
+    bare species would fire on nearly every X-ray fit (WP-2037, "Attention
+    is a cost", clause 1).
+    """
+    from .crystallography.magnetic.form_factor import is_bare
+
+    if instrument.source.kind != "xray_cw":
+        return []
+    where: list[str] = []
+    named: list[str] = []
+    for ip, phase in enumerate(structure.phases):
+        for j, atom in enumerate(phase.atoms):
+            if atom.moment is None or not is_bare(atom.species):
+                continue
+            where.append(f"phases.{ip}.atoms.{j}.species")
+            named.append(f"{atom.label!r} ({atom.species})")
+    if not where:
+        return []
+    return [Diagnostic(
+        level="info", code="MAGNETIC_SITE_CHARGE_NOT_STATED", where=where,
+        message=(f"the moment-bearing site(s) {', '.join(named)} state no "
+                 f"charge in their species, so their X-ray scattering factor "
+                 f"is the neutral atom's; their magnetic form factor reads "
+                 f"the moment's ion."),
+        suggestion=("Nothing to do for the X-ray model; write the species "
+                    "with its charge (Atom.species = 'Fe3+') if the ion's "
+                    "scattering factor is wanted."))]
 
 
 def _dispersion_diagnostics(structure: Structure,
@@ -13940,6 +14373,103 @@ def _air_scatter_undeclared_diagnostics(model: CompiledModel,
     )]
 
 
+#: Channels in the window the held-point check averages over, centred on the
+#: channel nearest each held point of a manual background: the width a
+#: person's click averages over in WP-2382's probe (21 channels at 0.01°).
+BACKGROUND_POINT_WINDOW = 21
+
+#: The held-point check's threshold, in standard errors of the window's mean
+#: of (obs − calc)/σ.  At or below it the held curve sits above the data
+#: there.  The maintainer ruled that the check never fire on a correct point
+#: (2026-12-18), so the cut sits below every correct held point measured on
+#: WP-2382's synthetic LaB₆ (``probe5.py``, 16 seeds): the lowest read −12.6,
+#: with the Lorentzian width held 30 % too wide.  On broad peaks it still
+#: names 5 or 6 of 12 clicked points.  *(Chosen: WP-2382, 2026-12-18 — the
+#: worst correct reading less more than two standard errors, rounded to 15.)*
+BACKGROUND_POINT_Z = -15.0
+
+
+def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
+    """``BACKGROUND_POINTS_HELD`` and ``BACKGROUND_POINT_ABOVE_DATA``: the
+    heights of a manual background that the fit left where the user put them.
+
+    A placed point is an estimate, and holding it is the user's act (WP-2382,
+    the maintainer's ruling of 2026-12-17).  Whether the point is background
+    depends on facts outside the pattern, so the package reports and acts on
+    nothing (Rule 1, the third kind).
+
+    A height is held here when the last stage could not move it
+    (``ParameterTable.moving_paths``): a hold, or a plan that never freed it.
+    ``BACKGROUND_POINTS_HELD`` names every one, because the background-
+    absorption screen measures only refined background terms and so left them
+    out.  ``BACKGROUND_POINT_ABOVE_DATA`` reads each held point against the
+    data: the mean of (obs − calc)/σ over :data:`BACKGROUND_POINT_WINDOW`
+    channels centred on it, in standard errors of that mean (√n times the
+    mean, the channels being independent), and names each at or below
+    :data:`BACKGROUND_POINT_Z`.  It sees only the points; a curve wrong between
+    them shows in the difference curve and in Rwp.
+    """
+    points = getattr(model, "bkg_points", None)
+    if not points:
+        return []
+    # held means the user's hold on the height (``Entry.held``), never "not
+    # free in the last stage": a lone run_stage freeing the zero shift leaves
+    # every height still but holds none (code review, WP-2382)
+    by_path = {e.path: e for e in table.entries}
+    held = [(k, float(tt)) for k, tt in enumerate(points)
+            if getattr(by_path.get(f"instrument.background.h{k}"), "held", False)]
+    if not held:
+        return []
+    tt = np.asarray(model.tt, dtype=np.float64)
+    z = (np.asarray(model.y_obs, dtype=np.float64)
+         - np.asarray(y_calc, dtype=np.float64)) / np.asarray(model.sigma)
+    half = BACKGROUND_POINT_WINDOW // 2
+    readings = []
+    for k, x in held:
+        i = int(np.argmin(np.abs(tt - x)))
+        w = z[max(i - half, 0):i + half + 1]
+        readings.append((k, x, float(w.mean() * np.sqrt(w.size))))
+    # every held point's reading rides on the info line, so one the warning
+    # passes over still leaves its statistic (DESIGN-RULES Rule 1)
+    out = [Diagnostic(
+        level="info", code="BACKGROUND_POINTS_HELD",
+        where=[f"instrument.background.h{k}" for k, _ in held],
+        value=float(len(held)),
+        message=(
+            f"The fit held {len(held)} of the manual background's "
+            f"{len(points)} heights where they were placed: "
+            + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in readings)
+            + f" (the mean of (obs − calc)/σ over the {BACKGROUND_POINT_WINDOW} "
+            "channels around the point, in standard errors). The "
+            "background-absorption screen measures only refined background "
+            "terms, so it left these heights out. The warning fires at "
+            f"{BACKGROUND_POINT_Z:.0f} or below. A point reading several units "
+            "below zero but above that is not named, and it can still raise "
+            "Biso. The difference curve between peaks shows it."))]
+    low = [(k, x, r) for k, x, r in readings if r <= BACKGROUND_POINT_Z]
+    if low:
+        out.append(Diagnostic(
+            level="warning", code="BACKGROUND_POINT_ABOVE_DATA",
+            where=[f"instrument.background.h{k}" for k, _, _ in low],
+            value=min(r for _, _, r in low),
+            message=(
+                f"{len(low)} held point{'s' if len(low) > 1 else ''} of the "
+                "manual background sit above the data: "
+                + ", ".join(f"{x:.2f}° 2θ reads {r:.1f}" for _, x, r in low)
+                + " (the mean of (obs − calc)/σ over the "
+                f"{BACKGROUND_POINT_WINDOW} channels around the point, in "
+                "standard errors). Either the held curve sits above the "
+                "background there, which lowers the scale and raises Biso, or "
+                "the calculated peak tails run above the data there; the "
+                "difference curve between peaks tells which."),
+            suggestion=(
+                "Refine these heights ("
+                + ", ".join(f"instrument.background.h{k}" for k, _, _ in low)
+                + ": release a hold with unhold, or free them in a stage) and "
+                "refit, or move the points down to the background.")))
+    return out
+
+
 def _pawley_phase_indices(model, structure=None) -> set[int]:
     """The phases with no Z·M·V (WP-2321): fitted by Pawley beside Rietveld
     ones, or holding extracted intensities with no calibrated cell mass."""
@@ -14974,7 +15504,19 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     isotropic law alone would under-read it; WP-2107), a live monochromator
     box (the line is a pseudo-Voigt convolved with a box of its own width,
     which the census's FWHM reads and the Caglioti law leaves out; WP-2324),
-    or a width law that is not finite and positive on the grid.
+    a time-of-flight pattern (the census reads a width in deg 2θ), a width
+    law that is not finite and positive on the grid, or a pattern with no
+    census (too few points, or no line clears detection:
+    :func:`~rietx.indexing.peaks.width_census`).  Each decline is silent here
+    and listed in the code's help entry, since a screen that does not run on
+    the model the caller declared tells no fit from another (WP-2351, a
+    blind-checked call).
+    An instrument tail is compared, not declined: each line's width is the
+    tailed line's own FWHM at the census line's angle
+    (:func:`~rietx.model.profiles.tail.tailed_fwhm`), which is what the
+    census's half-height crossings read (WP-2351: the census-to-model ratio
+    held at 1.13-1.17 for m from 0 to -0.6° on a Cu Kα lab pattern, where the
+    untailed law's drifted to 2.18).
     Only phases the data can see (``significance`` at or above
     :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, with a line in range)
     take part: an invisible phase's width explains no line of the census.
@@ -14988,10 +15530,11 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
 
     # constant wavelength only: the census reads the Caglioti instrument
     # width in deg 2θ, which a bank's profile_tof is not
-    if not model.phases or _is_tof(model) or getattr(model, "box", False) or any(
-            ph.microstrain is not None
-            or any(eq.target in WIDTH_TARGETS for eq in ph.peak_equations)
-            for ph in structure.phases):
+    if (not model.phases or _is_tof(model) or getattr(model, "box", False)
+            or any(
+                ph.microstrain is not None
+                or any(eq.target in WIDTH_TARGETS for eq in ph.peak_equations)
+                for ph in structure.phases)):
         return []
     tt = np.asarray(model.tt, dtype=np.float64)
     fwhm_inst = np.asarray(model.instrument_fwhm_deg(tt, values), dtype=np.float64)
@@ -15002,6 +15545,9 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     if census is None:
         return []
     positions, measured = census
+    tail = (None if getattr(model, "inst_tail", None) is None
+            else np.broadcast_to(model._tail_extent_at(positions, values),
+                                 np.shape(positions)))
     # only a phase the data can see is a candidate for "the closest width": a
     # phase at its scale floor contributes nothing to the lines measured, so
     # its width — a seeded or runaway lor_size — would otherwise be free to
@@ -15014,7 +15560,7 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
         if line_counts[ip] == 0 or support[ip] < sigma:
             continue
         (w1, w2), = model._width_block(ip, values, [positions], 0.0)
-        fw = np.asarray(model.peak_fwhm(w1, w2), dtype=np.float64)
+        fw = np.asarray(model.peak_fwhm(w1, w2, tail=tail), dtype=np.float64)
         if np.all(np.isfinite(fw)):
             modelled[ip] = (structure.phases[ip].name, float(np.median(fw)))
     return refinement_width_diagnostics(measured, modelled)
@@ -15541,6 +16087,13 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     the extracted intensities in place — inspecting a checkpoint must not
     change it.
     """
+    return _replay_parts(tree, node_id, data)[0]
+
+
+def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
+                  ) -> tuple[RefinementResult, CompiledModel]:
+    """:func:`replay`'s answer with the model it compiled, which
+    :meth:`Refinement._recompute_answer` keeps for the report."""
     node = tree[node_id]
     expected = tree.header.data_fingerprint
     if expected:
@@ -15653,7 +16206,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
         held_scales=set(node.metrics.held_scale_phases))
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
-    return result
+    return result, model
 
 
 def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:
