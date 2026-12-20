@@ -196,8 +196,11 @@ PR #2328): that PR carries Closes #1618.
   - The µ fix. Settled by Claude: the refusal of a flight-time axis is already written
     (`io/CLAUDE.md` hdf5 row, #1548), so it is no new time-of-flight call.
 
-  *Measured:* `[dev]` venv, darwin arm64. In flight at the time of writing; the PR body
-  carries the counts.
+  *Measured:* `[dev]` venv, darwin arm64. Fast selection on the final code tree: 19128
+  passed, 589 skipped, 31 xfailed. `tests/test_reader_hdf5.py` went from 67 to 97 cases
+  (20 functions, 0.28 s together by `tests.added_test_times`, local junit). The full
+  selection did not run: nothing here moves a fitted number. `tests.reader_output`
+  unchanged; CI's lint steps, `tests.audit_delta` and `tests.rulebook_limits` pass.
 
   *Forward references:* WP-2338 (the HRPT reader records a wavelength and no `probe`,
   so an HRPT file gets the X-ray pre-fill); WP-2395 (PR #2328 edits the same unit
