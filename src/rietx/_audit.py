@@ -8150,7 +8150,13 @@ ROWS: tuple[Row, ...] = (
                   "relative stop (about 6 cost units there, already 'strong'); ruled by the "
                   "maintainer 2026-11-20 (WP-2220)")),
     Row("rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY", "constant", value=0.8),
-    Row("rietx.report.localisation.SPLIT_TOLERANCE_DEG", "constant", value=1e-06),
+    Row("rietx.report.localisation.SPLIT_TOLERANCE_DEG", "constant", tier=1, value=1e-06,
+        evidence=("numerical floor: two child ticks computed from one cell closer than "
+                  "1e-6 deg 2theta are one position (333 and 511 of a cubic parent), so "
+                  "the parent family is not split; it sits far above the fp64 rounding of "
+                  "two ticks from one cell and far below a splitting any profile resolves "
+                  "(a synchrotron FWHM of ~0.002 deg is 2000 times it); it sets no "
+                  "warning and no action (WP-2004)")),
     Row("rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG", "constant", value=1e-12),
     Row("rietx.report.magnetic._SHIFT_STEP_FWHM", "constant", tier=1, value=0.0001,
         evidence=("arithmetic: the central-difference step for a line's position derivative "
@@ -8208,9 +8214,21 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.TEXTURE_MIN_R2", "constant", value=0.5),
     Row("rietx.report.schemas.TEXTURE_MIN_REFLECTIONS", "constant", value=4),
     Row("rietx.report.schemas.TEXTURE_MIN_STRENGTH", "constant", value=0.03),
-    Row("rietx.report.schemas.TRAJECTORY_MAX_ACTIONS", "constant", value=5),
+    Row("rietx.report.schemas.TRAJECTORY_MAX_ACTIONS", "constant", tier=1, value=5,
+        evidence=("cap on what a report lists (generality.md § The rule, tier 1): a "
+                  "trajectory rung keeps the first five active suggestions in the "
+                  "report's own rank order and counts the rest in "
+                  "StageReport.n_actions_omitted, vetoed ones counted apart; "
+                  "tests/test_report_apply.py::test_a_trajectory_rung_keeps_the_ranked_"
+                  "head_and_counts_the_rest asserts both at 0, 4, 5, 6 and 9 active; "
+                  "the full FitReport is never capped by it (WP-2004)")),
     Row("rietx.report.schemas.VALIDITY_RADIUS_FWHM", "constant", value=0.4),
-    Row("rietx.report.strain._C", "constant", value=5.729577951308232e-05),
+    Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
+        evidence=("arithmetic: (180/pi)*1e-6, the unit factor of "
+                  "crystallography.stephens.strain_width_deg (radians to degrees 2theta, "
+                  "and the 1e-6 of the Stephens (1999) width), which analyse_strain "
+                  "divides back out to recover sigma^2(M); a different value would "
+                  "disagree with the width the forward model drew (WP-2004)")),
     Row("rietx.report.strain._GAUSS_NEWTON_ITERATIONS", "constant", value=4),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
     Row("rietx.report.texture._BLOCK_ELEMENTS", "constant", tier="invariant",
@@ -11168,7 +11186,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.layer2.BACKGROUND_INCREASE_CAP",
     "rietx.report.layer2.IMPURITY_SIGMA",
     "rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",
-    "rietx.report.localisation.SPLIT_TOLERANCE_DEG",
     "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
     "rietx.report.satellites._FWHM_FALLBACK_DEG",
     "rietx.report.schemas.BACKGROUND_ABSORPTION_NOTABLE",
@@ -11216,9 +11233,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.TEXTURE_MIN_R2",
     "rietx.report.schemas.TEXTURE_MIN_REFLECTIONS",
     "rietx.report.schemas.TEXTURE_MIN_STRENGTH",
-    "rietx.report.schemas.TRAJECTORY_MAX_ACTIONS",
     "rietx.report.schemas.VALIDITY_RADIUS_FWHM",
-    "rietx.report.strain._C",
     "rietx.report.strain._GAUSS_NEWTON_ITERATIONS",
     "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
     "rietx.report.texture._EQUIV_REF_R",
