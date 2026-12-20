@@ -194,7 +194,7 @@ open under the same track; neither tiers a gate.
 
 ## Tasks
 
-- [ ] Inventory: one row per gate, action kind, abstention kind, template and constant
+- [x] Inventory: one row per gate, action kind, abstention kind, template and constant
       under `THRESHOLDS_VERSION`, with what it withholds or asserts and what the caller
       sees without it.
 - [ ] Tier each row per part; for the three quoted screens, open the paper and record
