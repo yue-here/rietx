@@ -157,7 +157,11 @@ export class PatternChart {
   private preview: Curves | null = null;
   /** A history node's curve the History tab compares (WP-2211), on the
    *  node's own channels, or null while none is. */
-  private compared: { tt: Float64Array; y: Float64Array } | null = null;
+  private compared: Drawn | null = null;
+  /** The residual the pane under the pattern shows. */
+  kind: ResidualKind;
+  /** The fit running in an agent's copy, at its last stage (WP-2398). */
+  private live: Drawn | null = null;
   /** Several patterns drawn together in the observed points' place. */
   private together: readonly TogetherLine[] = [];
   private readonly ringEl: HTMLDivElement;
@@ -197,11 +201,12 @@ export class PatternChart {
       ranges: { main: (u: any, min: number, max: number) => this.mainRange(u, min, max) },
       layers: {
         main: { under: [shade, (u) => this.candidateLines(u), (u) => this.hoveredLines(u)],
-                over: [(u) => this.drawTogether(u), (u) => this.previewLines(u), (u) => this.compareLine(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
+                over: [(u) => this.drawTogether(u), (u) => this.previewLines(u), (u) => this.overlaid(u, "y"), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
         ticks: { under: [shade] },
-        resid: { under: [shade] },
+        resid: { under: [shade], over: [(u) => this.overlaid(u, "delta")] },
       },
     });
+    this.kind = opts.kind;
     const table = this.fig.table;
     this.fig.table = () => {
       if (!this.together.length) return table!();
@@ -292,13 +297,14 @@ export class PatternChart {
   }
 
   /**
-   * Draw a history node's curve over the pattern, or take it off with null
-   * (WP-2211). A repaint: the view and every y range are kept. The curve is on
+   * Draw a history node's curve over the pattern, and the agent's running
+   * fit, or take either off with null (WP-2211, WP-2398). A repaint: the view and every y range are kept. The curve is on
    * the node's own channels, placed by their 2θ, since a node can have been
    * fitted over another range than the head.
    */
-  setCompared(compared: { tt: Float64Array; y: Float64Array } | null): void {
+  setCompared(compared: Drawn | null, live: Drawn | null): void {
     this.compared = compared;
+    this.live = live;
     this.fig.redraw();
   }
 
@@ -481,14 +487,22 @@ export class PatternChart {
     ctx.restore();
   }
 
-  /** The compared node's curve, dashed in its own ink (`--plot-compare`),
-   *  as the design drew it. Its legend label is its switch. */
-  private compareLine(u: any): void {
-    const on = this.compared;
-    if (!on || this.overlay.hidden.includes("compare")) return;
-    u.ctx.save();
-    trace(u, on.tt, on.y, this.colors.compare, 1.2, [4, 3]);
-    u.ctx.restore();
+  /** Another fit than the last one, in its own ink (`--plot-compare`): the
+   *  compared node solid and the agent's running fit dashed, since it is not
+   *  finished. Its difference goes in the residual pane while that pane shows
+   *  esd. Its legend label is its switch. */
+  private overlaid(u: any, what: "y" | "delta"): void {
+    if (what === "delta" && this.kind !== "weighted") return;
+    const { ctx, bbox } = u;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
+    ctx.clip();
+    for (const [on, id, dash] of [[this.live, "live", [4, 3]], [this.compared, "compare", []]] as const) {
+      if (on && !this.overlay.hidden.includes(id))
+        trace(u, on.tt, on[what], this.colors.compare, what === "y" ? 1.4 : 1, [...dash]);
+    }
+    ctx.restore();
   }
 
   /** A chosen cell's lines, full height and under everything, in the strong
@@ -673,6 +687,9 @@ export class PatternChart {
     el.style.borderColor = this.colors.peak;
   }
 }
+
+/** Another fit's curve on its own channels, with its difference in esd. */
+export interface Drawn { tt: Float64Array; y: Float64Array; delta: Float64Array }
 
 /** A curve on its own 2θ channels over the main pane, at a width and a dash in
  *  CSS pixels; the pen lifts outside the view and where the log scale cannot

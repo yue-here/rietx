@@ -353,11 +353,18 @@ export const api = {
     call("POST", "/api/report/apply", paths ? { kind, paths } : { kind }),
 
   history: () => call("GET", "/api/history"),
-  /** What becomes of an agent's proposals, and the one to say something about (WP-2392). */
+  /** What an agent is doing and has offered, and the person's notes (WP-2392, WP-2398). */
   agent: () => call("GET", "/api/agent"),
   agentMode: (mode: "approval" | "auto") => call("POST", "/api/agent/mode", { mode }),
-  agentAnswer: (nodeId: string, answer: "accept" | "decline" | "go_back" | "keep") =>
-    call("POST", "/api/agent/answer", { node_id: nodeId, answer }),
+  agentAnswer: (nodeId: string, answer: "accept" | "decline" | "go_back", reason = "") =>
+    call("POST", "/api/agent/answer", { node_id: nodeId, answer, reason }),
+  /** `twoTheta` is the range in view, or null at full scale. */
+  agentNote: (text: string, twoTheta: [number, number] | null) =>
+    call("POST", "/api/agent/note", { text, ...(twoTheta ? { two_theta: twoTheta } : {}) }),
+  /** The fit running in the agent's copy; `since` is the curve the page holds. */
+  agentLive: (since: number | null) =>
+    call("GET", `/api/agent/live${since == null ? "" : `?since=${since}`}`),
+  agentStop: (run: string) => call("POST", "/api/agent/stop", { run }),
   checkout: (nodeId: string) => call("POST", "/api/history/checkout", { node_id: nodeId }),
   /** Checkout **plus** a tag: this DAG has only `head` and tags, so "branch"
    *  names a fork point rather than creating a ref (WP-1008). */

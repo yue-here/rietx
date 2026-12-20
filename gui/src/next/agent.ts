@@ -1,31 +1,96 @@
-/** The words and shapes of an agent's proposal on the page (WP-2392). */
+/** The words and the order of the agent panel's one list (WP-2392, WP-2398). */
 
-import { rwpText } from "./history";
+import { rwpText, stepName, type HistoryNode } from "./history";
 
 export type AgentMode = "approval" | "auto";
 
-/** `GET /api/agent`'s notice (`GuiSession._agent_notice`). */
+/** One row for a stretch of the history (`rietx.gui.agent.turns`). */
+export interface Turn {
+  id: string;
+  /** the last of `nodes`, which an answer is about */
+  tip: string;
+  nodes: string[];
+  kind: "start" | "edits" | "fit" | "proposal";
+  who: "person" | "agent" | null;
+  /** its first step's place in the history */
+  index: number;
+  n_stages: number;
+  rwp_before: number | null;
+  rwp_after: number | null;
+  freed: number;
+  held: number;
+  /** holds in force before it and not after */
+  released: string[];
+  /** it is on the way to the step the person stands at */
+  current: boolean;
+  title?: string | null;
+  why?: string;
+  /** name → the person's value and the proposal's */
+  settings?: Record<string, [unknown, unknown]>;
+  answer?: string | null;
+  reason?: string | null;
+}
+
+/** A note of the person's. `after` is how many steps there were. */
+export interface Note {
+  id: number;
+  after: number;
+  text: string;
+  two_theta: [number, number] | null;
+  read: boolean;
+}
+
+/** Work of the agent's that added no step. */
+export interface Row {
+  id: number;
+  after: number;
+  kind: "no_proposal" | "fit";
+  title?: string;
+  state?: string;
+  stopped?: boolean;
+  rwp?: number | null;
+}
+
+export interface Doing {
+  state: "working" | "read" | "waiting" | "away";
+  title: string | null;
+}
+
+/** The proposal the window has something to say about, wherever the person is. */
 export interface Notice {
   state: "waiting" | "current";
   node: string;
-  /** the step the person is at, or was at before it became current */
-  from: string;
-  /** the proposals this one stands for: an agent may offer each fit it makes */
-  count: number;
-  /** other lines of proposals that wait too */
-  more: number;
+  title: string | null;
   why: string;
-  /** why auto did not take it: a key of the server's `WAITING` */
-  held: string | null;
-  rwp_before: number | null;
-  rwp: number | null;
 }
 
 export interface Agent {
   mode: AgentMode;
   notice: Notice | null;
-  /** the proposal the person's fit stands at, whatever the notice is about */
-  taken: { node: string; why: string } | null;
+  /** the proposals that can be answered */
+  waiting: string[];
+  /** why auto did not take one of them: a key of the server's `WAITING` */
+  held: Record<string, string>;
+  /** the proposal the person's fit stands at, and the step to go back to */
+  taken: { node: string; from: string; why: string } | null;
+  attached: boolean;
+  agent: Doing;
+  notes: Note[];
+  rows: Row[];
+}
+
+/** The fit running in the agent's copy (`GET /api/agent/live`). */
+export interface Live {
+  id: string;
+  stage: string | null;
+  index?: number | null;
+  n_stages: number | null;
+  stopping: boolean;
+  written: number | null;
+  drawn_rwp?: number;
+  /** its 2θ range, where that is less than the fit on screen covers */
+  range?: [number, number] | null;
+  curve?: { two_theta: number[]; y_calc: number[]; delta: (number | null)[] };
 }
 
 export const MODES: { id: AgentMode; label: string; does: string; says: string }[] = [
@@ -44,13 +109,101 @@ export const HELD_WORDS: Record<string, string> = {
   declined: "It builds on one you left.",
 };
 
-export function noticeTitle(n: Notice): string {
-  const several = n.count > 1 ? ` (${n.count} proposals)` : "";
-  return n.state === "waiting" ? `Agent proposes${several}` : `Agent's fit is current${several}`;
+/** The status bar's line, for a person whose Agent tab is not on screen. */
+export function noticeText(n: Notice): string {
+  return `${n.state === "waiting" ? "Agent proposes" : "Agent's fit is current"}: ${n.title ?? n.why}`;
+}
+
+// -- the one list -------------------------------------------------------------
+
+export type Item =
+  | { key: string; turn: Turn }
+  | { key: string; note: Note }
+  | { key: string; rows: Row[] };
+
+/** Every row, oldest first. A step's time is kept to the second, so a note
+ *  takes its place by how many steps there were when it was written. Fits the
+ *  agent tried one after another are one row. */
+export function feed(turns: readonly Turn[], notes: readonly Note[], rows: readonly Row[]): Item[] {
+  const placed: { at: number; kind: number; id: number; item: Item }[] = [
+    ...turns.map((turn) => ({ at: turn.index, kind: 2, id: 0, item: { key: `t${turn.id}`, turn } })),
+    ...notes.map((note) => ({ at: note.after, kind: 0, id: note.id, item: { key: `n${note.id}`, note } })),
+    ...rows.map((row) => ({ at: row.after, kind: 1, id: row.id, item: { key: `r${row.id}`, rows: [row] } })),
+  ];
+  placed.sort((a, b) => a.at - b.at || a.kind - b.kind || a.id - b.id);
+  const out: Item[] = [];
+  for (const { item } of placed) {
+    const last = out[out.length - 1];
+    if ("rows" in item && last && "rows" in last && item.rows[0].kind === "fit"
+        && last.rows[0].kind === "fit") last.rows.push(...item.rows);
+    else out.push(item);
+  }
+  return out;
+}
+
+export const WHO: Record<string, string> = { agent: "Agent", person: "You" };
+
+/** What a turn did, in a few words. */
+export function turnTitle(t: Turn, nodes: ReadonlyMap<string, HistoryNode>): string {
+  const tip = nodes.get(t.tip);
+  if (t.kind === "proposal") return t.title ?? t.why ?? "";
+  if (t.kind === "fit" && t.n_stages > 1) return `Refined in ${t.n_stages} stages`;
+  if (t.kind === "edits" && t.nodes.length > 1) return `${t.nodes.length} edits`;
+  return tip ? stepName(tip) : t.tip;
 }
 
 /** "9.25 → 8.51 %", or the one number where the two are not comparable. */
-export function changeText(n: Notice): string {
-  if (n.rwp === null) return "";
-  return `${n.rwp_before === null ? "" : `${rwpText(n.rwp_before).replace(" %", "")} → `}${rwpText(n.rwp)}`;
+export function changeText(before: number | null, after: number | null): string {
+  if (after === null) return "";
+  return `${before === null ? "" : `${rwpText(before).replace(" %", "")} → `}${rwpText(after)}`;
+}
+
+export function rangeText([lo, hi]: readonly [number, number]): string {
+  return `${lo.toFixed(1)}–${hi.toFixed(1)}° 2θ`;
+}
+
+const REGIONS = (v: unknown) => ((v as [number, number][] | null) ?? []).map(rangeText);
+
+/** What accepting a proposal changes besides its steps, one line each. */
+export function changes(t: Turn): string[] {
+  const out: string[] = [];
+  for (const [name, [was, now]] of Object.entries(t.settings ?? {})) {
+    if (name === "two_theta_limits") out.push(now ? `Fits ${rangeText(now as [number, number])}` : "Fits the whole pattern");
+    else if (name === "mode") out.push(`Mode ${MODE_WORDS[String(now)] ?? String(now)}`);
+    else if (name === "excluded_regions") {
+      const [a, b] = [REGIONS(was), REGIONS(now)];
+      const added = b.filter((x) => !a.includes(x)), gone = a.filter((x) => !b.includes(x));
+      if (added.length) out.push(`Excludes ${added.join(", ")}`);
+      if (gone.length) out.push(`Includes ${gone.join(", ")} again`);
+    } else out.push(`Changes ${name}`);
+  }
+  if (t.released.length) out.push(`Releases your hold on ${t.released.join(", ")}`);
+  return out;
+}
+
+const MODE_WORDS: Record<string, string> = { rietveld: "Rietveld", lebail: "Le Bail", pawley: "Pawley" };
+
+/** The agent's rows: fits it did not offer, or work it closed with a title. */
+export function rowsText(rows: readonly Row[]): string {
+  const last = rows[rows.length - 1];
+  if (last.kind === "no_proposal") return last.title ?? "";
+  if (rows.length > 1) return `${rows.length} fits`;
+  return last.stopped ? "Fit stopped" : last.state === "done" ? "Fit" : "Fit ended early";
+}
+
+/** Whether the agent hears a note, and what it does now. */
+export function doingText(attached: boolean, doing: Doing | null, live: Live | null): string {
+  if (live) return "Agent is fitting";
+  if (!attached || !doing) return "No agent yet";
+  return { working: "Agent is working", read: "Agent has read your note",
+           waiting: "Agent is waiting for you", away: "Agent is not listening" }[doing.state];
+}
+
+/** "stage 2 of 5, Rwp 9.25 %" for the fit in the copy. */
+export function liveText(l: Live): string {
+  const parts = [l.index == null ? "starting"
+    : l.n_stages ? `stage ${l.index + 1} of ${l.n_stages}` : `stage ${l.index + 1}`];
+  if (l.drawn_rwp != null) parts.push(`Rwp ${rwpText(l.drawn_rwp)}`);
+  if (l.range) parts.push(`${rangeText(l.range)} only`);
+  return parts.join(", ");
 }

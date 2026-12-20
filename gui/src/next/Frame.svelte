@@ -50,10 +50,12 @@
   import { WORKFLOWS, isNotBuilt, menuLabel, panelWidth, stepGraph, workflow,
            type WorkflowId } from "../lib/workflows";
   import ActionBar from "./ActionBar.svelte";
-  import AgentBar from "./AgentBar.svelte";
+  import { noticeText, type Agent } from "./agent";
+  import AgentPanel from "./AgentPanel.svelte";
   import Console from "./Console.svelte";
   import { eventLine, makeLine, pushLine, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
+  import type { Overlay as StepOverlay } from "./history";
   import HelpBox from "./HelpBox.svelte";
   import Indexing from "./Indexing.svelte";
   import Series from "./Series.svelte";
@@ -200,7 +202,14 @@
    *  node whose fit is overlaid on the pattern. */
   let historyView = $state<"graph" | "table">("graph");
   let historyCount = $state<number | null>(null);
-  let compared = $state.raw<{ id: string; label: string; tt: Float64Array; y: Float64Array } | null>(null);
+  let compared = $state.raw<StepOverlay | null>(null);
+  /** The Agent tab (WP-2398): the agent's running fit, drawn over the graphs
+   *  as Compare's is; what it last said of the agent; and the 2θ range in
+   *  view, which goes with a note. */
+  let agentPanel: ReturnType<typeof AgentPanel> | undefined = $state();
+  let agentFit = $state.raw<StepOverlay | null>(null);
+  let agentSaid = $state.raw<Agent | null>(null);
+  let viewed = $state.raw<[number, number] | null>(null);
   let wf = $state<WorkflowId>("refine");
   let step = $state(0);
   /** The peaks-and-indexing workflow's peak list, as its last answer gave it,
@@ -465,6 +474,32 @@
   const filled = $derived(!!project && showBottom && maxed);
   const graphsUp = $derived(showGraphs && !filled);
   const modelUp = $derived(showModel && !filled);
+
+  const agentUp = $derived(modelUp && wf === "refine" && modelTab === "agent");
+  const overlays = $derived([...(agentFit ? [{ drawn: agentFit, dashed: true }] : []),
+                             ...(compared ? [{ drawn: compared, dashed: false }] : [])]);
+  /** The proposal made current by itself that the person has seen in the tab. */
+  let agentSeen = $state<string | null>(null);
+  $effect(() => {
+    if (agentUp && agentSaid?.notice) agentSeen = agentSaid.notice.node;
+  });
+  /** A proposal is said on the status bar while the Agent tab is not on
+   *  screen, as the report's findings are: it waits, or it moved the fit. */
+  const agentNote = $derived.by(() => {
+    const n = agentSaid?.notice;
+    return !n || agentUp || (n.state === "current" && n.node === agentSeen) ? "" : noticeText(n);
+  });
+  /** Bring a graph that draws an overlaid fit on screen. */
+  function showCompared() {
+    openGraphs();
+    if (graphTab !== "peaks") graphTab = "pattern";
+  }
+
+  function openAgent() {
+    if (wf !== "refine") chooseWorkflow("refine");
+    showModelTab("agent");
+  }
+
   const head = $derived(run?.head ?? project?.head ?? null);
   const noPhases = $derived(project ? (project.n_phases ?? 1) === 0 : false);
   const blocked = $derived(noPhases ? "Add a phase before refining" : null);
@@ -1101,6 +1136,7 @@
     // node ids repeat across projects (n0000, n0001, …), so a compared node
     // is cleared here, never by looking for its id in the next history
     compared = null;
+    agentSaid = agentFit = agentSeen = viewed = null;
     historyCount = null;
   }
 
@@ -1619,6 +1655,7 @@
                                     (id) => patternPanel?.runMenuRow(id)) : []),
     ...(graphsUp && structurePanel ? menuCommands("Structure graph", structurePanel.menuRows(),
                                       (id) => structurePanel?.runMenuRow(id)) : []),
+    ...(agentPanel ? menuCommands("Agent", agentPanel.menuRows(), (id) => agentPanel?.runMenuRow(id)) : []),
   ]);
 
   // the File menu reads its recent list only on opening, so the palette asks
@@ -1904,12 +1941,7 @@
       onproject={(doc) => (project = doc)} onclosed={closed}
       {pictures} onpicture={(id) => void savePicture(id)} />
   </span>
-  {#if project}{#key opens}
-    <AgentBar stamp={run?.agent?.n ?? 0} {head} {busy} {say} compared={compared?.id ?? null}
-      oncompare={(c) => (compared = c)} onmoved={() => void structureMoved()} />
-  {/key}{:else}
-    <span class="gap"></span>
-  {/if}
+  <span class="gap"></span>
   <button class="ib" aria-label="Settings" title={`Settings\n${mod},`}
     aria-haspopup="dialog" aria-expanded={settingsOpen}
     onclick={() => (settingsOpen = !settingsOpen)}>
@@ -1957,7 +1989,8 @@
               source={seriesShown?.source ?? null}
               zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
               nav={seriesShown ? { ...seriesShown, onstep: (d: number) => seriesPanel?.move(d) } : null}
-              compared={seriesShown ? null : compared} howText={howWords(result?.how, corpus)}
+              compared={seriesShown ? null : compared} live={seriesShown ? null : agentFit}
+              onview={(range) => (viewed = range)} howText={howWords(result?.how, corpus)}
               peaksActive={wf === "index"} peaks={wf === "index" ? peaksPayload?.peaks ?? null : null}
               groups={wf === "index" ? peaksPayload?.groups ?? null : null}
               candidate={wf === "index" ? candidateLines : null}
@@ -1978,7 +2011,7 @@
               focused={fitGroups.focused} total={fitGroups.total}
               onrefit={(g) => void indexingPanel?.refit(g)} />
           {:else if graphTab === "peaks"}
-            <Peaks {plotKey} {theme} preview={previewAnswer} {previewError}
+            <Peaks {plotKey} {theme} {overlays} preview={previewAnswer} {previewError}
               rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
           {:else if graphTab === "background"}
             <Background {head} {busy} {theme} {say} protocol={protocolKey} holds={pendingHolds}
@@ -2083,7 +2116,8 @@
           <div class="tabs" role="tablist" aria-label="Model">
             {#each MODEL_TABS as t (t.id)}
               <button class="tab" role="tab" aria-selected={modelTab === t.id} disabled={!project}
-                onclick={() => (modelTab = t.id)}>{t.label}</button>
+                onclick={() => (modelTab = t.id)}>{t.label}{#if t.id === "agent" && agentSaid?.waiting.length}<span
+                  class="count">{agentSaid.waiting.length}</span>{/if}</button>
             {/each}
             {#if project}
               <HelpBox entry={MODEL_HELP[modelTab]} {docsUrl}
@@ -2161,6 +2195,13 @@
               if (answer || why) previewFrom = "text";
             }}
             onpending={(edited, why) => { textEdited = edited; textWhy = why; }} />
+        </div>
+        <!-- mounted while hidden too: it follows the agent's fit for the graphs -->
+        <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
+          <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} {say} active={agentUp}
+            compared={compared?.id ?? null} range={viewed}
+            oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
+            onagent={(a) => (agentSaid = a)} onmoved={() => void structureMoved()} />
         </div>
         {/key}
         {#if !wfSteps}
@@ -2255,6 +2296,10 @@
     <button class="ghost" class:gone={!busy} disabled={!busy} onclick={stop}
       title={`Stop the run\n${mod}.`}>Stop</button>
   </span>
+  {#if agentNote}
+    <button class="ib words offered" onclick={openAgent} title={`${agentNote}\nShow the Agent tab`}
+      ><span role="status">{agentNote}</span></button>
+  {/if}
   <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom}>
     {#if reading}
       {#each reading.items as it (it.id)}
@@ -2526,6 +2571,19 @@
      (2θ first) when a narrow window cannot hold the whole reading */
   /* the bar's full height whatever it holds, so the readout's mixed faces
      never change the half's box (1 px, measured in the browser) */
+  .offered {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+    color: var(--fg);
+  }
+
+  .offered span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .right {
     position: relative;
     align-self: stretch;

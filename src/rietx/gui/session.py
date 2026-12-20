@@ -4810,7 +4810,8 @@ class GuiSession:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
 
     def history_curves(self, node_id: str) -> Packed:
-        """One node's calculated curve, for the History tab's Compare (WP-2211).
+        """One node's calculated curve, for Compare (WP-2211), and its
+        difference from the data in esd, drawn under it (WP-2398).
 
         Through :func:`refine.replay`, which compiles the node's own model at
         its own values, 2θ range and extracted intensities, so it answers a
@@ -4842,12 +4843,13 @@ class GuiSession:
         except ValueError as exc:
             raise GuiError(str(exc), code="MODEL_REFUSED") from None
         y = np.asarray(res.y_calc, dtype=np.float64)
+        delta = (np.asarray(res.y_obs, dtype=np.float64) - y) / res.sig()
         # past the curves route's ceiling, thinned as that route thins (WP-1461)
         if len(tt) > _packed.CURVES_CEILING:
-            keep = decimation_index(tt, [y], _packed.CURVES_CEILING)
-            tt, y = tt[keep], y[keep]
+            keep = decimation_index(tt, [y, delta], _packed.CURVES_CEILING)
+            tt, y, delta = tt[keep], y[keep], delta[keep]
         return Packed({"node": node, "rwp": res.statistics.rwp},
-                      {"two_theta": tt, "y_calc": y})
+                      {"two_theta": tt, "y_calc": y, "delta": delta})
 
     def history_checkout(self, body: dict, *, _by_window: bool = False) -> dict:
         """Restore a node's state as the working state (``git checkout``).
@@ -5053,8 +5055,8 @@ class GuiSession:
         it outlives the window; what was taken is this session's.
         ``taken`` is the proposal the person stands at, also while the notice
         is about another that waits, so the page knows its fit has moved.
-        ``waiting`` lists every proposal that can be answered.  The rest is the
-        panel's: the person's notes, the rows no step stands for, and what the
+        ``waiting`` lists every proposal that can be answered, and ``held`` why
+        each was not taken (a key of ``WAITING``).  The rest is the panel's: the person's notes, the rows no step stands for, and what the
         agent is doing (:meth:`AgentDesk.state`).
         """
         with self._cond:
@@ -5062,10 +5064,13 @@ class GuiSession:
             node = None if self._agent_taken is None else self._agent_taken["node"]
             taken = None
             if node is not None and node == p.refinement._head_id:
-                taken = {"node": node, "why": _why(p.history.nodes[node])}
-            desk = self._desk
+                taken = {"node": node, "from": self._agent_taken["from"],
+                         "why": _why(p.history.nodes[node])}
+            desk, tips = self._desk, self._agent_waiting(p)[1]
             return {"mode": self._agent_mode, "notice": self._agent_notice(p),
-                    "waiting": self._agent_waiting(p)[1], "taken": taken,
+                    "waiting": tips, "taken": taken,
+                    "held": {k: self._agent_held[k] for k in tips
+                             if k in self._agent_held},
                     "attached": desk.attached, "agent": desk.state(),
                     "notes": desk.notes(), "rows": list(desk.rows)}
 
@@ -5086,12 +5091,11 @@ class GuiSession:
             return self.agent()
 
     def agent_answer(self, body: dict) -> dict:
-        """The person's answer to the notice about ``node_id``.
+        """The person's answer to the proposal at ``node_id``.
 
         ``accept`` makes a waiting proposal current.  ``decline`` leaves their
         fit where it is.  ``go_back`` returns from what was made current to the
-        step they were at, and ``keep`` puts that notice away.  Nothing is
-        deleted: an answer is a note on the proposal's step.  ``reason`` is
+        step they were at.  Nothing is deleted: an answer is a note on the proposal's step.  ``reason`` is
         what the person says with a decline or a return, for the agent to act
         on.  The agent's next wait brings it the answer.
         """
@@ -5099,16 +5103,14 @@ class GuiSession:
         reason = str(body.get("reason") or "").strip()
         with self._cond:
             p = self._need_project()
-            notice = self._agent_notice(p)
-            wanted = {"accept": "waiting", "decline": "waiting",
-                      "go_back": "current", "keep": "current"}.get(answer)
-            if wanted is None:
+            if answer not in ("accept", "decline", "go_back"):
                 raise GuiError(f"{answer!r} is no answer to a proposal",
                                where=["answer"])
-            asked = (node in self._agent_waiting(p)[1] if wanted == "waiting" else
-                     notice is not None
-                     and (notice["node"], notice["state"]) == (node, wanted))
-            if not asked:
+            # the fit to go back from is the one on screen, whatever else waits
+            can = (self._agent_waiting(p)[1] if answer != "go_back" else
+                   [self._agent_taken["node"]] if self._agent_taken is not None
+                   and self._agent_taken["node"] == p.refinement._head_id else [])
+            if node not in can:
                 raise GuiError(f"{node} is not what the window asks about now",
                                code="NOT_FOUND", status=409, where=["node_id"])
             if answer == "accept":
@@ -5119,15 +5121,13 @@ class GuiSession:
                 self._agent_note(self._proposals(node, p.refinement._head_id),
                                  "declined")
                 self._desk.send("declined", len(p.history), node=node, text=reason)
-            elif answer == "go_back":
+            else:
                 self._require_idle()
                 taken, self._agent_taken = self._agent_taken, None
                 self._stand_at(taken["from"])
                 self._agent_note(self._proposals(node, taken["from"]), "declined")
                 self._desk.send("went_back", len(p.history), node=node, text=reason)
-            else:
-                self._agent_taken = None
-            if reason and answer in ("decline", "go_back"):
+            if reason and answer != "accept":
                 p.history.annotate(node, notes={PROPOSAL_REASON_NOTE: reason})
             self._agent_changed()
             return {"head": p.refinement._head_id, **self.agent()}
@@ -5221,7 +5221,8 @@ class GuiSession:
         Reads the record every fit writes, in this window's own folder, so no
         path comes from the request.  ``since`` is the ``written`` time of the
         curve the page holds, which is then not sent again.  A fit that has
-        ended leaves a row in the panel.
+        ended leaves a row in the panel.  ``agent`` is what :meth:`agent` says
+        the agent is doing, which goes stale with no event to say so.
         """
         with self._cond:
             p, reader = self._need_project(), self._copy_runs
@@ -5232,9 +5233,10 @@ class GuiSession:
                     self._desk.row("fit", len(p.history), state=says.state,
                                    stopped=st.cancelled_by is not None, rwp=st.rwp)
                     self._agent_changed()
+            agent = self._desk.state()
         going = [run for run, says in found if says.state == "running"]
         if not going:
-            return {"run": None}
+            return {"run": None, "agent": agent}
         run, st = going[-1], going[-1].status
         out = {"id": run.run_id, "stage": None, "n_stages": None, "rwp": None,
                "stopping": (run.path / runs.CANCEL_FILE).exists(), "written": None}
@@ -5245,7 +5247,7 @@ class GuiSession:
         try:
             snap = json.loads((run.path / runs.SNAPSHOT_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):  # no stage has ended yet
-            return {"run": out}
+            return {"run": out, "agent": agent}
         out.update(written=snap["written"], drawn_stage=snap["stage"],
                    drawn_rwp=snap["statistics"]["rwp"])
         tt = snap["two_theta"]
@@ -5253,8 +5255,9 @@ class GuiSession:
         if tt and len(ours):
             out["range"] = narrower((tt[0], tt[-1]), (ours[0], ours[-1]))
         if (query.get("since") or [""])[0] != str(snap["written"]):
-            out["curve"] = {"two_theta": tt, "y_calc": snap["y_calc"]}
-        return {"run": out}
+            out["curve"] = {"two_theta": tt, "y_calc": snap["y_calc"],
+                            "delta": snap["delta"]}
+        return {"run": out, "agent": agent}
 
     def agent_stop(self, body: dict) -> dict:
         """Ask a fit in one of the agent's copies to stop, as Stop does here."""
