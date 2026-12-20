@@ -6978,16 +6978,29 @@ ROWS: tuple[Row, ...] = (
                  "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-20"),
-    Row("rietx.optimize.blocked.DENSE_JACOBIAN_MAX_BYTES", "constant", tier=3, value=268435456,
-        evidence=("switches the dense solve to the blocked one; "
-                  "tests/test_parametric_series.py::test_a_blocked_fit_lands_on_the_dense_answer holds "
-                  "the two within 0.01 esd on one case; refits of three families on either side owed"),
-        grounds=("A solver-path switch no refiner has a view on, the seventh beside B10's six; "
-                 "tier 3 until refits of three families on either side give one answer "
-                 "(ruled 2026-10-20). "
-                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, fourth round (2026-10-20)."),
-        approved="2026-10-20"),
+    Row("rietx.optimize.blocked.DENSE_JACOBIAN_MAX_BYTES", "constant", tier="invariant",
+        value=268435456,
+        evidence=("answer-invariant: it chooses whether a joint solve holds its Jacobian dense or "
+                  "in per-pattern blocks, and the two land on one answer.  Forced each way on "
+                  "three joint families (WP-2017 group D, 2026-12-20, macOS arm64, [dev]): the "
+                  "PbSO4 round robin's X-ray and neutron pair, worst free parameter 5.0e-8 plain "
+                  "esd, esds 7e-9 relative, Rwp 2.4e-13 relative; the 11-BM CuCr2O4 ramp's four "
+                  "frames, 7.1e-8 esd; the synthetic ten-pattern LaB6 ramp, 2.9e-5 esd; the same "
+                  "evaluation count and diagnostics each way on all three "
+                  "(docs/wp/2017-batch/group_d_summary.md); past the cut, a synthetic 70-pattern "
+                  "library (1.10 GiB dense) read 1.6e-8 esd on its coefficients "
+                  "(docs/wp/1325-measure/scaling_results.txt).  Not claimed near the "
+                  "pseudo-inverse cut, where the blocked path cuts per block and the two can "
+                  "discard different directions; the PbSO4 test asserts its smallest equilibrated "
+                  "eigenvalue sits over 1e6 times the cut (5.0e11 measured).  Above the cut "
+                  "solver='trf' stays dense and warns.  Tests: tests/test_parametric_series.py::"
+                  "test_a_blocked_fit_lands_on_the_dense_answer (synthetic library, 6 and 14 "
+                  "patterns) and tests/test_acceptance_pbso4_round_robin.py::"
+                  "test_the_blocked_joint_solve_lands_on_the_dense_answer, each within 0.01 esd"),
+        grounds=("A solver-path switch held at tier 3 until refits of three families on either "
+                 "side gave one answer (WP-2002, docs/wp/2002-batch/rulings.md § Rulings "
+                 "received, fourth round, 2026-10-20); they do, so it is answer-invariant "
+                 "efficiency, the class of _CHAIN_RANK_RTOL (generality.md § The rule).")),
     Row("rietx.optimize.blocked._DENSE_EIGEN_MAX", "constant", tier="invariant", value=64,
         evidence=("dense against Lanczos |lambda|max; it only places the pseudo-inverse cut: across "
                   "the switch (83-84 and 204 columns) |lambda|max agrees to 3.7e-14 relative against a "
