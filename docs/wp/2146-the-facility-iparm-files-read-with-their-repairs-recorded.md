@@ -158,6 +158,8 @@ output, so its wording goes to the maintainer before merge.
     "looks binary" refusal. Without h5py it is refused naming h5py and the `hdf5` extra.
     With h5py it is searched for a reel. Neither path names focusing, so the named
     refusal now belongs in that reader. WP-1316's `### Inherited` holds the same item.
+    *Owner moved 2026-12-19, from WP-1316 (closed):* the named refusal is a task in WP-2394,
+    which now owns the HDF5 reader.
   The same ruling settles issue #113's part (c), a resonance correction at
   raw-TOF level. Only pre-rebinning data could use it, and rietx never sees
   that data.

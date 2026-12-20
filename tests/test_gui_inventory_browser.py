@@ -1201,7 +1201,8 @@ def params_probes(state):
         _see(p.locator('form[aria-label="Rename the phase"]'))
 
     def r125(p):
-        phase_menu(p, "Change space group")
+        band(p, "LaB6").locator("button.sgb").click()
+        _frames(p)
         dialog = p.get_by_role("dialog", name=re.compile(r"^Change the space group"))
         _see(dialog)
         # the list's columns are headed (round 3, 2026-12-18), and the heads
@@ -1846,6 +1847,10 @@ def keys_probes(state):
         _model(p, "Parameters")
         held = p.locator("section.model .params .mark [role=button]").first
         _see(held)
+        # a scroll closes an explanation, and under load the click's own scroll
+        # was reported after the click
+        held.scroll_into_view_if_needed()
+        _frames(p)
         held.click()
         _see(p.get_by_role("dialog"))
 

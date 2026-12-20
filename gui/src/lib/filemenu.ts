@@ -101,7 +101,10 @@ export type MenuState = {
   busy: boolean;
   hasResult: boolean;
   nPhases: number;
-  mode: string;
+  /** what the project does, `project.method`: "mixed" when some phases are Pawley */
+  method: string;
+  /** every phase has atoms of its own, kept by one fitted by Pawley */
+  hasAtoms: boolean;
   /** `GET /api/recent`, newest first */
   recent: { path: string; name: string; missing?: boolean }[];
   /** the open project's folder, left off Open recent */
@@ -226,10 +229,11 @@ export function exportBlocked(k: ExportKind, s: MenuState): string | undefined {
   if (s.busy) return BUSY;
   if ("series" in k) return s.hasSeries ? undefined : "Run a series first";
   if (!k.modelOnly && !s.hasResult) return "Run a fit first";
-  if (k.kind === "qpa" && s.mode !== "rietveld") return "Phase fractions need a Rietveld fit";
+  if (k.kind === "qpa" && s.method !== "rietveld" && s.method !== "mixed") return "Phase fractions need a Rietveld fit";
   if (k.kind === "qpa" && s.nPhases < 2) return "One phase: nothing to quantify";
   // the writers state atoms, and none has a form for extracted intensities
-  if ("program" in k && s.mode !== "rietveld") return "Needs a Rietveld project";
+  if ("program" in k && s.method === "lebail") return "Needs a Rietveld project";
+  if ("program" in k && !s.hasAtoms) return "A phase has a cell and no atoms";
   return undefined;
 }
 

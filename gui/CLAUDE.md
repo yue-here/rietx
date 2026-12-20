@@ -153,7 +153,8 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   `test_textdoc` against `model_fields`, so a new schema field reaches renderer, parser and
   `lib/rxt.ts`. An added key is no `FORMAT_VERSION` bump. Comments parse and do not survive
   a re-render; storing one would be a second authority.
-- **The head is the reload signal** (WP-1013); there is no third SSE frame type.
+- **The head is the reload signal** (WP-1013); there is no third SSE frame type. Every
+  request that may edit wakes the stream (`GuiSession.wake`), or ⌘Z meets a stale head (WP-2393).
 - **There is no merge and no force-apply** (WP-1013). A stale buffer re-reads and
   re-applies, as the server's 409 `STALE_REVISION` says. Applying a loser's document
   would revert every row it did not touch.
