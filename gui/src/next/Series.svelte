@@ -824,7 +824,7 @@
   $effect(() => () => ontrends(null));
 
   /** a finished run is whole, even read by a page that did not follow it */
-  const fraction = $derived(!running && entries && !cancelled ? 1
+  const fraction = $derived(!running && entries && !cancelled && !cutShort(watch, 0, 0) ? 1
     : nFits ? Math.min(1, nDone / nFits) : 0);
 </script>
 

@@ -193,8 +193,7 @@ authority for **which channels the next run fits** (`compile_model`'s first act;
 a series member asks the same question); and an inverted or empty interval is **refused, not
 reordered** by `schemas.project.check_interval`, which the verb, the `.rxt` parser and the
 document's validators all quote. **One program writes a project at a time** (WP-2397, `_writer.py`):
-a new writer of `history.jsonl` goes through `RefinementTree._append`. To look and never write:
-`Project.open(read_only=True)`, `rietx gui --watch`.
+a new writer of `history.jsonl` goes through `RefinementTree._append`.
 
 **Entry points**: `Refinement.fit()` / `refine()` in `refine.py`. Modes: `"rietveld"`;
 `"lebail"` (intensity partitioning in `CompiledModel.lebail_update`); `"pawley"` (per-hkl

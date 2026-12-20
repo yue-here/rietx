@@ -429,3 +429,21 @@ def test_a_fit_with_no_project_shows_its_name_its_state_and_its_last_curve(
     expect(page.locator(".graphs canvas").first).to_be_visible()
     expect(page.locator(".model")).to_be_hidden()
     expect(page.locator(".graphs .tab")).to_have_text(["Pattern"])
+
+
+def test_a_series_whose_process_died_shows_how_far_it_came(opened, agent, tmp_path, pattern_file):
+    root, where = tmp_path / "sample.rex", tmp_path / "runs"
+    _project(root, pattern_file)
+    where.mkdir()
+    agent.do(f"p = rx.Project.open({str(root)!r}, read_only=True);"
+             f" data = rx.read_pattern({str(pattern_file)!r})")
+    page = opened(where)
+    agent.start("rx.refine_sequential([data] * 4, p.refinement.structure, p.refinement.instrument,"
+                f" telemetry={str(where)!r}, events=lambda e: e['kind'] == 'fit_start'"
+                " and e['data'].get('series_index') == 2 and os._exit(1))")
+    agent.proc.wait()
+    expect(page.locator(".steppane .status")).to_have_text(
+        "Ended without finishing, after 2 of 4 fits", timeout=WAIT)
+    expect(page.get_by_role("progressbar", name="Series progress")).to_have_attribute(
+        "aria-valuenow", "50")
+    expect(_status(page)).to_have_text("Last series ended without finishing")
