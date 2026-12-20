@@ -1,9 +1,9 @@
 # WP-2221 — A phase whose group has no tabulated type still gets its report and its CIF
 
-Milestone: unscheduled · Status: 🔄 2026-12-19 — (b) landed, (a) and (c) in part, PR #2404; the printed texts and MOMENT_ANGLE_STATIONARY wait on Mike, the new page's symmetry line on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-20 — (b) landed, (a) and (c) in part, PR #2404; the printed texts and MOMENT_ANGLE_STATIONARY wait on Mike, the new page's symmetry line on the maintainer
 Track: What fires, and what stays silent
 Depends on: — (1918 soft: its I-d reads phases of this kind)
-Priority: P3 2026-12-19 — PR #2404 fixed the wrong R-group k-points and the off-axis moment direction; what remains is wording on a path few fits run (Mike) and where the new GUI page shows an unnamed group's facts (the maintainer)
+Priority: P3 2026-12-20 — PR #2404 fixed the wrong R-group k-points and the off-axis moment direction; what remains is wording on a path few fits run (Mike) and where the new GUI page shows an unnamed group's facts (the maintainer)
 
 ## Goal
 
@@ -192,7 +192,7 @@ present.
 
 ## Handover log
 
-- **2026-12-19** — Mike's two rulings built, the maintainer's in part, by a ghostshift runner
+- **2026-12-20** — Mike's two rulings built, the maintainer's in part, by a ghostshift runner
   (PR #2404). A rhombohedral phase no longer lists two satellite k-vectors that are not points
   of symmetry of its lattice, so the report's candidate list for every R group, in either
   setting, is T, L and F. A child of a hexagonal P parent now gets that parent's K and H points
