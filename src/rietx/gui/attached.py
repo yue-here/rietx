@@ -257,7 +257,7 @@ class Proposal:
 
     #: The steps' ids in the person's history, oldest first.
     nodes: list[str]
-    #: The step the person takes with Make current: the last of ``nodes``.
+    #: The step the person takes with Accept: the last of ``nodes``.
     node: str
     #: The step of theirs the branch starts from.
     parent: str

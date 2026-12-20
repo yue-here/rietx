@@ -89,7 +89,7 @@ The graphs have four tabs:
 | `Background` | the background on its own, with the band it may move in |
 | `Structure` | the refined cell in 3D |
 
-The model has four tabs:
+The model has five tabs:
 
 | Tab | Holds |
 |---|---|
@@ -97,6 +97,7 @@ The model has four tabs:
 | `Interactive` | sliders that move a value and show the pattern before you apply it |
 | `Plan` | the stages a fit runs, and what each one frees |
 | `Text` | the whole project as one editable text document |
+| `Agent` | your coding agent's work on this project, and your notes to it |
 
 Under the model is the action bar, with `Refine`. Under everything is the
 status bar. Its left end is the `Console` button, which opens the bottom panel.

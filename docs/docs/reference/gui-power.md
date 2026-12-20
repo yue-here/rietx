@@ -231,6 +231,7 @@ The transition is meant to be gradual. The project the GUI made is an ordinary
 `.rex` directory ([](../concepts/project.md)), so open it from Python and the history the GUI
 wrote is the history `Refinement.history` gives you.
 
+(gui-attach)=
 ### An agent beside the window
 
 A script or a coding agent on the same computer can work with the project you have
@@ -252,7 +253,7 @@ for reply in live.wait():    # your notes, and your answer
     print(reply)
 ```
 
-What the window then shows is [An agent's proposals](#an-agents-proposals).
+What the window then shows is [Working with your agent](gui-agent.md).
 `live.proposal_mode` reads the mode you chose, and `proposal.status` is `waiting` or
 `current`. `current` says the window took it in Auto, and you may not have looked yet.
 
@@ -369,12 +370,12 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/series/map` | every staged pattern's counts on one 2θ grid, and each fitted one's difference in esd, as float64 arrays |
 | `GET /api/history` | the node graph |
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
-| `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, for Compare |
+| `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, and its difference from the data in esd, for Compare |
 | `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
-| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, and in `taken` the one the fit stands at |
-| `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline`, `go_back` or `keep` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
+| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
+| `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
 | `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
-| `GET /api/agent/live` | the fit running in one of the agent's copies and the curve of its last finished stage |
+| `GET /api/agent/live` | the fit running in one of the agent's copies, with the curve and difference of its last finished stage, and what the agent is doing |
 | `GET /api/agent/wait` | the notes and answers the agent has not read, waiting up to `seconds` for one |
 | `POST /api/agent/working` · `POST /api/agent/no_proposal` | a `title` for what the agent is doing, or for a try it proposes nothing from |
 | `POST /api/agent/copies` | the folder the window follows an agent's copies in |

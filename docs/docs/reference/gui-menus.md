@@ -73,38 +73,6 @@ the series table a completed series.
 project named shows it too. The start screen is the only place the example
 projects are offered.
 
-(an-agents-proposals)=
-### An agent's proposals
-
-Your coding agent can work on a copy of the open project and propose the result.
-Its steps arrive in History as a branch, and the top bar shows a notice with its
-reason, and with both Rwp values where the agent ran a fit. The `Agent` menu says what happens to a proposal.
-
-| Mode | A proposal |
-|---|---|
-| `Agent: Approval` | waits. `Compare` overlays it on the pattern, `Accept` makes it the current step, and `Decline` leaves your fit where it is. |
-| `Agent: Auto` | becomes the current step as it arrives. `Go back` returns to your own step. |
-
-Every project opens in Approval. Only you can change the mode: an agent can read
-it and cannot set it.
-
-In Auto the window still asks you in four cases, and the notice names the one that
-applies. You have edits you have not applied. Your own fit was running. You have
-gone on to another step since the agent took its copy. The proposal builds on one you
-declined or went back from.
-
-One notice stands for several proposals when an agent offers each fit as it
-finishes, and it counts them. `Go back` then returns to the step you were at before the
-first. `⌘Z` goes back one step at a time. The notice ends with your next step, or
-at `×`.
-
-Nothing is deleted. A proposal you decline or go back from stays in History, marked
-`declined`. Where it was fitted over another range or mode than your project's, the
-reason says so and no earlier Rwp is given, because the two do not compare. Your next
-fit uses your project's own settings.
-
-A window opened with `--watch` has no such menu, because it changes nothing.
-
 ### Settings
 
 `Settings` holds the theme, the density and the number format. `Theme` is
