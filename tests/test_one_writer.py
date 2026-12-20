@@ -240,7 +240,7 @@ def test_without_locks_the_process_itself_is_asked(rex, other, monkeypatch):
     monkeypatch.setitem(sys.modules, "fcntl", types.ModuleType("fcntl"))
     holder = other(rex, before=empty)
     assert holder("c = _writer.hold(path, program='fit.py')") == "ok"
-    assert json.loads((rex / _writer.WRITER_FILE).read_text("utf-8"))["locked"] is False
+    assert json.loads((rex / _writer.WRITER_FILE).read_text(encoding="utf-8"))["locked"] is False
     project = Project.open(rex)
     with pytest.raises(rx.ProjectInUseError):
         edit(project, 0.01)
@@ -323,10 +323,10 @@ def test_a_write_the_disk_refuses_leaves_the_log_and_the_tree_as_they_were(rex, 
 # two windows
 # ----------------------------------------------------------------------
 class Window:
-    def __init__(self, path: Path, state: Path):
+    def __init__(self, path: Path | None, state: Path):
         self.p = subprocess.Popen(
-            [sys.executable, "-m", "rietx.cli", "gui", str(path), "--no-open", "--machine",
-             "--port", "0", "--state-dir", str(state)], stdout=subprocess.PIPE, text=True,
+            [sys.executable, "-m", "rietx.cli", "gui", *([str(path)] if path else []),
+             "--no-open", "--machine", "--port", "0", "--state-dir", str(state)], stdout=subprocess.PIPE, text=True,
             encoding="utf-8")
         self.url = json.loads(self.p.stdout.readline())["url"]
 
@@ -360,10 +360,11 @@ def window(tmp_path):
         w.p.stdout.close()
 
 
-def test_a_second_window_asks_and_a_taken_over_one_stops(rex, window):
+@pytest.mark.parametrize("named", [True, False])     # and the last project, by itself
+def test_a_second_window_asks_and_a_taken_over_one_stops(rex, window, named):
     first = window(rex)
     assert first.set(0.01)["head"] == "n0001"
-    second = window(rex)                 # it starts, and says who has the project
+    second = window(rex if named else None)      # it starts, and says who has the project
     refused = second("GET", "api/project")
     facts, = refused["details"]
     assert refused["code"] == "PROJECT_IN_USE"
@@ -377,9 +378,11 @@ def test_a_second_window_asks_and_a_taken_over_one_stops(rex, window):
     assert ids(rex) == ["n0000", "n0001"]
 
     assert second("POST", "api/project/open", {**body, "take_over": True})["head"] == "n0001"
-    assert first("GET", "api/events?poll=1")["stopped"]["url"] == second.url
+    lost = first("GET", "api/events?poll=1")["stopped"]
+    assert (lost["url"], lost["can_take_over"]) == (second.url, True)
     assert first.set(0.02)["code"] == "PROJECT_IN_USE"
     assert first("GET", "api/params")["head"] == "n0001"         # it still shows its fit
+    assert first("GET", "api/history")["head"] == "n0001"
     assert second.set(0.03)["head"] == "n0002"
     assert first("POST", "api/project/open", {**body, "take_over": True})["head"] == "n0002"
     assert second("GET", "api/events?poll=1")["stopped"]["url"] == first.url
@@ -393,6 +396,7 @@ def test_a_script_beside_a_window_reads_and_is_sent_to_a_copy(rex, window, other
     name, code, message = script("p.fit()")
     assert (name, code) == ("ProjectInUseError", "PROJECT_IN_USE")
     assert "copy_project()" in message and live.url in message
+    assert script("assert p.history['n0000'].state.structure.phases") == "ok"   # as it says
     live("POST", "api/project/close")
     assert script("p.fit()") == "ok"
     assert not (rex / _writer.WRITER_FILE).exists()
@@ -419,9 +423,8 @@ def test_no_window_takes_over_a_project_a_fit_is_running_on(rex, other, tmp_path
         assert caught.value.details[0]["can_take_over"] is False
     assert session.project is None
     copy = session.project_open({"path": str(rex), "copy": True})
-    assert not (Path(copy["path"]) / _writer.WRITER_FILE).exists() or \
-        json.loads((Path(copy["path"]) / _writer.WRITER_FILE).read_text("utf-8"))["pid"] \
-        == os.getpid()
+    claim = json.loads((Path(copy["path"]) / _writer.WRITER_FILE).read_text(encoding="utf-8"))
+    assert (claim["program"], claim["pid"]) == (_writer.WINDOW, os.getpid())
     session.close()
 
 

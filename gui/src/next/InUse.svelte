@@ -113,7 +113,7 @@
   }
 
   .dlg {
-    width: min(560px, 100%);
+    width: min(600px, 100%);
     display: flex;
     flex-direction: column;
     gap: 6px;

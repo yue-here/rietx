@@ -61,11 +61,11 @@ The holder leaves a file `writer.lock` in the project's directory.
 It names the program, the computer, the person and the time, and it goes when the holder lets go.
 
 `Project.open` always works.
-A verb that writes raises `ProjectInUseError` before it does anything, in two cases:
+A verb that writes raises `ProjectInUseError` before it does anything, in two cases that `ProjectInUseError.code` tells apart:
 
 | `code` | Means | Do |
 |---|---|---|
-| `"PROJECT_IN_USE"` | another program holds the project; the exception's `writer` says which | wait for it, or work in a copy |
+| `"PROJECT_IN_USE"` | another program holds the project; `ProjectInUseError.writer` says which | wait for it, or work in a copy |
 | `"PROJECT_CHANGED"` | another program has written to the project since you opened it | `Project.open` it again |
 
 The verbs that write are the fits, every edit of a parameter or a model, a checkout of another step, a tag and `Project.save`.

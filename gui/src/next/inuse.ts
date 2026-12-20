@@ -24,6 +24,10 @@ export interface InUseFacts {
   can_take_over?: boolean;
 }
 
+/** Told when something the person did was refused because another program has
+ *  the project (WP-2397). The window's own note of its layout is not theirs. */
+export const refused: { inUse: ((facts: InUseFacts) => void) | null } = { inUse: null };
+
 const bare = (name: string) => name.replace(/\.rex$/, "");
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 

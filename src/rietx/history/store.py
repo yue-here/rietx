@@ -145,7 +145,7 @@ def _changed(path: Path, before: int, now: int) -> ProjectInUseError:
         what += ", from another window, script or Project"
     return ProjectInUseError(
         f"{what}. Nothing was written here. Open it again to go on from where it "
-        f"stands: {again}", code="PROJECT_CHANGED")
+        f"stands: {again}")
 
 
 def append_record(path: str | Path, record: HistoryRecord, *,

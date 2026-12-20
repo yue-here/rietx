@@ -38,8 +38,6 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Literal
@@ -61,11 +59,10 @@ class ProjectInUseError(RuntimeError):
     opened here, so it has to be opened again.  Nothing was written in either.
     """
 
-    def __init__(self, message: str, *, code: str = "PROJECT_IN_USE",
-                 writer: "Writer | None" = None):
+    def __init__(self, message: str, *, writer: "Writer | None" = None):
         super().__init__(message)
-        self.code = code
         self.writer = writer
+        self.code = "PROJECT_CHANGED" if writer is None else "PROJECT_IN_USE"
 
 
 @dataclass(frozen=True)
@@ -238,7 +235,8 @@ def refusal(root: str | Path, writer: Writer) -> ProjectInUseError:
     path = str(root.resolve())
     lines = [f"{root.name} is in use by {writer.who()}, since {writer.when()} "
              f"(process {writer.pid}). One program writes a project at a time, so "
-             "nothing was written here. Reading it still works."]
+             "nothing was written here. Reading it still works, and "
+             "project.history['n0000'].state is the model at any step."]
     if writer.state == "unknown":
         lines.append("This computer cannot tell whether that program is still "
                      "running. If it is not, delete this file and try again:\n"
@@ -248,9 +246,11 @@ def refusal(root: str | Path, writer: Writer) -> ProjectInUseError:
                      "  from rietx.gui import attach\n"
                      f"  live = attach({path!r})\n"
                      "  p = live.copy_project()\n"
-                     "To write it here instead, close the project in that window"
-                     + (f" ({writer.url})" if writer.url else "")
-                     + ", then open it again with Project.open.")
+                     "  live.propose(p, 'what it does')\n"
+                     "To write it here instead, choose Close project in that window's "
+                     "File menu" + (f" ({writer.url})" if writer.url else "")
+                     + ", then open it again with Project.open. A closed browser tab "
+                     "leaves the project open.")
     else:
         lines.append("Wait for it to finish and open the project again with "
                      "Project.open, or work in a copy of the folder.")
@@ -376,16 +376,6 @@ def release(claim: Claim) -> None:
         if claim.handle is not None:
             claim.handle.close()
             claim.handle = None
-
-
-@contextmanager
-def holding(root: str | Path) -> Iterator[None]:
-    """:func:`hold` for the length of a block."""
-    claim = hold(root)
-    try:
-        yield
-    finally:
-        release(claim)
 
 
 @atexit.register

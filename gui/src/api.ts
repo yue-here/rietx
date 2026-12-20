@@ -8,6 +8,8 @@
  * toast) and `NO_RESULT` / `NO_PROJECT` (an empty state, not an error).
  */
 
+import { refused } from "./next/inuse";
+
 export class ApiError extends Error {
   code: string;
   status: number;
@@ -49,7 +51,12 @@ async function call(method: string, path: string, body?: unknown): Promise<any> 
   } catch {
     payload = { error: { code: "BAD_RESPONSE", message: text.slice(0, 200) } };
   }
-  if (!response.ok) throw new ApiError(response.status, payload);
+  if (!response.ok) {
+    const error = new ApiError(response.status, payload);
+    if (["PROJECT_IN_USE", "PROJECT_CHANGED"].includes(error.code)
+        && !(body && typeof body === "object" && "ui" in body)) refused.inUse?.(error.details[0]);
+    throw error;
+  }
   return payload;
 }
 

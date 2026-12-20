@@ -477,7 +477,10 @@ class GuiSession:
         try:
             p._check_writer()
         except _writer.ProjectInUseError as exc:
-            stopped = self._writer_payload(Path(p.path), exc.writer)
+            # kept as of now, while a run there comes and goes, so whether it can
+            # be taken back is asked when it is tried
+            stopped = {**self._writer_payload(Path(p.path), exc.writer),
+                       "running": False, "can_take_over": exc.writer is not None}
             with self._cond:
                 if self.project is p and not self._moving:
                     self._stopped = stopped
@@ -1395,6 +1398,8 @@ class GuiSession:
         project closed before quitting is not the one open at the next launch.
         A head that has moved, or that refuses to open, leaves the session
         empty rather than failing the launch: the start screen then lists it.
+        One another window has is asked about there, since that window is often
+        this person's own, left behind by a closed tab (WP-2397).
         Returns the path opened, or ``None``.
         """
         head = next(iter(self.recent()), None)
@@ -1402,7 +1407,9 @@ class GuiSession:
             return None
         try:
             self.project_open({"path": head["path"]})
-        except GuiError:
+        except GuiError as exc:
+            if exc.code == "PROJECT_IN_USE":
+                self.refuse(head["path"])
             return None
         return head["path"]
 

@@ -79,6 +79,11 @@ def button(page, name):
     return page.get_by_role("button", name=name, exact=True)
 
 
+def one_row(dialog):
+    tops = {round(x.bounding_box()["y"]) for x in dialog.get_by_role("button").all()}
+    assert len(tops) == 1
+
+
 @pytest.mark.parametrize("size", SIZES)
 def test_take_over_and_take_back(start, rex, size):
     first, a = start(size)
@@ -86,9 +91,7 @@ def test_take_over_and_take_back(start, rex, size):
     second, b = start(size)
     asked = b.get_by_role("dialog")
     expect(asked).to_contain_text("LaB6 is open in another window")
-    # the buttons keep to one row, and the safe one has the keyboard
-    tops = {round(x.bounding_box()["y"]) for x in asked.get_by_role("button").all()}
-    assert len(tops) == 1
+    one_row(asked)                                 # and the safe button has the keyboard
     expect(button(b, "Go to that window")).to_be_focused()
 
     b.keyboard.press("Escape")                     # nothing chosen, nothing opened
@@ -101,8 +104,13 @@ def test_take_over_and_take_back(start, rex, size):
 
     lost = a.get_by_role("dialog")
     expect(lost).to_contain_text("Another window took over LaB6")
+    one_row(lost)
     a.keyboard.press("Escape")
     expect(a.locator("section.graphs")).to_be_visible()      # its fit is still there to read
+    button(a, "Refine").click()                     # refused, and said where it was asked
+    expect(lost).to_contain_text("Another window took over LaB6")
+    a.keyboard.press("Escape")
+    expect(lost).to_have_count(0)
     assert first.set(0.5)["code"] == "PROJECT_IN_USE"
     assert second.set(0.01)["head"] == "n0001"
 
@@ -145,7 +153,7 @@ def test_a_script_that_wrote_unseen_is_said_and_opened_again(start, rex):
     log = Path(rex) / "history.jsonl"
     last = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     last["node"].update(id="n0001", parents=["n0000"])
-    with log.open("a", encoding="utf-8") as fh:
+    with log.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(last) + "\n")
     expect(page.get_by_role("dialog")).to_contain_text("LaB6 was changed outside this window")
     button(page, "Open again").click()

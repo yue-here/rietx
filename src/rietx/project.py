@@ -401,7 +401,7 @@ class Project:
                 f"the settings of {self.path.name} were saved by another window, "
                 "script or Project after it was opened here. Nothing was written "
                 "here. Open it again to go on from them: "
-                f"Project.open({str(self.path.resolve())!r})", code="PROJECT_CHANGED")
+                f"Project.open({str(self.path.resolve())!r})")
 
     def _check_writer(self) -> None:
         """Raise ``ProjectInUseError`` when this project is no longer this

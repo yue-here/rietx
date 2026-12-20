@@ -69,9 +69,9 @@ script is writing shows who has it and since when:
 | `Open a working copy` | copies the project to a temporary folder and opens the copy; the project itself does not change |
 | `Go to that window` | shows the window that has it, when it runs on this computer |
 
-A window whose project was taken over keeps showing its fit, and refuses edits
-and runs. Its status bar says `Not saving`. Click that to take the project back,
-open a working copy or close it. The same happens when the project's files
+A window whose project was taken over keeps showing its fit. An edit or a run
+there brings the choices up again. Its status bar says `Not saving`. Click that
+to take the project back, open a working copy or close it. The same happens when the project's files
 change under an open window, as in a folder another computer syncs. There the
 button is `Open again`, which loads the project as it stands.
 

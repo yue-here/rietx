@@ -193,6 +193,8 @@ NOT_WALKED: dict[str, str] = {
     "_about.py": "the distribution's names, format tokens and state directory",
     "_audit.py": "this table",
     "_display.py": "the widths of printed displays, which read fields and compute nothing",
+    "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
+                   "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
     "multi.py": "the joint call's old module, which raises on import naming rietx.joint",
     "backend": ("two bars the tests hold an fp32 Jacobian column to, and a chunk size that "
@@ -1895,7 +1897,8 @@ ROWS: tuple[Row, ...] = (
                   "files must always open; WP-2031)")),
     Row("HISTORY_LAST_LINE_SKIPPED", "code", tier=1, ambiguity=1,
         response="warning",
-        responds="run again the step the half line would have recorded",
+        responds=("run again the stage or edit the half line would have recorded: the "
+                  "history ends one step before it"),
         scope=("all",),
         evidence=("a statement about the file: fires exactly when the log's last line has no "
                   "line break and is not whole JSON, which only an interrupted write leaves, "

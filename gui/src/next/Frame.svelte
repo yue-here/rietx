@@ -30,7 +30,7 @@
   import Structure from "./Structure.svelte";
   import Recovery from "../panels/Recovery.svelte";
   import InUse from "./InUse.svelte";
-  import type { InUseFacts } from "./inuse";
+  import { refused, type InUseFacts } from "./inuse";
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
@@ -416,6 +416,10 @@
    *  asked for, or with `stopped` the one this window has lost. */
   let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
   const stopped = $derived((run?.stopped ?? null) as InUseFacts | null);
+  // a run or an edit refused for it asks again, beside the line in the Console
+  refused.inUse = (facts) => {
+    if (project && stopped && facts) inUse = { facts, stopped: true };
+  };
   /** the loss this page has already asked about, so Escape is an answer */
   let askedStopped = "";
   $effect(() => {
@@ -1425,7 +1429,8 @@
   function refusedOpen(error: unknown): string {
     const message = (error as Error).message;
     if (error instanceof ApiError && error.code === "PROJECT_IN_USE") {
-      inUse = { facts: error.details[0], stopped: false };
+      const facts: InUseFacts = error.details[0];
+      inUse = { facts, stopped: stopped?.path === facts.path };
       openError = "";
     } else openError = message;
     return message;
