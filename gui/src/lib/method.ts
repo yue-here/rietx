@@ -24,10 +24,10 @@ export const METHODS: { method: Method; label: string }[] = [
 ];
 
 const WORDS: Record<PhaseMethod["method"], string> = {
-  rietveld: "", pawley: "Pawley", lebail: "Le Bail", extracted: "Extracted intensities",
+  rietveld: "Rietveld", pawley: "Pawley", lebail: "Le Bail", extracted: "Extracted intensities",
 };
 
-/** The word a phase's band carries: its method, where that is not Rietveld. */
+/** The word a phase's band carries, which opens the menu that changes it. */
 export const methodWord = (m: PhaseMethod | undefined): string => (m ? WORDS[m.method] : "");
 
 /** The menu's radio rows for one phase. A choice the phase cannot take is

@@ -8,9 +8,9 @@ const phase = (method: PhaseMethod["method"], from: string | null = null): Phase
                                pawley: { available: true, reason: null } } });
 
 describe("a phase's method", () => {
-  it("is a word on the band only where it is not Rietveld", () => {
+  it("is a word on the band, whichever it is", () => {
     expect((["rietveld", "pawley", "lebail", "extracted"] as const).map((m) => methodWord(phase(m))))
-      .toEqual(["", "Pawley", "Le Bail", "Extracted intensities"]);
+      .toEqual(["Rietveld", "Pawley", "Le Bail", "Extracted intensities"]);
     expect(methodWord(undefined)).toBe("");
   });
 

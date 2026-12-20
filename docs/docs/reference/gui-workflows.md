@@ -136,9 +136,8 @@ returns to the Refinement workflow.
 
 ## Switching a phase between Rietveld and Pawley
 
-In the Refinement window's Parameters tab, choose `Rietveld` or `Pawley` on a
-phase band's `⋯`. The band says `Pawley`
-while the phase is fitted that way. Each phase switches on its own, so one phase
+In the Refinement window's Parameters tab, each phase's band names its method at
+the right. Click the word and choose `Rietveld` or `Pawley`. Each phase switches on its own, so one phase
 can be Pawley beside a Rietveld one. A switch is one step for `⌘Z`.
 
 | Switch | What happens |

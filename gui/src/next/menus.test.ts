@@ -57,6 +57,7 @@ vi.mock("../api", () => ({
                              { two_theta: [10, 20, 30], y_obs: [5, 9, 4], kept: i32([0, 1, 2]),
                                fitted: i32([0, 1, 2]), y_calc: [5, 8, 4], delta: [0, 1, 0],
                                delta_raw: [0, 1, 0], cumulative_chi2: [0, 1, 1] }),
+    spacegroups: async () => ({ space_groups: [] }),
     params: async () => ({ parameters: rowsNow(), n_free: 1, live: running }),
     patchParams: (b: unknown) => patchParams(b),
     checkAtoms: (a: unknown) => checkAtoms(a),
@@ -205,20 +206,20 @@ describe("the Parameters panel's menus", () => {
     await open();
     named("fluorapatite actions")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Rename…", "Change space group…", "Add atom…", "Rietveld", "Pawley",
-                                  "Replace from CIF…"]);
+    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Replace from CIF…"]);
     // a phase band and the Instrument band carry one each
     expect(document.querySelectorAll(".band button.ib").length).toBe(2);
   });
 
-  describe("the Rietveld and Pawley rows (WP-2393)", () => {
+  describe("the method on the phase band (WP-2393)", () => {
     afterEach(() => { method = { phase: 0, method: "rietveld", choices: OPEN_CHOICES }; setMethod.mockClear(); });
+    const word = () => document.querySelector<HTMLElement>(".band .method")!;
     const radios = () => [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
 
     it("tick the phase's method and switch it on a click", async () => {
       await open();
-      expect(document.querySelector(".band .method")).toBeNull();
-      named("fluorapatite actions")!.click();
+      expect(word().textContent!.trim()).toBe("Rietveld");
+      word().click();
       flushSync();
       expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false"]);
       method = { ...method, method: "pawley" };
@@ -226,13 +227,12 @@ describe("the Parameters panel's menus", () => {
       await settle();
       expect(setMethod).toHaveBeenCalledWith(0, "pawley");
       expect(onmoved).toHaveBeenCalled();
-      // the band says so while it is news
-      expect(document.querySelector(".band .method")!.textContent).toBe("Pawley");
+      expect(word().textContent!.trim()).toBe("Pawley");
     });
 
     it("leave the phase alone when its own method is chosen again", async () => {
       await open();
-      named("fluorapatite actions")!.click();
+      word().click();
       flushSync();
       radios()[0].click();
       await settle();
@@ -244,7 +244,7 @@ describe("the Parameters panel's menus", () => {
       method = { phase: 0, method: "pawley", choices: {
         rietveld: { available: false, reason, restores_from: null }, pawley: { available: true, reason: null } } };
       await open();
-      named("fluorapatite actions")!.click();
+      word().click();
       flushSync();
       expect(radios()[0].getAttribute("aria-disabled")).toBe("true");
       expect(radios()[0].title).toBe(reason);
@@ -260,6 +260,30 @@ describe("the Parameters panel's menus", () => {
       (app as any).runMenuRow("0:method:pawley");
       await settle();
       expect(setMethod).toHaveBeenCalledWith(0, "pawley");
+    });
+  });
+
+  describe("the space group on the phase band (WP-2393)", () => {
+    const symbol = () => document.querySelector<HTMLElement>(".band .sgb")!;
+
+    it("opens the dialog that changes it, and folds nothing", async () => {
+      await open();
+      const fold = document.querySelector<HTMLElement>(".band .bt")!;
+      const was = fold.getAttribute("aria-expanded");
+      symbol().click();
+      await settle();
+      expect(document.querySelector("[role=dialog] h2")!.textContent).toContain("space group of fluorapatite");
+      expect(fold.getAttribute("aria-expanded")).toBe(was);
+    });
+
+    it("says why it waits while an edit is pending", async () => {
+      await open();
+      document.querySelector<HTMLInputElement>('.row[data-row="phases.0.scale"] input.vary')!.click();
+      flushSync();
+      symbol().click();
+      await settle();
+      expect(document.querySelector("[role=dialog]")).toBeNull();
+      expect(document.querySelector("p.bad")!.textContent).toBe("Apply or revert the pending edits first");
     });
   });
 

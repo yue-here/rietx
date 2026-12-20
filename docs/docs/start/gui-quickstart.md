@@ -215,8 +215,8 @@ four rows:
    the data file until you type in them.
 
 The dialog asks for no intensity mode and no plan. A typed cell has no atoms,
-so a project with one is Pawley and every other project is Rietveld. A phase's
-`⋯` in the Parameters tab switches it later. The plan
+so a project with one is Pawley and every other project is Rietveld. The
+word on a phase's band in the Parameters tab switches it later. The plan
 is the default until you edit it in the Plan tab. Nothing is written until you
 press `Create project`, and the sentence beside the button says what is still
 missing.

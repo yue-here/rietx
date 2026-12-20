@@ -973,10 +973,13 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     check("filter menu")
     closes("filter menu")
     page.locator(".band button.ib").first.click()
-    assert items() == ["Rename…", "Change space group…", "Add atom…",
-                       "Rietveld", "Pawley", "Replace from CIF…"], items()
+    assert items() == ["Rename…", "Add atom…", "Replace from CIF…"], items()
     check("phase menu")
     closes("phase menu")
+    page.locator(".band .mbtn.method").first.click()
+    assert items() == ["Rietveld", "Pawley"], items()
+    check("method menu")
+    closes("method menu")
     page.locator("tr[data-atom]").first.click(button="right")
     assert items() == ["Anisotropic ADPs", "Delete"], items()
     check("atom menu")
@@ -2582,37 +2585,55 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
 
 
 def test_a_phase_is_switched_to_pawley_and_back_by_clicks(browser, tmp_path_factory):
-    """The switch on a phase band's ⋯ (WP-2393): the scale's box gives way to
-    the held mark and returns, and ⌘Z takes a switch back."""
+    """The switch on a phase band's method word (WP-2393): the scale's box gives
+    way to the held mark and returns, and ⌘Z takes a switch back. The space
+    group beside it opens its dialog, and the rest of the band folds."""
     httpd, client = _serve(tmp_path_factory, "method")
     page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
     try:
         page.locator("section.model .tabs button", has_text="Parameters").first.click()
         page.wait_for_selector("tr[data-atom]")
         band = page.locator(".band").first
+        word = band.locator(".method")
         scale = page.locator('.row[data-row="phases.0.scale"]')
 
         def choose(label):
-            band.locator("button.ib").click()
+            word.click()
             with page.expect_response("**/api/structure/method"):
                 page.get_by_role("menuitemradio", name=label, exact=True).click()
 
-        assert band.locator(".method").count() == 0
+        def says(label):
+            band.locator(".method", has_text=label).wait_for()
+
+        says("Rietveld")
         assert scale.locator("input.vary").is_checked()
         choose("Pawley")
-        band.locator(".method", has_text="Pawley").wait_for()
+        says("Pawley")
         assert scale.locator("input.vary").count() == 0
         assert scale.locator(".mark").count() == 1
-        band.locator("button.ib").click()
+        word.click()
         assert page.locator('[role=menuitemradio][aria-checked="true"]').inner_text().strip() == "Pawley"
         page.keyboard.press("Escape")
 
         choose("Rietveld")
-        band.locator(".method").wait_for(state="detached")
+        says("Rietveld")
         assert scale.locator("input.vary").is_checked()
         page.keyboard.press("ControlOrMeta+z")
-        band.locator(".method", has_text="Pawley").wait_for()
+        says("Pawley")
         assert client.get("/api/project")[1]["method"] == "pawley"
+
+        fold = band.locator("button.bt")
+        band.locator("button.sgb").click()
+        page.get_by_role("dialog", name=re.compile("^Change the space group")).wait_for()
+        assert fold.get_attribute("aria-expanded") == "true"
+        page.keyboard.press("Escape")
+        # the empty stretch between the two words, and the count beside ⋯
+        left, right = band.locator("button.sgb").bounding_box(), word.bounding_box()
+        page.mouse.click((left["x"] + left["width"] + right["x"]) / 2, right["y"] + right["height"] / 2)
+        assert fold.get_attribute("aria-expanded") == "false"
+        page.mouse.click(*(lambda b: (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2))(
+            band.locator(".nfree").bounding_box()))
+        assert fold.get_attribute("aria-expanded") == "true"
         assert not page.errors, page.errors
     finally:
         page.close()

@@ -32,8 +32,10 @@
    *
    * Structural edits live in two menus (the maintainer's ruling of
    * 2026-11-11, WP-2214 rows 121-131): a phase band's ⋯ holds Rename…,
-   * Change space group…, Add atom… and Replace from CIF…, and an atom row's
-   * context menu holds Anisotropic ADPs and Delete. An atom's label and
+   * Add atom… and Replace from CIF…, and an atom row's
+   * context menu holds Anisotropic ADPs and Delete. A phase's space group and
+   * its method are changed on the band, by the word that states each (the
+   * maintainer, 2026-12-20, WP-2393). An atom's label and
    * species are typed in its row, as its numbers are, and wait for Apply
    * with them (WP-2388).
    * Each acts at once, one history node through today's verb (interaction
@@ -819,6 +821,7 @@
     | { kind: "filter"; at: MenuAt; anchor: HTMLElement }
     | { kind: "instrument"; at: MenuAt; anchor: HTMLElement }
     | { kind: "phase"; phase: number; at: MenuAt; anchor: HTMLElement }
+    | { kind: "method"; phase: number; at: MenuAt; anchor: HTMLElement }
     | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null }
     | { kind: "adp"; phase: number; atom: number; path: string; at: MenuAt;
         anchor: HTMLElement | null };
@@ -843,6 +846,12 @@
    *  ignores that click, so this is the one toggle. */
   function toggleMenu(next: Open) {
     menu = menu && menu.anchor === next.anchor ? null : next;
+  }
+
+  /** The space group on a band, clicked: its dialog, or why it waits. */
+  function openSpaceGroup(phase: number) {
+    refusal = structuralWait;
+    changeSpaceGroup(phase);
   }
 
   function phaseOf(section: Section): number {
@@ -916,15 +925,13 @@
     if (m.kind === "phase") {
       return [
         { id: "rename", label: "Rename…", ...gate },
-        { id: "spacegroup", label: "Change space group…", ...gate },
         { id: "add", label: "Add atom…", ...gate },
-        "-",
-        ...methodRows(methods[m.phase], wait),
         "-",
         { id: "cif", label: "Replace from CIF…", disabled: !!wait,
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
       ];
     }
+    if (m.kind === "method") return methodRows(methods[m.phase], wait);
     if (m.kind === "adp") {
       // one row per free element, ticked while it refines; a menu of
       // checkboxes stays open while you tick (`gui/STYLE.md` § Components)
@@ -978,8 +985,6 @@
                   `renamed phase ${phase}`,
                   `structure.phases[${phase}].name = ${JSON.stringify(v.name.trim())}  # ref.edit(structure=…)`,
                   v.name.trim() ? "" : "A phase needs a name.") };
-      } else if (id === "spacegroup") {
-        sgFor = phase;
       } else if (id === "add") {
         ask = { at, label: "Add an atom", submit: "Add",
                 fields: [{ id: "label", label: "Label", value: "", mono: true },
@@ -990,9 +995,11 @@
                 send: (v) => addAtom(phase, v) };
       } else if (id === "cif") {
         cifInput?.click();
-      } else if (id.startsWith("method:")) {
-        void switchMethod(phase, id.slice("method:".length) as Method);
       }
+      return;
+    }
+    if (m.kind === "method") {
+      void switchMethod(m.phase, id.slice("method:".length) as Method);
       return;
     }
     const { phase, atom } = m;
@@ -2267,6 +2274,10 @@
   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
 {/snippet}
 
+{#snippet down()}
+  <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
+{/snippet}
+
 {#snippet badge(members: readonly ParamRow[], label: string)}
   {@const b = stageBadge(members)}
   {#if b === "none"}
@@ -2562,22 +2573,37 @@
       {#each tree as section, si (section.key)}
         <span class="anc" data-anchor={section.key}></span>
         <div class="band" class:first={si === 0} data-section={section.key}>
-          <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
-            <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
-            <!-- one run of text, so the name, the symbol and the system share a
-                 baseline (the maintainer, 2026-12-02); flex items of their own,
-                 each was centred on its own box and the symbol sat 3 px high -->
-            <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<SymbolText
-              symbol={section.spaceGroup} />{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
-          </button>
+          <!-- on one baseline (the maintainer, 2026-12-02) -->
+          <div class="lead">
+            <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
+              <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
+              <span class="title">{section.title}</span>
+            </button>
+            {#if section.kind === "phase" && section.spaceGroup}
+              <button class="mbtn sgb" aria-haspopup="dialog" aria-expanded={sgFor === phaseOf(section)}
+                aria-label="{section.title} space group, {section.spaceGroup}"
+                title={structuralWait || "Change the space group"}
+                onclick={() => openSpaceGroup(phaseOf(section))}>
+                <span class="run"><SymbolText symbol={section.spaceGroup} />{#if section.system}<span
+                  class="muted">{section.system}</span>{/if}</span>{@render down()}</button>
+            {/if}
+          </div>
+          <span class="sp"></span>
           {#if section.kind === "phase" && methodWord(methods[phaseOf(section)])}
-            <span class="method">{methodWord(methods[phaseOf(section)])}</span>
+            {@const phase = phaseOf(section)}
+            <button class="mbtn method" aria-haspopup="menu"
+              aria-expanded={menu?.kind === "method" && menu.phase === phase}
+              aria-label="{section.title} method, {methodWord(methods[phase])}"
+              title="Fit this phase by Rietveld or Pawley"
+              onclick={(e) => toggleMenu({ kind: "method", phase,
+                at: below(e.currentTarget, true), anchor: e.currentTarget })}>
+              {methodWord(methods[phase])}{@render down()}</button>
           {/if}
           <span class="muted nfree">{freeCount(section)} free</span>
           {#if section.kind === "phase"}
             <button class="ib" aria-label="{section.title} actions" aria-haspopup="menu"
               aria-expanded={menu?.kind === "phase" && menu.phase === phaseOf(section)}
-              title="Rename, change the space group, add an atom, fit by Rietveld or Pawley"
+              title="Rename, add an atom, replace from a CIF"
               onclick={(e) => toggleMenu({ kind: "phase", phase: phaseOf(section),
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
@@ -2612,6 +2638,7 @@
 
 {#if menu}
   <Menu at={menu.at} label={menu.kind === "filter" ? "Free or fix" : menu.kind === "phase" ? "Phase"
+    : menu.kind === "method" ? "Method"
     : menu.kind === "instrument" ? "Instrument" : "Atom"}
     anchor={menu.anchor} items={menuItems} onchoose={chooseMenu} onclose={() => (menu = null)} />
 {/if}
@@ -2858,11 +2885,17 @@
     margin-top: 0;
   }
 
+  .lead {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+  }
+
   .bt {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
     min-height: 42px;
     padding-left: 8px;
@@ -2874,21 +2907,37 @@
     color: var(--fg);
   }
 
-  .bt .run {
-    min-width: 0;
+  /* the whole band folds the section: the fold button's box covers it, and
+     the band's other buttons stand on top */
+  .bt::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .band button:not(.bt) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .band .mbtn {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .band .mbtn .caret {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.4;
   }
 
   /* the space group and the crystal system after the name, at the words' size,
-     one step of space after the word before (WP-2246 § Rulings) */
-  .bt :global(.sg) {
+     one step of space between them (WP-2246 § Rulings) */
+  .sgb .muted {
     margin-left: var(--s3);
-    font-size: var(--text);
-  }
-
-  .bt .muted {
-    margin-left: var(--s3);
-    font-size: var(--text);
-    font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
   }
 
@@ -2897,8 +2946,8 @@
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
   }
 
-  .method {
-    white-space: nowrap;
+  .band .sp {
+    flex: 1 1 0;
   }
 
   .ibslot {

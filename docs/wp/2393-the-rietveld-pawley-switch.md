@@ -1,8 +1,7 @@
 # WP-2393 — the Rietveld/Pawley switch, and the structure it brings back
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — built; where the switch sits waits on Yue's look
+Milestone: gui-overhaul · Status: ✅ 2026-12-20 — the switch is a word on each phase's title line, and the space group there is clickable too
 Depends on: 2321 soft (shipped the field this writes, `Phase.intensities`); 2341 soft (what a refine tick means, which task 3 restores)
-Priority: P2 2026-12-19 — asked for by the maintainer; today the only way to change the method in the window is to edit a line of the Text tab
 
 ## Goal
 
@@ -119,14 +118,15 @@ above verifies it.
       see that every phase is Pawley; the series protocol; the preview.
 - [x] `.rxt`: a phase whose method is not `"structure"` says so, under the field's own name,
       `intensities`. The parser, `lib/rxt.ts` and `test_textdoc` follow.
-- [ ] Where the switch sits: a review page for Yue (`TEMPLATE-screenshots.md`), before the frontend
-      is finished. Options to draw: (a) two radio rows in the phase band's ⋯ menu, with the word
+- [x] Where the switch sits: Yue chose (b) on 2026-12-20, from the review page. Options drawn: (a) two radio rows in the phase band's ⋯ menu, with the word
       "Pawley" on the band only while it applies; (b) the method as a word on every phase band that
       opens the menu; (c) a segmented choice inside the open phase section. Claude leans to (a):
       the band carries the word only when it is news, and the ⋯ already holds the phase's actions.
 - [x] The frontend, its rows in the palette (`lib/palette.ts:menuCommands`), and the console echo.
 - [x] Tests: the round trip on `fap` as below; undo of an Adopt; the restore after an Adopt; the
       greyed row; a `pawley`-mode project converted. A browser test clicks the switch.
+- [x] The space group on the title line opens its dialog on a click (Yue, 2026-12-20: "I think that
+      should also behave in a similar way"), and its `⋯` row goes, as an atom's did in WP-2388.
 - [x] Manual: the GUI guide's phase menu, the quickstart's "asks for no intensity mode" passage, and
       `gui-power.md`'s route and grammar rows. Skill: none, since it adds no python surface.
 
@@ -151,6 +151,29 @@ npm --prefix gui test && npm --prefix gui run check
 Pawley (1981), *J. Appl. Cryst.* 14, 357. The survey of per-phase methods is in `docs/practice.md`.
 
 ## Handover log
+
+- **2026-12-20** — closed. Yue chose where the switch sits: each phase's title line now always says
+  how the phase is fitted, and clicking that word changes it. He asked for the space group beside the
+  name to work the same way, so clicking it opens the dialog that changes it. Clicking anywhere else
+  on the line still folds the phase.
+  - *Done.* `Params.svelte`: two menu buttons on the band; the fold button's box lies under the whole
+    band, so no part of it stopped folding. The `⋯` loses both rows and keeps Rename…, Add atom… and
+    Replace from CIF…; the palette keeps its commands for both. While edits are pending or a run is
+    on, a click on the space group says why it waits. `gui/STYLE.md`'s Menu button row, the guide,
+    the workflows page, the quickstart and the release note follow.
+  - *Settled by Claude, Yue's to reverse.* The two rows leave the `⋯`: WP-2388 took an atom's label
+    and species out of its menu when they became editable in place. The crystal system stays inside
+    the space group's button, since the group decides it.
+  - *Measured* (`[dev]`, darwin/arm64, beside other sessions' work; `main` at `286820c77` merged in):
+    fast selection 18949 passed, 583 skipped, 31 xfailed, none failed, at a load of 20 to 45. Two browser cases
+    (`test_undo_steps_back_across_an_applied_edit_and_a_run` and the background graph's stale hold) failed once at that load
+    and passed 3 of 3 rerun alone. vitest 1202 passed, svelte-check 0. The browser files that touch the title line pass with
+    playwright 1.66.1. The name and the symbol share a baseline to 0.01 px; a long name wraps.
+  - *Found.* `test_every_row_of_the_section_is_reached[keys]` row 244 failed in 2 of 7 parallel runs and
+    never alone. An explanation closes when its panel scrolls, and under load the scroll the test's own
+    click makes is reported after the click. A scroll owed at the click closed it on demand, in code
+    this branch does not touch. The test now waits for the scroll.
+  - Next: nothing here. The gaps under the entry below stand, and none has been asked for.
 
 - **2026-12-19 (2nd session)** — built, and waiting on one look. A person can now switch a phase
   between Rietveld and Pawley from the phase's `⋯` in the Parameters tab, and back, without losing
