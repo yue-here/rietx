@@ -143,6 +143,14 @@ folders this branch wrote:
 - Its `prune` sized the run at 715 716 bytes, the folder's true size, kept it while young and
   removed it once aged.
 
+Gates on the merged tree (macOS arm64, `[dev]` with playwright, the page built locally and left out
+of the commits): every `tests/*browser*.py`, 316 passed; the GUI, runs, telemetry, series,
+sequential, project, history and one-writer files, 3156 passed, 2 skipped, 3 xfailed; the docs,
+manual, skill, rulebook, tutorial and audit files, 519 passed, 1 skipped; the manual's `-W` build;
+vitest 1230; svelte-check 0 errors. CI's lint steps, run here: ruff, the tutorials' format, vale (0
+errors), the skill and rulebook limits, the skill and audit deltas, code references and the
+printout budget all pass.
+
 **Next.** None in this work package. The follow-ons listed under Tasks wait for a case.
 
 ### 2026-12-20 — a series can be watched; the questions wait for the maintainer (PR #2381, a draft)
