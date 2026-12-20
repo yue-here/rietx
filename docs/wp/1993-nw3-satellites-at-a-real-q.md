@@ -1,6 +1,6 @@
 # WP-1993 — N-W3: satellites at a real q, to order m, with (h k l m) rows
 
-Milestone: unscheduled · Status: 🔄 2026-12-16 — N-W3b (`satellite_rows`, the (h k l m) rows) built and in review; N-W3a (`satellite_positions`) merged as PR #1871
+Milestone: unscheduled · Status: 🔄 2026-12-20 — all tasks done: N-W3a (`satellite_positions`) merged as PR #1871, N-W3b (`satellite_rows`, the (h k l m) rows) as PR #2300; closing the WP and issue #678's N-W3 chunk waits on the maintainer
 Track: Data and metadata in, a structure out
 Depends on: — (N-W1 landed as PR #682; 1992 soft, the same package)
 Priority: P3 2026-10-16 — library code with a contributor ready to build it; the k-search (#795, WP-1418) and both future forward models read it
@@ -142,6 +142,25 @@ branch merges clean.
 - Issues #678, #258, #795.
 
 ## Handover log
+
+- **2026-12-20** — PR #2300 merged (a ghostshift runner, bookkeeping-only PR #PRNUM).
+  N-W3b is on `main`: `satellites.satellite_rows` gives satellite reflections as integer
+  (h k l m) rows with their multiplicities, d-spacings and what the superspace operators
+  allow at each row. Both halves of N-W3 are now on `main`, so every task here is ticked.
+  The package does not export the call, so no user-facing call changed.
+  *Done.* Merged on 2026-12-20 as `3df347175`. No task box changed in this PR: the
+  2026-12-16 entry had ticked them all. Status line dated and set to "tasks done".
+  The WP stays 🔄 and issue #678 stays open: closing both is the maintainer's call.
+  *Measured* (the reviewer, independent of the PR's own tests): an FFT oracle that
+  symmetrises random noise in 4D agreed with the allowed/absent answers over 28 superspace
+  groups, 625 rows each, 0 mismatches; a brute-force enumeration matched counts,
+  multiplicities and d-spacings on I, C and F lattices, 16 of 16; the full suite, fast and
+  slow, on the merged tree: 20 447 passed, 0 failed (macOS arm64, `[dev,jax]`).
+  *Next* (the follow-ups #2300 names, none built here): give the refusals shared with
+  `satellite_positions` a caller argument once #2254 lands; fix
+  `satellite_reflections`' off-lattice parent index (issue #2304) before any forward model
+  reads it; `_as_named` drops the original exception from the chain, also to fix after
+  #2254. Then the maintainer closes the WP, or files these as a follow-up WP.
 
 - **2026-12-16** — N-W3b built: `satellites.satellite_rows(space_group, cell,
   wavelength, two_theta_range, q=None, lambdas=None, harmonics=(1,))` gives the
