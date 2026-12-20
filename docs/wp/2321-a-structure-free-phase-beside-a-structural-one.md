@@ -382,7 +382,7 @@ keyed by index, which a reordered phase silently breaks).
 
 ## Handover log
 
-- **2026-12-20 (second session; ghostshift runner; PR #PRNUM, measurement only)** —
+- **2026-12-20 (second session; ghostshift runner; PR #2418, measurement only)** —
   Fluorite's displacement parameter rises in the mixtures because the mixture
   data hold something the model lacks, and fluorite's Biso is where it lands.
   The fitting protocol is not the cause: rebuilt with the pure-phase Biso,
