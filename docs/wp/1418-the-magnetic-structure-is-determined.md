@@ -1214,6 +1214,46 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-20 — a Farkas dual ascent that overflows no longer stops `analyse` (PR #2259, issue #2256)
+
+`isotropy.analyse` raised a `ValueError` from inside #565's powder-equivalence certificates
+on one input: `P n m a` 4c a hair off its special position, (1e-6, ¼, ½ − 2e-6), at k = 0
+and d_min 1.5 Å. `_farkas_dual`'s BFGS ascent overflowed to a NaN optimum and maximiser.
+The floor test `dual < FARKAS_FLOOR` is false for NaN, so the NaN maximiser reached the
+minimum-norm solve. That solve then passed `None` to `np.einsum`. Mike's PR #2259 adds two
+guards. A non-finite optimum or maximiser now gives no certificate from that draw, as a
+kernel residual above `INTENSITY_RTOL` already did, and the draw goes on to its other
+restarts. A minimum-norm step that starts where M(y) has no Cholesky factor ends the solve,
+and the caller's checks refuse the point. Both fire only where the old code raised, so no
+certificate issued before the fix changes.
+
+*Done.* PR #2259 (head `2f5765511`) merged on 2026-12-19 as `b3117c53d` and closed
+issue #2256. It adds three tests to `tests/test_magnetic_isotropy.py`, each failing on main before
+the fix, and the release note `docs/releases/unreleased/issue2256.magnetic-structures.md`.
+No task box moves, so the WP stays 🔄 and its Status line is unchanged. A ghostshift runner
+wrote this entry in the close-only PR #2427, from the PR and its merge review. Nothing was
+re-run for it.
+
+*Checked in the merge review* (a ghostshift runner, 2026-12-19; Windows 11, Python 3.12
+`[dev]` without jax, merged onto main `7bc07e112`). With main's `isotropy.py`, all three new
+tests fail with #2256's `ValueError`. From `_farkas_certificate` the second guard cannot
+fire: the dual has cleared `FARKAS_FLOOR`, so the start is strictly feasible. It fires on a
+direct call from an infeasible start, as the third test makes. Fast: 18 857 passed, 607
+skipped, 31 xfailed. Slow: 1027 passed, 1 failed, 32 skipped, 18 xfailed, 1 xpassed. The
+failure is `test_distortion_block_machinery.py::…covariance[16]`, which is Windows-only and
+fails with the same number on main. `tests.audit_delta` changed no row, and
+`tests.reader_output` exited 0. The review text is not posted on the PR.
+
+*Open, for Mike to take or leave.* (1) #2256 left one question out of scope. When a
+certificate exists the dual is unbounded, so the ascent can diverge on a pair that has one.
+Rescaling the ascent would change when a proof is printed. (2) On #2256's input `analyse`
+still emits 34 scipy `RuntimeWarning`s of four kinds from inside BFGS. The merge review
+noted that an `np.errstate` around the ascent would silence them, and that a rescale might
+remove the overflow itself.
+
+*Next:* unchanged. K1b is Mike's open PR #1912; M-9's `help.py` entries, Part 2 and the
+M-9 PNGs remain.
+
 ### 2026-12-11 — #1725's stored-field call given to Mike (a ruling recorded, docs only)
 
 PR #1725 now reads a co-sited position's moment support on a zero-moment refit. On that
