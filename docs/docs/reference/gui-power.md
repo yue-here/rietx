@@ -52,12 +52,12 @@ instrument
   background.c0                         @       0
 ```
 
-```{image} ../screenshots/text-document-light.png
+```{image} ../screenshots/text-document-light.webp
 :class: only-light
 :alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
 
-```{image} ../screenshots/text-document-dark.png
+```{image} ../screenshots/text-document-dark.webp
 :class: only-dark
 :alt: The Text tab showing the rxt document with syntax highlighting, the file's name and its sync state on the tab's title line
 ```
@@ -83,13 +83,13 @@ Document-level keywords:
 | `mode` | `rietveld`, `lebail` or `pawley` |
 | `limits` | the fitted 2θ range, or `none` |
 | `excluded` | one excluded region, low then high; repeatable |
-| `plan` | the plan preset name |
+| `plan` | the plan preset name, `custom` for any other plan, or `none` while `Together` is chosen |
 | `tolerance` | the intermediate-stage convergence tolerance, or `none` |
 | `passes` | the Le Bail cap (`lebail_passes`); written only above 1, and absent means one pass |
 | `support` | the absent-phase hold's threshold in esds (`phase_support_sigma`), or `none` for no significance hold (a phase with no line in range is still held); written only away from 3, and absent means 3 |
 | `closing` | the closing stage's window area fraction (`closing_window_tol`), or `none` for no closing stage; always written, and absent means 1e-3 |
 | `stage` | one stage: its name, then `free` and a comma-separated glob list, then optionally `fix` and the globs the stage fixes after its frees (`turn_off`) |
-| `phase` | opens a phase block: its index, then its name quoted |
+| `phase` | opens a phase block: its index, then its name quoted, then `intensities pawley` while the phase is fitted by Pawley (or `intensities extracted`); to read, not to edit |
 | `instrument` | opens the instrument block |
 | `peaks` | opens the picked-line block |
 | `guard` | a guard setting |
@@ -104,7 +104,7 @@ They render in this order:
 | `min` / `max` | the bound the solver is given | no; bounds come from the schema rather than from this document |
 | `softplus` / `logit` | read only from a document written before 1.8, as the bound it enforced: `min 0`, and `max 1` for `logit` | no; nothing writes it now |
 | `locked` | structurally fixed, by symmetry or by a representation that owns the value | no |
-| `mode-fixed` | held because the intensity mode holds it; Le Bail and Pawley force-fix every atom parameter, the phase scale and a texture coefficient | no |
+| `mode-fixed` | held because of how the phase's intensities are fitted; Le Bail and Pawley force-fix every atom parameter, the phase scale and a texture coefficient | no |
 | `esd` | the standard uncertainty the last fit produced | no; an esd is a result of a fit and not an input to one |
 | `= …` | this parameter is tied, and its value follows the expression | no |
 
@@ -117,6 +117,29 @@ narrow value from being padded into its neighbour.
 Everything after `#` is a comment. Comments do not survive a re-render: a
 document regenerated from the project has one authority, and storing your
 comments in the project would make two.
+
+### The plan, on and off
+
+The document shows what `Refine` will run. With `Staged` chosen in the action
+bar, the plan's lines are live. With `Together` chosen no plan runs, so the
+block reads `plan none` and the project's plan stands under it as comments:
+
+```text
+# Together refines every @ parameter in one fit. Uncomment the plan to run it.
+plan none
+# plan custom
+# stage scale_bkg   free phases.*.scale, instrument.background.*
+# stage cell        free phases.*.cell.*
+```
+
+The text and the action bar move together. Take the `#` off the plan's lines and
+`Staged` lights up. Select them and press `⌘/` to do that in one step. Write
+`plan none`, comment the block out or delete it, and `Together` lights up.
+`Apply` keeps the choice with the project. Where two `plan` lines are live, the
+last one counts.
+
+Turning the plan off never changes it. An edit inside a commented line does
+nothing and is gone at the next render, so turn the plan on before you edit it.
 
 ### What is safe to edit
 
@@ -157,7 +180,7 @@ Mac:
 | `/` | focus the Parameters filter |
 | `f` / `x` | free / fix every parameter the filter matches |
 | `⌘.` | stop the run |
-| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit, stopping at a run |
+| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
 | `⌘1` | hide or show the graphs |
 | `⌘2` | hide or show the model |
 | `⌘J` | hide or show the bottom panel |
@@ -208,6 +231,27 @@ The transition is meant to be gradual. The project the GUI made is an ordinary
 `.rex` directory ([](../concepts/project.md)), so open it from Python and the history the GUI
 wrote is the history `Refinement.history` gives you.
 
+### An agent beside the window
+
+A script or a coding agent on the same computer can work with the project you have
+open. `attach` finds the window, and everything after it happens in a copy:
+
+<!-- api-doc: no-exec — needs a window open on the reader's computer -->
+```python
+from rietx.gui import attach
+
+live = attach()
+print(live)                  # the project, its current step, and the mode
+copy = live.copy_project()   # a Project of the agent's own
+copy.fit(plan="mccusker_structural")
+proposal = live.propose(copy, "Atom positions refined too")
+print(proposal)              # whether it waits for you, and why
+```
+
+What the window then shows is [An agent's proposals](#an-agents-proposals).
+`live.proposal_mode` reads the mode you chose, and `proposal.status` is `waiting` or
+`current`. `current` says the window took it in Auto, and you may not have looked yet.
+
 ## The routes
 
 The server is the Python standard library's `http.server`, bound to `127.0.0.1`. Every response is JSON
@@ -218,8 +262,8 @@ package's frozen-per-stage rule is enforced structurally rather than by
 discipline.
 
 A request that changes several things is applied whole or not at all.
-`PATCH /api/params` with values, vary flags, holds, limits, restraints and
-atom positions records a history node per verb, and a refusal from any of them
+`PATCH /api/params` with values, vary flags, holds, limits, restraints,
+atom positions, user variables, ties and Make equal records a history node per verb, and a refusal from any of them
 leaves the model and the history as they were. The refusal names the path in
 `where` and the arm it came from in `details`. A position the atom's site
 cannot reach is refused with the nearest position it can reach. `POST /api/project`, `PUT /api/textdoc` and
@@ -243,6 +287,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/version` | the package version |
 | `GET /api/help` | the help corpus the popovers and the [parameter map](parameters.md) are written from |
 | `GET /api/spacegroup` | what one symbol constrains; the New project dialog's typed cell needs it before a project exists |
+| `GET /api/spacegroups` | every space-group setting gemmi's tables hold, each with its number, symbol and crystal system; the Change space group dialog searches it |
 | `GET /api/settings` · `POST /api/settings` | the person's own settings, the theme among them, stored beside the recent list rather than in the project; not behind the 409 |
 | `GET /api/recent` | the list of recently opened projects, newest first, with a project that has moved marked `missing` |
 | `POST /api/recent/remove` | take one path off that list; a path that is not on it is no error |
@@ -255,19 +300,23 @@ indices int32, so a browser reads each array without copying it.
 
 | Route | Is |
 |---|---|
-| `POST /api/project/new` · `POST /api/project/open` | create; open, replacing the session's |
+| `POST /api/project/new` · `POST /api/project/open` | create; open, replacing the session's. A project [another program holds](project.md#who-may-write) answers 409 `PROJECT_IN_USE` with who and since when; `copy: true` opens a temporary copy instead, and `take_over: true` takes it from another window |
 | `GET /api/project` · `POST /api/project` | the project document; a merge into its settings. The document carries `data_diagnostics` and `history_diagnostics`, what the pattern reader and the history reader repaired or assumed when this session read the project (a reversed scan, a declared range restored or left off), as diagnostics with `code`, `level`, `message` and `where`; empty for a project that needed nothing |
 | `POST /api/project/save` | write the settings file |
 | `POST /api/project/copy` | copy the `.rex` folder, history included, to a `directory` under a `name`; the session stays on the original |
 | `POST /api/project/rename` · `POST /api/project/move` | rename the folder in place; move it into another `directory` |
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
+| `POST /api/project/reveal` | show the project's folder in the file manager, with the platform's own command; it takes no path, and a run does not refuse it |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
-| `GET /api/params` · `PATCH /api/params` | every parameter row; value, vary, hold, limit, restraint and position edits |
+| `GET /api/params` · `PATCH /api/params` | every parameter row, and the functions a formula may call; value, vary, hold, limit, restraint and position edits, user variables (a declared one's limits too), ties, Make equal's groups (`equal`, `tie_equal`), and atoms' labels and species (`atoms`) |
+| `POST /api/params/formula` | what a value typed as a formula would do, without doing it: `{path, formula, variables}` answers its kind (a value, a linear tie or a formula tie), the call it makes and the value it gives. A bare atom label, such as `La`, is refused. The refusal names a value it may mean, such as `La.occ` |
+| `POST /api/params/atoms` | whether an Apply would take these labels and species, `{atoms: {path: {label, species}}}`, without doing it; a refusal names the field |
 | `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it with `{preset}`, `{saved}` or `{plan}`; the presets |
 | `GET /api/plans/saved` · `POST /api/plans/saved` · `POST /api/plans/saved/delete` | the plans saved under a name, kept in the state directory so every project sees them; save `{name, plan}`, which refuses a name already saved unless `replace` is true; delete `{name}`; not behind the 409 |
 | `GET /api/plan/resolve` | the ladder: per stage, what it frees and what stays held |
 | `GET /api/structure` · `PATCH /api/structure` | the model, its sites and its symmetry; a whole validated replacement |
 | `POST /api/structure/aniso` | switch one atom between isotropic and anisotropic displacement |
+| `POST /api/structure/method` | switch one phase, `{phase, method}`, between `rietveld` and `pawley`; the answer names the refine ticks that came back, and the step the atoms came from where an Adopt had replaced them |
 | `POST /api/structure/position` | one atom's typed coordinate, projected onto the site's own directions; the Parameters Apply sends positions in `PATCH /api/params` instead, so a refused one refuses the whole edit |
 | `GET /api/structure/symmetry` | the Wyckoff letter per atom, which costs a search per atom |
 | `POST /api/structure/symmetry/preview` · `POST /api/structure/symmetry` | what a space-group change would invalidate; the change |
@@ -283,6 +332,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is |
 | `GET /api/result` | the fit's numbers, without the curves |
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |
+| `GET /api/result/whole` | the whole `RefinementResult` as one document, curves included, as a script reads it |
 | `POST /api/preview` | the calculated curve, the background, each phase, the three residuals and the ticks at values sent in the body and never applied; writes nothing, and says whether it evaluated the last compile, resized its windows or compiled afresh. Every compile cuts the peak tails where the last fit did, so at the head's values the curve and Rwp are the fit's |
 | `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; writes nothing |
 | `GET /api/report` · `POST /api/report/apply` | the `FitReport`; run the stage one of its suggestions names |
@@ -297,7 +347,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/peaks/undo` · `POST /api/peaks/redo` | put the list back as it was before the last edit; make that edit again |
 | `POST /api/index` · `GET /api/index/result` | search for a cell; the ranked candidates |
 | `GET /api/index/ticks` | one candidate's predicted lines, for the overlay |
-| `POST /api/index/adopt` | adopt any candidate as a structure-free scaffold, in Pawley mode unless `mode` says `lebail` |
+| `POST /api/index/adopt` | adopt any candidate as a phase with a cell and no atoms, fitted by Pawley unless `mode` says `lebail` |
 | `POST /api/index/extinction` · `GET /api/index/extinction` | screen the extinction classes; the answer |
 
 ### Series and history
@@ -311,6 +361,9 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/history` | the node graph |
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
 | `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, for Compare |
+| `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
+| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, and in `taken` the one the fit stands at |
+| `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline`, `go_back` or `keep` for the proposal `node_id`; a page's to call, and a script gets 403 `PERSON_ONLY` |
 | `POST /api/history/checkout` · `POST /api/history/branch` | restore a state; fork from one |
 | `POST /api/history/tag` · `POST /api/history/annotate` | name a node; attach a note |
 
@@ -322,6 +375,8 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/export/reflections` · `POST /api/export/result_json` | the reflection list; the whole result |
 | `POST /api/export/instrument_profile` | the instrument, answered from the project because it needs no result |
 | `POST /api/export/script` | the console as a Python script; the page holds the session's calls, so the body carries the text as `script` and the route only writes it |
+| `POST /api/export/topas` · `POST /api/export/fullprof` | the working model as another program's input, through `write_topas_inp` (a whole input, the data beside it as `.xye`) and `write_fullprof_pcr`, both under `strict=False`; refused for a Le Bail project and for a phase with a cell and no atoms. `notes` lists each setting the file changed or left out, as `level`, `code`, `message` and `where`. With `"preview": true` the route writes nothing and answers `notes`, `lost` and `manual`: `lost` is the export dialog's list, groups of `setting` and `instead` (`null` for a setting left out), and `manual` the link to that program's part of the manual |
+| `POST /api/export/gsas2` · `POST /api/export/gsas` | the phases with the instrument file beside them: `write_gsas2_phase_cif` and `write_gsas2_instprm`, or `write_gsas_exp` and `write_gsas_prm` (under `strict=False`); the answer lists both files, `notes` holds what each writer left out, and `"preview": true` answers `notes`, `lost` and `manual` as above |
 | `POST /api/export/series_table` | the last series answer, one row per pattern, as `SeriesResult.write_csv` writes it; refused with `NO_SERIES_RESULT` until a series has completed |
 | `POST /api/upload/pattern` · `POST /api/upload/cif` · `POST /api/upload/instrument` | the three routes whose body is raw bytes rather than JSON: a file goes up as itself, with its name and reader options in the query string |
 | `GET /api/upload/pattern/scans` | what each scan in a multi-scan file is, fetched when the picker is opened |

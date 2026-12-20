@@ -88,11 +88,11 @@ def _fresh(d: Path) -> Path:
 
 
 def run_rcn(row: dict, exe: str, d: Path, decks_only: bool):
-    (d / "in36").write_text(L.rcn_deck(row))
+    (d / "in36").write_text(L.rcn_deck(row), newline="\n")
     if decks_only:
         return None
     p = subprocess.run([exe], cwd=d, capture_output=True, text=True, timeout=540)
-    (d / "stdout.txt").write_text(p.stdout + p.stderr)
+    (d / "stdout.txt").write_text(p.stdout + p.stderr, newline="\n")
     if p.returncode != 0:
         raise RuntimeError(f"RCN failed for {row['key']} (rc {p.returncode}) in {d}")
     if "did not converge" in (d / "out36").read_text(errors="replace").lower():
@@ -107,7 +107,7 @@ def run_rcn(row: dict, exe: str, d: Path, decks_only: bool):
 def run_grasp(row: dict, gbin: Path, d: Path, env: dict, work: Path, decks_only: bool):
     inputs = L.grasp_inputs(row)
     for prog in GRASP_PROGS:
-        (d / f"{prog}.in").write_text(inputs[prog])
+        (d / f"{prog}.in").write_text(inputs[prog], newline="\n")
     if decks_only:
         return None
     if row["start"] != "TF":
@@ -115,7 +115,7 @@ def run_grasp(row: dict, gbin: Path, d: Path, env: dict, work: Path, decks_only:
     for prog in GRASP_PROGS:
         p = subprocess.run([str(gbin / prog)], input=inputs[prog], cwd=d, capture_output=True,
                            text=True, timeout=540, env=env)
-        (d / f"{prog}.stdout").write_text(p.stdout + p.stderr)
+        (d / f"{prog}.stdout").write_text(p.stdout + p.stderr, newline="\n")
         if p.returncode != 0:
             raise RuntimeError(f"{prog} failed for {row['key']} in {d}")
         if prog == "rcsfgenerate":

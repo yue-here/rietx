@@ -1,6 +1,6 @@
 # WP-2382 — a background drawn through points the user places
 
-Milestone: gui-overhaul · Status: ⬜
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — the Si 640c + Kapton run landed (verifies; not yet validated), PR #2384; the hold carry in `Refinement.edit` next
 Depends on: —
 Priority: P3 2026-12-17 — a feature the open milestone deferred to the port (P2); down a rung, since nothing in it can start before the maintainer picks an option
 
@@ -37,6 +37,151 @@ What it settles:
 
 This ruling governs this WP only, so it is recorded here (`docs/rulings.md`: a ruling about one
 WP's own options stays in that WP).
+
+### Yue's rulings on the second brief (2026-12-17 and 2026-12-18)
+
+On 2026-12-17, verbatim: "The user should have the option of fixed or refinable points. the
+value of the output point doesn't necessarily need ESDs ... it should be curved rather than
+straight lines"; and, on the brief's four recommendations: "I'm not wedded to the polynomial if
+it's not a good idea. you seem to have a some clear calls already."
+
+Yue had proposed a name like "manual" or "user defined", since "points" could be ambiguous. On
+2026-12-18, on the names, verbatim: "go with your lean. manual shouldn't be to easily confused
+in context?"
+
+What they settle, as built:
+
+1. No polynomial curve and no "fit to points" button.
+2. The natural cubic spline is the default curve. Straight lines are offered beside it. The
+   monotone cubic stays a non-goal.
+3. Each point is held or refined on its own. A held point is the package's existing hold. A new
+   point starts refined.
+4. The held-point check in the report is the brief's: a warning naming each held point whose
+   reading is below −3, the background-absorption screen naming the held heights it left out,
+   and exports calling the curve an estimate held at user-placed points.
+5. Names. The kind is `BackgroundManual`, `kind: "manual"` in the schema and in `.rxt`. The GUI's
+   Type label is "Manual". A point's states read "Held" and "Refined". The curves read "Cubic
+   spline" (the default) and "Straight lines", stored as `curve: "cubic"` and `curve: "linear"`.
+6. The heights' dot-paths, which the brief flagged as a name to settle with the kind's:
+   `instrument.background.h0`, `h1`, …, in the points' 2θ order. *Settled by Claude under the
+   2026-12-18 ruling on the kind's name.* The grounds: the other background paths are named for
+   what each parameter is (`c<n>` a coefficient, `scale`, `air`), and a height at a point is not
+   a coefficient of a function, so it takes its own family and its own help entry rather than
+   reading as a Chebyshev coefficient. The alternative was `c<n>`, which every plan glob already
+   frees; `instrument.background.*`, which every preset frees, covers `h<n>` too.
+7. Prose (Yue, 2026-12-18, relayed by the shift's coordinator): the manual, help text,
+   diagnostic messages and the GUI's help always write "manual background" in full, never a
+   bare "manual", so that it cannot be read as the documentation. The Type list's label and
+   `kind: "manual"` stay as ruled.
+
+### Question for Yue (2026-12-18): the held-point check's two numbers (answered 2026-12-18)
+
+**Source.** This WP's build, by a ghostshift runner (Claude). The generality review at handover
+(a fresh judge agent that weighs each threshold the package adds) found that neither number was
+ruled. The second brief called −3 "a candidate from one synthetic case" and left the threshold
+"for the build". Item 4 above records the check as the brief's, which read more into "you seem
+to have some clear calls already" than it says.
+
+**The decision.** Whether to approve the two numbers behind the warning that a held point sits
+above the data, as built. The trigger: a warning's threshold goes to you (2026-11-29 ruling), and
+tier-3 approval takes your own date.
+
+**Why it matters.** When a user holds a point they placed, the fit can no longer move it. After
+the fit the report reads each held point against the data. It averages (obs − calc)/σ over the
+21 channels around the point and converts that mean into standard errors (√21 times the mean).
+At −3 or below, a warning names the point. It is the only thing that tells a user a held curve
+is biasing the answer. On broad peaks, held clicked points put La's Biso 0.6 Å² high (true
+0.30) and the scale 6 % low, with Rwp still about 11 %. Moderate.
+
+**Aim.** Your aim that a user who holds what they placed is told when it costs them, without a
+warning that cries wolf on a good fit.
+
+**Options.** I dropped a window in degrees: nothing measured favours one width, and the reading
+already names its channel count.
+
+- **A. Approve as built**: 21 channels, −3, the reading in raw standard errors. Measured on the
+  synthetic LaB₆ (`probe4.py`, 4 seeds, `results4.jsonl`): it names 11 of 12 clicked held points
+  on broad peaks and none on sharp ones. Held at the *true* background it stays silent with the
+  true profile. With the peaks' Lorentzian width held 30 % too wide it names 7 of 12 correct
+  points, because the calculated tails then run above the data. The message now says that
+  either cause reads this way and points at the difference curve. Undoable at any time.
+- **B. Divide the reading by the fit's goodness of fit**, as an esd is scaled by χ². It names 7
+  of 12 clicked points on broad peaks instead of 11, and 2 of 12 correct points under the
+  too-wide profile instead of 7. The held curve's own misfit inflates the goodness of fit, so
+  the scaling partly hides the case the warning exists for.
+- **Do nothing**: ship no warning. A held curve then biases Biso with nothing said.
+
+**Practice.** No program checks a held background point against the data: FullProf and
+Jana2006 hold points without a check (`docs/practice.md` § A background drawn through points
+the user places). The 3-standard-error cut matches rietx's own unseen-phase test, which is 3σ
+of a χ²-scaled esd. Recall plus the project survey, not a fresh search.
+
+**Recommendation.** A, a lean. The crux is which miss is worse. Under B a broad-peak held curve
+goes unnamed at 4 of 12 points. Under A a 30 %-wrong peak width fires the warning, and that is a
+misfit a refiner should look at anyway. The message now names both causes. A real pattern where
+A fires on a good fit would flip this to B. Until you answer, both rows carry the build's date
+as a proposal and the PR should not merge.
+
+**Yue's answer (2026-12-18), verbatim:** "held peak: parsimony and never false positive".
+
+**How it was read and built** (the shift's coordinator's reading, implemented by a ghostshift
+runner). Parsimony keeps option A's statistic as built: the raw mean of (obs − calc)/σ over the
+window, times √n, with no goodness-of-fit scaling. "Never false positive" sets the cut: no
+correct held point may fire in any measured case. The window would change only if no cut
+separated the cases at 21 channels. A cut chosen from these synthetic runs is a tier-3 number
+of ours; both audit rows carry Yue's date, 2026-12-18.
+
+**What was measured.** `docs/wp/2382-probe/probe5.py` (results in `results5.jsonl`, 304 fits,
+tabulated by `summ5.py`). rietx 1.15.0.dev0, macOS arm64, Python 3.12. The probe4 data and plan,
+16 seeds per case. Correct points are twelve held on the true background, read under the true
+profile and under a profile held 30 % wrong four ways: the Lorentzian width too wide or too
+narrow, and the Gaussian width too wide or too narrow. Biasing points are the clicked ones. A
+partial arm moves each clicked height a fraction of the way from the true background, to
+measure what a curve below the cut still does. Means over seeds; "named" counts points at or
+below −15.
+
+| Case | Arm | La Biso − true (Å²) | B Biso − true (Å²) | Scale error | Rwp | Lowest reading | Named at −15 (of 12; range over seeds) |
+|---|---|---|---|---|---|---|---|
+| sharp | clicked | +0.006 | −0.069 | −0.10 % | 4.93 % | −2.1 | 0 |
+| sharp | true points | +0.003 | −0.052 | −0.11 % | 4.81 % | −3.2 | 0 |
+| sharp | true points, Lorentzian × 1.3 | −0.048 | −0.019 | +3.22 % | 5.60 % | −4.8 | 0 |
+| sharp | true points, Lorentzian × 0.7 | +0.046 | −0.074 | −6.10 % | 5.80 % | −3.2 | 0 |
+| sharp | true points, Gaussian × 1.3 | −0.039 | −0.016 | +0.28 % | 5.74 % | −3.2 | 0 |
+| sharp | true points, Gaussian × 0.7 | +0.028 | −0.086 | −2.93 % | 5.79 % | −3.2 | 0 |
+| broad | clicked | +0.625 | +0.192 | −5.86 % | 11.36 % | −27.4 | 5.3 (5-6) |
+| broad | true points | −0.011 | +0.022 | +0.36 % | 3.56 % | −2.9 | 0 |
+| broad | true points, Lorentzian × 1.3 | −0.006 | +0.054 | +3.02 % | 9.75 % | −12.6 | 0 |
+| broad | true points, Lorentzian × 0.7 | −0.028 | −0.039 | −10.19 % | 13.34 % | −1.3 | 0 |
+| broad | true points, Gaussian × 1.3 | −0.011 | +0.023 | +0.39 % | 3.56 % | −2.9 | 0 |
+| broad | true points, Gaussian × 0.7 | −0.011 | +0.021 | +0.33 % | 3.57 % | −2.9 | 0 |
+| broad | partial, 0.3 of the way | +0.149 | +0.029 | −1.69 % | 4.68 % | −9.6 | 0 |
+| broad | partial, 0.4 | +0.207 | +0.034 | −2.33 % | 5.46 % | −12.2 | 0 |
+| broad | partial, 0.5 | +0.269 | +0.041 | −2.96 % | 6.34 % | −14.7 | 0 |
+| broad | partial, 0.6 | +0.333 | +0.053 | −3.58 % | 7.29 % | −17.3 | 1.4 (1-2) |
+| broad | partial, 0.8 | +0.472 | +0.102 | −4.76 % | 9.29 % | −22.3 | 4.0 (4) |
+
+The Gaussian width is a small part of the broad peaks, so its misfit barely moves them. The old
+cut, −3, fired on correct points: once in 16 seeds with the true profile on sharp peaks (−3.2),
+and at 7.6 of 12 points a seed under the too-wide Lorentzian on broad peaks. The worst correct
+reading is −12.6. At that point the reading averages −10.3 over seeds with a spread of 1.3, so
+the noise is about one standard error, as the statistic says.
+
+**The window.** The same fits read at 11, 21, 41, 81 and 121 channels put the lowest clicked
+reading at 2.0 to 2.3 times the lowest correct one. No width separates the cases better, so the
+window stays at 21.
+
+**The cut: −15.** It is the worst correct reading less more than two standard errors, rounded.
+No correct point fires in any case or seed. On broad peaks it names 5 or 6 of the 12 clicked
+points in every seed, so the warning still fires on the case it exists for. What it misses: a
+held curve half-way from the true background to the clicked heights fires nowhere in 16 seeds,
+and leaves La's Biso up to 0.29 Å² high (true 0.30, mean +0.27) and the scale up to 3.4 % low.
+`BACKGROUND_POINTS_HELD` still gives every held point's reading, and its message now says that
+a reading well below zero above the cut can still raise Biso. A profile wrong by more than 30 %
+was not measured and can fire the warning under a correct point; the message names that cause.
+
+Plots of seed 0 per arm were drawn and looked at: the too-wide Lorentzian over-calculates the
+troughs and under-calculates the peak tops. The half-way curve leaves a negative difference
+between the peaks, visible in the plot while the check stays silent.
 
 ### The decision brief (second round)
 
@@ -307,14 +452,23 @@ For the recommendation; another choice rewrites it.
 
 ### The tier of what this WP adds
 
-One default: a new point starts refined. Rule 1's first kind, since it follows rietx's rule for an
-estimate; a competent refiner who holds points by default (Jana2006's and HighScore's practice)
-can still hold each one. The held-point check reports and does not act (the third kind). The
+One default: a new point starts refined. It is not Rule 1's first kind, because competent
+refiners hold points by default (FullProf's manual advises fixed points; Jana2006 and HighScore
+hold them). It rests on the maintainer's ruling of 2026-12-17 and on rietx's rule for an estimate
+(root `CLAUDE.md` § Weights, #1657), and holding a point stays one call. (Corrected at the build
+on the generality review's finding; the brief had called it the first kind.) The held-point check reports and does not act (the third kind). The
 interpolation is named practice (FullProf, Fityk). Validation: the independent measurement is
 11-BM's Si SRM 640c with its own empty Kapton capillary (`tests/data/11BM_Kapton.xy`, WP-1309).
 The test would place points on the specimen pattern and report the refined curve's mismatch
 against the scaled blank, and Biso against the fit holding the blank. Until it runs, the topic is
 not yet validated.
+
+*Superseded in part, 2026-12-19 (the validation run).* The run verifies and does not validate.
+The blank's scale (0.84) and the three Chebyshev terms beside it are fitted, so the reference
+curve is another result of this package (`tests/validation_matrix.py`'s `own_result` kind), not
+an independent measurement. The topic stays not yet validated, and the matrix's GAPS says what
+would close it: a blank whose scale is computed rather than fitted. *Settled by Claude under the
+matrix's written reference kinds* (`REFERENCE_KINDS`, DESIGN-RULES Rule 2).
 
 ## Non-goals
 
@@ -328,23 +482,55 @@ not yet validated.
 
 - [x] **The ruling, part 1** (Yue, 2026-12-17): held or refinable points; curved by default; no
       esd crux; practice outside diffraction surveyed. Recorded above.
-- [ ] **The ruling, part 2**: the curves, the default, per-point states, a new point's state, the
-      polynomial button, and the names. Recorded here.
-- [ ] **The kind**: the schema member with its curve field, its validator, the parameter table,
+- [x] **The ruling, part 2** (Yue, 2026-12-17 and 2026-12-18): the curves, the default,
+      per-point states, a new point's state, the polynomial button, and the names. Recorded
+      above.
+- [x] **The kind**: the schema member with its curve field, its validator, the parameter table,
       the forward branch, the schema-version line and `docs/contracts/schema.md`; `help.py` rows.
-- [ ] **Verification**: the analytic columns against a 100 % physical-step difference (the model
+- [x] **Verification**: the analytic columns against a 100 % physical-step difference (the model
       is linear in the heights), for both curves; a row in `tests/test_cross_backend.py`; the off
       state reproduces the goldens; one held point stays where it was put through a plan.
-- [ ] **The held-point check**: the diagnostic, its audit row, its skill row; the absorption
+- [x] **The held-point check**: the diagnostic, its audit row, its skill row; the absorption
       screen names held heights; the exporters write the curve as an estimate.
-- [ ] **Readers of the kind**: the sixteen modules above, each a branch or a refusal naming the
+- [x] **Readers of the kind**: the sixteen modules above, each a branch or a refusal naming the
       kind.
-- [ ] **The FullProf reader** keeps `Nba` ≥ 2 and ≤ −4 points as this background.
-- [ ] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
-- [ ] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
+- [~] **The FullProf reader** keeps `Nba` ≥ 2 and ≤ −4 points as this background.
+- [x] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
+- [x] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
       clicks.
-- [ ] **Validation** on Si 640c and its Kapton blank, reported in the quantity's units.
-- [ ] Tests (unit; the validation row) + obs/calc/diff PNGs to `tests/output/`
+- [x] **Validation** on Si 640c and its Kapton blank, reported in the quantity's units. Run
+      2026-12-19 (`tests/test_acceptance_si640c.py` § the manual background, four rows in the
+      validation matrix). It verifies rather than validates (§ The tier, the dated note), and
+      the gap is recorded in the matrix.
+- [x] Tests (unit; the validation row) + obs/calc/diff PNGs to `tests/output/`
+
+**On the built kind.** `docs/wp/2382-probe/probe3.py` (results in `results3.jsonl`, 48 fits;
+tabulated by `summ3.py`) reruns the probe on `BackgroundManual` itself, with the same data,
+points and plan. rietx 1.15.0.dev0, macOS arm64, Python 3.12. Means over 8 seeds:
+
+| Case | Arm | La Biso − true (Å²) | B Biso − true (Å²) | Scale error | Rwp | Held points below −3 |
+|---|---|---|---|---|---|---|
+| sharp | cubic, refined | −0.003 | +0.002 | | | |
+| sharp | straight lines, refined | −0.004 | +0.054 | | | |
+| sharp | cubic, held | +0.006 | −0.053 | | | 0 of 12 |
+| broad | cubic, refined | −0.001 | −0.019 | +0.05 % | 3.57 % | |
+| broad | straight lines, refined | −0.013 | +0.115 | | | |
+| broad | cubic, held | +0.628 | +0.129 | −5.63 % | 11.19 % | 11 of 12 |
+
+These reproduce the second round's swap to the digits shown. On broad peaks the refined cubic's
+mean error is −0.13 esd for La and −0.3 esd for B; the worst seed is 1.7 esd for La and 1.2 esd
+for B. The held arm's warning named 11 of 12 points on every broad seed and stayed silent on
+every sharp one, so the acceptance holds on the means.
+
+**The FullProf reader** (a premise found stale at the build). `read_fullprof_pcr` already keeps
+every `Nba` point line with its codeword on `FullProfModel.background`, and maps `Nba` −4 and −5
+to their named functions. It refuses `Nba` < −5, because the manual's "cubic splines" code is
+ambiguous there. No FullProf build step makes an `Instrument`: `to_structure` makes a
+`Structure` alone. So there is nowhere for this background to land on read, and the item is left
+undone until a FullProf instrument builder exists. The writer carries the points both ways:
+`write_fullprof_pcr` writes a manual background as `Nba` = N point lines with each point's
+codeword, and a cubic curve adds `FULLPROF_BACKGROUND_STRAIGHTENED`, since FullProf joins the
+points with straight lines.
 
 ## Acceptance
 
@@ -377,6 +563,102 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-19 (ghostshift runner, GUAIGUAI-7194-9db21f)** — The manual background now has
+  real-data rows. On 11-BM's Si SRM 640c, seventeen refined points, six of them clicked across
+  the Kapton halo, draw the same curve as the fit that holds the measured empty capillary:
+  4.4 % rms apart in 1° bins, and Biso, λ and their esds agree within a fraction of an esd.
+  Twelve evenly spaced points leave the halo with no point (the click aimed at 6.36° lands past the Si (111), at 7.81°) and miss its crest by 23 %; Biso's value does not move,
+  but its esd grows 4.4× because the misfit is serially correlated. Held clicked points read
+  near zero and the warning stays silent, which is the real-data side of "never a false
+  positive". The rows verify and do not validate: the blank's level in that fit is itself
+  fitted, so the topic stays not yet validated and the matrix now records the gap.
+  *Done*: four rows in `tests/test_acceptance_si640c.py` (§ the manual background) with their
+  validation-matrix claims (`own_result`, `characterisation`, `ceiling`), a GAPS entry for the
+  manual background, `docs/VALIDATION.md` regenerated; the WP's tier paragraph corrected in
+  place (dated note); `docs/wp/2382-probe/probe6.py` with `results6.jsonl`.
+  *Measured* (win32 x86-64, Python 3.12.16, `[dev]` venv; the fit protocol is the blank arms'
+  schedule with the heights where the polynomial was):
+
+  | Arm | Rwp | Biso (Å²) | λ − nominal (ppm) | Bérar-Lelann | Curve vs blank arm, 1° bins |
+  |---|---|---|---|---|---|
+  | measured blank, scale refined (reference) | 0.0734 | 0.4217(43) | +30.6(11) | 2.98 | — |
+  | 17 points, refined, cubic | 0.0703 | 0.4243(44) | +30.7(11) | 3.13 | rms 4.4 %, halo ≤ 8.6 % |
+  | 17 points, refined, straight lines | 0.0736 | 0.4233(52) | +30.5(13) | | rms 4.1 % |
+  | 12 even points, refined | 0.0828 | 0.4227(194) | +30.4(48) | 11.61 | rms 7.1 %, halo crest −23 % |
+  | 24 even points, refined | 0.0720 | 0.4226(85) | +30.2(21) | | rms 5.8 %, halo 10 % |
+  | 17 points, held | 0.0807 | 0.4163(132) | +30.8(33) | 8.24 | rms 7.3 %, under the crest |
+  | 12 even points, held | 0.0953 | 0.4148(313) | +30.5(78) | | rms 11.0 % |
+  | P-spline (the suite's `full` arm) | 0.0823 | 0.4219(190) | +30.4(47) | | |
+
+  Every arm's Biso sits within 0.008 Å² of the reference. On this sharp pattern the background
+  moves the esds, through the residual's serial correlation, and not the values. The residual
+  between the 17-point curve and the reference swings ±6 % with the points' 5-6° spacing from 14°
+  to 40°; the reference there is three Chebyshev terms, so neither curve is the truth. The held
+  readings: lowest −0.8 (17 points), −5.7 at 7.81° (12 even points), against the cut of −15.
+  The held 17-point curve passes under the halo's crest between two points, which the
+  difference curve shows and no reading does, as the info message says.
+  *Tests*: the fast selection on this branch, win32 `[dev]`, read 1 failed, 18 853 passed, 607 skipped, 31 xfailed (14 min, alone through `serial.py`); the failure was this branch's own CRLF results file, fixed and `tests/test_portability.py` rerun (21 passed). The new rows are `slow`, so the fast count does not move. `tests/test_acceptance_si640c.py` with `tests/test_validation_matrix.py` on the final tree: 1 382 passed. `tests.reader_output`: exit 0, unchanged; the printout cap is within budget. The four new rows are `slow` (the module is), 61 s for the four on this
+  machine. *Code review*: `/code-review high --fix` found one: the even arm's docstrings put a point in the halo where the click lands past the (111); fixed in the docstrings and the matrix row. *Generality*: not dispatched; the branch adds no audit
+  row and no heuristic (tests and a matrix row only).
+  *PR*: #2384.
+  *Settled*: the rows' tier (`own_result`/`characterisation`, not a validating kind), under the
+  matrix's written reference kinds; the point placement (the probes' click rule, plus six points
+  across the halo, since a person puts points where the background bends).
+  *Next*: `Refinement.edit`'s hold carry for a renumbered point (the 2026-12-18 entry's code
+  review); the FullProf reader item waits for a FullProf instrument builder.
+
+- **2026-12-20** (ghostshift close-batch, PR #2427) — The 2026-12-18 entry below names no
+  PR. Its work is PR #2364, merged on 2026-12-18 as `28425f3ec` (head `a1bb281b5`). The log is
+  append-only, so this entry adds the number and leaves that entry as written. It sits here,
+  out of date order, because a runner holds this WP on branch `wp2382-hold-carry` and will
+  prepend its own entry at the top; two entries there would conflict. Nothing else in the WP
+  moved. *Next:* unchanged from the 2026-12-19 entry.
+
+- **2026-12-18 (ghostshift runner, MacBook-Air-9db21f)** — A user can now draw the background
+  by hand: place points on the pattern, and the fit refines a height at each one, along a
+  natural cubic spline or straight lines. Each height can be held instead, and the report then
+  reads every held point against the data and warns where one sits above it. On the synthetic
+  LaB₆ the built kind reproduces the probe: twelve refined cubic points leave both Biso within
+  a third of an esd of the truth on broad peaks, while held clicked points put La's Biso 0.6 Å²
+  high and the warning names 11 of 12 of them. The GUI's Background graph edits the points
+  directly. Two things are open: Yue's approval of the warning's two numbers, and validation on
+  real data.
+  *Done*: `BackgroundManual` (`kind: "manual"`, schema 0.64) with its validator, parameter
+  table (`instrument.background.h<n>`), forward branch and exact Jacobian rows; refusals by
+  name on a time-of-flight bank and in a joint fit; `BACKGROUND_POINTS_HELD` (now carrying
+  every held point's reading) and `BACKGROUND_POINT_ABOVE_DATA`, with audit, help and skill
+  rows; the CIF phrase, the TOPAS `fit_obj` pieces and FullProf's `Nba` point lines with
+  `FULLPROF_BACKGROUND_STRAIGHTENED`; the Theory section and equation; the background models
+  moved to their own reference page (`reference/background.md`), because the instrument page
+  passed its 50 000-character cap; the feature row `manual_background`, not yet validated; the
+  GUI tab (Type "Manual", click adds, drag moves, Option-click or Delete removes, Held/Refined
+  bar, curve row, a server-side seed that keeps the curve still) with vitests, a browser test
+  with real clicks and a GUI guide section.
+  *Measured*: § What was measured, "On the built kind" (probe3, 48 fits) and the false-alarm
+  probe in § Question for Yue (probe4, 32 fits). Counts are in the PR body.
+  *Generality*: the judge held the three codes and the default, and found (i) the warning
+  cannot tell a held curve above the background from peak tails too wide, (ii) readings under
+  the cut left no number, (iii) the suggestion missed a height a plan never freed, (iv) the
+  two numbers were not ruled, and (v) the default's kind was mislabelled. (ii), (iii) and (v)
+  are fixed; (i) is measured and named in the message; (iv) is the question above.
+  *Not done*: the FullProf reader item (stale premise: no FullProf build makes an
+  `Instrument`; § What was measured); the Si 640c and Kapton validation; a live curve preview
+  during a drag (a visual question for Yue); the magnetic width stage frees `c*` only, so it
+  never frees `h*` (Mike's area).
+  *Code review* (`/code-review high --fix`): two fixes landed. Held now means the user's hold
+  on the height, not "left still by the last stage", so a lone stage freeing the zero shift no
+  longer reports every height held (test added); and a failed reload after a point edit no
+  longer locks the graph. Two findings are declined here as design calls: the magnetic plans
+  free `instrument.background.c*` and so never a manual height (Mike's area; the report then
+  names the heights as unrefined, so it is not silent), and `Refinement.edit` keeps holds and
+  ties by path, so inserting or deleting a point through the python API moves a hold onto a
+  neighbouring point (the GUI carries them itself). The second wants a carry or a refusal in
+  `edit`, as atom renumbering has (#1264).
+  *Gotchas*: deleting a point or switching kind prints a harmless "restored parameter path(s)
+  no longer exist" warning from `refine.py`.
+  *Next*: Yue answers the question above; then `Refinement.edit`'s hold carry for a renumbered
+  point; then the Si 640c validation row.
+
 - **2026-12-17** — Filed for a decision. A point background has been asked for twice, and the
   question is what the points do in the fit. Practice splits: GSAS-II starts a function from them,
   FullProf and Jana2006 hold or refine a curve through them. A probe on a synthetic LaB₆ showed
@@ -401,3 +683,15 @@ npm --prefix gui test && npm --prefix gui run check
   points below −3 against none). *Settled*: the check's window (21 channels, the click's own
   averaging width) and threshold (−3) as candidates for the probe only; the build sets them.
   *PR*: #2346. *Next*: Yue's ruling on the brief's four recommendations and the names.
+- **2026-12-18, the held-point cut (ghostshift runner)** — Yue answered the question on the
+  check's two numbers: "held peak: parsimony and never false positive". *Done*: the answer
+  recorded verbatim under the question; `probe5.py` (304 fits, 16 seeds) adds the Gaussian
+  misfit both ways and the too-narrow Lorentzian to probe4's cases, and a partial arm for the
+  bias a silent curve leaves; `BACKGROUND_POINT_Z` −3 → −15; the window kept at 21; the info
+  message says a reading above the cut can still bias; the theory chapter now quotes both
+  numbers through MyST substitutions rather than typing them; the skill row, the tests (one
+  new: correct points under the too-wide profile stay silent) and both audit rows, dated
+  2026-12-18. *Found*: the old −3 fired on correct points even under the true profile (once in
+  16 sharp seeds). At −15 no correct point fires, 5-6 of 12 clicked broad points are named, and
+  a curve half-way to the clicked heights stays silent with La's Biso up to 0.29 Å² high.
+  *Next*: the Si 640c validation.

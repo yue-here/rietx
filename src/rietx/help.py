@@ -852,6 +852,24 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
                 "rise; 1e-3 as a seed where they do",
         anchor="theory/background.html#additive-background-models",
     ),
+    "instrument.background.h*": HelpEntry(
+        title="Manual background height",
+        description=(
+            "The height of one point of a manual background, a curve drawn "
+            "through points placed on the pattern. The curve passes through every "
+            "height: the natural cubic spline by default, or straight lines. The "
+            "model is linear in the heights, so their derivatives are exact. A "
+            "point is placed as an estimate of the background, and a new one is "
+            "refined. Hold one with `Refinement.hold` only where you trust it, "
+            "because a held curve above the background lowers the scale and raises "
+            "Biso. The report reads each held point against the data "
+            "(`BACKGROUND_POINT_ABOVE_DATA`). The esd of a height is rarely a "
+            "number to report."
+        ),
+        unit=None, default="the height placed",
+        typical="of the order of the observed background counts at the point",
+        anchor="theory/background.html#a-manual-background",
+    ),
     "instrument.peak_equations.*.*": HelpEntry(
         title="Instrument peak equation coefficient",
         description=(
@@ -2215,6 +2233,39 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "background."
         ),
     ),
+    "BACKGROUND_POINT_ABOVE_DATA": HelpEntry(
+        title="A held point of the manual background sits above the data",
+        description=(
+            "A point of the manual background was held at the height it was placed "
+            "at, and the data around it read below the fitted curve. The reading is "
+            "the mean of (obs − calc)/σ over the channels around the point, in "
+            "standard errors of that mean. A placed point is an estimate, and in "
+            "the troughs between broad peaks it still holds peak tails. A held "
+            "curve above the background takes intensity from the peaks, so the "
+            "scale comes out low and the displacement parameters high, while Rwp "
+            "can still look reasonable. Calculated peak tails wider than the "
+            "data's read the same way under a correct point, so look at the "
+            "difference curve between the peaks before moving a point. Refine the "
+            "named heights, or move the points down to the background. The check "
+            "sees only the points. A curve wrong between them shows in the "
+            "difference curve."
+        ),
+        anchor="theory/background.html#a-manual-background",
+    ),
+    "BACKGROUND_POINTS_HELD": HelpEntry(
+        title="Heights of the manual background held where they were placed",
+        description=(
+            "The fit held some heights of the manual background at the values "
+            "they were placed at, and the message names each one's 2θ and its "
+            "reading against the data, in standard errors. The "
+            "background-absorption screen measures how well the refined background "
+            "terms could imitate a peak, so it cannot see a held height, and it "
+            "left these out. A held point is an estimate. "
+            "`BACKGROUND_POINT_ABOVE_DATA` reads each one against the data and "
+            "fires where the curve sits above it."
+        ),
+        anchor="theory/background.html#a-manual-background",
+    ),
     "BACKGROUND_SMOOTHING_AT_FLEXIBLE_END": HelpEntry(
         title="Baseline smoothing stopped at its most flexible setting",
         description=(
@@ -2892,6 +2943,41 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "max yourself where it should stay inside the limit."
         ),
     ),
+    "FULLPROF_BACKGROUND_STRAIGHTENED": HelpEntry(
+        title="A manual background's spline was written as straight lines",
+        description=(
+            "FullProf states a background through points as a list of 2θ, height "
+            "and refine code, and draws straight lines between them. Its code for "
+            "a cubic spline through the points is ambiguous: its manual and its "
+            "release notes give the same codes different meanings. So the FullProf "
+            "writer writes a manual background's cubic spline as straight lines "
+            "through the same points and heights. Between points the two curves "
+            "differ, most where the background bends. Place more points where it "
+            "bends, or switch the manual background to straight lines before you "
+            "export, so that both programs draw the same curve."
+        ),
+    ),
+    "EXPORT_SETTING_CHANGED": HelpEntry(
+        title="A setting the other program's file cannot hold",
+        description=(
+            "The file for another program could not state this setting as rietx "
+            "computes it. The writer wrote the closest equivalent that program has, "
+            "or left the setting out, and the message says which. That program will "
+            "compute a slightly different pattern from this file until you set it "
+            "there. A writer does this only when called with strict=False, as the "
+            "GUI's export does."
+        ),
+    ),
+    "EXPORT_NOT_READ_BACK": HelpEntry(
+        title="The other program reads this file; rietx does not",
+        description=(
+            "The file states this setting exactly, in the other program's own terms, "
+            "so that program computes the same pattern rietx does. rietx's own reader "
+            "of the format refuses that form, so the file does not open back in "
+            "rietx. Keep the rietx project as the record. A writer does this only "
+            "when called with strict=False, as the GUI's export does."
+        ),
+    ),
     "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
         title="A bound was not written to the FullProf file",
         description=(
@@ -3550,6 +3636,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "skipped tree's lines are still in the file."
         ),
     ),
+    "HISTORY_LAST_LINE_SKIPPED": HelpEntry(
+        title="Half-written last step in a history file skipped",
+        description=(
+            "A history file gains one line per step. This one ends in half a line, "
+            "because the program writing it was stopped, or the file was not copied "
+            "whole. Every line before it was read. Look at the last step, and run "
+            "again what is missing after it. The next "
+            "write moves the half line to a file beside the log, whose name ends in "
+            ".torn. A damaged line anywhere else is an error, because nobody can say "
+            "what was lost there."
+        ),
+    ),
     "HOLD_BLOCKED_PLAN": HelpEntry(
         title="A hold overrode part of the plan",
         description=(
@@ -4093,10 +4191,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "could not run. Typical causes are a phase with no radius, no wavelength, or "
             "no attenuation table for the source, or a phase with no weight fraction "
             "(no reflection in range, or a scale a stage held), which the mixture's mean "
-            "attenuation needs. Without the correction the fractions of strong and weak "
+            "attenuation needs. A phase fitted by Pawley inside a Rietveld fit has no "
+            "weight fraction either. A phase with a calibrated cell mass (PONKCS) has "
+            "no composition, so its attenuation is unknown. The correction cannot run "
+            "while either is in the model. Without the correction "
+            "the fractions of strong and weak "
             "absorbers are biased. Supply a radius for every phase from microscopy or "
             "particle-size analysis, and not from peak broadening; for an unmeasured phase, "
-            "reach one of its reflections or remove it."
+            "reach one of its reflections or remove it. With a structure-free phase, "
+            "quote the fractions uncorrected, with that caveat."
         ),
     ),
     "MODEL_FAR_FROM_DATA": HelpEntry(
@@ -4427,6 +4530,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "σ = √0, read the file with `nonpositive_sigma='poisson'` to keep them at "
             "σ = √max(y, 1), one count at a zero count. "
             "`RefinementResult.sigma_rule` counts what the fit weighted by each rule."
+        ),
+    ),
+    "PATTERN_SUB_POISSON": HelpEntry(
+        title="Whole-number intensities with less noise than counts carry",
+        description=(
+            "The NeXus/HDF5 reader read a scan of whole numbers as counts, weighted by "
+            "the Poisson σ = √max(y, 1). Measured counts scatter from point to point by "
+            "about that σ, and this scan scatters far less. The code's value is the "
+            "ratio of the two: about 1 for raw counts, 0 for a scan with no noise. "
+            "It is measured from the second difference across every other point, "
+            "which cancels a sloping background, with the median ignoring the points "
+            "on peaks. A simulated pattern on a background fires it. So can counts "
+            "that were smoothed, interpolated or scaled down before rounding: counts "
+            "scaled by s read about √s. A simulated pattern with no background, or "
+            "crowded with peaks, can read above the threshold, so silence does not "
+            "show that a scan was measured. The reader keeps the values "
+            "and the Poisson σ. A fit to such a scan gives a χ² and GoF that measure "
+            "no counting error. The esds are scaled by χ², so a uniform scale cancels "
+            "from them, but those of a simulated or smoothed scan measure no counting "
+            "error either. A scan too short or too empty to judge, with fewer "
+            "than about 100 points that have counts within two steps, is not checked."
         ),
     ),
     "PATTERN_TOTAL_SCATTERING": HelpEntry(
@@ -6584,8 +6708,12 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "How the fit treated the peak intensities. `rietveld` computes them from "
             "the structure; `lebail` and `pawley` extract them from the pattern and "
-            "refine no structure."
+            "refine no structure. In a `rietveld` fit, a phase whose "
+            "`Phase.intensities` is `pawley` refines one intensity per reflection. "
+            "One whose value is `extracted` takes them from a table held from an "
+            "earlier extraction. The field still reads `rietveld` for such a fit."
         ),
+        anchor="theory/forward-model.html#a-pawley-phase-beside-rietveld-phases",
     ),
     "RefinementResult.parameters": HelpEntry(
         title="Refined parameters",
@@ -6689,11 +6817,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "RefinementResult.y_background_esd": HelpEntry(
         title="Background curve esd",
         description=(
-            "On a Pawley fit, the esd of `y_background` at each fitted channel, from "
-            "the data rows alone: how firmly the data fix the curve. It is a precision "
+            "On a fit with refined Pawley intensities, the esd of `y_background` at "
+            "each fitted channel, from the data rows alone: how firmly the data fix "
+            "the curve. That is a Pawley fit, or a Rietveld fit with a phase whose "
+            "`Phase.intensities` is `pawley`. It is a precision "
             "and not a check that the curve is right. An element is `None` where a "
             "direction the data do not fix reaches that channel, and the whole field "
-            "is `None` outside a Pawley fit."
+            "is `None` on any other fit."
         ),
     ),
     "RefinementResult.sigma": HelpEntry(
@@ -6740,7 +6870,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "and Howard, 1987), with esds from the correlated scale block. The "
             "fractions are of the crystalline phases in the model, so they sum to one "
             "whatever else the specimen holds. `None` in Le Bail and Pawley fits, and "
-            "where the fractions could not be formed, which `QPA_UNAVAILABLE` reports."
+            "where the fractions could not be formed, which `QPA_UNAVAILABLE` reports. "
+            "A phase fitted by Pawley inside a Rietveld fit has no structure to give "
+            "its Z·M·V. Its fraction is `None`, `structure_free_phases` lists it, and "
+            "the other fractions sum to one among the phases fitted from a structure. "
+            "A phase holding extracted intensities is treated the same way until its "
+            "cell mass is calibrated on a weighed mixture (PONKCS; Scarlett and "
+            "Madsen, 2006). A calibrated phase's row names the calibration in "
+            "`cell_mass_calibration`. Every fraction's esd is then conditional on that "
+            "constant, and `weight_fraction_calibration_stderr` gives the constant's "
+            "own share."
         ),
         anchor="theory/corrections.html#quantitative-phase-analysis-and-microabsorption",
     ),
@@ -6751,7 +6890,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "of reflections behind them (`optimize.statistics.structure_r_factors`). "
             "The observed intensities are partitioned by the model's own prediction, so "
             "a low value is not evidence that a phase is present. Empty outside "
-            "Rietveld mode."
+            "Rietveld mode. A phase fitted by Pawley inside a Rietveld fit has no row."
         ),
     ),
     "RefinementResult.texture": HelpEntry(
@@ -8021,6 +8160,105 @@ def help_for(path: str) -> HelpEntry | None:
     """
     key = help_key_for(path)
     return None if key is None else PARAMETER_HELP[key]
+
+
+#: How a leaf is spelled where its family's title spells it: the cell angles'
+#: title writes α, β, γ for the ``alpha``, ``beta``, ``gamma`` of the path.
+_LEAF_SYMBOL = {"alpha": "α", "beta": "β", "gamma": "γ"}
+
+#: A path that names a *group* of parameters rather than one (a writer that
+#: holds or frees a cell or a position as one flag), and the words for it.
+_GROUP_WORDS = {"cell": "Cell", "xyz": "Fractional coordinates"}
+
+#: Titles whose first word keeps its capital mid-sentence: a person's name,
+#: an acronym or a symbol.
+_PROPER_START = ("Caglioti", "Gaussian", "Lorentzian", "March-Dollase",
+                 "Pitschke", "Stephens", "Suortti", "TOF", "Z-matrix")
+
+#: How many atom labels a phrase lists before it counts the rest.
+_ATOMS_LISTED = 4
+
+
+def _setting_words(paths, structure=None, *, start: bool = True,
+                   place: bool = True) -> str:
+    """Name parameter dot-paths in the words a person reads (WP-2378).
+
+    A diagnostic keeps its paths in ``where``; its message names the same
+    parameters as the GUI names them: the family's :attr:`HelpEntry.title`,
+    each atom by its label and each phase by its name, read off
+    ``structure``.  The paths of one family in one phase are named once, so
+    the three bounded cell lengths of a phase read "Lattice parameter a, b, c
+    of fluorapatite" and seven bounded Biso read "Isotropic displacement
+    parameter of CA1, CA2, P1, O1 and 3 more in fluorapatite".  Several groups
+    are joined by "; ".
+
+    ``start=False`` lower-cases the first letter for a phrase set inside a
+    sentence, unless the title starts with a name (Caglioti, Stephens).
+    ``place=False`` leaves out the atoms and the phase, for a list that
+    already groups by them (the export dialog's).  A path no family claims is
+    named by its last word, so no message spells a dot-path.
+    """
+    groups: dict[tuple, dict] = {}
+    for path in paths:
+        parts = path.split(".")
+        phase = int(parts[1]) if (len(parts) > 1 and parts[0] == "phases"
+                                  and parts[1].isdigit()) else None
+        atom = int(parts[3]) if (phase is not None and len(parts) > 3
+                                 and parts[2] == "atoms"
+                                 and parts[3].isdigit()) else None
+        entry = help_for(path)
+        key = (id(entry) if entry is not None else parts[-1], phase)
+        group = groups.setdefault(key, {"entry": entry, "leaf": parts[-1],
+                                        "phase": phase, "leaves": [],
+                                        "atoms": []})
+        if parts[-1] not in group["leaves"]:
+            group["leaves"].append(parts[-1])
+        if atom is not None and atom not in group["atoms"]:
+            group["atoms"].append(atom)
+    phrases = list(dict.fromkeys(_group_words(g, structure, place)
+                                 for g in groups.values()))
+    text = "; ".join(phrases)
+    if not start and text and not text.startswith(_PROPER_START):
+        text = text[0].lower() + text[1:]
+    return text
+
+
+def _group_words(group: dict, structure, place: bool = True) -> str:
+    """One family in one phase, for :func:`_setting_words`."""
+    entry = group["entry"]
+    if entry is None:
+        leaf = group["leaf"]
+        words = _GROUP_WORDS.get(leaf, leaf.replace("_", " ").capitalize())
+    else:
+        words = entry.title
+        members = [glob.rsplit(".", 1)[-1] for glob, e in PARAMETER_HELP.items()
+                   if e is entry]
+        several = len(members) > 1 or "*" in members[0]
+        if several:
+            shown = [_LEAF_SYMBOL.get(leaf, leaf) for leaf in group["leaves"]]
+            tail = ", ".join(_LEAF_SYMBOL.get(m, m) for m in members)
+            stem = (words[:-len(tail)].rstrip() if words.endswith(" " + tail)
+                    else words)
+            words = f"{stem} {', '.join(shown)}"
+    phases = getattr(structure, "phases", None) or []
+    phase = group["phase"]
+    if phase is None or not place:
+        return words
+    ph = phases[phase] if phase < len(phases) else None
+    phase_name = ph.name if ph is not None else f"phase {phase + 1}"
+    if not group["atoms"]:
+        return f"{words} of {phase_name}"
+    atoms = getattr(ph, "atoms", None) or []
+    labels = [atoms[j].label if j < len(atoms) else f"atom {j + 1}"
+              for j in group["atoms"]]
+    rest = len(labels) - _ATOMS_LISTED
+    if rest > 0:
+        listed = f"{', '.join(labels[:_ATOMS_LISTED])} and {rest} more"
+    elif len(labels) > 1:
+        listed = f"{', '.join(labels[:-1])} and {labels[-1]}"
+    else:
+        listed = labels[0]
+    return f"{words} of {listed} in {phase_name}"
 
 
 def explain(name: str) -> HelpEntry | None:

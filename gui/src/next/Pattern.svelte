@@ -100,6 +100,7 @@
     candidate = null,
     candidateHover = null,
     selectedPeak = $bindable(null),
+    hoveredPeak = $bindable(null),
     frameAt = null,
     onpeakedit = async () => false,
     onpeakundo = async () => false,
@@ -110,8 +111,13 @@
     pictureAt = null,
     onrefine = null,
     refineDisabled = false,
+    onscreen = true,
   }: {
     result: any;
+    /** false while a maximised bottom panel covers the graph, which stays
+     *  mounted: its window keys then wait, so Delete never removes a region
+     *  or a line nobody can see (WP-2387) */
+    onscreen?: boolean;
     /** bumped when the curves moved: a run landed or the history moved */
     plotKey: number;
     theme?: Theme;
@@ -141,7 +147,7 @@
     previewError?: string;
     /** the curves each fetch drew, which the sliders' ranges are measured from */
     oncurves?: (curves: Curves | null) => void;
-    /** the History tab's compared node: its step's name and its curve on its
+    /** the History tab's compared node: its number and step, and its curve on its
      *  own channels (WP-2211), or null */
     compared?: { label: string; tt: Float64Array; y: Float64Array } | null;
     /** how the last fit ran, in words (`./howran.ts`, WP-2227), said beside its Rwp */
@@ -158,6 +164,9 @@
     candidateHover?: CandidateOverlay | null;
     /** the line chosen, in the Pick step's table or by a click on its lens */
     selectedPeak?: number | null;
+    /** the line a pointer is over, on its lens here or on its row in the
+     *  Pick step's table: each lights the other (inventory row 55) */
+    hoveredPeak?: number | null;
     /** one edit to the peak list, through the workflow panel's verbs */
     onpeakedit?: (edit: PeakEdit) => Promise<boolean>;
     /** take the last peak edit back (Esc right after a drag, rule 2) */
@@ -257,10 +266,15 @@
    *  (10 px) and its label gap (5 px), neither of which the chart changes. */
   const LABEL_INSET = 15;
   const X_STRIP = 18;
-  /** ‹ › at the plot's corners: an icon button's width (`next.css` `.ib`),
-   *  and their gap from the plot area's edge, the prototype's 18 px. */
+  /** ‹ › in line with the x tick labels, inside the plot area's two edges
+   *  (Yue, 2026-12-17): an icon button's width (`next.css` `.ib`), and the
+   *  middle of the tick labels' line below the plot, which uPlot sets
+   *  `LABEL_INSET` down in 11 px type. A label under a shown button gives
+   *  way (`pattern.ts:panCovered`), so no plot shrinks to make room. */
   const PAN_WIDTH = 28;
-  const PAN_GAP = 18;
+  const X_LABEL_MID = 15 + 11 / 2;
+  /** The axis type's advance per character: IBM Plex Mono at 11 px is 0.6 em. */
+  const X_CHAR = 11 * 0.6;
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
   let rowTipTimer: ReturnType<typeof setTimeout> | undefined;
   /** An SVG export redraws the panes from their spec, and a figure that
@@ -430,6 +444,27 @@
       const xAxis = chart.fig.panes.ticks?.axes?.[0];
       if (xAxis) {
         xAxis.label = () => (exporting ? "2θ (°)" : "");
+        // a tick label and its tick under a shown ‹ or › give way, on screen
+        // only: an exported figure has no buttons (`relabel`)
+        const values = xAxis.values, ticks = xAxis.ticks?.filter;
+        const covered = (u: any, splits: number[], rest: unknown[]): boolean[] => {
+          const labels: unknown[] = values(u, splits, ...rest);
+          const ends = spanned(), sc = u.scales.x;
+          if (exporting || wholeAxis || !ends || !sc) return splits.map(() => false);
+          return mod.panCovered(splits.map((v) => u.valToPos(v, "x")),
+            labels.map((l) => (l == null ? 0 : String(l).length)), u.bbox.width / devicePixelRatio,
+            { left: sc.min > ends[0] + 1e-9, right: sc.max < ends[1] - 1e-9 }, PAN_WIDTH, X_CHAR);
+        };
+        xAxis.values = (u: any, splits: number[], ...rest: unknown[]) => {
+          const hit = covered(u, splits, rest);
+          return values(u, splits, ...rest).map((l: unknown, i: number) => (hit[i] ? null : l));
+        };
+        if (ticks) {
+          xAxis.ticks.filter = (u: any, splits: number[], ...rest: unknown[]) => {
+            const hit = covered(u, splits, rest);
+            return ticks(u, splits, ...rest).map((v: unknown, i: number) => (hit[i] ? null : v));
+          };
+        }
         chart.fig.panes.ticks.redraw(false, false);
       }
       applied = untrack(() => ({ kind, scale, theme }));
@@ -888,12 +923,27 @@
 
   async function exportAs(what: ExportKind) {
     exporting = what === "svg";
+    // a PNG and a copied image are the live canvases, which carry no ‹ ›:
+    // draw every tick label first, at once, so the capture inside this
+    // press sees them (Safari refuses a clipboard write after an await)
+    const live = what === "png" || what === "image";
+    if (live) relabel(true);
     try {
       note = await exportFigure(what, chart?.fig ?? null, "pattern");
     } finally {
       exporting = false;
+      if (live) relabel(false);
     }
     setTimeout(() => (note = ""), 2500);
+  }
+
+  /** Draw the x axis with every tick label (`whole`), or with those under a
+   *  shown ‹ › given way, now rather than at the next frame. */
+  let wholeAxis = false;
+  function relabel(whole: boolean) {
+    wholeAxis = whole;
+    const u = chart?.fig.panes.ticks;
+    u?.batch?.(() => u.redraw(false, true));
   }
 
   /** The last picture request saved. One standing when the graph mounts is
@@ -1034,11 +1084,16 @@
       return;
     }
     overMark = peakMode && chart && !busy ? chart.markAt(ev.clientX, ev.clientY) : null;
+    // the pointer is on the plot, so no row is hovered: the lens is the one
+    if (hoveredPeak !== overMark) hoveredPeak = overMark;
   }
 
   function leave() {
     hoverAt = null;
-    if (!drag) overMark = null;
+    if (!drag) {
+      overMark = null;
+      hoveredPeak = null;
+    }
   }
 
   /** End a drag: a press that did not travel is a click on the lens. */
@@ -1152,8 +1207,6 @@
   });
   let barWidth = $state(0);
   let hostWidth = $state(0);
-  /** the x axis's hint, which › stands before */
-  let xhintWidth = $state(0);
   let peakBarWidth = $state(0);
   const peakBarLeft = $derived(peakSpot
     ? Math.max(peakBarWidth / 2, Math.min(hostWidth - peakBarWidth / 2, peakSpot.left)) : 0);
@@ -1173,6 +1226,21 @@
   const movingLens = $derived.by(() => {
     const at = drag?.moved ? drag.at : landing?.at ?? pending?.at ?? null;
     return at == null ? null : lensOf(at);
+  });
+  /** The hovered line's preview of a click (rule 9, row 55): a ring in the
+   *  text ink round its lens, as the chosen line's ring is drawn, or for a
+   *  line with no lens the line a click frames it with (rule 5). A DOM mark,
+   *  so a hover repaints no pane (gui/CLAUDE.md § Plot). */
+  const litPeak = $derived.by(() => {
+    void painted;
+    if (!peakMode || hoveredPeak == null || hoveredPeak === selectedPeak || drag || altHeld
+        || !chart || !plotX || !geom) return null;
+    const m = chart.markOf(hoveredPeak);
+    if (m) return { lens: true, left: plotX.left + m.x, top: geom.main.top + m.y, h: m.h };
+    const row = peakRow(hoveredPeak);
+    const x = row ? chart.xOf(row.two_theta) : null;
+    return x == null ? null
+      : { lens: false, left: plotX.left + x, top: geom.main.top, h: geom.main.height };
   });
   const dangerLens = $derived.by(() => {
     void painted;
@@ -1212,7 +1280,7 @@
 
   function keydown(ev: KeyboardEvent) {
     if (ev.key === "Alt") altHeld = true;
-    if (!isShortcutTarget(ev)) return;
+    if (!onscreen || !isShortcutTarget(ev)) return;
     if (ev.key === "Escape" && drag) {
       // a drag backs out: the lens goes back where it started (rule 2)
       host?.releasePointerCapture?.(drag.pointer);
@@ -1471,6 +1539,9 @@
       {#if hoverLens}{@render lensMark("ghost", hoverLens.left, hoverLens.top, 1)}{/if}
       {#if movingLens}{@render lensMark("moving", movingLens.left, movingLens.top, drag || landing ? 1.4 : 1)}{/if}
       {#if dangerLens}{@render lensMark("danger", dangerLens.left, dangerLens.top, dangerLens.h / LENS_HEIGHT)}{/if}
+      {#if litPeak?.lens}{@render lensMark("lit", litPeak.left, litPeak.top, (litPeak.h * 1.4 + 6) / LENS_HEIGHT)}
+      {:else if litPeak}<div class="litline" style:left="{litPeak.left}px" style:top="{litPeak.top}px"
+        style:height="{litPeak.h}px" aria-hidden="true"></div>{/if}
       {#if geom && plotX && held}
         <!-- each axis is its own control: its tick labels and its hint open its
              choices, the hint's explanation shows on hover and on focus -->
@@ -1502,24 +1573,24 @@
             <span class="hint" style:top="{markTop(geom.resid)}px">{hints.resid}</span>
           </button>
         {/if}
+        <!-- the axis's hint ends where › begins, so the button's hover
+             border never crosses it; always, so a zoom moves nothing -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <span class="hint xhint" bind:clientWidth={xhintWidth}
+        <span class="hint xhint"
           style:top="{geom.ticks.top + geom.ticks.height + X_TICKS}px"
-          style:height="{X_STRIP}px" style:right="calc(100% - {plotX.left + plotX.width}px)"
+          style:height="{X_STRIP}px" style:right="calc(100% - {plotX.left + plotX.width - PAN_WIDTH}px)"
           onpointerenter={(e) => showTip("x", e.currentTarget, false)} onpointerleave={hideTip}
           >{hints.x}</span>
-        <!-- ‹ › pan while zoomed (inventory row 49), the prototype's: in the x
-             axis's strip at the plot's two lower corners, hidden where they
-             cannot move, so their coming and going moves nothing. The right
-             margin is narrower than a button here, so › stands just inside
-             the corner, before the axis's hint -->
+        <!-- ‹ › pan while zoomed (inventory row 49): in line with the x tick
+             labels, inside the plot area's two edges, hidden where they
+             cannot move, so their coming and going moves nothing (Yue,
+             2026-12-17: "it shouldn't sit outside the plot") -->
         {#each [-1, 1] as const as dir (dir)}
           <button class="ib pz" aria-label={dir < 0 ? "Scroll left" : "Scroll right"}
             title={`${dir < 0 ? "Scroll left" : "Scroll right"}\nScrolling sideways on the plot does the same`}
             disabled={dir < 0 ? !panRoom.left : !panRoom.right}
-            style:top="{geom.ticks.top + geom.ticks.height + X_TICKS + X_STRIP / 2}px"
-            style:left="{dir < 0 ? plotX.left - PAN_GAP - PAN_WIDTH
-              : plotX.left + plotX.width - xhintWidth - PAN_GAP / 4 - PAN_WIDTH}px"
+            style:top="{geom.ticks.top + geom.ticks.height + X_LABEL_MID}px"
+            style:left="{dir < 0 ? plotX.left : plotX.left + plotX.width - PAN_WIDTH}px"
             onclick={() => pan(dir)}>{dir < 0 ? "‹" : "›"}</button>
         {/each}
       {/if}
@@ -1788,8 +1859,8 @@
     cursor: default;
   }
 
-  /* ‹ › centred on the x axis's strip; a button that cannot move the view
-     keeps its place, unseen (the prototype's) */
+  /* ‹ › centred on the x tick labels' line; a button that cannot move the
+     view keeps its place, unseen (the prototype's) */
   .pz {
     position: absolute;
     z-index: 1;
@@ -2045,6 +2116,22 @@
   /* the lens Option-click would remove (rule 9) */
   .lensmark.danger path {
     fill: var(--bad);
+  }
+
+  /* the hovered line's ring, as the chosen line's is drawn (row 55) */
+  .lensmark.lit path {
+    fill: none;
+    stroke: var(--fg);
+    stroke-width: 1.2;
+  }
+
+  /* a hovered line with no lens: the line a click frames it with (rule 5) */
+  .litline {
+    position: absolute;
+    z-index: 2;
+    width: 0;
+    border-left: 1px solid var(--plot-calc);
+    pointer-events: none;
   }
 
   .host.onmark :global(.u-over) {
