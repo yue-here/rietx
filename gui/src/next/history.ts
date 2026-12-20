@@ -11,6 +11,8 @@
  */
 import { edgeSegments, layout, nodeLabel, type Edge, type HistoryNode } from "../lib/history";
 import type { ParamRow } from "../lib/table";
+import type { Turn } from "./agent";
+import { api } from "../api";
 
 export type { HistoryNode };
 
@@ -18,6 +20,8 @@ export interface HistoryPayload {
   head: string | null;
   n_nodes: number;
   nodes: HistoryNode[];
+  /** the steps folded into the agent panel's rows, oldest first (WP-2398) */
+  turns: Turn[];
 }
 
 /** What the Step column says: "Start" for the root, else what the node did,
@@ -238,4 +242,24 @@ export const DIFF_W = 640;
 export function paneSpot(tab: number, floor: number, diff: boolean): "beside" | "over" | "folded" {
   const fits = tab === 0 || tab >= floor + (diff ? DIFF_W : DETAILS_W);
   return fits ? "beside" : diff ? "over" : "folded";
+}
+
+/** A step's curve over the Pattern graph, as Compare draws it. */
+export interface Overlay {
+  id: string;
+  label: string;
+  tt: Float64Array;
+  y: Float64Array;
+  /** the observed pattern less `y`, in esd */
+  delta: Float64Array;
+}
+
+/** The server replays the step, so this writes nothing. */
+export async function overlay(node: HistoryNode): Promise<Overlay> {
+  const { unpack } = await import("./rxplot.mjs");
+  const packed = unpack(await api.historyCurves(node.id));
+  return { id: node.id, label: nodeName(node),
+           tt: Float64Array.from(packed.arrays.two_theta),
+           y: Float64Array.from(packed.arrays.y_calc),
+           delta: Float64Array.from(packed.arrays.delta) };
 }

@@ -38,8 +38,9 @@ from typing import Any
 
 import numpy as np
 
-from . import _about
+from . import _about, _writer
 from ._nearmiss import check_choice
+from ._writer import ProjectInUseError
 from .backend.api import check_backend
 from .history.store import fingerprint, holds_a_log
 from .history.tree import RefinementTree
@@ -119,6 +120,9 @@ class Project:
         self.history_diagnostics: list[Diagnostic] = list(history_diagnostics or [])
         #: whether :meth:`open` was asked to write nothing here (``read_only=True``)
         self.read_only: bool = False
+        #: ``project.json`` as this object last read or wrote it, so a save
+        #: never replaces settings another program put there (WP-2397)
+        self._saved: bytes | None = None
 
     # ------------------------------------------------------------------
     # construction
@@ -249,15 +253,11 @@ class Project:
              read_only: bool = False) -> "Project":
         """Open an existing project, resuming at the history head.
 
-        ``read_only=True`` opens it to look at, and writes nothing to its
-        directory.  An ordinary open appends a line to the history log and
-        every change after it appends more, so two processes that open one
-        project for writing lose each other's steps.  A read-only open is safe
-        beside a process that is fitting the project: a last line that process
-        is still writing is left for the next open.  The project is the one on
+        ``read_only=True`` opens it to look at: nothing done to the project
+        reaches its directory.  Its history moves in memory alone, and
+        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise, as do ``fit``
+        and ``run_stage`` of its ``refinement``.  The project is the one on
         disk at the moment of the call, so open it again to see later steps.
-        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise on it, and so do
-        ``fit`` and ``run_stage`` of its ``refinement``.
 
         Every binding is re-checked rather than assumed, and each failure raises
         with its own message because each has a different cause: a missing
@@ -266,6 +266,10 @@ class Project:
         another pattern entirely.  ``refine.replay`` already refuses that last
         one; a container that silently rebound a tree to different data would be
         the confident-wrong-singleton failure one level up.
+
+        Opening writes nothing, so a project another program is writing opens
+        as well as any other.  The first write to it raises
+        :class:`ProjectInUseError` before any work (WP-2397).
         """
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
@@ -278,7 +282,8 @@ class Project:
         # a v1.2 project spells the component paths the old way in its saved
         # plan's globs, which would load clean and then free nothing
         # (schemas/migrate.py)
-        doc_text, _ = migrate_document_text(doc_path.read_text(encoding="utf-8"))
+        saved = doc_path.read_bytes()
+        doc_text, _ = migrate_document_text(saved.decode("utf-8"))
         doc = ProjectDoc.model_validate_json(doc_text)
 
         major = doc.format_version.split(".")[0]
@@ -359,8 +364,7 @@ class Project:
                 f"{doc_path}: history log {doc.history_file} is missing; it holds "
                 "the model state (project.json holds only the settings)")
         history_notes: list[Diagnostic] = []
-        tree = RefinementTree.load(history_path, diagnostics=history_notes,
-                                   live=read_only)
+        tree = RefinementTree.load(history_path, diagnostics=history_notes)
         if tree.header.data_fingerprint and tree.header.data_fingerprint not in accepted:
             raise ValueError(
                 f"{history_path}: this history was recorded against a different "
@@ -376,19 +380,49 @@ class Project:
         project = cls(root, doc, data, ref, notes, history_notes)
         project.read_only = read_only
         ref._read_only = root.name if read_only else None
+        project._saved = saved
         return project
 
     # ------------------------------------------------------------------
     # persistence
     # ------------------------------------------------------------------
     def save(self) -> None:
-        """Rewrite ``project.json``.  Never touches the pattern or the JSONL."""
+        """Rewrite ``project.json``.  Never touches the pattern or the JSONL.
+
+        Raises :class:`ProjectInUseError`, with the file as it was, when another
+        program has the project or has saved other settings since this one was
+        opened.
+        """
         self._refuse_read_only("save")
-        self.doc.updated_utc = _utcnow()
+        with self.history._end.lock:     # a window asks `_check_writer` as it saves
+            self._check_settings()
+            self.doc.updated_utc = _utcnow()
+            text = self.doc.model_dump_json(indent=2).encode("utf-8")
+            target = self.path / PROJECT_JSON
+            tmp = target.with_suffix(".json.tmp")
+            tmp.write_bytes(text)
+            _replace(tmp, target)  # a crash leaves the previous doc, not half of one
+            self._saved = text
+
+    def _check_settings(self) -> None:
+        """Raise ``ProjectInUseError`` when a save would replace another
+        program's settings."""
+        _writer.check(self.path)
         target = self.path / PROJECT_JSON
-        tmp = target.with_suffix(".json.tmp")
-        tmp.write_text(self.doc.model_dump_json(indent=2), encoding="utf-8")
-        _replace(tmp, target)  # a crash leaves the previous doc, not half of one
+        if self._saved is not None and target.is_file() \
+                and target.read_bytes() != self._saved:
+            raise ProjectInUseError(
+                f"the settings of {self.path.name} were saved by another window, "
+                "script or Project after it was opened here. Nothing was written "
+                "here. Open it again to go on from them: "
+                f"Project.open({str(self.path.resolve())!r})")
+
+    def _check_writer(self) -> None:
+        """Raise ``ProjectInUseError`` when this project is no longer this
+        object's to write: the question a window asks each second (WP-2397)."""
+        with self.history._end.lock:
+            self._check_settings()
+            self.history._check_writer()
 
     def _refuse_read_only(self, verb: str) -> None:
         _refuse_read_only(self.path.name if self.read_only else None, verb)

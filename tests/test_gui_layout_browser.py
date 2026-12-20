@@ -138,8 +138,10 @@ NEXT_LANDMARKS = [
 ]
 
 
-def _open_next(browser, url: str, width: int, height: int = 900):
-    page = browser.new_page(viewport={"width": width, "height": height})
+def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 1, script: str = ""):
+    page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale)
+    if script:
+        page.add_init_script(script)
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     # the page mounts Parameters and its recovery offer (WP-2216), so a copy another
@@ -179,7 +181,7 @@ def test_no_frame_control_moves_the_rebuilt_layout(browser, gui):
     page = _open_next(browser, url, 1300)
     tabs = page.locator("section .tabs [role=tab]").all_text_contents()
     page.close()
-    assert len(tabs) == 8, tabs
+    assert len(tabs) == 9, tabs
     for name in tabs:
         pressing(name, lambda p, n=name: p.locator("section .tabs [role=tab]", has_text=n).first.click())
 
@@ -971,9 +973,13 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     check("filter menu")
     closes("filter menu")
     page.locator(".band button.ib").first.click()
-    assert items() == ["Rename…", "Change space group…", "Add atom…", "Replace from CIF…"], items()
+    assert items() == ["Rename…", "Add atom…", "Replace from CIF…"], items()
     check("phase menu")
     closes("phase menu")
+    page.locator(".band .mbtn.method").first.click()
+    assert items() == ["Rietveld", "Pawley"], items()
+    check("method menu")
+    closes("method menu")
     page.locator("tr[data-atom]").first.click(button="right")
     assert items() == ["Anisotropic ADPs", "Delete"], items()
     check("atom menu")
@@ -1504,7 +1510,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
         landmarks = NEXT_GRAPHS + [".key", ".key .entry", ".structgraph .view"]
         before = page.evaluate(SNAP, landmarks)
         for axis in ("a", "b", "c"):
-            page.locator(".structgraph .gctl button.axis", has_text=axis).click()
+            page.locator(".structgraph .gctl .axis", has_text=axis).click()
             _frames(page, 2)
         failures += [f"Look down: {m}" for m in _moved(before, page.evaluate(SNAP, landmarks))]
         page.locator('[aria-label="Draw atoms as"] button', has_text="Ellipsoids").click()
@@ -2062,7 +2068,7 @@ def _ink_pixels(page, hex_colour: str) -> int:
 
 
 def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_factory):
-    """Compare overlays an earlier node's fit, dashed in its own ink, and names it
+    """Compare overlays an earlier node's fit, in its own ink, and names it
     in the legend; a second press takes it off. Neither press moves a place."""
     from rietx.viz.theme import TOKENS
 
@@ -2564,13 +2570,70 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
         groups = page.locator(".sgs button")
         assert groups.first.get_attribute("aria-pressed") == "true"
         foot.get_by_role("button", name="Adopt as a Pawley start", exact=True).click()
-        assert client.get("/api/project")[1]["doc"]["mode"] != "pawley"
+        assert client.get("/api/project")[1]["method"] != "pawley"
         assert foot.get_by_role("button", name="Revert", exact=True).count() == 1
         with page.expect_response("**/api/index/adopt"):
             foot.get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "document.querySelector('button.mbtn.wf').innerText.includes('Refinement')")
-        assert client.get("/api/project")[1]["doc"]["mode"] == "pawley"
+        # the phase carries it; the whole-fit mode stays (WP-2393)
+        assert client.get("/api/project")[1]["method"] == "pawley"
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+def test_a_phase_is_switched_to_pawley_and_back_by_clicks(browser, tmp_path_factory):
+    """The switch on a phase band's method word (WP-2393): the scale's box gives
+    way to the held mark and returns, and ⌘Z takes a switch back. The space
+    group beside it opens its dialog, and the rest of the band folds."""
+    httpd, client = _serve(tmp_path_factory, "method")
+    page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+    try:
+        page.locator("section.model .tabs button", has_text="Parameters").first.click()
+        page.wait_for_selector("tr[data-atom]")
+        band = page.locator(".band").first
+        word = band.locator(".method")
+        scale = page.locator('.row[data-row="phases.0.scale"]')
+
+        def choose(label):
+            word.click()
+            with page.expect_response("**/api/structure/method"):
+                page.get_by_role("menuitemradio", name=label, exact=True).click()
+
+        def says(label):
+            band.locator(".method", has_text=label).wait_for()
+
+        says("Rietveld")
+        assert scale.locator("input.vary").is_checked()
+        choose("Pawley")
+        says("Pawley")
+        assert scale.locator("input.vary").count() == 0
+        assert scale.locator(".mark").count() == 1
+        word.click()
+        assert page.locator('[role=menuitemradio][aria-checked="true"]').inner_text().strip() == "Pawley"
+        page.keyboard.press("Escape")
+
+        choose("Rietveld")
+        says("Rietveld")
+        assert scale.locator("input.vary").is_checked()
+        page.keyboard.press("ControlOrMeta+z")
+        says("Pawley")
+        assert client.get("/api/project")[1]["method"] == "pawley"
+
+        fold = band.locator("button.bt")
+        band.locator("button.sgb").click()
+        page.get_by_role("dialog", name=re.compile("^Change the space group")).wait_for()
+        assert fold.get_attribute("aria-expanded") == "true"
+        page.keyboard.press("Escape")
+        # the empty stretch between the two words, and the count beside ⋯
+        left, right = band.locator("button.sgb").bounding_box(), word.bounding_box()
+        page.mouse.click((left["x"] + left["width"] + right["x"]) / 2, right["y"] + right["height"] / 2)
+        assert fold.get_attribute("aria-expanded") == "false"
+        page.mouse.click(*(lambda b: (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2))(
+            band.locator(".nfree").bounding_box()))
+        assert fold.get_attribute("aria-expanded") == "true"
         assert not page.errors, page.errors
     finally:
         page.close()

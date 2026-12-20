@@ -29,12 +29,15 @@
   import Peaks from "./Peaks.svelte";
   import Structure from "./Structure.svelte";
   import Recovery from "../panels/Recovery.svelte";
+  import InUse from "./InUse.svelte";
+  import { refused, type InUseFacts } from "./inuse";
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
   import { REFINE_KEY, TICKED, TICKED_CALL, TICKED_STAGE, refineChoice, type RefineChoice } from "../lib/refine";
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
+  import { planMode } from "../lib/method";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
@@ -50,9 +53,12 @@
   import { WORKFLOWS, isNotBuilt, menuLabel, panelWidth, stepGraph, workflow,
            type WorkflowId } from "../lib/workflows";
   import ActionBar from "./ActionBar.svelte";
+  import { noticeText, type Agent } from "./agent";
+  import AgentPanel from "./AgentPanel.svelte";
   import Console from "./Console.svelte";
   import { eventLine, makeLine, pushLine, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
+  import type { Overlay as StepOverlay } from "./history";
   import HelpBox from "./HelpBox.svelte";
   import Indexing from "./Indexing.svelte";
   import Series from "./Series.svelte";
@@ -201,7 +207,14 @@
    *  node whose fit is overlaid on the pattern. */
   let historyView = $state<"graph" | "table">("graph");
   let historyCount = $state<number | null>(null);
-  let compared = $state.raw<{ id: string; label: string; tt: Float64Array; y: Float64Array } | null>(null);
+  let compared = $state.raw<StepOverlay | null>(null);
+  /** The Agent tab (WP-2398): the agent's running fit, drawn over the graphs
+   *  as Compare's is; what it last said of the agent; and the 2θ range in
+   *  view, which goes with a note. */
+  let agentPanel: ReturnType<typeof AgentPanel> | undefined = $state();
+  let agentFit = $state.raw<StepOverlay | null>(null);
+  let agentSaid = $state.raw<Agent | null>(null);
+  let viewed = $state.raw<[number, number] | null>(null);
   let wf = $state<WorkflowId>("refine");
   let step = $state(0);
   /** The peaks-and-indexing workflow's peak list, as its last answer gave it,
@@ -420,6 +433,29 @@
   /** Why an edit is refused; the panels have their own words for a run. */
   const busyWhy = $derived(watching ? WATCHING_WHY : undefined);
   const modelTabs = $derived(watching ? MODEL_TABS.filter((t) => t.id !== "interactive") : MODEL_TABS);
+  /** The dialog saying another program has a project (WP-2397): the one just
+   *  asked for, or with `stopped` the one this window has lost. */
+  let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
+  const stopped = $derived((run?.stopped ?? null) as InUseFacts | null);
+  // a run or an edit refused for it asks again, beside the line in the Console
+  refused.inUse = (facts) => {
+    if (project && stopped && facts) inUse = { facts, stopped: true };
+  };
+  /** the loss this page has already asked about, so Escape is an answer */
+  let askedStopped = "";
+  $effect(() => {
+    const key = stopped ? JSON.stringify(stopped) : "";
+    untrack(() => {
+      if (key === askedStopped) return;
+      askedStopped = key;
+      if (stopped) {
+        inUse = { facts: stopped, stopped: true };
+        // the copy of unapplied edits is the other window's from here: it is
+        // kept once more as it stands, and read when that window opened it
+        void recoveryWriter.flush().then(() => { if (askedStopped) recoveryWriter.disarm(); });
+      } else if (inUse?.stopped) inUse = null;
+    });
+  });
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
   const runNow = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
@@ -475,6 +511,32 @@
   const filled = $derived(!!project && showBottom && maxed);
   const graphsUp = $derived(showGraphs && !filled);
   const modelUp = $derived(showModel && !filled);
+
+  const agentUp = $derived(modelUp && wf === "refine" && modelTab === "agent");
+  const overlays = $derived([...(agentFit ? [{ drawn: agentFit, dashed: true }] : []),
+                             ...(compared ? [{ drawn: compared, dashed: false }] : [])]);
+  /** The proposal made current by itself that the person has seen in the tab. */
+  let agentSeen = $state<string | null>(null);
+  $effect(() => {
+    if (agentUp && agentSaid?.notice) agentSeen = agentSaid.notice.node;
+  });
+  /** A proposal is said on the status bar while the Agent tab is not on
+   *  screen, as the report's findings are: it waits, or it moved the fit. */
+  const agentNote = $derived.by(() => {
+    const n = agentSaid?.notice;
+    return !n || agentUp || (n.state === "current" && n.node === agentSeen) ? "" : noticeText(n);
+  });
+  /** Bring a graph that draws an overlaid fit on screen. */
+  function showCompared() {
+    openGraphs();
+    if (graphTab !== "peaks") graphTab = "pattern";
+  }
+
+  function openAgent() {
+    if (wf !== "refine") chooseWorkflow("refine");
+    showModelTab("agent");
+  }
+
   const head = $derived(run?.head ?? project?.head ?? null);
   /** What the panels re-read on. The other process can also save new settings,
    *  a plan or a range, at the same head. */
@@ -493,7 +555,7 @@
   });
   /** What changes the background's channels and free set without moving the
    *  head: the mode, the fit range and the excluded regions (WP-2129). */
-  const protocolKey = $derived(JSON.stringify([project?.doc?.mode ?? null, protocol.limits, protocol.regions]));
+  const protocolKey = $derived(JSON.stringify([project?.method ?? null, protocol.limits, protocol.regions]));
   const extent = $derived((project?.data?.two_theta_range ?? null) as [number, number] | null);
   const wavelengths = $derived((project?.data?.wavelengths ?? null) as number[] | null);
   const theme = $derived(resolveTheme(themeChoice, systemDark));
@@ -550,6 +612,14 @@
                             text: textPanel?.draft() ?? null });
     const at = head;
     untrack(() => recoveryWriter.schedule(path, at, draft));
+  });
+
+  /** In auto an agent's proposal becomes current unless the server knows of
+   *  unapplied edits, which it reads from the recovery copy. So the first edit
+   *  is written at once there, and never waits its half second (WP-2392). */
+  const edited = $derived(touched > 0);
+  $effect(() => {
+    if (edited && run?.agent?.mode === "auto") void recoveryWriter.flush();
   });
 
   /* ---- the window's undo (WP-2214 rows 117 and 236) ------------------- */
@@ -1014,7 +1084,9 @@
       await offerRecovery();
     } catch (error) {
       project = null;
-      if (!(error instanceof ApiError && error.code === "NO_PROJECT"))
+      if (error instanceof ApiError && error.code === "PROJECT_IN_USE")
+        inUse = { facts: error.details[0], stopped: false };
+      else if (!(error instanceof ApiError && error.code === "NO_PROJECT"))
         openError = (error as Error).message;
       await loadLists();
     }
@@ -1112,6 +1184,7 @@
     // node ids repeat across projects (n0000, n0001, …), so a compared node
     // is cleared here, never by looking for its id in the next history
     compared = null;
+    agentSaid = agentFit = agentSeen = viewed = null;
     historyCount = null;
   }
 
@@ -1408,18 +1481,31 @@
     }
   }
 
-  async function open(path: string): Promise<string> {
+  /** A refused open: in view above the lists, or as the dialog that offers
+   *  the ways on where another program has the project. */
+  function refusedOpen(error: unknown): string {
+    const message = (error as Error).message;
+    if (error instanceof ApiError && error.code === "PROJECT_IN_USE") {
+      const facts: InUseFacts = error.details[0];
+      inUse = { facts, stopped: stopped?.path === facts.path };
+      openError = "";
+    } else openError = message;
+    return message;
+  }
+
+  async function open(path: string, how: { copy?: boolean; take_over?: boolean } = {}): Promise<string> {
     // a write still on the timer lands first, for the project it was made in
     await recoveryWriter.flush();
     const refused = expectOpen();
     try {
       // opened() writes the session's first entry, the open among it
-      await opened(await api.openProject(path));
+      const doc = await api.openProject(path, how);
+      inUse = null;
+      await opened(doc);
       return "";
     } catch (error) {
       refused();
-      openError = (error as Error).message;
-      return openError;
+      return refusedOpen(error);
     }
   }
 
@@ -1434,8 +1520,7 @@
       return "";
     } catch (error) {
       refused();
-      openError = (error as Error).message;
-      return openError;
+      return refusedOpen(error);
     }
   }
 
@@ -1445,6 +1530,17 @@
     } catch (error) {
       openError = (error as Error).message;
     }
+  }
+
+  async function leaveStopped() {
+    try {
+      await api.closeProject();
+    } catch (error) {
+      say("refusal", `refused: ${(error as Error).message}`);
+      return;
+    }
+    inUse = null;
+    await closed();
   }
 
   async function closed() {
@@ -1709,6 +1805,11 @@
                                     (id) => patternPanel?.runMenuRow(id)) : []),
     ...(graphsUp && structurePanel ? menuCommands("Structure graph", structurePanel.menuRows(),
                                       (id) => structurePanel?.runMenuRow(id)) : []),
+    ...(paramsPanel ? menuCommands("Phase", paramsPanel.menuRows(), (id) => {
+      showModelTab("params");
+      paramsPanel?.runMenuRow(id);
+    }, "ref.edit(structure=…)") : []),
+    ...(agentPanel ? menuCommands("Agent", agentPanel.menuRows(), (id) => agentPanel?.runMenuRow(id)) : []),
   ]);
 
   // the File menu reads its recent list only on opening, so the palette asks
@@ -1804,7 +1905,7 @@
 
   /** Whether a modal layer is up. A key never opens a second one over it:
    *  each layer takes Esc on the window, so two open at once close together. */
-  const layered = $derived(settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
+  const layered = $derived(!!inUse || settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
 
   /** The frame's keys (WP-2214 rows 12, 228, 239, 240): ⌘1 and ⌘2 the side
    *  panels, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
@@ -2006,7 +2107,7 @@
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows}>
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
-      ><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
+      ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
     <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
@@ -2065,7 +2166,8 @@
               source={seriesShown?.source ?? null}
               zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
               nav={seriesShown ? { ...seriesShown, onstep: (d: number) => seriesPanel?.move(d) } : null}
-              compared={seriesShown ? null : compared} howText={howWords(result?.how, corpus)}
+              compared={seriesShown ? null : compared} live={seriesShown ? null : agentFit}
+              onview={(range) => (viewed = range)} howText={howWords(result?.how, corpus)}
               peaksActive={wf === "index"} peaks={wf === "index" ? peaksPayload?.peaks ?? null : null}
               groups={wf === "index" ? peaksPayload?.groups ?? null : null}
               candidate={wf === "index" ? candidateLines : null}
@@ -2087,7 +2189,7 @@
               focused={fitGroups.focused} total={fitGroups.total}
               onrefit={(g) => void indexingPanel?.refit(g)} />
           {:else if graphTab === "peaks"}
-            <Peaks {plotKey} {theme} preview={previewAnswer} {previewError} named={drawnAs}
+            <Peaks {plotKey} {theme} {overlays} preview={previewAnswer} {previewError} named={drawnAs}
               rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
           {:else if graphTab === "background"}
             <Background {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
@@ -2192,7 +2294,8 @@
           <div class="tabs" role="tablist" aria-label="Model">
             {#each modelTabs as t (t.id)}
               <button class="tab" role="tab" aria-selected={modelTab === t.id} disabled={!project}
-                onclick={() => (modelTab = t.id)}>{t.label}</button>
+                onclick={() => (modelTab = t.id)}>{t.label}{#if t.id === "agent" && agentSaid?.waiting.length}<span
+                  class="count">{agentSaid.waiting.length}</span>{/if}</button>
             {/each}
             {#if project}
               <HelpBox entry={MODEL_HELP[modelTab]} {docsUrl}
@@ -2252,7 +2355,7 @@
         </div>
         <!-- mounted while hidden too: an edited plan is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "plan"}>
-          <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} head={readAt} {busy} {busyWhy}
+          <Plan bind:this={planPanel} mode={planMode(project?.method)} head={readAt} {busy} {busyWhy}
             onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
@@ -2270,6 +2373,13 @@
               if (answer || why) previewFrom = "text";
             }}
             onpending={(edited, why) => { textEdited = edited; textWhy = why; }} />
+        </div>
+        <!-- mounted while hidden too: it follows the agent's fit for the graphs -->
+        <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
+          <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} {say} active={agentUp}
+            compared={compared?.id ?? null} range={viewed}
+            oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
+            onagent={(a) => (agentSaid = a)} onmoved={() => void structureMoved()} />
         </div>
         {/key}
         {#if !wfSteps && !watching}
@@ -2334,7 +2444,7 @@
         <!-- keyed on the project: two projects' heads can share an id, and
              History re-reads only when its head changes -->
         {#key opens}
-          <History {head} {busy} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
+          <History stamp={run?.agent?.n ?? 0} {head} {busy} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
             onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
         {/key}
@@ -2364,6 +2474,14 @@
     <button class="ghost" class:gone={!running} disabled={!running} bind:this={stopButton}
       onclick={watching ? askStop : stop} title={`Stop the run\n${mod}.`}>Stop</button>
   </span>
+  {#if project && stopped}
+    <button class="ib words lost" onclick={() => (inUse = { facts: stopped, stopped: true })}
+      >Not saving</button>
+  {/if}
+  {#if agentNote}
+    <button class="ib words offered" onclick={openAgent} title={`${agentNote}\nShow the Agent tab`}
+      ><span role="status">{agentNote}</span></button>
+  {/if}
   <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom}>
     {#if reading}
       {#each reading.items as it (it.id)}
@@ -2410,6 +2528,12 @@
     onrestore={restoreKept} ondiscard={discardKept} onlater={setAsideKept} />
 {/if}
 
+{#if inUse}
+  <InUse facts={inUse.facts} stopped={inUse.stopped}
+    onopen={(how) => open(inUse!.facts.path, how)} onclose={() => (inUse = null)}
+    onleave={leaveStopped} />
+{/if}
+
 {#if settingsOpen}
   <Settings choice={themeChoice} onchoose={chooseTheme}
     {density} ondensity={chooseDensity} numbers={numberFormat.value} onnumbers={chooseNumbers}
@@ -2429,8 +2553,10 @@
     background: var(--bar);
   }
 
+  /* a pixel above for the rule below (`next.css`, `.tabs`) */
   .topbar {
     height: var(--frame-h);
+    padding-top: 1px;
     border-bottom: 1px solid var(--line);
   }
 
@@ -2628,6 +2754,12 @@
     color: var(--bad);
   }
 
+  /* a state, so the warning ink (gui/STYLE.md) */
+  .lost {
+    flex: none;
+    color: var(--warn);
+  }
+
   .stopslot button.gone {
     display: inline-block;
     visibility: hidden;
@@ -2646,6 +2778,19 @@
      (2θ first) when a narrow window cannot hold the whole reading */
   /* the bar's full height whatever it holds, so the readout's mixed faces
      never change the half's box (1 px, measured in the browser) */
+  .offered {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+    color: var(--fg);
+  }
+
+  .offered span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .right {
     position: relative;
     align-self: stretch;
@@ -2660,12 +2805,14 @@
   }
 
   /* a label in the text face and the muted colour, its number in the mono
-     face and the ink ("try b", 2026-11-11) */
-  .ro {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 5px;
+     face and the ink ("try b", 2026-11-11). The item's own line is at the
+     bar's size, which sets both on the bar's baseline (WP-2387) */
+  .ro > span {
     font-size: var(--text-sm);
+  }
+
+  .ro .k {
+    margin-right: 5px;
   }
 
   .ro .v {

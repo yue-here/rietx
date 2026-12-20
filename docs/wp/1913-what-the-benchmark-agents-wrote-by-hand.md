@@ -88,6 +88,19 @@ roughness and Stephens only. The 2026-11-16 decisions walk put a probe seed
 for the axial term on Yue's consent list, taking the plan's own seed constant
 once PR #1372 (WP-1955's aperture lift) settles it.
 
+### Inherited
+
+**2026-12-20, from WP-2398.** An Opus agent refined the fluorapatite example in a trial of the
+window's Agent tab, with the skill. It met three things in the library. They are its observations,
+and nobody has traced them in the code yet.
+
+- `Refinement.suggest` put `phases.0.gauss_size` near the top of its list while that parameter sat
+  at its floor.
+- A background `Parameter(vary=True)` it appended by an edit ended as `vary=False` after
+  `run_stage(Stage(tag, []))`, with no message.
+- `compare_freed` could not be called on a reopened project, on `live.result()` or on
+  `ref.branch()`, because each lacks the run in memory.
+
 ## Non-goals
 
 - Parts 1 and 2 of #728 (WP-1511, WP-1532).

@@ -41,6 +41,9 @@ export interface HowRan {
 
 export interface RunState {
   state: "idle" | "running" | "cancelling";
+  /** set once another program has the open project, or changed it, and this
+   *  window has stopped saving to it (WP-2397): `next/inuse.ts`'s facts */
+  stopped?: any;
   run: {
     kind: string | null;
     /** the stage's name, for a run of one stage */
@@ -77,6 +80,9 @@ export interface RunState {
     } | null;
   };
   project: string | null;
+  /** What an agent's proposals do here, and a count that rises when the page
+   *  has something new to ask `GET /api/agent` (WP-2392). */
+  agent?: { mode: "approval" | "auto"; n: number };
   head: string | null;
   /** Set while the window watches another process's project (`next/watch.ts`),
    *  where `head` is the node on screen. */

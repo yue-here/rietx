@@ -255,7 +255,7 @@ The copy holds the model, the parameters and the history as they stood at the cl
 It gives you what the watcher has no room for: the parameter table, the report, the 3D structure, and branching a strategy from the fit's head.
 The watcher stays the live view.
 
-Opening the live project to edit it would put a second writer on the `history.jsonl` the fit is growing.
+The fit holds the project while it runs, and a project has [one writer at a time](project.md#who-may-write).
 So the button copies the project first, and everything you then do lands in the copy.
 The copy is a temporary directory, and nothing removes it.
 

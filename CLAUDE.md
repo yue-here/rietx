@@ -192,8 +192,9 @@ agreeing bytes + disagreeing fingerprint = a reader change, not a corrupt projec
 authority for **which channels the next run fits** (`compile_model`'s first act; a function, so
 a series member asks the same question); and an inverted or empty interval is **refused, not
 reordered** by `schemas.project.check_interval`, which the verb, the `.rxt` parser and the
-document's validators all quote. **`Project.open` writes** (a head annotation): look with
-`read_only=True` (`rietx gui --watch`), change on a copy — `rietx gui --scratch`.
+document's validators all quote. **One program writes a project at a time** (WP-2397, `_writer.py`):
+a new writer of `history.jsonl` goes through `RefinementTree._append`. To look and never write:
+`Project.open(read_only=True)`, `rietx gui --watch`.
 
 **Entry points**: `Refinement.fit()` / `refine()` in `refine.py`. Modes: `"rietveld"`;
 `"lebail"` (intensity partitioning in `CompiledModel.lebail_update`); `"pawley"` (per-hkl

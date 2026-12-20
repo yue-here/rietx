@@ -16,9 +16,22 @@ export type HelpBoxEntry = {
   lead?: string;
   items: string[];
   anchor: string;
+  /** the manual page it is on, where that is not the GUI chapter */
+  page?: string;
 };
 
 export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
+  agent: {
+    title: "Agent",
+    lead: "What you and your coding agent did, oldest first. The agent works in a copy, and its proposals land here.",
+    items: [
+      "Click a row to see its reason and its steps.",
+      "A note goes with the 2θ range you have zoomed to.",
+      "The menu at the top says whether a proposal waits for you.",
+    ],
+    anchor: "working-with-your-agent",
+    page: "gui-agent",
+  },
   params: {
     title: "Parameters",
     items: [

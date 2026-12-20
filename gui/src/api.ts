@@ -8,11 +8,14 @@
  * toast) and `NO_RESULT` / `NO_PROJECT` (an empty state, not an error).
  */
 
+import { refused } from "./next/inuse";
+
 export class ApiError extends Error {
   code: string;
   status: number;
   where: string[];
-  details: Array<{ line?: number; message: string; where?: string; text?: string }>;
+  /** per refusal code; `PROJECT_IN_USE` carries one `InUseFacts` */
+  details: any[];
 
   constructor(status: number, payload: any) {
     const error = payload?.error ?? {};
@@ -48,7 +51,12 @@ async function call(method: string, path: string, body?: unknown): Promise<any> 
   } catch {
     payload = { error: { code: "BAD_RESPONSE", message: text.slice(0, 200) } };
   }
-  if (!response.ok) throw new ApiError(response.status, payload);
+  if (!response.ok) {
+    const error = new ApiError(response.status, payload);
+    if (["PROJECT_IN_USE", "PROJECT_CHANGED"].includes(error.code)
+        && !(body && typeof body === "object" && "ui" in body)) refused.inUse?.(error.details[0]);
+    throw error;
+  }
   return payload;
 }
 
@@ -194,7 +202,10 @@ export const api = {
     call("GET", path ? `/api/fs?path=${encodeURIComponent(path)}` : "/api/fs"),
 
   project: () => call("GET", "/api/project"),
-  openProject: (path: string) => call("POST", "/api/project/open", { path }),
+  /** `how`: a working copy, or taking the project over from the window that
+   *  has it; without either a project in use is refused (WP-2397). */
+  openProject: (path: string, how: { copy?: boolean; take_over?: boolean } = {}) =>
+    call("POST", "/api/project/open", { path, ...how }),
   patchProject: (settings: Record<string, unknown>) => call("POST", "/api/project", settings),
   /** A flush a client may call and never must: every settings verb already
    *  saved and the model was on disk the moment its node was appended. */
@@ -324,6 +335,11 @@ export const api = {
    *  wrong. */
   aniso: (path: string, on: boolean) =>
     call("POST", "/api/structure/aniso", { path, on }),
+  /** Fit one phase by Rietveld or by Pawley (WP-2393).  The answer names what
+   *  came back with it: `restored_from` the step an Adopt's structure was taken
+   *  from, `ticks` the refine ticks, `plan` the stored preset. */
+  setMethod: (phase: number, method: "rietveld" | "pawley") =>
+    call("POST", "/api/structure/method", { phase, method }),
   run: (body: Record<string, unknown> = { kind: "fit" }) => call("POST", "/api/run", body),
   cancel: () => call("POST", "/api/cancel"),
   runState: () => call("GET", "/api/run/state"),
@@ -357,6 +373,18 @@ export const api = {
     call("POST", "/api/report/apply", paths ? { kind, paths } : { kind }),
 
   history: () => call("GET", "/api/history"),
+  /** What an agent is doing and has offered, and the person's notes (WP-2392, WP-2398). */
+  agent: () => call("GET", "/api/agent"),
+  agentMode: (mode: "approval" | "auto") => call("POST", "/api/agent/mode", { mode }),
+  agentAnswer: (nodeId: string, answer: "accept" | "decline" | "go_back", reason = "") =>
+    call("POST", "/api/agent/answer", { node_id: nodeId, answer, reason }),
+  /** `twoTheta` is the range in view, or null at full scale. */
+  agentNote: (text: string, twoTheta: [number, number] | null) =>
+    call("POST", "/api/agent/note", { text, ...(twoTheta ? { two_theta: twoTheta } : {}) }),
+  /** The fit running in the agent's copy; `since` is the curve the page holds. */
+  agentLive: (since: number | null) =>
+    call("GET", `/api/agent/live${since == null ? "" : `?since=${since}`}`),
+  agentStop: (run: string) => call("POST", "/api/agent/stop", { run }),
   checkout: (nodeId: string) => call("POST", "/api/history/checkout", { node_id: nodeId }),
   /** Checkout **plus** a tag: this DAG has only `head` and tags, so "branch"
    *  names a fork point rather than creating a ref (WP-1008). */

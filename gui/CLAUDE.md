@@ -130,8 +130,9 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   client knows a run is refused before offering one. `moved()` reloads the document as
   well as the curves.
 - **Opening another project replaces the session's, with no prompt** (WP-1034): nothing
-  is unsaved, and a run in flight is refused by `project_open`'s 409. To change
-  nothing, look through `rietx gui --watch`, or work on a copy with `--scratch`.
+  is unsaved, and a run in flight is refused by `project_open`'s 409. A project
+  another program writes is refused with 409 `PROJECT_IN_USE`, and the window offers a
+  copy or a take-over (WP-2397, `_writer.py`). Opening writes nothing.
 - **A route that is not a `GET` is refused while watching unless `watching.LOOKING`
   lists it** (WP-2391), so a new one is refused until someone decides. A test walks the
   table. In the page `busy` covers watching; what only reads waits on `running`.
@@ -156,7 +157,8 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   `test_textdoc` against `model_fields`, so a new schema field reaches renderer, parser and
   `lib/rxt.ts`. An added key is no `FORMAT_VERSION` bump. Comments parse and do not survive
   a re-render; storing one would be a second authority.
-- **The head is the reload signal** (WP-1013); there is no third SSE frame type.
+- **The head is the reload signal** (WP-1013); there is no third SSE frame type. Every
+  request that may edit wakes the stream (`GuiSession.wake`), or ⌘Z meets a stale head (WP-2393).
 - **There is no merge and no force-apply** (WP-1013). A stale buffer re-reads and
   re-applies, as the server's 409 `STALE_REVISION` says. Applying a loser's document
   would revert every row it did not touch.

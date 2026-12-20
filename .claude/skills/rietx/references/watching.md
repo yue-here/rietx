@@ -69,9 +69,9 @@ offset)` returns events from a byte offset with the next offset, and
 in the run is the termination view as `print(result)` gives it, which is the
 cheapest way to see how a fit ended without recomputing anything.
 
-The reader constructs nothing on purpose. A plain `Project.open` appends an
-annotation to a project's history, which changes the thing you came to look at;
-`Project.open(path, read_only=True)` does not.
+The reader constructs nothing on purpose, so it also reads a run whose project
+does not open. `Project.open(path, read_only=True)` reads the project itself and
+refuses every write.
 
 *(Measured: WP-1406, against rietx 1.4.0 — `discover` returned the
 run, `read_run` its id, `tail_events` 87 events at offset 30782 with 0 bad
@@ -186,9 +186,11 @@ logged one `fit_start`, five `stage_start` and `stage_end`, 38 `eval` and one
 result, 0.0411 and 0.0613.)*
 
 **9d.11 A person has the project open in `rietx gui`: work in a copy, offer it
-back.** `from rietx.gui import attach`, then `live = attach()` and `print(live)`.
-`live.result()` and `live.report()` read the fit on their screen. `live.copy_project()`
-is a `Project` of your own, and `live.propose(p, "why")` adds its steps to their
-history as a branch they take or leave. Their next fit runs their plan, so `hold`
-what you fixed on purpose first. `Project.open` on their folder loses a step, as
-a GSAS-II window saves over a script's work. Provisional. *(Measured: WP-2390.)*
+back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit is
+`live.result()` and `live.report()`. Fit in `p = live.copy_project()`: only the
+window writes their folder. Say `live.working("title")`, then
+`live.propose(p, "why", title="title", project_settings=[...])` or
+`live.finish_without_proposal("title")`. Read `.status`. `hold` any value you fixed,
+or their next fit frees it. Then loop on `live.wait_for_reply()` for their notes
+and answers. After a decline with no reason, stop and wait. Provisional.
+*(Measured: WP-2390.)*

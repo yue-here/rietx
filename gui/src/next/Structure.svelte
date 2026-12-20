@@ -675,8 +675,8 @@
       {/if}
       <span class="vg">Look down
         {#each ["a", "b", "c"] as axis, k (axis)}
-          <button class="ghost axis" disabled={!geo} onclick={() => look(k)}
-            title="Look straight down {axis}">{axis}</button>
+          <button class="ghost" disabled={!geo} onclick={() => look(k)}
+            title="Look straight down {axis}"><span class="axis">{axis}</span></button>
         {/each}
       </span>
       <span class="segmented" role="group" aria-label="Draw atoms as">
@@ -861,8 +861,10 @@
     gap: 4px;
   }
 
-  /* the axis letters are crystallography's, so italic serif as on the cell */
+  /* the axis letters are crystallography's, so italic serif as on the cell. The
+     button's own face sets the line, so they share its neighbours' baseline */
   .axis {
+    line-height: 0;
     font-family: var(--serif-family, "STIX Two Text", serif);
     font-style: italic;
   }

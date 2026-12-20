@@ -60,13 +60,14 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   heuristic needs its tier. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Mike.** The magnetic path is Mike's: physics, defaults, diagnostics, names,
   reader output and magCIF reading. Since 2026-11-21 he holds the distortion-mode work too
-  ("let mike own the distortion modes work"), and since 2026-12-03 (PR
-  #1916) the dated `approved` and the tier on its `rietx._audit` rows, even on a row his own
-  PR adds ("B: Mike decides"). On 2026-11-28 (#1836) Yue added each new ambiguous-input case on a magnetic reader, refused or kept with a warning
-  (Rule 1). A non-magnetic reader's case still goes to Yue. Ask before counting
-  distortion-mode readers as magnetic. Yue keeps anything that reaches a non-magnetic fit,
-  releases, stored formats and deletions. A question on either path goes to Mike on issue
-  #1075. Source: [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
+  ("let mike own the distortion modes work"). On both paths a `rietx._audit` row's dated
+  `approved` and tier are his, even a row his own PR adds: distortion modes since 2026-12-03
+  ("B: Mike decides", #1916), magnetic since 2026-12-20 ("mike signs off magnetic", #2335).
+  Since 2026-11-28 (#1836) a new ambiguous-input case on a magnetic reader is his (Rule 1);
+  another reader's goes to Yue. Ask before counting distortion-mode
+  readers as magnetic. Yue keeps anything that reaches a non-magnetic fit, releases, stored
+  formats and deletions. Questions go to Mike on #1075. Source:
+  [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
 - **2026-12-09, Yue.** Time-of-flight calls go to Mike: "Send future time of flight calls to
   Mike." A question goes on its issue, or on #1075 where it has none. Since 2026-12-11 the
   dated `approved` on a time-of-flight `rietx._audit` row is his too ("mike approves", PR
@@ -233,9 +234,6 @@ Claude, and listed under **Settled for you**.
 - **2026-11-22, Yue.** An audit row's `approved` date is the approval of that row's own choice.
   A ruling on a neighbouring thing does not date it. Where Claude settled part of a choice,
   the date waits for his approval of the PR. (recorded here)
-- **2026-10-29, Yue.** A contributor's PR may claim a WP, add a handover entry, tick tasks,
-  move `Status:` and record its decisions. Closing the WP stays the maintainer's. Source:
-  [/pr-review](../.claude/skills/pr-review/SKILL.md).
 - **2026-11-03, Yue.** Symmetry moves from spglib to moyopy "for everything at some point". Source: [WP-1452](wp/1452-spglib-to-moyo.md).
 
 ### Rulebooks that hold their own rulings
@@ -253,6 +251,9 @@ These files carry his rulings and are the authority.
 - Parametric refinement: [parametric.md § Scope](milestones/parametric.md#scope) (machinery
   for expert users on rietx's own terms, never TOPAS parity).
 - Agent access: [agent-access.md](milestones/agent-access.md#the-rules).
+- Outside PRs: [/pr-review](../.claude/skills/pr-review/SKILL.md) (a contributor's WP
+  bookkeeping, reviews posted without the batch, titles the reviewer fixes, his
+  priority order in triage).
 - The magnetic and distortion-mode paths: Mike's rulings, marked "Ruled by Mike" on issue
   #1075 and in each WP.
 
@@ -271,8 +272,8 @@ Rulings that are now design rules or CLAUDE.md rules. The rule's text is the aut
   established programs. Rule 5, *Structure-free fitting*.
 - 2026-11-19 to 2026-11-27: arithmetic accuracy sufficient for users, judged by the other
   programs, read in esd. Rule 5, *Arithmetic accuracy*.
-- 2026-11-21: an input that leaves a choice open is surfaced, never settled by which reading
-  most files mean. Rule 1.
+- 2026-11-21 and 2026-12-20 for a CIF (WP-1452): an input that leaves a choice open is
+  surfaced, never settled by which reading most files mean. Rule 1.
 - 2026-11-27: a convention found wrong is changed everywhere in one change. Rule 5,
   *Convention*.
 - 2026-10-18: every heuristic has a row in `rietx._audit`. Root CLAUDE.md § Invariants.

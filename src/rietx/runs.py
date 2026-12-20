@@ -7,11 +7,9 @@ discovers them, says whether each is still being written, and tails its log from
 a byte offset. :mod:`rietx.watch` is transport over it, the split
 ``gui/server.py`` already declares for itself.
 
-**The reader constructs nothing.** No ``Project.open``, which appends a head
-annotation and is why there is no read-only way to open a project; no
-``Refinement``; no ``read_pattern``. Everything a reader needs, a writer
-captured. This is a rule and not a preference: a viewer that constructs a
-project mutates what it is looking at.
+**The reader constructs nothing.** No ``Project.open``, no ``Refinement``,
+no ``read_pattern``. Everything a reader needs, a writer captured, so a run
+whose project does not open still reads.
 
 The reader has exactly one verb, added by WP-1405 and named here because it is
 the exception: :func:`request_cancel` writes :data:`CANCEL_FILE` into a run
@@ -84,6 +82,7 @@ from ._about import (
     STATE_DIR_NAME,
     TELEMETRY_ENV,
 )
+from ._writer import _once_closed
 from .history.events import EVENT_SCHEMA_VERSION, EventStream
 from .schemas.common import Base
 
@@ -732,10 +731,12 @@ def _probe_lock(path: Path) -> Literal["held", "free", "unavailable"]:
     try:
         try:
             flock(fh.fileno(), LOCK_SH | LOCK_NB)
-        except OSError:
+        except BlockingIOError:
             # somebody holds it exclusively; the kernel releases it however
             # they die
             return "held"
+        except OSError:          # a network disk that keeps no locks (WP-2397)
+            return "unavailable"
         flock(fh.fileno(), LOCK_UN)
         return "free"
     finally:
@@ -1032,12 +1033,7 @@ def _replace(tmp: Path, target: Path) -> None:
     save raise (WP-2391).  The refusal is retried for half a second, and one
     that outlasts that is the caller's to see.  POSIX never refuses for this.
     """
-    for _ in range(50):
-        try:
-            return os.replace(tmp, target)
-        except PermissionError:
-            time.sleep(0.01)
-    os.replace(tmp, target)
+    _once_closed(lambda: os.replace(tmp, target))
 
 
 def request_cancel(run_dir: str | Path, *, who: str) -> Path:

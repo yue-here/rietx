@@ -32,8 +32,10 @@
    *
    * Structural edits live in two menus (the maintainer's ruling of
    * 2026-11-11, WP-2214 rows 121-131): a phase band's ⋯ holds Rename…,
-   * Change space group…, Add atom… and Replace from CIF…, and an atom row's
-   * context menu holds Anisotropic ADPs and Delete. An atom's label and
+   * Add atom… and Replace from CIF…, and an atom row's
+   * context menu holds Anisotropic ADPs and Delete. A phase's space group and
+   * its method are changed on the band, by the word that states each (the
+   * maintainer, 2026-12-20, WP-2393). An atom's label and
    * species are typed in its row, as its numbers are, and wait for Apply
    * with them (WP-2388).
    * Each acts at once, one history node through today's verb (interaction
@@ -48,6 +50,8 @@
    * number sits in slots sized from the last fit, never from what is typed.
    */
   import { structureScript, type Say } from "./console";
+  import { methodNotes, methodRows, methodWord, type Method,
+           type PhaseMethod } from "../lib/method";
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
@@ -61,7 +65,7 @@
   import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
-  import { asGlob, editState, matches, normalize, selection,
+  import { asGlob, editState, matches, panelRows, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
   import Instrument from "./Instrument.svelte";
@@ -132,6 +136,8 @@
   let structureAt = $state<string | null>(null);
   let sites = $state<any[]>([]);
   let symmetry = $state<any[]>([]);
+  /** each phase's method and what it can be switched to (WP-2393) */
+  let methods = $state<PhaseMethod[]>([]);
   let letters = $state<any[]>([]);
   let query = $state("");
   let error = $state("");
@@ -470,7 +476,7 @@
     const at = head;
     try {
       const [p, s] = await Promise.all([api.params(), api.structure()]);
-      served = normalize(p.parameters);
+      served = panelRows(p.parameters);
       nFree = p.n_free;
       live = !!p.live;
       functions = p.functions ?? [];
@@ -483,6 +489,7 @@
       structureAt = at;
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
+      methods = s.methods ?? [];
       error = "";
       const n = s.structure?.phases?.length ?? 0;
       // the Wyckoff letters are their own route (WP-1035: a miss costs
@@ -531,7 +538,7 @@
   async function patch(body: Record<string, unknown>): Promise<any | null> {
     try {
       const payload = await api.patchParams(body);
-      served = normalize(payload.parameters);
+      served = panelRows(payload.parameters);
       nFree = payload.n_free;
       functions = payload.functions ?? functions;
       refusal = "";
@@ -817,6 +824,7 @@
     | { kind: "filter"; at: MenuAt; anchor: HTMLElement }
     | { kind: "instrument"; at: MenuAt; anchor: HTMLElement }
     | { kind: "phase"; phase: number; at: MenuAt; anchor: HTMLElement }
+    | { kind: "method"; phase: number; at: MenuAt; anchor: HTMLElement }
     | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null }
     | { kind: "adp"; phase: number; atom: number; path: string; at: MenuAt;
         anchor: HTMLElement | null };
@@ -841,6 +849,12 @@
    *  ignores that click, so this is the one toggle. */
   function toggleMenu(next: Open) {
     menu = menu && menu.anchor === next.anchor ? null : next;
+  }
+
+  /** The space group on a band, clicked: its dialog, or why it waits. */
+  function openSpaceGroup(phase: number) {
+    refusal = structuralWait;
+    changeSpaceGroup(phase);
   }
 
   function phaseOf(section: Section): number {
@@ -914,13 +928,13 @@
     if (m.kind === "phase") {
       return [
         { id: "rename", label: "Rename…", ...gate },
-        { id: "spacegroup", label: "Change space group…", ...gate },
         { id: "add", label: "Add atom…", ...gate },
         "-",
         { id: "cif", label: "Replace from CIF…", disabled: !!wait,
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
       ];
     }
+    if (m.kind === "method") return methodRows(methods[m.phase], wait);
     if (m.kind === "adp") {
       // one row per free element, ticked while it refines; a menu of
       // checkboxes stays open while you tick (`gui/STYLE.md` § Components)
@@ -974,8 +988,6 @@
                   `renamed phase ${phase}`,
                   `structure.phases[${phase}].name = ${JSON.stringify(v.name.trim())}  # ref.edit(structure=…)`,
                   v.name.trim() ? "" : "A phase needs a name.") };
-      } else if (id === "spacegroup") {
-        sgFor = phase;
       } else if (id === "add") {
         ask = { at, label: "Add an atom", submit: "Add",
                 fields: [{ id: "label", label: "Label", value: "", mono: true },
@@ -987,6 +999,10 @@
       } else if (id === "cif") {
         cifInput?.click();
       }
+      return;
+    }
+    if (m.kind === "method") {
+      void switchMethod(m.phase, id.slice("method:".length) as Method);
       return;
     }
     const { phase, atom } = m;
@@ -1076,6 +1092,43 @@
     } catch (exc) {
       refusal = (exc as Error).message;
     }
+  }
+
+  /** Fit one phase by Rietveld or by Pawley, in one step that ⌘Z takes back.
+   *  A choice the phase cannot take is refused in the words its row gives. */
+  async function switchMethod(phase: number, method: Method) {
+    const now = methods[phase], choice = now?.choices[method];
+    if (!choice || (now.method === method && !choice.restores_from)) return;
+    if (!choice.available) {
+      refusal = choice.reason ?? "";
+      return;
+    }
+    try {
+      const answer = await api.setMethod(phase, method);
+      const value = method === "pawley" ? "pawley" : "structure";
+      say("call", answer.restored_from
+        ? `ref.edit(structure=ref.history[${JSON.stringify(answer.restored_from)}].state.structure)`
+        : `structure.phases[${phase}].intensities = ${JSON.stringify(value)}  # ref.edit(structure=…)`,
+        structureScript(answer.structure));
+      for (const line of methodNotes(answer)) say("output", line);
+      refusal = "";
+      await landed();
+    } catch (exc) {
+      refusal = (exc as Error).message;
+    }
+  }
+
+  /** The switch as palette rows: for each phase, the method it is not on. */
+  export function menuRows(): MenuEntry[] {
+    return methods.flatMap((m, i) => methodRows(m, structuralWait)
+      .filter((r) => !r.checked).map((r) => ({
+        id: `${i}:${r.id}`, disabled: r.disabled || r.dimmed, title: r.title,
+        label: methods.length === 1 ? `Fit by ${r.label}`
+          : `Fit ${structure?.phases?.[i]?.name ?? `phase ${i}`} by ${r.label}` })));
+  }
+  export function runMenuRow(id: string) {
+    const [phase, , method] = id.split(":");
+    void switchMethod(Number(phase), method as Method);
   }
 
   /** Replace from CIF…: the whole structure, in one node (today's verb). */
@@ -2182,11 +2235,15 @@
   {:else}
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
-    <span class="mark muted">
-      <Help text={row.held_because} title="This row is held"
-        label="why this row is held"><HeldMark {row} /></Help>
-    </span>
+    {@render heldMark(row)}
   {/if}
+{/snippet}
+
+{#snippet heldMark(row: ParamRow)}
+  <span class="mark muted">
+    <Help text={row.held_because} title="This row is held"
+      label="why this row is held"><HeldMark {row} /></Help>
+  </span>
 {/snippet}
 
 {#snippet followedBy(path: string)}
@@ -2218,6 +2275,10 @@
 
 {#snippet dots()}
   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
+{/snippet}
+
+{#snippet down()}
+  <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
 {/snippet}
 
 {#snippet badge(members: readonly ParamRow[], label: string)}
@@ -2299,7 +2360,9 @@
 {/snippet}
 
 {#snippet cellBox(atom: AtomRow, dof: ParamRow | null, column: string)}
-  {#if dof && !atomHeld(atom)}
+  {#if dof?.mode_fixed && !atomHeld(atom)}
+    {@render heldMark(dof)}
+  {:else if dof && !atomHeld(atom)}
     <input type="checkbox" class="vary" checked={varyOf(dof, varyEdits)} disabled={busy}
       aria-label="refine {atom.label} position"
       onmousedown={(e) => boxDown(e, dof, column)}
@@ -2308,7 +2371,7 @@
 {/snippet}
 
 {#snippet atomTable(item: { key: string; phase: number; atoms: AtomRow[] })}
-  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs)}
+  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs).filter((d) => !d.mode_fixed)}
   {@const occs = item.atoms.map((a) => a.occ).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const bisos = item.atoms.map((a) => a.biso).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const posState = triState(allDofs.map((d) => varyOf(d, varyEdits)))}
@@ -2513,19 +2576,37 @@
       {#each tree as section, si (section.key)}
         <span class="anc" data-anchor={section.key}></span>
         <div class="band" class:first={si === 0} data-section={section.key}>
-          <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
-            <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
-            <!-- one run of text, so the name, the symbol and the system share a
-                 baseline (the maintainer, 2026-12-02); flex items of their own,
-                 each was centred on its own box and the symbol sat 3 px high -->
-            <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<SymbolText
-              symbol={section.spaceGroup} />{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
-          </button>
+          <!-- on one baseline (the maintainer, 2026-12-02) -->
+          <div class="lead">
+            <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
+              <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
+              <span class="title">{section.title}</span>
+            </button>
+            {#if section.kind === "phase" && section.spaceGroup}
+              <button class="mbtn sgb" aria-haspopup="dialog" aria-expanded={sgFor === phaseOf(section)}
+                aria-label="{section.title} space group, {section.spaceGroup}"
+                title={structuralWait || "Change the space group"}
+                onclick={() => openSpaceGroup(phaseOf(section))}>
+                <span class="run"><SymbolText symbol={section.spaceGroup} />{#if section.system}<span
+                  class="muted">{section.system}</span>{/if}</span>{@render down()}</button>
+            {/if}
+          </div>
+          <span class="sp"></span>
+          {#if section.kind === "phase" && methodWord(methods[phaseOf(section)])}
+            {@const phase = phaseOf(section)}
+            <button class="mbtn method" aria-haspopup="menu"
+              aria-expanded={menu?.kind === "method" && menu.phase === phase}
+              aria-label="{section.title} method, {methodWord(methods[phase])}"
+              title="Fit this phase by Rietveld or Pawley"
+              onclick={(e) => toggleMenu({ kind: "method", phase,
+                at: below(e.currentTarget, true), anchor: e.currentTarget })}>
+              {methodWord(methods[phase])}{@render down()}</button>
+          {/if}
           <span class="muted nfree">{freeCount(section)} free</span>
           {#if section.kind === "phase"}
             <button class="ib" aria-label="{section.title} actions" aria-haspopup="menu"
               aria-expanded={menu?.kind === "phase" && menu.phase === phaseOf(section)}
-              title="Rename, change the space group, add an atom"
+              title="Rename, add an atom, replace from a CIF"
               onclick={(e) => toggleMenu({ kind: "phase", phase: phaseOf(section),
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
@@ -2560,6 +2641,7 @@
 
 {#if menu}
   <Menu at={menu.at} label={menu.kind === "filter" ? "Free or fix" : menu.kind === "phase" ? "Phase"
+    : menu.kind === "method" ? "Method"
     : menu.kind === "instrument" ? "Instrument" : "Atom"}
     anchor={menu.anchor} items={menuItems} onchoose={chooseMenu} onclose={() => (menu = null)} />
 {/if}
@@ -2806,11 +2888,17 @@
     margin-top: 0;
   }
 
+  .lead {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+  }
+
   .bt {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
     min-height: 42px;
     padding-left: 8px;
@@ -2822,27 +2910,47 @@
     color: var(--fg);
   }
 
-  .bt .run {
-    min-width: 0;
+  /* the whole band folds the section: the fold button's box covers it, and
+     the band's other buttons stand on top */
+  .bt::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .band button:not(.bt) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .band .mbtn {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .band .mbtn .caret {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.4;
   }
 
   /* the space group and the crystal system after the name, at the words' size,
-     one step of space after the word before (WP-2246 § Rulings) */
-  .bt :global(.sg) {
+     one step of space between them (WP-2246 § Rulings) */
+  .sgb .muted {
     margin-left: var(--s3);
-    font-size: var(--text);
-  }
-
-  .bt .muted {
-    margin-left: var(--s3);
-    font-size: var(--text);
-    font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
   }
 
   .nfree {
     white-space: nowrap;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+  }
+
+  .band .sp {
+    flex: 1 1 0;
   }
 
   .ibslot {
@@ -2971,7 +3079,7 @@
      the columns' gap, so the text keeps its column's left edge and the cells
      cost the table no width. The label's box starts where the row's ⋯ ends */
   .atomtab .ink.name {
-    display: block;
+    display: flex;
     width: calc(100% + 10px);
     margin: 0 -5px;
     padding: 1px 4px;

@@ -16,11 +16,20 @@ works there with the whole Python API, and offers what it found::
     p = live.copy_project()        # a Project of your own, at the same step
     p.refinement.set_vary("phases.*.profile.lor_size", True)
     p.fit()
-    live.propose(p, "Lorentzian size freed: the 2theta tails fit")
+    live.propose(p, "the 2theta tails fit only with it", title="Free the Lorentzian size")
+    for reply in live.wait_for_reply():      # a note, or their answer to the proposal
+        print(reply)
 
-:meth:`AttachedGui.propose` adds the steps to the person's history as a branch
-and leaves the working state where it was.  The person compares it and takes it
-with **Make current**, or leaves it.
+:meth:`AttachedGui.propose` adds the steps to the person's history as a branch.
+The person chooses in the window what happens next (WP-2392).  In approval mode
+their working state stays where it was, and they accept the branch or decline it.
+In auto mode the window makes it current, and they can go back.
+:attr:`AttachedGui.proposal_mode` says which, and nothing here can change it.
+
+The window's Agent panel shows the person what is going on (WP-2398): the
+proposals, the fit running in a copy as it goes, and what
+:meth:`AttachedGui.working` says.  They write notes there, and
+:meth:`AttachedGui.wait_for_reply` brings those and their answers.
 
 **How the window is found.**  ``rietx gui`` writes one record per server under
 the state directory, readable by its owner alone, with the address and the
@@ -38,7 +47,9 @@ import shutil
 import socket
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -59,8 +70,49 @@ SERVERS_DIR_NAME = "servers"
 #: because a field is a stored-format change.
 PROPOSED_NOTE = "proposed"
 PROPOSED_FROM_NOTE = "proposed_from"
+#: The words of its row in the window (WP-2398), on the step offered; the
+#: settings offered with it, as JSON, ``name -> [theirs, yours]``; and what
+#: became of it, absent while it waits (WP-2392).  ``accepted``: it was made current, by Accept, by auto or by a move
+#: to its step.  ``declined``: by Decline or Go back.
+PROPOSED_SETTINGS_NOTE = "proposed_settings"
+PROPOSAL_ANSWER_NOTE = "proposal_answer"
+PROPOSED_TITLE_NOTE = "proposed_title"
+#: How each phase is fitted after it, as JSON, ``name -> method``, for the phases
+#: whose method it changes: by the mode it offers or by a mark in the model.
+PROPOSED_METHODS_NOTE = "proposed_methods"
+#: What the person said with a decline or a return.
+PROPOSAL_REASON_NOTE = "proposal_reason"
+#: Who made a step (WP-2398): :data:`PERSON` on each one an open window commits.
+#: A proposal's steps are marked as its own, and any other step says nothing.
+MADE_BY_NOTE = "made_by"
+PERSON = "person"
 
-_SETTINGS = ("mode", "two_theta_limits", "excluded_regions")
+#: A title is one row of a narrow panel.
+TITLE_MAX = 60
+
+#: Seconds one :meth:`AttachedGui.wait_for_reply` may last.  A coding agent's shell ends
+#: a command at about two minutes, so a longer wait would be killed, not answered.
+WAIT_MAX = 120.0
+
+#: What a window does with a proposal.  The person sets it, in the window.
+AgentMode = Literal["approval", "auto"]
+
+#: Why a proposal waits, as its author is told (:attr:`Proposal.waiting_because`).
+WAITING = {
+    "approval": "the window is in approval mode, so the person decides",
+    "running": "the window is in auto mode, and the person's own fit was running "
+               "when you proposed, so it asks them",
+    "unapplied": "the window is in auto mode, and the person has typed edits they "
+                 "have not applied, so it asks them",
+    "moved": "the window is in auto mode, and the person has gone on to another "
+             "step since the one your copy started from, so it asks them",
+    "declined": "the window is in auto mode, and your steps go on from a proposal "
+                "the person declined or went back from, so it asks them",
+    "unread": "the window is in auto mode, and the person has sent something you "
+              "have not read, so it asks them",
+}
+
+SETTINGS = ("mode", "two_theta_limits", "excluded_regions")
 
 #: Seconds a request may take.  A guard against a hung server, never a timer:
 #: the report of a large model compiles it.
@@ -76,6 +128,18 @@ class AttachError(RuntimeError):
     def __init__(self, message: str, *, code: str = "NO_OPEN_GUI"):
         super().__init__(message)
         self.code = code
+
+
+def check_title(title: object) -> str:
+    """``title`` without its outer spaces, or a refusal a caller can act on."""
+    title = title.strip() if isinstance(title, str) else ""
+    if not title:
+        raise ValueError("title is empty: say in a few words what the person reads "
+                         "as a row, such as 'Free the Lorentzian size'")
+    if len(title) > TITLE_MAX:
+        raise ValueError(f"title is {len(title)} characters and the row holds "
+                         f"{TITLE_MAX}: put the rest in why")
+    return title
 
 
 # ----------------------------------------------------------------------
@@ -179,6 +243,9 @@ def attach(project: str | Path | None = None, *,
                      in (wanted.name, wanted.name + PROJECT_SUFFIX)]
     else:
         named = servers
+    if len(named) > 1:
+        # a window whose project another took over still shows it (WP-2397)
+        named = [s for s in named if not s.get("taken_over")] or named
     if len(named) == 1:
         return AttachedGui._read(named[0]["url"])
     listing = "".join(f"\n  {s['project']}  ({s['url']})" for s in servers)
@@ -195,41 +262,107 @@ def attach(project: str | Path | None = None, *,
 
 @dataclass(frozen=True)
 class Proposal:
-    """What :meth:`AttachedGui.propose` added to the person's history."""
+    """What :meth:`AttachedGui.propose` added to the person's history.
+
+    ``node`` is the step they take, the last of ``nodes``, and ``parent`` the step
+    of theirs it starts from.  ``status`` is ``"waiting"`` or ``"current"``, and
+    ``waiting_because`` says why it waits.  ``project_settings`` maps each setting offered
+    to theirs and yours.  ``rwp`` is ``None`` where no fit was offered.  ``unread`` is
+    what the person had sent and :meth:`AttachedGui.wait_for_reply` had not brought you.
+    """
 
     #: The steps' ids in the person's history, oldest first.
     nodes: list[str]
-    #: The step the person takes with Make current: the last of ``nodes``.
+    #: The step the person takes with Accept: the last of ``nodes``.
     node: str
     #: The step of theirs the branch starts from.
     parent: str
+    #: The words of its row, and the reason under it.
+    title: str
     why: str
     #: Rwp there and here, as fractions; ``None`` where a step ran no fit.
     rwp_before: float | None
     rwp: float | None
-    #: Mode, 2theta range and exclusions your step was fitted under where they
-    #: are not the person's, as ``[theirs, yours]``.  Make current does not
-    #: change their project's, so their next fit uses their own.
-    settings_differ: dict[str, Any]
-    #: Where the proposal stands.  ``"waiting"``: the person has not taken it,
-    #: and their fit has not moved.  It is the one state this version has.
-    #: WP-2392 adds the mode in which the window takes a proposal by itself,
-    #: and with it ``"accepted"``.
-    status: Literal["waiting"]
+    #: The settings you offered with the steps, as ``name -> [theirs, yours]``.
+    #: Accepting applies them with the steps, and going back puts theirs back.
+    project_settings: dict[str, Any]
+    #: ``"current"``: the window is in auto mode and made it current, so the
+    #: person's working state is ``node``.  ``"waiting"``: their working state
+    #: has not moved, and they will accept or decline it.  This is the answer at
+    #: the moment of proposing; ``print(attach())`` says what became of it.
+    status: Literal["waiting", "current"]
+    #: Why it waits, in a sentence; ``None`` when it is current.
+    waiting_because: str | None
+    #: What the person has sent and you have not read, oldest first.
+    unread: "list[Reply]"
 
     def __str__(self) -> str:
         lines = [f"proposed as {self.node}, a branch of {len(self.nodes)} "
-                 f"step(s) from {self.parent}: {self.why}"]
+                 f"step(s) from {self.parent}: {self.title}"]
         if self.rwp is not None and self.rwp_before is not None:
-            apart = (", not comparable: the settings below differ"
-                     if self.settings_differ else "")
+            apart = (", not comparable: the two fits count different channels"
+                     if {"two_theta_limits", "excluded_regions"} & self.project_settings.keys()
+                     else "")
             lines.append(f"  Rwp {self.rwp_before:.2%} -> {self.rwp:.2%}{apart}")
-        for name, (theirs, yours) in self.settings_differ.items():
-            lines.append(f"  your copy's {name} is {yours!r} and theirs {theirs!r}; "
-                         "their next fit uses their own, so tell them")
-        lines.append(f"  {self.status} for the person: their working state has not "
-                     "moved. They see it under History and take it with Make current")
+        for name, (theirs, yours) in self.project_settings.items():
+            lines.append(f"  with {name} {theirs!r} -> {yours!r}")
+        if self.status == "current":
+            lines.append(f"  current: the window is in auto mode, so {self.node} is "
+                         "now the person's working state. They can go back to their "
+                         "own step")
+        else:
+            lines.append(f"  waiting: {self.waiting_because}. Their working state has "
+                         "not moved, and the window shows them the proposal. wait_for_reply() "
+                         "brings their answer")
+        lines += [f"  not read yet, and wait_for_reply() brings it: {reply}"
+                  for reply in self.unread]
+        lines.append("  for what you try next, attach() again and take a new "
+                     "copy_project(): it starts from the step they then stand at")
         return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What the person sent their agent through the window.
+
+    ``kind`` is ``"note"``, ``"accepted"``, ``"declined"``, ``"went_back"`` (they
+    left a proposal that was current) or ``"stopped"`` (they stopped your fit).  ``text`` is the note or the reason, empty
+    when they gave none.  ``node`` is the proposal answered, or the step they stood
+    at as they wrote.  ``two_theta`` is the range they were looking at, ``None``
+    for the whole pattern.
+    """
+
+    #: ``"note"``: they wrote one.  ``"accepted"``, ``"declined"``: their answer
+    #: to a proposal.  ``"went_back"``: they left one that was current.
+    #: ``"stopped"``: they stopped a fit in your copy.
+    kind: Literal["note", "accepted", "declined", "went_back", "stopped"]
+    #: The note, or the reason they gave; empty when they gave none.
+    text: str
+    #: The proposal answered, or the step they stood at as they wrote.
+    node: str
+    #: The 2theta range they were looking at, or ``None`` for the whole pattern.
+    two_theta: tuple[float, float] | None
+
+    def __str__(self) -> str:
+        if self.kind == "note":
+            at = ("" if self.two_theta is None else
+                  " at {:.2f} to {:.2f} degrees 2theta".format(*self.two_theta))
+            return f"note{at}, standing at {self.node}: {self.text}"
+        if self.kind == "stopped":
+            return "the person stopped your fit: wait for a note that says why"
+        said = {"accepted": "accepted", "declined": "declined",
+                "went_back": "went back from"}[self.kind]
+        line = f"the person {said} {self.node}"
+        if self.kind == "accepted":
+            return line
+        return line + (f": {self.text}" if self.text else
+                       ", and gave no reason: stop, and wait for a note")
+
+
+def _replies(items: list[dict]) -> "list[Reply]":
+    return [Reply(kind=i["kind"], text=i.get("text") or "", node=i["node"],
+                  two_theta=tuple(i["two_theta"]) if i.get("two_theta") else None)
+            for i in items]
 
 
 def _verb_home(name: str) -> str | None:
@@ -261,14 +394,21 @@ class AttachedGui:
     nodes: list[dict]
     #: ``"idle"``, ``"running"`` or ``"cancelling"``.
     running: str
+    #: ``"approval"``: a proposal waits for the person.  ``"auto"``: the window
+    #: makes it current as it lands.  The person sets it in the window, and a
+    #: script cannot.
+    proposal_mode: AgentMode
     #: The project's ``mode``, ``two_theta_limits`` and ``excluded_regions``,
     #: which their next fit uses.
-    settings: dict[str, Any]
+    project_settings: dict[str, Any]
     #: Edits typed in the window and not applied, so in no step yet; ``None``
     #: when there are none.
     unapplied: dict | None
     #: The folder this one is a ``--scratch`` copy of, or ``None``.
     scratch_of: str | None
+    #: What the person has sent and :meth:`wait_for_reply` has not brought you yet.
+    #: Looking here does not mark it read.
+    unread: "list[Reply]"
 
     @classmethod
     def _read(cls, url: str) -> "AttachedGui":
@@ -277,9 +417,11 @@ class AttachedGui:
         return cls(url=url, path=Path(_call(url, "GET", "/api/version")["project"]),
                    head=tree["head"], nodes=tree["nodes"],
                    running=_call(url, "GET", "/api/run/state")["state"],
-                   settings={k: doc["doc"][k] for k in _SETTINGS},
+                   proposal_mode=_call(url, "GET", "/api/agent")["mode"],
+                   project_settings={k: doc["doc"][k] for k in SETTINGS},
                    unapplied=_call(url, "GET", "/api/recovery")["draft"],
-                   scratch_of=doc.get("scratch_of"))
+                   scratch_of=doc.get("scratch_of"),
+                   unread=_replies(_call(url, "GET", "/api/agent/wait_for_reply?look=1")["items"]))
 
     def __getattr__(self, name: str):
         # reached only for a name this class does not have
@@ -291,10 +433,11 @@ class AttachedGui:
                     "the person's, and you work on a copy of it.\n"
                     "  p = live.copy_project()\n"
                     f"  {on}{name}{'' if name == 'refinement' else '(...)'}\n"
-                    '  live.propose(p, "why")')
+                    '  live.propose(p, "why", title="what")')
         raise AttributeError(
             f"{type(self).__name__!r} object has no attribute {name!r}; it has "
-            "result(), report(), copy_project() and propose()")
+            "result(), report(), copy_project(), propose(), working(), "
+            "finish_without_proposal() and wait_for_reply()")
 
     def __str__(self) -> str:
         at = next(n for n in self.nodes if n["id"] == self.head)
@@ -303,7 +446,7 @@ class AttachedGui:
         lines = [f"{self.path.name}, open at {self.url}",
                  f"  at {self.head} ({at['name'] or at['kind']}{fit}), "
                  f"{len(self.nodes)} steps, {self.running}"]
-        lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.settings.items()))
+        lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.project_settings.items()))
         if self.scratch_of:
             lines.append(f"  a scratch copy of {self.scratch_of}")
         if self.unapplied:
@@ -311,11 +454,22 @@ class AttachedGui:
                          "copy_project() does not carry them (see .unapplied)")
         for n in self.nodes:
             if PROPOSED_NOTE in n["notes"]:
-                taken = "taken" if self._on_head_line(n["id"]) else "not taken"
-                lines.append(f"  proposed {n['id']} ({taken}): {n['notes'][PROPOSED_NOTE]}")
+                on_line = self._on_head_line(n["id"])
+                # taken outside a window (`ref.checkout`), it has no answer
+                answer = n["notes"].get(PROPOSAL_ANSWER_NOTE,
+                                        "accepted" if on_line else "waiting")
+                if answer == "accepted":
+                    answer = "current" if on_line else "was current, and they left it"
+                lines.append(f"  proposed {n['id']} ({answer}): "
+                             f"{n['notes'].get(PROPOSED_TITLE_NOTE) or n['notes'][PROPOSED_NOTE]}")
+        lines += [f"  not read yet: {reply}" for reply in self.unread]
+        lines.append("  " + {
+            "approval": "approval mode: a proposal waits for the person to accept it",
+            "auto": "auto mode: the window makes a proposal current as it lands",
+        }[self.proposal_mode] + " (theirs to set, in the window)")
         lines.append("  result() and report() read the fit on their screen; "
-                     "copy_project() is a Project of your own; propose(p, why) offers "
-                     "it back")
+                     "copy_project() is a Project of your own; propose(p, why, title=...) "
+                     "offers it back; wait_for_reply() brings their notes and answers")
         return "\n".join(lines)
 
     def _on_head_line(self, node_id: str) -> bool:
@@ -328,20 +482,24 @@ class AttachedGui:
                 todo.extend(parents.get(at, []))
         return node_id in line
 
+    def _mine(self) -> str:
+        """Names the project this is about, so a window that has moved on says so."""
+        return urllib.parse.urlencode({"project": str(self.path)})
+
     # -- reading ---------------------------------------------------------
     def result(self) -> "RefinementResult":
         """The :class:`RefinementResult` of the fit on the person's screen."""
         from ..schemas.results import RefinementResult
 
         return RefinementResult.model_validate(
-            _call(self.url, "GET", "/api/result/whole"))
+            _call(self.url, "GET", f"/api/result/whole?{self._mine()}"))
 
     def report(self) -> "FitReport":
         """The :class:`FitReport` of that fit, as ``ref.report()`` returns it."""
         from ..report import FitReport
 
         try:
-            answer = _call(self.url, "GET", "/api/report")
+            answer = _call(self.url, "GET", f"/api/report?{self._mine()}")
         except AttachError as exc:
             if exc.code != "RUN_IN_FLIGHT":
                 raise
@@ -356,19 +514,27 @@ class AttachedGui:
     def copy_project(self, into: str | Path | None = None) -> "Project":
         """A :class:`~rietx.project.Project` of your own, at the same step.
 
-        In a new temporary folder, or inside ``into``.  ``p.path`` names it: a
-        later script goes on with ``Project.open(path)``.  Nothing done in it
-        reaches the window until :meth:`propose`.
+        In a temporary folder the window follows, or inside ``into``.  A fit in
+        the first is drawn in the window as it goes, and the person can stop it:
+        it then raises :class:`~rietx.RefinementCancelled`, or ends at a step.
+        ``p.path`` names the copy: a later script goes on with
+        ``Project.open(path)``.  Nothing done in it enters the person's history
+        until :meth:`propose`.
         """
+        from .._writer import WRITER_FILE
         from ..project import EXPORTS_DIR, HISTORY_FILE, LIVE_DIR, Project
 
-        root = Path(tempfile.mkdtemp(prefix="rietx-copy-") if into is None else into)
+        if into is None:
+            folder = _call(self.url, "POST", "/api/agent/copies",
+                           {"project": str(self.path)})["folder"]
+            into = tempfile.mkdtemp(prefix="copy-", dir=folder)
+        root = Path(into)
         dest = root / self.path.name
         if dest.resolve().is_relative_to(self.path.resolve()):
             raise ValueError(f"{dest} is in the person's own folder; pass another "
                              "`into`")
         shutil.copytree(self.path, dest, ignore=shutil.ignore_patterns(
-            LIVE_DIR, EXPORTS_DIR, "series",
+            LIVE_DIR, EXPORTS_DIR, "series", f"{WRITER_FILE}*",
             # `Project.save`'s, gone again before it could be copied
             "*.json.tmp"))
         # a run in the window may be appending a step: keep the whole lines
@@ -377,20 +543,77 @@ class AttachedGui:
         log.write_bytes(raw[:raw.rfind(b"\n") + 1])
         return Project.open(dest)
 
-    def propose(self, project: "Project | str | Path", why: str, *,
-                node: str = "head") -> Proposal:
+    def propose(self, project: "Project | str | Path", why: str, *, title: str,
+                project_settings: Sequence[str] = (), node: str = "head") -> Proposal:
         """Offer your copy's step ``node`` to the person, as a branch.
 
-        ``project`` is what :meth:`copy_project` returned, or its path.  ``why`` is the
-        sentence the person reads beside the branch.  The steps between their
-        history and ``node`` are added to it, and their working state stays
-        where it is.  Raises :class:`AttachError` while a fit runs in the
-        window, for a copy of another project, and for a step they already
-        have.
+        ``project`` is what :meth:`copy_project` returned, or its path.  ``node``
+        is the step your copy stands at unless you name one, so name it after a
+        side trial.  ``title`` says what you changed, in at most
+        60 characters (:data:`TITLE_MAX`), such as "Add hkl-dependent strain
+        broadening": it is the row the person reads.  ``why`` is the reason
+        under it, so say it in one sentence.
+
+        ``project_settings`` names the project settings that go with the steps, out of
+        ``mode``, ``two_theta_limits`` and ``excluded_regions``.  Accepting
+        applies your copy's values.  A step made under a setting that is not
+        the person's, and that you do not name, is refused.  So is a name whose
+        value is the same in both.
+
+        The steps between their history and ``node`` are added to it.  In
+        approval mode their working state stays where it is.  In auto mode it
+        moves to ``node``, unless :attr:`Proposal.waiting_because` says why the
+        window asks them instead.  A fit running in the window is waited for.
+        Raises :class:`ValueError` for a title that is empty or too long, and
+        :class:`AttachError` when that fit goes on past a minute, for a copy of
+        another project, and for a step they already have.
         """
+        title = check_title(title)
+        if isinstance(project_settings, str) or set(project_settings) - set(SETTINGS):
+            raise ValueError(f"project_settings is a list of names out of {list(SETTINGS)}, "
+                             f"not {project_settings!r}")
         path = Path(getattr(project, "path", project)).resolve()
         if hasattr(project, "save") and path != self.path.resolve():
             project.save()  # an exclusion not saved yet is in no file to compare
         out = _call(self.url, "POST", "/api/history/propose",
-                    {"copy": str(path), "why": why, "node": node})
-        return Proposal(**out)
+                    {"copy": str(path), "title": title, "why": why, "node": node,
+                     "project_settings": list(project_settings)})
+        return Proposal(**{**out, "unread": _replies(out["unread"])})
+
+    # -- telling and hearing ---------------------------------------------
+    def working(self, title: str) -> None:
+        """Say in the window what you are doing, before you start on it.
+
+        The person sees "Agent: ``title``" until you propose, call
+        :meth:`finish_without_proposal` or :meth:`wait_for_reply`.  The title you end with may be
+        another.  At most :data:`TITLE_MAX` characters.
+        """
+        _call(self.url, "POST", "/api/agent/working",
+              {"title": check_title(title), "project": str(self.path)})
+
+    def finish_without_proposal(self, title: str) -> None:
+        """Say that a try ended with nothing to propose, and what it was.
+
+        The window keeps it as a row, such as "Preferred orientation did not
+        help".  The person's history gains nothing.  At most :data:`TITLE_MAX`
+        characters.
+        """
+        _call(self.url, "POST", "/api/agent/finish_without_proposal",
+              {"title": check_title(title), "project": str(self.path)})
+
+    def wait_for_reply(self, seconds: float = 100.0) -> "list[Reply]":
+        """Wait for a note or an answer from the person, and return what came.
+
+        Returns as soon as there is something, oldest first, and an empty list
+        after ``seconds``, which says only that the time passed.  Each is
+        returned once.  At most :data:`WAIT_MAX`
+        seconds: call it again to go on waiting.  The window shows the person
+        that you are waiting.  Raises :class:`AttachError` once they have opened
+        another project.
+        """
+        if not 0 <= seconds <= WAIT_MAX:
+            raise ValueError(f"seconds is at most {WAIT_MAX:g}, not {seconds!r}: call "
+                             "wait_for_reply() again to go on waiting")
+        return _replies(_call(self.url, "GET",
+                              f"/api/agent/wait_for_reply?seconds={seconds:g}&{self._mine()}",
+                              timeout=seconds + 15.0)["items"])
