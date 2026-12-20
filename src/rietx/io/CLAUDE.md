@@ -420,9 +420,6 @@ same reason. Rules the pattern readers do not need:
   whose body lives in a library, and a file whose phases belong to different
   patterns — a *selection*, following `read_pattern`'s `scan=`:
   `to_structure(model, dataset=N)`, never concatenated; a TOF one refuses, #193.
-  A FullProf `NPATT` file is one model per pattern, each its single-pattern
-  file merged back from the split lines, so every single-pattern check applies
-  per pattern (WP-2058).
 - **A TOPAS TOF bank is read by evaluating its laws, never its spelling**
   (`projects/topas_tof.py`); a law rietx's lacks is refused.
 - **Where a file states its symmetry twice, the operators outrank the symbol —
