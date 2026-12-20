@@ -117,11 +117,17 @@ npm --prefix gui test
   The proposed fit is drawn in violet over theirs, with its difference curve. The agent's fit is drawn
   dashed while it runs. The branch has WP-2397's branch merged in, so PR #2411 merges first.
 
-  *Done.* Every task but the last two. A window that has stopped writing its project, which is
+  *Done.* Every task but the last two. A proposal that changes how a phase is fitted agrees with the
+  Parameters panel's Rietveld and Pawley switch (WP-2393): accepting and going back set it, and the row
+  says `Fits by Pawley`. A window that has stopped writing its project, which is
   WP-2397's case, refuses a proposal and says that the agent's copy is safe.
 
   *Measured.* macOS arm64, Python 3.12, `[dev]` venv with playwright, on the tree merged with main and
-  WP-2397. COUNTS `tests.reader_output` is unchanged.
+  WP-2397. vitest: 1223 passed. svelte-check: no errors. Every `tests/*_browser.py`: 302 passed. The GUI,
+  history, project, one-writer, sequential, runs, telemetry, audit, watch, skill, manual and docs tests,
+  without the slow ones: 3123 passed, 2 skipped. **The whole fast selection has not run.** Other suites
+  held the machine, so it is left to CI, which runs it once the PR is marked ready.
+  `tests.reader_output` is unchanged.
 
   *The trial.* An Opus agent with the skill refined the fluorapatite example, and a scripted person used
   real clicks in both modes. It met a decline with a reason, a note with a range that became an offered
@@ -143,7 +149,8 @@ npm --prefix gui test
   went on talking to the next one. Declined: a Go back button on a proposal made current through
   History, since ⌘Z and History serve it.
 
-  *Gotchas.* `GuiSession.history_checkout` follows a proposal's settings before it looks at the mode,
+  *Gotchas.* `proposed_settings` is also on the window's own step that marks every phase Pawley
+  in place of an old mode. `GuiSession.history_checkout` follows a proposal's settings before it looks at the mode,
   because the settings record what the person had. `propose` refuses in its own words, since the window's
   "open it again" would send an agent to the person's folder. A browser test needs
   `npm --prefix gui run build` first, with the venv's python on `PATH`.
