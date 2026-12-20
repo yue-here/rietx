@@ -3393,7 +3393,7 @@ denied", because Python's `open` does not let another process delete or rename t
 reader polling as fast as it could, 153 of 244 renames tried once failed, and none failed when each
 was tried 20 times 10 ms apart (measured 2026-12-20, Windows 11, Python 3.12). Git for Windows
 retries a failed rename or delete after a short wait (recall). rietx tries again for a fraction of a
-second wherever another process may be reading the file: the claim, and a run's status, snapshot
+second wherever another process may be reading the file: the claim, the theme setting, and a run's status, snapshot
 and stop request (`_writer._once_closed`; WP-2397). A venv's `python.exe` on Windows is a launcher
 that starts the interpreter as a second process, so a parent's `Popen.pid` is not the
 `os.getpid()` a claim records. Killing the launcher kills the interpreter too (measured the same
