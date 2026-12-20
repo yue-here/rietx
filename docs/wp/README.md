@@ -602,6 +602,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) | An attached agent reads what the person is looking at | ⬜ | P3 | — |
 | [2402](2402-a-proposal-names-the-agent-that-made-it.md) | A proposal names the agent that made it | ⬜ | P3 | — |
 | [2403](2403-every-gui-route-asks-for-a-key.md) | Every GUI route asks for a key | ⬜ | P2 | — |
+| [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | ⬜ | P3 | [2402](2402-a-proposal-names-the-agent-that-made-it.md), [2403](2403-every-gui-route-asks-for-a-key.md) |
 
 ## <a id="unscheduled"></a>Unscheduled
 
