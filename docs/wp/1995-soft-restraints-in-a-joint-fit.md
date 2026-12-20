@@ -1,6 +1,6 @@
 # WP-1995 — Soft restraints in a joint fit
 
-Milestone: parametric · Status: 🔄 2026-12-20 — restraints reach a joint fit, PR #1492 merged 2026-12-13 (`d5b132919`); its review follow-ups merged as PR #2236 (2026-12-20); the expression penalty task remains
+Milestone: parametric · Status: 🔄 2026-12-20 — restraints reach a joint fit, PR #1492 merged 2026-12-13 (`d5b132919`); its review follow-ups merged as PRs #2236 and #2234 (2026-12-20); the expression penalty task remains
 Depends on: 1964 (the grammar, for the penalty task alone)
 Priority: P2 2026-11-04 — was P3: the parametric milestone takes it, since an expert's restraints stop at the joint fit, and a penalty is how a bound on a nonlinear target can hold
 
@@ -143,6 +143,55 @@ one per pattern.
   WP-1912 (the centroid refusal).
 
 ## Handover log
+
+### 2026-12-20 (2nd session) — #1492's round-1 follow-ups merged as PR #2234
+
+Mike's PR #2234 merged on 2026-12-20 as `d6cb333ff`, after review. It pays the four
+follow-ups that round 1 of #1492's review (13 Nov) left standing, items 3 to 6. A joint
+fit's report now lists a shared restraint at the value the solve held, in every pattern.
+Before, a pattern after the first listed a shared size restraint at its own λ-scaled
+value, a row nothing held. Every restraint kind now has a test that it reads only the
+paths it declares, and the joint weighting has its equation in the Theory tab. Task 6,
+the expression penalty, is still open. Post-merge bookkeeping by a ghostshift runner,
+close-only PR #2438.
+
+- *Done.* No task box changed. One commit per follow-up:
+  - `18fdccc87` (item 3): `test_every_restraint_kind_reads_only_the_paths_it_declares`
+    checks each kind in the `Restraint` union against `restraint_partials`. A kind
+    added to the union fails the fixture's own assert until it joins the test.
+  - `265eb34c1` (item 4): `summarise_restraints` takes `keep=`, and
+    `_restraint_rows_held`, now in `joint.py`, is one call to it. The restraint χ²
+    formula exists in one place.
+  - `3b4cf2b86` (item 5): the equation `par-restraint-weight-joint` in
+    `theory/parameterisation.md`, its source `least_squares._joint_restraint_layout`.
+  - `75c405a94` (item 6): `_held_restraint_values` gives each pattern's report pattern
+    0's values for the paths a once-held restraint reads. A restraint the pattern holds
+    of its own keeps that pattern's values. Release note
+    `docs/releases/unreleased/1492fu.changed.md`.
+- *Settled in review.* Item 6 had three options: list the shared row at pattern 0's
+  values (Mike's pick), drop shared rows from the reports of patterns after the first,
+  or keep the scaled reading and document it. The review accepted Mike's pick. Only it
+  keeps two existing promises true: `reference/joint.md` says every pattern's report
+  lists the shared restraints, and `summarise_restraints` says the reported S_G is the
+  penalty the fit minimised. A second reviewer, shown the options without the pick,
+  chose the same.
+- *Measured by the review* (Windows 11, Python 3.12, the review bench's `[dev,jax]`
+  venv, #2234 and #2226 merged in turn onto `main` `445bee7de` as `e9480424b`). Fast
+  suite: 19232 passed, 369 skipped, 31 xfailed, 0 failed. Slow suite: 1034 passed, 28
+  skipped, 18 xfailed, 1 xpassed, 1 failed. The failure is
+  `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`,
+  which fails on Windows on plain `main` too. `tests.reader_output` exited 0. This
+  entry's PR ran only the docs checks.
+- *Gotcha, from the review.* `_held_restraint_values` swaps in pattern 0's values for
+  every row of that pattern's report. So a per-pattern restraint that read one of a
+  once-held restraint's paths would see pattern 0's value too. Nothing does today. The
+  only shared column that decodes differently per pattern is a size coefficient, and
+  only a `ValueRestraint` reads one. A new kind reading a size coefficient beside a
+  per-pattern parameter would meet it. WP-1942's cross-phase linear restraint (Mike's
+  open #1642) is the likeliest first. The note is not copied into WP-1942's
+  `### Inherited`: #1642 rewrites that section, so a copy would conflict with Mike's
+  open PR, and the review of #2234 already told him.
+- *Next.* Unchanged from 2026-12-13: task 6, then the two `### Inherited` entries.
 
 - **2026-12-20** — Mike's PR #2236 merged on 2026-12-20 as `7123f9b9a`, after
   review. It carries the follow-ups from the reviews of #1492. A restrained Jacobian
