@@ -1,6 +1,6 @@
 # WP-2408 — what a first trial of the agent tab and the live viewer found
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — the six defects fixed with tests; the handover is next
+Milestone: agent-access · Status: ✅ 2026-12-20 — six defects of the agent tab, attach() and the live viewer fixed with tests
 Depends on: —
 
 ## Goal
@@ -14,8 +14,9 @@ examples are fixed, each with a test that failed before the fix.
 then to try a series run and `--watch`, and flagged the dark-mode zoom box himself. A Claude session
 played the person in the browser and the agent from Python, on the fluorapatite example and on the
 seven synthetic LaB6 patterns of `examples/guides/_lab6_ramp.py` (repeated to 42 and 140 patterns).
-No open WP owned these. WP-2390, WP-2391 and WP-2392 are closed, and WP-2398's pull request (#2413)
-merged the same day with nobody holding its claim.
+WP-2390, WP-2391 and WP-2392 are closed. WP-2398's header still said in progress, but its pull
+request (#2413) had merged that day with every task ticked, so this handover closed it. Its
+non-goals exclude series, so defect 1 was never its, and defect 2 is general GUI chrome.
 
 What worked is not repeated here: attach, the report, the copy, both modes, Compare and its zoom,
 Decline and Go back with a reason, notes with their range, a fit with no proposal, and a watched
@@ -61,7 +62,7 @@ The trap above (WP-2341). The layout and the dead-agent question (WP-2409).
 - [x] Defect 2, with a browser test on each theme that holds a drag and measures the box's
       contrast against the plot (old fill: 1.17 light, 1.02 dark; new: about 1.24 and 1.30)
 - [x] Defects 3 to 6, each with an assertion in the existing tests
-- [ ] The handover
+- [x] The handover
 
 ## Acceptance
 
@@ -71,6 +72,42 @@ npm --prefix gui test && npm --prefix gui run check
 ```
 
 ## Handover log
+
+- **2026-12-20 (handover)** — An agent can now be watched and answered without the window misleading
+  either side. A long series in `rietx gui --watch` no longer freezes the window, a drag shows its
+  box on the dark theme, and the agent is told where `attach()` looked and that its printout is a
+  snapshot. The person is told whether the agent read a note or their answer. The trial also showed,
+  with numbers, the trap WP-2341 removes: an agent's `set_vary` before `fit()` did nothing, and it
+  proposed a fit 6 points of Rwp worse without a word.
+
+  *Done.* All six defects and their tests; the review's one accepted finding, below; WP-2398 closed.
+
+  *Review.* `/code-review high --fix` accepted one finding and fixed it: rounding a note's range had
+  turned a malformed `two_theta` (a string, a `null`, three numbers) into a 500. It is now refused by
+  name, with a test.
+
+  *Measured.* macOS arm64, Python 3.12, this worktree's `[dev]` venv with playwright 1.66.1 added, so
+  the browser tests ran instead of skipping, and the counts do not compare with a run without it.
+  Fast selection, before the encoding fix and the review fix: 19533 passed, 569 skipped, 31 xfailed,
+  1 failed (`test_portability.py`'s encoding check, on the new test's wrapper; fixed and run alone).
+  Touched GUI, attach, agent, manual and server files: 420 passed. vitest 1230 passed, svelte-check
+  no errors, ruff clean. Added tests, from one local junit run: the dark and light drag test 8.17 s
+  over 2 cases, the series race 0.71 s, the head's wording 0.00 s. The drag test sits in a browser
+  file, which CI does not run, so it joins no fast tail.
+
+  *Settled by Claude, checked blind* (`decision-check`, 2026-12-20; it picked the same in all five).
+  The lock sits inside the series reader, since four request routes reach it and the watcher's own
+  lock is held through a project open. The run reader is left as it is, since every caller already
+  holds a lock. A note's range is rounded where the server stores it, as tick positions are. The
+  attached window's printout says it was read once, rather than re-reading (a display reads fields).
+  New WPs rather than a fold, after closing WP-2398, whose tasks were done.
+
+  *Gotchas.* zsh does not split a command held in a variable (`G="git -C …"; $G add` fails); write
+  the script to a file. A test that wraps `open` must pass the mode literally, or the encoding check
+  in `test_portability.py` cannot see it is binary.
+
+  Next: none here. WP-2409 waits on the maintainer's eye. WP-2341's part A, PR #2129, conflicts with
+  main and is claimed by the 9db21f ghostshift, whose shift log says it closed at 18:45Z.
 
 - **2026-12-20** — filed and fixed in one session: no open WP owned these defects (see Source).
   The six fixes and their tests are on this branch. Next: the handover.
