@@ -902,18 +902,30 @@ class FullProfModel:
     #: 2001 manual has the count alone. ``None`` where the line has no more.
     pattern_flags: tuple | None = None
 
+    def _one_pattern(self, what: str) -> None:
+        """Refuse a per-pattern field on a multi-pattern file's own model,
+        whose control line is the common one and states no such field."""
+        if self.patterns:
+            raise FullProfPcrError(
+                f"{self.path or '<model>'}: {what} is stated once per pattern "
+                f"in this multi-pattern file (NPATT {len(self.patterns)}); "
+                f"read it on model.patterns[N], counted from 0")
+
     @property
     def job(self) -> int:
         """0 = X-ray CW, 1 = neutron CW. −1 (neutron TOF) is refused at read."""
+        self._one_pattern("Job")
         return int(self.control["job"])
 
     @property
     def lambda1(self) -> float | None:
         """The refinement's wavelength — **not** :attr:`lambda_slot` (trap 3)."""
+        self._one_pattern("Lambda1")
         return self.pattern.get("lambda1")
 
     @property
     def lambda2(self) -> float | None:
+        self._one_pattern("Lambda2")
         return self.pattern.get("lambda2")
 
     @property
@@ -924,6 +936,7 @@ class FullProfModel:
         of 2.077100, with codeword ``0.00`` so FullProf never used it. Read for
         provenance; :attr:`lambda1` is the wavelength.
         """
+        self._one_pattern("The zero-shift line's lambda slot")
         return self.zero_shift.get("lambda_slot")
 
     @property
@@ -1576,6 +1589,15 @@ _PHASE_COMMENT = re.compile(
 #: phase per pattern (manual p. 87, ``Current R_Bragg for Pattern# n_pat``).
 _COMMENT_PATTERN = re.compile(r"Pattern#\s*(\d+)")
 
+#: A further pattern's R_Bragg for the phase named on the comment line above,
+#: written as a comment line of its own:
+#: ``!                     ==> Current R_Bragg for Pattern#  2:     5.12``.
+#: Read in either spelling, since no FullProf-run multi-pattern file here
+#: settles which one FullProf writes.
+_PATTERN_BRAGG_CONTINUATION = re.compile(
+    r"^\s*!\s*==>\s*Current\s+R_Bragg\s+for\s+Pattern#\s*(\d+)\s*:\s*"
+    r"([-+0-9.eE]+)")
+
 
 def _title_keyword(title: str) -> str | None:
     """Which of LINE 1's two reserved words opens *title*: ``"COMM"``,
@@ -1647,6 +1669,12 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
             r_braggs.append((int(m.group(1)), float(m.group(2))))
             named = _COMMENT_PATTERN.search(text)
             bragg_patterns.append(int(named.group(1)) if named else None)
+        elif r_braggs and (m := _PATTERN_BRAGG_CONTINUATION.search(text)):
+            # A later pattern's R_Bragg for the same phase, on a line of its
+            # own without the `Data for PHASE number` prefix: it carries the
+            # phase number the comment above it states.
+            r_braggs.append((r_braggs[-1][0], float(m.group(2))))
+            bragg_patterns.append(int(m.group(1)))
 
     data = [_Line(number=i + 1, text=stripped, raw=raw_lines[i])
             for i, stripped in ((i, _strip(text)) for i, text in enumerate(raw_lines))
@@ -3998,6 +4026,7 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
     block are those of the phases it built. Without it the file's own space
     group is resolved, and ``Nor = 1`` is taken to build the March block.
     """
+    model._one_pattern("Each Nre limit's landing")
     readings: list[LimitReading] = []
     nuclear = model.nuclear_phases
     for limit in model.parameter_limits:
@@ -4795,13 +4824,13 @@ def _select_pattern(model: FullProfModel, dataset: int | None) -> FullProfModel:
                 f".pcr, whose one pattern is dataset=0 or no dataset= at all")
         return model
     n = len(model.patterns)
-    if dataset is None and n == 1:
-        return model.patterns[0]
     named = "; ".join(
         f"dataset={k}: Pattern# {k + 1}, {view.data_file or 'no data file named'}"
         f" ({'neutron' if view.job == 1 else 'X-ray'}, "
         f"{len(view.phases)} phase{'s' if len(view.phases) != 1 else ''})"
         for k, view in enumerate(model.patterns))
+    if dataset is None and n == 1:
+        dataset = 0
     if dataset is None:
         raise FullProfPcrError(
             f"{where}: this file refines {n} patterns jointly (NPATT {n}), and "
@@ -4812,7 +4841,16 @@ def _select_pattern(model: FullProfModel, dataset: int | None) -> FullProfModel:
         raise FullProfPcrError(
             f"{where}: dataset={dataset!r} names none of this file's {n} "
             f"patterns, which are counted from 0: {named}.")
-    return model.patterns[dataset]
+    view = model.patterns[dataset]
+    if not view.phases:
+        # The single-pattern reader refuses Nph < 1 at read; here the count
+        # is the phases whose JCONTR names this pattern, known only after
+        # every phase is read.
+        raise FullProfPcrError(
+            f"{where}: dataset={dataset} (Pattern# {dataset + 1}) has no phase "
+            f"contributing to it (every phase's JCONTR is 0 there), so it "
+            f"states no model to build: {named}.")
+    return view
 
 
 def _fmt(v: float) -> str:

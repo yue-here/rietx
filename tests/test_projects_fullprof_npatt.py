@@ -315,6 +315,41 @@ def test_a_time_of_flight_pattern_is_refused_naming_it(tmp_path):
         read_fullprof_pcr(_write(tmp_path, "tof.pcr", text))
 
 
+def test_a_later_patterns_r_bragg_on_its_own_comment_line_is_read(tmp_path):
+    """A pattern's R_Bragg may follow the phase's first comment on a line of
+    its own, without the ``Data for PHASE number`` prefix; it is read as that
+    phase's, not dropped and not miscounted."""
+    text = _joint().replace(
+        "!  Data for PHASE number:   1  ==> Current R_Bragg for Pattern#  2",
+        "!                                ==> Current R_Bragg for Pattern#  2")
+    model = read_fullprof_pcr(_write(tmp_path, "cont.pcr", text))
+    reference = read_fullprof_pcr(_write(tmp_path, "joint.pcr", _joint()))
+    assert [[p.r_bragg for p in v.phases] for v in model.patterns] == [
+        [p.r_bragg for p in v.phases] for v in reference.patterns]
+
+
+def test_the_files_own_model_refuses_a_per_pattern_field(tmp_path):
+    """The multi-pattern file's own control line is the common one, so a
+    field each pattern states for itself names ``patterns`` rather than
+    raising a KeyError or reading as None."""
+    from rietx.io.projects.fullprof import limit_readings
+    model = read_fullprof_pcr(_write(tmp_path, "joint.pcr", _joint()))
+    for read in (lambda: model.job, lambda: model.lambda1,
+                 lambda: model.lambda_slot, lambda: limit_readings(model)):
+        with pytest.raises(FullProfPcrError, match=r"model\.patterns\[N\]"):
+            read()
+    assert [v.job for v in model.patterns] == [1, 0]
+
+
+def test_a_pattern_no_phase_contributes_to_refuses_a_build(tmp_path):
+    """The single-pattern reader refuses Nph < 1; a pattern whose JCONTR is 0
+    for every phase is that file, refused when it is selected."""
+    model = read_fullprof_pcr(_write(tmp_path, "joint.pcr", _joint()))
+    model.patterns[0].phases.clear()
+    with pytest.raises(FullProfPcrError, match=r"dataset=0 .* no phase"):
+        to_structure(model, dataset=0)
+
+
 def test_an_r_bragg_comment_naming_no_pattern_is_refused(tmp_path):
     text = _joint().replace("R_Bragg for Pattern#  2:     3.10", "R_Bragg:     3.10")
     with pytest.raises(FullProfPcrError, match=r"names no pattern"):
