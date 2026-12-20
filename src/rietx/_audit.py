@@ -9488,8 +9488,7 @@ ROWS: tuple[Row, ...] = (
                   "(Acta Cryst. A66, 558) to every printed digit, \"average\" reads them x0.9890; "
                   "LaMnO3 Pnma on a 3.9 A parent, \"parent\" reads x0.99087 of \"average\".  "
                   "Dissenter: a user whose parent has no measured cell (a virtual one such as LaMnO3 at 300 K), "
-                  "whose guessed edge rescales every amplitude, and who wants \"average\".  "
-                  "The kind of ambiguity is the maintainer's"),
+                  "whose guessed edge rescales every amplitude, and who wants \"average\"."),
         grounds=("The stated parent cell is what AMPLIMODES measures amplitudes in (Orobengoa et al. "
                  "2009 p. 822: an unstrained parent lattice), and \"average\" is one keyword away for a "
                  "parent with no measured cell.  Whether the stated cell was measured is outside the "
@@ -9505,7 +9504,7 @@ ROWS: tuple[Row, ...] = (
                   "Orobengoa et al. 2009, J. Appl. Cryst. 42, 820, pp. 826-827: the tolerance "
                   "length limits the allowed atomic displacements, and \"reasonable values will "
                   "rarely exceed 1 A\".  Dissenter: a large-amplitude child (an ordered tilt over 1 A "
-                  "on a light atom) that a lower cap refuses.  The value 1.5 is the maintainer's"),
+                  "on a light atom) that a lower cap refuses."),
         grounds=("Orobengoa et al. 2009 pp. 826-827 give \"rarely exceed 1 A\" for the tolerance length; "
                  "the value 1.5 is rietx's own.  Measured by a census of the largest pairing distance "
                  "(the figure compared with the tolerance, before the mean shift) over three structure "
