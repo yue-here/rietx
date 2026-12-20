@@ -1194,8 +1194,11 @@ constructions shrank, as in 0.16 → 0.17: a label such as ``O(1)``, ``C1'``,
 ``O 1``, ``Fe3+`` or ``Ö1``, accepted before, now raises ``ValidationError``.
 The rule replaces a shorter refuse-list (``.``, ``*``, ``?``, ``[``, ``]``,
 digits only, empty; PR #2183), which with the repeated-label refusal (PR #1956)
-landed without a note here. **Already-written documents are unaffected**: a
+landed without a note here. **An already-written document still opens**: a
 stored history skips the check and says so as
-``HISTORY_ATOM_REFERENCES_KEPT``. Every structure reader renames such a label
+``HISTORY_ATOM_REFERENCES_KEPT``. Its values, vary flags and fits work as
+before, but ``Refinement.edit`` refuses a structure holding such a label until
+the label is renamed, as the 2026-11-03 ruling has it (only a new write is
+refused). Every structure reader renames such a label
 (each other character becomes ``_``) and reports it as
 ``ATOM_LABELS_RENAMED``, so a file from another program still reads.

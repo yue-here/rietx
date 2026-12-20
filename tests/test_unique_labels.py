@@ -118,9 +118,14 @@ def _dot_in_a_label(phase: dict) -> None:
     phase["atoms"][1]["label"] = "O1.a"
 
 
+def _brackets_in_a_label(phase: dict) -> None:
+    phase["atoms"][1]["label"] = "O(1)"
+
+
 @pytest.mark.parametrize("edit, said", [
     (_repeat_a_label, "more than once"),
     (_dot_in_a_label, "segment of a parameter path"),
+    (_brackets_in_a_label, "segment of a parameter path"),
     (_tether_past_the_end, "references atom_j="),
 ])
 def test_a_stored_history_breaking_the_rule_opens_with_a_warning(
@@ -131,6 +136,23 @@ def test_a_stored_history_breaking_the_rule_opens_with_a_warning(
     (note,) = [d for d in notes if d.code == "HISTORY_ATOM_REFERENCES_KEPT"]
     assert note.level == "info" and said in note.message
     assert tree.head is not None
+
+
+def test_a_label_off_the_allow_list_in_a_stored_history_takes_values_not_edits(
+        tmp_path, pattern_file):
+    """A project written before the allow-list keeps ``O(1)``: a value and a
+    vary flag still change, and a structure edit refuses, naming the label,
+    until it is renamed (only a new write is refused; Yue, 2026-11-03)."""
+    path = _project_with_stored(tmp_path, pattern_file, _brackets_in_a_label)
+    ref = rx.Project.open(path).refinement
+    ref.set_values({"phases.0.atoms.1.biso": 0.7})
+    assert ref.structure.phases[0].atoms[1].biso.value == pytest.approx(0.7)
+    with pytest.raises(ValueError, match=r"'O\(1\)' holds '\(' '\)'"):
+        ref.edit(structure=ref.structure.model_copy(deep=True))
+    renamed = ref.structure.model_copy(deep=True)
+    renamed.phases[0].atoms[1].label = "O1"
+    ref.edit(structure=renamed)
+    assert ref.structure.phases[0].atoms[1].label == "O1"
 
 
 def test_a_project_holding_a_repeated_label_fits_from_its_head(tmp_path, pattern_file):
