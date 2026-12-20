@@ -1400,19 +1400,22 @@ def _parent_actions(parent, ref: _Reference, big, small) -> list[tuple[np.ndarra
     invariant subspaces are the modes (Perez-Mato, Orobengoa & Aroyo 2010,
     *Acta Cryst.* A**66**, 558, eqs. 3–4).
 
+    A mode field is periodic on the child lattice, so g·u depends on
+    g = {R|t} only through its coset {R|t + RΔ}, Δ in the child lattice:
+    ``_permutation`` is the same on every operation of one coset, and can
+    differ between {R|t} and {R|t + Δ} when R does not keep the child lattice.
     The set is every listed parent operation (centrings included) combined
     with each integer vector modulo the child lattice, one action per distinct
-    (rotation, permutation).  It is a spanning set, not a minimal one: a parent
-    operation whose rotation does not keep the child lattice reaches the same
-    action through several listed operations, so Fm-3m → P2₁/n has 96 actions
-    where one representative per coset of the child lattice gives 80.  Every
-    result that reads the set (the ``parent_invariant`` flag, the seed's
-    stabiliser order against |H|, the statement's amplitudes) is the same under
-    either, so the extra actions cost time and change nothing; that is what
-    ``test_the_action_set_is_a_spanning_set_with_the_coset_representatives_alone_giving_the_same_outputs``
-    pins.  Keeping only the operations whose rotation keeps the child lattice
-    is wrong: it drops actions that no kept one reaches, and a non-identity Γ
-    mode of a supercell or sub-cell child is then flagged ``parent_invariant``.
+    (rotation, permutation).  On Fm-3m → P2₁/n that is one action per coset,
+    96 = |G| × |det P| (192 listed operations × ½), all distinct, although 32
+    of the 48 rotations move the child lattice.  The integer vectors are
+    distinct modulo the child lattice but not always modulo its image under R,
+    so where a primitive parent's rotation moves the child lattice some cosets
+    go unreached (Pm-3m with P = diag(2, 1, 1): 64 of 96).  The results that
+    read the set are the ``parent_invariant`` flag and the seed's stabiliser
+    order against |H|.  Keeping only the operations whose rotation keeps the
+    child lattice is wrong: it drops actions that no kept one reaches, and on
+    Fm-3m → P2₁/n the S6 k = 0 field is then flagged ``parent_invariant``.
     """
     inv = np.linalg.inv(big)
     rot_g, tran_g = _operations(_group(parent))

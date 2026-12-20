@@ -17,12 +17,18 @@ What is pinned, and against what:
 * **The amplitudes.**  The statement's modes, summed per irrep, return
   ``mode_amplitudes``' A_τ on the same parent, child and transform: that route
   never needed the lost translations, so it is the reference (Yue, #2026).
-* **The cases.**  Fm-3m → P2₁/n (the issue's double perovskite, |det P| = ½),
-  and the primitive cell of an I, a C and an R (hexagonal axes) parent with a
-  P1 child, where every parent rotation keeps the child lattice, so the
-  actions number |G| × |det P| exactly.  A primitive parent's list is the
-  integer box walk, unchanged; and one F cell whose classes the box does not
-  all reach pins the completing walk.
+* **The actions.**  A mode field is periodic on the child lattice, so an
+  operation acts through its coset {R|t + RΔ}, Δ in the child lattice, and
+  a complete set holds |G| × |det P| actions, one per coset.  Keeping only the
+  rotations that keep the child lattice is the negative arm: it flags a
+  non-identity field ``parent_invariant``.
+* **The cases.**  Fm-3m → P2₁/n (the issue's double perovskite, |det P| = ½,
+  32 of 48 rotations moving the child lattice), and the primitive cell of an
+  I, a C and an R (hexagonal axes) parent with a P1 child, where every parent
+  rotation keeps the child lattice.  A primitive parent's list is the integer
+  box walk, unchanged; and one F cell whose classes the box does not all reach
+  pins the completing walk.  Pm-3m with P = diag(2, 1, 1) reaches 64 of its 96
+  cosets, and is pinned as a strict xfail until the set is completed.
 
 Every structure here is synthetic: ideal parent positions nudged by hand.
 """
@@ -165,17 +171,97 @@ def test_a_centred_parents_sub_conventional_child_is_stated_with_mode_amplitudes
     assert len(D.amplitude_action(statement.phase).operations) > 0  # the same list, from the record
 
 
-@pytest.mark.parametrize("name", ["I", "C", "R"])
-def test_in_a_centred_parents_primitive_cell_the_actions_are_the_whole_parent_group(name):
-    """Every rotation keeps the child lattice here, so G acts faithfully: |G| × |det P|."""
-    parent, child, transform = _case(name)
+def _lattice_keeping(actions):
+    """The actions whose child-frame rotation is an integer matrix: R keeps the child lattice."""
+    return [a for a in actions if float(np.abs(a[0] - np.rint(a[0])).max()) < 1e-9]
+
+
+def _primitive_parent_moved_lattice():
+    """Pm-3m, P = diag(2, 1, 1): a primitive parent whose rotations mostly move the child lattice."""
+    parent = _phase("parent", "P m -3 m", _cell(4.0, 4.0, 4.0), [
+        _atom("Cu", "Cu", (0, 0, 0)), _atom("O", "O", (0.2, 0, 0))])
+    transform = ([[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [0, 0, 0])
+    return parent, _p1_child(parent, transform), transform
+
+
+@pytest.mark.parametrize("name", [
+    "F", "I", "C", "R",
+    pytest.param("Pm", marks=pytest.mark.xfail(
+        strict=True, raises=AssertionError,
+        reason="the integer vectors modulo the child lattice are not distinct modulo its "
+               "image under every rotation, so 32 of the 96 cosets go unreached")),
+])
+def test_the_actions_are_one_per_coset_of_the_child_lattice(name):
+    """|G| × |det P| actions: one per coset {R|t + RΔ}, Δ in the child lattice.
+
+    In the I, C and R primitive cells every rotation keeps the child lattice;
+    in Fm-3m → P2₁/n 32 of the 48 rotations move it, and the count is still
+    |G| × |det P| = 192 × ½.  ``amplitude_action`` keeps only the rotations
+    that keep the child lattice, so its count is that subset's.
+    """
+    parent, child, transform = _primitive_parent_moved_lattice() if name == "Pm" else _case(name)
     big, small = (np.asarray(x, dtype=float) for x in transform)
     rot, _ = D._operations(D._group(parent))
     basis, ref = D._distortion_basis(parent, child, transform, "average")
     expected = round(len(rot) * abs(np.linalg.det(big)))
-    assert len(D._parent_actions(parent, ref, big, small)) == expected
+    whole = D._parent_actions(parent, ref, big, small)
+    assert len(whole) == expected
     statement = D.displacive_statement(parent, child, transform)
-    assert len(D.amplitude_action(statement.phase).operations) == expected
+    assert len(D.amplitude_action(statement.phase).operations) == len(_lattice_keeping(whole))
+    if name == "F":
+        assert (len(whole), len(_lattice_keeping(whole))) == (96, 32)
+
+
+def test_the_permutation_depends_on_an_operation_only_through_its_coset_of_the_child_lattice():
+    """Fm-3m → P2₁/n: ``_permutation`` is unchanged by t → t + RΔ for every operation
+    and child basis vector Δ, and t → t + Δ changes it, for rotations that move the
+    child lattice only.
+
+    A mode field is periodic on the child lattice, so g·u depends on g only
+    through g composed with a child translation applied first, {R|t + RΔ}.
+    """
+    parent, child, transform = _double_perovskite()
+    big, small = (np.asarray(x, dtype=float) for x in transform)
+    _, ref = D._distortion_basis(parent, child, transform, "average")
+    inv = np.linalg.inv(big)
+    rot, tran = D._operations(D._group(parent))
+    moved_by_left_shift = set()
+    for r, t in zip(rot, tran):
+        keeps = float(np.abs(inv @ r @ big - np.rint(inv @ r @ big)).max()) < 1e-9
+        perm = D._permutation(r, t, ref, inv, small)
+        for delta in big.T:
+            right = D._permutation(r, t + r.astype(float) @ delta, ref, inv, small)
+            assert np.array_equal(right, perm)
+            left = D._permutation(r, t + delta, ref, inv, small)
+            if not np.array_equal(left, perm):
+                assert not keeps  # a rotation that keeps the child lattice: RΔ' = Δ
+                moved_by_left_shift.add(r.tobytes())
+    assert moved_by_left_shift  # the positive arm: the side the shift is applied on matters
+
+
+def test_keeping_only_the_lattice_keeping_actions_flags_a_non_identity_field_parent_invariant():
+    """Fm-3m → P2₁/n: the S6 k = 0 field is moved by the whole set and fixed by the 32
+    actions whose rotation keeps the child lattice; the statement's flags are the whole set's."""
+    parent, child, transform = _double_perovskite()
+    big, small = (np.asarray(x, dtype=float) for x in transform)
+    basis, ref = D._distortion_basis(parent, child, transform, "average")
+    whole = D._parent_actions(parent, ref, big, small)
+    kept = _lattice_keeping(whole)
+    assert len(kept) < len(whole)
+
+    def invariant(v, actions):
+        scale = max(float(np.abs(v).max()), 1e-300)
+        return all(float(np.abs(D._act(a, v) - v).max()) <= D._RANK_TOL * scale for a in actions)
+
+    labels = [a.label for a in parent.atoms]
+    rows = [(comp.irrep, tuple(comp.k), v) for comp in basis.components
+            for _, v in D._site_modes(comp, ref, labels, D._whitener(basis))]
+    wrong = [(irrep, k) for irrep, k, v in rows if invariant(v, kept) and not invariant(v, whole)]
+    assert wrong == [("S6", ("0", "0", "0"))]
+    statement = D.displacive_statement(parent, child, transform)
+    flags = {(m.irrep, tuple(m.k), m.parent_invariant) for m in statement.phase.distortion_modes.modes}
+    assert ("S6", ("0", "0", "0"), False) in flags
+    assert ("S6", ("0", "0", "0"), True) not in flags
 
 
 def _box_walk(big) -> list[np.ndarray]:
@@ -250,70 +336,3 @@ def test_a_six_decimal_approximation_of_thirds_is_refused_at_once(decimals):
     exact = np.asarray(transform[0], dtype=float)
     assert len(D._lost_translations(exact, D._centrings(rot, tran))) >= 1
 
-
-def _coset_representatives(parent, ref, big, small):
-    """One operation per rotation and per class of the parent lattice modulo the child's.
-
-    The classes are the integer vectors and the centrings, taken together and
-    reduced modulo the child lattice; ``_parent_actions`` instead combines every
-    listed operation (the centrings among them) with the integer classes.
-    """
-    inv = np.linalg.inv(big)
-    rot, tran = D._operations(D._group(parent))
-    centrings = D._centrings(rot, tran)
-    classes: dict[tuple, np.ndarray] = {}
-    for z in D._lost_translations(big, centrings):
-        for c in centrings:
-            v = np.asarray(z, float) + np.asarray(c, float)
-            classes.setdefault(tuple(np.round(D._wrap(inv @ v), 6)), v)
-    first: dict[bytes, tuple] = {}
-    for r, t in zip(rot, tran):
-        first.setdefault(r.tobytes(), (r, t))
-    seen: dict[tuple, tuple] = {}
-    for r, t in first.values():
-        rc = inv @ r.astype(float) @ big
-        for v in classes.values():
-            perm = D._permutation(r, t + v, ref, inv, small)
-            seen.setdefault((r.tobytes(), perm.tobytes()), (rc, perm))
-    return list(seen.values())
-
-
-def test_the_action_set_is_a_spanning_set_with_the_coset_representatives_alone_giving_the_same_outputs():
-    """Fm-3m → P2₁/n: 96 actions, 80 one-per-coset, and no output depends on which.
-
-    The outputs read off the set are each mode field's ``parent_invariant``
-    flag and the stabiliser order the seed is checked against |H|; both are
-    compared on the 96 and on the 80, and every one of the 96 maps each mode
-    field to the image some representative gives.
-    """
-    parent, child, transform = _double_perovskite()
-    big, small = (np.asarray(x, dtype=float) for x in transform)
-    basis, ref = D._distortion_basis(parent, child, transform, "average")
-    whole = D._parent_actions(parent, ref, big, small)
-    reps = _coset_representatives(parent, ref, big, small)
-    assert (len(whole), len(reps)) == (96, 80)
-
-    labels = [a.label for a in parent.atoms]
-    fields = [v for comp in basis.components
-              for _, v in D._site_modes(comp, ref, labels, D._whitener(basis))]
-    assert fields
-
-    def invariant(v, actions):
-        scale = max(float(np.abs(v).max()), 1e-300)
-        return all(float(np.abs(D._act(a, v) - v).max()) <= D._RANK_TOL * scale for a in actions)
-
-    assert [invariant(v, whole) for v in fields] == [invariant(v, reps) for v in fields]
-    assert not all(invariant(v, whole) for v in fields)  # a positive arm: the flags can differ
-    for v in fields:
-        images = [D._act(a, v) for a in reps]
-        for a in whole:
-            image = D._act(a, v)
-            assert any(np.allclose(image, other, atol=1e-12) for other in images)
-
-    statement = D.displacive_statement(parent, child, transform)
-    n_h = len(D._operations(D._group(child))[0])
-    seed = np.tensordot(
-        np.array([m.amplitude.value for m in statement.phase.distortion_modes.modes]),
-        np.array(fields), axes=1)
-    assert D._stabiliser_order(seed, whole) == n_h
-    assert D._stabiliser_order(seed, reps) == n_h
