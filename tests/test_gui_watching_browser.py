@@ -24,6 +24,7 @@ from tests.test_refine_synthetic import synthesize
 playwright = pytest.importorskip("playwright")
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
 
+from tests.test_gui_bottom_panel_browser import _lined_up  # noqa: E402
 from tests.test_watch_browser import _chromium  # noqa: E402
 
 pytestmark = pytest.mark.xdist_group("gui-watching")
@@ -60,12 +61,15 @@ def opened(tmp_path, browser):
     """Opens a page on a watched path, and fails the test on any refused request."""
     closing, refused = [], []
 
-    def open_(path, width=1440, height=900):
+    def open_(path, width=1440, height=900, scale=1, **settings):
         session = WatchSession(path, state_dir=tmp_path / "state", poll=0.1)
+        if settings:
+            session.settings_patch({"ui": settings})
         httpd = build_server(session, port=0)
         threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02},
                          daemon=True).start()
-        page = browser.new_page(viewport={"width": width, "height": height})
+        page = browser.new_page(viewport={"width": width, "height": height},
+                                device_scale_factor=scale)
         page.on("response", lambda r: refused.append((r.status, r.request.method, r.url))
                 if r.status == 403 or r.status >= 500 else None)
         page.on("pageerror", lambda e: refused.append(("script", str(e))))
@@ -330,3 +334,39 @@ def test_the_top_bar_holds_its_words_in_a_narrow_window(opened, agent, tmp_path,
       }).map((e) => e.className);
     }""")
     assert out == []
+
+
+@pytest.mark.parametrize("density", ["reading", "compact"])
+def test_both_bars_keep_one_baseline(opened, agent, tmp_path, pattern_file, density):
+    """`gui/STYLE.md` § Type: words in a row share one baseline, and an icon beside
+    them is centred on their capitals. In both states the top bar has, and while a
+    fit runs, when the status bar has Stop."""
+    root = tmp_path / "sample.rex"
+    _project(root, pattern_file)
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    page = opened(root, scale=2, density=density)
+    expect(_status(page)).to_contain_text("Last fit finished", timeout=WAIT)
+    for bar in ("header.topbar", "footer.statusbar"):
+        assert len(_lined_up(page, bar, f"following, {bar}")) >= 2
+    page.get_by_role("button", name="Show the console").click()
+    _tab(page, "History").click()
+    page.locator(".history [data-node]").nth(2).get_by_role("button", name="Show", exact=True).click()
+    expect(page.get_by_role("button", name="Back to live")).to_be_visible(timeout=WAIT)
+    assert len(_lined_up(page, "header.topbar", "an older step")) >= 4
+    # the stage is held as it starts, so the words stand still to be measured
+    agent.start("p.fit(events=lambda e: e['kind'] == 'stage_start' and time.sleep(4))")
+    expect(page.get_by_role("button", name="Stop", exact=True)).to_be_enabled(timeout=WAIT)
+    page.wait_for_timeout(500)
+    _lined_up(page, "footer.statusbar", "running")
+    page.get_by_role("button", name="Stop", exact=True).click()
+    ask = page.get_by_role("menuitem", name="Stop the other process")
+    # nothing in this menu takes a tick, so its words start where its padding ends
+    inset = ask.evaluate("""(row) => {
+      const words = document.createRange();
+      words.selectNodeContents(row.querySelector('.label'));
+      const r = row.getBoundingClientRect(), w = words.getBoundingClientRect();
+      return [w.left - r.left, r.right - w.right];
+    }""")
+    assert inset[0] <= 10.5 and inset[1] >= inset[0] - 0.5, inset
+    ask.click()
+    assert agent.answer() == "RefinementCancelled"
