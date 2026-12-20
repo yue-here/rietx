@@ -125,6 +125,22 @@ follow-up"). The ruling's measurements are on the issue.
       recorded flat axis to < 1e-6°; `MomentEvidence.phase` names the parent setting, the
       transform and BNS 2.7; #599's named control keeps its own-cell wording and numbers. This
       changes what a fit prints, so the texts go to the maintainer before merge.
+      *Landed in part, 2026-12-19.* `report/magnetic._phase_label` names a `parent_cell`
+      phase "NiO (2a,a+b,a+c;0,0,0): child of R -3 m:R (trigonal) by (2a,a+b,a+c;0,0,0),
+      magnetic group BNS 2.7 (triclinic)": its own name, then the ruling's sentence, each
+      group with its crystal system (the magnetic group's read from the space-group type its
+      BNS number leads with). The flat-axis note reads "about [1, 1, 1] of the R -3 m:R
+      parent ([-0.5, 1, 1] in this cell)"; the child's [uvw] is the unit-axis vector divided
+      by the edges, and the parent's is P·[uvw]. Mike's tests 1-3 are
+      `test_a_parent_cell_moment_is_stated_in_the_parents_frame`; test 4 is the #599 control
+      in `tests/test_magnetic.py`, which now also pins its own name. *Not done:* the
+      direction in `MOMENT_ANGLE_STATIONARY`. That message names an angle's value ("the
+      direction at 1.5708"), never a [uvw], and stating one needs each site's moment frame at
+      its three call sites (`refine.py`, `joint.py`, `strategy/parameter_interval.py`); it
+      did not fire on the NiO child's fit. #1576's warning has not landed. *Open for Mike:*
+      the printed texts above, whose form (the phase's own name kept in front, the systems
+      in parentheses, no backticks) is this runner's reading of his examples. A drafted
+      comment is in the handover entry.
 
 **Ruled by the maintainer, 2026-11-21** (a GUI panel question, which #1075 leaves with the maintainer).
 

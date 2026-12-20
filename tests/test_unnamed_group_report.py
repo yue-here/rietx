@@ -182,7 +182,9 @@ def test_report_returns_with_every_section(build, label, system):
     assert report.identifiability is not None
     assert report.abstained_reason is None
     if build is _nio_child:
-        assert [m.phase for m in report.magnetic] == [build().name]
+        assert [m.phase for m in report.magnetic] == [
+            f"{build().name}: child of R -3 m:R (trigonal) by "
+            "(2a,a+b,a+c;0,0,0), magnetic group BNS 2.7 (triclinic)"]
     assert str(report)
     from rietx.viz.plots import plot_result
 
@@ -258,3 +260,60 @@ def test_the_gui_facts_are_the_operators_own(case):
     bad = phase.model_copy(update={"space_group": "P q -7 z",
                                    "symmetry_operations": None})
     assert "error" in phase_facts(bad, 0)
+
+
+@functools.lru_cache(maxsize=1)
+def _nio_moment_fit():
+    """The NiO child with its moment free: the fit holds a flat combination."""
+    phase = _nio_child()
+    inst = rx.Instrument.constant_wavelength_neutron(NEUTRON)
+    truth = rx.Refinement(Structure(phases=[phase.model_copy(deep=True)]),
+                          inst.model_copy(deep=True), history=False)
+    y = np.asarray(truth.predict(TWO_THETA))
+    rng = np.random.default_rng(2221)
+    pattern = rx.PatternData(
+        two_theta=TWO_THETA.tolist(),
+        intensity=rng.poisson(y / y.max() * 2e4 + 50.0).astype(float).tolist())
+    ref = rx.Refinement(Structure(phases=[phase.model_copy(deep=True)]),
+                        inst.model_copy(deep=True), history=False)
+    free = ["phases.*.scale", "instrument.background.c*"]
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", free),
+        rx.Stage("moment", [*free, "phases.*.atoms.*.moment.*"])])
+    result = ref.fit(pattern, plan=plan, telemetry=False)
+    return ref, result
+
+
+def test_a_parent_cell_moment_is_stated_in_the_parents_frame():
+    """Mike's tests (a) 1-3 on #1688, on the NiO ``R -3 m:R`` child.
+
+    The note names the parent's lattice direction first and this cell's
+    beside it; the child's [uvw] taken through the direct-lattice matrix lies
+    on the stage's recorded flat axis; the row's phase names the parent
+    setting, the transform and BNS 2.7, each with its crystal system.
+    """
+    from rietx.crystallography.adp import cartesian_basis
+
+    ref, result = _nio_moment_fit()
+    site = "phases.0.atoms.0"
+    stage = result.stages[-1]
+    assert site in stage.moment_flat_axes and stage.moment_turned == [site]
+    row = ref.report().magnetic[0]
+    assert ("about [1, 1, 1] of the R -3 m:R parent ([-0.5, 1, 1] in this "
+            "cell)") in row.note, row.note
+    assert "(crystal axes)" not in row.note
+    assert row.phase.endswith(": child of R -3 m:R (trigonal) by "
+                              "(2a,a+b,a+c;0,0,0), magnetic group BNS 2.7 "
+                              "(triclinic)"), row.phase
+
+    cell = ref.fitted_structure.phases[0].cell
+    lengths = np.array([cell.a.value, cell.b.value, cell.c.value])
+    # columns are the direct lattice vectors, so r = M·[uvw]
+    m = cartesian_basis(*lengths, cell.alpha.value, cell.beta.value, cell.gamma.value)
+    printed = m @ np.array([-0.5, 1.0, 1.0])
+    # the flat axis is in magCIF unit-axis components: each multiplies a/|a|
+    axis = m @ (np.asarray(stage.moment_flat_axes[site]) / lengths)
+    # atan2 of |a × b| and |a · b|: arccos loses the angle near 1 to rounding
+    angle = np.degrees(np.arctan2(np.linalg.norm(np.cross(printed, axis)),
+                                  abs(printed @ axis)))
+    assert angle < 1e-6, angle

@@ -115,7 +115,7 @@ def analyse_moments(model, values, structure=None, *,
         msites = getattr(cp, "magnetic", None)
         if msites is None:
             continue
-        phase_name = (structure.phases[ip].name if structure is not None
+        phase_name = (_phase_label(structure.phases[ip]) if structure is not None
                       else f"phases.{ip}")
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
@@ -572,6 +572,77 @@ def moment_unsupported_diagnostics(parameters) -> list[Diagnostic]:
                     "the data cannot see the moment's sign."))]
 
 
+def _parent_of(structure, ip: int):
+    """The phase's ``parent_cell`` record, or ``None``."""
+    if structure is None or ip >= len(structure.phases):
+        return None
+    return getattr(structure.phases[ip], "parent_cell", None)
+
+
+def _system_of_number(number: int) -> str:
+    import gemmi
+
+    return gemmi.find_spacegroup_by_number(number).crystal_system_str()
+
+
+def _phase_label(phase) -> str:
+    """The phase as a moment row names it (ruled by Mike on #1688, (a) 1).
+
+    A phase stating its cell through a parent is named by the parent's
+    tabulated setting and the transform, and its magnetic group by the BNS
+    number, each with its own crystal system: the system read from the child's
+    operators is the parent's, and the magnetic group's can differ (BNS 2.7,
+    P_S-1, is triclinic under a trigonal parent).  The magnetic group's system
+    is that of the space-group type its BNS number leads with.  A phase without
+    ``parent_cell`` keeps its own name.
+    """
+    parent = getattr(phase, "parent_cell", None)
+    if parent is None:
+        return phase.name
+    from ..crystallography.symmetry import get_spacegroup
+
+    text = (f"{phase.name}: child of {parent.space_group} "
+            f"({get_spacegroup(parent.space_group).crystal_system_str()}) by "
+            f"({parent.transform})")
+    block = getattr(phase, "magnetic_symmetry", None)
+    bns = getattr(block, "bns_number", None) if block is not None else None
+    if bns:
+        text += (f", magnetic group BNS {bns} "
+                 f"({_system_of_number(int(str(bns).split('.')[0]))})")
+    return text
+
+
+def _lattice_direction(unit_axis, cell) -> np.ndarray:
+    """A direction in magCIF unit-axis components as a lattice direction [uvw].
+
+    The components multiply a/|a|, b/|b|, c/|c|, so the lattice coordinates
+    are each divided by its edge.  Scaled so the largest |entry| is 1.
+    """
+    x = np.asarray(unit_axis, dtype=np.float64) / np.asarray(cell[:3], dtype=np.float64)
+    return x / float(x[int(np.argmax(np.abs(x)))])
+
+
+def _parent_direction(child_uvw, transform: str) -> np.ndarray:
+    """The child's lattice direction [uvw] in the parent's axes: x = P·x′.
+
+    The transform's columns are the child's axes in the parent's, so a direct
+    lattice vector's coordinates go back through P itself (International
+    Tables for Crystallography, Vol. A (2016), §1.5.1.2).  Scaled so the
+    largest |entry| is 1.
+    """
+    from ..crystallography.magnetic.operators import parse_transform
+
+    p_matrix, _ = parse_transform(transform)
+    x = np.array([[float(c) for c in row] for row in p_matrix]) @ np.asarray(
+        child_uvw, dtype=np.float64)
+    return x / float(x[int(np.argmax(np.abs(x)))])
+
+
+def _uvw(x) -> str:
+    """``[1, 1, 1]``: four significant figures, no negative zero."""
+    return "[" + ", ".join(f"{float(c) + 0.0:.4g}" for c in x) + "]"
+
+
 def _rad(x: float) -> str:
     """An angle in radians to four decimals, with no negative zero."""
     return f"{round(x, 4) + 0.0:.4f}"
@@ -634,10 +705,21 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
         denom = math.sqrt(max(float(u @ g @ u) * float(m @ g @ m), 0.0))
         psi = (math.degrees(math.acos(min(abs(float(u @ g @ m)) / denom, 1.0)))
                if denom > 0.0 else float("nan"))
-        axis_text = (f"the rotation of the moment about "
-                     f"[{', '.join(f'{c:.3g}' for c in shown)}] (crystal "
-                     f"axes) on this site, which this frame splits across "
-                     f"polar and azimuth")
+        parent = _parent_of(structure, ip)
+        if parent is None:
+            axis_text = (f"the rotation of the moment about "
+                         f"[{', '.join(f'{c:.3g}' for c in shown)}] (crystal "
+                         f"axes) on this site, which this frame splits across "
+                         f"polar and azimuth")
+        else:
+            # ruled by Mike on #1688, (a) 2: the parent's lattice direction
+            # first, this cell's beside it; the unit-axis vector is neither
+            child = _lattice_direction(u, cell)
+            axis_text = (f"the rotation of the moment about "
+                         f"{_uvw(_parent_direction(child, parent.transform))} "
+                         f"of the {parent.space_group} parent ({_uvw(child)} "
+                         f"in this cell) on this site, which this frame splits "
+                         f"across polar and azimuth")
         if site in turned:
             note = (f"the powder average does not determine {axis_text}; the "
                     f"moment was turned about that axis — a move the data "
