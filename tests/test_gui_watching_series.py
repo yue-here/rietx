@@ -234,8 +234,9 @@ def test_two_threads_looking_at_once_each_read_a_line_once(
 
     together = threading.Barrier(2)
 
-    def opening(*args, **kwargs):
-        fh = builtins.open(*args, **kwargs)
+    def opening(path, mode):
+        assert mode == "rb"  # the only open look() makes
+        fh = builtins.open(path, "rb")
         try:  # hold each reader at the open until the other has opened too
             together.wait(timeout=0.5)
         except threading.BrokenBarrierError:
