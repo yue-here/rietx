@@ -108,6 +108,7 @@ export const HELD_WORDS: Record<string, string> = {
   unapplied: "You have unapplied edits.",
   moved: "You have gone on since.",
   declined: "It builds on one you left.",
+  unread: "It had not read what you sent.",
 };
 
 /** The status bar's line, for a person whose Agent tab is not on screen. */
@@ -206,8 +207,9 @@ export function doingText(attached: boolean, doing: Doing | null, live: Live | n
 
 /** "stage 2 of 5, Rwp 9.25 %" for the fit in the copy. */
 export function liveText(l: Live): string {
+  // a closing stage the plan does not count runs after its last one
   const parts = [l.index == null ? "starting"
-    : l.n_stages ? `stage ${l.index + 1} of ${l.n_stages}` : `stage ${l.index + 1}`];
+    : l.n_stages && l.index < l.n_stages ? `stage ${l.index + 1} of ${l.n_stages}` : `stage ${l.index + 1}`];
   if (l.drawn_rwp != null) parts.push(`Rwp ${rwpText(l.drawn_rwp)}`);
   if (l.range) parts.push(`${rangeText(l.range)} only`);
   return parts.join(", ");

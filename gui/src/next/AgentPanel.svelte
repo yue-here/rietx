@@ -178,7 +178,7 @@
     if (!node) return;
     try {
       const drawn = await overlay(node);
-      oncompare(id === turn.tip && turn.title ? { ...drawn, label: `${id} ${turn.title}` } : drawn);
+      oncompare({ ...drawn, label: id === turn.tip ? "Proposed fit" : "Your own fit" });
     } catch (error) {
       refusal = (error as Error).message;
     }

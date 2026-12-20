@@ -16,7 +16,14 @@ import time
 import pytest
 
 from rietx.gui import AttachError, GuiError, attach
-from rietx.gui.attached import MADE_BY_NOTE, PERSON, TITLE_MAX, WAIT_MAX, check_title
+from rietx.gui.attached import (
+    MADE_BY_NOTE,
+    PERSON,
+    TITLE_MAX,
+    WAIT_MAX,
+    WAITING,
+    check_title,
+)
 from rietx.gui.server import PERSON_ROUTES, ROUTES
 from rietx.history.tree import CALL_NOTE
 from rietx.project import Project
@@ -445,6 +452,41 @@ def test_a_fit_in_the_copy_is_drawn_as_it_goes_and_leaves_a_row(window, monkeypa
     assert rows[0]["rwp"] > 0
 
 
+def test_go_back_stops_at_a_step_the_person_accepted(window):  # noqa: F811
+    """The WP-2398 trial: going back from a fit auto took also dropped the
+    excluded range the person had accepted before it, marked declined."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    first = live.propose(copy, "w", title="Accepted").node
+    session.agent_answer({"node_id": first, "answer": "accept"})
+    session.agent_mode({"mode": "auto"})
+    for value in (0.003, 0.004):
+        _edit(copy, value)
+        last = live.propose(copy, "w", title="Taken")
+        assert last.status == "current"
+    session.agent_answer({"node_id": last.node, "answer": "go_back"})
+    assert _head(session) == first
+    assert session.project.history.nodes[first].notes["proposal_answer"] == "accepted"
+
+
+def test_auto_asks_while_the_agent_has_something_unread(window):  # noqa: F811
+    """The trial's agent offered the fit the person had just said no to."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    session.agent_mode({"mode": "auto"})
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    session.agent_note({"text": "Not that one"})
+    out = live.propose(copy, "w", title="t")
+    assert (out.status, out.waiting_because) == ("waiting", WAITING["unread"])
+    assert [r.text for r in out.unread] == ["Not that one"] and "Not that one" in str(out)
+    live.wait(0)
+    _edit(copy, 0.003)
+    assert live.propose(copy, "w", title="t").status == "current"
+
+
 def test_an_ended_fit_is_told_once(window, monkeypatch):  # noqa: F811
     """By the proposal it led to, or by the title that closes the try."""
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
@@ -496,3 +538,5 @@ def test_stop_ends_the_agents_fit_and_the_row_says_so(window, monkeypatch):  # n
     worker.join(60)
     _live_until(session, lambda r: r is None)
     assert session.agent()["rows"][-1]["stopped"] is True
+    # said to the agent too, since a fit past its last evaluation never reads it
+    assert session.agent_wait({"seconds": ["0"]})["items"][0]["kind"] == "stopped"

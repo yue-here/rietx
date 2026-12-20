@@ -200,10 +200,11 @@ export class PatternChart {
       rawResidual: () => this.groupResidual(),
       ranges: { main: (u: any, min: number, max: number) => this.mainRange(u, min, max) },
       layers: {
-        main: { under: [shade, (u) => this.overlaid(u, "y"), (u) => this.candidateLines(u), (u) => this.hoveredLines(u)],
-                over: [(u) => this.drawTogether(u), (u) => this.previewLines(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
+        main: { under: [shade, (u) => this.overlaid(u, "y", "live"), (u) => this.candidateLines(u), (u) => this.hoveredLines(u)],
+                over: [(u) => this.drawTogether(u), (u) => this.overlaid(u, "y", "compare"), (u) => this.previewLines(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
         ticks: { under: [shade] },
-        resid: { under: [shade, (u) => this.overlaid(u, "delta")] },
+        resid: { under: [shade, (u) => this.overlaid(u, "delta", "live")],
+                 over: [(u) => this.overlaid(u, "delta", "compare")] },
       },
     });
     this.kind = opts.kind;
@@ -489,19 +490,17 @@ export class PatternChart {
 
   /** Another fit than the last one, in its own ink (`--plot-compare`): the
    *  compared node solid and the agent's running fit dashed, since it is not
-   *  finished. Its difference goes in the residual pane while that pane shows
+   *  finished, and under the last fit, since nobody asked for it. The difference goes in the residual pane while that pane shows
    *  esd. Its legend label is its switch. */
-  private overlaid(u: any, what: "y" | "delta"): void {
-    if (what === "delta" && this.kind !== "weighted") return;
+  private overlaid(u: any, what: "y" | "delta", id: "live" | "compare"): void {
+    const on = id === "live" ? this.live : this.compared;
+    if (!on || this.overlay.hidden.includes(id) || (what === "delta" && this.kind !== "weighted")) return;
     const { ctx, bbox } = u;
     ctx.save();
     ctx.beginPath();
     ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
     ctx.clip();
-    for (const [on, id, dash] of [[this.live, "live", [4, 3]], [this.compared, "compare", []]] as const) {
-      if (on && !this.overlay.hidden.includes(id))
-        trace(u, on.tt, on[what], this.colors.compare, what === "y" ? 1.4 : 1, [...dash]);
-    }
+    trace(u, on.tt, on[what], this.colors.compare, what === "y" ? 1.4 : 1, id === "live" ? [4, 3] : []);
     ctx.restore();
   }
 

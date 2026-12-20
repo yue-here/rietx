@@ -104,6 +104,8 @@ WAITING = {
              "step since the one your copy started from, so it asks them",
     "declined": "the window is in auto mode, and your steps go on from a proposal "
                 "the person declined or went back from, so it asks them",
+    "unread": "the window is in auto mode, and the person has sent something you "
+              "have not read, so it asks them",
 }
 
 SETTINGS = ("mode", "two_theta_limits", "excluded_regions")
@@ -258,7 +260,8 @@ class Proposal:
     ``node`` is the step they take, the last of ``nodes``, and ``parent`` the step
     of theirs it starts from.  ``status`` is ``"waiting"`` or ``"current"``, and
     ``waiting_because`` says why it waits.  ``settings`` maps each setting offered
-    to theirs and yours.  ``rwp`` is ``None`` where no fit was offered.
+    to theirs and yours.  ``rwp`` is ``None`` where no fit was offered.  ``unread`` is
+    what the person had sent and :meth:`AttachedGui.wait` had not brought you.
     """
 
     #: The steps' ids in the person's history, oldest first.
@@ -283,6 +286,8 @@ class Proposal:
     status: Literal["waiting", "current"]
     #: Why it waits, in a sentence; ``None`` when it is current.
     waiting_because: str | None
+    #: What the person has sent and you have not read, oldest first.
+    unread: "list[Reply]"
 
     def __str__(self) -> str:
         lines = [f"proposed as {self.node}, a branch of {len(self.nodes)} "
@@ -302,6 +307,7 @@ class Proposal:
             lines.append(f"  waiting: {self.waiting_because}. Their working state has "
                          "not moved, and the window shows them the proposal. wait() "
                          "brings their answer")
+        lines += [f"  not read yet, and wait() brings it: {reply}" for reply in self.unread]
         lines.append("  for what you try next, attach() again and take a new "
                      "copy_project(): it starts from the step they then stand at")
         return "\n".join(lines)
@@ -311,8 +317,8 @@ class Proposal:
 class Reply:
     """What the person sent their agent through the window.
 
-    ``kind`` is ``"note"``, ``"accepted"``, ``"declined"`` or ``"went_back"`` (they
-    left a proposal that was current).  ``text`` is the note or the reason, empty
+    ``kind`` is ``"note"``, ``"accepted"``, ``"declined"``, ``"went_back"`` (they
+    left a proposal that was current) or ``"stopped"`` (they stopped your fit).  ``text`` is the note or the reason, empty
     when they gave none.  ``node`` is the proposal answered, or the step they stood
     at as they wrote.  ``two_theta`` is the range they were looking at, ``None``
     for the whole pattern.
@@ -320,7 +326,8 @@ class Reply:
 
     #: ``"note"``: they wrote one.  ``"accepted"``, ``"declined"``: their answer
     #: to a proposal.  ``"went_back"``: they left one that was current.
-    kind: Literal["note", "accepted", "declined", "went_back"]
+    #: ``"stopped"``: they stopped a fit in your copy.
+    kind: Literal["note", "accepted", "declined", "went_back", "stopped"]
     #: The note, or the reason they gave; empty when they gave none.
     text: str
     #: The proposal answered, or the step they stood at as they wrote.
@@ -333,6 +340,8 @@ class Reply:
             at = ("" if self.two_theta is None else
                   " at {:.2f} to {:.2f} degrees 2theta".format(*self.two_theta))
             return f"note{at}, standing at {self.node}: {self.text}"
+        if self.kind == "stopped":
+            return "the person stopped your fit: wait for a note that says why"
         said = {"accepted": "accepted", "declined": "declined",
                 "went_back": "went back from"}[self.kind]
         line = f"the person {said} {self.node}"
@@ -555,7 +564,7 @@ class AttachedGui:
         out = _call(self.url, "POST", "/api/history/propose",
                     {"copy": str(path), "title": title, "why": why, "node": node,
                      "settings": list(settings)})
-        return Proposal(**out)
+        return Proposal(**{**out, "unread": _replies(out["unread"])})
 
     # -- telling and hearing ---------------------------------------------
     def working(self, title: str) -> None:

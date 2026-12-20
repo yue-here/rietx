@@ -41,7 +41,7 @@ that to open the tab.
 | Button | Does |
 |---|---|
 | `Compare` | draws the proposed fit over yours in violet, with its difference below. `Largest difference` then zooms to where the two fits differ most, in esd. |
-| `Accept` | makes it the current step. `Go back…` returns to your own. |
+| `Accept` | makes it the current step. `Go back…` returns to the step you last chose yourself. |
 | `Decline…` | leaves your fit where it is, and asks for a reason. The reason is optional, and the agent reads it. |
 
 A proposal can change more than parameters. Its row names each 2θ range, excluded
@@ -63,15 +63,15 @@ The menu at the tab's head says what happens to a proposal.
 
 Every project opens in Approval. Only you can change the mode.
 
-In Auto the window still asks you in four cases, and the row names the one that
+In Auto the window still asks you in five cases, and the row names the one that
 applies. You have edits you have not applied. Your own fit was running. You have
 gone on to another step since the agent took its copy. The proposal builds on one
-you declined or went back from.
+you declined or went back from. The agent had not read your last note or answer.
 
 ### The agent's fit
 
-While a fit runs in the agent's copy, its calculated curve is drawn over yours,
+While a fit runs in the agent's copy, its calculated curve is drawn under yours,
 dashed, and moves at the end of each stage. The last row gives the stage and the Rwp.
-`Stop` ends that fit, and the agent is told. A fit over part of the pattern draws that
-part, and the row gives its range. A fit that ends with no proposal leaves a row
-marked `not proposed`.
+`Stop` ends that fit and tells the agent. A fit in its last moments can still finish.
+A fit over part of the pattern draws that part, and the row gives its range. A fit
+that ends with no proposal leaves a row marked `not proposed`.

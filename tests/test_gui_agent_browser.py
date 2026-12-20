@@ -132,7 +132,7 @@ def test_a_proposal_is_said_compared_accepted_and_taken_back(window):
     compare = _button(page, "A zero shift", "Compare")
     compare.click()
     expect(compare).to_have_attribute("aria-pressed", "true")
-    expect(page.locator(".legend")).to_contain_text(out.node)
+    expect(page.locator(".legend")).to_contain_text("Proposed fit")
     _frames(page)
     page.get_by_role("button", name="Largest difference").click()
     _frames(page)

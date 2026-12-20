@@ -5009,8 +5009,8 @@ class GuiSession:
                         f"your steps hold no fit, so they carry no {name}"
                         for name in same_as)
                     + f": settings={same_as!r} offers no change. Set it in the copy "
-                    "before you fit (copy.set_excluded_regions([...]), or fit's mode= "
-                    "and two_theta_limits=), or leave it out",
+                    "before you fit (copy.set_excluded_regions([...]) and copy.save(), or "
+                    "fit's mode= and two_theta_limits=), or leave it out",
                     code="SETTINGS_SAME", status=409, where=same_as)
             added = []
             for node in new:
@@ -5057,7 +5057,8 @@ class GuiSession:
                 "rwp_before": rwp(parent), "rwp": rwp(added[-1]),
                 "settings": differ,
                 "status": "current" if held is None else "waiting",
-                "waiting_because": None if held is None else WAITING[held]}
+                "waiting_because": None if held is None else WAITING[held],
+                "unread": self._desk.unread()}
 
     # ------------------------------------------------------------------
     # the person's side of a proposal (WP-2392)
@@ -5133,7 +5134,7 @@ class GuiSession:
                                code="NOT_FOUND", status=409, where=["node_id"])
             if answer == "accept":
                 self._require_idle()
-                self._agent_take(node)
+                self._agent_take(node, accepted=True)
                 self._desk.send("accepted", len(p.history), node=node)
             elif answer == "decline":
                 self._agent_note(self._proposals(node, p.refinement._head_id),
@@ -5288,14 +5289,22 @@ class GuiSession:
         return going
 
     def agent_stop(self, body: dict) -> dict:
-        """Ask a fit in one of the agent's copies to stop, as Stop does here."""
+        """Ask a fit in one of the agent's copies to stop, as Stop does here.
+
+        The agent is told as well: a fit past its last evaluation ends without
+        having read the request.
+        """
         wanted = _need(body, "run")
         with self._cond:
-            self._need_project()
+            p = self._need_project()
             root = self._copies
         for folder in () if root is None else root.glob(f"*/*/{LIVE_DIR}/*"):
             if runs.run_id_for(folder) == wanted:
                 runs.request_cancel(folder, who="the person, in the rietx window")
+                with self._cond:
+                    self._desk.send("stopped", len(p.history),
+                                    node=p.refinement._head_id)
+                    self._cond.notify_all()
                 return {"stopping": wanted}
         raise GuiError(f"no fit of the agent's is called {wanted!r}",
                        code="NOT_FOUND", status=404, where=["run"])
@@ -5356,17 +5365,24 @@ class GuiSession:
         # by Go back or an undo, and auto would otherwise bring it straight back
         if any(PROPOSAL_ANSWER_NOTE in tree.nodes[k].notes for k in new):
             return "declined"
+        # what they sent may be about this very step, as a stop or a "not that" is
+        if any(i["kind"] != "accepted" for i in self._desk.unread()):
+            return "unread"
         return None
 
-    def _agent_take(self, tip: str) -> None:
-        """Make ``tip`` the working state and remember where the person was."""
+    def _agent_take(self, tip: str, *, accepted: bool = False) -> None:
+        """Make ``tip`` the working state and remember where the person was.
+
+        Go back from one auto took returns past the others it took before, to the
+        step the person last chose.  One they accepted is such a step.
+        """
         head = self._need_project().refinement._head_id
         before = self._agent_taken
-        if before is None or before["node"] != head:
+        if accepted or before is None or before["node"] != head or before["accepted"]:
             before = {"from": head, "count": 0}
         waiting = self._proposals(tip, head)
         self._stand_at(tip)
-        self._agent_taken = {"from": before["from"], "node": tip,
+        self._agent_taken = {"from": before["from"], "node": tip, "accepted": accepted,
                              "count": before["count"] + len(waiting)}
 
     def _proposals(self, tip: str, since: str | None = None) -> list[str]:

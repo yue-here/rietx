@@ -6,11 +6,11 @@
  * measure the fit itself minimises, so a small change under a strong peak and
  * a large one under a weak peak rank as the data rank them.
  */
-import { HALF_WIDTHS, peakWindows, widestFwhm } from "../lib/peakwin";
+import { HALF_WIDTHS, peakWindows, type PeakWindow } from "../lib/peakwin";
 import type { Curves } from "./rxplot.mjs";
 
 /** The 2θ window round the channel where the two differ most: as wide on each
- *  side as the Peaks graph's windows. Null before a fit, or where they agree
+ *  side as the Peaks graph's window on the peak nearest to it. Null before a fit, or where they agree
  *  at every channel they share. */
 export function differsMost(curves: Curves | null,
                             other: { tt: ArrayLike<number>; delta: ArrayLike<number> } | null):
@@ -27,6 +27,8 @@ export function differsMost(curves: Curves | null,
     if (d > best) { best = d; at = x; }
   }
   if (!(best > 0)) return null;
-  const half = HALF_WIDTHS * (widestFwhm(peakWindows(curves)) || 0.2);
+  const nearest = peakWindows(curves).reduce<PeakWindow | null>((w, p) =>
+    !w || Math.abs(p.center - at) < Math.abs(w.center - at) ? p : w, null);
+  const half = HALF_WIDTHS * (nearest?.fwhm || 0.2);
   return [at - half, at + half];
 }

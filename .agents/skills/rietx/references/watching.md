@@ -188,7 +188,8 @@ back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit 
 `live.result()` and `live.report()`. Fit in `p = live.copy_project()`, never in
 their folder. Say `live.working("title")`, then
 `live.propose(p, "why", title="title", settings=[...])` or `live.no_proposal("title")`.
-Read `.status`. `hold` what you fixed, as their plan runs next. Then loop on
+Read `.status`. `hold` any value
+you fixed, or their next fit frees it. Then loop on
 `live.wait()` for their notes and answers. After a decline with no reason, stop
 and wait. Provisional.
 *(Measured: WP-2390.)*

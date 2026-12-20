@@ -1685,7 +1685,7 @@
             {/if}
             {#if differs}
               <!-- under the key as well, since it comes with the compared fit -->
-              <span class="vg"><button class="ghost" onclick={showDiffers}
+              <span class="vg far"><button class="ghost" onclick={showDiffers}
                 title="Zoom to where the two fits differ most, in esd">Largest difference</button></span>
             {/if}
           </div>
@@ -2082,6 +2082,17 @@
 
   .key .vg .segmented {
     flex-direction: column;
+  }
+
+  /* wider than the key: it reaches left over the plot, so no label moves */
+  .key:has(.far) {
+    overflow: visible;
+  }
+
+  .key .far .ghost {
+    align-self: flex-end;
+    white-space: nowrap;
+    background: var(--panel);
   }
 
   /* the Preview label's slot while no preview is drawn: laid out, unseen */

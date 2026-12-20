@@ -57,6 +57,7 @@ describe("the agent panel's one list (WP-2398)", () => {
     expect(doingText(false, null, null)).toBe("No agent yet");
     expect(liveText(live)).toBe("stage 2 of 5, Rwp 12.00 %, 25.0–60.0° 2θ only");
     expect(liveText({ ...live, index: null, drawn_rwp: undefined, range: null })).toBe("starting");
+    expect(liveText({ ...live, index: 5, drawn_rwp: undefined, range: null })).toBe("stage 6");
   });
 
   it("says each reason in one sentence, and the notice by its title", () => {

@@ -22,6 +22,9 @@ and [2392](2392-approval-and-auto-modes.md) (the two modes). A throwaway prototy
 |---|---|
 | notes, answers, the wait, the agent's state and rows | `src/rietx/gui/agent.py:AgentDesk`, `GuiSession.agent_note`, `.agent_wait`, `.agent_working`, `.agent_no_proposal` |
 | the history as turns | `src/rietx/gui/agent.py:turns`, in `GET /api/history` |
+| the Agent tab | `gui/src/next/AgentPanel.svelte`, its words and order in `gui/src/next/agent.ts` |
+| the overlaid fit and the zoom to the largest difference | `gui/src/next/pattern.ts` (`setCompared`, `overlaid`), `gui/src/next/compare.ts`, `gui/src/next/Peaks.svelte` |
+| the notice while the tab is off screen | `gui/src/next/Frame.svelte`, the status bar's `.offered` button |
 | the fit in a copy | `src/rietx/gui/runreader.py:RunReader`, `GuiSession.agent_copies`, `.agent_live`, `.agent_stop` |
 | what an agent calls | `src/rietx/gui/attached.py` |
 | who made a step, and which call | `RefinementTree._marks`, `RefinementTree._one_call` |
@@ -59,6 +62,15 @@ in the folder, where that class tells of the newest. `_tell`, which reads the ev
 | a wait lasts at most 120 s a call, 100 by default | the ruling; a coding agent's shell ends a command at about two minutes | a wait that repeats by itself |
 | a person's move off a current proposal is told to the agent as `went_back`, whichever control made it | WP-2392 already records it so | tell it only for Go back |
 | the window marks a step when a verb reaches the project | one place, so a new verb cannot forget it | a mark in each verb |
+| a step the person accepted is theirs, so Go back from a later fit auto took stops there | the trial: going back dropped an excluded range they had accepted and marked it declined | back to the last step they made themselves |
+| auto asks while the agent has something unread (`WAITING["unread"]`) | the trial's agent proposed the fit the person had just stopped, over a note that said so | refuse the proposal, which loses the agent's work |
+| Stop also reaches the agent as a `stopped` reply | in the trial the request came after the fit's last evaluation, and the agent heard nothing | the exception alone |
+| a name in `settings=` whose value is the same in both is refused | `copy.excluded_regions = [...]` sets nothing and raises nothing, and a script written from the names alone has that line | offer it in silence |
+| a fit that ended under a `working` title keeps the title | the trial's agent named seven tries and closed none, and the row read "7 fits" | ask the agent to close each |
+| one drawing for a compared step and a proposal, solid; the fit that still runs is the same colour, dashed | both are another fit over the same data, and a dash already means unfinished in the preview | a colour each |
+| a proposal is said on the status bar while the tab is off screen, and counted on the tab | the report's findings are said there and open their tab the same way | the top bar, where it took the title's room |
+| Largest difference sits under the plot's key | the title line has no room, and a control that arrives may move nothing (`gui/STYLE.md`, principle 4); the preview's choice sits there too | the title line |
+| the manual has a page for the tab | `gui-guide.md` is 200 bytes under its cap | a section in the guide |
 
 ## Non-goals
 
@@ -69,16 +81,18 @@ that shows the agent's replies (rule 5).
 
 - [x] Titles, marks, turns, settings in a proposal, notes, answers, the wait, the rows
 - [x] The run reader, the agent's fit and Stop, server side
-- [ ] The page: the Agent tab, its rows and note box, Accept, Decline and Compare in it
-- [ ] The proposal's curve in a colour with its difference, the agent's live curve, the zoom to where
+- [x] The page: the Agent tab, its rows and note box, Accept, Decline and Compare in it
+- [x] The proposal's curve in a colour with its difference, the agent's live curve, the zoom to where
       the fits differ most
-- [ ] The skill and the manual, the survey in `docs/practice.md` where it adds something
-- [ ] A trial with a real agent, and the questions for the maintainer
+- [x] The skill and the manual
+- [x] A trial with a real agent, in both modes
+- [ ] The maintainer's answers: the colour, over or under, the bottom panel, the mode menu's place, the names
 
 ## Acceptance
 
 ```sh
 .venv/bin/python -m pytest tests/test_gui_agent_panel.py tests/test_gui_agent_modes.py tests/test_gui_attach.py tests/test_gui_agent_browser.py
+npm --prefix gui test
 ```
 
 ## Handover log
