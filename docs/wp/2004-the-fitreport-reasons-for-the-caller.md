@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-20 — claimed by a ghostshift runner for task 2 (the report's unaudited constants); inventory (task 1) and the refused allow (task 8) landed in PR #2406
+Milestone: generality · Status: 🔄 2026-12-20 — every unaudited report constant has a proposed tier (`2004-batch/rows.json`), three in the table at tier 1; the batch to the maintainer is next (PR #2436)
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -253,6 +253,36 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-20 (third session) — the report's 76 unaudited constants each have a proposed tier; three are in the table (ghostshift runner, PR #2436)
+
+Each number the report decides on without a recorded source now has a proposed tier and the evidence behind it, in `2004-batch/rows.json`. Three are plain enough to enter the audit table now at tier 1: a unit conversion in the strain screen, the tolerance at which two reflections count as one position, and the five-suggestion cap on a stage report, which a new test shows keeps the top of the ranking and counts the rest. No value changed. Most of the others are rietx's own choices measured on one family, the LaB₆ fixtures, so they cannot be kept without the maintainer's approval or a demotion: that is the batch this WP still owes. Ten are magnetic and are Mike's to tier.
+
+**Done.**
+- Tier 1 in `_audit.py`: `report.strain._C` (the Stephens width's unit factor), `report.localisation.SPLIT_TOLERANCE_DEG` (a coincidence floor), `report.schemas.TRAJECTORY_MAX_ACTIONS` (a cap on a listing that counts what it drops; pinned by `tests/test_report_apply.py::test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest` at 0, 4, 5, 6 and 9 active suggestions). Their three names left `UNAUDITED_BASELINE`.
+- `2004-batch/rows.json`, one entry per constant, with its class and where it goes. The counts by class:
+  - 18 Layer-1 gates, maturity and abstention thresholds (G), 19 screens and summary-sentence thresholds (S), 5 suggestion confidences and caps (K), 5 thresholds of a warning or of the suggestion list (W), and 8 `background.diagnostics` field thresholds (B). All are tier 3 and go to the maintainer. G and S fall under his trigger of 2026-11-16 (thresholded verdicts over residuals). W sets a warning's threshold.
+  - 5 numerical settings and listing caps (N): `LEBAIL_GAP_CYCLES`, `strain._GAUSS_NEWTON_ITERATIONS`, `texture._EQUIV_REF_R`, `identifiability.SOFT_MODES_K` and `TOP_CORRELATIONS_K`. Each goes to tier 1 once the test or omitted count the row names lands, and stays unaudited until then.
+  - 2 display floors (D), tier 3. 1 inherited row (I): `BACKGROUND_ABSORPTION_NOTABLE` takes `BACKGROUND_ABSORPTION_GUARD`'s tier, and that row is WP-2005's (noted in its Inherited).
+  - 10 magnetic rows (M), not tiered.
+- Two quoted sources were read for this, with the paper-reader. Hill & Flack (1987, p. 1 of the PDF) test the Durbin-Watson d against Q, which depends on N and P. They set no fixed d, so `OFF_REGION_DW_LOW`'s 1.0 is rietx's own. Prince (2004, § Correlation) gives |ρ| > 0.95 as the point where reparameterising a correlated pair is worthwhile. `EXCHANGEABLE_MIN_R2` reads that as a projection R² of 0.90 onto a span, which is rietx's reading. Kass & Raftery (1995), Hamilton (1965) and Rao (1948) are not held on this machine. Their rows quote them as the code does and say so.
+
+**Settled by Claude, blind-checked** (`decision-check`, 2026-12-20; the brief is the runner's scratch, not committed). The checker picked as this session did on 7 of 11 calls: the two tier-1 rows, the two rows with a quoted source kept at tier 3, `MISFIT_*` at tier 3 as a warning's threshold (not the caller class), the inherited row, and the magnetic rows left to Mike. On the inherited row it found a stale premise: `BACKGROUND_ABSORPTION_GUARD` is WP-2005's row, not WP-2002's (`2002-batch/batch.md:977`). The picks differed on four, and three of the checker's were adopted:
+- `_EQUIV_REF_R`, `LEBAIL_GAP_CYCLES` and `_GAUSS_NEWTON_ITERATIONS` go to tier 1 through a stated-bar test, not to tier 3. B10 is their route, and a value that fails its bar goes to the maintainer.
+- `SOFT_MODES_K` and `TOP_CORRELATIONS_K` go to tier 1 once an omitted count is on the record. That count is a new public field, whose name is the maintainer's.
+- `SUGGEST_MIN_GAIN` differs only in routing. The checker sent it to the generality judge, a close call, since it gates a ranked list and not a warning. A difference in judgement goes to the maintainer, so it stays in his batch beside its two siblings.
+
+**Findings for Mike** (magnetic; not posted). The checker found that the top-five correlation list is the only covariance kept after the fit. So the moment-pair test (`MOMENT_PAIR_RHO_MIN`) misses a pair with |ρ| ≥ 0.95 that ranks sixth or lower (`report/magnetic.py:80-84`). The ten magnetic rows' tiers are his under the 2026-12-20 ruling. Mike's #2312 edits the same table.
+
+**Measured.** MEASURED_PLACEHOLDER
+
+**Generality.** The `generality-review` judge read the three rows and the three baseline removals on 2026-12-20: every one **holds**. `_C`: a unit conversion with nothing to decide; it notes the value is a second copy of `stephens._DEG_PER_RAD*1e-6`, a convention point, not a tier one. `SPLIT_TOLERANCE_DEG`: about six orders of magnitude above the rounding of a tick and three below any resolved width; a real distortion under 1e-6° reads unsplit, its `spread` still stated; it would change if a consumer turned `splits` into a warning or an action. `TRAJECTORY_MAX_ACTIONS`: both halves of the cap clause are now asserted; it would change if a consumer acted on a rung's actions without reading `n_actions_omitted`. On `rows.json` it found no proposal plainly mis-tiered, and asked that `_EQUIV_REF_R`, which decides a merge, be read against the search-heuristic clause's exclusion for merges when its row is written (now in its entry). Tier-1 rows carry no approval date.
+
+**Review.** `/code-review high --fix` on the branch: it judged every finding a nit and fixed nothing. The judge's side note on `_C` (import the forward model's constant rather than copy it) is left: it is the same value, and the task changed no code. The CI lint steps passed locally against `origin/main`: ruff, `audit_delta` (three rows retiered, three baseline names removed), `skill_caps`, `code_references --delta`, `rulebook_limits`, `reader_output` (unchanged, exit 0) and its `--cap`, and Vale over the regenerated manual and tutorial prose (0 errors, 335 warnings, none new to this branch). `skill_surface` lists six `references/magnetic.md` rows to re-read; none names a value this branch changed.
+
+**Fences.** No line of `report/layer2.py` was edited (Mike's #2248), and no magnetic row was touched (#2312). Task 225, the displacement alternative keyed by geometry, still waits on #2248.
+
+Next: (1) the stated-bar tests for the three numerical settings, with a heavily overlapped pattern for the Le Bail gap, then their rows at tier 1; (2) the clash table (task 4); (3) the batch to the maintainer (task 5), built from `rows.json`'s classes G, S, K, W and B, each brief opening with its stakes line; the omitted-count field name and the batch summary's refused-word field name go with it; (4) the eval round for the contested demotions, after the spend is approved.
 
 ### 2026-12-20 (later) — the decision funnel (ghostshift runner, docs only, PR #2432)
 
