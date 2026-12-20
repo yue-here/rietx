@@ -198,6 +198,15 @@ def pytest_configure(config: pytest.Config) -> None:
             f"they assert. Both are silent. Pass --dist {REQUIRED_DIST} "
             "(CLAUDE.md § Commands), or -n 0 to run serially."
         )
+    # The BLAS numpy and scipy load is the same second layer as the compiled
+    # kernels' threads above: OpenBLAS starts one thread per logical CPU in each
+    # worker.  It reads the setting once, when it loads, and a plugin has loaded
+    # numpy before a worker reads this file, so the controller sets it here and
+    # the workers inherit it when xdist starts them (WP-2385: 24 workers on 24
+    # logical CPUs ran three slow files 2.75x faster at one BLAS thread).
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+            os.environ.setdefault(name, "1")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
