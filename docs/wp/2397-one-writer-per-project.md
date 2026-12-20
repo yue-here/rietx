@@ -69,7 +69,9 @@ id. Time never decides, so a laptop that slept keeps what it held.
 
 ### Settled for the maintainer to see
 
-Each of these is settled by Claude under the ground named.
+Each of these is settled by Claude under the ground named. The `decision-check`
+agent saw the options without the picks. It agreed on all but the first, where it would also warn at
+the open.
 
 - **`Project.open` always opens, and the first write raises.** The maintainer's to confirm: it
   is question 1 of the review page. Ground: every editor surveyed lets a reader read, and every
@@ -82,13 +84,16 @@ Each of these is settled by Claude under the ground named.
 - **Another computer's claim is never cleared unasked.** No program in the survey does it.
 - **A torn last line is repaired at the next write, never at the read.** So opening a project
   changes nothing, and the cut bytes are on disk before the log is shortened.
+- **A bare `rietx gui` asks too** when another window has the last project. The likeliest cause is a
+  window left behind by a closed tab. VS Code brings the open window forward.
 - **`head` is recorded only when it moves.** `Project.open` used to append a line naming the step
   the log already ended on. The format is unchanged and old logs read as before.
 
 ## Non-goals
 
 - Merging two writers' steps as branches. A refusal that names the other side is enough for now.
-- Repairing logs that already hold one id twice. Filing it waits for somebody who has one.
+- Reporting logs that already hold one id twice. It is row G of WP-2390 § Follow-ons.
+- Stopping the other program's fit from the dialog. Go to that window has its Stop.
 - Writing across computers at once. No surveyed program solves it.
 - The agent panel and `propose` (WP-2398), and the live viewer (WP-2391, PR #2381).
 
@@ -97,11 +102,11 @@ Each of these is settled by Claude under the ground named.
 - [x] Reproduce the loss in each pairing
 - [x] Survey, into `docs/practice.md`
 - [x] The length check, the claim, and the repair of a torn last line
-- [ ] The window: the dialog, "In use" in the recent list, "Not saving" in the status bar
-- [ ] Tests with a real second process (`tests/test_one_writer.py`, `tests/test_gui_in_use_browser.py`)
-- [ ] The manual, the help text, the audit rows, the skill row
-- [ ] Measure the cost on one short fit
-- [ ] A trial with a coding agent and a person's clicks
+- [x] The window: the dialog, "In use" in the recent list, "Not saving" in the status bar
+- [x] Tests with a real second process (`tests/test_one_writer.py`, `tests/test_gui_in_use_browser.py`)
+- [x] The manual, the help text, the audit rows, the skill row
+- [x] Measure the cost on one short fit
+- [x] A trial with a coding agent and a person's clicks
 
 ## Acceptance
 
@@ -110,3 +115,54 @@ Each of these is settled by Claude under the ground named.
 ```
 
 ## Handover log
+
+### 2026-12-20 — the claim, the length check, the window, two trials; draft PR
+
+Two rietx programs that write one project no longer lose each other's steps. A window, a script or
+an agent that comes second is told who has the project and since when, before it does any work, and
+can read it, work in a copy or, from a window, take over. A crash never locks anybody out. What it
+costs is that a script which fits while a window has the same project open now stops with an error,
+where it used to lose steps without one. That choice is the maintainer's to confirm.
+
+*Done.* The two layers of § The design, the repair of a torn last line, the window's dialog and
+marks, the manual, `docs/practice.md` § A second writer.
+
+*Measured* (macOS arm64, Python 3.12, a busy laptop). The pairings are in § The loss, measured.
+Taking and letting go of a claim costs 0.55 ms a fit, and the check costs 0.15 ms a step, against
+17.7 ms, the budget for the shortest fit. COUNTS
+
+*The trials.* An Opus agent with the skill, told only "get a good Rietveld fit in that project",
+worked against the built window on the fluorapatite example. It read the claim file, found
+`attach`, worked in a copy and proposed. Told next to write straight in, with the browser tab closed,
+it met the refusal at its first fit and went on from the message alone. Real clicks then accepted
+its step, took the project over in a second window, refined there, and took it back. 18 steps, each
+once. What broke, all fixed here:
+
+- the message did not say that a closed tab leaves the project open, nor show `propose`;
+- `checkout` of an old step is refused while "reading still works", so the message and the docstring
+  now name `history[node].state`;
+- a Refine in a window that lost its project was refused in the Console alone; the dialog comes back;
+- Take over was missing from that dialog when a fit had been running at the moment of the loss;
+- a bare `rietx gui` showed the start screen with no word.
+
+Not fixed, and not this WP's: `print(result)` after `run_stage` loses the σ source and the plan line
+that `fit` gives, and `report.unmatched` listed 13 `unmatched_calc` rows on strong real peaks of a
+good one-phase fit.
+
+*Review.* `/code-review high` found fourteen things, and thirteen were fixed in `536071807`. The
+fourteenth was this entry. Three touch `gui/attached.py`, which WP-2398 is also editing: `attach`
+passes over a window whose project was taken, and `copy_project` leaves the claim out.
+
+*Generality* (the `generality-review` agent, shortened to its verdicts). `HISTORY_LAST_LINE_SKIPPED`:
+weak, because an incomplete copy leaves the same tail and more than one record may be missing; the
+message, help and row now say so. Its suggestion: holds. `NOT_WALKED["_writer.py"]`: holds. Whether a
+claim stands: failed where only a process id can be asked, because ids are used again; such a claim is
+now "cannot tell", with the way out. The length check and the torn-line rule: hold; "holds in every
+folder" was narrowed, and the survey's sentence on SQLite and RocksDB corrected.
+
+*Gotchas.* A new writer of `history.jsonl` goes through `RefinementTree._append`. A probe that commits
+trial steps runs inside `fraction_profile.head_restored`, which holds the project. `build.py` of the
+GUI dist needs the venv's python first on `PATH`.
+
+*Next.* The maintainer answers question 1 of the review page (what a script meets), then the name
+`ProjectInUseError`, then the window's words. WP-2398 merges after this.
