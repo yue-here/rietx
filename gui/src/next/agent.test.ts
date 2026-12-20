@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { changes, changeText, doingText, feed, HELD_WORDS, liveText, noticeText, rowsText, turnTitle,
+         type Live, type Note, type Row, type Turn } from "./agent";
+import { differsMost } from "./compare";
+
+const turn = (over: Partial<Turn> = {}): Turn => ({
+  id: "n0003", tip: "n0004", nodes: ["n0003", "n0004"], kind: "fit", who: "person", index: 3, n_stages: 2,
+  rwp_before: 0.0925, rwp_after: 0.0907, freed: 0, held: 0, released: [], current: true, ...over,
+});
+const note = (id: number, after: number): Note => ({ id, after, text: `note ${id}`, two_theta: null, read: false });
+const fit = (id: number, after: number, over: Partial<Row> = {}): Row =>
+  ({ id, after, kind: "fit", state: "done", stopped: false, rwp: 0.1, ...over });
+
+describe("the agent panel's one list (WP-2398)", () => {
+  it("puts a note before the first step made after it", () => {
+    const items = feed([turn({ id: "a", index: 0 }), turn({ id: "b", index: 3 })], [note(0, 3), note(1, 5)], []);
+    expect(items.map((i) => i.key)).toEqual(["ta", "n0", "tb", "n1"]);
+  });
+
+  it("folds the fits an agent tried one after another, and stops at a row of another kind", () => {
+    const items = feed([], [note(0, 2)], [fit(0, 1), fit(1, 1), fit(2, 2), fit(3, 2),
+                                          { id: 4, after: 2, kind: "no_proposal", title: "A smaller cell" }]);
+    expect(items.map((i) => ("rows" in i ? rowsText(i.rows) : i.key))).toEqual(
+      ["2 fits", "n0", "2 fits", "A smaller cell"]);
+    expect(rowsText([fit(0, 0, { stopped: true })])).toBe("Fit stopped");
+    expect(rowsText([fit(0, 0, { title: "A" }), fit(1, 0, { title: "A", stopped: true })])).toBe("Fit stopped");
+    // a try the agent named and never closed keeps its name, apart from the next
+    expect(feed([], [], [fit(0, 1, { title: "A" }), fit(1, 1, { title: "A" }), fit(2, 1, { title: "B" })])
+      .map((i) => "rows" in i && rowsText(i.rows))).toEqual(["A", "B"]);
+  });
+
+  it("names a turn", () => {
+    const nodes = new Map();
+    expect(turnTitle(turn(), nodes)).toBe("Refined in 2 stages");
+    expect(turnTitle(turn({ kind: "edits", n_stages: 0 }), nodes)).toBe("2 edits");
+    expect(turnTitle(turn({ kind: "proposal", title: "Free the positions" }), nodes)).toBe("Free the positions");
+  });
+
+  it("says each setting and hold a proposal changes, in a line of its own", () => {
+    expect(changes(turn({ released: ["phases.0.cell.a"], settings: {
+      two_theta_limits: [null, [20, 130]], mode: ["rietveld", "pawley"],
+      excluded_regions: [[[30, 31]], [[5, 20]]] }, methods: { NAC: "pawley" }, n_phases: 1 }))).toEqual([
+      "Fits 20.0–130.0° 2θ", "Excludes 5.0–20.0° 2θ", "Includes 30.0–31.0° 2θ again", "Fits by Pawley",
+      "Releases your hold on phases.0.cell.a"]);
+  });
+
+  it("names a phase's method where the phases differ", () => {
+    expect(changes(turn({ methods: { NAC: "pawley" }, n_phases: 2 }))).toEqual(["Fits NAC by Pawley"]);
+    expect(changes(turn({ methods: { NAC: "rietveld", CaF2: "rietveld" }, n_phases: 2 }))).toEqual(["Fits by Rietveld"]);
+  });
+
+  it("gives the change, or one number where the two do not compare", () => {
+    expect(changeText(0.0925, 0.0907)).toBe("9.25 → 9.07 %");
+    expect(changeText(null, 0.0907)).toBe("9.07 %");
+    expect(changeText(0.0925, null)).toBe("");
+  });
+
+  it("says that the agent is fitting before anything else", () => {
+    const live: Live = { id: "r", stage: "cell", index: 1, n_stages: 5, stopping: false, written: 1,
+                         drawn_rwp: 0.12, range: [25, 60] };
+    expect(doingText(true, { state: "away", title: null }, live)).toBe("Agent is fitting");
+    expect(doingText(true, { state: "away", title: null }, null)).toBe("Agent is not listening");
+    expect(doingText(false, null, null)).toBe("No agent yet");
+    expect(liveText(live)).toBe("stage 2 of 5, Rwp 12.00 %, 25.0–60.0° 2θ only");
+    expect(liveText({ ...live, index: null, drawn_rwp: undefined, range: null })).toBe("starting");
+    expect(liveText({ ...live, index: 5, drawn_rwp: undefined, range: null })).toBe("stage 6");
+  });
+
+  it("says each reason in one sentence, and the notice by its title", () => {
+    for (const words of Object.values(HELD_WORDS)) expect(words).toMatch(/^[A-Z][^.]*\.$/);
+    expect(noticeText({ state: "current", node: "n", title: "A try", why: "because" }))
+      .toBe("Agent's fit is current: A try");
+  });
+});
+
+describe("where two fits differ most (WP-2398)", () => {
+  it("is in esd, on the channels both have", () => {
+    const n = 100, tt = Float64Array.from({ length: n }, (_, i) => 10 + i);
+    const fitted = Int32Array.from({ length: n }, (_, i) => i);
+    const zero = new Float64Array(n), delta = new Float64Array(n);
+    const curves = { header: { fit: true }, arrays: { two_theta: tt, y_obs: zero, kept: fitted, fitted,
+                                                      y_calc: zero, delta: zero } } as any;
+    delta[40] = 3; delta[70] = -8;
+    const [lo, hi] = differsMost(curves, { tt, delta })!;
+    expect((lo + hi) / 2).toBeCloseTo(80);
+    // part of the pattern alone
+    const [a, b] = differsMost(curves, { tt: tt.slice(0, 60), delta: delta.slice(0, 60) })!;
+    expect((a + b) / 2).toBeCloseTo(50);
+    expect(differsMost(curves, { tt, delta: zero })).toBeNull();
+    expect(differsMost(null, { tt, delta })).toBeNull();
+    // a synchrotron's step of 0.0005°: each channel meets itself, not its neighbour
+    const fine = Float64Array.from({ length: 400 }, (_, i) => 5 + i * 0.0005);
+    const noise = fine.map((_, i) => Math.sin(i * 7));
+    const same = { arrays: { ...curves.arrays, two_theta: fine, fitted: Int32Array.from(fine.keys()), delta: noise } } as never;
+    expect(differsMost(same, { tt: fine.map((x) => Number(x.toFixed(5))), delta: noise })).toBeNull();
+  });
+});

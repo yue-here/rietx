@@ -136,11 +136,14 @@ def jupyterlite_fcntl(monkeypatch):
     monkeypatch.setitem(sys.modules, "fcntl", types.ModuleType("fcntl"))
 
 
-def test_the_history_store_reads_an_empty_fcntl_as_no_lock(jupyterlite_fcntl, tmp_path):
+def test_the_history_store_reads_an_empty_fcntl_as_no_lock(jupyterlite_fcntl, tmp_path,
+                                                                monkeypatch):
     # A fresh copy, since the store binds flock at import.
     spec = importlib.util.spec_from_file_location(
         "rietx.history._store_under_jupyterlite", ROOT / "src" / "rietx" / "history" / "store.py")
     store = importlib.util.module_from_spec(spec)
+    # where an import would put it: a dataclass looks its own module up there
+    monkeypatch.setitem(sys.modules, spec.name, store)
     spec.loader.exec_module(store)
     assert store.flock is None
     with (open(tmp_path / "history.jsonl", "w", encoding="utf-8", newline="\n") as handle,

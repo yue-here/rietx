@@ -16,6 +16,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
+from functools import wraps
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
     from .schemas.results import QuantitativePhaseAnalysis, Statistics
     from .schemas.suggest import SuggestionResult
 
-from . import runs
+from . import _writer, runs
 from ._about import DIST_NAME
 from ._nearmiss import check_choice, did_you_mean
 from .backend.api import backend_dtype_note
@@ -58,8 +59,10 @@ from .crystallography.twins import (
     carry_restraints,
     carry_state_constraints,
     coordinate_snapshot,
+    entry_moves,
     merge_site_twins,
     numbering_moves,
+    renumber_entry,
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
@@ -3042,6 +3045,21 @@ def _judge_magnetic_groups(structure: Structure) -> None:
         check_group_is_structure_symmetry(phase)
 
 
+def _one_call(method):
+    """Run a fitting verb with its steps marked as one call's (``CALL_NOTE``).
+
+    A refinement with no tree yet, which is one outside a project, gets no mark
+    on the fit that starts it.
+    """
+    @wraps(method)
+    def marked(self, *args, **kw):
+        if self.history is None:
+            return method(self, *args, **kw)
+        with self.history._one_call():
+            return method(self, *args, **kw)
+    return marked
+
+
 class Refinement:
     """Refine ``structure`` + ``instrument`` against a powder pattern.
 
@@ -3311,6 +3329,28 @@ class Refinement:
             self._head_id = root.id
         return self.history
 
+    def _before_write(self) -> None:
+        """Refuse a verb that commits a step, while nothing has moved yet.
+
+        Raises ``ProjectInUseError`` when another program writes this history
+        (:meth:`RefinementTree._check_writer`).  First in every such verb, since
+        each changes the model before it records it (WP-2397).
+        """
+        if self.history is not None:
+            self.history._check_writer()
+
+    def _hold_project(self) -> "_writer.Claim | None":
+        """Claim the project a fit is about to write, until ``_writer.release``.
+
+        ``None`` for a history that is not a project's, which has nobody to
+        tell.  A window's own fit shares the claim its window already has.
+        """
+        self._before_write()
+        tree = self.history
+        root = (None if tree is None or tree.path is None
+                else _writer.project_root_of(tree.path))
+        return None if root is None else _writer.hold(root)
+
     def _project_hint(self) -> Path | None:
         """``<project>.rex/live`` when this refinement was built from a project.
 
@@ -3396,6 +3436,29 @@ class Refinement:
                 "held": list(self._held),
                 "free_paths": list(self._free_paths)}
 
+    def _recompute_answer(self, data: PatternData) -> None:
+        """Give the head node its result back, without a fit (WP-2391).
+
+        A checkout leaves ``result_`` empty, since a node stores its state and
+        its metrics and no curve.  A window that watches another process's
+        project has only nodes, so it recomputes the head's curves, statistics
+        and compiled model by :func:`replay`'s evaluate-only path, and takes
+        each refined value's esd from the node, which recorded the fit's own.
+        :meth:`report` then answers as after the fit, less what needs the
+        covariance, which no node keeps.  Writes nothing, and no node.
+        """
+        node = self._require_history()["head"]
+        result, model = _replay_parts(self._require_history(), node.id, data)
+        for row in result.parameters:
+            row.stderr = node.metrics.stderr.get(row.path, row.stderr)
+        # an edit in another thread may have moved the head while this compiled,
+        # and dropped the result this would put back beside its values
+        if self._head_id != node.id:
+            return
+        self._model, self._answer_covariance = model, None
+        self._answer = self._freeze_answer()
+        self.result_ = result
+
     def _require_history(self) -> RefinementTree:
         if self.history is None:
             # the tree is built at the first fit (``_ensure_history``), so a
@@ -3465,10 +3528,14 @@ class Refinement:
         """Restore the state recorded at ``node_id`` (a node id or a tag).
 
         Mutates this object's working state, like ``git checkout``.  The node
-        itself is untouched.
+        itself is untouched.  A project's log records the move, so it raises
+        ``ProjectInUseError`` while another program writes the project.  To read
+        a step without moving to it, take ``history[node_id].state``.
         """
         tree = self._require_history()
         node = tree[node_id]
+        if node.id != tree.head:    # moving the head is a write; opening is not
+            self._before_write()
         self._restore_state(node.state)
         self._head_id = node.id
         self._refit_key = _node_refit_key(tree, node.id)
@@ -3514,7 +3581,7 @@ class Refinement:
         if "_user_holds" not in self.__dict__:
             return            # construction: no constraint has been declared yet
         if isinstance(moves, NumberingMoves) and moves.atoms:
-            self._renumber_atoms(moves)
+            self._renumber_registers(moves.renumber, "an atom")
             moves = moves.in_new_numbering()
         sites = sorted({site_of(path) for path in moves})
         for site in sites:
@@ -3549,31 +3616,38 @@ class Refinement:
                                f"{what.replace(' directions', 's')} against "
                                f"parameters()."))
 
-    def _renumber_atoms(self, moves: NumberingMoves) -> None:
-        """Read every constraint register into ``moves``' new atom numbering.
+    def _renumber_registers(self, renumber: Callable[[str], str | None],
+                            what: str, *, stacklevel: int = 4) -> None:
+        """Read every constraint register through ``renumber``, a new numbering.
 
-        A path on an atom that is gone, whose number another atom now has, is
+        ``renumber`` is :meth:`NumberingMoves.renumber` for atoms and phases,
+        or :func:`~.crystallography.twins.renumber_entry` for the lists whose
+        entries carry no label (a manual background's points, WP-2382).  A
+        path on an item that is gone, whose number another item now has, is
         dropped, and a tie with it when its target or any source is
-        (:func:`~.crystallography.twins.atom_moves`).  A dropped hold or tie is named in one
-        warning, the way ``_apply_ties`` names a tie that stopped applying; a
-        free path is the plan's to re-declare and goes without one.
+        (:func:`~.crystallography.twins.item_moves`).  A dropped hold or tie
+        is named in one warning, ``what`` naming the item, the way
+        ``_apply_ties`` names a tie that stopped applying; a free path is the
+        plan's to re-declare and goes without one.  ``stacklevel`` points the
+        warning at the caller's line: four through :meth:`_carry_twin_moves`,
+        three from :meth:`edit` itself.
         """
         dropped: list[str] = []
         holds: list[str] = []
         for p in sorted(self._user_holds):
-            new = moves.renumber(p)
+            new = renumber(p)
             if new is None:
                 dropped.append(f"the hold on {p}")
             else:
                 holds.append(new)
         self._user_holds = set(holds)
         self._free_paths = list(dict.fromkeys(
-            new for p in self._free_paths if (new := moves.renumber(p))))
-        self._held = [new for p in self._held if (new := moves.renumber(p))]
+            new for p in self._free_paths if (new := renumber(p))))
+        self._held = [new for p in self._held if (new := renumber(p))]
         ties: dict[str, TieSpec] = {}
         for target, spec in self._ties.items():
-            new_target = moves.renumber(target)
-            terms = [(moves.renumber(p), c) for p, c in spec.terms]
+            new_target = renumber(target)
+            terms = [(renumber(p), c) for p, c in spec.terms]
             if new_target is None or any(p is None for p, _ in terms):
                 dropped.append(f"the tie {target} = {spec.describe()}")
                 continue
@@ -3581,9 +3655,9 @@ class Refinement:
         self._ties = ties
         if dropped:
             warnings.warn(
-                f"{len(dropped)} constraint(s) named an atom this model no longer "
+                f"{len(dropped)} constraint(s) named {what} this model no longer "
                 f"has and were dropped: {'; '.join(dropped)}.", UserWarning,
-                stacklevel=4)
+                stacklevel=stacklevel)
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
         """The merges no result has reported yet; each is reported once."""
@@ -3751,7 +3825,22 @@ class Refinement:
         changed, by moving its atom onto or off a special position, refuses
         the edit too and names the restraint
         (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
+
+        **Holds and ties follow a list entry the same way.**  A manual
+        background's height is named by its point's place in 2θ order
+        (``instrument.background.h3``), and an extra component, a peak
+        equation and an emission line by their place in their lists, so adding
+        or removing one renumbers those after it.  Each hold, tie and free path
+        is read into the new numbering, a point told by its 2θ, a peak equation
+        by its target, line 0 by its role as the primary, and a component or
+        another line by its content
+        (:func:`~.crystallography.twins.entry_moves`, WP-2382).  One on an
+        entry the edit removed, whose number another entry now has, is dropped,
+        and a warning names it.  An edit that both removes or changes an entry
+        and adds another cannot say which went, so a hold or tie on such an
+        entry refuses it: make one change per edit.
         """
+        self._before_write()
         candidate = self.structure if structure is None else structure
         # a proposed structure meets the twin merge before its table is built,
         # since moving a site changes the symmetry its table is checked against
@@ -3795,6 +3884,12 @@ class Refinement:
                 f"this model has no parameter table, so the edit is refused "
                 f"rather than recorded: {exc}") from None
         moves = numbering_moves(self.structure, candidate)
+        # the lists whose entries carry no label (WP-2382), in the new phase
+        # numbering; a constraint on an entry they cannot tell is refused here
+        entries = entry_moves(self.structure, candidate, self.instrument,
+                              self.instrument if instrument is None else instrument)
+        if entries.unsure:
+            self._refuse_unsure_entries(entries.unsure, moves)
         origin_before = self._origin_held_now(moves, candidate)
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
@@ -3810,6 +3905,14 @@ class Refinement:
         # drops nothing (WP-2029's refusal below).
         with warnings.catch_warnings(record=True) as said:
             self._carry_twin_moves(moves, merged)
+            # the lists whose entries carry no label follow their entries the
+            # same way, in the new phase numbering the carry above left
+            if entries:
+                self._renumber_registers(
+                    lambda p: renumber_entry(p, entries),
+                    "a list entry (a manual background point, an extra "
+                    "component, a peak equation or an emission line)",
+                    stacklevel=3)
             self._declare_variables(table)
             applied = self._apply_ties(table)
             self._ties = {p: s for p, s in self._ties.items() if p in applied}
@@ -3861,6 +3964,31 @@ class Refinement:
             state=self.snapshot(), label=label)
         self._head_id = node.id
         return node.id
+
+    def _refuse_unsure_entries(self, unsure: set[str], moves) -> None:
+        """Refuse an edit that leaves a held or tied list entry unidentifiable.
+
+        ``unsure`` is :class:`~.crystallography.twins.EntryMoves`' set: entries
+        with no partner in a list that also gained one, so each was removed or
+        changed into a new entry, and nothing says which.  Dropping a hold on
+        one would let the next plan free a parameter its caller fixed, if the
+        entry is still there (``docs/rulings.md``, 2026-12-05), and carrying it
+        would guess.  So the edit is refused and names the fix, as one that
+        changes a restraint while renumbering its atoms is (WP-2121).
+        """
+        renumber = (moves.renumber if isinstance(moves, NumberingMoves) and moves.atoms
+                    else (lambda p: p))
+        named = sorted({p for p in [*self._user_holds, *self._ties,
+                                    *(q for s in self._ties.values() for q, _ in s.terms)]
+                        if (q := renumber(p)) is not None
+                        and any(q == k or q.startswith(k + ".") for k in unsure)})
+        if named:
+            raise ValueError(
+                f"the edit is refused rather than recorded: it removes or changes "
+                f"a list entry and adds another in one go, so it cannot say "
+                f"whether {', '.join(named)} still names the entry it was "
+                f"declared on.  Make one change per edit, or unhold or untie "
+                f"those paths first")
 
     def _origin_held_now(self, moves, candidate: Structure) -> list[str]:
         """The paths the working table holds to fix a floating origin, on the
@@ -4111,6 +4239,7 @@ class Refinement:
         rather than a refusal, because a declined row exists and a retired
         pattern is a pattern, so the return value already says what changed.
         """
+        self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -4239,6 +4368,7 @@ class Refinement:
         coordinate after its Wyckoff DOF).  Like :meth:`set_vary`, the node is
         recorded only once the history tree exists.
         """
+        self._before_write()
         table = self._working_table()
         by_path = self._refuse_value_edits(table, values)
         for path, value in values.items():
@@ -4582,6 +4712,7 @@ class Refinement:
         with an existing entry, and a redeclaration — :meth:`remove_variable`
         first, so the history records that the old one ended.
         """
+        self._before_write()
         if not name or not name.isidentifier():
             raise ValueError(
                 f"variable name {name!r} must be a single identifier — no dots "
@@ -4630,6 +4761,7 @@ class Refinement:
 
         Returns the path removed.
         """
+        self._before_write()
         if name not in self._variables:
             raise ValueError(
                 f"no variable named {name!r}; declared: "
@@ -4734,6 +4866,7 @@ class Refinement:
         Returns ``path``.  Like :meth:`set_vary`, the node is recorded only
         once the history tree exists.
         """
+        self._before_write()
         if expression is not None:
             if source is not None:
                 raise TypeError("tie() takes a source or an expression, not both")
@@ -4842,6 +4975,7 @@ class Refinement:
         warns when the others tie a group (WP-2303), and nothing matching at
         all raises.
         """
+        self._before_write()
         globs = [paths] if isinstance(paths, str) else list(paths)
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -4875,6 +5009,7 @@ class Refinement:
         it, not free: releasing a constraint is not a decision to refine, and
         :meth:`set_vary` is where that decision is spelled.
         """
+        self._before_write()
         globs = [paths] if isinstance(paths, str) else list(paths)
         import fnmatch
 
@@ -4963,6 +5098,7 @@ class Refinement:
         way its ties do: a hold lives on the ``Refinement``, and
         ``refine_sequential`` builds one of those per pattern (WP-1441).
         """
+        self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         known = {e.path for e in table.entries}
@@ -5111,6 +5247,7 @@ class Refinement:
         ``held_because`` then says.  Which of the two holds a path is
         ``ParameterTable.held_by``'s answer.
         """
+        self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         hits = sorted(p for p in self._user_holds
@@ -5761,7 +5898,11 @@ class Refinement:
     @classmethod
     def from_node(cls, tree: RefinementTree, node_id: str, *,
                   backend: str = "numpy", solver: str = DEFAULT_SOLVER) -> "Refinement":
-        """Open a refinement positioned at an existing checkpoint."""
+        """Open a refinement positioned at an existing checkpoint.
+
+        It moves the tree's ``head`` there, as :meth:`checkout` does.  To read a
+        step without moving to it, take ``tree[node_id].state``.
+        """
         node = tree[node_id]
         with _refined_state():
             ref = cls(node.state.structure, node.state.instrument,
@@ -5784,6 +5925,7 @@ class Refinement:
         merging a phase-added branch into a phase-removed one path-by-path is
         not meaningful.  Returns the merge node's id.
         """
+        self._before_write()
         check_choice("prefer", prefer, ("ours", "theirs"))
         tree = self._require_history()
         ours_id = self._head_id
@@ -6853,6 +6995,7 @@ class Refinement:
             lebail_settled=lebail_settled, movement_slack=movement_slack,
             pawley_layout=layout_start)
 
+    @_one_call
     def fit(self, data: PatternData, *, mode: Mode = "rietveld",
             plan: RefinementPlan | PlanSpec | str = "mccusker_default",
             two_theta_limits: tuple[float, float] | None = None,
@@ -6955,6 +7098,7 @@ class Refinement:
         # its first pass, so a refusal there is not "before any work" (WP-2334)
         require_counts(data, "Refinement.fit()",
                        two_theta_limits=two_theta_limits)
+        self._before_write()
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
         converged_here = (refit == "single" and self._refit_key is not None
@@ -6981,21 +7125,25 @@ class Refinement:
         kw = dict(two_theta_limits=two_theta_limits, events=events,
                   cancel=cancel, telemetry=telemetry, label=label,
                   stage_reports=stage_reports, progress=progress)
+        claim = None
         try:
+            claim = self._hold_project()
             if is_refit:
                 result = self._fit_refit(data, mode=mode, plan=plan, **kw)
             else:
                 result = self._fit_plan(data, mode=mode, plan=plan, **kw)
+            self._refit_plan = plan if is_refit else None
+            if is_refit:
+                self._refit_how = (
+                    "fallback" if any(d.code == "WARM_REFIT_REJECTED"
+                                      for d in result.diagnostics) else "single")
+            self._note_refit_key(result, data, mode, two_theta_limits, plan)
+            return result
         finally:
             if owns_split:
                 self._orbit_split = None
-        self._refit_plan = plan if is_refit else None
-        if is_refit:
-            self._refit_how = (
-                "fallback" if any(d.code == "WARM_REFIT_REJECTED"
-                                  for d in result.diagnostics) else "single")
-        self._note_refit_key(result, data, mode, two_theta_limits, plan)
-        return result
+            if claim is not None:
+                _writer.release(claim)
 
     def _plan_frees(self, plan: RefinementPlan) -> frozenset[str]:
         """The paths ``plan`` leaves free at its end, asked of the table.
@@ -7989,6 +8137,7 @@ class Refinement:
                               covariance=covariance)
         return report.for_stage(name)
 
+    @_one_call
     def run_stage(self, data: PatternData, stage: Stage, *,
                   mode: Mode | None = None,
                   two_theta_limits: tuple[float, float] | None = None,
@@ -8069,6 +8218,7 @@ class Refinement:
         mode = mode or self._mode
         ttl = two_theta_limits if two_theta_limits is not None else self._two_theta_limits
         require_counts(data, "Refinement.run_stage()", two_theta_limits=ttl)
+        self._before_write()
         self._mode = mode
         self._two_theta_limits = ttl
         # the trajectory belongs to the last *fit*: one stage on top of it
@@ -8084,7 +8234,9 @@ class Refinement:
         sinks = _snapshot_sinks(stream, events, recorder)
 
         owns_split = False
+        claim = None
         try:
+            claim = self._hold_project()
             owns_split = self._decide_orbit_split()
             table = self._prepare_table(restore=True)
             check_origin_ties(table)   # before the stage writes (WP-2029)
@@ -8315,6 +8467,8 @@ class Refinement:
         finally:
             if owns_split:
                 self._orbit_split = None
+            if claim is not None:
+                _writer.release(claim)
             if recorder is not None:
                 recorder.close()
 
@@ -8491,6 +8645,14 @@ class Refinement:
         ``compile_model(...,
         window_area_tol=recorded_window_tol(result.stages[-1].window_area_tol))``
         rebuilds a fit's curve from its record alone.
+
+        **A moment whose ion is a bare element label is read as that
+        element's most common ion, and ``predict`` does not say so.**  A site
+        with ``Moment(ion="Mn")`` is evaluated with the ``"Mn2+"`` form
+        factor, the most common Mn oxidation state in the ICSD, and only a fit
+        records the pick, as ``MAGNETIC_ION_ASSUMED``.  State the charge
+        (``"Mn3+"``), or ``"Mn0"`` for the neutral atom, before quoting a
+        predicted magnetic intensity.
         """
         table = ParameterTable(self.structure, self.instrument)
         if two_theta is None:
@@ -8819,8 +8981,9 @@ class Refinement:
         ``levels`` is the caller's per-code override,
         ``{code: "allow" | "warn" | "deny"}`` (WP-2037 clause 4,
         :func:`~rietx.schemas.results.diagnostic_view`): the caller's word
-        replaces the audited level, and never lowers an error.  Its default,
-        ``None``, overrides nothing.  An unknown code or word is refused before
+        replaces the audited level, and never lowers an error: an ``allow``
+        or ``warn`` on an error is refused, and the diagnostics header counts
+        it.  Its default, ``None``, overrides nothing.  An unknown code or word is refused before
         anything is built, as an unknown deliverable is.
 
         ``plot`` writes :func:`~rietx.viz.plots.plot_for_vlm` to that path and
@@ -15997,6 +16160,13 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     the extracted intensities in place — inspecting a checkpoint must not
     change it.
     """
+    return _replay_parts(tree, node_id, data)[0]
+
+
+def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
+                  ) -> tuple[RefinementResult, CompiledModel]:
+    """:func:`replay`'s answer with the model it compiled, which
+    :meth:`Refinement._recompute_answer` keeps for the report."""
     node = tree[node_id]
     expected = tree.header.data_fingerprint
     if expected:
@@ -16109,7 +16279,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
         held_scales=set(node.metrics.held_scale_phases))
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
-    return result
+    return result, model
 
 
 def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:
