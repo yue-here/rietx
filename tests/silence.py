@@ -214,7 +214,7 @@ def _jana_read(**m50_kw) -> list:
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
         for suffix, text in ((".m50", m50(**m50_kw)), (".m40", m40()), (".m41", m41())):
-            (root / f"set{suffix}").write_text(text, encoding="utf-8")
+            (root / f"set{suffix}").write_text(text, encoding="utf-8", newline="\n")
         jana.read_jana(root / "set.m50", diagnostics=found)
     return found
 
@@ -248,7 +248,7 @@ def _jana_build(**m40_kw) -> list:
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
         for suffix, text in ((".m50", m50()), (".m40", m40(**m40_kw)), (".m41", m41())):
-            (root / f"set{suffix}").write_text(text, encoding="utf-8")
+            (root / f"set{suffix}").write_text(text, encoding="utf-8", newline="\n")
         jana.to_structure(jana.read_jana(root / "set.m50"), phase="Alpha",
                           diagnostics=found)
     return found
