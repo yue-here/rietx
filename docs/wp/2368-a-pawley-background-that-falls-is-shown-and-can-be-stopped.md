@@ -283,6 +283,22 @@ on the bound over the 40 fits). The probe's unit-χ² version read 0.96 to 1.09 
 The field carries χ²_red and f, which the probe left out; that they explain the 1.27 is not
 measured.
 
+### Part B rows, built 2026-12-20
+
+`CompiledModel.build_pawley_restraint(intensity_penalty=P)` builds Wright's term as rows, P in
+χ² units (w·χ²_R, which the caller computes). One row per on-data column c,
+√(P/ΣI₀²)·√q_c·I_c, with ΣI₀² over the on-data *reflections* at the stage's start and q_c = Σ
+share² over a column's members, so a lattice-merged column (WP-2315) weighs as its reflections
+would. At I₀ the rows add exactly P to the sum of squares. Off-data columns keep the ridge and
+take no penalty row, as in the probe. The rows sit below the restraint matrix inside the
+Pawley-restraint block, so `model/rows.py`'s block order is unchanged and every consumer of the
+block's extent follows. They are stored as a diagonal (`PawleyBlock.penalty_cols`,
+`penalty_scale`), never as rows of the dense restraint matrix: the probe's n × n identity is
+200 MB at 5000 columns, the diagonal 80 kB, and the residual's product drops from n² to n. The
+Jacobian writes the diagonal, and `_pawley_tail_pattern` lists it, so the sparse normal
+equations above the BVLS cut (WP-2011) see it. Not built yet: any caller. `refine` and `joint`
+still call the builder with no penalty, so no fit can reach the rows until the remedy lands.
+
 ### Inherited
 
 - **2026-12-13, from WP-2352 (closed): the skill now prefers Pawley to Le Bail without a
@@ -337,8 +353,10 @@ Each comes with its measurement, at the task that needs it.
       bound. Its cost on a large cell. A flat direction is undetermined, never small; `None` where
       nothing was measured. Decisions 1 and 2, then the surface: built 2026-12-12 as
       `RefinementResult.y_background_esd`, its name ruled 2026-12-12 (§ Task 2)
-- [ ] The penalty rows in a form that scales with the reflections, frozen per stage. Absent, every
-      number is bit-identical; each backend has its row in `tests/test_cross_backend.py`
+- [x] The penalty rows in a form that scales with the reflections, frozen per stage. Absent, every
+      number is bit-identical; each backend has its row in `tests/test_cross_backend.py`: built
+      2026-12-20 as `build_pawley_restraint(intensity_penalty=P)`, a diagonal
+      (`PawleyBlock.penalty_cols`/`penalty_scale`), row `pawley_penalty` (§ Part B rows)
 - [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
       coverage of cell and intensity over at least 50 seeds
 - [ ] Decision 3
