@@ -290,7 +290,7 @@ def _last_line(tail: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "fit.jsonl"
-        path.write_text(line + tail, encoding="utf-8")
+        path.write_text(line + tail, encoding="utf-8", newline="\n")
         RefinementTree.load(path, diagnostics=found)
     return found
 

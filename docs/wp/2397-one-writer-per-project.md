@@ -193,4 +193,8 @@ GUI dist needs the venv's python first on `PATH`.
   open, not at the write, and its file-locking page says that "no other process can open" a file
   that is open for ordinary writing. Logs that already hold one number twice went to WP-2407, since
   WP-2390 closed meanwhile. The release notes are staged as `2411.code-to-check.md` and
-  `2411.new.md`. CHECKS
+  `2411.new.md`. On the tree merged with main again,
+  the 67 targeted files gave 1,975 passed, 3 skipped and 1 failed (`[dev]` venv, macOS arm64,
+  Python 3.12). The failure was `tests/silence.py` writing a file without `newline=`, which a check new
+  on main refuses, and it is fixed. vitest passed 1,217. The fast suite runs in CI from here, now
+  that #2411 is marked ready.
