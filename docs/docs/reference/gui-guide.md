@@ -539,7 +539,7 @@ removed, or the geometry, is offered on a menu.
 
 | Where | Item | Does |
 |---|---|---|
-| a phase band | the space group | a dialog that previews what the change would invalidate; a number or part of a symbol narrows its list |
+| a phase band | the space group | a dialog that previews what the change would invalidate; a number, part of a symbol or a crystal system (`cubic`, `mono C`) narrows its list, and so do two filters, by crystal system and by centring |
 | | the method, `Rietveld` or `Pawley` | [Switching a phase](gui-workflows.md#switching-a-phase-between-rietveld-and-pawley) |
 | a phase band's `⋯` | `Rename…` | renames the phase |
 | | `Add atom…` | a label, a species and x, y, z |
