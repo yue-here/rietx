@@ -42,6 +42,14 @@ pytestmark = pytest.mark.xdist_group("held-phase")
 OUT = __import__("pathlib").Path(__file__).parent / "output"
 
 
+def _held_named(result, finding):
+    """``finding.where`` without the paths whose rows read ``at_bound``
+    True: the scale on its floor, whose ``FLOOR_HIT`` ``PHASE_UNCONSTRAINED``
+    absorbed and names, is not a held parameter."""
+    floored = {p.path for p in result.parameters if p.at_bound is True}
+    return [p for p in finding.where if p not in floored]
+
+
 @pytest.fixture(scope="module")
 def held_fit():
     """The absent-phase fixture, refined under the default plan."""
@@ -184,11 +192,17 @@ def test_the_diagnostic_says_what_the_run_did_about_it(held_fit):
 
 
 def test_the_message_counts_what_it_names(held_fit):
-    """The count in the sentence is the length of ``where``, not a guess."""
+    """The count in the sentence is the length of ``where``, not a guess.
+
+    ``where`` also names a scale on its floor, the ``FLOOR_HIT`` the finding
+    absorbed, which is not a held parameter: its row reads ``at_bound`` True.
+    """
     _, result = held_fit
     finding = next(d for d in result.diagnostics
                    if d.code == "PHASE_UNCONSTRAINED")
-    assert f"Its {len(finding.where)} structural parameter" in finding.message
+    held = _held_named(result, finding)
+    assert held
+    assert f"Its {len(held)} structural parameter" in finding.message
 
 
 # ----------------------------------------------------------------------
@@ -762,7 +776,7 @@ def test_the_collapse_is_reported_as_the_flat_direction_it_is(collapsed_fit):
     fired = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
     assert len(fired) == 1
     assert "held for stage all" in fired[0].message
-    assert fired[0].where == ["phases.1.cell.a"]
+    assert _held_named(result, fired[0]) == ["phases.1.cell.a"]
 
 
 def test_the_host_phase_is_fitted_either_way(collapsed_fit):
@@ -843,16 +857,19 @@ def test_the_ramp_reproduction_no_longer_runs_away():
     # held paths, so the chain still says the thing no per-pattern code can
     # (on most of the series: `code_counts` lists every count, WP-2003 C6)
     persistent = [c for c in series.code_counts if 2 * c.count > c.n_patterns]
-    held = [c for c in persistent if c.code == "PHASE_UNCONSTRAINED"]
+    held = [c for c in persistent if c.code == "PHASE_UNCONSTRAINED"
+            and c.path != "phases.1.scale"]
     assert [(c.path, c.count, c.n_patterns) for c in held] == [
         ("phases.1.cell.a", 13, 13)]
-    # The one other code on most of the series is the absent phase's scale on its
-    # floor of 0.  Since WP-1938 a floor is an ordinary bound, so the bound
+    # The one other path on most of the series is the absent phase's scale on
+    # its floor of 0.  Since WP-1938 a floor is an ordinary bound, so the bound
     # test answers it, where a softplus row was set aside as untested (11 of
-    # 13 patterns, macOS arm64, `[dev,jax]`), and since WP-1929 a floor's code
-    # is FLOOR_HIT.
+    # 13 patterns, macOS arm64, `[dev,jax]`; 8 of 13 on Linux x86-64,
+    # `[dev]`), and since WP-1929 a floor's code is FLOOR_HIT.  On a phase the
+    # data cannot see, PHASE_UNCONSTRAINED absorbs that FLOOR_HIT and names
+    # its path, so the count is under that code.
     others = [c for c in persistent if c not in held]
-    assert all(c.path == "phases.1.scale" and c.code == "FLOOR_HIT"
+    assert all(c.path == "phases.1.scale" and c.code == "PHASE_UNCONSTRAINED"
                for c in others), others
 
 
@@ -1282,7 +1299,7 @@ def test_the_record_and_the_diagnostic_name_the_phase_behind_the_column():
     # the column, because that is the declaration a caller can lift — and one
     # finding about the phase, not one per parameter the column drove, because
     # `where` is what the series keys its persistent-finding aggregation on
-    assert fired[0].where == ["vars.A"]
+    assert _held_named(result, fired[0]) == ["vars.A"]
 
 
 def test_held_reach_carries_the_derived_ties_a_hold_also_stopped():
@@ -1424,7 +1441,7 @@ def test_a_column_held_for_two_absent_phases_is_reported_under_both():
     assert len(fired) == 2, [d.message for d in fired]
     assert {d.message.split()[1] for d in fired} == {"1", "2"}
     # the column, once per phase — never the six cell parameters it drove
-    assert all(d.where == ["vars.A"] for d in fired)
+    assert all(_held_named(result, d) == ["vars.A"] for d in fired)
 
 
 @pytest.mark.slow

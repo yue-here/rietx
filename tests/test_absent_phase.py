@@ -33,6 +33,7 @@ from rietx.params.vector import (
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.structure import Structure
 from tests.test_refine_synthetic import TRUE_A, synthesize
+from tests.test_result_rows import _bound_hit_paths
 from tests.test_schemas import make_lab6
 
 pytestmark = pytest.mark.xdist_group("absent-phase")
@@ -300,8 +301,11 @@ def test_the_diagnostic_names_the_cause_not_the_correlation(absent_phase_fit):
     assert "absent" in finding.message
     # it carries the paths whose values are not measurements
     assert all(p.startswith("phases.1.") for p in finding.where)
-    assert "phases.1.scale" not in finding.where, \
-        "the scale is how a phase legitimately climbs out of the noise"
+    # the scale is how a phase legitimately climbs out of the noise, so it is
+    # named only as the floor it stopped on: the FLOOR_HIT this finding
+    # absorbed, which its row's ``at_bound`` projects
+    assert ("phases.1.scale" in finding.where) \
+        == (_row(result, "phases.1.scale").at_bound is True)
     assert any(".cell." in p for p in finding.where)
 
 
@@ -711,7 +715,9 @@ def test_a_scale_on_its_floor_is_at_its_bound_and_is_not_told_to_widen_it(
                 if d.code in ("BOUND_HIT", "FLOOR_HIT") and "phases.1.scale" in d.where]
     (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
     assert "phases.1.scale refined to its floor (ρ=+" in told.message
-    assert "phases.1.scale" not in told.where
+    # the absorbed finding's path stays named, so ``at_bound`` is still a
+    # projection of what the findings name
+    assert "phases.1.scale" in told.where
     assert "widen" not in told.suggestion
 
 
@@ -725,8 +731,9 @@ def test_one_cause_gives_one_finding_and_a_replay_reads_the_stage_record():
     bound test's projection, WP-1076), the floors the microstructure block
     reads, and a replay, which has no guard and reads the node's record.
     So the replay of the answer's node gives the same single finding.
-    ``where`` keeps naming the held and unmeasured structural paths only,
-    which a series summary lists as held: a scale on its floor is neither.
+    ``where`` names the scale beside the cell, since every guard finding
+    carries its paths and ``at_bound`` is their projection; a series summary
+    tells the floored scale from a held path by that flag.
     """
     from rietx.refine import replay
 
@@ -737,7 +744,7 @@ def test_one_cause_gives_one_finding_and_a_replay_reads_the_stage_record():
 
     assert not [d for d in result.diagnostics if d.code == "FLOOR_HIT"]
     (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
-    assert told.where == ["phases.1.cell.a"]
+    assert told.where == ["phases.1.cell.a", "phases.1.scale"]
     assert "phases.1.scale refined to its floor" in told.message
     assert _row(result, "phases.1.scale").at_bound is True
 
@@ -745,11 +752,16 @@ def test_one_cause_gives_one_finding_and_a_replay_reads_the_stage_record():
     node = tree["head"]
     assert [d.where for d in node.diagnostics if d.code == "FLOOR_HIT"] \
         == [["phases.1.scale"]]
+    # the set-equality pin: what reads ``at_bound`` True is what the bound
+    # findings name, the absorbed one included (``tests/test_result_rows.py``)
+    flagged = {p.path for p in result.parameters if p.at_bound is True}
+    assert flagged == _bound_hit_paths(result, node.diagnostics)
+    assert "phases.1.scale" in flagged
     again = replay(tree, node.id, data)
     assert not [d for d in again.diagnostics if d.code == "FLOOR_HIT"]
     (told_again,) = [d for d in again.diagnostics
                      if d.code == "PHASE_UNCONSTRAINED"]
-    assert told_again.where == ["phases.1.cell.a"]
+    assert told_again.where == ["phases.1.cell.a", "phases.1.scale"]
     assert "phases.1.scale refined to its floor" in told_again.message
 
 
@@ -918,6 +930,7 @@ def test_a_joint_fit_tests_a_scale_on_its_floor_like_the_single_fit():
                 if d.code == "FLOOR_HIT" and "pattern.0.phases.1.scale" in d.where]
     (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
     assert "pattern.0.phases.1.scale refined to its floor (ρ=+" in told.message
+    assert "pattern.0.phases.1.scale" in told.where
     assert _ZERO_FLOOR_SUGGESTION not in told.suggestion
     for hist in result.patterns:
         assert all(q.weight_fraction_stderr is not None for q in hist.qpa.phases)

@@ -10176,9 +10176,10 @@ def _constraint_diagnostics(stage_name: str, outcome,
     standard fit, the Γ_G² rows held U, V and W at the answer while nothing
     said so).  A stage whose rows shaped a step and let go holds nothing at
     the answer, and names nothing.  They are not in ``where`` yet: an
-    ``at:`` line would take the standard fit's printout one line past
-    ``tests.reader_output``'s budget, and a raise is the maintainer's, in
-    a change of its own.
+    ``at:`` line takes the standard fit's printout one line past
+    ``tests.reader_output``'s budget, which is raised only in a change of
+    its own, settled there with a blind check (that module's docstring).
+    ``where`` is filled once that raise has merged.
 
     Only the stage whose θ becomes the result is examined: earlier stages'
     counts are on their :class:`StageResult` rows, but a constrained step
@@ -14705,9 +14706,11 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     the data cannot see), so this finding takes its message as a clause,
     appends it to ``absorbed``, and :func:`_absorb_second_codes` drops it
     from the result (WP-2018 Q3, ruled by the maintainer 2026-11-17).  Its
-    paths stay out of ``where``, which names held and unmeasured structural
-    paths: a series summary lists them as held, and a scale on its floor is
-    neither.  The guard and stage records keep the absorbed finding:
+    paths join ``where``, since every guard finding names its paths there and
+    ``at_bound`` is pinned set-equal to the paths the bound findings name: the
+    scale on its floor reads ``at_bound`` True, and this is now the finding
+    that names it.  A series summary tells such a path from a held one by
+    its row's ``at_bound``.  The guard and stage records keep the absorbed finding:
     ``at_bound``, the floors, the withheld esds and a replay read those,
     never this list.
     """
@@ -14857,8 +14860,11 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
             level="warning", code="PHASE_UNCONSTRAINED",
             # the held paths as well as the still-free ones: a held value is
             # the one the caller handed in rather than a measurement, and
-            # reading it as a result is the same mistake either way
-            where=sorted(set(unconstrained) | set(held)),
+            # reading it as a result is the same mistake either way; and the
+            # paths of the findings it absorbed, the scale on its floor among
+            # them, which no other finding names now
+            where=sorted(set(unconstrained) | set(held)
+                         | {p for d in second for p in d.where}),
             value=support,
             message=message,
             suggestion=(

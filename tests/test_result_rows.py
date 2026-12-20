@@ -45,10 +45,29 @@ def _nac():
     return data, structure, instrument
 
 
-def _bound_hit_paths(result) -> set[str]:
-    # a floor's finding is ``FLOOR_HIT`` (WP-1929), and ``at_bound`` projects both
-    return {p for d in result.diagnostics if d.code in ("BOUND_HIT", "FLOOR_HIT")
-            for p in d.where}
+#: the codes whose every path is a bound finding ``at_bound`` projects: a
+#: box side, a floor (WP-1929), and the inequality rows an LM block holds the
+#: answer on (``CONSTRAINT_ACTIVE``)
+BOUND_CODES = ("BOUND_HIT", "FLOOR_HIT", "CONSTRAINT_ACTIVE")
+
+
+def _bound_hit_paths(result, record=()) -> set[str]:
+    """Every path the result's bound findings name, which ``at_bound`` must
+    equal.
+
+    ``PHASE_UNCONSTRAINED`` absorbs a ``FLOOR_HIT`` about its own phase and
+    names its paths beside the ones it held, which are not on a bound.  So
+    its share is read through ``record``, the diagnostics of the answer's
+    history node, which keeps the absorbed finding: a path counts when that
+    record's ``FLOOR_HIT`` names it and the result's ``PHASE_UNCONSTRAINED``
+    names it.
+    """
+    named = {p for d in result.diagnostics if d.code in BOUND_CODES
+             for p in d.where}
+    recorded = {p for d in record if d.code == "FLOOR_HIT" for p in d.where}
+    absorbed = {p for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"
+                for p in d.where if p in recorded}
+    return named | absorbed
 
 
 @pytest.fixture(scope="module")
