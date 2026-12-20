@@ -189,7 +189,8 @@
               <button class="pick row" disabled={busy && !entry.missing} title={entry.path}
                 onclick={() => openRecent(entry)}>
                 <span class="name">{entry.name.replace(/\.rex$/, "")}</span>
-                <span class="muted when">{entry.missing ? "Not found" : when(entry.opened_utc)}</span>
+                <span class="muted when">{entry.missing ? "Not found"
+                  : entry.in_use ? "In use" : when(entry.opened_utc)}</span>
                 <span class="muted sub">{#if entry.phases?.length}<span class="phases"
                   >{#each entry.phases as p, i (i)}{i ? ", " : ""}{p[0]}
                   <SpaceGroup symbol={p[1]} />{/each}</span>{/if}<span class="folder"

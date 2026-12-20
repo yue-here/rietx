@@ -281,6 +281,30 @@ def _earlier_tree_silent() -> list:
     return _load_log(1)
 
 
+def _last_line(tail: str) -> list:
+    """The load of a one-line log with ``tail`` after it."""
+    from rietx.history.tree import RefinementTree
+    from rietx.schemas.history import HistoryRecord, TreeHeader
+
+    line = HistoryRecord(record="header", header=TreeHeader(tree_id="t0")).model_dump_json()
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "fit.jsonl"
+        path.write_text(line + tail, encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
+def _last_line_fires() -> list:
+    """A log whose last write stopped part-way."""
+    return _last_line('\n{"record":"node","no')
+
+
+def _last_line_silent() -> list:
+    """A whole log that lacks only its last line break, which loses nothing."""
+    return _last_line("")
+
+
 # ------------------------------------------------------- the data-support check
 
 
@@ -1828,6 +1852,8 @@ SILENCE: dict[str, Pair] = {
         _profile_set_fires, _profile_set_silent, "tests/test_gsas_prm.py"),
     "HISTORY_EARLIER_TREE_SKIPPED": Pair(
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
+    "HISTORY_LAST_LINE_SKIPPED": Pair(
+        _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
     "INDEX_VOLUME_TOO_LARGE": Pair(
         _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "INDEX_VOLUME_TOO_SMALL": Pair(

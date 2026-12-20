@@ -16,6 +16,10 @@
     {
       "id": "text",
       "label": "Text"
+    },
+    {
+      "id": "agent",
+      "label": "Agent"
     }
   ],
   "graph_tabs": [

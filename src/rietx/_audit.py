@@ -193,6 +193,8 @@ NOT_WALKED: dict[str, str] = {
     "_about.py": "the distribution's names, format tokens and state directory",
     "_audit.py": "this table",
     "_display.py": "the widths of printed displays, which read fields and compute nothing",
+    "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
+                   "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
     "multi.py": "the joint call's old module, which raises on import naming rietx.joint",
     "backend": ("two bars the tests hold an fp32 Jacobian column to, and a chunk size that "
@@ -1893,6 +1895,17 @@ ROWS: tuple[Row, ...] = (
                   "inside the last tree, so no other choice reloads with it. Nothing is "
                   "deleted. Load, not raise, is the maintainer's ruling of 2026-11-03 (old "
                   "files must always open; WP-2031)")),
+    Row("HISTORY_LAST_LINE_SKIPPED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("look at the last step and run again what is missing after it: the "
+                  "history ends at least one record early, a stage, an edit or a tag"),
+        scope=("all",),
+        evidence=("a statement about the file: fires exactly when the log's last line has no "
+                  "line break and is not whole JSON, which an interrupted write or an "
+                  "incomplete copy leaves, since each record is written in one call ending "
+                  "in one. Dropping a torn tail with a warning and refusing damage elsewhere "
+                  "is Redis's practice (docs/practice.md § A second writer). The bytes are kept beside "
+                  "the log (WP-2397)")),
     Row("HOLD_BLOCKED_PLAN", "code", tier='caller', ambiguity=1,
         response="info",
         responds="nothing: the held paths stayed where the caller held them",
@@ -4715,9 +4728,9 @@ ROWS: tuple[Row, ...] = (
                   "8-93 %; no measured form factor past s = 1.157), and CW neutrons reach s = 6 "
                   "only at lambda < 0.167 A; past it every row is refused, never extrapolated"),
         grounds=("chosen with margin past any constant-wavelength neutron pattern; a time-of-"
-                 "flight bank reaching d < 0.083 A would need it raised, a data change only; settled by Claude under the "
-                 "magnetic-path owner's ruling on #1691 (#1075)"),
-        approved="2026-11-23", approved_by="checked"),
+                 "flight bank reaching d < 0.083 A would need it raised, a data change only. "
+                 "Ruled by Mike on #1691."),
+        approved="2026-11-23"),
     Row("rietx.crystallography.magnetic.form_factor.TABLE_STEP", "constant", tier=1,
         value=0.01,
         evidence=("measured on all 17 tables against the same curves at 0.005 (the ten high-charge 4d "
@@ -4975,8 +4988,10 @@ ROWS: tuple[Row, ...] = (
         grounds=("A refusal only, and one step fixes the input: 1/96 is refused on the "
                  "satellite rung and in the k grid whatever its form, and only as_kvector "
                  "admits it exactly, as a Fraction; the float refusal says to pass one. No "
-                 "dissenter found. Tier 3 ruled by Mike on PR #1636 (2026-11-23) under #1075."),
-        approved="2026-11-24", approved_by="checked"),
+                 "dissenter found. Tier 3 ruled by Mike on PR #1636 (2026-11-23) under #1075; "
+                 "a refusal threshold's approval is the maintainer's, the generality judge's "
+                 "check of 2026-11-24 its evidence. Ruled by Mike on PR #2335."),
+        approved="2026-12-17"),
     Row("rietx.crystallography.representation.irreps._H", "constant", tier=1, value=0.5,
         evidence=('arithmetic: the exact rational Fraction(1, 2) used to write the '
                   'primitive-basis tables (irreps.py:333)')),
@@ -5865,10 +5880,10 @@ ROWS: tuple[Row, ...] = (
                  "one interval and above it on the other; no test law has one.  Judging over "
                  "the bank's own range is a design for its own change. "
                  "Ruling: #1548, review round 3 of 2026-11-25 (pullrequestreview-6055554267), "
-                 "item 2, where the generality judge confirmed tier 3; on a constant the "
-                 "judge's agreement is the approval (docs/milestones/generality.md, ruled "
-                 "2026-11-22, WP-2238)."),
-        approved="2026-11-25", approved_by="checked"),
+                 "item 2, where the generality judge confirmed tier 3; a refusal threshold's "
+                 "approval is the maintainer's, the judge's check its evidence. "
+                 "Ruled by Mike on PR #2335."),
+        approved="2026-12-17"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "
                   "rietx's (topas_tof._exact_fit) and a declared value as the evaluated one "
@@ -10176,6 +10191,10 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "
                   "what reading it needs, and the reader that loads it")),
+    Row("HISTORY_LAST_LINE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: points at the last step that was read, and names the file "
+                  "the half line is moved to")),
     Row("HOLD_BLOCKED_PLAN.suggestion", "suggestion", tier='caller', ambiguity=1, value=1,
         evidence=("opt-in, as its code: names unhold(), the verb that lifts the caller's "
                   "hold")),
