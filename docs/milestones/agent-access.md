@@ -42,7 +42,7 @@ out of it.
 | 2 Offer | a script finds the open window, reads its fit, works in a copy and offers the result as a branch | [2390](../wp/2390-an-agent-offers-its-work-to-an-open-window.md) |
 | 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | [2401](../wp/2401-an-attached-agent-reads-what-the-person-is-looking-at.md) (what the person looks at), [2402](../wp/2402-a-proposal-names-the-agent-that-made-it.md) (which agent proposed) |
 | 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
-| 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | 2390 § Follow-ons, C |
+| 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | [2397](../wp/2397-one-writer-per-project.md) |
 | 5 A door with a key | every route asks for a token, one check in front of all of them; `attach` loses its provisional mark only after it | [2403](../wp/2403-every-gui-route-asks-for-a-key.md) |
 | 6 The extension | the Claude Desktop extension, for people who do not use Python | [2404](../wp/2404-the-claude-desktop-extension.md) |
 
@@ -115,8 +115,8 @@ What he said, in order:
 | Notes to the agent | A box in the panel, present while an agent is attached. A note carries what the person has zoomed or selected (the range in view; the selection, and a read without a note, are WP-2401). Declining a proposal can carry a reason. A call that waits lets an agent sleep until a note or a decision arrives | A reason is a note beside the answer WP-2392 writes, and `Proposal.status` gains no value. A note on a step is an annotation, and a free note lives in the window's memory. One call to the window is capped at 120 s, so the wait repeats |
 | A released hold | An offer that releases a hold the person set says so in its row | A hold binds a plan. An agent can release one in its copy |
 
-**Rule 1 is still to be enforced, and that comes first.** Two windows on one project lose a
-step today, and so does an agent that fits a project a person then opens. It is WP-2397 (draft PR #2411), filed from WP-2390's row C.
+**Rule 1 is enforced since WP-2397** (PR #2411). A second window, or an agent that fits a
+project a person has open, is refused before any work and told who has it.
 
 **The order, as ruled on 2026-12-19 after the prototype.** The maintainer lifted his hold on
 WP-2391 and WP-2392 ("go on everything") and expects "more testing to work out all of the

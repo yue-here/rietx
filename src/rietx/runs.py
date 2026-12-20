@@ -7,11 +7,9 @@ discovers them, says whether each is still being written, and tails its log from
 a byte offset. :mod:`rietx.watch` is transport over it, the split
 ``gui/server.py`` already declares for itself.
 
-**The reader constructs nothing.** No ``Project.open``, which appends a head
-annotation and is why there is no read-only way to open a project; no
-``Refinement``; no ``read_pattern``. Everything a reader needs, a writer
-captured. This is a rule and not a preference: a viewer that constructs a
-project mutates what it is looking at.
+**The reader constructs nothing.** No ``Project.open``, no ``Refinement``,
+no ``read_pattern``. Everything a reader needs, a writer captured, so a run
+whose project does not open still reads.
 
 The reader has exactly one verb, added by WP-1405 and named here because it is
 the exception: :func:`request_cancel` writes :data:`CANCEL_FILE` into a run
@@ -732,10 +730,12 @@ def _probe_lock(path: Path) -> Literal["held", "free", "unavailable"]:
     try:
         try:
             flock(fh.fileno(), LOCK_SH | LOCK_NB)
-        except OSError:
+        except BlockingIOError:
             # somebody holds it exclusively; the kernel releases it however
             # they die
             return "held"
+        except OSError:          # a network disk that keeps no locks (WP-2397)
+            return "unavailable"
         flock(fh.fileno(), LOCK_UN)
         return "free"
     finally:
