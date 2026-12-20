@@ -158,8 +158,6 @@ Stokes, H. T. & Hatch, D. M. (1988). *Isotropy Subgroups of the 230
 Crystallographic Space Groups*. Singapore: World Scientific.
 Campbell, B. J., Stokes, H. T., Tanner, D. E. & Hatch, D. M. (2006).
 *J. Appl. Cryst.* **39**, 607 — ISODISPLACE.
-Campbell, B. J., Stokes, H. T., Perez-Mato, J. M. & Rodríguez-Carvajal, J.
-(2022). *Acta Cryst.* A**78**, 99 — the UNI magnetic space-group numbering.
 Perez-Mato, J. M., Gallego, S. V., Tasci, E. S., Elcoro, L., de la Flor, G. &
 Aroyo, M. I. (2015). *Annu. Rev. Mater. Res.* **45**, 217.
 """

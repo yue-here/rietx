@@ -352,10 +352,11 @@ def _as_fraction(value) -> Fraction:
 class MagneticSpaceGroupId:
     """What spglib recognised an operator list as.
 
-    ``uni_number`` is the 1-1651 sequential number of Campbell et al. (2022);
-    ``bns_number`` and ``og_number`` the two settings' tabulated numbers;
-    ``msg_type`` is 1-4 in the usual sense (I colourless, II grey, III
-    equi-class, IV black-and-white lattice).
+    ``uni_number`` is the 1-1651 sequential number, the row order of the
+    published tables in BNS order (module docstring); ``bns_number`` and
+    ``og_number`` the two settings' tabulated numbers; ``msg_type`` is 1-4
+    in the usual sense (I colourless, II grey, III equi-class, IV
+    black-and-white lattice).
     """
 
     uni_number: int
