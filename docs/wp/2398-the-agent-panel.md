@@ -108,7 +108,7 @@ npm --prefix gui test
 
 ## Handover log
 
-- **2026-12-20** — branch `wp2398-the-agent-panel`, draft PR #PRNUM. The window's right panel has an
+- **2026-12-20** — branch `wp2398-the-agent-panel`, draft PR #2413. The window's right panel has an
   Agent tab. It lists the person's notes, the agent's proposals and both sides' fits in time order. The
   person compares, accepts or declines there, gives a reason, writes a note and stops the agent's fit.
   The proposed fit is drawn in violet over theirs, with its difference curve. The agent's fit is drawn
