@@ -165,7 +165,7 @@ def record_nudge(root: Path, head: str, session_id: str) -> None:
     if path is None:
         return
     try:
-        path.write_text(f"{session_id} {head}\n", encoding="utf-8")
+        path.write_text(f"{session_id} {head}\n", encoding="utf-8", newline="\n")
     except OSError:  # a read-only git dir is no reason to skip the nudge
         pass
 

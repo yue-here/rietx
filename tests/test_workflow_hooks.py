@@ -2153,26 +2153,41 @@ def test_the_pointer_is_silent_where_the_app_loads_the_rulebook(
     assert folder_rulebook.pointer(deep, state) is None
 
 
+def _hook_argv(event: str) -> list[str]:
+    """A worktree hook's command as the argument list a host spawns, the project
+    directory substituted the way both hosts substitute it in the exec form."""
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    (hook,) = [h for group in settings["hooks"][event] for h in group["hooks"]]
+    words = [hook["command"], *hook["args"]] if "args" in hook else hook["command"].split()
+    return [w.replace("${CLAUDE_PROJECT_DIR}", str(ROOT)) for w in words]
+
+
 def test_the_hooks_the_desktop_app_runs_itself_name_no_shell_variable() -> None:
-    """On Windows the desktop app runs a worktree hook with no POSIX shell, from the main
+    """On Windows the desktop app runs a worktree hook through ``cmd.exe``, from the main
     checkout's root, so ``"$CLAUDE_PROJECT_DIR"`` reached python as literal text and no
-    session could start (WP-2385, the app's log of 2026-12-18).  The CLI runs every other
-    hook through Git Bash, which expands it."""
+    session could start (WP-2385, the app's log of 2026-12-18).  A placeholder is allowed
+    only in the exec form's ``args``, which both hosts substitute themselves (the hooks
+    reference; the app's code, 2026-12-20)."""
     settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
     for event in ("WorktreeCreate", "WorktreeRemove"):
         for group in settings["hooks"][event]:
             for hook in group["hooks"]:
                 assert "$" not in hook["command"] and "%" not in hook["command"], (event, hook)
-                script = hook["command"].split()[-1]
-                assert (ROOT / script).is_file(), (event, script)
+                for arg in hook.get("args", []):
+                    assert "%" not in arg and "$" not in arg.replace("${CLAUDE_PROJECT_DIR}", ""), (event, arg)
+        script = _hook_argv(event)[-1]
+        assert (ROOT / script).is_file(), (event, script)
 
 
 def _remove_hook(repo: Path, path: Path) -> subprocess.CompletedProcess:
-    """Run the WorktreeRemove hook as the desktop app does: from the main checkout's root."""
+    """Run the WorktreeRemove hook as the desktop app does: from the main checkout's root,
+    with that root as the payload's ``cwd`` and the tree as its ``worktree_path``.  The hook
+    once read the tree from ``cwd``, so in the app it aimed at the main checkout, which git
+    refuses to remove, and every archived session left its tree (WP-2385, 2026-12-20)."""
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
     return subprocess.run(
         [sys.executable, str(ROOT / ".claude" / "hooks" / "worktree_remove.py")],
-        cwd=repo, input=json.dumps({"path": str(path), "cwd": str(repo)}),
+        cwd=repo, input=json.dumps({"worktree_path": str(path), "cwd": str(repo)}),
         capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
     )
 
@@ -2210,6 +2225,50 @@ def test_the_remove_hook_outlasts_a_process_sitting_in_the_tree(repo_with_worktr
         holder.wait()
     assert (done.returncode, done.stderr) == (0, "")
     assert not wt.exists()
+
+
+@pytest.mark.parametrize("project_dir", ["main", "tree"])
+def test_the_remove_hook_as_configured_runs_from_a_folder_inside_the_tree(
+    repo_with_worktree: tuple[Path, Path], project_dir: str
+) -> None:
+    """The CLI runs the hook in the session's directory, which is the tree, or a folder in
+    it once the PowerShell tool has moved there (measured 2026-12-20, Claude Code 2.1.353).
+    A script named relative to that directory was not found, and the tree stayed.  On
+    Windows a hook sitting in the tree cannot delete it either.  ``claude -w`` makes the
+    project directory the tree itself."""
+    repo, wt = repo_with_worktree
+    inside = wt / "sub"
+    inside.mkdir()
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(repo if project_dir == "main" else wt)}
+    done = subprocess.run(
+        [sys.executable, *_hook_argv("WorktreeRemove")[1:]],
+        cwd=inside, input=json.dumps({"worktree_path": str(wt), "cwd": str(inside)}),
+        capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
+    )
+    assert (done.returncode, done.stderr) == (0, "")
+    assert not wt.exists()
+
+
+def test_the_remove_hook_does_not_wait_on_its_own_parent_sitting_in_the_tree(
+    repo_with_worktree: tuple[Path, Path]
+) -> None:
+    """A parent process the hook was started from in the tree, such as the Git Bash of the
+    shell form, holds the tree on Windows until the hook exits.  The hook waited its whole
+    20 s for it (CLI 2.1.353, 2026-12-20); git's record goes at the first attempt."""
+    repo, wt = repo_with_worktree
+    parent = "import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:]).returncode)"
+    start = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, "-c", parent, sys.executable, *_hook_argv("WorktreeRemove")[1:]],
+        cwd=wt, input=json.dumps({"worktree_path": str(wt), "cwd": str(wt)}),
+        capture_output=True, text=True, encoding="utf-8",
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(repo)}, timeout=60,
+    )
+    assert done.returncode == 0
+    assert time.monotonic() - start < 10
+    listed = subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"],
+                            capture_output=True, text=True, encoding="utf-8").stdout
+    assert wt.name not in listed
 
 
 def test_the_start_checkout_is_never_read_off_the_project_directory(
