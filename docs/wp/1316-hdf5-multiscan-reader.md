@@ -1,9 +1,8 @@
 # WP-1316 — a NeXus/HDF5 multi-scan reader, behind an extra
 
-Milestone: unscheduled · Status: 🔄 2026-12-18 — the Poisson self-check (#1618 item 1) in PR #2356, thresholds approved; #1618's other items remain
+Milestone: unscheduled · Status: ✅ 2026-12-19 — the reader (PR #1607, in 1.14.0) and its Poisson self-check (PR #2356); the follow-ups moved to WP-2394, WP-2395 and WP-2396
 Track: One file, many patterns
 Depends on: —
-Priority: P3 2026-09-23 — a reader nobody is waiting for; the reel exports as files
 
 ## Goal
 
@@ -87,72 +86,6 @@ through axis discovery and `nexus` would describe less than it reads. The
   fastest-varying, tier 3); two unknown axes are refused. No action on the data, no default, no new
   code: the σ tiers and the axis rule are the existing ones.
 
-### Inherited
-
-- **2026-12-19, from the issue triage (#2329, a proposal): read one bank of a Mantid
-  `SaveNexusProcessed` workspace as a time-of-flight pattern.** This WP owns the reader
-  (`io/formats/hdf5.py`). It builds on PR #2328 (open, Mike's), which reads a declared
-  flight-time axis in µs from a standard `NXdata` group with the basis from the signal's
-  `@units`; on `main` a flight-time axis is still refused. Such a file stops at one of four
-  points: N+1 bin edges against N counts; Mantid's fastest-first `@axes` order; one
-  `mantid_workspace_N` entry per bank; and a basis stated by a `distribution` flag on the
-  axis rather than a unit. Checked at `46aab583f` (Windows, `[dev]`, h5py) on a synthetic
-  file of that layout (values (1, 4610), `axis1` 4611 points in `TOF`, `axis2` 1 point): one
-  bank is refused at the first point ("declares 'axis1' (4611 points) as the axis of
-  dimension 0 of 'values', which has 1 — the declaration contradicts itself"), three banks
-  at the third, the refusal naming the three entries. **Proposed:** bin edges become
-  centres, the convention stated and carried in provenance, and the edges kept where given
-  so the bin width is exact (the reporter's comment of 2026-12-18); `@axes` read in Mantid's
-  order only when the file's structure says it is a Mantid workspace; one bank per call,
-  several with none named refused listing them; `distribution="1"` a declared density
-  basis, `"0"` counts, neither left unknown. Instrument parameters and raw event data stay
-  out (#618, #1447, #1446), and the layout is read from the NeXus documentation and the
-  files, never Mantid's source. **Who decides:** the several-bank refusal is DESIGN-RULES
-  Rule 1's multi-scan form, already ruled; the rest are time-of-flight calls, Mike's
-  (rulings 2026-12-09). The acceptance needs a real focused file whose licence lets it be
-  vendored, or the synthetic arm with the real file's facts in `tests/data/README.md`; the
-  issue names a focused HRPD file but not its source. Waits on PR #2328's merge.
-
-- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
-  measurement of the agent-written tests): the HDF5 reader of PR #1607 has two results no
-  fast test checks, and two messages.** WP-2374 planted small errors, one at a time, in the
-  lines PR #1607 wrote and ran every fast test that executes each line. Each error below
-  changes a result or a message, and no test fails. These are missing tests: no defect was
-  found in the code. The judge's reading of each, and the test that would catch it, are in
-  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
-  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
-  there and none is caught by a test changed since (how: WP-2374's handover entry of that
-  date).
-  - `_span` (`io/formats/hdf5.py`, 1607-04, -05): which found axis the search accepts as 2θ.
-    The test is a span over 5°. `hi + lo` for `hi - lo` passes, because the one narrow-span
-    test uses 0.5 to 3.0, whose sum is under 5 too. An undeclared file whose axis runs from
-    10 to 12 is then read as 2θ, where it should be refused as "Q or a narrow 2θ window".
-    Missing: a bare block with `linspace(10, 12)` asserting the refusal; and a block with a
-    2θ axis and a short 1-D line `linspace(0.6, 1.2)`, asserting it reads.
-  - Message text (1607-02, -03). The singular in the `two_theta_indices` refusal, and the
-    scan numbers in the out-of-range `scan=` refusal on the three-scan reel ("numbered 0 to
-    2").
-
-- **2026-12-02, from the issue triage (#1618): the follow-ups to the first slice, PR
-  #1607.** Mike's issue lists seven pieces the slice leaves: the Poisson self-check as a
-  diagnostic (this WP's third task; a new code with an audit row), a reader option naming
-  one of several `NXdata` groups, a rate's σ from `NXmonitor` or a counting time, the
-  wavelength and other series coordinates as metadata, a time-of-flight axis with a
-  declared unit, the legacy `@axis=N` attribute, and a count over real archive reels.
-  PR #1607 keeps this WP 🔄 and its status line names #1618. Checked against the tree at
-  `e63ea4931`: `src/rietx/io/formats/` holds no HDF5 reader yet, so nothing can start
-  before #1607 merges.
-  *Unblocked 2026-12-13:* #1607 merged as `d8f4ad502`, so all seven items can start.
-
-- **2026-11-17, from the issue triage round (issue #1446).** Decided
-  2026-11-16 by the maintainer: raw time-of-flight reduction (per-pixel event
-  or histogram NeXus, vanadium, empty can, grouping) is out of scope. WP-2146
-  carries the named refusal of a raw `.nxs` and the "focus with Mantid" how-to.
-  When this reader lands, a raw spallation run must still be refused by that
-  message. Recognising one needs the NeXus structure (an `NXevent_data` group,
-  or per-pixel detector data without a focused `NXdata`), which only h5py can
-  read, so the distinction lives here once h5py is present.
-
 ## Non-goals
 
 - **Not detector-image HDF** — an `NXdetector` frame stack is not a profile
@@ -200,6 +133,31 @@ The shipping PR carries `Closes #135`.
   precedent; WP-1110 item 17.
 
 ## Handover log
+
+- **2026-12-19** — closed (a ghostshift runner, close-only, PR #2399). Every task had landed:
+  the reader in PR #1607, which shipped in 1.14.0, and the Poisson self-check in PR #2356,
+  merged 2026-12-18 with its thresholds approved. What the reader still refuses or leaves out
+  now lives in three new WPs, because no other open WP owned the HDF5 reader. This close
+  changes only the records. The narrative moved to the v1.15 record.
+
+  *Done.* Status set to ✅ and the `Priority:` line removed. The four `### Inherited` entries
+  were placed, and the section deleted:
+  - #1618 items 2, 3, 4 and 6 (several groups, a rate's σ, metadata, the legacy `@axis`)
+    became tasks in WP-2394, with the issue's words quoted there.
+  - The WP-2374 missing tests and the #1446 raw-run refusal moved verbatim to WP-2394's
+    `### Inherited`. WP-2146's own copy of the #1446 item now points at WP-2394.
+  - The #2329 Mantid bank moved verbatim to WP-2395, which depends on PR #2328.
+  - #1618 item 7, the archive count, is WP-2396. Item 5, the flight-time axis, is open PR
+    #2328 (Mike's); WP-2395 records it and takes it over if that PR closes unmerged.
+  Settled by Claude under the fold-and-combine rule (combine what shares a seam, split what
+  carries a different dependency), checked blind: three WPs split by what each waits on,
+  where one combined WP was the alternative. Settled by Claude under this WP's Acceptance
+  ("the shipping PR carries Closes #135"), checked blind: this close carries the closing
+  keyword for #135, the design proposal the reader answered. The alternative was leaving #135
+  open until #1618's last item, as the 2026-12-13 entry (a Claude session's) had said. #1618
+  stays open and closes with the last of the three new WPs.
+
+  *Next:* none here. WP-2394's tests and legacy `@axis` task can start now.
 
 - **2026-12-18** — the Poisson self-check (task 4, #1618 item 1), PR #2356 (two ghostshift
   runners from 2026-12-17, the second on Windows after the first paused). The HDF5 reader now warns when a
