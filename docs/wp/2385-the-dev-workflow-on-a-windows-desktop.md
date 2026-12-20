@@ -85,6 +85,8 @@ threshold or automatic action to the package.
   workers each starting 24 OpenBLAS threads made the fast suite's slowest files run 10-20x their CI time
 - [x] Archiving a session on Windows removes its worktree: the remove hook retries for 20 s, and once git has
   dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself
+- [x] The jax rows run on Windows: `conftest.py` turns jax's on-disk compilation cache off there, since writing an
+  entry overflows the interpreter's stack and kills the process
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
