@@ -684,6 +684,20 @@ def _pawley_relayout(model: CompiledModel,
     A column whose group at the answer differs (joined, left or changed
     partners) or whose peak crossed the data's edge was restrained for a
     peak the model no longer draws there.
+
+    Groups of two phases' columns (``PawleyBlock.cross_groups``) are not
+    read.  They are flagged and never restrained
+    (``CompiledModel.build_pawley_restraint`` takes ``groups`` and
+    ``off_data`` alone), so a change in them cannot move the answer a
+    re-solve is for.  Since WP-2062 the same holds for a phase's own groups
+    at the default overlap weight, ``PAWLEY_OVERLAP_LAMBDA`` = 0, which
+    builds no group rows; only the off-data ridge then binds.  Whether a
+    re-solve on a group change alone still pays there is WP-2317's open
+    measurement.  They reach only the report (``PAWLEY_OVERLAP_UNRESOLVED``
+    and ``PawleyBlock.group_sum_stderr``), which reads them as the stage
+    compiled them.  Nor is the layout read again at the re-solve's own
+    answer: the stage solves once more and never a third time (R10, ruled
+    2026-12-02).
     """
     if start is None:
         return 0
@@ -6052,7 +6066,10 @@ class Refinement:
         equal-split restraint was grouped by the peaks where it compiled, and
         a stage that reshapes the widths ended under groups for peaks it no
         longer draws: on the user's 41° fit the Stephens stage stopped there
-        while a regrouped solve went on to 0.92 of its Rwp.  A declared
+        while a regrouped solve went on to 0.92 of its Rwp (the tree of
+        2026-12-02).  On the tree of 2026-12-10, whose overlap rows are off
+        by default (WP-2062), the re-solve moved its Rwp by 0.9997× (WP-2317's
+        handover of that date).  A declared
         ``window_slack_deg`` does not exempt it, the slack being about windows.
         ``StageResult.pawley_regrouped`` records the count.
         """

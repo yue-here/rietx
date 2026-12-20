@@ -858,7 +858,14 @@ what it costs here.
       parameters, one re-solve on fresh windows past the window fraction.
       *Done 2026-11-28 in PR #1881 (`wp2317-window-slack`); its four held
       items settled for landing before v1.13.0 (handover, 4th session).*
-- [ ] The joint runner's re-solve (`multi.py`), which R7 left out.
+- [ ] The joint runner's re-solve (`multi.py`, now `joint.py`), which R7 left out.
+      *2026-12-20: waits on #2018 alone (#2131 merged; #2129 changes five lines
+      of `joint.py`). #2018 rewrites the joint runner for
+      time-of-flight banks, so a re-solve built first would be built twice.
+      After it merges, measure first: build only if a real joint fit's
+      `window_loss` passes its tolerance. A form covering time-of-flight
+      windows goes to Mike. Settled by Claude under Rule 5 *Direction* and
+      `/pr-review`'s contributor order, checked blind (handover, 2026-12-20).*
 - [x] The Stephens cone's step on a large Pawley block. On the user's case the
       Stephens fit spends 84 % of its time in `scipy.optimize.nnls`, inside the
       least-distance problem `lm._solve_constrained_step` builds over every
@@ -899,7 +906,7 @@ what it costs here.
       more than the stock run's 0.015 esd, since the next final stage or the
       closing stage compiles at the answer and regroups. Numbers in the
       handover entry.*
-- [ ] R10's two loose ends (generality judge, 2026-12-02):
+- [x] R10's two loose ends (generality judge, 2026-12-02):
       `_pawley_relayout` ignores `PawleyBlock.cross_groups` (pre-existing),
       and nothing reads whether the groups at the final answer match the
       ones the re-solve ran under. Both edit `refine.py`, which waits on
@@ -907,6 +914,25 @@ what it costs here.
       `pawley_regrouped` audit row still say a regrouped solve reached 0.92
       of its Rwp, which did not reproduce on 2026-12-10 (0.078266 → 0.078239;
       handover of that date). Date the number to its tree or replace it.
+      *Done 2026-12-20 (loose-ends runner), no behaviour change: both stay as
+      they are, and `_pawley_relayout`'s docstring says why. Cross groups carry
+      no restraint row, and the ruling allows one re-solve. The 0.92 is dated
+      in the docstring and the row. Settled by Claude under R10's case and
+      Rule 5 *Direction*, checked blind. The check found that since WP-2062
+      (2026-12-04) the default overlap weight is 0, so own groups carry no
+      restraint row either: the next task.*
+- [ ] R10 at overlap weight 0. Since WP-2062 `PAWLEY_OVERLAP_LAMBDA` is 0, so
+      `build_pawley_restraint` builds no group rows by default and only the
+      off-data ridge binds. R10's re-solve still fires on a group change
+      alone, whose reason (a restraint grouped for peaks no longer drawn) is
+      then gone (blind check and generality judge, 2026-12-20; WP-2062's
+      handover had asked the same). Measure on the current tree, on the
+      user's two fits and the contributor Stephens fits: split
+      `pawley_regrouped`'s count into group moves and edge crossings, and
+      compare the answer with and without a group-only re-solve, in esd.
+      Needs the local data root (absent on the Windows machine). Then bring
+      the call: counting group moves only where the overlap rows are weighted
+      narrows the maintainer's R10 trigger, so it is his.
 - [x] `SHIFT_OVER_ESD_TOL`'s two audit rows (`_audit.py`, the plan and
       `run_stage` seats) still say single fits stay under 0.04 esd. Write the
       2026-12-10 failing case and its settlement into both, as the constant's comment now does,
@@ -936,6 +962,11 @@ what it costs here.
       floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
       needs each histogram's σ² at the answer and the combined free paths;
       the ruling's probe saw single fits only.
+      *2026-12-20: waits on #2018 alone, which changes `run_multi_least_squares`
+      and the joint diagnostics wiring, and may bring time-of-flight widths
+      into each pattern's σ². Settled by Claude under `/pr-review`'s
+      contributor order, checked blind; build it if #2018 stalls a week while
+      a joint Stephens user exists (handover, 2026-12-20).*
 - [x] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
       *Done 2026-12-10 (measurement runner): none of the three finished a stage
