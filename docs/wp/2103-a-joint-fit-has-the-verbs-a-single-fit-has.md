@@ -163,7 +163,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
   An edit since the fit now clears the old esds, as in a single fit. A restart leaves
   out a row the caller holds, so it no longer reports a hold about a stage the caller
   never wrote. Two of the 2026-12-13 tasks are still open, and the review added a third.
-  Post-merge bookkeeping by a ghostshift runner, PR #TBD.
+  Post-merge bookkeeping by a ghostshift runner, PR #2429.
   - *Done.* The restart task is ticked. Its tests are
     `test_refit_solves_at_the_closing_stages_tolerance` and
     `test_refit_restarts_at_the_fits_restraint_weight` in `test_joint_verbs.py`, each
