@@ -26,6 +26,7 @@ from __future__ import annotations
 import http.server
 import json
 import math
+import select
 import shutil
 import socket
 import sys
@@ -220,6 +221,7 @@ def _series_history(s: GuiSession, q: dict, _body: dict) -> dict:
 
 def _report(s: GuiSession, q: dict, _body: dict) -> dict:
     plan = q.get("plan", [None])[0]
+    s.agents_project(q.get("project", [None])[0])
     return s.report(plan=plan or None)
 
 
@@ -320,7 +322,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/result"): lambda s, q, b: s.result(),
     # every channel once, as float64 arrays rather than JSON (WP-1461, D4)
     # the whole result as one document, what `gui.attach().result()` reads
-    ("GET", "/api/result/whole"): lambda s, q, b: s.result_whole(),
+    ("GET", "/api/result/whole"): lambda s, q, b: s.result_whole(q),
     ("GET", "/api/result/curves"): lambda s, q, b: s.result_curves(),
     # the curves at values nobody has applied, writing nothing (WP-2125)
     ("POST", "/api/preview"): lambda s, q, b: s.preview(b),
@@ -380,6 +382,15 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/agent"): lambda s, q, b: s.agent(),
     ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),
     ("POST", "/api/agent/answer"): lambda s, q, b: s.agent_answer(b),
+    # what the person and the agent say to each other, and the agent's fit as
+    # it runs in its copy (WP-2398)
+    ("POST", "/api/agent/note"): lambda s, q, b: s.agent_note(b),
+    ("GET", "/api/agent/live"): lambda s, q, b: s.agent_live(q),
+    ("POST", "/api/agent/stop"): lambda s, q, b: s.agent_stop(b),
+    ("GET", "/api/agent/wait_for_reply"): lambda s, q, b: s.agent_wait_for_reply(q),
+    ("POST", "/api/agent/working"): lambda s, q, b: s.agent_working(b),
+    ("POST", "/api/agent/finish_without_proposal"): lambda s, q, b: s.agent_finish_without_proposal(b),
+    ("POST", "/api/agent/copies"): lambda s, q, b: s.agent_copies(b),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),
     ("POST", "/api/history/branch"): lambda s, q, b: s.history_branch(b),
     ("POST", "/api/history/tag"): lambda s, q, b: s.history_tag(b),
@@ -398,7 +409,8 @@ del _kind
 #: A browser says where a POST came from and a script does not, so this stops an
 #: agent that found the route and means no harm.  It is no lock: a program can
 #: send the header, until every route asks for a key (WP-2390 row D).
-PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer")})
+PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer"),
+                           ("POST", "/api/agent/note"), ("POST", "/api/agent/stop")})
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
@@ -492,6 +504,15 @@ def _handler(session: GuiSession, holder: dict):
                     "limit", code="UPLOAD_TOO_LARGE", status=413)
             return self.rfile.read(length) if length else b""
 
+        def _gone(self) -> bool:
+            """Whether the other end has closed: a request is read whole by
+            now, so anything to read is the end of the stream."""
+            ready, _, _ = select.select([self.connection], [], [], 0)
+            try:
+                return bool(ready) and not self.connection.recv(1, socket.MSG_PEEK)
+            except OSError:
+                return True
+
         def _origin_ok(self) -> bool:
             """Reject cross-site drivers; a same-origin GET sends no Origin.
 
@@ -558,8 +579,11 @@ def _handler(session: GuiSession, holder: dict):
                         and not self.headers.get("Origin")):
                     raise GuiError(
                         "the person decides this, in the window. A script reads "
-                        "the mode from attach().proposal_mode and cannot set it "
-                        "or answer a proposal", code="PERSON_ONLY", status=403)
+                        "the mode from attach().proposal_mode and the person's "
+                        "answers from attach().wait_for_reply()", code="PERSON_ONLY", status=403)
+                if path == "/api/agent/wait_for_reply":
+                    self._json(session.agent_wait_for_reply(query, gone=self._gone))
+                    return
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
                     answer = handler(session, query, body)

@@ -82,7 +82,7 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     # the person goes on meanwhile, so the ids the copy minted are taken
     ref.set_vary(path, True)
     moved = ref._head_id
-    out = live.propose(copy, "one more width")
+    out = live.propose(copy, "one more width", title="A try")
     assert out.parent == before[0]
     assert out.status == "waiting" and "has not moved" in str(out)
     assert "approval mode" in out.waiting_because
@@ -97,13 +97,13 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     # every step that came says so, the reason is on the one offered
     assert all(tree[k].notes[PROPOSED_FROM_NOTE] == str(copy.path) for k in out.nodes)
     assert [k for k in out.nodes if PROPOSED_NOTE in tree[k].notes] == [out.node]
-    assert out.settings_differ == {}
+    assert out.project_settings == {}
     # the log reloads to the same tree, with the working state where it was
     again = type(tree).load(session.project.path / "history.jsonl")
     assert again.order == tree.order and again.head == moved
-    assert "(waiting): one more width" in str(attach(state_dir=state))
+    assert "(waiting): A try" in str(attach(state_dir=state))
     session.history_checkout({"node_id": out.node})
-    assert "(current): one more width" in str(attach(state_dir=state))
+    assert "(current): A try" in str(attach(state_dir=state))
     assert ref.structure.model_dump_json() != before[3]
 
 
@@ -113,22 +113,22 @@ def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path, monkeypatc
     n = len(session.project.history)
     copy = live.copy_project(tmp_path / "a")
     with pytest.raises(AttachError, match="already has") as err:
-        live.propose(copy, "nothing")
+        live.propose(copy, "nothing", title="A try")
     assert err.value.code == "NOTHING_NEW"
     other = GuiSession(state_dir=tmp_path / "other")
     other.example_open({"name": "nac"})
     with pytest.raises(AttachError, match="not a copy of the project"):
-        live.propose(other.project, "another pattern")
+        live.propose(other.project, "another pattern", title="A try")
     other.close()
     with pytest.raises(AttachError, match="does not read as a project"):
-        live.propose(tmp_path, "no project")
+        live.propose(tmp_path, "no project", title="A try")
     with pytest.raises(AttachError, match="say why"):
-        live.propose(copy, " ")
+        live.propose(copy, " ", title="A try")
     monkeypatch.setattr(session_mod, "PROPOSE_WAIT", 0.05)
     session._state = "running"
     try:
         with pytest.raises(AttachError) as err:
-            live.propose(copy, "now")
+            live.propose(copy, "now", title="A try")
         assert err.value.code == "RUN_IN_FLIGHT"
         assert "ancel" not in str(err.value)  # an agent must not stop their fit
     finally:
@@ -136,18 +136,26 @@ def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path, monkeypatc
     assert len(session.project.history) == n
 
 
-def test_settings_the_person_does_not_share_are_said(window, tmp_path):
+def test_a_setting_the_person_does_not_share_is_offered_or_refused(window, tmp_path):
     session, state = window
     live = attach(state_dir=state)
     copy = live.copy_project(tmp_path)
     copy.set_excluded_regions([(30.0, 31.0)])
     # neither the exclusion nor the range of this one fit is in a saved file
     copy.fit(two_theta_limits=(20.0, 60.0))
-    out = live.propose(copy, "a holder line left out")
-    assert out.settings_differ["excluded_regions"][1] == [[30.0, 31.0]]
-    assert out.settings_differ["two_theta_limits"][1] == [20.0, 60.0]
+    n = len(session.project.history)
+    with pytest.raises(AttachError, match="project_settings=") as refused:
+        live.propose(copy, "a holder line", title="A try", project_settings=["excluded_regions"])
+    assert refused.value.code == "SETTINGS_DIFFER"
+    assert "two_theta_limits" in str(refused.value)
+    assert len(session.project.history) == n
+    out = live.propose(copy, "a holder line", title="Leave out a holder line",
+                       project_settings=["excluded_regions", "two_theta_limits"])
+    assert out.project_settings["excluded_regions"][1] == [[30.0, 31.0]]
+    assert out.project_settings["two_theta_limits"][1] == [20.0, 60.0]
+    # offered, and not applied until the person accepts
+    assert session.project.doc.two_theta_limits != (20.0, 60.0)
     assert "not comparable" in str(out)
-    assert "excluded_regions" in session.project.history[out.node].label
 
 
 def test_a_copy_taken_while_a_step_is_being_written_opens(window, tmp_path):
@@ -196,7 +204,7 @@ def test_a_copy_reopens_by_path(window, tmp_path):
     at = live.copy_project(tmp_path).path
     later = Project.open(at)
     later.refinement.set_vary(_free_path(later), True)
-    out = attach(state_dir=state).propose(str(at), "from a second script")
+    out = attach(state_dir=state).propose(str(at), "from a second script", title="A try")
     assert out.nodes == [out.node]
 
 
@@ -213,12 +221,12 @@ def test_a_copy_that_offers_again_adds_only_what_is_new(window, tmp_path, monkey
     copy = live.copy_project(tmp_path)
     copy.refinement.set_vary(_free_path(copy), True)
     _wait_a_second(monkeypatch)
-    first = live.propose(copy, "one step")
+    first = live.propose(copy, "one step", title="A try")
     with pytest.raises(AttachError) as err:
-        live.propose(copy, "the same step")
+        live.propose(copy, "the same step", title="A try")
     assert err.value.code == "NOTHING_NEW"
     copy.refinement.set_vary(_free_path(copy), True)
-    second = live.propose(copy, "and one more")
+    second = live.propose(copy, "and one more", title="A try")
     assert second.parent == first.node and second.nodes == [second.node]
 
 
@@ -229,7 +237,7 @@ def test_an_edit_claims_no_range_it_was_fitted_under(window, tmp_path):
     copy.refinement.set_vary(_free_path(copy), True)
     was, doc.two_theta_limits = doc.two_theta_limits, (20.0, 60.0)
     try:
-        assert live.propose(copy, "an edit, no fit").settings_differ == {}
+        assert live.propose(copy, "an edit, no fit", title="A try").project_settings == {}
     finally:
         doc.two_theta_limits = was
 
