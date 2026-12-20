@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-20 — inventory landed (task 1), refused allow reported (task 8), four quoted thresholds read and tiered 2; tiers, clashes and the batch open (PR #2406)
+Milestone: generality · Status: 🔄 2026-12-20 — claimed by a ghostshift runner for task 2 (the report's unaudited constants); inventory (task 1) and the refused allow (task 8) landed in PR #2406
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
