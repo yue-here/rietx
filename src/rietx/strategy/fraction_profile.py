@@ -48,6 +48,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
+from .. import _writer
 from ..schemas.common import Diagnostic
 from ..schemas.fraction import (
     FRACTION_PROFILE_DCHI2,
@@ -105,21 +106,31 @@ def data_chi2(statistics) -> float:
 
 
 @contextmanager
-def head_restored(refinement):
+def head_restored(refinement, *, writes: bool = True):
     """Put the history's HEAD back where the caller stood, however the block ends.
 
     A branch shares the caller's tree, and every node it commits advances the
     tree's HEAD, which a project reopens at as its working state.  Every
     pinned-refit probe runs inside this (``profile_fraction``, and
     ``parameter_interval.profile_interval``, WP-1929).
+
+    A project is held from the first refit until HEAD is back (WP-2397).  Held
+    by each refit alone, another program could take it between two, and the
+    log would stay at a pinned refit.  ``writes=False`` is a block whose refits
+    record nothing, which needs no hold.
     """
     tree = refinement.history
     head = tree.head if tree is not None else None
+    claim = refinement._hold_project() if writes else None
     try:
         yield
     finally:
-        if tree is not None and head is not None and tree.head != head:
-            tree.set_head(head)
+        try:
+            if tree is not None and head is not None and tree.head != head:
+                tree.set_head(head)
+        finally:
+            if claim is not None:
+                _writer.release(claim)
 
 
 def _phase_index(structure, phase: int | str) -> int:
@@ -229,6 +240,8 @@ def profile_fraction(refinement, data, phase: int | str, *,
                                         telemetry=False,
                                         **{**trial._plan_settings,
                                            "shift_over_esd_tol": None})
+                except _writer.ProjectInUseError:
+                    raise             # says nothing about this point
                 except Exception as exc:  # an unmeasurable point, not a crash
                     points.append(FractionProfilePoint(**point, error=str(exc)))
                     continue

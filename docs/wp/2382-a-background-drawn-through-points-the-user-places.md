@@ -1,6 +1,6 @@
 # WP-2382 — a background drawn through points the user places
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-18 — built, PR #2364; the held-point check's cut set under Yue's ruling of 2026-12-18; the Si 640c validation left
+Milestone: gui-overhaul · Status: 🔄 2026-12-19 — the Si 640c + Kapton run landed (verifies; not yet validated), PR #2384; the hold carry in `Refinement.edit` next
 Depends on: —
 Priority: P3 2026-12-17 — a feature the open milestone deferred to the port (P2); down a rung, since nothing in it can start before the maintainer picks an option
 
@@ -463,6 +463,13 @@ The test would place points on the specimen pattern and report the refined curve
 against the scaled blank, and Biso against the fit holding the blank. Until it runs, the topic is
 not yet validated.
 
+*Superseded in part, 2026-12-19 (the validation run).* The run verifies and does not validate.
+The blank's scale (0.84) and the three Chebyshev terms beside it are fitted, so the reference
+curve is another result of this package (`tests/validation_matrix.py`'s `own_result` kind), not
+an independent measurement. The topic stays not yet validated, and the matrix's GAPS says what
+would close it: a blank whose scale is computed rather than fitted. *Settled by Claude under the
+matrix's written reference kinds* (`REFERENCE_KINDS`, DESIGN-RULES Rule 2).
+
 ## Non-goals
 
 - Changing what the Chebyshev and P-spline do, or any of their defaults.
@@ -491,7 +498,10 @@ not yet validated.
 - [x] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
 - [x] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
       clicks.
-- [ ] **Validation** on Si 640c and its Kapton blank, reported in the quantity's units.
+- [x] **Validation** on Si 640c and its Kapton blank, reported in the quantity's units. Run
+      2026-12-19 (`tests/test_acceptance_si640c.py` § the manual background, four rows in the
+      validation matrix). It verifies rather than validates (§ The tier, the dated note), and
+      the gap is recorded in the matrix.
 - [x] Tests (unit; the validation row) + obs/calc/diff PNGs to `tests/output/`
 
 **On the built kind.** `docs/wp/2382-probe/probe3.py` (results in `results3.jsonl`, 48 fits;
@@ -552,6 +562,57 @@ npm --prefix gui test && npm --prefix gui run check
 - Held-SNIP Biso bias: #1569, #1657; `rietx.background.snip`'s docstring.
 
 ## Handover log
+
+- **2026-12-19 (ghostshift runner, GUAIGUAI-7194-9db21f)** — The manual background now has
+  real-data rows. On 11-BM's Si SRM 640c, seventeen refined points, six of them clicked across
+  the Kapton halo, draw the same curve as the fit that holds the measured empty capillary:
+  4.4 % rms apart in 1° bins, and Biso, λ and their esds agree within a fraction of an esd.
+  Twelve evenly spaced points leave the halo with no point (the click aimed at 6.36° lands past the Si (111), at 7.81°) and miss its crest by 23 %; Biso's value does not move,
+  but its esd grows 4.4× because the misfit is serially correlated. Held clicked points read
+  near zero and the warning stays silent, which is the real-data side of "never a false
+  positive". The rows verify and do not validate: the blank's level in that fit is itself
+  fitted, so the topic stays not yet validated and the matrix now records the gap.
+  *Done*: four rows in `tests/test_acceptance_si640c.py` (§ the manual background) with their
+  validation-matrix claims (`own_result`, `characterisation`, `ceiling`), a GAPS entry for the
+  manual background, `docs/VALIDATION.md` regenerated; the WP's tier paragraph corrected in
+  place (dated note); `docs/wp/2382-probe/probe6.py` with `results6.jsonl`.
+  *Measured* (win32 x86-64, Python 3.12.16, `[dev]` venv; the fit protocol is the blank arms'
+  schedule with the heights where the polynomial was):
+
+  | Arm | Rwp | Biso (Å²) | λ − nominal (ppm) | Bérar-Lelann | Curve vs blank arm, 1° bins |
+  |---|---|---|---|---|---|
+  | measured blank, scale refined (reference) | 0.0734 | 0.4217(43) | +30.6(11) | 2.98 | — |
+  | 17 points, refined, cubic | 0.0703 | 0.4243(44) | +30.7(11) | 3.13 | rms 4.4 %, halo ≤ 8.6 % |
+  | 17 points, refined, straight lines | 0.0736 | 0.4233(52) | +30.5(13) | | rms 4.1 % |
+  | 12 even points, refined | 0.0828 | 0.4227(194) | +30.4(48) | 11.61 | rms 7.1 %, halo crest −23 % |
+  | 24 even points, refined | 0.0720 | 0.4226(85) | +30.2(21) | | rms 5.8 %, halo 10 % |
+  | 17 points, held | 0.0807 | 0.4163(132) | +30.8(33) | 8.24 | rms 7.3 %, under the crest |
+  | 12 even points, held | 0.0953 | 0.4148(313) | +30.5(78) | | rms 11.0 % |
+  | P-spline (the suite's `full` arm) | 0.0823 | 0.4219(190) | +30.4(47) | | |
+
+  Every arm's Biso sits within 0.008 Å² of the reference. On this sharp pattern the background
+  moves the esds, through the residual's serial correlation, and not the values. The residual
+  between the 17-point curve and the reference swings ±6 % with the points' 5-6° spacing from 14°
+  to 40°; the reference there is three Chebyshev terms, so neither curve is the truth. The held
+  readings: lowest −0.8 (17 points), −5.7 at 7.81° (12 even points), against the cut of −15.
+  The held 17-point curve passes under the halo's crest between two points, which the
+  difference curve shows and no reading does, as the info message says.
+  *Tests*: the fast selection on this branch, win32 `[dev]`, read 1 failed, 18 853 passed, 607 skipped, 31 xfailed (14 min, alone through `serial.py`); the failure was this branch's own CRLF results file, fixed and `tests/test_portability.py` rerun (21 passed). The new rows are `slow`, so the fast count does not move. `tests/test_acceptance_si640c.py` with `tests/test_validation_matrix.py` on the final tree: 1 382 passed. `tests.reader_output`: exit 0, unchanged; the printout cap is within budget. The four new rows are `slow` (the module is), 61 s for the four on this
+  machine. *Code review*: `/code-review high --fix` found one: the even arm's docstrings put a point in the halo where the click lands past the (111); fixed in the docstrings and the matrix row. *Generality*: not dispatched; the branch adds no audit
+  row and no heuristic (tests and a matrix row only).
+  *PR*: #2384.
+  *Settled*: the rows' tier (`own_result`/`characterisation`, not a validating kind), under the
+  matrix's written reference kinds; the point placement (the probes' click rule, plus six points
+  across the halo, since a person puts points where the background bends).
+  *Next*: `Refinement.edit`'s hold carry for a renumbered point (the 2026-12-18 entry's code
+  review); the FullProf reader item waits for a FullProf instrument builder.
+
+- **2026-12-20** (ghostshift close-batch, PR #2427) — The 2026-12-18 entry below names no
+  PR. Its work is PR #2364, merged on 2026-12-18 as `28425f3ec` (head `a1bb281b5`). The log is
+  append-only, so this entry adds the number and leaves that entry as written. It sits here,
+  out of date order, because a runner holds this WP on branch `wp2382-hold-carry` and will
+  prepend its own entry at the top; two entries there would conflict. Nothing else in the WP
+  moved. *Next:* unchanged from the 2026-12-19 entry.
 
 - **2026-12-18 (ghostshift runner, MacBook-Air-9db21f)** — A user can now draw the background
   by hand: place points on the pattern, and the fit refines a height at each one, along a

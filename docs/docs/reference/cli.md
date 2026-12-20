@@ -7,7 +7,7 @@ $ rietx --help
 usage: rietx <command> [...]
 
 commands:
-  gui [PROJECT.rex] [--scratch] [--new] [--port N] [--no-open]
+  gui [PROJECT.rex] [--scratch] [--port N] [--no-open]
                                     the refinement GUI (localhost)
   watch [dir] [--port N] [--open] [--read-only]
                                     list and watch the runs under a directory
@@ -255,8 +255,7 @@ The copy holds the model, the parameters and the history as they stood at the cl
 It gives you what the watcher has no room for: the parameter table, the report, the 3D structure, and branching a strategy from the fit's head.
 The watcher stays the live view.
 
-A project cannot be opened read-only, because `Project.open` appends an annotation before you click anything.
-Opening the live project would put a second writer on the `history.jsonl` the fit is growing.
+The fit holds the project while it runs, and a project has [one writer at a time](project.md#who-may-write).
 So the button copies the project first, and everything you then do lands in the copy.
 The copy is a temporary directory, and nothing removes it.
 

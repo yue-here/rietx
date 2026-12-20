@@ -103,7 +103,7 @@ describe("the top bar", () => {
     const bar = document.querySelector("header.topbar")!;
     const names = [...bar.querySelectorAll("button")].map(
       (b) => b.getAttribute("aria-label") ?? b.textContent!.replace(/\s+/g, " ").trim());
-    expect(names).toEqual(["Hide the graphs", "Refinement", "fap▾", "Settings", "Hide the model"]);
+    expect(names).toEqual(["Hide the graphs", "Refinement", "fap", "Settings", "Hide the model"]);
     expect(bar.textContent).not.toContain("rietx");
   });
 
@@ -177,6 +177,83 @@ describe("the panels", () => {
     model.querySelector<HTMLElement>(".grip")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     for (let i = 0; i < 4; i++) await tick();
     expect(patchProject).toHaveBeenCalledWith({ ui: { side_width: null } });
+  });
+
+  // the first GUI kept its shut Console as 26 px, which drew the tab row over
+  // the status bar (Yue, 2026-12-19, WP-2387)
+  it("open at the default height where the project keeps less than the floor", async () => {
+    project = { ...PROJECT, doc: { ...PROJECT.doc, ui: { console_height: 26 } } };
+    await boot();
+    byLabel("Show the console")!.click();
+    flushSync();
+    expect(document.querySelector<HTMLElement>("section.bottom")!.style.flex).toBe("0 0 200px");
+  });
+
+  it("maximise the bottom panel, which keeps the choice while hidden and keeps the action bar", async () => {
+    await boot();
+    patchProject.mockClear();
+    byLabel("Show the console")!.click();
+    flushSync();
+    const app = () => document.querySelector(".app")!;
+    byLabel("Maximise the panel")!.click();
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(true);
+    expect(document.querySelector(".app .actions button.refine")).not.toBeNull();
+    key("j");
+    expect(app().classList.contains("filled")).toBe(false);
+    key("j");
+    expect(app().classList.contains("filled")).toBe(true);
+    byLabel("Restore the panel")!.click();
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(false);
+    // a double click on the row's empty part, never on a tab
+    const strip = document.querySelector<HTMLElement>("section.bottom .tabs")!;
+    strip.querySelector(".tab")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(false);
+    strip.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(true);
+    // a size asked for in this window, never written to the project
+    expect(patchProject).not.toHaveBeenCalled();
+  });
+
+  it("come back from under a maximised panel when one is asked for", async () => {
+    await boot();
+    const app = () => document.querySelector(".app")!;
+    byLabel("Show the console")!.click();
+    flushSync();
+    for (const [digit, label] of [["1", "Show the graphs"], ["2", "Show the model"]]) {
+      byLabel("Maximise the panel")!.click();
+      flushSync();
+      expect(byLabel(label)!.disabled).toBe(false);
+      key(digit);
+      expect(app().classList.contains("filled")).toBe(false);
+      expect(byLabel("Hide the graphs")).not.toBeNull();
+      expect(byLabel("Hide the model")).not.toBeNull();
+    }
+  });
+
+  // the covered graph stays mounted, so its menus' rows must leave the palette
+  // by themselves: saved from there, its picture had no width
+  it("keep a covered graph's rows out of the palette", async () => {
+    await boot();
+    const graphRows = () => {
+      key("k");
+      const found = [...document.querySelectorAll(".panel li .label")]
+        .filter((e) => e.textContent!.startsWith("Pattern graph: ")).length;
+      key("k");
+      return found;
+    };
+    expect(graphRows()).toBeGreaterThan(0);
+    byLabel("Show the console")!.click();
+    flushSync();
+    byLabel("Maximise the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBe(0);
+    byLabel("Restore the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBeGreaterThan(0);
   });
 
   it("keep a dragged width with the project once the drag ends, not per pixel (row 251)", async () => {
@@ -377,7 +454,7 @@ describe("the palette and the keys", () => {
       "Workflow: Series",
       // every command (WP-2214 row 242): the first GUI's that had no home yet,
       // each tab, the File menu's rows and the shown graph's menus
-      "Refine as ticked", "Run indexing", "Show the history", "Show the Text tab",
+      "Refine together", "Run indexing", "Show the history", "Show the Text tab",
       "Show the Parameters tab", "Show the Pattern graph", "Edit the instrument…",
       "File: Open…", "File: Save a copy…", "File: Close project",
       "Pattern graph: Show only the data", "Pattern graph: Copy image"]));

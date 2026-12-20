@@ -63,7 +63,7 @@
   import { editText } from "../lib/numslot";
   import { numberFormat } from "../lib/prefs.svelte";
   import type { InteractiveDraft } from "../lib/recovery";
-  import { normalize, type ParamRow } from "../lib/table";
+  import { panelRows, type ParamRow } from "../lib/table";
   import { anodeOf, type Anode } from "./instrument";
   import { unitText } from "./words";
 
@@ -134,7 +134,7 @@
     try {
       const [params, instrument] = await Promise.all([
         api.params(), Promise.resolve().then(() => api.instrument()).catch(() => null)]);
-      rows = normalize(params.parameters);
+      rows = panelRows(params.parameters);
       radiusMm = instrument?.instrument?.geometry?.goniometer_radius_mm ?? null;
       loadError = "";
     } catch (exc) {
@@ -433,7 +433,7 @@
 {/snippet}
 
 {#snippet chevron()}
-  <svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" /></svg>
+  <svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.75 5 6.25 7.5 3.75" /></svg>
 {/snippet}
 
 <div class="interactive" style:--dec={`${decimals + 1}ch`} style:--endw={`${endChars + 1}ch`}>
