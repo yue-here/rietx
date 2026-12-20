@@ -116,7 +116,7 @@ What he said, in order:
 | A released hold | An offer that releases a hold the person set says so in its row | A hold binds a plan. An agent can release one in its copy |
 
 **Rule 1 is still to be enforced, and that comes first.** Two windows on one project lose a
-step today, and so does an agent that fits a project a person then opens. It is WP-2390's row C.
+step today, and so does an agent that fits a project a person then opens. It is WP-2397 (draft PR #2411), filed from WP-2390's row C.
 
 **The order, as ruled on 2026-12-19 after the prototype.** The maintainer lifted his hold on
 WP-2391 and WP-2392 ("go on everything") and expects "more testing to work out all of the
