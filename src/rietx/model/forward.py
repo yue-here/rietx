@@ -2858,10 +2858,16 @@ class CompiledModel:
         attach a stub through.  Called between compile and the first
         evaluation, like every frozen-per-stage fill: the phase's scalar memo
         is emptied so no |F|² cached without it is reused.  A family this
-        stage did not build is refused rather than drawn on no windows.
+        stage did not build is refused rather than drawn on no windows, and
+        so is the magnetic family on a row it has no window for
+        (``CompiledPhase.mag_rows``) where the contribution's support is not
+        zero: ``phase_peaks`` would report an intensity there that
+        ``phase_component`` never draws.
         """
         cp = self.phases[ip]
-        fams = np.unique(np.asarray(width, dtype=np.int64))
+        col = np.broadcast_to(np.asarray(width, dtype=np.int64),
+                              (len(cp.reflections),))
+        fams = np.unique(col)
         if np.any(fams == 1) and cp.batch_mag is None:
             raise ValueError(
                 f"phase {ip}: a contribution drawn on the magnetic width "
@@ -2870,6 +2876,21 @@ class CompiledModel:
         if np.any((fams != 0) & (fams != 1)):
             raise ValueError(f"phase {ip}: width families are 0 and 1, "
                              f"got {sorted(int(f) for f in fams)}")
+        if cp.mag_rows is not None:
+            drawn = col == 1
+            if contribution.support is not None:
+                drawn = drawn & (np.asarray(contribution.support) != 0.0)
+            closed = np.flatnonzero(drawn & ~cp.mag_rows)
+            if len(closed):
+                hkl = [tuple(int(v) for v in cp.reflections.hkl[r])
+                       for r in closed[:3]]
+                raise ValueError(
+                    f"phase {ip}: a contribution drawn on the magnetic width "
+                    f"family on {len(closed)} row(s) that family has no window "
+                    f"for, because the magnetic group forbids F_⊥ there "
+                    f"(rows {closed[:3].tolist()}, hkl {hkl}); pass a per-row "
+                    f"width that is 1 only where CompiledPhase.mag_rows holds, "
+                    f"or a support that is zero on those rows")
         cp.rows = self._rows(ip).with_contribution(contribution, width)
         if cp.scalar_cache is not None:
             cp.scalar_cache = {}

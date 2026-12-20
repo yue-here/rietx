@@ -128,11 +128,13 @@ def _bytes(a):
     return np.ascontiguousarray(np.asarray(a, dtype=np.float64)).tobytes()
 
 
-def _stub(row, n, value=STUB, kind="nuclear"):
-    """A constant |F|² of ``value`` on ``row`` and exactly zero elsewhere."""
+def _stub(row, n, value=STUB, kind="nuclear", support=None):
+    """A constant |F|² of ``value`` on ``row`` (or on each row of a list, one
+    value each) and exactly zero elsewhere."""
     f2 = np.zeros(n, dtype=np.float64)
     f2[row] = value
-    return RowContribution(kind, lambda model, ip, d, values, cell: f2.copy())
+    return RowContribution(kind, lambda model, ip, d, values, cell: f2.copy(),
+                           support)
 
 
 def _peaks(model, values, component=0, ip=0):
@@ -300,8 +302,11 @@ def test_a_stub_declared_on_the_magnetic_family_draws_on_its_windows():
     row = int(np.flatnonzero(wider)[0])
     nuc0, mag0 = _peaks(model, values, 0), _peaks(model, values, 1)
     before = np.asarray(model.phase_component(0, values), dtype=np.float64)
-    model._attach_contribution(0, _stub(row, len(cp.reflections), kind="magnetic"),
-                               width=1)
+    # its support is the family's rows: a contribution with a structure
+    # factor where the family has no window is refused (the test below)
+    model._attach_contribution(
+        0, _stub(row, len(cp.reflections), kind="magnetic",
+                 support=cp.mag_rows.astype(np.float64)), width=1)
     assert [c.kind for c in cp.rows.contributions] == ["nuclear", "magnetic",
                                                        "magnetic"]
     nuc1, mag1 = _peaks(model, values, 0), _peaks(model, values, 1)
@@ -330,3 +335,57 @@ def test_a_contribution_on_a_family_the_stage_did_not_build_is_refused():
     with pytest.raises(ValueError, match="magnetic width family"):
         model._attach_contribution(
             0, _stub(0, len(model.phases[0].reflections)), width=1)
+
+
+def test_the_magnetic_family_on_a_row_it_has_no_window_for_is_refused():
+    """A row outside ``mag_rows`` has an empty magnetic window, so a
+    structure factor drawn there on that family would be reported by
+    ``phase_peaks`` and drawn by ``phase_component`` nowhere."""
+    model, _t, values = _state(_mnf2(size=SIZE))
+    cp = model.phases[0]
+    n = len(cp.reflections)
+    row = int(np.flatnonzero(~cp.mag_rows & (cp.win[0, :, 1] > cp.win[0, :, 0]))[0])
+    assert not (cp.win_mag[:, row, 1] > cp.win_mag[:, row, 0]).any()
+    with pytest.raises(ValueError, match="has no window for"):
+        model._attach_contribution(0, _stub(row, n, kind="magnetic"), width=1)
+    assert [c.kind for c in cp.rows.contributions] == ["nuclear", "magnetic"]
+    # declared row by row, the magnetic family only where it was built, the
+    # row is drawn on the phase's own family, and both readers agree
+    nuc0, mag0 = _peaks(model, values, 0), _peaks(model, values, 1)
+    model._attach_contribution(0, _stub(row, n, kind="magnetic"),
+                               width=cp.mag_rows.astype(np.int64))
+    nuc1, mag1 = _peaks(model, values, 0), _peaks(model, values, 1)
+    for a, b in zip(mag0, mag1, strict=True):
+        assert _bytes(a[3]) == _bytes(b[3])
+    for a, b in zip(nuc0, nuc1, strict=True):
+        assert np.flatnonzero(a[3] != b[3]).tolist() == [row]
+
+
+def test_a_per_row_width_draws_each_row_on_the_family_its_slot_names():
+    model, _t, values = _state(_mnf2(size=SIZE))
+    cp = model.phases[0]
+    n = len(cp.reflections)
+    live = np.flatnonzero(cp.mag_rows & (cp.win[0, :, 1] > cp.win[0, :, 0])
+                          & (cp.win_mag[0, :, 1] > cp.win_mag[0, :, 0]))
+    r0, r1 = int(live[0]), int(live[1])
+    width = np.zeros(n, dtype=np.int64)
+    width[r1] = 1
+    cell = _cell(values)
+    d = d_spacings(cp.reflections.index, *cell)
+    fam0 = np.asarray(model._family_f2(0, 0, d, values, cell))
+    fam1 = np.asarray(model._family_f2(0, 1, d, values, cell))
+    nuc0, mag0 = _peaks(model, values, 0), _peaks(model, values, 1)
+    model._attach_contribution(0, _stub([r0, r1], n, value=[10.0, 20.0]),
+                               width=width)
+    assert cp.rows.family(2) is None                      # the row-by-row branch
+    want0, want1 = fam0.copy(), fam1.copy()
+    want0[r0] += 10.0
+    want1[r1] += 20.0
+    assert _bytes(model._family_f2(0, 0, d, values, cell)) == _bytes(want0)
+    assert _bytes(model._family_f2(0, 1, d, values, cell)) == _bytes(want1)
+    nuc1, mag1 = _peaks(model, values, 0), _peaks(model, values, 1)
+    for a, b in zip(nuc0, nuc1, strict=True):
+        assert np.flatnonzero(a[3] != b[3]).tolist() == [r0]
+    for a, b in zip(mag0, mag1, strict=True):
+        assert np.flatnonzero(a[3] != b[3]).tolist() == [r1]
+
