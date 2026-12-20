@@ -350,8 +350,18 @@ def vocabularies() -> str:
 # `settings.md` over the page cap (WP-2037).  One section per type, in
 # `RESULT_FIELD_TYPES` order, so a field is found under the type a reader
 # is holding; each entry keeps its full `Type.field` key, which is what
-# `rietx.help.explain` takes.
+# `rietx.help.explain` takes.  The series types moved to a page of their own
+# when the one page reached the cap (WP-2317), as the parameter map's
+# instrument groups did (WP-1419).
 # ----------------------------------------------------------------------
+
+#: Generated body file name -> the result types it shows, each type on
+#: exactly one page.
+RESULT_FIELD_PAGES = {
+    "result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
+                         "FlankEvidence"),
+    "result-fields-series.md": ("SeriesResult", "SeriesEntry"),
+}
 
 #: The lead sentence under each type's heading, keyed as `RESULT_FIELD_TYPES`.
 _RESULT_TYPE_LEADS = {
@@ -376,8 +386,9 @@ _RESULT_TYPE_LEADS = {
 }
 
 
-def result_field_page() -> str:
-    """The body of `reference/result-fields.md`: every result field, by type."""
+def result_field_page(page: str = "result-fields.md") -> str:
+    """The body of one result-field page (:data:`RESULT_FIELD_PAGES`): its
+    types' fields, by type."""
     from rietx.help import RESULT_FIELD_TYPES
 
     unled = sorted(set(RESULT_FIELD_TYPES) ^ set(_RESULT_TYPE_LEADS))
@@ -386,9 +397,14 @@ def result_field_page() -> str:
             f"result types with no lead sentence, or leads for no type: {unled}. "
             "Keep _RESULT_TYPE_LEADS in docs/reference_pages.py equal to "
             "rietx.help.RESULT_FIELD_TYPES")
+    shown = [t for types in RESULT_FIELD_PAGES.values() for t in types]
+    if sorted(shown) != sorted(RESULT_FIELD_TYPES):
+        raise RuntimeError(
+            "RESULT_FIELD_PAGES in docs/reference_pages.py must show each of "
+            f"rietx.help.RESULT_FIELD_TYPES exactly once; it shows {shown}")
     registry = help_registry()["result_fields"]
     out = [_BANNER.format(source="rietx.help.RESULT_FIELD_HELP"), ""]
-    for type_name in RESULT_FIELD_TYPES:
+    for type_name in (t for t in RESULT_FIELD_TYPES if t in RESULT_FIELD_PAGES[page]):
         out += [f"## {type_name}", "", _RESULT_TYPE_LEADS[type_name], ""]
         for key, entry in registry.items():
             if key.startswith(f"{type_name}."):
@@ -1036,7 +1052,7 @@ def api_everything_else() -> str:
 BODIES = {
     **{name: _functools.partial(parameter_map, name) for name in PARAMETER_PAGES},
     "settings.md": vocabularies,
-    "result-fields.md": result_field_page,
+    **{name: _functools.partial(result_field_page, name) for name in RESULT_FIELD_PAGES},
     "plans.md": plan_ladder,
     "diagnostics.md": diagnostic_page,
     **{f"{stem}.md": _functools.partial(diagnostic_group_page, stem)

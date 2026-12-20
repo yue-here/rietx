@@ -6717,8 +6717,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The agreement indices of the answer as Toby (2006) defines them: Rwp, Rp, "
             "Rexp, χ² and the goodness of fit, beside the point and parameter counts "
-            "they rest on and the largest shift over esd in the final step: the step the "
-            "shift test read where it ended the fit, else the last accepted step."
+            "they rest on and the largest shift over esd in the final step."
         ),
     ),
     "RefinementResult.stages": HelpEntry(
@@ -7181,13 +7180,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StageResult.shift_over_esd": HelpEntry(
         title="Shift test's reading",
         description=(
-            "The largest shift over its esd in the undamped step where the shift test "
-            "last read it: the number the stop compared with `shift_over_esd_tol`. Its "
-            "esd takes the reduced chi-squared at no more than 1 and leaves out the "
-            "Berar-Lelann factor, so it can read larger than "
-            "`Statistics.max_shift_over_esd`, which reads the same step against the "
-            "reported esd where the test ended the stage. Under the tolerance where the test ended the "
-            "stage; over it where the ftol or the budget did. `None` means no test ran."
+            "The largest shift over its esd the shift test last read, the number "
+            "it compared with `shift_over_esd_tol`. `None` means no test ran."
         ),
         anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
