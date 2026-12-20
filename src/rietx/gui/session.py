@@ -433,6 +433,12 @@ class GuiSession:
     def refuse(self, path: str | Path) -> None:
         """Start on the start screen, which then says who has ``path``."""
         self._refused = Path(path)
+        # on the recent list too, so a Cancel leaves a row to try again from
+        known = [_recent_entry(e) for e in self._recent_raw()]
+        resolved = str(self._refused.resolve())
+        if all(e["path"] != resolved for e in known):
+            self._write_recent([{"path": resolved, "opened_utc": _utcnow(), "phases": []},
+                                *known])
 
     def set_url(self, url: str) -> None:
         """This window's address, put on the claim it already holds."""

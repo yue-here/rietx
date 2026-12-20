@@ -42,7 +42,7 @@ out of it.
 | 2 Offer | a script finds the open window, reads its fit, works in a copy and offers the result as a branch | [2390](../wp/2390-an-agent-offers-its-work-to-an-open-window.md) |
 | 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | 2390 § Follow-ons, A and B |
 | 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
-| 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | 2390 § Follow-ons, C |
+| 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | [2397](../wp/2397-one-writer-per-project.md) |
 | 5 A door with a key | every route asks for a token, one check in front of all of them; `attach` loses its provisional mark only after it | 2390 § Follow-ons, D |
 | 6 The extension | the Claude Desktop extension, for people who do not use Python | 2390 § Follow-ons, E |
 

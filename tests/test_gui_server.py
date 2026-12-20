@@ -5709,9 +5709,7 @@ def test_a_scratch_copy_is_byte_for_byte(tmp_path, pattern_file):
 def test_scratch_opens_a_copy_and_the_named_project_is_never_written_to(
         cli, tmp_path, pattern_file):
     """The flag's whole promise, tested by *doing* the thing it protects
-    against.  Note where the first assertion lands: **opening** a project
-    already appends a head annotation to its log, before any verb is called,
-    so there is no such thing as looking at one without writing to it."""
+    against."""
     main, seen = cli
     root = tmp_path / "under-git.rex"
     _project(root, pattern_file)
@@ -5722,7 +5720,7 @@ def test_scratch_opens_a_copy_and_the_named_project_is_never_written_to(
                  "--state-dir", str(tmp_path / "state")]) == 0
     session = seen["session"]
     copy = session.project.path
-    assert len((copy / "history.jsonl").read_text(encoding="utf-8").splitlines()) > log_lines
+    assert len((copy / "history.jsonl").read_text(encoding="utf-8").splitlines()) == log_lines
 
     session.project_patch({"mode": "lebail"})
 

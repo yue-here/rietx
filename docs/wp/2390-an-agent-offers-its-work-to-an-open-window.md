@@ -179,7 +179,7 @@ Rows, to be filed as WPs. The two modes and the notice are WP-2392, so row B kee
 |---|---|---|
 | A | the page tells the server what the person has zoomed and selected; `attach()` carries it | the GUI pieces in flight |
 | B | a step names who made it (stored format, so the maintainer's), and the notice then says which agent proposes | 2392 |
-| C | one writer, enforced: a project says who is writing it, a second writer is refused or opens to watch, and an agent hands over to a person. It repairs the silent loss two windows cause today | 2391 |
+| C (filed as WP-2397) | one writer, enforced: a project says who is writing it, a second writer is refused or opens to watch, and an agent hands over to a person. It repairs the silent loss two windows cause today | 2391 |
 | D | one check in front of every route: a token from the private record, carried by the page's own address | — |
 | E | the Claude Desktop extension. Accepted when session 5 of the milestone holds: an agent doing a Python task in the desktop app's Code tab, extension installed, does not call it. Headless runs gave 0 calls in 5 with the present wording; the Code tab is untested. Windows is untested too | B, D |
 | G | Make current and ⌘Z redraw the fit of the step they land on, as Accept and Go back do since WP-2392 (about 130 ms on the fluorapatite example). Both can land on a step that only edited a value, whose curve is not a "Last fit", so the graph needs a word for it. The maintainer accepted it as a separate change (2026-12-19) | — |

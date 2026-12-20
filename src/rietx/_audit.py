@@ -1893,6 +1893,16 @@ ROWS: tuple[Row, ...] = (
                   "inside the last tree, so no other choice reloads with it. Nothing is "
                   "deleted. Load, not raise, is the maintainer's ruling of 2026-11-03 (old "
                   "files must always open; WP-2031)")),
+    Row("HISTORY_LAST_LINE_SKIPPED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds="run again the step the half line would have recorded",
+        scope=("all",),
+        evidence=("a statement about the file: fires exactly when the log's last line has no "
+                  "line break and is not whole JSON, which only an interrupted write leaves, "
+                  "since each record is written in one call ending in one. Dropping a torn "
+                  "tail and refusing damage elsewhere is SQLite's, Redis's and RocksDB's "
+                  "practice (docs/practice.md § A second writer). The bytes are kept beside "
+                  "the log (WP-2397)")),
     Row("HOLD_BLOCKED_PLAN", "code", tier='caller', ambiguity=1,
         response="info",
         responds="nothing: the held paths stayed where the caller held them",
@@ -10129,6 +10139,10 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "
                   "what reading it needs, and the reader that loads it")),
+    Row("HISTORY_LAST_LINE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: says which step is missing and the file the half line is "
+                  "moved to")),
     Row("HOLD_BLOCKED_PLAN.suggestion", "suggestion", tier='caller', ambiguity=1, value=1,
         evidence=("opt-in, as its code: names unhold(), the verb that lifts the caller's "
                   "hold")),

@@ -49,9 +49,36 @@ A `project.json` that fails validation raises pydantic's error before any of the
 An older release's project may spell component paths the old way in its saved plan.
 `Project.open` rewrites those paths in the text before reading it, so the plan's globs still free what they freed.
 
-Opening appends a line to the history log before any verb runs.
+Opening writes nothing.
 Every verb that changes a project writes into its directory as it runs.
-To look at a project without changing it, open a copy: `rietx gui PROJECT.rex --scratch` copies the directory byte for byte to a temporary one and opens that ([The command line](cli.md)).
+To try something without changing a project, open a copy: `rietx gui PROJECT.rex --scratch` copies the directory byte for byte to a temporary one and opens that ([The command line](cli.md)).
+
+## Who may write
+
+One program writes a project at a time.
+`rietx gui` holds a project while it is open in the window, and `Refinement.fit` and `Refinement.run_stage` hold one while they run.
+The holder leaves a file `writer.lock` in the project's directory.
+It names the program, the computer, the person and the time, and it goes when the holder lets go.
+
+`Project.open` always works.
+A verb that writes raises `ProjectInUseError` before it does anything, in two cases:
+
+| `code` | Means | Do |
+|---|---|---|
+| `"PROJECT_IN_USE"` | another program holds the project; the exception's `writer` says which | wait for it, or work in a copy |
+| `"PROJECT_CHANGED"` | another program has written to the project since you opened it | `Project.open` it again |
+
+The verbs that write are the fits, every edit of a parameter or a model, a checkout of another step, a tag and `Project.save`.
+To read an earlier step while somebody else holds the project, take `project.history["n0002"].state`.
+
+`writer` is a `Writer`, with the fields `program`, `pid`, `host`, `user`, `since`, `state` and `url`.
+`state` is `"running"` when the holder was found alive, and `"unknown"` when it runs on another computer, where rietx cannot look.
+
+A crash shuts nobody out.
+rietx replaces the claim of a process that is gone.
+A project in a synced or shared folder can carry a claim from another computer, and rietx never removes that one by itself.
+The message gives the file's path, to delete when nothing on that computer uses the project.
+The second check, that the log is as long as this process left it, needs no claim and holds in every folder.
 
 ## A saved series
 

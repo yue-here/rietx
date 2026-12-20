@@ -57,6 +57,24 @@ Rietveld project, because the files state atoms.
 
 Under `rietx gui --scratch`, `Show in Finder` shows the scratch copy.
 
+### A project somebody else is using
+
+One program writes a project at a time. Opening one that another window or a
+script is writing shows who has it and since when:
+
+| Button | Does |
+|---|---|
+| `Cancel` | leaves the project alone |
+| `Take over` | opens it here; the other window stops saving and says so. Not offered while a fit runs there, or to a script |
+| `Open a working copy` | copies the project to a temporary folder and opens the copy; the project itself does not change |
+| `Go to that window` | shows the window that has it, when it runs on this computer |
+
+A window whose project was taken over keeps showing its fit, and refuses edits
+and runs. Its status bar says `Not saving`. Click that to take the project back,
+open a working copy or close it. The same happens when the project's files
+change under an open window, as in a folder another computer syncs. There the
+button is `Open again`, which loads the project as it stands.
+
 The folders come from the folder browser, which lists only your home directory
 and the working directory. A page in a browser cannot open the system's own
 save dialog. None of these items replaces a folder that already exists. An
