@@ -385,9 +385,13 @@ which Yue decided on 2026-11-29.
       the handover says which each number was held to.
 - [x] Width-growth rulings handed to 2004 as an `### Inherited` entry there (2026-10-26).
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
-- [ ] Skill: none here. List each `references/series.md` row (5 308 words) that names a
+- [x] Skill: none here. List each `references/series.md` row (5 308 words) that names a
       demoted verdict, for 2008 (DESIGN.md § Rules, 3; the record § Decisions, the
-      skill's role).
+      skill's role). Checked 2026-12-20: none. Every `SEQUENTIAL_*`, `SERIES_*`,
+      `PARAMETRIC_*` and `JOINT_*` name in `docs/skill/rietx/` is a live code row of
+      `rietx._audit` (the one non-match is the `SEQUENTIAL_MOMENT_*` family pointer at
+      `series.md:256`), and no skill line names the removed fence, discontinuity or
+      first-rung numbers. Nothing goes to WP-2008.
 
 ## Acceptance
 
