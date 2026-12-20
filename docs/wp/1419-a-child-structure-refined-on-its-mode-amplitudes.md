@@ -845,7 +845,7 @@ did that read-back itself through two private helpers of `metric`. It now calls 
 public function, and its outputs are bit-identical. Nothing changes for a user. This
 pays follow-up 4 of #1533's round 1, item 3 of the 2026-12-03 entry's "Open for Mike".
 C4b, the verdict, remains. Post-merge bookkeeping by a ghostshift runner, close-only
-PR #NNNN.
+PR #2442.
 
 - *Done.* #2225 (`fu/owed-1533`, Mike) merged as `97de64548`, merged by Yue. Two
   commits: `7446c96a4` adds `strain_amplitudes(parent_cell, p_matrix, g_child, basis,
