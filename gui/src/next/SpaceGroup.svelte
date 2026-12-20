@@ -194,6 +194,12 @@
 
 <svelte:window onkeydowncapture={keydown} />
 
+<!-- the menu buttons' chevron (Frame's), since the browser's own arrow sits
+     on the box's edge (the maintainer, 2026-12-20) -->
+{#snippet chevron()}
+  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg>
+{/snippet}
+
 <div class="scrim" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && onclose()}>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sg-title">
     <h2 id="sg-title">Change the space group of {name}</h2>
@@ -206,15 +212,15 @@
         oninput={typing} onkeydown={fieldKey} />
       <button type="submit" class="ghost" disabled={busy || !typed.trim()}>Preview</button>
     </form>
-    <div class="row filters">
-      <select class="textfield" aria-label="Crystal system" bind:value={system} onchange={filtered}>
+    <div class="filters">
+      <span class="choice"><select class="textfield" aria-label="Crystal system" bind:value={system} onchange={filtered}>
         <option value="">Any crystal system</option>
         {#each systems as name (name)}<option value={name}>{name}</option>{/each}
-      </select>
-      <select class="textfield" aria-label="Centring" bind:value={letter} onchange={filtered}>
+      </select>{@render chevron()}</span>
+      <span class="choice"><select class="textfield" aria-label="Centring" bind:value={letter} onchange={filtered}>
         <option value="">Any centring</option>
         {#each letters as name (name)}<option value={name}>{name}</option>{/each}
-      </select>
+      </select>{@render chevron()}</span>
     </div>
     <!-- the list's columns carry heads (the maintainer, round 3,
          2026-12-18), which stay in view as it scrolls. It sits on the
@@ -304,13 +310,37 @@
     min-width: 0;
   }
 
+  /* two equal boxes, as wide together as the field and its button above */
   .filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
     margin-top: 8px;
   }
 
-  /* a select insets its own words by 4 px, so they line up with the field's */
-  .filters select {
-    padding: 0 6px;
+  .choice {
+    position: relative;
+  }
+
+  .choice select {
+    width: 100%;
+    padding-right: 30px;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  /* as far from the box's right edge as the words are from its left, and the
+     click falls through to the select */
+  .chev {
+    position: absolute;
+    top: 9px;
+    right: 10px;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    pointer-events: none;
   }
 
   /* the search's rows: number, symbol (with any setting) and system in

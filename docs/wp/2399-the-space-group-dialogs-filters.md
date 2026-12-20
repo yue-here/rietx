@@ -101,6 +101,24 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+### 2026-12-20 (3rd session) — round 2 of the look
+
+The two filters now line up with the rest of the dialog. The maintainer, on the first round: "the
+arrow position in the drop-down buttons seem inconsistent with others in the gui (too close to the
+edge). the two dropdowns also look very haphazard, with the whitespace on the right."
+
+*Done.* The browser's arrow is replaced by the menu buttons' chevron, 10 px from the edge, as the
+words are. The two boxes are equal and span the dialog. Vitest 1202 passed, and the dialog was read
+in chromium in both themes.
+
+*Not generalised.* The page's other drop-down lists (Instrument, Structure, History, the indexing
+search, New project) still draw the browser's arrow. Changing them is a look the maintainer has not
+asked for.
+
+*Next.* The maintainer looks at
+[round 2](https://github.com/yue-here/rietx-review/blob/026c7aab30e9715659c48c2e8993c1f7c4c55959/2399/README.md). If it stands, tick the
+last task and close.
+
 ### 2026-12-20 (2nd session) — built; the look is out for review
 
 A person changing a phase's space group can now cut the list of 564 settings down by crystal
