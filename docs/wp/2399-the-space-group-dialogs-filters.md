@@ -1,4 +1,4 @@
-# WP-2397 — The space-group dialog filters by crystal system and centring
+# WP-2399 — The space-group dialog filters by crystal system and centring
 
 Milestone: gui-overhaul · Status: 🔄 2026-12-20 — claimed by @yue-here
 Depends on: —
@@ -102,4 +102,5 @@ npm --prefix gui test && npm --prefix gui run check
 - **2026-12-20** — created from the maintainer's request of the same day. The dialog already
   searches numbers and symbols and shows each row's system, so what is missing is the centring,
   the two filters and the system words. No open WP owns it: WP-2378 built the search and has one
-  task left, a TOPAS check. Next: the first task.
+  task left, a TOPAS check. Filed as 2397 and renumbered within the hour, because a ghostshift
+  runner held 2397 and 2398. Next: the first task.
