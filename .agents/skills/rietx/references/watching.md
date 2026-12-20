@@ -182,3 +182,12 @@ with `node_id` `None`, since a joint fit keeps no history.
 logged one `fit_start`, five `stage_start` and `stage_end`, 38 `eval` and one
 `fit_end`, and the last `stage_end` rows equal each pattern's Rwp in the
 result, 0.0411 and 0.0613.)*
+
+**9d.11 A person has the project open in `rietx gui`: work in a copy, offer it
+back.** `from rietx.gui import attach`, then `live = attach()` and `print(live)`.
+`live.result()` and `live.report()` read the fit on their screen. `live.copy_project()`
+is a `Project` of your own, and `live.propose(p, "why")` adds its steps as a
+branch. `live.proposal_mode` is theirs to set: `"approval"` asks them, `"auto"` makes
+it their fit. Read `.status` and `.waiting_because`. Their next fit runs their plan,
+so `hold` what you fixed. `Project.open` on their folder loses a step. Provisional.
+*(Measured: WP-2390.)*
