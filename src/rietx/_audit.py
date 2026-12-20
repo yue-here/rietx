@@ -5720,9 +5720,7 @@ ROWS: tuple[Row, ...] = (
                   "or Ln of D_spacing), which agreement at _D_SAMPLE_COUNT points settles "
                   "anywhere; chosen to cover every bank in the archive the reader was built "
                   "on, whose reflections lie inside it; measured on that archive only, "
-                  "untested beyond it. Its silent-read side is closed by #2237's "
-                  "TOPAS_TOF_LAW_RANGE (info), which names a bank whose start_X to "
-                  "finish_X reaches d outside this range"),
+                  "untested beyond it"),
         grounds=("A domain bound of rietx's choosing: no physics fixes where a time-of-flight "
                  "reflection may fall, and a law that differs from rietx's only below 0.25 A "
                  "or above 8 A would be read as rietx's there.  Read-or-refuse on a law is an "
