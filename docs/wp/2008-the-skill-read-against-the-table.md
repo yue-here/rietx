@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-11 — ruled slices landed (about 17 600 words cut); the row-by-row sort, the source test and per-file budgets landed; no eval round for now (Yue, 12-11), so the cuts by kind are next
+Milestone: generality · Status: 🔄 2026-12-19 — abstention.md's verdict rows cut to what the package does not say (PR #2394); kind (d) in judging, history and batch next
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -244,6 +244,56 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 - `docs/milestones/generality.md`; WP-1330, 1338, 1905, 1985; `tests/skill_caps.py`.
 
 ## Handover log
+
+- **2026-12-19** — The skill's file on abstentions no longer repeats what the package already
+  says. Each diagnostic now carries its own explanation, and each refusal its own message, so
+  the file keeps only what those texts leave out: a field to read, a verb to call, or a trap.
+  It fell from 4 337 to about 1 950 words. A fresh reviewer read the old and new rows against
+  the package's own texts and found three things the cut lost or got wrong; all three are back.
+  No agent has run on the shorter text, under Yue's 12-11 ruling of no eval round.
+  Written by a ghostshift runner.
+  *Done* (task 3, kind (d), one file): `references/abstention.md`, 26 765 B to 12 983 B. A
+  lead line says `d.explanation` and an error's message carry the meaning. Thirteen codes whose
+  explanation holds everything share one row, so each still has its backticked mention. The
+  other rows keep what the package's text does not name: `CONSTRAINT_ACTIVE` after the `lm`
+  refit, `discriminating_two_theta`, `lebail.rwp`, `search_complete`, `held_reach`, the QPA
+  support fields, `check_rigid_bodies` and `released_arm`. The eight Z-matrix and turn
+  refusals share one row, since each message names its `hold`, `untie` or `tie_equal` call.
+  The four gate rows keep their meaning and their "do not". `(Measured: …)` evidence inside
+  the rewritten rows went; the four kind (c) rows (`BACKGROUND_ORDER_AT_CAP`,
+  `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END`, `INDEX_BUDGET_EXHAUSTED`, and the PONKCS row's
+  measurement) and the vocabulary rows (`NO_PHASES`, `cell_mass_calibration`) are untouched.
+  `diagnostics.md`'s `STRAIN_UNUSUALLY_LARGE` row pointed at the threshold here; it now says
+  the message states it (refine.py prints it). `UNSOURCED_CLAIMS["abstention.md"]` 31 to 14,
+  and its `REFERENCE_BUDGETS` entry 26 900 to 13 600 B.
+  *Review* (a fresh Opus reviewer, given both versions, the `help.explain` texts and the
+  source, not the author's reading): three must-restore items, all applied. `PHASE_UNCONSTRAINED`
+  had lost two traps no package text states: a converged status or good Rwp does not cover
+  held values, and drawn calculated peaks do not contradict the hold. The image-overlap row
+  said "twice" where the factor is the site-symmetry order. `check_rigid_bodies` "raises" was
+  wrong; it returns a warning. Optional items applied: the condition under which
+  `reindex_or_recheck_cell` survives abstention, "do not add a phase" on a flank row, and the
+  `disorder_group` fix attributed to IMAGE_OVERLAP alone. Optional items declined: the
+  two-phase variable sentence (the `held_reach` line covers it), the occupancy-sum exemption
+  (a docstring, not a message), "fix the template, never the threshold", the peak-shift clause
+  under 2 nm, the flank action "free asymmetry or width", and J in `TEXTURE_NOT_POSITIVE`.
+  *Code review* (`/code-review high --fix`): one finding, fixed. The `INDEX_MULTIPLE_SOLUTIONS`
+  row named `lebail.rwp`, a field WP-2062 renamed `pawley`. Its sibling, the
+  `INDEX_VALIDATION_FAILED` row of `diagnostics-indexing.md`, had `lebail.rwp` and
+  `lebail.diagnostics`, and is fixed too. No other skill row names the old field.
+  *Generality*: not dispatched. The branch leaves `_audit.py` alone, and no row states a rule
+  the old text did not; the two restored traps are the old row's words.
+  *Measured* (macOS arm64, `[dev]`, main merged in at 3bd726b2a): the fast selection, 18 885
+  passed, 582 skipped, 31 xfailed. The branch adds no tests; the skill, CLI, claims, surface
+  and docs-consistency tests gave 314 passed, 1 skipped.
+  *Not done*: kind (d) elsewhere. `diagnostics.md` (28 rows; the trim settled 12-12) and
+  `diagnostics-indexing.md` (34 rows) are left because open PRs edit them (#2136 and #1596),
+  and a cut now would conflict with both. `SKILL.md`'s 15 rows are the body's. Smaller sets
+  sit in `judging.md`, `history.md`, `batch.md`, `neutron.md`.
+  *Next*: kind (d) in `judging.md`, `history.md` and `batch.md` (about 700 words), one file a
+  commit, each checked blind against `help.explain` and the messages as here. Then
+  `diagnostics.md` once #2136 merges. `magnetic.md` is Mike's.
+  PR: #2394.
 
 - **2026-12-12** — The trim of references/diagnostics.md goes ahead without a separate yes from Yue: settled by Claude under Yue's rulings of 2026-11-30, 2026-12-09 and 2026-11-04, checked blind, 2026-12-12. Limits: uncontested rows only, each read by a fresh reviewer; the HIGH_CORRELATION row stays; four rows that #2136 made wrong get their level words fixed when #2136 lands. (PR #2193)
 - **2026-12-11** — the eval round, docs only, recorded by a cloud session. **Ruled by Yue,

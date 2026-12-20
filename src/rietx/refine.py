@@ -8850,8 +8850,9 @@ class Refinement:
         ``levels`` is the caller's per-code override,
         ``{code: "allow" | "warn" | "deny"}`` (WP-2037 clause 4,
         :func:`~rietx.schemas.results.diagnostic_view`): the caller's word
-        replaces the audited level, and never lowers an error.  Its default,
-        ``None``, overrides nothing.  An unknown code or word is refused before
+        replaces the audited level, and never lowers an error: an ``allow``
+        or ``warn`` on an error is refused, and the diagnostics header counts
+        it.  Its default, ``None``, overrides nothing.  An unknown code or word is refused before
         anything is built, as an unknown deliverable is.
 
         ``plot`` writes :func:`~rietx.viz.plots.plot_for_vlm` to that path and
