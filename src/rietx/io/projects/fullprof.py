@@ -1486,6 +1486,31 @@ _PHASE_COMMENT = re.compile(
     r"Data\s+for\s+PHASE\s+number:\s*(\d+).*?R_Bragg[^:]*:\s*([-+0-9.eE]+)")
 
 
+def _title_keyword(title: str) -> str | None:
+    """Which of LINE 1's two reserved words opens *title*: ``"COMM"``,
+    ``"TITL"`` or ``None`` (manual p. 66).
+
+    A keyword is a whole word, the line's first whitespace-delimited token,
+    because a free title may open with the same letters (``Comments on run 4``,
+    ``Title: NiO, 2 K``) and a prefix match cut the first to ``ents on run 4``
+    and refused the second as command mode. The two words differ in case
+    because a wrong match costs them differently. ``COMM`` read where it was
+    not meant drops four characters of a title, and #2189 pinned ``comm`` as
+    the keyword, so it matches in any case. ``TITL`` read where it was not
+    meant refuses the file, so it matches only as the manual spells it; a real
+    command-mode file spelled otherwise still fails, at the control line. The
+    sniff calls this too, so the two agree on what line 1 holds.
+    """
+    words = title.split(maxsplit=1)
+    if not words:
+        return None
+    if words[0] == "TITL":
+        return "TITL"
+    if words[0].upper() == "COMM":
+        return "COMM"
+    return None
+
+
 def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     """Parse a ``.pcr``. Raises :class:`FullProfPcrError` naming file and line.
 
@@ -1539,15 +1564,25 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     # single pattern refinement" (p. 66). ``TITL`` is the other reserved word,
     # the "command mode" the manual says is "not available yet".
     first = cur.take("the title line")
-    if first.text.upper().startswith("TITL"):
+    # Which line is the title is the walk's answer (the first line left after
+    # the cut), but its *text* is read as written: "any 80 characters" may hold
+    # the `!` and `#` that `_strip` cuts at, and `NiO #2, 2 K` came back as
+    # `NiO` (#2189's review, follow-up 3).
+    title_line = first.raw.strip()
+    keyword = _title_keyword(title_line)
+    if keyword == "TITL":
         raise FullProfPcrError(
-            f"{path}: line {first.number} is {first.text!r}, and a title line "
-            f"opening with TITL is FullProf's reserved \"command mode\", which "
+            f"{path}: line {first.number} is {title_line!r}, and a title line "
+            f"opening with the word TITL is FullProf's reserved \"command mode\", which "
             f"its manual says is not available (LINE 1, p. 66). Only the "
             f"positional layout is read; put COMM, or no keyword, before the "
             f"title.")
-    commented = first.text.upper().startswith("COMM")
-    model.title = (first.text[4:] if commented else first.text).strip() or None
+    commented = keyword == "COMM"
+    words = title_line.split(maxsplit=1)
+    if commented:
+        model.title = words[1] if len(words) > 1 else None
+    else:
+        model.title = title_line or None
 
     # The multi-pattern layout announces itself on the line after COMM, and it
     # is a different grammar from here down: per-pattern control lines that shed
@@ -1574,7 +1609,7 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
         # not a .pcr at all reaches here rather than failing on its first
         # line; the refusal says which reading failed, not only the count.
         raise FullProfPcrError(
-            f"{path}: line {first.number}, {first.text!r}, was read as the "
+            f"{path}: line {first.number}, {title_line!r}, was read as the "
             f"title (a .pcr's first line, with or without COMM), and the line "
             f"after it is not the {len(_CONTROL_FIELDS)}-field control line: "
             f"this is not a FullProf control file, or its header was edited "
@@ -4856,8 +4891,15 @@ def from_structure(structure: Structure, *,
     compute a different model; ``strict=False`` writes it at the identity and
     names it (:mod:`.export_loss`). Two things do not travel at any value, because they are the
     receiving program's to refine against its own data rather than part of
-    the model: the background and the fitted 2θ range. The file carries safe,
-    inert values for those (a two-point flat background, one cycle) purely so
+    the model: the background and the fitted 2θ range. The one exception is a
+    manual background, whose points the user placed and which FullProf states
+    the same way (``Nba`` ≥ 2 points, each with its height and codeword, a
+    held height's codeword 0). Its straight lines are written exactly. Its
+    cubic spline is written as straight lines through the same points, the
+    closest curve the file can state, and ``FULLPROF_BACKGROUND_STRAIGHTENED``
+    says so: the manual's spline ``Nba`` collides with the release notes'
+    ``-4`` and ``-5`` (:func:`read_fullprof_pcr`). Otherwise the file
+    carries safe, inert values (a two-point flat background, one cycle) purely so
     it is *complete* — a ``.pcr`` is positional with no keyword to
     resynchronise on, so every line :func:`read_fullprof_pcr` expects must
     exist even where a ``Structure`` carries nothing for it. Refused by name
@@ -5335,8 +5377,38 @@ def from_structure(structure: Structure, *,
         else:
             unwritten.append((path, param, why))
 
+    # A manual background's points travel (the docstring has why); any other
+    # background is the flat two-point placeholder below.
+    from ...schemas.instrument import BackgroundManual
+
+    manual = (instrument.background if instrument is not None
+              and isinstance(instrument.background, BackgroundManual) else None)
+    if manual is None:
+        # Nba = 2, a flat two-point background — the minimum this reader accepts.
+        point_lines = ["5.0 10.0 0.0", "155.0 10.0 0.0"]
+    else:
+        point_lines = []
+        for k, (tt, height) in enumerate(zip(manual.two_theta, manual.heights)):
+            code = 0.0
+            if height.vary:
+                key = f"background:h{k}"
+                numbers.setdefault(key, len(numbers) + 1)
+                code = 10.0 * numbers[key] + 1.0
+            point_lines.append(f"{float(tt)!r} {float(height.value)!r} {code!r}")
+        if manual.curve == "cubic" and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="FULLPROF_BACKGROUND_STRAIGHTENED",
+                where=["instrument.background"],
+                message=(f"The manual background's cubic spline through "
+                         f"{len(point_lines)} points is written as straight "
+                         "lines through the same points (Nba = "
+                         f"{len(point_lines)}). FullProf's code for a spline "
+                         "through points is ambiguous between its manual and "
+                         "its release notes, so the file states the curve it "
+                         "can state exactly. Between points the two curves "
+                         "differ.")))
     lines: list[str] = [f"COMM Written by {DIST_NAME}.io.projects.fullprof.write_fullprof_pcr"]
-    control = dict(job=job, npr=7, nph=len(structure.phases), nba=2, nex=0,
+    control = dict(job=job, npr=7, nph=len(structure.phases), nba=len(point_lines), nex=0,
                    nsc=len(user_scatterers), nor=nor, dum=0, iwg=0, ilo=terms["ilo"],
                    ias=0, res=0, ste=0,
                    nre=len(limits), cry=0, uni=0, cor=0, opt=0, aut=0)
@@ -5355,14 +5427,17 @@ def from_structure(structure: Structure, *,
     cycles = dict(ncy=1, eps=0.01, r_at=1.0, r_an=1.0, r_pr=1.0, r_gl=1.0,
                  thmin=5.0, step=0.02, thmax=100.0, psd=0.0, sent0=0.0)
     lines.append(" ".join(repr(cycles[k]) for k in _CYCLE_FIELDS))
-    # Nba = 2, a flat two-point background — the minimum this reader accepts.
-    # It is a placeholder, so the export dialog lists the background as left
-    # out (WP-2378); the docstring says so for a Python caller
+    # A manual background's points travel (Nba = N); any other kind writes a
+    # flat two-point placeholder, the minimum this reader accepts, so the
+    # export dialog lists the background as left out (WP-2378)
     if instrument is not None:
         from .export_loss import record
-        record("instrument.background", "Background")
-    lines.append("5.0 10.0 0.0")
-    lines.append("155.0 10.0 0.0")
+        if manual is None:
+            record("instrument.background", "Background")
+        elif manual.curve == "cubic":
+            record("instrument.background", "Background curve",
+                   "straight lines through the same points")
+    lines.extend(point_lines)
     # LINE 12 (Nsc > 0), NAM DFP DFPP ITY. Neutron: an isotope's b as a user
     # scattering length, DFP in 10^-12 cm and ITY 0 ("only reads a user
     # defined atomic Fermi length b"); `fullprof_species` says why this is the
