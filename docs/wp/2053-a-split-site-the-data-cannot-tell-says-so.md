@@ -1,6 +1,6 @@
 # WP-2053 — a split site the data cannot tell from one elongated atom says so
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-20 — claimed by @yue-here (ghostshift runner)
 Track: What fires, and what stays silent
 Depends on: 2052 soft (#1088's WP: the stage compile halved a collapsed split pair, which corrupted this WP's d = 0 arm; fixed within one call by PR #1307)
 Priority: P3 2026-10-26 — a diagnostic that would say more than the fit does today, with nothing wrong in the numbers; its first task is the maintainer's ruling on the reporter's two questions
