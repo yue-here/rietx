@@ -102,6 +102,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2348](2348-the-strain-arm-finds-a-planted-anisotropy-on-many-reflections.md) | The strain arm finds a planted anisotropy on many reflections | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2369](2369-the-geometry-picked-plan-after-its-first-cut.md) | The geometry-picked plan after its first cut: joint fits, importers and the open questions | P2 | — | [generality](#generality-the-audits) |
+| [2403](2403-every-gui-route-asks-for-a-key.md) | Every GUI route asks for a key | P2 | — | [agent-access](#agent-access) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -600,6 +601,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2392](2392-approval-and-auto-modes.md) | The person chooses whether an agent's proposal waits for them | ✅ 2026-12-19 | — | — |
 | [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) | An attached agent reads what the person is looking at | ⬜ | P3 | — |
 | [2402](2402-a-proposal-names-the-agent-that-made-it.md) | A proposal names the agent that made it | ⬜ | P3 | — |
+| [2403](2403-every-gui-route-asks-for-a-key.md) | Every GUI route asks for a key | ⬜ | P2 | — |
 
 ## <a id="unscheduled"></a>Unscheduled
 
