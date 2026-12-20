@@ -138,8 +138,75 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 
 - Python 3.13 "What's new": `time.monotonic()` uses the high-resolution performance counter on Windows.
 - Node.js `url.fileURLToPath`.
+- Claude Code hooks reference (code.claude.com/docs/en/hooks, read 2026-12-20): exec and shell form, path
+  placeholders, `WorktreeRemove` input.
 
 ## Handover log
+
+### 2026-12-20 (2nd session) — the worktree hooks work wherever each host starts them
+
+Archiving a session in the desktop app had never removed its worktree, despite the 2026-12-19 entry. The
+remove hook read the tree from the wrong payload field, which in the app names the main checkout, so it
+asked git to remove the main checkout and git refused. That is fixed, along with the two review findings
+this session was sent to check. Both were real for the remove hook. Removing a tree from the terminal on
+Windows now takes 0.4 s instead of 21 s, and it also works after the session has moved into a folder inside
+the tree. A ghostshift runner did this. PR: #NNNN. Next: the maintainer archives one desktop-app session and
+checks that its folder under `.claude/worktrees/` is gone, which is the one step no tool here could drive.
+The earlier next steps stand: the liveness decision, then its measurement, then Mike on seed 16.
+
+- *Source*: a `/code-review` pass aimed by mistake at the merged PRs #2373 and #2374 raised two findings,
+  unverified: (1) the worktree hooks name their script relative to the working directory and fail from a
+  subfolder; (2) on Windows the remove hook's retry cannot succeed while its own process sits in the tree.
+- *Measured* (Windows 11, CLI 2.1.353 through `claude -p` on Haiku, in a throwaway repo under the runner's
+  scratch with logging hooks; no rietx tree was touched):
+  - `WorktreeCreate` ran from the project root every time, even after the PowerShell tool had moved the
+    session into a subfolder. A session started in a subfolder loads no repo-root settings, so no hook runs.
+  - `WorktreeRemove` ran in the session's directory: the tree, or `tree/sub` after a PowerShell
+    `Set-Location`. Its payload has `worktree_path`, and `cwd` is that same directory. From `tree/sub`, the
+    relative command failed ("can't open file", exit 2), and Claude Code kept the tree. So finding 1 is real
+    for remove. The repo's cd gate covers the Bash tool only.
+  - Shell form from inside the tree: `git worktree remove --force` failed with "Permission denied", even after
+    the hook had moved its own process out. Its Git Bash parent still sat in the tree. The old hook spun all
+    20 s (21.3 s in all), and then the CLI removed the empty folder git had left. So finding 2 is real.
+    Exec form plus the move: removed first time, 0.42 s and 0.38 s, from the tree and from `tree/sub`.
+  - The desktop app's code (19.39161.4.0, read from its bundle): both hooks run with the main checkout as
+    directory, `CLAUDE_PROJECT_DIR` and payload `cwd`. The remove payload carries `worktree_path`. Shell
+    form goes through `cmd.exe /d /s /c`. Exec form substitutes `${CLAUDE_PROJECT_DIR}` in `command` and
+    `args` and spawns with no shell, quoting each argument. A node emulation of that spawn removed a tree
+    held by another process 1.5 s after the holder exited. An emulated exec-form create printed its path.
+  - Tests: `test_workflow_hooks.py`, `test_portability.py`, `test_docs_consistency.py` and
+    `test_private_terms.py`: 248 passed, 2 skipped (`[dev]`, Python 3.12.16, `-n 4`). The 7 remove-hook
+    tests took 4.6 s together. The new tests fail on the old code: the app-shaped payload (5 failed), the
+    inner-folder run on the old settings (2), the inner-folder run without the move ("Permission denied"),
+    and the parent-held start without the no-wait rule (20.8 s). Fast selection through the suite lock on
+    the first commit (3 tests added there): 18935 passed, 608 skipped, 31 xfailed, 0 failed, 12:54. The
+    second commit adds 1 test and touches only `.claude/` and that test file, which reran after it. Lint as
+    CI runs it: ruff 0, Vale 0 errors. `tests.reader_output`: exit 0, unchanged.
+- *Done*: both worktree hooks take the exec form, `"command": "python3"` with
+  `"args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/…"]`. The remove hook reads `worktree_path` alone. It finds
+  the main checkout as the first tree git lists, which still holds under `claude -w`, where
+  `CLAUDE_PROJECT_DIR` is the tree. It moves there before deleting, and it skips the 20 s wait when it
+  started inside the tree. The settings test now allows the placeholder only in `args`. `docs/practice.md`
+  records the hosts' behaviour, superseding its 12-18 line in part.
+- *Review* (`/code-review high`, review only): three findings. (a) A path with a space would split under
+  `cmd.exe`: declined, since exec form never reaches `cmd.exe` and the app quotes each argument. (b) The new
+  test swapped in the base interpreter, so it never started the hook through a parent that sits in the tree:
+  fixed. The test now runs the configured argument list, and a second test starts it through such a parent.
+  (c) A tree made inside a `claude -w` tree gets no fallback delete: not fixed. The create hook takes its
+  root from `CLAUDE_PROJECT_DIR`, the outer tree there. Changing that is outside these findings, and whether
+  `EnterWorktree` runs inside a worktree session at all was not checked.
+- *Settled by Claude* under the decision funnel, each checked blind by a fresh agent: (A) the exec form for
+  the remove hook, over a `python3 -c` bootstrap or a PowerShell cd gate, because the hooks reference documents it
+  for a path placeholder and only it drops the parent that held the tree; (B) the exec form for the create hook too, over
+  keeping its relative path. The checker leaned this way: the reference promises no start directory, so a
+  root measured today is no guarantee. Adopted, so no call differs. (C) `worktree_path` alone, over falling
+  back to `cwd`, which in the app names the main checkout; (D) the main checkout read from git, over
+  `CLAUDE_PROJECT_DIR`, which is the tree itself under `claude -w`.
+- *Not generalised*: `### Inherited` (Python 3.9's `newline=`) is still true and stays; another runner
+  was active on this WP. The six GUI findings wait on the maintainer, untouched.
+- *Gotchas*: `claude -p "<prompt>" --allowedTools "A,B"` takes the prompt first; after the flag it is read as
+  a tool name. A probe that writes its log inside the tree it removes keeps the folder, because the folder
+  is no longer empty.
 
 - **2026-12-20** — The jax test rows now run on Windows, and every script in the repository writes
   committed files with LF endings. Before, any jax test on this desktop killed its process when jax
