@@ -1245,9 +1245,12 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
 
     A third veto keeps a suggestion from freeing what the plan's own choice
     rules out (#1405's review): the zero shift is not freed beside a specimen
-    displacement this refinement frees, since a Bragg-Brentano plan frees
-    the displacement *in place of* the zero and never both (WP-2015, the
-    ruling of 2026-11-16).  ``geometry`` is the declared ``Geometry.kind``;
+    displacement this refinement frees.  On Bragg-Brentano a constant zero
+    shift and the displacement's cos θ shift are near-degenerate (Rowles
+    2021; McCusker et al. 1999, the comment on ``_GEOMETRY_SWAPS``), so the
+    zero stays at the instrument's value; a zero that is wrong is calibrated
+    on a standard (``lab_calibrate``), not freed beside the displacement on
+    the sample.  ``geometry`` is the declared ``Geometry.kind``;
     a plan's glob counts only on ``bragg_brentano``, the one geometry whose
     table can free the displacement, while ``free_paths`` is the table's
     own answer and needs no geometry.  A ``geometry`` that is no
@@ -1291,8 +1294,11 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
             if partner is not None and frees(partner):
                 action.vetoed_by = (
                     f"not freed beside {partner}, which this refinement "
-                    "frees: a Bragg-Brentano plan frees the specimen "
-                    "displacement in place of the zero shift, never both")
+                    "frees: on Bragg-Brentano a constant zero shift and the "
+                    "displacement's cos θ shift are near-degenerate, so the "
+                    "zero stays at the instrument's value; if that value is "
+                    "wrong, calibrate it on a standard (the lab_calibrate "
+                    "plan)")
                 break
     return actions
 

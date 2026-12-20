@@ -635,8 +635,8 @@ def test_veto_helper_is_pure_annotation():
 
 def test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement():
     """#1405's review: a constant position trend maps to the zero, and on a
-    Bragg-Brentano fit that ran the default plan, taking it would free the
-    zero beside the displacement, which the plan's ruling rules out."""
+    Bragg-Brentano fit that frees the displacement, taking it would free the
+    zero beside it, the near-degenerate pair every such plan holds apart."""
     from rietx.strategy.staged import resolve_plan
 
     displacement = "instrument.geometry.sample_displacement"
@@ -648,6 +648,16 @@ def test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement():
 
     [free] = apply_strategy_veto([zero()], None, free_paths=[displacement])
     assert not free.active and displacement in free.vetoed_by
+    # the reason holds for every plan that reaches it, the presets that hold
+    # a calibrated zero included, and names the way to fix a wrong zero
+    # (#2267's review: it once said no Bragg-Brentano plan frees both)
+    assert "near-degenerate" in free.vetoed_by
+    assert "never both" not in free.vetoed_by
+    assert "lab_calibrate" in free.vetoed_by
+    for name in ("lab_sample_refine", "series_sample_refine"):
+        [held] = apply_strategy_veto([zero()], resolve_plan(name, "rietveld"),
+                                     geometry="bragg_brentano")
+        assert held.vetoed_by == free.vetoed_by, name
     default = resolve_plan("mccusker_default", "rietveld", "bragg_brentano")
     [planned] = apply_strategy_veto([zero()], default, geometry="bragg_brentano")
     assert not planned.active and displacement in planned.vetoed_by
