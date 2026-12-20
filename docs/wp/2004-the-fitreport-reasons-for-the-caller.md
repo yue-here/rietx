@@ -254,7 +254,7 @@ split) and the version bump's diff.
 
 ## Handover log
 
-### 2026-12-20 (later) — the decision funnel (ghostshift runner, docs only, PR #TBD)
+### 2026-12-20 (later) — the decision funnel (ghostshift runner, docs only, PR #2432)
 
 The batch summary's field (task 8's second half) was re-checked: `DiagnosticsSummary` on main
 (`report/batch.py:72`) still has no field for a refused word, and its header still counts one as

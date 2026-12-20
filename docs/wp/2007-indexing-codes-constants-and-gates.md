@@ -209,7 +209,7 @@ ranking over one population and is the regression gate, not a family.
 
 ## Handover log
 
-- **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #TBD). The routing
+- **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #2432). The routing
   the 2026-12-19 entry put to Yue is *settled by Claude under `docs/rulings.md` § Triggers,
   2026-12-15 and 2026-12-16* ("give Mike his indexing calls"; "decisions on distortion modes,
   time of flight, and indexing can go to him"). Questions (3) to (8) and (11), and the two the

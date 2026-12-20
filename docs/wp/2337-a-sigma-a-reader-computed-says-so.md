@@ -169,7 +169,7 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
-- **2026-12-20** — the decision funnel on PR #2121 (a ghostshift runner, docs only, PR #TBD).
+- **2026-12-20** — the decision funnel on PR #2121 (a ghostshift runner, docs only, PR #2432).
   Two of the PR's settled calls rested on "no release contains the `Ins = 0` reader". That is
   now false: 1.14.0 shipped it (`docs/releases/1.14.0.md:504`). Both were re-settled, each
   checked blind by a `decision-check` agent.

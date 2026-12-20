@@ -81,7 +81,7 @@ The issue's three acceptance arms pass as tests.
 
 ## Handover log
 
-- **2026-12-20** — the decision funnel on PR #2116 (a ghostshift runner, docs only, PR #TBD).
+- **2026-12-20** — the decision funnel on PR #2116 (a ghostshift runner, docs only, PR #2432).
   The three helpers behind `DataSupport.shells` become private:
   `optimize.statistics.effective_fractions`, `effective_shells` and the constant
   `DATA_SUPPORT_SHELLS` (which keeps its audit row, as private constants do). *Settled by

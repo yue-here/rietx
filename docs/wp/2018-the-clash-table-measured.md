@@ -1003,7 +1003,7 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 ## Handover log
 
 - **2026-12-20** — the decision funnel on the follow-up PRs' open calls (a ghostshift runner,
-  docs only, PR #TBD). Each premise was re-checked on main `2bf9decda`; a blind
+  docs only, PR #2432). Each premise was re-checked on main `2bf9decda`; a blind
   `decision-check` agent read the evidence without the author's pick.
   *Settled.* (1) **#2270's moved number** (Q8): the profile interval's upper end moves from
   2.10 to 2.56 esd above the value on the two-basin trace fixture, because a refit no longer

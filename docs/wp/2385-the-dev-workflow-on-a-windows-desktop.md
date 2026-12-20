@@ -66,7 +66,7 @@ threshold or automatic action to the package.
   falls back to a plain text merge) and `npm --prefix gui run build` (`gui/scripts/vendor.py`,
   which stops the build). Both failed on the maintainer's Mac. `write_bytes(text.encode("utf-8"))`
   writes LF on every version.
-  *Addendum, 2026-12-20 (the #2372 review, recorded by the decision funnel; PR #TBD).* A third
+  *Addendum, 2026-12-20 (the #2372 review, recorded by the decision funnel; PR #2432).* A third
   write the entry missed: `gui/scripts/build_info.py:115`, run by the same `npm run build` line
   after `vite build`. Today `vendor.py` fails first, which hides it. So the fix has four sites:
   `.claude/hooks/wp_index.py:467` and `:489`, `gui/scripts/vendor.py:114` and

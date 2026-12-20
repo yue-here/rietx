@@ -179,7 +179,7 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
 
 ## Handover log
 
-- **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #TBD), on draft
+- **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #2432), on draft
   PR #1843. Its open question was the PbSO₄ extinction screen: under option B the screen named
   P c - a at a 1 %-short cell where main abstained, so accepting B looked like amending
   WP-2076's ruled abstention. *The premise is stale.* Since WP-2062 (`ec39928cd`, 2026-12-02)
