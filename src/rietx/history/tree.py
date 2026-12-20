@@ -246,8 +246,9 @@ def _last_line_skipped(path: str | Path, lineno: int, torn: bytes) -> Diagnostic
     return Diagnostic(
         level="warning", code="HISTORY_LAST_LINE_SKIPPED",
         message=(f"{path} ends in half a line (line {lineno}, {size}): a program "
-                 "was stopped while it wrote it. Every line before it was read, "
-                 "and the step it would have recorded is not in this history."),
+                 "was stopped while it wrote it, or the file was not copied whole. "
+                 "Every line before it was read. What the half line would have "
+                 "recorded is not in this history."),
         suggestion=("Check the last step, and run again what is missing after it. "
                     "The next write moves the half line to "
                     f"{torn_file(path).name} beside the log, and nothing is deleted."),

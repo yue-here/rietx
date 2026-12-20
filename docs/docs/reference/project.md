@@ -72,13 +72,15 @@ The verbs that write are the fits, every edit of a parameter or a model, a check
 To read an earlier step while somebody else holds the project, take `project.history["n0002"].state`.
 
 `writer` is a `Writer`, with the fields `program`, `pid`, `host`, `user`, `since`, `state` and `url`.
-`state` is `"running"` when the holder was found alive, and `"unknown"` when it runs on another computer, where rietx cannot look.
+`state` is `"running"` when the holder was found alive.
+It is `"unknown"` when the holder is on another computer, or on Windows, where a process number may have passed to another program.
 
 A crash shuts nobody out.
 rietx replaces the claim of a process that is gone.
-A project in a synced or shared folder can carry a claim from another computer, and rietx never removes that one by itself.
-The message gives the file's path, to delete when nothing on that computer uses the project.
-The second check, that the log is as long as this process left it, needs no claim and holds in every folder.
+A claim it cannot check, such as one from another computer in a synced folder, it never removes by itself.
+The message gives the file's path, to delete when that program no longer runs.
+The second check, that the log is as long as this process left it, needs no claim, so it also stops a write over one from an older rietx.
+Two computers that each write their own copy of a synced folder can still lose a step, because neither sees the other's write in time.
 
 ## A saved series
 

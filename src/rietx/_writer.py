@@ -19,12 +19,13 @@ Python, an older rietx.  An append to a log that is not as this process left it
 is refused, so a step is never written over one nobody here has seen.
 
 **Whether a claim still stands** is :func:`~rietx.runs.liveness_of`'s question,
-and the answer is its convention: the holder keeps the file flock'd for its
-life, the kernel lets go however it dies, and a process id is the fallback
-where there is no lock.  Time never decides, so a laptop that slept holds what
-it held.  A claim whose process is gone is replaced without a word.  One made
-on another computer, whose lock does not reach this one, cannot be checked.  It
-is respected, and the message says how to remove it.  No program in the survey
+asked lock first: the holder keeps the file flock'd for its life, and the
+kernel lets go however it dies.  Where there is no lock, a process id that is
+gone clears the claim, and one that is in use proves nothing, because ids are
+used again.  Time never decides, so a laptop that slept holds what it held.  A
+claim whose process is gone is replaced without a word.  One that cannot be
+checked, such as another computer's, is respected, and the message says how to
+remove it.  No program in the survey
 (``docs/practice.md`` § A second writer) clears another computer's lock unasked.
 """
 
@@ -76,8 +77,8 @@ class Writer:
     user: str
     #: seconds since the epoch, when the claim was made
     since: float
-    #: ``"running"``: the process was found.  ``"unknown"``: it is on another
-    #: computer, or this platform cannot say.
+    #: ``"running"``: it holds its lock.  ``"unknown"``: it is on another
+    #: computer, or only its process id could be asked, and ids are used again.
     state: Literal["running", "unknown"]
     #: a window's address, ``""`` for a script
     url: str = ""
@@ -219,11 +220,10 @@ def other_writer(root: str | Path) -> Writer | None:
         return None              # an earlier process that had our id
     elif data.get("project") != _key(root):
         return None              # came along in a copy of the folder
+    elif _pid_alive(pid) is False:
+        return None
     else:
-        alive = _pid_alive(pid)
-        if alive is False:
-            return None
-        state = "running" if alive else "unknown"
+        state = "unknown"        # ids are used again, so it may be another program
     return Writer(program=str(data.get("program", "")), pid=pid, host=host,
                   user=str(data.get("user", "")), since=float(data["since"]),
                   state=state, url=str(data.get("url", "")))

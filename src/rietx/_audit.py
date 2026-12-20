@@ -1897,14 +1897,14 @@ ROWS: tuple[Row, ...] = (
                   "files must always open; WP-2031)")),
     Row("HISTORY_LAST_LINE_SKIPPED", "code", tier=1, ambiguity=1,
         response="warning",
-        responds=("run again the stage or edit the half line would have recorded: the "
-                  "history ends one step before it"),
+        responds=("look at the last step and run again what is missing after it: the "
+                  "history ends at least one record early, a stage, an edit or a tag"),
         scope=("all",),
         evidence=("a statement about the file: fires exactly when the log's last line has no "
-                  "line break and is not whole JSON, which only an interrupted write leaves, "
-                  "since each record is written in one call ending in one. Dropping a torn "
-                  "tail and refusing damage elsewhere is SQLite's, Redis's and RocksDB's "
-                  "practice (docs/practice.md § A second writer). The bytes are kept beside "
+                  "line break and is not whole JSON, which an interrupted write or an "
+                  "incomplete copy leaves, since each record is written in one call ending "
+                  "in one. Dropping a torn tail with a warning and refusing damage elsewhere "
+                  "is Redis's practice (docs/practice.md § A second writer). The bytes are kept beside "
                   "the log (WP-2397)")),
     Row("HOLD_BLOCKED_PLAN", "code", tier='caller', ambiguity=1,
         response="info",
@@ -10144,8 +10144,8 @@ ROWS: tuple[Row, ...] = (
                   "what reading it needs, and the reader that loads it")),
     Row("HISTORY_LAST_LINE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
-        evidence=("arithmetic: says which step is missing and the file the half line is "
-                  "moved to")),
+        evidence=("arithmetic: points at the last step that was read, and names the file "
+                  "the half line is moved to")),
     Row("HOLD_BLOCKED_PLAN.suggestion", "suggestion", tier='caller', ambiguity=1, value=1,
         evidence=("opt-in, as its code: names unhold(), the verb that lifts the caller's "
                   "hold")),

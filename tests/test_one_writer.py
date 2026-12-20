@@ -227,6 +227,17 @@ def test_a_claim_nobody_stands_behind_stops_nobody(rex, facts):
     assert ids(rex) == ["n0000", "n0001"]
 
 
+def test_a_process_id_alone_never_shuts_a_person_out(rex, tmp_path):
+    """Without a lock, the id of a killed holder may have passed to another program."""
+    _claim(rex, program="fit.py", pid=os.getppid())
+    with pytest.raises(rx.ProjectInUseError, match="cannot tell") as caught:
+        edit(Project.open(rex), 0.01)
+    assert _writer.WRITER_FILE in str(caught.value)
+    session = GuiSession(state_dir=tmp_path / "state")
+    assert session.project_open({"path": str(rex), "take_over": True})["head"] == "n0000"
+    session.close()
+
+
 def test_a_file_that_is_no_claim_stops_nobody(rex):
     (rex / _writer.WRITER_FILE).write_bytes(b"{\"pid\": ")
     edit(Project.open(rex), 0.01)

@@ -3640,9 +3640,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Half-written last step in a history file skipped",
         description=(
             "A history file gains one line per step. This one ends in half a line, "
-            "because the program writing it was stopped: a crash, a full disk or a "
-            "lost connection. Every line before it was read. The step the half line "
-            "would have recorded is not in the history, so run it again. The next "
+            "because the program writing it was stopped, or the file was not copied "
+            "whole. Every line before it was read. Look at the last step, and run "
+            "again what is missing after it. The next "
             "write moves the half line to a file beside the log, whose name ends in "
             ".torn. A damaged line anywhere else is an error, because nobody can say "
             "what was lost there."

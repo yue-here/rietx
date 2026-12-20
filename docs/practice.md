@@ -3334,9 +3334,10 @@ program treats a file or project somebody else is writing, and a lock left by a 
 | TOPAS | no lock documented; its editor reloads a changed file (manual) | not found |
 | FullProf | not found | not found |
 
-A log cut short by a crash: SQLite's WAL, Redis, LevelDB and RocksDB each drop a torn last record
-and treat damage in the middle as an error. Redis warns. journald keeps the damaged file under
-another name.
+A log cut short by a crash: Redis drops a torn last record with a warning, and refuses to start on
+damage in the middle. SQLite's WAL is read up to its first bad record, and LevelDB skips a torn
+tail, both without a word. RocksDB lets the caller choose between the two. journald keeps the
+damaged file under another name.
 
 ### Practice adds up to
 
@@ -3345,7 +3346,8 @@ another name.
 - Interactive programs offer a way past the lock and name the holder. None clears another
   computer's lock unasked.
 - Nothing solves a synced folder. The programs that cope compare the file before they write.
-- A torn last record is dropped and damage in the middle is an error.
+- A torn last record is dropped. Whether damage in the middle is an error varies, and the one that
+  says what it dropped, Redis, makes it one.
 
 rietx follows all five (WP-2397).
 

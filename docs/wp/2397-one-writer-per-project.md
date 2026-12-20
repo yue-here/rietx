@@ -59,8 +59,9 @@ id. Time never decides, so a laptop that slept keeps what it held.
 |---|---|
 | The writer crashed or was killed | the kernel dropped its lock; the next writer replaces the claim without a word |
 | The Mac slept | the process is still there, so the claim stands |
+| A fit, and a program that ignores claims writes meanwhile | the next stage's write raises, so the fit returns nothing; the stages already written stay |
 | Synced or shared folder | the lock and the process id mean nothing here; the claim is respected, the message says how to remove it, and a window offers Take over |
-| Windows | no flock, so the process id decides; the length check is unchanged |
+| Windows | no flock, so a process that is gone is cleared by its id; one whose id is in use is "cannot tell", with the way out, because ids are used again |
 | A browser's Python | no flock and one process id for everything; a claim with our own id that this process did not make is stale |
 | `--scratch`, `copy_project()`, a copy made by hand | free: the claim names the folder it was made in |
 | `rietx watch`, with or without `--read-only` | writes nothing into the project and takes no claim |
