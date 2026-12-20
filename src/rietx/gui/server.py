@@ -375,6 +375,15 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/agent"): lambda s, q, b: s.agent(),
     ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),
     ("POST", "/api/agent/answer"): lambda s, q, b: s.agent_answer(b),
+    # what the person and the agent say to each other, and the agent's fit as
+    # it runs in its copy (WP-2398)
+    ("POST", "/api/agent/note"): lambda s, q, b: s.agent_note(b),
+    ("GET", "/api/agent/live"): lambda s, q, b: s.agent_live(q),
+    ("POST", "/api/agent/stop"): lambda s, q, b: s.agent_stop(b),
+    ("GET", "/api/agent/wait"): lambda s, q, b: s.agent_wait(q),
+    ("POST", "/api/agent/working"): lambda s, q, b: s.agent_working(b),
+    ("POST", "/api/agent/no_proposal"): lambda s, q, b: s.agent_no_proposal(b),
+    ("POST", "/api/agent/copies"): lambda s, q, b: s.agent_copies(),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),
     ("POST", "/api/history/branch"): lambda s, q, b: s.history_branch(b),
     ("POST", "/api/history/tag"): lambda s, q, b: s.history_tag(b),
@@ -393,7 +402,8 @@ del _kind
 #: A browser says where a POST came from and a script does not, so this stops an
 #: agent that found the route and means no harm.  It is no lock: a program can
 #: send the header, until every route asks for a key (WP-2390 row D).
-PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer")})
+PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer"),
+                           ("POST", "/api/agent/note"), ("POST", "/api/agent/stop")})
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
@@ -553,8 +563,8 @@ def _handler(session: GuiSession, holder: dict):
                         and not self.headers.get("Origin")):
                     raise GuiError(
                         "the person decides this, in the window. A script reads "
-                        "the mode from attach().proposal_mode and cannot set it "
-                        "or answer a proposal", code="PERSON_ONLY", status=403)
+                        "the mode from attach().proposal_mode and the person's "
+                        "answers from attach().wait()", code="PERSON_ONLY", status=403)
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
                     answer = handler(session, query, body)

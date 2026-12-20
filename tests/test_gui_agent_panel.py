@@ -1,0 +1,432 @@
+"""What the person and their agent tell each other through the window (WP-2398).
+
+What each test would catch: a step the window made that does not say so; a note
+that changes whether a copy's step is recognised; an accepted fit shown over
+channels it was not fitted on; a wait that never ends or gives a note twice; an
+agent's fit that leaves no trace.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+
+import pytest
+
+from rietx.gui import AttachError, GuiError, attach
+from rietx.gui.attached import MADE_BY_NOTE, PERSON, TITLE_MAX, WAIT_MAX, check_title
+from rietx.gui.server import PERSON_ROUTES, ROUTES
+from rietx.history.tree import CALL_NOTE
+from rietx.project import Project
+from tests.test_gui_agent_modes import _edit, _head, fitted, window  # noqa: F401
+from tests.test_gui_peaks import _answer, _candidate
+
+pytestmark = pytest.mark.xdist_group("gui-agent")
+
+
+def _wait_idle(session):
+    session._worker.join(120)
+    assert session.run_state()["state"] == "idle"
+
+
+def _turns(session):
+    return session.history()["turns"]
+
+
+# ----------------------------------------------------------------------
+# who made a step
+# ----------------------------------------------------------------------
+
+
+#: The routes that commit a step, each with a body that does, made from the
+#: open session.  Every other route that is no ``GET`` is in ``COMMITS_NONE``, so
+#: one added later fails until it is put in one of the two.
+COMMITS = {
+    ("PATCH", "/api/params"): lambda s: {"values": {"instrument.zero_shift": 0.01}},
+    ("PATCH", "/api/structure"): lambda s: {
+        "structure": s.project.refinement.structure.model_dump(mode="json")},
+    ("PATCH", "/api/instrument"): lambda s: {
+        "instrument": s.project.refinement.instrument.model_dump(mode="json")},
+    ("POST", "/api/structure/aniso"): lambda s: {"path": "phases.0.atoms.0", "on": True},
+    ("POST", "/api/structure/position"): lambda s: {
+        "atom": "phases.0.atoms.4", "xyz": [0.33, 0.48, 0.25]},
+    ("POST", "/api/structure/symmetry"): lambda s: {
+        "phase": 0, "space_group": "P 63", "cell": None},
+    ("POST", "/api/index/adopt"): lambda s: {"candidate": 0},
+    ("PUT", "/api/textdoc"): lambda s: {
+        "text": re.sub(r"(?m)^(\s*zero_shift\s+)\S+", r"\g<1>0.004", s.textdoc()["text"]),
+        "base_revision": s.textdoc()["revision"]},
+    ("POST", "/api/run"): lambda s: {"kind": "fit"},
+    ("POST", "/api/report/apply"): None,  # it runs a stage through `run`
+    ("POST", "/api/history/propose"): None,  # the agent's, marked as such
+}
+
+COMMITS_NONE = {
+    "agent": ["answer", "copies", "mode", "no_proposal", "note", "stop", "working"],
+    "examples": ["open", "reset"],
+    "history": ["annotate", "branch", "checkout", "tag"],
+    "index": ["", "extinction"],
+    "params": ["atoms", "formula"],  # each rehearsed on a copy
+    "peaks": ["", "add", "flag", "move", "redo", "refit", "remove", "undo"],
+    "plans": ["saved", "saved/delete"],
+    "project": ["", "close", "copy", "move", "new", "open", "rename", "reveal", "save"],
+    "recent": ["clear", "remove"],
+    "series": ["", "run"],  # a pattern's own trees, which no panel labels
+    "structure": ["symmetry/preview"],
+    "cancel": [""], "plan": [""], "preview": [""], "recovery": [""],
+    "settings": [""], "structure3d": [""],
+}
+
+
+def test_every_route_is_said_to_commit_a_step_or_not_to():
+    none = {"/".join(filter(None, ("/api", group, name)))
+            for group, names in COMMITS_NONE.items() for name in names}
+    commits = {path for _, path in COMMITS}
+    found = {path for method, path in ROUTES
+             if method != "GET" and not path.startswith("/api/export/")}
+    assert not none & commits
+    assert none | commits == found
+
+
+@pytest.mark.parametrize("route", [k for k, v in COMMITS.items() if v], ids="/".join)
+def test_a_step_a_route_commits_is_marked_as_the_persons(window, route):  # noqa: F811
+    session, _, _ = window
+    with session._cond:
+        session._index_result = _answer(_candidate("medium", []))
+    n = len(session.project.history)
+    ROUTES[route](session, {}, COMMITS[route](session))
+    if route[1] == "/api/run":
+        _wait_idle(session)
+    tree = session.project.history
+    new = [tree.nodes[k] for k in tree.order[n:]]
+    assert new and all(x.notes.get(MADE_BY_NOTE) == PERSON for x in new)
+    # in the file too, where a reopened window reads it
+    stored = Project.open(session.project.path).history
+    assert all(stored[x.id].notes.get(MADE_BY_NOTE) == PERSON for x in new)
+
+
+def test_the_marks_of_a_step_do_not_change_what_a_copy_shares(window):  # noqa: F811
+    session, state, _ = window
+    _edit(session.project, 0.01)  # made before any verb ran: no mark
+    session.params()
+    session.params_patch({"values": {"instrument.zero_shift": 0.02}})
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    # the copy loses the mark of the step it starts from, the window's keeps it
+    head = copy.history["head"]
+    assert head.notes.pop(MADE_BY_NOTE) == PERSON
+    copy.history.path.write_text(
+        copy.history.path.read_text(encoding="utf-8").replace(
+            f'"{MADE_BY_NOTE}":"{PERSON}"', '"another":"one"'), encoding="utf-8")
+    again = Project.open(copy.path)
+    _edit(again, 0.03)
+    out = live.propose(again, "a shift", title="Move the zero")
+    assert out.parent == _head(session) and len(out.nodes) == 1
+    assert MADE_BY_NOTE not in session.project.history[out.node].notes
+
+
+def test_one_press_of_refine_is_one_turn_and_a_proposal_another(window):  # noqa: F811
+    session, state, _ = window
+    session.params_patch({"values": {"instrument.zero_shift": 0.01}})
+    session.params_patch({"values": {"instrument.zero_shift": 0.02}})
+    session.run({"kind": "fit"})
+    _wait_idle(session)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    path = next(r.path for r in copy.refinement.parameters() if r.refinable and not r.vary)
+    copy.refinement.set_vary(path, True)
+    copy.refinement.hold(path)
+    out = live.propose(copy, "it is loose", title="Free and hold one")
+    *_, edits, fit, offer = _turns(session)
+    assert (edits["kind"], edits["who"], len(edits["nodes"])) == ("edits", "person", 2)
+    assert (fit["kind"], fit["who"]) == ("fit", "person")
+    tree = session.project.history
+    assert {tree[k].notes[CALL_NOTE] for k in fit["nodes"]} == {fit["id"]}
+    assert fit["rwp_before"] and fit["rwp_after"] and fit["current"]
+    assert (offer["kind"], offer["who"], offer["title"], offer["why"]) == (
+        "proposal", "agent", "Free and hold one", "it is loose")
+    assert offer["nodes"] == out.nodes and not offer["current"]
+    assert offer["rwp_after"] is None  # it ran no fit
+
+
+def test_a_released_hold_is_named_on_the_proposal(window):  # noqa: F811
+    session, state, _ = window
+    path = next(r.path for r in session.project.refinement.parameters() if r.refinable)
+    session.project.refinement.hold(path)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.refinement.unhold(path)
+    live.propose(copy, "it must move", title="Release one")
+    assert _turns(session)[-1]["released"] == [path]
+
+
+# ----------------------------------------------------------------------
+# a title
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("title", ["", "  ", "x" * (TITLE_MAX + 1), None])
+def test_a_title_the_panel_cannot_show_is_refused_before_any_work(window, title):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    n = len(session.project.history)
+    with pytest.raises(ValueError, match="title"):
+        live.propose("nowhere", "why", title=title)  # the path is not looked at
+    for call in (live.working, live.no_proposal):
+        with pytest.raises(ValueError, match="title"):
+            call(title)
+    with pytest.raises(GuiError):
+        session.history_propose({"copy": "nowhere", "why": "w", "title": title})
+    assert len(session.project.history) == n
+    assert check_title(" x " * 1 + "y") == "x y"
+
+
+# ----------------------------------------------------------------------
+# settings go with the steps
+# ----------------------------------------------------------------------
+def test_accepting_applies_the_settings_and_going_back_returns_them(window):  # noqa: F811
+    session, state, _ = window
+    doc = session.project.doc
+    mine = (doc.mode, doc.two_theta_limits, list(doc.excluded_regions))
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.set_excluded_regions([(0.0, 20.0)])
+    copy.fit()
+    out = live.propose(copy, "the beam stop", title="Leave out below 20 degrees",
+                       settings=["excluded_regions"])
+    row = _turns(session)[-1]
+    assert row["settings"]["excluded_regions"][1] == [[0.0, 20.0]]
+    assert row["rwp_before"] is None and row["rwp_after"] is not None
+    n_before = int(session.project.fitted_mask().sum())
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert session.project.doc.excluded_regions == [(0.0, 20.0)]
+    n_fitted = int(session.project.fitted_mask().sum())
+    assert n_fitted < n_before
+    # the fit on the screen is drawn over the channels it was fitted on
+    assert len(session.project.refinement.result_.two_theta) == n_fitted
+    assert Project.open(session.project.path).doc.excluded_regions == [(0.0, 20.0)]
+    session.agent_answer({"node_id": out.node, "answer": "go_back"})
+    doc = session.project.doc
+    assert (doc.mode, doc.two_theta_limits, list(doc.excluded_regions)) == mine
+    # and by any other way there and back, as Undo and Redo take
+    start = _head(session)
+    session.history_checkout({"node_id": out.node})
+    assert session.project.doc.excluded_regions == [(0.0, 20.0)]
+    session.history_checkout({"node_id": start})
+    assert list(session.project.doc.excluded_regions) == mine[2]
+
+
+def test_a_setting_the_person_changed_since_stays_theirs(window):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.set_excluded_regions([(0.0, 20.0)])
+    copy.fit()
+    out = live.propose(copy, "w", title="t", settings=["excluded_regions"])
+    start = _head(session)
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    session.project_patch({"excluded_regions": [[0.0, 22.0]]})
+    session.history_checkout({"node_id": start})
+    assert session.project.doc.excluded_regions == [(0.0, 22.0)]
+
+
+def test_a_misspelt_setting_is_refused(window):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    for wrong in ("mode", ["limits"]):
+        with pytest.raises(ValueError, match="two_theta_limits"):
+            live.propose("nowhere", "w", title="t", settings=wrong)
+    with pytest.raises(GuiError):
+        session.history_propose({"copy": ".", "why": "w", "title": "t",
+                                 "settings": ["limits"]})
+
+
+# ----------------------------------------------------------------------
+# notes, answers and the wait
+# ----------------------------------------------------------------------
+def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
+    session, state, _ = window
+    assert session.agent()["attached"] is False
+    live = attach(state_dir=state)
+    assert session.agent()["attached"] is True
+    got: list = []
+    waiter = threading.Thread(target=lambda: got.extend(live.wait(30)))
+    waiter.start()
+    for _ in range(200):
+        if session.agent()["agent"]["state"] == "waiting":
+            break
+        time.sleep(0.02)
+    assert session.agent()["agent"]["state"] == "waiting"
+    t = time.monotonic()
+    out = session.agent_note({"text": "look here", "two_theta": [30.0, 35.0]})
+    assert out["notes"][0]["read"] is False
+    waiter.join(10)
+    assert time.monotonic() - t < 5.0
+    assert [(r.kind, r.text, r.two_theta) for r in got] == [
+        ("note", "look here", (30.0, 35.0))]
+    assert "30.00 to 35.00" in str(got[0])
+    now = session.agent()
+    assert now["notes"][0]["read"] is True and now["agent"]["state"] == "read"
+    live.working("Looking near 32 degrees")
+    assert session.agent()["agent"]["title"] == "Looking near 32 degrees"
+    live.no_proposal("Nothing near 32 degrees")
+    now = session.agent()
+    assert now["rows"][0]["title"] == "Nothing near 32 degrees"
+    assert now["agent"]["title"] is None
+    assert live.wait(0) == []
+
+
+def test_a_note_written_before_the_wait_is_kept_and_shown(window):  # noqa: F811
+    session, state, _ = window
+    attach(state_dir=state)
+    session.agent_note({"text": "try again"})
+    live = attach(state_dir=state)
+    assert "not read yet: note" in str(live) and live.unread[0].two_theta is None
+    assert session.agent()["notes"][0]["read"] is False
+    assert [r.text for r in live.wait(0)] == ["try again"]
+
+
+def test_answers_reach_the_agent_with_their_reason(window):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.01)
+    first = live.propose(copy, "w", title="one").node
+    session.agent_answer({"node_id": first, "answer": "decline", "reason": "too bold"})
+    _edit(copy, 0.02)
+    second = live.propose(copy, "w", title="two").node
+    session.agent_answer({"node_id": second, "answer": "accept"})
+    session.agent_answer({"node_id": second, "answer": "go_back"})
+    said = live.wait(0)
+    assert [(r.kind, r.node, r.text) for r in said] == [
+        ("declined", first, "too bold"), ("accepted", second, ""), ("went_back", second, "")]
+    assert "too bold" in str(said[0]) and "no reason" in str(said[2])
+    turn = next(t for t in _turns(session) if t["tip"] == first)
+    assert (turn["answer"], turn["reason"]) == ("declined", "too bold")
+
+
+def test_an_older_waiting_proposal_can_be_answered(window):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    nodes = []
+    for value in (0.01, 0.02):
+        copy = live.copy_project()
+        _edit(copy, value)
+        nodes.append(live.propose(copy, "w", title="t").node)
+    assert session.agent()["waiting"] == nodes
+    session.agent_answer({"node_id": nodes[0], "answer": "decline"})
+    assert session.agent()["waiting"] == nodes[1:]
+
+
+def test_what_auto_takes_is_not_told_as_the_persons_answer(window):  # noqa: F811
+    session, state, _ = window
+    session.agent_mode({"mode": "auto"})
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.01)
+    assert live.propose(copy, "w", title="t").status == "current"
+    assert live.wait(0) == []
+    # undone by another way than Go back: the agent hears of it
+    session.history_checkout({"node_id": session._agent_taken["from"]})
+    assert [r.kind for r in live.wait(0)] == ["went_back"]
+
+
+def test_a_wait_is_bounded_and_ends_with_the_project(window):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    with pytest.raises(ValueError, match="again"):
+        live.wait(WAIT_MAX + 1)
+    got: list = []
+
+    def wait():
+        try:
+            got.append(live.wait(60))
+        except AttachError as exc:
+            got.append(exc)
+
+    waiter = threading.Thread(target=wait)
+    waiter.start()
+    while session.agent()["agent"]["state"] != "waiting":
+        time.sleep(0.02)
+    session.project_close()
+    waiter.join(10)
+    assert got == [[]]
+
+
+def test_the_persons_routes_refuse_a_script():
+    assert {("POST", "/api/agent/note"), ("POST", "/api/agent/stop")} <= PERSON_ROUTES
+
+
+def test_a_note_sorts_by_the_steps_there_were_when_it_was_written(window):  # noqa: F811
+    session, _, _ = window
+    n = len(session.project.history)
+    session.agent_note({"text": "before"})
+    _edit(session.project, 0.01)
+    session.agent_note({"text": "after"})
+    assert [i["after"] for i in session.agent()["notes"]] == [n, n + 1]
+    assert _turns(session)[-1]["index"] == n
+
+
+# ----------------------------------------------------------------------
+# the agent's fit, as it goes
+# ----------------------------------------------------------------------
+def _live_until(session, done, seconds=60.0):
+    end = time.monotonic() + seconds
+    since = ""
+    while time.monotonic() < end:
+        run = session.agent_live({"since": [since]})["run"]
+        if done(run):
+            return run
+        time.sleep(0.01)
+    raise AssertionError("the fit in the copy was not seen")
+
+
+def test_a_fit_in_the_copy_is_drawn_as_it_goes_and_leaves_a_row(window, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    assert session.agent_live({})["run"] is None
+    fit = threading.Thread(target=lambda: copy.fit(two_theta_limits=(25.0, 60.0)))
+    fit.start()
+    run = _live_until(session, lambda r: r is not None and r["written"] is not None)
+    assert len(run["curve"]["two_theta"]) == len(run["curve"]["y_calc"])
+    assert run["range"][0] >= 25.0 and run["range"][1] <= 60.0  # part of the pattern
+    again = session.agent_live({"since": [str(run["written"])]})["run"]
+    assert again is None or again["written"] != run["written"] or "curve" not in again
+    fit.join(60)
+    _live_until(session, lambda r: r is None)
+    rows = session.agent()["rows"]
+    assert [(r["kind"], r["stopped"]) for r in rows] == [("fit", False)]
+    assert rows[0]["rwp"] > 0
+
+
+def test_stop_ends_the_agents_fit_and_the_row_says_so(window, monkeypatch):  # noqa: F811
+    from rietx import RefinementCancelled
+
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    session, state, _ = window
+    copy = attach(state_dir=state).copy_project()
+    ended: list = []
+
+    def fit():
+        try:
+            for _ in range(50):
+                copy.fit(plan="mccusker_default")
+        except RefinementCancelled as exc:
+            ended.append(exc)
+
+    worker = threading.Thread(target=fit)
+    worker.start()
+    run = _live_until(session, lambda r: r is not None)
+    with pytest.raises(GuiError):
+        session.agent_stop({"run": "../../elsewhere"})
+    while not ended:
+        run = session.agent_live({})["run"] or run
+        try:
+            session.agent_stop({"run": run["id"]})
+        except GuiError:
+            pass
+        time.sleep(0.05)
+    worker.join(60)
+    _live_until(session, lambda r: r is None)
+    assert session.agent()["rows"][-1]["stopped"] is True
