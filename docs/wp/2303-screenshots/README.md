@@ -38,7 +38,7 @@ Ruled 2026-12-12: A stays, the warning line in the muted ink. The maintainer: "A
 
    | A, as built | B |
    |---|---|
-   | <img src="q1-a-light.png" width="420"> | <img src="q1-b-light.png" width="420"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2303-screenshots/q1-a-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2303-screenshots/q1-b-light.png" width="420"> |
 
 <details>
 <summary>Dark theme and whole windows</summary>
@@ -47,7 +47,7 @@ Each whole window boxes the region its crop shows.
 
 | A | B |
 |---|---|
-| <img src="q1-a-dark.png" width="420"> | <img src="q1-b-dark.png" width="420"> |
-| <img src="window-a-light.png" width="420"> | <img src="window-b-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2303-screenshots/q1-a-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2303-screenshots/q1-b-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2303-screenshots/window-a-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2303-screenshots/window-b-light.png" width="420"> |
 
 </details>

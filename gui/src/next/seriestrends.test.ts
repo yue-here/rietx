@@ -63,7 +63,7 @@ describe("a value across the series", () => {
     expect(unitOf("instrument.zero_shift", corpus)).toBe("deg 2θ");
     expect(unitOf("phases.0.scale", corpus)).toBeNull();
     expect(unitOf("qpa.CuO", corpus)).toBe("%");
-    expect(unitOf("r_bragg.CuO", corpus)).toBeNull();
+    expect(unitOf("r_bragg.CuO", corpus)).toBe("%");
     expect(unitOf("phases.0.cell.a", null)).toBeNull();
   });
 

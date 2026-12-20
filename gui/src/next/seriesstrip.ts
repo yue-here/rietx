@@ -147,9 +147,9 @@ export function laneOf(key: string, a: SeriesAnswer, pts: readonly StripPoint[],
     case "iterations":
       return { key, label: "Iterations", unit: null, kind: "line", values: pts.map((p) => p.iterations) };
     case "model":
-      // the Results table's "Started from" column, where it reads "model"
-      return { key, label: "From model", unit: null, kind: "marks",
-               values: pts.map((p) => (p.rung !== null && startedFromAt(p.rung, fromFirst) === "model"
+      // the Results table's "Started from" column, where it reads "starting model"
+      return { key, label: "Starting model", unit: null, kind: "marks",
+               values: pts.map((p) => (p.rung !== null && startedFromAt(p.rung, fromFirst) === "starting model"
                  ? 1 : 0)) };
     case "warnings":
       return { key, label: "Warnings", unit: null, kind: "count", values: pts.map((p) => p.warnings) };
