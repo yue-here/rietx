@@ -7646,8 +7646,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36-50, "
                   "section 7, read in the paper (WP-2004, 2026-12-20): 'the maximum "
                   "shift/e.s.d. in the final cycle of refinement should be no more than 0.10' "
-                  "(p. 11 of the PDF). The IUCr Commission on Powder Diffraction's guideline; "
-                  "here it sets the level of one report sentence and gates no action")),
+                  "(p. 11 of the PDF). The IUCr Commission on Powder Diffraction's guideline. "
+                  "No source module reads it: the tests hold schemas.plan.SHIFT_OVER_ESD_TOL, "
+                  "the last stage's stop, equal to it and assert converged fits land under it "
+                  "(tests/test_shift_stop.py); WP-2004's inventory found no report sentence "
+                  "that compares against it")),
     Row("rietx.optimize.statistics.OBS_PER_PARAMETER_MIN", "constant", tier=2, value=3.0,
         evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36-50, "
                   "section 9, read in the paper (WP-2004, 2026-12-20): 'The observation/"
