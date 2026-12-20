@@ -142,3 +142,66 @@ def test_a_removed_peak_equation_carries_the_hold_on_the_one_after_it(where):
         del s.phases[0].peak_equations[0]
         assert not _edit(ref, structure=s)
     assert ref._user_holds == {f"{base}.{last - 1}.a{last}"}
+
+
+def test_a_held_point_an_edit_may_have_moved_or_removed_refuses_the_edit():
+    """15° went and 40° came in one edit: the hold on 15° may now mean 40°, and
+    dropping it would let a plan free what its caller fixed (docs/rulings.md,
+    2026-12-05), so the edit is refused and nothing changes."""
+    ref = _refinement()
+    ref.hold(H.format(1))                              # 15°
+    before = ref.instrument.model_copy(deep=True)
+    with pytest.raises(ValueError, match="one change per edit"):
+        ref.edit(instrument=_with_points(ref, (5.0, 30.0, 40.0, 45.0)))
+    assert ref._user_holds == {H.format(1)}
+    assert ref.instrument == before
+    # one change per edit is carried: delete 15°, then add 40°
+    _edit(ref, instrument=_with_points(ref, (5.0, 30.0, 45.0)))
+    assert not ref._user_holds                         # 15° went, its hold with it
+
+
+def test_a_held_component_changed_beside_a_removal_refuses_the_edit():
+    """A component is told by its content, so one changed in the edit that
+    removes another cannot be told from a new one."""
+    ref = _refinement()
+    ins = ref.instrument.model_copy(deep=True)
+    ins.extra_components = [
+        HumpComponent(position=Parameter(value=p), height=Parameter(value=10.0, min=0.0),
+                      fwhm=Parameter(value=5.0, min=1.0))
+        for p in (12.0, 22.0, 32.0)]
+    ref.edit(instrument=ins)
+    ref.hold("instrument.extra_components.2.height")
+    ins = ref.instrument.model_copy(deep=True)
+    del ins.extra_components[0]
+    ins.extra_components[1].fwhm.max = 20.0
+    with pytest.raises(ValueError, match="instrument.extra_components.2.height"):
+        ref.edit(instrument=ins)
+    assert ref._user_holds == {"instrument.extra_components.2.height"}
+
+
+def test_a_peak_equation_is_told_by_its_target_whatever_its_values():
+    """One equation per target, so an equation whose coefficient changed in the
+    edit that removed another is still told."""
+    ref = _refinement()
+    s = ref.structure.model_copy(deep=True)
+    s.phases[0].peak_equations = [
+        PeakEquation(target=t, expression=f"a{k}", coefficients={f"a{k}": Parameter(value=0.0)})
+        for k, t in enumerate(("shift", "lor_fwhm", "gauss_fwhm"))]
+    ref.edit(structure=s)
+    ref.hold("phases.0.peak_equations.2.a2")
+    s = ref.structure.model_copy(deep=True)
+    del s.phases[0].peak_equations[0]
+    s.phases[0].peak_equations[1].coefficients["a2"].value = 0.01
+    assert not _edit(ref, structure=s)
+    assert ref._user_holds == {"phases.0.peak_equations.1.a2"}
+
+
+def test_an_emission_line_keeps_its_place_through_a_source_swap():
+    """A line's place is its role, line 0 the primary, so a swap to one line
+    keeps the hold on the primary's wavelength (WP-2382's code review)."""
+    ref = _refinement()
+    ref.hold("instrument.source.lines.0.wavelength")
+    ins = ref.instrument.model_copy(deep=True)
+    ins.source.lines[0].wavelength.value = 0.5
+    assert not _edit(ref, instrument=ins)
+    assert ref._user_holds == {"instrument.source.lines.0.wavelength"}

@@ -392,7 +392,8 @@ def atom_moves(old: Structure | CoordinateSnapshot,
 
 
 def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
-               new_path: str | None = None) -> dict[str, str | None]:
+               new_path: str | None = None, *,
+               unsure: set[str] | None = None) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each item of a list whose path changes.
 
     A dot-path names a list's item by its place, so an item inserted, removed
@@ -405,6 +406,10 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
     no partner maps to ``None`` where another item now has its number, and is
     left out where its number names no item, so a hold on it is kept as
     ``Refinement.edit`` keeps one (WP-1435).
+
+    ``unsure``, when given, gains the old path of each item with no partner in
+    a list that also gained an item with none: the edit removed it, or changed
+    it into one of the new items, and the keys cannot say which.
     """
     new_path = old_path if new_path is None else new_path
     lo, ln = list(old_keys), list(new_keys)
@@ -412,8 +417,11 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
         return {}
     partner = dict(_matched_atoms(lo, ln))
     out: dict[str, str | None] = {}
+    gained = len(set(partner.values())) < len(ln)
     for jo in range(len(lo)):
         jn = partner.get(jo)
+        if jn is None and unsure is not None and gained:
+            unsure.add(old_path.format(jo))
         if jn is None and jo >= len(ln):
             continue                          # its number names no item here
         if jn != jo:
@@ -421,8 +429,22 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
     return out
 
 
+class EntryMoves(dict):
+    """:func:`entry_moves`' result: ``{old path: new path, or None}``.
+
+    ``unsure`` holds the old path of each entry with no partner in a list that
+    also gained an entry with none (:func:`item_moves`).  A constraint on one
+    cannot be carried or dropped safely, since the entry may still be there
+    under a new number, so ``Refinement.edit`` refuses it.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.unsure: set[str] = set()
+
+
 def entry_moves(old_structure: Structure, new_structure: Structure,
-                old_instrument, new_instrument) -> dict[str, str | None]:
+                old_instrument, new_instrument) -> EntryMoves:
     """``{old path: new path, or None}`` for each unlabelled list entry an edit renumbers.
 
     An atom has a label and a phase a name (:func:`atom_moves`).  These lists
@@ -432,43 +454,47 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
 
     - a manual background's point by its 2θ, exactly, since the heights are
       what a fit moves;
-    - an extra component, an instrument or phase peak equation, or an emission
-      line by its whole content, since an entry the edit did not touch comes
-      back as it was served.  The same count with one entry changed is that
-      entry changed in place.
+    - a peak equation, the instrument's or a phase's, by its target, since
+      each list holds one equation per target;
+    - an extra component by its whole content, since it has no field a fit
+      leaves alone (its ``label`` is a free tag, not a name), and an entry
+      the edit did not touch comes back as it was served.
+
+    The same count with one entry changed is that entry changed in place.
+    Emission lines are left out: a line's place is its role, line 0 the
+    primary that sets the intensity scale, so ``lines.0`` after an edit is the
+    primary whatever its wavelength.
 
     The keys are paths in the *new* structure's phase numbering
     (``phases.i.peak_equations.j``), and the paths of a manual point are the
     height's own (``instrument.background.h3``): read a path through
     :func:`renumber_entry` after :meth:`NumberingMoves.renumber`.
     """
-    out: dict[str, str | None] = {}
+    out = EntryMoves()
 
-    def content(items) -> list[str]:
-        return [item.model_dump_json() for item in items]
+    def carry(old_keys, new_keys, path: str) -> None:
+        out.update(item_moves(old_keys, new_keys, path, unsure=out.unsure))
+
+    def targets(equations) -> list[str]:
+        return [eq.target for eq in equations]
 
     if new_structure is not old_structure:
         pairs = _phase_pairs(coordinate_snapshot(old_structure),
                              coordinate_snapshot(new_structure))
         for io, i in pairs:
-            out.update(item_moves(content(old_structure.phases[io].peak_equations),
-                                  content(new_structure.phases[i].peak_equations),
-                                  f"phases.{i}.peak_equations.{{}}"))
+            carry(targets(old_structure.phases[io].peak_equations),
+                  targets(new_structure.phases[i].peak_equations),
+                  f"phases.{i}.peak_equations.{{}}")
     if new_instrument is old_instrument:
         return out
     ob, nb = old_instrument.background, new_instrument.background
     if ob.kind == "manual" and nb.kind == "manual":
-        out.update(item_moves(ob.two_theta, nb.two_theta, "instrument.background.h{}"))
-    out.update(item_moves(content(old_instrument.extra_components),
-                          content(new_instrument.extra_components),
-                          "instrument.extra_components.{}"))
-    out.update(item_moves(content(old_instrument.peak_equations),
-                          content(new_instrument.peak_equations),
-                          "instrument.peak_equations.{}"))
-    lo = getattr(old_instrument.source, "lines", None)
-    ln = getattr(new_instrument.source, "lines", None)
-    if lo is not None and ln is not None:
-        out.update(item_moves(content(lo), content(ln), "instrument.source.lines.{}"))
+        carry(ob.two_theta, nb.two_theta, "instrument.background.h{}")
+    carry([c.model_dump_json() for c in old_instrument.extra_components],
+          [c.model_dump_json() for c in new_instrument.extra_components],
+          "instrument.extra_components.{}")
+    carry(targets(old_instrument.peak_equations), targets(new_instrument.peak_equations),
+          "instrument.peak_equations.{}")
     return out
 
 

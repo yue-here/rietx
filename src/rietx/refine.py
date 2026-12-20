@@ -3786,14 +3786,16 @@ class Refinement:
 
         **Holds and ties follow a list entry the same way.**  A manual
         background's height is named by its point's place in 2θ order
-        (``instrument.background.h3``), and an extra component, a peak
-        equation and an emission line by their place in their lists, so adding
-        or removing one renumbers those after it.  Each hold, tie and free
-        path is read into the new numbering, a point told by its 2θ and any
-        other entry by its content
+        (``instrument.background.h3``), and an extra component and a peak
+        equation by their place in their lists, so adding or removing one
+        renumbers those after it.  Each hold, tie and free path is read into
+        the new numbering, a point told by its 2θ, a peak equation by its
+        target and a component by its content
         (:func:`~.crystallography.twins.entry_moves`, WP-2382).  One on an
         entry the edit removed, whose number another entry now has, is dropped,
-        and a warning names it.
+        and a warning names it.  An edit that both removes or changes an entry
+        and adds another cannot say which went, so a hold or tie on such an
+        entry refuses it: make one change per edit.
         """
         candidate = self.structure if structure is None else structure
         # a proposed structure meets the twin merge before its table is built,
@@ -3838,6 +3840,12 @@ class Refinement:
                 f"this model has no parameter table, so the edit is refused "
                 f"rather than recorded: {exc}") from None
         moves = numbering_moves(self.structure, candidate)
+        # the lists whose entries carry no label (WP-2382), in the new phase
+        # numbering; a constraint on an entry they cannot tell is refused here
+        entries = entry_moves(self.structure, candidate, self.instrument,
+                              self.instrument if instrument is None else instrument)
+        if entries.unsure:
+            self._refuse_unsure_entries(entries.unsure, moves)
         origin_before = self._origin_held_now(moves, candidate)
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
@@ -3855,14 +3863,11 @@ class Refinement:
             self._carry_twin_moves(moves, merged)
             # the lists whose entries carry no label follow their entries the
             # same way, in the new phase numbering the carry above left
-            if entries := entry_moves(
-                    self.structure, candidate, self.instrument,
-                    self.instrument if instrument is None else instrument):
+            if entries:
                 self._renumber_registers(
                     lambda p: renumber_entry(p, entries),
                     "a list entry (a manual background point, an extra "
-                    "component, a peak equation or an emission line)",
-                    stacklevel=3)
+                    "component or a peak equation)", stacklevel=3)
             self._declare_variables(table)
             applied = self._apply_ties(table)
             self._ties = {p: s for p, s in self._ties.items() if p in applied}
@@ -3914,6 +3919,31 @@ class Refinement:
             state=self.snapshot(), label=label)
         self._head_id = node.id
         return node.id
+
+    def _refuse_unsure_entries(self, unsure: set[str], moves) -> None:
+        """Refuse an edit that leaves a held or tied list entry unidentifiable.
+
+        ``unsure`` is :class:`~.crystallography.twins.EntryMoves`' set: entries
+        with no partner in a list that also gained one, so each was removed or
+        changed into a new entry, and nothing says which.  Dropping a hold on
+        one would let the next plan free a parameter its caller fixed, if the
+        entry is still there (``docs/rulings.md``, 2026-12-05), and carrying it
+        would guess.  So the edit is refused and names the fix, as one that
+        changes a restraint while renumbering its atoms is (WP-2121).
+        """
+        renumber = (moves.renumber if isinstance(moves, NumberingMoves) and moves.atoms
+                    else (lambda p: p))
+        named = sorted({p for p in [*self._user_holds, *self._ties,
+                                    *(q for s in self._ties.values() for q, _ in s.terms)]
+                        if (q := renumber(p)) is not None
+                        and any(q == k or q.startswith(k + ".") for k in unsure)})
+        if named:
+            raise ValueError(
+                f"the edit is refused rather than recorded: it removes or changes "
+                f"a list entry and adds another in one go, so it cannot say "
+                f"whether {', '.join(named)} still names the entry it was "
+                f"declared on.  Make one change per edit, or unhold or untie "
+                f"those paths first")
 
     def _origin_held_now(self, moves, candidate: Structure) -> list[str]:
         """The paths the working table holds to fix a floating origin, on the
