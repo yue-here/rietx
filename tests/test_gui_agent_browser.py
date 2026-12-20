@@ -327,7 +327,7 @@ def test_a_note_is_sent_read_and_answered_with_a_title(window):
     page.get_by_role("button", name="Send").click()
     lo, hi = live.wait(1)[0].two_theta
     assert 30 < lo < hi < 100
-    assert page.locator(".agent .note .words").all_inner_texts() == ["Is this one phase?", "And here?"]
+    expect(page.locator(".agent .note .words")).to_have_text(["Is this one phase?", "And here?"])
 
 
 def test_the_agents_fit_is_drawn_as_it_goes_and_stop_ends_it(window, monkeypatch):

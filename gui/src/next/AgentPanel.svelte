@@ -348,7 +348,8 @@
         {@const last = item.rows[item.rows.length - 1]}
         <div class="row off" data-row={item.rows[0].id}>
           <span class="who">Agent</span>
-          <div class="what"><span class="words">{rowsText(item.rows)}</span></div>
+          <div class="what"><span class="words">{rowsText(item.rows)}</span>
+            {#if last.title && last.stopped}<span class="line">{last.title}</span>{/if}</div>
           <span class="end">{#if last.rwp != null}<span class="num">{rwpText(last.rwp)}</span>{/if}<span
             class="state">{last.kind === "no_proposal" ? "no proposal" : "not proposed"}</span></span>
         </div>

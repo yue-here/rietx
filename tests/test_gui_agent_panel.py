@@ -241,6 +241,21 @@ def test_a_setting_the_person_changed_since_stays_theirs(window):  # noqa: F811
     assert session.project.doc.excluded_regions == [(0.0, 22.0)]
 
 
+def test_a_setting_that_does_not_differ_is_refused(window):  # noqa: F811
+    """`copy.excluded_regions = [...]` sets nothing and raises nothing, and a
+    script written from the names alone has that line (the WP-2398 name probe)."""
+    _, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.excluded_regions = [(15.0, 20.0)]
+    _edit(copy, 0.004)
+    with pytest.raises(AttachError, match=r"set_excluded_regions") as exc:
+        live.propose(copy, "w", title="t", settings=["excluded_regions"])
+    assert exc.value.code == "SETTINGS_SAME"
+    with pytest.raises(AttachError, match="hold no fit"):
+        live.propose(copy, "w", title="t", settings=["mode"])
+
+
 def test_a_misspelt_setting_is_refused(window):  # noqa: F811
     session, state, _ = window
     live = attach(state_dir=state)
@@ -428,6 +443,27 @@ def test_a_fit_in_the_copy_is_drawn_as_it_goes_and_leaves_a_row(window, monkeypa
     rows = session.agent()["rows"]
     assert [(r["kind"], r["stopped"]) for r in rows] == [("fit", False)]
     assert rows[0]["rwp"] > 0
+
+
+def test_an_ended_fit_is_told_once(window, monkeypatch):  # noqa: F811
+    """By the proposal it led to, or by the title that closes the try."""
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.fit()
+    live.propose(copy, "w", title="t")
+    assert session.agent_live({})["run"] is None
+    assert session.agent()["rows"] == []
+    # a try the agent names and never closes keeps its name
+    live.working("One more term")
+    live.copy_project().fit()
+    live.working("A wider range")
+    live.copy_project().fit()
+    live.no_proposal("No better")
+    first, row = session.agent()["rows"]
+    assert (first["kind"], first["title"]) == ("fit", "One more term")
+    assert row["kind"] == "no_proposal" and row["rwp"] > 0
 
 
 def test_stop_ends_the_agents_fit_and_the_row_says_so(window, monkeypatch):  # noqa: F811

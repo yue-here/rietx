@@ -253,7 +253,13 @@ def attach(project: str | Path | None = None, *,
 
 @dataclass(frozen=True)
 class Proposal:
-    """What :meth:`AttachedGui.propose` added to the person's history."""
+    """What :meth:`AttachedGui.propose` added to the person's history.
+
+    ``node`` is the step they take, the last of ``nodes``, and ``parent`` the step
+    of theirs it starts from.  ``status`` is ``"waiting"`` or ``"current"``, and
+    ``waiting_because`` says why it waits.  ``settings`` maps each setting offered
+    to theirs and yours.  ``rwp`` is ``None`` where no fit was offered.
+    """
 
     #: The steps' ids in the person's history, oldest first.
     nodes: list[str]
@@ -294,13 +300,23 @@ class Proposal:
                          "own step")
         else:
             lines.append(f"  waiting: {self.waiting_because}. Their working state has "
-                         "not moved, and the window shows them the proposal")
+                         "not moved, and the window shows them the proposal. wait() "
+                         "brings their answer")
+        lines.append("  for what you try next, attach() again and take a new "
+                     "copy_project(): it starts from the step they then stand at")
         return "\n".join(lines)
 
 
 @dataclass(frozen=True)
 class Reply:
-    """What the person sent their agent through the window."""
+    """What the person sent their agent through the window.
+
+    ``kind`` is ``"note"``, ``"accepted"``, ``"declined"`` or ``"went_back"`` (they
+    left a proposal that was current).  ``text`` is the note or the reason, empty
+    when they gave none.  ``node`` is the proposal answered, or the step they stood
+    at as they wrote.  ``two_theta`` is the range they were looking at, ``None``
+    for the whole pattern.
+    """
 
     #: ``"note"``: they wrote one.  ``"accepted"``, ``"declined"``: their answer
     #: to a proposal.  ``"went_back"``: they left one that was current.
@@ -374,6 +390,7 @@ class AttachedGui:
     #: The folder this one is a ``--scratch`` copy of, or ``None``.
     scratch_of: str | None
     #: What the person has sent and :meth:`wait` has not brought you yet.
+    #: Looking here does not mark it read.
     unread: "list[Reply]"
 
     @classmethod
@@ -510,14 +527,15 @@ class AttachedGui:
         ``project`` is what :meth:`copy_project` returned, or its path.  ``node``
         is the step your copy stands at unless you name one, so name it after a
         side trial.  ``title`` says what you changed, in at most
-        :data:`TITLE_MAX` characters, such as "Add hkl-dependent strain
+        60 characters (:data:`TITLE_MAX`), such as "Add hkl-dependent strain
         broadening": it is the row the person reads.  ``why`` is the reason
         under it, so say it in one sentence.
 
         ``settings`` names the project settings that go with the steps, out of
         ``mode``, ``two_theta_limits`` and ``excluded_regions``.  Accepting
         applies your copy's values.  A step made under a setting that is not
-        the person's, and that you do not name, is refused.
+        the person's, and that you do not name, is refused.  So is a name whose
+        value is the same in both.
 
         The steps between their history and ``node`` are added to it.  In
         approval mode their working state stays where it is.  In auto mode it
@@ -544,8 +562,8 @@ class AttachedGui:
         """Say in the window what you are doing, before you start on it.
 
         The person sees "Agent: ``title``" until you propose, call
-        :meth:`no_proposal` or :meth:`wait`.  At most :data:`TITLE_MAX`
-        characters.
+        :meth:`no_proposal` or :meth:`wait`.  The title you end with may be
+        another.  At most :data:`TITLE_MAX` characters.
         """
         _call(self.url, "POST", "/api/agent/working", {"title": check_title(title)})
 
@@ -563,7 +581,8 @@ class AttachedGui:
         """Wait for a note or an answer from the person, and return what came.
 
         Returns as soon as there is something, oldest first, and an empty list
-        after ``seconds``.  Each is returned once.  At most :data:`WAIT_MAX`
+        after ``seconds``, which says only that the time passed.  Each is
+        returned once.  At most :data:`WAIT_MAX`
         seconds: call it again to go on waiting.  The window shows the person
         that you are waiting.
         """

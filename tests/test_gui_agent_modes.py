@@ -298,13 +298,14 @@ def test_what_auto_took_is_said_while_an_older_proposal_waits(window):
     _edit(first, 0.002)
     waiting = live.propose(first, "left waiting", title="A try")
     assert session.agent()["taken"] is None
+    mine = _head(session)
     session.agent_mode({"mode": "auto"})
     _edit(second, 0.003)
     out = live.propose(second, "another line", title="A try")
     assert out.status == "current" and _head(session) == out.node
     answer = session.agent()
     assert answer["notice"]["node"] == waiting.node
-    assert answer["taken"] == {"node": out.node, "why": "another line"}
+    assert answer["taken"] == {"node": out.node, "why": "another line", "from": mine}
 
 
 def test_a_proposal_that_ran_no_fit_shows_no_rwp_as_its_own(window):

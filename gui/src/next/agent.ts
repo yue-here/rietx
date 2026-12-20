@@ -45,7 +45,8 @@ export interface Row {
   id: number;
   after: number;
   kind: "no_proposal" | "fit";
-  title?: string;
+  /** what closed the try, or what the agent called its work as the fit ended */
+  title?: string | null;
   state?: string;
   stopped?: boolean;
   rwp?: number | null;
@@ -123,7 +124,7 @@ export type Item =
 
 /** Every row, oldest first. A step's time is kept to the second, so a note
  *  takes its place by how many steps there were when it was written. Fits the
- *  agent tried one after another are one row. */
+ *  agent made one after another, under one name, are one row. */
 export function feed(turns: readonly Turn[], notes: readonly Note[], rows: readonly Row[]): Item[] {
   const placed: { at: number; kind: number; id: number; item: Item }[] = [
     ...turns.map((turn) => ({ at: turn.index, kind: 2, id: 0, item: { key: `t${turn.id}`, turn } })),
@@ -135,7 +136,7 @@ export function feed(turns: readonly Turn[], notes: readonly Note[], rows: reado
   for (const { item } of placed) {
     const last = out[out.length - 1];
     if ("rows" in item && last && "rows" in last && item.rows[0].kind === "fit"
-        && last.rows[0].kind === "fit") last.rows.push(...item.rows);
+        && last.rows[0].kind === "fit" && (item.rows[0].title ?? null) === (last.rows[0].title ?? null)) last.rows.push(...item.rows);
     else out.push(item);
   }
   return out;
@@ -190,6 +191,7 @@ const MODE_WORDS: Record<string, string> = { rietveld: "Rietveld", lebail: "Le B
 export function rowsText(rows: readonly Row[]): string {
   const last = rows[rows.length - 1];
   if (last.kind === "no_proposal") return last.title ?? "";
+  if (last.title && !last.stopped) return last.title;
   if (rows.length > 1) return `${rows.length} fits`;
   return last.stopped ? "Fit stopped" : last.state === "done" ? "Fit" : "Fit ended early";
 }

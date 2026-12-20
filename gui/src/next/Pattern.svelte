@@ -1545,10 +1545,6 @@
       {/if}
     </div>
     <div class="gctl">
-      {#if differs}
-        <button class="ghost" onclick={showDiffers}
-          title="Zoom to where the two fits differ most, in esd">Largest difference</button>
-      {/if}
       <button class="ghost" disabled={!zoomed} onclick={showAll}
         title="Show the whole pattern">Show all</button>
       <button class="ib" bind:this={viewButton} aria-label="View" aria-haspopup="menu"
@@ -1686,6 +1682,11 @@
                   {/each}
                 </span>
               </span>
+            {/if}
+            {#if differs}
+              <!-- under the key as well, since it comes with the compared fit -->
+              <span class="vg"><button class="ghost" onclick={showDiffers}
+                title="Zoom to where the two fits differ most, in esd">Largest difference</button></span>
             {/if}
           </div>
           {/if}

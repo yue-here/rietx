@@ -4998,6 +4998,20 @@ class GuiSession:
                     + f". Offer them too, settings={alone!r}, so accepting applies "
                     "both, or refit your copy under theirs",
                     code="SETTINGS_DIFFER", status=409, where=alone)
+            same_as = [name for name in offered_names if name not in differ]
+            if same_as:
+                # likeliest an assignment: `copy.excluded_regions = [...]` makes a
+                # python attribute the project never reads
+                raise GuiError(
+                    "; ".join(
+                        f"{name} is {getattr(p.doc, name)!r} in your copy and in theirs"
+                        if name in made_under else
+                        f"your steps hold no fit, so they carry no {name}"
+                        for name in same_as)
+                    + f": settings={same_as!r} offers no change. Set it in the copy "
+                    "before you fit (copy.set_excluded_regions([...]), or fit's mode= "
+                    "and two_theta_limits=), or leave it out",
+                    code="SETTINGS_SAME", status=409, where=same_as)
             added = []
             for node in new:
                 # every step says it was offered, since the person may stop at
@@ -5023,8 +5037,8 @@ class GuiSession:
                 PROPOSED_NOTE: why, PROPOSED_TITLE_NOTE: title,
                 **({PROPOSED_SETTINGS_NOTE: json.dumps(differ)} if differ else {})})
             self._desk.attached = True
-            self._desk.done()
             self._agent_runs(p)
+            self._desk.done()
             self._desk.fits_told(str(Path(path).resolve()))
             held = self._why_held(added[-1], waited=waited)
             if held is None:
@@ -5192,7 +5206,8 @@ class GuiSession:
         """The agent names what it is doing; the panel shows it until it ends."""
         title = _title(body)
         with self._cond:
-            self._need_project()
+            # a fit that has ended belongs to the work named before this
+            self._agent_runs(self._need_project())
             self._desk.attached = True
             self._desk.working(title)
             self._agent_changed()
@@ -5204,9 +5219,9 @@ class GuiSession:
         with self._cond:
             p = self._need_project()
             self._desk.attached = True
-            self._desk.done()
             self._agent_runs(p)
             rwp = self._desk.fits_told()
+            self._desk.done()
             self._desk.row("no_proposal", len(p.history), title=title, rwp=rwp)
             self._agent_changed()
         return {"title": title}
@@ -5266,6 +5281,7 @@ class GuiSession:
                 going.append(run)
             elif (st := run.status) is not None:
                 self._desk.row("fit", len(p.history), state=says.state,
+                               title=self._desk.title,
                                stopped=st.cancelled_by is not None, rwp=st.rwp,
                                copy=str(run.path.parent.parent.resolve()))
                 self._agent_changed()

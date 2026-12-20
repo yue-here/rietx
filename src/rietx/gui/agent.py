@@ -116,11 +116,13 @@ class AgentDesk:
         """Take out the fits another row now speaks for, and say the last one's Rwp.
 
         A proposal speaks for the fits made in its ``copy``, and the title that
-        ends a try for those since the last title.  One the person stopped stays.
+        ends a try for those since the last title, made under the name the agent
+        last gave its work.  One the person stopped stays.
         """
         since = max((r["id"] for r in self.rows if r["kind"] != "fit"), default=-1)
         told = [r for r in self.rows if r["kind"] == "fit" and not r["stopped"]
-                and (r["id"] > since if copy is None else r["copy"] == copy)]
+                and (r["id"] > since and r["title"] in (None, self.title)
+                     if copy is None else r["copy"] == copy)]
         self.rows = [r for r in self.rows if r not in told]
         return told[-1]["rwp"] if told else None
 
