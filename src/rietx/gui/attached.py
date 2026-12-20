@@ -231,7 +231,8 @@ def attach(project: str | Path | None = None, *,
     open, when ``project`` is not, or when several are and none was named; the
     message lists what is open.  Reads only.
     """
-    servers = [s for s in _servers(theme.state_dir(state_dir)) if s.get("project")]
+    where = theme.state_dir(state_dir)
+    servers = [s for s in _servers(where) if s.get("project")]
     if project is not None:
         wanted = Path(project).expanduser()
         named = [s for s in servers
@@ -250,9 +251,12 @@ def attach(project: str | Path | None = None, *,
         return AttachedGui._read(named[0]["url"])
     listing = "".join(f"\n  {s['project']}  ({s['url']})" for s in servers)
     if not servers:
-        raise AttachError("no rietx window has a project open. The person opens "
-                          "one with `rietx gui <project>.rex`. A project no window "
-                          "has open is worked on in a copy of its folder.")
+        # a window started with --state-dir records itself in that folder alone
+        raise AttachError(f"no rietx window recorded in {where / SERVERS_DIR_NAME} has "
+                          "a project open. The person opens one with `rietx gui "
+                          "<project>.rex`. A window started with `--state-dir DIR` is "
+                          "found with attach(state_dir=DIR). A project no window has "
+                          "open is worked on in a copy of its folder.")
     if not named:
         raise AttachError(f"no rietx window has {str(project)!r} open. Open now:"
                           f"{listing}")
@@ -443,7 +447,9 @@ class AttachedGui:
         at = next(n for n in self.nodes if n["id"] == self.head)
         fit = ("" if at["rwp"] is None else
                f", Rwp {at['rwp']:.2%}, {at['n_free']} refined")
-        lines = [f"{self.path.name}, open at {self.url}",
+        # read once: printed after a wait, a proposal still says "waiting"
+        lines = [f"{self.path.name}, open at {self.url}, as attach() read it. "
+                 "Call attach() again for the state now.",
                  f"  at {self.head} ({at['name'] or at['kind']}{fit}), "
                  f"{len(self.nodes)} steps, {self.running}"]
         lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.project_settings.items()))
