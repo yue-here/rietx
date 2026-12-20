@@ -96,12 +96,13 @@
   function pick(row: SpaceGroupRow) {
     typed = row.xhm;
     choose = false;
+    // the field holds the pick now, so the next filter starts from no text
+    searched = false;
     // a filtered list stays as it stands, so its rows can be tried in turn
     if (system || letter) {
       active = matches.indexOf(row);
     } else {
       search = row.xhm;
-      searched = false;
       active = -1;
     }
     void previewIt();
@@ -132,17 +133,17 @@
 
   function submit() {
     if (active >= 0 && matches[active]) return pick(matches[active]);
+    search = typed;
     let named = namedRows(kept, typed);
     if (!named.length && (named = namedRows(table, typed)).length) {
       // the text names a group the filters hide, so they give way to it
       system = letter = "";
-      search = typed;
     }
     if (named.length === 1) return pick(named[0]);
     // a crystal system alone is no symbol, so it is never sent as one
     if (named.length > 1 || readQuery(table, typed).systems.length) {
       preview = null;
-      choose = matches.length > 0;
+      choose = matches.length > 1;
       active = matches.length ? Math.max(0, matches.indexOf(named[0])) : -1;
       return;
     }

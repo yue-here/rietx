@@ -119,9 +119,9 @@ afterEach(() => {
 });
 
 describe("the Change space group dialog's list", () => {
-  async function open() {
+  async function open(current = "P 1") {
     app = mount(SpaceGroup, { target: document.body, props: {
-      phase: 0, name: "fluorapatite", current: "P 1", say: () => {}, onchanged: () => {}, onclose: () => {} } });
+      phase: 0, name: "fluorapatite", current, say: () => {}, onchanged: () => {}, onclose: () => {} } });
     await settle();
     return document.querySelector<HTMLInputElement>('input[aria-label="Space group"]')!;
   }
@@ -243,6 +243,27 @@ describe("the Change space group dialog's list", () => {
     expect(preview).toHaveBeenCalledWith(0, "P 63/m");
     expect(numbers()).toEqual(["173", "176", "194"]);
     expect(rows()[1].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("starts the next filter from no text once a row is picked", async () => {
+    const field = await open();
+    await set("Crystal system", "hexagonal");
+    await type(field, "63/m");
+    rows()[0].click();
+    await settle();
+    expect(field.value).toBe("P 63/m");
+    await set("Crystal system", "cubic");
+    expect(numbers()).toEqual(["227", "227"]);
+  });
+
+  it("narrows to the settings Enter asks about, under a filter too", async () => {
+    const field = await open("F d -3 m");
+    await set("Centring", "F");
+    field.form!.requestSubmit();
+    await settle();
+    expect(preview).not.toHaveBeenCalled();
+    expect(numbers()).toEqual(["227", "227"]);
+    expect(rows()[0].getAttribute("aria-selected")).toBe("true");
   });
 
   it("drops filters that hide the symbol the text names, and settles no setting", async () => {
