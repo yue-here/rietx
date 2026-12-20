@@ -27,6 +27,7 @@ stops the record and never the fit.
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -118,7 +119,12 @@ def write_result(folder: Path, series: SeriesResult) -> None:
 
 
 class SeriesFiles:
-    """One series' files, read again as they grow."""
+    """One series' files, read again as they grow.
+
+    A window's polling thread and its request threads read one of these at
+    once, so :meth:`look` holds a lock.  Unlocked, two looks both added the same
+    bytes to the offset, and every later look began mid-line and raised.
+    """
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -130,9 +136,14 @@ class SeriesFiles:
         self._read_to = 0
         self._whole: SeriesResult | None = None
         self._curves: dict[int, Packed] = {}
+        self._looking = threading.Lock()
 
     def look(self) -> int:
         """Read the lines added since the last look; how many patterns have landed."""
+        with self._looking:
+            return self._look()
+
+    def _look(self) -> int:
         try:
             with open(self.folder / ENTRIES_FILE, "rb") as fh:
                 fh.seek(self._read_to)

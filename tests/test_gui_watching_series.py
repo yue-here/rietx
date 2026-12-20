@@ -205,3 +205,50 @@ def test_a_series_files_are_sized_and_removed_with_their_run(
     assert runs._dir_size(folder) == sum(f.stat().st_size for f in files)
     later = time.time() + 60 * 86400
     assert runs.prune(tmp_path, max_bytes=0, now=later) == [folder] and not folder.exists()
+
+
+def test_two_threads_looking_at_once_each_read_a_line_once(
+        tmp_path, pattern_file, monkeypatch):  # noqa: F811
+    """A window's polling thread and a request thread look at one series at once.
+
+    Unlocked, both added the same line to the offset, and every later look began
+    mid-line: ``GET /api/series`` answered 500 until the window was restarted
+    (found by watching a 140-pattern series, 2026-12-20).
+    """
+    import builtins
+    import shutil
+    import threading
+
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    data = rx.read_pattern(pattern_file)
+    structure, instrument = perturbed_models()
+    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path / "runs")
+    (done,) = (f for f in (tmp_path / "runs").iterdir() if f.is_dir())
+    first, second = (done / series_files.ENTRIES_FILE).read_bytes().splitlines(keepends=True)
+    folder = tmp_path / "watched"
+    folder.mkdir()
+    shutil.copy(done / series_files.HEADER_FILE, folder)
+    lines = folder / series_files.ENTRIES_FILE
+    lines.write_bytes(first)
+    files = series_files.SeriesFiles(folder)
+
+    together = threading.Barrier(2)
+
+    def opening(*args, **kwargs):
+        fh = builtins.open(*args, **kwargs)
+        try:  # hold each reader at the open until the other has opened too
+            together.wait(timeout=0.5)
+        except threading.BrokenBarrierError:
+            pass  # the lock let only one in
+        return fh
+
+    monkeypatch.setattr(series_files, "open", opening, raising=False)
+    looks = [threading.Thread(target=files.look) for _ in range(2)]
+    for t in looks:
+        t.start()
+    for t in looks:
+        t.join()
+    monkeypatch.undo()
+    with open(lines, "ab") as fh:
+        fh.write(second)
+    assert files.look() == 2
