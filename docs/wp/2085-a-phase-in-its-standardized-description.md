@@ -98,6 +98,17 @@ the repository (CLAUDE.md § Licensing, and the unpublished-data rule).
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#2283): `standard_setting` calls an input-precision
+  limit a bug.** In PR #2325 (mustachefeeling, open). On `main` at `a9c8dc2bb`,
+  `crystallography/setting.py:702` raises `RuntimeError("no exact standard setting for …;
+  this is a bug")` when the probe fails in the phase's axes and again on the reduced basis
+  (#2250). The PR measured 3 of 669 synthetic re-sets with basis elements above 10 still
+  reaching it. In all three the phase's own cell reduces correctly, and re-setting the phase
+  with `change_basis` first reaches the same standard setting (cell within 6.4e-6 Å). The PR
+  turns the raise into a `ValueError` naming that re-set, and asks whether the call should
+  apply the re-set and answer instead. The answer, once posted on #2283, is recorded here.
+  S1 starts from `standard_setting`, so read the PR's final diff before the first task.
+
 - **2026-11-03, from the 2026-11-03 issue triage (issue #1330).** PR #1332
   (mustachefeeling; merged 2026-12-07 as `626b608e4`) builds S0. Read its final diff before the
   first task here, since its review may move names. Its body reports the
