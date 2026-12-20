@@ -386,18 +386,103 @@ def atom_moves(old: Structure | CoordinateSnapshot,
             continue
         if pn != io:
             out[f"phases.{io}"] = f"phases.{pn}"
-        lo, ln = old.phases[io][2], new.phases[pn][2]
-        if list(lo) == list(ln):
-            continue
-        partner = dict(_matched_atoms(lo, ln))
-        for jo in range(len(lo)):
-            jn = partner.get(jo)
-            if jn is None and jo >= len(ln):
-                continue                      # its number names no atom here
-            if jn != jo:
-                out[f"phases.{io}.atoms.{jo}"] = (None if jn is None
-                                                  else f"phases.{pn}.atoms.{jn}")
+        out.update(item_moves(old.phases[io][2], new.phases[pn][2],
+                              f"phases.{io}.atoms.{{}}", f"phases.{pn}.atoms.{{}}"))
     return out
+
+
+def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
+               new_path: str | None = None) -> dict[str, str | None]:
+    """``{old path: new path, or None}`` for each item of a list whose path changes.
+
+    A dot-path names a list's item by its place, so an item inserted, removed
+    or reordered ahead of another renumbers it (#1264).  ``old_keys`` and
+    ``new_keys`` say which item is which, one hashable key per item, matched
+    as :func:`_matched_atoms` matches labels.  ``old_path`` and ``new_path``
+    are format strings taking the index (``"phases.0.atoms.{}"``); ``new_path``
+    defaults to ``old_path``, and an item keeping its index is left out either
+    way (a renumbered phase is its own key, :func:`atom_moves`).  An item with
+    no partner maps to ``None`` where another item now has its number, and is
+    left out where its number names no item, so a hold on it is kept as
+    ``Refinement.edit`` keeps one (WP-1435).
+    """
+    new_path = old_path if new_path is None else new_path
+    lo, ln = list(old_keys), list(new_keys)
+    if lo == ln:
+        return {}
+    partner = dict(_matched_atoms(lo, ln))
+    out: dict[str, str | None] = {}
+    for jo in range(len(lo)):
+        jn = partner.get(jo)
+        if jn is None and jo >= len(ln):
+            continue                          # its number names no item here
+        if jn != jo:
+            out[old_path.format(jo)] = None if jn is None else new_path.format(jn)
+    return out
+
+
+def entry_moves(old_structure: Structure, new_structure: Structure,
+                old_instrument, new_instrument) -> dict[str, str | None]:
+    """``{old path: new path, or None}`` for each unlabelled list entry an edit renumbers.
+
+    An atom has a label and a phase a name (:func:`atom_moves`).  These lists
+    name their entries by place alone, so a hold on ``instrument.background.h3``
+    held another point once a point was added below it (WP-2382's code
+    review).  An entry is told by what the edit cannot have changed:
+
+    - a manual background's point by its 2θ, exactly, since the heights are
+      what a fit moves;
+    - an extra component, an instrument or phase peak equation, or an emission
+      line by its whole content, since an entry the edit did not touch comes
+      back as it was served.  The same count with one entry changed is that
+      entry changed in place.
+
+    The keys are paths in the *new* structure's phase numbering
+    (``phases.i.peak_equations.j``), and the paths of a manual point are the
+    height's own (``instrument.background.h3``): read a path through
+    :func:`renumber_entry` after :meth:`NumberingMoves.renumber`.
+    """
+    out: dict[str, str | None] = {}
+
+    def content(items) -> list[str]:
+        return [item.model_dump_json() for item in items]
+
+    if new_structure is not old_structure:
+        pairs = _phase_pairs(coordinate_snapshot(old_structure),
+                             coordinate_snapshot(new_structure))
+        for io, i in pairs:
+            out.update(item_moves(content(old_structure.phases[io].peak_equations),
+                                  content(new_structure.phases[i].peak_equations),
+                                  f"phases.{i}.peak_equations.{{}}"))
+    if new_instrument is old_instrument:
+        return out
+    ob, nb = old_instrument.background, new_instrument.background
+    if ob.kind == "manual" and nb.kind == "manual":
+        out.update(item_moves(ob.two_theta, nb.two_theta, "instrument.background.h{}"))
+    out.update(item_moves(content(old_instrument.extra_components),
+                          content(new_instrument.extra_components),
+                          "instrument.extra_components.{}"))
+    out.update(item_moves(content(old_instrument.peak_equations),
+                          content(new_instrument.peak_equations),
+                          "instrument.peak_equations.{}"))
+    lo = getattr(old_instrument.source, "lines", None)
+    ln = getattr(new_instrument.source, "lines", None)
+    if lo is not None and ln is not None:
+        out.update(item_moves(content(lo), content(ln), "instrument.source.lines.{}"))
+    return out
+
+
+def renumber_entry(path: str, moves: dict[str, str | None]) -> str | None:
+    """``path`` read through :func:`entry_moves`' ``moves``; ``None`` where its entry is gone.
+
+    A key is a whole path (a manual point's height) or the prefix of the
+    entry's paths (``instrument.extra_components.1`` of ``….1.area``).  A path
+    under no key, a glob among them, passes unchanged.
+    """
+    for key, new in moves.items():
+        if path == key or path.startswith(key + "."):
+            return None if new is None else new + path[len(key):]
+    return path
 
 
 #: A restraint kind as its drop message names it.

@@ -6390,27 +6390,26 @@ def _manual_moves(before, after) -> dict[str, str] | None:
 
     ``None`` unless both backgrounds are manual (WP-2382). A height's path is
     its point's place in 2θ order, so adding or deleting a point renumbers every
-    point after it, and a hold on ``h3`` would land on another point. The Background
-    graph adds or deletes one point an edit, and a move keeps its neighbours, so
-    a point is told by these two rules:
-
-    - the same number of points: point k is point k (a move, or a height typed);
-    - another number: a point is the one at the same 2θ, exactly, since every
-      point the edit did not touch is sent back as the server served it.
-
-    A point with no partner in the new list was deleted, and a new point with
-    none was added.
+    point after it, and a hold on ``h3`` would land on another point. A point is
+    told by the rule ``Refinement.edit`` carries the registers by
+    (:func:`~rietx.crystallography.twins.entry_moves`): the one at the same 2θ,
+    exactly, since every point the edit did not touch is sent back as the
+    server served it, and with the same number of points one moved in place is
+    the same point. A point with no partner in the new list was deleted, and a
+    new point with none was added.
     """
+    from ..crystallography.twins import item_moves
+
     if before.kind != "manual" or after.kind != "manual":
         return None
-    old, new = list(before.two_theta), list(after.two_theta)
-    if len(old) == len(new):
-        pairs = {k: k for k in range(len(old))}
-    else:
-        at = {tt: j for j, tt in enumerate(new)}
-        pairs = {k: at[tt] for k, tt in enumerate(old) if tt in at}
-    return {f"instrument.background.h{k}": f"instrument.background.h{j}"
-            for k, j in pairs.items()}
+    moved = item_moves(before.two_theta, after.two_theta, "instrument.background.h{}")
+    out: dict[str, str] = {}
+    for k in range(len(before.two_theta)):
+        path = f"instrument.background.h{k}"
+        new = moved.get(path, path if k < len(after.two_theta) else None)
+        if new is not None:
+            out[path] = new
+    return out
 
 
 def _register_arms(refinement, instrument: Instrument

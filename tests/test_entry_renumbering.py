@@ -1,0 +1,144 @@
+"""A hold or a tie follows its list entry when an edit renumbers it (WP-2382).
+
+A manual background's height is named by its point's place in 2θ order
+(``instrument.background.h3``), so a point added below a held one moved the
+hold onto its neighbour, and a tie between two heights onto two other points,
+with nothing said (WP-2382's 2026-12-18 code review).  Atoms and phases carry
+their constraints through a renumbering by label and name (#1264); these
+lists carry no label, so a point is told by its 2θ and an extra component, a
+peak equation or an emission line by its content
+(``crystallography.twins.entry_moves``).  The candidate is built the way a
+caller builds one: a deep copy of the working model, changed.
+"""
+
+from __future__ import annotations
+
+import warnings
+
+import pytest
+
+import rietx as rx
+from rietx.schemas.common import Parameter
+from rietx.schemas.instrument import BackgroundManual, HumpComponent
+from rietx.schemas.peak_equation import PeakEquation
+from tests.test_schemas import make_lab6
+
+H = "instrument.background.h{}"
+DROPPED = "this model no longer has and were dropped"
+
+
+def _refinement(points=(5.0, 15.0, 30.0, 45.0)):
+    ins = rx.Instrument.debye_scherrer(wavelength=0.7)
+    ins.source.dispersion = None
+    ins.background = BackgroundManual.from_points(
+        list(points), [10.0 * (k + 1) for k in range(len(points))])
+    return rx.Refinement(make_lab6(), ins, history=False)
+
+
+def _with_points(ref, points):
+    ins = ref.instrument.model_copy(deep=True)
+    old = dict(zip(ins.background.two_theta, ins.background.heights, strict=True))
+    ins.background = BackgroundManual(
+        two_theta=list(points),
+        heights=[old.get(t, Parameter(value=1.0)) for t in points])
+    return ins
+
+
+def _edit(ref, **models) -> list[str]:
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        ref.edit(**models)
+    return [str(w.message) for w in said if DROPPED in str(w.message)]
+
+
+def test_a_point_added_below_carries_the_hold_the_tie_and_the_free_path():
+    """The finding: the hold on the 30° point stayed on ``h2``, the 15° point."""
+    ref = _refinement()
+    ref.hold(H.format(2))                              # 30°
+    ref.tie(H.format(3), H.format(1))                  # 45° follows 15°
+    ref.set_vary([H.format(0)], True)                  # 5°
+    assert not _edit(ref, instrument=_with_points(ref, (5.0, 10.0, 15.0, 30.0, 45.0)))
+    assert ref._user_holds == {H.format(3)}
+    assert {t: [p for p, _ in s.terms] for t, s in ref._ties.items()} == {
+        H.format(4): [H.format(2)]}
+    assert H.format(0) in ref._free_paths and H.format(1) not in ref._free_paths
+    held = {r.path for r in ref.parameters() if r.path.startswith("instrument.background.")
+            and r.held_because.startswith("held by this refinement")}
+    assert held == {H.format(3)}
+
+
+def test_a_point_deleted_below_carries_the_hold_and_one_on_it_is_dropped():
+    ref = _refinement()
+    ref.hold([H.format(1), H.format(3)])               # 15° and 45°
+    dropped = _edit(ref, instrument=_with_points(ref, (5.0, 30.0, 45.0)))
+    assert ref._user_holds == {H.format(2)}            # 45° is h2 now
+    assert len(dropped) == 1 and f"the hold on {H.format(1)}" in dropped[0]
+    assert "manual background point" in dropped[0]
+
+
+def test_a_point_moved_in_place_keeps_its_hold():
+    """The same count with one point moved: the GUI's drag, between its neighbours."""
+    ref = _refinement()
+    ref.hold(H.format(2))
+    assert not _edit(ref, instrument=_with_points(ref, (5.0, 15.0, 33.0, 45.0)))
+    assert ref._user_holds == {H.format(2)}
+
+
+def test_a_point_deleted_and_another_added_in_one_edit_is_told_by_its_2theta():
+    """The same count is not a move when the 2θ say otherwise: 15° went, 40° came."""
+    ref = _refinement()
+    ref.hold([H.format(2), H.format(3)])               # 30° and 45°
+    assert not _edit(ref, instrument=_with_points(ref, (5.0, 30.0, 40.0, 45.0)))
+    assert ref._user_holds == {H.format(1), H.format(3)}
+
+
+def test_a_removed_extra_component_carries_the_hold_on_the_one_after_it():
+    """A sibling list: the extra components carry no label the table reads."""
+    ref = _refinement()
+    ins = ref.instrument.model_copy(deep=True)
+    ins.extra_components = [
+        HumpComponent(position=Parameter(value=p), height=Parameter(value=10.0, min=0.0),
+                      fwhm=Parameter(value=5.0, min=1.0))
+        for p in (12.0, 22.0, 32.0)]
+    ref.edit(instrument=ins)
+    ref.hold("instrument.extra_components.2.height")
+    ins = ref.instrument.model_copy(deep=True)
+    del ins.extra_components[0]
+    assert not _edit(ref, instrument=ins)
+    assert ref._user_holds == {"instrument.extra_components.1.height"}
+
+
+@pytest.mark.parametrize("where", ["instrument", "phase"])
+def test_a_removed_peak_equation_carries_the_hold_on_the_one_after_it(where):
+    """A sibling list on either side: an instrument's or a phase's peak equations.
+
+    One equation per target, so the instrument takes two (``shift`` and
+    ``tail_extent``) and a phase three.
+    """
+    ref = _refinement()
+    targets = (("shift", "tail_extent") if where == "instrument"
+               else ("shift", "lor_fwhm", "gauss_fwhm"))
+    equations = [PeakEquation(target=target, expression=f"a{k}",
+                              coefficients={f"a{k}": Parameter(value=0.0)})
+                 for k, target in enumerate(targets)]
+    last = len(equations) - 1
+    if where == "instrument":
+        ins = ref.instrument.model_copy(deep=True)
+        ins.peak_equations = equations
+        ref.edit(instrument=ins)
+        base = "instrument.peak_equations"
+    else:
+        s = ref.structure.model_copy(deep=True)
+        s.phases[0].peak_equations = equations
+        ref.edit(structure=s)
+        base = "phases.0.peak_equations"
+    ref.hold(f"{base}.{last}.a{last}")
+    if where == "instrument":
+        ins = ref.instrument.model_copy(deep=True)
+        del ins.peak_equations[0]
+        assert not _edit(ref, instrument=ins)
+    else:
+        s = ref.structure.model_copy(deep=True)
+        del s.phases[0].peak_equations[0]
+        assert not _edit(ref, structure=s)
+    assert ref._user_holds == {f"{base}.{last - 1}.a{last}"}

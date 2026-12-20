@@ -58,8 +58,10 @@ from .crystallography.twins import (
     carry_restraints,
     carry_state_constraints,
     coordinate_snapshot,
+    entry_moves,
     merge_site_twins,
     numbering_moves,
+    renumber_entry,
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
@@ -3537,7 +3539,7 @@ class Refinement:
         if "_user_holds" not in self.__dict__:
             return            # construction: no constraint has been declared yet
         if isinstance(moves, NumberingMoves) and moves.atoms:
-            self._renumber_atoms(moves)
+            self._renumber_registers(moves.renumber, "an atom")
             moves = moves.in_new_numbering()
         sites = sorted({site_of(path) for path in moves})
         for site in sites:
@@ -3572,31 +3574,38 @@ class Refinement:
                                f"{what.replace(' directions', 's')} against "
                                f"parameters()."))
 
-    def _renumber_atoms(self, moves: NumberingMoves) -> None:
-        """Read every constraint register into ``moves``' new atom numbering.
+    def _renumber_registers(self, renumber: Callable[[str], str | None],
+                            what: str, *, stacklevel: int = 4) -> None:
+        """Read every constraint register through ``renumber``, a new numbering.
 
-        A path on an atom that is gone, whose number another atom now has, is
+        ``renumber`` is :meth:`NumberingMoves.renumber` for atoms and phases,
+        or :func:`~.crystallography.twins.renumber_entry` for the lists whose
+        entries carry no label (a manual background's points, WP-2382).  A
+        path on an item that is gone, whose number another item now has, is
         dropped, and a tie with it when its target or any source is
-        (:func:`~.crystallography.twins.atom_moves`).  A dropped hold or tie is named in one
-        warning, the way ``_apply_ties`` names a tie that stopped applying; a
-        free path is the plan's to re-declare and goes without one.
+        (:func:`~.crystallography.twins.item_moves`).  A dropped hold or tie
+        is named in one warning, ``what`` naming the item, the way
+        ``_apply_ties`` names a tie that stopped applying; a free path is the
+        plan's to re-declare and goes without one.  ``stacklevel`` points the
+        warning at the caller's line: four through :meth:`_carry_twin_moves`,
+        three from :meth:`edit` itself.
         """
         dropped: list[str] = []
         holds: list[str] = []
         for p in sorted(self._user_holds):
-            new = moves.renumber(p)
+            new = renumber(p)
             if new is None:
                 dropped.append(f"the hold on {p}")
             else:
                 holds.append(new)
         self._user_holds = set(holds)
         self._free_paths = list(dict.fromkeys(
-            new for p in self._free_paths if (new := moves.renumber(p))))
-        self._held = [new for p in self._held if (new := moves.renumber(p))]
+            new for p in self._free_paths if (new := renumber(p))))
+        self._held = [new for p in self._held if (new := renumber(p))]
         ties: dict[str, TieSpec] = {}
         for target, spec in self._ties.items():
-            new_target = moves.renumber(target)
-            terms = [(moves.renumber(p), c) for p, c in spec.terms]
+            new_target = renumber(target)
+            terms = [(renumber(p), c) for p, c in spec.terms]
             if new_target is None or any(p is None for p, _ in terms):
                 dropped.append(f"the tie {target} = {spec.describe()}")
                 continue
@@ -3604,9 +3613,9 @@ class Refinement:
         self._ties = ties
         if dropped:
             warnings.warn(
-                f"{len(dropped)} constraint(s) named an atom this model no longer "
+                f"{len(dropped)} constraint(s) named {what} this model no longer "
                 f"has and were dropped: {'; '.join(dropped)}.", UserWarning,
-                stacklevel=4)
+                stacklevel=stacklevel)
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
         """The merges no result has reported yet; each is reported once."""
@@ -3774,6 +3783,17 @@ class Refinement:
         changed, by moving its atom onto or off a special position, refuses
         the edit too and names the restraint
         (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
+
+        **Holds and ties follow a list entry the same way.**  A manual
+        background's height is named by its point's place in 2θ order
+        (``instrument.background.h3``), and an extra component, a peak
+        equation and an emission line by their place in their lists, so adding
+        or removing one renumbers those after it.  Each hold, tie and free
+        path is read into the new numbering, a point told by its 2θ and any
+        other entry by its content
+        (:func:`~.crystallography.twins.entry_moves`, WP-2382).  One on an
+        entry the edit removed, whose number another entry now has, is dropped,
+        and a warning names it.
         """
         candidate = self.structure if structure is None else structure
         # a proposed structure meets the twin merge before its table is built,
@@ -3833,6 +3853,16 @@ class Refinement:
         # drops nothing (WP-2029's refusal below).
         with warnings.catch_warnings(record=True) as said:
             self._carry_twin_moves(moves, merged)
+            # the lists whose entries carry no label follow their entries the
+            # same way, in the new phase numbering the carry above left
+            if entries := entry_moves(
+                    self.structure, candidate, self.instrument,
+                    self.instrument if instrument is None else instrument):
+                self._renumber_registers(
+                    lambda p: renumber_entry(p, entries),
+                    "a list entry (a manual background point, an extra "
+                    "component, a peak equation or an emission line)",
+                    stacklevel=3)
             self._declare_variables(table)
             applied = self._apply_ties(table)
             self._ties = {p: s for p, s in self._ties.items() if p in applied}

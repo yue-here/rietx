@@ -494,6 +494,10 @@ matrix's written reference kinds* (`REFERENCE_KINDS`, DESIGN-RULES Rule 2).
       screen names held heights; the exporters write the curve as an estimate.
 - [x] **Readers of the kind**: the sixteen modules above, each a branch or a refusal naming the
       kind.
+- [x] **The hold carry** (the 2026-12-18 code review): `Refinement.edit` reads each hold, tie
+      and free path into a manual background's new point numbering, a point told by its 2θ,
+      and the same for the other unlabelled lists (extra components, peak equations, emission
+      lines); `tests/test_entry_renumbering.py`.
 - [~] **The FullProf reader** keeps `Nba` ≥ 2 and ≤ −4 points as this background.
 - [x] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
 - [x] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
