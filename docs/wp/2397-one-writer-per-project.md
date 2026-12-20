@@ -124,6 +124,10 @@ picks and agreed on all of these.
 
 ## Handover log
 
+- **2026-12-20 (post-close, Windows)** — started: three tests that pass on Linux fail on Windows
+  (`test_one_writer.py`, two tests; `test_gui_agent_panel.py`, one). A ghostshift runner is finding
+  which are product defects. The WP stays closed.
+
 ### 2026-12-20 — the claim, the length check, the window, two trials; draft PR #2411
 
 Two rietx programs that write one project no longer lose each other's steps. A window, a script or
