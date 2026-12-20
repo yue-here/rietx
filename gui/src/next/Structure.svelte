@@ -12,6 +12,10 @@
    *
    * - the draw mode is a segmented Balls | Ellipsoids, and polyhedra are
    *   entries in the colour key, each a switch (rows 70, 76, 77);
+   * - an Atoms box heads the species in the key, as Polyhedra heads its
+   *   group, and clearing it hides every ball or ellipsoid while the bonds
+   *   and polyhedra stay drawn (Yue, 2026-12-18: "aside from balls or
+   *   ellipsoids, we should also be able to switch them on/off");
    * - a phase menu shows only with two or more phases (row 71);
    * - a click selects an atom and opens its bar, which holds Show coordination;
    *   a double-click resets the view (row 73, interaction rules 3 and 6);
@@ -141,6 +145,8 @@
   let showBoundary = $state(true);
   let exaggeration = $state(1);
   let polyhedraIn = $state<Record<Mode, boolean>>({ ball: true, ellipsoid: false });
+  /** Whether the atoms are drawn at all; the bonds and polyhedra keep theirs. */
+  let atomsShown = $state(true);
   let polyFormulas = $state(new Map<string, boolean>());
   let depthCue = $state(false);
   let planarRings = $state(false);
@@ -272,6 +278,7 @@
     void hidden;
     void showBoundary;
     void planarRings;
+    void atomsShown;
     void exaggeration;
     void theme;
     void shown;
@@ -299,9 +306,12 @@
     }
     const style = getComputedStyle(document.body);
     const cell = style.getPropertyValue("--accent").trim() || "#c65d0a";
-    scene = buildScene(theme === "dark" ? onDarkGround(geometry) : geometry,
+    const built = buildScene(theme === "dark" ? onDarkGround(geometry) : geometry,
                        { mode, hidden, showBoundary, exaggeration, cell, polyhedra: shown,
                          fills: planarRings ? geometry.rings ?? [] : [] });
+    // the atoms off leave the scene's every other part as built, a ring's
+    // fill included, so the switch takes the balls and nothing else
+    scene = atomsShown ? built : { ...built, atoms: [] };
     renderer?.setScene(scene);
     paint();
   }
@@ -661,8 +671,8 @@
       {/if}
       <span class="vg">Look down
         {#each ["a", "b", "c"] as axis, k (axis)}
-          <button class="ghost axis" disabled={!geo} onclick={() => look(k)}
-            title="Look straight down {axis}">{axis}</button>
+          <button class="ghost" disabled={!geo} onclick={() => look(k)}
+            title="Look straight down {axis}"><span class="axis">{axis}</span></button>
         {/each}
       </span>
       <span class="segmented" role="group" aria-label="Draw atoms as">
@@ -681,18 +691,26 @@
   {#if geo}
     <!-- the colour key: each entry a switch (row 76), polyhedra among them (row 77) -->
     <div class="key" role="group" aria-label="Colour key">
-      {#each entries as entry (entry.species)}
-        <button class="entry" aria-pressed={!hidden.has(entry.species)}
-          onclick={() => toggleSpecies(entry.species)}
-          title={`${hidden.has(entry.species) ? "Show" : "Hide"} ${entry.species}: `
-            + entry.sites.map((s) => `${s.label} ×${s.multiplicity}`).join(", ")}>
-          <i style:background={entry.color}></i>{entry.species}</button>
-      {/each}
+      <!-- the atoms' switch is a box heading the species, as the polyhedra's
+           heads theirs (Yue, 2026-12-18) -->
+      <span class="group" role="group" aria-label="Atoms">
+        <label class="entry master" title={atomsShown ? "Hide the atoms" : "Show the atoms"}
+          ><input type="checkbox" checked={atomsShown}
+          onchange={(e) => (atomsShown = (e.currentTarget as HTMLInputElement).checked)}
+          />Atoms</label>
+        {#each entries as entry (entry.species)}
+          <button class="entry" aria-pressed={!hidden.has(entry.species)}
+            onclick={() => toggleSpecies(entry.species)}
+            title={`${hidden.has(entry.species) ? "Show" : "Hide"} ${entry.species}: `
+              + entry.sites.map((s) => `${s.label} ×${s.multiplicity}`).join(", ")}>
+            <i style:background={entry.color}></i>{entry.species}</button>
+        {/each}
+      </span>
       {#if polyEntries.length}
         <!-- the polyhedra are a group of their own, set apart by a rule, and
              their switch is a box, so the word never reads as one more
              species (the maintainer, round 3, 2026-12-18) -->
-        <span class="polys" role="group" aria-label="Polyhedra">
+        <span class="group polys" role="group" aria-label="Polyhedra">
           <label class="entry master" title={polyhedraIn[mode] ? "Hide the coordination polyhedra"
             : "Show the coordination polyhedra"}><input type="checkbox" checked={polyhedraIn[mode]}
             onchange={(e) => (polyhedraIn[mode] = (e.currentTarget as HTMLInputElement).checked)}
@@ -839,8 +857,10 @@
     gap: 4px;
   }
 
-  /* the axis letters are crystallography's, so italic serif as on the cell */
+  /* the axis letters are crystallography's, so italic serif as on the cell. The
+     button's own face sets the line, so they share its neighbours' baseline */
   .axis {
+    line-height: 0;
     font-family: var(--serif-family, "STIX Two Text", serif);
     font-style: italic;
   }
@@ -859,13 +879,17 @@
     font-size: var(--text-sm);
   }
 
-  /* the polyhedra's group: a rule at its left sets it apart from the
-     species, and it wraps whole */
-  .polys {
+  /* a group of the key, its box first: the atoms', then the polyhedra's */
+  .group {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 2px 12px;
+  }
+
+  /* the polyhedra's group: a rule at its left sets it apart from the
+     species, and it wraps whole */
+  .polys {
     padding-left: 12px;
     border-left: 1px solid var(--line-strong);
   }

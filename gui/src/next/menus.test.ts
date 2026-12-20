@@ -9,6 +9,7 @@
 // filter row's ⋯. Where the hints sit and how they look is a real browser's
 // question (`tests/test_gui_layout_browser.py`); this pins the wiring.
 import { flushSync, mount, tick, unmount } from "svelte";
+import { fromStore, writable } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pack } from "../test-curves";
@@ -18,6 +19,13 @@ let weighted = true;
 const patchStructure = vi.fn(async (_s: unknown, _label?: string) => ({}));
 const aniso = vi.fn(async (_p: string, _on: boolean) => ({}));
 const patchParams = vi.fn(async (_b: unknown) => ({ parameters: ROWS, n_free: 1 }));
+/** the phase's `methods` arm, and what a switch answers (WP-2393) */
+const OPEN_CHOICES = { rietveld: { available: true, reason: null as string | null, restores_from: null as string | null },
+                       pawley: { available: true, reason: null as string | null } };
+let method: any = { phase: 0, method: "rietveld", choices: OPEN_CHOICES };
+const setMethod = vi.fn(async (_phase: number, _m: string): Promise<any> => ({
+  structure: STRUCTURE, restored_from: null, ticks: [], plan: null }));
+const checkAtoms = vi.fn(async (_a: unknown) => ({}));
 const patchInstrument = vi.fn(async (_m: unknown, _label?: string) => ({}));
 
 const STRUCTURE = {
@@ -34,7 +42,12 @@ const ROWS = [row("phases.0.scale", true), row("phases.0.atoms.0.biso"), row("ph
 /** F1 anisotropic on its 6-fold axis: two ADP DOFs (U33; U11 = U22 = 2U12) */
 let withAdp = false;
 const ADP_ROWS = [row("phases.0.atoms.1.adp.0"), row("phases.0.atoms.1.adp.1")];
-const rowsNow = () => (withAdp ? [...ROWS, ...ADP_ROWS] : ROWS);
+/** the atoms' x rows, by which a reload knows an atom is still there */
+let withX = false;
+const X_ROWS = [row("phases.0.atoms.0.x"), row("phases.0.atoms.1.x")];
+/** a run holds the model: its rows carry no esd until it ends */
+let running = false;
+const rowsNow = () => [...ROWS, ...(withX ? X_ROWS : []), ...(withAdp ? ADP_ROWS : [])];
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; empty = false; busy = false; },
@@ -44,13 +57,16 @@ vi.mock("../api", () => ({
                              { two_theta: [10, 20, 30], y_obs: [5, 9, 4], kept: i32([0, 1, 2]),
                                fitted: i32([0, 1, 2]), y_calc: [5, 8, 4], delta: [0, 1, 0],
                                delta_raw: [0, 1, 0], cumulative_chi2: [0, 1, 1] }),
-    params: async () => ({ parameters: rowsNow(), n_free: 1 }),
+    spacegroups: async () => ({ space_groups: [] }),
+    params: async () => ({ parameters: rowsNow(), n_free: 1, live: running }),
     patchParams: (b: unknown) => patchParams(b),
+    checkAtoms: (a: unknown) => checkAtoms(a),
     structure: async () => ({ structure: STRUCTURE, sites: [
       { path: "phases.0.atoms.0", aniso: false }, { path: "phases.0.atoms.1", aniso: true,
         ...(withAdp ? { adp_paths: ADP_ROWS.map((r) => r.path),
                         adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] } : {}) }],
-      symmetry: [] }),
+      symmetry: [], methods: [method] }),
+    setMethod: (phase: number, m: string) => setMethod(phase, m),
     symmetry: async () => ({ letters: [] }),
     patchStructure: (s: unknown, label?: string) => patchStructure(s, label),
     aniso: (p: string, on: boolean) => aniso(p, on),
@@ -65,6 +81,7 @@ vi.mock("../api", () => ({
   },
 }));
 
+import { ApiError } from "../api";
 import Instrument from "./Instrument.svelte";
 import Params from "./Params.svelte";
 import Pattern from "./Pattern.svelte";
@@ -86,9 +103,12 @@ const menuLabels = () => [...document.querySelectorAll(".rx-menu [role^=menuitem
 beforeEach(() => {
   weighted = true;
   withAdp = false;
+  withX = false;
+  running = false;
   patchStructure.mockClear();
   aniso.mockClear();
   patchParams.mockClear();
+  checkAtoms.mockClear();
   patchInstrument.mockClear();
 });
 
@@ -186,9 +206,85 @@ describe("the Parameters panel's menus", () => {
     await open();
     named("fluorapatite actions")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Rename…", "Change space group…", "Add atom…", "Replace from CIF…"]);
+    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Replace from CIF…"]);
     // a phase band and the Instrument band carry one each
     expect(document.querySelectorAll(".band button.ib").length).toBe(2);
+  });
+
+  describe("the method on the phase band (WP-2393)", () => {
+    afterEach(() => { method = { phase: 0, method: "rietveld", choices: OPEN_CHOICES }; setMethod.mockClear(); });
+    const word = () => document.querySelector<HTMLElement>(".band .method")!;
+    const radios = () => [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+
+    it("tick the phase's method and switch it on a click", async () => {
+      await open();
+      expect(word().textContent!.trim()).toBe("Rietveld");
+      word().click();
+      flushSync();
+      expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+      method = { ...method, method: "pawley" };
+      radios()[1].click();
+      await settle();
+      expect(setMethod).toHaveBeenCalledWith(0, "pawley");
+      expect(onmoved).toHaveBeenCalled();
+      expect(word().textContent!.trim()).toBe("Pawley");
+    });
+
+    it("leave the phase alone when its own method is chosen again", async () => {
+      await open();
+      word().click();
+      flushSync();
+      radios()[0].click();
+      await settle();
+      expect(setMethod).not.toHaveBeenCalled();
+    });
+
+    it("grey Rietveld for a cell with no atoms, and refuse it in the server's words", async () => {
+      const reason = "This phase has a cell and no atoms. Add them from a CIF.";
+      method = { phase: 0, method: "pawley", choices: {
+        rietveld: { available: false, reason, restores_from: null }, pawley: { available: true, reason: null } } };
+      await open();
+      word().click();
+      flushSync();
+      expect(radios()[0].getAttribute("aria-disabled")).toBe("true");
+      expect(radios()[0].title).toBe(reason);
+      radios()[0].click();
+      await settle();
+      expect(setMethod).not.toHaveBeenCalled();
+      expect(document.querySelector("p.bad")!.textContent).toBe(reason);
+    });
+
+    it("reach the palette as the method the phase is not on", async () => {
+      await open();
+      expect((app as any).menuRows().map((r: any) => r.label)).toEqual(["Fit by Pawley"]);
+      (app as any).runMenuRow("0:method:pawley");
+      await settle();
+      expect(setMethod).toHaveBeenCalledWith(0, "pawley");
+    });
+  });
+
+  describe("the space group on the phase band (WP-2393)", () => {
+    const symbol = () => document.querySelector<HTMLElement>(".band .sgb")!;
+
+    it("opens the dialog that changes it, and folds nothing", async () => {
+      await open();
+      const fold = document.querySelector<HTMLElement>(".band .bt")!;
+      const was = fold.getAttribute("aria-expanded");
+      symbol().click();
+      await settle();
+      expect(document.querySelector("[role=dialog] h2")!.textContent).toContain("space group of fluorapatite");
+      expect(fold.getAttribute("aria-expanded")).toBe(was);
+    });
+
+    it("says why it waits while an edit is pending", async () => {
+      await open();
+      document.querySelector<HTMLInputElement>('.row[data-row="phases.0.scale"] input.vary')!.click();
+      flushSync();
+      symbol().click();
+      await settle();
+      expect(document.querySelector("[role=dialog]")).toBeNull();
+      expect(document.querySelector("p.bad")!.textContent).toBe("Apply or revert the pending edits first");
+    });
   });
 
   it("opens the Instrument dialog from the Instrument band's ⋯ (WP-2218)", async () => {
@@ -281,7 +377,7 @@ describe("the Parameters panel's menus", () => {
     const rows = document.querySelectorAll<HTMLTableRowElement>("tr[data-atom]");
     rows[1].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 60 }));
     flushSync();
-    expect(menuLabels()).toEqual(["Rename…", "Change species…", "Anisotropic ADPs", "Delete"]);
+    expect(menuLabels()).toEqual(["Anisotropic ADPs", "Delete"]);
     expect(named("Anisotropic ADPs")!.getAttribute("aria-checked")).toBe("true");
     named("Anisotropic ADPs")!.click();
     for (let i = 0; i < 4; i++) await tick();
@@ -294,7 +390,7 @@ describe("the Parameters panel's menus", () => {
     expect(more.getAttribute("aria-haspopup")).toBe("menu");
     more.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Rename…", "Change species…", "Anisotropic ADPs", "Delete"]);
+    expect(menuLabels()).toEqual(["Anisotropic ADPs", "Delete"]);
     expect(more.getAttribute("aria-expanded")).toBe("true");
     // a second press on the same ⋯ closes it, as every menu button does
     more.click();
@@ -456,6 +552,25 @@ describe("the Parameters panel's menus", () => {
     expect(Object.values((patchParams.mock.calls[0][0] as any).vary).every((v) => v === true)).toBe(true);
   });
 
+  it("folds the matrix away under its head, which keeps the box (WP-2388)", async () => {
+    withAdp = true;
+    await open();
+    const head = () => named("F1 Uij")!;
+    expect(head().getAttribute("aria-expanded")).toBe("true");
+    head().click();
+    flushSync();
+    expect(head().getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelectorAll("tr.uij")).toHaveLength(1);
+    expect(document.querySelector(".atomtab [data-u]")).toBeNull();
+    const box = document.querySelector<HTMLInputElement>('input[aria-label="refine F1\'s whole Uij"]')!;
+    box.click();
+    flushSync();
+    expect(document.querySelector("tr.uij")!.textContent).toContain("2 free");
+    head().click();
+    flushSync();
+    expect(document.querySelectorAll("tr.uij")).toHaveLength(3);
+  });
+
   it("frees one element at a time from the matrix's own menu", async () => {
     withAdp = true;
     await open();
@@ -561,5 +676,135 @@ describe("the Parameters panel's menus", () => {
     const rename = named("Rename…") as HTMLButtonElement;
     expect(rename.disabled).toBe(true);
     expect(rename.title).toBe("Apply or revert the pending edits first");
+  });
+});
+
+// The maintainer, 2026-12-19: "Why do we make it so that we have to click the
+// 3 dots to change the atom species and label? Would it be better to just make
+// these editable fields?"
+describe("an atom's label and species, typed in its row (WP-2388)", () => {
+  async function open(props: Record<string, unknown> = {}) {
+    app = mount(Params, { target: document.body, props: Object.defineProperties(
+      { head: "n1", onmoved: () => {} }, Object.getOwnPropertyDescriptors(props)) });
+    await settle();
+  }
+  const F1 = "phases.0.atoms.1";
+  const cell = (path: string) => document.querySelector<HTMLElement>(`.ink.name[data-path="${path}"]`)!;
+  const editor = () => document.querySelector<HTMLInputElement>("input.editor");
+  const panel = () => app as unknown as { apply: () => Promise<boolean>; revert: () => void; draft: () => any };
+  async function type(path: string, text: string, key: string, shiftKey = false) {
+    if (editor()?.getAttribute("aria-label") !== path.split(".").at(-1)) cell(path).click();
+    await settle();
+    editor()!.value = text;
+    editor()!.dispatchEvent(new Event("input"));
+    editor()!.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }));
+    await settle();
+  }
+
+  it("is pending until Apply, and lands with the numbers in one request", async () => {
+    await open();
+    await type(`${F1}.label`, "F2", "Enter");
+    expect(editor()).toBeNull();
+    expect(cell(`${F1}.label`).textContent).toBe("F2");
+    expect(cell(`${F1}.label`).classList.contains("edited")).toBe(true);
+    expect(patchStructure).not.toHaveBeenCalled();
+    expect(panel().draft().atoms).toEqual({ [F1]: { label: "F2" } });
+    expect(await panel().apply()).toBe(true);
+    expect(patchParams).toHaveBeenCalledTimes(1);
+    expect(patchParams.mock.calls[0][0]).toMatchObject({ values: {}, atoms: { [F1]: { label: "F2" } } });
+  });
+
+  it("moves from the label to the species on Tab, and back on Shift-Tab", async () => {
+    await open();
+    await type(`${F1}.label`, "Cl1", "Tab");
+    expect(editor()!.getAttribute("aria-label")).toBe("species");
+    await type(`${F1}.species`, "Cl", "Tab", true);
+    expect(editor()!.getAttribute("aria-label")).toBe("label");
+    expect(editor()!.value).toBe("Cl1");
+    expect(panel().draft().atoms).toEqual({ [F1]: { label: "Cl1", species: "Cl" } });
+  });
+
+  it("keeps the editor open with the server's reason when the name is refused", async () => {
+    await open();
+    checkAtoms.mockRejectedValueOnce(new Error("No form factor for 'Xx'."));
+    await type(`${F1}.species`, "Xx", "Enter");
+    expect(checkAtoms).toHaveBeenCalledWith({ [F1]: { species: "Xx" } });
+    expect(editor()!.value).toBe("Xx");
+    expect(document.querySelector("#value-popover")!.textContent).toContain("No form factor for 'Xx'.");
+    // Escape leaves the atom as it was
+    editor()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await settle();
+    expect(cell(`${F1}.species`).textContent).toBe("F");
+    expect(panel().draft()).toBeNull();
+  });
+
+  it("takes a good name while another's is refused, and asks again when the model is re-read", async () => {
+    const CA = "phases.0.atoms.0.species";
+    let known = false;
+    withX = true;
+    checkAtoms.mockImplementation(async (a: any) => {
+      if (known || a["phases.0.atoms.0"]?.species !== "Xx") return {};
+      throw Object.assign(new ApiError(400, null), { message: "No form factor for 'Xx'.", where: [CA] });
+    });
+    try {
+      const head = writable("n1"), at = fromStore(head);
+      await open({ get head() { return at.current; } });
+      // left by a click elsewhere, a refused name stays pending and turns red
+      cell(CA).click();
+      await settle();
+      editor()!.value = "Xx";
+      editor()!.dispatchEvent(new Event("input"));
+      editor()!.dispatchEvent(new FocusEvent("blur"));
+      await settle();
+      expect(cell(CA).classList.contains("bad")).toBe(true);
+      await type(`${F1}.label`, "F2", "Enter");
+      expect(editor()).toBeNull();
+      expect(panel().draft().atoms).toEqual({ "phases.0.atoms.0": { species: "Xx" }, [F1]: { label: "F2" } });
+      expect(cell(CA).classList.contains("bad")).toBe(true);
+      known = true;
+      head.set("n2");
+      await settle();
+      expect(cell(CA).classList.contains("bad")).toBe(false);
+      expect(panel().draft().atoms["phases.0.atoms.0"]).toEqual({ species: "Xx" });
+    } finally {
+      checkAtoms.mockImplementation(async () => ({}));
+    }
+  });
+
+  // a run commits its last node before its result, so the head moves first and
+  // the rows read then are the fitted values with no esds
+  it("reads the rows again at a run's end when the last read came during it", async () => {
+    running = true;
+    const on = writable(true), busy = fromStore(on);
+    await open({ get busy() { return busy.current; } });
+    const read = () => document.querySelector("section.params, .params, body")!.textContent!;
+    const before = ROWS[1].esd;
+    try {
+      (ROWS[1] as any).esd = 0.012;
+      expect(read()).not.toContain("1.00(1)");
+      running = false;
+      on.set(false);
+      await settle();
+      expect(read()).toContain("1.00(1)");
+    } finally {
+      (ROWS[1] as any).esd = before;
+    }
+  });
+
+  it("is no edit when the stored text is typed back, and Revert drops one", async () => {
+    await open();
+    await type(`${F1}.label`, "F2", "Enter");
+    await type(`${F1}.label`, "F1", "Enter");
+    expect(panel().draft()).toBeNull();
+    await type(`${F1}.label`, "F2", "Enter");
+    panel().revert();
+    flushSync();
+    expect(cell(`${F1}.label`).textContent).toBe("F1");
+  });
+
+  it("is text, not a field, while a run is in flight", async () => {
+    await open({ busy: true });
+    expect(cell(`${F1}.label`).tagName).toBe("SPAN");
+    expect(cell(`${F1}.label`).textContent).toBe("F1");
   });
 });

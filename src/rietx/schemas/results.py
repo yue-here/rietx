@@ -2218,6 +2218,10 @@ class DiagnosticRow:
     listed wherever any other is and says nothing a reader can act on.
     ``override`` is the word of the caller's ``levels=`` map that set
     ``level`` (clause 4), or ``None`` where the audited level stands.
+    ``refused`` is the map's word where it would have lowered a diagnostic
+    raised at ``error`` (``"allow"`` or ``"warn"``), which the view refuses
+    and the header counts (ruled 2026-10-24); ``None`` where no word was
+    refused.  :func:`diagnostic_view` writes both.
     """
 
     diagnostic: Diagnostic
@@ -2225,6 +2229,7 @@ class DiagnosticRow:
     full: bool
     warning_under: tuple[str, ...]
     override: str | None = None
+    refused: str | None = None
 
 
 #: The words a caller's ``levels=`` map takes (WP-2037, clause 4), in the
@@ -2283,7 +2288,9 @@ def diagnostic_view(diagnostics: list[Diagnostic],
     response and the pipeline that treats a code as blocking get what they
     want without touching the default.  It never lowers a diagnostic raised
     at ``error``, since an unusable fit is unusable for every purpose
-    (clause 1).  An unknown code or word is refused.
+    (clause 1).  Such a word is reported, never dropped: the row carries it
+    as ``refused``, and the header counts it.  An unknown code or word is
+    refused.
 
     Every row of ``diagnostics`` comes back, uncapped: a renderer that prints
     bounds the pair-keyed codes first (:func:`_cap_high_correlation`), and
@@ -2294,7 +2301,11 @@ def diagnostic_view(diagnostics: list[Diagnostic],
     levels = _check_levels(levels)
     rows = []
     for d in diagnostics:
-        override = levels.get(d.code) if d.level != "error" else None
+        word = levels.get(d.code)
+        override = word if d.level != "error" else None
+        # an error stays an error; a word that would lower it is kept, so the
+        # header can say it was refused (ruled 2026-10-24, clause 4)
+        refused = word if d.level == "error" and word in ("allow", "warn") else None
         if override is not None:
             level = LEVEL_OVERRIDES[override]
             under = _NAMED_PURPOSES if level == "warning" else ()
@@ -2303,7 +2314,7 @@ def diagnostic_view(diagnostics: list[Diagnostic],
                      if d.level == "warning" else ())
             level = d.level if deliverable is None else level_under(d, deliverable)
         full = level == "error" or (deliverable is not None and level == "warning")
-        rows.append(DiagnosticRow(d, level, full, under, override))
+        rows.append(DiagnosticRow(d, level, full, under, override, refused))
     return sorted(rows, key=lambda r: _VIEW_RANK.get(r.level, 2))
 
 
@@ -2375,6 +2386,12 @@ def _diagnostic_header(rows: list[DiagnosticRow], deliverable: str | None) -> st
     # the rows whose level the caller's map set, so a level the package did
     # not raise is never read as the package's
     by_caller = f"; {n_set} set by levels=" if n_set else ""
+    # a word the view refused, so an `allow` on an error is never ignored in
+    # silence (ruled 2026-10-24, clause 4)
+    refused = [sum(r.refused == w for r in rows) for w in ("allow", "warn")]
+    if any(refused):
+        words = " and ".join(f"{n} {w}" for n, w in zip(refused, ("allow", "warn")) if n)
+        by_caller += f"; {words} refused: an error stays an error"
     if deliverable is None:
         shown = ("none is printed in full" if not n_errors else
                  "only the error is printed in full" if n_errors == 1 else
@@ -3079,7 +3096,11 @@ class RefinementResult(Base):
         or ``"deny"``, as ``summary(levels=…)`` takes it, and a code the
         caller denies makes the fit unusable to them.  The override never
         lowers an error, so ``usable_under`` is never ``True`` where
-        :attr:`usable` is ``False``.  An unknown code or word is refused.
+        :attr:`usable` is ``False``.  An ``allow`` or ``warn`` on a code
+        raised at ``error`` is refused, and ``summary(levels=…)`` prints the
+        refusal in its diagnostics header ("1 allow refused: an error stays
+        an error"), so a pipeline that reads only this boolean can see why
+        its map did not hold.  An unknown code or word is refused.
 
         A method rather than a setting the property reads (ruled 2026-10-24):
         :attr:`usable` stays a function of the stored result alone, and the
@@ -3370,7 +3391,8 @@ class RefinementResult(Base):
         reading rule ``str(result)`` closes on can be followed by a caller
         holding only the result.  ``levels`` is the caller's per-code
         override, ``{code: "allow" | "warn" | "deny"}``
-        (:func:`diagnostic_view`).
+        (:func:`diagnostic_view`); a word that would lower an error is
+        refused, and the diagnostics header counts it.
 
         It filters the diagnostics and adds nothing else: the rows that decide
         a purpose need the compiled model, and a closing line names

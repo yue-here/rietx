@@ -75,7 +75,7 @@ def _read_cif(text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "s.cif"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         structure_from_cif(path, diagnostics=found)
     return found
 
@@ -211,7 +211,7 @@ def _read_prm(text: str, **options) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "sets.prm"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         read_gsas_prm(path, diagnostics=found, **options)
     return found
 
@@ -249,7 +249,7 @@ def _instprm_geometry_silent() -> list:
         path = pathlib.Path(tmp) / "bb.instprm"
         path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
                         "Type:PXC\nLam:1.5405\nDiff-type:Bragg-Brentano\n"
-                        "Gonio. radius:217.5\n", encoding="utf-8")
+                        "Gonio. radius:217.5\n", encoding="utf-8", newline="\n")
         read_gsas2_instprm(path, diagnostics=found)
     return found
 
@@ -266,7 +266,7 @@ def _load_log(n_trees: int) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "fit.jsonl"
-        path.write_text((line + "\n") * n_trees, encoding="utf-8")
+        path.write_text((line + "\n") * n_trees, encoding="utf-8", newline="\n")
         RefinementTree.load(path, diagnostics=found)
     return found
 
@@ -565,7 +565,7 @@ def _wide_read(width: int) -> list:
         p.write_text("".join(
             "\t".join([f"{10 + 0.1 * i:.2f}", f"{100 + i}", "10.0"]
                       + [f"{i}"] * (width - 3)) + "\n"
-            for i in range(50)), encoding="utf-8")
+            for i in range(50)), encoding="utf-8", newline="\n")
         rx.read_pattern(p, diagnostics=found)
     return found
 
@@ -1035,7 +1035,7 @@ def _read_text_pattern(name: str, text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / name
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         try:
             read_pattern(path, diagnostics=found)
         except TotalScatteringRefused:
@@ -1407,7 +1407,7 @@ def _gsas_bank(header: tuple[str, ...] = (), *, time_map: bool = False) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "bank.gss"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         rx.read_pattern(str(path), diagnostics=found)
     return found
 
@@ -1440,7 +1440,7 @@ def _topas_tof_flags(flag: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "tof.inp"
-        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8")
+        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8", newline="\n")
         topas_tof.to_tof_refinement(read_topas_inp(path), dataset=0,
                                     two_theta_bank_deg=90.0, diagnostics=found)
     return found
