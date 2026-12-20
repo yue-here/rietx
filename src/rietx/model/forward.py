@@ -177,7 +177,13 @@ from .preferred_orientation import (
     texture_term_weights,
 )
 from .profiles.box import box_width, pv_box, pv_box_basis, pv_box_derivs
-from .profiles.caglioti import _MIN_GAMMA_G2, gaussian_fwhm, lorentzian_fwhm
+from .profiles.caglioti import (
+    _MIN_GAMMA_G2,
+    floor_gaussian_fwhm,
+    gaussian_fwhm,
+    gaussian_fwhm_squared,
+    lorentzian_fwhm,
+)
 from .profiles.fcj import (
     fcj_extent_deg,
     fcj_live,
@@ -2153,12 +2159,8 @@ class CompiledModel:
         peq = self.phases[ip].peq
         if peq is not None and peq.has(*WIDTH_TARGETS):
             extra_g2, extra_l = self._width_terms(ip, values, tt_bragg, d)
-        gam_g = gaussian_fwhm(theta, values["instrument.profile.u"],
-                              values["instrument.profile.v"],
-                              values["instrument.profile.w"],
-                              values[f"phases.{ip}.gauss_size"],
-                              values[f"phases.{ip}.gauss_strain"],
-                              extra_squared=extra_g2)
+        gam_g = floor_gaussian_fwhm(
+            self._line_gauss_squared(ip, values, theta, extra_g2))
         if magnetic:
             x_l = (values["instrument.profile.x"]
                    + values[f"phases.{ip}.lor_size"]
@@ -2176,6 +2178,72 @@ class CompiledModel:
         if extra_l is not None:
             gam_l = gam_l + extra_l
         return gam_g, gam_l
+
+    def _line_gauss_squared(self, ip: int, values: dict[str, float], theta,
+                            extra_g2):
+        """Γ_G² of phase ip before the floor at Bragg angles ``theta`` (deg),
+        with a peak equation's term ``extra_g2`` (or ``None``)."""
+        return gaussian_fwhm_squared(theta, values["instrument.profile.u"],
+                                     values["instrument.profile.v"],
+                                     values["instrument.profile.w"],
+                                     values[f"phases.{ip}.gauss_size"],
+                                     values[f"phases.{ip}.gauss_strain"],
+                                     extra_squared=extra_g2)
+
+    def gauss_step_widths(self, ip: int, values: dict[str, float], values_p,
+                          *, component: int = 0) -> list[tuple]:
+        """(Δw₁, Δw₂) of phase ip per emission line, to first order, along a
+        step from ``values`` to ``values_p`` that moves Γ_G² alone (WP-1955).
+
+        Γ_G² is affine in U, V, W, ``gauss_size`` and ``gauss_strain``, so the
+        step moves it by exactly g₁ − g₀, and Γ_G by (g₁ − g₀)/(2Γ_G) to first
+        order.  That reaches (w₁, w₂) through TCHZ's partials
+        (:func:`~rietx.model.profiles.pseudovoigt.tch_gamma_eta_partials`), or
+        the true Voigt's two divisions, as :meth:`peak_equation_partials`
+        carries a Gaussian-width equation.  A forward difference of the widths
+        reads the secant instead, and near the floor Γ_G = √max(g, ε) is
+        curved on the scale of ε while TCHZ's Γ is curved in Γ_G on the scale
+        of a few hundredths of Γ_L.  On SRM 660c's protocol answer, whose
+        highest-angle reflections sit on the floor, ``profile.u``'s difference
+        was 5.4e-2 off the converged one-sided one (WP-1467, forwarded here).
+
+        Where g₀ is under the floor the width does not move, and the step's
+        share is zero.  On it (g₀ = ε) the derivative is the feasible side's,
+        g's own: the side LM's rows keep a step on and the select in
+        ``gaussian_fwhm`` hands a traced backend.
+
+        ``component`` 1 is the magnetic component's pair, whose Gaussian is
+        the nuclear one and whose Lorentzian is wider (WP-1343).  Numpy;
+        ``values_p`` may be a :class:`ColumnBatch`, whose varied rows give
+        each returned array a column axis.
+        """
+        cp = self.phases[ip]
+        d, tt_lines = self._cell_block(cp, self._phase_cell(ip, values),
+                                       self.line_lambdas(values))
+        aniso = self.strain_width(ip, values, d)
+        peq = cp.peq
+        out = []
+        for tt in tt_lines:
+            theta = 0.5 * tt
+            extra_g2 = extra_g2_p = None
+            if peq is not None and peq.has(*WIDTH_TARGETS):
+                extra_g2, _ = self._width_terms(ip, values, tt, d)
+                extra_g2_p, _ = self._width_terms(ip, values_p, tt, d)
+            g0 = np.asarray(self._line_gauss_squared(ip, values, theta, extra_g2))
+            g1 = np.asarray(self._line_gauss_squared(ip, values_p, theta, extra_g2_p))
+            gam_g, gam_l = self._line_fwhms(ip, values, tt, aniso,
+                                            magnetic=component == 1, d=d)
+            gam_g = np.asarray(gam_g, dtype=np.float64)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                d_g = np.where(g0 < _MIN_GAMMA_G2, 0.0, (g1 - g0) / (2.0 * gam_g))
+            if self.shape == "voigt":
+                d_w1, d_w2 = fwhm_to_voigt_params(d_g, np.zeros_like(d_g))
+            else:
+                pg, _pl, eg, _el = tch_gamma_eta_partials(
+                    gam_g, np.asarray(gam_l, dtype=np.float64))
+                d_w1, d_w2 = pg * d_g, eg * d_g
+            out.append((d_w1, d_w2))
+        return out
 
     def peak_equation_partials(self, ip: int, values: dict[str, float], path: str
                                ) -> list[tuple] | None:
@@ -2254,7 +2322,12 @@ class CompiledModel:
                 d_l = g
             else:
                 d_g2 = g if target == "gauss_fwhm_squared" else 2.0 * f * g
-                floored = gam_g == np.sqrt(_MIN_GAMMA_G2)
+                # under the floor, never on it: a reflection whose Γ_G² sits
+                # on the floor takes g2's own slope, the feasible side the
+                # select in ``gaussian_fwhm`` gives (WP-1955)
+                g2 = self._line_gauss_squared(
+                    ip, values, 0.5 * tt, self._width_terms(ip, values, tt, d)[0])
+                floored = np.asarray(g2) < _MIN_GAMMA_G2
                 d_g = np.where(floored, 0.0, d_g2 / (2.0 * gam_g))
             if self.shape == "voigt":
                 d_w1, d_w2 = fwhm_to_voigt_params(d_g, d_l)

@@ -591,11 +591,13 @@ def _closed(family):
         compiled.set_enabled(was)
 
 
-#: measured where the closing stage fails (2026-10-21)
+#: measured where the closing stage fails (2026-10-21; re-measured 2026-12-19)
 _CLOSING_FAILS = {
-    "lab6": ("0.908 esd on profile.u, not a window: the closing stage is one polish at 1e-3 to "
-             "every printed digit, a second recompile moves u 1 esd and a third 0.002, with the "
-             "high-angle Gaussian variance on the clamp floor (WP-1955)"),
+    "lab6": ("0.55 esd on profile.u, not a window and not the width column: the closing "
+             "answer leaves two used reflections' Gamma_G^2 at -0.6 of the 1e-8 deg^2 "
+             "floor, so the polish drops their LM rows as violated at its start and sends "
+             "them to -2.7e4 of it, chi2 0.25 % lower; a third polish moves nothing "
+             "(WP-1955 task 12)"),
 }
 
 
@@ -619,7 +621,13 @@ def test_the_closing_stage_meets_the_bar(family):
     reflections' Gaussian variance U·tan²θ + V·tanθ + W under the clamp
     floor, where a polish moves U by an esd at any window (``waiting.md``
     § B10, forwarded to WP-1955), so a second recompile moves it 1 esd and a
-    third 0.002.
+    third 0.002.  Re-measured 2026-12-19 (Windows, ``[dev]``), with the width
+    column exact at the floor (WP-1955 task 7): 0.55 esd, and the cause is the
+    rows.  Two used reflections end the closing stage at Γ_G² = −0.6 ε, a row
+    the polish's start violates is dropped
+    (``least_squares.gaussian_width_inequalities``), and the polish takes
+    them to −2.7e4 ε at a χ² 0.25 % lower.  The width column switched off
+    gives 0.555.
     """
     f = _closed(family)
     st, ins = f["structure"], f["instrument"]

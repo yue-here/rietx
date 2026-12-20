@@ -361,6 +361,17 @@ def gaussian_fwhm(theta_deg: np.ndarray, u: float, v: float, w: float,
     ``gauss_fwhm`` equation as its square, a ``gauss_fwhm_squared`` one as it
     stands.  ``None`` leaves the expression as it was.
     """
+    return floor_gaussian_fwhm(gaussian_fwhm_squared(
+        theta_deg, u, v, w, gauss_size, gauss_strain, extra_squared))
+
+
+def gaussian_fwhm_squared(theta_deg: np.ndarray, u: float, v: float, w: float,
+                          gauss_size: float = 0.0, gauss_strain: float = 0.0,
+                          extra_squared=None) -> np.ndarray:
+    """Γ_G²(θ) before the floor: :func:`gaussian_fwhm`'s sum, which may dip
+    under ``_MIN_GAMMA_G2`` or below zero.  The width tangent of the
+    finite-difference peak chain reads it to tell a reflection on the floor
+    from one under it (WP-1955)."""
     xp = get_backend()
     th = xp.radians(theta_deg)
     t = xp.tan(th)
@@ -371,6 +382,12 @@ def gaussian_fwhm(theta_deg: np.ndarray, u: float, v: float, w: float,
     g2 = g2 + gauss_size / (c * c)
     if extra_squared is not None:
         g2 = g2 + extra_squared
+    return g2
+
+
+def floor_gaussian_fwhm(g2):
+    """Γ_G = √g2 with g2 held at ``_MIN_GAMMA_G2`` from below."""
+    xp = get_backend()
     # the floor as a select, never ``maximum`` (WP-1955): at U = V = 0 with W
     # on its floor, g2 sits on the floor exactly, and a traced backend's
     # ``maximum`` gives each side of that tie half the derivative.  The

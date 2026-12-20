@@ -2447,6 +2447,38 @@ def test_a_width_on_its_floor_takes_the_feasible_side(name):
                         cos_min=COSINE_MIN, what=f"{name} on the floor: ")
 
 
+def test_a_gaussian_width_column_does_not_depend_on_its_step():
+    """WP-1955 task 7: a step that moves Γ_G² alone takes the widths'
+    first-order change, so the column is the derivative at any step.
+
+    U = V = 0 and W at 1.5 times the Γ_G² floor put every reflection within
+    a step's reach of it, where Γ_G = √Γ_G² and TCHZ's Γ are curved on the
+    floor's scale.  The peak chain's U, V and W columns at the package's step
+    (1e-12 here) and at a step of 1e-6, which moves Γ_G² by up to 100 times
+    the floor, agree to 6e-11 rel-L2 or better.  As forward differences (the
+    first-order change switched off) they were 2.7e-2, 4.8e-2 and 0.15 apart
+    (2026-12-19, Windows, ``[dev]``).
+    """
+    from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
+    from rietx.optimize.least_squares import _fd_typicals, _peak_chain_column
+
+    model, table, _extras = _state_sharp_widths(uv=0.0, w_floor=1.5 * _MIN_GAMMA_G2)
+    theta = table.x0()
+    values = table.decode(theta)
+    bases = model.derivative_bases(values, None)
+    typ = _fd_typicals(table)
+    labels = list(table.free_paths)
+    for path in ("instrument.profile.u", "instrument.profile.v",
+                 "instrument.profile.w"):
+        c = labels.index(path)
+        own = _peak_chain_column(model, table, bases, theta, values, c, path,
+                                 typical=typ[c])
+        wide = _peak_chain_column(model, table, bases, theta, values, c, path,
+                                  typical=1.0)
+        rel = np.linalg.norm(wide - own) / np.linalg.norm(own)
+        assert rel < 1e-9, f"{path}: the column moved {rel:.2e} with its step"
+
+
 @pytest.mark.parametrize("config", CONFIG_PARAMS)
 def test_axial_columns_are_not_silently_fd_routed(config):
     """``axial_ok`` False sends the axial columns to plain FD, and autodiff *at*
@@ -3099,7 +3131,17 @@ def _forward_richardson(model, table, theta):
     """The right derivative, the side the package differences on: one-sided
     second-order quotients at h/2 and h, combined to O(h³).  Returns it with
     the same combination at h and 2h, the oracle's own error; the quotient at
-    h serves both."""
+    h serves both.
+
+    h is the column's :func:`fd_step` times the scale in
+    :data:`_ORACLE_SCALES` whose own error is least, per column.  At the
+    package's own step alone the oracle did not converge in two places
+    (WP-1955, 2026-12-19): on SRM 660c, ``profile.u`` and ``profile.v`` move
+    a reflection's Γ_G² off the 1e-8 deg² floor by about 0.7 of it, where the
+    √ and TCHZ's Γ are curved, and the oracle's own error was 3.9e-3; on
+    cpd-1a, corundum's ``gauss_size`` and ``gauss_strain`` sit on their bound
+    of 0 with a step of 1e-12, and rounding put the quotient 4e-4 and 1e-4
+    off the one converged at 1000 times the step."""
     from rietx.optimize.least_squares import _fd_typicals as typicals_of
 
     residual = _make_residual(model, table)
@@ -3112,35 +3154,30 @@ def _forward_richardson(model, table, theta):
         t2[c] += 2.0 * h
         return (-3.0 * r0 + 4.0 * residual(t1) - residual(t2)) / (2.0 * h)
 
+    def combined(c, h):
+        q = {s: one_sided(c, s * h) for s in (0.5, 1.0, 2.0)}
+        col = (4.0 * q[0.5] - q[1.0]) / 3.0
+        col_2h = (4.0 * q[1.0] - q[2.0]) / 3.0
+        n = np.linalg.norm(col)
+        return (np.linalg.norm(col_2h - col) / n if n > 0.0 else 0.0), col, col_2h
+
     cols, cols_2h = [], []
     for c in range(len(theta)):
         h = fd_step(theta[c], typ[c])
-        q = {s: one_sided(c, s * h) for s in (0.5, 1.0, 2.0)}
-        cols.append((4.0 * q[0.5] - q[1.0]) / 3.0)
-        cols_2h.append((4.0 * q[1.0] - q[2.0]) / 3.0)
+        _own, col, col_2h = min((combined(c, s * h) for s in _ORACLE_SCALES),
+                                key=lambda t: t[0])
+        cols.append(col)
+        cols_2h.append(col_2h)
     return np.column_stack(cols), np.column_stack(cols_2h)
 
 
-#: measured where the protocol answer fails, 2026-10-21 (macOS arm64, [dev])
-_FD_ANSWER_FAILS = {
-    "lab6": ("the answer holds Gamma_G^2 on the 1e-8 deg^2 floor at the Ka2 line "
-             "near 149.7 deg (CONSTRAINT_ACTIVE), where the Gaussian FWHM is curved "
-             "on the scale of the floor itself and a step of FD_STEP*|u| moves "
-             "Gamma_G^2 by about 0.7 of it: profile.u's column is 2.2e-2 off the "
-             "right derivative (oracle's own 4.9e-4), the answer shift 0.018 esd on "
-             "profile.y, the esd ratio 0.38 %"),
-    "cpd1a": ("corundum's reflections past 150 deg sit on the Gamma_G^2 floor too, "
-              "and there even the oracle does not converge: gauss_strain's column is "
-              "1.5e-2 off it and the oracle 1.6e-2 off itself, while the flat "
-              "gauss_size/w direction turns that into 100 esd and an esd ratio of 2"),
-}
+#: the multiples of a column's own step :func:`_forward_richardson` tries,
+#: from the scale where a width's √ is curved to the scale where rounding is
+_ORACLE_SCALES = (1e3, 1e2, 10.0, 1.0, 0.1, 0.01)
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("family", [
-    pytest.param(f, marks=([pytest.mark.xfail(strict=True, reason=_FD_ANSWER_FAILS[f])]
-                           if f in _FD_ANSWER_FAILS else []))
-    for f in ("lab6", "fap", "cpd1a", "nac")])
+@pytest.mark.parametrize("family", ["lab6", "fap", "cpd1a", "nac"])
 def test_fd_columns_hold_at_every_protocol_answer(family, monkeypatch):
     """The same bound at four families' protocol answers, and what it does to
     the answer.
@@ -3155,14 +3192,24 @@ def test_fd_columns_hold_at_every_protocol_answer(family, monkeypatch):
     1.8e-6 and 1.0e-6 on the worst column, 3.3e-5 and 8.2e-6 esd, esd ratios
     2.8e-6 and 1.1e-6.
 
-    SRM 660c and cpd-1a fail where a reflection sits on the Γ_G² floor
-    (``caglioti._MIN_GAMMA_G2``), which their answers reach at the
-    high-angle end.  No step fixes it: at 1e-8 SRM 660c's column error falls
-    to 2.1e-4, but a polish from its answer at 1e-8 or at 5e-7 stops 1.2
-    plain esd away on ``profile.u`` with χ² 0.25 % higher, as a floor of
-    1e-10 does, while ×2 on the step moves it 0.2 esd and ×1.01 on the
-    floor 2e-4 esd.  The answer at that face is not set by the step.
+    SRM 660c and cpd-1a were strict xfails until WP-1955 (2026-12-19).  On
+    SRM 660c the answer puts a high-angle reflection's Γ_G² within a few ε of
+    ``caglioti._MIN_GAMMA_G2``, where the step on ``profile.u`` moved it by
+    about 0.7 ε, and the width's √ and TCHZ's Γ are curved on that scale:
+    the column was 5.4e-2 off the right derivative and the answer shift 0.046
+    esd.  On cpd-1a corundum's ``gauss_size`` and ``gauss_strain`` sit on
+    their bound of 0, the step is 1e-12, and rounding moved the column by
+    7.7e-6, which the near-flat ``gauss_size``/``w`` direction turned into
+    an esd ratio of 6.9e5.  A step that moves Γ_G² alone now takes the
+    widths' first-order change
+    (:meth:`~rietx.model.forward.CompiledModel.gauss_step_widths`): 1.9e-4 on
+    SRM 660c's worst column (the cell), 4.7e-4 esd, esd ratio 2.5e-5;
+    cpd-1a 2.6e-6, 3.5e-5 esd, 1.1e-5 (Windows, ``[dev]``).  The oracle
+    takes its step per column off a ladder (:func:`_forward_richardson`),
+    since at the package's own step it did not converge in either place.
 
+    Made to fail on 2026-12-19: the first-order change switched off failed
+    SRM 660c and cpd-1a against this oracle, with the numbers above.
     Made to fail on 2026-10-21: ``FD_STEP`` patched to 1e-4 failed FAP and
     NAC.
     """

@@ -1764,6 +1764,20 @@ def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
                         1.0)
 
 
+#: the rows Γ_G² is affine in: a step moving only these (and named variables,
+#: which the forward model never reads) moves only the Gaussian width
+_GAUSS_WIDTH_ROW = re.compile(
+    r"instrument\.profile\.[uvw]$|phases\.\d+\.gauss_(size|strain)$")
+
+
+def _moves_gauss_only(moved: "list[str]") -> bool:
+    """Whether a step that moved the physical rows ``moved`` (named variables
+    left out) moved Γ_G² and nothing else.  Such a step takes the widths'
+    first-order change (:meth:`~rietx.model.forward.CompiledModel.gauss_step_widths`)
+    in place of their difference (WP-1955)."""
+    return bool(moved) and all(_GAUSS_WIDTH_ROW.match(q) for q in moved)
+
+
 def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                    values_p: dict[str, float], h: float, path: str,
                    intensities: list[np.ndarray] | None,
@@ -1777,7 +1791,9 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
     coordinate the caller moved; ``path`` names the column in the
     ``profile_derivs=False`` error.  Given the base ``values``, a step that
     moves only a Stephens block takes the √'s derivative in place of its
-    secant (:func:`_strain_tangent`).
+    secant (:func:`_strain_tangent`), and a step that moves only Γ_G² takes
+    the widths' first-order change in place of their difference
+    (:func:`_moves_gauss_only`, WP-1955).
     """
     if path.startswith("instrument.profile.box_") and not model.box:
         # a box coefficient on a model compiled with the term off: the
@@ -1786,6 +1802,9 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
             f"{path!r} is a free column, but the monochromator box term was "
             f"compiled off; compile with moving_paths naming it (WP-2324)")
     parts = []
+    moved = (None if values is None else
+             [q for q, v in values_p.items()
+              if values.get(q) != v and not is_variable_path(q)])
     for ip in affected:
         tangent = (None if values is None
                    else _strain_tangent(model, ip, values, values_p))
@@ -1835,6 +1854,14 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 # magnetic family is indexed by its own reflections
                 c_g = c_g * tangent[lay.k]
                 c_e = c_e * tangent[lay.k]
+            if moved is not None and _moves_gauss_only(moved):
+                # WP-1955: a step moving Γ_G² alone takes the widths' first
+                # order change, never their secant
+                steps = model.gauss_step_widths(ip, values, values_p,
+                                                component=component)
+                with np.errstate(invalid="ignore"):
+                    c_g = np.where(pair, pp.inten * (lay.gather(steps, 0) / h), 0.0)
+                    c_e = np.where(pair, pp.inten * (lay.gather(steps, 1) / h), 0.0)
             terms = []
             if np.any(d_i != 0.0):
                 terms.append((d_i, pp.omega))
@@ -2917,6 +2944,9 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
     moved, rows, P = _batched_decode(table, theta, batch, hs)
     at = {int(r): i for i, r in enumerate(rows)}
     paths = [table.entries[int(r)].path for r in rows]
+    gauss_only = [_moves_gauss_only([paths[at[int(r)]] for r in moved[k]
+                                     if not is_variable_path(paths[at[int(r)]])])
+                  for k in range(len(batch))]
 
     affected = [_affected_phases(model, *identities[c][:2]) for c in batch]
     by_phase: dict[int, list[int]] = {}
@@ -2976,6 +3006,17 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                         tail1 = _gather_columns(
                             lay, [(t,) for t in tails], 0, len(ks))
                         c_b = np.where(pair, pp.inten * ((tail1 - pp.tail) / h), 0.0)
+                # WP-1955: the Gaussian width's tangent, on the columns that
+                # move Γ_G² alone, as :func:`_peak_chain_at` takes it
+                gauss = [j for j, k in enumerate(ks) if gauss_only[k]]
+                if gauss:
+                    steps = model.gauss_step_widths(ip, values, batch_values,
+                                                    component=component)
+                    with np.errstate(invalid="ignore"):
+                        for slot, c_x in ((0, c_g), (1, c_e)):
+                            step = _gather_columns(lay, steps, slot, len(ks))
+                            c_x[gauss] = np.where(
+                                pair[gauss], pp.inten * (step[gauss] / h[gauss]), 0.0)
                 for j, k in enumerate(ks):
                     blocks[ip, component, k] = (
                         pp, d_i[j], c_p[j], c_g[j], c_e[j],

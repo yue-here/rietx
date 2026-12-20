@@ -112,6 +112,12 @@ when U and V are both zero beside W on its floor. It is the only other
   (U, V, W and scale free) both drivers stay under the floor on 20 of 20
   reflections at χ² 6.34 against 1.01 from the true start, a stall rather than
   a hinge the fit exploits, which is why 1467 left the floor alone.
+  *Superseded in part 2026-12-19 (Windows, `[dev]`, main `6ebd019f7`):* cpd-1a's
+  answer has no reflection near the floor (least Γ_G² 4.8e-3 deg²). Its
+  failure was corundum's `gauss_size` and `gauss_strain` on their bound of 0,
+  differenced at a step of 1e-12. SRM 660c's least used Γ_G² was 2.2 ε, not
+  on the floor. The closing stage's gap is the dropped rows of task 12, and
+  the width column does not move it (0.555 esd before task 7, 0.553 after).
 
 ### Inherited
 
@@ -221,10 +227,28 @@ when U and V are both zero beside W on its floor. It is the only other
       APS 11-BM Si 640c), no row moved by more than 6e-4 plain esd; the
       columns meet jax to 2.4e-6 at 0.001-0.005 and 4e-9 under the cap. No
       constant changed. The 2026-12-14 (second session) entry has the numbers.
-- [ ] The Gaussian-width floor (Context, from WP-1467): the FD width column
+- [x] The Gaussian-width floor (Context, from WP-1467): the FD width column
       at `caglioti._MIN_GAMMA_G2` and the strict xfails that cite this WP
       (`test_fd_columns_hold_at_every_protocol_answer` on lab6 and cpd1a,
       `test_window_domain.py::test_the_closing_stage_meets_the_bar[lab6]`).
+      Landed 2026-12-19 (PR #2397): a peak-chain step that moves Γ_G² alone
+      (U, V, W, `gauss_size`, `gauss_strain`) takes the widths' first-order
+      change, `CompiledModel.gauss_step_widths`, in place of their
+      difference, on the per-column, chained and batched paths. Both FD
+      xfails pass. The closing-stage one stays, with a different cause
+      (task 12). The 2026-12-19 entry has the numbers.
+- [ ] The Gaussian-width rows LM drops (found by task 7, 2026-12-19). SRM
+      660c's closing answer leaves two used reflections at Γ_G² = −0.6 ε.
+      `gaussian_width_inequalities` drops a row the start violates, so a
+      polish from there sends those two to −2.7e4 ε, the clamp holding their
+      width at the floor, at a χ² 0.25 % lower and 0.53 esd on `profile.u`.
+      That is the strict xfail
+      `test_window_domain.py::test_the_closing_stage_meets_the_bar[lab6]`.
+      Find where the first violation arises (the rows sit at the stage's
+      frozen angles while the cell moves). Candidate remedy: hold a violated
+      row at its start value instead of dropping it. It moves SRM 660c's
+      `profile.u` by about half an esd, a fitted number on a shipped
+      acceptance row, so the remedy goes to Yue before it lands.
 - [x] `Refinement.suggest` scores an aperture on zero from its exact,
       nearly zero column, while a stage freeing it now starts at 0.02.
       Measure whether it should score from the lifted state, as it does a
