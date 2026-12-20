@@ -1,6 +1,6 @@
 # WP-1945 — the peak-chain columns of a Jacobian built in one pass per phase
 
-Milestone: unscheduled · Status: ✅ 2026-12-20 — closed at the measured gain: every column bit-identical, the fit 1.06-1.12× faster against the 1.2× this WP set (PRs #1603, #2202, #PRNUM)
+Milestone: unscheduled · Status: ✅ 2026-12-20 — closed at the measured gain: every column bit-identical, the fit 1.06-1.12× faster against the 1.2× this WP set (PRs #1603, #2202, #2417)
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 1938 soft (it rewrites `decode` and the FD step that tasks 3-5 batch; task 1 needs nothing)
 
@@ -277,7 +277,7 @@ main's own range.
 
 ## Handover log
 
-### 2026-12-20 (2nd session) — closed at the measured gain (PR #PRNUM)
+### 2026-12-20 (2nd session) — closed at the measured gain (PR #2417)
 
 This WP is closed. A Jacobian builds its width, position-shift and cell columns
 once per phase, every column the same bytes as before, and the fit is 1.06-1.12×
