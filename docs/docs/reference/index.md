@@ -8,6 +8,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The command line](cli.md) gives each `rietx` subcommand with its options, its output and its routes.
 - [Patterns and structures](data.md) gives the fields of `PatternData`, `Structure`, `Phase`, `Cell`, `Atom` and `Parameter`.
 - [The instrument](instrument.md) gives the fields of `Instrument`: its constructors, the X-ray, neutron and time-of-flight sources, the geometry, the peak width, the background and declared extra peaks.
+- [Background models](background.md) gives the fields of the four background models: a Chebyshev polynomial, a P-spline, a measured curve plus a polynomial, and a manual background through points you place.
 - [Pattern files](pattern-files.md) gives the formats `read_pattern` opens, where each takes its esds, and what each reader repairs, reports or refuses, time-of-flight banks included.
 - [Structure files](structure-files.md) gives what a CIF and a magnetic CIF read and write, and how a magnetic phase crosses to and from TOPAS and FullProf.
 - [Instrument files](instrument-files.md) gives the instrument profile, the GSAS-I `.prm` and `.iparm` and the GSAS-II `.instprm`, with what each reader converts and refuses.
@@ -47,6 +48,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The refinement history](history.md) gives the fields of a history node, the actions that commit one, what a checkout restores, the queries on a tree and the format of the `history.jsonl` log.
 - [Names in other programs](foreign-names.md) gives each parameter's name in GSAS-II, GSAS, TOPAS and FullProf.
 - [The GUI panel by panel](gui-guide.md) says what each panel of `rietx gui` is for.
+- [The GUI's menus and action bar](gui-menus.md) gives the top bar, the File menu, Settings and the action bar.
 - [The GUI's workflows](gui-workflows.md) walks the Peaks and indexing and Series workflows step by step.
 - [The GUI as a text document and a wire](gui-power.md) gives the `.rxt` grammar, the keyboard, the command palette and the HTTP routes.
 - [Calling rietx from a program](programs.md) gives the exceptions and answer types a program meets, an answer's JSON form and each arm of `capabilities()`.
@@ -63,6 +65,7 @@ api-types
 cli
 data
 instrument
+background
 pattern-files
 structure-files
 instrument-files
@@ -103,6 +106,7 @@ figures
 history
 foreign-names
 gui-guide
+gui-menus
 gui-workflows
 gui-power
 programs

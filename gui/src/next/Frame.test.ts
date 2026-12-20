@@ -10,6 +10,8 @@ const PROJECT = { path: "/tmp/fap.rex", name: "fap", doc: { mode: "rietveld", ui
 let project: any = PROJECT;
 let run: any = { state: "idle", run: {} };
 let fit: any = null;
+/** the person's stored settings, `GET /api/settings`'s `ui` */
+let settingsUi: any = {};
 const patchSettings = vi.fn(async (_ui: unknown) => ({}));
 const patchProject = vi.fn(async (patch: any) => ({
   ...project, doc: { ...project.doc, ui: { ...project.doc.ui, ...(patch.ui ?? {}) } } }));
@@ -25,7 +27,7 @@ const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; },
   api: {
-    settings: async () => ({ ui: {} }),
+    settings: async () => ({ ui: settingsUi }),
     patchSettings: (ui: any) => patchSettings(ui),
     patchProject: (patch: any) => patchProject(patch),
     version: async () => ({ package_version: "9.9.9" }),
@@ -62,6 +64,7 @@ vi.mock("../lib/stream", async (original) => ({
 }));
 
 import Frame from "./Frame.svelte";
+import { numberFormat } from "../lib/prefs.svelte";
 
 let app: ReturnType<typeof mount> | null = null;
 
@@ -81,6 +84,7 @@ const byLabel = (label: string) =>
 
 beforeEach(() => {
   project = PROJECT;
+  settingsUi = {};
   run = { state: "idle", run: {} };
   fit = null;
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -99,7 +103,7 @@ describe("the top bar", () => {
     const bar = document.querySelector("header.topbar")!;
     const names = [...bar.querySelectorAll("button")].map(
       (b) => b.getAttribute("aria-label") ?? b.textContent!.replace(/\s+/g, " ").trim());
-    expect(names).toEqual(["Hide the graphs", "Refinement", "fap▾", "Settings", "Hide the model"]);
+    expect(names).toEqual(["Hide the graphs", "Refinement", "fap", "Settings", "Hide the model"]);
     expect(bar.textContent).not.toContain("rietx");
   });
 
@@ -112,15 +116,20 @@ describe("the top bar", () => {
     expect(byLabel("Show the console")!.disabled).toBe(true);
   });
 
-  it("frames the start screen with no project, without the wordmark or the version", async () => {
+  // Yue, 2026-12-17: "it's okay to have the lockup and the version number on
+  // the start screen", amending the 2026-11-10 ruling as WP-2214 row 213 read it
+  it("frames the start screen with no project, headed by the lockup and the version", async () => {
     project = null;
     await boot();
     const start = document.querySelector('section[aria-label="Start"]')!;
     expect(start).not.toBeNull();
     expect(document.querySelector('section[aria-label="Graphs"]')).toBeNull();
     expect(start.textContent).toContain("New project…");
-    expect(start.textContent).not.toContain("9.9.9");
-    expect(start.querySelector(".wordmark")).toBeNull();
+    const brand = start.querySelector(".left .brand")!;
+    expect(brand.querySelector('[role="img"][aria-label="rietx"] svg[viewBox="0 0 32 32"]')).not.toBeNull();
+    expect(brand.textContent).toContain("Version 9.9.9");
+    // above New project…, as the prototype draws it
+    expect(brand.nextElementSibling!.textContent).toBe("New project…");
   });
 });
 
@@ -168,6 +177,83 @@ describe("the panels", () => {
     model.querySelector<HTMLElement>(".grip")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     for (let i = 0; i < 4; i++) await tick();
     expect(patchProject).toHaveBeenCalledWith({ ui: { side_width: null } });
+  });
+
+  // the first GUI kept its shut Console as 26 px, which drew the tab row over
+  // the status bar (Yue, 2026-12-19, WP-2387)
+  it("open at the default height where the project keeps less than the floor", async () => {
+    project = { ...PROJECT, doc: { ...PROJECT.doc, ui: { console_height: 26 } } };
+    await boot();
+    byLabel("Show the console")!.click();
+    flushSync();
+    expect(document.querySelector<HTMLElement>("section.bottom")!.style.flex).toBe("0 0 200px");
+  });
+
+  it("maximise the bottom panel, which keeps the choice while hidden and keeps the action bar", async () => {
+    await boot();
+    patchProject.mockClear();
+    byLabel("Show the console")!.click();
+    flushSync();
+    const app = () => document.querySelector(".app")!;
+    byLabel("Maximise the panel")!.click();
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(true);
+    expect(document.querySelector(".app .actions button.refine")).not.toBeNull();
+    key("j");
+    expect(app().classList.contains("filled")).toBe(false);
+    key("j");
+    expect(app().classList.contains("filled")).toBe(true);
+    byLabel("Restore the panel")!.click();
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(false);
+    // a double click on the row's empty part, never on a tab
+    const strip = document.querySelector<HTMLElement>("section.bottom .tabs")!;
+    strip.querySelector(".tab")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(false);
+    strip.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(true);
+    // a size asked for in this window, never written to the project
+    expect(patchProject).not.toHaveBeenCalled();
+  });
+
+  it("come back from under a maximised panel when one is asked for", async () => {
+    await boot();
+    const app = () => document.querySelector(".app")!;
+    byLabel("Show the console")!.click();
+    flushSync();
+    for (const [digit, label] of [["1", "Show the graphs"], ["2", "Show the model"]]) {
+      byLabel("Maximise the panel")!.click();
+      flushSync();
+      expect(byLabel(label)!.disabled).toBe(false);
+      key(digit);
+      expect(app().classList.contains("filled")).toBe(false);
+      expect(byLabel("Hide the graphs")).not.toBeNull();
+      expect(byLabel("Hide the model")).not.toBeNull();
+    }
+  });
+
+  // the covered graph stays mounted, so its menus' rows must leave the palette
+  // by themselves: saved from there, its picture had no width
+  it("keep a covered graph's rows out of the palette", async () => {
+    await boot();
+    const graphRows = () => {
+      key("k");
+      const found = [...document.querySelectorAll(".panel li .label")]
+        .filter((e) => e.textContent!.startsWith("Pattern graph: ")).length;
+      key("k");
+      return found;
+    };
+    expect(graphRows()).toBeGreaterThan(0);
+    byLabel("Show the console")!.click();
+    flushSync();
+    byLabel("Maximise the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBe(0);
+    byLabel("Restore the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBeGreaterThan(0);
   });
 
   it("keep a dragged width with the project once the drag ends, not per pixel (row 251)", async () => {
@@ -368,7 +454,7 @@ describe("the palette and the keys", () => {
       "Workflow: Series",
       // every command (WP-2214 row 242): the first GUI's that had no home yet,
       // each tab, the File menu's rows and the shown graph's menus
-      "Refine as ticked", "Run indexing", "Show the history", "Show the Text tab",
+      "Refine together", "Run indexing", "Show the history", "Show the Text tab",
       "Show the Parameters tab", "Show the Pattern graph", "Edit the instrument…",
       "File: Open…", "File: Save a copy…", "File: Close project",
       "Pattern graph: Show only the data", "Pattern graph: Copy image"]));
@@ -415,16 +501,73 @@ describe("Settings", () => {
     await boot();
     key(",");
     const dlg = document.querySelector('[role="dialog"]')!;
-    expect([...dlg.querySelectorAll('[role="radio"]')].map((b) => b.textContent))
+    const theme = dlg.querySelector('[role="radiogroup"][aria-label="Theme"]')!;
+    expect([...theme.querySelectorAll('[role="radio"]')].map((b) => b.textContent))
       .toEqual(["Match system", "Light", "Dark"]);
     expect(dlg.textContent).toContain("rietx 9.9.9");
-    dlg.querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
+    theme.querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
     flushSync();
     expect(patchSettings).toHaveBeenCalledWith({ theme: "dark" });
     expect(document.documentElement.dataset.theme).toBe("dark");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     flushSync();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+// Built on Yue's note of 2026-12-17 ("look into the density and the number
+// format"): the dialog the maintainer ruled on 2026-11-07, as the prototype
+// draws it, each choice the person's and defaulting to today's look
+describe("Settings' Density and Numbers", () => {
+  function group(label: string) {
+    return document.querySelector(`[role="dialog"] [role="radiogroup"][aria-label="${label}"]`)!;
+  }
+  function pressed(label: string) {
+    return group(label).querySelector('[aria-checked="true"]')!.textContent;
+  }
+
+  afterEach(() => {
+    numberFormat.value = "sci";
+    delete document.documentElement.dataset.density;
+  });
+
+  it("offer the prototype's stops, today's look checked when nothing is stored", async () => {
+    await boot();
+    key(",");
+    expect([...group("Density").querySelectorAll('[role="radio"]')].map((b) => b.textContent))
+      .toEqual(["Reading", "Default", "Compact"]);
+    expect([...group("Numbers").querySelectorAll('[role="radio"]')].map((b) => b.textContent))
+      .toEqual(["Scientific when small or large", "Plain"]);
+    expect(pressed("Density")).toBe("Default");
+    expect(pressed("Numbers")).toBe("Scientific when small or large");
+    expect(document.documentElement.dataset.density).toBe("default");
+    expect(numberFormat.value).toBe("sci");
+  });
+
+  it("apply a choice at once and keep it with the person's settings, as the theme is", async () => {
+    await boot();
+    key(",");
+    group("Density").querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
+    flushSync();
+    expect(document.documentElement.dataset.density).toBe("compact");
+    expect(patchSettings).toHaveBeenCalledWith({ density: "compact" });
+    group("Numbers").querySelectorAll<HTMLButtonElement>('[role="radio"]')[1].click();
+    flushSync();
+    expect(numberFormat.value).toBe("plain");
+    expect(patchSettings).toHaveBeenCalledWith({ numbers: "plain" });
+    expect(pressed("Numbers")).toBe("Plain");
+  });
+
+  it("start from what the person chose last time", async () => {
+    settingsUi = { density: "reading", numbers: "plain" };
+    await boot();
+    expect(document.documentElement.dataset.density).toBe("reading");
+    expect(numberFormat.value).toBe("plain");
+    settingsUi = { density: "huge", numbers: 3 };
+    unmount(app!);
+    await boot();
+    expect(document.documentElement.dataset.density).toBe("default");
+    expect(numberFormat.value).toBe("sci");
   });
 });
 

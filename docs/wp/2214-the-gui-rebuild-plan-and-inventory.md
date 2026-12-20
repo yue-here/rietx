@@ -292,7 +292,7 @@ or the instrument's settings in a dialog. That split is flagged row 1.
 | 125 | Change the space group, with its preview card | Structure column | the phase band's ⋯ › Change space group…, a dialog holding the preview | interaction rule 11 (offer the candidates) | 1 |
 | 126 | The symmetry summary | Structure column | the space group typeset in the phase band; the folded held line | the maintainer, 2026-11-06 | |
 | 127 | The cell, the scale, size and strain | Structure column | the Parameters tab | prototype | |
-| 128 | An atom's label and species | atom table | shown in its atom row; changed from the row's context menu (Rename…, Change species…) | the maintainer, 2026-11-07 (label and species locked in the row) | 1 |
+| 128 | An atom's label and species | atom table | typed in its atom row, pending until Apply (WP-2388; from 2026-11-11 to 2026-12-19 the row's context menu held Rename… and Change species…) | the maintainer, 2026-12-19: "Would it be better to just make these editable fields?"; his note of 2026-11-07 asked for the padlock and for both columns to show, not for the names to be locked | 1 |
 | 129 | x, y, z solved onto the site, occupancy, Biso | atom table | the Parameters atom table | prototype | |
 | 130 | Anisotropic ADPs and the U^ij expander | atom table | the atom's context menu › Anisotropic ADPs; the U^ij rows open under the atom | interaction rule 12 | 1 |
 | 131 | Remove an atom; add an atom | atom table | the atom's context menu › Delete, or Delete on a selected row; the phase band's ⋯ › Add atom…, a popover | interaction rule 12 | 1 |
@@ -418,7 +418,7 @@ frame as they are.
 | # | Feature | Today | Home | Rests on | F |
 |---|---|---|---|---|---|
 | 212 | The start screen | Start | kept | WP-2131 | |
-| 213 | Its wordmark and version | Start | removed | the maintainer, 2026-11-10 | 4 |
+| 213 | Its wordmark and version | Start | ~~removed~~ kept: the lockup (mark and wordmark) and the version head the left column, as the prototype draws them; the version stays in Settings too | the maintainer, 2026-11-10; **amended 2026-12-17** (Yue: "I think it's okay to have the lockup and the version number on the start screen"; WP-2378) | 4 |
 | 214 | New project…, Open…, Back to the project | Start | kept | WP-2131 | |
 | 215 | Manual and Tutorials links | Start | kept | WP-2131 | |
 | 216 | Recent projects, their ⋯ and right-click menus, Locate… | Start | kept | WP-2131 | |

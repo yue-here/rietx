@@ -8,7 +8,7 @@
  * with a size, for the same reason. No verdict rides on either (round 12,
  * call 11): the step prints the size and stops.
  */
-import { formatValue } from "../lib/table";
+import { numText } from "../lib/numslot";
 import type { DirectionGap, SeriesEntry, SeriesStep, Trace, Trajectory } from "../lib/series";
 
 /** What the Results step reads off `GET /api/series/result`. */
@@ -165,7 +165,7 @@ export function valueGroups(a: SeriesAnswer, at: number | null): ValueGroup[] {
     const v = k >= 0 ? t.value[k] : null;
     g.rows.push({
       path: t.path, name: leafOf(t.path), count: t.labels.length, n,
-      value: v == null || !Number.isFinite(v) ? "" : formatValue(v, t.stderr[k]),
+      value: v == null || !Number.isFinite(v) ? "" : numText(v, t.stderr[k], false),
     });
   }
   return groups;

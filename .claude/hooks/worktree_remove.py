@@ -2,11 +2,34 @@
 """WorktreeRemove hook: the twin of worktree_create.py.
 
 Claude Code calls it when a worktree it created through the create hook is to
-go — at session exit on the user's say-so, or when a subagent finishes.  The
+go — at session exit on the user's say-so, through ``ExitWorktree``, or when the
+desktop app archives a session (never when a subagent finishes).  The
 tree goes; the **branch stays**, because a branch is the only record of work
 not yet pushed and deleting it is the user's call (``git branch -d`` when the
 PR has merged).  Never blocks: Claude Code ignores this hook's exit code, so
 a failure is printed and left for ``git worktree prune``.
+
+**On Windows the first attempt can fail half-way, so the hook retries** (WP-2385).
+The desktop app removes the tree while the session's shell still sits in it, and
+Windows refuses to delete a directory a live process uses.  ``git worktree remove
+--force`` then deletes git's record and the files, fails on the directory with
+"Permission denied", and from then on calls the path "not a working tree".  So
+the retry deletes the directory itself, and only one this hook saw git list as a
+worktree under ``.claude/worktrees/`` when it started: a path from the payload
+that git never listed is left alone, whatever it holds.
+
+**The two hosts start this hook in different places** (WP-2385, measured 2026-12-20).
+The desktop app runs it from the main checkout, through ``cmd.exe`` (its code,
+app 19.39161.4.0).  The CLI runs it in the session's current directory, which is
+the tree being removed, or a folder inside it once the PowerShell tool has moved
+there.  Three consequences.  The tree is the payload's ``worktree_path``, which
+both hosts send; its ``cwd`` is the main checkout in the app.  The script is
+named through ``${CLAUDE_PROJECT_DIR}`` in the exec form of ``settings.json``
+(a ``command`` plus ``args``), which both hosts substitute without a shell, so
+no folder inside the tree can lose it.  And the hook moves to the main checkout
+before it deletes anything, since Windows refuses to delete a directory that is
+any live process's working directory, this one's included.  A Git Bash parent,
+which the shell form adds, would hold the tree the same way.
 
 The tree's **WP claim** needs no cooperation from here and gets none:
 ``wp_claim.read_claims`` drops any claim whose worktree is gone, so this hook
@@ -19,28 +42,90 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+# Under the 60 s timeout settings.json gives this hook.  The shell that held the
+# tree exited about a second after the app's removal (measured 2026-12-19).
+RETRY_SECONDS = 20.0
+
+
+def _key(path: str | Path) -> str:
+    return os.path.normcase(str(Path(path).resolve()))
+
+
+def _listed(root: Path, path: Path) -> bool:
+    out = subprocess.run(
+        ["git", "-C", str(root), "worktree", "list", "--porcelain"],
+        capture_output=True, encoding="utf-8", errors="replace",
+    ).stdout
+    want = _key(path)
+    return any(_key(line[len("worktree "):]) == want for line in out.splitlines() if line.startswith("worktree "))
+
+
+def _main_checkout(start: Path) -> Path:
+    """The main checkout, which git lists first from any of its trees.
+
+    ``CLAUDE_PROJECT_DIR`` is the tree itself in a session started with ``claude -w``."""
+    out = subprocess.run(
+        ["git", "-C", str(start), "worktree", "list", "--porcelain"],
+        capture_output=True, encoding="utf-8", errors="replace",
+    ).stdout
+    first = next((line for line in out.splitlines() if line.startswith("worktree ")), "")
+    return Path(first[len("worktree "):]) if first else start
 
 
 def main() -> int:
     payload = json.loads(sys.stdin.buffer.read())
-    path = payload.get("path") or payload.get("cwd")
-    if not path:
-        print("worktree_remove: no path in payload", file=sys.stderr)
+    raw = payload.get("worktree_path")
+    if not raw:
+        print("worktree_remove: no worktree_path in payload", file=sys.stderr)
         return 0
-    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    proc = subprocess.run(
-        ["git", "-C", str(root), "worktree", "remove", "--force", str(path)],
-        capture_output=True, encoding="utf-8", errors="replace",
-    )
-    if proc.returncode != 0:
-        print(f"worktree_remove: {proc.stderr.strip()}", file=sys.stderr)
+    path = Path(raw)
+    start = Path.cwd()
+    root = _main_checkout(Path(os.environ.get("CLAUDE_PROJECT_DIR") or start))
+    os.chdir(root)
+    if not _listed(root, path):
+        if path.exists():
+            print(f"worktree_remove: {path} is not a git worktree; left alone", file=sys.stderr)
+        return 0
+    ours = Path(_key(root / ".claude" / "worktrees")) in Path(_key(path)).parents
+    # Started inside the tree, a parent that started this hook there (the Git Bash of a
+    # shell-form command) holds it until this hook exits, so waiting cannot help.  The
+    # CLI removed the empty folder git left once the hook had exited (2026-12-20).
+    inside = Path(_key(path)) in (Path(_key(start)), *Path(_key(start)).parents)
+
+    deadline = time.monotonic() + (0.0 if inside else RETRY_SECONDS)
+    error = ""
+    while True:
+        if _listed(root, path):
+            proc = subprocess.run(
+                ["git", "-C", str(root), "worktree", "remove", "--force", str(path)],
+                capture_output=True, encoding="utf-8", errors="replace",
+            )
+            error = proc.stderr.strip()
+        elif ours:
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            break
+        if not path.exists():
+            if _listed(root, path):
+                subprocess.run(["git", "-C", str(root), "worktree", "prune"], capture_output=True)
+            return 0
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(1)
+    print(f"worktree_remove: {path} is still there: {error}", file=sys.stderr)
     return 0
 
 
 if __name__ == "__main__":
+    # A Windows pipe is cp1252, and these hooks print ⚠ and em dashes (WP-2385).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         sys.exit(main())
     except Exception as exc:
