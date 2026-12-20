@@ -1,8 +1,7 @@
 # WP-2399 — The space-group dialog filters by crystal system and centring
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-20 — built in PR #2405; the look waits on the maintainer
+Milestone: gui-overhaul · Status: ✅ 2026-12-20 — two filters and a search that reads crystal systems; the maintainer approved the look; PR #2405
 Depends on: —
-Priority: P3 2026-12-20 — a view over what the list already holds; typing part of a symbol is the workaround
 
 ## Goal
 
@@ -80,7 +79,8 @@ today.
 - [x] The two filters in the dialog, with the opening text and Enter handled as above
 - [x] Vitest, a real-click browser check (row 125 of `tests/test_gui_inventory_browser.py`), and
       the manual's line in `gui-guide.md`. CI's bot rebuilds the dist on merge
-- [ ] The look goes to the maintainer (a visual choice is his)
+- [x] The look goes to the maintainer (a visual choice is his). *Approved 2026-12-20:* "Looks
+      right", on round 2
 - [x] Skill: none. The agent skill drives the Python API, and this is a dialog
 
 ## Acceptance
@@ -100,6 +100,15 @@ npm --prefix gui test && npm --prefix gui run check
   hexagonal and rhombohedral axes.
 
 ## Handover log
+
+### 2026-12-20 (4th session) — closed: the look is approved
+
+The maintainer approved round 2 of the dialog ("Looks right"), so every task is done and the work
+package closes. A person can find a space group by its crystal system and centring as well as by
+its number or symbol.
+
+*Next.* Nothing is left here. PR #2405 waits for its merge. The Python 3.9 defect found on the way
+is in WP-2385's `### Inherited`.
 
 ### 2026-12-20 (3rd session) — round 2 of the look
 
