@@ -102,9 +102,12 @@ DEFAULT_MIN_D_AXIS = 2.0
 #: (the bethanechol benchmark's longest axis is 15.9 Å); a caller with a protein
 #: or a layered phase raises it and pays for it in search volume.
 DEFAULT_MAX_D_AXIS = 25.0
-#: Smallest unit-cell volume (Å³) a search will report.  Below this the "cell" is
-#: smaller than a single atom's exclusion volume, so it is a numerical artefact
-#: of the metric cone rather than a lattice.
+#: Smallest unit-cell volume (Å³) a search will report.  It keeps the metric
+#: cone's tiny numerical artefacts out of a default search, and it is not a
+#: physical bound: the primitive cells of fcc Cu and bcc Fe hold one atom in
+#: about 11.8 Å³.  A caller looking for such a cell lowers ``min_volume``, and
+#: the ``volume_too_small`` caveat then caps it at medium (Yue's ruling of
+#: 2026-12-03, WP-2249).
 DEFAULT_MIN_VOLUME = 15.0
 #: Observed lines a search is *driven* by — **the strongest N**, in Q order once
 #: chosen (:func:`search_line_order`, which is where the ranking rule and its

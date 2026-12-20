@@ -1,8 +1,7 @@
 # WP-2393 — the Rietveld/Pawley switch, and the structure it brings back
 
-Milestone: gui-overhaul · Status: ⬜
+Milestone: gui-overhaul · Status: ✅ 2026-12-20 — the switch is a word on each phase's title line, and the space group there is clickable too
 Depends on: 2321 soft (shipped the field this writes, `Phase.intensities`); 2341 soft (what a refine tick means, which task 3 restores)
-Priority: P2 2026-12-19 — asked for by the maintainer; today the only way to change the method in the window is to edit a line of the Text tab
 
 ## Goal
 
@@ -77,17 +76,21 @@ Two defects on the same path, reproduced on `9884436d8`:
    on the first-parent path where this phase was `"structure"`. No stored format changes.
 5. **After an Adopt, switching back restores the structure the history holds**: the phases of the
    last first-parent node whose phases are not placeholders, with their own cell, since an
-   indexed cell can be in another setting or group. The instrument and background stay. It is an
+   indexed cell can be in another setting or group. A phase with atoms added since the Adopt
+   follows them. The instrument and background stay. It is an
    `edit_model` node whose label names the node it came from.
 6. **With no structure anywhere** (a typed cell, or a project begun by indexing) the Rietveld row
    is greyed. Its reason says the phase has a cell and no atoms, and to add them from a CIF.
-7. **A stored plan that is a preset's expansion is expanded again for the new method**; an edited
-   plan is left alone. Otherwise `pawley_default`'s stages, which never free a scale, run
-   on a Rietveld phase.
+7. **A stored plan that is a preset's expansion is expanded again when the method changes**, by
+   the switch, an Adopt, a mode edit or a checkout, because the plan is a setting no checkout
+   restores. Pawley has one preset, so the Rietveld preset it replaces is kept by name in
+   `ui["rietveld_plan"]` and comes back with the method. An edited plan is left alone. Otherwise `pawley_default`'s stages, which never free
+   a scale, run on a Rietveld phase. The project's method is Pawley when every phase is.
 8. **One representation.** Adopt and a typed cell mark their phase `"pawley"` and leave
    `ProjectDoc.mode` at `"rietveld"`, so undo covers them. A project whose stored mode is
    `"pawley"` is converted at its first switch by a node of its own that marks every phase, so one ⌘Z
-   lands on all phases Pawley. `"lebail"` projects keep their mode, and the switch is greyed there.
+   lands on all phases Pawley. The whole-fit mode's one extra act, R10's closing re-solve, moved no
+   answer by more than 0.024 esd where it was widened (WP-2317, 2026-12-10). `"lebail"` projects keep their mode, and the switch is greyed there.
 
 **Kind of ambiguity** (Rule 1): none acts unasked, because the person chooses the method. **Tier**:
 named practice; no threshold. **Reference**: no independent measurement applies. The round trip
@@ -103,26 +106,28 @@ above verifies it.
 
 ## Tasks
 
-- [ ] A predicate beside `lebail_scaffold` that recognises its placeholder atom (label `X`, species
+- [x] A predicate beside `lebail_scaffold` that recognises its placeholder atom (label `X`, species
       `DUMMY_SPECIES`, at the origin). `project_patch` and the Text tab refuse `rietveld` over it, in
-      `project_new`'s words.
-- [ ] The session verb: one phase, one method; design points 1 to 7, rehearsed first
+      `project_new`'s words. The run route refuses it too, beside `NoPhasesError`, since a checkout
+      or an older project can reach the state without a settings edit.
+- [x] The session verb: one phase, one method; design points 1 to 7, rehearsed first
       (`session.rehearse`), refused during a run. Its answer names what came back and from which node.
-- [ ] The ticks return (point 4).
-- [ ] Point 8. List every reader of `doc.mode` in `gui/session.py` first. Known: the foreign-export
+- [x] The ticks return (point 4).
+- [x] Point 8. List every reader of `doc.mode` in `gui/session.py` first. Known: the foreign-export
       gate, which must ask whether the phases have atoms to write; `resolve_plan`'s substitution, which must
       see that every phase is Pawley; the series protocol; the preview.
-- [ ] `.rxt`: a phase whose method is not `"structure"` says so, under the field's own name,
+- [x] `.rxt`: a phase whose method is not `"structure"` says so, under the field's own name,
       `intensities`. The parser, `lib/rxt.ts` and `test_textdoc` follow.
-- [ ] Where the switch sits: a review page for Yue (`TEMPLATE-screenshots.md`), before the frontend
-      is finished. Options to draw: (a) two radio rows in the phase band's ⋯ menu, with the word
+- [x] Where the switch sits: Yue chose (b) on 2026-12-20, from the review page. Options drawn: (a) two radio rows in the phase band's ⋯ menu, with the word
       "Pawley" on the band only while it applies; (b) the method as a word on every phase band that
       opens the menu; (c) a segmented choice inside the open phase section. Claude leans to (a):
       the band carries the word only when it is news, and the ⋯ already holds the phase's actions.
-- [ ] The frontend, its rows in the palette (`lib/palette.ts:menuCommands`), and the console echo.
-- [ ] Tests: the round trip on `fap` as below; undo of an Adopt; the restore after an Adopt; the
+- [x] The frontend, its rows in the palette (`lib/palette.ts:menuCommands`), and the console echo.
+- [x] Tests: the round trip on `fap` as below; undo of an Adopt; the restore after an Adopt; the
       greyed row; a `pawley`-mode project converted. A browser test clicks the switch.
-- [ ] Manual: the GUI guide's phase menu, the quickstart's "asks for no intensity mode" passage, and
+- [x] The space group on the title line opens its dialog on a click (Yue, 2026-12-20: "I think that
+      should also behave in a similar way"), and its `⋯` row goes, as an atom's did in WP-2388.
+- [x] Manual: the GUI guide's phase menu, the quickstart's "asks for no intensity mode" passage, and
       `gui-power.md`'s route and grammar rows. Skill: none, since it adds no python surface.
 
 ## Acceptance
@@ -146,6 +151,66 @@ npm --prefix gui test && npm --prefix gui run check
 Pawley (1981), *J. Appl. Cryst.* 14, 357. The survey of per-phase methods is in `docs/practice.md`.
 
 ## Handover log
+
+- **2026-12-20** — closed. Yue chose where the switch sits: each phase's title line now always says
+  how the phase is fitted, and clicking that word changes it. He asked for the space group beside the
+  name to work the same way, so clicking it opens the dialog that changes it. Clicking anywhere else
+  on the line still folds the phase.
+  - *Done.* `Params.svelte`: two menu buttons on the band; the fold button's box lies under the whole
+    band, so no part of it stopped folding. The `⋯` loses both rows and keeps Rename…, Add atom… and
+    Replace from CIF…; the palette keeps its commands for both. While edits are pending or a run is
+    on, a click on the space group says why it waits. `gui/STYLE.md`'s Menu button row, the guide,
+    the workflows page, the quickstart and the release note follow.
+  - *Settled by Claude, Yue's to reverse.* The two rows leave the `⋯`: WP-2388 took an atom's label
+    and species out of its menu when they became editable in place. The crystal system stays inside
+    the space group's button, since the group decides it.
+  - *Measured* (`[dev]`, darwin/arm64, beside other sessions' work; `main` at `286820c77` merged in):
+    fast selection 18949 passed, 583 skipped, 31 xfailed, none failed, at a load of 20 to 45. Two browser cases
+    (`test_undo_steps_back_across_an_applied_edit_and_a_run` and the background graph's stale hold) failed once at that load
+    and passed 3 of 3 rerun alone. vitest 1202 passed, svelte-check 0. The browser files that touch the title line pass with
+    playwright 1.66.1. The name and the symbol share a baseline to 0.01 px; a long name wraps.
+  - *Found.* `test_every_row_of_the_section_is_reached[keys]` row 244 failed in 2 of 7 parallel runs and
+    never alone. An explanation closes when its panel scrolls, and under load the scroll the test's own
+    click makes is reported after the click. A scroll owed at the click closed it on demand, in code
+    this branch does not touch. The test now waits for the scroll.
+  - Next: nothing here. The gaps under the entry below stand, and none has been asked for.
+
+- **2026-12-19 (2nd session)** — built, and waiting on one look. A person can now switch a phase
+  between Rietveld and Pawley from the phase's `⋯` in the Parameters tab, and back, without losing
+  anything: the atoms stay, the refine ticks return, and a structure replaced by an indexed cell
+  comes back from the history. Undo takes any of it back. Building it also showed that `⌘Z` within
+  a second of any model edit left the old picture on screen, which is fixed for every panel. What
+  is open is where the switch sits, which is Yue's to choose from a page of pictures.
+  - *Done.* `gui/method.py` (the rules), `GuiSession.structure_method`, the refusals at every route
+    that could fit the placeholder, the plan following the method, the `.rxt` word, the panel, the
+    palette rows, the manual section (`gui-workflows.md`), the release note. Option (a) is what is built.
+  - *Measured* (`[dev]`, darwin/arm64, beside another session's suite; `main` at `6ebd019f7` merged in):
+    fast selection 18943 passed, 589 skipped, 31 xfailed, none failed. 24 of the 25 added tests ran there
+    (8.3 s in all, 5.6 s of it the `fap` round trip's three fits), and the browser one only with playwright; vitest 1200 passed; svelte-check 0. Browser files, run with a scratch
+    playwright 1.66.1 since no job in CI runs them: all GUI files passed before the merge (44 + 120),
+    and six of them, 70 cases, after it. `⌘Z` straight after a switch left the panel stale in 79 of 80
+    tries, and in 0 of 80 once an edit woke the state stream. No full selection: nothing here moves a
+    fit's number.
+  - *Settled by Claude, Yue's to reverse.* A row Pawley holds draws the held mark and leaves the free
+    count, while its stored tick stays for the switch back; the ticks drawn live had said 12 free where
+    4 were. The Rietveld preset put aside is kept by name in `ui["rietveld_plan"]`. Phases with atoms
+    added after an Adopt stay when the structure returns. A pattern-only project created as Pawley
+    keeps the whole-fit mode until a cell is adopted, having no phase to mark. Adopt over a project
+    in the old whole-fit mode converts it first, in its own step.
+  - *Known and left.* A tie or hold on an atom that an Adopt removed does not return with the
+    structure. Undoing an Adopt in a Le Bail project leaves it in
+    Rietveld mode, since only the model is in the history. A TOPAS, FullProf or GSAS file of a Pawley phase with atoms is written, and does
+    not say the phase was last fitted by Pawley.
+  - *Review.* `/code-review high --fix`, two passes: an odd quote in a Pawley phase's name made the
+    Text tab refuse every edit. Fixed, with a test. *Generality*: no row of the audit table changed,
+    and the session added no threshold or unasked action, so the judge was not sent. *Reader output*:
+    unchanged.
+  - *Gotchas.* `test_gui_dist.py` fails locally without `RIETX_STALE_DIST=skip`, since the dist is
+    main's to rebuild. `gui-guide.md` sits just under the page cap, so the next section goes elsewhere.
+  - Next: Yue's pick on the review page
+    ([2393](https://github.com/yue-here/rietx-review/blob/94a9c510930c3fd41fd3f795f012e5d905b49a2b/2393/README.md)).
+    (a) closes the WP as it stands. (b) or (c) is a change to `Params.svelte` alone, with the menu
+    test in `menus.test.ts` and the browser test following it.
 
 - **2026-12-19** — created. A person will be able to change a phase between Rietveld and Pawley
   without editing text, and lose nothing by trying. Measuring first showed that the atoms already

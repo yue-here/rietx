@@ -233,9 +233,6 @@ Claude, and listed under **Settled for you**.
 - **2026-11-22, Yue.** An audit row's `approved` date is the approval of that row's own choice.
   A ruling on a neighbouring thing does not date it. Where Claude settled part of a choice,
   the date waits for his approval of the PR. (recorded here)
-- **2026-10-29, Yue.** A contributor's PR may claim a WP, add a handover entry, tick tasks,
-  move `Status:` and record its decisions. Closing the WP stays the maintainer's. Source:
-  [/pr-review](../.claude/skills/pr-review/SKILL.md).
 - **2026-11-03, Yue.** Symmetry moves from spglib to moyopy "for everything at some point". Source: [WP-1452](wp/1452-spglib-to-moyo.md).
 
 ### Rulebooks that hold their own rulings
@@ -253,6 +250,9 @@ These files carry his rulings and are the authority.
 - Parametric refinement: [parametric.md § Scope](milestones/parametric.md#scope) (machinery
   for expert users on rietx's own terms, never TOPAS parity).
 - Agent access: [agent-access.md](milestones/agent-access.md#the-rules).
+- Outside PRs: [/pr-review](../.claude/skills/pr-review/SKILL.md) (a contributor's WP
+  bookkeeping, reviews posted without the batch, titles the reviewer fixes, his
+  priority order in triage).
 - The magnetic and distortion-mode paths: Mike's rulings, marked "Ruled by Mike" on issue
   #1075 and in each WP.
 

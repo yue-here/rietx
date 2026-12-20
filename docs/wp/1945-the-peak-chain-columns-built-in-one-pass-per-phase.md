@@ -1,6 +1,6 @@
 # WP-1945 — the peak-chain columns of a Jacobian built in one pass per phase
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — every task landed, bit-identical (PR #2202); the speed acceptance is not met (fit 1.07× on trigger and 1.06-1.12× on cpd-1a against 1.2×), so what is left is finding the rest of the column cost
+Milestone: unscheduled · Status: 🔄 2026-12-20 — every task landed, bit-identical (PR #2202); settled to close at the measured gain (fit 1.06-1.12× against the 1.2× this WP set), so a close-only pass is next
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 1938 soft (it rewrites `decode` and the FD step that tasks 3-5 batch; task 1 needs nothing)
 Priority: P3 2026-12-12 — cost only, no user at the wall: the batch landed bit-identical at 1.06-1.12× on the fit, short of the 1.2× this WP set; WP-2314's acceptance measurement no longer waits on it
@@ -367,6 +367,24 @@ main's own range.
   physical units.
 
 ## Handover log
+
+### 2026-12-20 — settled: close at the measured gain (ghostshift runner, decision-funnel batch)
+
+The open question was whether to close this WP short of its speed target or keep it open to
+find the rest of the column cost. The 2026-12-12 entry left it to the maintainer. No trigger
+sends it there: the 1.2× target was set by the Claude session that filed this WP, and the
+maintainer's 2026-11-27 speed instruction was given for the large-cell track only. No user
+waits on it, and every column is bit-identical, so the answer changes nothing a user sees.
+
+- **Settled by Claude under the decision funnel's step 3 (`docs/rulings.md`), checked
+  blind.** Close at the measured gain, with the shortfall stated in the closing entry. The
+  blind checker picked the same, as a clear call. Grounds: rietx closes a WP below its own
+  speed target with the gap recorded (WP-1121, WP-1404), and the design ethos files no WP for
+  a cost nobody has located. Alternatives weighed: keep the WP open to hunt the remaining
+  column cost; close and file a new WP for it.
+- The closing entry carries the profiling step from the 2026-12-12 entry as its Next, so a
+  later session can reopen the work if a user reports the wait.
+- **Next:** a close-only pass (narrative to the release record, ✅, index).
 
 ### 2026-12-12 — tasks 2-10: width, shift and cell columns built per phase in one pass (PR #2202)
 

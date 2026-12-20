@@ -2574,7 +2574,7 @@ class ExtinctionScreen(Base):
     z_from_density: float | None = None
     #: every whole Z within the density's tolerance of :attr:`z_from_density`,
     #: when no ``z`` is declared; more than one is an ambiguity (a measured
-    #: density at Z ≳ 50), none a contradiction
+    #: density at Z ≳ 33), none a contradiction
     z_candidates: list[int] = Field(default_factory=list)
     #: ``"converged"``; ``"failed"`` (no reference fit, nothing ranked);
     #: ``"unreliable"`` (ranked, but the reference fit left more of the net
