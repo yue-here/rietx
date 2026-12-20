@@ -44,11 +44,11 @@ def source(files: SeriesFiles, run: Run) -> str:
     h = files.header
     command = (run.meta.command if run.meta else "") or ""
     script = Path(command.split(" ")[0]).name if command else ""
-    by = f"the script {script}" if script.endswith(".py") else "the Python session"
+    by = f"the script {script}" if script.endswith(".py") else "the Python session that ran the series"
     values = ("" if h["x_label"] == "index" else
               f" and the values of {h['x_label']}" if all(
                   p["x"] is not None for p in h["patterns"]) else "")
-    return (f"The order{values} came from {by} that runs the series."
+    return (f"The order{values} came from {by}."
             + ("" if values else " It gave no axis values."))
 
 

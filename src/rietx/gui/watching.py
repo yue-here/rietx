@@ -33,6 +33,7 @@ request.  Every other route answers for the shown node.
 
 from __future__ import annotations
 
+import calendar
 import json
 import threading
 import time
@@ -109,6 +110,9 @@ class WatchSession(GuiSession):
         #: whether a folder of runs is watched, and no project
         self.folder = (self.path.suffix != _about.PROJECT_SUFFIX and self.path.is_dir()
                        and not (self.path / PROJECT_JSON).is_file())
+        #: the place of each stage that has ended, by run and then by name
+        self._stage_ends: dict[Path, dict[str, int]] = {}
+        self._stage_at = 1
         #: the files of the series in view, and the last curve any run recorded
         self._series_files: SeriesFiles | None = None
         self._snapshot: tuple[tuple | None, dict | None] = (None, None)
@@ -284,8 +288,14 @@ class WatchSession(GuiSession):
                                 max_events=EVENT_RING, from_end=offset == 0)
         self._tails[name] = tail.offset, tail.inode
         for event in tail.events:
-            if "kind" in event:  # the log's first record names the run
-                self._push(event)
+            if "kind" not in event:  # the log's first record names the run
+                continue
+            self._push(event)
+            data = event.get("data") or {}
+            if event["kind"] == "stage_start" and data.get("index"):
+                self._stage_at = data["index"]
+            elif event["kind"] == "stage_end":
+                self._stage_ends.setdefault(name, {})[data.get("stage")] = self._stage_at
 
     def _publish_run(self, run: runs.Run, liveness: runs.Liveness) -> None:
         if self._seen is None or self._seen.path != run.path:
@@ -321,6 +331,7 @@ class WatchSession(GuiSession):
                     self._run.update(stage=st.stage or self._run["stage"],
                                      n_stages=st.n_stages or self._run["n_stages"])
             told = {"state": says, "label": run.label, "id": run.run_id,
+                    "created": run.created,
                     "kind": self._run["kind"], "landed": landed,
                     "drawn": curve and {"stage": curve["stage"], "written": curve["written"],
                                         "rwp": curve["statistics"]["rwp"]},
@@ -346,19 +357,23 @@ class WatchSession(GuiSession):
         super().close()
 
     # -- what the window is told ----------------------------------------
-    def _drawn_stage(self) -> str | None:
-        """The stage whose curve a project's window draws while a fit runs.
+    def _drawn_stage(self) -> int | None:
+        """The place of the stage whose curve is drawn, in the fit in view.
 
-        A run counts a stage as it starts, and its curve lands as it ends.  So
-        the curve is the shown step's, where that step is this fit's.
+        A run counts a stage as it starts, and its curve lands as it ends, so
+        the count runs one ahead of the picture.  ``None`` where the curve is
+        not this fit's, as in its first stage.
         """
-        if self._project is None or self._seen is None:
+        ended = self._stage_ends.get(self._seen.path, {}) if self._seen else {}
+        if self.folder:
+            curve = self._snapshot[1]
+            return ended.get(curve["stage"]) if curve else None
+        if self._project is None or not ended:
             return None
         node = self._project.history.nodes[self._project.refinement._head_id]
-        made = time.mktime(time.strptime(node.created_utc, "%Y-%m-%dT%H:%M:%SZ"))
-        begun = time.mktime(time.gmtime(self._seen.created))
-        return (node.action.name if node.action.kind == "stage" and made >= begun
-                else None)
+        made = calendar.timegm(time.strptime(node.created_utc, "%Y-%m-%dT%H:%M:%SZ"))
+        return (ended.get(node.action.name)
+                if node.action.kind == "stage" and made >= int(self._seen.created) else None)
 
     def _watch(self) -> dict:
         log = self._log and "-".join(map(str, self._log))

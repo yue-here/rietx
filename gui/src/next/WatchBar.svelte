@@ -15,6 +15,8 @@
     watch,
     name = "",
     shown = null,
+    wf = "refine",
+    onworkflow = () => {},
     onlive = async () => {},
     oncopy = async () => "",
   }: {
@@ -23,6 +25,9 @@
     name?: string;
     /** the node on screen */
     shown?: string | null;
+    /** the view up, and choosing the other while a series runs in a project */
+    wf?: string;
+    onworkflow?: (id: string) => void;
     onlive?: () => Promise<void>;
     /** opens the copy's window; resolves to the refusal, or "" */
     oncopy?: () => Promise<string>;
@@ -49,7 +54,14 @@
     d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="1.9" /></svg
   >Watching</b>
 <span class="name" title={watch.path}>{name}</span>
-{#if !watch.waiting}
+{#if watch.run?.kind === "series" && !watch.folder}
+  <span class="segmented" role="group" aria-label="View">
+    {#each [["series", "Series"], ["refine", "Refinement"]] as [id, label] (id)}
+      <button class:on={wf === id} aria-pressed={wf === id} onclick={() => onworkflow(id)}>{label}</button>
+    {/each}
+  </span>
+{/if}
+{#if !watch.waiting && !watch.folder}
   <span class="what" role="status">{#if watch.following}Following the newest step{:else}Showing {shown}{fresh
     ? `, ${fresh} new step${fresh === 1 ? "" : "s"}` : ""}{/if}</span>
   <button class="ghost live" class:gone={watch.following} disabled={watch.following}
@@ -57,7 +69,7 @@
 {/if}
 <span class="gap"></span>
 {#if refusal}<span class="bad" role="status" title={refusal}>{refusal}</span>{/if}
-{#if !watch.waiting}
+{#if !watch.waiting && !watch.folder}
   <button class="ghost" disabled={opening} onclick={copy}
     title={`Open an editing window on a copy, as the project stands now\nrietx gui --scratch ${watch.path}`}
     >{opening ? "Opening…" : "Open a working copy"}</button>

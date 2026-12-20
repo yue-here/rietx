@@ -346,6 +346,8 @@ export const api = {
   /** Show an older step in a watching window, or follow the newest with null. */
   watchShow: (nodeId: string | null) => call("POST", "/api/watch/show", { node_id: nodeId }),
   /** Start an editing window on a copy of the watched project. */
+  /** The last curve of a run with no view of its own, as `curves` packs one. */
+  watchCurve: () => arrays("/api/watch/curve"),
   watchCopy: () => call("POST", "/api/watch/copy"),
 
   result: () => call("GET", "/api/result"),

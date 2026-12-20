@@ -193,6 +193,8 @@
     /** the title line for a member of a series: its name, the rest of the
      *  line, and ‹ › stepping the selection (round 12, call 2) */
     nav?: { name: string; sub: string; canPrev: boolean; canNext: boolean;
+      /** one curve with no neighbours, so no ‹ › */
+      alone?: boolean;
             onstep: (delta: number) => void;
             /** several patterns chosen: their observed counts drawn together
              *  in place of the one (the maintainer, 2026-12-16) */
@@ -1525,12 +1527,12 @@
       {:else if nav}
         <!-- a series member: ‹ › step the one selection every view shares,
              then its name and the prototype's line (round 12, call 2) -->
-        <span class="sstep">
+        {#if !nav.alone}<span class="sstep">
           <button class="ib" aria-label="Previous pattern" title="Previous pattern (↑)"
             disabled={!nav.canPrev} onclick={() => nav.onstep(-1)}>‹</button>
           <button class="ib" aria-label="Next pattern" title="Next pattern (↓)"
             disabled={!nav.canNext} onclick={() => nav.onstep(1)}>›</button>
-        </span>
+        </span>{/if}
         {#if nav.together?.length}
           <b>{nav.together.length} patterns</b><span class="stat">observed, {nav.together.map((m) => m.name).join(", ")}</span>
         {:else}

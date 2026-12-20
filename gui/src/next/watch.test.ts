@@ -4,12 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { RunState } from "../lib/stream";
 import WatchBar from "./WatchBar.svelte";
-import { looks, watchWords, wentWrong, type Watch } from "./watch";
+import { cutShort, looks, watchWords, wentWrong, type Watch } from "./watch";
 
 const watch = (over: Partial<Watch> = {}): Watch => ({
-  path: "/w/fap.rex", log: "a", waiting: false, following: true, live_head: "n0004",
+  path: "/w/fap.rex", log: "a", waiting: false, folder: false, drawn_stage: null, following: true, live_head: "n0004",
   n_nodes: 5, fresh: 0, settings: 1, reads: 1, run: null, unreadable: null, ...over });
-const ended = (state: string) => watch({ run: { state, label: "", id: "r", stoppable: false } });
+const ended = (state: string, kind: "fit" | "series" = "fit") => watch({ run: { state, label: "",
+  id: "r", created: 0, stoppable: false, kind, landed: null, drawn: null } });
 
 describe("the watching window's words (WP-2391)", () => {
   it("say what the other process is doing, or last did", () => {
@@ -26,6 +27,30 @@ describe("the watching window's words (WP-2391)", () => {
     expect(watchWords({ ...ended("done"), following: false }, idle))
       .toBe("Newest fit finished: Rwp 9.32 %, 12.3 s");
     expect(watchWords(watch({ unreadable: "no such file" }), null)).toBe("Not read: no such file");
+  });
+
+  it("name the stage running, and the one drawn where it is another", () => {
+    // a run counts a stage as it starts, and its curve lands as it ends
+    const on = (at: number) => ({ state: "running",
+      run: { stage: "cell", stage_index: at, n_stages: 5 } }) as RunState;
+    const w = (over: Partial<Watch>) => ({ ...ended("running"), ...over });
+    expect(watchWords(w({ drawn_stage: 2 }), on(3))).toBe("cell (3/5), showing stage 2");
+    expect(watchWords(w({ drawn_stage: 3 }), on(3))).toBe("cell (3/5)");
+    expect(watchWords(w({}), on(1))).toBe("cell (1/5), showing the step before this fit");
+    // nothing is drawn yet, or the top bar names the older step picked
+    expect(watchWords(w({ folder: true }), on(1))).toBe("cell (1/5)");
+    expect(watchWords(w({ drawn_stage: 2, following: false }), on(3))).toBe("cell (3/5)");
+    // a series counts its patterns, and its graphs name the one they draw
+    expect(watchWords({ ...ended("running", "series"), drawn_stage: 1 }, on(3))).toBe("cell (3/5)");
+  });
+
+  it("say a series is one, and how far one that was cut short came", () => {
+    const idle = { state: "idle", run: { rwp: 0.0932, elapsed: 12.34 } } as RunState;
+    expect(watchWords(ended("done", "series"), idle)).toBe("Last series finished: 12.3 s");
+    expect(cutShort(ended("failed", "series"), 3, 12)).toBe("Failed after 3 of 12 fits");
+    expect(cutShort(ended("abandoned", "series"), 3, 12))
+      .toBe("Ended without finishing, after 3 of 12 fits");
+    expect(cutShort(ended("cancelled", "series"), 3, 12) + cutShort(null, 3, 12)).toBe("");
   });
 
   it("are in the danger colour only where something went wrong", () => {

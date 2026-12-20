@@ -69,7 +69,7 @@
   import { arrowStep, type SeriesView } from "./seriespattern";
   import History from "./History.svelte";
   import { howComment, howWords } from "./howran";
-  import { MIN_RUN_MS, lastRun } from "./lastrun";
+  import { MIN_RUN_MS, lastRun, pct } from "./lastrun";
   import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, REPORT_HELP, WORKFLOW_HELP } from "./helpbox";
   import Keys from "./Keys.svelte";
   import Menu, { type MenuAt } from "./Menu.svelte";
@@ -252,7 +252,6 @@
    *  another workflow, so its list, its run's table and the selection keep,
    *  and a run it started still folds into it */
   let seriesMounted = $state(false);
-  const seriesShown = $derived(wf === "series" ? seriesView : null);
   /** what the Trends graph draws (WP-2243 task 6), and its view choices,
    *  kept here so a tab switch keeps them */
   let seriesTrends = $state.raw<TrendsView | null>(null);
@@ -430,6 +429,11 @@
   const watch = $derived<Watch | null>(run?.watch ?? project?.watch ?? null);
   const watching = $derived(!!watch);
   const busy = $derived(running || watching);
+  /** The window follows a folder of runs, so it has no project: no model, no
+   *  history and no report, only what the newest run recorded. */
+  const record = $derived(!!project?.record);
+  /** A run with no view of its own: its name, its state and its last curve. */
+  const bare = $derived(record && wf !== "series");
   /** Why an edit is refused; the panels have their own words for a run. */
   const busyWhy = $derived(watching ? WATCHING_WHY : undefined);
   /** Sliders edit, and the Agent tab answers proposals made to this window: a
@@ -507,13 +511,27 @@
   const wfSteps = $derived(workflow(wf).steps ?? null);
   /** The graph tabs the workflow shows (the prototype's: peaks and indexing
    *  draws the pattern and the peak fits). */
-  const graphTabs = $derived(GRAPH_TABS.filter((t) => workflow(wf).graphs
+  const graphTabs = $derived(GRAPH_TABS.filter((t) => bare ? t.id === "pattern" : workflow(wf).graphs
     ? workflow(wf).graphs!.includes(t.id) : !("workflowOnly" in t)));
   /** The panel is up and maximised: the graphs and the model give their room
    *  up, and the action bar stays at the window's foot. */
   const filled = $derived(!!project && showBottom && maxed);
   const graphsUp = $derived(showGraphs && !filled);
-  const modelUp = $derived(showModel && !filled);
+  const modelUp = $derived(showModel && !filled && !bare);
+  const bottomTabs = $derived(record ? BOTTOM_TABS.filter((t) => t.id === "console") : BOTTOM_TABS);
+  /** What the Pattern graph draws for a run with no view of its own. */
+  const lastCurve = $derived.by((): SeriesView | null => {
+    const drew = watch?.run?.drawn;
+    if (!bare || !watch?.run) return null;
+    return {
+      source: { key: `${watch.run.id}:${drew?.written}`, load: () => api.watchCurve() },
+      name: watch.run.label, canPrev: false, canNext: false, together: [],
+      sub: drew ? `stage ${drew.stage}${drew.rwp == null ? "" : `, Rwp ${pct(drew.rwp)} %`}`
+        : watch.run.state === "running" ? "no curve recorded yet" : "recorded no curve",
+    };
+  });
+  /** The pattern the graph draws in place of the project's fit. */
+  const seriesShown = $derived(wf === "series" ? seriesView : lastCurve);
 
   const agentUp = $derived(modelUp && wf === "refine" && modelTab === "agent");
   const overlays = $derived([...(agentFit ? [{ drawn: agentFit, dashed: true }] : []),
@@ -1082,6 +1100,7 @@
     try {
       project = await api.project();
       readLayout(project);
+      if (project.record) return;  // a folder of runs: no model to read
       const [, free] = await Promise.all([loadResult(), freeCount()]);
       sayPreamble(free);
       await offerRecovery();
@@ -1094,6 +1113,27 @@
       await loadLists();
     }
   }
+
+  /** The watched run brings its view: a series opens on its Run step, and
+   *  any other fit on the model. The person's own choice holds until the next. */
+  let viewedRun = "";
+  $effect(() => {
+    const now = watch?.run;
+    const key = now && project ? `${now.id} ${now.kind}` : "";
+    if (!key || key === viewedRun) return;
+    untrack(() => {
+      const first = !viewedRun;
+      viewedRun = key;
+      if (now!.kind === "series") {
+        chooseWorkflow("series");
+        chooseStep(2);
+        graphTab = "pattern";
+      } else if (wf !== "refine" || !first) {
+        seriesMounted = false;
+        if (wf !== "refine") chooseWorkflow("refine");
+      }
+    });
+  });
 
   /** The start screen's two lists; an unreadable one is empty, not an error. */
   async function loadLists() {
@@ -1899,7 +1939,8 @@
     { id: "keys", label: "Keyboard shortcuts", echo: "", key: "?", run: () => (keysOpen = true) },
   ]);
   /** What the palette and the key list offer: a watching window's looking only. */
-  const offered = $derived(watching ? commands.filter((c) => looks(c.id)) : commands);
+  const offered = $derived(watching ? commands.filter((c) => looks(c.id)
+    && !(record && /^(model|filter|history|report)/.test(c.id) && c.id !== "model")) : commands);
 
   /** A single letter and the palette command it runs (WP-2214 rows 231, 233,
    *  234). Pressed outside a text field only; `.` and `?` keep their own
@@ -2100,12 +2141,12 @@
 {/snippet}
 
 <header class="topbar">
-  <button class="ib" aria-pressed={graphsUp} disabled={!project || !(showModel || filled)}
+  <button class="ib" aria-pressed={graphsUp} disabled={!project || bare || !(showModel || filled)}
     onclick={toggleGraphs} aria-label={graphsUp ? "Hide the graphs" : "Show the graphs"}
     title={`${graphsUp ? "Hide" : "Show"} the graphs\n${mod}1`}
     >{@render sideIcon(stacked ? "top" : "left", graphsUp)}</button>
   {#if watch}
-    <WatchBar {watch} name={projectStem(watch.path)} shown={head} onlive={() => showStep(null)} oncopy={openCopy} />
+    <WatchBar {watch} name={record ? watch.run?.label : projectStem(watch.path)} {wf} onworkflow={chooseWorkflow} shown={head} onlive={() => showStep(null)} oncopy={openCopy} />
   {:else}
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows}>
@@ -2124,7 +2165,7 @@
     onclick={() => (settingsOpen = !settingsOpen)}>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.61 3.51 6.95 1.89h2.1l.34 1.62.8.33 1.39-.9 1.48 1.48-.9 1.39.33.8 1.62.34v2.1l-1.62.34-.33.8.9 1.39-1.48 1.48-1.39-.9-.8.33-.34 1.62h-2.1l-.34-1.62-.8-.33-1.39.9-1.48-1.48.9-1.39-.33-.8-1.62-.34v-2.1l1.62-.34.33-.8-.9-1.39 1.48-1.48 1.39.9Z" /><circle cx="8" cy="8" r="2.1" /></svg>
   </button>
-  <button class="ib" aria-pressed={modelUp} disabled={!project || !(showGraphs || filled)}
+  <button class="ib" aria-pressed={modelUp} disabled={!project || bare || !(showGraphs || filled)}
     onclick={toggleModel} aria-label={modelUp ? "Hide the model" : "Show the model"}
     title={`${modelUp ? "Hide" : "Show"} the model\n${mod}2`}
     >{@render sideIcon(stacked ? "bottom" : "right", modelUp)}</button>
@@ -2132,7 +2173,7 @@
 
 <div class="main" bind:this={mainEl}>
   {#if !project && watch}
-    <p class="waiting">{#if watch.unreadable}{watch.unreadable}{:else}Waiting for a project at
+    <p class="waiting">{#if watch.unreadable}{watch.unreadable}{:else}Waiting for a {watch.folder ? "run in" : "project at"}
       <span class="mono">{watch.path}</span>{/if}</p>
   {:else if !project}
     <!-- with no project the start screen is the window (WP-2131), between the
@@ -2143,7 +2184,7 @@
       onremove={removeRecent} />
   {:else}
   <div class="app" class:stacked class:filled bind:this={appEl}>
-    {#if showGraphs}
+    {#if showGraphs || bare}
       <section class="graphs" aria-label="Graphs">
         <div class="tabs" role="tablist" aria-label="Graphs">
           {#each graphTabs as t (t.id)}
@@ -2168,7 +2209,7 @@
               oncurves={(c) => { if (!seriesShown) baseCurves = c; }}
               source={seriesShown?.source ?? null}
               zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
-              nav={seriesShown ? { ...seriesShown, onstep: (d: number) => seriesPanel?.move(d) } : null}
+              nav={seriesShown ? { ...seriesShown, alone: bare, onstep: (d: number) => seriesPanel?.move(d) } : null}
               compared={seriesShown ? null : compared} live={seriesShown ? null : agentFit}
               onview={(range) => (viewed = range)} howText={howWords(result?.how, corpus)}
               peaksActive={wf === "index"} peaks={wf === "index" ? peaksPayload?.peaks ?? null : null}
@@ -2204,14 +2245,14 @@
               values={sliderValues}
               projectPath={project?.path ?? null} onreadout={(r) => (reading = r)} />
           {:else if graphTab === "trends" && wf === "series"}
-            <SeriesTrends trends={seriesTrends} running={busy && run?.run?.kind === "series"}
+            <SeriesTrends trends={seriesTrends} running={running && run?.run?.kind === "series"} filling={watching}
               {corpus} {theme} against={seriesAgainst} bind:hidden={trendsHidden}
               bind:joined={trendsJoined}
               onplot={(paths, on) => seriesPanel?.plot(paths, on)}
               onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
               onreadout={(r) => (reading = r)} {say} />
           {:else if graphTab === "map" && wf === "series"}
-            <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark} bind:zoom={seriesZoom}
+            <SeriesMap {theme} {busy} stamp={seriesStamp + (watch?.run?.landed ?? 0)} selected={seriesMark} bind:zoom={seriesZoom}
               against={seriesAgainst}
               onselect={(i) => seriesPanel?.select(i, "staged")}
               onrecompute={(t) => (recomputeText = t)}
@@ -2234,7 +2275,7 @@
     <!-- mounted while hidden, so hiding the model or choosing a workflow not
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
-      <section class="model" class:gone={!showModel && !filled} aria-label="Model" bind:this={modelEl}
+      <section class="model" class:gone={(!showModel && !filled) || bare} aria-label="Model" bind:this={modelEl}
         bind:offsetWidth={modelShown} bind:offsetHeight={modelShownHeight}
         style:flex={!graphsUp ? "1 1 auto"
           : stacked ? (modelHeight === null ? null
@@ -2272,10 +2313,12 @@
                step its number in a ring and its name, the current one raised,
                a › between them -->
           <nav class="steps" aria-label="Steps">
-            {#each wfSteps as s, i (s.name)}
-              {#if i}<span class="ar" aria-hidden="true">›</span>{/if}
+            <!-- a watched series has no first fit of its own to show -->
+            {#each wfSteps.filter((_, i) => !watching || wf !== "series" || i !== 1) as s, k (s.name)}
+              {@const i = wfSteps.indexOf(s)}
+              {#if k}<span class="ar" aria-hidden="true">›</span>{/if}
               <button class="step" aria-current={step === i ? "step" : undefined}
-                onclick={() => chooseStep(i)}><b>{i + 1}</b><span class="sname">{s.name}</span></button>
+                onclick={() => chooseStep(i)}><b>{k + 1}</b><span class="sname">{s.name}</span></button>
             {/each}
             <span class="sright">
               {#if workflow(wf).loop}
@@ -2325,11 +2368,11 @@
           </div>
         {/if}
         {#if seriesMounted}
-          {#key project.path}
+          {#key watch?.run?.id ?? project.path}
             <div class="pane wfsteps" class:gone={wf !== "series"}>
               <Series bind:this={seriesPanel} step={wf === "series" ? step : 0}
-                steps={workflow("series").steps ?? []} {busy} {run} {say}
-                onstep={chooseStep} onrun={startRun} onstop={stop}
+                steps={workflow("series").steps ?? []} {busy} {watch} {run} {say}
+                onstep={chooseStep} onrun={startRun} onstop={watching ? askStop : stop}
                 onview={(v) => (seriesView = v)} ontrends={(t) => (seriesTrends = t)}
                 ongraph={(g) => { if (graphTabs.some((t) => t.id === g)) graphTab = g; }}
                 onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)}
@@ -2338,6 +2381,7 @@
             </div>
           {/key}
         {/if}
+        {#if !record}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
           <Params bind:this={paramsPanel} head={readAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
             staged={refineMode === "staged"} {planResolved} ongostage={showStage}
@@ -2377,6 +2421,7 @@
             }}
             onpending={(edited, why) => { textEdited = edited; textWhy = why; }} />
         </div>
+        {/if}
         {#if !watching}
         <!-- mounted while hidden too: it follows the agent's fit for the graphs -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
@@ -2416,7 +2461,7 @@
            JetBrains tool window's header; a tab's own click only picks it -->
       <div class="tabs" role="tablist" tabindex="-1" aria-label="Console, history and report"
         ondblclick={(e) => { if (e.target === e.currentTarget) toggleMaxed(); }}>
-        {#each BOTTOM_TABS as t (t.id)}
+        {#each bottomTabs as t (t.id)}
           <button class="tab" role="tab" aria-selected={bottomTab === t.id}
             onclick={() => (bottomTab = t.id)}>{t.label}{#if t.id === "history" && historyCount != null}<span
               class="count">{historyCount}</span>{/if}</button>
@@ -2445,6 +2490,7 @@
       <div class="pane" class:gone={bottomTab !== "console"}>
         <Console {lines} {dropped} shown={bottomTab === "console"} />
       </div>
+      {#if !record}
       <div class="pane" class:gone={bottomTab !== "history"}>
         <!-- keyed on the project: two projects' heads can share an id, and
              History re-reads only when its head changes -->
@@ -2463,6 +2509,7 @@
             read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
       </div>
+      {/if}
     </section>
   {/if}
 </div>

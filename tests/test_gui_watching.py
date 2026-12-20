@@ -240,7 +240,8 @@ def test_a_fit_over_other_channels_keeps_its_rwp_and_says_so(root, agent, window
 NOTHING_TO_ANSWER = {
     "/api/index/result", "/api/index/ticks", "/api/index/extinction",
     "/api/series/result", "/api/series/curves", "/api/series/map",
-    "/api/series/history", "/api/upload/pattern/scans", "/api/cancel"}
+    "/api/series/history", "/api/upload/pattern/scans", "/api/cancel",
+    "/api/watch/curve"}
 
 
 def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(

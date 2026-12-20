@@ -1,0 +1,165 @@
+"""WP-2391: a series, and a run with no view of its own, in a watching window.
+
+The other process is a real one (``tests/test_gui_watching.py``).  The window
+reads what a series leaves in its run's folder (``viz/series_files.py``), so
+every claim is checked against the answer that process holds.
+"""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+
+from rietx.gui.session import GuiError
+from rietx.schemas.sequential import SeriesResult
+from rietx.viz import series_files
+from tests.test_gui_watching import (  # noqa: F401 - fixtures
+    Agent,
+    _look,
+    _until,
+    pattern_file,
+    root,
+    window,
+)
+
+pytestmark = pytest.mark.xdist_group("gui-watching")
+
+#: Four patterns off one file, and a callback that holds each stage's end so a
+#: look falls inside the run.
+RAMP = ("rx.refine_sequential([data] * 4, p.refinement.structure, p.refinement.instrument,"
+        " x=[300, 320, 340, 360], x_label='Temperature (K)', label='ramp', telemetry={where!r},"
+        " events={events})")
+HOLD = "lambda e: e['kind'] == 'stage_end' and time.sleep(0.4)"
+
+
+@pytest.fixture
+def agent(root, pattern_file):  # noqa: F811
+    a = Agent()
+    a.do(f"p = rx.Project.open({str(root)!r}, read_only=True);"
+         f" data = rx.read_pattern({str(pattern_file)!r})")
+    yield a
+    a.end()
+
+
+def test_a_series_is_drawn_as_it_runs_and_once_it_has_ended(agent, window, tmp_path):  # noqa: F811
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    session = window(runs)
+    assert _look(session)["watch"]["waiting"]
+    agent.start("s = " + RAMP.format(where=str(runs), events=HOLD))
+    frame = _until(session, lambda f: f["watch"]["run"] and (f["watch"]["run"]["landed"] or 0) >= 1)
+    run = frame["watch"]["run"]
+    assert (run["kind"], run["label"], run["state"]) == ("series", "ramp", "running")
+    assert session.project_doc()["record"]
+
+    # the list, in its order, with each file, its axis value and where they came from
+    listed = session.series()
+    assert [(p["filename"], p["x"]) for p in listed["patterns"]] == [
+        ("synth.xye", x) for x in (300.0, 320.0, 340.0, 360.0)]
+    assert listed["settings"]["x_label"] == "Temperature (K)" and listed["running"]
+    assert listed["source"].startswith("The order and the values of Temperature (K) came from ")
+
+    # what has landed is fitted, and what has not is its counts alone
+    landed = session.series_result()["result"]["entries"]
+    assert 1 <= len(landed) < 4
+    assert session.series_pattern_curves(0).header["fit"]
+    assert not session.series_pattern_curves(3).header["fit"]
+    chart = session.series_map()
+    assert chart.header["fitted"][0] and not chart.header["fitted"][3]
+    assert len(chart.arrays["obs"]) == 4 * chart.header["n_cols"]
+
+    assert agent.answer() == "ok"
+    _until(session, lambda f: f["state"] == "idle" and f["watch"]["run"]["landed"] == 4)
+    agent.do(f"open({str(tmp_path / 'answer')!r}, 'w').write(s.model_dump_json())")
+    held = SeriesResult.model_validate_json((tmp_path / "answer").read_text(encoding="utf-8"))
+    shown = session.series_result()["result"]
+    assert [e["parameters"] for e in shown["entries"]] == [
+        e["parameters"] for e in held.model_dump(mode="json")["entries"]]
+    assert all(session.series_map().header["fitted"])
+    for refused in (lambda: session.series_pattern_curves(4), lambda: session.series_history(0)):
+        with pytest.raises(GuiError):
+            refused()
+
+
+def test_a_series_that_died_keeps_what_landed(agent, window, tmp_path):  # noqa: F811
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    session = window(runs)
+    agent.start(RAMP.format(where=str(runs), events="lambda e: e['kind'] == 'fit_start' "
+                            "and e['data'].get('series_index') == 2 and os._exit(1)"))
+    agent.proc.wait()
+    frame = _until(session, lambda f: f["watch"]["run"]
+                   and f["watch"]["run"]["state"] == "abandoned")
+    assert frame["watch"]["run"]["landed"] == 2
+    assert len(session.series_result()["result"]["entries"]) == 2
+    assert session.series_map().header["fitted"] == [True, True, False, False]
+
+
+def test_a_series_in_a_project_records_its_numbers_and_no_curves(root, agent, window):  # noqa: F811
+    """The project's window keeps its model; the series adds its list and values."""
+    live = root / "live"
+    agent.do(RAMP.format(where=str(live), events=None))
+    folder = next(f for f in live.iterdir() if (f / series_files.HEADER_FILE).exists())
+    assert not list(folder.glob("*.bin"))
+    session = window(root)
+    assert _look(session)["watch"]["run"]["kind"] == "series"
+    assert "record" not in session.project_doc()
+    assert len(session.series_result()["result"]["entries"]) == 4
+    with pytest.raises(GuiError, match="no curves"):
+        session.series_map()
+
+
+@pytest.mark.parametrize("kind", ["fit", "joint"])
+def test_a_run_with_no_view_shows_its_title_its_state_and_its_last_curve(
+        agent, window, tmp_path, kind):  # noqa: F811
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    agent.do("r = " + {
+        "fit": "rx.Refinement(p.refinement.structure, p.refinement.instrument).fit(data,",
+        "joint": "rx.JointRefinement(p.refinement.structure, [p.refinement.instrument] * 2)"
+                 ".fit([data, data],"}[kind] + f" label='one of a batch', telemetry={str(runs)!r})")
+    session = window(runs)
+    run = _look(session)["watch"]["run"]
+    assert (run["kind"], run["label"], run["state"]) == ("fit", "one of a batch", "done")
+    if kind == "joint":  # it records no curve, and the window says so
+        assert run["drawn"] is None
+        with pytest.raises(GuiError, match="no curve"):
+            session.curve()
+        return
+    folder = next(runs.iterdir())
+    snap = json.loads((folder / "snapshot.json").read_text(encoding="utf-8"))
+    drawn = session.curve()
+    assert run["drawn"]["stage"] == snap["stage"] == drawn.header["stage"]
+    np.testing.assert_array_equal(drawn.arrays["y_calc"], snap["y_calc"])
+
+
+def test_the_stage_counted_and_the_stage_drawn_are_each_named(root, window):  # noqa: F811
+    """A run counts a stage as it starts, and its curve lands as it ends."""
+    agent = Agent()
+    try:
+        agent.do(f"p = rx.Project.open({str(root)!r})")
+        names = ["scale", "cell"]
+        agent.do("from rietx.schemas.plan import PlanSpec, StageSpec;"
+                 "plan = PlanSpec(stages=[StageSpec(name='scale', turn_on=['phases.*.scale']),"
+                 " StageSpec(name='cell', turn_on=['phases.*.cell.*'])])")
+        session = window(root)
+        agent.start(f"p.fit(plan=plan, events={HOLD})")
+        seen = set()
+
+        def ended(frame):
+            at, drawn = frame["run"]["stage_index"], frame["watch"]["drawn_stage"]
+            if frame["state"] == "running" and at and at <= 2:
+                seen.add((at, drawn))
+                if drawn:
+                    node = session.project.history.nodes[frame["head"]]
+                    assert node.action.name == names[drawn - 1]
+            return seen and frame["state"] == "idle"
+
+        _until(session, ended)
+        # the first stage is counted before it has a curve, the second while
+        # the first one's is drawn
+        assert {(1, None), (2, 1)} <= seen <= {(1, None), (1, 1), (2, 1), (2, 2)}
+    finally:
+        agent.end()
