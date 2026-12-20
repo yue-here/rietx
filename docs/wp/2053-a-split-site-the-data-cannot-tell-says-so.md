@@ -1,6 +1,6 @@
 # WP-2053 — a split site the data cannot tell from one elongated atom says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: 🔄 2026-12-20 — the on-demand test is in PR #2412; its method name waits on Yue, task 4 is not ruled
 Track: What fires, and what stays silent
 Depends on: 2052 soft (#1088's WP: the stage compile halved a collapsed split pair, which corrupted this WP's d = 0 arm; fixed within one call by PR #1307)
 Priority: P3 2026-10-26 — a diagnostic that would say more than the fit does today, with nothing wrong in the numbers; its first task is the maintainer's ruling on the reporter's two questions
@@ -104,7 +104,7 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
 ## Acceptance
 
 ```sh
-.venv/bin/python -m pytest tests/test_<this WP's file>.py -q
+.venv/bin/python -m pytest tests/test_split_site_tests.py -q
 .venv/bin/python -m pytest tests/test_audit_table.py -q
 .venv/bin/python -m ruff check src tests examples
 ```
@@ -123,6 +123,66 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
 - The full list is in issue #1010 and its comment.
 
 ## Handover log
+
+- **2026-12-20** — A refinement can now be asked, after a fit, whether the pattern can tell
+  each disordered site from the other way of describing it: a pair of half atoms, or one atom
+  with a stretched displacement ellipsoid. The answer is the χ² a refit of the other
+  description would reach, predicted in seconds without refitting, with the largest split the
+  ellipsoid allows beside it. It never says which description is right, as ruled on 11-17.
+  On the reporter's toy the two were told apart at 0.30 Å and not at 0.20 Å, and the
+  prediction matched each real refit to within 1.5 in χ². One question waits on Yue: the
+  method's name (below). Ghostshift runner, PR #2412, left in draft until he answers.
+
+  *Done.* `Refinement.split_site_tests(data, *, sites=None)` → list of
+  `rietx.report.SplitSiteTest` (`report/split_site.py`, `report/schemas.py`). A site held as a
+  split pair (two or more own images closer than d_min, at most one atom between them) is
+  compared with one anisotropic atom carrying the cluster's second moment; an anisotropic atom
+  whose major axis its site symmetry reverses is compared with isotropic halves at ±d/2,
+  d = 2√(U∥ − U⊥). Δχ² = bounded one-step min of the alternative minus the same for the fit
+  (theory/intensities.md eq `int-split-delta`). Refused before any work: no fit, a non-Rietveld
+  fit, a Pawley phase, a structure edited since the fit. Manual: comparison.md § A split site
+  against one elongated atom, theory/intensities.md § A split site or one elongated atom
+  (Bachmann & Schulz 1984, Senn et al. 2016 added to the bib). Skill: surprises.md §8.31
+  (judging.md had 59 B of budget). Probe columns "from M1"/"from M0a" print the prediction.
+  Tests: `tests/test_split_site_tests.py`, 14 (both arms, close pairs at d = 0 and 0.1 Å,
+  silent sites and the `sites=` warning, the refusals, the moment match in a hexagonal
+  cluster of three, a β = 105° pair and an elongated atom, the occupancy gate, an atom on −1).
+
+  *Measured* (Windows 11, `[dev]`, Python 3.12). Probe, noise-free and seeds 0-2: split arm
+  at 0.30 Å refit Δχ² +24.4/+32.1/+14.3/+25.4, predicted +23.3/+30.7/+13.1/+24.2; at 0.20 Å
+  every |Δχ²| < 2.5. Single arm at 0.30 Å refit −14.1/−10.8/−21.1/−13.9, predicted from the
+  elongated fit +14.5/+11.2/+21.7/+14.0 (sign: positive favours what the model holds). The
+  fit's own step and the bounds changed no row by more than 0.1. Moment match: quadrupling d
+  multiplies the largest pattern difference by 205-240 for a pair (fourth order) and 61 for
+  three thirds about a 3-fold axis (a third moment no harmonic atom carries). Fast suite: see
+  the PR body.
+
+  *Review.* /code-review high --fix: fixed the Pawley refusal, ties on the site, held paths;
+  the stepped baseline, bounded step and occupancy gate followed. Decision check (blind):
+  calls 2-6 agree with the picks below; call 1 (the name) is routed to Yue, adopted.
+  Generality review: items 1-6 `weak`, 7 `holds`. Answered: the structure-changed fallback
+  now raises; docs state the d_min argument, the −1 case and the uniaxial limit; the skill
+  row names `lambda_` and `bound`; the probe's U⊥ matches. Declined: a `d_min=` override and
+  a count of skipped sites (built before a case needs them); a gate on how prolate an atom
+  is (the 11-17 ruling forbids a band); `SplitSiteTest` in `RECORD_SCHEMAS` (it reports no
+  action). Occupancy slack is the reader's `cif.OCCUPANCY_TOLERANCE` (0.01) by convention,
+  judged `weak` for refined occupancies; a freed pair past 0.505 each gets no row, and a
+  `sites=` call says why.
+
+  *Settled by Claude* (decision-check agreed): the pairing (isotropic halves; free
+  anisotropic halves absorb the signal, measured), the bounded two-sided step (refit
+  contradicts "predicted"; an unstepped alternative overstates 5-10×), the occupancy
+  slack, the skill row's file, and no verdict word or audit row (the ruling dropped the
+  bands; no code, default, action field or walked constant is added).
+
+  *Question for Yue.* The method's name. `Refinement.split_site_tests`, following
+  `distortion_block_tests` (rows, no verdict); `check_` is taken by verbs that warn. "Split
+  site" is the field's term, but the test has no standard name, and the API-naming
+  delegation covers only the series names. Lean: keep `split_site_tests`.
+
+  *Next.* Yue answers the name; rename if he chooses another (one method, its docs and
+  tests), then `gh pr ready`. Task 4 (the opt-in refit comparison) and the history-node half
+  of the Context stay unruled; the WP closes when Yue rules task 4 out or in.
 
 - **2026-11-17** — Ruled by Yue 2026-11-17: the split-site test runs on demand only, with
   no verdict band. Nothing fires at the answer. The test reports the predicted Δχ² and the

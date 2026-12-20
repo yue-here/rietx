@@ -315,14 +315,14 @@ It predicts that Δχ² from one linearised step of each description, inside the
 It is not part of `fit`.
 
 Two kinds of site get a row.
-A site the model holds as a split pair is an atom two or more of whose own images lie closer than the pattern's d_min, and hold at most one atom between them.
+A site the model holds as a split pair is an atom two or more of whose own images lie closer than the pattern's resolution limit, `SplitSiteTest.d_min`, and hold at most one atom between them.
 Its alternative is one anisotropic atom at the images' centre, carrying their whole content and their second moment.
 A site the model holds as one elongated atom is an anisotropic atom on a special position whose largest principal axis its site symmetry reverses.
 Its alternative is the pair at ±d/2 along that axis, with d = 2√(U∥ − U⊥) and each half isotropic at U⊥, the mean of the two smaller principal values.
 The halves match the atom's second moment exactly only when the tensor is uniaxial.
 Inversion reverses every axis, so every anisotropic atom on an inversion centre gets a row: read `bound` beside `delta_chi2`, since a bound of a few hundredths of an ångström is thermal motion.
 Every other site is silent.
-`sites=` limits the test to atom labels, as fnmatch patterns, and a pattern that matches no qualifying atom warns.
+`sites=` limits the test to atom labels, with `*` and `?` as wildcards, and a pattern that matches no qualifying atom warns.
 
 <!-- api-doc: no-exec — it needs a refinement that has run -->
 ```python
@@ -338,13 +338,13 @@ It returns a list of `rietx.report.SplitSiteTest`:
 | `SplitSiteTest.form` | the description the model holds, `"split"` or `"single"` |
 | `SplitSiteTest.separation` | the distance between the pair's images in Å, the model's or the alternative's |
 | `SplitSiteTest.bound` | 2√(U∥ − U⊥) of the one-atom description in Å: the largest static split its second moment allows |
-| `SplitSiteTest.d_min` | the fitted range's resolution, λ/(2 sin θ_max), in Å |
-| `SplitSiteTest.delta_chi2` | the predicted Δχ², unreduced; positive favours the description the model holds |
+| `SplitSiteTest.d_min` | the fitted range's resolution limit in Å: the wavelength over twice the sine of the highest θ fitted |
+| `SplitSiteTest.delta_chi2` | the predicted Δχ², not divided by the number of observations; positive favours the description the model holds |
 | `SplitSiteTest.chi2_red`, `SplitSiteTest.esd_inflation`, `SplitSiteTest.lambda_` | the fit's χ²_red and Bérar-Lelann factor f, and Δχ²/(χ²_red·f²) |
 | `SplitSiteTest.n_free_alternative` | the parameters the alternative's step moved: those the fit refined at its answer, mapped onto the alternative's site |
 | `SplitSiteTest.alternative` | the phase with the site in the other description, at the matched values, ready to fit |
 
-On issue #1010's synthetic toy (`tests/split_site_probe.py`: Pnma, neutrons at 1.5 Å, d_min 0.78 Å) the prediction from the split-pair fit read the refit's Δχ² to within 1.5 on all 48 rows.
+On issue #1010's synthetic toy (`tests/split_site_probe.py`: space group `Pnma`, neutrons at 1.5 Å, a resolution limit of 0.78 Å) the prediction from the split-pair fit read the refit's Δχ² to within 1.5 on all 48 rows.
 The two descriptions were told apart at d = 0.30 Å, where the refit's Δχ² ran from 11 to 32 in favour of the truth.
 At 0.20 Å they were not: no Δχ² exceeded 2.5 either way.
 There is no verdict field.
