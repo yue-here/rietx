@@ -21,9 +21,10 @@ import pytest
 
 import rietx as rx
 from rietx import runs
+from rietx._writer import WRITER_FILE
 from rietx.gui import ROUTES, UPLOAD_ROUTES, GuiSession, build_server
 from rietx.gui.session import GuiError
-from rietx.gui.watching import LOOKING, WatchSession, refuses
+from rietx.gui.watching import LOOKING, WatchSession, refusal, refuses
 from rietx.project import HISTORY_FILE
 from tests.test_gui_server import Client, _project
 from tests.test_project import _write_xye
@@ -39,10 +40,10 @@ import sys, time, os
 import rietx as rx
 from rietx.history import tree as _tree
 _append, n_records = _tree.append_record, 0
-def _count(path, record):
+def _count(path, record, **how):
     global n_records
     n_records += 1
-    _append(path, record)
+    _append(path, record, **how)
 _tree.append_record = _count
 slow = lambda e: time.sleep(0.02)
 print("ready", flush=True)
@@ -157,7 +158,7 @@ def test_a_read_only_open_writes_nothing_and_its_writing_verbs_raise(
         with pytest.raises(io.UnsupportedOperation, match="read_only=True.*open the copy"):
             verb()
     assert _bytes(root) == before and [f.name for f in tmp_path.iterdir()] == [root.name]
-    rx.Project.open(root)
+    rx.Project.open(root).refinement.set_vary(["phases.0.cell.a"], True)
     assert _bytes(root) != before  # the ordinary open this one exists beside
 
 
@@ -167,9 +168,10 @@ def test_a_read_only_open_leaves_out_the_line_still_being_written(root):
     n = len(rx.Project.open(root, read_only=True).history)
     for torn in (b'{"record":"node","no', '{"record":"node","label":"\u00c5'.encode()[:-1]):
         log.write_bytes(whole + torn)
-        assert len(rx.Project.open(root, read_only=True).history) == n
-        with pytest.raises(ValueError):
-            rx.Project.open(root)
+        seen = rx.Project.open(root, read_only=True)
+        assert len(seen.history) == n
+        assert [d.code for d in seen.history_diagnostics] == ["HISTORY_LAST_LINE_SKIPPED"]
+        assert log.read_bytes() == whole + torn
     # a whole line that does not read is damage, not a write in progress
     log.write_bytes(whole + b'{"record":"node","no\n')
     with pytest.raises(ValueError, match="malformed history record"):
@@ -319,7 +321,7 @@ def test_a_script_reads_a_watching_window_and_cannot_propose_to_it(tmp_path, roo
         copy = live.copy_project(tmp_path / "copy")
         copy.refinement.set_vary(["phases.0.cell.a"], False)
         with pytest.raises(AttachError, match="only watches.*takes no proposal") as refused:
-            live.propose(copy, "the cell is certified")
+            live.propose(copy, "the cell is certified", title="Hold the cell")
         assert refused.value.code == "WATCHING"
         assert _bytes(root) == before
     finally:
@@ -341,6 +343,7 @@ def test_an_ordinary_window_refuses_the_watching_verbs(tmp_path, root):
 # ----------------------------------------------------------------------
 def test_the_window_follows_each_stage_of_another_process_and_adds_nothing(
         root, agent, window):
+    created = len((root / HISTORY_FILE).read_bytes().splitlines())
     session = window(root)
     assert session.project_doc()["watch"]["following"]
     assert session.run_state()["state"] == "idle"
@@ -362,12 +365,10 @@ def test_the_window_follows_each_stage_of_another_process_and_adds_nothing(
     assert session.result()["result"]["node_id"] == frame["watch"]["live_head"]
     kinds = {e["kind"] for e in session.events_since(0)["events"]}
     assert {"stage_start", "stage_end"} <= kinds
-    # the log holds the records the other process appended and no more; the
-    # open before the count began appended one
+    # the log holds the records the other process appended and no more
     agent.do(f"open({str(root.parent / 'n')!r}, 'w').write(str(n_records))")
     lines = (root / HISTORY_FILE).read_text(encoding="utf-8").splitlines()
-    created = 4  # header, root node, the checkout's head, written by the fixture
-    assert len(lines) - int((root.parent / "n").read_text(encoding="utf-8")) < created
+    assert len(lines) - int((root.parent / "n").read_text(encoding="utf-8")) == created
     run = next((root / "live").iterdir())
     assert not (run / runs.CANCEL_FILE).exists()
 
@@ -409,7 +410,17 @@ def test_an_answer_is_made_from_one_read_of_the_project(root, agent, window, mon
                  "0.7 * p.refinement.structure.phases[0].scale.value})")
         _look(session)
 
-    for ask in (session.result, session.result_whole, session.params, session.report):
+    def result():
+        out = session.result()
+        out["result"]["provenance"].pop("created_utc")  # the second it was asked in
+        return out
+
+    def whole():
+        out = session.result_whole({})
+        out["provenance"].pop("created_utc")
+        return out
+
+    for ask in (result, whole, session.params, session.report):
         alone, shown = ask(), session.run_state()["head"]
         session._read((None, None))  # what was recomputed is dropped
         with monkeypatch.context() as patch:
@@ -439,11 +450,11 @@ def test_a_run_that_began_and_ended_between_two_looks_is_told(root, agent, windo
     session = window(root)
     agent.do("p.fit()")
     agent.do("for _ in range(2): p.run_stage(rx.Stage('cell', turn_on=['phases.*.cell.*']))")
-    _look(session)  # the first look at runs takes the newest alone
+    _look(session)
     agent.do("for _ in range(3): p.run_stage(rx.Stage('cell', turn_on=['phases.*.cell.*']))")
     _look(session)
     kinds = [e["kind"] for e in session.events_since(0)["events"]]
-    assert kinds.count("run") == kinds.count("stage_end") == 4
+    assert kinds.count("run") == 6 and kinds.count("stage_end") == 5 + 5
     assert session._seen.path == runs.discover(root / "live")[0].path
 
 
@@ -457,7 +468,10 @@ def test_the_older_of_two_runs_at_once_is_still_followed(
     agent.start("r = p.fit(events=lambda e: time.sleep(0.1))")
     _until(session, lambda f: f["state"] == "running")
     first = session._seen.path
-    rx.Project.open(root).fit()
+    # one that fits beside the project, and records its run there
+    beside = rx.Project.open(root, read_only=True)
+    rx.Refinement(beside.refinement.structure, beside.refinement.instrument).fit(
+        beside.data, telemetry=root / "live")
     frame = _look(session)
     assert frame["state"] == "running" and session._seen.path == first
     assert session.cancel()["state"] == "cancelling"
@@ -485,24 +499,17 @@ def test_a_log_cut_short_and_put_back_tells_its_edits_once(root, agent, window):
 
 
 def test_a_working_copy_opens_after_the_writer_died_mid_line(root):
-    """The line it never finished is left out of the copy, and stays in the project."""
+    """The line it never finished costs neither the copy nor the project a step."""
     from rietx.gui.server import scratch_copy
 
     log = root / HISTORY_FILE
-    whole = log.read_bytes()
     with open(log, "ab") as fh:
         fh.write(b'{"record": "node", "id": "n00')
-    copy = scratch_copy(root)
-    assert (copy / HISTORY_FILE).read_bytes() == whole
-    assert log.read_bytes() != whole
-    assert len(rx.Project.open(copy).history)
-
-    # a last record that lacks only its newline is kept, and can be added to
-    log.write_bytes(whole[:-1])
-    copy = scratch_copy(root)
-    assert (copy / HISTORY_FILE).read_bytes() == whole
-    rx.Project.open(copy).refinement.set_vary(["phases.0.cell.a"], True)
-    assert len(rx.Project.open(copy).history) == 2
+    whole = log.read_bytes()
+    copy = rx.Project.open(scratch_copy(root))
+    copy.refinement.set_vary(["phases.0.cell.a"], True)
+    assert len(rx.Project.open(copy.path).history) == 2
+    assert log.read_bytes() == whole
 
 
 def test_the_agent_moves_to_another_branch(root, agent, window):
@@ -592,9 +599,42 @@ def test_a_fit_that_records_no_run_is_followed_by_its_nodes(root, window):
     assert frame["watch"]["n_nodes"] > 2 and session.result()["result"]["node_id"]
 
 
+def test_it_watches_a_project_somebody_else_holds(root, agent, window):
+    """One program writes a project at a time, and a watching window is never it."""
+    agent.do("from rietx import _writer")
+    agent.do(f"claim = _writer.hold({str(root)!r}, program=_writer.WINDOW, url='http://x/')")
+    claim = (root / WRITER_FILE).read_bytes()
+    session = window(root)
+    agent.do("p.refinement.set_vary(['phases.0.cell.a'], False)")
+    frame = _look(session)
+    assert frame["stopped"] is None and frame["watch"]["n_nodes"] == 2
+    session.params(), session.preview({"values": {"phases.0.cell.a": 4.16}})
+    session.close()
+    assert (root / WRITER_FILE).read_bytes() == claim
+    agent.do("_writer.release(claim)")
+    # and it leaves none of its own, so the next writer is let in
+    late = window(root)
+    late.history(), _look(late)
+    assert not (root / WRITER_FILE).exists()
+
+
+def test_the_refusal_says_what_the_in_use_message_says(root, agent):
+    """Both are about one writer, so they say it in one sentence."""
+    from rietx import _writer
+
+    said = "One program writes a project at a time"
+    agent.do("from rietx import _writer")
+    agent.do(f"claim = _writer.hold({str(root)!r}, program='')")
+    with pytest.raises(rx.ProjectInUseError, match=said):
+        _writer.check(root)
+    for path in ("/api/params", "/api/history/propose", "/api/agent/note"):
+        assert said in str(refusal(path))
+
+
 def test_a_project_two_processes_write_still_opens(root, window):
     """Two ordinary windows on one project repeat node ids; watching survives it."""
     a, b = rx.Project.open(root), rx.Project.open(root)
+    b.history._end.size = None  # an older rietx, which does not look before it writes
     session = window(root)
     a.refinement.set_vary(["phases.0.cell.a"], True)
     b.refinement.set_vary(["phases.0.cell.a"], False)

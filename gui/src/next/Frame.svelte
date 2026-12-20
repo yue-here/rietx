@@ -432,7 +432,10 @@
   const busy = $derived(running || watching);
   /** Why an edit is refused; the panels have their own words for a run. */
   const busyWhy = $derived(watching ? WATCHING_WHY : undefined);
-  const modelTabs = $derived(watching ? MODEL_TABS.filter((t) => t.id !== "interactive") : MODEL_TABS);
+  /** Sliders edit, and the Agent tab answers proposals made to this window: a
+   *  watched project takes neither. */
+  const modelTabs = $derived(watching
+    ? MODEL_TABS.filter((t) => t.id !== "interactive" && t.id !== "agent") : MODEL_TABS);
   /** The dialog saying another program has a project (WP-2397): the one just
    *  asked for, or with `stopped` the one this window has lost. */
   let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
@@ -2374,6 +2377,7 @@
             }}
             onpending={(edited, why) => { textEdited = edited; textWhy = why; }} />
         </div>
+        {#if !watching}
         <!-- mounted while hidden too: it follows the agent's fit for the graphs -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
           <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} {say} active={agentUp}
@@ -2381,6 +2385,7 @@
             oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
             onagent={(a) => (agentSaid = a)} onmoved={() => void structureMoved()} />
         </div>
+        {/if}
         {/key}
         {#if !wfSteps && !watching}
           <ActionBar mode={refineMode} onmode={chooseRefine} {planName} refining={refineRuns} {touched} {invalid}

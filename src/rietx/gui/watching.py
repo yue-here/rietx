@@ -15,7 +15,9 @@ between the two processes, and the agent needs to do nothing to be watched.
 before any route runs, and it answers by exclusion: every method but ``GET``
 is refused unless :data:`LOOKING` lists it, so a route added later is refused
 until someone decides otherwise.  Stop is the one request sent the other way.
-It writes the file ``rietx watch`` writes, in the run's own directory.
+It writes the file ``rietx watch`` writes, in the run's own directory.  A
+project has one writer at a time (:mod:`rietx._writer`), and this window is never
+it: it takes no claim, and it works whoever holds one.
 
 **Looking has a place of its own.**  The *live* node is the project's head,
 which the agent moves.  The *shown* node is the one this window draws.  It
@@ -25,7 +27,6 @@ request.  Every other route answers for the shown node.
 
 from __future__ import annotations
 
-import os
 import threading
 import time
 import warnings
@@ -35,6 +36,7 @@ from pathlib import Path
 from .. import _about, runs
 from ..optimize.least_squares import DEFAULT_SOLVER
 from ..project import HISTORY_FILE, LIVE_DIR, PROJECT_JSON, Project
+from .runreader import RunReader
 from .session import EVENT_RING, GuiError, GuiSession, _idle_run
 
 #: Seconds between looks at the files.  A look is a few ``stat`` calls.
@@ -65,15 +67,17 @@ def refuses(method: str, path: str) -> bool:
 
 
 def refusal(path: str) -> GuiError:
-    if path == "/api/history/propose":
-        # a script reads this one (`AttachedGui.propose`), and it has no button
+    if path == "/api/history/propose" or path.startswith("/api/agent/"):
+        # a script reads these (`AttachedGui`), and it has no button
         return GuiError("this window only watches the project, so it takes no "
-                        "proposal. The process refining the project is its one "
-                        "writer: make the change there, or propose to a window "
-                        "the person edits in (`rietx gui <project>.rex`). Your "
-                        "copy is safe.", code="WATCHING", status=403)
+                        "proposal, note or copy from an agent. One program writes "
+                        "a project at a time: make the change in the one that is "
+                        "refining it, or propose to a window the person edits in "
+                        "(`rietx gui <project>.rex`). Your copy is safe.",
+                        code="WATCHING", status=403)
     return GuiError("this window is watching the project and changes nothing "
-                    "in it. Open a working copy to change the model.",
+                    "in it. One program writes a project at a time. Open a "
+                    "working copy to change the model.",
                     code="WATCHING", status=403)
 
 
@@ -112,12 +116,10 @@ class WatchSession(GuiSession):
         self._told: set[str] = set()
         #: the run the window's state describes
         self._seen: runs.Run | None = None
-        #: every run directory met, with the key that orders it
-        self._runs: dict[str, tuple[float, str]] = {}
+        #: ``None`` until the first look, which tells of fewer runs than it finds
+        self._runs: RunReader | None = None
         #: where each run told of has been read to, as ``(offset, inode)``
-        self._tails: dict[str, tuple[int, int | None]] = {}
-        #: the runs to read at each look: those still going, and the one shown
-        self._open: set[str] = set()
+        self._tails: dict[Path, tuple[int, int | None]] = {}
         self._run_says: dict | None = None
         self.poll()
         self._stop = threading.Event()
@@ -211,43 +213,31 @@ class WatchSession(GuiSession):
     def _look_at_runs(self) -> list[tuple[runs.Run, runs.Liveness]]:
         """The runs begun since the last look and those still going, oldest first.
 
-        A run is a directory, and an agent makes one per fit, so a record is
-        read for a directory not met before and for the runs in :attr:`_open`.
-        The first look tells of the newest run, and of any other still going.
+        The first look tells of the newest run, and of any other still going: a
+        project can hold a run for every fit it ever had.
         """
-        first = not self._runs
-        live = self.path / LIVE_DIR
-        try:
-            with os.scandir(live) as entries:
-                names = {e.name for e in entries if e.is_dir(follow_symlinks=False)}
-        except OSError:
-            names = set()
-        for name in self._runs.keys() - names:
-            del self._runs[name]
-            self._tails.pop(name, None)
-            self._open.discard(name)
-        found = []
-        for name in (names - self._runs.keys()) | self._open:
-            run = runs.read_run(live / name, root=live)
-            if run is not None:  # one without its event log yet is met again
-                self._runs[name] = (run.created, name)
-                found.append(run)
-        found.sort(key=lambda run: (run.created, run.path.name))
-        # the lock is probed only where the run has not recorded its own end
-        looks = [(run, runs.liveness_of(run)) for run in found]
+        first, self._runs = self._runs is None, self._runs or RunReader(self._run_folders)
+        looks = self._runs.look()
         return [(run, says) for i, (run, says) in enumerate(looks)
                 if not first or says.state == "running" or i == len(looks) - 1]
+
+    def _run_folders(self) -> list[Path]:
+        return [self.path / LIVE_DIR]
 
     def _publish_runs(self, found: list[tuple[runs.Run, runs.Liveness]]) -> None:
         """Turn the runs' records into the state and events runs of this
         session would have had."""
-        if not found and self._seen is not None and not self._runs:
-            # the project was removed or made again, and its runs with it
-            self._seen = None
-            with self._cond:
-                self._state, self._run, self._run_says = "idle", _idle_run(), None
-                self._cond.notify_all()
         if not found:
+            if self._seen is not None and not self._seen.path.exists():
+                # the project was removed or made again, and its runs with it
+                self._seen = None
+                with self._cond:
+                    self._state, self._run, self._run_says = "idle", _idle_run(), None
+                    self._cond.notify_all()
+            elif self._seen is not None and self._state == "idle":
+                # the run ended before its last step was read
+                with self._cond:
+                    self._run["node_id"] = self._live
             return
         # two scripts can fit one project at once: the window is about the
         # newest run still going, and with none going about the last to end
@@ -259,14 +249,10 @@ class WatchSession(GuiSession):
             if run.path != shown.path:
                 self._tell(run)
         self._publish_run(shown, says)
-        # one with no status yet has not said whether it is going
-        self._open = {run.path.name for run, says in found
-                      if says.state == "running" or run.status is None
-                      or run.path == shown.path}
 
     def _tell(self, run: runs.Run) -> None:
         """Hand on what ``run`` has logged since it was last read."""
-        name = run.path.name
+        name = run.path
         if name not in self._tails:
             self._push({"kind": "run", "t": run.created, "data": {"label": run.label}})
         offset, inode = self._tails.get(name, (0, None))
@@ -371,9 +357,9 @@ class WatchSession(GuiSession):
             out["result"]["fitted"] = tree._fit_behind(tree.head) is not None
             return out
 
-    def result_whole(self) -> dict:
+    def result_whole(self, query: dict) -> dict:
         with self._one_read():
-            return super().result_whole()
+            return super().result_whole(query)
 
     def result_curves(self):
         with self._one_read():
@@ -417,9 +403,12 @@ class WatchSession(GuiSession):
                            code="NO_PROJECT", status=409)
         return self.project
 
-    def _require_idle(self) -> None:
+    def _require_idle(self, *, writes: bool = True) -> None:
         """Nothing compiles here for a run, so every question is answered
         while the other process fits."""
+
+    def _look_for_writer(self) -> None:
+        """The project has another writer, which is what is being watched."""
 
     # -- the verbs -------------------------------------------------------
     def show(self, body: dict) -> dict:

@@ -88,6 +88,7 @@ COMMITS_NONE = {
     "structure": ["symmetry/preview"],
     "cancel": [""], "plan": [""], "preview": [""], "recovery": [""],
     "settings": [""], "structure3d": [""],
+    "watch": ["copy", "show"],  # a window that writes nothing (WP-2391)
 }
 
 
