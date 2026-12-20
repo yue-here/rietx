@@ -832,7 +832,7 @@ every shipped fixture are bit-identical.
 ## Handover log
 
 - **2026-12-20** — PR #2222 merged from outside, with four earlier PRs of Mike's that
-  had no entry here (a ghostshift runner, close-only PR #PRNUM). A fit on mode amplitudes
+  had no entry here (a ghostshift runner, close-only PR #2424). A fit on mode amplitudes
   can land with some atoms a whole lattice translation from the structure the amplitudes
   describe. The crystal and χ² are those of an ordinary landing. Since #2011 the reported
   totals are read off the fitted structure, and `DISTORTION_LATTICE_SHIFTED` (info) names
