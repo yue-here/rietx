@@ -353,8 +353,7 @@ def test_a_bare_label_is_refused_listing_the_ions_and_their_census_shares():
             evaluator("Fe", 0.3)
     with pytest.raises(ValueError, match="'Fe' states no oxidation state"):
         approximation_name("Fe", None)
-    # an ion with no moment (Fe has none such in the table) and a stated ion are
-    # served as before; the refusal is about the missing charge, nothing else
+    # a stated ion and the stated neutral atom are served, and differ
     assert float(j0("Fe3+", 0.3)) != float(j0("Fe0", 0.3))
 
     # an element the table carries no row of keeps its KeyError

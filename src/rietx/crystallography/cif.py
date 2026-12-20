@@ -948,6 +948,29 @@ def _magnetic_content(text: str) -> bool:
     return bool(re.search(r"(?m)^\s*_space_group\.magn_", text))
 
 
+def _bare_moment_sites_refusal(path, unstated: dict[str, str],
+                               stated_g: dict[str, float | None]) -> str:
+    """The refusal of every moment site whose type symbol is a bare element,
+    named together so one corrected call reads the file: each element's
+    ions to choose from (:func:`~.magnetic.form_factor.bare_label_error`) and
+    the ``moment_ions=`` (and, for a 4f/5f site with no g, ``moment_g=``)
+    entries that state them."""
+    from .magnetic import form_factor
+
+    sites = ", ".join(f"{k!r} ({v})" for k, v in unstated.items())
+    reasons = " ".join(dict.fromkeys(
+        form_factor.bare_label_error(v).args[0] for v in unstated.values()))
+    ions = ", ".join(f"{k!r}: '<ion>'" for k in unstated)
+    need_g = [k for k, v in unstated.items()
+              if stated_g.get(k) is None and form_factor.needs_explicit_g(v)]
+    g_note = (" A 4f/5f ion also needs its Landé g: moment_g={"
+              + ", ".join(f"{k!r}: <g>" for k in need_g) + "}."
+              if need_g else "")
+    return (f"{path}: the moment site(s) {sites} carry a moment, and a "
+            f"site's type symbol is the ion it scatters with. {reasons} Pass "
+            f"moment_ions={{{ions}}} to Structure.from_cif.{g_note}")
+
+
 def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None = None,
                        aniso: bool = False,
                        moment_ions: dict[str, str] | None = None,
@@ -1285,6 +1308,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         from .magnetic import form_factor
 
         group = magnetic_symmetry.group()
+        unstated: dict[str, str] = {}
         for label, (moment, row) in moments.items():
             j, atom = by_label[label]
             # A moment the operators constrain, printed to fewer decimals than
@@ -1319,23 +1343,19 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             # The ion is the one quantity a magCIF cannot state (there is no
             # such item in ``cif_mag.dic``), so it falls back on the site's own
             # type symbol. A bare one leaves the oxidation state open, and the
-            # moment depends on it, so it is refused, naming the ions to state
-            # (the 2026-12-20 ruling, reversing #1806's most-common-ion reading).
+            # moment depends on it, so it is refused, every such site in one
+            # message with the ions to state (the 2026-12-20 ruling, reversing
+            # #1806's most-common-ion reading).
             ion = moment.ion or atom.species
             g = moment.g
             if not moment.ion and form_factor.is_bare(ion):
-                exc = form_factor.bare_label_error(ion)
-                g_note = (f" A 4f/5f ion also needs its Landé g: "
-                          f"moment_g={{{label!r}: <g>}}."
-                          if g is None and form_factor.needs_explicit_g(ion)
-                          else "")
-                raise magcif.MagCifError(
-                    f"{path}: site {label!r} carries a moment, and its "
-                    f"type symbol is the ion it scatters with. {exc.args[0]} "
-                    f"Pass moment_ions={{{label!r}: '<ion>'}} to "
-                    f"Structure.from_cif.{g_note}") from exc
+                unstated[label] = ion
+                continue
             atoms[j] = atom.model_copy(update={
                 "moment": moment.model_copy(update={"ion": ion, "g": g})})
+        if unstated:
+            raise magcif.MagCifError(_bare_moment_sites_refusal(
+                path, unstated, {k: m.g for k, (m, _r) in moments.items()}))
         if diagnostics is not None and magnetic_symmetry is not None:
             diagnostics.extend(magcif.magnetic_diagnostics(
                 path, {k: (atoms[by_label[k][0]].moment, row)

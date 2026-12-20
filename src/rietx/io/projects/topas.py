@@ -4491,13 +4491,18 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                     is_bare,
                 )
                 if is_bare(s.species):
+                    refusal = bare_label_error(s.species).args[0]
+                    # the example is the first ion the refusal offers, never a
+                    # fixed charge (Eu3+ would be the J = 0 ion it refuses)
+                    first = re.search(r"'([A-Z][a-z]?)(\d)\+'", refusal)
+                    example = (f" (occ {first[1]}+{first[2]} for "
+                               f"{first[1]}{first[2]}+)" if first else "")
                     raise TopasInpError(
                         f"{model.path or '<model>'}: phase {ph.name!r}: site "
                         f"{s.label!r} carries a moment, and its species "
-                        f"is the ion it scatters with. "
-                        f"{bare_label_error(s.species).args[0]} Write the "
-                        f"charge on the site line, TOPAS's own spelling "
-                        f"(occ {s.species}+3 for {s.species}3+).")
+                        f"is the ion it scatters with. {refusal} Write the "
+                        f"charge on the site line, TOPAS's own "
+                        f"spelling{example}.")
                 edges = (c["a"], c.get("b", c["a"]), c.get("c", c["a"]))
                 magnetic["moment"] = rx.Moment.from_values(
                     [s.moment.get(k, 0.0) * edge

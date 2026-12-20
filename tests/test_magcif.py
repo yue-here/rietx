@@ -2659,6 +2659,24 @@ def test_every_bare_type_symbol_on_a_moment_is_refused(tmp_path, element, offere
     assert ("moment_g=" in text) == (element in ("Dy", "Ce", "Eu"))
 
 
+def test_every_bare_moment_site_of_a_file_is_named_in_one_refusal():
+    """A file with several bare moment sites is refused once, naming every
+    site, each element's ions, and the one ``moment_ions=`` (and, for the 4f
+    site without a g, ``moment_g=``) that reads it — not one site per try."""
+    from rietx.crystallography.cif import _bare_moment_sites_refusal
+
+    text = _bare_moment_sites_refusal(
+        "x.mcif", {"Mn1": "Mn", "Mn2": "Mn", "Dy1": "Dy"},
+        {"Mn1": None, "Mn2": None, "Dy1": None})
+    for part in ("'Mn1' (Mn), 'Mn2' (Mn), 'Dy1' (Dy)", "'Mn3+' (22%)", "'Dy3+'",
+                 "moment_ions={'Mn1': '<ion>', 'Mn2': '<ion>', 'Dy1': '<ion>'}",
+                 "moment_g={'Dy1': <g>}"):
+        assert part in text, (part, text)
+    assert text.count("'Mn' states no oxidation state") == 1
+    stated_g = _bare_moment_sites_refusal("x.mcif", {"Dy1": "Dy"}, {"Dy1": 1.3})
+    assert "moment_g" not in stated_g
+
+
 def test_an_element_the_table_has_no_row_of_is_refused_by_the_table(tmp_path):
     """Negative control (element axis): a bare symbol this table has no row
     of at all (a 5d element) is refused by the table's own message."""
@@ -3229,7 +3247,7 @@ def test_a_topas_moment_site_with_no_charge_is_refused(tmp_path):
         topas_to_structure(model)
     text = str(err.value)
     for part in ("'Mn_1'", "'Mn' states no oxidation state", "'Mn3+' (22%)",
-                 "'Mn0' for the neutral atom", "occ Mn+3"):
+                 "'Mn0' for the neutral atom", "occ Mn+2 for Mn2+"):
         assert part in text, (part, text)
 
 

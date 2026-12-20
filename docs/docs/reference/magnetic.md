@@ -347,7 +347,7 @@ solution.write_magcifs("candidates/")
 | Argument | Default | Sets |
 |---|---|---|
 | `phase` | 0 | the phase to solve |
-| `sites`, `species` | every site whose species is a magnetic form-factor key | the sites that carry a moment, by label or by species |
+| `sites`, `species` | every site whose species is a magnetic form-factor key; a site whose species is a bare element that could carry a moment is refused until `ion` states it | the sites that carry a moment, by label or by species |
 | `ion`, `g` | the site's species where the form-factor table carries it; a site with a bare species that could carry a moment is refused until `ion` states it; g = 2 for a 3d or 4d ion and the free-ion g for a 4f or 5f ion the species states | the form-factor key and Landé g, one value or a mapping from label or species; a g it had to assume is reported as [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed) |
 | `k` | chosen from the satellite evidence | the propagation vector, when a single crystal has given it |
 | `top_k`, `k_trials`, `k_tie_width` | 3, 2, 10.0 | how many ranked k to carry, how many to refine in full, and the ΔBIC gap below which two k are not separated |
