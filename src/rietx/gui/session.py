@@ -60,7 +60,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from .. import _about
+from .. import _about, _writer, runs
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
@@ -71,7 +71,7 @@ from ..optimize.cancel import CancelToken, RefinementCancelled
 from ..optimize.least_squares import DEFAULT_SOLVER
 from ..params.expression import FUNCTIONS, REFLECTION_FUNCTIONS
 from ..params.vector import VAR_PREFIX
-from ..project import HISTORY_FILE, PROJECT_JSON, Project
+from ..project import HISTORY_FILE, LIVE_DIR, PROJECT_JSON, Project
 from ..refine import (
     _VERSION,
     NoPhasesError,
@@ -96,6 +96,7 @@ from ..viz import theme
 from ..viz.compare import decimation_index
 from ..viz.packed import Packed
 from . import formula as formula_mod
+from . import method as method_mod
 from . import named_plans, series_store, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
@@ -187,10 +188,14 @@ EXPORT_DEFAULTS = {
     "gsas": "refinement.EXP",
 }
 
+#: The step that turns the old whole-fit Pawley mode into a mark on each phase
+#: (WP-2393), before the switch or the Adopt that needed it.
+_CONVERTED = "every phase set to Pawley, from the project's mode"
+
 #: The exports written for another program (WP-2378).  Each states a
 #: *structure*, and none has a form for Le Bail or Pawley intensities, so a
-#: project in either mode is refused rather than written as a Rietveld input
-#: with its placeholder atoms.
+#: phase with no atoms of its own is refused rather than written as a Rietveld
+#: input with its placeholder atom.
 _EXPORT_FOREIGN = frozenset({"topas", "fullprof", "gsas2", "gsas"})
 
 #: The second file a foreign export writes beside the first, under the first's
@@ -300,6 +305,19 @@ class GuiSession:
         #: object, which a rename or a move keeps (WP-2133), so the fact ends
         #: when another project is opened and survives a rename of the copy
         self.scratch: tuple[Project, str] | None = None
+        #: this window's address, which its claims carry (set by ``server.serve``)
+        self.url = ""
+        #: this window's claim on the open project (WP-2397), held for as long
+        #: as the project is open here
+        self._claim: _writer.Claim | None = None
+        #: why this window no longer writes its project, or ``None`` while it
+        #: does: the payload of :meth:`_writer_payload`.  Kept until a project
+        #: is opened here, since what is on screen is behind what is on disk
+        self._stopped: dict | None = None
+        #: a move in hand: the project is at neither place for a moment
+        self._moving = False
+        #: the project the command line named, where another program had it
+        self._refused: Path | None = None
 
         self._state: RunState = "idle"
         self._cancel: CancelToken | None = None
@@ -384,8 +402,98 @@ class GuiSession:
         #: and its parse on the first read (``_series_read``)
         self._series_fp: dict[tuple, str] = {}
         if project is not None:
+            self._claim = _writer.hold(project.path, program=_writer.WINDOW)
             self._remember(project)
             self._series_restore(project)
+
+    # ------------------------------------------------------------------
+    # one writer per project (WP-2397)
+    # ------------------------------------------------------------------
+    def _writer_payload(self, root: Path, writer: _writer.Writer | None) -> dict:
+        """What the page says about another program's hold on ``root``.
+
+        ``writer`` is ``None`` where nobody holds it and the files moved under
+        this window.  ``can_take_over`` is refused while a fit runs there,
+        which would lose the fit.  A script's claim lasts as long as its fit.
+        """
+        out: dict[str, Any] = {"path": str(root.resolve()), "name": root.name,
+                               "reason": "changed" if writer is None else "in_use"}
+        if writer is None:
+            return out
+        running = writer.program != _writer.WINDOW or any(
+            runs.liveness_of(r).state == "running"
+            for r in runs.discover(root / LIVE_DIR))
+        return {**out, "who": writer.who(), "since": writer.when(),
+                "window": writer.program == _writer.WINDOW,
+                "here": writer.here, "url": writer.url if writer.here else "",
+                "sure": writer.state == "running", "running": running,
+                "can_take_over": writer.state != "running" or not running}
+
+    def _in_use(self, root: Path, writer: _writer.Writer) -> GuiError:
+        d = self._writer_payload(root, writer)
+        return GuiError(f"{d['name']} is in use by {d['who']}, since {d['since']}. "
+                        "One program writes a project at a time.",
+                        code="PROJECT_IN_USE", status=409, details=[d])
+
+    def refuse(self, path: str | Path) -> None:
+        """Start on the start screen, which then says who has ``path``."""
+        self._refused = Path(path)
+        # on the recent list too, so a Cancel leaves a row to try again from
+        known = [_recent_entry(e) for e in self._recent_raw()]
+        resolved = str(self._refused.resolve())
+        if all(e["path"] != resolved for e in known):
+            self._write_recent([{"path": resolved, "opened_utc": _utcnow(), "phases": []},
+                                *known])
+
+    def set_url(self, url: str) -> None:
+        """This window's address, put on the claim it already holds."""
+        self.url = url
+        if self._claim is not None:
+            _writer.readdress(self._claim, url)
+
+    def _hold(self, root: Path, take_over: bool = False) -> _writer.Claim:
+        """This window's claim on ``root``, or the refusal naming who has it."""
+        writer = _writer.other_writer(root)
+        if writer is not None:
+            refused = self._in_use(root, writer)
+            if not (take_over and refused.details[0]["can_take_over"]):
+                raise refused
+        try:
+            return _writer.hold(root, program=_writer.WINDOW, url=self.url,
+                                take_over=take_over)
+        except _writer.ProjectInUseError as exc:   # claimed since the line above
+            raise self._in_use(root, exc.writer) from None
+
+    def _let_go(self) -> None:
+        claim, self._claim = self._claim, None
+        if claim is not None:
+            _writer.release(claim)
+
+    def _look_for_writer(self) -> None:
+        """Ask whether the open project is still this window's to write.
+
+        Asked each second by the page's stream and before every verb that
+        writes.  The first no is kept in :attr:`_stopped`, which the state
+        frame carries to the page.
+        """
+        p = self.project
+        if p is None or self._moving or self._stopped is not None:
+            return
+        root = p.path
+        try:
+            p._check_writer()
+        except OSError:     # the disk did not answer, which names no other writer
+            return
+        except _writer.ProjectInUseError as exc:
+            # kept as of now, while a run there comes and goes, so whether it can
+            # be taken back is asked when it is tried
+            stopped = {**self._writer_payload(Path(root), exc.writer),
+                       "running": False, "can_take_over": exc.writer is not None}
+            with self._cond:
+                # a move that ended since looks the same: the old place is empty
+                if self.project is p and not self._moving and p.path == root:
+                    self._stopped = stopped
+                    self._cond.notify_all()
 
     # ------------------------------------------------------------------
     # introspection
@@ -453,12 +561,16 @@ class GuiSession:
         return {"space_groups": list(symmetry.space_group_table())}
 
     def version(self) -> dict:
+        self._look_for_writer()     # no page may be open to have asked
+        stopped = self._stopped
         return {"package_version": _VERSION, "pid": os.getpid(),
                 "backend": self.backend, "solver": self.solver,
                 # absolute: `rietx gui sample.rex` opens a relative path, and
                 # a script reads this from another folder (WP-2390)
                 "project": (None if self.project is None
-                            else str(Path(self.project.path).absolute()))}
+                            else str(Path(self.project.path).absolute())),
+                # another program has it, so this window only shows it (WP-2397)
+                "taken_over": stopped is not None and stopped["reason"] == "in_use"}
 
     # ------------------------------------------------------------------
     # uploads (WP-1014)
@@ -554,10 +666,15 @@ class GuiSession:
         rather than handed a phase-free project.  ``mode`` is then **refused** at ``"rietveld"`` rather than
         overridden — a Rietveld fit over a dummy carbon is not a thing to offer,
         and a mode the caller chose is not a mode to change behind them.  (Adopt
-        does set the mode, because there the caller chose a *candidate*, not a
-        mode.)
+        does choose the method, because there the caller chose a *candidate*,
+        not a mode.)
+
+        ``mode="pawley"`` marks every phase ``intensities="pawley"`` and stores
+        ``"rietveld"`` (WP-2393), the one representation a switch, an Adopt and
+        an undo all read.  A pattern-only project has no phase to carry the
+        choice, so it keeps the mode it was asked for until a cell is adopted.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         path = _need(body, "path")
         pattern = self._as_pattern_path(_need(body, "pattern"))
         if "structure" not in body:
@@ -586,15 +703,26 @@ class GuiSession:
                     "reader_options", "ui"):
             if body.get(key) is not None:
                 kw[key] = body[key]
+        if kw.get("mode") == "pawley" and structure.phases:
+            structure = method_mod.marked(structure, "pawley")
+            kw["mode"] = "rietveld"
+        mode = str(kw.get("mode", "rietveld"))
+        refused = method_mod.conflict(structure, mode)
+        if refused:
+            raise GuiError(refused, where=["mode"])
         if body.get("plan") is not None:
-            kw["plan"] = _as_plan_argument(body["plan"])
+            # expanded here, since ``Project.create`` reads the mode alone and
+            # would give an all-Pawley project a Rietveld plan's stages
+            kw["plan"] = PlanSpec.from_plan(resolve_plan(
+                _as_plan_argument(body["plan"]),
+                method_mod.plan_mode(structure, mode), instrument.geometry.kind))
         try:
             project = Project.create(path, pattern=pattern, structure=structure,
                                      instrument=instrument, backend=self.backend,
                                      solver=self.solver, **kw)
         except (FileExistsError, FileNotFoundError, ValueError, KeyError) as exc:
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
-        self._adopt(project)
+        self._adopt(project, self._hold(Path(project.path)))
         return self.project_doc()
 
     def _as_pattern_path(self, pattern: Any) -> str:
@@ -623,16 +751,45 @@ class GuiSession:
         multi-pattern document — seven causes with seven remedies.  Collapsing
         them into "could not open project" would throw away the only place a
         user will ever read which one happened.
+
+        A project another program is writing is a 409, ``PROJECT_IN_USE``, whose
+        one ``details`` entry says who and since when (WP-2397).  Two keys
+        answer it: ``copy`` opens a working copy, as ``--scratch`` does, and
+        ``take_over`` claims the project, after which the other window stops
+        writing.  Nothing takes over a project while a fit runs on it.
         """
-        self._require_idle()
-        path = _need(body, "path")
+        self._require_idle(writes=False)
+        root = Path(str(_need(body, "path"))).expanduser()
         try:
-            project = Project.open(path, backend=self.backend, solver=self.solver)
+            if root.name == PROJECT_JSON and root.is_file():
+                root = root.parent
+            is_project = (root / PROJECT_JSON).is_file()
+        except OSError as exc:      # a folder this user cannot read
+            raise GuiError(str(exc), code="PROJECT_ERROR") from None
+        source = None
+        if body.get("copy"):
+            from .server import scratch_copy
+
+            source = str(root.resolve())
+            try:
+                root = scratch_copy(root)
+            except OSError as exc:
+                raise GuiError(f"could not copy the project: {exc}",
+                               code="PROJECT_ERROR") from None
+        # before the read, so nobody writes between the two
+        claim = (self._hold(root, take_over=bool(body.get("take_over")))
+                 if is_project else None)
+        try:
+            project = Project.open(root, backend=self.backend, solver=self.solver)
         except (OSError, ValueError) as exc:
+            if claim is not None:
+                _writer.release(claim)
             # OSError, not only FileNotFoundError: a folder this user cannot
             # read is a refusal to report, never a 500 or a failed launch
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
-        self._adopt(project)
+        self._adopt(project, claim)
+        if source is not None:
+            self.scratch = (project, source)
         return self.project_doc()
 
     def project_doc(self) -> dict:
@@ -679,6 +836,13 @@ class GuiSession:
             # it is a summary rather than a second authority — the phases live
             # in the history like every other model fact.
             "n_phases": len(p.refinement.structure.phases),
+            # what the project does, where ``doc.mode`` is the whole-fit
+            # setting: "pawley" when every phase is, "mixed" when some are
+            # (WP-2393)
+            "method": method_mod.project_method(p.refinement.structure, p.doc.mode),
+            # the atoms another program's file would state
+            "has_atoms": not any(map(method_mod.needs_atoms,
+                                     p.refinement.structure.phases)),
             # What the readers repaired or assumed on the read this session
             # holds (WP-1522): the pattern reader's (a reversed scan, dropped
             # rows, a scaled intensity) and the history reader's (a declared
@@ -717,6 +881,10 @@ class GuiSession:
         Written straight in, a refused ``excluded_regions`` left the ``mode``
         sent with it in the live document, unsaved, for the next save to
         persist and the next run to use.
+
+        ``mode`` is the setting for the whole fit.  It is refused where this
+        model cannot be fitted under it (:func:`rietx.gui.method.conflict`),
+        and a plan stored from a preset follows it (WP-2393).
         """
         self._require_idle()
         p = self._need_project()
@@ -730,6 +898,9 @@ class GuiSession:
         if "mode" in body:
             with self._settings_refusal("mode"):
                 draft.mode = body["mode"]
+            refused = method_mod.conflict(p.refinement.structure, draft.mode)
+            if refused:
+                raise GuiError(refused, where=["mode"])
         if "indexing" in body:
             # whole-object replace, like the plan: the form pushes the block
             # it edited, and a partial merge would let two half-specs disagree
@@ -758,7 +929,9 @@ class GuiSession:
             else:
                 draft.ui[key] = value
         # every setting validated: write the draft's values into the project
+        was = self._method_now(p)
         p.doc.mode = draft.mode
+        self._plan_follows(p, was)
         p.doc.indexing = draft.indexing
         p.doc.two_theta_limits = draft.two_theta_limits
         if "excluded_regions" in body:
@@ -818,7 +991,7 @@ class GuiSession:
         project it had, and the copy is a project of its own from the moment
         it exists, opened later through Open or Open recent like any other.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         target = self._destination(_need(body, "directory"), _need(body, "name"))
         if target.is_relative_to(Path(p.path).resolve()):
@@ -826,7 +999,8 @@ class GuiSession:
                            where=["directory"])
         _refuse_existing(target)
         try:
-            shutil.copytree(p.path, target, symlinks=True)
+            shutil.copytree(p.path, target, symlinks=True,
+                            ignore=shutil.ignore_patterns(f"{_writer.WRITER_FILE}*"))
         except OSError as exc:
             raise GuiError(f"could not copy the project to {target}: {exc}",
                            code="PROJECT_ERROR") from None
@@ -898,10 +1072,12 @@ class GuiSession:
         recent list's entry is marked ``closed``, so the next launch shows the
         start screen rather than reopening a project its user closed.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         path = str(Path(p.path).resolve())
         with self._cond:
+            self._let_go()
+            self._stopped = None
             self.project = None
             self._agent_reset()
             self._run = _idle_run()
@@ -958,14 +1134,24 @@ class GuiSession:
         # finds its own folder at the target; shutil.move renames it in place
         if not (target.exists() and os.path.samefile(target, source)):
             _refuse_existing(target)
+        # the claim goes with the folder: let go here, made again at the target
+        self._moving = True
+        self._let_go()
         try:
             shutil.move(str(source), str(target))
         except OSError as exc:
+            self._moving = False
+            self._claim = self._hold(source) if source.is_dir() else None
             raise GuiError(f"could not move the project to {target}: {exc}",
                            code="PROJECT_ERROR") from None
         with self._cond:
+            # over a claim made at the old place since the let-go: that program
+            # has lost the folder, and the next write there is refused
+            self._claim = _writer.hold(target, program=_writer.WINDOW, url=self.url,
+                                       take_over=True)
             p.path = target
             p.history.path = target / p.doc.history_file
+            self._moving = False        # last, so no look meets the old place
             self._peak_ed = None
             # a saved series (WP-2376) holds the old place twice: its member
             # files, registered in place, and the folder its logs replay from
@@ -1149,7 +1335,7 @@ class GuiSession:
         it ends in — an example is a project like any other from the moment it
         exists, and nothing downstream should be able to tell.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         name = str(_need(body, "name"))
         root = self._example_path(name)
         if not (root / "project.json").is_file():
@@ -1165,12 +1351,13 @@ class GuiSession:
         person's edits to *the example*, which is the whole request — the
         confirmation belongs in the UI, not in a refusal here.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         name = str(_need(body, "name"))
         root = self._example_path(name)
         if (root / "project.json").is_file():
-            import shutil
-
+            writer = _writer.other_writer(root)
+            if writer is not None:      # it is on screen in another window
+                raise self._in_use(root, writer)
             # drop it from the session first: between the removal and the open
             # the directory does not exist, and a reader finding NO_PROJECT is
             # better than one finding half a project.  The run frame goes with
@@ -1179,6 +1366,8 @@ class GuiSession:
             # WP-1201's "a statistic outlives the thing it describes"
             if self.project is not None and self.project.path == root:
                 with self._cond:
+                    self._let_go()
+                    self._stopped = None
                     self.project = None
                     self._run = _idle_run()
                     self._cond.notify_all()
@@ -1215,7 +1404,9 @@ class GuiSession:
             row = _recent_entry(entry)
             path = Path(row["path"])
             out.append({**row, "name": path.name,
-                        "missing": not (path / "project.json").is_file()})
+                        "missing": not (path / "project.json").is_file(),
+                        # another program is writing it now (WP-2397)
+                        "in_use": _writer.other_writer(path) is not None})
         return out
 
     def _recent_raw(self) -> list[dict]:
@@ -1259,6 +1450,8 @@ class GuiSession:
         project closed before quitting is not the one open at the next launch.
         A head that has moved, or that refuses to open, leaves the session
         empty rather than failing the launch: the start screen then lists it.
+        One another window has is asked about there, since that window is often
+        this person's own, left behind by a closed tab (WP-2397).
         Returns the path opened, or ``None``.
         """
         head = next(iter(self.recent()), None)
@@ -1266,7 +1459,9 @@ class GuiSession:
             return None
         try:
             self.project_open({"path": head["path"]})
-        except GuiError:
+        except GuiError as exc:
+            if exc.code == "PROJECT_IN_USE":
+                self.refuse(head["path"])
             return None
         return head["path"]
 
@@ -1356,7 +1551,8 @@ class GuiSession:
             item["held_because"] = row.held_because
             rows.append(item)
         return {"parameters": rows,
-                "n_free": sum(1 for r in rows if r["vary"]),
+                # a row the method holds keeps its tick and refines nothing
+                "n_free": sum(1 for r in rows if r["vary"] and not r["mode_fixed"]),
                 # the functions a typed formula may call, for its name list
                 "functions": [f for f in FUNCTIONS if f not in REFLECTION_FUNCTIONS],
                 "mode": p.doc.mode,
@@ -1470,7 +1666,7 @@ class GuiSession:
         reading (``kind``, ``call``) and ``value``, the path's value after it.
         Nothing is committed.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         path = body.get("path")
         text = body.get("formula")
@@ -1513,9 +1709,10 @@ class GuiSession:
                      else PlanSpec.from_plan(self._effective_plan()))
         return {"plan": effective.model_dump(mode="json"),
                 "selected": p.doc.plan is not None,
-                "preset": effective.preset_name(
-                    p.doc.mode, p.refinement.instrument.geometry.kind),
-                "mode": p.doc.mode}
+                "preset": effective.preset_name(*self._method_now(p)),
+                # the mode a preset's name is resolved under, so an all-Pawley
+                # project's is "pawley" whatever the document says (WP-2393)
+                "mode": self._method_now(p)[0]}
 
     def plan_put(self, body: dict) -> dict:
         """Select a preset (``{"preset": name}``) or an explicit plan spec."""
@@ -1528,8 +1725,8 @@ class GuiSession:
             # profile_only's stages — the same mapping ``fit`` would apply, made
             # visible in the editor instead of happening at run time
             spec = PlanSpec.from_plan(
-                resolve_plan(_as_plan_argument(body["preset"]), p.doc.mode,
-                             p.refinement.instrument.geometry.kind))
+                resolve_plan(_as_plan_argument(body["preset"]),
+                             *self._method_now(p)))
         elif "saved" in body:
             # a plan saved under a name (WP-2378 row 104): copied in as it was
             # saved, as a preset's stages are, and linked to nothing after
@@ -1814,7 +2011,7 @@ class GuiSession:
         never_freed = [row.path for row in rows.values()
                        if row.refinable and row.path not in reached
                        and row.path not in held]
-        return {"mode": mode, "n_parameters": len(rows),
+        return {"mode": self._method_now(p)[0], "n_parameters": len(rows),
                 "n_free_final": stages[-1]["n_free"] if stages else 0,
                 "set_aside": set_aside, "never_freed": never_freed,
                 "stages": stages,
@@ -1989,13 +2186,21 @@ class GuiSession:
         move — including one a ``set_vary`` made.  It rides on
         ``GET /api/structure/symmetry``, the deliberately-opened route this
         docstring already named as the escape.
+
+        ``methods`` says how each phase is fitted and which of Rietveld and
+        Pawley it can be switched to, with the reason where it cannot
+        (:func:`rietx.gui.method.choices`, WP-2393).  The history is walked
+        only for a phase with no atoms.
         """
-        structure = self._need_project().refinement.structure
+        p = self._need_project()
+        structure = p.refinement.structure
         rows = symmetry.site_rows(structure)
         return {"structure": structure.model_dump(mode="json"),
                 "sites": rows,
                 "symmetry": symmetry.phase_summary(structure),
-                "causes": symmetry.held_causes(structure, rows)}
+                "causes": symmetry.held_causes(structure, rows),
+                "methods": method_mod.choices(structure, p.doc.mode, p.history,
+                                              p.refinement._head_id)}
 
     def structure_symmetry(self, phase: int = 0) -> dict:
         """One phase's symmetry in full, Wyckoff letters included (WP-1035).
@@ -2038,7 +2243,7 @@ class GuiSession:
         an answer computed against a model a running stage is about to move is an
         answer about nothing.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         return self._preview(body)
 
     def symmetry_patch(self, body: dict) -> dict:
@@ -2138,7 +2343,7 @@ class GuiSession:
         if body is not None:
             from . import preview
 
-            self._require_idle()
+            self._require_idle(writes=False)
             structure = preview.structure_at(self._need_project(), body)
         else:
             structure = self._need_project().refinement.structure
@@ -2181,13 +2386,19 @@ class GuiSession:
         than by flipping the mode: ``index_adopt`` flips it because there the
         caller chose a *candidate*, while a caller replacing the whole model has
         said nothing about the mode.  In lebail/pawley the swap is ordinary and
-        goes through.
+        goes through, and where every phase is marked Pawley the new ones are
+        marked too.
+
+        A model that marks a phase ``"pawley"`` is refused in a Le Bail project,
+        whose parameters no route could then list (WP-2393).
         """
         self._require_idle()  # before validating: a state refusal outranks a
         # body complaint, or a user retyping a structure never learns that the
         # real problem is the fit still running
-        if _is_typed_cell(body.get("structure")) and self._need_project(
-                ).doc.mode == "rietveld":
+        p = self._need_project()
+        was = self._method_now(p)
+        typed = _is_typed_cell(body.get("structure"))
+        if typed and was[0] == "rietveld":
             raise GuiError(
                 "a typed cell carries no atoms, so it cannot replace the "
                 "structure of a project in rietveld mode; set the mode to "
@@ -2197,11 +2408,135 @@ class GuiSession:
         # ``Refinement.edit`` reads its restraints from; so their indices are
         # checked there, after the carry, and a removed restrained atom's
         # restraint is dropped as the python verb drops it (WP-2140)
-        node = self._edit(
-            structure=_as_structure(_need(body, "structure"), self.uploads,
-                                    context=EDIT_CANDIDATE),
-            label=body.get("label") or "structure edited")
+        structure = _as_structure(_need(body, "structure"), self.uploads,
+                                  context=EDIT_CANDIDATE)
+        if typed and p.doc.mode == "rietveld":
+            structure = method_mod.marked(structure, "pawley")
+        refused = (None if p.doc.mode == "rietveld"
+                   else method_mod.conflict(structure, p.doc.mode))
+        if refused:
+            raise GuiError(refused, where=["mode"])
+        node = self._edit(structure=structure,
+                          label=body.get("label") or "structure edited")
+        self._plan_follows(p, was)
         return {"node_id": node, **self.structure()}
+
+    def structure_method(self, body: dict) -> dict:
+        """Fit one phase by Rietveld or by Pawley (WP-2393).
+
+        ``{"phase": i, "method": "rietveld"|"pawley"}``.  The switch writes
+        ``Phase.intensities`` as one ``edit_model`` node, so a checkout takes it
+        back.  To Pawley, the atoms stay in place, held.  To Rietveld, the cell,
+        widths and background stay where the Pawley fit left them, and two
+        things come back from the history:
+
+        * the ticks a staged Pawley run took off, from the last step where the
+          phase was fitted from its structure, as a ``set_vary`` node when any
+          is missing;
+        * the structure an Adopt replaced, when this phase is a cell with no
+          atoms: every phase of the last step whose phases all have atoms, with
+          their own cells.  Phases added since follow them.  The instrument and
+          background stay.
+
+        A project whose stored mode is ``"pawley"`` is converted first, by a
+        node that marks every phase, so one undo lands on all phases Pawley.
+        Every verb runs on a history-free copy before any is committed
+        (:func:`rehearse`).
+
+        The answer names what came back: ``restored_from`` is the step the
+        atoms were taken from, ``ticks`` the paths ticked again and ``plan`` the
+        preset the stored plan now is (``None`` when it did not change).
+        """
+        self._require_idle()
+        p = self._need_project()
+        ref = p.refinement
+        wanted = _need(body, "method")
+        if wanted not in method_mod.METHODS:
+            raise GuiError(f"unknown method {wanted!r}; expected one of "
+                           f"{', '.join(method_mod.METHODS)}", where=["method"])
+        i = _need(body, "phase")
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise GuiError("'phase' is the phase's number, counted from 0",
+                           where=["phase"])
+        if not 0 <= i < len(ref.structure.phases):
+            raise GuiError(f"there is no phase {i} (the model has "
+                           f"{len(ref.structure.phases)})", code="NOT_FOUND",
+                           status=404, where=["phase"])
+        head = ref._head_id
+        row = method_mod.choices(ref.structure, p.doc.mode, p.history, head)[i]
+        choice = row["choices"][wanted]
+        name = ref.structure.phases[i].name
+        call = f"session.set_phase_method({i}, {wanted!r})"
+        if not choice["available"]:
+            raise GuiError(choice["reason"], status=409, where=["phase"],
+                           code=("NO_ATOMS" if choice["reason"] == method_mod.NO_ATOMS
+                                 else "METHOD_UNAVAILABLE"))
+        source = choice.get("restores_from")
+        if row["method"] == wanted and source is None:
+            return {"node_id": None, "changed": False, "restored_from": None,
+                    "ticks": [], "plan": None, "warnings": [], "api_call": call,
+                    **self.structure()}
+
+        convert = method_mod.unconverted(ref.structure, p.doc.mode)
+        base = (method_mod.marked(ref.structure, "pawley") if convert
+                else ref.structure)
+        if source is not None:
+            old = p.history[source].state.structure
+            target = method_mod.restored(old, ref.structure)
+            label = f"Rietveld, with the structure of {source}"
+            back = range(len(old.phases))
+        else:
+            target = method_mod.marked(base, wanted, only=i)
+            label = f"{name}: {'Pawley' if wanted == 'pawley' else 'Rietveld'}"
+            back = [i]
+        ticked = (method_mod.ticks(ref, head, target, back, whole=source is not None)
+                  if wanted == "rietveld" else [])
+
+        def apply(r) -> list[str]:
+            if convert:
+                _edit_on(r, structure=base, label=_CONVERTED)
+            _edit_on(r, structure=target, label=label)
+            rows = {row.path: row for row in r.parameters(mode="rietveld")}
+            lost = [path for path in ticked if path in rows
+                    and rows[path].refinable and not rows[path].held
+                    and not rows[path].vary]
+            try:
+                return sorted(r.set_vary(lost, True)) if lost else []
+            except ValueError as exc:  # pragma: no cover - rows filtered above
+                raise GuiError(str(exc), where=lost) from None
+
+        was = self._method_now(p)
+        rehearse(ref, apply)
+        ticks, said = _warned(lambda: apply(ref))
+        moved = p.doc.mode != "rietveld"
+        p.doc.mode = "rietveld"
+        plan = self._plan_follows(p, was)
+        if moved and plan is None:
+            p.save()
+        return {"node_id": ref._head_id, "changed": True, "restored_from": source,
+                "ticks": ticks, "plan": plan, "warnings": said, "api_call": call,
+                **self.structure()}
+
+    def _method_now(self, p: Project) -> tuple:
+        """The mode a plan's name is read under, and the geometry beside it, as
+        ``resolve_plan`` and ``PlanSpec.preset_name`` take them."""
+        return (method_mod.plan_mode(p.refinement.structure, p.doc.mode),
+                p.refinement.instrument.geometry.kind)
+
+    def _plan_follows(self, p: Project, was: tuple) -> str | None:
+        """Expand a stored preset again once the project's method has changed
+        from ``was``, :meth:`_method_now`'s answer before it (WP-2393).
+
+        The plan is a setting, so no checkout restores it, and one expanded
+        for Pawley never frees a Rietveld phase's scale.  Returns the preset it
+        now is, or ``None`` when the plan did not change.
+        """
+        mode, geometry = self._method_now(p)
+        if not method_mod.follow_plan(p.doc, was[0], mode, geometry_was=was[1],
+                                      geometry=geometry):
+            return None
+        p.save()
+        return p.doc.plan.preset_name(mode, geometry)
 
     def instrument_patch(self, body: dict) -> dict:
         """Replace the instrument: one ``edit_model`` node, and what it asks
@@ -2429,6 +2764,13 @@ class GuiSession:
                 _refuse_without_phases(p.refinement.structure, f"a {kind} run")
             except NoPhasesError as exc:
                 raise GuiError(str(exc), code=exc.code, where=["kind"]) from None
+            # a checkout, or a project from before WP-2393, reaches a cell with
+            # no atoms under Rietveld with no settings edit to refuse; such a
+            # fit converges on one carbon atom and says nothing of it
+            refused = method_mod.conflict(p.refinement.structure, p.doc.mode)
+            if refused:
+                raise GuiError(refused, where=["kind"], code=(
+                    "NO_ATOMS" if p.doc.mode == "rietveld" else "METHOD_UNAVAILABLE"))
         summarize = _summarize_refinement
         if kind == "stage":
             stage_spec = _validate(StageSpec, _need(body, "stage"), "stage")
@@ -2805,7 +3147,10 @@ class GuiSession:
         from ..schemas.common import phase_modes
         from ..sequential import _relative_paths
 
-        last, mode = self._last_rwp, p.doc.mode
+        last = self._last_rwp
+        # the method, not ``doc.mode``: a phase switched since is a fit of
+        # another kind, whose Rwp compares with nothing (WP-2393)
+        mode = method_mod.project_method(p.refinement.structure, p.doc.mode)
         before = {row.path: row.value for row in p.parameters()}
 
         def call(result, token) -> dict:
@@ -2826,9 +3171,10 @@ class GuiSession:
                     and np.array_equal(last[2], x))
             out["moves"] = {
                 "rwp_before": last[0] if same else None,
-                "n_free": sum(row.vary for row in rows), "n_moved": len(moved),
+                "n_free": sum(row.vary and not row.mode_fixed for row in rows),
+                "n_moved": len(moved),
                 "intensities": any(m in ("lebail", "pawley")
-                                   for m in phase_modes(ref.structure, mode)),
+                                   for m in phase_modes(ref.structure, p.doc.mode)),
                 "max_shift": None if top is None else {"esd": float(top[0]),
                                                        "path": top[1]},
                 "cycles": (None if out.get("lebail") else
@@ -2870,6 +3216,9 @@ class GuiSession:
     def _state_frame_locked(self) -> dict:
         return {"state": self._state, "run": dict(self._run),
                 "agent": {"mode": self._agent_mode, "n": self._agent_n},
+                # set once another program has the project or its files moved
+                # under this window, which has stopped writing (WP-2397)
+                "stopped": self._stopped,
                 "project": None if self.project is None else str(self.project.path),
                 "head": (None if self.project is None
                          else self.project.refinement._head_id)}
@@ -2881,6 +3230,7 @@ class GuiSession:
         ``since + 1 < oldest`` the run emitted more than the ring holds and the
         gap is real, not a renumbering.
         """
+        self._look_for_writer()
         with self._cond:
             events = [e for e in self._events if e["seq"] > since]
             oldest = self._events[0]["seq"] if self._events else self._seq + 1
@@ -2899,6 +3249,17 @@ class GuiSession:
         with self._cond:
             return last_id if since <= last_id <= self._seq else since
 
+    def wake(self) -> None:
+        """Have every :meth:`follow` look again now, not at its timeout.
+
+        The server calls it after each request that may edit (WP-2393).  The
+        window reads the head from the state frame, so until that frame came,
+        up to a second, ⌘Z on an edit left the head the window already had,
+        and its panels kept drawing the edit that was gone.
+        """
+        with self._cond:
+            self._cond.notify_all()
+
     def follow(self, since: int, last_state: str = "",
                timeout: float = 1.0) -> tuple[list[dict], int, dict | None, str]:
         """Block until something changed, then hand back what did.
@@ -2910,6 +3271,7 @@ class GuiSession:
         ``n_eval`` is not in it — a frame per residual evaluation would make the
         state channel a duplicate of the event channel.
         """
+        self._look_for_writer()
         with self._cond:
             if not self._changed(since, last_state):
                 self._cond.wait(timeout)
@@ -2928,6 +3290,7 @@ class GuiSession:
         """Release followers so a shutdown does not wait on a heartbeat."""
         with self._cond:
             self.closed = True
+            self._let_go()
             self._cond.notify_all()
         self.uploads.close()  # staged bytes outlive nothing
 
@@ -3634,11 +3997,17 @@ class GuiSession:
         a model edit (``Refinement.edit`` → one ``edit_model`` node, no new
         NodeKind): the structure becomes WP-1024's single-phase Le Bail scaffold
         (absence-free lattice group unless a ``space_group`` from the extinction
-        screen is given, one dummy atom), and the document's mode follows to
-        a structure-free one — a Rietveld fit over a dummy atom is not a thing
-        to offer.  ``mode`` names which, ``"pawley"`` (the default) or
-        ``"lebail"``: the maintainer ruled Pawley the structure-free default on
-        2026-11-23 (WP-2240), and WP-2062 moved this route's default to it.
+        screen is given, one dummy atom), fitted without a structure, since a
+        Rietveld fit over a dummy atom is not a thing to offer.  ``mode`` names
+        how, ``"pawley"`` (the default) or ``"lebail"``: the maintainer ruled
+        Pawley the structure-free default on 2026-11-23 (WP-2240), and WP-2062
+        moved this route's default to it.
+
+        Pawley is marked on the phase and leaves the document's mode at
+        ``"rietveld"`` (WP-2393), so undoing an Adopt gives back a project that
+        fits as it did.  A project in the old whole-fit Pawley mode is
+        converted first, as :meth:`structure_method` converts it.  Le Bail has
+        no mark, so it sets the document's mode.
         """
         self._require_idle()
         p = self._need_project()
@@ -3671,13 +4040,30 @@ class GuiSession:
                  f"({candidate.system}, {space_group or candidate.lattice_group})")
         if not picked:
             label += f"; {_unpicked_note(candidate)}"
-        node = p.refinement.edit(structure=structure, label=label)
-        if p.doc.mode != mode:
-            p.doc.mode = mode
+        ref = p.refinement
+        was = self._method_now(p)
+        convert = mode == "pawley" and method_mod.unconverted(ref.structure, p.doc.mode)
+        if mode == "pawley":
+            structure = method_mod.marked(structure, "pawley")
+
+        def apply(r) -> str | None:
+            if convert:
+                _edit_on(r, structure=method_mod.marked(r.structure, "pawley"),
+                         label=_CONVERTED)
+            return _edit_on(r, structure=structure, label=label)
+
+        if convert:
+            rehearse(ref, apply)
+        node = apply(ref)
+        whole = "rietveld" if mode == "pawley" else mode
+        moved = p.doc.mode != whole
+        p.doc.mode = whole
+        plan = self._plan_follows(p, was)
+        if moved and plan is None:
             p.save()
         sg = f", space_group={space_group!r}" if space_group else ""
         sg += f", mode={mode!r}" if "mode" in body else ""
-        return {"node_id": node, "mode": p.doc.mode, "picked": picked,
+        return {"node_id": node, "mode": mode, "plan": plan, "picked": picked,
                 "api_call": f"session.adopt_candidate({index}{sg})",
                 **self.structure()}
 
@@ -4661,7 +5047,7 @@ class GuiSession:
         """
         from . import preview
 
-        self._require_idle()
+        self._require_idle(writes=False)
         return preview.evaluate(self._need_project(), body)
 
     def background(self, hold: list[str] | None = None) -> Packed:
@@ -4671,7 +5057,7 @@ class GuiSession:
         paths held for this answer alone, a person's pending holds (WP-2218)."""
         from . import background
 
-        self._require_idle()
+        self._require_idle(writes=False)
         try:
             return background.answer(self._need_project(), hold)
         except background.UnknownHold as exc:
@@ -4714,7 +5100,7 @@ class GuiSession:
                 for row in self._need_project().parameters()}
 
     def _report_object(self, plan: str | None = None):
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         self._need_result()
         try:
@@ -4810,7 +5196,7 @@ class GuiSession:
 
         from ..refine import replay
 
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         try:
             node = p.history.resolve(node_id)
@@ -4833,14 +5219,27 @@ class GuiSession:
                       {"two_theta": tt, "y_calc": y})
 
     def history_checkout(self, body: dict) -> dict:
-        """Restore a node's state as the working state (``git checkout``)."""
+        """Restore a node's state as the working state (``git checkout``).
+
+        The method of each phase is in the model, so it comes back with it.
+        Two settings follow it (WP-2393): a stored preset is expanded for the
+        method restored, whose name ``plan`` gives, and a whole-fit mode the
+        restored model cannot be fitted under, such as Le Bail over a phase
+        marked Pawley, goes to ``"rietveld"``, which reads the marks.
+        """
         self._require_idle()
         p = self._need_project()
         node_id = _need(body, "node_id")
+        was = self._method_now(p)
         try:
             p.refinement.checkout(node_id)
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
+        if (p.doc.mode != "rietveld"
+                and method_mod.conflict(p.refinement.structure, p.doc.mode)):
+            p.doc.mode = "rietveld"
+            p.save()
+        plan = self._plan_follows(p, was)
         # the model is no longer the one the last run left, so neither its
         # record nor its Rwp describes what is on screen (WP-2389)
         with self._cond:
@@ -4853,7 +5252,7 @@ class GuiSession:
             self._run = _idle_run()
             self._last_rwp = None
             self._cond.notify_all()
-        return {"head": p.refinement._head_id, **self.params()}
+        return {"head": p.refinement._head_id, "plan": plan, **self.params()}
 
     def history_propose(self, body: dict) -> dict:
         """Add steps made in a copy of this project as a branch, head unmoved.
@@ -5248,7 +5647,7 @@ class GuiSession:
         a replaced file has no undo.  Without ``directory`` the export goes to
         ``exports/`` and replaces its namesake, as it always has.
         """
-        self._require_idle()
+        self._require_idle(writes=False)
         p = self._need_project()
         if kind not in EXPORT_DEFAULTS:
             raise GuiError(f"unknown export {kind!r}; "
@@ -5260,11 +5659,19 @@ class GuiSession:
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
-        if kind in _EXPORT_FOREIGN and p.doc.mode != "rietveld":
-            raise GuiError(
-                f"a {p.doc.mode} project has no atoms to write; the {kind} writer "
-                f"states a structure, so it needs a Rietveld project",
-                code="EXPORT_UNAVAILABLE", status=409)
+        if kind in _EXPORT_FOREIGN:
+            # atoms are what the writer states, so the phases are asked for
+            # them; a Pawley phase that keeps its own is written from those
+            # (WP-2393).  Le Bail's phases carry no scale to state
+            bare = [ph.name for ph in p.refinement.structure.phases
+                    if method_mod.needs_atoms(ph)]
+            if bare or p.doc.mode == "lebail":
+                what = (f"phase {', '.join(map(repr, bare))} has" if bare
+                        else "a Le Bail project has")
+                raise GuiError(
+                    f"{what} no atoms to write; the {kind} writer states a "
+                    f"structure, so it needs phases fitted from one",
+                    code="EXPORT_UNAVAILABLE", status=409)
         if kind in _EXPORT_FOREIGN and body.get("preview"):
             return self._export_preview(kind, p)
         filename = body.get("filename") or EXPORT_DEFAULTS[kind]
@@ -5414,8 +5821,10 @@ class GuiSession:
     # ------------------------------------------------------------------
     # internals
     # ------------------------------------------------------------------
-    def _adopt(self, project: Project) -> None:
+    def _adopt(self, project: Project, claim: "_writer.Claim | None" = None) -> None:
         with self._cond:
+            self._let_go()      # the project this window is leaving
+            self._claim, self._stopped, self._refused = claim, None, None
             self.project = project
             self._agent_reset()
             # the ring is the old project's and goes; ``_seq`` keeps rising, as
@@ -5467,6 +5876,11 @@ class GuiSession:
 
     def _need_project(self) -> Project:
         if self.project is None:
+            if self._refused is not None:
+                writer = _writer.other_writer(self._refused)
+                if writer is not None:
+                    raise self._in_use(self._refused, writer)
+                self._refused = None    # free now: an ordinary empty window
             raise GuiError("no project is open; POST /api/project/new or "
                            "/api/project/open first",
                            code="NO_PROJECT", status=409)
@@ -5482,7 +5896,11 @@ class GuiSession:
                            code="NO_RESULT", status=409)
         return result
 
-    def _require_idle(self) -> None:
+    def _require_idle(self, *, writes: bool = True) -> None:
+        """Refuse a verb while a run is in flight, and one that ``writes`` the
+        project once it is no longer this window's to write (WP-2397)."""
+        if writes:
+            self._look_for_writer()
         with self._cond:
             if self._state != "idle":
                 raise GuiError(
@@ -5490,17 +5908,24 @@ class GuiSession:
                     "model a compiled stage was built from (frozen-per-stage "
                     "discreteness). Cancel it or wait for it to finish.",
                     code="RUN_IN_FLIGHT", status=409)
+            if writes and self._stopped is not None:
+                d = self._stopped
+                raise GuiError(
+                    f"{d['name']} is in use by {d['who']}. This window no longer "
+                    "writes to it" if d["reason"] == "in_use" else
+                    f"{d['name']} was changed by another program. This window no "
+                    "longer writes to it. Open it again to go on",
+                    code=("PROJECT_IN_USE" if d["reason"] == "in_use"
+                          else "PROJECT_CHANGED"), status=409, details=[d])
 
     def _effective_plan(self, override: Any = None):
         """The plan a run would use: an override, the document's, or the default."""
         p = self._need_project()
         if override is not None:
-            return resolve_plan(_as_plan_argument(override), p.doc.mode,
-                                p.refinement.instrument.geometry.kind)
+            return resolve_plan(_as_plan_argument(override), *self._method_now(p))
         if p.doc.plan is not None:
             return p.doc.plan.to_plan()
-        return resolve_plan("mccusker_default", p.doc.mode,
-                            p.refinement.instrument.geometry.kind)
+        return resolve_plan("mccusker_default", *self._method_now(p))
 
 
 # ----------------------------------------------------------------------

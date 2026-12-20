@@ -1801,6 +1801,36 @@ def _state_pawley_merged():
     return model, table, {}
 
 
+def _state_pawley_penalty():
+    """WP-2368: Wright's intensity penalty, a diagonal of rows below the
+    restraint matrix.  ``pawley_merged``'s state ending at 107.2°, where one
+    reflection lies just past the data and carries the off-data ridge, so the
+    two kinds of row stack, and a merged column's weight √q_c is in the rows.
+    A traced backend reaches the diagonal through a frozen dense map, where
+    numpy gathers."""
+    from tests.test_pawley import _overlapped_lab6
+
+    structure, instrument = _overlapped_lab6()
+    instrument.source.dispersion = None
+    grid = np.arange(15.0, 107.2, 0.03)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=(50.0 + 0.0 * grid).tolist())
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.cell.a", "instrument.profile.w",
+                 "instrument.background.c0"):
+        table.set_vary([path], True)
+    model = compile_model(structure, instrument, pattern, mode="pawley",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    model.lebail_update(table.decode(table.x0()), n_cycles=3)
+    model.build_pawley_restraint(intensity_penalty=4.0e3)
+    pb = model.pawley
+    assert pb.penalty_cols is not None and pb.restraint is not None
+    assert len(set(pb.penalty_scale.round(15))) > 1, "a merged column must weigh apart"
+    return model, table, {}
+
+
 def _state_pawley_mixed():
     """WP-2321: a Pawley phase beside a Rietveld phase.  The block owns the
     Pawley phase's columns alone (the Rietveld phase's slices are empty), the
@@ -1840,6 +1870,7 @@ CONFIGS = {"families": _state_families,
            "manual_background": _state_manual_background,
            "pawley_merged": _state_pawley_merged,
            "pawley_mixed": _state_pawley_mixed,
+           "pawley_penalty": _state_pawley_penalty,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
            "peak_equation_tables": _state_peak_equation_tables,
@@ -1942,6 +1973,7 @@ CONFIG_PARAMS = [
     _config("toy_pawley"),
     _config("pawley_merged"),
     _config("pawley_mixed"),
+    _config("pawley_penalty"),
     _config("toy_rich"),
     _config("toy_restraints"),
     _config("toy_capillary"),
@@ -2531,15 +2563,21 @@ _MULTI_CACHE: dict[str, tuple] = {}
 MULTI_MODES = ("rietveld", "pawley", "centroid")
 
 
-def _multi_centroid_state():
+def _multi_centroid_state(kind: str = "plain"):
     """Two zincite patterns of one ``"centroid"`` structure over two
     ranges, weighted unequally: the origin rows ride on pattern 0 as
     aₙ/√w₀, so every backend's stacked row is aₙ·Δ (WP-2029).  Both z DOFs,
-    the shared cell and Biso and each pattern's scale are free."""
+    the shared cell and Biso and each pattern's scale are free.
+
+    ``restrained`` adds soft restraints beside the origin (WP-1995): a Zn–O
+    bond on the shared structure, held once, and a value restraint on each
+    pattern's zero shift, held once per histogram, with the zero shifts
+    freed, so the restraint stripe holds both kinds of row with the origin's
+    (Yue's round-4 review of #1492)."""
     from rietx import Refinement
     from rietx.model.origin import compile_joint_origin
     from rietx.params.multi import MultiParameterTable
-    from rietx.schemas.structure import Structure
+    from rietx.schemas.structure import BondRestraint, Structure, ValueRestraint
     from tests.test_floating_origin import Z_O, _zincite, _zincite_instrument
 
     instruments, data = [], []
@@ -2550,11 +2588,17 @@ def _multi_centroid_state():
         y = np.asarray(truth.predict(grid)) + 50.0
         data.append(PatternData(two_theta=grid.tolist(), intensity=y.tolist()))
         instruments.append(ins)
-    mtable = MultiParameterTable(Structure(phases=[_zincite(Z_O + 0.01, "centroid")]),
-                                 instruments)
+    phase = _zincite(Z_O + 0.01, "centroid")
+    globs = ["phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
+             "phases.0.atoms.*.dof.*", "phases.0.atoms.*.biso"]
+    if kind == "restrained":
+        phase.restraints = [
+            BondRestraint(atom_i=0, atom_j=1, target=1.99, sigma=0.01),
+            ValueRestraint(path="instrument.zero_shift", target=0.0, sigma=0.005)]
+        globs.append("instrument.zero_shift")
+    mtable = MultiParameterTable(Structure(phases=[phase]), instruments)
     mtable.set_vary(["*"], False)
-    assert mtable.set_vary(["phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
-                            "phases.0.atoms.*.dof.*", "phases.0.atoms.*.biso"], True)
+    assert mtable.set_vary(globs, True)
     mtable.apply_to_models()
     models = [compile_model(s, ins, d, mode="rietveld",
                             moving_paths=set(t.moving_paths),
@@ -2579,6 +2623,7 @@ MULTI_CENTROID_WEIGHTS = [2.0, 0.5]
 #: zero shift, held once per histogram, with the B coordinate freed so the
 #: bond's row reaches a coordinate column as well as the shared cell.  Under
 #: Pawley the atoms are force-fixed, so the bond's row reaches the cell alone.
+#: The centroid state's ``restrained`` is zincite's own (``_multi_centroid_state``).
 MULTI_STATES = ("plain", "restrained")
 
 
@@ -2588,7 +2633,7 @@ def _multi_state(mode: str = "rietveld", kind: str = "plain"):
     ``(models, mtable, theta, labels)``."""
     key = f"state:{mode}:{kind}"
     if key not in _MULTI_CACHE and mode == "centroid":
-        _MULTI_CACHE[key] = _multi_centroid_state()
+        _MULTI_CACHE[key] = _multi_centroid_state(kind)
     if key not in _MULTI_CACHE:
         from rietx.optimize.least_squares import _joint_aux_paths
         from rietx.params.multi import MultiParameterTable
@@ -2765,6 +2810,83 @@ def test_multi_histogram_restraint_rows_carry_the_weight_only_per_pattern(mode):
     np.testing.assert_allclose(res_w(theta)[-n:], scale * res_1(theta)[-n:], rtol=1e-12)
     np.testing.assert_allclose(jac_w(theta)[-n:], scale[:, None] * jac_1(theta)[-n:],
                                rtol=1e-12, atol=1e-300)
+
+
+def test_the_table_part_of_a_blocked_jacobian_keeps_its_restraint_rows():
+    """``_table_part`` drops each pattern's auxiliary (Pawley) columns and
+    keeps every row stripe, the restraint stripe included: a blocked Jacobian
+    with both an auxiliary block and restraint rows comes back as the dense
+    matrix's table columns, entry for entry.  No joint mode has both today
+    (soft restraints compile in Rietveld mode only); without ``n_restr`` the
+    rebuild refused the block shapes (Yue's round-2 review of #1492, follow-up 3)."""
+    from rietx.optimize.blocked import BlockJacobian
+    from rietx.optimize.least_squares import _table_part
+
+    rng = np.random.default_rng(11)
+    n_table = 4
+    # pattern 0: table columns [0, 1, 2] then aux [4, 5]; pattern 1: [0, 3] then aux [6]
+    maps = [np.array([0, 1, 2, 4, 5]), np.array([0, 3, 6])]
+    n_maps = [3, 2]
+    n_data, n_pen, n_restr = [12, 9], [2, 0], [3, 1]
+    blocks = [rng.normal(size=(nd + npen + nr, len(cm)))
+              for nd, npen, nr, cm in zip(n_data, n_pen, n_restr, maps, strict=True)]
+    bj = BlockJacobian(blocks, maps, n_data, n_pen, 7, n_restr=n_restr)
+
+    table = _table_part(bj, n_table, n_maps)
+    assert table.n_restr == n_restr
+    assert table.shape == (bj.shape[0], n_table)
+    np.testing.assert_array_equal(table.toarray(), bj.toarray()[:, :n_table])
+    np.testing.assert_array_equal(table.toarray(), _table_part(bj.toarray(), n_table, n_maps))
+
+
+def test_a_centroid_origin_rides_after_the_soft_restraints_in_one_stripe():
+    """A joint fit with a centroid origin and soft restraints (WP-2029 with
+    WP-1995): pattern 0's restraint stripe is the shared bond (held once, no
+    weight), its own zero-shift row (√w₀) and the origin row, then pattern
+    1's zero-shift row (√w₁).  The dense Jacobian is the blocked layout's
+    dense twin entry for entry, and those four rows agree with a central
+    difference of the residual (Yue's round-4 review of #1492)."""
+    from rietx.model import rows as row_layout
+
+    models, mtable, theta, labels = _multi_state("centroid", "restrained")
+    weights = _multi_weights("centroid")
+    residual, dense, n_data = _multi_closures(models, mtable, weights=weights)
+    _, blocked, _ = _multi_closures(models, mtable, weights=weights, layout="blocked")
+    r, J, bj = residual(theta), dense(theta), blocked(theta)
+
+    sizes = [row_layout.block_sizes(m) for m in models]
+    below = sum(sz["data"] + sz["background_penalty"] for sz in sizes)
+    assert [sz["soft_restraint"] for sz in sizes] == [2, 2]
+    assert [sz["origin_restraint"] for sz in sizes] == [1, 0]
+    assert r.size == J.shape[0] == below + 4, "bond once, a zero row each, one origin row"
+    assert bj.n_restr == [3, 1]
+    np.testing.assert_array_equal(bj.toarray(), J)
+
+    def reach(row):
+        return [labels[c] for c in np.flatnonzero(row)]
+
+    bond, zero0, origin, zero1 = J[below:]
+    assert "phases.0.cell.c" in reach(bond)
+    assert any(".dof." in p for p in reach(bond))
+    assert not any(p.startswith("pattern.") for p in reach(bond))
+    assert reach(zero0) == ["pattern.0.instrument.zero_shift"]
+    assert reach(zero1) == ["pattern.1.instrument.zero_shift"]
+    assert reach(origin) and all(".dof." in p and not p.startswith("pattern.")
+                                 for p in reach(origin))
+    z0, z1 = (labels.index(f"pattern.{h}.instrument.zero_shift") for h in (0, 1))
+    assert zero0[z0] == pytest.approx(np.sqrt(weights[0]) / 0.005, rel=1e-12)
+    assert zero1[z1] == pytest.approx(np.sqrt(weights[1]) / 0.005, rel=1e-12)
+
+    fd = np.empty((4, len(theta)))
+    for c in range(len(theta)):
+        h = FD_STEP * max(1.0, abs(theta[c]))
+        tp, tm = theta.copy(), theta.copy()
+        tp[c] += h
+        tm[c] -= h
+        fd[:, c] = (residual(tp)[below:] - residual(tm)[below:]) / (2.0 * h)
+    for k, row in enumerate(J[below:]):
+        scale = np.max(np.abs(row))
+        assert np.max(np.abs(fd[k] - row)) <= 1e-6 * scale, (k, reach(row))
 
 
 # ----------------------------------------------------------------------
