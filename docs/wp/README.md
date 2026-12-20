@@ -599,7 +599,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2390](2390-an-agent-offers-its-work-to-an-open-window.md) | An agent offers its work to an open window | 🔄 2026-12-19 | — | — |
 | [2392](2392-approval-and-auto-modes.md) | The person chooses whether an agent's proposal waits for them | ✅ 2026-12-19 | — | — |
 | [2397](2397-one-writer-per-project.md) | One writer per project | 🔄 2026-12-20 | — | — |
-| [2398](2398-the-agent-panel.md) | The agent panel | 🔄 2026-12-20 | — | [2392](2392-approval-and-auto-modes.md) |
+| [2398](2398-the-agent-panel.md) | The agent panel | 🔄 2026-12-20 | — | [2392](2392-approval-and-auto-modes.md) ([2397](2397-one-writer-per-project.md) soft) |
 
 ## <a id="unscheduled"></a>Unscheduled
 

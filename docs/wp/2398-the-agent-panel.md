@@ -1,6 +1,6 @@
 # WP-2398 — the agent panel
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — the server and Python side built, the page next
+Milestone: agent-access · Status: 🔄 2026-12-20 — built and tried with an agent; the draft PR waits for the maintainer's eye
 Depends on: 2392; 2397 soft (one writer per project merges first)
 
 ## Goal
@@ -107,6 +107,45 @@ npm --prefix gui test
 ```
 
 ## Handover log
+
+- **2026-12-20** — branch `wp2398-the-agent-panel`, draft PR #PRNUM. The window's right panel has an
+  Agent tab. It lists the person's notes, the agent's proposals and both sides' fits in time order. The
+  person compares, accepts or declines there, gives a reason, writes a note and stops the agent's fit.
+  The proposed fit is drawn in violet over theirs, with its difference curve. The agent's fit is drawn
+  dashed while it runs. The branch has WP-2397's branch merged in, so PR #2411 merges first.
+
+  *Done.* Every task but the last two. A window that has stopped writing its project, which is
+  WP-2397's case, refuses a proposal and says that the agent's copy is safe.
+
+  *Measured.* macOS arm64, Python 3.12, `[dev]` venv with playwright, on the tree merged with main and
+  WP-2397. COUNTS `tests.reader_output` is unchanged.
+
+  *The trial.* An Opus agent with the skill refined the fluorapatite example, and a scripted person used
+  real clicks in both modes. It met a decline with a reason, a note with a range that became an offered
+  exclusion, a step auto took, a Go back with a reason, a Stop, and a decline with no reason, after which
+  it waited. What broke is fixed, and the reasons are in § Settled by Claude:
+
+  - Go back undid an excluded range the person had accepted;
+  - a Stop after the fit's last evaluation reached nobody;
+  - the agent proposed over a note it had not read;
+  - seven named tries were shown as one row, "7 fits";
+  - `help()` did not say what the fields of `Proposal` and `Reply` hold.
+
+  Seen and left: an agent cannot withdraw a proposal, and "Agent has read your note" stays up after the
+  agent has finished. Three findings about the library are in WP-1913.
+
+  *Review.* One fresh Opus reviewer read the diff, in place of `/code-review`, whose test runs would have
+  gone round the shift's one-suite lock. It found ten things and all were fixed. The largest: a two-stage
+  proposal lost its settings on its first stage, and an agent attached to a project that had been closed
+  went on talking to the next one. Declined: a Go back button on a proposal made current through
+  History, since ⌘Z and History serve it.
+
+  *Gotchas.* `GuiSession.history_checkout` follows a proposal's settings before it looks at the mode,
+  because the settings record what the person had. `propose` refuses in its own words, since the window's
+  "open it again" would send an agent to the person's folder. A browser test needs
+  `npm --prefix gui run build` first, with the venv's python on `PATH`.
+
+  *Next.* The maintainer's answers on the pictures and names. Then the refusal in `Project` (§ Tasks).
 
 - **2026-12-20 (handoff)** — branch `wp2398-the-agent-panel`, no PR yet. The window's server and the
   Python calls for the panel are built, and the page is not. An agent can now title its proposal, offer
