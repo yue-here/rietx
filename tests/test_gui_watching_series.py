@@ -184,7 +184,7 @@ def test_a_series_record_that_cannot_be_written_stops_no_series(
         raise OSError("No space left on device")
 
     monkeypatch.setattr(series_files, "_write_curves", full)
-    with pytest.warns(UserWarning, match="No space left"):
+    with pytest.warns(RuntimeWarning, match="No space left"):
         series = rx.refine_sequential(**fit, telemetry=tmp_path / "runs")
     assert len(series) == 2
     (folder,) = (f for f in (tmp_path / "runs").iterdir() if f.is_dir())

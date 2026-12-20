@@ -31,11 +31,8 @@ to open a browser. They pick a run and get the obs/calc/difference plot plus the
 event console, both updating as you fit. A region they have zoomed into stays
 zoomed while the stages go past.
 
-Where you refine a `.rex` project, `rietx gui --watch PROJECT` gives them more:
-the parameters, the history and the report, updating as each step lands. For a
-series with no project, `rietx gui --watch FOLDER` on the folder you run in draws
-each pattern's fit, the trends and the map as patterns land. Pass `x=` and
-`x_label=`: the person checks your order and axis values there.
+`rietx gui --watch PATH` draws more: a `.rex` project's parameters, history
+and report, or a folder's series.
 
 Give them the command and the port, and say which run is yours if the directory
 holds several. Name the run as you start it, with `label=` on the fit verb
@@ -50,9 +47,8 @@ nothing: it reads, and it constructs no project and no refinement.)*
 **9d.3 What the run holds is the parameter trajectory, and it is not yours to
 leak.** `events.jsonl` carries every free parameter's value at every recorded
 evaluation, with the stage boundaries and their statistics. `snapshot.json`
-carries the stage's curves decimated for drawing. A series outside a project also
-records each pattern's counts and fit, decimated, with its values. No pattern
-file is ever copied into a run.
+carries the stage's curves decimated for drawing, and a series keeps each
+pattern's. No pattern file is copied.
 
 On a shared filesystem that trajectory is a disclosure nobody opted into. If the
 work is confidential, set `RIETX_TELEMETRY=0` before the first fit rather than

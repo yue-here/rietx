@@ -1037,7 +1037,8 @@ def test_a_stored_plan_holding_max_iter_0_still_opens(tmp_path, pattern_file):
     ("two_theta_limits", (20.0, 60.0), r"project\.doc\.two_theta_limits ="),
     ("mode", "lebail", r"project\.doc\.mode ="),
     ("plan", "mccusker_structural", r"project\.doc\.plan =")])
-def test_a_setting_assigned_to_the_project_is_refused_and_names_the_way(tmp_path, name, value, how):
+def test_a_setting_assigned_to_the_project_is_refused_and_names_the_way(
+        tmp_path, pattern_file, name, value, how):
     """It made an attribute nothing read, and the next fit ignored it (WP-2398)."""
     project = _create(tmp_path / "s.rex", pattern_file)
     before = project.doc.model_dump()
