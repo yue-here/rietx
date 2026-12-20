@@ -311,11 +311,11 @@ A bond or angle with a riding hydrogen in it is not restrained.
 A pair of half atoms at ±d/2 and one atom whose U along the pair is larger by d²/4 have the same first and second moments.
 A pattern tells them apart only at fourth order, so only where its resolution reaches far enough {cite}`bachmann1984`.
 `Refinement.split_site_tests(data)` reports, for each such site of a Rietveld fit, the Δχ² a refit of the other description would show.
-It predicts that Δχ² from one linearised step, without refitting, and changes nothing.
+It predicts that Δχ² from one linearised step of each description, inside the parameters' bounds, without refitting, and changes nothing.
 It is not part of `fit`.
 
 Two kinds of site get a row.
-A site the model holds as a split pair is an atom two or more of whose own images lie closer than the pattern's d_min.
+A site the model holds as a split pair is an atom two or more of whose own images lie closer than the pattern's d_min, and hold at most one atom between them.
 Its alternative is one anisotropic atom at the images' centre, carrying their whole content and their second moment.
 A site the model holds as one elongated atom is an anisotropic atom on a special position whose largest principal axis its site symmetry reverses.
 Its alternative is the pair at ±d/2 along that axis, with d = 2√(U∥ − U⊥) and each half isotropic at U⊥, the mean of the two smaller principal values.
@@ -339,7 +339,7 @@ It returns a list of `rietx.report.SplitSiteTest`:
 | `SplitSiteTest.d_min` | the fitted range's resolution, λ/(2 sin θ_max), in Å |
 | `SplitSiteTest.delta_chi2` | the predicted Δχ², unreduced; positive favours the description the model holds |
 | `SplitSiteTest.chi2_red`, `SplitSiteTest.esd_inflation`, `SplitSiteTest.lambda_` | the fit's χ²_red and Bérar-Lelann factor f, and Δχ²/(χ²_red·f²) |
-| `SplitSiteTest.n_free_alternative` | the parameters the linearised step moved: those the fit freed, mapped onto the alternative's site |
+| `SplitSiteTest.n_free_alternative` | the parameters the alternative's step moved: those the fit refined at its answer, mapped onto the alternative's site |
 | `SplitSiteTest.alternative` | the phase with the site in the other description, at the matched values, ready to fit |
 
 On issue #1010's synthetic toy (`tests/split_site_probe.py`: Pnma, neutrons at 1.5 Å, d_min 0.78 Å) the prediction from the split-pair fit read the refit's Δχ² to within 1.5 on all 48 rows.

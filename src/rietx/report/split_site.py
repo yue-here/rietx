@@ -20,13 +20,15 @@ site of a fitted Rietveld refinement held in one description it builds the
 moment-matched alternative in the other and reports the Δχ² a refit of the
 alternative would show, predicted without refitting:
 
-    Δχ² = min_δ ‖r_alt + J_alt·δ‖² − ‖r‖²
+    Δχ² = min_δ ‖r_alt + J_alt·δ‖² − min_δ ‖r + J·δ‖²
 
 where r is the fitted model's weighted residual, r_alt the alternative's at
-the matched values with everything else as fitted, and J_alt the
-alternative's Jacobian over the parameters the fit freed, mapped onto the
-alternative's site.  It is one Gauss-Newton step from the matched start, so
-it is the linearised refit.  On the WP's probe (``tests/split_site_probe.py``)
+the matched values with everything else as fitted, and J and J_alt their
+Jacobians over the parameters the fit freed at its answer, mapped onto the
+alternative's site.  Each is one Gauss-Newton step inside the parameters'
+bounds, so the alternative's is the linearised refit, and the fit's own
+step takes back what a fresh compile or a loose intermediate tolerance left
+unrecovered, which would otherwise be credited to the alternative.  On the WP's probe (``tests/split_site_probe.py``)
 it reproduced the refit Δχ² to within 5 % on noise-free data at d = 0.15,
 0.20 and 0.30 Å.  Positive favours the description the model holds; negative
 favours the alternative.  ``lambda_`` scales it by the fit's χ²_red·f², as
@@ -38,7 +40,9 @@ Schulz compare:
 
 * **Held as a split site.**  An atom two or more of whose own images lie
   closer than the pattern's d_min (λ_min/(2 sin θ_max) over the fitted
-  range), clustered about a special position.  Its alternative is one atom
+  range), clustered about a special position, whose images hold at most one
+  atom between them (occupancy × k ≤ 1, to the reader's
+  ``cif.OCCUPANCY_TOLERANCE``).  Its alternative is one atom
   on that position, carrying the cluster's whole content and the cluster's
   second moment, (1/k)·Σ(R·U*·Rᵀ + δδᵀ) over the position's site-symmetry
   operations, anisotropic.
@@ -71,6 +75,7 @@ from ..crystallography.adp import (
     ustar_from_ucif,
     voigt_from_tensor,
 )
+from ..crystallography.cif import OCCUPANCY_TOLERANCE
 from ..crystallography.structure_factor import phase_orbit_split, select_orbit_ops
 from ..crystallography.symmetry import _group_arrays, group_key, resolve_group, site_orbit
 from ..crystallography.wyckoff import adp_basis, adp_projection, stabilizer_rotations
@@ -125,6 +130,11 @@ def _merged(phase: Phase, j: int, split_ops, d_min: float):
     centre = site_orbit(sg, np.mean(near, axis=0))
     k = len(rot) // centre.multiplicity
     if k < 2 or k * centre.multiplicity != len(rot) or k != len(near):
+        return None
+    # images that together hold more than one atom are atoms in contact (a
+    # peroxide O-O across an inversion centre), not one site's disorder; the
+    # slack is the reader's for two sites filling a position
+    if atom.occ.value * k > 1.0 + OCCUPANCY_TOLERANCE:
         return None
     p = _nearest(centre.position, x)
     _, all_rot, all_tran = _group_arrays(group_key(sg))
@@ -197,6 +207,34 @@ def _site_paths(table, prefix: str) -> dict[str, list[str]]:
     return out
 
 
+def _stepped(model, table, keep) -> tuple[float, np.ndarray, int]:
+    """min ||r + J d||^2 over the columns of ``keep``, inside the table's bounds.
+
+    One Gauss-Newton step from ``table.x0()``, solved as a bounded linear
+    least-squares problem in column-normalised units, so a parameter the fit
+    left on a bound cannot be stepped past it.  Returns the stepped χ², the
+    unstepped residual and the number of columns the step moved.
+    """
+    from scipy.optimize import lsq_linear
+
+    from ..optimize.least_squares import _make_jacobian, _make_residual
+
+    theta = table.x0()
+    r = np.asarray(_make_residual(model, table)(theta), dtype=np.float64)
+    jac = np.asarray(_make_jacobian(model, table)(theta), dtype=np.float64)
+    lo, hi = table.bounds()
+    norms = np.linalg.norm(jac, axis=0)
+    use = [i for i, p in enumerate(table.free_paths) if p in keep and norms[i] > 0.0]
+    if not use:
+        return float(r @ r), r, 0
+    a = jac[:, use] / norms[use]
+    lb = np.minimum((lo[use] - theta[use]) * norms[use], 0.0)
+    ub = np.maximum((hi[use] - theta[use]) * norms[use], 0.0)
+    step = lsq_linear(a, -r, bounds=(lb, ub), lsq_solver="exact").x
+    left = r + a @ step
+    return float(left @ left), r, len(use)
+
+
 def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
     """One :class:`~rietx.report.SplitSiteTest` per split or elongated site.
 
@@ -206,7 +244,6 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
     matches no atom, or only atoms that do not qualify, warns.
     """
     from ..model.forward import compile_model, orbit_split_of
-    from ..optimize.least_squares import _make_jacobian, _make_residual
     from ..params.vector import ParameterTable
 
     if isinstance(sites, str):
@@ -220,6 +257,15 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
             f"Refinement.split_site_tests() compares two structures, and a "
             f"{refinement._mode!r} fit has none: fit in mode='rietveld' first")
     structure, instrument = refinement.structure, refinement.instrument
+    # a Pawley phase's intensities are an off-table block a fresh compile
+    # neither carries nor reads from ``table.x0()``, so its residual here would
+    # not be the fit's
+    pawley = [ph.name for ph in structure.phases if ph.intensities == "pawley"]
+    if pawley:
+        raise ValueError(
+            f"Refinement.split_site_tests() recomputes the fit's residual, and "
+            f"phase {pawley[0]!r} holds Pawley intensities it cannot carry: "
+            f"fit with every phase's intensities='structure' or 'extracted'")
     split = orbit_split_of(refinement._model)
     if [len(p) for p in split] != [len(ph.atoms) for ph in structure.phases]:
         split = [phase_orbit_split(ph) for ph in structure.phases]
@@ -228,14 +274,19 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
               **refinement._peak_cut())
     model = compile_model(structure, instrument, data, orbit_split=split,
                           moving_paths=set(table.moving_paths), **kw)
-    resid = np.asarray(_make_residual(model, table)(table.x0()), dtype=np.float64)
-    chi2_fit = float(resid @ resid)
     d_min = float(min(model.line_wavelengths)
                   / (2.0 * np.sin(np.radians(float(np.max(model.tt))) / 2.0)))
     stats = result.statistics
     f = 1.0 if stats.esd_inflation is None else float(stats.esd_inflation)
     scale = float(stats.chi2) * f * f
-    free = set(table.free_paths)
+    # the restored free set still names what the last stage held (an unseen
+    # phase, WP-1301); those were not refined at the answer, so the step
+    # leaves them where the fit did
+    held = set(refinement._held)
+    free = set(table.free_paths) - held
+    # the fit's own χ² takes the same step, so what a fresh compile or an
+    # intermediate tolerance left unrecovered is not credited to the alternative
+    chi2_fit, resid, _ = _stepped(model, table, free)
     matched = {s: False for s in (sites or [])}
     rows: list[SplitSiteTest] = []
     for ip, phase in enumerate(structure.phases):
@@ -263,12 +314,26 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
             alt_structure = structure.model_copy(deep=True)
             alt_structure.phases[ip] = alt_phase
             alt_roles = _site_paths(ParameterTable(alt_structure, instrument), prefix)
-            asked = [p for p in table.free_paths if not p.startswith(prefix)]
+            asked = [p for p in table.free_paths
+                     if not p.startswith(prefix) and p not in held]
             for role in ("coords", "disp", "occ"):
                 if free & set(roles[role]):
                     asked += alt_roles[role]
             trial = refinement._trial(record=False)
             trial.structure = alt_structure
+            # a user tie touching the site names paths the other description
+            # lacks or locks: dropped, its follower off the site keeps its
+            # fitted value and stays free where its source was
+            kept = {}
+            for path, spec in trial._ties.items():
+                sources = [p for p, _ in spec.terms]
+                if path.startswith(prefix) or any(p.startswith(prefix) for p in sources):
+                    if (not path.startswith(prefix) and free & set(sources)
+                            and path not in asked):
+                        asked.append(path)
+                    continue
+                kept[path] = spec
+            trial._ties = kept
             trial._free_paths = asked
             trial._free_set_declared = True
             alt_table = trial._working_table()
@@ -279,26 +344,19 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
             alt_model = compile_model(alt_structure, instrument, data,
                                       orbit_split=alt_split,
                                       moving_paths=set(alt_table.moving_paths), **kw)
-            theta = alt_table.x0()
-            r_alt = np.asarray(_make_residual(alt_model, alt_table)(theta),
-                               dtype=np.float64)
-            jac = np.asarray(_make_jacobian(alt_model, alt_table)(theta),
-                             dtype=np.float64)
+            chi2_alt, r_alt, n_moved = _stepped(alt_model, alt_table,
+                                                set(alt_table.free_paths))
             if r_alt.shape != resid.shape:
                 raise RuntimeError(
                     f"the alternative to {atom.label!r} built {len(r_alt)} residual "
                     f"rows against the fit's {len(resid)}")
-            norms = np.linalg.norm(jac, axis=0)
-            cols = jac[:, norms > 0.0] / norms[norms > 0.0]
-            step = np.linalg.lstsq(cols, -r_alt, rcond=None)[0] if cols.size else []
-            left = r_alt + (cols @ step if cols.size else 0.0)
-            delta = float(left @ left) - chi2_fit
+            delta = chi2_alt - chi2_fit
             rows.append(SplitSiteTest(
                 phase=ip, atom=j, label=atom.label, form=form,
                 separation=separation, bound=bound, d_min=d_min,
                 delta_chi2=delta, chi2_red=float(stats.chi2),
                 esd_inflation=stats.esd_inflation, lambda_=delta / scale,
-                n_free_alternative=int(cols.shape[1]) if cols.size else 0,
+                n_free_alternative=n_moved,
                 alternative=alt_phase))
     for s, hit in matched.items():
         if not hit:

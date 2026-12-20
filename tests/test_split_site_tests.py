@@ -213,3 +213,17 @@ def test_the_two_descriptions_differ_only_past_second_order(build, order):
         y0 = curve(phase)
         gaps.append(np.max(np.abs(curve(alt) - y0)) / np.max(y0))
     assert gaps[1] / gaps[0] > 0.6 * 4.0 ** order
+
+
+def test_images_holding_more_than_one_atom_are_not_a_split_site():
+    """Two full atoms 0.3 Å apart across the P 2/m mirror are a contact (a
+    peroxide O-O), and one atom of occupancy 2 is no description of them."""
+    from rietx.crystallography.structure_factor import phase_orbit_split
+    from rietx.report.split_site import _merged
+
+    pair = _pair(0.3)
+    ops = phase_orbit_split(pair)[1]
+    assert _merged(pair, 1, ops, 0.78)[0] == "split"
+    full = pair.model_copy(deep=True)
+    full.atoms[1].occ.value = 1.0
+    assert _merged(full, 1, ops, 0.78) is None

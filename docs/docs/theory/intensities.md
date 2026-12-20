@@ -291,14 +291,17 @@ values:
 
 \Delta\chi^2 \;=\; \min_{\boldsymbol{\delta}}
 \bigl\lVert \mathbf{r}_{\mathrm{alt}} + J_{\mathrm{alt}}\,\boldsymbol{\delta} \bigr\rVert^2
-\;-\; \lVert \mathbf{r} \rVert^2
+\;-\; \min_{\boldsymbol{\delta}}
+\bigl\lVert \mathbf{r} + J\,\boldsymbol{\delta} \bigr\rVert^2
 ```
 
 {source}`rietx.report.split_site.split_site_tests`
 
 with $\mathbf{r}$ the fit's weighted residual, $\mathbf{r}_{\mathrm{alt}}$ the
-alternative's at the matched values, and $J_{\mathrm{alt}}$ its Jacobian over
-the parameters the fit freed. Ordinary ADPs never show that a site is ordered
+alternative's at the matched values, and $J$ and $J_{\mathrm{alt}}$ their
+Jacobians over the parameters the fit freed. Both steps keep each parameter
+inside its bounds. The fit takes the same step as the alternative, so a
+residual the fit left unconverged is not credited to the alternative. Ordinary ADPs never show that a site is ordered
 {cite}`senn2016`, so a $\Delta\chi^2$ near zero says only that the pattern
 cannot choose.
 
