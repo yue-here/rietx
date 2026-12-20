@@ -94,8 +94,8 @@ that shows the agent's replies (rule 5).
   attach, agent, manual, docs, project, sequential, runs, telemetry, audit and history files, fast
   selection: 1052 passed, 2 skipped, 1 failed. The failure pinned a step's notes exactly and the new
   marks joined them. It is updated and passes. **The whole fast selection has not run**: other
-  sessions held the machine. No browser test was run, and those in
-  `tests/test_gui_agent_browser.py` gained the required title by hand.
+  sessions held the machine. `tests/test_gui_agent_browser.py`
+  passes on today's page with the required title added. The other browser files were not run.
 
   *Gotchas.* `Proposal.settings` was `settings_differ`. A step's `label` is the reason alone now. Every
   fit in a project writes one more note, `call`, so a test that pins `notes` whole sees it. A wait
