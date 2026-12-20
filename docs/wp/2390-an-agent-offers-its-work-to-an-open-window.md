@@ -1,6 +1,6 @@
 # WP-2390 — an agent offers its work to an open window
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — claimed by ghostshift runner (GUAIGUAI-7194-9db21f): file the rows of § Follow-ons, then close
+Milestone: agent-access · Status: ✅ 2026-12-20 — attach, copy_project and propose shipped (PR #2376); the follow-on rows filed as WP-2397 and WP-2401 to WP-2406 (PR #2425)
 Depends on: 2391 soft (the viewer ships first)
 
 ## Goal
@@ -169,11 +169,11 @@ The viewer (2391), any change to the page, the extension, a key on the routes, a
 - [x] The trial and what it changed
 - [x] The milestone record, its ROADMAP entry, the extension's ruling
 - [x] The maintainer's answer to the brief, and the names
-- [ ] File the rows of § Follow-ons, each into an open WP first where one owns it
+- [x] File the rows of § Follow-ons, each into an open WP first where one owns it
 
 ## Follow-ons
 
-Rows, to be filed as WPs. The two modes and the notice are WP-2392, so row B keeps the name of who made a step.
+Each row is filed as the WP its first cell names (2026-12-20). The two modes and the notice are WP-2392, so row B keeps the name of who made a step.
 
 | Row | What it builds | After |
 |---|---|---|
@@ -192,6 +192,39 @@ Rows, to be filed as WPs. The two modes and the notice are WP-2392, so row B kee
 ```
 
 ## Handover log
+
+- **2026-12-20** — PR #2425, by a ghostshift runner. This WP is closed. What a coding agent can
+  do with an open window shipped in PR #2376. Every piece left is now a WP of its own, so the
+  milestone record points at work a session can start, never at this file's table. Two of the
+  rows are already being built on another shift's draft PRs: one writer per project, and the
+  part of "what the person is looking at" and "who made a step" that the agent panel covers.
+
+  *Done.* One commit per row. Row C was already WP-2397 (draft PR #2411, claimed by another
+  shift), which builds the whole row. The edit to its table row matches #2411's own, so the two
+  merge clean there. Rows A and B are partly built by WP-2398 (draft PR #2413, also claimed by
+  another shift). A note from the person carries the 2θ range in view, and the window marks the
+  person's steps with a `made_by` note. Nothing was written into WP-2398. The parts it leaves are
+  WP-2401 (the selection, and a read of the view without a note) and WP-2402 (which agent
+  proposed, and the stored-record call), each depending on it. Rows D, E, F and G had no owner
+  among the open WPs: WP-2403 (a key on every route), WP-2404 (the extension), WP-2405 (the
+  command-line verbs) and WP-2406 (Make current and ⌘Z redraw the fit, under gui-overhaul). The
+  milestone record's piece table and its two mentions of rows A and C point at the new WPs.
+  The narrative is in `docs/milestones/v1.15.md`.
+
+  *The maintainer's calls, left open in the filed WPs.* How a step's author is stored (WP-2402,
+  a stored-format change). Buttons or Python through the app's interpreter for the extension
+  (WP-2404, the milestone record's open choice). Whether a bare address typed in a browser still
+  reaches the window once routes need a key (WP-2403, a change every GUI user meets). The names
+  of new public calls and verbs, and the graph's word for a curve that is not a fit (WP-2401,
+  WP-2405, WP-2406).
+
+  *Gotchas.* Draft PR #2411 (and #2413, which carries it) adds an eighth row to this file's
+  table, a second "G": reading a log that holds one step number twice says so. This WP is
+  closed now, so `closed_wp_writes.py` will report that row at #2411's handover, and it needs a
+  home of its own there. #2411 and #2413 also edit the milestone record's piece table, which
+  this PR edits too. Expect a small conflict in whichever merges second.
+
+  *Next.* None here. WP-2403 can start now. WP-2401 and WP-2402 start when #2413 merges.
 
 - **2026-12-19** — The maintainer has settled both questions, so nothing in PR #2376 waits on him.
   An agent works on a copy and proposes, and WP-2392 gives the person a choice between approving
