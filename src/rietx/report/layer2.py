@@ -35,6 +35,7 @@ import math
 
 import numpy as np
 
+from .._writer import ProjectInUseError
 from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coefficient
 from ..schemas.common import Diagnostic
 from ..schemas.results import RefinementResult
@@ -1300,6 +1301,8 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
         # switched off (``Refinement._plan_settings``, WP-2002 B1)
         result = trial.run_stage(data, stage, telemetry=False,
                                  **trial._plan_settings)
+    except ProjectInUseError:
+        raise                 # nothing was tried, so nothing is rejected
     except Exception as exc:  # a failed trial is a rejection, not a crash
         return VerificationOutcome(
             kind=action.kind, predicted_delta_chi2=action.expected_delta_chi2,
