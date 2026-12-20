@@ -5174,7 +5174,8 @@ class CompiledModel:
         (:attr:`PawleyBlock.penalty_cols`), so their cost grows with the
         reflections and not as their square.  ``None`` or 0 builds none and
         leaves every number as it was; a pattern whose on-data intensities
-        are all zero builds none either, having no I₀ to scale by.
+        all sit on ``LEBAIL_INTENSITY_FLOOR`` builds none either, having no I₀
+        to scale by (the group rows' rule below).
 
         For an overlap weight above 0, one row per member (column) of every
         overlapped group:
@@ -5292,9 +5293,10 @@ class CompiledModel:
         # q_c: Σ share² over a column's reflections (1 for an unmerged column)
         q = np.bincount(pb.refl_col, weights=pb.share ** 2, minlength=pb.n)
         x0 = self.pawley_x0()
+        # nothing measured, read as the group rows read it: no I₀ to scale by
+        if not np.any(x0[on] > LEBAIL_INTENSITY_FLOOR):
+            return
         total = float(np.sum(q[on] * x0[on] ** 2))
-        if not total > 0.0:
-            return                       # no intensity yet to scale by
         cols = np.flatnonzero(on).astype(np.intp)
         pb.penalty_cols = cols
         pb.penalty_scale = np.sqrt(weight / total * q[cols])
