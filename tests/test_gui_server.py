@@ -3705,7 +3705,8 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
                                   {"node_id": head_before, "label": "keeper",
                                    "notes": {"why": "lowest Rwp"}})
     assert status == 200
-    assert project.history[head_before].notes == {"why": "lowest Rwp"}
+    assert project.history[head_before].notes == {
+        "why": "lowest Rwp", "made_by": "person", "call": head_before}
     assert client.post("/api/history/checkout", {"node_id": "n9999"})[0] == 404
 
 

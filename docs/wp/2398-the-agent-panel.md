@@ -83,4 +83,26 @@ that shows the agent's replies (rule 5).
 
 ## Handover log
 
+- **2026-12-20 (handoff)** — branch `wp2398-the-agent-panel`, no PR yet. The window's server and the
+  Python calls for the panel are built, and the page is not. An agent can now title its proposal, offer
+  a changed range, exclusion or mode with it, say what it is doing, and wait for the person's notes and
+  answers. Nothing of that shows in the window yet, whose top bar still has the notice of WP-2392.
+
+  *Done.* Tasks 1 and 2. `gui/src` is untouched. The manual's Power page has the calls and routes.
+
+  *Measured.* `[dev]` venv with playwright, macOS arm64, under load from other sessions. The GUI server,
+  attach, agent, manual, docs, project, sequential, runs, telemetry, audit and history files, fast
+  selection: 1052 passed, 2 skipped, 1 failed. The failure pinned a step's notes exactly and the new
+  marks joined them. It is updated and passes. **The whole fast selection has not run**: other
+  sessions held the machine. No browser test was run, and those in
+  `tests/test_gui_agent_browser.py` gained the required title by hand.
+
+  *Gotchas.* `Proposal.settings` was `settings_differ`. A step's `label` is the reason alone now. Every
+  fit in a project writes one more note, `call`, so a test that pins `notes` whole sees it. A wait
+  whose caller was killed leaves its notes unread. The end of an agent's fit becomes a row only when
+  the page asks `GET /api/agent/live`, so the page polls it while an agent is attached. A window
+  served on a project that Python holds in the same process marks that Python's steps as the person's.
+
+  *Next.* The page, tasks 3 and 4, then the skill, the trial and the questions on names.
+
 - **2026-12-20** — created. WP-2390's follow-on rows name this work and no open WP owned it.
