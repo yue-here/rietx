@@ -287,8 +287,8 @@ class LSQOutcome:
     #: shift over its esd in the undamped step, the esd at χ²_red capped at 1
     #: and without the Bérar-Lelann factor.  It is the number the stop
     #: compared with ``shift_tol``, so it can read larger than
-    #: :attr:`max_shift_over_esd`, which reads the last accepted step against
-    #: the reported esd.  ``None`` where the test did not run: no
+    #: :attr:`max_shift_over_esd`, which reads the same step where the test
+    #: ended the solve against the reported esd.  ``None`` where the test did not run: no
     #: ``shift_tol``, ``solver="trf"``, or no iteration.
     shift_over_esd: float | None = None
     #: trial cells refused as degenerate on *either* evaluation path (see

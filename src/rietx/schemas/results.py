@@ -1508,11 +1508,14 @@ class StageResult(Base):
     #: R6): the largest shift over its esd in the undamped Gauss-Newton step,
     #: the number the stop compared with :attr:`shift_over_esd_tol`.  Its esd
     #: reads χ²_red at no more than 1 and leaves out the Bérar-Lelann factor
-    #: (``optimize.lm._max_shift_over_esd``), so on a fit with χ²_red over 1
-    #: it can read larger than ``Statistics.max_shift_over_esd``, which reads the
-    #: last accepted step against the reported esd.  Under the test's value
-    #: where ``termination`` is ``shift_over_esd``; the last reading,
-    #: still over it, where the ftol or the budget ended the solve.  Past
+    #: (``optimize.lm._max_shift_over_esd``).  ``Statistics.max_shift_over_esd``
+    #: reads the same step where the test ended the solve, and the last
+    #: accepted step otherwise, against the reported esd, which carries
+    #: χ²_red above 1 and that factor; so this reading can be the larger.
+    #: Under the test's value where ``termination`` is ``shift_over_esd``.
+    #: Where the ftol or the budget ended the solve it is the last reading,
+    #: usually over the value: a reading under it that a turned curvature
+    #: sent back to the solve stays recorded if the budget ends first.  Past
     #: ``optimize.lm.BVLS_MAX_COLUMNS`` columns it is the test's upper bound
     #: on that shift.  ``None`` where no test ran (``shift_over_esd_tol`` is
     #: ``None``, or the stage took no iteration) and in a result stored

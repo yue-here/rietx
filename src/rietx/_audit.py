@@ -8980,7 +8980,8 @@ ROWS: tuple[Row, ...] = (
                   "cell lengths and zero shift on an exact undamped step, kept at 0.1 "
                   "(settled by Claude under Rule 5 Arithmetic accuracy, WP-2317 handover "
                   "2026-12-10: GSAS-II in its own program reports convergence 5.7-16.8 of "
-                  "its own esds short on the same fit, and a 0.03 tolerance reaches 0.06 esd "
+                  "its own esds short on the same fit, where its 200-cycle run did not "
+                  "converge and its Pawley holds no intensity positivity; a 0.03 tolerance reaches 0.06 esd "
                   "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd")),
@@ -9094,7 +9095,8 @@ ROWS: tuple[Row, ...] = (
                   "cell lengths and zero shift on an exact undamped step, kept at 0.1 "
                   "(settled by Claude under Rule 5 Arithmetic accuracy, WP-2317 handover "
                   "2026-12-10: GSAS-II in its own program reports convergence 5.7-16.8 of "
-                  "its own esds short on the same fit, and a 0.03 tolerance reaches 0.06 esd "
+                  "its own esds short on the same fit, where its 200-cycle run did not "
+                  "converge and its Pawley holds no intensity positivity; a 0.03 tolerance reaches 0.06 esd "
                   "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd"),
