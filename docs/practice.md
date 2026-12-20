@@ -656,6 +656,43 @@ with a voltage among its defaults, and its x-axis chooser makes the sequence num
 fallback. rietx departs in one way: the name is free text rather than one of a fixed set, since
 a series has one coordinate and the person names it.
 
+## What a joint fit shares across patterns
+
+Surveyed 2026-12-19 for WP-2003 (the tier of `SharingMap.is_shared`), one session, by a
+subagent whose pointers were spot-checked. GSAS-II 5.8.4 is read in its source
+(`GSASIIstrIO.py`, `GSASIImath.py` `SetDefaultDData`, `GSASIIddataGUI.py`,
+`GSASIIconstrGUI.py`, `GSASIIstrMath.py`). FullProf rests on its 8.20 manual (the
+multi-pattern PCR: `NPATT`, lines 4n, 14-17, 19, 25-38). TOPAS rests on the Technical
+Reference, version 9 (the same-name rule, `local` and `$`, `for xdds`, the `CS_L` macro).
+MAUD 3.07 is read in its source (the field lists of `Phase`, `Sample`, `DataFileSet` and
+`Instrument`; `SizeStrainPopa`). EasyDiffraction 0.21.1 is read in its source (the experiment
+and structure categories, the joint fit). RIETAN-FP 3.12's manual and BGMN's 2005 manual were
+searched for a joint mode. No program was run.
+
+| Program | One value for every pattern by default | One value per pattern by default | How a user shares or splits | A size across wavelengths |
+|---|---|---|---|---|
+| rietx | everything outside the two per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction, preferred orientation (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path and every `.scale` (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
+| GSAS-II | cell, coordinates, occupancies, Uiso and Uij, keyed by phase alone (`GSASIIstrIO.py:1005-1019`, checked (source)) | instrument, wavelength, background, sample displacement and absorption, keyed by histogram; phase fraction, size, microstrain, preferred orientation, extinction, hydrostatic strain Dij, keyed by phase and histogram (HAP), each pair independent, new-link defaults at `GSASIImath.py:6294-6299` (checked (source)) | a constraint ties two values; the Copy menus copy values or flags between histograms and tie nothing (`GSASIIddataGUI.py:1253-1300`, checked (source)) | size in µm, the width built with each histogram's own wavelength (`GSASIIstrMath.py:3238`, checked (source)) |
+| FullProf | the atom block, once per phase (checked (manual)) | for each pattern a phase contributes to: profile, cell (Line 29), preferred orientation and asymmetry, size, strain and scale; zero, wavelength and background per pattern (checked (manual)) | two parameters given the same codeword number refine as one (checked (manual)) | `GausSiz` and `LorSiz` are width coefficients, not scaled by wavelength (inferred from the manual) |
+| TOPAS | nothing: a `str` is written inside each `xdd`, and a parameter is shared only when two places give it the same name (checked (manual)) | every parameter of every `xdd` and `str`, unless named alike (checked (manual)) | the same name shares; `$name` or `local` splits (checked (manual)) | `CS_L` in nm, the width built with the `xdd`'s own `Lam` (checked (manual)) |
+| RIETAN-FP | no joint refinement: one intensity file a job, and several blocks in it are summed (inferred from a search of the manual) | | | |
+| BGMN | no joint refinement in the 2005 manual: a second measurement is only a reference peak accumulated into the device function (inferred from a search of the manual) | | | |
+| MAUD | the phase: cell, atoms, phase scale, size-strain, strain, texture, extinction, seen by every dataset (`Phase.java` field list, checked (source)) | the dataset: its instrument (intensity, 2θ offset, broadening, radiation), background and weight (`DataFileSet.java`, `Instrument.java`, checked (source)) | a parameter tied by `ratio` or `expression`; per-dataset switches turn texture or strain off (checked (source)) | the Popa model's breadth is in d-space, so one size is one size (checked (source)) |
+| EasyDiffraction | the structure: cell and atom sites, linked by id from every experiment (checked (source)) | the experiment: instrument, peak profile, background, preferred orientation, linked scale and weight (checked (source)) | constraint equations over aliased parameters, across experiments (inferred) | the constant-wavelength peak model has no size or strain (checked (source)) |
+
+### Practice adds up to
+
+Every program that fits several patterns at once keeps the instrument per pattern, and so
+does rietx. Every one shares the atoms. The phase scale is per pattern everywhere except
+MAUD, which keeps one phase scale and an intensity per dataset. The programs split on the
+cell and on the specimen terms. GSAS-II, MAUD and EasyDiffraction share the cell; FullProf
+and TOPAS do not. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
+orientation per pattern by default. MAUD shares them, as rietx does. GSAS-II gives a reason
+only for its per-histogram Dij: the cell can differ slightly between histograms. Its help
+and code give none for size, microstrain and preferred orientation. rietx's default is
+MAUD's, inside the range of practice. Where it shares a size across wavelengths it shares
+the size and never the width coefficient, as GSAS-II, TOPAS and MAUD do once a user ties it.
+
 ## A pdCIF weight column with bad entries
 
 Surveyed 2026-10-26 for PR #1173, by the lead. The question: a `_pd_proc_ls_weight` column with

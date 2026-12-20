@@ -58,6 +58,15 @@ maintainer, and their tests stay red:
 The tier of each rule this WP adds: none. It changes tooling and tests, and adds no flag,
 threshold or automatic action to the package.
 
+### Inherited
+
+- **From WP-2399, 2026-12-20: this WP's `newline="\n"` breaks scripts that a Mac runs with its
+  own Python 3.9.** `Path.write_text` takes `newline=` from Python 3.10. The bare `python3` calls
+  that reach it are the WP index's merge driver (`.claude/hooks/wp_index.py`, so an index merge
+  falls back to a plain text merge) and `npm --prefix gui run build` (`gui/scripts/vendor.py`,
+  which stops the build). Both failed on the maintainer's Mac. `write_bytes(text.encode("utf-8"))`
+  writes LF on every version.
+
 ## Non-goals
 
 - Live-session detection *on* Windows. No supported call reads another process's cwd there,
