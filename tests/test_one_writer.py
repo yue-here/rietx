@@ -13,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -24,6 +25,7 @@ from rietx import _writer
 from rietx.gui.session import GuiError, GuiSession
 from rietx.history.store import torn_file
 from rietx.project import Project
+from rietx.runs import _pid_alive
 from tests.test_gui_server import _project
 from tests.test_project import _write_xye
 from tests.test_refine_synthetic import synthesize
@@ -83,6 +85,10 @@ class Other:
     def kill(self):
         self.p.kill()
         self.p.wait()
+        # a launcher's interpreter ends after the launcher, a moment later
+        end = time.monotonic() + 10
+        while _pid_alive(self.pid) and time.monotonic() < end:
+            time.sleep(0.01)
 
 
 @pytest.fixture
@@ -430,7 +436,7 @@ def test_a_window_sees_a_write_that_took_no_claim(rex, window):
     assert live.set(0.1)["head"] == "n0001"
 
 
-def test_no_window_takes_over_a_project_a_fit_is_running_on(rex, other, tmp_path):
+def test_a_window_offers_take_over_only_where_no_fit_is_known_to_run(rex, other, tmp_path):
     """Where the claim cannot be proven the window says so and offers Take over.
 
     That is Windows: it has no flock, and a live process id may be another

@@ -38,6 +38,7 @@ from rietx import runs
 from rietx._about import (
     RUNS_DIR_ENV,
     RUNS_DIR_NAME,
+    STATE_DIR_ENV,
     STATE_DIR_NAME,
     TELEMETRY_ENV,
 )
@@ -947,7 +948,7 @@ def test_a_viewer_reading_a_file_does_not_stop_its_writer(tmp_path, monkeypatch)
     """
     import threading
 
-    from rietx.viz import snapshot
+    from rietx.viz import snapshot, theme
 
     def held_open(path: Path) -> None:
         reader = open(path, "rb")
@@ -973,6 +974,12 @@ def test_a_viewer_reading_a_file_does_not_stop_its_writer(tmp_path, monkeypatch)
     held_open(tmp_path / runs.SNAPSHOT_FILE)
     snapshot.write_snapshot(tmp_path, None, None, None, "second")
     assert said(tmp_path / runs.SNAPSHOT_FILE)["stage"] == "second"
+
+    monkeypatch.setenv(STATE_DIR_ENV, str(tmp_path / "state"))   # a watcher reads it
+    theme.set_theme_choice("light")
+    held_open(theme.state_dir() / "settings.json")
+    theme.set_theme_choice("dark")
+    assert said(theme.state_dir() / "settings.json")["ui"]["theme"] == "dark"
 
 
 def test_a_stale_request_does_not_stop_the_next_fit(tmp_path):
