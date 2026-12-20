@@ -846,9 +846,14 @@ reverse it knowing what it would be giving up.
   2026-11-03), so B1's rows cover them as well. The batch had proposed a tier-3 hand row
   for that hold, before the alignment landed. `MultiHistogramRefinement.fit:weights`
   (`None`, read as 1.0 for every histogram) takes a hand row at tier 1: under unit weights the joint χ² is the sum of the
-  histograms' own. `SharingMap.is_shared`'s default is not settled here. Its tier needs a
-  survey of what each program shares across histograms by default, and
-  `docs/practice.md` has none.
+  histograms' own. `SharingMap.is_shared`'s default was not settled here. Its tier needed a
+  survey of what each program shares across histograms by default. Settled by Claude
+  2026-12-20 under this record's tier-2 clause, on that survey (`docs/practice.md` § What a
+  joint fit shares across patterns) and a blind check that picked the same: a hand row at
+  tier 2, ambiguity 3. Every part of the split has a program that makes it by default, and
+  MAUD makes all of it. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
+  orientation per pattern, and FullProf and TOPAS the cell. Preferred orientation across two
+  mounts is brought to the maintainer separately (WP-2003's handover of 2026-12-20).
 - **Three items from the same pass, answered 2026-11-22.** They waited on the maintainer
   from 2026-11-21.
 
