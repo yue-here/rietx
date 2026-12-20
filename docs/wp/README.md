@@ -88,6 +88,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-20 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2398](2398-the-agent-panel.md) | The agent panel | 2026-12-20 | — | [agent-access](#agent-access) |
+| [2408](2408-what-a-first-trial-of-the-agent-tab-found.md) | What a first trial of the agent tab and the live viewer found | 2026-12-20 | — | [agent-access](#agent-access) |
 
 ## Next, by priority
 
@@ -608,6 +609,8 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | ⬜ | P3 | [2403](2403-every-gui-route-asks-for-a-key.md), [2398](2398-the-agent-panel.md), #2413 ([2402](2402-a-proposal-names-the-agent-that-made-it.md) soft) |
 | [2405](2405-command-line-verbs-for-an-open-window.md) | Command-line verbs for an open window | ⬜ | P4 | — |
 | [2407](2407-a-log-that-holds-one-step-number-twice-says-so.md) | A log that holds one step number twice says so | ⬜ | P3 | — |
+| [2408](2408-what-a-first-trial-of-the-agent-tab-found.md) | What a first trial of the agent tab and the live viewer found | 🔄 2026-12-20 | — | — |
+| [2409](2409-room-for-the-agent-list-and-the-series-graphs.md) | Room for the agent list and the series graphs, and an agent that has gone | ⬜ | P3 | — ([2408](2408-what-a-first-trial-of-the-agent-tab-found.md) soft) |
 
 ## <a id="unscheduled"></a>Unscheduled
 
