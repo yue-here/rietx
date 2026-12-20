@@ -116,8 +116,9 @@ when U and V are both zero beside W on its floor. It is the only other
   answer has no reflection near the floor (least Γ_G² 4.8e-3 deg²). Its
   failure was corundum's `gauss_size` and `gauss_strain` on their bound of 0,
   differenced at a step of 1e-12. SRM 660c's least used Γ_G² was 2.2 ε, not
-  on the floor. The closing stage's gap is the dropped rows of task 12, and
-  the width column does not move it (0.555 esd before task 7, 0.553 after).
+  on the floor. The closing stage's gap is a dropped Γ_G² row (WP-2084's
+  mechanism), and the width column does not move it (0.555 esd before task
+  7, 0.553 after).
 
 ### Inherited
 
@@ -235,20 +236,9 @@ when U and V are both zero beside W on its floor. It is the only other
       (U, V, W, `gauss_size`, `gauss_strain`) takes the widths' first-order
       change, `CompiledModel.gauss_step_widths`, in place of their
       difference, on the per-column, chained and batched paths. Both FD
-      xfails pass. The closing-stage one stays, with a different cause
-      (task 12). The 2026-12-19 entry has the numbers.
-- [ ] The Gaussian-width rows LM drops (found by task 7, 2026-12-19). SRM
-      660c's closing answer leaves two used reflections at Γ_G² = −0.6 ε.
-      `gaussian_width_inequalities` drops a row the start violates, so a
-      polish from there sends those two to −2.7e4 ε, the clamp holding their
-      width at the floor, at a χ² 0.25 % lower and 0.53 esd on `profile.u`.
-      That is the strict xfail
-      `test_window_domain.py::test_the_closing_stage_meets_the_bar[lab6]`.
-      Find where the first violation arises (the rows sit at the stage's
-      frozen angles while the cell moves). Candidate remedy: hold a violated
-      row at its start value instead of dropping it. It moves SRM 660c's
-      `profile.u` by about half an esd, a fitted number on a shipped
-      acceptance row, so the remedy goes to Yue before it lands.
+      xfails pass. The closing-stage one stays: its cause is a Γ_G² row
+      dropped as violated, WP-2084's mechanism, and it is forwarded there.
+      The 2026-12-19 entry has the numbers.
 - [x] `Refinement.suggest` scores an aperture on zero from its exact,
       nearly zero column, while a stage freeing it now starts at 0.02.
       Measure whether it should score from the lifted state, as it does a

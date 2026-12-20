@@ -157,7 +157,8 @@ ESD_BAR = 0.1
 _WIDTH_MINIMA = ("LaB6's NIST protocol has two minima in u, v and w, 0.24 % apart in "
                  "chi2: the 0.05 floor's closing stage starts past the (333)/(511) "
                  "K-alpha-2 row of the Gamma_G^2 cone, drops it and reaches the deeper: "
-                 "0.602 plain esd on u.  Floor 0.03 starts it on the K-alpha-2 face and "
+                 "0.602 plain esd on u (0.557 since WP-1955's exact Gaussian width "
+                 "column, Windows, 2026-12-19).  Floor 0.03 starts it on the K-alpha-2 face and "
                  "lands 0.024 plain esd on w from the shipped answer; floor 0.04 starts "
                  "it past the face, drops the row and lands 0.524 on u (WP-2084; macOS "
                  "arm64, 2026-12-05; macOS arm64 and Linux x86_64 agreed on 2026-11-16)")

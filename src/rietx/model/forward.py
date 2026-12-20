@@ -2192,7 +2192,8 @@ class CompiledModel:
 
     def gauss_step_widths(self, ip: int, values: dict[str, float], values_p,
                           *, component: int = 0) -> list[tuple]:
-        """(Δw₁, Δw₂) of phase ip per emission line, to first order, along a
+        """(Δw₁, Δw₂, on or above the floor) of phase ip per emission line:
+        the width scalars' change to first order along a
         step from ``values`` to ``values_p`` that moves Γ_G² alone (WP-1955).
 
         Γ_G² is affine in U, V, W, ``gauss_size`` and ``gauss_strain``, so the
@@ -2207,10 +2208,13 @@ class CompiledModel:
         highest-angle reflections sit on the floor, ``profile.u``'s difference
         was 5.4e-2 off the converged one-sided one (WP-1467, forwarded here).
 
-        Where g₀ is under the floor the width does not move, and the step's
-        share is zero.  On it (g₀ = ε) the derivative is the feasible side's,
-        g's own: the side LM's rows keep a step on and the select in
-        ``gaussian_fwhm`` hands a traced backend.
+        On the floor (g₀ = ε) the derivative is the feasible side's, g's own:
+        the side LM's rows keep a step on and the select in ``gaussian_fwhm``
+        hands a traced backend.  Under it the third array is False, and the
+        caller keeps its difference there: the derivative is zero, but a
+        difference that crosses up onto the floor keeps a slope, the only one
+        a stage started under the floor has (its rows are dropped as violated,
+        ``least_squares.gaussian_width_inequalities``).
 
         ``component`` 1 is the magnetic component's pair, whose Gaussian is
         the nuclear one and whose Lorentzian is wider (WP-1343).  Numpy;
@@ -2234,15 +2238,16 @@ class CompiledModel:
             gam_g, gam_l = self._line_fwhms(ip, values, tt, aniso,
                                             magnetic=component == 1, d=d)
             gam_g = np.asarray(gam_g, dtype=np.float64)
+            feasible = g0 >= _MIN_GAMMA_G2
             with np.errstate(divide="ignore", invalid="ignore"):
-                d_g = np.where(g0 < _MIN_GAMMA_G2, 0.0, (g1 - g0) / (2.0 * gam_g))
+                d_g = np.where(feasible, (g1 - g0) / (2.0 * gam_g), 0.0)
             if self.shape == "voigt":
                 d_w1, d_w2 = fwhm_to_voigt_params(d_g, np.zeros_like(d_g))
             else:
                 pg, _pl, eg, _el = tch_gamma_eta_partials(
                     gam_g, np.asarray(gam_l, dtype=np.float64))
                 d_w1, d_w2 = pg * d_g, eg * d_g
-            out.append((d_w1, d_w2))
+            out.append((d_w1, d_w2, feasible))
         return out
 
     def peak_equation_partials(self, ip: int, values: dict[str, float], path: str

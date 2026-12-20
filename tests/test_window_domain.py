@@ -597,7 +597,7 @@ _CLOSING_FAILS = {
              "answer leaves two used reflections' Gamma_G^2 at -0.6 of the 1e-8 deg^2 "
              "floor, so the polish drops their LM rows as violated at its start and sends "
              "them to -2.7e4 of it, chi2 0.25 % lower; a third polish moves nothing "
-             "(WP-1955 task 12)"),
+             "(WP-2084 § Inherited)"),
 }
 
 
@@ -626,8 +626,8 @@ def test_the_closing_stage_meets_the_bar(family):
     rows.  Two used reflections end the closing stage at Γ_G² = −0.6 ε, a row
     the polish's start violates is dropped
     (``least_squares.gaussian_width_inequalities``), and the polish takes
-    them to −2.7e4 ε at a χ² 0.25 % lower.  The width column switched off
-    gives 0.555.
+    them to −2.7e4 ε at a χ² 0.25 % lower: WP-2084's kept-or-dropped row.
+    The width column switched off gives 0.555.
     """
     f = _closed(family)
     st, ins = f["structure"], f["instrument"]

@@ -171,6 +171,18 @@ row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the g
 `AXIAL_SIZING_FLOOR` are re-worded to the facts of the day and the approval re-dated to
 2026-11-17, tier 3 kept. Task 2 stays open because today's numbers change what (b) costs.
 
+### Inherited
+
+- **2026-12-19, from WP-1955 task 7: the closing-stage xfail is this WP's mechanism.**
+  `tests/test_window_domain.py::test_the_closing_stage_meets_the_bar[lab6]` fails by 0.55
+  plain esd on `u` (Windows, `[dev]`), and WP-1955 had attributed it to the finite-difference
+  width column at the floor. That column is exact since PR #2397 and the gap did not move
+  (0.555 before, 0.553 after). The closing answer leaves two used reflections at Γ_G² =
+  −0.6 ε, the polish the test compares with drops their rows as violated and takes them to
+  −2.7e4 ε, χ² 3.5577 → 3.5489 (0.25 %), `u` −5.055e-4 → −5.431e-4; further polishes move
+  nothing. That is the row kept or dropped of § Findings, so task 2's ruling decides this
+  row too. The xfail's reason now cites this WP.
+
 ## Tasks
 
 - [x] Find what separates the two minima: the Γ_G² cone's active rows, the FCJ node

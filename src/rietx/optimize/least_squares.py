@@ -1859,9 +1859,12 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 # order change, never their secant
                 steps = model.gauss_step_widths(ip, values, values_p,
                                                 component=component)
+                on = lay.gather(steps, 2).astype(bool)
                 with np.errstate(invalid="ignore"):
-                    c_g = np.where(pair, pp.inten * (lay.gather(steps, 0) / h), 0.0)
-                    c_e = np.where(pair, pp.inten * (lay.gather(steps, 1) / h), 0.0)
+                    c_g = np.where(on, np.where(pair, pp.inten * (lay.gather(steps, 0) / h),
+                                                0.0), c_g)
+                    c_e = np.where(on, np.where(pair, pp.inten * (lay.gather(steps, 1) / h),
+                                                0.0), c_e)
             terms = []
             if np.any(d_i != 0.0):
                 terms.append((d_i, pp.omega))
@@ -3012,11 +3015,13 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                 if gauss:
                     steps = model.gauss_step_widths(ip, values, batch_values,
                                                     component=component)
+                    on = _gather_columns(lay, steps, 2, len(ks))[gauss].astype(bool)
                     with np.errstate(invalid="ignore"):
                         for slot, c_x in ((0, c_g), (1, c_e)):
                             step = _gather_columns(lay, steps, slot, len(ks))
-                            c_x[gauss] = np.where(
-                                pair[gauss], pp.inten * (step[gauss] / h[gauss]), 0.0)
+                            c_x[gauss] = np.where(on, np.where(
+                                pair[gauss], pp.inten * (step[gauss] / h[gauss]), 0.0),
+                                c_x[gauss])
                 for j, k in enumerate(ks):
                     blocks[ip, component, k] = (
                         pp, d_i[j], c_p[j], c_g[j], c_e[j],
