@@ -192,8 +192,8 @@ agreeing bytes + disagreeing fingerprint = a reader change, not a corrupt projec
 authority for **which channels the next run fits** (`compile_model`'s first act; a function, so
 a series member asks the same question); and an inverted or empty interval is **refused, not
 reordered** by `schemas.project.check_interval`, which the verb, the `.rxt` parser and the
-document's validators all quote. **There is no read-only way to open one** (`Project.open`
-appends a head annotation), so looking without changing means a copy — `rietx gui --scratch`.
+document's validators all quote. **One program writes a project at a time** (WP-2397, `_writer.py`):
+a new writer of `history.jsonl` goes through `RefinementTree._append`.
 
 **Entry points**: `Refinement.fit()` / `refine()` in `refine.py`. Modes: `"rietveld"`;
 `"lebail"` (intensity partitioning in `CompiledModel.lebail_update`); `"pawley"` (per-hkl
@@ -702,23 +702,24 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   Debye-Waller factor diverges at high Q — not cosmetic); the constraint couples all six
   components, so it cannot be a bound. `structure_from_cif(..., aniso=True)` is opt-in, so
   reading a file never silently changes what a plan frees.
-- **Anisotropic strain is opt-in per phase** (`Phase.microstrain`, Stephens 1999), the first width
-  depending on hkl rather than only on θ: σ²(M) = 10⁻¹²·Σ S_HKL h^H k^K l^L adds Λ(hkl)·tanθ to
+- **Anisotropic strain is opt-in per phase** (`Phase.microstrain`, Stephens 1999), the first
+  hkl-dependent width: σ²(M) = 10⁻¹²·Σ S_HKL h^H k^K l^L adds Λ(hkl)·tanθ to
   the *Lorentzian* FWHM. The Laue-allowed S_HKL patterns
   are **derived** from the operators (`crystallography/stephens.py`, sharing
   `wyckoff._nullspace_int`), refine as absolute DOFs `phases.i.microstrain.dof.k`, and an
-  out-of-subspace set raises. Three load-bearing conventions, stated in that module: √Σ·d²·10⁻⁶ is
-  the **FWHM** (not σ) of the ΔM/M distribution; coefficients are in **10⁻¹² Å⁻⁴** (physical values
-  ~10⁻⁸ would be finite-differenced with a step 100× their own size); they multiply the **literal**
+  out-of-subspace set raises. Three load-bearing conventions, in that module: √Σ·d²·10⁻⁶ is
+  the **FWHM** (not σ) of the ΔM/M distribution; coefficients are in **10⁻¹² Å⁻⁴** (values
+  ~10⁻⁸ would take an FD step 100× their size); they multiply the **literal**
   monomials, where other codes fold symmetry multiplicities in. A block **locks `lor_strain`** (its
-  isotropic direction is identically that column) **and replaces it**: every width reader takes
+  isotropic direction is that column) **and replaces it**: every width reader takes
   `CompiledModel.lor_strain_term`, 0 under a block, since a locked entry keeps its stored value
   (WP-1467). The block is freed *in* the sample-broadening stage, not after. The isotropic limit
   S = ε²·[M²] is both the seed and the only legal start: at S ≡ 0 the √ has unbounded slope, so
-  `Stage.strain_seed`, not `Stage.seed`, which lifts only a row sitting on a floor at or above 0.
-  σ²(M) ≥ 0 is a *cone* coupling all fifteen, so it cannot be a box bound. The default LM driver
-  holds it as a linear inequality, per histogram in a joint fit. Under `solver="trf"` it is a
-  guard (`STEPHENS_STRAIN_NOT_POSITIVE`). Read a firing as "not quotable, and the fit leaned on
+  `Stage.strain_seed`, not `Stage.seed`, which lifts only a row on a floor ≥ 0.
+  σ²(M) ≥ 0 is a *cone* coupling all fifteen, never a box bound. The default LM driver holds it
+  as a linear inequality per fitted reflection and histogram. Under `solver="trf"` it is a guard
+  (`STEPHENS_STRAIN_NOT_POSITIVE`). Both read no other hkl: S_HKL carried there (a
+  strain-surface render) can leave the cone. Read a firing as "not quotable, and the fit leaned on
   the clamp" (σ² < 0 → zero strain width, a free hinge; `detail` carries the m·|F|² share), never
   as evidence *of* anisotropy. **Zero is on the cone, not outside it**: the guard's test is
   one-sided (v0.6 record).

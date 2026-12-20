@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — PONKCS landed (#1969); task 8's help entries done (#2396); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the Biso rise shown to come from the mixture data, not the protocol, its cause still open (2026-12-20); the GUI display moved to WP-2393
+Milestone: unscheduled · Status: 🔄 2026-12-20 — PONKCS landed (#1969); task 8's help entries done (#2396); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the Biso rise shown to come from fluorite's measured intensities, not the protocol, the structure model, texture or the position terms, its cause still open and a rewording of the TOPAS clause put to Yue (2026-12-20); the GUI display moved to WP-2393
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -344,7 +344,9 @@ keyed by index, which a reordered phase silently breaks).
   it if it is a modelling gap. The hold of Biso at pure-phase values is settled
   against (2026-12-19 entry). *2026-12-20: background, cross-phase correlation,
   overlap bias, {111} texture and the 111 line alone ruled out; the excess sits
-  in a few of fluorite's reflections (second 2026-12-20 entry).*
+  in a few of fluorite's reflections (second 2026-12-20 entry) A Pawley comparison puts the difference in the data,
+  with no structure model, and the position terms are ruled out (third 2026-12-20
+  entry, which carries a brief on rewording the clause).*
 
 ## Acceptance
 
@@ -381,6 +383,108 @@ keyed by index, which a reordered phase silently breaks).
   structure-free default), WP-0304 (Hill-Howard QPA).
 
 ## Handover log
+
+- **2026-12-20 (third session; ghostshift runner; PR #2420, measurement only)** —
+  Fluorite's measured intensities differ between its pure pattern and the
+  four mixtures, and fluorite's Biso absorbs that difference. A comparison
+  that uses no structure model shows it: fluorite fitted by Pawley gives line
+  intensities that differ from the pure pattern's by up to 11 % a line, the
+  same way in all four mixtures. So no change to rietx's fluorite model can
+  remove the Biso rise. It is a property of the data, its physical cause is
+  still unknown, and it is not texture. The instrument's position terms are
+  not the cause either. No rietx defect was found, and the TOPAS clause
+  stays open.
+
+  *Premises checked.* The 2026-12-20 second entry's numbers stand as read
+  (pure Ca 0.529(49) Å²; mixtures Ca 0.608-0.638; `fl/zn` 1.016-1.030). The
+  2026-12-19 ruling (keep refining every Biso) is unchanged.
+
+  *Measured* (darwin/arm64, `[dev]` venv, Python 3.12, numpy with the
+  compiled tier, tree `6ae3f6652`, a machine shared with another runner; each
+  fit about 11 s, so none went through the serial queue). Tables in
+  `2321-probe/RESULTS.md` § The three next measurements;
+  `2321-probe/biso_next.py` reproduces each. Every fit was plotted and looked
+  at, with zooms on fluorite's 111, 220, 331 and 422. **CPD sample 1 is
+  development data.**
+  - (1) Each phase's per-reflection obs/calc, every Biso held at its own
+    pure value, mixture over pure. The reflection-to-reflection scatter is
+    sample-wide: χ²/dof 2.9-4.4 for corundum, 3.6-13.9 for zincite, 5.8-9.3
+    for fluorite, with counting esds only. The smooth part a Biso absorbs is
+    fluorite's alone: ΔB +0.025 to +0.068 Å² (1.3-4.3 esd, all four
+    positive), against zincite's −0.018 to −0.096 and corundum's −0.12 to
+    +0.009. With all three phases' Biso held, `fl/zn` is 0.999-1.014.
+  - (2) Fluorite as a Pawley phase beside Rietveld corundum and zincite,
+    each mixture's extracted intensities over the pure pattern's. 111 reads
+    +4.1 to +4.9 %, 440 +6 to +11 %, 422 −3.4 to −4.1 %, 533 −6 to −11 %.
+    The four mixtures agree with each other to an rms of 1.6 % and differ
+    from the pure pattern by an rms of 4.2 %. 220 and 440 lie along one
+    direction yet differ by 6.5 %, about three mixture-to-mixture sd, so a
+    texture model cannot produce the pattern. Rules out a structure-model
+    cause and preferred orientation.
+  - (3) Zero shift, specimen displacement and axial divergence held at the
+    pure fit's values (−0.0404°, −0.0768 mm, S/L 0.0375): Ca 0.617-0.629 Å²,
+    `fl/zn` 1.014-1.031, both within 0.02 of the free fits. 1h's Rwp rises
+    0.121 → 0.173, since its peaks sit about 0.03° higher than the pure
+    mount's height puts them. The derivative-shaped residual at 111 stays.
+    Ruled out.
+
+  *Not done.* No package code changed, so no test was added and no suite
+  ran. `/code-review` was not run: the only code is the probe script under
+  `docs/wp/`, which nothing imports, and the time box had run out. The
+  branch is docs-only (planning set).
+
+  *For Yue: the TOPAS clause* (a brief; nothing waits on it this week).
+  1. **Source.** Acceptance 2's TOPAS clause, which Yue's 2026-12-02 ruling
+     kept open. The question of rewording it was raised by Claude in Yue's
+     2026-12-19 session. Today's three measurements, by a ghostshift runner,
+     change its evidence.
+  2. **The decision.** Whether the clause stays open as a search for a
+     modelling gap, or is reworded. It goes to Yue because any rewording
+     amends his ruling.
+  3. **Why it matters.** The clause asks rietx's PONKCS fractions on CPD
+     sample 1 to match TOPAS's published bias, about ±0.35 wt % for
+     corundum. rietx meets it on four of eight mixtures. The misses follow
+     fluorite's Biso, which refines 0.08-0.11 Å² above the pure pattern's
+     value in the mixtures. Today shows that the difference sits in the
+     measured intensities, with no structure model involved. So no rietx
+     change can be judged against the clause, and the WP stays open for a
+     bar no correct code is sure to meet. A user sees nothing wrong: the PONKCS
+     fractions lie within 0.8 wt % of the weighing and carry esds of
+     0.2-0.4 wt %. Importance: minor.
+  4. **Aim.** An acceptance row that a correct package meets, serving the
+     validation record (DESIGN-RULES Rule 2).
+  5. **Options.** (a) Keep the clause and keep searching. What is left to
+     try is a specimen question (extinction, graininess in the pure
+     specimen), with no rietx change at the end of it. Free to undo.
+     (b) Reword it to report rietx's ratio beside the three published
+     programs' as an envelope, with no pass bar: TOPAS `fl/zn` 0.9986 on 1e,
+     KoalaRiet 1.004-1.011 and SR5 0.978-0.998 on 1d-1h, against rietx's
+     1.016-1.030. The WP then closes. Free to undo. (c) Record the clause as
+     not met, with today's explanation, and close the WP. Dropped: holding
+     the Biso at pure values, settled against on 2026-12-19.
+  6. **Practice.** The project's convention says a comparison with another
+     program verifies only under that program's protocol, and TOPAS's Biso
+     protocol is not stated (2026-12-19 entry). Where references disagree,
+     the convention treats them as an envelope and reports the spread
+     (WP-1306, WP-1996). No program's documentation was searched for this
+     brief.
+  7. **Recommendation.** Lean (b). The crux is whether any measurement can
+     close the clause, and today says no rietx measurement can: the gap is
+     in the data, and the protocol it would be judged under is unknown. (a)
+     loses there, since its remaining paths end in a fact about specimens.
+     (c) loses to (b) because it records a pass bar it knows cannot be
+     judged. *Would flip it:* a source stating TOPAS's Biso protocol for
+     these phases, or a measurement showing the pure fluorite pattern is
+     defective, which would make the mixtures' Biso the better value.
+
+  Next, in order, none needing a ruling: (1) Yue's answer on the clause
+  above. (2) If it stays open: read a sourced room-temperature CaF₂ Biso
+  (single-crystal or neutron, through the paper-reader skill) and compare it
+  with both the pure (Ca 0.529) and the mixture (0.61-0.64) values. That
+  says which specimen's intensities are the odd ones. (3) Pawley-compare
+  zincite's mixtures against its pure pattern the same way. Its per-reflection table
+  (measurement 1) suggests its scatter is the same kind, and its χ²/dof of 3.6-13.9 is as
+  large as fluorite's.
 
 - **2026-12-20 (second session; ghostshift runner; PR #2418, measurement only)** —
   Fluorite's displacement parameter rises in the mixtures because the mixture

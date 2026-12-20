@@ -288,7 +288,7 @@ def main(argv=None) -> None:
                        else _footing_grasp())
             out += [""] + _block(label, "tail", ("j0", "j2"), S_END[fam], cols,
                                  footing, rec["config"], BARE_NOTE.get(label))
-    args.out.write_text("\n".join(out) + "\n", encoding="utf-8")
+    args.out.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

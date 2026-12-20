@@ -29,11 +29,13 @@ and `rietx gui my_sample.rex` starts with a project already open.
 `rietx gui --help` lists every option.
 
 Everything you do writes to the project as you do it. There is no unsaved state
-and no "are you sure?" on close, because each verb persists as it runs. That
-also means there is no read-only way to look at a project: opening one appends a
-line to its log before you have done anything. To look without changing, use
-`rietx gui my_sample.rex --scratch`, which works on a byte-for-byte copy in a
-temporary directory.
+and no "are you sure?" on close, because each verb persists as it runs. To try
+something without changing the project, use `rietx gui my_sample.rex --scratch`,
+which works on a byte-for-byte copy in a temporary directory.
+
+One program writes a project at a time. If another window or a script has it,
+the window says who and since when, and offers a working copy
+([the File menu](../reference/gui-menus.md#a-project-somebody-else-is-using)).
 
 ## Start with an example
 
@@ -49,7 +51,8 @@ Start from an example if you have no data of your own.
 Each row opens with one click. Its `⋯` button, or a right-click, offers the
 rest: `Remove from list` on a recent project, and `Open a fresh copy` on an
 example you have opened before. A project that has moved since you last opened
-it stays on the list as `Not found`, with `Locate…` to find it again.
+it stays on the list as `Not found`, with `Locate…` to find it again. `In use`
+in place of the date means another window or a script is writing the project.
 
 The package ships {{ N_EXAMPLES }} of them. Each is a real specimen with a
 published reference value, and each carries the refinement protocol its
@@ -89,7 +92,7 @@ The graphs have four tabs:
 | `Background` | the background on its own, with the band it may move in |
 | `Structure` | the refined cell in 3D |
 
-The model has four tabs:
+The model has five tabs:
 
 | Tab | Holds |
 |---|---|
@@ -97,6 +100,7 @@ The model has four tabs:
 | `Interactive` | sliders that move a value and show the pattern before you apply it |
 | `Plan` | the stages a fit runs, and what each one frees |
 | `Text` | the whole project as one editable text document |
+| `Agent` | your coding agent's work on this project, and your notes to it |
 
 Under the model is the action bar, with `Refine`. Under everything is the
 status bar. Its left end is the `Console` button, which opens the bottom panel.

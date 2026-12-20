@@ -39,8 +39,9 @@ from typing import Any
 
 import numpy as np
 
-from . import _about
+from . import _about, _writer
 from ._nearmiss import check_choice
+from ._writer import ProjectInUseError
 from .backend.api import check_backend
 from .history.store import fingerprint, holds_a_log
 from .history.tree import RefinementTree
@@ -117,6 +118,9 @@ class Project:
         #: deterministic function of the log and this release, so storing it
         #: would be a second authority.  Empty for a project this release made.
         self.history_diagnostics: list[Diagnostic] = list(history_diagnostics or [])
+        #: ``project.json`` as this object last read or wrote it, so a save
+        #: never replaces settings another program put there (WP-2397)
+        self._saved: bytes | None = None
 
     # ------------------------------------------------------------------
     # construction
@@ -253,6 +257,10 @@ class Project:
         another pattern entirely.  ``refine.replay`` already refuses that last
         one; a container that silently rebound a tree to different data would be
         the confident-wrong-singleton failure one level up.
+
+        Opening writes nothing, so a project another program is writing opens
+        as well as any other.  The first write to it raises
+        :class:`ProjectInUseError` before any work (WP-2397).
         """
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
@@ -265,7 +273,8 @@ class Project:
         # a v1.2 project spells the component paths the old way in its saved
         # plan's globs, which would load clean and then free nothing
         # (schemas/migrate.py)
-        doc_text, _ = migrate_document_text(doc_path.read_text(encoding="utf-8"))
+        saved = doc_path.read_bytes()
+        doc_text, _ = migrate_document_text(saved.decode("utf-8"))
         doc = ProjectDoc.model_validate_json(doc_text)
 
         major = doc.format_version.split(".")[0]
@@ -357,18 +366,49 @@ class Project:
                 f"{history_path}: no node to resume from; the log has no records")
 
         ref = Refinement.from_node(tree, "head", backend=backend, solver=solver)
-        return cls(root, doc, data, ref, notes, history_notes)
+        project = cls(root, doc, data, ref, notes, history_notes)
+        project._saved = saved
+        return project
 
     # ------------------------------------------------------------------
     # persistence
     # ------------------------------------------------------------------
     def save(self) -> None:
-        """Rewrite ``project.json``.  Never touches the pattern or the JSONL."""
-        self.doc.updated_utc = _utcnow()
+        """Rewrite ``project.json``.  Never touches the pattern or the JSONL.
+
+        Raises :class:`ProjectInUseError`, with the file as it was, when another
+        program has the project or has saved other settings since this one was
+        opened.
+        """
+        with self.history._end.lock:     # a window asks `_check_writer` as it saves
+            self._check_settings()
+            self.doc.updated_utc = _utcnow()
+            text = self.doc.model_dump_json(indent=2).encode("utf-8")
+            target = self.path / PROJECT_JSON
+            tmp = target.with_suffix(".json.tmp")
+            tmp.write_bytes(text)
+            os.replace(tmp, target)  # a crash leaves the previous doc, not half of one
+            self._saved = text
+
+    def _check_settings(self) -> None:
+        """Raise ``ProjectInUseError`` when a save would replace another
+        program's settings."""
+        _writer.check(self.path)
         target = self.path / PROJECT_JSON
-        tmp = target.with_suffix(".json.tmp")
-        tmp.write_text(self.doc.model_dump_json(indent=2), encoding="utf-8")
-        os.replace(tmp, target)  # a crash leaves the previous doc, not half of one
+        if self._saved is not None and target.is_file() \
+                and target.read_bytes() != self._saved:
+            raise ProjectInUseError(
+                f"the settings of {self.path.name} were saved by another window, "
+                "script or Project after it was opened here. Nothing was written "
+                "here. Open it again to go on from them: "
+                f"Project.open({str(self.path.resolve())!r})")
+
+    def _check_writer(self) -> None:
+        """Raise ``ProjectInUseError`` when this project is no longer this
+        object's to write: the question a window asks each second (WP-2397)."""
+        with self.history._end.lock:
+            self._check_settings()
+            self.history._check_writer()
 
     # ------------------------------------------------------------------
     # the session
