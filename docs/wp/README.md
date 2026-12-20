@@ -599,6 +599,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2390](2390-an-agent-offers-its-work-to-an-open-window.md) | An agent offers its work to an open window | 🔄 2026-12-20 | — | — |
 | [2392](2392-approval-and-auto-modes.md) | The person chooses whether an agent's proposal waits for them | ✅ 2026-12-19 | — | — |
 | [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) | An attached agent reads what the person is looking at | ⬜ | P3 | — |
+| [2402](2402-a-proposal-names-the-agent-that-made-it.md) | A proposal names the agent that made it | ⬜ | P3 | — |
 
 ## <a id="unscheduled"></a>Unscheduled
 
