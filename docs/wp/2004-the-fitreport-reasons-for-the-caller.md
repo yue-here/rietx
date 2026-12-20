@@ -211,7 +211,7 @@ open under the same track; neither tiers a gate.
       in; the eval fixtures that pin the version updated in the same commit.
 - [ ] Goldens re-pinned only if no further from reference; the FAP report golden and the
       slow NAC golden regenerated once, on the final tree.
-- [ ] A refused `allow` is reported, never dropped (ruled by the maintainer 2026-10-24,
+- [x] A refused `allow` is reported, never dropped (ruled by the maintainer 2026-10-24,
       `docs/milestones/generality.md` § The rule, clause 4). A caller's `levels=` map keeps
       errors unlowerable, but today an `allow` on a diagnostic raised as an error is ignored
       in silence. `schemas.results.diagnostic_view` gives that row `override=None`, and
