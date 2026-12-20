@@ -40,7 +40,7 @@ How to drive `rietx` on real data: the order of work, and the checks before you 
 | §9 a converged fit whose report suggests nothing, or several branches to choose between | [history](references/history.md) |
 | §9b a ramp or a sweep, or several patterns in one joint fit | [series](references/series.md) |
 | §9c a screen, a tray of specimens or a pool of fits, before launch | [batch](references/batch.md), [operating](references/batch-operating.md), [api-batch](references/api-batch.md) |
-| §9d a human watching, or a finished run on disk | [watching](references/watching.md) |
+| §9d a human watching, or with the project open in `rietx gui`, or a finished run on disk | [watching](references/watching.md) |
 
 Read signatures from the package, never from memory: `rx.capabilities()`, `rx.help_for(path)`, `inspect.signature(obj)`.
 

@@ -123,7 +123,8 @@ describe("the History tab", () => {
     compare.click();
     await settle();
     expect(calls.compared.id).toBe("n0002");
-    expect(calls.compared.label).toBe("stage_n0002");
+    // the number the rows show, first, so a cut legend label keeps it
+    expect(calls.compared.label).toBe("n0002 stage_n0002");
     expect([...calls.compared.y]).toEqual([5, 6]);
     expect(calls.said).toEqual([]);
   });

@@ -41,6 +41,7 @@ from ..optimize.least_squares import DEFAULT_SOLVER
 from ..project import Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
+from .attached import write_record
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS
 from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
 
@@ -51,23 +52,16 @@ DEFAULT_PORT = 8731
 #: the package never needs node.  Until then the placeholder page below explains
 #: itself and the API is fully usable without it.
 STATIC_DIR = Path(__file__).parent / "static"
-#: The paths that serve the rebuilt GUI's page (WP-2215); ``rietx gui --new``
-#: opens the first. Both pages talk to the same routes, so a project open in
-#: one is the project in the other.
-NEXT_PAGES = ("/next", "/next/")
 
 
 def _page_file(path: str) -> Path | None:
     """The built page a request path names, or ``None`` when it names none.
 
-    ``/`` is today's GUI; :data:`NEXT_PAGES` the rebuilt one (WP-2214,
-    WP-2215), a second page of the same build over the same session, until it
-    replaces ``index.html``.
+    One page since the swap (WP-2378): the rebuilt GUI at ``/``. Its old
+    address, ``/next``, is gone with the page it was beside.
     """
     if path in ("/", "/index.html"):
         return STATIC_DIR / "index.html"
-    if path in NEXT_PAGES:
-        return STATIC_DIR / "next.html"
     return None
 
 _ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
@@ -279,6 +273,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/params"): lambda s, q, b: s.params(),
     ("PATCH", "/api/params"): lambda s, q, b: s.params_patch(b),
     ("POST", "/api/params/formula"): lambda s, q, b: s.params_formula(b),
+    ("POST", "/api/params/atoms"): lambda s, q, b: s.params_atoms(b),
     ("GET", "/api/plan"): lambda s, q, b: s.plan(),
     ("PUT", "/api/plan"): lambda s, q, b: s.plan_put(b),
     ("GET", "/api/plans"): lambda s, q, b: s.plans(),
@@ -319,6 +314,8 @@ ROUTES: dict[tuple[str, str], Any] = {
 
     ("GET", "/api/result"): lambda s, q, b: s.result(),
     # every channel once, as float64 arrays rather than JSON (WP-1461, D4)
+    # the whole result as one document, what `gui.attach().result()` reads
+    ("GET", "/api/result/whole"): lambda s, q, b: s.result_whole(),
     ("GET", "/api/result/curves"): lambda s, q, b: s.result_curves(),
     # the curves at values nobody has applied, writing nothing (WP-2125)
     ("POST", "/api/preview"): lambda s, q, b: s.preview(b),
@@ -372,6 +369,12 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/history/compare"): _compare,
     # one node's curve through replay, for the History tab's Compare (WP-2211)
     ("GET", "/api/history/curves"): _history_curves,
+    # steps made in a copy of the project, added as a branch (WP-2390)
+    ("POST", "/api/history/propose"): lambda s, q, b: s.history_propose(b),
+    # what the window does with one, and the person's answer (WP-2392)
+    ("GET", "/api/agent"): lambda s, q, b: s.agent(),
+    ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),
+    ("POST", "/api/agent/answer"): lambda s, q, b: s.agent_answer(b),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),
     ("POST", "/api/history/branch"): lambda s, q, b: s.history_branch(b),
     ("POST", "/api/history/tag"): lambda s, q, b: s.history_tag(b),
@@ -385,6 +388,12 @@ for _kind in sorted(EXPORT_DEFAULTS):
     ROUTES[("POST", f"/api/export/{_kind}")] = (
         lambda s, q, b, _k=_kind: s.export(_k, b))
 del _kind
+
+#: The routes that are the person's to call, so a script is refused (WP-2392).
+#: A browser says where a POST came from and a script does not, so this stops an
+#: agent that found the route and means no harm.  It is no lock: a program can
+#: send the header, until every route asks for a key (WP-2390 row D).
+PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer")})
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
@@ -479,7 +488,7 @@ def _handler(session: GuiSession, holder: dict):
             return self.rfile.read(length) if length else b""
 
         def _origin_ok(self) -> bool:
-            """Reject cross-site drivers; a same-origin fetch sends no Origin.
+            """Reject cross-site drivers; a same-origin GET sends no Origin.
 
             The check is the one thing standing between a localhost API and any
             page the user happens to have open, since a browser will resolve a
@@ -540,6 +549,12 @@ def _handler(session: GuiSession, holder: dict):
                         options=_upload_options(query)))
                     return
                 handler = ROUTES.get((method, path))
+                if ((method, path) in PERSON_ROUTES
+                        and not self.headers.get("Origin")):
+                    raise GuiError(
+                        "the person decides this, in the window. A script reads "
+                        "the mode from attach().proposal_mode and cannot set it "
+                        "or answer a proposal", code="PERSON_ONLY", status=403)
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
                     answer = handler(session, query, body)
@@ -683,8 +698,7 @@ def build_server(session: GuiSession, *, port: int = DEFAULT_PORT):
 
 def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
           open_browser: bool = True, machine: bool = False,
-          block: bool = True, scratch_of: str | Path | None = None,
-          new: bool = False):
+          block: bool = True, scratch_of: str | Path | None = None):
     """Serve ``session``; returns the server when ``block=False`` (tests).
 
     ``scratch_of`` is the project a :func:`scratch_copy` was made *from*, when
@@ -692,14 +706,10 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
     already the boot line's ``project``, and the source is the fact a path
     cannot carry — that whatever happens in here, the directory the person
     named on the command line is not written to.
-
-    ``new`` points the browser and the banner at the rebuilt page, ``/next``
-    (WP-2215); the server serves both pages either way.
     """
     httpd = build_server(session, port=port)
     actual = httpd.server_address[1]
-    route = NEXT_PAGES[0] if new else "/"
-    url = f"http://127.0.0.1:{actual}{route}"
+    url = f"http://127.0.0.1:{actual}/"
     if machine:
         # one line, first, so a supervising process (Tauri) can read the port
         # without parsing prose
@@ -718,10 +728,18 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
         if scratch_of is not None:
             print(f"  scratch copy — {scratch_of} is not written to",
                   flush=True)
-        if not _page_file(route).is_file():
+        if not _page_file("/").is_file():
             print("  frontend: not built — run `npm --prefix gui run build`; "
                   "the HTTP API is live either way", flush=True)
         print("  Ctrl-C to stop", flush=True)
+    # where a script on this machine finds the window (WP-2390)
+    try:
+        record = write_record(session.state_dir, url=url)
+    except OSError as exc:
+        # an unwritable state dir costs the scripts, never the window
+        record = None
+        if not machine:
+            print(f"  scripts cannot find this window: {exc}", flush=True)
     if open_browser:
         import webbrowser
 
@@ -734,6 +752,8 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
     except KeyboardInterrupt:
         print("\nstopped")
     finally:
+        if record is not None:
+            record.unlink(missing_ok=True)
         session.close()
         httpd.server_close()
     return httpd
@@ -787,9 +807,6 @@ def main(argv: list[str] | None = None) -> int:
                         help="open a throwaway copy of the project; the "
                              "directory named on the command line is never "
                              "written to")
-    parser.add_argument("--new", action="store_true",
-                        help="open the rebuilt GUI, served at /next beside "
-                             "today's page until it replaces it")
     parser.add_argument("--state-dir", default=None, metavar="PATH",
                         help="where the recent list and the theme are kept "
                              f"(default: ${STATE_DIR_ENV}, else "
@@ -830,7 +847,7 @@ def main(argv: list[str] | None = None) -> int:
         # do, and start on the start screen when there is none (WP-2131)
         session.reopen_last()
     serve(session, port=args.port, open_browser=args.open_browser,
-          machine=args.machine, scratch_of=scratch_of, new=args.new)
+          machine=args.machine, scratch_of=scratch_of)
     return 0
 
 

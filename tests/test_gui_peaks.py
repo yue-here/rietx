@@ -445,8 +445,8 @@ def test_any_candidate_can_be_adopted_and_an_unpicked_one_records_why(
 
 
 def test_adopt_takes_the_structure_free_mode_it_is_asked_for(served, client):
-    """`/next` adopts in Pawley mode, the maintainer's structure-free default
-    (2026-11-23, WP-2240); today's page sends no mode and keeps Le Bail, and
+    """The page adopts in Pawley mode, the maintainer's structure-free default
+    (2026-11-23, WP-2240); a caller that sends no mode keeps Le Bail, and
     a Rietveld adoption over a dummy atom is refused before anything moves."""
     session, project, _ = served
     with session._cond:
