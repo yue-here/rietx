@@ -55,6 +55,7 @@ def test_the_window_is_found_and_its_record_is_private(window):
     if os.name != "nt":
         assert stat.S_IMODE(record.stat().st_mode) == 0o600
     assert live.path.name in str(live)
+    assert "Call attach() again for the state now" in str(live)  # it is read once
 
 
 def test_result_and_report_are_the_fit_on_the_screen(window):
@@ -173,8 +174,11 @@ def test_a_copy_taken_while_a_step_is_being_written_opens(window, tmp_path):
 
 def test_no_window_and_several_windows(window, tmp_path):
     _, state = window
-    with pytest.raises(AttachError, match="rietx gui"):
+    with pytest.raises(AttachError, match="rietx gui") as none:
         attach(state_dir=tmp_path)
+    # where it looked, and how to look where a `--state-dir` window records itself
+    assert str(tmp_path / SERVERS_DIR_NAME) in str(none.value)
+    assert "attach(state_dir=" in str(none.value)
     # a record a crash left behind, its address answering nothing
     folder = tmp_path / SERVERS_DIR_NAME
     folder.mkdir()
