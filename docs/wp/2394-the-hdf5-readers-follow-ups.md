@@ -100,7 +100,9 @@ in it meant WP-1316, the reader's owner until then.
 - [ ] The legacy `@axis=N` attribute read as a declaration (#1618 item 6).
 - [ ] A raw spallation run refused by a message that names it (#1446, `### Inherited`
       2026-11-17).
-- [ ] The tests WP-2374 found missing (`### Inherited` 2026-12-17).
+- [x] The tests WP-2374 found missing (`### Inherited` 2026-12-17). *Done 2026-12-20:
+      four assertions in `tests/test_reader_hdf5.py`, each failing with its fault planted
+      (1607-02 to -05).*
 
 ## Acceptance
 

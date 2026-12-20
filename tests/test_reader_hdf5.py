@@ -97,8 +97,9 @@ def test_no_scan_named_on_a_reel_is_refused_and_lists_the_scans(tmp_path):
 def test_a_scan_past_the_reel_is_refused_naming_the_file(tmp_path):
     tt, block = reel(n_scans=3)
     path = write_nexus(tmp_path / "reel.nxs", tt, block)
-    with pytest.raises(ValueError, match=r"reel\.nxs holds 3 scan"):
+    with pytest.raises(ValueError, match=r"reel\.nxs holds 3 scan") as r:
         rx.read_pattern(path, scan=3)
+    assert "numbered 0 to 2" in str(r.value)        # the last scan, not past it
 
 
 def test_the_declaration_sets_the_orientation_not_the_shape(tmp_path):
@@ -304,6 +305,28 @@ def test_a_bare_q_axis_is_refused_by_name_and_by_span(tmp_path):
                                         axis_name="x"))
 
 
+def test_a_bare_axis_narrower_than_a_2theta_scan_is_refused(tmp_path):
+    """The span test is a width, hi − lo: 10–12° is too narrow for a powder
+    scan and fits a Q axis, so it is refused as either, whatever its sum."""
+    _, block = reel(n_scans=2)
+    narrow = np.linspace(10.0, 12.0, block.shape[1])
+    with pytest.raises(ValueError, match="cannot say which"):
+        rx.read_pattern(write_bare_hdf5(tmp_path / "w.h5", narrow, block,
+                                        axis_name="x"))
+
+
+def test_a_short_line_too_narrow_for_q_is_not_taken_for_an_axis(tmp_path):
+    """A 1-D line of 0.6–1.2 matching the scan dimension spans under 1 Å⁻¹, so
+    it is no Q axis, and the 2θ axis is the one way to read the block."""
+    tt, block = reel(n_scans=4)
+    path = write_bare_hdf5(tmp_path / "aux.h5", tt, block, axis_name="x")
+    with h5py.File(path, "a") as f:
+        f["entry1/data/aux"] = np.linspace(0.6, 1.2, block.shape[0])
+    pat, found = _read(path, scan=2)
+    assert [d.code for d in found] == ["PATTERN_X_AXIS_ASSUMED"]
+    assert pat.intensity == list(block[2])
+
+
 def test_a_file_of_weight_matrices_is_refused(tmp_path):
     """The machine-learning trap: 256×256 blocks with 256-long vectors beside
     them, none monotonic, so no axis and no reel."""
@@ -366,7 +389,8 @@ def test_a_2d_signal_whose_axes_name_one_axis_is_refused(legacy, tmp_path):
     path = _short_axes_reel(tmp_path / "short.nxs", block, tt, legacy=legacy)
     with pytest.raises(ValueError, match="names 1 axis for its 2-D signal") as r:
         rx.read_pattern(path, scan=5)
-    assert "two_theta_indices" in str(r.value) and "short.nxs" in str(r.value)
+    assert "'two_theta_indices' is not given" in str(r.value)
+    assert "short.nxs" in str(r.value)
 
 
 def test_a_short_axes_list_with_its_indices_reads(tmp_path):
