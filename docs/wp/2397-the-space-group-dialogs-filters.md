@@ -1,6 +1,6 @@
 # WP-2397 — The space-group dialog filters by crystal system and centring
 
-Milestone: gui-overhaul · Status: ⬜
+Milestone: gui-overhaul · Status: 🔄 2026-12-20 — claimed by @yue-here
 Depends on: —
 Priority: P3 2026-12-20 — a view over what the list already holds; typing part of a symbol is the workaround
 
