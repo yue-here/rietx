@@ -164,7 +164,7 @@ from __future__ import annotations
 
 import functools
 import math
-from collections.abc import Iterable, Set
+from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -1046,10 +1046,13 @@ def _declared_items(values) -> tuple:
 
     ``np.ndim`` reads a Python set as a 0-d object, so ``tuple(x) if
     np.ndim(x) else (x,)`` wrapped ``{1, 2}`` as one item; a set and a
-    frozenset are iterated here like a tuple.  A string and a 0-d array stay
-    one item, so the caller's own refusal names them.
+    frozenset are iterated here like a tuple.  A string, a mapping and a 0-d
+    array stay one item, so the caller's own refusal names them: a dict
+    iterates its keys, and ``{"γ": 0.691}`` read as ``("γ",)`` would name the
+    key, not the argument.
     """
-    if (isinstance(values, (str, bytes)) or not isinstance(values, Iterable)
+    if (isinstance(values, (str, bytes, Mapping))
+            or not isinstance(values, Iterable)
             or (isinstance(values, np.ndarray) and values.ndim == 0)):
         return (values,)
     return tuple(values)

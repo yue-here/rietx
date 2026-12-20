@@ -27,6 +27,7 @@ from __future__ import annotations
 import inspect
 import math
 from fractions import Fraction
+from types import MappingProxyType
 
 import gemmi
 import numpy as np
@@ -355,7 +356,8 @@ def test_the_values_on_the_line_are_declared_not_inferred():
         satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, (float("nan"),))
 
 
-@pytest.mark.parametrize("harmonics", [(1, -1), (0,), (), (1.0,), 1.0, "1", set()])
+@pytest.mark.parametrize("harmonics", [(1, -1), (0,), (), (1.0,), 1.0, "1", set(),
+                                       {1: 1}, {}])
 def test_harmonics_are_a_declared_set_of_positive_orders(harmonics):
     """(1, −1) is the likeliest slip (the orders, not |m|): refused, saying
     both signs are taken."""
@@ -485,3 +487,13 @@ def test_lambdas_as_a_set_of_several_values_are_refused_naming_the_order():
     with pytest.raises(ValueError, match=r"no order.*q\.free"):
         satellite_positions("P 6_3 c m", (5.0, 5.0, 7.0, 90, 90, 120), LAMBDA,
                             (5.0, 110.0), "(α,β,0)", {0.231, 0.117})
+
+
+@pytest.mark.parametrize("lambdas", [{GAMMA: "x"}, {"γ": GAMMA},
+                                     MappingProxyType({GAMMA: 1})])
+def test_lambdas_given_as_a_mapping_are_refused_as_one_value(lambdas):
+    """A dict iterates its keys, so ``{0.3: "x"}`` would be read as λ = 0.3
+    and ``{"γ": 0.691}`` refused naming the key.  A mapping stays one item,
+    refused as main refused it, naming the whole argument."""
+    with pytest.raises(TypeError, match=r"lambdas value \S*\{.*\}\)? is not a real number"):
+        satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, lambdas)
