@@ -128,8 +128,8 @@ npm --prefix gui test
 
   *Measured.* macOS arm64, Python 3.12, `[dev]` venv with playwright. `tests/test_gui_agent_browser.py`:
   15 passed. The same Python selection as the entry below: 3122 passed, 2 skipped, 1 failed. The
-  failure was a Windows line-ending guard from main meeting `tests/silence.py` of WP-2397's branch. It is
-  fixed here in one word, and PR #2411 needs the same. The other browser files were not run
+  failure was a Windows line-ending guard from main meeting `tests/silence.py` of WP-2397's branch. That
+  branch has since fixed it, and `test_portability.py` passes on the tree pushed. The other browser files were not run
   again, since `gui/src` did not change. The whole fast selection is left to a CI run started by hand on
   the draft.
 

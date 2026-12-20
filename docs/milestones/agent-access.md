@@ -116,8 +116,8 @@ What he said, in order:
 | Notes to the agent | A box in the panel, present while an agent is attached. A note carries what the person has zoomed or selected (the range in view; the selection, and a read without a note, are WP-2401). Declining a proposal can carry a reason. A call that waits lets an agent sleep until a note or a decision arrives | A reason is a note beside the answer WP-2392 writes, and `Proposal.status` gains no value. A note on a step is an annotation, and a free note lives in the window's memory. One call to the window is capped at 120 s, so the wait repeats |
 | A released hold | An offer that releases a hold the person set says so in its row | A hold binds a plan. An agent can release one in its copy |
 
-**Rule 1 is still to be enforced, and that comes first.** Two windows on one project lose a
-step today, and so does an agent that fits a project a person then opens. It is WP-2397 (draft PR #2411), filed from WP-2390's row C.
+**Rule 1 is enforced since WP-2397** (PR #2411). A second window, or an agent that fits a
+project a person has open, is refused before any work and told who has it.
 
 **The order, as ruled on 2026-12-19 after the prototype.** The maintainer lifted his hold on
 WP-2391 and WP-2392 ("go on everything") and expects "more testing to work out all of the
