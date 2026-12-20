@@ -1,6 +1,6 @@
 # WP-2382 — a background drawn through points the user places
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — the Si 640c + Kapton run landed (verifies; not yet validated), PR #2384; the hold carry in `Refinement.edit` next
+Milestone: gui-overhaul · Status: 🔄 2026-12-20 — claimed by ghostshift runner (GUAIGUAI-7194-9db21f): the hold carry for a renumbered manual background point
 Depends on: —
 Priority: P3 2026-12-17 — a feature the open milestone deferred to the port (P2); down a rung, since nothing in it can start before the maintainer picks an option
 
