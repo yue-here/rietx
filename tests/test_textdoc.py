@@ -1113,6 +1113,8 @@ def test_the_highlighter_quotes_the_parsers_words():
     assert set(words("STAGE_WORDS")) == stage_keys | {"free"}
     fix = re.search(r'export const STAGE_FIX_WORD = "([^"]+)";', text)
     assert fix and fix.group(1) == td.STAGE_FIX_WORD
+    method = re.search(r'export const INTENSITIES_WORD = "([^"]+)";', text)
+    assert method and method.group(1) == td.INTENSITIES_WORD
     # …and the two properties the plan editor's boxes need of each of them
     # (WP-1208): which take an integer, and which admit an empty box.  Same
     # bargain as the vocabulary above — restated there, pinned from here, so a
