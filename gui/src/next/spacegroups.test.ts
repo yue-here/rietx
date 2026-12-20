@@ -257,12 +257,13 @@ describe("the Change space group dialog's list", () => {
   });
 
   it("narrows to the settings Enter asks about, under a filter too", async () => {
-    const field = await open("F d -3 m");
-    await set("Centring", "F");
+    const field = await open("14");
+    await set("Centring", "P");
+    expect(numbers()).toHaveLength(6);
     field.form!.requestSubmit();
     await settle();
     expect(preview).not.toHaveBeenCalled();
-    expect(numbers()).toEqual(["227", "227"]);
+    expect(numbers()).toEqual(["14", "14"]);
     expect(rows()[0].getAttribute("aria-selected")).toBe("true");
   });
 
