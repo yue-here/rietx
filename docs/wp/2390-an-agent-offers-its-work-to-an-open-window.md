@@ -183,7 +183,7 @@ Rows, to be filed as WPs. The two modes and the notice are WP-2392, so row B kee
 | D (filed as WP-2403) | one check in front of every route: a token from the private record, carried by the page's own address | — |
 | E (filed as WP-2404) | the Claude Desktop extension. Accepted when session 5 of the milestone holds: an agent doing a Python task in the desktop app's Code tab, extension installed, does not call it. Headless runs gave 0 calls in 5 with the present wording; the Code tab is untested. Windows is untested too | B, D |
 | G | Make current and ⌘Z redraw the fit of the step they land on, as Accept and Go back do since WP-2392 (about 130 ms on the fluorapatite example). Both can land on a step that only edited a value, whose curve is not a "Last fit", so the graph needs a word for it. The maintainer accepted it as a separate change (2026-12-19) | — |
-| F | the command-line verbs accepted on 2026-11-06, such as listing the open windows | a person or an agent that works without Python asks for one |
+| F (filed as WP-2405) | the command-line verbs accepted on 2026-11-06, such as listing the open windows | a person or an agent that works without Python asks for one |
 
 ## Acceptance
 

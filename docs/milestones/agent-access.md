@@ -46,7 +46,7 @@ out of it.
 | 5 A door with a key | every route asks for a token, one check in front of all of them; `attach` loses its provisional mark only after it | [2403](../wp/2403-every-gui-route-asks-for-a-key.md) |
 | 6 The extension | the Claude Desktop extension, for people who do not use Python | [2404](../wp/2404-the-claude-desktop-extension.md) |
 
-The command-line verbs accepted on 2026-11-06 are row F there, and wait for someone who needs one.
+The command-line verbs accepted on 2026-11-06 are WP-2405, filed from row F there. They wait for someone who needs one.
 Pieces 3 to 5 may be built in any order. Piece 6 comes last because it uses the others: the
 key, the offer and what the page shows of it.
 

@@ -603,6 +603,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2402](2402-a-proposal-names-the-agent-that-made-it.md) | A proposal names the agent that made it | ⬜ | P3 | — |
 | [2403](2403-every-gui-route-asks-for-a-key.md) | Every GUI route asks for a key | ⬜ | P2 | — |
 | [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | ⬜ | P3 | [2402](2402-a-proposal-names-the-agent-that-made-it.md), [2403](2403-every-gui-route-asks-for-a-key.md) |
+| [2405](2405-command-line-verbs-for-an-open-window.md) | Command-line verbs for an open window | ⬜ | P4 | — |
 
 ## <a id="unscheduled"></a>Unscheduled
 
