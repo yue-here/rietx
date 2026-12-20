@@ -4461,10 +4461,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.background.diagnostics.SAMPLING_PROMINENCE_SIGMA", "constant", value=5.0),
     Row("rietx.background.diagnostics.STEPS_PER_FWHM_MAX", "constant", tier=2, value=10.0,
         evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36 section "
-                  "2 (docstring; not in the local corpus)")),
+                  "2, read in the paper (WP-2004, 2026-12-20): 'There should be at least five "
+                  "steps (but generally not more than ten) across the top of each peak' (p. 2 "
+                  "of the PDF). The paper sets the band")),
     Row("rietx.background.diagnostics.STEPS_PER_FWHM_MIN", "constant", tier=2, value=5.0,
         evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36 section "
-                  "2 (docstring; not in the local corpus)")),
+                  "2, read in the paper (WP-2004, 2026-12-20): 'There should be at least five "
+                  "steps (but generally not more than ten) across the top of each peak' (p. 2 "
+                  "of the PDF). The paper sets the band")),
     Row("rietx.background.diagnostics._ANODE_MATCH_TOL", "constant", value=0.01),
     Row("rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS", "constant", value=3),
     Row("rietx.background.diagnostics._DEAD_REPAIR_PASSES", "constant", value=6),
@@ -7600,7 +7604,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.statistics.COLUMN_SAFE_EXPONENT", "constant", tier=1, value=400,
         evidence=("arithmetic: 2^-400 = 3.9e-121 squares to 1.5e-241, a normal double; 1/d^2 stays "
                   "under 1e241 (docstring, WP-1463)")),
-    Row("rietx.optimize.statistics.EFFECTIVE_OBS_ALPHA", "constant", value=2.0),
+    Row("rietx.optimize.statistics.EFFECTIVE_OBS_ALPHA", "constant", tier=2, value=2.0,
+        evidence=("Altomare, Cascarano, Giacovazzo, Guagliardi, Moliterni, Burla & Polidori "
+                  "(1995) J. Appl. Cryst. 28, 738-744, read in the paper (WP-2004, 2026-12-20): "
+                  "the interval is 2theta_k +/- alpha*FWHM_k (section 2(b)); 'even alpha = 2 is "
+                  "a reasonable choice' (p. 4 of the PDF), every M_ind of its Tables 3-5 is "
+                  "computed at alpha = 2, and its Table 6 tests alpha = 4, which lands 6.5 % "
+                  "lower on average and 13.3 % at most (p. 6). The paper sets the value and "
+                  "tested it; the count is the paper's, and rietx only reports it")),
     Row("rietx.optimize.statistics.FD_COLUMN_ERROR", "constant", tier=3, value=1.0,
         evidence=("the free factor of resolved_correlation's cut, n*(FD_COLUMN_ERROR*FD_STEP)^2 "
                   "on the unit-diagonal normal matrix (WP-2050, generality review 2026-11-01). "
@@ -7631,9 +7642,24 @@ ROWS: tuple[Row, ...] = (
                   "and FullProf 8.20's default output print the same Q (docs/practice.md, ran on a "
                   ".sum file); gates only the instrument half of "
                   "StageResult.held, whose row carries the rule's own tier")),
-    Row("rietx.optimize.statistics.MAX_SHIFT_CONVERGED", "constant", value=0.1),
-    Row("rietx.optimize.statistics.OBS_PER_PARAMETER_MIN", "constant", value=3.0),
-    Row("rietx.optimize.statistics.OBS_PER_PARAMETER_PREFERRED", "constant", value=5.0),
+    Row("rietx.optimize.statistics.MAX_SHIFT_CONVERGED", "constant", tier=2, value=0.1,
+        evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36-50, "
+                  "section 7, read in the paper (WP-2004, 2026-12-20): 'the maximum "
+                  "shift/e.s.d. in the final cycle of refinement should be no more than 0.10' "
+                  "(p. 11 of the PDF). The IUCr Commission on Powder Diffraction's guideline; "
+                  "here it sets the level of one report sentence and gates no action")),
+    Row("rietx.optimize.statistics.OBS_PER_PARAMETER_MIN", "constant", tier=2, value=3.0,
+        evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36-50, "
+                  "section 9, read in the paper (WP-2004, 2026-12-20): 'The observation/"
+                  "parameter ratio should be at least three and preferably five' (p. 12 of the "
+                  "PDF), counting observations by Altomare et al. (1995)'s method, which "
+                  "effective_observations implements. The paper sets the band; the code it "
+                  "feeds, DATA_SUPPORT_LOW, is WP-2005's")),
+    Row("rietx.optimize.statistics.OBS_PER_PARAMETER_PREFERRED", "constant", tier=2, value=5.0,
+        evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36-50, "
+                  "section 9, read in the paper (WP-2004, 2026-12-20): 'at least three and "
+                  "preferably five' (p. 12 of the PDF). The paper sets the band; the code it "
+                  "feeds, DATA_SUPPORT_LOW, is WP-2005's")),
     Row("rietx.optimize.statistics.PINV_RCOND", "constant", tier=1, value=1e-15,
         evidence=("numerical floor: 1e-15 = 4.5 eps_fp64, numpy.linalg.pinv's own default (checked:"
                   " numpy 2.5.4 docstring)")),
@@ -11024,10 +11050,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.optimize.identifiability.SOFT_MODES_K",
     "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
-    "rietx.optimize.statistics.EFFECTIVE_OBS_ALPHA",
-    "rietx.optimize.statistics.MAX_SHIFT_CONVERGED",
-    "rietx.optimize.statistics.OBS_PER_PARAMETER_MIN",
-    "rietx.optimize.statistics.OBS_PER_PARAMETER_PREFERRED",
     "rietx.refine.AIR_SCATTER_UNDECLARED_FRACTION",
     "rietx.refine.AIR_SCATTER_UNDECLARED_SCORE",
     "rietx.refine.DISPERSION_NEGLECT_FRAC",
