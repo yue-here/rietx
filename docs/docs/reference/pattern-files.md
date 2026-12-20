@@ -276,7 +276,7 @@ A reader refuses to write any other key, because the GUI's import wizard and a p
 | `scan_count` | how many scans the file holds |
 | `probe` | the radiation the file states, `xray` or `neutron`; the GUI's import wizard pre-fills no X-ray instrument for a neutron pattern |
 | `anode` | the X-ray target element the file names |
-| `wavelength` | the primary wavelength in Å the file states; recorded and never used |
+| `wavelength` | the primary wavelength in Å the file states, such as a NeXus file's `NXmonochromator` `wavelength` in Å; recorded and never used |
 | `wavelength_alpha2` | the Kα2 wavelength in Å the file states; a stated zero says no doublet was used |
 | `intensity_item` | the pdCIF intensity item read, where its definition says more than a count (`_pd_proc_intensity_net`, defined as background-subtracted); a label, not a measurement |
 | `intensity_unit` | the intensity unit the file declares, a claim the reader checks before trusting |

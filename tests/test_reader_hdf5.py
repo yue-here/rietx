@@ -22,6 +22,7 @@ from rietx.io.formats.hdf5 import SUB_POISSON_MIN_POINTS
 from rietx.io.readers import identify_format, list_scans
 from tests.writers_hdf5 import (
     add_count_time,
+    add_monochromator,
     reel,
     write_bare_hdf5,
     write_legacy_nexus,
@@ -807,3 +808,41 @@ def test_an_axis_in_microseconds_is_refused_as_a_flight_time(tmp_path):
                            axis_units=units)
         with pytest.raises(ValueError, match="flight time"):
             rx.read_pattern(path)
+
+
+# ------------------------------------------------- the wavelength (#1618)
+@pytest.mark.parametrize("units", ["angstrom", "Å", "Angstroms"])
+def test_a_monochromator_wavelength_in_angstrom_is_recorded(units, tmp_path):
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "w.nxs", tt, block),
+                             0.4139, units=units)
+    pat, found = _read(path, scan=0)
+    assert found == [] and pat.metadata["wavelength"] == "0.4139"
+
+
+def test_a_wavelength_per_scan_is_read_for_its_scan(tmp_path):
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "w.nxs", tt, block),
+                             [0.41, 0.62])
+    assert _read(path, scan=1)[0].metadata["wavelength"] == "0.62"
+
+
+@pytest.mark.parametrize("units", [None, "nm", "keV"])
+def test_a_wavelength_not_stated_in_angstrom_is_left_out(units, tmp_path):
+    """Recorded as the file states it, so a value needing a conversion, or
+    one with no unit, is not recorded at all."""
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "w.nxs", tt, block),
+                             0.04139, units=units)
+    assert "wavelength" not in _read(path, scan=0)[0].metadata
+
+
+def test_two_monochromators_that_disagree_record_no_wavelength(tmp_path):
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "w.nxs", tt, block), 0.41)
+    add_monochromator(path, 0.62, group="entry/instrument/analyser")
+    assert "wavelength" not in _read(path, scan=0)[0].metadata
+    add_monochromator(path, 0.41, group="entry/instrument/second")
+    with h5py.File(path, "a") as f:
+        del f["entry/instrument/analyser"]
+    assert _read(path, scan=0)[0].metadata["wavelength"] == "0.41"

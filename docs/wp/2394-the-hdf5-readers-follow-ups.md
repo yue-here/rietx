@@ -104,7 +104,11 @@ in it meant WP-1316, the reader's owner until then.
       own (`no_time=`): the Rigaku "scan speed" text had reached hdf5, udf and Bruker
       files too.*
 - [ ] The wavelength and other series coordinates as metadata, only where the format names
-      them (#1618 item 4; WP-1110 item 17's rule).
+      them (#1618 item 4; WP-1110 item 17's rule). *Wavelength done 2026-12-20:
+      `hdf5._wavelength`, an NXmonochromator `wavelength` in Å into the existing
+      `wavelength` key, scalar or per scan, never converted. Open: a time or pressure
+      coordinate has no `METADATA_KEYS` entry, and a new key is a new public name, the
+      maintainer's (handover entry of 2026-12-20).*
 - [x] The legacy `@axis=N` attribute read as a declaration (#1618 item 6). *Done 2026-12-20:
       `hdf5._legacy_axes`. The number marks an axis and its length picks the dimension,
       since the manual counts N from the fastest-varying dimension and others from the

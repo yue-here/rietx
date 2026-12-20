@@ -177,3 +177,18 @@ def add_count_time(path: Path, values, *, units="s", nx_class="NXdetector",
         if units is not None:
             g["count_time"].attrs["units"] = units
     return path
+
+
+def add_monochromator(path: Path, wavelength, *, units="angstrom",
+                      group="entry/instrument/monochromator") -> Path:
+    """Write an NXmonochromator's ``wavelength`` field into a file
+    :func:`write_nexus` made."""
+    import h5py
+
+    with h5py.File(path, "a") as f:
+        g = f.require_group(group)
+        g.attrs["NX_class"] = "NXmonochromator"
+        g["wavelength"] = np.asarray(wavelength, dtype=np.float64)
+        if units is not None:
+            g["wavelength"].attrs["units"] = units
+    return path

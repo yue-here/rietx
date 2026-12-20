@@ -77,7 +77,9 @@ measurement fails the check too, and only the file's history says which.
 **A series coordinate is surfaced only where the file names it** (WP-1110 item
 17): the ``NXdata`` axis declared for the reel's other dimension labels each
 scan, and becomes ``temperature_k`` only when it is a temperature in kelvin.
-An axis the search found is never read as a coordinate.
+An axis the search found is never read as a coordinate.  The wavelength an
+NXmonochromator states in Å becomes ``wavelength``, recorded and never used
+(:func:`_wavelength`).
 """
 
 from __future__ import annotations
@@ -191,6 +193,8 @@ _TIME_UNITS: dict[str, float] = {
     **dict.fromkeys(("us", "microsecond", "microseconds"), 1e-6),
     **dict.fromkeys(("min", "minute", "minutes"), 60.0),
 }
+#: Spellings of the ångström, normalised (``Å`` stays ``å``).
+_ANGSTROM_UNITS = frozenset({"å", "a", "ang", "angstrom", "angstroms"})
 #: The NeXus base classes that carry a ``count_time`` field, "elapsed actual
 #: counting time", in units of time.
 _COUNTING_CLASSES = ("NXmonitor", "NXdetector")
@@ -694,6 +698,50 @@ def _entry_of(f: Any, block: str) -> Any | None:
     return None
 
 
+def _fields(entry: Any, classes: tuple[str, ...], field: str,
+            h5py: Any) -> list[tuple[str, Any]]:
+    """Every numeric ``field`` of a group of one of ``classes`` inside
+    ``entry``, as ``(path, dataset)``."""
+    found: list[tuple[str, Any]] = []
+
+    def visit(name: str, obj: Any) -> None:
+        if (isinstance(obj, h5py.Group)
+                and _attr(obj, "NX_class") in classes
+                and field in obj and _numeric(obj[field], h5py)):
+            found.append((obj[field].name, obj[field]))
+
+    entry.visititems(visit)
+    return found
+
+
+def _wavelength(f: Any, reel: _Reel, index: int, *, n_scans: int,
+                h5py: Any) -> float | None:
+    """The wavelength in Å an NXmonochromator states for scan ``index``, for
+    the ``wavelength`` metadata key: recorded, never used.
+
+    Only a value in Å is surfaced, as the file states it, scalar or one per
+    scan; one in another unit, or two monochromators disagreeing, is left
+    out, since a converted or chosen number is not the file's."""
+    entry = _entry_of(f, reel.block)
+    if entry is None:
+        return None
+    values: set[float] = set()
+    for _, ds in _fields(entry, ("NXmonochromator",), "wavelength", h5py):
+        if _norm(_attr(ds, "units") or "") not in _ANGSTROM_UNITS:
+            return None
+        stated = np.asarray(ds[()], dtype=np.float64).reshape(-1)
+        if stated.size == 1:
+            values.add(float(stated[0]))
+        elif stated.size == n_scans:
+            values.add(float(stated[index]))
+        else:
+            return None
+    if len(values) != 1:
+        return None
+    value = values.pop()
+    return value if np.isfinite(value) and value > 0 else None
+
+
 def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
                 n_points: int, h5py: Any) -> tuple[float | None, str]:
     """The counting time in seconds the file states for scan ``index``, or
@@ -710,15 +758,7 @@ def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
     entry = _entry_of(f, reel.block)
     if entry is None:
         return None, "the file states no counting time (no NXentry holds one)"
-    stated: list[tuple[str, Any]] = []
-
-    def visit(name: str, obj: Any) -> None:
-        if (isinstance(obj, h5py.Group)
-                and _attr(obj, "NX_class") in _COUNTING_CLASSES
-                and "count_time" in obj and _numeric(obj["count_time"], h5py)):
-            stated.append((obj["count_time"].name, obj["count_time"]))
-
-    entry.visititems(visit)
+    stated = _fields(entry, _COUNTING_CLASSES, "count_time", h5py)
     if not stated:
         return None, ("the file states no counting time (an NXmonitor or "
                       "NXdetector count_time)")
@@ -904,6 +944,8 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
                                             no_time=why)
             _, temperature = _series_value(f, reel, index)
             title, sample = _entry_text(f, reel.block, h5py)
+            wavelength = _wavelength(f, reel, index, n_scans=n_scans,
+                                     h5py=h5py)
             counts = reel.errors is None and integral(y)
         tt, y, sig = ascending(x, y, sigma, path=p, fmt=HDF5,
                                diagnostics=diagnostics)
@@ -917,7 +959,7 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
         return pattern_data(p, tt, y, sig, source_file=p.name, format="hdf5",
                             scan=index, scan_count=n_scans, scan_axis=axis,
                             title=title, sample=sample, intensity_unit=units,
-                            temperature_k=temperature)
+                            temperature_k=temperature, wavelength=wavelength)
 
     return _guarded(p, work)
 
