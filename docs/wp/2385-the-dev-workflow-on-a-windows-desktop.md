@@ -149,6 +149,50 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 
 ## Handover log
 
+### 2026-12-20 (3rd session) — scripts a bare python3 runs keep LF on Python 3.9
+
+The LF fix of the 2026-12-20 entry broke the Mac. Its `python3` is the system's 3.9.6, and the keyword that fix
+used arrived in 3.10. On the Mac the WP index's merge driver fell back to a plain text merge, the GUI build stopped,
+and the Stop hook raised. Eight writes in seven scripts now write bytes, which keeps LF on Windows and runs on 3.9.
+A new test fails on anything newer than 3.9 in the scripts a bare `python3` runs. Before, no test could see this,
+because the venv and CI run 3.11 or later. A ghostshift runner did this. PR: #PRNUM. Next: unchanged from the
+entries below. The maintainer decides on the partial liveness probe, then its measurement, then Mike rules on
+seed 16.
+
+- *Done*: `write_bytes(text.encode("utf-8"))` at `handover_owed.py:168`, `wp_claim.py:220`, `wp_index.py:467` and
+  `:489`, `issue-review/backlog.py:520`, `gui/scripts/vendor.py:114`, `gui/scripts/build_info.py:115` and
+  `docs/lite/build_wheels.py:155`. The last one was missing from both earlier lists. `test_portability.py` adds
+  `test_a_bare_python3_script_runs_on_macos_own_python` and its can-fail twin. It scans `.claude/`, `gui/scripts/`
+  and every script a committed file says to run as `python3 <path>.py`, which today makes 18 scripts. It fails on
+  syntax newer than 3.9 (`ast.parse(feature_version=(3, 9))`), on `write_text`/`read_text(newline=)`,
+  `zip(strict=)` and `dataclass(slots=, kw_only=)`, and on `import tomllib`. The older script rule's message now
+  says that such a script writes bytes.
+- *Measured*: under `/usr/bin/python3` 3.9.6 and the worktree venv's 3.12.10 (macOS arm64), each changed write
+  ran on a scratch copy. That covered the stamp, the claim file, the index regenerated and merged, vendor with stand-in
+  packages, build_info, the backlog for real on issue #920, and the wheel builder's write line. Every file was
+  LF and nonempty under both. The regenerated index matched the committed one byte for byte, and build-info was
+  identical across the two versions. The old spelling under 3.9 raises `TypeError: write_text() got an
+  unexpected keyword argument 'newline'`. All 18 scripts load under 3.9 (`runpy`, module level). Fast
+  selection, `[dev]`, `-n auto`, through the suite lock, after it waited 361 s for another suite: 2 failed,
+  19032 passed, 589 skipped, 31 xfailed, 12:42. Both failures are `test_gui_dist.py`'s freshness tests. They
+  fail because `gui/scripts/` feeds the dist's source hash, and CI skips them (`RIETX_STALE_DIST=skip`) since
+  main rebuilds the dist after a merge. Added tests: 1.10 s and 1.02 s. Lint as CI runs it: ruff 0, format 0,
+  Vale 0 errors, every delta check 0. `tests.reader_output`: exit 0, unchanged.
+- *Review* (`/code-review high --fix`): no finding.
+- *Settled by Claude* under the decision funnel, checked blind by a fresh agent: (1) bytes over an
+  `open(..., newline="\n")` handle or a helper, since a hook must stay stdlib-only and one line suffices; (2) a
+  derived scope over two fixed trees, since the wheel builder is named only in a README and a workflow; (3) the
+  syntax, keyword and module checks over the `newline=` check alone, which closes the class rather than the
+  instance. The checker leaned this way too. (4) `tools/magnetic_form_factors/` left alone: it needs numpy,
+  so it never runs under 3.9. On (5), recording, this session first added a "done" line above the § Inherited
+  entry. The checker cited the 2026-11-21 ruling, which says to replace prose before adding it, and that fact
+  moved the pick to the checker's: no new line. The ticked task records the fix, and the next `/wp-start`
+  deletes the stale entry, with PR #2432's addendum to it in view. Editing that entry here would conflict with
+  #2432.
+- *Not generalised*: the guard cannot see a PEP 604 union evaluated at run time. All 18 scripts import
+  `from __future__ import annotations`, so none evaluates one today. `src/`, `tests/` and `docs/` scripts run
+  in the venv (3.11 or later), so their `newline=` stays.
+
 ### 2026-12-20 (2nd session) — the worktree hooks work wherever each host starts them
 
 Archiving a session in the desktop app had never removed its worktree, despite the 2026-12-19 entry. The
