@@ -1,6 +1,6 @@
 # WP-2017 — The second pass: every surviving tier-3 threshold measured on three families
 
-Milestone: generality · Status: 🔄 2026-12-20 — group D measured, its switch now answer-invariant (PR #2415); group G in PR #1577; 16 groups open
+Milestone: generality · Status: 🔄 2026-12-20 — claimed by ghostshift MacBook-Air-9db21f (group S); group D merged (PR #2415); group G in PR #1577; 16 groups open
 Track: The audits
 Depends on: 2002
 Priority: P2 2026-10-23 — 2002 closed with the width twin hold; the evidence every tier-3 approval in the single-fit audit was granted on the promise of, now with 2002's two owed domain tests
