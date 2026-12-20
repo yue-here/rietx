@@ -458,12 +458,12 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
       each list holds one equation per target;
     - an extra component by its whole content, since it has no field a fit
       leaves alone (its ``label`` is a free tag, not a name), and an entry
-      the edit did not touch comes back as it was served.
+      the edit did not touch comes back as it was served;
+    - an emission line by its content too, except line 0: its place is its
+      role, the primary every other line's weight is relative to, so
+      ``lines.0`` after an edit is the primary whatever its wavelength.
 
     The same count with one entry changed is that entry changed in place.
-    Emission lines are left out: a line's place is its role, line 0 the
-    primary that sets the intensity scale, so ``lines.0`` after an edit is the
-    primary whatever its wavelength.
 
     The keys are paths in the *new* structure's phase numbering
     (``phases.i.peak_equations.j``), and the paths of a manual point are the
@@ -495,6 +495,13 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
           "instrument.extra_components.{}")
     carry(targets(old_instrument.peak_equations), targets(new_instrument.peak_equations),
           "instrument.peak_equations.{}")
+    lo = getattr(old_instrument.source, "lines", None)
+    ln = getattr(new_instrument.source, "lines", None)
+    if lo and ln:
+        def lines(items) -> list[str]:
+            return ["the primary"] + [line.model_dump_json() for line in items[1:]]
+
+        carry(lines(lo), lines(ln), "instrument.source.lines.{}")
     return out
 
 

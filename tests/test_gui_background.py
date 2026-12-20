@@ -694,6 +694,27 @@ def test_a_point_added_on_an_old_model_with_no_table_keeps_its_hold(tmp_path_fac
     assert project.refinement.snapshot().holds == ["instrument.background.h3"]
 
 
+def test_a_held_point_the_edit_cannot_tell_refuses_it_in_the_gui_too(tmp_path_factory,
+                                                                     tmp_path):
+    """One request that deletes a held point and adds another elsewhere: the
+    route leaves that hold for the edit, which refuses rather than drop it, so
+    the hold stays and nothing is recorded (docs/rulings.md, 2026-12-05)."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    _manual(session, project)
+    project.refinement.hold("instrument.background.h1")
+    ins = session.instrument()["instrument"]
+    tt = ins["background"]["two_theta"]
+    del tt[1], ins["background"]["heights"][1]
+    tt.insert(3, (tt[2] + tt[3]) / 2)
+    ins["background"]["heights"].insert(3, {"value": 100.0, "vary": True})
+    head = project.refinement._head_id
+    with pytest.raises(GuiError, match="one change per edit"):
+        session.instrument_patch({"instrument": ins})
+    assert project.refinement.snapshot().holds == ["instrument.background.h1"]
+    assert project.refinement._head_id == head
+
+
 def test_an_extra_component_deleted_carries_the_holds_after_it(tmp_path_factory, tmp_path):
     """The extra components name their entries by place too: deleting the first
     of three moves the second's and third's holds to their new paths, and the

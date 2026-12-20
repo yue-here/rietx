@@ -3786,11 +3786,12 @@ class Refinement:
 
         **Holds and ties follow a list entry the same way.**  A manual
         background's height is named by its point's place in 2θ order
-        (``instrument.background.h3``), and an extra component and a peak
-        equation by their place in their lists, so adding or removing one
-        renumbers those after it.  Each hold, tie and free path is read into
-        the new numbering, a point told by its 2θ, a peak equation by its
-        target and a component by its content
+        (``instrument.background.h3``), and an extra component, a peak
+        equation and an emission line by their place in their lists, so adding
+        or removing one renumbers those after it.  Each hold, tie and free path
+        is read into the new numbering, a point told by its 2θ, a peak equation
+        by its target, line 0 by its role as the primary, and a component or
+        another line by its content
         (:func:`~.crystallography.twins.entry_moves`, WP-2382).  One on an
         entry the edit removed, whose number another entry now has, is dropped,
         and a warning names it.  An edit that both removes or changes an entry
@@ -3867,7 +3868,8 @@ class Refinement:
                 self._renumber_registers(
                     lambda p: renumber_entry(p, entries),
                     "a list entry (a manual background point, an extra "
-                    "component or a peak equation)", stacklevel=3)
+                    "component, a peak equation or an emission line)",
+                    stacklevel=3)
             self._declare_variables(table)
             applied = self._apply_ties(table)
             self._ties = {p: s for p, s in self._ties.items() if p in applied}

@@ -205,3 +205,22 @@ def test_an_emission_line_keeps_its_place_through_a_source_swap():
     ins.source.lines[0].wavelength.value = 0.5
     assert not _edit(ref, instrument=ins)
     assert ref._user_holds == {"instrument.source.lines.0.wavelength"}
+
+
+def test_a_line_inserted_ahead_of_a_held_secondary_carries_its_hold():
+    """Only line 0 has a role; a secondary is told by its content, so Kβ put
+    ahead of a held Kα2 leaves the hold on Kα2's weight."""
+    ref = _refinement()
+    ins = ref.instrument.model_copy(deep=True)
+    if len(ins.source.lines) < 2:
+        primary = ins.source.lines[0]
+        ins.source.lines = [primary, primary.model_copy(deep=True, update={
+            "wavelength": Parameter(value=0.71), "weight": Parameter(value=0.5)})]
+        ref.edit(instrument=ins)
+        ins = ref.instrument.model_copy(deep=True)
+    ref.hold("instrument.source.lines.1.weight")
+    kb = ins.source.lines[1].model_copy(deep=True, update={
+        "wavelength": Parameter(value=0.63), "weight": Parameter(value=0.1)})
+    ins.source.lines.insert(1, kb)
+    assert not _edit(ref, instrument=ins)
+    assert ref._user_holds == {"instrument.source.lines.2.weight"}

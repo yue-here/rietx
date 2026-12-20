@@ -6385,7 +6385,8 @@ def _validate(model, payload, where: str, context=None):
 _LEADING_PATH = re.compile(r"\b((?:phases|instrument)\.[\w.]*[\w])")
 
 
-def _entry_renames(refinement, instrument: Instrument, paths) -> dict[str, str | None]:
+def _entry_renames(refinement, instrument: Instrument, paths
+                   ) -> tuple[dict[str, str | None], set[str]]:
     """Where each of ``paths`` goes when ``instrument`` replaces the working one.
 
     ``{old path: new path, or None}``, for the paths whose list entry the edit
@@ -6396,15 +6397,17 @@ def _entry_renames(refinement, instrument: Instrument, paths) -> dict[str, str |
     (:func:`~rietx.crystallography.twins.entry_moves`, WP-2382): a point told by
     its 2θ, exactly, since every point the edit did not touch is sent back as
     the server served it, a peak equation by its target, a component by its
-    content.
+    content. The set beside it holds those of ``paths`` whose entry the rule
+    cannot tell (``EntryMoves.unsure``), on which ``Refinement.edit`` refuses a
+    hold or a tie.
     """
     from ..crystallography.twins import entry_moves, renumber_entry
 
     moves = entry_moves(refinement.structure, refinement.structure,
                         refinement.instrument, instrument)
-    if not moves:
-        return {}
-    return {p: q for p in paths if (q := renumber_entry(p, moves)) != p}
+    unsure = {p for p in paths
+              if any(p == k or p.startswith(k + ".") for k in moves.unsure)}
+    return {p: q for p in paths if (q := renumber_entry(p, moves)) != p}, unsure
 
 
 def _register_arms(refinement, instrument: Instrument
@@ -6478,20 +6481,21 @@ def _register_arms(refinement, instrument: Instrument
         # the release runs after the edit, which has carried each hold to its
         # entry's new path and dropped one on a removed entry, so it reads the
         # holds in that numbering
-        moved = _entry_renames(refinement, instrument, refinement._user_holds)
+        moved, _ = _entry_renames(refinement, instrument, refinement._user_holds)
         held = {moved.get(h, h) for h in refinement._user_holds} - {None}
         release = sorted(h for h in held if h.startswith("instrument.")
                          and (h not in new
                               or (rebased and h.startswith("instrument.background."))))
         return release, [], [], release, True, [], {}
-    renames = _entry_renames(refinement, instrument, old)
+    renames, unsure = _entry_renames(refinement, instrument, old)
     redefined: set[str] = {p for p in renames if p in new}
     if rebased:
         redefined |= {p for p in old if p.startswith("instrument.background.")}
     renamed = {p: q for p, q in renames.items() if q is not None}
     ended = (old - new.keys()) | redefined
     built = {p for p in new if p not in old or p in redefined}
-    release = sorted(refinement._user_holds & (ended | built))
+    # a hold on an entry the rule cannot tell is left for the edit to refuse
+    release = sorted((refinement._user_holds & (ended | built)) - unsure)
     hold = sorted(renamed[p] for p in refinement._user_holds if p in renamed)
     free = sorted(p for p in built if new[p].vary and p not in hold)
     declared = set(refinement._free_paths)
