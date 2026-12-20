@@ -183,10 +183,11 @@ logged one `fit_start`, five `stage_start` and `stage_end`, 38 `eval` and one
 result, 0.0411 and 0.0613.)*
 
 **9d.11 A person has the project open in `rietx gui`: work in a copy, offer it
-back.** `from rietx.gui import attach`, then `live = attach()` and `print(live)`.
-`live.result()` and `live.report()` read the fit on their screen. `live.copy_project()`
-is a `Project` of your own, and `live.propose(p, "why")` adds its steps as a
-branch. `live.proposal_mode` is theirs to set: `"approval"` asks them, `"auto"` makes
-it their fit. Read `.status` and `.waiting_because`. Their next fit runs their plan,
-so `hold` what you fixed. Writing to their folder raises `ProjectInUseError`. Provisional.
+back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit is
+`live.result()` and `live.report()`. Fit in `p = live.copy_project()`: only the
+window writes their folder. Say `live.working("title")`, then
+`live.propose(p, "why", title="title", project_settings=[...])` or
+`live.finish_without_proposal("title")`. Read `.status`. `hold` any value you fixed,
+or their next fit frees it. Then loop on `live.wait_for_reply()` for their notes
+and answers. After a decline with no reason, stop and wait. Provisional.
 *(Measured: WP-2390.)*
