@@ -535,7 +535,7 @@ background held and the plan refitted without the penalty, recorded on the resul
 w, what was held). Each step is a design call for the funnel; settle them before building. (2)
 Its esds by coverage of cell and intensity over at least 50 seeds. (3) The manual equation with
 Wright (2004) in `references.bib` from the paper, `_audit` rows for the option's default, a
-skill reference row. Decision 3 can land in any order with these. PR PR_NUMBER.
+skill reference row. Decision 3 can land in any order with these. PR #2414.
 
 ### 2026-12-12 (2) — decision 2 ruled: the names
 
