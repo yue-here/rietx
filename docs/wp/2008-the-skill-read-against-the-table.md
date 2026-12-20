@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-20 — claimed by ghostshift runner (GUAIGUAI-7194-9db21f): task 3, kind (d) rows of batch.md
+Milestone: generality · Status: 🔄 2026-12-20 — batch.md's verdict rows cut (PR #2419); kind (d) in judging and history waits on PRs #2116, #2268 and #1596
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -214,6 +214,54 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 - `docs/milestones/generality.md`; WP-1330, 1338, 1905, 1985; `tests/skill_caps.py`.
 
 ## Handover log
+
+- **2026-12-20** — The skill's file on batches of fits no longer repeats what the package
+  says about an unseen candidate phase, or about a code that fires across a batch. Its two
+  rows of that kind now point at the diagnostic's own fields. They keep the traps the
+  package does not state: sort an unseen candidate as "not testable", bound each
+  candidate's cell, and change the model or the plan when a code fires on most fits. The
+  file lost about 300 bytes. The other two files named for this step wait on open PRs. No
+  agent has run on the shorter text, under Yue's 12-11 ruling of no eval round.
+  Written by a ghostshift runner.
+  *Done* (task 3, kind (d), one file): `references/batch.md` rows 9c.2 and 9c.18, 6 684 B to
+  6 388 B, 1 093 to 1 038 words (`wc -w`; the commit body's 1 012 is wrong). 9c.2 points at
+  `PHASE_UNCONSTRAINED`'s `message` and `where`, keeps the screen's sort and the cell-bound
+  trap, and drops the wall-clock figures from before the hold existed. 9c.18 keeps
+  `rx.diagnostics_summary`, the refit trap and the `BOUND_HIT` example. What a code on most
+  fits means is in that verb's docstring and in `api-batch.md`. Both rows keep a short
+  evidence tag, because `batch.md` declares tagged rows and `test_skill.py` requires one per
+  row; the 2026-11-30 inherited ruling allows a short source tag in place of numbers.
+  `UNSOURCED_CLAIMS["batch.md"]` 3 to 2. `REFERENCE_BUDGETS["batch.md"]` 7 300 to 7 000 B
+  (the new size plus 600 B, rounded up, as its comment says). Mirrors re-synced with
+  `rietx skill --install . --copy`.
+  *Pruned*: the inherited held-SNIP item (issue #1569). PR #1630 carried it out, and no
+  skill file names the recipe. The `model_dump` item still holds (`api.md:13`) and stays.
+  *Review* (a fresh Opus reviewer, given both versions, the package's texts and the
+  message's source, not the author's reading): two must-fix items, both applied. The
+  cell-bound trap ("never let the batch walk it") had gone, while the file's lead line
+  still says 9c.2 decides how the fits are set up. And the row named `d.explanation` for
+  what was held, where the fit's own names are in `message` and `where`. Wording fixes
+  applied: a pointer to `api-batch.md` that pointed back at 9c.18, "such a code" with its
+  antecedent inside a parenthesis, the 9c.35 cross-reference, and "a missing fraction"
+  beside a floored scale. Declined: cutting the `diagnostics_summary` sentence as a
+  restatement of its docstring, since it is the row's entry point for an agent that has not
+  opened `api-batch.md`.
+  *Code review* (`/code-review high --fix`): no important findings, nothing fixed.
+  *Generality*: not dispatched. The branch leaves `_audit.py` alone, and each kept trap is
+  the old rows' (the cell bound is 9c.35's and the old 9c.2's).
+  *Measured* (Windows 11, `[dev]`, Python 3.12): skill, CLI, claims, surface and
+  docs-consistency tests, 314 passed and 1 skipped; `tests.skill_caps` and
+  `tests.skill_surface` exit 0; ruff clean; Vale 0 errors; `tests.reader_output` exit 0.
+  The fast suite did not run here, since no code path moved and the branch adds no tests;
+  CI runs it.
+  *Waiting*: `judging.md` (open PRs #2116 and #2268 edit it) and `history.md` (#1596). Every
+  other file with kind (d) rows is edited by an open PR too: `diagnostics.md`,
+  `diagnostics-indexing.md`, `diagnostics-projects.md`, `diagnostics-reading.md`,
+  `neutron.md`, `numbers.md`, `surprises.md` and `SKILL.md`. `magnetic.md` is Mike's.
+  *Next*: kind (d) in `judging.md` once #2116 and #2268 merge, and in `history.md` once
+  #1596 does, each checked blind against the package's texts as here. Then `diagnostics.md`
+  once #2136 merges.
+  PR: #2419.
 
 - **2026-12-19** — The skill's file on abstentions no longer repeats what the package already
   says. Each diagnostic now carries its own explanation, and each refusal its own message, so
