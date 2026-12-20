@@ -51,6 +51,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .._writer import _once_closed
 from ..crystallography.symmetry import reflection_label_row
 from .compare import decimation_index
 
@@ -270,5 +271,6 @@ def write_snapshot(directory: str | Path, model, table, outcome,
     payload = build_snapshot(model, table, outcome, stage_name, **kwargs)
     tmp = directory / (SNAPSHOT_FILE + ".tmp")
     tmp.write_text(json.dumps(payload), encoding="utf-8")
-    tmp.replace(directory / SNAPSHOT_FILE)
+    # tried again while a viewer has it open, which Windows refuses to replace
+    _once_closed(lambda: tmp.replace(directory / SNAPSHOT_FILE))
     return payload

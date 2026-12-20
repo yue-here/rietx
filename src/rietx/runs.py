@@ -82,6 +82,7 @@ from ._about import (
     STATE_DIR_NAME,
     TELEMETRY_ENV,
 )
+from ._writer import _once_closed
 from .history.events import EVENT_SCHEMA_VERSION, EventStream
 from .schemas.common import Base
 
@@ -1048,7 +1049,7 @@ def request_cancel(run_dir: str | Path, *, who: str) -> Path:
     payload = {"request": CANCEL_REQUEST, "who": who, "t": time.time()}
     tmp = path.with_name(CANCEL_FILE + ".tmp")
     tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    _once_closed(lambda: tmp.replace(path))      # the recorder may be reading it
     return path
 
 
@@ -1482,12 +1483,16 @@ class RunRecorder(EventStream):
         while it is being replaced and a torn read would lose the run's
         progress for that poll. The reader survives a broken sidecar anyway;
         this costs one syscall and means it never has to.
+
+        Windows refuses the rename while a reader has the file open, so it is
+        tried again until the reader lets go.  Failing it once stopped the
+        recording for the rest of the run.
         """
         self._status["heartbeat"] = time.time() if now is None else now
         payload = {k: v for k, v in self._status.items() if v is not None}
         tmp = self.dir / (STATUS_FILE + ".tmp")
         tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
-        tmp.replace(self.dir / STATUS_FILE)
+        _once_closed(lambda: tmp.replace(self.dir / STATUS_FILE))
 
     # -- stopping (WP-1405) ------------------------------------------------
 
