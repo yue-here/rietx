@@ -666,3 +666,44 @@ def test_both_probes_failing_is_a_value_error_naming_the_re_set(monkeypatch):
     with pytest.raises(ValueError, match="too oblique for the setting search") as raised:
         S.standard_setting(other)
     assert _RESET.search(str(raised.value)), str(raised.value)
+
+
+@pytest.mark.parametrize("rows", [
+    [[11, 111, -83], [34, 263, -221], [-125, -763, 722]],
+    [[81, -218, -30], [255, -693, -95], [-89, 240, 33]],
+], ids=["rule 3 refuses", "answered"])
+def test_a_triclinic_basis_too_oblique_for_rule_3_is_answered_or_refused(rows):
+    """Issue #2283, rule 3(a)'s path: a P -1 phase re-set by elements in the hundreds,
+    where the setting step passes and the Niggli reduction of the cell is what fails.
+    On ``main`` the first re-set answered a = 3.041, b = 10.231, c = 13.027 Å against
+    3.000, 10.061, 12.867 Å with nothing said; then it raised ``reduce_cell``'s own
+    message, which names neither ``standard_setting`` nor a fix.
+
+    Now the call answers the phase's standard setting, or raises ``ValueError`` from
+    ``standard_setting`` naming a fix that works: the re-set to make first, or, where
+    the phase's own six numbers no longer fix a lattice either, keeping its axes with
+    ``reduce_cell=False``.  Which happens depends on the platform's rounding (the
+    first re-set's cell has a volume of exactly 0 on Linux and Windows x86-64)."""
+    phase = _phase("P -1", (3.0, 11.0, 14.1972, 65.0, 65.0, 65.0),
+                   [("Fe", (0.1234, 0.2345, 0.3456))])
+    want = S.standard_setting(phase)
+    other = S.change_basis(phase, rows)
+    try:
+        got = S.standard_setting(other)
+    except ValueError as error:
+        text = str(error)
+        assert text.startswith("standard_setting: rule 3 cannot reduce the cell of 'P -1'"), text
+        assert "standard_setting(phase, reduce_cell=False)" in text, text
+        kept = S.standard_setting(other, reduce_cell=False)
+        assert kept.symbol == want.symbol
+        assert _six(kept.phase) == _six(other)
+        found = _RESET.search(text)
+        if found is None:
+            assert "no re-set can be read off them" in text, text
+            return
+        got = S.standard_setting(S.change_basis(other, ast.literal_eval(found.group(1))))
+    assert got.symbol == want.symbol
+    # the re-set cell's own six numbers carry its basis's rounding: the second
+    # re-set comes back 1.5e-6 off (γ 97.71839° against 97.71854°); main's
+    # wrong answer was 1.4e-2 off in a
+    np.testing.assert_allclose(_six(got.phase), _six(want.phase), rtol=1e-5)
