@@ -197,6 +197,7 @@ Leave `vars.*` out of `carry` and the coordinate restarts with its variable.
 `SeriesResult` is the serialisable answer, a few kB of refined values, esds, agreement indices and diagnostics.
 It stores no curves, which for nine patterns come to about 2 MB of JSON already on disk as the input files.
 The curves stay on `SequentialRefinement.results_`.
+[Series result fields](result-fields-series.md) says what each field of a `SeriesResult` and a `SeriesEntry` holds.
 
 | Member | Holds |
 |---|---|

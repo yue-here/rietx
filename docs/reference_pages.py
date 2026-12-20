@@ -353,6 +353,15 @@ def vocabularies() -> str:
 # `rietx.help.explain` takes.
 # ----------------------------------------------------------------------
 
+#: Generated body -> the `RESULT_FIELD_TYPES` it shows.  One page held every
+#: type until it passed the page contract's 50 000-character cap, so a series'
+#: two types have a page of their own beside a single fit's and its report's.
+RESULT_FIELD_PAGES = {
+    "result-fields.md": ("RefinementResult", "StageResult",
+                         "UnmatchedPeak", "FlankEvidence"),
+    "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
+}
+
 #: The lead sentence under each type's heading, keyed as `RESULT_FIELD_TYPES`.
 _RESULT_TYPE_LEADS = {
     "RefinementResult": (
@@ -376,8 +385,11 @@ _RESULT_TYPE_LEADS = {
 }
 
 
-def result_field_page() -> str:
-    """The body of `reference/result-fields.md`: every result field, by type."""
+def result_field_page(body: str = "result-fields.md") -> str:
+    """One result-field body: the fields of each type it shows, by type.
+
+    Raises naming every type that no body shows, or that two show.
+    """
     from rietx.help import RESULT_FIELD_TYPES
 
     unled = sorted(set(RESULT_FIELD_TYPES) ^ set(_RESULT_TYPE_LEADS))
@@ -386,9 +398,18 @@ def result_field_page() -> str:
             f"result types with no lead sentence, or leads for no type: {unled}. "
             "Keep _RESULT_TYPE_LEADS in docs/reference_pages.py equal to "
             "rietx.help.RESULT_FIELD_TYPES")
+    shown = [t for types in RESULT_FIELD_PAGES.values() for t in types]
+    wrong = sorted({t for t in RESULT_FIELD_TYPES if shown.count(t) != 1}
+                   | (set(shown) - set(RESULT_FIELD_TYPES)))
+    if wrong:
+        raise RuntimeError(
+            "RESULT_FIELD_PAGES in docs/reference_pages.py must show each type "
+            f"exactly once: {wrong}")
     registry = help_registry()["result_fields"]
     out = [_BANNER.format(source="rietx.help.RESULT_FIELD_HELP"), ""]
     for type_name in RESULT_FIELD_TYPES:
+        if type_name not in RESULT_FIELD_PAGES[body]:
+            continue
         out += [f"## {type_name}", "", _RESULT_TYPE_LEADS[type_name], ""]
         for key, entry in registry.items():
             if key.startswith(f"{type_name}."):
@@ -1036,7 +1057,7 @@ def api_everything_else() -> str:
 BODIES = {
     **{name: _functools.partial(parameter_map, name) for name in PARAMETER_PAGES},
     "settings.md": vocabularies,
-    "result-fields.md": result_field_page,
+    **{name: _functools.partial(result_field_page, name) for name in RESULT_FIELD_PAGES},
     "plans.md": plan_ladder,
     "diagnostics.md": diagnostic_page,
     **{f"{stem}.md": _functools.partial(diagnostic_group_page, stem)
