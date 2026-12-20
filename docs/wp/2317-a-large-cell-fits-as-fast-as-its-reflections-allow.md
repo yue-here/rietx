@@ -901,10 +901,14 @@ what it costs here.
       `pawley_regrouped` audit row still say a regrouped solve reached 0.92
       of its Rwp, which did not reproduce on 2026-12-10 (0.078266 → 0.078239;
       handover of that date). Date the number to its tree or replace it.
-- [ ] `SHIFT_OVER_ESD_TOL`'s two audit rows (`_audit.py`, the plan and
+- [x] `SHIFT_OVER_ESD_TOL`'s two audit rows (`_audit.py`, the plan and
       `run_stage` seats) still say single fits stay under 0.04 esd. Write the
       2026-12-10 failing case and its settlement into both, as the constant's comment now does,
       once #2129 and #2131 have merged.
+      *Done 2026-12-20 (loose-ends runner) without waiting on #2129, which has
+      conflicted with main since 2026-12-10. The two rows carrying the sentence
+      were the constant's and `PlanSpec:shift_over_esd_tol`'s;
+      `run_stage:shift_over_esd_tol` cites the constant's row and did not change.*
 - [x] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
       is reported absent, with a mark saying it cannot be reported. Detect it
       with one Jacobian at the answer, the floor lowered tenfold, in
