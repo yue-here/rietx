@@ -947,14 +947,6 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
-Also in 0.63 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
-``SuggestionResult.bound_limited``, both additive and defaulted (``None``
-and an empty list).  0.26 → 0.27 recorded the same kind of change on the
-same types (``delta_bic_raw_n``, ``n_effective``).  ``gain`` itself now
-means the gain the candidate's bounds let it reach, so a saved number does
-not compare with 1.13.0's.  An older build refuses a document carrying
-either new key.
-
 Also in 0.63 (#1395's review): ``SeriesResult`` refuses two patterns, across
 ``entries`` and ``failures``, under one name, the label or the index where the
 label is empty, which is how every series diagnostic's ``where`` names its
@@ -1194,3 +1186,11 @@ per point (paths ``instrument.background.h0``, ``h1``, …) and
 consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
+
+Also in 0.64 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
+``SuggestionResult.bound_limited``, both additive and defaulted (``None``
+and an empty list).  0.26 → 0.27 recorded the same kind of change on the
+same types (``delta_bic_raw_n``, ``n_effective``).  ``gain`` itself now
+means the gain the candidate's bounds let it reach, so a saved number does
+not compare with 1.14.0's.  An older build refuses a document carrying
+either new key.
