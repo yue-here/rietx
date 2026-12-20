@@ -334,7 +334,14 @@ npm --prefix gui test
   until renamed, under Yue's 2026-11-03 ruling ("old files must always open … only a new write
   is refused"), the mechanism #1956 built. Alternative: rename stored labels at read now,
   which is task 5's per-node migration.
-  *Measured:* FASTCOUNTS. `tests/test_unique_labels.py` 45 → 60 cases (FILECOUNT);
+  *Measured* ([dev], Windows 11, cpython 3.12, worktree `.venv`; fast suite at `-n 12
+  --dist loadgroup -m "not slow"` through the shift's serial lock): on `069235d5f`, 3 failed,
+  18945 passed, 608 skipped, 31 xfailed; the three were writer tests building a label a phase
+  now refuses (`Al 1`, `Fe#1` in `.pcr`) or round-tripping `Ca 1` through the `.EXP` reader,
+  fixed in `a5edd3c7e`. On the final tree merged with `origin/main` (`7d43933ee`): 18950
+  passed, 608 skipped, 31 xfailed, the 3 fixed plus the 2 tests added after the first run. No
+  base run, so no passed+skipped delta against main is quoted. `tests.added_test_times`: 3
+  added test functions, 0.23 s, the slowest 0.14 s. `tests/test_unique_labels.py` 45 → 59 cases;
   `tests/test_magcif.py` +1, `tests/test_gui_server.py` +2 cases. The 300 atom-site labels of
   the 21 CIF blocks under `tests/data`, `src/rietx/data`, `examples` and `docs/docs` all pass
   the allow-list (re-measured; the 12-11 entry said 22 CIFs). `python -m tests.reader_output`:
