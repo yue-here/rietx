@@ -1910,6 +1910,34 @@ def test_a_row_both_branches_changed_gets_gits_markers(tmp_path: Path) -> None:
     assert "<<<<<<<" in (root / "docs" / "wp" / "README.md").read_text(encoding="utf-8")
 
 
+def test_a_crlf_index_is_stale_and_rerunning_writes_lf(tmp_path: Path) -> None:
+    """`.gitattributes` is `* -text`, so the index's bytes are what ships.
+    `write_text` left to the platform writes CRLF on Windows, and `read_text`
+    folds CRLF back, so a CRLF index used to pass `--check` and survive a
+    rerun.  Run as a script in a tmp tree, where its ROOT is that tree."""
+    script = tmp_path / ".claude" / "hooks" / "wp_index.py"
+    script.parent.mkdir(parents=True)
+    script.write_bytes((ROOT / ".claude" / "hooks" / "wp_index.py").read_bytes())
+    (tmp_path / "docs" / "wp").mkdir(parents=True)
+    (tmp_path / "docs" / "ROADMAP.md").write_bytes(_ROADMAP_FIXTURE.encode("utf-8"))
+    _file_wp(tmp_path, "0001")
+    index = tmp_path / "docs" / "wp" / "README.md"
+    lf = wp_index.generate(tmp_path).encode("utf-8")
+    assert b"\r" not in lf
+    index.write_bytes(lf.replace(b"\n", b"\r\n"))
+
+    def run(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(script), *args],
+                              capture_output=True, text=True, check=False)
+
+    check = run("--check")
+    assert check.returncode == 1, "a CRLF index passed --check"
+    assert "is stale: run" in check.stderr
+    assert run().returncode == 0
+    assert index.read_bytes() == lf
+    assert run("--check").returncode == 0
+
+
 def test_a_depends_link_the_other_branch_renumbered_is_declined() -> None:
     """One branch renumbers a WP, the other files a row depending on it.  The
     row merges in unchanged, linking a file the merged tree lacks, so the

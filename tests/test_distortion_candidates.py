@@ -5,10 +5,13 @@
 :func:`~rietx.crystallography.representation.distortion.distortion_basis`.
 What is pinned, and against what:
 
-* **The children.**  Howard & Stokes (1998), *Acta Cryst.* B54, 782: a cubic
-  perovskite's R4+ tilt (a,0,0) → I4/mcm, (a,a,0) → Imma, (a,a,a) → R-3c, and
-  Γ4− (a,0,0) → P4mm.  B cation at the origin, so the tilt is R4+ (Campbell
-  et al. 2006 § 4.7); this package labels it S10 at R and Γ4− S9 at Γ.
+* **The children.**  A cubic perovskite's R4+ tilt (a,0,0) → I4/mcm,
+  (a,a,0) → Imma, (a,a,a) → R-3c, as Howard & Stokes (1998), *Acta Cryst.*
+  B54, 782, Table 1 list them.  B cation at the origin, so the tilt is R4+
+  (Campbell et al. 2006 § 4.7); this package labels it S10 at R.  The Γ4−
+  (S9 at Γ) children (a,0,0) → P4mm, (a,a,a) → R3m, (a,a,0) → Amm2 are not
+  in that tilt paper: they are the point groups m-3m leaves a polar vector
+  along [100], [111] and [110] (4mm, 3m, mm2), on the parent's lattice.
 * **(P, p).**  The child's own operations are symmetries of the parent's
   atoms displaced along its modes, in the child cell; an origin moved by half
   a parent cell is refused by C1's subgroup check (the positive arm).
@@ -124,8 +127,12 @@ def _displaced(child, rng, scale=0.01):
 # the children
 # --------------------------------------------------------------------------
 
-def test_the_perovskite_children_are_howard_and_stokes(at_r, at_gamma):
-    """R4+ (S10): I4/mcm, R-3c, Imma; Γ4− (S9): P4mm, R3m, Amm2 (Howard & Stokes 1998)."""
+def test_the_perovskite_tilt_and_polar_children(at_r, at_gamma):
+    """R4+ (S10): I4/mcm, R-3c, Imma (Howard & Stokes 1998, Table 1); Γ4− (S9): P4mm, R3m, Amm2.
+
+    The Γ4− three are not in Howard & Stokes 1998, which lists tilts only:
+    they are the stabilisers of a polar vector along [100], [111], [110] in m-3m.
+    """
     _, r = at_r
     _, g = at_gamma
     tilt = {_number(c) for c in r if c.irrep == "S10" and "rank 1" in c.direction}
