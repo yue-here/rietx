@@ -87,6 +87,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-20 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-20 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2409](2409-room-for-the-agent-list-and-the-series-graphs.md) | Room for the agent list and the series graphs, and an agent that has gone | 2026-12-20 | P3 | [agent-access](#agent-access) |
 
 ## Next, by priority
 
@@ -608,7 +609,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2405](2405-command-line-verbs-for-an-open-window.md) | Command-line verbs for an open window | ⬜ | P4 | — |
 | [2407](2407-a-log-that-holds-one-step-number-twice-says-so.md) | A log that holds one step number twice says so | ⬜ | P3 | — |
 | [2408](2408-what-a-first-trial-of-the-agent-tab-found.md) | What a first trial of the agent tab and the live viewer found | ✅ 2026-12-20 | — | — |
-| [2409](2409-room-for-the-agent-list-and-the-series-graphs.md) | Room for the agent list and the series graphs, and an agent that has gone | ⬜ | P3 | — ([2408](2408-what-a-first-trial-of-the-agent-tab-found.md) soft) |
+| [2409](2409-room-for-the-agent-list-and-the-series-graphs.md) | Room for the agent list and the series graphs, and an agent that has gone | 🔄 2026-12-20 | P3 | — ([2408](2408-what-a-first-trial-of-the-agent-tab-found.md) soft) |
 
 ## <a id="unscheduled"></a>Unscheduled
 
