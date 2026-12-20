@@ -89,8 +89,11 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
   Decided 2026-11-17: on demand, with no verdict band (handover log).
 - [x] Reproduce the reporter's probe as a committed script, with a positive arm (split) and a
   negative arm (single atom), after #1088's fix. `tests/split_site_probe.py`.
-- [ ] The diagnostic as ruled: predicted Δχ² against the moment-matched alternative at the
+- [x] The diagnostic as ruled: predicted Δχ² against the moment-matched alternative at the
   current profile, the verdict word, and the 2√(U∥ − U⊥) bound; its audit row at tier 3.
+  `Refinement.split_site_tests` → `rietx.report.SplitSiteTest` (`report/split_site.py`).
+  The 2026-11-17 ruling drops the verdict word, and with it the audit row: the verb adds no
+  diagnostic code, default, action field or walked constant (generality-review at handover).
 - [ ] If ruled in: the opt-in comparison (two fits, a profile over d, a parametric bootstrap
   with a positive arm, Williams-Kloot λ, bond-valence sums, the alternatives named).
 - [ ] Tests: both arms, plus a site outside the zone that stays silent.

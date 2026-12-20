@@ -16,6 +16,12 @@ with an anisotropic U, started at U₀ + d²/4 along b.  Δχ² = χ²(M0a) − 
 unreduced, so a positive number favours the split pair.  M0a has two more free
 parameters than M1 (four U^ij against one B, two coordinates against three).
 
+Beside each refit stands what :meth:`~rietx.Refinement.split_site_tests`
+predicts without refitting, from each fit: from M1 it is χ²(M0a) − χ²(M1), and
+from M0a χ²(M1) − χ²(M0a), so it should read the refit's Δχ² and its negative.
+"-" is a fit holding no site the test qualifies (M0a's O1 with its major axis
+in the mirror, or isotropic).
+
 Run from the repository root::
 
     .venv/bin/python -m tests.split_site_probe            # noise-free, then seeds 0-2
@@ -120,14 +126,33 @@ def row(arm: str, d: float, seed: int | None) -> dict:
     start = max(d, START_FLOOR)
     ref1, res1 = fit(split_toy(start), data)
     ref0, res0 = fit(single_toy(start), data)
+    pred = {}
+    for name, ref in (("M1", ref1), ("M0a", ref0)):
+        rows = _quiet_tests(ref, data)
+        pred[name] = rows[0].delta_chi2 if rows else None
     o1 = ref1.structure.phases[0].atoms[O1]
     u = ref0.structure.phases[0].atoms[O1].aniso.values()
     return {"arm": arm, "d": d, "seed": seed, "data": data,
             "fits": {"M1": (ref1, res1), "M0a": (ref0, res0)},
             "chi2_M1": chi2(res1), "chi2_M0a": chi2(res0),
             "delta_chi2": chi2(res0) - chi2(res1),
+            "predicted_M1": pred["M1"], "predicted_M0a": pred["M0a"],
             "d_M1": 2 * abs(o1.y.value - 0.25) * B_AXIS,
             "bound_M0a": 2 * np.sqrt(max(u[1] - max(u[0], u[2]), 0.0))}
+
+
+def _quiet_tests(ref, data):
+    """The test on O1; where O1 does not qualify, the warning saying so is the
+    probe's "-"."""
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        return ref.split_site_tests(data, sites=["O1"])
+
+
+def _num(v) -> str:
+    return "      -" if v is None else f"{v:+7.1f}"
 
 
 def _plot(r: dict) -> None:
@@ -149,14 +174,16 @@ def main(argv: list[str] | None = None) -> None:
                     help="Poisson seeds per row after the noise-free one")
     args = ap.parse_args(argv)
     seeds = [None, *range(args.seeds)]
-    print("arm     d (Å)  seed   χ²(M1)    χ²(M0a)   Δχ²      M1's d   M0a's 2√(U22−U⊥)")
+    print("arm     d (Å)  seed   χ²(M1)    χ²(M0a)   Δχ²      from M1  from M0a"
+          "  M1's d   M0a's 2√(U22−U⊥)")
     for arm in ("split", "single"):
         for d in DISTANCES:
             for seed in seeds:
                 r = row(arm, d, seed)
                 print(f"{arm:7s} {d:5.2f}  {'-' if seed is None else seed!s:>4}  "
                       f"{r['chi2_M1']:8.1f}  {r['chi2_M0a']:8.1f}  "
-                      f"{r['delta_chi2']:+7.1f}  {r['d_M1']:7.3f}  {r['bound_M0a']:7.3f}",
+                      f"{r['delta_chi2']:+7.1f}  {_num(r['predicted_M1'])}  "
+                      f"{_num(r['predicted_M0a'])}   {r['d_M1']:7.3f}  {r['bound_M0a']:7.3f}",
                       flush=True)
                 if d == DISTANCES[-1] and seed == 0:
                     _plot(r)

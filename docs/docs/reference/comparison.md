@@ -305,3 +305,46 @@ The tie gives the hydrogen its parent's every shift, so at a held cell the paren
 At a refined cell the vector follows the cell, as a fractional offset does.
 The hydrogen does not turn when its neighbours do, which the body's hydrogen does; re-placing it from its neighbours is riding on a free atom, which rietx does not do yet.
 A bond or angle with a riding hydrogen in it is not restrained.
+
+## A split site against one elongated atom
+
+A pair of half atoms at ±d/2 and one atom whose U along the pair is larger by d²/4 have the same first and second moments.
+A pattern tells them apart only at fourth order, so only where its resolution reaches far enough {cite}`bachmann1984`.
+`Refinement.split_site_tests(data)` reports, for each such site of a Rietveld fit, the Δχ² a refit of the other description would show.
+It predicts that Δχ² from one linearised step, without refitting, and changes nothing.
+It is not part of `fit`.
+
+Two kinds of site get a row.
+A site the model holds as a split pair is an atom two or more of whose own images lie closer than the pattern's d_min.
+Its alternative is one anisotropic atom at the images' centre, carrying their whole content and their second moment.
+A site the model holds as one elongated atom is an anisotropic atom on a special position whose largest principal axis its site symmetry reverses.
+Its alternative is the pair at ±d/2 along that axis, with d = 2√(U∥ − U⊥) and each half isotropic at U⊥, the mean of the two smaller principal values.
+Every other site is silent.
+`sites=` limits the test to atom labels, as fnmatch patterns, and a pattern that matches no qualifying atom warns.
+
+<!-- api-doc: no-exec — it needs a refinement that has run -->
+```python
+for row in ref.split_site_tests(pattern):
+    print(row.label, row.form, row.separation, row.bound, row.delta_chi2, row.lambda_)
+```
+
+It returns a list of `rietx.report.SplitSiteTest`:
+
+| Field | Is |
+|---|---|
+| `SplitSiteTest.phase`, `SplitSiteTest.atom`, `SplitSiteTest.label` | which site |
+| `SplitSiteTest.form` | the description the model holds, `"split"` or `"single"` |
+| `SplitSiteTest.separation` | the distance between the pair's images in Å, the model's or the alternative's |
+| `SplitSiteTest.bound` | 2√(U∥ − U⊥) of the one-atom description in Å: the largest static split its second moment allows |
+| `SplitSiteTest.d_min` | the fitted range's resolution, λ/(2 sin θ_max), in Å |
+| `SplitSiteTest.delta_chi2` | the predicted Δχ², unreduced; positive favours the description the model holds |
+| `SplitSiteTest.chi2_red`, `SplitSiteTest.esd_inflation`, `SplitSiteTest.lambda_` | the fit's χ²_red and Bérar-Lelann factor f, and Δχ²/(χ²_red·f²) |
+| `SplitSiteTest.n_free_alternative` | the parameters the linearised step moved: those the fit freed, mapped onto the alternative's site |
+| `SplitSiteTest.alternative` | the phase with the site in the other description, at the matched values, ready to fit |
+
+On issue #1010's synthetic toy (`tests/split_site_probe.py`: Pnma, neutrons at 1.5 Å, d_min 0.78 Å) the prediction from the split-pair fit read the refit's Δχ² to within 1.5 on all 48 rows.
+The two descriptions were told apart at d = 0.30 Å, where the refit's Δχ² ran from 11 to 32 in favour of the truth.
+At 0.20 Å they were not: no Δχ² exceeded 2.5 either way.
+There is no verdict field.
+A Δχ² near zero says the pattern cannot choose between the two, and never that the site is ordered.
+To compare them by a refit, fit `SplitSiteTest.alternative` yourself.
