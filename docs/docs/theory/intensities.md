@@ -324,6 +324,12 @@ R^{\mathsf T}$. And $p$ is in fm, the unit the bound coherent scattering
 lengths of {ref}`sec-neutron-b` are tabulated in, so $p\,\mathbf{m}$ and $b$
 are commensurable and one phase scale multiplies both contributions.
 
+The Debye-Waller factor $T_j$ is the atom's nuclear isotropic one,
+$\exp(-B_j s^2)$ with the site's $B_\mathrm{iso}$. That the spin density vibrates as the
+nuclei do is an assumption, and almost all magnetic work makes it
+{cite}`izyumov1991` (pp. 265–266). A moment on an anisotropic site is refused,
+since the orbit sum has no per-image anisotropic factor.
+
 Only the component of $\mathbf{F}_m$ perpendicular to $\mathbf{Q}$ scatters
 {cite}`halpern1939`:
 

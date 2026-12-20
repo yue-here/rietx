@@ -60,12 +60,12 @@ from .._about import STATE_DIR_ENV, STATE_DIR_NAME
 #: decided wants it to stay decided through that switch.
 THEME_CHOICES = ("system", "light", "dark")
 
-#: The glyph each choice wears, and what it promises.  Here rather than in
-#: each page for the reason the colours are (WP-1429): three surfaces, one
-#: set of values.  The GUI cannot import them — `gui/src` is a build input the
-#: wheel does not ship — so `tests/test_gui_palette.py` holds `App.svelte`
-#: equal to these instead, the same way it holds `tokens.css` equal to the
-#: emitter.
+#: The glyph each choice wears, and what it promises, on the pages that draw
+#: the control as glyphs (`rietx watch`, `rietx compare`).  Here rather than in
+#: each page for the reason the colours are (WP-1429).  The GUI names each
+#: choice in words in its Settings since the swap (WP-2378), and
+#: `tests/test_gui_palette.py` holds its choices equal to
+#: :data:`THEME_CHOICES`.
 THEME_GLYPHS: dict[str, str] = {
     "system": "\u25d0", "light": "\u2600", "dark": "\u263e",
 }
