@@ -64,6 +64,7 @@ class AgentDesk:
         self._thinking = False
         #: rows for the agent's work that left no step
         self.rows: list[dict] = []
+        self._n_rows = 0
         self._waits = 0
         self._waited = -math.inf
 
@@ -107,8 +108,21 @@ class AgentDesk:
         self.title, self._thinking, self.since = None, False, time.time()
 
     def row(self, kind: str, after: int, **fields) -> None:
-        self.rows.append({"id": len(self.rows), "kind": kind, "after": after,
+        self.rows.append({"id": self._n_rows, "kind": kind, "after": after,
                           **fields})
+        self._n_rows += 1
+
+    def fits_told(self, copy: str | None = None) -> float | None:
+        """Take out the fits another row now speaks for, and say the last one's Rwp.
+
+        A proposal speaks for the fits made in its ``copy``, and the title that
+        ends a try for those since the last title.  One the person stopped stays.
+        """
+        since = max((r["id"] for r in self.rows if r["kind"] != "fit"), default=-1)
+        told = [r for r in self.rows if r["kind"] == "fit" and not r["stopped"]
+                and (r["id"] > since if copy is None else r["copy"] == copy)]
+        self.rows = [r for r in self.rows if r not in told]
+        return told[-1]["rwp"] if told else None
 
     def state(self) -> dict:
         """What the agent is doing, as far as this window has been told.

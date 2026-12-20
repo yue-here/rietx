@@ -5024,6 +5024,8 @@ class GuiSession:
                 **({PROPOSED_SETTINGS_NOTE: json.dumps(differ)} if differ else {})})
             self._desk.attached = True
             self._desk.done()
+            self._agent_runs(p)
+            self._desk.fits_told(str(Path(path).resolve()))
             held = self._why_held(added[-1], waited=waited)
             if held is None:
                 self._agent_take(added[-1])
@@ -5072,7 +5074,9 @@ class GuiSession:
                     "held": {k: self._agent_held[k] for k in tips
                              if k in self._agent_held},
                     "attached": desk.attached, "agent": desk.state(),
-                    "notes": desk.notes(), "rows": list(desk.rows)}
+                    "notes": desk.notes(),
+                    "rows": [{k: v for k, v in r.items() if k != "copy"}
+                             for r in desk.rows]}
 
     def agent_mode(self, body: dict) -> dict:
         """Set whether a proposal waits (``approval``) or is taken (``auto``).
@@ -5201,7 +5205,9 @@ class GuiSession:
             p = self._need_project()
             self._desk.attached = True
             self._desk.done()
-            self._desk.row("no_proposal", len(p.history), title=title)
+            self._agent_runs(p)
+            rwp = self._desk.fits_told()
+            self._desk.row("no_proposal", len(p.history), title=title, rwp=rwp)
             self._agent_changed()
         return {"title": title}
 
@@ -5225,16 +5231,9 @@ class GuiSession:
         the agent is doing, which goes stale with no event to say so.
         """
         with self._cond:
-            p, reader = self._need_project(), self._copy_runs
-            found = [] if reader is None else reader.look()
-            for run, says in found:
-                if says.state != "running" and run.status is not None:
-                    st = run.status
-                    self._desk.row("fit", len(p.history), state=says.state,
-                                   stopped=st.cancelled_by is not None, rwp=st.rwp)
-                    self._agent_changed()
+            p = self._need_project()
+            going = self._agent_runs(p)
             agent = self._desk.state()
-        going = [run for run, says in found if says.state == "running"]
         if not going:
             return {"run": None, "agent": agent}
         run, st = going[-1], going[-1].status
@@ -5258,6 +5257,19 @@ class GuiSession:
             out["curve"] = {"two_theta": tt, "y_calc": snap["y_calc"],
                             "delta": snap["delta"]}
         return {"run": out, "agent": agent}
+
+    def _agent_runs(self, p: Project) -> list[runs.Run]:
+        """The fits running in the agent's copies; one that has ended gets a row."""
+        going = []
+        for run, says in [] if self._copy_runs is None else self._copy_runs.look():
+            if says.state == "running":
+                going.append(run)
+            elif (st := run.status) is not None:
+                self._desk.row("fit", len(p.history), state=says.state,
+                               stopped=st.cancelled_by is not None, rwp=st.rwp,
+                               copy=str(run.path.parent.parent.resolve()))
+                self._agent_changed()
+        return going
 
     def agent_stop(self, body: dict) -> dict:
         """Ask a fit in one of the agent's copies to stop, as Stop does here."""

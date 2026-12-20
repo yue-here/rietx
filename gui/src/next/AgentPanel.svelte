@@ -11,7 +11,7 @@
    * Mounted while another tab is up, since it also follows the agent's running
    * fit for the graphs and tells the frame when auto has moved the person's fit.
    */
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { api } from "../api";
   import { MODES, HELD_WORDS, WHO, changeText, changes, doingText, feed, liveText, rangeText, rowsText,
            turnTitle, type Agent, type AgentMode, type Doing, type Live, type Turn } from "./agent";
@@ -134,7 +134,8 @@
     const look = async () => {
       let next = 1000;
       try {
-        const said = await api.agentLive(live?.written ?? null) as { run: Live | null; agent: Doing };
+        // untracked: this effect is the poll's own, and a curve would restart it
+        const said = await api.agentLive(untrack(() => live?.written ?? null)) as { run: Live | null; agent: Doing };
         if (gone) return;
         follow(said.run);
         doing = said.agent;
@@ -148,7 +149,7 @@
     return () => {
       gone = true;
       clearTimeout(timer);
-      follow(null);
+      untrack(() => follow(null));
     };
   });
 
@@ -307,7 +308,7 @@
               {#if t.reason}<p class="why">You said: {t.reason}</p>{/if}
               {#if t.freed || t.held}<span class="line">{[t.freed ? `${t.freed} freed` : "", t.held ? `${t.held} fixed` : ""]
                 .filter(Boolean).join(", ")}</span>{/if}
-              <ul class="steps">
+              <ul class="made">
                 {#each t.nodes as id (id)}
                   {@const n = nodes.get(id)}
                   {#if n}<li><span>{nodeName(n)}</span>{#if n.rwp != null}<span class="num">{rwpText(n.rwp)}</span>{/if}</li>{/if}
@@ -332,7 +333,7 @@
               </span>
             {/if}
           </div>
-          <span class="end"><span class="num">{changeText(t.rwp_before, t.rwp_after)}</span>
+          <span class="end">{#if t.rwp_after !== null}<span class="num">{changeText(t.rwp_before, t.rwp_after)}</span>{/if}
             {#if state}<span class="state">{state}</span>{/if}</span>
         </div>
       {:else if "note" in item}
@@ -467,6 +468,9 @@
     height: 14px;
     margin-left: 4px;
     vertical-align: -2px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
     transform: rotate(-90deg);
   }
 
@@ -485,7 +489,7 @@
     overflow-wrap: anywhere;
   }
 
-  .steps {
+  .made {
     align-self: stretch;
     margin: 0;
     padding: 0;
@@ -493,7 +497,7 @@
     color: var(--muted);
   }
 
-  .steps li {
+  .made li {
     display: flex;
     justify-content: space-between;
     align-items: baseline;

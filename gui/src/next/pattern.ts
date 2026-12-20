@@ -200,10 +200,10 @@ export class PatternChart {
       rawResidual: () => this.groupResidual(),
       ranges: { main: (u: any, min: number, max: number) => this.mainRange(u, min, max) },
       layers: {
-        main: { under: [shade, (u) => this.candidateLines(u), (u) => this.hoveredLines(u)],
-                over: [(u) => this.drawTogether(u), (u) => this.previewLines(u), (u) => this.overlaid(u, "y"), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
+        main: { under: [shade, (u) => this.overlaid(u, "y"), (u) => this.candidateLines(u), (u) => this.hoveredLines(u)],
+                over: [(u) => this.drawTogether(u), (u) => this.previewLines(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
         ticks: { under: [shade] },
-        resid: { under: [shade], over: [(u) => this.overlaid(u, "delta")] },
+        resid: { under: [shade, (u) => this.overlaid(u, "delta")] },
       },
     });
     this.kind = opts.kind;

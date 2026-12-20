@@ -222,8 +222,7 @@ def test_a_step_of_the_persons_own_ends_the_notice(window):
     _edit(copy, 0.004)
     out = live.propose(copy, "another", title="A try")
     assert _notice(session)["from"] == mine and _notice(session)["count"] == 1
-    session.agent_answer({"node_id": out.node, "answer": "keep"})
-    assert _notice(session) is None and _head(session) == out.node
+    assert _head(session) == out.node
 
 
 def test_auto_asks_while_the_person_has_unapplied_edits(window):

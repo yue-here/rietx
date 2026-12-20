@@ -148,6 +148,9 @@ export function turnTitle(t: Turn, nodes: ReadonlyMap<string, HistoryNode>): str
   const tip = nodes.get(t.tip);
   if (t.kind === "proposal") return t.title ?? t.why ?? "";
   if (t.kind === "fit" && t.n_stages > 1) return `Refined in ${t.n_stages} stages`;
+  // the runner's own name for a plan it ran as one stage, since the model had converged
+  if (t.kind === "fit" && tip?.name === "warm_refit") return "Refined in one stage";
+  if (t.kind === "fit" && tip) return `Refined, ${stepName(tip)}`;
   if (t.kind === "edits" && t.nodes.length > 1) return `${t.nodes.length} edits`;
   return tip ? stepName(tip) : t.tip;
 }
