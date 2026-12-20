@@ -150,7 +150,7 @@ one per pattern.
   though no joint mode reaches that path today. Joint tests now show the two restraint
   checks firing and the restraint weight acting in a joint stage. Task 6, the
   expression penalty, is still open. Post-merge bookkeeping by a ghostshift runner,
-  PR #TBD.
+  PR #2429.
   - *Done.* No task box changed. The fix is one line: `_table_part` in
     `optimize/least_squares.py` passes `n_restr=jac.n_restr`.
     `test_cross_backend.py::test_the_table_part_of_a_blocked_jacobian_keeps_its_restraint_rows`
