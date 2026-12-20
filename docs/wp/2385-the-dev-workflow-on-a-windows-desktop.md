@@ -150,7 +150,7 @@ remove hook read the tree from the wrong payload field, which in the app names t
 asked git to remove the main checkout and git refused. That is fixed, along with the two review findings
 this session was sent to check. Both were real for the remove hook. Removing a tree from the terminal on
 Windows now takes 0.4 s instead of 21 s, and it also works after the session has moved into a folder inside
-the tree. A ghostshift runner did this. PR: #NNNN. Next: the maintainer archives one desktop-app session and
+the tree. A ghostshift runner did this. PR: #2422. Next: the maintainer archives one desktop-app session and
 checks that its folder under `.claude/worktrees/` is gone, which is the one step no tool here could drive.
 The earlier next steps stand: the liveness decision, then its measurement, then Mike on seed 16.
 
