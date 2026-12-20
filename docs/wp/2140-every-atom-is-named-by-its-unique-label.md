@@ -95,6 +95,17 @@ still opens.
   automatic action, so it records a `Diagnostic` (root CLAUDE.md, a silent correction is a
   reader's to make).
 
+### Inherited
+
+- **From WP-2382 (2026-12-20).** `Refinement.edit` now carries holds, ties and free paths
+  through a renumbering of the lists that have no labels (a manual background's points, extra
+  components, peak equations; `twins.entry_moves`). Where one edit both removes or changes an
+  entry and adds another, a hold or tie on the unmatched entry refuses the edit, since the entry
+  may still exist under a new number and dropping the hold would let a plan free a parameter
+  its caller fixed (`docs/rulings.md`, 2026-12-05). Atoms still drop such a hold with a warning:
+  `_matched_atoms` leaves "a rename beside a removal" without a partner. Whether atoms take the
+  same refusal, or label paths make the case moot, is this WP's to decide.
+
 ## Findings: the assessment (task 1, 2026-11-16)
 
 Measured on `origin/main` bc77a934e. The probes stayed in the session's scratch directory, so

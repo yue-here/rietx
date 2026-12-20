@@ -1504,6 +1504,10 @@ class RunRecorder(EventStream):
         while it is being replaced and a torn read would lose the run's
         progress for that poll. The reader survives a broken sidecar anyway;
         this costs one syscall and means it never has to.
+
+        Windows refuses the rename while a reader has the file open, so it is
+        tried again until the reader lets go.  Failing it once stopped the
+        recording for the rest of the run.
         """
         self._status["heartbeat"] = time.time() if now is None else now
         payload = {k: v for k, v in self._status.items() if v is not None}

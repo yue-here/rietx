@@ -47,23 +47,6 @@ consistent with practice while answering #1224 (machinery before heuristics, ado
 `CONTRIBUTING.md` the same day). Decided 2026-10-30: the tiers stay as they are; this WP
 closes the one gap the survey found that is cheap to close.
 
-### Inherited
-
-- **2026-12-20, from the issue triage (#2285): two questions to Yue on `CONTRIBUTING.md`'s
-  "Land the machinery first", the paragraph after the section this WP's last task edits.**
-  (a) Its sentence "A pull request that adds a tier-3 row waits on that ruling, so a
-  machinery pull request adds none" was written on 2026-10-30. Since 2026-11-22 a tier-3
-  constant or suggestion row can take the generality judge's `holds` and wait on no one.
-  Mike reads the sentence as "adds no tier-3 row that waits on the maintainer". (b) Where a
-  refusal needs a bound and the strict refusal would refuse valid input, may a dated bound
-  ride in the machinery PR, or does it follow in its own? Both read Yue's rule, so both are
-  his. Checked against the tree at `a9c8dc2bb`: the sentence is unchanged at
-  `CONTRIBUTING.md:116-117`, and the threshold clause at `:103-104` names warnings and
-  automatic actions but not refusals. Mike's 2026-12-17 answer on PR #1636 treats a refusal
-  threshold as an action on the magnetic path. Whatever Yue rules is one sentence in the same
-  file, so it lands with this WP's sentence if this WP runs first. Mike's PR #2335, which
-  dates three refusal-threshold rows, cites #2285 for its breadth.
-
 ## Non-goals
 
 - A sensitivity or consequence column per row. It was considered and not taken

@@ -53,6 +53,7 @@ import os
 from pathlib import Path
 
 from .._about import STATE_DIR_ENV, STATE_DIR_NAME
+from .._writer import _once_closed
 
 #: The three-way choice (WP-1029).  "Follow the system" is a *choice* and not
 #: the absence of one, so it is a member rather than a null: a user on a machine
@@ -530,10 +531,11 @@ def set_theme_choice(value: str) -> str:
         else {"theme": value}
     directory.mkdir(parents=True, exist_ok=True)
     # written whole and moved into place: a reader of this file is a page
-    # being drawn, and a half-written settings file would draw as `system`
+    # being drawn, and a half-written settings file would draw as `system`;
+    # tried again while a watcher reads it, which Windows refuses to replace
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(stored, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    _once_closed(lambda: temporary.replace(path))
     return value
 
 
