@@ -726,7 +726,7 @@
   "tier": 1,
   "class": "N",
   "route": "numerical settings and listing caps: tier 1 once the named test or count lands; unaudited until then",
-  "evidence": "the reference r at which two March axes' orbit-averaged patterns are compared to merge them (texture.py:270-296); the claim that any r other than 1 separates non-equivalent axes is untested. Route to tier 1: a test that the verdicts agree across several r on every Laue class",
+  "evidence": "the reference r at which two March axes' orbit-averaged patterns are compared to merge them (texture.py:270-296); the claim that any r other than 1 separates non-equivalent axes is untested. Route to tier 1: a test that the verdicts agree across several r on every Laue class; since it decides a merge, the row is read against the search-heuristic clause's exclusion for merges when written (the generality judge, 2026-12-20)",
   "applied": false
  },
  {
