@@ -416,6 +416,29 @@ summary).
 
 ## Handover log
 
+### 2026-12-20 (later) — PR #2223 merged as `8146f527b`
+
+Mike's PR #2223 merged on 2026-12-20 as `8146f527b`, after this shift's review and one
+full-suite gate on the five PRs merged together that day. It is #1410's follow-up PR. Its own
+2026-12-14 entry below records what it landed, and nothing is added to it here. In short:
+`SEQUENTIAL_MOMENT_ONSET`'s message, advice, row and help entry now call the onset bracket a
+support bracket that bounds the transition and does not locate it (#1075 question 3, ruled
+2026-11-25). Review follow-ups 1, 2 and 4 of #1410 are built, and `docs/milestones/series.md`
+records the 2026-11-25 ruling. No fitted number moves. No task here is ticked by it, so the
+Status is unchanged. Post-merge bookkeeping by a ghostshift runner, close-only PR #2440.
+
+*Review.* One round (pullrequestreview-6430070565 at `88448dd3f`, no findings). It checked
+which end of the bracket the message names as supported under each `sense`, and that the five
+changed audit rows move text only. *Gate*: the five PRs stacked as `225853c66` on main
+`e2dbf130e` (macOS arm64, `[dev]` venv): lint clean; fast selection 19110 passed, 589 skipped,
+31 xfailed; slow selection 1036 passed, 34 skipped, 19 xfailed, 1 xpassed. This entry's PR ran
+only the docs checks.
+
+*Still open from it.* The 2026-12-14 entry's note on the bracket row: it is expected to become
+a field and one summary line when #1411 item 9 is ruled, and that stored format is Yue's.
+
+*Next.* The 2026-12-20 (eighth session) entry's list, unchanged.
+
 ### 2026-12-20 (eighth session, a ghostshift runner, from 2026-12-19, PR #2395) — X14 measured; `is_shared` tiered on a seven-program survey; one question for Yue
 
 A joint fit that reports whether a declared equation fits its data now has evidence that the

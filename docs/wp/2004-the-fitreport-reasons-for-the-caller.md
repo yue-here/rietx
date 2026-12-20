@@ -254,6 +254,47 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-20 (latest) — PR #2248 merged as `3da5828e3` (post-merge bookkeeping, close-only PR #2440)
+
+Mike's PR #2248 merged on 2026-12-20 as `3da5828e3`, after this shift's review and one
+full-suite gate on the five PRs merged together that day. It is the follow-up the review
+of PR #1917 asked for in this WP's report-text pass. That review found the stiff-background
+rationale named line tails as a cause but gave no way to tell tails from a hump, with only
+`add_impurity_phase` among the alternatives. No task here is ticked by it, so the Status is
+unchanged.
+
+*Done.* Three files. (1) The `increase_background_flexibility` rationale (`report/layer2.py`,
+`background_actions`) adds one clause: a misfit that decays away from each line on both sides
+is line tails, and points at the Lorentzian width the sample size and strain terms carry. A
+hump is broad and ignores where the lines are. (2) `alternatives` is now
+`["add_impurity_phase", "refine_sample_size_broadening", "refine_sample_strain_broadening"]`.
+The sample kinds are listed, not `refine_profile_widths`, because instrument and sample
+Lorentzian widths add and `refine_profile_widths` frees the Gaussian U, V, W only. Both kinds
+are listed because tails alone cannot say whether the excess goes as 1/cos θ or tan θ. The
+action still picks none of them (Rule 1, kind 2), and its confidence and the 0.6 cap
+(`BACKGROUND_INCREASE_CAP`) are unchanged. The comment above the cap names the two kinds.
+(3) `test_stiff_background_reports_the_misfit_between_the_peaks` asserts the clause and the
+exact list; it fails on the base. Release note `wp2004-tails.changed.md`. The skill sentence
+an early round carried was dropped in round 2, so the skill is unchanged. No audit row moved,
+and `tests.reader_output` is unchanged (its standard fit does not fire the action).
+
+*Review.* Two rounds (pullrequestreview-6427741488 at `600791d00`; round 2 at `b87448ff4`, no
+findings). *Gate*: the five PRs stacked as `225853c66` on main `e2dbf130e` (macOS arm64,
+`[dev]` venv): lint clean; fast selection 19110 passed, 589 skipped, 31 xfailed; slow
+selection 1036 passed, 34 skipped, 19 xfailed, 1 xpassed. This entry's PR ran only the docs
+checks.
+
+*Unblocked.* The displacement-alternative task waited on #2248 because both edit
+`report/layer2.py`. That wait is over. Three open PRs still touch `layer2.py`
+(PRs #1642, #2129 and #2267), so the task's PR reads them first.
+
+*Gotcha.* PR #2436 also added an entry at the top of this log and rewrote the Status line. It
+merged first, and its entry follows this one: this entry was written after #2248 merged,
+and the entry of #2436 before.
+
+*Next.* The 2026-12-20 entry's list, unchanged, with the displacement-alternative task now free
+to start.
+
 ### 2026-12-20 (third session) — the report's 76 unaudited constants each have a proposed tier; three are in the table (ghostshift runner, PR #2436)
 
 Each number the report decides on without a recorded source now has a proposed tier and the evidence behind it, in `2004-batch/rows.json`. Three are plain enough to enter the audit table now at tier 1: a unit conversion in the strain screen, the tolerance at which two reflections count as one position, and the five-suggestion cap on a stage report, which a new test shows keeps the top of the ranking and counts the rest. No value changed. Most of the others are rietx's own choices measured on one family, the LaB₆ fixtures, so they cannot be kept without the maintainer's approval or a demotion: that is the batch this WP still owes. Ten are magnetic and are Mike's to tier.
