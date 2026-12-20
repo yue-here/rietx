@@ -389,3 +389,13 @@ def test_a_per_row_width_draws_each_row_on_the_family_its_slot_names():
     for a, b in zip(mag0, mag1, strict=True):
         assert np.flatnonzero(a[3] != b[3]).tolist() == [r1]
 
+
+def test_a_magnetic_phase_without_a_row_block_is_refused_not_read_as_nuclear():
+    """The fallback block holds the nuclear contribution alone, so reading a
+    phase with a moment through it would drop the magnetic term."""
+    model, _t, values = _state(_mnf2())
+    cp = model.phases[0]
+    assert cp.magnetic is not None
+    cp.rows = None                    # as a builder other than compile_model leaves it
+    with pytest.raises(ValueError, match="without a row block"):
+        model.phase_peaks(0, values)

@@ -1307,6 +1307,13 @@ class RowContribution:
 
     ``kind`` names the scattering kind, ``"nuclear"`` or ``"magnetic"``: the
     two ``compile_model`` writes.
+
+    ``f2`` may read the cell and the atoms' scalars and moment DOFs, and
+    nothing else: ``phase_peaks`` memoises each family's |F|² on those alone
+    (``_atom_key``) and the analytic structural columns are dispatched by
+    parameter name, so an ``f2`` reading any other entry of ``values`` is
+    served a stale |F|² and a short Jacobian column, silently, until both
+    are taught to see it.
     """
     kind: str
     f2: Callable
@@ -2661,10 +2668,18 @@ class CompiledModel:
 
         ``compile_model`` fills it for every phase it builds.  A phase built
         elsewhere carries none, and reads as the nuclear contribution alone
-        over its ``nuclear_mask``, which is what the pre-WP-2380 code did.
+        over its ``nuclear_mask``, which is what the pre-WP-2380 code did for
+        a phase with no moment.  One with a moment is refused here rather
+        than read without its magnetic term: no builder but ``compile_model``
+        writes one.
         """
         cp = self.phases[ip]
         if cp.rows is None:
+            if cp.magnetic is not None or cp.batch_mag is not None:
+                raise ValueError(
+                    f"phase {ip}: compiled with a moment but without a row "
+                    f"block, so its magnetic term would be dropped; only "
+                    f"compile_model builds a magnetic phase")
             cp.rows = _row_block(cp.reflections, cp.nuclear_mask, magnetic=False,
                                  mag_split=False)
         return cp.rows
