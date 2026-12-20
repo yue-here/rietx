@@ -147,7 +147,11 @@ picks and agreed on all of these.
   0 of 136 failed when tried 20 times 10 ms apart. The child's `os.getpid()` differed from the parent's
   `Popen.pid` and named the launcher as its parent. Killing the launcher ended the interpreter. The new
   test `test_a_viewer_reading_a_file_does_not_stop_its_writer` failed on Windows before the fix with
-  the same `PermissionError`. FAST_SUITE_COUNTS
+  the same `PermissionError`. The fast suite on the final tree, run alone
+  through the machine's suite lock at `-n 8`, gave 19,085 passed, 616 skipped, 31 xfailed and 1 failed
+  in about 15 minutes. The failure was `test_gui_agent_modes.py::test_a_script_is_refused_the_persons_routes_and_a_page_is_not[route3]`,
+  a connection the server aborted under load (WinError 10053). It passed 3 times of 3 alone and touches
+  no file this entry changed. The two tests new by name cost 2.2 s together (`tests.added_test_times`).
 
   *Settled by Claude*, each checked by a `decision-check` agent that agreed. The checker read the
   branch's diff while checking premises, so it was not fully blind. (1) The Take over on Windows is the
