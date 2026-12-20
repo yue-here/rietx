@@ -890,7 +890,7 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
         return sigma_from_cps(y, count_time_s)
     if diagnostics is not None:
         derived = (no_time if count_time_s is None else
-                   f"a counting time of {count_time_s:.6g} s per step does not "
+                   f"a counting time of {count_time_s:.6g} s per point does not "
                    "make them whole numbers either")
         diagnostics.append(Diagnostic(
             level="warning", code="PATTERN_INTENSITY_SCALED",

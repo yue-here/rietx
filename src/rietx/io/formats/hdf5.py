@@ -84,6 +84,7 @@ NXmonochromator states in Å becomes ``wavelength``, recorded and never used
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -174,10 +175,11 @@ _OTHER_UNITS: dict[str, str] = {
     **{u: _Q for u in ("1angstrom", "angstrom1", "1å", "å1", "1a", "a1",
                        "1nm", "nm1", "invangstrom")},
     **{u: "a neutron flight time, which this reader does not read"
-       for u in ("us", "µs", "microsecond", "microseconds")},
+       for u in ("us", "microsecond", "microseconds")},
     **{u: "a photon energy — an energy-dispersive scan" for u in ("ev", "kev")},
     **{u: "an angle in radians, which this reader does not convert to degrees"
-       for u in ("rad", "radian", "radians", "mrad")},
+       for u in ("rad", "radian", "radians", "mrad", "urad", "microradian",
+                 "microradians")},
     **{u: "a d-spacing" for u in ("a", "å", "ang", "angstrom", "angstroms",
                                   "nm", "nanometre", "nanometer")},
 }
@@ -714,6 +716,32 @@ def _fields(entry: Any, classes: tuple[str, ...], field: str,
     return found
 
 
+#: NXsource ``probe`` values, normalised, in the package's own spelling of
+#: the ``probe`` metadata key.
+_PROBES = {"neutron": "neutron", "xray": "xray"}
+
+
+def _probe(f: Any, reel: _Reel, h5py: Any) -> str | None:
+    """The radiation the block's NXentry states in an NXsource ``probe``,
+    ``"xray"`` or ``"neutron"``, for the ``probe`` metadata key; ``None``
+    where none is stated, another kind is, or two sources disagree.
+
+    Recorded beside the wavelength because the import wizard pre-fills an
+    X-ray instrument from a wavelength unless the file says neutron."""
+    entry = _entry_of(f, reel.block)
+    if entry is None:
+        return None
+    found: set[str | None] = set()
+
+    def visit(_: str, obj: Any) -> None:
+        if (isinstance(obj, h5py.Group) and _attr(obj, "NX_class") == "NXsource"
+                and "probe" in obj and isinstance(obj["probe"], h5py.Dataset)):
+            found.add(_PROBES.get(_norm(_text(obj["probe"][()]) or "")))
+
+    entry.visititems(visit)
+    return found.pop() if len(found) == 1 else None
+
+
 def _wavelength(f: Any, reel: _Reel, index: int, *, n_scans: int,
                 h5py: Any) -> float | None:
     """The wavelength in Å an NXmonochromator states for scan ``index``, for
@@ -781,7 +809,7 @@ def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
     if not all(np.isfinite(distinct)) or distinct[0] <= 0:
         return None, ("its counting time is not a positive number ("
                       f"{', '.join(f'{k} = {v:g} s' for k, v in times.items())})")
-    if distinct[-1] - distinct[0] > 1e-9 * distinct[-1]:
+    if not math.isclose(distinct[0], distinct[-1]):
         return None, ("its counting times disagree ("
                       f"{', '.join(f'{k} = {v:g} s' for k, v in times.items())}"
                       "), and which one the block was divided by is not stated")
@@ -946,6 +974,7 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             title, sample = _entry_text(f, reel.block, h5py)
             wavelength = _wavelength(f, reel, index, n_scans=n_scans,
                                      h5py=h5py)
+            probe = _probe(f, reel, h5py)
             counts = reel.errors is None and integral(y)
         tt, y, sig = ascending(x, y, sigma, path=p, fmt=HDF5,
                                diagnostics=diagnostics)
@@ -959,7 +988,8 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
         return pattern_data(p, tt, y, sig, source_file=p.name, format="hdf5",
                             scan=index, scan_count=n_scans, scan_axis=axis,
                             title=title, sample=sample, intensity_unit=units,
-                            temperature_k=temperature, wavelength=wavelength)
+                            temperature_k=temperature, wavelength=wavelength,
+                            probe=probe)
 
     return _guarded(p, work)
 

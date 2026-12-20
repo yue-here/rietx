@@ -735,7 +735,8 @@ def _rate_reel(tmp_path, name="rate.nxs"):
 
 
 @pytest.mark.parametrize("value,units", [(3.7, "s"), (3700.0, "ms"),
-                                         (3.7, "seconds")])
+                                         (3.7, "seconds"),
+                                         (3.7e6, "\u00b5s")])
 def test_a_rate_with_its_stated_counting_time_gets_sigma(value, units,
                                                          tmp_path):
     """σ of a rate is √(c)/t for the count c = y·t, the time read from an
@@ -789,7 +790,7 @@ def test_a_counting_time_the_rates_contradict_is_not_used(tmp_path):
     add_count_time(path, 2.0)
     pat, found = _read(path, scan=0)
     assert pat.sigma is None
-    assert "a counting time of 2 s per step does not make them whole" \
+    assert "a counting time of 2 s per point does not make them whole" \
         in found[0].message
 
 
@@ -846,3 +847,28 @@ def test_two_monochromators_that_disagree_record_no_wavelength(tmp_path):
     with h5py.File(path, "a") as f:
         del f["entry/instrument/analyser"]
     assert _read(path, scan=0)[0].metadata["wavelength"] == "0.41"
+
+
+@pytest.mark.parametrize("stated,recorded", [("neutron", "neutron"),
+                                             ("x-ray", "xray")])
+def test_a_source_probe_is_recorded_beside_the_wavelength(stated, recorded,
+                                                         tmp_path):
+    """A neutron file's wavelength would otherwise pre-fill an X-ray
+    instrument in the import wizard, which reads ``probe`` to decline."""
+    tt, block = reel(n_scans=2)
+    path = add_monochromator(write_nexus(tmp_path / "n.nxs", tt, block), 1.594)
+    with h5py.File(path, "a") as f:
+        g = f.require_group("entry/instrument/source")
+        g.attrs["NX_class"] = "NXsource"
+        g["probe"] = stated
+    meta = _read(path, scan=0)[0].metadata
+    assert meta["probe"] == recorded and meta["wavelength"] == "1.594"
+
+
+def test_an_axis_in_microradians_is_refused_as_radians(tmp_path):
+    tt, block = reel(n_scans=1)
+    for units in ("µrad", "μrad", "urad"):
+        path = write_nexus(tmp_path / "r.nxs", tt, block[0], axis_name="x",
+                           axis_units=units)
+        with pytest.raises(ValueError, match="radians"):
+            rx.read_pattern(path)
