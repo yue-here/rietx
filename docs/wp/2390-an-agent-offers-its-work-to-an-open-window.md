@@ -1,6 +1,6 @@
 # WP-2390 — an agent offers its work to an open window
 
-Milestone: agent-access · Status: 🔄 2026-12-19 — the design, its trial and the first slice; the direction and the names are ruled, and the follow-on rows wait to be filed
+Milestone: agent-access · Status: 🔄 2026-12-20 — claimed by ghostshift runner (GUAIGUAI-7194-9db21f): file the rows of § Follow-ons, then close
 Depends on: 2391 soft (the viewer ships first)
 
 ## Goal
