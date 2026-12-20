@@ -75,7 +75,7 @@ def _read_cif(text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "s.cif"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         structure_from_cif(path, diagnostics=found)
     return found
 
@@ -211,7 +211,7 @@ def _read_prm(text: str, **options) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "sets.prm"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         read_gsas_prm(path, diagnostics=found, **options)
     return found
 
@@ -249,7 +249,7 @@ def _instprm_geometry_silent() -> list:
         path = pathlib.Path(tmp) / "bb.instprm"
         path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
                         "Type:PXC\nLam:1.5405\nDiff-type:Bragg-Brentano\n"
-                        "Gonio. radius:217.5\n", encoding="utf-8")
+                        "Gonio. radius:217.5\n", encoding="utf-8", newline="\n")
         read_gsas2_instprm(path, diagnostics=found)
     return found
 
@@ -266,7 +266,7 @@ def _load_log(n_trees: int) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "fit.jsonl"
-        path.write_text((line + "\n") * n_trees, encoding="utf-8")
+        path.write_text((line + "\n") * n_trees, encoding="utf-8", newline="\n")
         RefinementTree.load(path, diagnostics=found)
     return found
 
@@ -565,7 +565,7 @@ def _wide_read(width: int) -> list:
         p.write_text("".join(
             "\t".join([f"{10 + 0.1 * i:.2f}", f"{100 + i}", "10.0"]
                       + [f"{i}"] * (width - 3)) + "\n"
-            for i in range(50)), encoding="utf-8")
+            for i in range(50)), encoding="utf-8", newline="\n")
         rx.read_pattern(p, diagnostics=found)
     return found
 
@@ -1035,7 +1035,7 @@ def _read_text_pattern(name: str, text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / name
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         try:
             read_pattern(path, diagnostics=found)
         except TotalScatteringRefused:
@@ -1141,6 +1141,55 @@ def _unsupported_silent() -> list:
     return (_moduli((2.45, 0.07), (3.5, None))
             + moment_unsupported_diagnostics([RefinedParameter(
                 path="phases.0.gauss_size", value=0.0, stderr=1.0, vary=True)]))
+
+
+def _form_factor_range(lam: float) -> list:
+    """``_form_factor_range_diagnostics`` of a FeF₂ (Fe²⁺) model compiled at λ
+    over 2θ 10-140°; the reflection list reaches s = sin 70°/λ."""
+    import numpy as np
+
+    import rietx as rx
+    from rietx.model.forward import compile_model
+    from rietx.refine import _form_factor_range_diagnostics
+    from tests.test_magnetic_form_factor_range import FEF2_CELL, _grid, _rutile
+
+    tt = _grid()
+    blank = rx.PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    model = compile_model(rx.Structure(phases=[_rutile("Fe", "Fe2+", FEF2_CELL)]),
+                          rx.Instrument.constant_wavelength_neutron(lam), blank,
+                          mode="rietveld")
+    return _form_factor_range_diagnostics(model)
+
+
+def _ff_range_fires() -> list:
+    """λ = 0.55 Å reaches s = 1.71 Å⁻¹, past Fe²⁺ ⟨j0⟩'s 1.5."""
+    return _form_factor_range(0.55)
+
+
+def _ff_range_silent() -> list:
+    """λ = 0.7 Å stops at s = 1.34 Å⁻¹, inside the range, and λ = 2.4 Å far
+    inside it."""
+    return _form_factor_range(0.7) + _form_factor_range(2.4)
+
+
+def _bare_ion(ion: str) -> list:
+    """``MAGNETIC_ION_ASSUMED`` from ``refine._bare_magnetic_ion_diagnostics``
+    on FeF₂ of ``tests/test_magnetic_bare_label.py``, its moment's ion ``ion``."""
+    import rietx as rx
+    from rietx.refine import _bare_magnetic_ion_diagnostics
+    from tests.test_magnetic_form_factor_range import FEF2_CELL, _rutile
+
+    return _bare_magnetic_ion_diagnostics(rx.Structure(phases=[_rutile("Fe", ion, FEF2_CELL)]))
+
+
+def _bare_ion_fires() -> list:
+    """A bare ``Fe``: read as the census's Fe³⁺, and warned."""
+    return _bare_ion("Fe")
+
+
+def _bare_ion_silent() -> list:
+    """The ion stated, and the neutral atom stated as ``Fe0``."""
+    return _bare_ion("Fe2+") + _bare_ion("Fe0")
 
 
 # ------------------------------------------------------------ the restraint compile
@@ -1280,6 +1329,34 @@ def _not_counts_silent() -> list:
             + _not_counts_xy([1.37 * (500.0 + i % 7) for i in range(12)]))
 
 
+def _sub_poisson_reel(noise: bool) -> list:
+    """The NeXus reader's diagnostics for every scan of the test reel, drawn
+    as Poisson counts or left noise-free."""
+    import pytest
+
+    pytest.importorskip("h5py")
+    from rietx.io.readers import read_pattern
+    from tests.writers_hdf5 import reel, write_nexus
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        tt, block = reel(n_scans=2, noise=noise)
+        path = write_nexus(pathlib.Path(tmp) / "reel.nxs", tt, block)
+        for scan in range(len(block)):
+            read_pattern(path, scan=scan, diagnostics=found)
+    return found
+
+
+def _sub_poisson_fires() -> list:
+    """A reel of whole numbers with no counting noise in it."""
+    return _sub_poisson_reel(noise=False)
+
+
+def _sub_poisson_silent() -> list:
+    """The same reel drawn as Poisson counts."""
+    return _sub_poisson_reel(noise=True)
+
+
 def _pcr_limits(*limits: str) -> list:
     """The ``.pcr`` flags fixture with the given LINE-47 limits, built."""
     from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
@@ -1330,7 +1407,7 @@ def _gsas_bank(header: tuple[str, ...] = (), *, time_map: bool = False) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "bank.gss"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         rx.read_pattern(str(path), diagnostics=found)
     return found
 
@@ -1363,7 +1440,7 @@ def _topas_tof_flags(flag: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "tof.inp"
-        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8")
+        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8", newline="\n")
         topas_tof.to_tof_refinement(read_topas_inp(path), dataset=0,
                                     two_theta_bank_deg=90.0, diagnostics=found)
     return found
@@ -1642,7 +1719,83 @@ def _hump_silent() -> list:
     return _recipe_hump(100.0) + list(read_recipe(drx).diagnostics)
 
 
+def _export_changed_fires() -> list:
+    """An exact Voigt, which the .pcr states as the TCH pseudo-Voigt."""
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    inst = _xray(1.54)
+    inst.profile.shape = "voigt"
+    out: list = []
+    from_structure(_cubic("Mn"), instrument=inst, diagnostics=out, strict=False)
+    return out
+
+
+def _export_changed_silent() -> list:
+    """The same model at a state FullProf states exactly: the TCHZ shape, and a
+    displacement, transparency and polarisation it writes in its own terms."""
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    inst = _xray(1.54)
+    inst.geometry.sample_displacement.value = 0.1
+    inst.geometry.sample_transparency.value = 0.002
+    inst.source.polarization.value = 0.9
+    out: list = []
+    from_structure(_cubic("Mn"), instrument=inst, diagnostics=out, strict=False)
+    return out
+
+
+# ------------------------------------------------- the manual background (WP-2382)
+
+
+def _held_points(raise_by: float) -> list:
+    """``refine._background_point_diagnostics`` on the synthetic broad-peak
+    LaB6 of ``tests/test_background_manual.py``, every height held on the
+    true background times ``raise_by``, read at the true model."""
+    import numpy as np
+
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from rietx.refine import _background_point_diagnostics
+    from rietx.schemas.instrument import BackgroundManual
+    from rietx.schemas.structure import Structure
+    from tests.test_background_manual import (
+        BROAD,
+        TT,
+        _instrument,
+        _phase,
+        _simulate,
+        _true_background,
+    )
+
+    data, k = _simulate(BROAD)
+    xs = list(np.linspace(TT[0], TT[-1], 12))
+    hs = list(raise_by * np.interp(xs, TT, _true_background()))
+    structure = Structure(phases=[_phase(BROAD)])
+    structure.phases[0].scale.value = k
+    ins = _instrument(BackgroundManual.from_points(xs, hs))
+    table = ParameterTable(structure, ins)
+    assert len(table.set_held([f"instrument.background.h{i}" for i in range(12)],
+                              True)) == 12
+    model = compile_model(structure, ins, data)
+    y_calc = model.evaluate(table.decode(table.x0()))
+    return _background_point_diagnostics(model, table, y_calc)
+
+
+def _point_above_fires() -> list:
+    """Held 20 % above the true background: the curve sits above the data."""
+    return _held_points(1.2)
+
+
+def _point_above_silent() -> list:
+    """Held on the true background: every reading is noise."""
+    return _held_points(1.0)
+
+
 SILENCE: dict[str, Pair] = {
+    "BACKGROUND_POINT_ABOVE_DATA": Pair(
+        _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
@@ -1654,6 +1807,8 @@ SILENCE: dict[str, Pair] = {
     "COMPARISON_UNCONVERGED": Pair(
         _comparison_fires, _comparison_silent,
         "tests/test_compare_freed.py (stub fits: the #1685 pair's fits take seconds)"),
+    "EXPORT_SETTING_CHANGED": Pair(
+        _export_changed_fires, _export_changed_silent, "tests/test_export_loss.py"),
     "EXTINCTION_SCREEN_UNRELIABLE": Pair(
         _screen_unreliable_fires, _screen_unreliable_silent,
         "tests/test_extinction_gate.py (stub screens: the gate's fits are 20 s each)"),
@@ -1682,12 +1837,18 @@ SILENCE: dict[str, Pair] = {
         "tests/test_lebail_cycles.py"),
     "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": Pair(
         _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
+    "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": Pair(
+        _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
+    "MAGNETIC_ION_ASSUMED": Pair(
+        _bare_ion_fires, _bare_ion_silent, "tests/test_magnetic_bare_label.py"),
     "MOMENT_UNSUPPORTED": Pair(
         _unsupported_fires, _unsupported_silent, "tests/test_modulus_interval.py"),
     "PARAMETRIC_OUT_OF_RANGE": Pair(
         _parametric_range_fires, _parametric_range_silent, "tests/test_parametric_series.py"),
     "PATTERN_INTENSITY_NOT_COUNTS": Pair(
         _not_counts_fires, _not_counts_silent, "tests/test_readers_robust.py"),
+    "PATTERN_SUB_POISSON": Pair(
+        _sub_poisson_fires, _sub_poisson_silent, "tests/test_reader_hdf5.py"),
     "PATTERN_INTENSITY_BASIS_UNKNOWN": Pair(
         _basis_unknown_fires, _basis_unknown_silent, "tests/test_tof_intensity_basis.py"),
     "VARIABLE_NOT_FREED": Pair(
