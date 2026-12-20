@@ -1,6 +1,6 @@
 # WP-1995 — Soft restraints in a joint fit
 
-Milestone: parametric · Status: 🔄 2026-12-13 — restraints reach a joint fit, PR #1492 merged 2026-12-13 (`d5b132919`); the expression penalty task remains
+Milestone: parametric · Status: 🔄 2026-12-20 — restraints reach a joint fit, PR #1492 merged 2026-12-13 (`d5b132919`); its review follow-ups merged as PR #2236 (2026-12-20); the expression penalty task remains
 Depends on: 1964 (the grammar, for the penalty task alone)
 Priority: P2 2026-11-04 — was P3: the parametric milestone takes it, since an expert's restraints stop at the joint fit, and a penalty is how a bound on a nonlinear target can hold
 
@@ -143,6 +143,35 @@ one per pattern.
   WP-1912 (the centroid refusal).
 
 ## Handover log
+
+- **2026-12-20** — Mike's PR #2236 merged on 2026-12-20 as `7123f9b9a`, after
+  review. It carries the follow-ups from the reviews of #1492. A restrained Jacobian
+  with a Pawley block now keeps its restraint rows when the Pawley columns are dropped,
+  though no joint mode reaches that path today. Joint tests now show the two restraint
+  checks firing and the restraint weight acting in a joint stage. Task 6, the
+  expression penalty, is still open. Post-merge bookkeeping by a ghostshift runner,
+  PR #TBD.
+  - *Done.* No task box changed. The fix is one line: `_table_part` in
+    `optimize/least_squares.py` passes `n_restr=jac.n_restr`.
+    `test_cross_backend.py::test_the_table_part_of_a_blocked_jacobian_keeps_its_restraint_rows`
+    fails without it, as the review checked. The new joint tests are
+    `test_a_joint_fit_names_a_pair_that_entered_from_outside_the_list`
+    (`RESTRAINT_PAIRS_STALE`), `test_a_joint_fit_that_turns_a_torsion_under_anti_bump_warns_once`
+    (`RESTRAINT_BODY_CONTACTS_UNCHECKED`) and `test_a_joint_stage_weights_its_restraints_by_its_cw`.
+    `test_a_centroid_origin_rides_after_the_soft_restraints_in_one_stripe` pins the
+    row order when a centroid origin row and soft restraints share one pattern's block:
+    the restraints first, the origin row last. That is the placement the 2029 entry in
+    § Inherited describes. No release note, since no joint mode reaches `_table_part`
+    with restraint rows.
+  - *Measured by the review* (Windows 11, Python 3.12, the review bench's `[dev,jax]`
+    venv without torch, the PR merged onto `main`). The touched files, slow rows
+    included, gave 494 passed, 161 skipped, 2 xfailed, 0 failed. The suites ran
+    stacked with PR #2238, and the figures are in WP-2103's entry of today.
+    `tests.reader_output` exited 0. Nothing was run in this entry's PR.
+  - *Carried elsewhere, now closed.* The restart gap of the 2026-12-13 entry is fixed
+    by PR #2238. A joint restart now solves at its last stage's restraint weight.
+  - *Next.* Unchanged from 2026-12-13: task 6, then the two `### Inherited` entries.
+    The per-pattern pair search of the 2026-11-24 entry is still later work.
 
 - **2026-12-13** — Mike's PR #1492 merged on 2026-12-13 as `d5b132919`. A joint
   fit on `main` now takes a structure's soft restraints: a restraint on the shared
