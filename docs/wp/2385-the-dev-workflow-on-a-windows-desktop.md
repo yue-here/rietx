@@ -90,11 +90,18 @@ threshold or automatic action to the package.
   the page's own modifier glyph, date fixture logs apart and pin Menlo metrics only on a Mac; `rietx watch` sends the
   log's inode as a string; the rest is § Found by the browser tests
 - [x] The desktop app starts a session on Windows: the two worktree hooks, which the app runs itself through no
-  POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR`
+  POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR` (the remove hook
+  takes the exec form since 2026-12-20, task below)
 - [x] A parallel run starts one BLAS thread per test worker, as it already does for the compiled kernels: 24
   workers each starting 24 OpenBLAS threads made the fast suite's slowest files run 10-20x their CI time
 - [x] Archiving a session on Windows removes its worktree: the remove hook retries for 20 s, and once git has
-  dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself
+  dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself. *Superseded in part
+  2026-12-20:* in the app it never did. The hook read the tree from the payload's `cwd`, which the app sets to
+  the main checkout, so it asked git to remove the main checkout, and git refused
+- [x] The remove hook works wherever each host starts it (two review findings on PRs #2373 and #2374, both real
+  for `WorktreeRemove`, and one false for `WorktreeCreate`): it reads `worktree_path`, takes the exec form with
+  `${CLAUDE_PROJECT_DIR}` so a folder inside the tree cannot lose its script, and moves to the main checkout before
+  deleting, so its own process no longer holds the tree on Windows
 - [x] The jax rows run on Windows: `conftest.py` turns jax's on-disk compilation cache off there, since writing an
   entry overflows the interpreter's stack and kills the process
 - [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API

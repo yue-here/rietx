@@ -2,7 +2,8 @@
 """WorktreeRemove hook: the twin of worktree_create.py.
 
 Claude Code calls it when a worktree it created through the create hook is to
-go — at session exit on the user's say-so, or when a subagent finishes.  The
+go — at session exit on the user's say-so, through ``ExitWorktree``, or when the
+desktop app archives a session (never when a subagent finishes).  The
 tree goes; the **branch stays**, because a branch is the only record of work
 not yet pushed and deleting it is the user's call (``git branch -d`` when the
 PR has merged).  Never blocks: Claude Code ignores this hook's exit code, so
@@ -16,6 +17,19 @@ Windows refuses to delete a directory a live process uses.  ``git worktree remov
 the retry deletes the directory itself, and only one this hook saw git list as a
 worktree under ``.claude/worktrees/`` when it started: a path from the payload
 that git never listed is left alone, whatever it holds.
+
+**The two hosts start this hook in different places** (WP-2385, measured 2026-12-20).
+The desktop app runs it from the main checkout, through ``cmd.exe`` (its code,
+app 19.39161.4.0).  The CLI runs it in the session's current directory, which is
+the tree being removed, or a folder inside it once the PowerShell tool has moved
+there.  Three consequences.  The tree is the payload's ``worktree_path``, which
+both hosts send; its ``cwd`` is the main checkout in the app.  The script is
+named through ``${CLAUDE_PROJECT_DIR}`` in the exec form of ``settings.json``
+(a ``command`` plus ``args``), which both hosts substitute without a shell, so
+no folder inside the tree can lose it.  And the hook moves to the main checkout
+before it deletes anything, since Windows refuses to delete a directory that is
+any live process's working directory, this one's included.  A Git Bash parent,
+which the shell form adds, would hold the tree the same way.
 
 The tree's **WP claim** needs no cooperation from here and gets none:
 ``wp_claim.read_claims`` drops any claim whose worktree is gone, so this hook
@@ -52,14 +66,27 @@ def _listed(root: Path, path: Path) -> bool:
     return any(_key(line[len("worktree "):]) == want for line in out.splitlines() if line.startswith("worktree "))
 
 
+def _main_checkout(start: Path) -> Path:
+    """The main checkout, which git lists first from any of its trees.
+
+    ``CLAUDE_PROJECT_DIR`` is the tree itself in a session started with ``claude -w``."""
+    out = subprocess.run(
+        ["git", "-C", str(start), "worktree", "list", "--porcelain"],
+        capture_output=True, encoding="utf-8", errors="replace",
+    ).stdout
+    first = next((line for line in out.splitlines() if line.startswith("worktree ")), "")
+    return Path(first[len("worktree "):]) if first else start
+
+
 def main() -> int:
     payload = json.loads(sys.stdin.buffer.read())
-    raw = payload.get("path") or payload.get("cwd")
+    raw = payload.get("worktree_path")
     if not raw:
-        print("worktree_remove: no path in payload", file=sys.stderr)
+        print("worktree_remove: no worktree_path in payload", file=sys.stderr)
         return 0
     path = Path(raw)
-    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
+    root = _main_checkout(Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()))
+    os.chdir(root)
     if not _listed(root, path):
         if path.exists():
             print(f"worktree_remove: {path} is not a git worktree; left alone", file=sys.stderr)
