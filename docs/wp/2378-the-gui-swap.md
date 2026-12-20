@@ -144,6 +144,14 @@ No flag, threshold or automatic action. The inventory walk is a test.
   WP-2385's fast run of 2026-12-19, on main after the swap, failed only those last three: the
   15 layout rows passed, so the swap removed the first three as expected.
 
+- **From WP-2221 (2026-12-19), the symmetry line the old Model panel drew.** The swap deleted
+  `panels/Model.svelte`, the only caller of `lib/symmetry.symmetryLine`, which with its vitest
+  now has no caller. The maintainer had ruled on 2026-11-21 (WP-2221 task (c)) what that line
+  says for a group no tabulated setting names; the server half landed in WP-2221, and the
+  route now serves the operators' facts with the reason in `setting_error`. Whether the new
+  page shows that line, and where, waits on the maintainer (WP-2221's handover entry has the
+  question). Delete or re-home `symmetryLine` once he answers.
+
 ## Non-goals
 
 - Named themes (Solarized and the rest): after the swap, by the milestone record.
