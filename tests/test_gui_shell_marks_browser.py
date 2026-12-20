@@ -253,8 +253,7 @@ def test_every_dialog_field_takes_the_new_project_fields_drawing(page):
     close(fields)
 
     phase = 'section.model button[aria-label="fluorapatite actions"]'
-    page.locator(phase).first.click()
-    page.get_by_role("menuitem", name="Change space group…").first.click()
+    page.locator("section.model .band button.sgb").first.click()
     field = page.get_by_role("combobox", name="Space group")
     check("space group", field)
     close(field)
