@@ -539,7 +539,7 @@ removed, the geometry or the space group is offered on a menu.
 | Where | Item | Does |
 |---|---|---|
 | a phase band's `⋯` | `Rename…` | renames the phase |
-| | `Change space group…` | a dialog that previews what the change would invalidate before it commits; typing a number or part of a symbol narrows its list of every setting, each with its crystal system |
+| | `Change space group…` | a dialog that previews what the change would invalidate before it commits; typing a number, part of a symbol or a crystal system (`cubic`, `mono C`) narrows its list of every setting, and two filters narrow it by crystal system and by centring |
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
 | an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |

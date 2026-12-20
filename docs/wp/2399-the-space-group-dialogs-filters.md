@@ -21,7 +21,8 @@ search through the crystal system."
   (`matchGroups`, `namedRows`), pure and tested by `spacegroups.test.ts`. Both were built in
   WP-2378.
 - `GET /api/spacegroups` serves `src/rietx/gui/symmetry.py:space_group_table`, one row per
-  setting: `number`, `xhm`, `short`, `system`, `setting`. It carries no centring.
+  setting: `number`, `xhm`, `short`, `system`, `setting`. It carries no centring, and needs
+  none: the letter is the first of `xhm`, so the page reads it (2026-12-20).
   `tests/test_gui_server.py:test_spacegroups_route_lists_every_setting_from_gemmi` pins it.
 - `gui/STYLE.md` § the table of controls decides what a filter is drawn as. Chips are out
   (principle 2, and the Fact row). The dialog is 480 px wide.
@@ -73,13 +74,14 @@ today.
 
 ## Tasks
 
-- [ ] `space_group_table` serves `centring`, the symbol's letter, and the server test pins the
-      R settings
-- [ ] The search reads crystal-system words beside a symbol or a number
-- [ ] The two filters in the dialog, with the opening text and Enter handled as above
-- [ ] Vitest, a real-click browser check, the rebuilt dist, and the manual's line in `gui-guide.md`
+- [x] The centring, read off the symbol's first letter in `spacegroups.ts:latticeLetter`; the
+      server is unchanged
+- [x] The search reads crystal-system words beside a symbol or a number
+- [x] The two filters in the dialog, with the opening text and Enter handled as above
+- [x] Vitest, a real-click browser check (row 125 of `tests/test_gui_inventory_browser.py`), and
+      the manual's line in `gui-guide.md`. CI's bot rebuilds the dist on merge
 - [ ] The look goes to the maintainer (a visual choice is his)
-- [ ] Skill: none. The agent skill drives the Python API, and this is a dialog
+- [x] Skill: none. The agent skill drives the Python API, and this is a dialog
 
 ## Acceptance
 
