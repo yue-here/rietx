@@ -29,12 +29,15 @@
   import Peaks from "./Peaks.svelte";
   import Structure from "./Structure.svelte";
   import Recovery from "../panels/Recovery.svelte";
+  import InUse from "./InUse.svelte";
+  import { refused, type InUseFacts } from "./inuse";
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
   import { REFINE_KEY, TICKED, TICKED_CALL, TICKED_STAGE, refineChoice, type RefineChoice } from "../lib/refine";
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
+  import { planMode } from "../lib/method";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
@@ -410,6 +413,29 @@
 
   const mod = modifier(typeof navigator === "undefined" ? "" : navigator.platform ?? "");
   const busy = $derived(run?.state === "running" || run?.state === "cancelling");
+  /** The dialog saying another program has a project (WP-2397): the one just
+   *  asked for, or with `stopped` the one this window has lost. */
+  let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
+  const stopped = $derived((run?.stopped ?? null) as InUseFacts | null);
+  // a run or an edit refused for it asks again, beside the line in the Console
+  refused.inUse = (facts) => {
+    if (project && stopped && facts) inUse = { facts, stopped: true };
+  };
+  /** the loss this page has already asked about, so Escape is an answer */
+  let askedStopped = "";
+  $effect(() => {
+    const key = stopped ? JSON.stringify(stopped) : "";
+    untrack(() => {
+      if (key === askedStopped) return;
+      askedStopped = key;
+      if (stopped) {
+        inUse = { facts: stopped, stopped: true };
+        // the copy of unapplied edits is the other window's from here: it is
+        // kept once more as it stands, and read when that window opened it
+        void recoveryWriter.flush().then(() => { if (askedStopped) recoveryWriter.disarm(); });
+      } else if (inUse?.stopped) inUse = null;
+    });
+  });
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
   const runNow = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
@@ -474,7 +500,7 @@
   });
   /** What changes the background's channels and free set without moving the
    *  head: the mode, the fit range and the excluded regions (WP-2129). */
-  const protocolKey = $derived(JSON.stringify([project?.doc?.mode ?? null, protocol.limits, protocol.regions]));
+  const protocolKey = $derived(JSON.stringify([project?.method ?? null, protocol.limits, protocol.regions]));
   const extent = $derived((project?.data?.two_theta_range ?? null) as [number, number] | null);
   const wavelengths = $derived((project?.data?.wavelengths ?? null) as number[] | null);
   const theme = $derived(resolveTheme(themeChoice, systemDark));
@@ -1003,7 +1029,9 @@
       await offerRecovery();
     } catch (error) {
       project = null;
-      if (!(error instanceof ApiError && error.code === "NO_PROJECT"))
+      if (error instanceof ApiError && error.code === "PROJECT_IN_USE")
+        inUse = { facts: error.details[0], stopped: false };
+      else if (!(error instanceof ApiError && error.code === "NO_PROJECT"))
         openError = (error as Error).message;
       await loadLists();
     }
@@ -1397,18 +1425,31 @@
     }
   }
 
-  async function open(path: string): Promise<string> {
+  /** A refused open: in view above the lists, or as the dialog that offers
+   *  the ways on where another program has the project. */
+  function refusedOpen(error: unknown): string {
+    const message = (error as Error).message;
+    if (error instanceof ApiError && error.code === "PROJECT_IN_USE") {
+      const facts: InUseFacts = error.details[0];
+      inUse = { facts, stopped: stopped?.path === facts.path };
+      openError = "";
+    } else openError = message;
+    return message;
+  }
+
+  async function open(path: string, how: { copy?: boolean; take_over?: boolean } = {}): Promise<string> {
     // a write still on the timer lands first, for the project it was made in
     await recoveryWriter.flush();
     const refused = expectOpen();
     try {
       // opened() writes the session's first entry, the open among it
-      await opened(await api.openProject(path));
+      const doc = await api.openProject(path, how);
+      inUse = null;
+      await opened(doc);
       return "";
     } catch (error) {
       refused();
-      openError = (error as Error).message;
-      return openError;
+      return refusedOpen(error);
     }
   }
 
@@ -1423,8 +1464,7 @@
       return "";
     } catch (error) {
       refused();
-      openError = (error as Error).message;
-      return openError;
+      return refusedOpen(error);
     }
   }
 
@@ -1434,6 +1474,17 @@
     } catch (error) {
       openError = (error as Error).message;
     }
+  }
+
+  async function leaveStopped() {
+    try {
+      await api.closeProject();
+    } catch (error) {
+      say("refusal", `refused: ${(error as Error).message}`);
+      return;
+    }
+    inUse = null;
+    await closed();
   }
 
   async function closed() {
@@ -1619,6 +1670,10 @@
                                     (id) => patternPanel?.runMenuRow(id)) : []),
     ...(graphsUp && structurePanel ? menuCommands("Structure graph", structurePanel.menuRows(),
                                       (id) => structurePanel?.runMenuRow(id)) : []),
+    ...(paramsPanel ? menuCommands("Phase", paramsPanel.menuRows(), (id) => {
+      showModelTab("params");
+      paramsPanel?.runMenuRow(id);
+    }, "ref.edit(structure=…)") : []),
   ]);
 
   // the File menu reads its recent list only on opening, so the palette asks
@@ -1712,7 +1767,7 @@
 
   /** Whether a modal layer is up. A key never opens a second one over it:
    *  each layer takes Esc on the window, so two open at once close together. */
-  const layered = $derived(settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
+  const layered = $derived(!!inUse || settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
 
   /** The frame's keys (WP-2214 rows 12, 228, 239, 240): ⌘1 and ⌘2 the side
    *  panels, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
@@ -2143,7 +2198,7 @@
         </div>
         <!-- mounted while hidden too: an edited plan is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "plan"}>
-          <Plan bind:this={planPanel} mode={project?.doc?.mode ?? "rietveld"} {head} {busy}
+          <Plan bind:this={planPanel} mode={planMode(project?.method)} {head} {busy}
             onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
@@ -2255,6 +2310,10 @@
     <button class="ghost" class:gone={!busy} disabled={!busy} onclick={stop}
       title={`Stop the run\n${mod}.`}>Stop</button>
   </span>
+  {#if project && stopped}
+    <button class="ib words lost" onclick={() => (inUse = { facts: stopped, stopped: true })}
+      >Not saving</button>
+  {/if}
   <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom}>
     {#if reading}
       {#each reading.items as it (it.id)}
@@ -2292,6 +2351,12 @@
 {#if offer}
   <Recovery draft={offer.draft} savedUtc={offer.savedUtc} moved={offer.moved}
     onrestore={restoreKept} ondiscard={discardKept} onlater={setAsideKept} />
+{/if}
+
+{#if inUse}
+  <InUse facts={inUse.facts} stopped={inUse.stopped}
+    onopen={(how) => open(inUse!.facts.path, how)} onclose={() => (inUse = null)}
+    onleave={leaveStopped} />
 {/if}
 
 {#if settingsOpen}
@@ -2506,6 +2571,12 @@
 
   .run.bad {
     color: var(--bad);
+  }
+
+  /* a state, so the warning ink (gui/STYLE.md) */
+  .lost {
+    flex: none;
+    color: var(--warn);
   }
 
   .stopslot button.gone {

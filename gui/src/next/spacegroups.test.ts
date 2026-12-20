@@ -5,7 +5,7 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { matchGroups, namedRows, type SpaceGroupRow } from "./spacegroups";
+import { filterGroups, matchGroups, namedRows, readQuery, type SpaceGroupRow } from "./spacegroups";
 
 /** a slice of `GET /api/spacegroups`, in the table's order */
 const ROWS: SpaceGroupRow[] = [
@@ -38,6 +38,40 @@ describe("matchGroups", () => {
     expect(names("F d -3 m:2")).toEqual(["F d -3 m:2"]);
     expect(names("")).toHaveLength(ROWS.length);
     expect(names("Q 9")).toEqual([]);
+  });
+});
+
+describe("the crystal system and the centring (WP-2399)", () => {
+  it("reads a word of two letters or more that begins a system as that system", () => {
+    expect(names("cubic")).toEqual(["F d -3 m:1", "F d -3 m:2"]);
+    expect(names("MONO")).toEqual(["P 1 21/c 1", "P 1 21/n 1"]);
+    expect(names("hex")).toEqual(["P 63", "P 63/m", "P 63/m m c"]);
+    // beside a number or a symbol, in either order
+    expect(names("hex 17")).toEqual(["P 63", "P 63/m"]);
+    expect(names("63/m hexagonal")).toEqual(["P 63/m", "P 63/m m c"]);
+    expect(names("cubic P")).toEqual([]);
+  });
+
+  it("leaves one letter to the symbols", () => {
+    expect(readQuery(ROWS, "c")).toEqual({ systems: [], rest: "c" });
+    expect(names("c")).toEqual(["P 1 21/c 1", "P 63/m m c"]);
+    expect(readQuery(ROWS, "P m m m")).toEqual({ systems: [], rest: "P m m m" });
+  });
+
+  it("filters by system, and by the letter the symbol opens with", () => {
+    const kept = (system: string, letter: string) => filterGroups(ROWS, system, letter).map((r) => r.xhm);
+    expect(kept("", "")).toHaveLength(ROWS.length);
+    expect(kept("cubic", "F")).toEqual(["F d -3 m:1", "F d -3 m:2"]);
+    // both settings of 166 are R, though gemmi calls the second primitive
+    // and the first one's short symbol opens with H
+    expect(kept("", "R")).toEqual(["R -3 m:H", "R -3 m:R"]);
+    expect(kept("cubic", "R")).toEqual([]);
+  });
+
+  it("names a setting by what stands beside the system, and none by a system alone", () => {
+    expect(namedRows(ROWS, "cubic")).toEqual([]);
+    expect(namedRows(ROWS, "cubic 227")).toHaveLength(2);
+    expect(namedRows(ROWS, "hex P63/m").map((r) => r.xhm)).toEqual(["P 63/m"]);
   });
 });
 
@@ -85,9 +119,9 @@ afterEach(() => {
 });
 
 describe("the Change space group dialog's list", () => {
-  async function open() {
+  async function open(current = "P 1") {
     app = mount(SpaceGroup, { target: document.body, props: {
-      phase: 0, name: "fluorapatite", current: "P 1", say: () => {}, onchanged: () => {}, onclose: () => {} } });
+      phase: 0, name: "fluorapatite", current, say: () => {}, onchanged: () => {}, onclose: () => {} } });
     await settle();
     return document.querySelector<HTMLInputElement>('input[aria-label="Space group"]')!;
   }
@@ -169,5 +203,89 @@ describe("the Change space group dialog's list", () => {
     field.form!.requestSubmit();
     await settle();
     expect(preview).toHaveBeenCalledWith(0, "F d -3 m:2");
+  });
+
+  const set = async (label: string, value: string) => {
+    const box = document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+    box.value = value;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+  };
+  const numbers = () => rows().map((r) => r.children[0].textContent!.trim());
+
+  it("offers every system and centring in its table, each starting at any", async () => {
+    await open();
+    const options = [...document.querySelectorAll("select")].map((s) => [...s.options].map((o) => o.text));
+    expect(options).toEqual([
+      ["Any crystal system", "monoclinic", "orthorhombic", "trigonal", "hexagonal", "cubic"],
+      ["Any centring", "F", "P", "R"]]);
+  });
+
+  it("filters past the symbol it opened on, and keeps text the person typed", async () => {
+    // the dialog opens on "P 1", which no trigonal row holds
+    const field = await open();
+    await set("Crystal system", "trigonal");
+    expect(numbers()).toEqual(["166", "166"]);
+    expect(field.value).toBe("P 1");
+    await set("Crystal system", "hexagonal");
+    await type(field, "63/m");
+    expect(numbers()).toEqual(["176", "194"]);
+    await set("Crystal system", "");
+    await set("Centring", "P");
+    expect(numbers()).toEqual(["176", "194"]);
+  });
+
+  it("keeps a filtered list in place when a row is picked, with the row marked", async () => {
+    await open();
+    await set("Crystal system", "hexagonal");
+    rows()[1].click();
+    await settle();
+    expect(preview).toHaveBeenCalledWith(0, "P 63/m");
+    expect(numbers()).toEqual(["173", "176", "194"]);
+    expect(rows()[1].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("starts the next filter from no text once a row is picked", async () => {
+    const field = await open();
+    await set("Crystal system", "hexagonal");
+    await type(field, "63/m");
+    rows()[0].click();
+    await settle();
+    expect(field.value).toBe("P 63/m");
+    await set("Crystal system", "cubic");
+    expect(numbers()).toEqual(["227", "227"]);
+  });
+
+  it("narrows to the settings Enter asks about, under a filter too", async () => {
+    const field = await open("14");
+    await set("Centring", "P");
+    expect(numbers()).toHaveLength(6);
+    field.form!.requestSubmit();
+    await settle();
+    expect(preview).not.toHaveBeenCalled();
+    expect(numbers()).toEqual(["14", "14"]);
+    expect(rows()[0].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("drops filters that hide the symbol the text names, and settles no setting", async () => {
+    const field = await open();
+    await set("Crystal system", "hexagonal");
+    await type(field, "Fd-3m");
+    expect(rows()).toHaveLength(0);
+    field.form!.requestSubmit();
+    await settle();
+    expect(preview).not.toHaveBeenCalled();
+    expect(numbers()).toEqual(["227", "227"]);
+    expect(document.querySelector(".warn")!.textContent).toContain("more than one setting");
+    expect(document.querySelector<HTMLSelectElement>('select[aria-label="Crystal system"]')!.value).toBe("");
+  });
+
+  it("never sends a crystal system to the server as a symbol", async () => {
+    const field = await open();
+    await type(field, "cubic");
+    field.form!.requestSubmit();
+    await settle();
+    expect(preview).not.toHaveBeenCalled();
+    expect(rows()[0].getAttribute("aria-selected")).toBe("true");
   });
 });

@@ -75,7 +75,7 @@ def _read_cif(text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "s.cif"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         structure_from_cif(path, diagnostics=found)
     return found
 
@@ -275,7 +275,7 @@ def _read_prm(text: str, **options) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "sets.prm"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         read_gsas_prm(path, diagnostics=found, **options)
     return found
 
@@ -313,7 +313,7 @@ def _instprm_geometry_silent() -> list:
         path = pathlib.Path(tmp) / "bb.instprm"
         path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
                         "Type:PXC\nLam:1.5405\nDiff-type:Bragg-Brentano\n"
-                        "Gonio. radius:217.5\n", encoding="utf-8")
+                        "Gonio. radius:217.5\n", encoding="utf-8", newline="\n")
         read_gsas2_instprm(path, diagnostics=found)
     return found
 
@@ -330,7 +330,7 @@ def _load_log(n_trees: int) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "fit.jsonl"
-        path.write_text((line + "\n") * n_trees, encoding="utf-8")
+        path.write_text((line + "\n") * n_trees, encoding="utf-8", newline="\n")
         RefinementTree.load(path, diagnostics=found)
     return found
 
@@ -343,6 +343,30 @@ def _earlier_tree_fires() -> list:
 def _earlier_tree_silent() -> list:
     """The same log holding one tree."""
     return _load_log(1)
+
+
+def _last_line(tail: str) -> list:
+    """The load of a one-line log with ``tail`` after it."""
+    from rietx.history.tree import RefinementTree
+    from rietx.schemas.history import HistoryRecord, TreeHeader
+
+    line = HistoryRecord(record="header", header=TreeHeader(tree_id="t0")).model_dump_json()
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "fit.jsonl"
+        path.write_text(line + tail, encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
+def _last_line_fires() -> list:
+    """A log whose last write stopped part-way."""
+    return _last_line('\n{"record":"node","no')
+
+
+def _last_line_silent() -> list:
+    """A whole log that lacks only its last line break, which loses nothing."""
+    return _last_line("")
 
 
 # ------------------------------------------------------- the data-support check
@@ -629,7 +653,7 @@ def _wide_read(width: int) -> list:
         p.write_text("".join(
             "\t".join([f"{10 + 0.1 * i:.2f}", f"{100 + i}", "10.0"]
                       + [f"{i}"] * (width - 3)) + "\n"
-            for i in range(50)), encoding="utf-8")
+            for i in range(50)), encoding="utf-8", newline="\n")
         rx.read_pattern(p, diagnostics=found)
     return found
 
@@ -1099,7 +1123,7 @@ def _read_text_pattern(name: str, text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / name
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         try:
             read_pattern(path, diagnostics=found)
         except TotalScatteringRefused:
@@ -1471,7 +1495,7 @@ def _gsas_bank(header: tuple[str, ...] = (), *, time_map: bool = False) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "bank.gss"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         rx.read_pattern(str(path), diagnostics=found)
     return found
 
@@ -1504,7 +1528,7 @@ def _topas_tof_flags(flag: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "tof.inp"
-        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8")
+        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8", newline="\n")
         topas_tof.to_tof_refinement(read_topas_inp(path), dataset=0,
                                     two_theta_bank_deg=90.0, diagnostics=found)
     return found
@@ -1892,6 +1916,8 @@ SILENCE: dict[str, Pair] = {
         _profile_set_fires, _profile_set_silent, "tests/test_gsas_prm.py"),
     "HISTORY_EARLIER_TREE_SKIPPED": Pair(
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
+    "HISTORY_LAST_LINE_SKIPPED": Pair(
+        _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
     "JANA_CONSTRAINTS_NOT_CARRIED": Pair(
         _jana_constraints_fires, _jana_constraints_silent, "tests/test_reader_mfile.py"),
     "JANA_KEYS_MAY_BE_IGNORED": Pair(

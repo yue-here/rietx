@@ -3454,6 +3454,20 @@ CLAIMS: tuple[Claim, ...] = (
                   "and the comparison is a characterisation, not a validation",
         measured="lambda_N 1.91252(5) A",
     ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_the_blocked_joint_solve_lands_on_the_dense_answer",
+        "pbso4_rr", ("own_result",),
+        "the same joint neutron + X-ray fit with its Jacobian forced dense and "
+        "forced blocked lands every free parameter within 0.01 esd of the other "
+        "arm, the esds within 1e-3 relative and the same diagnostics, with its "
+        "smallest equilibrated eigenvalue over 1e6 times the pseudo-inverse cut",
+        reference="the dense arm of the same fit (WP-2017 group D): two "
+                  "arithmetic routes of one model, so the bar is a "
+                  "verification of the blocked layout, not of PbSO4",
+        measured="worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp "
+                 "2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11",
+    ),
 )
 
 
@@ -4167,5 +4181,5 @@ if __name__ == "__main__":  # pragma: no cover - regeneration entry point
     import pathlib
 
     target = pathlib.Path(__file__).resolve().parents[1] / "docs" / "VALIDATION.md"
-    target.write_text(render_markdown(), encoding="utf-8")
+    target.write_text(render_markdown(), encoding="utf-8", newline="\n")
     print(f"wrote {target} ({len(CLAIMS)} claims, {len(TIERS)} tiers)")

@@ -149,10 +149,10 @@ def build_venv(venv: Path, log: Path) -> Path:
     shutil.copyfile(HARNESS / "rietx_surface_trace.py", purelib / "rietx_surface_trace.py")
     (purelib / "rietx_surface_boot.py").write_text(
         "import rietx_surface_trace as _t\n"
-        f"_t.LOG = {str(log)!r}\n", encoding="utf-8")
+        f"_t.LOG = {str(log)!r}\n", encoding="utf-8", newline="\n")
     # `zzz_` so it sorts after the editable install's own .pth files
     (purelib / "zzz_rietx_surface.pth").write_text("import rietx_surface_boot\n",
-                                                   encoding="utf-8")
+                                                   encoding="utf-8", newline="\n")
     return python
 
 
@@ -300,11 +300,11 @@ def launch(root: Path, cell: str) -> None:
     # half an hour, and everything that cost money — the session id `collect`
     # needs to find the transcript at all, the cost, the turns — is already known
     # here: a Ctrl-C or a crash during the wait must not lose a paid run.
-    p["run"].write_text(json.dumps(record, indent=1), encoding="utf-8")
+    p["run"].write_text(json.dumps(record, indent=1), encoding="utf-8", newline="\n")
     outlived, gave_up = wait_quiet(p["log"])
     record["outlived_session_seconds"] = round(outlived, 1)
     record["still_writing_at_limit"] = gave_up
-    p["run"].write_text(json.dumps(record, indent=1), encoding="utf-8")
+    p["run"].write_text(json.dumps(record, indent=1), encoding="utf-8", newline="\n")
     print(f"{cell}: rc={proc.returncode} session={session} "
           f"(work outlived the session by {record['outlived_session_seconds']}s"
           f"{', STILL WRITING when the wait gave up' if gave_up else ''}) "
@@ -339,7 +339,7 @@ def collect(root: Path, cell: str) -> None:
     head = (f"cell {cell}\ntranscript {transcript}\n"
             f"cost ${cost:.2f}, {record.get('num_turns', '?')} turns, "
             f"{minutes:.1f} min reported\n\n")
-    p["trail"].write_text(head + text + "\n", encoding="utf-8")
+    p["trail"].write_text(head + text + "\n", encoding="utf-8", newline="\n")
     print(head + text.rsplit("\n\n", 1)[-1])
 
 

@@ -294,6 +294,14 @@ the NAC + CaF₂ file reads back with its su.
 
 ## Handover log
 
+- **2026-12-20** — Yue ruled which origin a CIF's bare two-origin symbol names when the
+  file has no operator loop and no Hall symbol: origin 1 with a warning, as Rule 1 says for a
+  typed symbol. His answer, "(a)", and the options put are in
+  [WP-1452](1452-spglib-to-moyo.md)'s handover log. Task C-e's one resolver for a bare
+  symbol gives that answer; the primary path's `F d -3 m:2` (Context, *The reader's
+  setting*) is what it replaces. PR #2323 (Mike's, open) carries the code change. Nothing
+  was built here.
+
 ### 2026-11-29 — #913 items 1-3 merged (PR #1587); the entry's questions answered
 
 The CIF reader's two refusals and the higher gemmi floor are on `main`. A file whose operator

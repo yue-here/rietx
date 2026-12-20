@@ -642,7 +642,7 @@ _DEFERRED_HEADER = """\
 
 def write_deferred(documented: set[str]) -> int:
     names = sorted(set(derive_surface()) - documented)
-    DEFERRED_PATH.write_text(_DEFERRED_HEADER + "\n".join(names) + "\n", encoding="utf-8")
+    DEFERRED_PATH.write_text(_DEFERRED_HEADER + "\n".join(names) + "\n", encoding="utf-8", newline="\n")
     return len(names)
 
 

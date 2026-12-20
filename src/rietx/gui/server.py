@@ -32,13 +32,16 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .._about import SERVER_TOKEN, STATE_DIR_ENV, STATE_DIR_NAME
+from .._writer import WRITER_FILE, ProjectInUseError
+from ..history.store import _locked
 from ..optimize.least_squares import DEFAULT_SOLVER
-from ..project import Project
+from ..project import HISTORY_FILE, Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
 from .attached import write_record
@@ -288,6 +291,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/structure3d"): _structure3d,
     ("PATCH", "/api/structure"): lambda s, q, b: s.structure_patch(b),
     ("POST", "/api/structure/aniso"): lambda s, q, b: s.structure_aniso(b),
+    # one phase between Rietveld and Pawley (WP-2393)
+    ("POST", "/api/structure/method"): lambda s, q, b: s.structure_method(b),
     # a typed coordinate, projected onto the site's DOFs (WP-1215) — a
     # ``set_value`` node rather than a model edit, since a position reaches
     # theta as displacements and changes nothing the table *contains*
@@ -558,6 +563,8 @@ def _handler(session: GuiSession, holder: dict):
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
                     answer = handler(session, query, body)
+                    if method != "GET":
+                        session.wake()
                     if isinstance(answer, Packed):
                         self._send(answer.to_bytes(_dumps), PACKED_MEDIA_TYPE)
                     else:
@@ -579,6 +586,8 @@ def _handler(session: GuiSession, holder: dict):
                                       "where": []}}, 404)
             except GuiError as exc:
                 self._error(exc)
+            except ProjectInUseError as exc:    # met between the check and the write
+                self._error(GuiError(str(exc), code=exc.code, status=409))
             except BrokenPipeError:  # pragma: no cover - client went away
                 pass
             except Exception as exc:  # noqa: BLE001 — a 500 body beats a traceback
@@ -710,6 +719,7 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
     httpd = build_server(session, port=port)
     actual = httpd.server_address[1]
     url = f"http://127.0.0.1:{actual}/"
+    session.set_url(url)
     if machine:
         # one line, first, so a supervising process (Tauri) can read the port
         # without parsing prose
@@ -762,9 +772,9 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
 def scratch_copy(project: str | Path) -> Path:
     """A throwaway copy of a project directory, opened instead of the original.
 
-    There is no read-only way to open a project: **settings persist on the
-    verb** (``gui/CLAUDE.md``), and the history log is appended to as the tree
-    grows, so a click writes into the ``.rex`` directory it was opened from.
+    **Settings persist on the verb** (``gui/CLAUDE.md``), and the history log
+    is appended to as the tree grows, so a click writes into the ``.rex``
+    directory it was opened from.
     That is right for the person refining their own data and wrong for anyone
     poking at a project under version control — which is every developer of
     this package, and everyone opening one of the shipped examples.
@@ -783,7 +793,12 @@ def scratch_copy(project: str | Path) -> Path:
         raise NotADirectoryError(f"not a project directory: {src}")
     root = Path(tempfile.mkdtemp(prefix=f"{SERVER_TOKEN}-scratch-"))
     dest = root / src.name
-    shutil.copytree(src, dest)
+    log = src / HISTORY_FILE
+    # the log's lock, so a copy taken under a running fit never splits a line;
+    # and no claim, since nobody is writing the copy (WP-2397)
+    with (log.open("rb") if log.is_file() else nullcontext()) as fh, \
+            (nullcontext() if fh is None else _locked(fh, shared=True)):
+        shutil.copytree(src, dest, ignore=shutil.ignore_patterns(f"{WRITER_FILE}*"))
     return dest
 
 
@@ -838,11 +853,21 @@ def main(argv: list[str] | None = None) -> int:
             # one that applies is the whole value of them
             print(f"rietx gui: {exc}")
             return 2
-    session = GuiSession(project, backend=args.backend, solver=args.solver,
-                         state_dir=args.state_dir)
+    kw = {"backend": args.backend, "solver": args.solver, "state_dir": args.state_dir}
+    in_use = None
+    try:
+        session = GuiSession(project, **kw)
+    except ProjectInUseError as exc:
+        # the window opens and says who has it, with the ways on (WP-2397)
+        in_use = exc.writer
+        session = GuiSession(None, **kw)
+        session.refuse(project.path)
+        if not args.machine:
+            print(f"rietx gui: {project.path.name} is in use by {in_use.who()}, "
+                  f"since {in_use.when()}; the window asks how to go on", flush=True)
     if scratch_of is not None:
         session.scratch = (project, str(Path(scratch_of).expanduser().resolve()))
-    if project is None:
+    if args.project is None:
         # no project named: return to the last one, as VS Code and JetBrains
         # do, and start on the start screen when there is none (WP-2131)
         session.reopen_last()
