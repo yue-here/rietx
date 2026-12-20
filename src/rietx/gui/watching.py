@@ -19,6 +19,12 @@ It writes the file ``rietx watch`` writes, in the run's own directory.  A
 project has one writer at a time (:mod:`rietx._writer`), and this window is never
 it: it takes no claim, and it works whoever holds one.
 
+**A folder can be watched too**, for work that keeps no project: an agent's
+series, a batch, a joint fit.  The window then follows the newest run recorded
+there.  A series is drawn on the Series workflow's graphs from the files it
+leaves (:mod:`.watchedseries`), in a project as in a folder.  Any other run is
+its title, its state and its last curve.
+
 **Looking has a place of its own.**  The *live* node is the project's head,
 which the agent moves.  The *shown* node is the one this window draws.  It
 follows the live one until the person picks another, and follows again on
@@ -27,15 +33,21 @@ request.  Every other route answers for the shown node.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 import warnings
 from contextlib import contextmanager
 from pathlib import Path
 
+import numpy as np
+
 from .. import _about, runs
 from ..optimize.least_squares import DEFAULT_SOLVER
 from ..project import HISTORY_FILE, LIVE_DIR, PROJECT_JSON, Project
+from ..viz.packed import Packed
+from ..viz.series_files import SeriesFiles, files_of
+from . import watchedseries
 from .runreader import RunReader
 from .session import EVENT_RING, GuiError, GuiSession, _idle_run
 
@@ -94,6 +106,12 @@ class WatchSession(GuiSession):
         self.path = Path(path).expanduser().resolve()
         if self.path.name == PROJECT_JSON:
             self.path = self.path.parent
+        #: whether a folder of runs is watched, and no project
+        self.folder = (self.path.suffix != _about.PROJECT_SUFFIX and self.path.is_dir()
+                       and not (self.path / PROJECT_JSON).is_file())
+        #: the files of the series in view, and the last curve any run recorded
+        self._series_files: SeriesFiles | None = None
+        self._snapshot: tuple[tuple | None, dict | None] = (None, None)
         #: the node the person picked, or ``None`` while the window follows
         self._picked: str | None = None
         #: the project's own head and node count at the last read
@@ -144,7 +162,9 @@ class WatchSession(GuiSession):
             # written its last node, so the two are published in that order
             found = self._look_at_runs()
             stamp = tuple(_stamp(self.path / name) for name in (PROJECT_JSON, HISTORY_FILE))
-            if stamp != self._stamp and time.monotonic() >= self._rest_until:
+            if self.folder:
+                pass
+            elif stamp != self._stamp and time.monotonic() >= self._rest_until:
                 self._read(stamp)
             elif stamp == self._stamp and self._unreadable:
                 with self._cond:  # the files last read are back
@@ -222,6 +242,10 @@ class WatchSession(GuiSession):
                 if not first or says.state == "running" or i == len(looks) - 1]
 
     def _run_folders(self) -> list[Path]:
+        if self.folder:
+            # where a fit is recorded when nobody names a place, and where
+            # `telemetry=` was given this folder
+            return [self.path / _about.STATE_DIR_NAME / runs.RUNS_DIR_NAME, self.path]
         return [self.path / LIVE_DIR]
 
     def _publish_runs(self, found: list[tuple[runs.Run, runs.Liveness]]) -> None:
@@ -230,7 +254,7 @@ class WatchSession(GuiSession):
         if not found:
             if self._seen is not None and not self._seen.path.exists():
                 # the project was removed or made again, and its runs with it
-                self._seen = None
+                self._seen = self._series_files = None
                 with self._cond:
                     self._state, self._run, self._run_says = "idle", _idle_run(), None
                     self._cond.notify_all()
@@ -265,15 +289,22 @@ class WatchSession(GuiSession):
 
     def _publish_run(self, run: runs.Run, liveness: runs.Liveness) -> None:
         if self._seen is None or self._seen.path != run.path:
+            self._series_files = None
             with self._cond:
                 self._n_eval = 0
                 self._run = {**_idle_run(), "kind": "fit", "name": run.label,
                              "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ",
                                                           time.gmtime(run.created))}
         self._seen = run
+        if self._series_files is None:
+            self._series_files = files_of(run.path)
+        series = self._series_files
+        landed = series.look() if series else None
+        curve = self._last_curve()
         self._tell(run)
         says, st = liveness.state, run.status
         with self._cond:
+            self._run["kind"] = "series" if series else "fit"
             was = self._state
             if says == "running":
                 # the recorder takes the request file away as it reads it
@@ -285,24 +316,57 @@ class WatchSession(GuiSession):
                 if st is not None and st.heartbeat is not None:
                     self._run["elapsed"] = max(0.0, st.heartbeat - run.created)
             if st is not None:
-                self._run.update(rwp=st.rwp, gof=st.gof,
-                                 stage=st.stage or self._run["stage"],
-                                 n_stages=st.n_stages or self._run["n_stages"])
+                self._run.update(rwp=st.rwp, gof=st.gof)
+                if not series:  # whose count is of patterns, read off its events
+                    self._run.update(stage=st.stage or self._run["stage"],
+                                     n_stages=st.n_stages or self._run["n_stages"])
             told = {"state": says, "label": run.label, "id": run.run_id,
+                    "kind": self._run["kind"], "landed": landed,
+                    "drawn": curve and {"stage": curve["stage"], "written": curve["written"],
+                                        "rwp": curve["statistics"]["rwp"]},
                     # a recorder that stopped recording no longer reads requests
                     "stoppable": says == "running" and not (st and st.error)}
             if was != self._state or told != self._run_says:
                 self._run_says = told
             self._cond.notify_all()
 
+    def _last_curve(self) -> dict | None:
+        """The newest curve the run in view recorded, parsed once."""
+        path = self._seen.path / runs.SNAPSHOT_FILE
+        stamp = (str(path), _stamp(path))
+        if stamp != self._snapshot[0]:
+            try:
+                self._snapshot = stamp, json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):  # none has been written yet
+                self._snapshot = stamp, None
+        return self._snapshot[1]
+
     def close(self) -> None:
         self._stop.set()
         super().close()
 
     # -- what the window is told ----------------------------------------
+    def _drawn_stage(self) -> str | None:
+        """The stage whose curve a project's window draws while a fit runs.
+
+        A run counts a stage as it starts, and its curve lands as it ends.  So
+        the curve is the shown step's, where that step is this fit's.
+        """
+        if self._project is None or self._seen is None:
+            return None
+        node = self._project.history.nodes[self._project.refinement._head_id]
+        made = time.mktime(time.strptime(node.created_utc, "%Y-%m-%dT%H:%M:%SZ"))
+        begun = time.mktime(time.gmtime(self._seen.created))
+        return (node.action.name if node.action.kind == "stage" and made >= begun
+                else None)
+
     def _watch(self) -> dict:
-        return {"path": str(self.path), "log": self._log and "-".join(map(str, self._log)),
-                "waiting": self.project is None,
+        log = self._log and "-".join(map(str, self._log))
+        if self.folder and self._seen is not None:
+            log = self._seen.run_id
+        return {"path": str(self.path), "log": log, "folder": self.folder,
+                "waiting": self.project is None and not (self.folder and self._seen),
+                "drawn_stage": self._drawn_stage(),
                 "following": self._picked is None, "live_head": self._live,
                 "n_nodes": self._n_nodes, "fresh": self._n_nodes - self._n_followed,
                 "settings": self._n_settings, "reads": self._n_reads, "run": self._run_says,
@@ -315,6 +379,13 @@ class WatchSession(GuiSession):
         return {**super().version(), "project": str(self.path)}
 
     def project_doc(self) -> dict:
+        if self.folder and self._seen is not None:
+            # no project, so nothing of a model: the page asks for the run's own
+            # views (`record`), and a panel that edits or reads one is not there
+            with self._cond:
+                return {"path": str(self.path), "record": True, "head": None,
+                        "n_nodes": 0, "n_phases": 1, "doc": {}, "data": {},
+                        "watch": self._watch()}
         doc = super().project_doc()
         with self._cond:
             return {**doc, "watch": self._watch()}
@@ -399,7 +470,9 @@ class WatchSession(GuiSession):
 
     def _need_project(self) -> Project:
         if self.project is None:
-            raise GuiError(self._unreadable or f"waiting for a project at {self.path}",
+            raise GuiError(self._unreadable or (
+                f"{self.path} is a folder of runs, and holds no project" if self.folder
+                else f"waiting for a project at {self.path}"),
                            code="NO_PROJECT", status=409)
         return self.project
 
@@ -409,6 +482,87 @@ class WatchSession(GuiSession):
 
     def _look_for_writer(self) -> None:
         """The project has another writer, which is what is being watched."""
+
+    # -- a run's own views -----------------------------------------------
+    def curve(self) -> Packed:
+        """The last curve the run in view recorded, for a run with no view of its own."""
+        snap = self._seen and self._last_curve()
+        if not snap:
+            raise GuiError("this run has recorded no curve", code="NO_RESULT", status=409)
+
+        def column(name):
+            return np.array(snap[name], dtype=float)
+
+        tt, obs, calc = column("two_theta"), column("y_obs"), column("y_calc")
+        delta, every = column("delta"), np.arange(len(tt))
+        ticks = {name: row["two_theta"] for name, row in snap["ticks"].items()}
+        return Packed(
+            {"weighted": snap["weighted"], "n_channels": snap["n_points"], "fit": True,
+             "fitted": True, "n_fitted": snap["n_points"], "stale": False,
+             "decimated": len(tt) < snap["n_points"], "stage": snap["stage"],
+             "ticks": ticks, "tick_hkl": {}},
+            {"two_theta": tt, "y_obs": obs, "kept": every, "fitted": every, "y_calc": calc,
+             "y_background": column("y_bkg"), "delta": delta, "delta_raw": obs - calc,
+             # over the channels drawn: the record holds no others
+             "cumulative_chi2": np.cumsum(np.nan_to_num(delta) ** 2)})
+
+    def _running(self) -> bool:
+        with self._cond:
+            return self._state != "idle"
+
+    def series(self) -> dict:
+        files = self._series_files
+        return (watchedseries.setup(files, self._seen, running=self._running())
+                if files else super().series())
+
+    def series_result(self) -> dict:
+        files = self._series_files
+        if files is None:
+            return super().series_result()
+        answer = watchedseries.result(files, running=self._running())
+        if answer is None:
+            raise GuiError("no pattern of this series has landed yet",
+                           code="NO_SERIES_RESULT", status=409)
+        return answer
+
+    def series_pattern_curves(self, pattern: int, of: str = "run") -> Packed:
+        files = self._series_files
+        if files is None:
+            return super().series_pattern_curves(pattern, of)
+        if not 0 <= pattern < len(files.header["patterns"]):
+            raise GuiError(f"no series pattern {pattern}", code="NOT_FOUND",
+                           status=404, where=["pattern"])
+        return self._kept(watchedseries.curves(files, pattern))
+
+    def series_curves(self, index: int) -> Packed:
+        files = self._series_files
+        if files is None:
+            return super().series_curves(index)
+        entries = files.result()
+        if entries is None or not 0 <= index < len(entries.entries):
+            raise GuiError(f"no series pattern {index}", code="NOT_FOUND",
+                           status=404, where=["index"])
+        return self.series_pattern_curves(entries.entries[index].index)
+
+    def series_map(self) -> Packed:
+        files = self._series_files
+        if files is None:
+            return super().series_map()
+        return self._kept(watchedseries.counts_map(files, running=self._running()))
+
+    @staticmethod
+    def _kept(curves: Packed | None) -> Packed:
+        if curves is None:
+            raise GuiError("a series run inside a project records its numbers and "
+                           "no curves, so its patterns are not drawn here",
+                           code="NO_RESULT", status=409)
+        return curves
+
+    def series_history(self, index: int) -> dict:
+        if self._series_files is None:
+            return super().series_history(index)
+        raise GuiError("the steps of each pattern stay in the process that runs the "
+                       "series", code="NO_HISTORY", status=409)
 
     # -- the verbs -------------------------------------------------------
     def show(self, body: dict) -> dict:

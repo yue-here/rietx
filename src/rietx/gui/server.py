@@ -399,6 +399,7 @@ ROUTES: dict[tuple[str, str], Any] = {
 
     # `rietx gui --watch` (WP-2391): which node the window draws, and an
     # ordinary window on a copy; an ordinary session refuses both
+    ("GET", "/api/watch/curve"): lambda s, q, b: watching.watching(s).curve(),
     ("POST", "/api/watch/show"): lambda s, q, b: watching.watching(s).show(b),
     ("POST", "/api/watch/copy"): lambda s, q, b: watching.watching(s).open_copy(),
 }

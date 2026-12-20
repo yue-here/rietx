@@ -654,6 +654,11 @@ class _SeriesNumbering:
         self.phases: list[tuple[str, list[str]]] = [
             (ph.name, [a.label for a in ph.atoms]) for ph in structure.phases]
 
+    def stamp(self) -> dict[str, list]:
+        """The numbering as ``SeriesResult`` carries it."""
+        return {"phase_names": [name for name, _ in self.phases],
+                "atom_labels": [list(labels) for _, labels in self.phases]}
+
     def moves(self, built: Structure) -> dict[str, str | None]:
         """``atom_moves`` from ``built`` into this numbering, first adding what it lacks."""
         at = {name: i for i, (name, _) in enumerate(self.phases)}
@@ -1686,6 +1691,16 @@ class SequentialRefinement:
         self.forward_ = None
         _refuse_duplicate_names(self.structure, "the series' structure")
         self._numbering = _SeriesNumbering(self.structure)
+        # what a window in another process draws a series from (WP-2391)
+        record = runs.recorder_of(stream)
+        if record is not None:
+            record.write_series(
+                "header", patterns=patterns, labels=names, xs=xs, x_label=x_label,
+                direction=direction, mode=mode, carry=self.carry,
+                n_stages=len(base_plan.stages), limits=two_theta_limits,
+                relative=_relative_paths(self.structure, self.instrument),
+                angles=_angle_paths(self.structure, self.instrument),
+                **self._numbering.stamp())
         entries, results, trees, models, failures, _ = self._chain(
             order, patterns, names, xs, mode, base_plan, ladder,
             two_theta_limits, reseed, reseed_factor, prepare, constrain,
@@ -1847,12 +1862,14 @@ class SequentialRefinement:
             # is the ``SeriesResult``, and ``str`` of it is the same projection
             # rule ``fit`` follows — never ``summary()``, which builds reports
             recorder.write_summary(series)
+        if record is not None:
+            record.write_series("result", series)
         return series
 
     def _stamp_numbering(self, result: SeriesResult) -> None:
         """Write the series numbering as it stands onto ``result`` (WP-1991)."""
-        result.phase_names = [name for name, _ in self._numbering.phases]
-        result.atom_labels = [list(labels) for _, labels in self._numbering.phases]
+        for field, value in self._numbering.stamp().items():
+            setattr(result, field, value)
 
     # ------------------------------------------------------------------
     def _chain(self, order, patterns, names, xs, mode, base_plan, ladder,
@@ -2200,6 +2217,10 @@ class SequentialRefinement:
                         and not best_truncated and best.status == "converged"
                         and all(s.status == "converged" for s in best.stages)):
                     accepted_first.append(rung_peak[0])
+            record = runs.recorder_of(stream) if publish else None
+            if record is not None:
+                record.write_series("member", k, entry, best, data,
+                                    limits=two_theta_limits, **self._numbering.stamp())
             if on_result is not None:
                 on_result(k, best)
             if cancelled:

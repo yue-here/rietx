@@ -1718,6 +1718,21 @@ class RunRecorder(EventStream):
         except BaseException as exc:
             self._latch(exc, "writing a stage snapshot")
 
+    def write_series(self, part: str, *args, **kwargs) -> None:
+        """A part of a series' own record: ``viz.series_files``'s ``write_<part>``.
+
+        A run inside a project keeps no curves (that module's docstring).
+        """
+        if self.error is not None:
+            return
+        try:
+            from .viz import series_files
+            if part != "result":
+                kwargs["curves"] = project_of(self.dir) is None
+            getattr(series_files, f"write_{part}")(self.dir, *args, **kwargs)
+        except BaseException as exc:
+            self._latch(exc, f"writing the series' {part}")
+
     def write_summary(self, result) -> None:
         """WP-1302's termination view, once, after the result exists.
 
