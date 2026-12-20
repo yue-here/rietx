@@ -108,7 +108,7 @@ SKILL_BUDGET_BYTES = 17_000
 #: ``SKILL.md`` did not grow. ``diagnostics.md`` went to 33 789 B and
 #: ``series.md`` from 25 685 to 29 545 B; one pointer row stays where the
 #: rows stood.
-REFERENCE_MAX_BYTES = 37_200
+REFERENCE_MAX_BYTES = 36_600
 #: The gap below `REFERENCE_MAX_BYTES` that concurrent pull requests may fill
 #: (module docstring: twice the worst measured day close to a cap).
 REFERENCE_GAP_BYTES = 2_000
@@ -125,7 +125,7 @@ REFERENCE_BUDGETS: dict[str, int] = {
     "diagnostics-gsas.md": 22_600, "diagnostics-indexing.md": 30_600,
     "diagnostics-projects.md": 20_900, "diagnostics-reading.md": 22_100,
     "diagnostics.md": 34_100, "history.md": 7_300, "judging.md": 14_200,
-    "magnetic.md": 35_200, "neutron.md": 3_000, "numbers.md": 6_900,
+    "magnetic.md": 34_600, "neutron.md": 3_000, "numbers.md": 6_900,
     "series.md": 19_300, "surprises.md": 8_400, "tof.md": 6_200,
     "watching.md": 11_200,
 }
