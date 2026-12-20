@@ -248,7 +248,7 @@ fits. C1b lands only on a recorded ruling.
 
 ## Handover log
 
-### 2026-12-20 — C3 and C4 kept, and C1b is ruled (PR #PRNUM)
+### 2026-12-20 — C3 and C4 kept, and C1b is ruled (PR #2417)
 
 Two of the four post-answer costs this WP inventoried stay on by default, and
 the third has its ruling. The fresh compile at the answer (C3) is what makes the
