@@ -538,4 +538,9 @@ def set_theme_choice(value: str) -> str:
 
 
 if __name__ == "__main__":  # pragma: no cover - the regeneration command
+    import sys
+
+    # The output is committed, and Windows' stdout would write CRLF (WP-2385).
+    # A PowerShell 5.1 ``>`` re-encodes it whatever this says; use Git Bash.
+    sys.stdout.reconfigure(newline="\n")
     print(tokens_css(), end="")

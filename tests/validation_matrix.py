@@ -4167,5 +4167,5 @@ if __name__ == "__main__":  # pragma: no cover - regeneration entry point
     import pathlib
 
     target = pathlib.Path(__file__).resolve().parents[1] / "docs" / "VALIDATION.md"
-    target.write_text(render_markdown(), encoding="utf-8")
+    target.write_text(render_markdown(), encoding="utf-8", newline="\n")
     print(f"wrote {target} ({len(CLAIMS)} claims, {len(TIERS)} tiers)")

@@ -87,6 +87,9 @@ threshold or automatic action to the package.
   dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself
 - [x] The jax rows run on Windows: `conftest.py` turns jax's on-disk compilation cache off there, since writing an
   entry overflows the interpreter's stack and kills the process
+- [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API
+  list, the release notes, the alarm pin, the Vale vocabulary, the form-factor table and the theme's stylesheet among
+  them; the fixture-generator guard now reads every committed script outside `src/`, `examples/` and `docs/wp/`
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
