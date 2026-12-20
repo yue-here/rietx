@@ -177,7 +177,7 @@ Rows, to be filed as WPs. The two modes and the notice are WP-2392, so row B kee
 
 | Row | What it builds | After |
 |---|---|---|
-| A | the page tells the server what the person has zoomed and selected; `attach()` carries it | the GUI pieces in flight |
+| A (filed as WP-2401; the part a note carries is WP-2398, draft PR #2413) | the page tells the server what the person has zoomed and selected; `attach()` carries it | the GUI pieces in flight |
 | B | a step names who made it (stored format, so the maintainer's), and the notice then says which agent proposes | 2392 |
 | C (filed as WP-2397) | one writer, enforced: a project says who is writing it, a second writer is refused or opens to watch, and an agent hands over to a person. It repairs the silent loss two windows cause today | 2391 |
 | D | one check in front of every route: a token from the private record, carried by the page's own address | — |
