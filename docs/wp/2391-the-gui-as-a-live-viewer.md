@@ -122,6 +122,10 @@ the shortest there is: the files cost 7 ms a pattern at 5753 points, 1.6 % of th
 59 498 points, 5.1 %. They take 168 kB and 99 kB a pattern, so a hundred patterns take 10 to 17 MB
 and a thousand 100 to 170 MB, against the 1 GiB at which old runs are removed.
 
+The full browser set passes, 190 tests; vitest 1230; svelte-check, ruff and vale have no error.
+CI's run of the fast selection found one fault of the window's own on Linux: a project removed
+and made again within a second kept the older one's shown step. `WatchSession._gone` ends that.
+
 *Gotchas.*
 - A stopped series returns, so its run is recorded as done. The window reads
   `SEQUENTIAL_CANCELLED` and calls it stopped.

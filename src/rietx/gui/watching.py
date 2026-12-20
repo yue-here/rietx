@@ -129,6 +129,9 @@ class WatchSession(GuiSession):
         self._unreadable: str | None = None
         #: which log the node ids belong to
         self._log: tuple | None = None
+        #: how often the project was gone at a look, a part of that identity: one
+        #: made again within the second can get the old file's number (Linux)
+        self._gone = 0
         self._stamp: tuple | None = None
         self._rest_until = 0.0
         #: one reader at a time: the thread and :meth:`show` both re-read
@@ -188,6 +191,7 @@ class WatchSession(GuiSession):
             # the last good read stays on screen; the stamp is not kept, so the
             # next look tries again
             with self._cond:
+                self._gone += not (self.path / HISTORY_FILE).exists()
                 if self.project is not None or not isinstance(exc, FileNotFoundError):
                     self._unreadable = str(exc)
                 self._cond.notify_all()
@@ -195,7 +199,8 @@ class WatchSession(GuiSession):
         tree = project.history
         live = project.refinement._head_id
         # a tree's id is its pattern's, so a project made again keeps it
-        log = (tree.header.created_utc, (_stamp(self.path / HISTORY_FILE) or (None,))[0])
+        log = (tree.header.created_utc, (_stamp(self.path / HISTORY_FILE) or (None,))[0],
+               self._gone)
         with self._cond:
             picked = self._picked
         if log != self._log or picked not in tree.nodes:
