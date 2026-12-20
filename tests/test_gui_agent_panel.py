@@ -9,6 +9,7 @@ agent's fit that leaves no trace.
 from __future__ import annotations
 
 import re
+import shutil
 import socket
 import threading
 import time
@@ -27,6 +28,7 @@ from rietx.gui.attached import (
 from rietx.gui.server import PERSON_ROUTES, ROUTES
 from rietx.history.tree import CALL_NOTE
 from rietx.project import Project
+from rietx.strategy.staged import Stage
 from tests.test_gui_agent_modes import _edit, _head, fitted, window  # noqa: F401
 from tests.test_gui_peaks import _answer, _candidate
 
@@ -248,6 +250,43 @@ def test_a_setting_the_person_changed_since_stays_theirs(window):  # noqa: F811
     assert session.project.doc.excluded_regions == [(0.0, 22.0)]
 
 
+def test_going_back_returns_what_they_had_as_they_took_it(window):  # noqa: F811
+    """A setting they changed while the proposal waited."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.set_excluded_regions([(0.0, 20.0)])
+    copy.fit()
+    out = live.propose(copy, "w", title="t", settings=["excluded_regions"])
+    session.project_patch({"excluded_regions": [[120.0, 130.0]]})
+    start = _head(session)
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert session.project.doc.excluded_regions == [(0.0, 20.0)]
+    session.history_checkout({"node_id": start})
+    assert session.project.doc.excluded_regions == [(120.0, 130.0)]
+
+
+def test_every_step_of_a_proposal_stands_under_its_settings(window):  # noqa: F811
+    """Its first stage too, which undo reaches; and the first of two proposals
+    from one copy, which both say what the person had before either."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    mine, start = list(session.project.doc.excluded_regions), _head(session)
+    copy = live.copy_project()
+    copy.set_excluded_regions([(0.0, 20.0)])
+    copy.run_stage(Stage("background", ["instrument.background.*"]))
+    copy.run_stage(Stage("scale", ["phases.*.scale"]))
+    first = live.propose(copy, "w", title="One", settings=["excluded_regions"])
+    assert len(first.nodes) == 2
+    _edit(copy, 0.002)
+    second = live.propose(copy, "w", title="Two", settings=["excluded_regions"])
+    for step, under in ((first.nodes[0], [(0.0, 20.0)]), (first.node, [(0.0, 20.0)]),
+                        (second.node, [(0.0, 20.0)]), (first.node, [(0.0, 20.0)]),
+                        (first.nodes[0], [(0.0, 20.0)]), (start, mine)):
+        session.history_checkout({"node_id": step})
+        assert list(session.project.doc.excluded_regions) == under, step
+
+
 def test_a_setting_that_does_not_differ_is_refused(window):  # noqa: F811
     """`copy.excluded_regions = [...]` sets nothing and raises nothing, and a
     script written from the names alone has that line (the WP-2398 name probe)."""
@@ -401,7 +440,7 @@ def test_a_wait_is_bounded_and_ends_with_the_project(window):  # noqa: F811
         time.sleep(0.02)
     session.project_close()
     waiter.join(10)
-    assert got == [[]]
+    assert [exc.code for exc in got] == ["NO_PROJECT"]
 
 
 def test_the_persons_routes_refuse_a_script():
@@ -469,6 +508,45 @@ def test_go_back_stops_at_a_step_the_person_accepted(window):  # noqa: F811
     session.agent_answer({"node_id": last.node, "answer": "go_back"})
     assert _head(session) == first
     assert session.project.history.nodes[first].notes["proposal_answer"] == "accepted"
+
+
+def test_a_move_in_the_history_is_told_both_ways(window):  # noqa: F811
+    session, state, _ = window
+    live = attach(state_dir=state)
+    start = _head(session)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    out = live.propose(copy, "w", title="t")
+    for step in (out.node, start, out.node):
+        session.history_checkout({"node_id": step})
+    assert [(r.kind, r.node) for r in live.wait(0)] == [
+        ("accepted", out.node), ("went_back", out.node), ("accepted", out.node)]
+
+
+def test_an_agent_is_told_when_the_window_has_another_project(window, tmp_path):  # noqa: F811
+    """Step ids repeat between projects, so it would answer for the wrong one."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    shutil.copytree(session.project.path, tmp_path / "other.rex")
+    heard: list = []
+
+    def wait():
+        with pytest.raises(AttachError) as exc:
+            live.wait(30)
+        heard.append(exc.value.code)
+
+    waiter = threading.Thread(target=wait)
+    waiter.start()
+    while session.agent()["agent"]["state"] != "waiting":
+        time.sleep(0.02)
+    session.project_open({"path": str(tmp_path / "other.rex")})
+    waiter.join(20)
+    assert heard == ["OTHER_PROJECT"]
+    for call in (lambda: live.working("t"), lambda: live.no_proposal("t"),
+                 live.copy_project, lambda: live.wait(0)):
+        with pytest.raises(AttachError, match="attach"):
+            call()
+    assert session.agent()["attached"] is False
 
 
 def test_auto_asks_while_the_agent_has_something_unread(window):  # noqa: F811

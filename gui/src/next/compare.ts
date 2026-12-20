@@ -17,7 +17,9 @@ export function differsMost(curves: Curves | null,
   [number, number] | null {
   const a = curves?.arrays as Record<string, ArrayLike<number>> | undefined;
   if (!curves || !other || !a?.fitted || !a.delta) return null;
-  const near = 1e-3; // the same channel: a live curve's 2θ is sent rounded
+  // the same channel: a live curve's 2θ is sent rounded to 5 decimals, and a
+  // synchrotron pattern steps by 0.0005°
+  const near = 1e-5;
   let best = 0, at = NaN, q = 0;
   for (let i = 0; i < other.tt.length; i++) {
     const x = other.tt[i];

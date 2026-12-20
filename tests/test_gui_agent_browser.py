@@ -339,15 +339,14 @@ def test_the_agents_fit_is_drawn_as_it_goes_and_stop_ends_it(window, monkeypatch
     _tab(page)
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.refinement.set_values({ZERO: 0.03, "phases.0.cell.a": 9.39})
     live.working("From a worse start")
     ended = []
 
     def work():
         try:
             while True:  # one fit is over before a person could press Stop
+                copy.refinement.set_values({ZERO: 0.03, "phases.0.cell.a": 9.39})
                 copy.fit()
-                _edit(copy, 0.03 + len(ended) / 1000)
         except RefinementCancelled as exc:
             ended.append(exc)
 

@@ -11,7 +11,7 @@
    * Mounted while another tab is up, since it also follows the agent's running
    * fit for the graphs and tells the frame when auto has moved the person's fit.
    */
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { api } from "../api";
   import { MODES, HELD_WORDS, WHO, changeText, changes, doingText, feed, liveText, rangeText, rowsText,
            turnTitle, type Agent, type AgentMode, type Doing, type Live, type Turn } from "./agent";
@@ -75,9 +75,9 @@
   const working = $derived(!!live || doing?.state === "working");
 
   let asking = 0;
-  /** The step this page last drew as the agent's; undefined before the first
-   *  answer, since the page has then just read the project itself. */
-  let drawn: string | null | undefined;
+  /** The agent's steps this page has told of; null before the first answer,
+   *  since the page has then just read the project itself. */
+  let told: Set<string> | null = null;
 
   async function load() {
     const seq = ++asking;
@@ -100,18 +100,20 @@
   /** Every answer comes through here, since auto may have moved the fit before
    *  any of them. `mine` is the person's own move, which `answer` reads. */
   function take(a: Agent, h: HistoryPayload | null = null, mine = false) {
-    const was = drawn;
+    const at = a.taken?.node ?? null, first = told === null;
+    const fresh = at !== null && !told?.has(at);
+    told ??= new Set();
+    if (at !== null) told.add(at);
     agent = a;
     doing = a.agent;
     if (h) history = h;
     onagent(a);
-    drawn = a.taken?.node ?? null;
-    if (mine || was === undefined || drawn === null || drawn === was) return;
+    if (mine || first || !fresh) return;
     // it landed by itself, so it opens with its reason showing
-    const turn = h?.turns.find((t) => t.tip === drawn);
+    const turn = h?.turns.find((t) => t.tip === at);
     if (turn) opened = new Set([...opened, turn.id]);
     say("comment", `# An agent's proposal became the current step: ${a.taken!.why}`);
-    say("call", `ref.checkout(${JSON.stringify(drawn)})`);
+    say("call", `ref.checkout(${JSON.stringify(at)})`);
     onmoved();
   }
 
@@ -170,17 +172,23 @@
     opened = next;
   }
 
+  /** Counts what makes a Compare still on its way stale: the next one, an
+   *  answer, and another project. */
+  let comparing = 0;
+  onDestroy(() => comparing++);
+
   /** The proposal, or once the person stands at it, the step they left. */
   async function compare(turn: Turn) {
     refusal = "";
-    const id = other(turn), node = nodes.get(id);
+    const id = other(turn), node = nodes.get(id), seq = ++comparing;
     if (compared === id) return oncompare(null);
     if (!node) return;
     try {
       const drawn = await overlay(node);
+      if (seq !== comparing) return;
       oncompare({ ...drawn, label: id === turn.tip ? "Proposed fit" : "Your own fit" });
     } catch (error) {
-      refusal = (error as Error).message;
+      if (seq === comparing) refusal = (error as Error).message;
     }
   }
 
@@ -191,6 +199,7 @@
   async function answer(turn: Turn, what: "accept" | "decline" | "go_back", reason = ""): Promise<string> {
     if (acting) return "";
     acting = true;
+    comparing++;
     refusal = "";
     const { tip } = turn, from = agent?.taken?.from, overlaid = compared === other(turn);
     try {
@@ -223,11 +232,12 @@
     if (!text || acting) return;
     acting = true;
     refusal = "";
+    draft = ""; // now, since the box takes the next words while this is sent
     try {
       take(await api.agentNote(text, range));
-      draft = "";
       void toEnd();
     } catch (error) {
+      draft = draft ? `${text}\n${draft}` : text;
       refusal = (error as Error).message;
     } finally {
       acting = false;

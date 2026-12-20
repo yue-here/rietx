@@ -100,7 +100,7 @@ from . import formula as formula_mod
 from . import named_plans, series_store, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
-from .agent import CHANNELS, AgentDesk, narrower, offered_settings, turns
+from .agent import CHANNELS, AgentDesk, narrower, offered_settings, proposal_of, turns
 from .attached import (
     MADE_BY_NOTE,
     PERSON,
@@ -4876,11 +4876,11 @@ class GuiSession:
             self._agent_note(steps, "accepted")
             self._agent_n += bool(steps)
             if not _by_window:
-                taken, head = self._agent_taken, p.refinement._head_id
-                if steps:
-                    self._desk.send("accepted", len(p.history), node=steps[-1])
-                elif taken and (taken["node"], taken["from"]) == (stood, head):
-                    self._desk.send("went_back", len(p.history), node=stood)
+                head = p.refinement._head_id
+                for kind, crossed in (("went_back", self._proposals(stood, head)),
+                                      ("accepted", self._proposals(head, stood))):
+                    if crossed:
+                        self._desk.send(kind, len(p.history), node=crossed[-1])
             self._run = _idle_run()
             self._last_rwp = None
             self._cond.notify_all()
@@ -5048,13 +5048,14 @@ class GuiSession:
             self._agent_changed()
         parent = tree.nodes[added[0]].parents[0]
 
-        def rwp(node_id):
-            stats = tree.nodes[node_id].metrics.statistics
-            return None if stats is None else stats.rwp
-
+        was, made = (tree.nodes[k].metrics.statistics for k in (parent, added[-1]))
+        # an exclusion of the person's own, newer than the step this started from
+        apart = (was is not None and made is not None and was.n_points != made.n_points
+                 and not CHANNELS & differ.keys())
         return {"nodes": added, "node": added[-1], "parent": parent,
                 "title": title, "why": why,
-                "rwp_before": rwp(parent), "rwp": rwp(added[-1]),
+                "rwp_before": None if was is None or apart else was.rwp,
+                "rwp": None if made is None else made.rwp,
                 "settings": differ,
                 "status": "current" if held is None else "waiting",
                 "waiting_because": None if held is None else WAITING[held],
@@ -5182,7 +5183,8 @@ class GuiSession:
         note handed to a dead one would be marked read and reach nobody.
         """
         with self._cond:
-            p, desk = self._need_project(), self._desk
+            p = self._agents_project((query.get("project") or [None])[0])
+            desk = self._desk
             if not desk.attached:
                 desk.attached = True
                 self._agent_changed()
@@ -5201,14 +5203,25 @@ class GuiSession:
                 self._cond.wait(min(max(end - time.monotonic(), 0.0), 1.0))
             items = desk.wait_ends(heard=not left)
             self._agent_changed()
+            if self.project is not p and not self.closed:
+                self._agents_project(str(p.path))
             return {"items": items}
+
+    def _agents_project(self, path: str | None) -> Project:
+        """The project open here, refused where the agent attached to another."""
+        p = self.project
+        if p is None or (path is not None and Path(path).resolve() != p.path.resolve()):
+            raise GuiError(f"the window no longer has {path or 'a project'} open. "
+                           "attach() again to see what it has",
+                           code="NO_PROJECT" if p is None else "OTHER_PROJECT", status=409)
+        return p
 
     def agent_working(self, body: dict) -> dict:
         """The agent names what it is doing; the panel shows it until it ends."""
         title = _title(body)
         with self._cond:
             # a fit that has ended belongs to the work named before this
-            self._agent_runs(self._need_project())
+            self._agent_runs(self._agents_project(body.get("project")))
             self._desk.attached = True
             self._desk.working(title)
             self._agent_changed()
@@ -5218,7 +5231,7 @@ class GuiSession:
         """The agent ends a try it offers nothing from; the panel keeps a row."""
         title = _title(body)
         with self._cond:
-            p = self._need_project()
+            p = self._agents_project(body.get("project"))
             self._desk.attached = True
             self._agent_runs(p)
             rwp = self._desk.fits_told()
@@ -5227,10 +5240,10 @@ class GuiSession:
             self._agent_changed()
         return {"title": title}
 
-    def agent_copies(self) -> dict:
+    def agent_copies(self, body: dict) -> dict:
         """The folder this window looks in for an agent's fits."""
         with self._cond:
-            self._need_project()
+            self._agents_project(body.get("project"))
             if self._copies is None or not self._copies.is_dir():
                 self._copies = Path(tempfile.mkdtemp(prefix="rietx-copies-"))
                 root = self._copies
@@ -5318,18 +5331,41 @@ class GuiSession:
         """
         tree = p.history
         new, old = tree.ancestors(head), tree.ancestors(stood)
+        tip_of = proposal_of(tree)
+
+        def governing(line: set[str]) -> dict[str, str]:
+            """Setting name -> the last proposal on ``line`` that offered it."""
+            return {name: tip_of[k] for k in tree.order if k in line and k in tip_of
+                    for name in offered_settings(tree.nodes[tip_of[k]])}
+
+        was, will = governing(old), governing(new)
         values: dict[str, Any] = {}
-        for k in reversed(tree.order):
-            if k in old - new:
-                for name, (theirs, made) in offered_settings(tree.nodes[k]).items():
-                    if values.get(name, _as_json(getattr(p.doc, name))) == made:
-                        values[name] = theirs
-        for k in tree.order:
-            if k in new - old:
-                values.update({name: made for name, (_, made) in
-                               offered_settings(tree.nodes[k]).items()})
+        for name in was.keys() | will.keys():
+            now = _as_json(getattr(p.doc, name))
+            mine = name not in was or now == self._offered(tree, was[name], name)[1]
+            if will.get(name) == was.get(name):
+                continue
+            if name in will:
+                if mine or not any(tip_of.get(k) == will[name] for k in old):
+                    values[name] = self._offered(tree, will[name], name)[1]
+                if name not in was:
+                    # what they go back to is what they have as they take it
+                    for tip in {tip_of[k] for k in new - old if k in tip_of}:
+                        offered = offered_settings(tree.nodes[tip])
+                        if name in offered and offered[name][0] != now:
+                            offered[name][0] = now
+                            tree.annotate(tip, notes={
+                                PROPOSED_SETTINGS_NOTE: json.dumps(offered)})
+            elif mine:
+                first = next(tip_of[k] for k in tree.order if k in old - new and k in tip_of
+                             and name in offered_settings(tree.nodes[tip_of[k]]))
+                values[name] = self._offered(tree, first, name)[0]
         if values:
             self.project_patch(values)
+
+    @staticmethod
+    def _offered(tree, tip: str, name: str) -> list:
+        return offered_settings(tree.nodes[tip])[name]
 
     def _agent_changed(self) -> None:
         self._agent_n += 1

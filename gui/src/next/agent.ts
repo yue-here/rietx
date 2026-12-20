@@ -192,9 +192,10 @@ const MODE_WORDS: Record<string, string> = { rietveld: "Rietveld", lebail: "Le B
 export function rowsText(rows: readonly Row[]): string {
   const last = rows[rows.length - 1];
   if (last.kind === "no_proposal") return last.title ?? "";
-  if (last.title && !last.stopped) return last.title;
+  if (last.stopped) return "Fit stopped";
+  if (last.title) return last.title;
   if (rows.length > 1) return `${rows.length} fits`;
-  return last.stopped ? "Fit stopped" : last.state === "done" ? "Fit" : "Fit ended early";
+  return last.state === "done" ? "Fit" : "Fit ended early";
 }
 
 /** Whether the agent hears a note, and what it does now. */

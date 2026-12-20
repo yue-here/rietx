@@ -261,7 +261,8 @@ An agent that fits with another mode, 2θ range or excluded region names it, as 
 `settings=["excluded_regions"]`. Accepting then changes the setting with the fit. A
 difference it does not name is refused. `live.no_proposal("Preferred orientation did not
 help")` ends a try that it offers nothing from. One `wait` lasts at most two minutes, and
-an agent calls it again to go on waiting.
+an agent calls it again to go on waiting. A call raises once you have opened another
+project in the window, and the agent attaches again.
 
 ## The routes
 

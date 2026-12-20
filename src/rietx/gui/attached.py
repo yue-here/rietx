@@ -47,6 +47,7 @@ import shutil
 import socket
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -512,7 +513,8 @@ class AttachedGui:
         from ..project import EXPORTS_DIR, HISTORY_FILE, LIVE_DIR, Project
 
         if into is None:
-            folder = _call(self.url, "POST", "/api/agent/copies", {})["folder"]
+            folder = _call(self.url, "POST", "/api/agent/copies",
+                           {"project": str(self.path)})["folder"]
             into = tempfile.mkdtemp(prefix="copy-", dir=folder)
         root = Path(into)
         dest = root / self.path.name
@@ -574,7 +576,8 @@ class AttachedGui:
         :meth:`no_proposal` or :meth:`wait`.  The title you end with may be
         another.  At most :data:`TITLE_MAX` characters.
         """
-        _call(self.url, "POST", "/api/agent/working", {"title": check_title(title)})
+        _call(self.url, "POST", "/api/agent/working",
+              {"title": check_title(title), "project": str(self.path)})
 
     def no_proposal(self, title: str) -> None:
         """Say that a try ended with nothing to propose, and what it was.
@@ -584,7 +587,7 @@ class AttachedGui:
         characters.
         """
         _call(self.url, "POST", "/api/agent/no_proposal",
-              {"title": check_title(title)})
+              {"title": check_title(title), "project": str(self.path)})
 
     def wait(self, seconds: float = 100.0) -> "list[Reply]":
         """Wait for a note or an answer from the person, and return what came.
@@ -593,10 +596,12 @@ class AttachedGui:
         after ``seconds``, which says only that the time passed.  Each is
         returned once.  At most :data:`WAIT_MAX`
         seconds: call it again to go on waiting.  The window shows the person
-        that you are waiting.
+        that you are waiting.  Raises :class:`AttachError` once they have opened
+        another project.
         """
         if not 0 <= seconds <= WAIT_MAX:
             raise ValueError(f"seconds is at most {WAIT_MAX:g}, not {seconds!r}: call "
                              "wait() again to go on waiting")
-        return _replies(_call(self.url, "GET", f"/api/agent/wait?seconds={seconds:g}",
+        return _replies(_call(self.url, "GET", f"/api/agent/wait?seconds={seconds:g}&"
+                              + urllib.parse.urlencode({"project": str(self.path)}),
                               timeout=seconds + 15.0)["items"])

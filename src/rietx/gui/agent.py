@@ -174,7 +174,7 @@ def turns(tree: "RefinementTree", head: str | None) -> list[dict]:
     """
     groups: list[list] = []
     keys: list[tuple] = []
-    proposed = _proposal_of(tree)
+    proposed = proposal_of(tree)
     for node_id in tree.order:
         node = tree.nodes[node_id]
         key = _turn_key(node, proposed)
@@ -192,7 +192,7 @@ def turns(tree: "RefinementTree", head: str | None) -> list[dict]:
             for (kind, who, _), nodes in zip(keys, groups, strict=True)]
 
 
-def _proposal_of(tree: "RefinementTree") -> dict[str, str]:
+def proposal_of(tree: "RefinementTree") -> dict[str, str]:
     """Step → the offered step it came with."""
     found: dict[str, str] = {}
     tip = None
@@ -228,7 +228,9 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
     if after is not None and at[after.id] < at[first.id]:
         after = None  # the turn ran no fit
     if (CHANNELS & settings.keys() or before is None or after is None
-            or before.state.two_theta_limits != after.state.two_theta_limits):
+            or before.state.two_theta_limits != after.state.two_theta_limits
+            # an exclusion is in no step, but it changes the count
+            or before.metrics.statistics.n_points != after.metrics.statistics.n_points):
         rwp = [None, None if after is None else after.metrics.statistics.rwp]
     else:
         rwp = [before.metrics.statistics.rwp, after.metrics.statistics.rwp]
@@ -264,4 +266,5 @@ def _fit_behind(tree, node):
 def narrower(theirs: Iterable[float], ours: Iterable[float]) -> list[float] | None:
     """The 2theta range of a curve that covers less than the fit on the screen."""
     (a, b), (lo, hi) = theirs, ours
-    return [a, b] if a > lo + 1e-6 or b < hi - 1e-6 else None
+    near = 1e-4  # a live curve's 2theta is sent rounded to 5 decimals
+    return [a, b] if a > lo + near or b < hi - near else None

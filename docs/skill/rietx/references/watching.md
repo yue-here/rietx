@@ -185,8 +185,8 @@ result, 0.0411 and 0.0613.)*
 
 **9d.11 A person has the project open in `rietx gui`: work in a copy, offer it
 back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit is
-`live.result()` and `live.report()`. Fit in `p = live.copy_project()`, never in
-their folder. Say `live.working("title")`, then
+`live.result()` and `live.report()`. Fit in `p = live.copy_project()`: only the
+window writes their folder. Say `live.working("title")`, then
 `live.propose(p, "why", title="title", settings=[...])` or `live.no_proposal("title")`.
 Read `.status`. `hold` any value
 you fixed, or their next fit frees it. Then loop on

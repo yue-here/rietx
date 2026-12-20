@@ -23,6 +23,7 @@ describe("the agent panel's one list (WP-2398)", () => {
     expect(items.map((i) => ("rows" in i ? rowsText(i.rows) : i.key))).toEqual(
       ["2 fits", "n0", "2 fits", "A smaller cell"]);
     expect(rowsText([fit(0, 0, { stopped: true })])).toBe("Fit stopped");
+    expect(rowsText([fit(0, 0, { title: "A" }), fit(1, 0, { title: "A", stopped: true })])).toBe("Fit stopped");
     // a try the agent named and never closed keeps its name, apart from the next
     expect(feed([], [], [fit(0, 1, { title: "A" }), fit(1, 1, { title: "A" }), fit(2, 1, { title: "B" })])
       .map((i) => "rows" in i && rowsText(i.rows))).toEqual(["A", "B"]);
@@ -82,5 +83,10 @@ describe("where two fits differ most (WP-2398)", () => {
     expect((a + b) / 2).toBeCloseTo(50);
     expect(differsMost(curves, { tt, delta: zero })).toBeNull();
     expect(differsMost(null, { tt, delta })).toBeNull();
+    // a synchrotron's step of 0.0005°: each channel meets itself, not its neighbour
+    const fine = Float64Array.from({ length: 400 }, (_, i) => 5 + i * 0.0005);
+    const noise = fine.map((_, i) => Math.sin(i * 7));
+    const same = { arrays: { ...curves.arrays, two_theta: fine, fitted: Int32Array.from(fine.keys()), delta: noise } } as never;
+    expect(differsMost(same, { tt: fine.map((x) => Number(x.toFixed(5))), delta: noise })).toBeNull();
   });
 });
