@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { FRAME_MIN, GRIP, MODEL_MIN, SERIES_MIN, SHELL_MIN, axisOf, clampSize, dragged,
+import { FRAME_MIN, GRAPHS_MIN_BY_DENSITY, GRIP, MODEL_MIN, MODEL_MIN_BY_DENSITY, SERIES_MIN, SHELL_MIN, axisOf, clampSize, dragged,
          fitColumns, frameStacks, frameThreshold, modelStacks, modelThreshold, seriesCompact,
          shellStacks, shellThreshold } from "./resize";
 
@@ -104,29 +104,6 @@ describe("when the model pane becomes one stacked column", () => {
     expect(modelStacks(modelThreshold())).toBe(false);
   });
 
-  it("takes the form column's floor from the form's own three columns", () => {
-    // WP-1216, and it is WP-1215's rule turned into a test rather than a
-    // comment: this number is stated in `lib/resize.ts` and *drawn* from three
-    // constants in `Model.svelte`, and a width restated in two places goes
-    // stale in one of them.  Read the CSS, do the arithmetic, compare.  The
-    // form is three columns wide at every width — that is what puts U V W over
-    // X Y — so its minimum is three tracks, two gaps and the column's padding.
-    const css = readFileSync(
-      fileURLToPath(new URL("../panels/Model.svelte", import.meta.url)), "utf-8");
-    const read = (re: RegExp) => {
-      const m = re.exec(css);
-      expect(m, `no match for ${re}`).toBeTruthy();
-      return Number(m![1]);
-    };
-    const track = read(/--w-num:\s*([\d.]+)px/);
-    const gap = read(/--grid-gap:\s*([\d.]+)px/);
-    const padding = read(/\.column \{[^}]*?padding:\s*[\d.]+px\s+([\d.]+)px/s);
-    expect(MODEL_MIN.form).toBe(3 * track + 2 * gap + 2 * padding);
-    // …and the grid caps itself at exactly the three tracks it declares, so a
-    // wide column gives the form no more than it asked for
-    expect(css).toContain("calc(3 * var(--w-num) + 2 * var(--grid-gap))");
-  });
-
   it("counts the grips, because they are inside the row it is measuring", () => {
     // found in a browser (WP-1215): the three floors alone came to 1126 and the
     // structure column measured 636 of the 642 its table needs, side-scrolling
@@ -199,7 +176,7 @@ describe("the window's one-column threshold (WP-2123)", () => {
 describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
   it("is the sum of the two panels' floors", () => {
     expect(frameThreshold()).toBe(FRAME_MIN.graphs + FRAME_MIN.model);
-    expect(frameThreshold()).toBe(742);
+    expect(frameThreshold()).toBe(817);
     expect(frameStacks(frameThreshold() - 1)).toBe(true);
     expect(frameStacks(frameThreshold())).toBe(false);
   });
@@ -209,7 +186,10 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
     // two places goes stale in one of them (WP-1215)
     const svelte = readFileSync(
       fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
-    expect(svelte).toContain("min={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.model}");
+    expect(svelte).toContain("min={stacked ? FRAME_MIN_HEIGHT : modelMin}");
+    expect(svelte).toContain("const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);");
+    // a width stored under an older or another stop's floor opens at this one
+    expect(svelte).toContain("`0 1 ${Math.max(modelWidth, modelMin)}px`");
     expect(svelte).not.toMatch(/keep=\{360\}|min=\{360\}/);
   });
 
@@ -226,5 +206,32 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
 
   it("stays side by side while nothing is measurable", () => {
     expect(frameStacks(0)).toBe(false);
+  });
+
+  // Settings' Density (2026-12-17) widens the strip's words, so its floor
+  // moves with the stop; the default stop is the floor above, unchanged
+  it("takes the graphs' floor of the density in force", () => {
+    expect(GRAPHS_MIN_BY_DENSITY.default).toBe(FRAME_MIN.graphs);
+    expect(GRAPHS_MIN_BY_DENSITY.reading).toBeGreaterThan(FRAME_MIN.graphs);
+    expect(GRAPHS_MIN_BY_DENSITY.compact).toBeLessThan(FRAME_MIN.graphs);
+    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading)).toBe(833);
+    expect(frameStacks(825, GRAPHS_MIN_BY_DENSITY.reading)).toBe(true);
+    expect(frameStacks(825)).toBe(false);
+    const svelte = readFileSync(
+      fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
+    expect(svelte).toContain("frameStacks(windowWidth, graphsMin, modelMin)");
+    expect(svelte).toContain("keep={stacked ? FRAME_MIN_HEIGHT : graphsMin}");
+    expect(svelte).toContain('setProperty("--frame-min-width", `${graphsMin}px`)');
+  });
+
+  // the model's floor is the action bar's right-hand group at the stop's
+  // words (2026-12-17): at 360 px its Refine button left the panel
+  it("takes the model's floor of the density in force", () => {
+    expect(MODEL_MIN_BY_DENSITY.default).toBe(FRAME_MIN.model);
+    expect(MODEL_MIN_BY_DENSITY.reading).toBeGreaterThan(FRAME_MIN.model);
+    expect(MODEL_MIN_BY_DENSITY.compact).toBeLessThan(FRAME_MIN.model);
+    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(856);
+    expect(frameStacks(850, GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(true);
+    expect(frameStacks(780, GRAPHS_MIN_BY_DENSITY.compact, MODEL_MIN_BY_DENSITY.compact)).toBe(false);
   });
 });

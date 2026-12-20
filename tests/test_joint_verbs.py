@@ -9,13 +9,18 @@ LaB6 pair of ``test_multi_pattern`` (about 0.1-0.3 s a fit, macOS arm64).
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 import rietx as rx
 from rietx import JointRefinement, RefinementResult
 from rietx.schemas.parametric import CoordinateTable, ParametricEquation
+from rietx.schemas.structure import BondRestraint
 from rietx.strategy.staged import RefinementPlan, Stage
+from tests.test_coordinates import synthesize_rutile
 from tests.test_multi_histogram import _cheap_joint_plan, perturbed_inputs, synthesize
+from tests.test_restraints import _joint_rutile
 
 
 @pytest.fixture(scope="module")
@@ -653,3 +658,97 @@ def test_a_verb_given_the_retired_hist_scope_refuses_naming_pattern(call):
 def test_the_pattern_spelling_of_the_same_verb_runs():
     """Positive arm: the refusal is the old scope's, not the verb's."""
     assert _ref().hold("pattern.0.instrument.zero_shift") == ["pattern.0.instrument.zero_shift"]
+
+
+# --- #1643's follow-ups: a stale esd, the restart's held rows and its stage --
+
+@pytest.mark.parametrize("edit", [
+    lambda ref: ref.set_values({"phases.0.cell.a": 4.16}),
+    lambda ref: ref.hold("pattern.0.instrument.zero_shift"),
+    lambda ref: ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]),
+    lambda ref: ref.add_variable("z", 0.0),
+])
+def test_an_edit_since_the_fit_clears_its_esds_and_refit_still_restarts(pair, edit):
+    """#1643's review, round 1 point 4: ``set_values`` left the old fit's
+    esd beside the value it wrote (cell.a moved by 0.01 Å next to an esd of
+    2.4e-6).  Every verb that edits the table clears ``result_``, as the
+    single fit's ``_invalidate_fit`` does, and ``refit()`` restarts from the
+    fit all the same."""
+    ref = _ref()
+    first = ref.fit(pair, plan=_cheap_joint_plan(), telemetry=False)
+    assert _rows(ref)["phases.0.cell.a"].esd == first.parameter("phases.0.cell.a").stderr
+    edit(ref)
+    assert ref.result_ is None
+    assert all(r.esd is None for r in ref.parameters())
+    with pytest.raises(RuntimeError, match="fit\\(\\) first"):
+        ref.report(0)
+    again = ref.refit(pair, telemetry=False)
+    assert ref.result_ is again
+    assert [s.name for s in again.stages] == ["restart"]
+    assert _rows(ref)["phases.0.cell.a"].esd == again.parameter("phases.0.cell.a").stderr
+
+
+def test_a_verb_that_changes_nothing_keeps_the_fit(pair):
+    """The positive arm: a sweep matching no held row edits nothing, so the
+    fit still describes the table."""
+    ref = _ref()
+    first = ref.fit(pair, plan=_cheap_joint_plan(), telemetry=False)
+    assert ref.unhold("phases.*") == []
+    assert ref.untie("phases.*") == []
+    assert ref.result_ is first
+
+
+def test_a_restart_after_a_hold_leaves_the_held_row_out_of_its_stage(pair):
+    """#1643's review, rounds 3 to 5: a hold since the fit made the restart
+    report ``HOLD_BLOCKED_PLAN`` about the stage ``restart``, which the caller
+    did not write.  The held row is left out of that stage and stays put."""
+    ref = _ref()
+    first = ref.fit(pair, plan=_cheap_joint_plan(), telemetry=False)
+    zero = first.parameter("pattern.0.instrument.zero_shift").value
+    ref.hold("pattern.0.instrument.zero_shift")
+    again = ref.refit(pair, telemetry=False)
+    (stage,) = again.stages
+    assert stage.blocked_by_hold == []
+    assert not [d for d in again.diagnostics if d.code == "HOLD_BLOCKED_PLAN"]
+    assert ref.fitted_instruments[0].zero_shift.value == zero
+    assert again.parameter("pattern.1.instrument.zero_shift").vary
+
+
+def test_refit_solves_at_the_closing_stages_tolerance(pair):
+    """The restart stage takes the ``ftol`` the fit's closing stage ran at,
+    as the closing stage takes its last stage's, in process and from a
+    saved result (#1643 / #1492's carried item)."""
+    stages = list(_cheap_joint_plan().stages)
+    stages[-1] = dataclasses.replace(stages[-1], ftol=1e-7)
+    ref = _ref()
+    first = ref.fit(pair, plan=RefinementPlan(stages=stages), telemetry=False)
+    assert first.stages[-1].ftol == 1e-7
+    assert ref.refit(pair, telemetry=False).stages[0].ftol == 1e-7
+    saved = RefinementResult.model_validate_json(first.model_dump_json())
+    assert _ref().refit(pair, result=saved, telemetry=False).stages[0].ftol == 1e-7
+
+
+def test_refit_restarts_at_the_fits_restraint_weight():
+    """A fit whose last stage weights its restraints at c_w = 0.25 restarted
+    at c_w = 1, the ``Stage`` default, and moved.  The restart stage takes the
+    c_w the result reports (#1643 / #1492's carried item), in process and from
+    a saved result."""
+    pattern = synthesize_rutile()
+    data = [pattern, pattern]
+    bond = BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.005)
+    plan = RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("structure", ["phases.*.atoms.*.dof.*"], restraint_weight_scale=0.25)])
+    s, instruments = _joint_rutile([bond])
+    ref = JointRefinement(s, instruments)
+    first = ref.fit(data, plan=plan, telemetry=False)
+    assert first.restraints.weight_scale == 0.25
+    again = ref.refit(data, telemetry=False)
+    assert again.restraints.weight_scale == 0.25
+    assert _max_move(first, again) < 0.01
+    saved = RefinementResult.model_validate_json(first.model_dump_json())
+    s, instruments = _joint_rutile([bond])
+    restarted = JointRefinement(s, instruments).refit(data, result=saved,
+                                                      telemetry=False)
+    assert restarted.restraints.weight_scale == 0.25
+    assert _max_move(first, restarted) < 0.01

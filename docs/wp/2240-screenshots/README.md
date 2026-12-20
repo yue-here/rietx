@@ -41,16 +41,16 @@ This page asks nothing. [WP-2240](../2240-the-peaks-and-indexing-workflow.md) is
 
 | Light | Dark |
 |---|---|
-| `gui-1-pick`<br><img src="gui-1-pick-light.png" width="420"> | <img src="gui-1-pick-dark.png" width="420"> |
-| `gui-1-pick-full`<br><img src="gui-1-pick-full-light.png" width="420"> | <img src="gui-1-pick-full-dark.png" width="420"> |
-| `gui-2-fit`<br><img src="gui-2-fit-light.png" width="420"> | <img src="gui-2-fit-dark.png" width="420"> |
-| `gui-3-index`<br><img src="gui-3-index-light.png" width="420"> | <img src="gui-3-index-dark.png" width="420"> |
-| `gui-3-index-running`<br><img src="gui-3-index-running-light.png" width="420"> |  |
-| `gui-4-judge`<br><img src="gui-4-judge-light.png" width="420"> | <img src="gui-4-judge-dark.png" width="420"> |
-| `gui-4-judge-top`<br><img src="gui-4-judge-top-light.png" width="420"> | <img src="gui-4-judge-top-dark.png" width="420"> |
-| `prototype-1-pick`<br><img src="prototype-1-pick-light.png" width="420"> | <img src="prototype-1-pick-dark.png" width="420"> |
-| `prototype-2-fit`<br><img src="prototype-2-fit-light.png" width="420"> | <img src="prototype-2-fit-dark.png" width="420"> |
-| `prototype-3-index`<br><img src="prototype-3-index-light.png" width="420"> | <img src="prototype-3-index-dark.png" width="420"> |
-| `prototype-4-judge`<br><img src="prototype-4-judge-light.png" width="420"> | <img src="prototype-4-judge-dark.png" width="420"> |
+| `gui-1-pick`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-1-pick-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-1-pick-dark.png" width="420"> |
+| `gui-1-pick-full`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-1-pick-full-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-1-pick-full-dark.png" width="420"> |
+| `gui-2-fit`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-2-fit-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-2-fit-dark.png" width="420"> |
+| `gui-3-index`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-3-index-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-3-index-dark.png" width="420"> |
+| `gui-3-index-running`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-3-index-running-light.png" width="420"> |  |
+| `gui-4-judge`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-4-judge-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-4-judge-dark.png" width="420"> |
+| `gui-4-judge-top`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-4-judge-top-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/gui-4-judge-top-dark.png" width="420"> |
+| `prototype-1-pick`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/prototype-1-pick-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/prototype-1-pick-dark.png" width="420"> |
+| `prototype-2-fit`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/prototype-2-fit-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/prototype-2-fit-dark.png" width="420"> |
+| `prototype-3-index`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/prototype-3-index-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/prototype-3-index-dark.png" width="420"> |
+| `prototype-4-judge`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/prototype-4-judge-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2240-screenshots/prototype-4-judge-dark.png" width="420"> |
 
 </details>

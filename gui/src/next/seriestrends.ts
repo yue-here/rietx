@@ -74,7 +74,7 @@ const STATS: Record<string, { name: string; unit: string | null; read: (s: { rwp
  *  fraction (`SeriesResult.qpa_trajectory` serves percent), else none. */
 export function unitOf(path: string, corpus: HelpCorpus | null): string | null {
   if (path in STATS) return STATS[path].unit;
-  if (path.startsWith("qpa.")) return "%";
+  if (/^(qpa|r_bragg|r_f)\./.test(path)) return "%";
   const entry = corpus?.parameters?.find((e) => e.paths.some((g) => fnmatch(path, g)));
   return entry?.unit ?? null;
 }

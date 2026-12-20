@@ -282,6 +282,42 @@ def test_the_hook_guard_can_actually_fail():
     assert sorted(call.lineno for call in _text_stdin_reads(ast.parse(source), source)) == [2, 3]
 
 
+_UTF8_STDOUT = 'sys.stdout.reconfigure(encoding="utf-8")'
+
+
+def _hooks_missing_utf8_output() -> list[str]:
+    """Hook scripts whose entry block leaves stdout in the locale's encoding."""
+    missing = []
+    for path in sorted((ROOT / ".claude" / "hooks").glob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        _, sep, entry = source.partition('if __name__ == "__main__":')
+        if sep and _UTF8_STDOUT not in entry:
+            missing.append(path.name)
+    return missing
+
+
+def test_every_hook_writes_utf8_whatever_the_pipe_claims():
+    """A hook's stdout is a pipe, cp1252 on Windows, and the hooks print ⚠ and
+    em dashes: the SessionStart report died on its first ⚠ with a
+    `UnicodeEncodeError` on a Windows desktop (WP-2385).  So every hook's entry
+    block reconfigures stdout, as `cli._utf8_output` does for the CLI."""
+    assert not _hooks_missing_utf8_output()
+
+
+def test_the_session_start_report_survives_an_ansi_pipe():
+    """The behaviour behind the source guard above, on any platform:
+    `PYTHONIOENCODING=cp1252` is what a Windows hook pipe claims."""
+    out = subprocess.run(
+        [sys.executable, str(ROOT / ".claude" / "hooks" / "session_start.py")],
+        capture_output=True, cwd=ROOT, stdin=subprocess.DEVNULL,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252", "CLAUDE_PROJECT_DIR": str(ROOT)},
+        timeout=120,  # a runaway guard, not a timer (tests/CLAUDE.md)
+    )
+    text = out.stdout.decode("utf-8")  # raises if the stream is not UTF-8
+    assert "scan failed" not in text, text
+    assert any(ord(c) > 127 for c in text), "nothing non-ASCII survived to assert on"
+
+
 def test_csv_writers_open_with_newline_suppressed():
     """Anything handing csv.writer output to a file must pass newline="".
 
@@ -418,24 +454,80 @@ def _writes_without_newline(source: str, *, write_text: bool) -> list[int]:
     return lines
 
 
-def test_a_fixture_generator_writes_the_bytes_it_committed():
-    """A script under ``tests/data/`` names the newline of every text file it writes.
+#: Where a text write may leave its newline to the platform: the package, which
+#: writes a user's files; the examples, teaching code writing to a temp dir;
+#: and ``docs/wp/``, the frozen scripts of past measurements.
+_PLATFORM_NEWLINE_DIRS = ("src/", "examples/", "docs/wp/")
 
-    Such a script exists to reproduce committed bytes, and ``.gitattributes``
-    keeps those bytes LF on every platform.  ``write_text`` translates each
-    ``\\n`` to ``\\r\\n`` on Windows, so a generator left to the default writes
-    a different file there.  The 2026-12-02 Windows nightly failed both cases
-    of ``test_tof_topas_synthetic.py`` on exactly this, a byte comparison of
-    ``generate.py``'s output against the vendored ``.inp``.  So here, unlike
-    the tree-wide rule above, ``write_text`` is in scope.
+
+def _repository_scripts() -> list[Path]:
+    """Every committed script outside ``_PLATFORM_NEWLINE_DIRS`` that is not a test module.
+
+    A test module writes into ``tmp_path`` and reads back what it wrote, so
+    its line ending never reaches a commit.
     """
-    offenders = [f"{path.relative_to(ROOT)}:{line}"
-                 for path in sorted((ROOT / "tests" / "data").rglob("*.py"))
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "*.py"],
+                         capture_output=True, check=False)
+    if out.returncode != 0:
+        pytest.skip(f"git ls-files could not run: {out.stderr.decode('utf-8', 'replace')}")
+    return [ROOT / name for name in out.stdout.decode("utf-8").split("\0")
+            if name and not name.startswith(_PLATFORM_NEWLINE_DIRS)
+            and not Path(name).name.startswith("test_")
+            and Path(name).name != "conftest.py"]
+
+
+def test_a_script_writes_the_bytes_it_would_commit():
+    """A script of the repository names the newline of every text file it writes.
+
+    Such scripts regenerate committed files (the WP and API indexes, the
+    validation page, the release notes, the fixtures under ``tests/data/``),
+    and ``.gitattributes`` keeps those bytes LF on every platform.
+    ``write_text`` translates each ``\\n`` to ``\\r\\n`` on Windows, so a
+    generator left to the default writes a different file there.  The
+    2026-12-02 Windows nightly failed both cases of
+    ``test_tof_topas_synthetic.py`` on exactly this, and on 2026-12-19
+    ``python -m tests.validation_matrix`` rewrote every line of
+    ``docs/VALIDATION.md`` (WP-2385).  So here, unlike the tree-wide rule
+    above, ``write_text`` is in scope.  The scope is every script, because
+    which ones write a committed file cannot be read off the code, and LF
+    costs nothing where nobody commits the output.
+    """
+    offenders = [f"{path.relative_to(ROOT).as_posix()}:{line}"
+                 for path in _repository_scripts()
                  for line in _writes_without_newline(
                      path.read_text(encoding="utf-8"), write_text=True)]
     assert not offenders, (
-        "a fixture generator writes text without newline=, so on Windows it "
-        "writes CRLF where the committed file is LF:\n  " + "\n  ".join(offenders))
+        "a script writes text without newline=, so on Windows it writes CRLF "
+        "where the committed file is LF; pass newline=\"\\n\":\n  "
+        + "\n  ".join(offenders))
+
+
+#: Committed files whose bytes are a foreign program's, where a CR may be the
+#: file's own: reader test data, the wheel's example data, and CSV, which the
+#: spec ends in CRLF.
+_CR_EXEMPT_DIRS = ("tests/data/", "src/rietx/data/")
+
+
+def test_no_committed_text_carries_a_carriage_return():
+    """Every committed text file outside the data folders is LF.
+
+    ``.gitattributes`` turns end-of-line conversion off, so what a script writes
+    is what gets committed.  A generator left to text mode writes CRLF on
+    Windows, and the next commit from there rewrites every line of its output:
+    the WP index's first Windows regeneration did, 1028 lines (WP-2385).
+    """
+    # git grep reads the tracked files of the working tree; -I skips binaries
+    out = subprocess.run(
+        ["git", "-C", str(ROOT), "grep", "-l", "-I", "-z", "-e", "\r", "--", ".",
+         *(f":!{d}" for d in _CR_EXEMPT_DIRS), ":!*.csv"],
+        capture_output=True, check=False)
+    if out.returncode not in (0, 1):  # 1 is "nothing found"
+        pytest.skip(f"git grep could not run: {out.stderr.decode('utf-8', 'replace')}")
+    offenders = [n for n in out.stdout.decode("utf-8").split("\0") if n]
+    assert not offenders, (
+        "committed text with a carriage return; a script wrote it in text "
+        "mode on Windows, so give that write newline=\"\\n\":\n  "
+        + "\n  ".join(offenders))
 
 
 def test_the_fixture_generator_guard_can_actually_fail():
