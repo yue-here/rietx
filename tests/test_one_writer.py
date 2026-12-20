@@ -51,11 +51,12 @@ class Other:
     """A python process that runs one line at a time and answers each."""
 
     LOOP = ("import sys, json\n"
+            "import os\n"
             "import rietx as rx\n"
             "from rietx import _writer\n"
             "from rietx.project import Project\n"
             "names = {'path': sys.argv[1], 'rx': rx, '_writer': _writer, 'Project': Project}\n"
-            "print('ready', flush=True)\n"
+            "print('ready', os.getpid(), flush=True)\n"
             "for line in sys.stdin:\n"
             "    try:\n"
             "        exec(json.loads(line), names)\n"
@@ -68,7 +69,11 @@ class Other:
         self.p = subprocess.Popen([sys.executable, "-c", before + self.LOOP, str(path)],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                                   encoding="utf-8")
-        assert self.p.stdout.readline().strip() == "ready"
+        ready, pid = self.p.stdout.readline().split()
+        assert ready == "ready"
+        #: the interpreter's id, which a claim records. On Windows a venv's
+        #: python.exe is a launcher, so ``self.p.pid`` is another process.
+        self.pid = int(pid)
 
     def __call__(self, code: str):
         self.p.stdin.write(json.dumps(code) + "\n")
@@ -163,7 +168,7 @@ def test_a_claim_is_refused_by_name_and_a_killed_holder_leaves_nothing_shut(rex,
                            ) as caught:
             verb()
         assert caught.value.code == "PROJECT_IN_USE"
-        assert caught.value.writer.pid == holder.p.pid
+        assert caught.value.writer.pid == holder.pid
     assert ids(rex) == ["n0000"]
     assert not list((rex / "live").iterdir())       # no run was recorded for it
 
@@ -426,11 +431,22 @@ def test_a_window_sees_a_write_that_took_no_claim(rex, window):
 
 
 def test_no_window_takes_over_a_project_a_fit_is_running_on(rex, other, tmp_path):
+    """Where the claim cannot be proven the window says so and offers Take over.
+
+    That is Windows: it has no flock, and a live process id may be another
+    program's, since ids are used again (§ The design's Windows row).
+    """
     assert other(rex)("c = _writer.hold(path, program='fit.py')") == "ok"
     session = GuiSession(state_dir=tmp_path / "state")
-    for body in ({}, {"take_over": True}):
+    with pytest.raises(GuiError) as caught:
+        session.project_open({"path": str(rex)})
+    said = caught.value.details[0]
+    assert said["running"] is True
+    assert said["sure"] is (sys.platform != "win32")
+    assert said["can_take_over"] is not said["sure"]
+    if said["sure"]:
         with pytest.raises(GuiError) as caught:
-            session.project_open({"path": str(rex), **body})
+            session.project_open({"path": str(rex), "take_over": True})
         assert caught.value.details[0]["can_take_over"] is False
     assert session.project is None
     copy = session.project_open({"path": str(rex), "copy": True})
