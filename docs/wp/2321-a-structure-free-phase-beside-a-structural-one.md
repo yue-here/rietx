@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — PONKCS landed (#1969); task 8's help entries done (#2396); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the GUI display moved to WP-2393
+Milestone: unscheduled · Status: 🔄 2026-12-20 — PONKCS landed (#1969); task 8's help entries done (#2396); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the Biso rise shown to come from the mixture data, not the protocol, its cause still open (2026-12-20); the GUI display moved to WP-2393
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -342,7 +342,9 @@ keyed by index, which a reordered phase silently breaks).
 - [ ] **Acceptance 2's TOPAS clause.** Find what raises fluorite's Biso in the
   mixtures above its pure-phase value (2026-12-04 entry, *Next* (3)), and correct
   it if it is a modelling gap. The hold of Biso at pure-phase values is settled
-  against (2026-12-19 entry).
+  against (2026-12-19 entry). *2026-12-20: background, cross-phase correlation,
+  overlap bias, {111} texture and the 111 line alone ruled out; the excess sits
+  in a few of fluorite's reflections (second 2026-12-20 entry).*
 
 ## Acceptance
 
@@ -379,6 +381,69 @@ keyed by index, which a reordered phase silently breaks).
   structure-free default), WP-0304 (Hill-Howard QPA).
 
 ## Handover log
+
+- **2026-12-20 (second session; ghostshift runner; PR #2418, measurement only)** —
+  Fluorite's displacement parameter rises in the mixtures because the mixture
+  data hold something the model lacks, and fluorite's Biso is where it lands.
+  The fitting protocol is not the cause: rebuilt with the pure-phase Biso,
+  given counting noise and refitted the same way, the mixtures give the pure
+  value back. The background and the other two phases' parameters are not the
+  cause either. The excess sits in a few of fluorite's own reflections and is
+  not a smooth function of angle, so it is not a thermal effect. Its physical
+  cause is still not found, and the TOPAS clause stays open.
+
+  *Premises checked.* The pure-phase fit and the four major mixtures reproduce
+  the 2026-12-04 numbers: pure Ca 0.529(49), F 0.726(86) Å²; mixtures Ca
+  0.608-0.638, F 0.760-0.810, Zn 0.621-0.628; `fl/zn` (fluorite's fraction
+  over zincite's, over the weighed ratio) 1.016-1.030. The 2026-12-19 ruling
+  (keep refining every Biso) stands, and nothing here was tuned to it.
+
+  *Measured* (darwin/arm64, `[dev]` venv, Python 3.12, numpy with the compiled
+  tier, a machine shared with another runner; tree `3f33e4f74`). All tables
+  are in `2321-probe/RESULTS.md` § Why fluorite's Biso rises, and
+  `2321-probe/biso_rise.py` reproduces each one. Every refinement was plotted
+  and looked at, with zooms on fluorite's 111, 220 and 422 lines. **CPD sample
+  1 is development data.**
+  - Background: the screen that measures how much of a column the background
+    could imitate gives fluorite's Ca Biso 0.062-0.069 in the mixtures and
+    0.058 pure. The warning level is 0.25. Ruled out.
+  - Correlations: fluorite's Ca Biso correlates most with its own scale (ρ
+    0.56-0.58 mixed, 0.53 pure), then its own Lorentzian strain and size
+    (|ρ| 0.26-0.33). No corundum or zincite parameter is in its top six.
+    Ruled out.
+  - Peak overlap with a correct model: five synthetic refits (1e three noise
+    seeds, 1g two) return Ca 0.521-0.545 and F 0.650-0.750 against 0.529 and
+    0.726 put in. Ruled out as a bias of the fit itself.
+  - Per-reflection obs/calc with fluorite's Biso held at the pure value: 111
+    reads 1.021-1.029 (±0.005) on all four mixtures and 1.000 pure; 331, 422
+    and 533 read 0.91-0.985; 440, 531 and 620 read near 1. The equivalent
+    missing Biso is 0.06-0.15 Å² (±0.03) mixed and −0.002(19) pure.
+  - Texture on {111}, fluorite's cleavage: a March-Dollase block along [111]
+    refines to r 1.000 on 1d and 0.92(9) on 1e, and moves Ca by ≤ 0.011.
+    Ruled out. (Started at r = 0.9: at r = 1 a cubic phase's March-Dollase
+    column is exactly zero, so a stage starting there never moves it.)
+  - 111 alone: cutting 27.6-29.0° leaves the mixtures' Ca at 0.603-0.639
+    and moves `fl/zn` by ≤ 0.007. It raises the pure fit's Ca to 0.558(55).
+    So the pure pattern's own 111 pulls its Biso down by 0.03 Å², a third of
+    the gap.
+  - Suortti roughness: degenerate with Biso on the pure pattern (ρ 0.95, esd
+    0.27 Å²), at its identity on 1e. Uninformative.
+
+  *Not done.* No code changed, so no test was added and no suite ran. CI's
+  Vale step and `tests.reader_output` ran (PR body). `/code-review` was not
+  run: the only code is the probe script under `docs/wp/`, which nothing
+  imports, and the shift's time box had run out.
+
+  Next, in order: (1) the same per-reflection table for zincite and corundum
+  on the same fits. If their high-angle lines fall the same way, the cause is
+  specimen-wide and fluorite only shows it most; if not, it is fluorite's
+  own. (2) A Le Bail or Pawley extraction of fluorite's intensities on 1d,
+  compared with the pure pattern's, which takes the structure model out of
+  the comparison. (3) The derivative-shaped residual at 111 and 220, present
+  pure and mixed, points at a peak-position or asymmetry misfit; fit the
+  mixtures with the instrument's zero, displacement and axial terms held at
+  the pure-phase fit's values. None of these needs a ruling. Whether the TOPAS
+  clause should be reworded stays Yue's (2026-12-19 entry).
 
 - **2026-12-20 (ghostshift runner; PR #2396)** — The package's own
   explanations of a fit's fields now describe a fit holding a Pawley phase or a

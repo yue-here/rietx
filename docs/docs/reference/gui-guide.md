@@ -63,7 +63,7 @@ File menu and Settings, and the action bar under the model.
 | Job | Where | How |
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
-| Set up the model | [Parameters](#parameters) | a phase band's `⋯` changes the space group or adds an atom; the instrument band's `⋯` opens `Source and geometry…` |
+| Set up the model | [Parameters](#parameters) | a phase band's space group and method change on a click; the instrument band's `⋯` opens `Source and geometry…` |
 | Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes under `Together`; stages under `Staged` |
 | Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
@@ -419,9 +419,10 @@ never move; the rest are separated against whatever else is in that phase.
 ## Parameters
 
 Every parameter the model has, grouped the way a refinement is read. Each phase
-has a band headed by its name, its space group and its crystal system, and a
-count of what is free in it. The instrument follows in a band of its own, and
-the user variables come last. The links under the filter jump to a band.
+has a band with its name, space group and crystal system, and at the right its
+method and a count of what is free. Click the space group or the method to
+change it, or elsewhere to fold the phase. The instrument
+follows in its own band, and the user variables come last. The links under the filter jump to a band.
 
 Inside a phase, single parameters such as `Scale` come first. The groups follow
 in the order a refinement frees them: `Cell`, then `Size and strain`. The atoms
@@ -534,12 +535,13 @@ Biso or a profile term. An atom's label and species are edited in its row as a
 number is, and wait for Apply. `Tab` moves from the label to the species. A
 label the phase already has, or a species with no form factor (no scattering
 length in a neutron project), is refused where you typed it. An atom added or
-removed, the geometry or the space group is offered on a menu.
+removed, or the geometry, is offered on a menu.
 
 | Where | Item | Does |
 |---|---|---|
+| a phase band | the space group | a dialog that previews what the change would invalidate; a number, part of a symbol or a crystal system (`cubic`, `mono C`) narrows its list, and so do two filters, by crystal system and by centring |
+| | the method, `Rietveld` or `Pawley` | [Switching a phase](gui-workflows.md#switching-a-phase-between-rietveld-and-pawley) |
 | a phase band's `⋯` | `Rename…` | renames the phase |
-| | `Change space group…` | a dialog that previews what the change would invalidate before it commits; typing a number or part of a symbol narrows its list of every setting, each with its crystal system |
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
 | an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
