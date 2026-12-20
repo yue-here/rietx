@@ -1,6 +1,6 @@
 # WP-2394 — The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: 🔄 2026-12-20 — four of six tasks in PR #2439; the group option's name and a time or pressure key wait on the maintainer, the raw-run wording on Mike
 Track: One file, many patterns
 Depends on: —
 Priority: P3 2026-12-19 — carried from WP-1316 at its close: no user is waiting; each task is a file the reader refuses by name today, a value it leaves out, or a test it lacks
@@ -138,6 +138,98 @@ PR #2328): that PR carries Closes #1618.
 - The NeXus format standard (NXdata, NXmonitor, NXmonochromator) — https://www.nexusformat.org.
 
 ## Handover log
+
+- **2026-12-20** — a ghostshift runner, PR #2439. The NeXus/HDF5 reader now reads three
+  kinds of file it used to refuse or read in part. A file that declares its axes the
+  pre-2014 way (`@axis=N` on each axis) reads. A rate gets a σ where the file states its
+  counting time. The wavelength and the radiation the file states are recorded, so the
+  GUI's import form no longer proposes an X-ray instrument for a neutron file. The four
+  results WP-2374 found untested now have tests. Two tasks need a name from the
+  maintainer and one a wording from Mike, so the WP stays open.
+
+  *Done:*
+  - The WP-2374 tests: a found axis 10-12 wide is refused; a 0.6-1.2 line beside a 2θ
+    axis is no Q axis; the singular in the short-`@axes` refusal; "numbered 0 to 2" on a
+    scan past a three-scan reel. Each fails with its fault planted (1607-02 to -05).
+  - Legacy `@axis=N` (`hdf5._legacy_axes`, the last arm after group and signal `@axes`).
+    The NeXus manual ("Rules for Storing Data Items") counts N from the fastest-varying
+    dimension, the last in C order; other writers count 1-based from the first. So N only
+    marks the axes, each axis's length picks its dimension, and a square block is
+    refused naming the `@axes` fix. `@primary=1` picks between two scales on one N. The
+    issue said such a file "falls to the search tier"; it was refused at the declared
+    tier ("declares a signal and no axis"), checked on main at `071899ebd`.
+  - A rate's σ (`hdf5._count_time`): an NXmonitor or NXdetector `count_time` in the
+    block's NXentry, with a unit of time, scalar or one per scan; several must agree.
+    `base.sigma_by_arithmetic` still measures it, so it is used only where every y·t is
+    whole. `sigma_by_arithmetic` takes a `no_time=` reason: the Rigaku "no scan speed"
+    text had reached hdf5, udf and Bruker files, and a stated time now reads "s per
+    point" in every format (the Rigaku test pin moved with it).
+  - The µ sign: `_norm` dropped it, so "µs" normalised to "s". An axis in µs read as an
+    assumed 2θ and a `count_time` in µs would have read as seconds. µ and μ now map to
+    `u`; `µrad` joins the radian units; the dead `"µs"` key is gone.
+  - Metadata: an NXmonochromator `wavelength` in Å (never converted) and an NXsource
+    `probe` (from `/code-review`) into the existing `wavelength` and `probe` keys.
+  - Manual (`reference/pattern-files.md`), `io/CLAUDE.md`'s hdf5 row and a release-note
+    fragment (`wp2394.new.md`) follow each.
+
+  *Review:* `/code-review high --fix` found two, both fixed: a neutron file would get an
+  X-ray pre-fill from its wavelength (the `probe` key), and `µrad` read as 2θ after the µ
+  change. Nothing declined.
+
+  *Settled by Claude, checked blind (decision-check):*
+  - Legacy `@axis`: the length decides, a square block refused. Alternatives: the
+    manual's count literally, a 1-based count from the first dimension, or refusing every
+    legacy file. The checker picked the same; it routes the square refusal to the
+    maintainer (question 3).
+  - A rate's counting time: `count_time` of NXmonitor/NXdetector, scalar or per scan,
+    measured by arithmetic. Settled by Claude under `io/CLAUDE.md` § σ. Not read: a
+    per-point time and a monitor `integral` (a monitor normalisation usually carries a
+    constant the arithmetic cannot recover). Alternatives: adding either, or nothing.
+  - The wavelength in Å only, never converted, with `probe` beside it. Settled by Claude
+    under `METADATA_KEYS`' "as the file states it" and the gpx reader's precedent. The
+    `probe` half is the checker's pick, adopted for a fact the first draft missed: the
+    import wizard reads `wavelength`. Alternative: also converting nm and keV.
+  - The no-time reason per format, and "per point". Settled by Claude under the
+    reader-output delegation (`docs/rulings.md`, 2026-11-22); "per point" is the checker's.
+  - The µ fix. Settled by Claude: the refusal of a flight-time axis is already written
+    (`io/CLAUDE.md` hdf5 row, #1548), so it is no new time-of-flight call.
+
+  *Measured:* `[dev]` venv, darwin arm64. In flight at the time of writing; the PR body
+  carries the counts.
+
+  *Forward references:* WP-2338 (the HRPT reader records a wavelength and no `probe`,
+  so an HRPT file gets the X-ray pre-fill); WP-2395 (PR #2328 edits the same unit
+  vocabulary, and must see a µs axis after this change).
+
+  *Generality:* the judge was not dispatched. The audit table is unchanged
+  (`tests.audit_delta`), and nothing added is a threshold: each rule reads a NeXus field
+  and withholds or refuses where the file is ambiguous. The one comparison of two
+  counting times is `math.isclose` at its library default.
+
+  *Questions for the maintainer:*
+  1. Task 1's keyword: a reader option naming one of several `NXdata` groups, or one of
+     the search tier's block/axis pairs. pdCIF's `block=` is the existing option that
+     selects one of several things in a file; `scan=` selects a row of the one chosen.
+     Lean: reuse `block=`, taking the group's path, since a caller already knows it from
+     pdCIF and the refusal can list the paths. A new name (`group=`, `entry=`) would be
+     NeXus's own word.
+  2. A series coordinate other than a temperature (time, pressure) has no
+     `METADATA_KEYS` entry, so it reaches only the `list_scans` labels. A new key is a
+     new public name. Lean: one key holding the coordinate as the file names it,
+     `series_coordinate`, "<name> = <value> <units>", rather than a key per quantity.
+  3. A square reel declared with legacy `@axis` is refused, since the two ways of
+     counting N put 2θ on different dimensions (DESIGN-RULES Rule 1; a new
+     ambiguous-input case on a non-magnetic reader is yours, `docs/rulings.md`). Lean:
+     keep the refusal, which names the `@axes` fix.
+
+  *Question for Mike* (time-of-flight calls, `docs/rulings.md` 2026-12-09): the wording
+  of the raw spallation-run refusal (#1446). Draft: "<file> holds raw time-of-flight
+  data (an NXevent_data group, or per-pixel detector counts with no focused NXdata).
+  rietx reads focused banks: focus the run with Mantid, save each bank with SaveGSS or
+  as FXYE, and read that file." Not built; it lands once the wording is ruled.
+
+  *Next:* the three answers above, then task 1 and the series key, each a small change
+  in `hdf5.py` beside its tests; the raw-run refusal once Mike rules the wording.
 
 - **2026-12-19** — filed at WP-1316's close (a ghostshift runner, PR #2399). No open WP
   owns the HDF5 reader, so nothing could fold: `grep -rlE "NXdata|NXmonitor|hdf5|HDF5|NeXus"
