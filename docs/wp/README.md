@@ -27,7 +27,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [1536](1536-the-structure-figure-as-an-svg.md) | The structure figure as an SVG | 2026-11-28 | P3 | [rietview](#rietview) |
 | [1537](1537-the-structure-scene-for-a-ray-tracer.md) | The structure scene for a ray tracer: POV-Ray and glTF | 2026-11-24 | P3 | [rietview](#rietview) |
 | [1812](1812-gui-textdoc-skill-and-manual-for-bodies.md) | GUI, textdoc, skill and manual for bodies | 2026-11-17 | P4 | [rigid-bodies](#rigid-bodies) |
-| [1813](1813-fragment-io.md) | Fragment I/O: XYZ, Z-matrix write, SMILES behind an extra | 2026-12-02 | P4 | [rigid-bodies](#rigid-bodies) |
+| [1813](1813-fragment-io.md) | Fragment I/O: XYZ, Z-matrix write, SMILES behind an extra | 2026-12-20 | P4 | [rigid-bodies](#rigid-bodies) |
 | [1816](1816-a-body-keeps-its-declared-bonds.md) | A rigid body keeps its declared bonds, and anti-bump checks the pairs a torsion folds | 2026-12-07 | P3 | [rigid-bodies](#rigid-bodies) |
 | [1901](1901-the-difference-fourier-map.md) | The difference-Fourier map: a missing atom shows as a peak | 2026-12-07 | P3 | [structure-solution](#structure-solution) |
 | [1910](1910-the-extinction-screen-at-a-small-cell-error.md) | The extinction screen at a small cell error, and the other centring | 2026-11-01 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
@@ -43,7 +43,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [1969](1969-an-exhaustive-search-that-ends-in-no-cell.md) | An exhaustive search that ends in no cell | 2026-10-24 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [1974](1974-the-texture-screen-says-which-order-the-misfit-needs.md) | The texture screen says which order the misfit needs | 2026-11-24 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
 | [1993](1993-nw3-satellites-at-a-real-q.md) | N-W3: satellites at a real q, to order m, with (h k l m) rows | 2026-12-07 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
-| [1995](1995-soft-restraints-in-a-joint-fit.md) | Soft restraints in a joint fit | 2026-12-13 | P2 | [parametric](#parametric) |
+| [1995](1995-soft-restraints-in-a-joint-fit.md) | Soft restraints in a joint fit | 2026-12-20 | P2 | [parametric](#parametric) |
 | [1997](1997-the-direct-space-solver-on-main.md) | The direct-space solver on main: site classes, kernels, chemistry, engine and entry point | 2026-12-07 | P2 | [structure-solution](#structure-solution) |
 | [2003](2003-the-chain-actions.md) | The chain actions: what a series decides between patterns | 2026-12-20 | P2 | [generality](#generality-the-audits) |
 | [2004](2004-the-fitreport-reasons-for-the-caller.md) | The FitReport reasons for the caller: its gates, actions and thresholds | 2026-12-20 | P2 | [generality](#generality-the-audits) |
@@ -63,7 +63,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md) | The QPA record says what its fraction rests on, and QPA at given values has a route | 2026-12-14 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) | The result records its fit range, and what lies outside it | 2026-11-09 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2084](2084-lab6-has-two-minima-in-the-widths.md) | The SRM 660c protocol has two minima in the Gaussian widths, and the shipped start reaches the shallower | 2026-12-07 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
-| [2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md) | A joint fit has the verbs a single fit has | 2026-12-13 | — | [parametric](#parametric) |
+| [2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md) | A joint fit has the verbs a single fit has | 2026-12-20 | — | [parametric](#parametric) |
 | [2140](2140-every-atom-is-named-by-its-unique-label.md) | Every atom is named by its unique label | 2026-12-11 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2146](2146-the-facility-iparm-files-read-with-their-repairs-recorded.md) | The ISIS iparm files read, with each repair recorded | 2026-12-04 | P3 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2155](2155-a-peak-equation-reads-a-table.md) | A peak equation reads a table the user supplied | 2026-12-13 | P2 | [parametric](#parametric) |
@@ -85,10 +85,9 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 2026-12-13 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 | [2358](2358-one-preset-calibrates-every-instrument.md) | One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it | 2026-12-09 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-20 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
-| [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-18 | P2 | [gui-overhaul](#gui-overhaul) |
+| [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-20 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-20 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
-| [2390](2390-an-agent-offers-its-work-to-an-open-window.md) | An agent offers its work to an open window | 2026-12-19 | — | [agent-access](#agent-access) |
 
 ## Next, by priority
 
@@ -102,6 +101,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2348](2348-the-strain-arm-finds-a-planted-anisotropy-on-many-reflections.md) | The strain arm finds a planted anisotropy on many reflections | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2369](2369-the-geometry-picked-plan-after-its-first-cut.md) | The geometry-picked plan after its first cut: joint fits, importers and the open questions | P2 | — | [generality](#generality-the-audits) |
+| [2403](2403-every-gui-route-asks-for-a-key.md) | Every GUI route asks for a key | P2 | — | [agent-access](#agent-access) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -452,7 +452,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1810](1810-hydrogens-riding-on-a-body.md) | Hydrogens riding on a body, CIF flags | ✅ 2026-10-23 | — | [1805](1805-the-rigid-body.md) ([1806](1806-first-public-case-acridine-form-ix.md) soft) |
 | [1811](1811-bodies-in-a-series.md) | Bodies in a series | ⬜ | P3 | [1805](1805-the-rigid-body.md), [1333](1333-a-series-survives-one-pattern.md) |
 | [1812](1812-gui-textdoc-skill-and-manual-for-bodies.md) | GUI, textdoc, skill and manual for bodies | 🔄 2026-11-17 | P4 | [1805](1805-the-rigid-body.md) |
-| [1813](1813-fragment-io.md) | Fragment I/O: XYZ, Z-matrix write, SMILES behind an extra | 🔄 2026-12-02 | P4 | [1802](1802-the-fragment-type.md) |
+| [1813](1813-fragment-io.md) | Fragment I/O: XYZ, Z-matrix write, SMILES behind an extra | 🔄 2026-12-20 | P4 | [1802](1802-the-fragment-type.md) |
 | [1814](1814-refinable-z-matrix-internals.md) | Refinable internal geometry: Z-matrix lengths, angles and dihedrals | ✅ 2026-12-08 | — | [1815](1815-derived-geometry-torsions-and-a-request-form.md), [1805](1805-the-rigid-body.md) |
 | [1815](1815-derived-geometry-torsions-and-a-request-form.md) | Derived geometry: torsions, a request form, one table every writer reads | ✅ 2026-11-02 | — | [1804](1804-the-derived-block.md) |
 | [1816](1816-a-body-keeps-its-declared-bonds.md) | A rigid body keeps its declared bonds, and anti-bump checks the pairs a torsion folds | 🔄 2026-12-07 | P3 | [2144](2144-the-anti-bump-same-body-skip-under-a-torsion.md) ([1814](1814-refinable-z-matrix-internals.md) soft) |
@@ -512,10 +512,10 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1325](1325-parametric-series.md) | Parametric series: a parameter as a function of each pattern's coordinates | ✅ 2026-11-12 | — | — ([1119](1119-named-variables.md) soft) |
 | [1964](1964-a-parametric-equation-the-user-writes.md) | A parametric equation the user writes | ✅ 2026-11-06 | — | [1804](1804-the-derived-block.md) ([1325](1325-parametric-series.md), [2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md) soft) |
 | [1965](1965-a-parametric-equation-declared-by-condition-and-glob.md) | A parametric equation declared by condition and glob | ✅ 2026-11-16 | — | [1325](1325-parametric-series.md) ([1964](1964-a-parametric-equation-the-user-writes.md) soft) |
-| [1995](1995-soft-restraints-in-a-joint-fit.md) | Soft restraints in a joint fit | 🔄 2026-12-13 | P2 | [1964](1964-a-parametric-equation-the-user-writes.md) |
+| [1995](1995-soft-restraints-in-a-joint-fit.md) | Soft restraints in a joint fit | 🔄 2026-12-20 | P2 | [1964](1964-a-parametric-equation-the-user-writes.md) |
 | [2101](2101-the-parametric-surface-as-it-stands-in-the-manual.md) | The parametric surface as it stands, in the manual | ✅ 2026-11-19 | — | — |
 | [2102](2102-a-joint-fit-takes-a-planspec.md) | A joint fit takes a PlanSpec | ✅ 2026-11-05 | — | — |
-| [2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md) | A joint fit has the verbs a single fit has | 🔄 2026-12-13 | — | — ([2102](2102-a-joint-fit-takes-a-planspec.md), [2081](2081-how-a-series-holds-what-the-setup-fixes.md) soft) |
+| [2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md) | A joint fit has the verbs a single fit has | 🔄 2026-12-20 | — | — ([2102](2102-a-joint-fit-takes-a-planspec.md), [2081](2081-how-a-series-holds-what-the-setup-fixes.md) soft) |
 | [2104](2104-a-parametric-cell-in-a-le-bail-or-pawley-joint-fit.md) | A parametric cell in a Le Bail or Pawley joint fit | ✅ 2026-11-13 | — | — ([1325](1325-parametric-series.md), [1964](1964-a-parametric-equation-the-user-writes.md) soft) |
 | [2106](2106-an-equation-fitted-to-a-series-trajectory.md) | An equation fitted to a series trajectory | ⬜ | P2 | [1964](1964-a-parametric-equation-the-user-writes.md) |
 | [2107](2107-an-equation-over-a-reflection.md) | An equation over a reflection | ✅ 2026-11-22 | — | [1964](1964-a-parametric-equation-the-user-writes.md) |
@@ -571,7 +571,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2253](2253-the-last-four-panes-at-one-type-size.md) | The last four panes at one type size, and the Console's calls in every code colour | ✅ 2026-12-17 | — | — |
 | [2329](2329-absent-lines-as-tick-indices-and-an-overrule-kept.md) | The candidate check's absent lines as tick indices, and an overrule the refits keep | ✅ 2026-12-02 | — | — |
 | [2376](2376-a-series-saved-with-its-project.md) | A series saved with its project | ✅ 2026-12-19 | — | — ([2243](2243-the-series-workflow.md) soft) |
-| [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 🔄 2026-12-18 | P2 | [2214](2214-the-gui-rebuild-plan-and-inventory.md), [2243](2243-the-series-workflow.md) |
+| [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 🔄 2026-12-20 | P2 | [2214](2214-the-gui-rebuild-plan-and-inventory.md), [2243](2243-the-series-workflow.md) |
 | [2379](2379-the-gui-rulebooks-visual-rules-move-to-the-style-guide.md) | The GUI rulebook's visual rules move to the style guide | ✅ 2026-12-17 | — | — |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 🔄 2026-12-20 | P3 | — |
 | [2386](2386-the-start-screen.md) | The start screen keeps the examples in view | ✅ 2026-12-19 | — | [2131](2131-the-start-screen-and-new-project.md), [2378](2378-the-gui-swap.md) |
@@ -580,6 +580,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2389](2389-the-run-controls.md) | The run controls: what Refine runs, the plan in the text, and what a run leaves on screen | ✅ 2026-12-19 | — | — |
 | [2393](2393-the-rietveld-pawley-switch.md) | The Rietveld/Pawley switch, and the structure it brings back | ✅ 2026-12-20 | — | — ([2321](2321-a-structure-free-phase-beside-a-structural-one.md), [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) soft) |
 | [2399](2399-the-space-group-dialogs-filters.md) | The space-group dialog filters by crystal system and centring | ✅ 2026-12-20 | — | — |
+| [2406](2406-make-current-and-undo-redraw-the-fit-they-land-on.md) | Make current and ⌘Z redraw the fit they land on | ⬜ | P3 | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
 
@@ -596,8 +597,13 @@ Not started and rated P1 or P2. The rest are in the tables below.
 
 | WP | Title | Status | Priority | Depends on |
 |---|---|---|---|---|
-| [2390](2390-an-agent-offers-its-work-to-an-open-window.md) | An agent offers its work to an open window | 🔄 2026-12-19 | — | — |
+| [2390](2390-an-agent-offers-its-work-to-an-open-window.md) | An agent offers its work to an open window | ✅ 2026-12-20 | — | — |
 | [2392](2392-approval-and-auto-modes.md) | The person chooses whether an agent's proposal waits for them | ✅ 2026-12-19 | — | — |
+| [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) | An attached agent reads what the person is looking at | ⬜ | P3 | #2413 |
+| [2402](2402-a-proposal-names-the-agent-that-made-it.md) | A proposal names the agent that made it | ⬜ | P3 | #2413 |
+| [2403](2403-every-gui-route-asks-for-a-key.md) | Every GUI route asks for a key | ⬜ | P2 | — |
+| [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | ⬜ | P3 | [2403](2403-every-gui-route-asks-for-a-key.md), #2413 ([2402](2402-a-proposal-names-the-agent-that-made-it.md) soft) |
+| [2405](2405-command-line-verbs-for-an-open-window.md) | Command-line verbs for an open window | ⬜ | P4 | — |
 
 ## <a id="unscheduled"></a>Unscheduled
 

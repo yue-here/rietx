@@ -271,8 +271,8 @@ Rulings that are now design rules or CLAUDE.md rules. The rule's text is the aut
   established programs. Rule 5, *Structure-free fitting*.
 - 2026-11-19 to 2026-11-27: arithmetic accuracy sufficient for users, judged by the other
   programs, read in esd. Rule 5, *Arithmetic accuracy*.
-- 2026-11-21: an input that leaves a choice open is surfaced, never settled by which reading
-  most files mean. Rule 1.
+- 2026-11-21 and 2026-12-20 for a CIF (WP-1452): an input that leaves a choice open is
+  surfaced, never settled by which reading most files mean. Rule 1.
 - 2026-11-27: a convention found wrong is changed everywhere in one change. Rule 5,
   *Convention*.
 - 2026-10-18: every heuristic has a row in `rietx._audit`. Root CLAUDE.md § Invariants.
