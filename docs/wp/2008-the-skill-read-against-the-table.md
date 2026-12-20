@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-19 — abstention.md's verdict rows cut to what the package does not say (PR #2394); kind (d) in judging, history and batch next
+Milestone: generality · Status: 🔄 2026-12-20 — claimed by ghostshift runner (GUAIGUAI-7194-9db21f): task 3, kind (d) rows of batch.md
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
