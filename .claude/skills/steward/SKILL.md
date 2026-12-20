@@ -75,9 +75,10 @@ then fix, then show the same command passing.
 
 ### 3. Review comments
 
-The harness's rules hold as written; one addition. `/pr-review` is the
+The harness's rules hold as written; two additions. `/pr-review` is the
 maintainer's bench: a review it posts on this PR is a human-directed one, so
-its asks are this session's to answer on the thread.
+its asks are this session's to answer on the thread. A design call met in a
+thread goes through `docs/rulings.md`'s funnel before the answer.
 
 ## What a fix commit carries
 
