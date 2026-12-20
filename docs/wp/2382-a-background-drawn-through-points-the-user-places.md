@@ -607,6 +607,13 @@ npm --prefix gui test && npm --prefix gui run check
   *Next*: `Refinement.edit`'s hold carry for a renumbered point (the 2026-12-18 entry's code
   review); the FullProf reader item waits for a FullProf instrument builder.
 
+- **2026-12-20** (ghostshift close-batch, PR #PRNUM) — The 2026-12-18 entry below names no
+  PR. Its work is PR #2364, merged on 2026-12-18 as `28425f3ec` (head `a1bb281b5`). The log is
+  append-only, so this entry adds the number and leaves that entry as written. It sits here,
+  out of date order, because a runner holds this WP on branch `wp2382-hold-carry` and will
+  prepend its own entry at the top; two entries there would conflict. Nothing else in the WP
+  moved. *Next:* unchanged from the 2026-12-19 entry.
+
 - **2026-12-18 (ghostshift runner, MacBook-Air-9db21f)** — A user can now draw the background
   by hand: place points on the pattern, and the fit refines a height at each one, along a
   natural cubic spline or straight lines. Each height can be held instead, and the report then
