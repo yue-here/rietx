@@ -48,8 +48,8 @@ export function curveColors(read: (name: string) => string): {
     diff: pick("--plot-diff", "#6b6259"),
     // the last fit while a preview is drawn over it (WP-2218)
     last: pick("--plot-last", "#849499"),
-    // a node the History tab compares, dashed (WP-2211)
-    compare: pick("--plot-compare", "#403a35"),
+    // another fit than the last one: a compared step, or an agent's (WP-2398)
+    compare: pick("--plot-compare", "#7a3fc9"),
     zero: pick("--plot-zero", "#cfcfcf"),
     // The peak layer's two (WP-1210).  It had none: the markers took `--accent`
     // and the fitted curve `--bad`, which on the light theme *are* `--plot-diff`

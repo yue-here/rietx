@@ -969,13 +969,9 @@ def test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched(
         assert Path(boot["project"]) != project.path
         assert Path(boot["project"]).name == project.path.name
         assert Path(boot["scratch_of"]) == project.path
-        # The copy carries the source's history and then grows: `Project.open`
-        # appends a head annotation before any verb runs, which is the whole
-        # reason a copy has to exist. That the extra bytes are *here* and not
-        # in the source is the feature, asserted rather than described.
+        # the copy carries the source's history, and opening it adds nothing
         copied = (Path(boot["project"]) / "history.jsonl").read_bytes()
-        assert copied.startswith(log.read_bytes())
-        assert len(copied) > len(log.read_bytes())
+        assert copied == log.read_bytes()
         served = urllib.request.urlopen(boot["url"], timeout=20).read()
         assert served
     finally:
