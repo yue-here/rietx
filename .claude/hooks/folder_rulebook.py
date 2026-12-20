@@ -163,7 +163,7 @@ def unseen(keys: list[str], session_id: str, state_dir: Path) -> list[str]:
     if new:
         try:
             store.parent.mkdir(parents=True, exist_ok=True)
-            with store.open("a", encoding="utf-8") as fh:
+            with store.open("a", encoding="utf-8", newline="\n") as fh:
                 fh.writelines(k + "\n" for k in new)
         except OSError:
             pass
