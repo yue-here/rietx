@@ -166,3 +166,89 @@ value (−1.612, recalled, not checked; rietx's Cromer-Liberman table gives
 **1h.** 1g and 1h were weighed to nearly one composition. In every PONKCS
 variant 1h's corundum reads 0.31-0.36 wt % lower than 1g's, and 1h is the one
 mixture outside ±0.35 once the Biso are held. Fig. 4 has no 1h point.
+
+## Why fluorite's Biso rises (2026-12-20)
+
+Measured by `biso_rise.py` beside this file, on `origin/main` at `3f33e4f74`,
+macOS arm64, Python 3.12, the worktree's `[dev]` venv, numpy backend with the
+compiled tier on, on a machine shared with another runner. The protocol is the
+suite's, dispersion on. "Pure" is fluorite's own pattern, `fluorite.prn`.
+
+**The premise reproduces.** Pure fluorite: Ca 0.529(49), F 0.726(86) Å², as on
+2026-12-04. Mixtures:
+
+| | 1d | 1e | 1g | 1h |
+|---|---|---|---|---|
+| Ca Biso (Å²) | 0.628(47) | 0.608(59) | 0.623(51) | 0.638(61) |
+| F Biso (Å²) | 0.810(85) | 0.760(106) | 0.775(92) | 0.780(110) |
+| Zn Biso (Å²) | 0.621(50) | 0.627(79) | 0.628(40) | 0.625(54) |
+| `fl/zn` | 1.017 | 1.028 | 1.016 | 1.030 |
+
+**Not the background.** The background-absorption screen (R² of a column on
+the background's span; the warning fires at 0.25) gives fluorite's Ca Biso
+0.062-0.069 in the mixtures and 0.058 in the pure fit. F's is 0.003-0.005 in
+both. The background can imitate almost none of either column, and no more in
+a mixture than alone.
+
+**Not a correlation with another phase.** The six largest correlations of
+fluorite's Ca Biso are with fluorite's own parameters and the background: its
+scale (ρ 0.56-0.58 in the mixtures, 0.53 pure), its Lorentzian strain (−0.30 to
+−0.33) and size (0.26-0.28), then background terms (|ρ| ≤ 0.14). No corundum
+or zincite parameter is among them.
+
+**Not peak overlap in a correct model.** Each mixture's fitted model was
+rebuilt with fluorite's Biso set to the pure values, given Poisson noise, and
+refitted with the same protocol from the same start. Five refits (1e seeds 1-3,
+1g seeds 1-2) return Ca 0.521-0.545 and F 0.650-0.750 against the 0.529 and
+0.726 put in. So the protocol recovers fluorite's Biso through the overlap
+without a bias of the size seen. The real mixtures carry something the model
+lacks, and fluorite's Biso absorbs it. Note the esd: 0.019 on the synthetic
+patterns against 0.059 on the real 1e, so the real data's misfit inflates it
+threefold.
+
+**Where it sits in the pattern.** With fluorite's Biso held at the pure value,
+fluorite's integrated obs/calc per reflection (window −0.35 to +0.6° about
+Kα1; rows where fluorite carries over 80 % of the calculated Bragg intensity):
+
+| hkl | 2θ | pure (Biso free) | 1d | 1e | 1g | 1h |
+|---|---|---|---|---|---|---|
+| 111 | 28.3 | 1.000 | 1.022 | 1.023 | 1.021 | 1.029 |
+| 220 | 47.0 | 1.016 | 1.009 | 1.009 | 1.006 | 1.000 |
+| 311 | 55.8 | 1.003 | 0.996 | 0.991 | 0.996 | 1.010 |
+| 331 | 75.8 | 1.004 | 0.954 | 0.985 | 0.932 | 0.970 |
+| 422 | 87.4 | 1.007 | 0.961 | 0.968 | 0.955 | 0.964 |
+| 511/333 | 94.2 | 0.999 | 0.986 | 0.991 | 1.010 | 1.043 |
+| 440 | 105.8 | 0.947 | 1.003 | 1.019 | 1.039 | 1.008 |
+| 531 | 113.0 | 1.028 | 1.019 | 1.016 | 1.023 | 1.010 |
+| 620 | 126.2 | 1.008 | 0.994 | 1.035 | 1.006 | 0.998 |
+| 533 | 135.2 | 0.992 | 0.928 | 0.943 | 0.923 | 0.907 |
+
+Each ratio's counting esd is 0.004-0.005 at 111 and 0.01-0.03 elsewhere. A
+weighted line through ln(obs/calc) against s² gives the Biso the held fit
+lacks: 0.06-0.15 Å² on the four mixtures, ±0.024-0.030, and −0.002 ± 0.019 on
+the pure pattern. The excess is not smooth in s². 111 reads 2-3 % strong on
+every mixture, and 331, 422 and 533 read 3-9 % weak, while 440, 531 and 620
+sit near 1.
+
+**Not {111} texture.** Fluorite cleaves on {111}, so a March-Dollase block
+along [111] was refined last, started at r = 0.9 (at r = 1 its column is zero
+for a cubic phase, since the first-order term averages out over the cubic
+orbit). It returns r 0.97(30) pure, 1.000 on 1d and 0.92(9) on 1e, and moves
+Ca by at most 0.011 Å².
+
+**Not 111 alone.** Cutting fluorite's 111 region (27.6-29.0°) leaves the
+mixtures' Ca at 0.603-0.639 and `fl/zn` within 0.007 of the uncut fit. It
+raises the pure fit's Ca to 0.558(55) and F to 0.764(94). So the pure
+pattern's 111 pulls its own Biso down by 0.03 Å², a third of the gap.
+
+**Uninformative.** Suortti roughness on the pure pattern correlates with Ca
+Biso at ρ 0.95 and takes its esd to 0.27 Å². On 1e it refines to its identity
+(b = 0) and leaves Ca at 0.608.
+
+**What this says.** The rise is a property of the mixture data, not of the
+protocol, the background, or another phase's parameters. It sits in a few of
+fluorite's reflections, in a pattern that is not a smooth function of s². The
+zoomed 111 and 220 lines show a derivative-shaped residual (calc left of obs
+on the low-angle flank) on the pure pattern and on 1d alike, so a peak-position
+or asymmetry misfit is present in both. Its mechanism is still not
+established.
