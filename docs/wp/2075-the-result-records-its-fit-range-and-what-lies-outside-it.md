@@ -1,6 +1,6 @@
 # WP-2075 — The result records its fit range, and what lies outside it
 
-Milestone: unscheduled · Status: 🔄 2026-11-09 — tasks 1-4, 6 and 7 landed in PR #1480; task 5 and three rulings wait on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-15 — tasks 1-4, 6 and 7 landed in PR #1480; task 5 (only if ruled) and the window keyword task are left
 Track: What fires, and what stays silent
 Depends on: — (2005 soft: `LOW_ANGLE_UNMODELLED`'s retext points at this field)
 Priority: P3 2026-10-31 — a fact the result says less about than it could: the caller chose the cut, but after it nothing in the result says a cut happened or what it removed (42 % of the counts on the issue's planted case, 22.5 % on SRM 1976a)
@@ -196,9 +196,13 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
   1. The keyword task, and with it the question the maintainer's round 4 attached to it: once
      `d_limits` exists, a caller on a 2θ scan can ask for the window in Å, while
      `FitRange.limits_requested` is documented in degrees 2θ. The task should say what the field
-     holds then, before 1.14 is cut, while `fit_range` is unreleased and a rename needs no
-     migration. The addendum on #2174 asks that the request and the realised edges both be
-     recorded, which this record's `limits_requested` and `limits_applied` already are on a scan.
+     holds then. 1.14.0 shipped on 2026-12-16 with `FitRange` at schema 0.63, so the field is
+     now stored in saved results, and a rename or a change to its unit is a change to a shipped
+     field. A rename moves the schema number, and a result saved at 0.63 must still load with
+     its old key read under the new name, as `results._fold_renamed` does for earlier renames.
+     Whether to rename it is the maintainer's question and stays open.
+     The addendum on #2174 asks that the request and the realised edges both be recorded, which
+     this record's `limits_requested` and `limits_applied` already are on a scan.
   2. Then the record on a bank. With `tof_limits` in place, a bank's window has a stated unit,
      so `fit_range` could be recorded on the bank's own axis rather than left `None` (#1481).
   3. Task 5, only if ruled.
