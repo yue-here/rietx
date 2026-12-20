@@ -39,6 +39,9 @@ export interface HowRan {
 
 export interface RunState {
   state: "idle" | "running" | "cancelling";
+  /** set once another program has the open project, or changed it, and this
+   *  window has stopped saving to it (WP-2397): `next/inuse.ts`'s facts */
+  stopped?: any;
   run: {
     kind: string | null;
     /** the stage's name, for a run of one stage */

@@ -23,12 +23,12 @@ export const METHODS: { method: Method; label: string }[] = [
   { method: "pawley", label: "Pawley" },
 ];
 
-const WORDS: Record<PhaseMethod["method"], string> = {
+export const METHOD_WORDS: Record<PhaseMethod["method"], string> = {
   rietveld: "Rietveld", pawley: "Pawley", lebail: "Le Bail", extracted: "Extracted intensities",
 };
 
 /** The word a phase's band carries, which opens the menu that changes it. */
-export const methodWord = (m: PhaseMethod | undefined): string => (m ? WORDS[m.method] : "");
+export const methodWord = (m: PhaseMethod | undefined): string => (m ? METHOD_WORDS[m.method] : "");
 
 /** The menu's radio rows for one phase. A choice the phase cannot take is
  *  greyed with the server's reason; `wait` holds every row back. */

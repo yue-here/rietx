@@ -3379,16 +3379,27 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
         # ``…_ONSET_UNRESOLVED`` at ``warning``.  The one code used to raise
         # at a level computed between the two.
         if onset.x is not None:
+            # a support bracket, never a located transition (#1075 question 3,
+            # ruled 2026-11-25): for a continuous transition the moment drops
+            # below the support cut before it vanishes, so only the supported
+            # end bounds the transition
+            supported = 0 if onset.sense == "falls" else 1
             message = (
-                f"{name}: the moment stops being supported between "
+                f"{name}: the moment loses support between "
                 f"{onset.bracket_labels[0]} and {onset.bracket_labels[1]} "
                 f"({series.x_label} {onset.bracket[0]:g} → "
-                f"{onset.bracket[1]:g}), so the onset is "
+                f"{onset.bracket[1]:g}), a support bracket at "
                 f"{onset.x:g} ± {onset.x_esd:g}. The bracket is set by the "
                 f"spacing of the patterns.")
             spans = onset.note.partition(". The bracket spans ")[2]
             if spans:
                 message += " The bracket spans " + spans.partition(". ")[0] + "."
+            message += (
+                f" It marks where the moment drops below detection, not a "
+                f"located transition: for a continuous transition the last "
+                f"supported pattern, {onset.bracket_labels[supported]} "
+                f"({onset.bracket[supported]:g}), bounds it, and the "
+                f"transition lies beyond it.")
             unquotable = onset.bracket_verdicts_final is False
             # an unquotable bracket points at the row that says why, as the
             # fold does; running the reverse chain cannot finish this one's fit
@@ -3443,8 +3454,10 @@ _OPEN_THE_SWITCHES = ("Open the patterns either side of each switch, and check "
 _SEE_UNRESOLVED = ("Read the SEQUENTIAL_MOMENT_ONSET_UNRESOLVED row on this "
                    "site before quoting the bracket.")
 
-_QUOTE_THE_BRACKET = ("Quote the bracket, with half the pattern spacing as "
-                      "its uncertainty.")
+_QUOTE_THE_BRACKET = ("Quote the bracket as where the moment loses support, "
+                      "with half the pattern spacing as its uncertainty, not "
+                      "as the ordering temperature: its supported end bounds "
+                      "the transition.")
 
 
 _RAISE_MAX_ITER = "Raise the moment stage's max_iter and re-run."
@@ -3462,9 +3475,6 @@ _SEE_UNCHECKED = ("Read the SEQUENTIAL_MOMENT_ONSET_UNCHECKED row on this "
 
 _SEE_FORWARD_ROWS = ("Read the forward series' onset rows on this site, "
                      "which compare this bracket with the forward chain's.")
-
-_NOT_CROSS_CHECKED = ("The backward chain gave no verdict, so this bracket "
-                      "was not cross-checked against it.")
 
 _COMPARE_CHAINS = (
     "Compare the two chains' magnetic rows pattern by pattern "
@@ -3550,15 +3560,15 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
         if _no_verdict(other):
             # A check that could not run leaves the reader no worse off than
             # not asking for it (#1411 item 8): the forward rows keep their
-            # own level, the bracket gains that it went unchecked, and the
-            # reason is an ``info`` row of its own.  Advice never asks for
-            # the run that just ran (amended 2026-11-18), so a quotable
-            # bracket's "run direction='both'" points at that row instead.
+            # own level and message, and the reason is an ``info`` row of its
+            # own.  Advice never asks for the run that just ran (amended
+            # 2026-11-18), so a quotable bracket's "run direction='both'"
+            # points at that row instead, which carries the fact; the message
+            # no longer repeats it (#1410 review, follow-up 2).
             if bracket is not None:
-                update = {"message": f"{bracket.message} {_NOT_CROSS_CHECKED}"}
-                if bracket.suggestion == _RUN_BOTH:
-                    update["suggestion"] = _SEE_UNCHECKED
-                out_site.append(bracket.model_copy(update=update))
+                out_site.append(bracket if bracket.suggestion != _RUN_BOTH else
+                                bracket.model_copy(
+                                    update={"suggestion": _SEE_UNCHECKED}))
             if unresolved is not None:
                 out_site.append(unresolved)
             name = by_site[site].atom or site
@@ -3717,8 +3727,9 @@ def _fold_onset(mine, other) -> tuple[bool, str, str]:
     # is not agreement: the two chains disagree about which side it is
     same_side = mine.sense == other.sense
     if overlap and same_side and not early:
-        return (True, text + ". It overlaps the forward bracket, so the onset "
-                             "is the data's.", _QUOTE_THE_BRACKET)
+        return (True, text + ". It overlaps the forward bracket, so both "
+                             "chains place the loss of support in the same "
+                             "place.", _QUOTE_THE_BRACKET)
     if overlap and not same_side:
         side = {"falls": "below", "rises": "above"}
         return (False, text + (
