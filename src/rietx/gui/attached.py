@@ -203,6 +203,9 @@ def attach(project: str | Path | None = None, *,
                      in (wanted.name, wanted.name + PROJECT_SUFFIX)]
     else:
         named = servers
+    if len(named) > 1:
+        # a window whose project another took over still shows it (WP-2397)
+        named = [s for s in named if not s.get("taken_over")] or named
     if len(named) == 1:
         return AttachedGui._read(named[0]["url"])
     listing = "".join(f"\n  {s['project']}  ({s['url']})" for s in servers)
@@ -406,6 +409,7 @@ class AttachedGui:
         later script goes on with ``Project.open(path)``.  Nothing done in it
         reaches the window until :meth:`propose`.
         """
+        from .._writer import WRITER_FILE
         from ..project import EXPORTS_DIR, HISTORY_FILE, LIVE_DIR, Project
 
         root = Path(tempfile.mkdtemp(prefix="rietx-copy-") if into is None else into)
@@ -414,7 +418,7 @@ class AttachedGui:
             raise ValueError(f"{dest} is in the person's own folder; pass another "
                              "`into`")
         shutil.copytree(self.path, dest, ignore=shutil.ignore_patterns(
-            LIVE_DIR, EXPORTS_DIR, "series",
+            LIVE_DIR, EXPORTS_DIR, "series", f"{WRITER_FILE}*",
             # `Project.save`'s, gone again before it could be copied
             "*.json.tmp"))
         # a run in the window may be appending a step: keep the whole lines

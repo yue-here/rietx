@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-19 — the workflow and both test suites run on Windows, the fast suite in ~15 min; the desktop app starts and archives a session in a worktree; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
+Milestone: unscheduled · Status: 🔄 2026-12-20 — the workflow and both test suites run on Windows, the jax rows included, and every script writes LF; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
 Track: The repo's own process
 Depends on: —
 
@@ -71,7 +71,8 @@ threshold or automatic action to the package.
 
 - Live-session detection *on* Windows. No supported call reads another process's cwd there,
   and Claude Code's `~/.claude/sessions/<pid>.json` records no cwd. This WP makes the probe
-  say it could not look.
+  say it could not look. *Superseded in part 2026-12-20:* the session files of Claude Code
+  2.1.353 do carry a `cwd`, so detection is now an open task below rather than a non-goal.
 - Upgrading the machine's Git (2.38+ is needed by `tests/merge_replay.py`'s
   `merge-tree --write-tree`); that is the machine's, not the repo's.
 - The parallel-load failures seen once (three `test_examples.py` guide scripts and the
@@ -89,11 +90,40 @@ threshold or automatic action to the package.
   the page's own modifier glyph, date fixture logs apart and pin Menlo metrics only on a Mac; `rietx watch` sends the
   log's inode as a string; the rest is § Found by the browser tests
 - [x] The desktop app starts a session on Windows: the two worktree hooks, which the app runs itself through no
-  POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR`
+  POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR` (both take the
+  exec form since 2026-12-20, task below)
 - [x] A parallel run starts one BLAS thread per test worker, as it already does for the compiled kernels: 24
   workers each starting 24 OpenBLAS threads made the fast suite's slowest files run 10-20x their CI time
 - [x] Archiving a session on Windows removes its worktree: the remove hook retries for 20 s, and once git has
-  dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself
+  dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself. *Superseded in part
+  2026-12-20:* in the app it never did. The hook read the tree from the payload's `cwd`, which the app sets to
+  the main checkout, so it asked git to remove the main checkout, and git refused
+- [x] The worktree hooks work wherever each host starts them (two review findings on PRs #2373 and #2374, both real
+  for `WorktreeRemove`): both take the exec form with `${CLAUDE_PROJECT_DIR}`, so a folder inside the tree cannot
+  lose the script; the remove hook reads `worktree_path`, moves to the main checkout before deleting, so its own
+  process no longer holds the tree on Windows, and does not wait on a parent that started it inside the tree
+- [x] The jax rows run on Windows: `conftest.py` turns jax's on-disk compilation cache off there, since writing an
+  entry overflows the interpreter's stack and kills the process
+- [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API
+  list, the release notes, the alarm pin, the Vale vocabulary, the form-factor table and the theme's stylesheet among
+  them; the fixture-generator guard now reads every committed script outside `src/`, `examples/` and `docs/wp/`
+- [ ] Windows sessions read as live or dormant in `wp_claim.py status`, not `unknown`. Open: on 2026-12-20 every
+  live session's `~/.claude/sessions/<pid>.json` (Claude Code 2.1.353, desktop app) named a `cwd`, and
+  `procStart` is the process's creation time as a Windows FILETIME (within 1 s of the file's `startedAt`), which
+  a stdlib `ctypes` call (`GetProcessTimes`) can compare to rule out a reused pid. Not built, because one fact is unmeasured: whether that `cwd` follows `EnterWorktree`
+  mid-session or stays where the session started. If it stays, a CLI session that entered a tree would leave the
+  tree reading `dormant`, the false answer `unknown` exists to prevent. Measure it first: start a CLI session in
+  the main checkout, enter a worktree, and read its file. A partial build is safe under either answer: a tree a
+  live session's file names reads `held`, and every other tree stays `unknown`. Whether to build that before the
+  measurement waits on the maintainer (2026-12-20 entry)
+- [ ] `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`
+  (slow tier) fails only on Windows: the restarted fit's collinearity reads 0.9906791 against the canon
+  0.9835043 ± 0.003 (`C3_RESTARTED_CANON`, `C3_CANON_TOL`), 26 s alone, Windows 11, Python 3.12.16, `[dev]`. The
+  tolerance was set for the 1.7e-3 spread seed 16 showed between platforms (WP-1419, `fbc517f93`); Windows is
+  7.2e-3 off. CI never sees it, because the nightly Windows job runs only `-m "not slow"`. One option is to add
+  this file to that job, a workflow change and so the maintainer's merge; not done here. Any change to what the
+  test asserts (a wider tolerance, or dropping the cross-platform canon) is Mike's call, since he holds the
+  distortion-mode work (`docs/rulings.md` § Triggers); the question goes on #1075
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
@@ -108,8 +138,115 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 
 - Python 3.13 "What's new": `time.monotonic()` uses the high-resolution performance counter on Windows.
 - Node.js `url.fileURLToPath`.
+- Claude Code hooks reference (code.claude.com/docs/en/hooks, read 2026-12-20): exec and shell form, path
+  placeholders, `WorktreeRemove` input.
 
 ## Handover log
+
+### 2026-12-20 (2nd session) — the worktree hooks work wherever each host starts them
+
+Archiving a session in the desktop app had never removed its worktree, despite the 2026-12-19 entry. The
+remove hook read the tree from the wrong payload field, which in the app names the main checkout, so it
+asked git to remove the main checkout and git refused. That is fixed, along with the two review findings
+this session was sent to check. Both were real for the remove hook. Removing a tree from the terminal on
+Windows now takes 0.4 s instead of 21 s, and it also works after the session has moved into a folder inside
+the tree. A ghostshift runner did this. PR: #2422. Next: the maintainer archives one desktop-app session and
+checks that its folder under `.claude/worktrees/` is gone, which is the one step no tool here could drive.
+The earlier next steps stand: the liveness decision, then its measurement, then Mike on seed 16.
+
+- *Source*: a `/code-review` pass aimed by mistake at the merged PRs #2373 and #2374 raised two findings,
+  unverified: (1) the worktree hooks name their script relative to the working directory and fail from a
+  subfolder; (2) on Windows the remove hook's retry cannot succeed while its own process sits in the tree.
+- *Measured* (Windows 11, CLI 2.1.353 through `claude -p` on Haiku, in a throwaway repo under the runner's
+  scratch with logging hooks; no rietx tree was touched):
+  - `WorktreeCreate` ran from the project root every time, even after the PowerShell tool had moved the
+    session into a subfolder. A session started in a subfolder loads no repo-root settings, so no hook runs.
+  - `WorktreeRemove` ran in the session's directory: the tree, or `tree/sub` after a PowerShell
+    `Set-Location`. Its payload has `worktree_path`, and `cwd` is that same directory. From `tree/sub`, the
+    relative command failed ("can't open file", exit 2), and Claude Code kept the tree. So finding 1 is real
+    for remove. The repo's cd gate covers the Bash tool only.
+  - Shell form from inside the tree: `git worktree remove --force` failed with "Permission denied", even after
+    the hook had moved its own process out. Its Git Bash parent still sat in the tree. The old hook spun all
+    20 s (21.3 s in all), and then the CLI removed the empty folder git had left. So finding 2 is real.
+    Exec form plus the move: removed first time, 0.42 s and 0.38 s, from the tree and from `tree/sub`.
+  - The desktop app's code (19.39161.4.0, read from its bundle): both hooks run with the main checkout as
+    directory, `CLAUDE_PROJECT_DIR` and payload `cwd`. The remove payload carries `worktree_path`. Shell
+    form goes through `cmd.exe /d /s /c`. Exec form substitutes `${CLAUDE_PROJECT_DIR}` in `command` and
+    `args` and spawns with no shell, quoting each argument. A node emulation of that spawn removed a tree
+    held by another process 1.5 s after the holder exited. An emulated exec-form create printed its path.
+  - Tests: `test_workflow_hooks.py`, `test_portability.py`, `test_docs_consistency.py` and
+    `test_private_terms.py`: 248 passed, 2 skipped (`[dev]`, Python 3.12.16, `-n 4`). The 7 remove-hook
+    tests took 4.6 s together. The new tests fail on the old code: the app-shaped payload (5 failed), the
+    inner-folder run on the old settings (2), the inner-folder run without the move ("Permission denied"),
+    and the parent-held start without the no-wait rule (20.8 s). Fast selection through the suite lock on
+    the first commit (3 tests added there): 18935 passed, 608 skipped, 31 xfailed, 0 failed, 12:54. The
+    second commit adds 1 test and touches only `.claude/` and that test file, which reran after it. Lint as
+    CI runs it: ruff 0, Vale 0 errors. `tests.reader_output`: exit 0, unchanged.
+- *Done*: both worktree hooks take the exec form, `"command": "python3"` with
+  `"args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/…"]`. The remove hook reads `worktree_path` alone. It finds
+  the main checkout as the first tree git lists, which still holds under `claude -w`, where
+  `CLAUDE_PROJECT_DIR` is the tree. It moves there before deleting, and it skips the 20 s wait when it
+  started inside the tree. The settings test now allows the placeholder only in `args`. `docs/practice.md`
+  records the hosts' behaviour, superseding its 12-18 line in part.
+- *Review* (`/code-review high`, review only): three findings. (a) A path with a space would split under
+  `cmd.exe`: declined, since exec form never reaches `cmd.exe` and the app quotes each argument. (b) The new
+  test swapped in the base interpreter, so it never started the hook through a parent that sits in the tree:
+  fixed. The test now runs the configured argument list, and a second test starts it through such a parent.
+  (c) A tree made inside a `claude -w` tree gets no fallback delete: not fixed. The create hook takes its
+  root from `CLAUDE_PROJECT_DIR`, the outer tree there. Changing that is outside these findings, and whether
+  `EnterWorktree` runs inside a worktree session at all was not checked.
+- *Settled by Claude* under the decision funnel, each checked blind by a fresh agent: (A) the exec form for
+  the remove hook, over a `python3 -c` bootstrap or a PowerShell cd gate, because the hooks reference documents it
+  for a path placeholder and only it drops the parent that held the tree; (B) the exec form for the create hook too, over
+  keeping its relative path. The checker leaned this way: the reference promises no start directory, so a
+  root measured today is no guarantee. Adopted, so no call differs. (C) `worktree_path` alone, over falling
+  back to `cwd`, which in the app names the main checkout; (D) the main checkout read from git, over
+  `CLAUDE_PROJECT_DIR`, which is the tree itself under `claude -w`.
+- *Not generalised*: `### Inherited` (Python 3.9's `newline=`) is still true and stays; another runner
+  was active on this WP. The six GUI findings wait on the maintainer, untouched.
+- *Gotchas*: `claude -p "<prompt>" --allowedTools "A,B"` takes the prompt first; after the flag it is read as
+  a tool name. A probe that writes its log inside the tree it removes keeps the folder, because the folder
+  is no longer empty.
+
+- **2026-12-20** — The jax test rows now run on Windows, and every script in the repository writes
+  committed files with LF endings. Before, any jax test on this desktop killed its process when jax
+  wrote its on-disk compilation cache. And regenerating the validation page here rewrote every line of
+  it with Windows line endings. Two Windows findings stay open with their evidence: session liveness in
+  the claim tool, and one slow test's number. A ghostshift runner did this from the 2026-12-19 health
+  check. PR: #2409. Next: the maintainer decides whether to build the partial liveness probe before
+  the measurement (below); then that measurement; Mike rules on seed 16's tolerance.
+  - *Done*: `conftest.py` sets `JAX_ENABLE_COMPILATION_CACHE=false` on Windows only; Linux and macOS keep
+    the cache. 68 text writes in 27 scripts pass `newline="\n"` (the validation page, the deferred API
+    list, release notes, the alarm pin, the Vale accept list, the form-factor table, eval harnesses,
+    hooks' state files, site builders). `python -m rietx.viz.theme` reconfigures stdout to UTF-8 and LF.
+    The static newline guard in `test_portability.py` now reads every committed script outside `src/`,
+    `examples/` and `docs/wp/` and test modules, where it read `tests/data/` alone.
+  - *Not generalised*: `src/` writes a user's files, so the platform ending stays theirs. `examples/` is
+    teaching code writing to temp dirs. `docs/wp/` holds about 150 such writes in frozen measurement
+    scripts of past WPs. The CR guard on the committed tree still covers all three.
+  - *Measured* (Windows 11, Ryzen 3900X, Python 3.12.16). The crash is in `executable.serialize()`, the
+    first step of jax 0.12.1's cache write. Before the fix, `test_cross_backend -k
+    "test_jacobian_matches_analytic and jax"` serially died after 3 tests ("Windows fatal exception:
+    stack overflow", exit 127). The base `python.exe` reserves a 2,000,000-byte stack (its PE header).
+    The same selection run in a thread with a 64 MB stack passed about 31 tests and wrote 27 cache
+    entries with no overflow (stopped early). With the fix, the same selection in a scratch `[dev,jax]` venv (jax 0.12.1) passed 86, skipped 8, with no crash and no cache entry written, 10:44 serially. The `--jax-cases -n auto` run was queued on the suite lock behind five other suites and was stopped there when the machine ran low on memory, so it did not run.
+    Fast selection, `[dev]`, `-n auto` through the suite lock: 18898 passed, 608 skipped, 31 xfailed, 0 failed, 13:55, other sessions' small selections running beside it. One test was renamed and widened and none added, so passed+skipped does not move for this branch. `validation_matrix` and
+    `api_surface --write-deferred` now leave their committed outputs byte-identical. The theme's output
+    matches `gui/src/tokens.css` with `PYTHONUTF8=0`. The widened guard takes 0.67 s and failed on
+    purpose with one write reverted. Lint as CI runs it: ruff 0, format 0, Vale 0 errors.
+    `tests.reader_output`: exit 0, unchanged.
+  - *Review* (`/code-review high --fix`): one finding, fixed. Without UTF-8 mode a redirected stdout on
+    Windows encodes cp1252, so the theme's em dashes came out as single bytes.
+  - *Settled by Claude* under the decision funnel, each checked blind by a fresh agent who agreed:
+    (a) the jax switch, on the measured 86-passed configuration, over leaving the cache directory unset;
+    (b) the cause recorded in `conftest.py`'s docstring, not `docs/practice.md`, which surveys programs'
+    defaults; (c) the whole-scope guard over a list of generator modules, since which scripts write a
+    committed file cannot be read off the code; (e) seed 16 recorded, not fixed, since its assertion is
+    Mike's. On (d), liveness, the checker leaned to a partial build where this session recorded a task.
+    That differs in judgement only, so it goes to the maintainer.
+  - *Gotchas*: a nested `read_text(...)` on the same line as a `write_text` must not get `newline=`;
+    `Path.read_text(newline=)` exists only from Python 3.13. The scratch jax venv and the 27 cache
+    entries are outside the tree or ignored.
 
 - **2026-12-19** — Archiving a session on Windows now removes its worktree. A test session
   started from the app proved the create hook fix through the app itself, but archiving it left

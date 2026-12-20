@@ -265,6 +265,8 @@ describe("one filled primary per view", () => {
       "next/ActionBar.svelte": 1,
       "next/Ask.svelte": 1,
       "next/Candidates.svelte": 4,
+      // a dialog over the window, one in each of its branches (WP-2397)
+      "next/InUse.svelte": 2,
       "next/Indexing.svelte": 2,
       "next/Instrument.svelte": 1,
       "next/Plan.svelte": 1,
