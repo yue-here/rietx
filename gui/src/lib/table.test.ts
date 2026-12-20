@@ -23,6 +23,7 @@ import {
   leafName,
   heldKind,
   normalize,
+  panelRows,
   num,
   selection,
   validateEdit,
@@ -197,6 +198,13 @@ describe("the three held states", () => {
 });
 
 describe("the refine flag", () => {
+  it("is drawn off on a row the method holds, and kept in the payload (WP-2393)", () => {
+    const rows = [{ path: "phases.0.scale", vary: true, mode_fixed: true },
+                  { path: "phases.0.cell.a", vary: true, mode_fixed: false }];
+    expect(panelRows(rows).map((r) => r.vary)).toEqual([false, true]);
+    expect(normalize(rows).map((r) => r.vary)).toEqual([true, true]);
+  });
+
   it("marks each held reason and leaves a free row unmarked", () => {
     // two panels draw this now (WP-1214), which is why the glyphs are here and
     // not in either of them
