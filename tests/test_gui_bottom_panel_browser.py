@@ -9,8 +9,10 @@ browser file does, so CI never runs it.
 """
 from __future__ import annotations
 
+import io
 import re
 
+import numpy as np
 import pytest
 
 pytest.importorskip("playwright")
@@ -162,6 +164,161 @@ def test_the_status_bar_s_buttons_take_a_click_over_its_whole_height(
         page.mouse.click(x, y)
         _frames(page)
         assert page.locator("section.bottom").count() == 0, (x, y)
+    page.close()
+
+
+#: A stand-in for the event stream, so a test holds a run in flight.
+STREAM = """
+window.__streams = [];
+window.EventSource = class {
+  static CLOSED = 2;
+  readyState = 1;
+  on = {};
+  constructor() { window.__streams.push(this); }
+  addEventListener(kind, f) { (this.on[kind] ??= []).push(f); }
+  close() { this.readyState = 2; }
+};
+window.__state = (frame) => window.__streams.forEach((s) =>
+  (s.on.state ?? []).forEach((f) => f({data: JSON.stringify(frame)})));
+"""
+
+#: Each run of visible text in `row` set to a capital H, whose foot is flat on
+#: the baseline, then the text boxes and the icon's: [words, x, y, width, height].
+FLAT = """(row) => {
+  const bar = document.querySelector(row), walk = document.createTreeWalker(bar, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walk.nextNode()) {
+    const n = walk.currentNode;
+    if (n.data.trim() && n.parentElement.checkVisibility({visibilityProperty: true})) nodes.push([n, n.data]);
+  }
+  nodes.forEach(([n]) => { n.data = 'H'; });
+  const box = (name, r) => [name, r.x, r.y, r.width, r.height];
+  const out = nodes.map(([n, was]) => {
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    return box(was.trim(), range.getBoundingClientRect());
+  });
+  return [out, [...bar.querySelectorAll('svg')].map((s) => box('icon', s.getBoundingClientRect())),
+          (window.__flat = nodes).length];
+}"""
+
+
+def _ink(page, row: str, scale: int = 2) -> tuple[list, list]:
+    """The painted top and foot of each text and icon in ``row``, in CSS px.
+
+    Read from the picture, since chromium rounds a baseline to a whole pixel as
+    it paints and no DOM box says which way."""
+    from PIL import Image
+
+    texts, icons, _ = page.evaluate(FLAT, row)
+    _frames(page)
+    shot = np.asarray(Image.open(io.BytesIO(page.screenshot())).convert("RGB")).astype(int)
+    page.evaluate("() => window.__flat.forEach(([n, was]) => { n.data = was; })")
+
+    def rows(box):
+        _, x, y, w, h = box
+        top = int(y * scale)
+        cut = shot[top:int(np.ceil((y + h) * scale)), int(x * scale):int(np.ceil((x + w) * scale))]
+        off = np.abs(cut - cut[0, 0]).max(axis=(1, 2))
+        if off.max() < 20:
+            return None  # an icon that shows on hover alone
+        inked = np.flatnonzero(off > off.max() / 2)
+        return float(top + inked[0]) / scale, float(top + inked[-1] + 1) / scale
+
+    return [(t[0], *rows(t)) for t in texts], [at for i in icons if (at := rows(i))]
+
+
+def _lined_up(page, row: str, where: str) -> list:
+    """The rule of `gui/STYLE.md` § Type: the words of a row share one baseline,
+    and an icon beside them is centred on their capitals."""
+    texts, icons = _ink(page, row)
+    feet = [foot for _, _, foot in texts]
+    assert max(feet) - min(feet) <= 0.5, (where, texts)
+    middle = np.median([(top + foot) / 2 for _, top, foot in texts])
+    assert all(abs((a + b) / 2 - middle) <= 0.75 for a, b in icons), (where, middle, icons)
+    return texts
+
+
+def _run_says(page, stage, *, running: bool, holds: str) -> None:
+    """Tell a page opened with `STREAM` what the run is doing."""
+    page.evaluate("f => __state(f)", {
+        "state": "running" if running else "idle", "project": None, "head": None,
+        "run": {"kind": "fit", "status": None if running else "converged", "stage": stage,
+                "stage_index": None, "n_stages": None, "node_id": None,
+                "completed_stages": [], "error": None}})
+    page.wait_for_function(
+        "([w, on]) => document.querySelector('footer.statusbar .run').textContent.includes(w)"
+        " && document.querySelector('.stopslot button').disabled !== on", arg=[holds, running])
+    _frames(page)
+
+
+@pytest.mark.parametrize("density", ["reading", None, "compact"])
+def test_the_status_bar_s_words_share_a_baseline(browser, gui, density):  # noqa: F811
+    """The maintainer, 2026-12-19: "The misalignment of console starting the stop
+    button and the icon is a little janky". A button's line was 1.4 of its size
+    and the stage word's 1.35, so centring rounded them 1 px apart."""
+    url, client = gui
+    client.post("/api/settings", {"ui": {"density": density}})
+    page = _open_next(browser, url, 1440, scale=2, script=STREAM)
+    page.wait_for_selector("footer.statusbar button.findings")
+
+    def check(where, *words):
+        texts = _lined_up(page, "footer.statusbar", where)
+        assert set(words) <= {name for name, _, _ in texts}, (where, texts)
+
+    check("at rest", "Console")
+    _run_says(page, None, running=True, holds="starting")
+    check("running", "Console", "starting", "Stop")
+    over = page.locator("section.graphs .u-over").first.bounding_box()
+    page.mouse.move(over["x"] + over["width"] / 2, over["y"] + over["height"] / 2)
+    page.wait_for_selector("footer.statusbar .ro")
+    check("running, the pointer on the plot", "starting", "Stop", "Observed")
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.mark.parametrize("density", ["reading", None, "compact"])
+def test_words_controls_and_icons_line_up_in_every_bar(browser, gui, density):  # noqa: F811
+    """The same rule in the other rows that put a button or an icon beside words."""
+    url, client = gui
+    client.post("/api/settings", {"ui": {"density": density}})
+    page = _open_next(browser, url, 1440, scale=2)
+    _toggle(page)
+    page.mouse.move(700, 400)
+    for row in ("header.topbar", "section.graphs > .tabs", "section.model > .tabs",
+                "section.graphs .ghead", ".actions"):
+        assert len(_lined_up(page, row, row)) >= 2, row
+    for tab in ("Console", "History", "Report"):
+        page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
+        _frames(page)
+        _lined_up(page, "section.bottom > .tabs", tab)
+    page.locator("section.graphs > .tabs").get_by_role("tab", name="Structure", exact=True).click()
+    page.wait_for_selector(".structgraph .axis")
+    _frames(page)
+    _lined_up(page, ".structgraph .ghead", "Structure")
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.mark.parametrize("density", ["reading", None, "compact"])
+def test_an_atom_s_row_holds_still_through_a_run(browser, gui, density):  # noqa: F811
+    """A run fixes the label and the species, whose words jumped 2 px up."""
+    url, client = gui
+    client.post("/api/settings", {"ui": {"density": density}})
+    page = _open_next(browser, url, 1440, scale=2, script=STREAM)
+    atom = ".atomtab tr:has(td.aname .ink.name)"
+    page.locator(atom).first.scroll_into_view_if_needed()
+    page.mouse.move(400, 400)
+    seen = [_lined_up(page, atom, "before")]
+    _run_says(page, None, running=True, holds="starting")
+    assert page.locator(atom).first.locator("span.ink.name").count() == 2
+    seen.append(_lined_up(page, atom, "during"))
+    _run_says(page, None, running=False, holds="")
+    seen.append(_lined_up(page, atom, "after"))
+    for now in seen[1:]:
+        assert len(now) == len(seen[0]), seen
+        assert all(abs(a[2] - b[2]) <= 0.5 for a, b in zip(seen[0], now)), seen
+    assert not page.errors, page.errors
     page.close()
 
 
