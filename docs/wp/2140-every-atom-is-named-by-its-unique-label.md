@@ -308,6 +308,64 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-20** — the label allow-list of question 2, by a ghostshift runner; PR #2421. An
+  atom label is now ASCII letters, digits and `_`, with at least one character that is not a
+  digit, as Yue ruled on 2026-12-11. A phase built in python refuses any other label, and every
+  structure reader renames one (`O(1)` to `O_1_`, `C1'` to `C1_`, a space or a non-ASCII letter
+  to `_`) and says so, as it already did for `.` and the glob characters. A project saved
+  before this keeps its labels: it opens with a note, its values and fits work, and a structure
+  edit refuses until the label is renamed. So the next step, labels in restraints and paths,
+  meets one rule for every label.
+  *Done:* `structure.LABEL_ALLOWED_CHARACTERS` replaces `LABEL_FORBIDDEN_CHARACTERS` in
+  `label_segment_fault`; `twins._label_stem` writes `_` for each character off the list, so
+  every reader that calls `renamed_labels` (CIF, `.gpx`, `.EXP`, `.pcr`, `.inp`) meets the
+  rule with no change of its own. `cif.structure_from_cif` moves a caller's `moment_ions` and
+  `moment_g` keys onto a renamed label (`Mn(1)` reaches `Mn_1_`). The refusal texts (phase,
+  GUI label field, recipe site key), help, the audit row's evidence, the manual
+  (`structure-files.md`, `recipe.md`), the skill row and its two copies say the new rule. A
+  schema note "Also in 0.64" and a release note (`wp2140.code-to-check.md`).
+  `tests/test_cif_numbers.py`'s space-label writer test now builds its label the way a stored
+  history does (`model_copy`), since construction refuses `Mn 1`.
+  *Settled by Claude:* (1) the schema change takes an "Also in 0.64" note and no new number,
+  under `schemas/common.py`'s comment ("any change a consumer could observe"; one number per
+  release cycle, 0.64 being after 1.14.0) and the 0.16 → 0.17 precedent (a shrunk set of legal
+  constructions is observable). Alternative: no note, as #1956 and #2183 had none. (2) A
+  stored project holding such a label opens, fits and takes values, and `edit()` refuses it
+  until renamed, under Yue's 2026-11-03 ruling ("old files must always open … only a new write
+  is refused"), the mechanism #1956 built. Alternative: rename stored labels at read now,
+  which is task 5's per-node migration.
+  *Measured:* FASTCOUNTS. `tests/test_unique_labels.py` 45 → 60 cases (FILECOUNT);
+  `tests/test_magcif.py` +1, `tests/test_gui_server.py` +2 cases. The 300 atom-site labels of
+  the 21 CIF blocks under `tests/data`, `src/rietx/data`, `examples` and `docs/docs` all pass
+  the allow-list (re-measured; the 12-11 entry said 22 CIFs). `python -m tests.reader_output`:
+  unchanged (exit 0). CI's lint steps (ruff, format, skill caps, skill surface, code
+  references, rulebook limits, printout cap) pass; Vale: 0 errors, no warning on a line this
+  branch wrote.
+  *Review:* `/code-review high --fix` found two, both fixed in `069235d5f`: a caller's
+  `moment_ions={"Mn(1)": …}` was refused as a misspelling once the reader renamed the label,
+  and the branch staged no release note.
+  *Generality* (the `generality-review` judge, on `069235d5f`; verdicts and findings abridged,
+  the author's answers in italics): `ATOM_LABELS_RENAMED` **holds**: the credit to Yue's
+  ruling is accurate; the firing rate on outside CIFs (`O(1)`, primed labels) is not measured,
+  and a caller passing no `diagnostics=` hears nothing, as every reader repair. The
+  construction refusal **holds**: `(`, `)`, `'`, `+`, `-` rest on the ruling, not on a syntax
+  that breaks today, though the expression grammar's names are exactly letters, digits and
+  `_` (`params/expression.py:248-266`); the schema note's "already-written documents are
+  unaffected" overstated, since a stored project with `O(1)` cannot be edited until renamed
+  *(note reworded, release note extended, and a test opens such a project, sets a value, is
+  refused an edit and edits after the rename)*. The rename spelling and the `moment_ions`
+  re-keying **hold**, with three rare edges: a leading non-ASCII letter loses its element
+  (`Ö1` to `_1`), composed and decomposed Unicode spell one label two ways, and a caller
+  passing both spellings of one site gets the last *(left: each is visible in the rename
+  report, CIF 1.1 is ASCII-only, and the spelling is the ruling's "as now")*.
+  *Gotchas:* a `Phase` refuses `O(1)`, so a test that needs such a label on a model builds it
+  with `model_copy(update=...)`, which skips validation, or under `STORED_DOCUMENT`.
+  *Next:* task 4, the seven restraint kinds on labels with the schema bump (Q1 covers it),
+  then the label paths, the per-node migration at read (which also renames a stored `O(1)`,
+  closing the edit refusal above) and the other three format bumps. `model/restraints.py` is
+  edited by open PRs #1642, #2136, #2187 and #2234, so task 4 waits for them or rebases on
+  them.
+
 - **2026-12-11** — question 2 ruled, docs only, recorded by a cloud session. Asked whether to
   refuse spaces, commas and `#` too, Yue asked "should we just limit to alphanumeric?". Claude
   recommended an allow-list of ASCII letters, digits and `_` (the readers' renames write `_`),
