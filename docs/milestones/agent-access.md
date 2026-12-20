@@ -40,13 +40,13 @@ out of it.
 |---|---|---|
 | 1 Watch | the GUI as a live viewer of a project an agent is refining, refinement switched off | 2391 |
 | 2 Offer | a script finds the open window, reads its fit, works in a copy and offers the result as a branch | [2390](../wp/2390-an-agent-offers-its-work-to-an-open-window.md) |
-| 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | 2390 § Follow-ons, A and B |
+| 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | [2401](../wp/2401-an-attached-agent-reads-what-the-person-is-looking-at.md) (what the person looks at), [2402](../wp/2402-a-proposal-names-the-agent-that-made-it.md) (which agent proposed) |
 | 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
 | 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | [2397](../wp/2397-one-writer-per-project.md) |
-| 5 A door with a key | every route asks for a token, one check in front of all of them; `attach` loses its provisional mark only after it | 2390 § Follow-ons, D |
-| 6 The extension | the Claude Desktop extension, for people who do not use Python | 2390 § Follow-ons, E |
+| 5 A door with a key | every route asks for a token, one check in front of all of them; `attach` loses its provisional mark only after it | [2403](../wp/2403-every-gui-route-asks-for-a-key.md) |
+| 6 The extension | the Claude Desktop extension, for people who do not use Python | [2404](../wp/2404-the-claude-desktop-extension.md) |
 
-The command-line verbs accepted on 2026-11-06 are row F there, and wait for someone who needs one.
+The command-line verbs accepted on 2026-11-06 are WP-2405, filed from row F there. They wait for someone who needs one.
 Pieces 3 to 5 may be built in any order. Piece 6 comes last because it uses the others: the
 key, the offer and what the page shows of it.
 
@@ -112,11 +112,11 @@ What he said, in order:
 | Who made a step | The window marks each step it commits, and a proposal is marked already. The page labels them You and Agent. A step with neither mark gets no label | The mark is a `notes` key, so the stored format does not change and an older rietx still opens the project. It is left out of the comparison that matches a copy's steps to the person's. A test walks every route that commits a step |
 | Turns | One press of Refine, one proposal, or a run of hand edits is one row in History, opened to see its steps. The row carries Rwp before and after and the counts of parameters freed and held, computed by rietx from the steps | A call id is written as a `notes` key at commit, because the steps of one press cannot be recovered from what they carry today. Python computes the grouping, in the history the page already reads |
 | The agent's fit, live | The window draws the calculated curve of a fit running in the agent's copy, dashed, at each stage, with Stop | A prototype comes first. `copy_project()` puts a copy in a folder the window owns, and the window looks there, so no route takes a path. It uses WP-2391's run reader, which first comes out of the watching window's class. A copy fitted over another range draws part of a curve, and the row says so |
-| Notes to the agent | A box in the panel, present while an agent is attached. A note carries what the person has zoomed or selected (WP-2390 row A). Declining a proposal can carry a reason. A call that waits lets an agent sleep until a note or a decision arrives | A reason is a note beside the answer WP-2392 writes, and `Proposal.status` gains no value. A note on a step is an annotation, and a free note lives in the window's memory. One call to the window is capped at 120 s, so the wait repeats |
+| Notes to the agent | A box in the panel, present while an agent is attached. A note carries what the person has zoomed or selected (the range in view; the selection, and a read without a note, are WP-2401). Declining a proposal can carry a reason. A call that waits lets an agent sleep until a note or a decision arrives | A reason is a note beside the answer WP-2392 writes, and `Proposal.status` gains no value. A note on a step is an annotation, and a free note lives in the window's memory. One call to the window is capped at 120 s, so the wait repeats |
 | A released hold | An offer that releases a hold the person set says so in its row | A hold binds a plan. An agent can release one in its copy |
 
-**Rule 1 is still to be enforced, and that comes first.** Two windows on one project lose a
-step today, and so does an agent that fits a project a person then opens. It is WP-2390's row C.
+**Rule 1 is enforced since WP-2397** (PR #2411). A second window, or an agent that fits a
+project a person has open, is refused before any work and told who has it.
 
 **The order, as ruled on 2026-12-19 after the prototype.** The maintainer lifted his hold on
 WP-2391 and WP-2392 ("go on everything") and expects "more testing to work out all of the

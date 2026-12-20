@@ -1,6 +1,6 @@
 # WP-2397 — one writer per project
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — built and tested; draft PR #2411 waits for the maintainer's eye
+Milestone: agent-access · Status: ✅ 2026-12-20 — a second writer is refused before any work, and opening writes nothing; PR #2411
 Depends on: —
 
 ## Goal
@@ -67,15 +67,23 @@ id. Time never decides, so a laptop that slept keeps what it held.
 | `rietx watch`, with or without `--read-only` | writes nothing into the project and takes no claim |
 | A script that only reads | `Project.open` writes nothing now, and never raises for this |
 
-### Settled for the maintainer to see
+### Answered by the maintainer, 2026-12-20
 
-Each of these is settled by Claude under the ground named. The `decision-check`
-agent saw the options without the picks. It agreed on all but the first, where it would also warn at
-the open.
+- **`Project.open` always opens and says nothing, and the first write raises.** He was shown this as
+  the lead's lean and a warning at the open as the blind checker's pick, and answered: "your lean
+  sounds reasonable. did we check the practice on this?" Practice: every editor surveyed lets a
+  reader read. SQLite and git refuse at the write. HDF5 refuses at the open, and it refuses a reader
+  too while a writer has the file, so it is the precedent for the option not taken, raising at
+  the open. No library surveyed warns at the open.
 
-- **`Project.open` always opens, and the first write raises.** The maintainer's to confirm: it
-  is question 1 of the review page. Ground: every editor surveyed lets a reader read, and every
-  library surveyed returns an error on the write.
+Put to him the same day and not corrected, so these are no rulings of his: the name
+`ProjectInUseError`; "Go to that window" as the main button; the words "In use" and "Not saving".
+
+### Settled by Claude
+
+Each is settled under the ground named. The `decision-check` agent saw the options without the
+picks and agreed on all of these.
+
 - **A script holds a project only during a fit.** An idle notebook would otherwise shut a window
   out for a day. Emacs takes its lock at the first change, and SQLite for a transaction.
 - **A script cannot take over.** The person at the window does not see it coming. The message
@@ -92,7 +100,7 @@ the open.
 ## Non-goals
 
 - Merging two writers' steps as branches. A refusal that names the other side is enough for now.
-- Reporting logs that already hold one id twice. It is row G of WP-2390 § Follow-ons.
+- Reporting logs that already hold one id twice. It is WP-2407.
 - Stopping the other program's fit from the dialog. Go to that window has its Stop.
 - Writing across computers at once. No surveyed program solves it.
 - The agent panel and `propose` (WP-2398), and the live viewer (WP-2391, PR #2381).
@@ -178,5 +186,11 @@ folder" was narrowed, and the survey's sentence on SQLite and RocksDB corrected.
 trial steps runs inside `fraction_profile.head_restored`, which holds the project. `build.py` of the
 GUI dist needs the venv's python first on `PATH`.
 
-*Next.* The maintainer answers question 1 of the review page (what a script meets), then the name
-`ProjectInUseError`, then the window's words. WP-2398 merges after this.
+*Next.* WP-2398 merges after this.
+
+- **2026-12-20 (close)** — the maintainer answered question 1 (§ Answered by the maintainer), and the
+  WP closes. One claim was wrong and is corrected here and in `docs/practice.md`: HDF5 refuses at the
+  open, not at the write, and its file-locking page says that "no other process can open" a file
+  that is open for ordinary writing. Logs that already hold one number twice went to WP-2407, since
+  WP-2390 closed meanwhile. The release notes are staged as `2411.code-to-check.md` and
+  `2411.new.md`. CHECKS

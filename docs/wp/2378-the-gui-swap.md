@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-18 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; params round 2 (x, y, z heads, the U^ij tensor's one box, the formula hint, the wider name list, the ⋯'s clearances) is built and four of its visual choices wait on the maintainer; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow is fixed (the panel opens at the atom table's width); the swap is built (`/` serves the new page, the old one is deleted, the manual's screenshots are retaken as WebP) with round 4's fixes, and the maintainer approved it on 2026-12-18 ("go on all")
+Milestone: gui-overhaul · Status: 🔄 2026-12-20 — every task but one has landed: the swap merged (PR #2369, 2026-12-19; `/` serves the rebuilt page, the old one is deleted, the manual's screenshots are retaken as WebP) after the round-3 review fixes (PRs #2370 and #2371, 2026-12-18); the TOPAS transparency line waits on Mike's run in TOPAS (asked on PR #2347)
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -699,6 +699,14 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-20** (ghostshift close-batch, PR #2427) — The Status line caught up with two
+  merges. It was dated 2026-12-18 and written on the swap's own branch, so it called the swap
+  built and did not name the round-3 shell fixes. The swap (PR #2369) merged on 2026-12-19 as
+  `2af36909e`, and the shell fixes (PR #2371) on 2026-12-18 as `f44c06348`. Both are recorded
+  in their entries below. The line now says every task but one has landed. The open one is
+  Mike's run of the TOPAS transparency line in TOPAS. Nothing else in the WP moved.
+  *Next:* Mike's TOPAS run (asked on PR #2347); then the maintainer closes the WP.
 
 - **2026-12-18, round-3 review fixes (shell)** — four of Yue's round-3 notes (screens 2, 7, 30
   and 47 of the round-3 page), each quoted in a checklist item above. PR #2371 carries it.
