@@ -52,7 +52,7 @@
    * mark and the danger mark are DOM marks, so pointing repaints no pane
    * (gui/CLAUDE.md § Plot). The verbs are the workflow panel's (`onpeakedit`).
    */
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
 
   import { ApiError } from "../api";
   import { exportFigure, type ExportKind } from "../lib/exports";
@@ -67,7 +67,8 @@
   import {
     formatPosition, UNUSED_REACH_DEG, type GroupCurve, type PeakEdit, type PeakRow,
   } from "../lib/peaks";
-  import type { Curves, Overlay, PatternChart } from "./pattern";
+  import { differsMost } from "./compare";
+  import type { Curves, Drawn, Overlay, PatternChart } from "./pattern";
   import type { Theme } from "../lib/theme";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { Member } from "./seriespattern";
@@ -92,6 +93,8 @@
     preview = null,
     previewError = "",
     compared = null,
+    live = null,
+    onview = () => {},
     oncurves = () => {},
     howText = "",
     peaks = null,
@@ -149,7 +152,11 @@
     oncurves?: (curves: Curves | null) => void;
     /** the History tab's compared node: its number and step, and its curve on its
      *  own channels (WP-2211), or null */
-    compared?: { label: string; tt: Float64Array; y: Float64Array } | null;
+    compared?: ({ label: string } & Drawn) | null;
+    /** the fit running in an agent's copy, at its last stage (WP-2398) */
+    live?: ({ label: string } & Drawn) | null;
+    /** the 2θ range in view, or null while the whole pattern is */
+    onview?: (range: [number, number] | null) => void;
     /** how the last fit ran, in words (`./howran.ts`, WP-2227), said beside its Rwp */
     howText?: string;
     /** the peak list's rows and its group fits (WP-2240), drawn while `peaksActive` */
@@ -335,6 +342,7 @@
   const dataOnly = $derived(isDataOnly(toggles, hidden)
     && (!previewing || hidden.includes("preview"))
     && (!compared || hidden.includes("compare"))
+    && (!live || hidden.includes("live"))
     && (!candidate || hidden.includes("candidate")));
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   /** The whole title line as its tooltip, since the title is what gives way
@@ -476,8 +484,8 @@
       // has no view yet to keep: keeping one drew an empty plot (WP-2218)
       const p = untrack(() => (shown === "preview" ? preview : null));
       if (p) chart.setPreview(p.curves, false);
-      const cmp = untrack(() => compared);
-      if (cmp) chart.setCompared(cmp);
+      const [cmp, fitting] = untrack(() => [compared, live]);
+      if (cmp || fitting) chart.setCompared(cmp, fitting);
       if (together.length) chart.setTogether(together);
       const z = untrack(sharedZoom);
       if (z) chart.fig.setX(z[0], z[1]);
@@ -647,6 +655,7 @@
     untrack(() => {
       if (!chart || !applied) return;
       if (applied.kind !== k) {
+        chart.kind = k;
         chart.fig.setResidual(k);
         relayout();
       }
@@ -701,12 +710,27 @@
   // A compared node is a repaint too (WP-2211). A new one arrives drawn, as a
   // curve a later build adds does: a hidden curve is not remembered.
   $effect(() => {
-    const cmp = compared;
-    untrack(() => {
-      if (hidden.includes("compare")) hidden = hidden.filter((id) => id !== "compare");
-      chart?.setCompared(cmp);
-    });
+    void compared?.label;
+    untrack(() => (hidden = hidden.filter((id) => id !== "compare")));
   });
+  $effect(() => {
+    const [cmp, fitting] = [compared, live];
+    untrack(() => chart?.setCompared(cmp, fitting));
+  });
+  // its next stage arrives under the switch as the person left it
+  const fitting = $derived(!!live);
+  $effect(() => {
+    if (fitting) untrack(() => (hidden = hidden.filter((id) => id !== "live")));
+  });
+
+  /** What the person has zoomed to goes with a note to their agent. */
+  $effect(() => {
+    void painted;
+    const x = zoomed ? chart?.fig.panes.main.scales.x : null;
+    const range: [number, number] | null = x ? [x.min, x.max] : null;
+    untrack(() => onview(range));
+  });
+  onDestroy(() => onview(null));
 
   // -- the readout, handed to the frame's status bar ----------------------
 
@@ -723,6 +747,14 @@
 
   function showAll() {
     chart?.fig.reset();
+  }
+
+  /** Where the overlaid fit differs most from the last one, or null. */
+  const differs = $derived(differsMost(curves, compared ?? live));
+  function showDiffers() {
+    const ends = spanned();
+    if (!differs || !ends) return;
+    chart?.fig.setX(Math.max(differs[0], ends[0]), Math.min(differs[1], ends[1]));
   }
 
   /** The 2θ the pattern spans, which a pan stays inside. */
@@ -755,7 +787,7 @@
       beforeDataOnly = hidden;
       // the preview and a compared node have no toggle of their own but are
       // no data either
-      hidden = [...dataOnlyHidden(toggles), "preview", "compare", "candidate"];
+      hidden = [...dataOnlyHidden(toggles), "preview", "compare", "live", "candidate"];
     }
   }
 
@@ -1440,6 +1472,7 @@
     }
     // the compared node after the curves, so one appearing moves no other label
     if (compared) key.push({ id: "compare", label: compared.label });
+    if (live) key.push({ id: "live", label: live.label });
     // a chosen candidate's lines, by its number in the table (inventory row
     // 38, the prototype's indexing key), after the curves as the compared node is
     if (candidate) key.push({ id: "candidate", label: candidate.label });
@@ -1458,7 +1491,7 @@
     const c = colors;
     if (!c) return "currentColor";
     return ({ obs: c.obs, calc: previewing ? c.last : c.calc, preview: c.calc, bkg: c.bkg,
-              diff: c.diff, compare: c.compare } as any)[id]
+              diff: c.diff, compare: c.compare, live: c.compare } as any)[id]
       ?? "currentColor";
   }
 </script>
@@ -1605,7 +1638,7 @@
         <svg class="sw" viewBox="0 0 16 12" aria-hidden="true" style:color={swatchColor(l.id)}>
           {#if l.id === "obs"}
             <path d="M5 3l6 6M11 3l-6 6" />
-          {:else if l.id === "bkg" || l.id === "compare"}
+          {:else if l.id === "bkg" || l.id === "live"}
             <path d="M0 6h4M6 6h4M12 6h4" />
           {:else if l.id === "candidate"}
             <!-- a line the plot's full height, as the candidate's are drawn -->
@@ -1649,6 +1682,11 @@
                   {/each}
                 </span>
               </span>
+            {/if}
+            {#if differs}
+              <!-- under the key as well, since it comes with the compared fit -->
+              <span class="vg far"><button class="ghost" onclick={showDiffers}
+                title="Zoom to where the two fits differ most, in esd">Largest difference</button></span>
             {/if}
           </div>
           {/if}
@@ -2044,6 +2082,17 @@
 
   .key .vg .segmented {
     flex-direction: column;
+  }
+
+  /* wider than the key: it reaches left over the plot, so no label moves */
+  .key:has(.far) {
+    overflow: visible;
+  }
+
+  .key .far .ghost {
+    align-self: flex-end;
+    white-space: nowrap;
+    background: var(--panel);
   }
 
   /* the Preview label's slot while no preview is drawn: laid out, unseen */

@@ -67,9 +67,8 @@ offset)` returns events from a byte offset with the next offset, and
 in the run is the termination view as `print(result)` gives it, which is the
 cheapest way to see how a fit ended without recomputing anything.
 
-The reader constructs nothing on purpose. `Project.open` appends an annotation
-to a project's history before you have done anything, so opening a project to
-look at a run would change the thing you came to look at.
+The reader constructs nothing on purpose, so it also reads a run whose project
+does not open.
 
 *(Measured: WP-1406, against rietx 1.4.0 — `discover` returned the
 run, `read_run` its id, `tail_events` 87 events at offset 30782 with 0 bad
@@ -184,10 +183,11 @@ logged one `fit_start`, five `stage_start` and `stage_end`, 38 `eval` and one
 result, 0.0411 and 0.0613.)*
 
 **9d.11 A person has the project open in `rietx gui`: work in a copy, offer it
-back.** `from rietx.gui import attach`, then `live = attach()` and `print(live)`.
-`live.result()` and `live.report()` read the fit on their screen. `live.copy_project()`
-is a `Project` of your own, and `live.propose(p, "why")` adds its steps as a
-branch. `live.proposal_mode` is theirs to set: `"approval"` asks them, `"auto"` makes
-it their fit. Read `.status` and `.waiting_because`. Their next fit runs their plan,
-so `hold` what you fixed. `Project.open` on their folder loses a step. Provisional.
+back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit is
+`live.result()` and `live.report()`. Fit in `p = live.copy_project()`: only the
+window writes their folder. Say `live.working("title")`, then
+`live.propose(p, "why", title="title", project_settings=[...])` or
+`live.finish_without_proposal("title")`. Read `.status`. `hold` any value you fixed,
+or their next fit frees it. Then loop on `live.wait_for_reply()` for their notes
+and answers. After a decline with no reason, stop and wait. Provisional.
 *(Measured: WP-2390.)*
