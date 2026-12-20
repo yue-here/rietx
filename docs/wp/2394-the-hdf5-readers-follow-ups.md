@@ -97,7 +97,10 @@ in it meant WP-1316, the reader's owner until then.
       item 3).
 - [ ] The wavelength and other series coordinates as metadata, only where the format names
       them (#1618 item 4; WP-1110 item 17's rule).
-- [ ] The legacy `@axis=N` attribute read as a declaration (#1618 item 6).
+- [x] The legacy `@axis=N` attribute read as a declaration (#1618 item 6). *Done 2026-12-20:
+      `hdf5._legacy_axes`. The number marks an axis and its length picks the dimension,
+      since the manual counts N from the fastest-varying dimension and others from the
+      first; a square block is refused. `@primary=1` picks between two scales on one N.*
 - [ ] A raw spallation run refused by a message that names it (#1446, `### Inherited`
       2026-11-17).
 - [x] The tests WP-2374 found missing (`### Inherited` 2026-12-17). *Done 2026-12-20:

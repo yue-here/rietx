@@ -32,7 +32,9 @@ which is the axis of each dimension, and it cannot disagree with itself, so it i
 trusted — and a declaration that does contradict itself (an axis whose length is
 not its dimension's) is refused, never repaired, as is one that does not say
 which dimension a name labels (an ``@axes`` shorter than the signal's rank with
-no ``@<axis>_indices``).  ``@default`` is followed from the root, or from the
+no ``@<axis>_indices``).  The pre-2014 form, ``@axis=N`` on each axis
+dataset, is read as a declaration too, its dimension taken from its length
+(:func:`_legacy_axes`).  ``@default`` is followed from the root, or from the
 one NXentry where the root names nothing; a file of several NXentry groups each
 declaring a pattern is refused, since ``@default`` names what to show and not
 that the rest is not data.  A file with no usable
@@ -349,6 +351,80 @@ def _is_one(flag: Any) -> bool:
         return False
 
 
+def _legacy_axes(group: Any, sname: str, *, path: Path, gname: str,
+                 h5py: Any) -> list[str] | None:
+    """The axes a group declares the pre-2014 way, as a full ``@axes`` list
+    (``.`` where a dimension has none), or ``None`` where no dataset carries
+    the legacy ``@axis`` attribute.
+
+    The legacy method marks each axis dataset with ``@axis=N`` and, where two
+    share an N, the preferred one with ``@primary=1`` (NeXus manual, "Rules
+    for Storing Data Items", the dimension-number method).  The manual counts
+    N from the fastest-varying dimension, the last in C order; a 1-based count
+    from the first dimension reads every 2-D file the other way round, and
+    the number alone cannot say which convention a writer followed.  So the
+    number says which datasets are axes, and the **length** says which
+    dimension each one labels.  Where a length fits both dimensions (a square
+    reel) the two readings disagree and nothing in the file settles it, so the
+    file is refused (DESIGN-RULES Rule 1)."""
+    signal = group[sname]
+    marked: dict[int, list[str]] = {}
+    for key, child in group.items():
+        if key == sname or "axis" not in child.attrs:
+            continue
+        if not (_numeric(child, h5py) and child.ndim == 1):
+            raise ValueError(
+                f"{path.name}: {gname}/{key} carries the legacy @axis attribute "
+                "and is not a 1-D numeric dataset, so it cannot be an axis")
+        number = int(np.asarray(child.attrs["axis"]).reshape(-1)[0])
+        if not 1 <= number <= signal.ndim:
+            raise ValueError(
+                f"{path.name}: {gname}/{key} carries @axis={number}, and its "
+                f"signal {sname!r} has {signal.ndim} dimension(s), numbered 1 "
+                f"to {signal.ndim}")
+        marked.setdefault(number, []).append(key)
+    if not marked:
+        return None
+    chosen: list[str] = []
+    for number, keys in sorted(marked.items()):
+        if len(keys) > 1:
+            keys = [k for k in keys if "primary" in group[k].attrs
+                    and _is_one(group[k].attrs["primary"])]
+            if len(keys) != 1:
+                shown = ", ".join(repr(k) for k in marked[number])
+                raise ValueError(
+                    f"{path.name}: {gname} marks {shown} with @axis={number}, "
+                    "and not exactly one of them carries @primary=1, so which "
+                    "one is the axis is not stated")
+        chosen.append(keys[0])
+    by_dim: dict[int, str] = {}
+    for key in chosen:
+        fits = [d for d in range(signal.ndim)
+                if signal.shape[d] == group[key].shape[0]]
+        if not fits:
+            raise ValueError(
+                f"{path.name}: {gname} marks {key!r} ({group[key].shape[0]} "
+                f"points) as an axis of its signal {sname!r} with the legacy "
+                f"@axis attribute, and no dimension of the signal, shape "
+                f"{signal.shape}, has that length")
+        if len(fits) > 1:
+            raise ValueError(
+                f"{path.name}: {gname} marks {key!r} as an axis of its square "
+                f"signal {sname!r} with the legacy @axis attribute, which "
+                "counts dimensions from the fastest-varying one in the NeXus "
+                "manual and from the first in other writers, so which "
+                "dimension it labels is not stated. Declare the axes with the "
+                "group's @axes attribute, one entry per dimension")
+        if fits[0] in by_dim:
+            raise ValueError(
+                f"{path.name}: {gname} marks both {by_dim[fits[0]]!r} and "
+                f"{key!r} as axes with the legacy @axis attribute, and both "
+                f"have the length of dimension {fits[0]} of {sname!r}, so which "
+                "one labels it is not stated")
+        by_dim[fits[0]] = key
+    return [by_dim.get(d, ".") for d in range(signal.ndim)]
+
+
 def _declared_reel(f: Any, gname: str, *, path: Path, h5py: Any) -> _Reel | None:
     """The reel an NXdata group declares, ``None`` if it declares no 1-/2-D
     numeric signal, or a refusal where the declaration contradicts itself."""
@@ -360,7 +436,9 @@ def _declared_reel(f: Any, gname: str, *, path: Path, h5py: Any) -> _Reel | None
     if signal.ndim not in (1, 2):
         return None
     axes = (_names(group.attrs.get("axes"))
-            or _names(signal.attrs.get("axes")) or [])
+            or _names(signal.attrs.get("axes"))
+            or _legacy_axes(group, sname, path=path, gname=gname, h5py=h5py)
+            or [])
     if len(axes) != signal.ndim:
         # a name's position is its dimension only in a full list: a short one
         # read by position puts a square reel's 2θ on the wrong dimension, and

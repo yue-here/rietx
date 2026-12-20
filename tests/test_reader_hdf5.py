@@ -23,6 +23,7 @@ from rietx.io.readers import identify_format, list_scans
 from tests.writers_hdf5 import (
     reel,
     write_bare_hdf5,
+    write_legacy_nexus,
     write_nexus,
     write_weights_hdf5,
 )
@@ -665,3 +666,60 @@ def test_measured_whole_count_patterns_stay_under_the_threshold(name):
     hdf5._sub_poisson(np.asarray(pat.intensity), path=Path(name), index=0,
                       diagnostics=found)
     assert found == []
+
+
+# ---------------------------------------- the legacy @axis attribute (#1618)
+@pytest.mark.parametrize("tt_number,series_number", [(1, 2), (2, 1)])
+def test_a_legacy_axis_declaration_reads_whichever_way_it_counts(
+        tt_number, series_number, tmp_path):
+    """``@axis=N`` marks the axes; the manual counts N from the
+    fastest-varying dimension and other writers from the first, and on a
+    reel whose dimensions differ in length both read the same file."""
+    tt, block = reel(n_scans=3)
+    path = write_legacy_nexus(tmp_path / "old.nxs", tt, block,
+                              axis_number=tt_number,
+                              series=("temperature", [300.0, 350.0, 400.0], "K"),
+                              series_number=series_number)
+    pat, found = _read(path, scan=1)
+    assert found == []                              # a declaration: silent
+    assert pat.intensity == list(block[1])
+    assert pat.metadata["scan_axis"] == "two_theta [degrees]"
+    assert pat.metadata["temperature_k"] == "350.0"
+    assert [s.temperature_k for s in list_scans(path)] == [300.0, 350.0, 400.0]
+
+
+def test_a_legacy_axis_on_a_1d_signal_reads(tmp_path):
+    tt, block = reel(n_scans=1)
+    pat, found = _read(write_legacy_nexus(tmp_path / "one.nxs", tt, block[0]))
+    assert found == [] and pat.intensity == list(block[0])
+
+
+def test_a_legacy_axis_on_a_square_reel_is_refused(tmp_path):
+    """Square, the two ways of counting N put 2θ on different dimensions,
+    and nothing in the file says which the writer meant."""
+    tt, block = reel(n_scans=300, n_points=300)
+    path = write_legacy_nexus(tmp_path / "sq.nxs", tt, block)
+    with pytest.raises(ValueError, match="square signal") as r:
+        rx.read_pattern(path, scan=0)
+    assert "sq.nxs" in str(r.value) and "@axes" in str(r.value)
+
+
+def test_two_scales_on_one_legacy_axis_need_primary(tmp_path):
+    tt, block = reel(n_scans=1)
+    path = write_legacy_nexus(tmp_path / "two.nxs", tt, block[0],
+                              extra=("channel", np.arange(tt.size), 1, None))
+    with pytest.raises(ValueError, match="not exactly one of them carries "
+                                         "@primary=1"):
+        rx.read_pattern(path)
+    with h5py.File(path, "a") as f:                     # the positive arm
+        f["entry/data/two_theta"].attrs["primary"] = 1
+        f["entry/data/channel"].attrs["primary"] = 2
+    pat, found = _read(path)
+    assert found == [] and pat.metadata["scan_axis"] == "two_theta [degrees]"
+
+
+def test_a_legacy_axis_whose_length_fits_no_dimension_is_refused(tmp_path):
+    tt, block = reel(n_scans=1)
+    path = write_legacy_nexus(tmp_path / "bad.nxs", tt[:-5], block[0])
+    with pytest.raises(ValueError, match="no dimension of the signal"):
+        rx.read_pattern(path)

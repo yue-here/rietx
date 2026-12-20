@@ -121,3 +121,40 @@ def reel(n_scans=4, n_points=300, *, start=10.0, step=0.05, counts=True,
                     else np.round(expected))
     block = np.array(rows)
     return tt, (block if counts else block / 3.7)
+
+
+def write_legacy_nexus(path: Path, axis, block, *, axis_number=1,
+                       series=None, series_number=2, extra=None) -> Path:
+    """An NXdata group declared the pre-2014 way: ``@signal=1`` on the
+    intensity dataset and ``@axis=N`` on each axis dataset, no ``@axes``
+    anywhere (NeXus manual, "Rules for Storing Data Items", the
+    dimension-number method, whose example numbers the fastest-varying
+    dimension 1).
+
+    ``series`` is ``(name, values, units)``, marked ``@axis=series_number``;
+    ``extra`` is ``(name, values, axis, primary)``, a second scale sharing an
+    axis number, ``primary`` written only when not ``None``."""
+    import h5py
+
+    with h5py.File(path, "w") as f:
+        entry = f.create_group("entry")
+        entry.attrs["NX_class"] = "NXentry"
+        data = entry.create_group("data")
+        data.attrs["NX_class"] = "NXdata"
+        data["counts"] = np.asarray(block, dtype=np.float64)
+        data["counts"].attrs["signal"] = 1
+        data["two_theta"] = np.asarray(axis, dtype=np.float64)
+        data["two_theta"].attrs["units"] = "degrees"
+        data["two_theta"].attrs["axis"] = axis_number
+        if series is not None:
+            name, values, units = series
+            data[name] = np.asarray(values, dtype=np.float64)
+            data[name].attrs["units"] = units
+            data[name].attrs["axis"] = series_number
+        if extra is not None:
+            name, values, number, primary = extra
+            data[name] = np.asarray(values, dtype=np.float64)
+            data[name].attrs["axis"] = number
+            if primary is not None:
+                data[name].attrs["primary"] = primary
+    return path
