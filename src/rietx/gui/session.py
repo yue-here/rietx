@@ -588,7 +588,9 @@ class GuiSession:
                 "project": (None if self.project is None
                             else str(Path(self.project.path).absolute())),
                 # another program has it, so this window only shows it (WP-2397)
-                "taken_over": stopped is not None and stopped["reason"] == "in_use"}
+                "taken_over": stopped is not None and stopped["reason"] == "in_use",
+                # `--watch` writes nothing and takes no proposal (WP-2409)
+                "watching": False}
 
     # ------------------------------------------------------------------
     # uploads (WP-1014)

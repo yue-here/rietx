@@ -31,6 +31,18 @@ Each item changes what the page looks like, so each design goes to the maintaine
    short scripts, so a script's process ending is not the agent ending. What the head should say
    after a long silence is a question for the maintainer.
 
+4. **`attach()` counted a watch window as an open project.** With `rietx gui some.rex` and
+   `rietx gui --watch some_runs_folder` open on one state folder, `attach()` with no project
+   raised "several rietx windows match" and listed the runs folder as a project (measured on
+   main after PR #2444). A watch window records its folder under the same `project` key, and
+   `/api/version` said nothing else about it. Fixed here: `/api/version` carries `watching`,
+   `attach()` chooses only among windows a person works in, and every list of windows names a
+   watch window as watching. `attach(project=<a watched .rex>)` refuses too, with the code
+   `ONLY_WATCHED`. A watch window refuses every verb but its looking routes, so `copy_project`,
+   `propose` and `working` would each raise after attaching. The program a watch window follows
+   is the project's writer, so an agent works in a copy of the folder instead. Where the same
+   project is also open in an ordinary window, that window is chosen.
+
 ## Non-goals
 
 The defects WP-2408 fixed.
@@ -42,11 +54,13 @@ The defects WP-2408 fixed.
 - [ ] Item 2: the same for the series split under `--watch`, and the Series workflow beside it
 - [ ] Item 3: put the question to the maintainer, with what each answer would show
 - [ ] Build what he rules, with browser tests that measure ink against room
+- [x] Item 4: `attach()` passes over a `--watch` window and names it as watching, with a test
+      in `tests/test_gui_attach.py`
 
 ## Acceptance
 
 ```sh
-.venv/bin/python -m pytest tests/test_gui_agent_browser.py tests/test_gui_layout_browser.py tests/test_gui_watching_series.py
+.venv/bin/python -m pytest tests/test_gui_agent_browser.py tests/test_gui_layout_browser.py tests/test_gui_watching_series.py tests/test_gui_attach.py
 ```
 
 ## Handover log

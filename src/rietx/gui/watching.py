@@ -399,7 +399,7 @@ class WatchSession(GuiSession):
         return {**super()._state_frame_locked(), "watch": self._watch()}
 
     def version(self) -> dict:
-        return {**super().version(), "project": str(self.path)}
+        return {**super().version(), "project": str(self.path), "watching": True}
 
     def project_doc(self) -> dict:
         if self.folder and self._seen is not None:

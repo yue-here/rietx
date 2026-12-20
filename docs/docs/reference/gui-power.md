@@ -262,7 +262,9 @@ An agent that fits with another mode, 2θ range or excluded region names it, as 
 difference it does not name is refused. `live.finish_without_proposal("Preferred orientation did not
 help")` ends a try that it offers nothing from. One `wait` lasts at most two minutes, and
 an agent calls it again to go on waiting. A call raises once you have opened another
-project in the window, and the agent attaches again.
+project in the window, and the agent attaches again. `attach` passes over a window
+started with `rietx gui --watch`, which writes nothing and takes no proposal, and lists
+it as watching when it names the windows open.
 
 ## The routes
 

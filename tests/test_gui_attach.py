@@ -386,3 +386,44 @@ def test_a_refining_verb_on_the_window_says_to_copy_first(window):
     with pytest.raises(AttributeError, match="it has result"):
         live.nothing_like_this
     assert copy.copy(live) == live  # a protocol lookup is not answered as a verb
+
+
+def test_a_watching_window_is_listed_and_never_chosen(window, tmp_path):
+    """A `rietx gui --watch` window writes nothing and takes no proposal (WP-2409)."""
+    from rietx.gui.watching import WatchSession
+
+    session, state = window
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    watchers = [WatchSession(where, state_dir=tmp_path / "state", poll=None)
+                for where in (runs, session.project.path)]
+    copies, servers = [], []
+    try:
+        for i, watcher in enumerate(watchers):
+            servers.append(serve(watcher, port=0, open_browser=False, block=False))
+            # this process's record holds one window, so each is copied out
+            # before the next is served
+            mine = tmp_path / "state" / SERVERS_DIR_NAME / f"{os.getpid()}.json"
+            copies.append(state / SERVERS_DIR_NAME / f"watch{i}.json")
+            copies[-1].write_text(mine.read_text(encoding="utf-8"), encoding="utf-8")
+        assert all(w.version()["watching"] for w in watchers)
+        assert session.version()["watching"] is False
+        # three windows, one a person works in
+        assert attach(state_dir=state).path == session.project.path
+        assert attach(session.project.path, state_dir=state).path == session.project.path
+        with pytest.raises(AttachError) as err:
+            attach(runs, state_dir=state)
+        assert err.value.code == "ONLY_WATCHED"
+        assert f"{runs.resolve()}  (" in str(err.value)
+        assert str(err.value).count("watching: it writes nothing") == 2
+        # a folder with only a watching window in it says what it does hold
+        with pytest.raises(AttachError, match="Watching only:") as none:
+            attach(state_dir=tmp_path / "state")
+        assert none.value.code == "NO_OPEN_GUI"
+    finally:
+        for record in copies:
+            record.unlink()
+        for server in servers:
+            server.shutdown()
+        for watcher in watchers:
+            watcher.close()
