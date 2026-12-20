@@ -824,10 +824,16 @@ what it costs here.
       re-pin after R7's #1881 merges.*
       *Done 2026-11-28 (8th session): re-pinned on R7, the esd capped at
       χ²_red = 1 so a fit far from the data cannot stop; PR #1890.*
-- [ ] R6's record: carry the shift test's own reading
+- [x] R6's record: carry the shift test's own reading
       (`LMOutcome.gauss_newton_shift`) onto `StageResult`, since under the cap
       the reported `max_shift_over_esd` reads smaller than the value the stop
       compared with 0.1 (generality review, 8th session).
+      *Done 2026-12-20 (loose-ends runner): `StageResult.shift_over_esd`, copied
+      from the new `LSQOutcome.shift_over_esd` by all three stage runners (both
+      of `Refinement`'s and the joint one). It is a statistic, not an action, so
+      it joins `_audit.OTHER_RECORD_FIELDS` beside `rwp` and `window_loss`. The
+      name pairs with `shift_over_esd_tol` and the `shift_over_esd` termination
+      (handover, 2026-12-20).*
 - [x] Why the 40-atom `coordinates` stage took 119 LM iterations from the true
       coordinates. *Answered 2026-11-27 by the review: the first probe drew its
       atoms inside a 1/15.6 sub-box, 65 % of nearest neighbours under 1 Å. On

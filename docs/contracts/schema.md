@@ -1186,3 +1186,9 @@ per point (paths ``instrument.background.h0``, ``h1``, …) and
 consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
+
+Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
+largest shift over its esd in the last undamped step the shift test read,
+the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
+to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
+the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.

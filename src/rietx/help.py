@@ -7157,6 +7157,19 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
+    "StageResult.shift_over_esd": HelpEntry(
+        title="Shift test's reading",
+        description=(
+            "The largest shift over its esd in the undamped step where the shift test "
+            "last read it: the number the stop compared with `shift_over_esd_tol`. Its "
+            "esd takes the reduced chi-squared at no more than 1 and leaves out the "
+            "Berar-Lelann factor, so it can read larger than "
+            "`Statistics.max_shift_over_esd`, which reads the last accepted step "
+            "against the reported esd. Under the tolerance where the test ended the "
+            "stage; over it where the ftol or the budget did. `None` means no test ran."
+        ),
+        anchor="theory/convergence.html#the-stop-on-the-last-stage",
+    ),
     "StageResult.window_area_tol": HelpEntry(
         title="Profile window fraction",
         description=(
