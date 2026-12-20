@@ -222,3 +222,39 @@ def test_a_strain_block_on_an_unnamed_child_names_its_causes(build, label, syste
     strain = [v for k, v in causes.items() if ".microstrain." in k]
     assert len(strain) == 15
     assert all(v.startswith(f"the operators of {label} ") for v in strain)
+
+
+#: (builder, n operations, centring the list names, centrosymmetric)
+FACTS = ((_nio_child, 24, "", True), (_pnma_child, 2, "P", False))
+
+
+@pytest.mark.parametrize("case", FACTS, ids=IDS)
+def test_the_gui_facts_are_the_operators_own(case):
+    """WP-2221 (c), ruled 2026-11-21: facts the list gives, no ``error`` row.
+
+    The setting-bound fields come back empty with one reason; Laue class and
+    point group stay out.  The ``.rxt`` phase line says the same facts.  An
+    unresolvable symbol keeps its error row.
+    """
+    from rietx.gui.symmetry import phase_facts
+    from rietx.gui.textdoc import _phase_comment
+
+    build, n_ops, centring, centro = case
+    phase = build()
+    facts = phase_facts(phase, 3)
+    assert "error" not in facts
+    system = sym.crystal_system_of(tuple(phase.symmetry_operations))
+    assert (facts["phase"], facts["space_group"], facts["crystal_system"],
+            facts["n_operations"], facts["centring"], facts["centrosymmetric"]) \
+        == (3, phase.space_group, system, n_ops, centring, centro)
+    assert (facts["xhm"], facts["ext"], facts["number"], facts["setting"],
+            facts["ties"], facts["fixed_angles"], facts["free_cell"],
+            facts["constraints"]) == ("", "", None, "", {}, {}, [], "")
+    assert facts["laue_class"] is None and facts["point_group"] is None
+    assert "no symmorphic space group" in facts["setting_error"]
+    assert _phase_comment(phase) == (f"{phase.space_group}: {n_ops} operations, "
+                                     f"{system}, no tabulated setting")
+
+    bad = phase.model_copy(update={"space_group": "P q -7 z",
+                                   "symmetry_operations": None})
+    assert "error" in phase_facts(bad, 0)

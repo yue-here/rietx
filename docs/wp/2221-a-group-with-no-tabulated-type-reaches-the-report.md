@@ -143,6 +143,22 @@ follow-up"). The ruling's measurements are on the issue.
       vitest, and `phase_facts` returns no `error` key for them; an unresolvable symbol still
       returns its error row. Rebuild the committed dist. How the full text is reached is a
       visual detail, so a screenshot goes to the maintainer before merge.
+      *Server half landed, 2026-12-19.* `gui/symmetry.group_facts` returns
+      `_unnamed_facts` for a list with no closest type: crystal system, operation count,
+      centring (`""` where the list names no conventional letter, as on the NiO child) and
+      centre of symmetry; `xhm`, `ext`, `number`, `setting`, the ties and `constraints`
+      empty; the reason once, in `setting_error`; Laue class and point group `None`. No
+      `error` key. Two siblings follow it: the `.rxt` phase comment read "unresolvable
+      symbol" and now reads "<label>: 24 operations, trigonal, no tabulated setting", and
+      the preview's centring note is skipped where either side names no letter.
+      *Client half not built: its panel is gone.* WP-2378's swap (43b320649, merged
+      2026-12-19) deleted `gui/src/panels/Model.svelte`, the one-line slot under the
+      space-group field and the only caller of `lib/symmetry.symmetryLine`. On the new page a
+      phase's section header shows the symbol and `crystal_system`, so the NiO child's
+      header gains "trigonal" from the server half (read from `Params.svelte`, not looked
+      at). Whether the new page shows the ruled line anywhere, and how its full reason is
+      reached, is a visual call on a surface the ruling was not given for: it waits on the
+      maintainer. `symmetryLine` and its vitest now have no caller.
 
 ## Acceptance
 
