@@ -278,7 +278,10 @@ images about a 3-fold axis carry a third moment too, which no harmonic atom
 does. Read the other way, an atom whose largest principal value
 $U_\parallel$ exceeds the mean $U_\perp$ of the other two allows a static split
 of at most $d = 2\sqrt{U_\parallel - U_\perp}$, if the thermal part along the
-split is no smaller than across it.
+split is no smaller than across it. The split halves are isotropic at
+$U_\perp$, so their second moment matches the atom's exactly only when the
+tensor is uniaxial; a triaxial one leaves a second-order difference that the
+$\Delta\chi^2$ below carries too.
 
 The information matrix of $(d^2, U_\parallel)$ is singular at $d = 0$, since
 $F$ is even in $d$, so Hamilton's test {cite}`hamilton1965` does not apply.

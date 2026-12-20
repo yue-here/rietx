@@ -319,6 +319,8 @@ A site the model holds as a split pair is an atom two or more of whose own image
 Its alternative is one anisotropic atom at the images' centre, carrying their whole content and their second moment.
 A site the model holds as one elongated atom is an anisotropic atom on a special position whose largest principal axis its site symmetry reverses.
 Its alternative is the pair at ±d/2 along that axis, with d = 2√(U∥ − U⊥) and each half isotropic at U⊥, the mean of the two smaller principal values.
+The halves match the atom's second moment exactly only when the tensor is uniaxial.
+Inversion reverses every axis, so every anisotropic atom on an inversion centre gets a row: read `bound` beside `delta_chi2`, since a bound of a few hundredths of an ångström is thermal motion.
 Every other site is silent.
 `sites=` limits the test to atom labels, as fnmatch patterns, and a pattern that matches no qualifying atom warns.
 

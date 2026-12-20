@@ -138,7 +138,8 @@ def row(arm: str, d: float, seed: int | None) -> dict:
             "delta_chi2": chi2(res0) - chi2(res1),
             "predicted_M1": pred["M1"], "predicted_M0a": pred["M0a"],
             "d_M1": 2 * abs(o1.y.value - 0.25) * B_AXIS,
-            "bound_M0a": 2 * np.sqrt(max(u[1] - max(u[0], u[2]), 0.0))}
+            # U⊥ is the mean of the a-c block's principal values, its trace / 2
+            "bound_M0a": 2 * np.sqrt(max(u[1] - 0.5 * (u[0] + u[2]), 0.0))}
 
 
 def _quiet_tests(ref, data):

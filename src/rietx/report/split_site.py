@@ -45,14 +45,20 @@ Schulz compare:
   ``cif.OCCUPANCY_TOLERANCE``).  Its alternative is one atom
   on that position, carrying the cluster's whole content and the cluster's
   second moment, (1/k)·Σ(R·U*·Rᵀ + δδᵀ) over the position's site-symmetry
-  operations, anisotropic.
+  operations, anisotropic.  d_min is the cut because at d = d_min the last
+  reflection along the pair has x = π, where cos x = −1 against e^(−x²/2) ≈
+  0.007, so a pair that far apart is outside the zone the test is for.  A
+  pattern whose peaks die out well before θ_max resolves less than its d_min.
 * **Held as one elongated atom.**  An anisotropic atom on a special position
   whose largest principal axis n is reversed by an operation of its site
   symmetry, so that a displacement along n splits it into a pair.  Its
   alternative is that pair at ±d/2 along n with d = 2√(U∥ − U⊥), each half
   isotropic at U⊥, the mean of the two smaller principal values (the
   isotropic halves nearest the tensor's second moment in the Frobenius norm,
-  exact when the tensor is uniaxial).
+  exact when the tensor is uniaxial).  A triaxial tensor leaves the halves
+  (U_mid − U_min)/2 off on each perpendicular axis, a second-order difference
+  that Δχ² then carries too.  Every anisotropic atom on an inversion centre
+  qualifies, since inversion reverses every axis.
 
 ``bound`` is 2√(U∥ − U⊥) of the one-atom description, the model's or the
 alternative's: the largest static split its second moment allows if the
@@ -76,7 +82,7 @@ from ..crystallography.adp import (
     voigt_from_tensor,
 )
 from ..crystallography.cif import OCCUPANCY_TOLERANCE
-from ..crystallography.structure_factor import phase_orbit_split, select_orbit_ops
+from ..crystallography.structure_factor import select_orbit_ops
 from ..crystallography.symmetry import _group_arrays, group_key, resolve_group, site_orbit
 from ..crystallography.wyckoff import adp_basis, adp_projection, stabilizer_rotations
 from ..schemas.structure import AnisoU, Atom, Phase
@@ -172,8 +178,10 @@ def _parted(phase: Phase, j: int, split_ops):
     bound, n, _, u_perp = _bound(ucart)
     if not bound > 0.0:
         return None
-    # each site operation maps a non-degenerate axis to ±itself; a degenerate
-    # one (a disk, or a sphere) is mapped elsewhere and has no pair to split into
+    # each site operation maps a non-degenerate axis to ±itself; an axis a 3-
+    # or 4-fold makes degenerate is mapped elsewhere and has no pair to split
+    # into.  Inversion maps every axis to its negative, so on a centre every
+    # anisotropic atom qualifies, and ``bound`` says how far it could split
     signs = [float(n @ (m @ r @ minv @ n)) for r in stabilizer_rotations(sg, x)]
     if not all(abs(abs(s) - 1.0) < 1e-6 for s in signs) or min(signs) > 0.0:
         return None
@@ -268,7 +276,10 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
             f"fit with every phase's intensities='structure' or 'extracted'")
     split = orbit_split_of(refinement._model)
     if [len(p) for p in split] != [len(ph.atoms) for ph in structure.phases]:
-        split = [phase_orbit_split(ph) for ph in structure.phases]
+        # a fresh split would halve a pair the fit drove onto its mirror (#1088)
+        raise ValueError(
+            "Refinement.split_site_tests() reads the fitted model, and the "
+            "structure has changed since the fit: call fit(data) again")
     table = refinement._working_table()
     kw = dict(mode="rietveld", two_theta_limits=refinement._two_theta_limits,
               **refinement._peak_cut())
@@ -362,7 +373,8 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
         if not hit:
             warnings.warn(
                 f"split_site_tests: {s!r} matches no atom held as a split pair "
-                f"closer than d_min = {d_min:.3f} Å or as an anisotropic atom "
+                f"closer than d_min = {d_min:.3f} Å whose images hold at most one "
+                f"atom between them, or as an anisotropic atom "
                 f"on a special position with a major axis its site symmetry "
                 f"reverses", UserWarning, stacklevel=3)
     return rows

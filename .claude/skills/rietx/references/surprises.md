@@ -135,5 +135,6 @@ With a neutron pattern, read [neutron](neutron.md) too.
 **8.31 A split pair and one elongated atom can fit identically.** Halves ±d/2
 apart and one atom with d²/4 more U along them share second moments, so the
 pattern parts them only at fourth order (Bachmann & Schulz 1984).
-`ref.split_site_tests(data)` predicts each site's Δχ² for the other
-description. Near zero, report both: it never says the site is ordered.
+`ref.split_site_tests(data)` predicts each such site's Δχ² for the other
+description. Read `lambda_` and `bound` beside it. A small `lambda_` at a
+`bound` well above thermal motion: report both, never "ordered".

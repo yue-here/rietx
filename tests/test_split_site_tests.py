@@ -227,3 +227,32 @@ def test_images_holding_more_than_one_atom_are_not_a_split_site():
     full = pair.model_copy(deep=True)
     full.atoms[1].occ.value = 1.0
     assert _merged(full, 1, ops, 0.78) is None
+
+
+@pytest.mark.parametrize("shape", ["prolate", "oblate"])
+def test_every_anisotropic_atom_on_an_inversion_centre_gets_a_row(shape):
+    """Inversion reverses every axis, so the site symmetry cannot rule out a
+    disk; the row's bound is what tells a caller a split is thermal."""
+    from rietx.crystallography.adp import isotropic_u6
+    from rietx.crystallography.structure_factor import phase_orbit_split
+    from rietx.report.split_site import _parted
+
+    u6 = isotropic_u6(0.01, MONO)
+    u6[1] += 0.01 if shape == "prolate" else -0.005
+    phase = _phase("P 1 2/m 1", MONO, (0.5, 0.5, 0.5, 1.0, rx.AnisoU.from_values(u6)))
+    form, half, _, bound = _parted(phase, 1, phase_orbit_split(phase)[1])
+    assert form == "single"
+    assert half.occ.value == pytest.approx(0.5)
+    assert bound == pytest.approx(2 * np.sqrt(0.01) if shape == "prolate"
+                                  else 2 * np.sqrt(0.0025), rel=1e-6)
+
+
+def test_a_structure_edited_since_the_fit_is_refused(split_arm, monkeypatch):
+    """A fresh orbit split would halve a pair the fit collapsed (#1088)."""
+    data, ref, _, _ = split_arm
+    edited = ref.structure.model_copy(deep=True)
+    edited.phases[0].atoms.append(
+        edited.phases[0].atoms[0].model_copy(update={"label": "La2"}))
+    monkeypatch.setattr(ref, "structure", edited)
+    with pytest.raises(ValueError, match="changed since the fit"):
+        ref.split_site_tests(data)
