@@ -1227,11 +1227,11 @@ restarts. A minimum-norm step that starts where M(y) has no Cholesky factor ends
 and the caller's checks refuse the point. Both fire only where the old code raised, so no
 certificate issued before the fix changes.
 
-*Done.* PR #2259 (head `2f5765511`) merged on 2026-12-19 as `b3117c53d` and closed issue
-#2256. It adds three tests to `tests/test_magnetic_isotropy.py`, each failing on main before
+*Done.* PR #2259 (head `2f5765511`) merged on 2026-12-19 as `b3117c53d` and closed
+issue #2256. It adds three tests to `tests/test_magnetic_isotropy.py`, each failing on main before
 the fix, and the release note `docs/releases/unreleased/issue2256.magnetic-structures.md`.
 No task box moves, so the WP stays 🔄 and its Status line is unchanged. A ghostshift runner
-wrote this entry in the close-only PR #PRNUM, from the PR and its merge review. Nothing was
+wrote this entry in the close-only PR #2427, from the PR and its merge review. Nothing was
 re-run for it.
 
 *Checked in the merge review* (a ghostshift runner, 2026-12-19; Windows 11, Python 3.12

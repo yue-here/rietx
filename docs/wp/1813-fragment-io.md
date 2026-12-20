@@ -62,7 +62,7 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
 
 ## Handover log
 
-- **2026-12-20** (ghostshift close-batch, PR #PRNUM) — PR #1961 (Mike's) merged on
+- **2026-12-20** (ghostshift close-batch, PR #2427) — PR #1961 (Mike's) merged on
   2026-12-06 as `a3caf756b`. Building a rigid-body template from a SMILES string is now on
   `main`, behind the optional extra `rietx[smiles]`. The 2026-12-02 entry below describes
   the code that merged; the branch's only later commit merged `main` into it. Both

@@ -607,7 +607,7 @@ npm --prefix gui test && npm --prefix gui run check
   *Next*: `Refinement.edit`'s hold carry for a renumbered point (the 2026-12-18 entry's code
   review); the FullProf reader item waits for a FullProf instrument builder.
 
-- **2026-12-20** (ghostshift close-batch, PR #PRNUM) — The 2026-12-18 entry below names no
+- **2026-12-20** (ghostshift close-batch, PR #2427) — The 2026-12-18 entry below names no
   PR. Its work is PR #2364, merged on 2026-12-18 as `28425f3ec` (head `a1bb281b5`). The log is
   append-only, so this entry adds the number and leaves that entry as written. It sits here,
   out of date order, because a runner holds this WP on branch `wp2382-hold-carry` and will

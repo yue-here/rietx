@@ -748,7 +748,7 @@ rule above applies to the form factors.
 
 ## Handover log
 
-- **2026-12-20** (ghostshift close-batch, PR #PRNUM) — contributor PR #2158 (Mike) merged on
+- **2026-12-20** (ghostshift close-batch, PR #2427) — contributor PR #2158 (Mike) merged on
   2026-12-12 as `491531f5e`; no work on the moment this session. It adds tests only. #1983
   made two new kinds of child cell buildable from a fractional `P`: a `C 1` and an `I 1`.
   A test now checks every parent block that `magnetic_supercell` carries over on those

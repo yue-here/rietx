@@ -700,7 +700,7 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
-- **2026-12-20** (ghostshift close-batch, PR #PRNUM) — The Status line caught up with two
+- **2026-12-20** (ghostshift close-batch, PR #2427) — The Status line caught up with two
   merges. It was dated 2026-12-18 and written on the swap's own branch, so it called the swap
   built and did not name the round-3 shell fixes. The swap (PR #2369) merged on 2026-12-19 as
   `2af36909e`, and the shell fixes (PR #2371) on 2026-12-18 as `f44c06348`. Both are recorded
