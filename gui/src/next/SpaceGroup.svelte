@@ -21,12 +21,19 @@
    * walks to the list and asks for a pick. Text the table does not hold goes
    * to the server as typed, which judges it. Esc closes the dialog (interaction rule 2), as
    * a click on the scrim does.
+   *
+   * Two filters narrow the list by crystal system and by lattice letter, and
+   * a system typed in the field narrows it too (the maintainer, 2026-12-20,
+   * WP-2399). The dialog opens holding the phase's own symbol, so text the
+   * person did not type steps aside when a filter is set: the two together
+   * would leave an empty list.
    */
   import { type Say } from "./console";
   import { api } from "../api";
   import { entryLines, noteTone, siteLines, symbolChanged } from "../lib/symmetry";
   import SymbolText from "../SpaceGroup.svelte";
-  import { matchGroups, namedRows, type SpaceGroupRow } from "./spacegroups";
+  import { filterGroups, latticeLetter, matchGroups, namedRows, readQuery,
+    type SpaceGroupRow } from "./spacegroups";
 
   let {
     phase,
@@ -59,7 +66,16 @@
   /** set when the typed text names several settings and Enter asked for one */
   let choose = $state(false);
 
-  const matches = $derived(matchGroups(table, typed));
+  /** the text that narrows the list, and whether the person typed it */
+  let search = $state(opened());
+  let searched = false;
+  let system = $state("");
+  let letter = $state("");
+
+  const systems = $derived([...new Set(table.map((r) => r.system))]);
+  const letters = $derived([...new Set(table.map(latticeLetter))].sort());
+  const kept = $derived(filterGroups(table, system, letter));
+  const matches = $derived(matchGroups(kept, search));
 
   $effect(() => {
     void api.spacegroups().then((r: any) => { table = r.space_groups ?? []; })
@@ -79,9 +95,30 @@
 
   function pick(row: SpaceGroupRow) {
     typed = row.xhm;
+    choose = false;
+    // the field holds the pick now, so the next filter starts from no text
+    searched = false;
+    // a filtered list stays as it stands, so its rows can be tried in turn
+    if (system || letter) {
+      active = matches.indexOf(row);
+    } else {
+      search = row.xhm;
+      active = -1;
+    }
+    void previewIt();
+  }
+
+  function typing() {
+    search = typed;
+    searched = true;
     active = -1;
     choose = false;
-    void previewIt();
+  }
+
+  function filtered() {
+    if (!searched) search = "";
+    active = -1;
+    choose = false;
   }
 
   function fieldKey(event: KeyboardEvent) {
@@ -96,12 +133,18 @@
 
   function submit() {
     if (active >= 0 && matches[active]) return pick(matches[active]);
-    const named = namedRows(table, typed);
+    search = typed;
+    let named = namedRows(kept, typed);
+    if (!named.length && (named = namedRows(table, typed)).length) {
+      // the text names a group the filters hide, so they give way to it
+      system = letter = "";
+    }
     if (named.length === 1) return pick(named[0]);
-    if (named.length > 1) {
+    // a crystal system alone is no symbol, so it is never sent as one
+    if (named.length > 1 || readQuery(table, typed).systems.length) {
       preview = null;
-      choose = true;
-      active = matches.indexOf(named[0]);
+      choose = matches.length > 1;
+      active = matches.length ? Math.max(0, matches.indexOf(named[0])) : -1;
       return;
     }
     void previewIt();
@@ -151,27 +194,50 @@
 
 <svelte:window onkeydowncapture={keydown} />
 
+<!-- the menu buttons' chevron (Frame's), since the browser's own arrow sits
+     on the box's edge (the maintainer, 2026-12-20) -->
+{#snippet chevron()}
+  <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg>
+{/snippet}
+
 <div class="scrim" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && onclose()}>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sg-title">
     <h2 id="sg-title">Change the space group of {name}</h2>
     <form class="row" onsubmit={(e) => { e.preventDefault(); submit(); }}>
-      <input class="mono" bind:this={field} bind:value={typed} aria-label="Space group"
-        placeholder="Number or symbol" role="combobox" aria-expanded={matches.length > 0}
+      <input class="textfield mono" bind:this={field} bind:value={typed} aria-label="Space group"
+        placeholder="Number, symbol or crystal system" role="combobox" aria-expanded={matches.length > 0}
         aria-controls="sg-list" aria-autocomplete="list"
         aria-activedescendant={active >= 0 ? `sg-row-${active}` : undefined}
         autocomplete="off" spellcheck="false" disabled={busy}
-        oninput={() => { active = -1; choose = false; }} onkeydown={fieldKey} />
+        oninput={typing} onkeydown={fieldKey} />
       <button type="submit" class="ghost" disabled={busy || !typed.trim()}>Preview</button>
     </form>
+    <div class="filters">
+      <span class="choice"><select class="textfield" aria-label="Crystal system" bind:value={system} onchange={filtered}>
+        <option value="">Any crystal system</option>
+        {#each systems as name (name)}<option value={name}>{name}</option>{/each}
+      </select>{@render chevron()}</span>
+      <span class="choice"><select class="textfield" aria-label="Centring" bind:value={letter} onchange={filtered}>
+        <option value="">Any centring</option>
+        {#each letters as name (name)}<option value={name}>{name}</option>{/each}
+      </select>{@render chevron()}</span>
+    </div>
+    <!-- the list's columns carry heads (the maintainer, round 3,
+         2026-12-18), which stay in view as it scrolls. It sits on the
+         dialog's own ground between two rules, so no box stands inside the
+         dialog's box. A setting is a muted word after the symbol it sets -->
     <div class="list" id="sg-list" role="listbox" aria-label="Space groups" bind:this={list}>
+      <div class="sgrow head" aria-hidden="true">
+        <span class="num">No.</span><span>Symbol</span><span>Crystal system</span>
+      </div>
       {#each matches as row, i (row.xhm)}
         <button class="pick sgrow" id="sg-row-{i}" data-index={i} role="option"
           aria-selected={i === active} class:active={i === active} tabindex="-1"
           disabled={busy} onclick={() => pick(row)}>
           <span class="num mono">{row.number}</span>
-          <span class="sym"><SymbolText symbol={row.xhm.split(":")[0]} /></span>
-          <span class="muted set">{row.setting}</span>
-          <span class="muted sys">{row.system}</span>
+          <span class="sym"><SymbolText symbol={row.xhm.split(":")[0]} />{#if row.setting}<span
+            class="muted set">{row.setting}</span>{/if}</span>
+          <span class="sys">{row.system}</span>
         </button>
       {:else}
         {#if table.length}<p class="muted none">No space group matches.</p>{/if}
@@ -238,28 +304,61 @@
     gap: 8px;
   }
 
+  /* drawn as every dialog field is (`textfield`, next.css) */
   .row input {
     flex: 1 1 auto;
     min-width: 0;
-    border: 1px solid var(--line-strong);
-    background: var(--bg);
-    color: var(--fg);
   }
 
-  /* the search's rows: number, symbol, setting and system in four columns,
-     the list a fixed height so typing never moves the preview below it */
+  /* two equal boxes, as wide together as the field and its button above */
+  .filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .choice {
+    position: relative;
+  }
+
+  .choice select {
+    width: 100%;
+    padding-right: 30px;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  /* as far from the box's right edge as the words are from its left, and the
+     click falls through to the select */
+  .chev {
+    position: absolute;
+    top: 9px;
+    right: 10px;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    pointer-events: none;
+  }
+
+  /* the search's rows: number, symbol (with any setting) and system in
+     three columns under their heads. The list is a fixed height, so typing
+     never moves the preview below it, and a rule closes it at each end */
   .list {
     height: 220px;
-    margin-top: 8px;
+    margin-top: 12px;
     overflow-y: auto;
-    border: 1px solid var(--line);
-    border-radius: var(--r-control);
-    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    /* the sticky heads' height (a line, 8px of padding and their rule), so
+       a row ↑ walks to is scrolled clear of them, never under them */
+    scroll-padding-top: calc(1lh + 9px);
   }
 
   .sgrow {
     display: grid;
-    grid-template-columns: 4ch minmax(0, 1fr) auto 10ch;
+    grid-template-columns: 4ch minmax(0, 1fr) 8.5em;
     gap: 12px;
     align-items: baseline;
     width: 100%;
@@ -267,8 +366,24 @@
     text-align: left;
   }
 
+  /* the heads, muted as the atom table's are, over the rule that opens the
+     list, held in view while it scrolls */
+  .sgrow.head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+  }
+
+  .set {
+    margin-left: 8px;
+  }
+
   .sgrow.active {
-    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel));
   }
 
   @media (hover: hover) {

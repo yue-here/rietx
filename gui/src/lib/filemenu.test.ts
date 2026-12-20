@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { EXPORT_KINDS, FOREIGN_ROW, PROGRAMS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
-         folderOf, keyLabel, lostState, projectStem, projectTip, revealLabel, shortcut } from "./filemenu";
+         folderOf, keyLabel, LOST_HEADING, lostFirst, lostState, projectStem, projectTip, revealLabel,
+         shortcut } from "./filemenu";
 
 const OPEN: MenuState = {
-  hasProject: true, busy: false, hasResult: true, nPhases: 2, mode: "rietveld",
+  hasProject: true, busy: false, hasResult: true, nPhases: 2, method: "rietveld", hasAtoms: true,
   recent: [{ path: "/w/a.rex", name: "a.rex" }, { path: "/w/b.rex", name: "b.rex" },
            { path: "/w/gone.rex", name: "gone.rex", missing: true }],
   current: "/w/a.rex", mac: true,
@@ -38,6 +39,22 @@ describe("the File menu", () => {
     expect(rows[2].disabled).toBe(false);
   });
 
+  it("names the folder of two recent projects that share a name", () => {
+    const s = { ...OPEN, recent: [{ path: "/w/a/apatite.rex", name: "apatite.rex" },
+      { path: "C:\\w\\b\\apatite.rex", name: "apatite.rex" }, { path: "/w/c.rex", name: "c.rex" }] };
+    const rows = item(fileMenu(s), "recent").sub!.filter((e) => e !== "-") as MenuItem[];
+    expect(rows.map((r) => r.label)).toEqual(
+      ["apatite (a)", "apatite (b)", "c", "Clear the list"]);
+  });
+
+  it("goes further up where the folders share a name too", () => {
+    const paths = ["/w/a/run/x.rex", "/w/b/run/x.rex", "/w/c/x.rex"];
+    const s = { ...OPEN, recent: paths.map((path) => ({ path, name: "x.rex" })) };
+    const rows = item(fileMenu(s), "recent").sub!.filter((e) => e !== "-") as MenuItem[];
+    expect(rows.map((r) => r.label)).toEqual(
+      ["x (a/run)", "x (b/run)", "x (c)", "Clear the list"]);
+  });
+
   it("disables Open recent when only the open project is listed", () => {
     const s = { ...OPEN, recent: [{ path: "/w/a.rex", name: "a.rex" }] };
     expect(item(fileMenu(s), "recent").disabled).toBe(true);
@@ -65,8 +82,12 @@ describe("the File menu", () => {
     // the instrument profile is answered from the project, fit or no fit
     expect(exportBlocked(k("instrument_profile"), { ...OPEN, hasResult: false })).toBeUndefined();
     expect(exportBlocked(k("qpa"), { ...OPEN, nPhases: 1 })).toBe("One phase: nothing to quantify");
-    expect(exportBlocked(k("qpa"), { ...OPEN, mode: "lebail" }))
+    expect(exportBlocked(k("qpa"), { ...OPEN, method: "lebail" }))
       .toBe("Phase fractions need a Rietveld fit");
+    expect(exportBlocked(k("qpa"), { ...OPEN, method: "pawley" }))
+      .toBe("Phase fractions need a Rietveld fit");
+    // a phase on Pawley beside a Rietveld one leaves the Rietveld fractions
+    expect(exportBlocked(k("qpa"), { ...OPEN, method: "mixed" })).toBeUndefined();
     expect(exportBlocked(k("html"), { ...OPEN, busy: true })).toBe("A run is in flight");
     // the series table needs a series answer and no fit (WP-2243 task 12)
     expect(exportBlocked(k("series_table"), OPEN)).toBe("Run a series first");
@@ -129,9 +150,12 @@ describe("the File menu", () => {
     // the dialog picks among the four, in this order
     expect(PROGRAMS.map((k) => k.program)).toEqual(["TOPAS", "FullProf", "GSAS-II", "GSAS"]);
     const k = EXPORT_KINDS.find((e) => e.kind === "fullprof")!;
-    expect(exportBlocked(k, { ...OPEN, mode: "pawley" })).toBe("Needs a Rietveld project");
+    // a phase on Pawley keeps its atoms, so there is a structure to write (WP-2393)
+    expect(exportBlocked(k, { ...OPEN, method: "pawley" })).toBeUndefined();
+    expect(exportBlocked(k, { ...OPEN, method: "pawley", hasAtoms: false }))
+      .toBe("A phase has a cell and no atoms");
     expect(exportBlocked(k, { ...OPEN, busy: true })).toBe("A run is in flight");
-    expect(item(fileMenu({ ...OPEN, mode: "lebail" }), "export").sub!
+    expect(item(fileMenu({ ...OPEN, method: "lebail" }), "export").sub!
       .find((e) => e !== "-" && e.id === FOREIGN_ROW)).toMatchObject({
         disabled: true, title: "Needs a Rietveld project" });
   });
@@ -168,11 +192,17 @@ describe("the File menu", () => {
 });
 
 describe("the export dialog's list", () => {
-  it("marks a setting left out, and one stated approximately with its equivalent", () => {
-    // the maintainer's ruling of 2026-12-17 (WP-2378): "Not exported:" then a
-    // structured list of what is not exported or partly exported
-    expect(lostState({ setting: "Background", instead: null })).toBe("not exported");
+  it("marks a setting stated approximately with its equivalent, and leads with what is lost", () => {
+    // the maintainer's ruling of 2026-12-17 (WP-2378): a heading, then a
+    // structured list of what is not exported or partly exported. On
+    // 2026-12-18 the heading became "Cannot be exported:", and a setting left
+    // out wholly takes no words of its own beside it, since the heading says them
+    expect(LOST_HEADING).toBe("Cannot be exported:");
+    expect(lostState({ setting: "Background", instead: null })).toBe("");
     expect(lostState({ setting: "Exact Voigt peak shape", instead: "as TCH pseudo-Voigt" }))
       .toBe("partly: as TCH pseudo-Voigt");
+    const items = [{ setting: "Axial divergence", instead: "as S_L, D_L" }, { setting: "Background", instead: null },
+                   { setting: "Voigt", instead: "as TCH" }, { setting: "Box", instead: null }];
+    expect(lostFirst(items).map((it) => it.setting)).toEqual(["Background", "Box", "Axial divergence", "Voigt"]);
   });
 });
