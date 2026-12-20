@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-19 — claimed by ghostshift runner (task 8's help entries); PONKCS landed (#1969); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the GUI display moved to WP-2393
+Milestone: unscheduled · Status: 🔄 2026-12-20 — PONKCS landed (#1969); task 8's help entries done (#2396); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the GUI display moved to WP-2393
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -379,6 +379,56 @@ keyed by index, which a reordered phase silently breaks).
   structure-free default), WP-0304 (Hill-Howard QPA).
 
 ## Handover log
+
+- **2026-12-20 (ghostshift runner; PR #2396)** — The package's own
+  explanations of a fit's fields now describe a fit holding a Pawley phase or a
+  phase with a calibrated cell mass. Before this, asking rietx what a mixed fit's
+  weight fractions meant returned text written for an all-Rietveld fit, which
+  said nothing about the phase whose fraction was missing. Task 8 is done. What
+  remains open is acceptance 2's TOPAS clause, now a task of its own.
+
+  *Premises checked.* The triage read task 8 as "the equation in the manual's
+  Theory tab plus help entries". The equations were already on main:
+  `fm-pawley-mixed` (forward model), `corr-ponkcs` and `corr-ponkcs-share`
+  (corrections). Eq. `corr-ponkcs` was re-derived from eq. `corr-qpa` for the
+  pair and matches Scarlett & Madsen's eq. 9, and the share's derivative matches
+  `calibration_shares`. The Biso ruling (the 2026-12-19 entry below) is unchanged.
+  No `help.py` arm covers a `Phase` or `PhaseQuantity` field, as the 2026-12-02
+  entries found; a new arm would be a new surface and was not added.
+
+  *Done.* Five existing entries in `help.py` predated the Pawley phase and PONKCS
+  and are corrected. `RefinementResult.mode` says a `rietveld` fit can hold a
+  `pawley` or `extracted` phase and still reads `rietveld`, with an anchor to the
+  Theory section. `RefinementResult.qpa` names `structure_free_phases`, the
+  relative fractions, the calibrated cell mass and the calibration share.
+  `RefinementResult.phase_agreement` says a Pawley phase has no row.
+  `RefinementResult.y_background_esd` says it is present whenever Pawley
+  intensities refine, a mixed fit included (it said "outside a Pawley fit,
+  `None`"). `MICROABSORPTION_SKIPPED` names the Pawley phase and the calibrated
+  phase as causes. Each claim was measured on the mixed LaB6 + Si fit of
+  `tests/test_pawley_beside_rietveld.py`: `mode` `rietveld`, `y_background_esd`
+  present, `phase_agreement` Si only, LaB6's fraction `None` and listed in
+  `structure_free_phases`.
+
+  *Not done, deliberately.* The `MICROABSORPTION_SKIPPED` audit row's evidence
+  still names two causes; WP-2073's `### Inherited` holds that edit. No release
+  note: a corrected help text is no break, no moved number and no addition.
+
+  *Measured* (win32, Windows 11, `[dev]` venv, Python 3.12.16, a machine shared
+  with another shift). Fast suite through the serial queue on `571e2a0d0`:
+  18898 passed, 608 skipped, 31 xfailed in 943 s. No test was added, so the
+  branch moves no count; no baseline ran on main (`tests/CLAUDE.md` § Running).
+  `tests/test_help.py` alone, its anchors checked against the built manual: 41
+  passed. `tests.reader_output`: exit 0, unchanged against the merge-base
+  `6ebd019f7`. CI's Vale steps: 0 errors. `/code-review high` on PR #2396: no
+  findings. A first run with `--fix` read another branch's diff and changed
+  nothing here, so it was discarded. The generality judge was not dispatched:
+  `_audit.py` is untouched and nothing added is a heuristic.
+
+  Next: the new task, what raises fluorite's Biso in the mixtures. Overlap with
+  the other phases' peaks and an angle-dependent absorption effect Brindley's
+  model lacks are the two candidates the 2026-12-04 entry named. Whether the
+  TOPAS clause should be reworded is Yue's (the entry below).
 
 - **2026-12-19 (Yue's session; docs only)** — The 2026-12-04 decision is
   settled as (a): the PONKCS acceptance test keeps refining every Biso, and the
