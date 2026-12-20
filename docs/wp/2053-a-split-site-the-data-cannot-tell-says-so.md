@@ -63,20 +63,16 @@ in triage (not checked). FullProf and TOPAS v6 have no built-in anharmonic ADPs 
 the reporter); Jana2020 has Gram-Charlier terms to sixth order (Petříček et al. 2023). Add the
 row to `docs/practice.md` once checked.
 
-### Inherited
-
-- 2026-11-01, from WP-2052 (PR #1307): the dependency is met within one call. `fit()`,
-  `run_stage()` and a joint fit now keep each site's orbit split from start to answer, so a
-  collapsed split pair keeps its atoms, and `SITE_MULTIPLICITY_KEPT` names a site whose
-  returned coordinates a fresh compile would count at fewer positions. The d = 0 arm can be
-  run. Between calls the split is still decided afresh from the stored coordinates, so the
-  halving returns at the next call: a second `run_stage` (the GUI's stage-by-stage path), the
-  next pattern of a series, `replay` of a node, `predict()` on a new grid, `suggest()`'s probe,
-  and the CIF writer's `_multiplicities` (`io/cif/blocks.py`), which then disagrees with the
-  result's weight fractions. The finding says so at the end of every call. The fix that
-  covers them all is to keep the answer's split on the `Refinement` until an edit or a
-  checkout, and record it on the history node for `replay`. The node half is a stored-format
-  change, so it is the maintainer's call. This WP's ruling is the natural place to ask.
+**Between calls** (folded from WP-2052's Inherited entry of 2026-11-01, still true at
+2026-12-20). A fit keeps each site's orbit split from start to answer, so the d = 0 arm runs.
+Between calls the split is decided afresh from the stored coordinates, so a collapsed split
+pair is halved again at the next call: a second `run_stage`, the next pattern of a series,
+`replay`, `predict()` on a new grid, `suggest()`'s probe and the CIF writer's
+`_multiplicities`. `SITE_MULTIPLICITY_KEPT` says so at the end of every call. The fix is to
+keep the answer's split on the `Refinement` until an edit or a checkout, and to record it on
+the history node for `replay`. The node half is a stored-format change, so it is the
+maintainer's, and the 2026-11-17 ruling did not cover it. The split-site test reads the
+fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
 
 ## Non-goals
 
@@ -91,8 +87,8 @@ row to `docs/practice.md` once checked.
   answer, validation on request, or nothing), and whether the opt-in two-model comparison
   is wanted. Record it as `Decided YYYY-MM-DD: …`.
   Decided 2026-11-17: on demand, with no verdict band (handover log).
-- [ ] Reproduce the reporter's probe as a committed script, with a positive arm (split) and a
-  negative arm (single atom), after #1088's fix.
+- [x] Reproduce the reporter's probe as a committed script, with a positive arm (split) and a
+  negative arm (single atom), after #1088's fix. `tests/split_site_probe.py`.
 - [ ] The diagnostic as ruled: predicted Δχ² against the moment-matched alternative at the
   current profile, the verdict word, and the 2√(U∥ − U⊥) bound; its audit row at tier 3.
 - [ ] If ruled in: the opt-in comparison (two fits, a profile over d, a parametric bootstrap
