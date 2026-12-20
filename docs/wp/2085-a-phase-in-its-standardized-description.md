@@ -100,9 +100,12 @@ the repository (CLAUDE.md § Licensing, and the unpublished-data rule).
 
 - **2026-12-20, from the issue triage (#2283): `standard_setting` calls an input-precision
   limit a bug.** In PR #2325 (mustachefeeling, open). On `main` at `a9c8dc2bb`,
-  `crystallography/setting.py:702` raises `RuntimeError("no exact standard setting for …;
-  this is a bug")` when the probe fails in the phase's axes and again on the reduced basis
-  (#2250). The PR measured 3 of 669 synthetic re-sets with basis elements above 10 still
+  `standard_setting` lets `_standardise`'s `_NoExactSetting` (a `RuntimeError`,
+  `representation/subgroups.py:806`, "no exact standard setting for a subgroup … this is a
+  bug") through when the probe fails in the phase's axes and again on the reduced basis
+  (#2250). `setting.py:701-702` carries the same words but is marked unreachable. The
+  lattice is lost at `setting.py:681`, where the metric is averaged over the group in the
+  oblique axes before the reduced probe runs. The PR measured 3 of 669 synthetic re-sets with basis elements above 10 still
   reaching it. In all three the phase's own cell reduces correctly, and re-setting the phase
   with `change_basis` first reaches the same standard setting (cell within 6.4e-6 Å). The PR
   turns the raise into a `ValueError` naming that re-set, and asks whether the call should
