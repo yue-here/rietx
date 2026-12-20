@@ -671,10 +671,10 @@ class BondRestraint(Base):
 
 
 class AngleRestraint(Base):
-    """A soft restraint on the i–j–k bond angle (vertex = the **middle** atom
-    ``atom_j``), contributing √weight·(angle − ``target_deg``)/sigma degrees.
+    """A soft restraint on the i–j–k bond angle, its vertex the middle atom.
 
-    The angle is formed by u = x_i' − x_j and v = x_k' − x_j, where x_i' and
+    The vertex is ``atom_j``, and the row contributes
+    √weight·(angle − ``target_deg``)/sigma degrees.  The angle is formed by u = x_i' − x_j and v = x_k' − x_j, where x_i' and
     x_k' are the (optionally symmetry-imaged) neighbour positions and x_j the
     vertex atom, taken at its base position.  Each neighbour carries its own
     PBC selection (``op_index_i``/``translation_i`` and
@@ -1222,9 +1222,9 @@ class PlanarityRestraint(Base):
 
 
 class TorsionRestraint(Base):
-    """A soft restraint on the torsion angle of four atoms A–B–C–D (WP-1815).
+    """A soft restraint on the torsion angle of four atoms A–B–C–D.
 
-    One residual row √weight·Δ/sigma, where Δ is the **circular difference**
+    WP-1815.  One residual row √weight·Δ/sigma, where Δ is the **circular difference**
     of the torsion from ``target_deg``, wrapped into (−180°, 180°], so a
     target of 180° is as smooth as any other: the row does not see the branch
     cut of the angle itself, only the one opposite the target.  The angle is

@@ -1937,9 +1937,9 @@ class StageResult(Base):
 
 class Radiation(Base):
     """The radiation a pattern was fitted with, as the compiled model held it
-    at the answer (WP-2042).
+    at the answer.
 
-    Recorded so a figure of the result can name its source the way a figure
+    WP-2042.  Recorded so a figure of the result can name its source the way a figure
     of the pattern does: ``result.plot()`` labels its 2θ axis ``2θ (degrees),
     Cu Kα, λ = 1.54059 Å`` through the rule ``PatternData.plot()`` uses.  The
     record is the source's facts and never the label, so the rule stays one

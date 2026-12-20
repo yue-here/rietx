@@ -549,7 +549,9 @@ class ParametricValue(Base):
 
 class RefinedParametricEquation(Base):
     """One parametric declaration as the fit resolved it, with what a reader
-    needs to evaluate it anywhere (WP-1325).
+    needs to evaluate it anywhere.
+
+    WP-1325.
 
     * ``equation`` — the declaration with its reference and scale filled in, the
       form to pass back for a refit or a grown campaign.
