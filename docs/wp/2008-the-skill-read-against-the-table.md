@@ -220,7 +220,7 @@ star, puts it back, because the skill's role is now narrower than interpreting v
   the same spend. The model-watch workflow opened it to ask for a skill-eval run on the new
   Haiku ID, `claude-haiku-5-5`, and that run is an `eval_skill` round too. No task box
   changes. Yue gave the ruling in a ghostshift close-out session; a ghostshift runner
-  recorded it. PR: #PENDING.
+  recorded it. PR: #2430.
 
 - **2026-12-20** — The skill's file on batches of fits no longer repeats what the package
   says about an unseen candidate phase, or about a code that fires across a batch. Its two
