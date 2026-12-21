@@ -231,17 +231,20 @@ def attach(project: str | Path | None = None, *,
     open, when ``project`` is not, or when several are and none was named; the
     message lists what is open.  Reads only.
 
-    A window a person works in comes first.  One started with ``rietx gui
-    --watch`` writes nothing and takes no proposal: it is chosen only where no
-    other window matches, for reading, and one watching a folder of runs is
-    never chosen, having no project.  The message lists each as watching.
+    A window started with ``rietx gui --watch`` writes nothing and takes no
+    proposal.  One watching a project counts, for reading, except beside a
+    window a person works in on the same project.  One watching a folder of
+    runs holds no project and is never chosen.  The message lists each as
+    watching.
     """
     where = theme.state_dir(state_dir)
     found = [s for s in _servers(where) if s.get("project")]
-    # the windows a person works in; a watched project still reads, and its
-    # propose says why it is refused (WP-2391), so it is the fallback (WP-2409)
-    named = (_named([s for s in found if not s.get("watching")], project)
-             or _named([s for s in found if s.get("watching") == "project"], project))
+    # a watched project still reads, and its propose says why it is refused
+    # (WP-2391); a window on another project is another reading, so several
+    # still refuse (Rule 1), and only the same project's own window outranks it
+    named = _named([s for s in found if s.get("watching") != "folder"], project)
+    worked = {_key(s) for s in named if not s.get("watching")}
+    named = [s for s in named if not (s.get("watching") and _key(s) in worked)]
     if len(named) > 1:
         # a window whose project another took over still shows it (WP-2397)
         named = [s for s in named if not s.get("taken_over")] or named
@@ -270,6 +273,10 @@ def attach(project: str | Path | None = None, *,
 #: How a list of windows marks a ``--watch`` one, by what it follows.
 _WATCHING = {"project": "  watching: it writes nothing and takes no proposal",
              "folder": "  watching a folder of runs: it holds no project"}
+
+
+def _key(server: dict) -> Path:
+    return Path(server["project"]).resolve()
 
 
 def _named(servers: list[dict], project: str | Path | None) -> list[dict]:

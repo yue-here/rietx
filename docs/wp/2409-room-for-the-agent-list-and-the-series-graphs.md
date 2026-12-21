@@ -55,12 +55,14 @@ Each item changes what the page looks like, so each design goes to the maintaine
    main after PR #2444). A watch window records its folder under the same `project` key, and
    `/api/version` said nothing else about it. Fixed here: `/api/version` carries `watching`,
    `None` in a window a person works in and `"project"` or `"folder"` in a watch window.
-   `attach()` chooses a person's window first. It falls back to a watch window over a project
-   only where no other window matches, since WP-2391 built that on purpose: a script reads a
-   watched project, and its `propose` is refused with the `WATCHING` code, naming the one
-   writer. So `attach(project=<a watched .rex>)` does not refuse. A watched folder of runs holds
-   no project and is never chosen: `attach(<that folder>)` raises `NO_PROJECT`. Every list of
-   windows names a watch window as watching.
+   `attach()` never chooses a watched folder of runs, which holds no project:
+   `attach(<that folder>)` raises `NO_PROJECT`. A watch window over a project still counts,
+   since WP-2391 built that on purpose: a script reads a watched project, and its `propose` is
+   refused with the `WATCHING` code, naming the one writer. So `attach(project=<a watched .rex>)`
+   does not refuse. Beside a person's window on the same project the person's window is chosen,
+   as both show the same data and only it takes a proposal. A watch window on another project
+   is another reading, so a bare `attach()` still raises `SEVERAL_OPEN` (Rule 1: an open choice
+   is surfaced). Every list of windows names a watch window as watching.
 
 ## Non-goals
 
@@ -93,30 +95,33 @@ The defects WP-2408 fixed.
   carry the right numbers. The agent list is short only in a stacked window with the console
   open, where it falls to 47 px. Nothing visual was designed or settled.
   - *Done.* `GET /api/version` carries `watching`: `None` in `GuiSession.version`, `"project"`
-    or `"folder"` in `WatchSession.version`, beside `taken_over`. `attach()` chooses a person's
-    window first and a watched project only where nothing else matches. A watched runs folder
-    is never chosen (`NO_PROJECT`). With only watch windows recorded and none readable, the
-    `NO_OPEN_GUI` message lists them under "Watching only". One sentence in the manual
+    or `"folder"` in `WatchSession.version`, beside `taken_over`. `attach()` drops watched
+    folders of runs, and drops a watch window whose project a person's window also shows. Naming
+    a watched folder raises `NO_PROJECT`. With only watched folders recorded, the `NO_OPEN_GUI`
+    message lists them under "Watching only". One sentence in the manual
     (`reference/gui-power.md` § An agent beside the window). WP-2405's `### Inherited` got a
     note, since a listing verb reads the same records.
-  - *Revised mid-session.* The first version refused a project open only in a watch window,
-    under a new code `ONLY_WATCHED`. The fast suite then failed
+  - *Revised twice mid-session.* The first version never chose a watch window and refused a
+    project open only there, under a new code `ONLY_WATCHED`. The fast suite then failed
     `test_gui_watching.py::test_a_script_reads_a_watching_window_and_cannot_propose_to_it`:
-    WP-2391 lets a script attach to a watch window and read it, and refuses only its
-    `propose`. My premise that every verb fails there was wrong: `copy_project(into=...)` and the
-    reads work. That WP-2391 choice was a session's, not a ruling, so it counts as evidence.
-    It is coherent, so it stays, and a watch window became the fallback. No new code remains.
-  - *Settled by Claude, blind-checked* (`docs/rulings.md` funnel step 3). (1) A field on
+    WP-2391 lets a script attach to a watch window and read it, and refuses only its `propose`.
+    My premise that every verb fails there was wrong: `copy_project(into=...)` and the reads
+    work. The second version made a watch window the fallback where no person's window matched.
+    The second blind check picked differently, on Rule 1's written paragraph: a bare `attach()`
+    with a person's window on A and a watch window on B leaves a choice open, and rietx surfaces
+    one (`SEVERAL_OPEN`) rather than taking the likelier reading. A competent caller can mean B,
+    such as a second agent asked to look at what the first is fitting. The checker's written
+    ground decides under the funnel, so that is what landed. No new error code remains.
+  - *Settled by Claude, blind-checked twice* (`docs/rulings.md` funnel step 3). (1) A field on
     `/api/version`, rather than a second `/api/project` call or the path's shape: the path
     cannot tell `--watch some.rex` from `some.rex`, and `taken_over` is the convention (Rule 5).
-    The checker picked the same; it had read the implementation while checking premises, and
-    said so. (2) A watched project is the fallback, and a watched runs folder raises
-    `NO_PROJECT`. The first check weighed a refusal on a wrong premise, so this call was checked
-    again; see *Second check*.
+    The first checker picked the same; it had read the implementation while checking premises,
+    and said so. (2) Which windows count, as above: the second checker's pick (e), adopted. It
+    read item 4's Context, which then stated the fallback design, and said so.
   - *Measured.* Reproduced first with two real processes on one state folder
     (`rietx gui some.rex --port 8741 --machine`, `rietx gui --watch runs --port 8742
-    --machine`). After the first fix, `attach()` returned `some.rex`. The new test fails when the
-    preference is removed (checked). Item 1's table and item 2's widths were
+    --machine`). After the first fix, `attach()` returned `some.rex`. The new test fails when
+    either rule is removed, the folder filter or the same-project preference (checked). Item 1's table and item 2's widths were
     measured by the session that started this one, and are quoted as given.
   - *Gotcha.* In one process, every served window writes the same record `<pid>.json`, so the
     test copies each watch window's record out under its own name before serving the next.

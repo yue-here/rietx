@@ -37,9 +37,9 @@ verbs to build follows from the case.
 ### Inherited
 
 - From WP-2409 (2026-12-20): `/api/version` now carries `watching`: `None` in a window a person
-  works in, `"project"` or `"folder"` in a `rietx gui --watch` window. `attach()` takes a
-  person's window first, a watched project only where nothing else matches, and never a watched
-  folder of runs, and it lists each watch window as watching. A listing verb that reads the same
+  works in, `"project"` or `"folder"` in a `rietx gui --watch` window. `attach()` counts a
+  watched project, except beside a person's window on the same project, never a watched folder
+  of runs, and it lists each watch window as watching. A listing verb that reads the same
   records marks them the same way.
 
 ## Non-goals
