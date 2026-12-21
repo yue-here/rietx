@@ -1098,17 +1098,6 @@ new-name value wins, as in every renamed field's migration.  ``PawleyValidation.
 so a record from before 0.60 still reads as the Le Bail fit it was.  An older
 build refuses a record carrying a new key.
 
-Also in 0.63 (issue #193, T-5, the joint fit over time-of-flight banks):
-``PatternResult.tof`` added (µs), and ``PatternResult.two_theta``
-becomes optional, defaulting to ``None`` rather than to ``[]``, as (a) above
-did for ``RefinementResult``: a joint fit now takes banks, so a pattern's
-abscissa is written on its own axis, and a validator refuses a pattern
-carrying both.  ``PatternResult.axis``/``.axis_unit``/``.x()`` mirror
-``RefinementResult``'s, and ``RefinementResult.for_pattern`` hands each
-slice its own abscissa.  A consumer reading ``pattern.two_theta``
-unconditionally now has a ``None`` case, on a bank.  No
-constant-wavelength number moves.
-
 Also in 0.63 (#2020, Yue's decision of 2026-12-06): ``DistortionTotal.driving``
 is ``DistortionTotal.primary``, the word ``IrrepModes.primary`` uses for the same
 test.  A result written before reads its ``driving`` key as ``primary``
@@ -1197,3 +1186,14 @@ per point (paths ``instrument.background.h0``, ``h1``, …) and
 consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
+
+Also in 0.64 (issue #193, T-5, the joint fit over time-of-flight banks):
+``PatternResult.tof`` added (µs), and ``PatternResult.two_theta``
+becomes optional, defaulting to ``None`` rather than to ``[]``, as (a) above
+did for ``RefinementResult``: a joint fit now takes banks, so a pattern's
+abscissa is written on its own axis, and a validator refuses a pattern
+carrying both.  ``PatternResult.axis``/``.axis_unit``/``.x()`` mirror
+``RefinementResult``'s, and ``RefinementResult.for_pattern`` hands each
+slice its own abscissa.  A consumer reading ``pattern.two_theta``
+unconditionally now has a ``None`` case, on a bank.  No
+constant-wavelength number moves.
