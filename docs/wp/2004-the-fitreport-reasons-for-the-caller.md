@@ -222,7 +222,7 @@ open under the same track; neither tiers a gate.
       (Rwp > 0.8 on a well-fitted pattern averaging under about 1.6 counts a channel,
       inferred) is that code's threshold, which WP-2005 owns.
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
-- [ ] `layer2.py`'s impurity-cap action (~713) and `reindex_or_recheck_cell` (~1022) name
+- [x] `layer2.py`'s impurity-cap action (~713) and `reindex_or_recheck_cell` (~1022) name
       `refine_sample_displacement` among their alternatives on every geometry, a parameter
       force-fixed outside Bragg-Brentano (found by the inventory, 2026-12-20). Key them by
       geometry as `_POSITION_ACTIONS_BY_GEOMETRY` is, once Mike's PR #2248 (same file) lands.
