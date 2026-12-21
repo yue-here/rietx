@@ -223,12 +223,19 @@ def test_a_reflection_list_off_its_groups_metric_is_refused_and_cell_is_read():
 
 
 def test_a_long_hexagonal_cell_typed_to_nine_decimals_reads_its_groups_count():
-    """S1: a = 3, c = 30 Å, the lattice typed to nine decimals: 774, as exact (754 on main)."""
+    """S1: a = 3, c = 30 Å, the lattice typed to nine decimals: 774, as exact (754 on main).
+
+    The list arm is counted at d_min 1.49 Å: at 1.5 the 0 0 20 shell sits exactly
+    on d_min, and the two readings, which differ by at most the drift (here
+    1e-10 relative in c), put it on either side of the cut.  Both metrics are the
+    group's to round-off; only the cut, not the symmetry, tells them apart.
+    """
     typed = np.round(lattice(*HEX), 9)
     exact = absences("P 63/m m c", HEX_SITE, lattice(*HEX))
     assert exact == 774
     assert absences("P 63/m m c", HEX_SITE, typed) == 774
-    assert absences(listed("P 63/m m c"), HEX_SITE, typed) == 774
+    off_the_cut = absences("P 63/m m c", HEX_SITE, lattice(*HEX), d_min=1.49)
+    assert absences(listed("P 63/m m c"), HEX_SITE, typed, d_min=1.49) == off_the_cut
 
 
 @pytest.mark.parametrize("deg, refused", [(0.0, False), (1e-4, False), (5e-4, False),
@@ -252,16 +259,17 @@ def test_a_placeholder_of_another_crystal_system_is_refused_naming_cell():
 
 
 def test_an_operation_list_in_untabulated_axes_is_read_on_its_operations():
-    """Cubic operations in the basis (a, a + b, c): no tabulated setting, no symbol to agree with.
+    """Cubic operations in the basis (b + c, a + c, a + b): no tabulated setting, no symbol to agree with.
 
     Its band is stated on its operations, with the table's two constants: a
     length against its images, an angle against the projected cell's.
     """
-    p = np.array([[1, 1, 0], [0, 1, 0], [0, 0, 1]])           # columns: a' = a, b' = a + b, c' = c
+    p = np.array([[0, 1, 1], [1, 0, 1], [1, 1, 0]])           # columns: b + c, a + c, a + b
     pinv = np.linalg.inv(p)
     xyz = []
     for op in gemmi.SpaceGroup("P m -3 m").operations():
         r = np.rint(pinv @ (np.array(op.rot) / op.DEN) @ p).astype(int)
+        assert np.abs(r).max() == 1
         xyz.append(",".join("".join(f"{'+' if v > 0 else '-'}{abs(v) if abs(v) != 1 else ''}{x}"
                                     for v, x in zip(row, "xyz") if v).lstrip("+")
                             for row in r))
@@ -269,7 +277,7 @@ def test_an_operation_list_in_untabulated_axes_is_read_on_its_operations():
     from rietx.crystallography.symmetry import _closest_type
     assert _closest_type(group.xyz) is None
     cubic = lattice(4.0, 4.0, 4.0, 90.0, 90.0, 90.0)
-    new = p.T @ cubic                                           # rows a, a + b, c
+    new = p.T @ cubic                                           # rows b + c, a + c, a + b
     rots = M.rotations_of(group)
     assert M.metric_drift(new @ new.T, rots) < 1e-15
     nudged = new.copy()

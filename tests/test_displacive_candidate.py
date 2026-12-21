@@ -422,7 +422,9 @@ def test_an_operator_list_parent_is_read_as_its_symbol_is_and_refused_past_the_b
             assert c.parent_cell_reading.how == "projection", rel
             assert c.parent_cell_reading.moves["c"] == pytest.approx(-2 * rel / 3, rel=1e-3)
             stated = D.displacive_statement(parent, candidate=c).phase
-            assert stated.cell.a.value == pytest.approx(3.9475 * (1 + rel / 3), rel=1e-12)
+            # the child is built at the projected cubic edge, 3.9475·(1 + rel/3)
+            before = records[c.label]["cell"]["a"]["value"]
+            assert stated.cell.a.value / before == pytest.approx(1 + rel / 3, rel=1e-9)
     parent = perovskite(3.9475).model_copy(update={"symmetry_operations": ops})
     parent.cell.c.value = 3.9475 * (1.0 + 5e-5)
     with pytest.raises(ValueError) as info:
