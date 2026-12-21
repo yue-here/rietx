@@ -907,7 +907,9 @@ HDF5 = PatternFormat(
            "with none declared, the one 2-D block a monotonic 2θ-like axis "
            "matches. Reading needs the "
            f"'{HDF5_EXTRA}' extra (h5py)"),
-    sigma=("the NXdata group's errors dataset where it declares one; the Poisson "
+    sigma=("the NXdata group's errors dataset where it declares one; on a "
+           "flight-time scan whose signal states a count per µs, √max(y·W, 1)/W, "
+           "the Poisson σ of the count y·W (PATTERN_SIGMA_FROM_DENSITY); the Poisson "
            "fallback for a scan of whole numbers, which are counts; otherwise "
            "withheld (PATTERN_INTENSITY_SCALED), since a normalised block's scale "
            "cannot be verified from the file"),
