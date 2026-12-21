@@ -500,3 +500,82 @@ def test_a_short_window_keeps_the_waiting_row_in_the_list(window):
     assert page.locator("section.graphs").bounding_box() is not None
     actions, box = page.locator("section.model .actions").bounding_box(), model.bounding_box()
     assert actions["y"] + actions["height"] <= box["y"] + box["height"] + 0.5, (actions, box)
+    # a row the list opens with partly below its edge is said on the status bar
+    expect(page.locator("footer .offered")).to_have_count(0 if page.evaluate(ANSWERS)["inside"] else 1)
+
+
+#: How wide an element's words are drawn, and how wide its box is.
+INK_AND_ROOM = """(e) => { const r = document.createRange(); r.selectNodeContents(e);
+  return {ink: r.getBoundingClientRect().width, room: e.getBoundingClientRect().width}; }"""
+
+#: Where the waiting row's answers sit against the list's visible box.
+ANSWERS = """() => { const list = document.querySelector('.agent .list');
+  const acts = list.querySelector('[data-answers]');
+  const [l, a] = [list, acts].map((e) => e.getBoundingClientRect());
+  return {list: [l.top, l.bottom], acts: [a.top, a.bottom], inside: l.top <= a.top + 1 && a.bottom <= l.bottom + 1}; }"""
+
+
+@pytest.mark.parametrize("height", [1135, 800])
+def test_a_waiting_row_scrolled_out_of_view_is_said_on_the_status_bar(window, height):
+    """`gui/STYLE.md` § Layout and panels: a waiting proposal whose row the
+    Agent list has scrolled out of view is said on the status bar, in the words
+    said while the tab is off screen (WP-2409). One click brings the row into
+    view, and the words go."""
+    session, state, page = window
+    page.set_viewport_size({"width": 800, "height": height})
+    _tab(page)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    live.propose(copy, "a zero shift", title="A zero shift")
+    expect(_button(page, "A zero shift", "Accept")).to_be_attached()
+    for n in range(16):
+        session.agent_note({"text": f"Note {n}, which takes a row of the list"})
+    expect(page.locator(".agent .note")).to_have_count(16)
+    _frames(page)
+    said = page.locator("footer .offered")
+
+    # the list at its end: the row is above the list's top edge
+    page.evaluate("() => { const l = document.querySelector('.agent .list'); l.scrollTop = l.scrollHeight; }")
+    expect(said).to_have_text("Agent proposes: A zero shift")
+    assert not page.evaluate(ANSWERS)["inside"]
+    fit = said.locator("span").evaluate(INK_AND_ROOM)
+    assert fit["ink"] <= fit["room"] + 0.5, fit
+    assert said.get_attribute("title").endswith("Show the proposal")
+
+    # one click brings it into view, its answers whole
+    said.click()
+    expect(said).to_have_count(0)
+    assert page.evaluate(ANSWERS)["inside"]
+
+    # half of its answers cut by the top edge is out of view too
+    page.evaluate("""() => { const l = document.querySelector('.agent .list');
+      const a = l.querySelector('[data-answers]').getBoundingClientRect();
+      l.scrollTop += a.top - l.getBoundingClientRect().top + a.height / 2; }""")
+    expect(said).to_have_text("Agent proposes: A zero shift")
+    # and scrolling it into view by hand takes the words away
+    page.evaluate("() => { document.querySelector('.agent .list').scrollTop = 0; }")
+    expect(said).to_have_count(0)
+    assert page.evaluate(ANSWERS)["inside"]
+
+
+def test_the_head_adds_the_age_of_its_words_after_a_minute(window):
+    """`gui/STYLE.md` § Layout and panels: the Agent tab's head keeps its words
+    and adds their age after a minute without news (WP-2409). The page counts
+    the age from the time the server sends, and a fresh word takes it away."""
+    session, state, page = window
+    _tab(page)
+    doing = page.locator(".agent .doing")
+    live = attach(state_dir=state)
+    live.working("Looking for a second phase")
+    expect(doing).to_have_text("Agent is working")
+    # six and a half minutes of silence; the page's clock may lag five seconds
+    session._desk.since -= 6.5 * 60
+    expect(doing).to_have_text("Agent is working, last heard 6 min ago")
+    for width, height in ((1440, 900), (800, 1135), (800, 800)):
+        page.set_viewport_size({"width": width, "height": height})
+        _frames(page)
+        fit = doing.evaluate(INK_AND_ROOM)
+        assert 0 < fit["ink"] <= fit["room"] + 0.5, (width, height, fit)
+    live.working("Freeing the cell")
+    expect(doing).to_have_text("Agent is working")

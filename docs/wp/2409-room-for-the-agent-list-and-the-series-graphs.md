@@ -88,9 +88,9 @@ The defects WP-2408 fixed.
       maintainer (ruled 2026-12-21, below)
 - [x] Item 1a: a stacked window too short for both panes shows one, the top-bar toggles acting as
       a switch; the height threshold computed from the declared floors
-- [ ] Item 1b: the status bar names a waiting proposal whose row is scrolled out of view
+- [x] Item 1b: the status bar names a waiting proposal whose row is scrolled out of view
 - [ ] Item 2: the series split under `--watch` — not covered by the 2026-12-21 ruling; still open
-- [ ] Item 3: the head keeps its words and adds their age after about a minute
+- [x] Item 3: the head keeps its words and adds their age after about a minute
 - [ ] Each built item has a browser test that measures ink against room at 800×800 (Console
       closed and open) and 800×1135, and the maintainer has seen pictures before merge
 - [x] Correct items 1 and 2's measurements: the list's heights by window size, and the

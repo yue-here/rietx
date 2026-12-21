@@ -564,11 +564,21 @@
   $effect(() => {
     if (agentUp && agentSaid?.notice) agentSeen = agentSaid.notice.node;
   });
+  /** The waiting proposals whose answers the Agent tab's list has scrolled
+   *  out of view, while the tab is on screen. */
+  let agentOut = $state.raw<string[]>([]);
+  /** The waiting proposal said on the status bar whose row is out of view. */
+  const agentHidden = $derived(agentUp && agentSaid?.notice?.state === "waiting"
+    && agentOut.includes(agentSaid.notice.node) ? agentSaid.notice.node : null);
   /** A proposal is said on the status bar while the Agent tab is not on
-   *  screen, as the report's findings are: it waits, or it moved the fit. */
+   *  screen, as the report's findings are: it waits, or it moved the fit. A
+   *  waiting one is said too while its row is scrolled out of view, in the same
+   *  words (WP-2409). */
   const agentNote = $derived.by(() => {
     const n = agentSaid?.notice;
-    return !n || agentUp || (n.state === "current" && n.node === agentSeen) ? "" : noticeText(n);
+    if (!n) return "";
+    if (agentUp) return agentHidden ? noticeText(n) : "";
+    return n.state === "current" && n.node === agentSeen ? "" : noticeText(n);
   });
   /** Bring a graph that draws an overlaid fit on screen. */
   function showCompared() {
@@ -2465,7 +2475,7 @@
           <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} {say} active={agentUp}
             compared={compared?.id ?? null} range={viewed}
             oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
-            onagent={(a) => (agentSaid = a)} onmoved={() => void structureMoved()} />
+            onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} onmoved={() => void structureMoved()} />
         </div>
         {/if}
         {/key}
@@ -2568,7 +2578,8 @@
       >Not saving</button>
   {/if}
   {#if agentNote}
-    <button class="ib words offered" onclick={openAgent} title={`${agentNote}\nShow the Agent tab`}
+    <button class="ib words offered" onclick={() => (agentHidden ? agentPanel?.reveal(agentHidden) : openAgent())}
+      title={`${agentNote}\n${agentHidden ? "Show the proposal" : "Show the Agent tab"}`}
       ><span role="status">{agentNote}</span></button>
   {/if}
   <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom}>
