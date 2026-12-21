@@ -230,7 +230,9 @@ export const FRAME_MIN_HEIGHT = 200;
  * frame takes, the graphs' width floor, since a floor holds at every width:
  * there the row's buttons wrap to a second line and the action bar to three
  * rows. At the default stop that is 1 + 36 + 37 + 8 + 102.9 + 102.8 + 117 =
- * 404.7 px; at Reading 414.8 and at Compact 396.6, each rounded up. At 800 px
+ * 404.7 px; at Reading 414.8 and at Compact 396.6, each rounded up. The tab
+ * strip has since left the panel for the rail (WP-2410), so each is less by
+ * its height, 36, 42 and 32. At 800 px
  * wide the same parts sum to 295.7, which is room a wider window does not
  * use. Before WP-2409 the floor was the tab strip, the action bar on two rows
  * and a parameter row (`next/Frame.svelte`'s stylesheet), and the model took
@@ -238,15 +240,23 @@ export const FRAME_MIN_HEIGHT = 200;
  * 47 px high and the waiting row was scrolled out of sight.
  */
 export const MODEL_MIN_HEIGHT_BY_DENSITY = {
-  reading: 415, default: 405, compact: 397,
+  reading: 373, default: 369, compact: 365,
 } as const;
+
+/** The rail's width (`next/Rail.svelte`): VS Code's activity bar is 48 px
+ *  round a 24 px icon, and these are 16 px. The window's floor stays
+ *  `FRAME_MIN.graphs`, though the rail now has the strip that set it: every
+ *  tab, step and bar was measured whole beside the rail at that width, and the
+ *  History strip is the first to run out, at 360 px (chromium, 2026-12-21).
+ *  *(Chosen: WP-2410, 2026-12-21 — room for the icon and its count.)* */
+export const RAIL_WIDTH = 44;
 
 /** The height of the stacked frame's room under which the graphs and the
  *  model cannot both keep their floors: the sum of the two. The room is what
  *  the window leaves between the top bar, the status bar and an open bottom
- *  panel, so at the default stop a window shorter than 36 + 28 + 1 + 605 =
- *  670 px holds one pane, and with the Console open at its default 200 px
- *  one shorter than 870 px does. */
+ *  panel, so at the default stop a window shorter than 36 + 28 + 1 + 569 =
+ *  634 px holds one pane, and with the Console open at its default 200 px
+ *  one shorter than 834 px does. */
 export function frameShortThreshold(graphs: number = FRAME_MIN_HEIGHT,
                                     model: number = MODEL_MIN_HEIGHT_BY_DENSITY.default): number {
   return graphs + model;

@@ -10,6 +10,7 @@
  * `pictures`, which its graphs draw (WP-2378). Kept pure so the enabled states are asserted
  * without a DOM.
  */
+import { keyText, type KeyId } from "./keys";
 import { lastSeparator } from "./wizard";
 
 export type MenuItem = {
@@ -130,9 +131,7 @@ export type Picture = { id: string; label: string; disabled?: boolean; title?: s
 const BUSY = "A run is in flight";
 
 /** A shortcut as the platform spells it. */
-export function keyLabel(mac: boolean, shift: boolean, letter: string): string {
-  return mac ? `${shift ? "⇧" : ""}⌘${letter}` : `Ctrl+${shift ? "Shift+" : ""}${letter}`;
-}
+export const keyLabel = (mac: boolean, id: KeyId): string => keyText(id, mac ? "Mac" : "");
 
 /** Show in Finder's row as each platform names it (WP-2378): Finder's own
  *  "Show in Finder", the prototype's; File Explorer by Windows' name for it,
@@ -168,7 +167,7 @@ export function fileMenu(s: MenuState): Entry[] {
   const others = s.recent.filter((r) => r.path !== s.current);
   return [
     { id: "new", label: "New project…", disabled: s.busy, title: s.busy ? BUSY : undefined },
-    { id: "open", label: "Open…", key: keyLabel(s.mac, false, "O"), disabled: s.busy,
+    { id: "open", label: "Open…", key: keyLabel(s.mac, "open"), disabled: s.busy,
       title: s.busy ? BUSY : undefined },
     { id: "recent", label: "Open recent", disabled: !others.length,
       sub: [
@@ -180,7 +179,7 @@ export function fileMenu(s: MenuState): Entry[] {
         { id: "recent-clear", label: "Clear the list", disabled: !s.recent.length },
       ] },
     "-",
-    { id: "copy", label: "Save a copy…", key: keyLabel(s.mac, true, "S"), disabled: held, title: why },
+    { id: "copy", label: "Save a copy…", key: keyLabel(s.mac, "copy"), disabled: held, title: why },
     { id: "rename", label: "Rename…", disabled: held, title: why },
     { id: "move", label: "Move to…", disabled: held, title: why },
     // it changes nothing, so a run does not hold it back

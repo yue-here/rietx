@@ -133,7 +133,7 @@ def _drag(page, track, frac_from: float, frac_to: float, steps: int = 24) -> Non
 #: The rebuilt page's frame (WP-2215): its bars, its two columns and their tab
 #: strips. A pane's own content is not here: a later piece fills it.
 NEXT_LANDMARKS = [
-    "header.topbar", "header.topbar > *", "section.graphs", "section.graphs > .tabs",
+    "header.topbar", "header.topbar > *", "nav.rail", "section.graphs", "section.graphs > .tabs",
     "section.model", "section.model > .tabs", "footer.statusbar", "footer.statusbar > *",
 ]
 
@@ -148,7 +148,7 @@ def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 
     # test left would hold every click behind the offer's backdrop
     _keep_no_edits(page)
     page.goto(url)
-    page.wait_for_selector("section.graphs .tabs button")
+    page.wait_for_selector("[role=tab]")
     page.evaluate("document.fonts.ready")
     _frames(page)
     return page
@@ -327,9 +327,10 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     The maintainer, 2026-12-02: "we'll also have to build the single column mode".
     At 700 px the model was drawn at 319 px, under its 360 px floor, and its
     strip's ``?`` box left the window. Stacked, both panels take the window's
-    width, the grip turns to the model's top edge and follows a real drag, and
-    every tab on both strips takes a real click without moving either panel. The
-    two arrangements keep their own sizes across a resize. The threshold is
+    width but the rail's, the grip turns to the model's top edge and follows a
+    real drag, and every tab in the rail (WP-2410) takes a real click without
+    moving either panel. The two arrangements keep their own sizes across a
+    resize. The threshold is
     the sum of the floors in ``lib/resize.ts``, and the graphs' floor is crossed
     against the strip's measured min-content here, the one place it can be.
     """
@@ -339,16 +340,17 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     assert page.locator(".app.stacked").count() == 1
     graphs, model = _box(page, "section.graphs"), _box(page, "section.model")
     assert graphs["y"] + graphs["height"] <= model["y"] + 1, (graphs, model)
-    assert abs(graphs["width"] - 700) <= 1 and abs(model["width"] - 700) <= 1, (graphs, model)
+    rail = _box(page, "nav.rail")
+    assert page.locator("section > .tabs").count() == 0, "the rail has the tabs"
+    wide = 700 - rail["width"]
+    assert abs(graphs["width"] - wide) <= 1 and abs(model["width"] - wide) <= 1, (graphs, model)
     assert model["height"] >= 200, model
-    assert page.evaluate(STRIP_OVERRUN) == []
     assert page.evaluate("(() => { const a = document.querySelector('.app');"
                          " return a.scrollWidth - a.clientWidth; })()") <= 0
-    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
 
     # the turned grip follows a real drag upward, one pixel for one
     grip = _box(page, "section.model > .grip")
-    assert abs(grip["width"] - 700) <= 1, grip
+    assert abs(grip["width"] - wide) <= 1, grip
     x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
@@ -359,19 +361,24 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     tall = _box(page, "section.model")
     assert abs(tall["height"] - (model["height"] + 80)) <= 1, (model, tall)
 
-    # every tab on both strips, and both ? boxes, by real clicks: nothing moves
+    # every tab in the rail, and both ? boxes, by real clicks: nothing moves
     panels = {"graphs": _box(page, "section.graphs"), "model": tall}
-    for strip in ("graphs", "model"):
-        for name in page.locator(f"section.{strip} > .tabs [role=tab]").all_text_contents():
-            tab = page.locator(f"section.{strip} > .tabs").get_by_role("tab", name=name.strip(), exact=True)
+    for k, strip in enumerate(("Graphs", "Model")):
+        tabs = page.locator("nav.rail").get_by_role("tablist", name=strip, exact=True)
+        names = [t.get_attribute("aria-label") for t in tabs.get_by_role("tab").all()]
+        assert len(names) >= 4, names
+        for name in names:
+            tab = tabs.get_by_role("tab", name=name, exact=True)
             tab.click()
             _frames(page)
             assert tab.get_attribute("aria-selected") == "true", (strip, name)
-            for k, sel in (("graphs", "section.graphs"), ("model", "section.model")):
+            for pane, sel in (("graphs", "section.graphs"), ("model", "section.model")):
                 box = _box(page, sel)
-                assert all(abs(box[c] - panels[k][c]) <= 1 for c in box), (strip, name, k, box)
-        page.locator(f"section.{strip} > .tabs button.help").click()
-        assert page.locator(".helpbox[role=dialog]").is_visible(), strip
+                assert all(abs(box[c] - panels[pane][c]) <= 1 for c in box), (strip, name, pane, box)
+        page.locator("nav.rail button.help").nth(k).click()
+        box = _box(page, ".helpbox[role=dialog]")
+        assert box["x"] >= rail["width"] and box["x"] + box["width"] <= 700, (strip, box)
+        assert box["y"] >= 0 and box["y"] + box["height"] <= 900, (strip, box)
         page.keyboard.press("Escape")
         _frames(page)
 
@@ -410,7 +417,9 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     _frames(page)
     assert page.locator(".app.stacked").count() == 0
     assert _box(page, "section.model")["width"] >= floor["model"] - 1
+    assert page.locator("nav.rail").count() == 0
     assert page.evaluate(STRIP_OVERRUN) == []
+    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
     assert not page.errors, page.errors
     page.close()
 
@@ -582,33 +591,81 @@ def test_a_short_stacked_window_shows_one_pane_and_the_toggles_switch(browser, g
     page.close()
 
 
-def test_a_window_under_the_graphs_floor_scrolls_to_the_help_box(browser, gui):
-    """At 360 px the page keeps the graph strip's floor and scrolls sideways (WP-2231).
+def test_a_window_under_the_frames_floor_scrolls_to_its_right_edge(browser, gui):
+    """At 360 px the page keeps the graphs' floor beside the rail and scrolls sideways (WP-2231).
 
-    The maintainer, 2026-12-02: "minimum window width". The strip clipped at
-    its floor, so its ``?`` box sat past the window's edge and no click reached
-    it. The frame now refuses to lay out narrower than ``FRAME_MIN.graphs``, and
-    a person scrolls to the box and clicks it.
+    The maintainer, 2026-12-02: "minimum window width". A control at the right
+    edge was clipped there and no click reached it. The frame refuses to lay
+    out narrower than ``FRAME_MIN.graphs``, so a person scrolls to the model's
+    toggle, at the top bar's right, and clicks it.
     """
     url, _ = gui
     floor = _frame_min()
     page = _open_next(browser, url, 360)
     root = page.evaluate("document.getElementById('app').getBoundingClientRect().width")
-    assert abs(root - floor["graphs"]) <= 1, root
-    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
-    help_button = page.locator("section.graphs > .tabs button.help")
-    box = help_button.bounding_box()
+    least = floor["graphs"]
+    assert abs(root - least) <= 1, root
+    button = page.locator(MODEL_TOGGLE)
+    box = button.bounding_box()
     assert box["x"] + box["width"] > 360, box  # past the window's edge at rest
     page.mouse.move(180, 450)
-    page.mouse.wheel(floor["graphs"], 0)
+    page.mouse.wheel(least, 0)
     # a wheel's scroll can animate past a few frames under load: wait on the offset
-    page.wait_for_function("n => scrollX >= n", arg=floor["graphs"] - 360 - 1)
+    page.wait_for_function("n => scrollX >= n", arg=least - 360 - 1)
     _frames(page)
-    box = help_button.bounding_box()
+    box = button.bounding_box()
     assert box["x"] + box["width"] <= 360 + 0.5, box
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    assert page.locator(".helpbox[role=dialog]").is_visible()
-    page.keyboard.press("Escape")
+    _frames(page)
+    assert page.locator("section.model").count() == 0 or not page.locator("section.model").is_visible()
+    assert not page.errors, page.errors
+    page.close()
+
+
+#: Each control outside its own panel or bar, and whether the page scrolls
+#: sideways. One inside a scrolled table is reached by scrolling the table.
+SPILLS = """() => { const out = [];
+  for (const e of document.querySelectorAll('button, input, select, textarea, [role=tab]')) {
+    if (!e.getClientRects().length || !e.checkVisibility({visibilityProperty: true})) continue;
+    let s = e.parentElement, scrolled = false;
+    while (s && !s.matches('section, header.topbar, footer.statusbar, nav.rail, body')) {
+      if (/auto|scroll/.test(getComputedStyle(s).overflowX) && s.scrollWidth > s.clientWidth) scrolled = true;
+      s = s.parentElement; }
+    const r = e.getBoundingClientRect(), h = s.getBoundingClientRect();
+    if (!scrolled && (r.right > Math.min(h.right, innerWidth) + 0.5 || r.left < h.left - 0.5))
+      out.push(`${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 40)} by ${Math.round(r.right - h.right)}`); }
+  if (document.documentElement.scrollWidth > innerWidth) out.push('the page scrolls sideways');
+  return out; }"""
+
+
+@pytest.mark.parametrize("width", [420, 382])
+def test_every_tab_and_step_fits_the_narrowest_windows(browser, gui, width):
+    """No page scrolls sideways at 420 px (gui-overhaul's row 5) nor at the
+    frame's floor, and no control leaves its panel, with the rail beside them
+    (WP-2410)."""
+    url, _ = gui
+    page = _open_next(browser, url, width)
+    spills = {}
+
+    def look(at):
+        _frames(page)
+        if out := page.evaluate(SPILLS):
+            spills[at] = out
+
+    for workflow in ("Refinement", "Peaks and indexing", "Series"):
+        page.locator("button.mbtn.wf").click()
+        page.get_by_role("menuitemradio", name=workflow, exact=True).click()
+        for tab in page.locator("nav.rail [role=tab]").all():
+            tab.click()
+            look((workflow, tab.get_attribute("aria-label")))
+        for step in page.locator("section.model .steps .step:not(.loop)").all():
+            step.click()
+            look((workflow, step.inner_text()))
+    page.locator(CONSOLE).click()
+    for tab in ("Console", "History", "Report"):
+        page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
+        look(tab)
+    assert not spills, spills
     assert not page.errors, page.errors
     page.close()
 
@@ -1016,7 +1073,8 @@ def test_the_hover_readout_takes_the_status_bar_and_gives_it_back(browser, gui):
     page = _open_window(browser, url)
     right = page.locator("footer.statusbar .right")
     rest = right.inner_text().strip()
-    assert rest.endswith(("finding", "findings")), rest
+    assert rest.replace("\n", "").isdigit(), rest
+    assert right.get_by_role("button", name=re.compile(r"\d+ (error|warning)")).count() == 1
     before = page.evaluate(SNAP, WINDOW_LANDMARKS)
     box = page.locator(".plot .host .u-over").first.bounding_box()
     page.mouse.move(box["x"] + box["width"] * 0.4, box["y"] + box["height"] * 0.5)
@@ -2766,6 +2824,10 @@ REPORT_LANDMARKS = WINDOW_LANDMARKS + [
 ]
 
 
+#: The status bar's count of findings, as its button is named (WP-2410).
+FINDINGS = r"No errors or warnings|\d+ errors?(, \d+ warnings?)?|\d+ warnings?"
+
+
 def _report_window(browser, tmp_path_factory):
     """A fitted project's window, its Report tab opened from the status bar's
     count of findings by a real click."""
@@ -2773,7 +2835,8 @@ def _report_window(browser, tmp_path_factory):
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     page = _open_window(browser, url)
     count = page.locator("footer.statusbar button.findings")
-    assert re.fullmatch(r"(No|\d+) findings?", count.inner_text().strip()), count.inner_text()
+    says = count.get_attribute("aria-label")
+    assert re.fullmatch(FINDINGS, says), says
     count.click()
     page.wait_for_selector(".report .summary")
     _frames(page)
@@ -2883,7 +2946,8 @@ SWEEP_STATES = [
 #: project's head (a checkout, an apply) would change every later state's page.
 SWEEP_SKIP = re.compile(
     r"^(Hide the graphs|Show the graphs|Hide the model|Show the model|Hide the console|"
-    r"Show the console|Maximise the panel|No findings|\d+ findings?|Stop|Refine.*|Apply.*|Run.*|Pick.*|"
+    r"Show the console|Maximise the panel|"
+    + FINDINGS + r"|Stop|Refine.*|Apply.*|Run.*|Pick.*|"
     r"Refit.*|Index.*|Check out.*|Restore.*|Branch.*|Adopt.*)$")
 
 #: Every pressable control in a region, visible and enabled, with an index into
@@ -2925,9 +2989,9 @@ def _sweep_open(browser, url: str, steps, width: int = 1440):
             page.locator("section.bottom .tabs [role=tab]").filter(
                 has_text=re.compile(rf"^{name}")).first.click()
         else:
-            section = "section.graphs" if kind == "graph" else "section.model"
-            page.locator(f"{section} .tabs [role=tab]").filter(
-                has_text=re.compile(rf"^{name}")).first.click()
+            # the strip's words, or the rail's icons in a narrow window
+            page.get_by_role("tablist", name="Graphs" if kind == "graph" else "Model", exact=True
+                             ).get_by_role("tab", name=re.compile(rf"^{name}")).click()
         _frames(page, 6)
     return page
 

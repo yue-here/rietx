@@ -5,8 +5,9 @@ workflow is for, and the handful of things about it that the screen cannot say
 about itself.
 
 The [GUI tutorial](../start/gui-quickstart.md) runs one fit and reads it.
-Read this page beside the app. Most controls carry
-their own explanation. A tooltip says what a button does, with its key on a
+Read this page beside the app. Every control has a
+tooltip, which appears after a short hover, or at once when you reach the
+control from the keyboard. It says what the control does, with its key on a
 second line. A dotted underline means a definition is one click away, and the
 popover it opens is generated from the same help corpus as the
 [parameter map](parameters.md) and the [diagnostic codes](diagnostics.md). Each
@@ -31,9 +32,10 @@ panel under both, and a status bar along the foot.
 - The bottom panel holds `Console`, `History` and `Report`. It opens hidden.
   The button at the right of its tabs maximises it over the graphs and the
   model, and restores it. `Refine` stays in reach.
-- The status bar's left end is the `Console` button, then the run in flight
-  with `Stop`, or what the last run did. Its right end counts the last fit's
-  findings, and reads values off the plot while the pointer is over one.
+- The status bar's left end is the `>_` button, which opens the bottom panel,
+  then the run in flight with `Stop`, or what the last run did. Its right end
+  counts the last fit's errors and warnings, each beside its symbol, and reads
+  values off the plot while the pointer is over one.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
@@ -54,6 +56,12 @@ Below an 817 px window the graphs and the model cannot both meet their floors,
 the model below, and the sash then drags up and down. The floors follow
 Settings' density: at Reading the window stacks below 856 px, and at Compact
 below 777 px.
+
+A stacked window moves both sets of tabs into one column of icons at the left,
+the graphs' above the model's, each set with its own `?`. A workflow's steps
+stay in a row above its panel. When the window is
+also too short for both panels, it shows one, and `⌘1` and `⌘2` switch between
+them.
 
 [The GUI's menus and action bar](gui-menus.md) covers the top bar, its
 File menu and Settings, and the action bar under the model.
@@ -867,7 +875,7 @@ Branching turns that into an experiment you can run twice:
 ## Report
 
 The `FitReport` rendered, in the bottom panel. The count at the right of the
-status bar, such as `2 findings`, is the last fit's errors and warnings plus
+status bar is the last fit's errors and warnings, each beside its symbol, plus
 what reading the project found, and a click on it opens this tab.
 [](../concepts/report.md) is what the statements mean; five things about this
 tab will otherwise be misread.

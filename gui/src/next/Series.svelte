@@ -844,8 +844,10 @@
         {#if setup?.source}<p class="muted">{setup.source}</p>{/if}
       {:else}
       <div class="field">
-        <input type="file" multiple hidden bind:this={fileInput} onchange={addFiles} />
-        <button class="ghost" disabled={!editable} onclick={() => fileInput?.click()}>Add files…</button>
+        <input type="file" multiple hidden bind:this={fileInput} onchange={addFiles}
+          title="Add pattern files to the series" />
+        <button class="ghost" disabled={!editable} onclick={() => fileInput?.click()}
+          title="Add pattern files to the series">Add files…</button>
         {#if patterns.length}
           <button class="ghost" disabled={!editable || sorted} onclick={sort}
             title={sorted ? `Already in order of ${axis}` : `Put the patterns in order of ${axis}`}
@@ -872,7 +874,8 @@
                 <td class="r" class:num={!!watch}>{#if watch}{xText(p.x)}{:else}<input class="num coord" inputmode="decimal" value={xText(p.x)}
                   aria-label="{axis} of {p.label}" disabled={!editable}
                   onchange={(ev) => setX(i, ev.currentTarget)}
-                  onpaste={(ev) => pasteX(i, ev)} />{/if}</td>
+                  onpaste={(ev) => pasteX(i, ev)}
+                  title="Type this pattern's value. Paste a column to fill the rows below." />{/if}</td>
                 <td class="r num">{p.n_points.toLocaleString("en")}</td>
                 <td class="r num">{rangeText(p.two_theta_range)}</td>
                 <td>{sigmaText(p)}</td>
@@ -901,7 +904,7 @@
       <div class="field">
         <span class="label">Axis</span>
         <input class="axis" value={axis} disabled={!editable} aria-label="What the series coordinate is called"
-          onchange={(ev) => setAxis(ev.currentTarget)} />
+          onchange={(ev) => setAxis(ev.currentTarget)} title="Name the coordinate, for example Temperature" />
       </div>
       <div class="field">
         <span class="label">Order</span>
@@ -926,7 +929,8 @@
                 if (editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
                 <td class="ck"><input type="checkbox" checked={!isHeld(g)} disabled={!editable}
                   aria-label="Refine {g.label} in each pattern"
-                  onchange={(ev) => setRefined(g, ev.currentTarget.checked)} /></td>
+                  onchange={(ev) => setRefined(g, ev.currentTarget.checked)}
+                  title={isHeld(g) ? `Refine ${g.label} in each pattern` : `Hold ${g.label} in every pattern`} /></td>
                 <td>{g.label}</td>
                 <td class="muted">{groupNote(g)}</td>
               </tr>
@@ -935,12 +939,13 @@
         </table>
       {/if}
       <details class="more" bind:open={moreOpen}>
-        <summary>More settings</summary>
+        <summary title="Show or hide the rest of the settings">More settings</summary>
         <div class="field">
           <span class="label">Carried over</span>
           <input class="carry" value={carryText} disabled={!editable}
             aria-label="Parameters carried from one pattern to the next"
-            onchange={(ev) => setCarry(ev.currentTarget)} />
+            onchange={(ev) => setCarry(ev.currentTarget)}
+            title="List the parameters each pattern takes from the one before" />
         </div>
         <!-- the project's protocol, quoted and never offered here
              (gui/CLAUDE.md § Series): every member is fitted under it -->
@@ -969,7 +974,8 @@
     <div class="foot">
       <!-- First fit is the view's one primary once its step is built; until
            then Run series is, as in the Run step's foot -->
-      <button class:ghost={!firstFitBuilt} disabled={few} onclick={() => onstep(1)}>First fit</button>
+      <button class:ghost={!firstFitBuilt} disabled={few} onclick={() => onstep(1)}
+        title="Go to the First fit step">First fit</button>
       <button class:ghost={firstFitBuilt} disabled={!editable || few} onclick={start}
         title={ffDone ? "The series starts from the first fit"
           : "Run without a first fit: the first pattern starts from the project's values"}>Run series</button>
@@ -1017,7 +1023,8 @@
       {#if ffDone}
         <button disabled={!editable || few} onclick={start}
           title="The series starts from this fit">Run series</button>
-        <button class="ghost" disabled={!editable || few} onclick={fitFirst}>Fit again</button>
+        <button class="ghost" disabled={!editable || few} onclick={fitFirst}
+          title="Refine the first pattern again with the plan">Fit again</button>
       {:else}
         <button disabled={!editable || few || !ffPattern} onclick={fitFirst}
           title="Refine {ffPattern?.label ?? 'the first pattern'} alone with the plan. The series then starts from this result."
@@ -1033,7 +1040,7 @@
       <div class="body" bind:this={body}><p class="muted empty">Not run yet.</p>
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
       {#if !watch}<div class="foot">
-        <button disabled={!editable || few} onclick={start}>Run series</button>
+        <button disabled={!editable || few} onclick={start} title="Fit every pattern in order">Run series</button>
       </div>{/if}
     {:else}
       <div class="body" bind:this={body}>
@@ -1091,7 +1098,7 @@
           <button class="ghost" disabled={starting || awaiting || run?.state === "cancelling"} onclick={onstop}
             title="Patterns already fitted keep their results">Stop</button>
         {:else}
-          <button onclick={() => onstep(3)}>See results</button>
+          <button onclick={() => onstep(3)} title="Go to the Results step">See results</button>
           {#if !watch}<button class="ghost" disabled={!editable || few} onclick={start}
             title="Replaces these results">Run again</button>{/if}
         {/if}
@@ -1102,7 +1109,7 @@
       <div class="body" bind:this={body}><p class="muted empty">{running ? "Running. The results appear when the run ends." : "Not run yet."}</p>
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
       {#if !watch}<div class="foot">
-        <button disabled={!editable || few} onclick={start}>Run series</button>
+        <button disabled={!editable || few} onclick={start} title="Fit every pattern in order">Run series</button>
       </div>{/if}
     {:else}
       {@const a = answer}
@@ -1158,7 +1165,8 @@
                 <!-- a tick plots the value on Trends; the row is the target too -->
                 <tr onclick={(ev) => { if (!(ev.target as HTMLElement).closest("input")) tick(v.path, !on); }}>
                   <td class="ck"><input type="checkbox" checked={on} aria-label="Plot {g.key === '#fit' ? v.name : pathName(v.path, a)}"
-                    onchange={(ev) => tick(v.path, ev.currentTarget.checked)} /></td>
+                    onchange={(ev) => tick(v.path, ev.currentTarget.checked)}
+                    title={on ? "Take this off the Trends graph" : "Plot this on the Trends graph"} /></td>
                   <td class="vname" title={v.name}>{v.name}{#if v.count < v.n}<span class="nt num">{v.count}/{v.n}</span>{/if}</td>
                   <td class="r num">{v.value}</td>
                 </tr>
@@ -1176,7 +1184,7 @@
         {/if}
         {#if seriesWarnings(a.codes).length}
           <details class="notes">
-            <summary>Warnings across the series</summary>
+            <summary title="Show or hide the warnings">Warnings across the series</summary>
             {#each seriesWarnings(a.codes).slice(0, 8) as c, k (k)}
               <p class="dg"><b>{c.code}</b>{#if c.path}{" "}<span class="muted">{c.path}</span>{/if}: {countText(c)}</p>
             {/each}
@@ -1184,7 +1192,7 @@
         {/if}
         {#if bigSteps.length}
           <details class="notes">
-            <summary>Largest steps between neighbours</summary>
+            <summary title="Show or hide where the values jump most">Largest steps between neighbours</summary>
             <table class="rows">
               <tbody>
                 {#each bigSteps.slice(0, 10) as s, k (k)}
@@ -1202,7 +1210,7 @@
       </div>
       {#if !watch}<div class="foot">
         <!-- the server writes no export while any run is in flight -->
-        <button class="ghost" disabled={busy} onclick={onsavetable}>Save table…</button>
+        <button class="ghost" disabled={busy} onclick={onsavetable} title="Save the results as a table">Save table…</button>
       </div>{/if}
     {/if}
   {/if}

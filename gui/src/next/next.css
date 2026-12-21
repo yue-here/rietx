@@ -409,9 +409,11 @@ input[type="checkbox"]:disabled {
 .steps {
   flex: none;
   display: flex;
+  /* a second row where the panel is too narrow for one (WP-2410) */
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  height: var(--tab-h);
+  min-height: var(--tab-h);
   padding: 1px 10px 0;
   border-bottom: 1px solid var(--line);
 }

@@ -1,0 +1,106 @@
+# WP-2410 — icons where they buy room, and one tooltip for every control
+
+Milestone: agent-access · Status: 🔄 2026-12-21 — in progress
+Depends on: 2409 soft (the short window's one pane, and the status bar's named proposal)
+Priority: P3 2026-12-21 — no number is at stake; the maintainer asked for it across the interface
+
+## Goal
+
+Every button, menu and disclosure in the window says what it does after a short hover, or at once
+on keyboard focus, with its shortcut. The status bar never cuts a count mid-word. A narrow window
+reaches every tab from one column of icons, and gives the height of two tab strips back to the
+plot and the panel.
+
+## Context
+
+**Source.** The maintainer, 2026-12-21, after WP-2409's pictures: "both claude desktop and vs code
+use icons without labels extensively. make your argument again. I think we should revisit it. for
+tabs, "findings", the console button, vertical mode". Then, on the argument below: "Agree with your
+points about the icons. I do think everything needs a tooltip. That seems to be standard on VS Code,
+for example. It appears after a short hover. The tooltip should also contain the keyboard shortcuts.
+One tension I see is that the interactive mode sliders actually look like the parameter icon, which
+is commonly used. This isn't a rule, just a comment. Anyway, first think a bit more about the best
+way to implement the plan, then implement for the whole interface."
+
+**What was measured** (main at e691aedab, chromium, 2026-12-21):
+
+- The status bar at 800 px cut "2 findings" to "indi". With a longer proposal title it cut the
+  whole count, and it crushed the Console button's icon. Nothing reserved room for either.
+- The graph tabs' words end at 341 px and the model tabs' at 394 px. Both fit at a 500 px window,
+  so icons on a horizontal strip buy nothing.
+- One icon column in place of the two strips, at 800 × 1135: the plot goes from 296 to 332 px
+  tall for 44 px of width.
+
+**Practice.** VS Code (source read 2026-12-21): the Activity Bar is icons; panel and secondary side
+bar tabs are words by default, with `workbench.panel.showLabels` to change it; the problems count
+is an icon and a number for errors and for warnings. `workbench.hover.delay` is 500 ms, and
+1500 ms on a Mac to match the native tooltip. Fluent's NavigationView shows icons alone from 641 to
+1007 px and words from 1008. WCAG 2.2 § 1.4.13: a tooltip is dismissed by Esc, and stays while
+the pointer is on it. Nielsen Norman Group (2014) advises a label on every icon, from observed
+cases and with nothing on frequent users.
+
+## Design
+
+1. **`title` stays where a tooltip is written, and one layer draws it** (`next/Tooltip.svelte`,
+   mounted once). Every tooltip in the window was already a `title`. The browser's own drawing of
+   it is slow, unstyled, and never appears on keyboard focus, which `gui/STYLE.md` asked for. The
+   layer blanks the `title` of the control it is showing and puts it back after. A control the
+   layer gets no event from keeps the browser's own, so nothing loses its words. The alternative, a
+   component or an action at each of 340 controls, changes every call site for the same result.
+2. **A shortcut is written once**, in `lib/keys.ts`, and read by the tooltip, the palette and the
+   `?` list. A tooltip's last line is its shortcut.
+3. **A test holds the coverage**: a `<button>`, `<select>` or `<summary>` with no `title` fails.
+   Menu rows are exempt, since a row draws its own shortcut and is itself words on a floating layer.
+4. **The icons** are one table (`lib/icons.ts`). Interactive takes the sliders, since the tab is
+   sliders; Parameters is a table of rows, which its panel is.
+5. **The rail** (`next/Rail.svelte`) replaces the two strips while the frame is stacked. A side by
+   side window keeps its words. A workflow's steps stay a strip over its panel, as ruled
+   2026-11-07, and wrap to a second row where one is too narrow.
+6. **The window's least width stays 382 px.** The graph strip set it and has left for the rail, so
+   every tab, step and bar was measured again beside the rail (chromium, 420 to 360 px, three
+   densities): the History strip runs out first, at 360 px.
+
+Settled by Claude under the maintainer's words above, `gui/STYLE.md` and VS Code's practice, each
+checked blind on 2026-12-21: one drawing layer over `title`; 500 ms on every platform, since the
+1500 ms VS Code uses on a Mac matches a native tooltip this one replaces; a tooltip that takes no
+pointer events, which departs from WCAG 2.2 SC 1.4.13; a level shown only when it has a count, and
+a muted 0 when neither has; words on the bottom panel's tabs. The blind check overturned one
+call: a 426 px least width, which broke `gui-overhaul` row 5's 420 px. The sliders on Interactive
+go to the maintainer with the pictures.
+
+## Tasks
+
+- [x] `lib/keys.ts`, `lib/icons.ts`, `next/Icon.svelte`
+- [x] `next/Tooltip.svelte` and its browser test, in chromium and firefox
+- [x] A tooltip on every control, and the test that holds it
+- [x] The status bar: the console icon, the findings as symbols and counts, the run line gives way
+- [x] The rail, and the short window's threshold without the strips
+- [x] `gui/STYLE.md`, the manual, pictures for the maintainer
+
+## Non-goals
+
+Icons on the horizontal strips. New shortcuts. Redrawing the icons other panels already have.
+
+## Acceptance
+
+```sh
+npm --prefix gui test && npm --prefix gui run check
+.venv/bin/python -m pytest tests/test_gui_tooltip_browser.py tests/test_gui_layout_browser.py tests/test_gui_agent_browser.py
+```
+
+## Handover log
+
+- **2026-12-21** — Every button, field and menu in the window now says what it does after half a
+  second's hover, or at once from the keyboard, with its shortcut under it. A narrow window has one
+  column of icons in place of two rows of tabs, so the plot is about 36 px taller. The status bar
+  counts errors and warnings as a symbol and a number, and no width cuts the count.
+  *Done*: all six tasks. *Found on the way and fixed*: a narrow model panel drew a phase's name over
+  its space group, and the other workflows' steps ran past the edge below about 500 px.
+  *Gotchas*: `next/Tooltip.svelte` blanks the `title` it is showing, so a test reads a title
+  before the pointer is there; a `focusout` can arrive inside Svelte's own update, so the layer
+  answers it in a microtask (`state_unsafe_mutation` otherwise).
+  *Not done*: the manual's committed screenshots still show the old status bar. They are retaken
+  once the maintainer has approved the look (`docs/docs/make_screenshots.py`, whose tab click
+  needs the strips and so a wide window).
+  *Next*: the maintainer tries the build and answers the review page, then the screenshots, then
+  the merge.

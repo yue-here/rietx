@@ -441,7 +441,7 @@ def test_the_tabs_words_keep_one_baseline_in_every_row(window, density):
     copy.fit()
     live.propose(copy, "fitted again", title="A try")
     page.wait_for_selector("footer .offered")
-    check("footer.statusbar", "Console", "Agent proposes: A try")
+    check("footer.statusbar", "Agent proposes: A try")
     _tab(page)
     check(".agent .top", "Approval")
     check(".agent .acts", "Compare", "Accept", "Decline…")

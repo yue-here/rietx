@@ -19,6 +19,7 @@
   import type { LineKind } from "./console";
   import { nodeName, overlay, rwpText, type HistoryPayload, type Overlay } from "./history";
   import Menu, { type MenuAt } from "./Menu.svelte";
+  import { tip } from "../lib/keys";
 
   let {
     stamp,
@@ -445,7 +446,7 @@
       <textarea class="textfield" rows="2" aria-label="Note to the agent" placeholder="Note to the agent"
         bind:value={draft} onkeydown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); }
-        }}></textarea>
+        }} title={tip("Type a note for the agent to read", "enter")}></textarea>
       <!-- its own line always, so a zoom moves nothing -->
       <span class="with">{range ? `Goes with ${rangeText(range)}, the range in view` : ""}</span>
       <button class="ghost" disabled={!draft.trim() || acting} title={"Send the note\nEnter"}>Send</button>

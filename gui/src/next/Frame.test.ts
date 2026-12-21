@@ -307,7 +307,8 @@ describe("the Report tab (WP-2247)", () => {
     report.mockClear();
     await boot();
     const count = document.querySelector<HTMLButtonElement>(".statusbar button.findings")!;
-    expect(count.textContent).toBe("2 findings");
+    expect(count.getAttribute("aria-label")).toBe("1 error, 1 warning");
+    expect([...count.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["1", "1"]);
     expect(panel()).toBeNull();
     count.click();
     for (let i = 0; i < 16; i++) await tick();
@@ -330,7 +331,7 @@ describe("the Report tab (WP-2247)", () => {
     try {
       await boot();
       const count = () => document.querySelector<HTMLButtonElement>(".statusbar button.findings");
-      expect(count()!.textContent).toBe("2 findings");
+      expect(count()!.getAttribute("aria-label")).toBe("2 warnings");
       count()!.click();
       for (let i = 0; i < 16; i++) await tick();
       flushSync();
@@ -341,7 +342,7 @@ describe("the Report tab (WP-2247)", () => {
       document.body.innerHTML = "";
       fit = FIT;
       await boot();
-      expect(count()!.textContent).toBe("4 findings");
+      expect(count()!.getAttribute("aria-label")).toBe("1 error, 3 warnings");
     } finally {
       project = PROJECT;
     }

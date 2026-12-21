@@ -26,7 +26,7 @@ describe("the File menu", () => {
     expect(item(fileMenu(OPEN), "open").key).toBe("⌘O");
     expect(item(fileMenu(OPEN), "copy").key).toBe("⇧⌘S");
     expect(item(fileMenu({ ...OPEN, mac: false }), "copy").key).toBe("Ctrl+Shift+S");
-    expect(keyLabel(false, false, "O")).toBe("Ctrl+O");
+    expect(keyLabel(false, "open")).toBe("Ctrl+O");
   });
 
   it("leaves the open project off Open recent and disables a missing one", () => {

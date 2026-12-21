@@ -89,6 +89,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-20 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2409](2409-room-for-the-agent-list-and-the-series-graphs.md) | Room for the agent list and the series graphs, and an agent that has gone | 2026-12-21 | P3 | [agent-access](#agent-access) |
+| [2410](2410-icons-and-one-tooltip-for-the-window.md) | Icons where they buy room, and one tooltip for every control | 2026-12-21 | P3 | [agent-access](#agent-access) |
 
 ## Next, by priority
 
@@ -611,6 +612,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2407](2407-a-log-that-holds-one-step-number-twice-says-so.md) | A log that holds one step number twice says so | ⬜ | P3 | — |
 | [2408](2408-what-a-first-trial-of-the-agent-tab-found.md) | What a first trial of the agent tab and the live viewer found | ✅ 2026-12-20 | — | — |
 | [2409](2409-room-for-the-agent-list-and-the-series-graphs.md) | Room for the agent list and the series graphs, and an agent that has gone | 🔄 2026-12-21 | P3 | — ([2408](2408-what-a-first-trial-of-the-agent-tab-found.md) soft) |
+| [2410](2410-icons-and-one-tooltip-for-the-window.md) | Icons where they buy room, and one tooltip for every control | 🔄 2026-12-21 | P3 | — ([2409](2409-room-for-the-agent-list-and-the-series-graphs.md) soft) |
 
 ## <a id="unscheduled"></a>Unscheduled
 

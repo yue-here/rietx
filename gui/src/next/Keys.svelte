@@ -5,6 +5,7 @@
    * gains a key is listed without this file knowing about it.
    */
   import type { Command } from "../lib/palette";
+  import { tip } from "../lib/keys";
 
   let { commands, onclose }: { commands: Command[]; onclose: () => void } = $props();
 
@@ -36,7 +37,7 @@
       </tbody>
     </table>
     <div class="foot">
-      <button class="ghost" bind:this={done} onclick={onclose}>Done</button>
+      <button class="ghost" bind:this={done} onclick={onclose} title={tip("Close", "close")}>Done</button>
     </div>
   </div>
 </div>
