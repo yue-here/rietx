@@ -123,7 +123,10 @@ FAMILIES = {
     "P m -3 m": ((5.0, 5.0, 5.0, 90.0, 90.0, 90.0), (0.21, 0.0, 0.0), ("b", "c", "gamma")),
     "R -3 m:R": ((5.0, 5.0, 5.0, 70.0, 70.0, 70.0), (0.1, 0.1, 0.1), ("c", "gamma", "beta")),
 }
-DRIFTS = {"length": (5e-6, 1.5e-5, 5e-5), "angle": (5e-4, 1.5e-3)}
+# half, one and a half and five times the band: both sides of it, and the 1.5 the per-parameter
+# projection would halve
+DRIFTS = {"length": tuple(f * SYMMETRY_LENGTH_RTOL for f in (0.5, 1.5, 5.0)),
+          "angle": tuple(f * SYMMETRY_ANGLE_TOL_DEG for f in (0.5, 1.5))}
 
 
 def _accepts(group, cell) -> bool:
@@ -167,7 +170,7 @@ def test_a_band_read_on_the_projections_own_moves_would_accept_what_the_symbol_r
     moves a and b by 7.5e-6 each, inside the band: a band on those moves would
     accept one lattice through its list and refuse it through its symbol.
     """
-    c = moved(HEX, "b", 1.5e-5)
+    c = moved(HEX, "b", 1.5 * SYMMETRY_LENGTH_RTOL)
     with pytest.raises(ValueError, match="ties cell.b to a"):
         M.read_stated_cell(gemmi.SpaceGroup("P 63/m m c"), c, where="cell=")
     g = M.metric_from_cell(c)
@@ -238,9 +241,10 @@ def test_a_long_hexagonal_cell_typed_to_nine_decimals_reads_its_groups_count():
     assert absences(listed("P 63/m m c"), HEX_SITE, typed, d_min=1.49) == off_the_cut
 
 
-@pytest.mark.parametrize("deg, refused", [(0.0, False), (1e-4, False), (5e-4, False),
-                                          (2e-3, True), (0.1, True)])
-def test_a_fixed_angle_is_imposed_inside_the_band_and_refused_past_it(deg, refused):
+@pytest.mark.parametrize("factor, refused", [(0.0, False), (0.1, False), (0.5, False),
+                                             (2.0, True), (100.0, True)])
+def test_a_fixed_angle_is_imposed_inside_the_band_and_refused_past_it(factor, refused):
+    deg = factor * SYMMETRY_ANGLE_TOL_DEG
     cell = lattice(*moved(PNMA, "gamma", -deg))
     if refused:
         with pytest.raises(ValueError, match=r"candidates\(cell=\).*fixes gamma at 90"):
@@ -281,21 +285,19 @@ def test_an_operation_list_in_untabulated_axes_is_read_on_its_operations():
     rots = M.rotations_of(group)
     assert M.metric_drift(new @ new.T, rots) < 1e-15
     nudged = new.copy()
-    nudged[2] *= 1 + 5e-6
+    nudged[2] *= 1 + 0.5 * SYMMETRY_LENGTH_RTOL
     read, reading = M.read_stated_cell(group, M._cell_of(nudged @ nudged.T), where="cell=")
     assert reading.how == "projection" and M.metric_drift(read, rots) <= M.METRIC_ROUNDOFF
-    nudged[2] = new[2] * (1 + 5e-5)
-    with pytest.raises(ValueError, match="off by .* relative, 1e-05 allowed"):
+    nudged[2] = new[2] * (1 + 5 * SYMMETRY_LENGTH_RTOL)
+    with pytest.raises(ValueError, match=f"off by .* relative, {SYMMETRY_LENGTH_RTOL:g} allowed"):
         M.read_stated_cell(group, M._cell_of(nudged @ nudged.T), where="cell=")
-    assert SYMMETRY_ANGLE_TOL_DEG == 1e-3                       # the band's other constant
 
 
 # -- METRIC_ROUNDOFF: above what rietx's own lattices carry, below what moves a count ----------
 
 def test_the_round_off_bound_clears_rietxs_lattices_and_no_count_moves_under_it(monkeypatch):
     worst = 0.0
-    for number in range(1, 231):
-        sg = gemmi.find_spacegroup_by_number(number)
+    for sg in gemmi.spacegroup_table():                       # every tabulated setting (564)
         lat = I.compatible_cell(sg)
         worst = max(worst, M.metric_drift(lat @ lat.T, M.rotations_of(sg)))
     assert worst <= M.METRIC_ROUNDOFF / 100
