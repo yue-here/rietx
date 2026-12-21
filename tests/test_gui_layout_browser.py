@@ -311,10 +311,13 @@ def _frame_min() -> dict[str, int]:
     return {"graphs": int(m[1]), "model": int(m[2])}
 
 
-#: The graph strip's min-content width, the floor `.graphs` holds in CSS.
+#: The graph strip's min-content width without its icons, which leave before a
+#: word does: the floor `lib/resize.ts` states and `.graphs` holds in CSS.
 STRIP_MIN = """() => { const s = document.querySelector('section.graphs > .tabs');
-  const w = s.style.width; s.style.width = 'min-content';
-  const m = s.getBoundingClientRect().width; s.style.width = w; return m; }"""
+  const w = s.style.width, icons = s.classList.contains('iconed');
+  s.classList.remove('iconed'); s.style.width = 'min-content';
+  const m = s.getBoundingClientRect().width;
+  s.style.width = w; s.classList.toggle('iconed', icons); return m; }"""
 
 
 def _box(page, sel: str) -> dict:
@@ -369,7 +372,8 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
         assert len(names) >= 4, names
         for name in names:
             tab = tabs.get_by_role("tab", name=name, exact=True)
-            tab.click()
+            if tab.get_attribute("aria-selected") != "true":  # a second click hides its panel
+                tab.click()
             _frames(page)
             assert tab.get_attribute("aria-selected") == "true", (strip, name)
             for pane, sel in (("graphs", "section.graphs"), ("model", "section.model")):
@@ -2989,9 +2993,12 @@ def _sweep_open(browser, url: str, steps, width: int = 1440):
             page.locator("section.bottom .tabs [role=tab]").filter(
                 has_text=re.compile(rf"^{name}")).first.click()
         else:
-            # the strip's words, or the rail's icons in a narrow window
-            page.get_by_role("tablist", name="Graphs" if kind == "graph" else "Model", exact=True
-                             ).get_by_role("tab", name=re.compile(rf"^{name}")).click()
+            # the strip's words, or the rail's icons in a narrow window, where
+            # a click on the picked one would hide its panel (WP-2410)
+            tab = page.get_by_role("tablist", name="Graphs" if kind == "graph" else "Model", exact=True
+                                   ).get_by_role("tab", name=re.compile(rf"^{name}"))
+            if tab.get_attribute("aria-selected") != "true":
+                tab.click()
         _frames(page, 6)
     return page
 

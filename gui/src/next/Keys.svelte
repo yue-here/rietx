@@ -50,12 +50,16 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding-top: 72px;
+    padding-top: 48px;
     background: color-mix(in srgb, var(--fg) 22%, transparent);
   }
 
   .dlg {
-    min-width: 400px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: min(740px, calc(100vw - 32px));
+    max-height: calc(100vh - 96px);
     padding: 18px;
     background: var(--panel);
     border: 1px solid var(--line);
@@ -68,8 +72,22 @@
   }
 
   table {
-    width: 100%;
-    border-collapse: collapse;
+    display: block;
+    overflow-y: auto;
+  }
+
+  /* two columns where the window has the width, so every key is in view */
+  tbody {
+    display: block;
+    columns: 2 280px;
+    column-gap: 36px;
+  }
+
+  tr {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    break-inside: avoid;
   }
 
   td {
@@ -77,7 +95,7 @@
   }
 
   td + td {
-    text-align: right;
+    white-space: nowrap;
   }
 
   kbd {

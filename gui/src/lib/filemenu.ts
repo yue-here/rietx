@@ -10,7 +10,7 @@
  * `pictures`, which its graphs draw (WP-2378). Kept pure so the enabled states are asserted
  * without a DOM.
  */
-import { keyText, type KeyId } from "./keys";
+import { holdsMod, keyText, type KeyId } from "./keys";
 import { lastSeparator } from "./wizard";
 
 export type MenuItem = {
@@ -237,9 +237,10 @@ export function exportBlocked(k: ExportKind, s: MenuState): string | undefined {
 }
 
 /** Which File menu shortcut a key press is, if any. ⌘N and ⌘W stay the browser's. */
-export function shortcut(event: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }):
+export function shortcut(event: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
+    on?: string):
     "open" | "copy" | "saved" | null {
-  if (!(event.metaKey || event.ctrlKey) || event.altKey) return null;
+  if (!holdsMod(event, on) || event.altKey) return null;
   const k = event.key.toLowerCase();
   if (k === "o" && !event.shiftKey) return "open";
   if (k === "s") return event.shiftKey ? "copy" : "saved";

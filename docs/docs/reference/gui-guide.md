@@ -39,8 +39,8 @@ panel under both, and a status bar along the foot.
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
 
-`⌘1` hides or shows the graphs, `⌘2` the model and `⌘J` the bottom panel
-(`Ctrl` off a Mac). One of the graphs and the model always stays, so the toggle
+`⌘B` hides or shows the graphs, `⌥⌘B` the model and `⌘J` the bottom panel.
+One of the graphs and the model always stays, so the toggle
 of the last one showing is disabled. What is hidden or maximised is not kept.
 The width of the model and the height of the bottom panel are kept with the
 project, and double-clicking a sash resets it. The model opens wide enough for
@@ -56,8 +56,8 @@ the model below, and the sash then drags up and down. The floors follow
 Settings' density: at Reading the window stacks below 856 px, and at Compact
 below 777 px.
 
-A stacked window has the tabs as icons down its left side, the graphs' above the
-model's. Too short for both panels, it shows one, and `⌘1` and `⌘2` switch.
+A stacked window has the tabs as icons down its left side, the graphs' first. A
+click on the current icon hides its panel. If short too, it shows one panel.
 
 [The GUI's menus and action bar](gui-menus.md) covers the top bar, its
 File menu and Settings, and the action bar under the model.

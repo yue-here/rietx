@@ -54,11 +54,36 @@ cases and with nothing on frequent users.
 4. **The icons** are one table (`lib/icons.ts`). Interactive takes the sliders, since the tab is
    sliders; Parameters is a table of rows, which its panel is.
 5. **The rail** (`next/Rail.svelte`) replaces the two strips while the frame is stacked. A side by
-   side window keeps its words. A workflow's steps stay a strip over its panel, as ruled
+   side window keeps its words. *(Extended 2026-12-21, item 7: with the icons beside them.)* A workflow's steps stay a strip over its panel, as ruled
    2026-11-07, and wrap to a second row where one is too narrow.
 6. **The window's least width stays 382 px.** The graph strip set it and has left for the rail, so
    every tab, step and bar was measured again beside the rail (chromium, 420 to 360 px, three
    densities): the History strip runs out first, at 360 px.
+
+7. **The second round** (the maintainer, 2026-12-21, having tried the build: "Icons look good. I think
+   peaks doesn't need the vertical line inside it. I'd like the icons to be kept next to the
+   horizontal tabs in landscape mode so that people can get used to them. One expected behavior, I
+   think, is that if you click the icon in portrait mode and the screen is already showing, can it
+   deselect and collapse that panel? I'm curious about your idea of the curve with the handle. Can
+   you show me?" and "Try to get standard keyboard shortcuts that people would expect. At the very
+   least for the tabs").
+   - The icons stand beside the words while the strip has room for all of them, measured in the page
+     (`lib/tabstrip.ts`). No floor moved, so no window stacks earlier.
+   - A click on the rail's current icon hides its panel. A tab in a wide strip does not, as asked.
+   - The keys, from the programs' source and docs read 2026-12-21:
+
+     | Job | Key | Who has it |
+     |---|---|---|
+     | A tab by its place | ⌃1 to ⌃9, Alt+1 to Alt+9 off a Mac | VS Code (`editorCommands.ts`); JupyterLab has Alt+1 to Alt+0 for its side tabs |
+     | Console, History, Report | the same with ⇧ | JupyterLab, Alt+Shift+number, its second set of side tabs |
+     | Hide the graphs, hide the model | ⌘B, ⌥⌘B | VS Code's two side bars; JupyterLab has ⌘B for its left |
+     | Hide the bottom panel | ⌘J, kept | VS Code |
+     | Along a focused strip | arrows, Home, End | WAI-ARIA Authoring Practices, Tabs |
+     | Redo off a Mac | Ctrl+Y, beside Ctrl+Shift+Z | Windows |
+
+     ⌘1 and ⌘2, which hid the graphs and the model, are given up: they took the browser's own first
+     two tabs. On a Mac a held Ctrl no longer counts as ⌘, so ⌃K in a text field cuts to the line's
+     end again. A bottom tab's key closes the panel when its tab is up, as the findings button does.
 
 Settled by Claude under the maintainer's words above, `gui/STYLE.md` and VS Code's practice, each
 checked blind on 2026-12-21: one drawing layer over `title`; 500 ms on every platform, since the
@@ -76,10 +101,13 @@ go to the maintainer with the pictures.
 - [x] The status bar: the console icon, the findings as symbols and counts, the run line gives way
 - [x] The rail, and the short window's threshold without the strips
 - [x] `gui/STYLE.md`, the manual, pictures for the maintainer
+- [x] The second round: the Peaks icon, icons beside the wide strips' words, a second click hides,
+      the tabs' keys
+- [ ] The maintainer's pick of the Interactive icon, and the manual's screenshots retaken
 
 ## Non-goals
 
-Icons on the horizontal strips. New shortcuts. Redrawing the icons other panels already have.
+Redrawing the icons other panels already have.
 
 ## Acceptance
 

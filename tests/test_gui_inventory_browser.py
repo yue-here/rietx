@@ -446,13 +446,13 @@ def frame_probes(state):
     def r1(p):
         _btn(p, "Hide the graphs").click()
         _see(_btn(p, "Show the graphs"))
-        p.keyboard.press("ControlOrMeta+1")
+        p.keyboard.press("ControlOrMeta+b")
         _see(_btn(p, "Hide the graphs"))
 
     def r2(p):
         _btn(p, "Hide the model").click()
         _see(_btn(p, "Show the model"))
-        p.keyboard.press("ControlOrMeta+2")
+        p.keyboard.press("ControlOrMeta+Alt+b")
         _see(_btn(p, "Hide the model"))
 
     def r4(p):
@@ -1843,7 +1843,7 @@ def keys_probes(state):
         _see(dialog)
         text = dialog.inner_text()
         mod = _mod(p)  # the list writes Ctrl+ off a Mac (WP-2385)
-        for k in ("1", "2", "J", ",", "K", "."):
+        for k in ("B", "J", ",", "K", "."):
             assert mod + k in text, f"{mod}{k} is not in the list of keys"
 
     def r239(p):
@@ -1869,7 +1869,7 @@ def keys_probes(state):
 
     def r245(p):
         tip = _btn(p, "Hide the graphs").get_attribute("title") or ""
-        assert "\n" in tip and f"{_mod(p)}1" in tip, tip  # Ctrl+1 off a Mac (WP-2385)
+        assert "\n" in tip and f"{_mod(p)}B" in tip, tip  # Ctrl+B off a Mac (WP-2385)
 
     def r246(p):
         for tab, label in (("Pattern", "About the Pattern graph"), ("Peaks", "About the Peaks graph"),

@@ -44,7 +44,8 @@
   import Splitter from "../panels/Splitter.svelte";
   import { FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, MODEL_MIN_BY_DENSITY, MODEL_MIN_HEIGHT_BY_DENSITY, frameShort,
            frameStacks } from "../lib/resize";
-  import { keyText, tip } from "../lib/keys";
+  import { holdsMod, keyText, modifier, tabKeyOf, tabKeyText, tip, withKey } from "../lib/keys";
+  import { iconsWhereTheyFit, tabListKey, tabStop } from "../lib/tabstrip";
   import { runWords, toggleTitle } from "../lib/statusbar";
   import Icon from "./Icon.svelte";
   import Rail, { type RailGroup } from "./Rail.svelte";
@@ -1711,13 +1712,7 @@
    *  panel when the tab is already up, as VS Code's problem count does with
    *  its Problems panel (WP-2214 question 2). */
   function toggleReport() {
-    if (!project) return;
-    if (showBottom && bottomTab === "report") {
-      showBottom = false;
-      return;
-    }
-    bottomTab = "report";
-    showBottom = true;
+    toggleBottomTab("report");
   }
 
   /** A watched fit is another process's, and stopping it raises there, so the
@@ -1854,28 +1849,59 @@
     graphTab = id;
   }
 
+  /** A second click on a picked icon hides its pane, and the other pane has
+   *  the room, coming back if it was hidden: one always shows. */
+  function hideGraphs() {
+    openModel();
+    if (!short) showGraphs = false;
+  }
+
+  function hideModel() {
+    openGraphs();
+    if (!short) showModel = false;
+  }
+
+  /** The tabs ⌃1 to ⌃9 pick, in the rail's order: the graphs, then the model.
+   *  A workflow drawn in steps has only the graphs. */
+  const placed = $derived<{ id: string; pick: () => void }[]>([
+    ...graphTabs.map((t) => ({ id: t.id, pick: () => showGraphTab(t.id) })),
+    ...(wfSteps || bare ? [] : modelTabs.map((t) => ({ id: t.id, pick: () => showModelTab(t.id) }))),
+  ]);
+  const placeKey = (id: string) => {
+    const at = placed.findIndex((t) => t.id === id);
+    return at < 0 ? "" : tabKeyText(at + 1);
+  };
+
+  /** A bottom tab by its key, which closes the panel when that tab is up, as
+   *  the status bar's count does with the Report. */
+  function toggleBottomTab(id: BottomTab) {
+    if (!project) return;
+    if (showBottom && bottomTab === id) {
+      showBottom = false;
+      return;
+    }
+    bottomTab = id;
+    showBottom = true;
+  }
+
   /** Both tab sets down the window's left edge while it is one column
    *  (WP-2410): `next/Rail.svelte`. A watched run's lone graph needs none, and
    *  a workflow drawn in steps keeps its step strip, so the rail has only the
    *  graphs. */
   const railed = $derived(stacked && !bare);
   const railGroups = $derived<RailGroup[]>([
-    { label: "Graphs", noun: "graph", tabs: graphTabs, current: graphsUp ? graphTab : null,
-      onpick: (id) => showGraphTab(id as GraphTab), help: graphHelp },
+    { label: "Graphs", noun: "graph", current: graphsUp ? graphTab : null,
+      tabs: graphTabs.map((t) => ({ ...t, key: placeKey(t.id) })),
+      onpick: (id) => showGraphTab(id as GraphTab), onhide: hideGraphs, help: graphHelp },
     ...(wfSteps ? [] : [{ label: "Model", noun: "tab", current: modelUp ? modelTab : null,
-      tabs: modelTabs.map((t) => ({ ...t, count: t.id === "agent" ? agentSaid?.waiting.length : 0 })),
-      onpick: (id: string) => showModelTab(id as ModelTab), help: modelHelp }]),
+      tabs: modelTabs.map((t) => ({ ...t, key: placeKey(t.id),
+        count: t.id === "agent" ? agentSaid?.waiting.length : 0 })),
+      onpick: (id: string) => showModelTab(id as ModelTab), onhide: hideModel, help: modelHelp }]),
   ]);
 
   /** The History tab, as the report's command opens the Report tab. */
   function toggleHistory() {
-    if (!project) return;
-    if (showBottom && bottomTab === "history") {
-      showBottom = false;
-      return;
-    }
-    bottomTab = "history";
-    showBottom = true;
+    toggleBottomTab("history");
   }
 
   /** The palette's Run indexing: the Index step's own verb, from wherever the
@@ -1941,7 +1967,7 @@
     { id: "maximise", label: filled ? "Restore the bottom panel" : "Maximise the bottom panel",
       echo: "", disabled: !project, run: toggleMaxed },
     { id: "report", label: showBottom && bottomTab === "report" ? "Hide the report" : "Show the report",
-      echo: "ref.report()", disabled: !project, run: toggleReport },
+      echo: "ref.report()", key: tabKeyText(3, true), disabled: !project, run: toggleReport },
     { id: "stop", label: "Stop the run", echo: "token.cancel()", key: keyText("stop"),
       disabled: !running, run: watching ? askStop : stop },
     { id: "refine", label: touched ? "Apply the edits and refine" : "Refine",
@@ -1974,13 +2000,13 @@
     { id: "ticked", label: TICKED.command, echo: TICKED_CALL,
       disabled: !project || busy || noPhases || !!invalid, run: () => refine("ticked") },
     { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
-      echo: "", disabled: !project, run: toggleHistory },
-    ...modelTabs.map((t): Command => ({
-      id: `model:${t.id}`, label: `Show the ${t.label} tab`, echo: "",
-      disabled: !project || wf !== "refine", run: () => showModelTab(t.id) })),
+      echo: "", key: tabKeyText(2, true), disabled: !project, run: toggleHistory },
     ...graphTabs.map((t): Command => ({
-      id: `graph:${t.id}`, label: `Show the ${t.label} graph`, echo: "",
+      id: `graph:${t.id}`, label: `Show the ${t.label} graph`, echo: "", key: placeKey(t.id),
       disabled: !project, run: () => showGraphTab(t.id) })),
+    ...modelTabs.map((t): Command => ({
+      id: `model:${t.id}`, label: `Show the ${t.label} tab`, echo: "", key: placeKey(t.id),
+      disabled: !project || wf !== "refine", run: () => showModelTab(t.id) })),
     { id: "instrument", label: "Edit the instrument…", echo: "ref.edit(instrument=…)",
       disabled: !project || wf !== "refine" || !!paramsPanel?.structureWait(),
       run: () => { showModelTab("params"); paramsPanel?.openInstrument(); } },
@@ -2016,8 +2042,8 @@
    *  each layer takes Esc on the window, so two open at once close together. */
   const layered = $derived(!!inUse || settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
 
-  /** The frame's keys (WP-2214 rows 12, 228, 239, 240): ⌘1 and ⌘2 the side
-   *  panels, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
+  /** The frame's keys (WP-2214 rows 12, 228, 239, 240; WP-2410): ⌘B and ⌥⌘B
+   *  the side panels, ⌃1 to ⌃9 the tabs, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
    *  run, and `?` lists them. Ctrl elsewhere. Esc is each layer's own. */
   function keydown(event: KeyboardEvent) {
     if (event.key === "?" && isShortcutTarget(event)) {
@@ -2063,7 +2089,8 @@
     // ⌘Z and ⇧⌘Z take back every edit in the window (rows 117, 236), except
     // in a text field or the Text editor, which keep their own undo, and
     // under a dialog, whose fields are the person's to undo
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "z") {
+    const again = event.key.toLowerCase() === "y" && event.ctrlKey && !event.shiftKey && modifier() !== "⌘";
+    if (holdsMod(event) && !event.altKey && (event.key.toLowerCase() === "z" || again)) {
       const target = event.target as HTMLElement | null;
       // a refine box or a slider keeps the focus after its edit and has no
       // undo of its own, so only a field that takes typing keeps the key
@@ -2072,10 +2099,31 @@
         + "textarea, select, .cm-editor, [role=dialog]");
       if (layered || target?.isContentEditable || typed) return;
       event.preventDefault();
-      if (event.shiftKey ? canRedo : canUndo) undoWindow(!event.shiftKey);
+      const back = !event.shiftKey && !again;
+      if (back ? canUndo : canRedo) undoWindow(back);
       return;
     }
-    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    // a tab by its place, from a text field too: the chord types nothing
+    const tab = tabKeyOf(event);
+    if (tab) {
+      if (layered || !project || (event.target as Element | null)?.closest?.("[role=dialog]")) return;
+      const at = tab.place - 1;
+      const pick = tab.bottom ? bottomTabs[at] && (() => toggleBottomTab(bottomTabs[at].id)) : placed[at]?.pick;
+      if (!pick) return;
+      event.preventDefault();
+      // a field gives its value up as it does to a click on the tab
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      pick();
+      return;
+    }
+    // ⌘B and ⌥⌘B; a Mac's ⌥B types ∫, so the second is read by its place
+    if (holdsMod(event) && !event.shiftKey && !event.getModifierState?.("AltGraph")
+        && (event.altKey ? event.code === "KeyB" : event.key.toLowerCase() === "b")) {
+      event.preventDefault();
+      if (!layered) (event.altKey ? toggleModel : toggleGraphs)();
+      return;
+    }
+    if (!holdsMod(event) || event.altKey || event.shiftKey) return;
     if (event.key === "Enter") {
       // the Text editor's ⌘⏎ is its Apply (`lib/editor.ts`), never a Refine
       if (layered || (event.target as Element | null)?.closest?.(".cm-editor")) return;
@@ -2084,8 +2132,6 @@
       return;
     }
     const act: Record<string, () => void> = {
-      "1": toggleGraphs,
-      "2": toggleModel,
       j: toggleBottom,
       k: () => (paletteOpen || !layered) && (paletteOpen = !paletteOpen),
       ",": () => (settingsOpen || !layered) && (settingsOpen = !settingsOpen),
@@ -2270,12 +2316,13 @@
       <!-- a short window hides the pane it does not show and keeps it
            mounted, as a maximised bottom panel does, so a switch back brings
            the same view -->
-      <section class="graphs" class:gone={shortShows === "model"} aria-label="Graphs">
+      <section class="graphs" class:gone={shortShows === "model"} aria-label="Graphs" style:--graphs-min="{stacked ? 0 : graphsMin}px">
         {#if !railed}
-        <div class="tabs" role="tablist" aria-label="Graphs">
+        <div class="tabs" role="tablist" aria-label="Graphs" tabindex="-1" onkeydown={tabListKey} use:iconsWhereTheyFit>
           {#each graphTabs as t (t.id)}
             <button class="tab" role="tab" aria-selected={graphTab === t.id} disabled={!project}
-              onclick={() => (graphTab = t.id)} title={`Show the ${t.label} graph`}>{t.label}</button>
+              tabindex={tabStop(graphTab, t.id, graphTabs[0].id)}
+              onclick={() => (graphTab = t.id)} title={withKey(`Show the ${t.label} graph`, placeKey(t.id))}><Icon name={t.id} />{t.label}</button>
           {/each}
           {@render graphHelp()}
         </div>
@@ -2422,10 +2469,11 @@
             </div>
           {/if}
         {:else if !railed}
-          <div class="tabs" role="tablist" aria-label="Model">
+          <div class="tabs" role="tablist" aria-label="Model" tabindex="-1" onkeydown={tabListKey} use:iconsWhereTheyFit>
             {#each modelTabs as t (t.id)}
               <button class="tab" role="tab" aria-selected={modelTab === t.id} disabled={!project}
-                onclick={() => (modelTab = t.id)} title={`Show the ${t.label} tab`}>{t.label}{#if t.id === "agent" && agentSaid?.waiting.length}<span
+                tabindex={tabStop(modelTab, t.id, modelTabs[0].id)}
+                onclick={() => (modelTab = t.id)} title={withKey(`Show the ${t.label} tab`, placeKey(t.id))}><Icon name={t.id} />{t.label}{#if t.id === "agent" && agentSaid?.waiting.length}<span
                   class="count">{agentSaid.waiting.length}</span>{/if}</button>
             {/each}
             {@render modelHelp()}
@@ -2543,10 +2591,12 @@
       <!-- a double click on the row's empty part maximises too, as on a
            JetBrains tool window's header; a tab's own click only picks it -->
       <div class="tabs" role="tablist" tabindex="-1" aria-label="Console, history and report"
+        onkeydown={tabListKey}
         ondblclick={(e) => { if (e.target === e.currentTarget) toggleMaxed(); }}>
-        {#each bottomTabs as t (t.id)}
+        {#each bottomTabs as t, i (t.id)}
           <button class="tab" role="tab" aria-selected={bottomTab === t.id}
-            onclick={() => (bottomTab = t.id)} title={`Show the ${t.label} tab`}>{t.label}{#if t.id === "history" && historyCount != null}<span
+            tabindex={tabStop(bottomTab, t.id, bottomTabs[0].id)}
+            onclick={() => (bottomTab = t.id)} title={withKey(`Show the ${t.label} tab`, tabKeyText(i + 1, true))}>{t.label}{#if t.id === "history" && historyCount != null}<span
               class="count">{historyCount}</span>{/if}</button>
         {/each}
         <span class="hright">
@@ -2753,7 +2803,8 @@
      it was last drawn. */
   .graphs {
     flex: 1 1 0;
-    min-width: min-content;
+    /* the strip's words, which its icons give way to (`lib/tabstrip.ts`) */
+    min-width: var(--graphs-min);
     display: flex;
     flex-direction: column;
     /* the page ground, as the prototype's columns: the plot is a panel-ground card on it */

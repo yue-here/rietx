@@ -6,18 +6,21 @@
    *
    * It gives the height of two strips back to the panes for 44 px of width,
    * and stays put while a short window shows one pane at a time, so any tab
-   * is one click away. A tab is current only while its pane is up.
+   * is one click away. A tab is current only while its pane is up, and a
+   * click on the current one hides its pane, as VS Code's column does.
    */
   import type { Snippet } from "svelte";
 
   import Icon from "./Icon.svelte";
   import type { IconName } from "../lib/icons";
+  import { withKey } from "../lib/keys";
   import { RAIL_WIDTH } from "../lib/resize";
+  import { tabListKey, tabStop } from "../lib/tabstrip";
 
   /** an icon's least height, under which the rail scrolls */
   const LEAST = 28;
 
-  export type RailTab = { id: string; label: string; count?: number };
+  export type RailTab = { id: string; label: string; count?: number; key: string };
   export type RailGroup = {
     label: string;
     /** "graph" or "tab", as the tooltip says it */
@@ -25,6 +28,8 @@
     tabs: readonly RailTab[];
     current: string | null;
     onpick: (id: string) => void;
+    /** hide the group's pane */
+    onhide: () => void;
     /** the group's `?` */
     help?: Snippet;
   };
@@ -36,12 +41,15 @@
   {#each groups as group, k (group.label)}
     {#if k}<hr />{/if}
     <div class="set" role="tablist" aria-orientation="vertical" aria-label={group.label}
+      tabindex="-1" onkeydown={tabListKey}
       style:min-height="{group.tabs.length * LEAST}px">
       {#each group.tabs as t (t.id)}
-        <button class="railtab" role="tab" aria-selected={group.current === t.id}
+        {@const up = group.current === t.id}
+        <button class="railtab" role="tab" aria-selected={up}
+          tabindex={tabStop(group.current, t.id, group.tabs[0].id)}
           aria-label={t.count ? `${t.label}, ${t.count} waiting` : t.label}
-          title={t.count ? `Show the ${t.label} ${group.noun}: ${t.count} waiting` : `Show the ${t.label} ${group.noun}`}
-          onclick={() => group.onpick(t.id)}
+          title={withKey(`${up ? "Hide" : "Show"} the ${t.label} ${group.noun}${t.count ? `: ${t.count} waiting` : ""}`, t.key)}
+          onclick={() => (up ? group.onhide() : group.onpick(t.id))}
           ><Icon name={t.id as IconName} />{#if t.count}<span class="tally" aria-hidden="true">{t.count}</span>{/if}</button>
       {/each}
     </div>

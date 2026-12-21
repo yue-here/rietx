@@ -1,8 +1,7 @@
 # WP-2409 — room for the agent list and the series graphs, and an agent that has gone
 
-Milestone: agent-access · Status: 🔄 2026-12-21 — items 1a, 1b and 3 built (PR #2446), waiting on the maintainer's look at the pictures; item 2 open
+Milestone: agent-access · Status: ✅ 2026-12-21 — items 1a, 1b, 3 and 4 merged (PRs #2445, #2446); item 2 is WP-2411
 Depends on: 2408 soft (found in the same trial)
-Priority: P3 2026-12-20 — each costs a person a drag or a wrong reading, never a number; the maintainer put the list height to a later session
 
 ## Goal
 
@@ -89,9 +88,10 @@ The defects WP-2408 fixed.
 - [x] Item 1a: a stacked window too short for both panes shows one, the top-bar toggles acting as
       a switch; the height threshold computed from the declared floors
 - [x] Item 1b: the status bar names a waiting proposal whose row is scrolled out of view
-- [ ] Item 2: the series split under `--watch` — not covered by the 2026-12-21 ruling; still open
+- [x] Item 2: the series split under `--watch` — moved to
+      [WP-2411](2411-a-series-graphs-get-the-width-they-need.md) at the maintainer's request, 2026-12-21
 - [x] Item 3: the head keeps its words and adds their age after about a minute
-- [ ] Each built item has a browser test that measures ink against room at 800×800 (Console
+- [x] Each built item has a browser test that measures ink against room at 800×800 (Console
       closed and open) and 800×1135, and the maintainer has seen pictures before merge
 - [x] Correct items 1 and 2's measurements: the list's heights by window size, and the
       series split at 1228×900
@@ -106,6 +106,10 @@ The defects WP-2408 fixed.
 
 ## Handover log
 
+- **2026-12-21** (the close) — The Agent list keeps a whole row at every window size, and its head says
+  how old its words are. The maintainer saw the pictures and answered "Approve as built", and PR #2446
+  merged. The series graphs' width is its own piece of work now, WP-2411, as the maintainer asked.
+  Next: nothing here.
 - **2026-12-21** (the build) — The three designs the maintainer approved on 2026-12-21 are
   built, in PR #2446, and wait for his look at the pictures before merge. A stacked window too
   short for both panes now shows one, and the top bar's toggles switch between them. At

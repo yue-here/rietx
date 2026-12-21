@@ -242,6 +242,9 @@ Each was found in a browser, and jsdom cannot see it.
   `lib/tooltip.test.ts` fails on one without. A shortcut is written once, in `lib/keys.ts`,
   and joined by `tip(words, id)`. The layer blanks the `title` it is showing, so a test
   reads one before the pointer is on it.
+- **A strip of tabs takes its arrow keys, its one Tab stop and its icons from
+  `lib/tabstrip.ts`**, and a chord asks `holdsMod`, never `metaKey || ctrlKey`, since a
+  Mac's Ctrl belongs to its text fields (WP-2410).
 - **A term is a `<span role="button">`** (WP-1203): focusable, answers Enter and Space,
   hittable (give a flex item a minimum width), named by its children and never by an
   `aria-label`, with `aria-haspopup="dialog"`. The popover takes focus.

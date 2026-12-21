@@ -3,8 +3,8 @@
  * handlers are `next/Frame.svelte`'s `keydown` and each layer's own Esc.
  */
 export const KEYS = {
-  graphs: "mod+1",
-  model: "mod+2",
+  graphs: "mod+B",
+  model: "mod+alt+B",
   console: "mod+J",
   stop: "mod+.",
   refine: "mod+Enter",
@@ -26,28 +26,53 @@ export const KEYS = {
 export type KeyId = keyof typeof KEYS;
 
 /** The modifier a shortcut is written with on this platform. */
-export function modifier(platform: string): string {
-  return /Mac|iPhone|iPad/.test(platform) ? "⌘" : "Ctrl+";
+export function modifier(on: string = platform()): string {
+  return /Mac|iPhone|iPad/.test(on) ? "⌘" : "Ctrl+";
 }
 
 const platform = () => (typeof navigator === "undefined" ? "" : navigator.platform ?? "");
 
+/** Whether an event holds the platform's command modifier: ⌘ on a Mac, where
+ *  Ctrl is the text fields' own (⌃K cuts a line, ⌃B steps back), Ctrl elsewhere. */
+export const holdsMod = (e: { metaKey: boolean; ctrlKey: boolean }, on: string = platform()): boolean =>
+  modifier(on) === "⌘" ? e.metaKey && !e.ctrlKey : e.metaKey || e.ctrlKey;
+
+/** A chord as this platform writes it, a Mac's modifiers in its own order.
+ *  `tab` is the modifier VS Code picks a tab by its place with: Ctrl on a Mac,
+ *  Alt elsewhere. The browser's own tabs keep ⌘1, or Ctrl+1 (WP-2410). */
+function spell(chord: string, on: string): string {
+  const parts = chord.split("+");
+  const key = parts.pop()!;
+  const [marks, join] = modifier(on) === "⌘"
+    ? [{ tab: "⌃", alt: "⌥", shift: "⇧", mod: "⌘" }, ""]
+    : [{ mod: "Ctrl", tab: "Alt", alt: "Alt", shift: "Shift" }, "+"];
+  return [...Object.entries(marks).filter(([k]) => parts.includes(k)).map(([, mark]) => mark), key].join(join);
+}
+
 /** A shortcut as this platform writes it: `⇧⌘Z` on a Mac, `Ctrl+Shift+Z` elsewhere. */
-export function keyText(id: KeyId, on: string = platform()): string {
-  const mod = modifier(on);
-  const parts = KEYS[id].split("+");
-  const key = parts.at(-1)!;
-  const shift = parts.includes("shift");
-  if (!parts.includes("mod")) return key;
-  return mod === "⌘" ? `${shift ? "⇧" : ""}⌘${key}` : `${mod}${shift ? "Shift+" : ""}${key}`;
+export const keyText = (id: KeyId, on: string = platform()): string => spell(KEYS[id], on);
+
+/** The key of the tab at a place, counted from 1: the graphs then the model,
+ *  as the narrow window's column has them, or with Shift the bottom panel's. */
+export const tabKeyText = (place: number, bottom = false, on: string = platform()): string =>
+  spell(`tab+${bottom ? "shift+" : ""}${place}`, on);
+
+/** The tab an event asks for, or null. It reads the key's place, since a Mac's
+ *  ⇧1 types `!` and a French keyboard's digits are shifted. */
+export function tabKeyOf(e: KeyboardEvent, on: string = platform()): { place: number; bottom: boolean } | null {
+  const digit = /^Digit([1-9])$/.exec(e.code);
+  const held = modifier(on) === "⌘" ? e.ctrlKey && !e.altKey : e.altKey && !e.ctrlKey;
+  return digit && held && !e.metaKey ? { place: Number(digit[1]), bottom: e.shiftKey } : null;
 }
 
 /** A tooltip: what a click does, then its shortcut on the last line. */
 export function tip(words: string, ...ids: KeyId[]): string {
-  return ids.length ? `${words}\n${ids.map((id) => keyText(id)).join(" or ")}` : words;
+  return withKey(words, ids.map((id) => keyText(id)).join(" or "));
 }
+/** The same, for a key that is not a row of `KEYS`. */
+export const withKey = (words: string, key: string): string => (key ? `${words}\n${key}` : words);
 
-const ONE = /^(?:(?:⇧?⌘|⌥|Ctrl\+(?:Shift\+)?)(?:[^\s⌘]|Enter)|Enter|Esc|[a-z/?.]|[↑↓←→](?: [↑↓←→])*)$/;
+const ONE = /^(?:(?:⌥?⇧?⌘|⌃⇧?|⌥|(?:Ctrl\+(?:Alt\+)?|Alt\+)(?:Shift\+)?)(?:[^\s⌘]|Enter)|Enter|Esc|[a-z/?.]|[↑↓←→](?: [↑↓←→])*)$/;
 
 /** Whether a line is shortcuts and nothing else, one or several ("⌘Enter or r"). */
 export const isKeyLine = (line: string): boolean =>

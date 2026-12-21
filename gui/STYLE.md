@@ -118,6 +118,9 @@ The drawings live in `gui/src/app.css`, and the page's own in `gui/src/next/next
 - Hover styles apply only where the device hovers, because a touch screen keeps the hover on the last thing tapped. [inferred, from the site]
 - Motion is limited to a short fade or turn on a disclosure or tooltip, and none under a reduced-motion setting. [inferred, from the site]
 - Icons are one stroked SVG set in the site's stroke. Each is even and fits its box. A glyph appears only as text, such as ⌘ in a shortcut, and never as an emoji, which draws in colour and in each platform's own picture. Interactive is sliders, which is what the tab holds, and Parameters is a table, although many programs use sliders for settings. [Yue 2026-11-08 on the cog; Yue 2026-11-22 on the emoji padlock; inferred for the set; Yue 2026-12-21 raised the sliders' two meanings as a comment, and the choice is inferred, WP-2410]
+- A side by side window draws the rail's icons beside its tabs' words, so a person learns them there. Where a strip is too narrow for both, the icons go and the words stay. [Yue 2026-12-21, WP-2410: "I'd like the icons to be kept next to the horizontal tabs in landscape mode so that people can get used to them"; inferred for the narrow strip]
+- A click on the rail's current icon hides its panel, and the other panel takes the room. One panel always shows, so hiding the last brings the other back. [Yue 2026-12-21, WP-2410: "can it deselect and collapse that panel?"; inferred for the last panel]
+- A shortcut is the one a person knows from VS Code or JupyterLab where either has one for the job, and the browser keeps ⌘1 to ⌘9 for its own tabs. ⌃1 to ⌃9 (Alt off a Mac) pick a tab by its place, with ⇧ the bottom panel's. Arrow keys move along a focused strip. [Yue 2026-12-21, WP-2410: "Try to get standard keyboard shortcuts that people would expect"; inferred for the keys]
 
 ## Layout and panels
 

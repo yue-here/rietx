@@ -74,8 +74,8 @@ async function boot() {
   flushSync();
 }
 
-function key(k: string) {
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true }));
+function key(k: string, more: KeyboardEventInit = {}) {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true, ...more }));
   flushSync();
 }
 
@@ -137,16 +137,42 @@ describe("the panels", () => {
   it("hide from their toggles and their keys, and never both sides at once", async () => {
     await boot();
     expect(document.querySelector('section[aria-label="Graphs"]')).not.toBeNull();
-    key("1");
+    key("b");
     expect(document.querySelector('section[aria-label="Graphs"]')).toBeNull();
     expect(byLabel("Hide the model")!.disabled).toBe(true);
-    key("2");
+    key("∫", { altKey: true, code: "KeyB" });
     expect(document.querySelector('section[aria-label="Model"]')).not.toBeNull();
     byLabel("Show the graphs")!.click();
     flushSync();
-    key("2");
+    key("∫", { altKey: true, code: "KeyB" });
     // hidden, never unmounted: the Parameters panel keeps its pending edits
     expect(document.querySelector('section[aria-label="Model"]')!.classList.contains("gone")).toBe(true);
+  });
+
+  // ⌃1 on a Mac and Alt+1 elsewhere, as VS Code's, and jsdom may be either
+  const tab = (n: number, shiftKey = false) => {
+    const mac = /Mac/.test(navigator.platform);
+    key(String(n), { code: `Digit${n}`, metaKey: false, ctrlKey: mac, altKey: !mac, shiftKey });
+  };
+  const picked = (list: string) => document.querySelector(
+    `[role=tablist][aria-label="${list}"] [role=tab][aria-selected=true]`)?.textContent?.trim();
+
+  it("pick a tab by its place, the graphs then the model, and the bottom's with Shift", async () => {
+    await boot();
+    tab(3);
+    expect(picked("Graphs")).toBe("Background");
+    tab(7);
+    expect(picked("Model")).toBe("Plan");
+    tab(2, true);
+    expect(picked("Console, history and report")).toMatch(/^History/);
+    tab(2, true);
+    expect(document.querySelector('section[aria-label="Console, history and report"]')).toBeNull();
+    // a tab whose panel is hidden brings it back
+    key("b");
+    expect(byLabel("Show the graphs")).not.toBeNull();
+    tab(1);
+    expect(picked("Graphs")).toBe("Pattern");
+    expect(byLabel("Hide the graphs")).not.toBeNull();
   });
 
   it("show the bottom panel from the status bar and ⌘J, hidden at first", async () => {
@@ -223,11 +249,11 @@ describe("the panels", () => {
     const app = () => document.querySelector(".app")!;
     byLabel("Show the console")!.click();
     flushSync();
-    for (const [digit, label] of [["1", "Show the graphs"], ["2", "Show the model"]]) {
+    for (const [letter, label] of [["b", "Show the graphs"], ["∫", "Show the model"]]) {
       byLabel("Maximise the panel")!.click();
       flushSync();
       expect(byLabel(label)!.disabled).toBe(false);
-      key(digit);
+      key(letter, letter === "b" ? {} : { altKey: true, code: "KeyB" });
       expect(app().classList.contains("filled")).toBe(false);
       expect(byLabel("Hide the graphs")).not.toBeNull();
       expect(byLabel("Hide the model")).not.toBeNull();

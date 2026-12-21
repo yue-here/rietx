@@ -148,3 +148,98 @@ def test_the_rail_names_every_tab_beside_it(browser, gui):
         assert box["x"] >= rail.bounding_box()["x"] + rail.bounding_box()["width"] - 1, name
         _inside(page)
     page.close()
+
+
+def _picked(page, strip: str) -> str:
+    return page.locator(f"[role=tablist][aria-label='{strip}'] [role=tab][aria-selected=true]").evaluate_all(
+        "tabs => tabs.map(t => t.getAttribute('aria-label') || t.textContent.trim()).join()")
+
+
+def test_a_wide_strip_has_the_rails_icons_while_they_fit(browser, gui):
+    """The words keep their floor, so the icons are what gives way."""
+    page = _open(browser, gui, 1440)
+    drawn = "[role=tablist][aria-label='{}'] .icon"
+    for strip, n in (("Graphs", 4), ("Model", 5)):
+        icons = page.locator(drawn.format(strip))
+        assert [i.is_visible() for i in icons.all()] == [True] * n, strip
+    wide = {t.inner_text(): t.locator("path").get_attribute("d")
+            for t in page.locator("section > .tabs:has(.icon) [role=tab]").all()}
+    # at the two floors' sum neither strip has the room, and no word is cut
+    page.set_viewport_size({"width": 382 + 435, "height": 900})
+    expect(page.locator(drawn.format("Graphs")).first).to_be_hidden()
+    assert page.locator("section > .tabs").evaluate_all(
+        "s => s.every(e => e.scrollWidth <= e.clientWidth)")
+    page.set_viewport_size({"width": 800, "height": 900})
+    page.wait_for_selector("nav.rail [role=tab]")
+    rail = {t.get_attribute("aria-label"): t.locator("path").get_attribute("d")
+            for t in page.locator("nav.rail [role=tab]").all()}
+    assert rail == wide, "one picture a tab, wide or narrow"
+    page.close()
+
+
+def test_a_second_click_in_the_rail_hides_the_panel(browser, gui):
+    page = _open(browser, gui, 800)
+    graphs, model = page.locator("section.graphs"), page.locator("section.model")
+    rail = page.locator("nav.rail")
+    before = model.bounding_box()["height"]
+    pattern = rail.get_by_role("tab", name="Pattern")
+    pattern.click()
+    expect(graphs).to_be_hidden()
+    assert model.bounding_box()["height"] > before + 100, "the model takes the room"
+    assert _picked(page, "Graphs") == ""
+    pattern.click()
+    expect(graphs).to_be_visible()
+    assert _picked(page, "Graphs") == "Pattern"
+    rail.get_by_role("tab", name="Parameters").click()
+    expect(model).to_be_hidden()
+    # one always shows: hiding the last brings the other back
+    pattern.click()
+    expect(graphs).to_be_hidden()
+    expect(model).to_be_visible()
+    # a short window shows one at a time, so the same click is a switch
+    page.set_viewport_size({"width": 800, "height": 480})
+    rail.get_by_role("tab", name="Parameters").click()
+    expect(graphs).to_be_visible()
+    expect(model).to_be_hidden()
+    assert not page.errors
+    page.close()
+
+
+@pytest.mark.parametrize("width", [1440, 800])
+def test_the_keys_reach_every_tab(browser, gui, width):
+    page = _open(browser, gui, width)
+    tab = "Control" if "Mac" in page.evaluate("navigator.platform") else "Alt"
+    for n, name in enumerate(("Pattern", "Peaks", "Background", "Structure"), 1):
+        page.keyboard.press(f"{tab}+{n}")
+        assert _picked(page, "Graphs") == name
+    for n, name in enumerate(("Interactive", "Plan", "Text", "Agent", "Parameters")):
+        page.keyboard.press(f"{tab}+{6 + n if n < 4 else 5}")
+        assert _picked(page, "Model") == name
+    # from inside a field, whose typing the chord is not
+    page.keyboard.press("/")
+    page.keyboard.press(f"{tab}+7")
+    assert _picked(page, "Model") == "Plan"
+    # an arrow on a focused tab, one Tab stop a strip
+    strip = page.get_by_role("tablist", name="Model", exact=True)
+    assert strip.locator("[role=tab][tabindex='0']").count() == 1
+    strip.locator("[role=tab][aria-selected=true]").focus()
+    page.keyboard.press("ArrowDown" if width == 800 else "ArrowRight")
+    assert _picked(page, "Model") == "Text"
+    page.keyboard.press("Home")
+    assert _picked(page, "Model") == "Parameters"
+    for n, name in ((3, "Report"), (2, "History"), (1, "Console")):
+        page.keyboard.press(f"{tab}+Shift+Digit{n}")
+        assert _picked(page, "Console, history and report").startswith(name)
+    page.keyboard.press(f"{tab}+Shift+Digit1")
+    expect(page.locator("section.bottom")).to_have_count(0)
+    assert not page.errors
+    page.close()
+
+
+def test_the_list_of_keys_shows_them_all(browser, gui):
+    page = _open(browser, gui, 1280, 720)
+    page.keyboard.press("?")
+    table = page.get_by_role("dialog", name="Keyboard shortcuts").locator("table")
+    assert table.locator("tr", has_text="Show the Pattern graph").locator("kbd").inner_text() in ("⌃1", "Alt+1")
+    assert table.evaluate("t => t.scrollHeight <= t.clientHeight"), "no key is under a scroll"
+    page.close()
