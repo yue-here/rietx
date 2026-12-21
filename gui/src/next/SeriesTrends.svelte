@@ -440,7 +440,7 @@
     </div>
     <div class="gctl">
       <button class="ghost plotbtn" bind:this={plotButton} aria-haspopup="menu"
-        aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot}>Plot
+        aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot} title="Choose what the graph plots">Plot
         <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>
     </div>
   </div>

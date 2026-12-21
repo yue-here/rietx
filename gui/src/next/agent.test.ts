@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { changes, changeText, doingText, feed, HELD_WORDS, liveText, noticeText, rowsText, turnTitle,
-         type Live, type Note, type Row, type Turn } from "./agent";
+import { ageText, changes, changeText, doingText, feed, HEARD_AGE_AFTER, HELD_WORDS, liveText, noticeText,
+         outOfView, rowsText, turnTitle, type Doing, type Live, type Note, type Row, type Turn } from "./agent";
 import { differsMost } from "./compare";
 
 const turn = (over: Partial<Turn> = {}): Turn => ({
@@ -68,6 +68,37 @@ describe("the agent panel's one list (WP-2398)", () => {
     expect(liveText(live)).toBe("stage 2 of 5, Rwp 12.00 %, 25.0–60.0° 2θ only");
     expect(liveText({ ...live, index: null, drawn_rwp: undefined, range: null })).toBe("starting");
     expect(liveText({ ...live, index: 5, drawn_rwp: undefined, range: null })).toBe("stage 6");
+  });
+
+  it("adds the age of what it last heard after a minute, in minutes then hours (WP-2409)", () => {
+    const at = 1_800_000_000;
+    const working: Doing = { state: "working", title: "Freeing the cell", since: at };
+    expect(doingText(true, working, null, at + HEARD_AGE_AFTER - 1)).toBe("Agent is working");
+    expect(doingText(true, working, null, at + 60)).toBe("Agent is working, last heard 1 min ago");
+    expect(doingText(true, working, null, at + 6 * 60 + 59)).toBe("Agent is working, last heard 6 min ago");
+    expect(doingText(true, { state: "read", title: null, heard: "answer", since: at }, null, at + 3599))
+      .toBe("Agent has read your answer, last heard 59 min ago");
+    expect(doingText(true, working, null, at + 2 * 3600 + 5)).toBe("Agent is working, last heard 2 h ago");
+    // a wait still open is heard now, and `since` does not date the end of one
+    expect(doingText(true, { state: "waiting", title: null, since: at }, null, at + 600)).toBe("Agent is waiting for you");
+    expect(doingText(true, { state: "away", title: null, since: at }, null, at + 600)).toBe("Agent is not listening");
+    // a live fit is followed live, and no time yet is no age
+    expect(doingText(true, working, { id: "r", stage: null, n_stages: 1, stopping: false, written: null }, at + 600))
+      .toBe("Agent is fitting");
+    expect(doingText(true, { ...working, since: 0 }, null, at)).toBe("Agent is working");
+    expect(doingText(true, working, null)).toBe("Agent is working");
+    expect(ageText(60)).toBe("1 min ago");
+    expect(ageText(3600)).toBe("1 h ago");
+  });
+
+  it("counts a waiting row's answers out of view when the list's edge cuts them (WP-2409)", () => {
+    const room = { top: 100, bottom: 200 };
+    expect(outOfView({ top: 120, bottom: 150 }, room)).toBe(false);
+    // a fractional layout's rounding is no cut
+    expect(outOfView({ top: 99.4, bottom: 200.6 }, room)).toBe(false);
+    expect(outOfView({ top: 180, bottom: 210 }, room)).toBe(true);
+    expect(outOfView({ top: 90, bottom: 120 }, room)).toBe(true);
+    expect(outOfView({ top: 300, bottom: 330 }, room)).toBe(true);
   });
 
   it("says each reason in one sentence, and the notice by its title", () => {

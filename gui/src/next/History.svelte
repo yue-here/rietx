@@ -437,7 +437,8 @@
     <div class="dvhead">
       <span class="pair">{a ? nodeName(a) : diffOf} against</span>
       <select aria-label="Compare against" value={other ?? ""}
-        onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; against = v === current ? null : v; }}>
+        onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; against = v === current ? null : v; }}
+        title="Choose the state to compare against">
         {#each nodes as n (n.id)}
           {#if n.id !== diffOf}
             <option value={n.id}>{nodeName(n)}{n.id === current ? " (current)" : ""}</option>
@@ -445,7 +446,8 @@
         {/each}
       </select>
       <span class="spacer"></span>
-      <input class="filt" placeholder="filter" bind:value={query} aria-label="Filter parameters" />
+      <input class="filt" placeholder="filter" bind:value={query} aria-label="Filter parameters"
+        title="Show only the parameters whose name has these letters" />
       <button class="ib words" aria-label="Close" title={spot === "over" ? "Back to the list" : "Back to the node's details"}
         onclick={closeDiff}>×</button>
     </div>
@@ -538,7 +540,7 @@
       <button class="ghost" disabled={busy} onclick={() => offer && makeCurrent(offer)}
         title={`Make this the working state now\nref.checkout(${call(offer)})`}>Make current</button>
     {/if}
-    <button class="ib words" aria-label="Dismiss" onclick={() => (note = "")}>×</button>
+    <button class="ib words" aria-label="Dismiss" onclick={() => (note = "")} title="Dismiss this message">×</button>
   </div>
 {/if}
 </div>
