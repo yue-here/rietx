@@ -896,7 +896,39 @@ def test_leave_one_out_reads_no_shift_from_a_phase_the_refit_holds(
             in without_sample)
     assert "instrument.source.difc" in without_sample.split("Held without")[0]
     assert "phases.1.cell.a" not in without_sample.split("Held without")[0]
-    assert "the refit did not run" in rows["pattern.0"].message
+    # Without run 0 the refit's only pattern is the caller's run 1, so the
+    # refit's own advice ("Hold pattern.0.…difc") named the DIFC of the run
+    # it had dropped (#2018 round 6, finding 3): the row quotes the reason
+    # alone and says the caller's fit stands
+    without_standard = rows["pattern.0"].message
+    assert without_standard == (
+        "Without pattern 0 the refit did not run, so no shift is read: 1 of 1 "
+        "bank DIFCs are free beside a free cell. That refusal is the refit's "
+        "alone; this fit's own answer stands.")
+    assert "Hold " not in without_standard and "pattern.0." not in without_standard
+
+
+def test_a_refit_refusal_is_quoted_in_the_callers_pattern_numbers():
+    """The refusal comes from the shortened list, so every ``pattern N`` and
+    ``pattern.N.`` it names is the refit's: mapped back through ``keep``, and
+    cut to its first clause, the advice after it addressing a refit the
+    caller does not run (#2018 round 6, finding 3)."""
+    from rietx.joint import _refit_refusal_reason
+
+    keep = [0, 2]  # pattern 1 dropped from three
+    exc = ValueError(
+        "pattern.1.instrument.source.difc is free beside the free cell of CeO2, "
+        "and no held DIFC shares a phase with pattern 1: TOF = DIFC·d, so "
+        "scaling it and that cell together leaves every position unchanged. "
+        "Hold pattern.1.instrument.source.difc, hold the cell.")
+    assert _refit_refusal_reason(exc, keep) == (
+        "pattern.2.instrument.source.difc is free beside the free cell of CeO2, "
+        "and no held DIFC shares a phase with pattern 2: TOF = DIFC·d, so "
+        "scaling it and that cell together leaves every position unchanged")
+    assert _refit_refusal_reason(
+        ValueError("1 of 1 bank DIFCs are free beside a free cell; hold one. "
+                   "Hold pattern.0.instrument.source.difc"), [1]) == (
+        "1 of 1 bank DIFCs are free beside a free cell")
 
 
 def test_leave_one_out_on_a_parametric_fit_is_refused_before_any_work(

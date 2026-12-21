@@ -1827,6 +1827,28 @@ def _refuse_sigma_less_banks(data: list[PatternData],
         f"pass weights= to state the balance yourself.")
 
 
+_PATTERN_INDEX = re.compile(r"\bpattern([ .])(\d+)\b")
+_FIRST_CLAUSE = re.compile(r";\s|\.(?:\s|$)")
+
+
+def _refit_refusal_reason(exc: BaseException, keep: Sequence[int]) -> str:
+    """Why a leave-one-out refit was refused, in the caller's terms (#2018 round 6).
+
+    The refusal was raised over the shortened list, so its ``pattern N`` and
+    ``pattern.N.`` name the refit's patterns: each is mapped back through
+    ``keep`` to the caller's index.  Only the first clause is quoted (up to
+    the first ``;`` or sentence end): that is the reason; what follows is
+    advice addressed to a refit the caller does not run, and acting on it in
+    the caller's own fit would change a fit that ran.
+    """
+    text = str(exc).strip()
+    cut = _FIRST_CLAUSE.search(text)
+    if cut is not None:
+        text = text[:cut.start()]
+    return _PATTERN_INDEX.sub(
+        lambda m: f"pattern{m.group(1)}{keep[int(m.group(2))]}"
+        if int(m.group(2)) < len(keep) else m.group(0), text)
+
 
 def _declaration_of(sharing) -> Declaration:
     """The :class:`Declaration` a table's :class:`SharingMap` was built from."""
@@ -4228,7 +4250,10 @@ class JointRefinement:
             except (ValueError, NotImplementedError) as exc:
                 out.append(Diagnostic(
                     level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
-                    message=f"Without pattern {drop} the refit did not run: {exc}"))
+                    message=(f"Without pattern {drop} the refit did not run, so no "
+                             f"shift is read: {_refit_refusal_reason(exc, keep)}. "
+                             f"That refusal is the refit's alone; this fit's own "
+                             f"answer stands.")))
                 continue
             shifts = []
             refined = {q.path for q in r.parameters}
@@ -4252,9 +4277,11 @@ class JointRefinement:
             read = ", ".join(f"{p} {z:+.2g}σ" for z, p in shifts[:4])
             unread = (f" Held without pattern {drop}, so no shift is read: "
                       f"{', '.join(held)}." if held else "")
+            n_eval = sum(s.n_iterations for s in r.stages)
+            cap = tof_banks.refit_cap()
             ran = (f"joint esds; refit {r.status}, "
-                   f"{sum(s.n_iterations for s in r.stages)} evaluations, cap "
-                   f"{tof_banks.refit_cap()} evaluations")
+                   f"{n_eval} evaluation{'' if n_eval == 1 else 's'}, cap "
+                   f"{cap} evaluation{'' if cap == 1 else 's'}")
             if r.status != "converged":
                 # a refit stopped short of its minimum (the cap, or a
                 # divergence) settles nothing: its shift follows where it
