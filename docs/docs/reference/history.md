@@ -571,6 +571,14 @@ The exception is a last line with no line break, which a crash in the middle of 
 It is skipped and reported as a [`HISTORY_LAST_LINE_SKIPPED`](diagnostics-files.md#history_last_line_skipped) warning.
 The next write moves it to `history.jsonl.torn` beside the log.
 
+A log can also hold one step number on two lines.
+Two programs could write one log at the same time before 1.15, and each numbered its next step by its own count.
+The later line of each number is loaded, and the steps left out are reported in one [`HISTORY_CLASHING_STEP_SKIPPED`](diagnostics-files.md#history_clashing_step_skipped) warning with their lines.
+The file does not record which program wrote a line, so the loaded steps can come from both, and a step's parent can be the other program's.
+The steps left out stay in the file.
+To read them, delete the lines the warning's suggestion names from a copy, and load the copy.
+`save` onto the log's own path writes only the loaded steps, so save to another path to keep the rest.
+
 A log has one writer.
 A tree remembers how long the log was when it last read or wrote it.
 An append to a log of another length raises [`ProjectInUseError`](project.md#who-may-write) and writes nothing, so a step is never written over one another process added.

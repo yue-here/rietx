@@ -33,10 +33,10 @@ settles it. A stored file is never rewritten at a read (WP-2397).
 
 ## Tasks
 
-- [ ] Write such a log with the pairings WP-2397 measured, and record what a reload shows
-- [ ] A diagnostic on load that names each id held twice and the step left out
-- [ ] Its help entry, audit row and skill row, and the manual's `reference/history.md`
-- [ ] A test on a log with one clash and on one with a whole branch of them
+- [x] Write such a log with the pairings WP-2397 measured, and record what a reload shows
+- [x] A diagnostic on load that names each id held twice and the step left out
+- [x] Its help entry, audit row and skill row, and the manual's `reference/history.md`
+- [x] A test on a log with one clash and on one with a whole branch of them
 
 ## Acceptance
 
