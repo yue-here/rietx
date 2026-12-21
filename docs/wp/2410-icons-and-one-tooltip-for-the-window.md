@@ -1,8 +1,7 @@
 # WP-2410 — icons where they buy room, and one tooltip for every control
 
-Milestone: agent-access · Status: 🔄 2026-12-21 — in progress
+Milestone: agent-access · Status: ✅ 2026-12-21 — both rounds landed (PR #2451)
 Depends on: 2409 soft (the short window's one pane, and the status bar's named proposal)
-Priority: P3 2026-12-21 — no number is at stake; the maintainer asked for it across the interface
 
 ## Goal
 
@@ -51,8 +50,9 @@ cases and with nothing on frequent users.
    `?` list. A tooltip's last line is its shortcut.
 3. **A test holds the coverage**: a `<button>`, `<select>` or `<summary>` with no `title` fails.
    Menu rows are exempt, since a row draws its own shortcut and is itself words on a floating layer.
-4. **The icons** are one table (`lib/icons.ts`). Interactive takes the sliders, since the tab is
-   sliders; Parameters is a table of rows, which its panel is.
+4. **The icons** are one table (`lib/icons.ts`). Interactive took the sliders, since the tab is
+   sliders, until the maintainer picked an S-curve with a handle (2026-12-21); Parameters is a
+   table of rows, which its panel is.
 5. **The rail** (`next/Rail.svelte`) replaces the two strips while the frame is stacked. A side by
    side window keeps its words. *(Extended 2026-12-21, item 7: with the icons beside them.)* A workflow's steps stay a strip over its panel, as ruled
    2026-11-07, and wrap to a second row where one is too narrow.
@@ -103,7 +103,7 @@ go to the maintainer with the pictures.
 - [x] `gui/STYLE.md`, the manual, pictures for the maintainer
 - [x] The second round: the Peaks icon, icons beside the wide strips' words, a second click hides,
       the tabs' keys
-- [ ] The maintainer's pick of the Interactive icon, and the manual's screenshots retaken
+- [x] The maintainer's pick of the Interactive icon, and the manual's screenshots retaken
 
 ## Non-goals
 
@@ -118,6 +118,16 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-21** (the close) — The maintainer picked the S-curve with a handle for Interactive, and
+  kept the other two choices as built: a strip too narrow for both keeps its words, and hiding the
+  last panel brings the other back. The manual's 30 screenshots show the new window.
+  *Measured* (arm64 Mac, py3.12, `[dev]`): the tooltip, layout, inventory, GUI manual and style tests,
+  87 passed and 10 skipped in chromium. The tooltip file's 10 Firefox cases pass, and 9 of 10 on
+  WebKit, where a plain Tab skips buttons as Safari's does. Vitest 1254 passed.
+  *Gotchas*: Playwright drives only the Firefox build it was released with. The cached
+  `firefox-1543` is Playwright 1.63.0's, so `uv pip install --target <dir> playwright==1.63.0` with
+  that directory on `PYTHONPATH` runs the cases this venv skips.
+  *Next*: nothing here. A series' narrow graphs are WP-2411.
 - **2026-12-21** (the second round) — The maintainer tried the build and liked the icons. A wide window
   now shows the same icons beside its tabs' words, so a person knows them before the window is narrow.
   Clicking the current icon in the narrow window hides its panel. Every tab has a key, taken from what

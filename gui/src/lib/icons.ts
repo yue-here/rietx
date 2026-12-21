@@ -1,7 +1,8 @@
 /** The window's icons for its tabs and status bar (WP-2410), one stroked set in
- * a 16-unit box (`gui/STYLE.md` § Components). Interactive is the sliders,
- * because that tab is sliders; Parameters is a table, because its panel is one
- * (Yue 2026-12-21, on the two reading alike). Drawn by `next/Icon.svelte`.
+ * a 16-unit box (`gui/STYLE.md` § Components). Interactive is an S-curve
+ * with a handle on it, since many programs use sliders for settings, and
+ * Parameters is a table, because its panel is one (Yue 2026-12-21). Drawn by
+ * `next/Icon.svelte`.
  */
 export const ICONS = {
   // the graphs
@@ -13,7 +14,7 @@ export const ICONS = {
   map: "M2 2.5h12v11H2zM5 2.5c0 4.5 2 6.5 2 11M9 2.5c0 4.5 2 6.5 2 11",
   // the model
   params: "M2 2.5h12v11H2zM2 6h12M2 9.75h12M9 2.5v11",
-  interactive: "M1.5 4.5h6.7M11.8 4.5h2.7M1.5 11.5h2.7M7.8 11.5h6.7M10 2.7a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6M6 9.7a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6",
+  interactive: "M1.5 13.2c3 0 4-1.2 4.9-3.3M9.6 6.1c.9-2.1 1.9-3.3 4.9-3.3M8 6.1a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8",
   plan: "M6.5 3.5h8M6.5 8h8M6.5 12.5h8M1.5 3.5l1.2 1.2 2-2.4M1.5 8l1.2 1.2 2-2.4M1.5 12.5l1.2 1.2 2-2.4",
   text: "M5 4 1.5 8 5 12M11 4l3.5 4-3.5 4M9.3 2.8 6.7 13.2",
   agent: "M2 2.8h12v8.4H7.8L4.8 13.8v-2.6H2z",
