@@ -718,7 +718,7 @@
           {#each BAND_MULTIPLIERS as m (m)}
             <button class:on={multiplier === m} aria-pressed={multiplier === m} disabled={!esd}
               aria-label={`±${BAND_LEVEL * m} esd`}
-              onclick={() => (multiplier = m)}>{BAND_LEVEL * m}</button>
+              onclick={() => (multiplier = m)} title={`Draw the band at ±${BAND_LEVEL * m} esd`}>{BAND_LEVEL * m}</button>
           {/each}
         </span>
         esd
@@ -766,7 +766,8 @@
           <input type="range" min={TERMS_MIN} max={TERMS_MAX} step="1" aria-label="Terms"
             value={termCount} disabled={busy || pending}
             oninput={(e) => (termsDrag = Number((e.currentTarget as HTMLInputElement).value))}
-            onchange={(e) => commitTerms(Number((e.currentTarget as HTMLInputElement).value))} />
+            onchange={(e) => commitTerms(Number((e.currentTarget as HTMLInputElement).value))}
+            title="Drag to set how many terms the background has" />
           <span class="num">{String(termCount).padStart(2, " ")}</span>
         </div>
       {/if}
@@ -804,7 +805,7 @@
                stiffness by orders of magnitude, so the slider is shown, not offered -->
           <input type="range" min="0" max={LAMBDA_STOPS.length - 1} step="1" aria-label="Stiffness"
             value={stop} disabled={busy || pending || intensityUnits}
-            title={intensityUnits ? "λ is in intensity units here, and the stops are dimensionless" : undefined}
+            title={intensityUnits ? "λ is in intensity units here, and the stops are dimensionless" : "Drag to set how stiff the background is"}
             oninput={(e) => (stopDrag = Number((e.currentTarget as HTMLInputElement).value))}
             onchange={(e) => commitStop(Number((e.currentTarget as HTMLInputElement).value))} />
           <span class="num">λ {lambdaShown}{#if intensityUnits} intensity⁻²{/if}</span>
