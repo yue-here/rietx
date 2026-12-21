@@ -1100,6 +1100,53 @@ def _line_profile(model, values, cp, comps, rows, sl: float, hl: float,
     return i0, y
 
 
+def _one_line_groups(pos, fwhm, order) -> list[list[int]]:
+    """``order`` (indices in ascending position) split into lines the data
+    cannot tell apart: each index joins the current group while its position
+    lies within :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM of the group's
+    first member, at that member's FWHM.  The one grouping rule of the
+    low-angle finding: reflections of one phase into a line
+    (:func:`_phase_lines`), and lines of every phase into one line
+    (:func:`_line_shifts`).
+    """
+    groups: list[list[int]] = []
+    for k in order:
+        if groups and (pos[k] - pos[groups[-1][0]]
+                       <= VALIDITY_RADIUS_FWHM * fwhm[groups[-1][0]]):
+            groups[-1].append(k)
+        else:
+            groups.append([k])
+    return groups
+
+
+def _merged_line(members: list[dict]) -> dict:
+    """Lines of different phases the data cannot tell apart, as one line.
+
+    Its drawn profile and position derivative are the members' sums; its
+    position, FWHM and magnetic fraction are their averages weighted by each
+    member's drawn intensity, so the fraction is the magnetic share of what
+    the data sees there.  It is owned by the member drawing the most
+    magnetic intensity (the phase whose moment a magnetic-only line reads).
+    """
+    if len(members) == 1:
+        return members[0]
+    w = np.array([m["inten"] for m in members])
+    i0 = min(m["i0"] for m in members)
+    y = np.zeros(max(m["i0"] + len(m["y"]) for m in members) - i0)
+    dy = np.zeros_like(y)
+    for m in members:
+        a = m["i0"] - i0
+        y[a:a + len(m["y"])] += m["y"]
+        dy[a:a + len(m["dy"])] += m["dy"]
+    owner = max(members, key=lambda m: (m["inten"] * m["frac"], m["inten"]))
+    return {"phase": owner["phase"],
+            "pos": float(np.average([m["pos"] for m in members], weights=w)),
+            "fwhm": float(np.average([m["fwhm"] for m in members], weights=w)),
+            "frac": float(np.average([m["frac"] for m in members], weights=w)),
+            "inten": float(np.sum(w)), "i0": i0, "y": y, "dy": dy,
+            "hkl": [h for m in members for h in m["hkl"]]}
+
+
 def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
     """The lines of phase ``ip`` the data sees, each with its drawn profile
     and position derivative, before any shift is solved.
@@ -1140,15 +1187,8 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
     live = [int(k) for k in np.argsort(pos)
             if np.isfinite(pos[k]) and np.isfinite(fwhm[k]) and fwhm[k] > 0.0
             and inten[k] > 0.0 and cp.win[0, k, 1] > cp.win[0, k, 0]]
-    groups: list[list[int]] = []
-    for k in live:
-        if groups and (pos[k] - pos[groups[-1][0]]
-                       <= VALIDITY_RADIUS_FWHM * fwhm[groups[-1][0]]):
-            groups[-1].append(k)
-        else:
-            groups.append([k])
     lines = []
-    for g in groups:
+    for g in _one_line_groups(pos, fwhm, live):
         w = float(np.average(fwhm[g], weights=inten[g]))
         centre = float(np.average(pos[g], weights=inten[g]))
         reach = MAGNETIC_WIDTH_TAIL_FWHM * w
@@ -1166,7 +1206,7 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
         dn = _line_profile(model, values, cp, comps, g, sl, hl, shift=-h)[1]
         lines.append({"phase": ip, "pos": centre, "fwhm": w,
                       "frac": float(np.average(frac[g], weights=inten[g])),
-                      "i0": i0, "y": y, "dy": (up - dn) / (2.0 * h),
+                      "inten": float(np.sum(inten[g])), "i0": i0, "y": y, "dy": (up - dn) / (2.0 * h),
                       "hkl": [tuple(int(x) for x in cp.reflections.hkl[k])
                               for k in g]})
     return lines
@@ -1187,6 +1227,9 @@ def _solve_shifts(tt: np.ndarray, r: np.ndarray, sigma: np.ndarray,
     block ``inv`` returns without raising, with a covariance diagonal that is
     not positive, and the filter on it would otherwise drop a line unseen
     (a nuclear impurity line under a magnetic one among them).
+    :func:`_line_shifts` merges lines within
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM before they get here, so
+    the fallback guards a block the merge leaves ill-conditioned.
     """
     chan = np.nonzero((tt >= lo) & (tt <= hi))[0]
     if not len(chan):
@@ -1238,11 +1281,21 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     line sits at lower angle than the drawn one.  Lines of all phases are
     pooled, so overlapping lines of two phases are solved together and the
     lowest line that could check the asymmetry is found in any phase
-    (:func:`_phase_lines`, :func:`_solve_shifts`).
+    (:func:`_phase_lines`, :func:`_solve_shifts`).  Lines of different
+    phases within :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM of each other
+    are one line, by the rule that makes one phase's reflections a line
+    (:func:`_one_line_groups`): the data cannot tell them apart, so their
+    summed profile is solved as one line and its intensity-weighted magnetic
+    fraction decides whether it anchors (:func:`_merged_line`).  Which of two
+    coinciding lines sorts first then decides nothing (#1493 review,
+    follow-up 6).
     """
-    lines = sorted((ln for ip in range(len(model.phases))
-                    for ln in _phase_lines(model, values, ip, sigma)),
-                   key=lambda ln: ln["pos"])
+    pooled = sorted((ln for ip in range(len(model.phases))
+                     for ln in _phase_lines(model, values, ip, sigma)),
+                    key=lambda ln: ln["pos"])
+    lines = [_merged_line([pooled[k] for k in g]) for g in _one_line_groups(
+        [ln["pos"] for ln in pooled], [ln["fwhm"] for ln in pooled],
+        range(len(pooled)))]
     tt = np.asarray(model.tt, dtype=np.float64)
     out = []
     j = 0
@@ -1310,7 +1363,10 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     below it: WP-1343's control side), or with no nuclear-only line seen at
     all.  A half-magnetic line neither fires it nor silences it; one below
     the anchor is partly nuclear, so the message names it rather than say no
-    nuclear line lies there.  **What it says is arithmetic**:
+    nuclear line lies there.  Lines of different phases that coincide (within
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM) are one line, whose
+    intensity-weighted fraction decides, so a nuclear impurity line 1e-5°
+    either side of a magnetic one gives the same answer.  **What it says is arithmetic**:
     each such line's position shift with its counting-noise esd
     (:func:`_line_shifts`), the shift at the first line that could check it,
     and what a cot 2θ shape through the magnetic-only lines predicts there

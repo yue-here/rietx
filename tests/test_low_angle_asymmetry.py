@@ -491,3 +491,68 @@ def test_two_near_coincident_lines_are_both_kept_and_solved_singly(gap):
         assert esd >= alone_esd
         if gap < 1e-9:
             assert (shift, esd) == (alone, alone_esd)
+
+
+def _with_impurity(gap: float, scale: float):
+    """The finding on the CrSBr child plus a one-atom P4/mmm impurity whose
+    (0 0 1) is put ``gap`` degrees from the magnetic (0 0 1), compiled on
+    Poisson counts drawn from the pair, with nothing fitted."""
+    import math
+
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from rietx.report.magnetic import low_angle_asymmetry_findings
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.structure import Atom, Cell, Phase
+
+    def compiled(phases, counts):
+        st, ins = rx.Structure(phases=phases), G.instrument()
+        table = ParameterTable(st, ins)
+        table.set_vary(["*"], False)
+        data = rx.PatternData(two_theta=G.TWO_THETA.tolist(),
+                              intensity=counts.tolist(),
+                              sigma=np.sqrt(np.maximum(counts, 1.0)).tolist())
+        return (compile_model(st, ins, data,
+                              moving_paths=set(table.moving_paths)),
+                table.decode(table.x0()))
+
+    magnetic = 8.87501  # the child's (0 0 1), read off _phase_lines
+    c = G.LAMBDA / (2.0 * math.sin(math.radians((magnetic + gap) / 2.0)))
+    impurity = Phase(
+        name="impurity", space_group="P 4/m m m",
+        cell=Cell(**{n: Parameter(value=v) for n, v in zip(
+            ("a", "b", "c", "alpha", "beta", "gamma"),
+            (3.0, 3.0, c, 90.0, 90.0, 90.0), strict=True)}),
+        atoms=[Atom(label="Ni", species="Ni", x=Parameter(value=0.0),
+                    y=Parameter(value=0.0), z=Parameter(value=0.0),
+                    biso=Parameter(value=0.5))])
+    impurity.scale.value = scale
+    phases = [G.child_phase(), impurity]
+    model, values = compiled(phases, np.ones(len(G.TWO_THETA)))
+    mean = np.asarray(model.evaluate(values), dtype=float)
+    counts = np.random.default_rng(SEED).poisson(mean).astype(float)
+    model, values = compiled(phases, counts)
+    sigma = np.asarray(model.sigma, dtype=float)
+    (first, *_) = M._phase_lines(model, values, 1, sigma)
+    assert first["pos"] - magnetic == pytest.approx(gap, abs=2e-6)
+    return low_angle_asymmetry_findings(model, values)
+
+
+@pytest.mark.parametrize(("scale", "fires"), [(1e-3, True), (1.0, False)])
+def test_a_coinciding_line_of_another_phase_decides_the_same_either_side(
+        scale, fires):
+    """Yue's review of #1493, follow-up 6, as ruled: lines of different
+    phases within ``VALIDITY_RADIUS_FWHM`` · FWHM are one line, whose
+    intensity-weighted magnetic fraction decides.  A nuclear impurity line
+    1e-5 deg above or below the magnetic (0 0 1) gives the same answer: a
+    weak one (the merged line 96 % magnetic) fires both ways, a strong one
+    (3 % magnetic, so the anchor) is silent both ways.  Fails on main, where
+    the line sorting first decided: the weak impurity below silenced it and
+    the strong one above let it fire."""
+    above, below = _with_impurity(1e-5, scale), _with_impurity(-1e-5, scale)
+    assert bool(above) is bool(below) is fires, (above, below)
+    if fires:
+        # two patterns, the impurity 2e-5 deg apart: the shifts agree to 1e-5 deg
+        assert above[0].value == pytest.approx(below[0].value, abs=1e-5)
+        assert "below 17.80 deg" in above[0].message
+        assert "below 17.80 deg" in below[0].message
