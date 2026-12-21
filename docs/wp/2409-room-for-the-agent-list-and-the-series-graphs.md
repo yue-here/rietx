@@ -123,6 +123,11 @@ The defects WP-2408 fixed.
     --machine`). After the first fix, `attach()` returned `some.rex`. The new test fails when
     either rule is removed, the folder filter or the same-project preference (checked). Item 1's table and item 2's widths were
     measured by the session that started this one, and are quoted as given.
+  - *Counts.* Fast suite on the final tree, `[dev]` venv, macOS arm64: 19217 passed, 590
+    skipped, 31 xfailed, 16 min. The run before the second revision had 1 failed and 19216
+    passed with the same 590 skipped, so passed+skipped is 19807 in both, the one added test
+    included. Whether another session's suite ran beside them was not checked. The added test
+    took 1.09 s locally.
   - *Gotcha.* In one process, every served window writes the same record `<pid>.json`, so the
     test copies each watch window's record out under its own name before serving the next.
   - *Review.* `/code-review high --fix` found nothing.
