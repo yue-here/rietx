@@ -230,8 +230,8 @@ def unreachable(action: SuggestedAction, held: Mapping[str, str]) -> dict[str, s
       position-template map is keyed by geometry (WP-1073), so what still
       reaches here is a capillary with no goniometer radius: its two offsets
       are locked until one is stated, and the *highest*-confidence suggestion
-      can be one no verb can carry out yet.  The reason quoted is ``ParameterRow.held_because``,
-      verbatim, because it is already the right sentence.
+      can be one no verb can carry out yet.  The reason quoted is
+      ``ParameterRow.held_because``, verbatim.
 
     ``held`` maps every path in the table to why it is held, ``""`` when it is
     refinable — one mapping rather than two arguments, so "absent" and "held"
