@@ -31,6 +31,19 @@ before it deletes anything, since Windows refuses to delete a directory that is
 any live process's working directory, this one's included.  A Git Bash parent,
 which the shell form adds, would hold the tree the same way.
 
+**A parent that started this hook inside the tree holds it until the hook exits**
+(WP-2385, the 2026-12-20 nightly).  Git Bash is one such parent.  CPython's venv
+launcher is another: a venv's ``python.exe`` made by ``python -m venv``, or by uv
+over a python.org build as on CI, starts the real interpreter as a child and keeps
+its own working directory meanwhile.  uv's own 3.13 launcher and a copied
+interpreter keep none, and nor does the Store's ``python3`` (all measured
+2026-12-21).  Waiting inside the hook cannot help, so a hook started in the tree
+makes one attempt and hands what is left to a detached copy of itself
+(``--finish``), started from the main checkout.  That copy outlives the parents and
+retries for ``RETRY_SECONDS``.  Its failure is silent, since nobody reads its
+output.  It deletes only what this hook already may: a tree git lists, or a
+folder under ``.claude/worktrees/`` once git's record of it has gone.
+
 The tree's **WP claim** needs no cooperation from here and gets none:
 ``wp_claim.read_claims`` drops any claim whose worktree is gone, so this hook
 failing, ``git worktree remove`` run by hand, and a directory deleted by hand
@@ -51,6 +64,8 @@ from pathlib import Path
 # Under the 60 s timeout settings.json gives this hook.  The shell that held the
 # tree exited about a second after the app's removal (measured 2026-12-19).
 RETRY_SECONDS = 20.0
+# The argument that starts the detached copy a hook started inside the tree leaves behind.
+FINISH = "--finish"
 
 
 def _key(path: str | Path) -> str:
@@ -78,7 +93,58 @@ def _main_checkout(start: Path) -> Path:
     return Path(first[len("worktree "):]) if first else start
 
 
+def _ours(root: Path, path: Path) -> bool:
+    return Path(_key(root / ".claude" / "worktrees")) in Path(_key(path)).parents
+
+
+def _remove(root: Path, path: Path, seconds: float) -> str | None:
+    """Remove the tree, retrying for ``seconds``: ``None`` once it is gone, else git's last error."""
+    ours = _ours(root, path)
+    deadline = time.monotonic() + seconds
+    error = ""
+    while True:
+        if _listed(root, path):
+            proc = subprocess.run(
+                ["git", "-C", str(root), "worktree", "remove", "--force", str(path)],
+                capture_output=True, encoding="utf-8", errors="replace",
+            )
+            error = proc.stderr.strip()
+        elif ours:
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            return error
+        if not path.exists():
+            if _listed(root, path):
+                subprocess.run(["git", "-C", str(root), "worktree", "prune"], capture_output=True)
+            return None
+        if time.monotonic() >= deadline:
+            return error
+        time.sleep(1)
+
+
+def _finish_later(root: Path, path: Path) -> bool:
+    """Start a detached copy of this hook in ``root`` to retry once this hook's parents
+    have exited.  Its standard streams are not the host's pipes, so the host is not kept waiting."""
+    if os.name == "nt":
+        options: dict = {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+    else:
+        options = {"start_new_session": True}
+    try:
+        subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), FINISH, str(path)],
+            cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            **options,
+        )
+    except OSError:
+        return False
+    return True
+
+
 def main() -> int:
+    if sys.argv[1:2] == [FINISH]:
+        root = _main_checkout(Path.cwd())
+        _remove(root, Path(sys.argv[2]), RETRY_SECONDS)
+        return 0
     payload = json.loads(sys.stdin.buffer.read())
     raw = payload.get("worktree_path")
     if not raw:
@@ -92,32 +158,12 @@ def main() -> int:
         if path.exists():
             print(f"worktree_remove: {path} is not a git worktree; left alone", file=sys.stderr)
         return 0
-    ours = Path(_key(root / ".claude" / "worktrees")) in Path(_key(path)).parents
-    # Started inside the tree, a parent that started this hook there (the Git Bash of a
-    # shell-form command) holds it until this hook exits, so waiting cannot help.  The
-    # CLI removed the empty folder git left once the hook had exited (2026-12-20).
+    # Started inside the tree, a parent that started this hook there holds it until this
+    # hook exits, so the retry goes to a copy that outlives it (module docstring).
     inside = Path(_key(path)) in (Path(_key(start)), *Path(_key(start)).parents)
-
-    deadline = time.monotonic() + (0.0 if inside else RETRY_SECONDS)
-    error = ""
-    while True:
-        if _listed(root, path):
-            proc = subprocess.run(
-                ["git", "-C", str(root), "worktree", "remove", "--force", str(path)],
-                capture_output=True, encoding="utf-8", errors="replace",
-            )
-            error = proc.stderr.strip()
-        elif ours:
-            shutil.rmtree(path, ignore_errors=True)
-        else:
-            break
-        if not path.exists():
-            if _listed(root, path):
-                subprocess.run(["git", "-C", str(root), "worktree", "prune"], capture_output=True)
-            return 0
-        if time.monotonic() >= deadline:
-            break
-        time.sleep(1)
+    error = _remove(root, path, 0.0 if inside else RETRY_SECONDS)
+    if error is None or (inside and _finish_later(root, path)):
+        return 0
     print(f"worktree_remove: {path} is still there: {error}", file=sys.stderr)
     return 0
 

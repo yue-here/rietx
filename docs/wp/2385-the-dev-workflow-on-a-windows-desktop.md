@@ -97,6 +97,10 @@ None open.
   for `WorktreeRemove`): both take the exec form with `${CLAUDE_PROJECT_DIR}`, so a folder inside the tree cannot
   lose the script; the remove hook reads `worktree_path`, moves to the main checkout before deleting, so its own
   process no longer holds the tree on Windows, and does not wait on a parent that started it inside the tree
+- [x] The remove hook removes a tree from inside it whichever parent started it there (the 2026-12-20 nightly
+  failed two remove-hook tests on Windows): CPython's venv launcher, like Git Bash, keeps the folder it started in
+  until the hook exits, so a hook started inside the tree hands what is left to a detached copy of itself, started
+  from the main checkout, which retries once those parents have gone
 - [x] The jax rows run on Windows: `conftest.py` turns jax's on-disk compilation cache off there, since writing an
   entry overflows the interpreter's stack and kills the process
 - [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API
