@@ -31,8 +31,8 @@ panel under both, and a status bar along the foot.
 - The bottom panel holds `Console`, `History` and `Report`. It opens hidden.
   The button at the right of its tabs maximises it over the graphs and the
   model, and restores it. `Refine` stays in reach.
-- The status bar's left end is the `>_` button, which opens the bottom panel,
-  then the run in flight with `Stop`, or what the last run did. Its right end
+- The status bar starts with `>_`, which opens the bottom panel, then the run in
+  flight with `Stop`, or what the last run did. Its right end
   counts the last fit's errors and warnings, and reads values off the plot under
   the pointer.
 
