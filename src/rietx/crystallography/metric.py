@@ -477,16 +477,16 @@ def read_stated_cell(group, cell, *, where: str) -> tuple[np.ndarray, CellReadin
     g = metric_from_cell(stated)
     rotations = rotations_of(group)
     listed = isinstance(group, OperatorGroup)
-    projected = reynolds_average(g, rotations) if listed else None
     if not listed or _closest_type(group.xyz) is not None:
         check_cell_angles(group, {n: values[n] for n in ("alpha", "beta", "gamma")})
         check_cell_ties(group, values, prefix=where.rstrip("=") or None)
     else:
-        _check_list_band(group, rotations, g, projected, stated, where,
+        _check_list_band(group, rotations, g, reynolds_average(g, rotations), stated, where,
                          SYMMETRY_LENGTH_RTOL, SYMMETRY_ANGLE_TOL_DEG)
     if metric_drift(g, rotations) <= METRIC_ROUNDOFF:
         return g, CellReading("unchanged", stated, stated)
     if listed:
+        projected = reynolds_average(g, rotations)
         return projected, CellReading("projection", stated, _cell_of(projected))
     cons = cell_constraints(group)
     for name, src in cons.ties.items():
@@ -497,7 +497,8 @@ def read_stated_cell(group, cell, *, where: str) -> tuple[np.ndarray, CellReadin
     left = metric_drift(read, rotations)
     if left > METRIC_ROUNDOFF:  # pragma: no cover - cell_constraints spans every setting's metric
         raise RuntimeError(
-            f"{group.xhm()!r}: its ties and fixed angles leave the metric {left:.3g} from "
+            f"{getattr(group, 'xhm', lambda: str(group))()!r}: its ties and fixed angles leave "
+            f"the metric {left:.3g} from "
             f"invariance under its operations; cell_constraints does not span this setting's "
             f"metric, which is a bug")
     return read, CellReading("ties", stated, tied)

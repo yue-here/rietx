@@ -2062,7 +2062,7 @@ def _read_stated_lattice(sg, cell):
     the one ``distortion_candidates`` gives a parent phase's cell.
     Where it moves the metric G to G′, the lattice keeps the caller's
     orientation: A = C·Qᵀ (C the Cholesky factor of G, Q orthogonal) becomes
-    A′ = C′·Qᵀ, so A′·A′ᵀ = G′.  Where it moves nothing, the lattice is
+    A′ = C′·Qᵀ, so A′·A′ᵀ = G′, with a′ along a and b′ in the plane of a and b.  Where it moves nothing, the lattice is
     returned as passed, bit for bit.
     """
     from ..metric import _cell_of, read_stated_cell
@@ -2081,10 +2081,10 @@ def _read_stated_lattice(sg, cell):
                          f"compatible_cell's placeholder") from exc
     if reading.how == "unchanged":
         return a, reading
-    # A = C·Qᵀ with C lower-triangular (C·Cᵀ = G) and Q orthogonal to round-off
-    # whatever the cell's shape (Householder QR of Aᵀ); A′ = C′·Qᵀ with C′ the
-    # Cholesky factor of G′ keeps the orientation and gives A′·A′ᵀ = G′ to
-    # round-off, where square roots of G lose digits with its condition number
+    # A = C·Qᵀ with C lower-triangular (C·Cᵀ = G) and Q orthogonal (Householder
+    # QR of Aᵀ); A′ = C′·Qᵀ with C′ the Cholesky factor of G′ gives A′·A′ᵀ = G′.
+    # The frame kept: a′ along a, b′ in the plane of a and b, as a Cholesky
+    # frame keeps them, so a move of b or γ lands on b and c, never on a
     q, r = np.linalg.qr(a.T)
     signs = np.sign(np.diag(r))
     q = q * signs
@@ -5128,10 +5128,7 @@ def analyse(candidate_set: CandidateSet, *, d_min: float = 1.5,
     classes, relations = _classify(candidate_set, refl, draws=draws, seed=seed,
                                    rtol=rtol, restarts=restarts, weights=weights)
     merged = _partitions(relations, len(candidate_set))[1]
-    return CandidateSet(
-        space_group=candidate_set.space_group, site=candidate_set.site,
-        k=candidate_set.k, kind=candidate_set.kind, cell=candidate_set.cell,
-        lattice=candidate_set.lattice, representation=candidate_set.representation,
-        candidates=candidate_set.candidates, classes=classes,
-        determinable=tuple(determinable), absences=tuple(absences),
-        relations=relations, merged_classes=merged, cell_reading=candidate_set.cell_reading)
+    # replace, not a rebuild: every field analyse does not compute (cell_reading
+    # among them) is carried as it came
+    return replace(candidate_set, classes=classes, determinable=tuple(determinable),
+                   absences=tuple(absences), relations=relations, merged_classes=merged)

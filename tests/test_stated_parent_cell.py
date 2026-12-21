@@ -342,10 +342,20 @@ def test_analyse_keeps_the_record_of_how_the_cell_was_read():
 
 
 @pytest.mark.parametrize("group", ["P 6/m m m", listed("P 6/m m m")], ids=["symbol", "list"])
-def test_a_layered_cell_is_read_back_symmetric_to_round_off(group):
-    """c/a = 80: the lattice keeps its orientation without losing digits to G's condition number."""
-    stated = lattice(*moved((2.5, 2.5, 200.0, 90.0, 90.0, 120.0), "b", 5e-6))
+def test_a_layered_turned_cell_is_read_back_symmetric_in_its_own_frame(group):
+    """c/a = 80, the lattice turned off its Cholesky frame: the read lattice is the group's and keeps a.
+
+    Positive arm: the stated metric is off by the drift, and the read lattice's
+    a row stays parallel to the stated one while b moves.
+    """
+    c, s_ = math.cos(0.7), math.sin(0.7)
+    turn = np.array([[c, -s_, 0.0], [s_ * 0.6, c * 0.6, 0.8], [-s_ * 0.8, -c * 0.8, 0.6]])
+    assert np.allclose(turn @ turn.T, np.eye(3)) and np.linalg.det(turn) > 0
+    stated = lattice(*moved((2.5, 2.5, 200.0, 90.0, 90.0, 120.0), "b", 5e-6)) @ turn.T
+    assert drift(stated @ stated.T, "P 6/m m m") > 1e-6
     read, reading = I._read_stated_lattice(I._irreps._resolve(group), stated)
     assert reading.moved
     assert drift(read @ read.T, "P 6/m m m") <= M.METRIC_ROUNDOFF / 10
+    unit = read[0] / np.linalg.norm(read[0])
+    assert np.allclose(unit, stated[0] / np.linalg.norm(stated[0]), atol=1e-14)
     assert np.allclose(read, stated, atol=1e-4)
