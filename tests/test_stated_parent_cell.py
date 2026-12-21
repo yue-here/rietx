@@ -66,7 +66,7 @@ PNMA_SITE = (0.11, 0.25, 0.37)
 HEX_SITE = (0.17, 0.34, 0.25)
 
 
-# -- C1: the tie path is bit-identical on an exact cell and idempotent ------------------------
+# -- the tie path is bit-identical on an exact cell and idempotent ------------------------
 
 @pytest.mark.parametrize("group", ["P 63/m m c", listed("P 63/m m c")], ids=["symbol", "list"])
 def test_an_exact_cell_is_kept_bit_for_bit_and_a_second_reading_moves_nothing(group):
@@ -81,7 +81,7 @@ def test_an_exact_cell_is_kept_bit_for_bit_and_a_second_reading_moves_nothing(gr
     assert second.how == "unchanged" and np.array_equal(again, first)
 
 
-# -- C2: the read metric is the group's to round-off; the stated one was not -----------------
+# -- the read metric is the group's to round-off; the stated one was not -----------------
 
 @pytest.mark.parametrize("symbol, name, drift", [("P 63/m m c", "b", 5e-6),
                                                  ("P 63/m m c", "gamma", 5e-4),
@@ -97,7 +97,7 @@ def test_the_read_metric_is_invariant_and_the_stated_one_is_not(symbol, name, dr
         assert M.metric_drift(read, rots) <= M.METRIC_ROUNDOFF / 10
 
 
-# -- C3: the reported size is the move ----------------------------------------------------
+# -- the reported size is the move ----------------------------------------------------
 
 def test_the_reported_move_is_the_move():
     """b = a(1 + 5e-6) under P 4/m m m: the symbol moves b alone; the list moves both."""
@@ -116,7 +116,7 @@ def test_the_reported_move_is_the_move():
     assert proj.moves["b"] == pytest.approx(-2.5e-6, rel=1e-5)
 
 
-# -- C4: a symbol and its own operation list are accepted and refused alike -----------------
+# -- a symbol and its own operation list are accepted and refused alike -----------------
 
 FAMILIES = {
     "P 63/m m c": (HEX, HEX_SITE, ("b", "gamma", "alpha")),
@@ -161,7 +161,7 @@ def test_a_symbol_and_its_own_list_give_one_count(symbol, name, drift):
 
 
 def test_a_band_read_on_the_projections_own_moves_would_accept_what_the_symbol_refuses():
-    """Positive arm of C4: why the list is not judged by how far its projection moves.
+    """Positive arm of the test above: why the list is not judged by how far its projection moves.
 
     At b = a(1 + 1.5e-5) the hexagonal symbol refuses, and the Reynolds average
     moves a and b by 7.5e-6 each, inside the band: a band on those moves would
@@ -179,7 +179,7 @@ def test_a_band_read_on_the_projections_own_moves_would_accept_what_the_symbol_r
         M.read_stated_cell(listed("P 63/m m c"), c, where="cell=")
 
 
-# -- C5: the list's reading does not depend on how the lattice is described ------------------
+# -- the list's reading does not depend on how the lattice is described ------------------
 
 def test_the_list_reading_follows_the_groups_own_redescription():
     """A 2-fold of the hexagonal group (a ↔ b, c → −c) applied first or after: one cell.
@@ -199,10 +199,10 @@ def test_the_list_reading_follows_the_groups_own_redescription():
             assert gap == pytest.approx(8e-6, rel=1e-3)
 
 
-# -- C6 and P5: the door every count passes through ------------------------------------------
+# -- the door every count passes through ------------------------------------------
 
 def test_a_reflection_list_off_its_groups_metric_is_refused_and_cell_is_read():
-    """S2: P n m a, γ = 90° − 1e-8 rad; 186 absences for 204 on main, by either door."""
+    """P n m a, γ = 90° − 1e-8 rad; 186 absences for 204 on main, by either door."""
     eps = 1e-8
     cs = I.candidates("P n m a", PNMA_SITE, (0, 0, 0))
     off = np.array(I.compatible_cell(cs.space_group))
@@ -223,7 +223,7 @@ def test_a_reflection_list_off_its_groups_metric_is_refused_and_cell_is_read():
 
 
 def test_a_long_hexagonal_cell_typed_to_nine_decimals_reads_its_groups_count():
-    """S1: a = 3, c = 30 Å, the lattice typed to nine decimals: 774, as exact (754 on main).
+    """a = 3, c = 30 Å, the lattice typed to nine decimals: 774, as exact (754 on main).
 
     The list arm is counted at d_min 1.49 Å: at 1.5 the 0 0 20 shell sits exactly
     on d_min, and the two readings, which differ by at most the drift (here

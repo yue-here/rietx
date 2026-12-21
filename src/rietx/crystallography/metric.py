@@ -385,7 +385,7 @@ def _cell_of(g) -> tuple[float, ...]:
 class CellReading:
     """How a cell stated for a group was read as that group's, and by how much it moved.
 
-    rietx reads a stated parent cell one way (MDD D172): inside the parameter
+    rietx reads a stated parent cell one way: inside the parameter
     table's band (:data:`~rietx.crystallography.symmetry.SYMMETRY_LENGTH_RTOL`,
     :data:`~rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG`) the group's
     metric is imposed, and past it the cell is refused.  ``how`` says which
@@ -460,7 +460,7 @@ def read_stated_cell(group, cell, *, where: str) -> tuple[np.ndarray, CellReadin
     how) unless the cell is already invariant to :data:`METRIC_ROUNDOFF`, and
     the move is returned with the metric.  Rule 1's first kind: no competent
     refiner reads a cubic cell typed with a 1e-7 disagreement as non-cubic,
-    and the move is recorded with its size (D40).
+    and the move is recorded with its size.
     """
     from .symmetry import (
         SYMMETRY_ANGLE_TOL_DEG,

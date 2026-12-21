@@ -422,7 +422,7 @@ def _stated_parent_metric(parent, *, takes_reference: bool) -> np.ndarray:
 def _read_parent_cell(parent, *, takes_reference: bool):
     """The parent's stated cell read as its group's: (metric, ``metric.CellReading``).
 
-    One reading of a stated parent cell (MDD D172), the same one
+    One reading of a stated parent cell, the same one
     :func:`~rietx.crystallography.magnetic.isotropy.candidates` gives a
     ``cell=``: :func:`~rietx.crystallography.metric.read_stated_cell`.
     Inside the parameter table's band (``SYMMETRY_LENGTH_RTOL``,

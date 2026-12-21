@@ -1953,7 +1953,7 @@ def candidates(space_group, site_xyz, k, *, kind: str = "magnetic", cell=None,
     :func:`compatible_cell`'s placeholder, which decides which reflections a
     d_min admits.  It is read as the group's cell, the one reading rietx gives
     a stated parent cell (:func:`~rietx.crystallography.metric.
-    read_stated_cell`, MDD D172): inside the parameter table's band
+    read_stated_cell`): inside the parameter table's band
     (``SYMMETRY_LENGTH_RTOL`` on a tied length, ``SYMMETRY_ANGLE_TOL_DEG`` on a
     fixed or tied angle) the group's metric is imposed, keeping the lattice's
     orientation, and :attr:`CandidateSet.cell_reading` records each
@@ -2059,7 +2059,7 @@ def _read_stated_lattice(sg, cell):
     """A ``cell=`` lattice read as ``sg``'s: (row-vector lattice, ``metric.CellReading``).
 
     The reading is :func:`~rietx.crystallography.metric.read_stated_cell`'s,
-    the one ``distortion_candidates`` gives a parent phase's cell (MDD D172).
+    the one ``distortion_candidates`` gives a parent phase's cell.
     Where it moves the metric G to G′, the lattice keeps the caller's
     orientation: A′ = G′^½·G^−½·A, so A′·A′ᵀ = G′.  Where it moves nothing,
     the lattice is returned as passed, bit for bit.
@@ -2585,7 +2585,7 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
 
     _refuse_shared_sites(parent)  # before any group is built from atoms that share a site
     parent_group = resolve_group(parent.space_group, parent.symmetry_operations)
-    # the parent's cell, read once as its group's (MDD D172: ties for a symbol,
+    # the parent's cell, read once as its group's (ties for a symbol,
     # the Reynolds average for an operation list, within the table's band and
     # refused beyond, before any work): every child's cell and its basis are
     # built at this one metric (#2024, item 2), and the move is recorded
@@ -2867,7 +2867,7 @@ def _refuse_a_broken_lattice(candidate: MagneticCandidate, lattice, ops) -> None
     round-off (:data:`~rietx.crystallography.metric.METRIC_ROUNDOFF`) moves
     absence counts with no word (P n m a, γ = 90° − 1e-8 rad: 186 absences for
     204), whichever entry point it came through, so the one function every
-    count passes through refuses it (MDD D172, P5 (i)).
+    count passes through refuses it.
     """
     from ..metric import METRIC_ROUNDOFF, metric_drift
 

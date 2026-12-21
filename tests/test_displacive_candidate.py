@@ -395,7 +395,7 @@ def test_distortion_candidates_reads_the_parent_cell_as_its_table_reads_it():
 
 
 def test_an_operator_list_parent_is_read_as_its_symbol_is_and_refused_past_the_band():
-    """A parent stated by an operator list: one reading of its cell (MDD D172).
+    """A parent stated by an operator list: one reading of its cell.
 
     Inside the parameter table's band its cell takes the Reynolds average over
     its operations and every candidate states through ``candidate=``; past the
