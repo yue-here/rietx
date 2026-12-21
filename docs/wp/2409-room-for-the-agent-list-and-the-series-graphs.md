@@ -136,7 +136,12 @@ The defects WP-2408 fixed.
   - *Measured.* `[dev]` venv plus playwright, macOS arm64, after rebasing onto main at #2445's
     merge: the WP's acceptance browser files plus `test_gui_dist.py` and
     `test_gui_style_guide.py`, 94 passed (68 before the build in the three acceptance files);
-    vitest 1237 passed; svelte-check clean. Fast suite: see the PR.
+    vitest 1237 passed; svelte-check clean. Fast suite on the same tree: 19556 passed, 569
+    skipped, 31 xfailed, 1 failed, in 27 min beside no other suite. The failure was
+    `test_no_control_on_the_rebuilt_page_moves_the_layout[700]`: a Plan-tab control's 3 s
+    scroll timeout. Run alone it passes (both widths, 2 passed), and it passed in the
+    94-test browser run above, so it is load. The five added cases cost 7.4 s locally, the
+    agent file 5.9 s of it. Main moved between this run and #2445's, so no exact delta.
   - *Next.* The maintainer looks at the page. Then build his answer to question 2 if he picks
     A or B, decide item 2's fate (question 3), and merge #2446.
 
