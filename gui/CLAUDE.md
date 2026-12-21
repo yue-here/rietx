@@ -130,8 +130,13 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   client knows a run is refused before offering one. `moved()` reloads the document as
   well as the curves.
 - **Opening another project replaces the session's, with no prompt** (WP-1034): nothing
-  is unsaved, and a run in flight is refused by `project_open`'s 409. There is no
-  read-only way to open a project (root § Project); look through `rietx gui --scratch`.
+  is unsaved, and a run in flight is refused by `project_open`'s 409. A project
+  another program writes is refused with 409 `PROJECT_IN_USE`, and the window offers a
+  copy or a take-over (WP-2397, `_writer.py`). Opening writes nothing.
+- **`rietx gui --watch` writes nothing (`Project.open(read_only=True)`): a route that is not a `GET` is refused unless `watching.LOOKING`
+  lists it** (WP-2391), so a new one is refused until someone decides. A test walks the
+  table. In the page `busy` covers watching; what only reads waits on `running`.
+  A watched series is read from the files it leaves beside its run (`viz/series_files.py`).
   `--state-dir` moves the recent list. `*.rex/` is in `.gitignore` (WP-1204).
 - `strategy.staged.resolve_plan` (preset name + mode → plan) is the one resolver the GUI,
   `fit` and `sequential` share (WP-1008).

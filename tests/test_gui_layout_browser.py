@@ -181,7 +181,7 @@ def test_no_frame_control_moves_the_rebuilt_layout(browser, gui):
     page = _open_next(browser, url, 1300)
     tabs = page.locator("section .tabs [role=tab]").all_text_contents()
     page.close()
-    assert len(tabs) == 8, tabs
+    assert len(tabs) == 9, tabs
     for name in tabs:
         pressing(name, lambda p, n=name: p.locator("section .tabs [role=tab]", has_text=n).first.click())
 
@@ -2068,7 +2068,7 @@ def _ink_pixels(page, hex_colour: str) -> int:
 
 
 def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_factory):
-    """Compare overlays an earlier node's fit, dashed in its own ink, and names it
+    """Compare overlays an earlier node's fit, in its own ink, and names it
     in the legend; a second press takes it off. Neither press moves a place."""
     from rietx.viz.theme import TOKENS
 

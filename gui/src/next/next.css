@@ -127,9 +127,18 @@ textarea::placeholder {
    export dialogs' fields took the browser's own box until Yue asked whether
    they matched (2026-12-18: "are the text fields for project consistent
    with our other text field formats?"). */
+textarea.textfield {
+  height: auto;
+  padding: 5px 10px;
+  font: inherit;
+}
+
 input.textfield,
 select.textfield {
   height: 30px;
+}
+
+.textfield {
   box-sizing: border-box;
   padding: 0 10px;
   border: 1px solid var(--line-strong);

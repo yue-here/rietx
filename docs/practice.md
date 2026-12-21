@@ -3154,6 +3154,18 @@ Measured on rietx at `8627f7915`:
   plus `args`, whose placeholders Claude Code substitutes itself. Whether the app's runner
   honours it is not documented. So the two worktree hooks name their script by a path relative
   to the root.
+- *Superseded in part 2026-12-20 (WP-2385):* the two worktree hooks start in different places.
+  The app runs both from the main checkout, through `cmd.exe /d /s /c`, and substitutes
+  `${CLAUDE_PROJECT_DIR}` in an exec form's `command` and `args` (its code, app 19.39161.4.0).
+  Its remove payload carries `worktree_path`, with `cwd` the main checkout. The CLI (2.1.353,
+  measured on Windows) runs `WorktreeCreate` from the project root even after the session's
+  directory has moved, but `WorktreeRemove` in the session's directory: the tree, or a folder
+  inside it once the PowerShell tool has moved there. From that folder a relative script path
+  was not found and the tree stayed. A hook process sitting in the tree, or its Git Bash parent,
+  kept Windows from deleting the tree's folder. So both worktree hooks take the exec form, with
+  `${CLAUDE_PROJECT_DIR}` in `args`: the create hook because the reference promises no start
+  directory, the remove hook because a relative path failed. The remove hook also moves out of
+  the tree before it deletes anything.
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
@@ -3350,6 +3362,76 @@ recall, and none was run. Cursor's pages had moved to Grok Build's site that wee
 - **An agent that is refused is told why.**
 - They differ on how long a choice lasts and on what a first session starts in.
 
+## A second writer
+
+Read 2026-12-20 for WP-2397 by one agent, through a page fetcher, so no wording is quoted. How a
+program treats a file or project somebody else is writing, and a lock left by a crash.
+
+| Program | What it does at a second writer | After a crash |
+|---|---|---|
+| JupyterLab | compares the file at save; offers Cancel, Reload or Overwrite. Its collaboration add-on merges live (checked (source), checked (manual)) | nothing is locked |
+| marimo | one editor per session; a second tab reads, with a Take over button, and both tabs are told (checked (source)) | nothing is locked |
+| VS Code | compares the file at save; offers Compare or Overwrite. Opening a folder again brings its window to the front (checked (source)) | nothing is locked |
+| Word, Excel | an owner file with the user's name; read-only, a copy, or notify (checked (manual)) | the owner file is deleted by hand |
+| LibreOffice | a lock file beside the document; read-only, notify or open anyway (checked (source)) | the same user, host and profile is taken as its own leftover; anyone else's is asked about |
+| Emacs | a lock naming user, host, process and boot, taken at the first change; steal, go on or quit (checked (source)) | a dead process on this host is cleared without asking; another host is always taken as live |
+| Vim | a swap file naming user, host and process; read-only, edit anyway, recover or quit (checked (manual)) | delete is offered only where the process seems dead |
+| SQLite | an OS lock for the length of a transaction; the second writer gets an error, and one that read an older state must start again (checked (manual)) | the next opener rolls the half-done write back; advises against network disks |
+| git | a lock file; the command fails and names the file (checked (source)) | removed by hand |
+| HDF5 | an OS lock, shared to read and exclusive to write; opening fails, for a reader too while a writer has the file, unless the writer opened it for single-writer/multiple-reader access (checked (manual)) | the kernel drops the lock; a flag left in the file is cleared by a tool |
+| GSAS-II | not found; a save replaces the project file, with numbered backups (source, read in part) | nothing is locked |
+| TOPAS | no lock documented; its editor reloads a changed file (manual) | not found |
+| FullProf | not found | not found |
+
+A log cut short by a crash: Redis drops a torn last record with a warning, and refuses to start on
+damage in the middle. SQLite's WAL is read up to its first bad record, and LevelDB skips a torn
+tail, both without a word. RocksDB lets the caller choose between the two. journald keeps the
+damaged file under another name.
+
+On Windows a file that a reader holds open cannot be replaced. The rename fails with "access
+denied", because Python's `open` does not let another process delete or rename the file. With a
+reader polling as fast as it could, 153 of 244 renames tried once failed, and none failed when each
+was tried 20 times 10 ms apart (measured 2026-12-20, Windows 11, Python 3.12). Git for Windows
+retries a failed rename or delete after a short wait (recall). rietx tries again for a fraction of a
+second wherever another process may be reading the file: the claim, the theme setting, and a run's status, snapshot
+and stop request (`_writer._once_closed`; WP-2397). A venv's `python.exe` on Windows is a launcher
+that starts the interpreter as a second process, so a parent's `Popen.pid` is not the
+`os.getpid()` a claim records. Killing the launcher kills the interpreter too (measured the same
+day).
+
+### Practice adds up to
+
+- A file names the holder and an OS lock dies with it. Neither alone is enough.
+- A reader is never refused by an editor. The libraries differ: SQLite and git refuse at the
+  write, and HDF5 refuses at the open, a reader included. None of them warns at the open.
+- Interactive programs offer a way past the lock and name the holder. None clears another
+  computer's lock unasked.
+- Nothing solves a synced folder. The programs that cope compare the file before they write.
+- A torn last record is dropped. Whether damage in the middle is an error varies, and the one that
+  says what it dropped, Redis, makes it one.
+
+rietx follows all five (WP-2397).
+
+## Watching a refinement another process runs
+
+Surveyed 2026-12-19 for WP-2391: a window that shows a live view of work another process does.
+The questions were who may write, when the view stops following, and how the mode is shown.
+
+| Program | Following | Coming back to live | Who may write | Status |
+|---|---|---|---|---|
+| Grafana Explore, live tail | scrolling up or Pause stops the view | Resume | the view never writes | checked (manual) |
+| VS Code Live Share | a guest follows the host on joining; editing, moving the cursor or opening another file stops it | a click on the participant | depends on the session's access | checked (manual) |
+| Figma, observation mode | follows the presenter | leave with "Stop following", at the top of the canvas | both | checked (manual); what a canvas click does was not confirmed |
+| HDF5, single writer and multiple readers | a reader calls `refresh` | — | one writer; readers open with `swmr=True` in mode `r` | checked (manual) |
+| COMSOL | plots while solving; Stop returns the current approximation | — | one process | checked (manual) |
+| `less +F`, `tail --follow`, `kubectl --watch`, `gh run watch` | to the end of the file or the run | `F` again in `less` | the view never writes | recall |
+
+What they agree on. A view follows until the person looks elsewhere, and one control follows again.
+New lines keep arriving in the meantime. One process writes and every other one opens for reading.
+
+No refinement program was found that shows a run another process is doing. The search covered this
+file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
@@ -3469,3 +3551,14 @@ Tests an agent writes for its own code (WP-2374, read 2026-12-16):
 - Read through a page fetcher cut at about 40 000 characters, by three agents: https://arxiv.org/html/2510.20270v1 ; https://metr.org/blog/2025-06-05-recent-reward-hacking ; https://arxiv.org/html/2607.01213v1 ; https://arxiv.org/html/2410.21136v1 ; https://arxiv.org/html/2412.14137v1 ; https://arxiv.org/html/2409.09464 (v3) ; https://arxiv.org/html/2610.11835 ; https://arxiv.org/html/2612.22284 ; https://arxiv.org/html/2611.23334 ; https://arxiv.org/html/2606.20158 ; https://code.claude.com/docs/en/best-practices
 - Abstract only: https://arxiv.org/abs/2610.35297 (its HTML page returned 404)
 - Search excerpts only, none read: arXiv:2607.05031; arXiv:2312.13010; arXiv:2501.12862; arXiv:2402.13521; Knight & Leveson (1986), doi 10.1109/TSE.1986.6312924; Kanewala & Bieman (2014), arXiv:1804.01954; the Claude Opus 4 and Sonnet 4 system card; Beck's newsletter; dev.to/chrisships
+
+Watching a refinement another process runs (WP-2391, read 2026-12-19):
+
+- https://docs.aws.amazon.com/grafana/latest/userguide/v9-explore-logs.html ; https://grafana.com/docs/grafana/v9.4/explore/logs-integration ; https://learn.microsoft.com/en-us/visualstudio/liveshare/use/coedit-follow-focus-visual-studio ; https://help.figma.com/hc/en-us/articles/360040322673 ; https://docs.h5py.org/en/3.9.0/swmr.html ; https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_ref_solver.36.111.html
+A second writer (WP-2397, read 2026-12-20, through a page fetcher):
+
+- `jupyterlab/jupyterlab` `packages/docregistry/src/context.ts`; https://jupyterlab-realtime-collaboration.readthedocs.io ; `marimo-team/marimo` pull request 9746; `microsoft/vscode` `src/vs/platform/files/common/fileService.ts`, `windowsFinder.ts`, `textFileSaveErrorHandler.ts`, issue 47926
+- Microsoft KB 313472 and the support team's "definitive locked file" post; LibreOffice `svl/source/misc/documentlockfile.cxx`, `lockfilecommon.cxx`, `sfx2/source/doc/docfile.cxx`, `uui/inc/strings.hrc`
+- Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
+- GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
+- Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245

@@ -21,13 +21,13 @@ A bar along the top, the graphs on the left, the model on the right, a bottom
 panel under both, and a status bar along the foot.
 
 - The top bar holds the two panel toggles, the workflow menu, the project's
-  name with its File menu, the [`Agent` menu](#an-agents-proposals), and Settings.
+  name with its File menu, and Settings.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
   `Pattern`, `Trends` and `Map`.
-- The model shows four tabs in the Refinement workflow, `Parameters`,
-  `Interactive`, `Plan` and `Text`, with the action bar under them. Another
-  workflow replaces them with its steps.
+- The model shows `Parameters`, `Interactive`, `Plan`, `Text` and
+  [`Agent`](gui-agent.md) in the Refinement workflow, over the action bar.
+  Another workflow replaces them with its steps.
 - The bottom panel holds `Console`, `History` and `Report`. It opens hidden.
   The button at the right of its tabs maximises it over the graphs and the
   model, and restores it. `Refine` stays in reach.

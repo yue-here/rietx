@@ -5215,7 +5215,7 @@ def _table_part(jac, n_table: int, n_maps: list[int]):
     if isinstance(jac, BlockJacobian):
         return BlockJacobian([b[:, :k] for b, k in zip(jac.blocks, n_maps, strict=True)],
                              [c[:k] for c, k in zip(jac.col_maps, n_maps, strict=True)],
-                             jac.n_data, jac.n_pen, n_table)
+                             jac.n_data, jac.n_pen, n_table, n_restr=jac.n_restr)
     return np.asarray(jac)[:, :n_table]
 
 
