@@ -38,7 +38,7 @@ On brucite, freeing a March-Dollase block in one stage ended 2.25 esd from the s
 `summary()` says how a re-fit ran: in one stage, or in stages, naming the parameter it released.
 An accepted fit is one with `status="converged"` and no error-level diagnostic.
 A project reopened at a converged fit's answer is a re-fit too.
-For now the GUI's Refine runs the plan in stages, so its stage ladder shows every stage's Rwp.
+The GUI's `Refine` makes the same choice, and its Pattern graph says which way the fit ran ([How a Refine ran](../reference/gui-menus.md#how-a-refine-ran)).
 
 If the one stage diverges or carries an error-level diagnostic, rietx discards it.
 The model goes back to where that stage started, the staged plan runs from there, and the result carries `WARM_REFIT_REJECTED`.

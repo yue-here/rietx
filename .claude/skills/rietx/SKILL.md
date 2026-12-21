@@ -13,7 +13,7 @@ description: >-
 license: MIT
 compatibility: Requires the rietx Python package (pip install rietx) and Python 3.11+. Works offline — this file and its references ship in the wheel; the user manual it names is hosted at https://rietx.org.
 metadata:
-  version: "1.14.0"
+  version: "1.15.0.dev0"
   homepage: "https://rietx.org"
 ---
 
@@ -40,7 +40,7 @@ How to drive `rietx` on real data: the order of work, and the checks before you 
 | §9 a converged fit whose report suggests nothing, or several branches to choose between | [history](references/history.md) |
 | §9b a ramp or a sweep, or several patterns in one joint fit | [series](references/series.md) |
 | §9c a screen, a tray of specimens or a pool of fits, before launch | [batch](references/batch.md), [operating](references/batch-operating.md), [api-batch](references/api-batch.md) |
-| §9d a human watching, or a finished run on disk | [watching](references/watching.md) |
+| §9d a human watching, or with the project open in `rietx gui`, or a finished run on disk | [watching](references/watching.md) |
 
 Read signatures from the package, never from memory: `rx.capabilities()`, `rx.help_for(path)`, `inspect.signature(obj)`.
 

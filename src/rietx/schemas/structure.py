@@ -55,8 +55,14 @@ _ZERO_BOUND = 1e-12
 #: (r²cos²α + sin²α/r)^(−3/2) divides by r, so r = 0 is a pole, and any r > 0
 #: is defined.  At this floor the largest factor (α = 0) is r⁻³ = 1e18, its
 #: r-derivative 3r⁻⁴ = 3e24, and the smallest factor (α = 90°) r^1.5 = 1e-9.
-#: Every one is finite in fp64 at every angle, so the model and its column are
-#: defined on the bound itself (root CLAUDE.md § Invariants).  The floor sits
+#: Every one is finite in fp64 at every angle because
+#: :func:`~rietx.model.preferred_orientation.cos2_alpha` clamps cos²α to
+#: [0, 1]: unclamped, an on-axis reflection can round to 1 + 2.2e-16, and below
+#: r ≈ 6e-6 (where 2.2e-16/r equals r²) the bracket is then negative and the
+#: factor NaN (WP-2018 C29).  Below that r the on-axis factor is set by the
+#: rounding of cos²α rather than by r, so the floor guards the pole and makes
+#: the model and its column defined on the bound itself (root CLAUDE.md
+#: § Invariants); it does not make the factor there accurate.  The floor sits
 #: far above :data:`_ZERO_BOUND`, so a stored ``min`` at it is never read as a
 #: bound at zero.
 #:
@@ -184,6 +190,10 @@ def _operation_list_refusal(xyz: tuple[str, ...],
 #: because the scaffold moved: a cell typed into the GUI reaches it without
 #: indexing (WP-1206).  That module re-exports the name.
 DUMMY_SPECIES = "C"
+
+#: The label :func:`lebail_scaffold` gives that atom, which tells it from a
+#: real one-carbon phase (:func:`is_scaffold_phase`).
+SCAFFOLD_LABEL = "X"
 
 
 class Cell(Base):
@@ -2612,6 +2622,20 @@ def lebail_scaffold(space_group: str, cell: Sequence[float], *,
                   c=Parameter(value=c),
                   alpha=Parameter(value=alpha), beta=Parameter(value=beta),
                   gamma=Parameter(value=gamma)),
-        atoms=[Atom(label="X", species=DUMMY_SPECIES,
+        atoms=[Atom(label=SCAFFOLD_LABEL, species=DUMMY_SPECIES,
                     x=Parameter(value=0.0), y=Parameter(value=0.0),
                     z=Parameter(value=0.0))])])
+
+
+def is_scaffold_phase(phase: Phase) -> bool:
+    """Whether ``phase`` holds :func:`lebail_scaffold`'s placeholder and no atoms
+    of its own (WP-2393).
+
+    The placeholder is one atom with the scaffold's label and species, at the
+    origin.  A one-carbon phase under any other label is a structure.
+    """
+    if len(phase.atoms) != 1:
+        return False
+    atom = phase.atoms[0]
+    return (atom.label == SCAFFOLD_LABEL and atom.species == DUMMY_SPECIES
+            and atom.x.value == atom.y.value == atom.z.value == 0.0)
