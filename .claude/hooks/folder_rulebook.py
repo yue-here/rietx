@@ -163,7 +163,7 @@ def unseen(keys: list[str], session_id: str, state_dir: Path) -> list[str]:
     if new:
         try:
             store.parent.mkdir(parents=True, exist_ok=True)
-            with store.open("a", encoding="utf-8") as fh:
+            with store.open("a", encoding="utf-8", newline="\n") as fh:
                 fh.writelines(k + "\n" for k in new)
         except OSError:
             pass
@@ -216,4 +216,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # A Windows pipe is cp1252, and these hooks print ⚠ and em dashes (WP-2385).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.exit(main())

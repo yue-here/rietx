@@ -206,7 +206,7 @@ threshold, no automatic action). No number is added.
       below instead.
 - [x] Skill: one row in the reference that documents `events=`. Nothing in
       the body.
-      *Done 2026-11-16:* `references/watching.md` § 9d.11, synced to both
+      *Done 2026-11-16:* `references/watching.md` § 9d.12, synced to both
       committed copies.
 
 ## Acceptance
@@ -234,7 +234,7 @@ today's.
   preview against its own event's residual on a toy model, on both
   drivers. It fails when LM hands `on_trial` the incumbent residual, and
   when the preview lags one accepted evaluation, where the `predict()` bar
-  still passes (checked once each). The manual, skill 9d.11 and the events
+  still passes (checked once each). The manual, skill 9d.12 and the events
   docstring now say a magnetic fit's moment components are not in
   `values` (#1626). The 8e-6 bar's margin (7.45e-6 with an excluded
   region) is noted in the test as a property of `predict()`.

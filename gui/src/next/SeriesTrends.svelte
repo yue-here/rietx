@@ -42,6 +42,7 @@
   let {
     trends = null,
     running = false,
+    filling = false,
     corpus = null,
     theme = "light",
     against = "x",
@@ -55,6 +56,8 @@
   }: {
     trends?: TrendsView | null;
     running?: boolean;
+    /** the record grows as each pattern lands (a watched series, WP-2391) */
+    filling?: boolean;
     corpus?: HelpCorpus | null;
     theme?: string;
     against?: Against;
@@ -444,7 +447,7 @@
 
   <div class="view">
     {#if !answer}
-      <p class="empty">{running ? "Plotted when the run ends." : "Run the series to plot its results."}</p>
+      <p class="empty">{running ? `Plotted ${filling ? "as each pattern lands" : "when the run ends"}.` : "Run the series to plot its results."}</p>
     {:else if !panels.length}
       <p class="empty">Nothing plotted. Choose values with Plot.</p>
     {:else}

@@ -2447,7 +2447,7 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
     Σ_lines w_l·Ω_lk on the reflection's window (the same argument as the
     background coefficients — take the exact column, never FD).  The overlap
     restraint rows are ∂(R·I)/∂I = R, appended below the data (and background
-    penalty) rows.
+    penalty) rows, then the intensity-penalty diagonal (WP-2368).
     """
     n_lines = len(model.line_wavelengths)
     w_lines = [values[f"instrument.source.lines.{il}.weight"] for il in range(n_lines)]
@@ -2464,12 +2464,17 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
         col, share = pb.refl_col[r0:r1], pb.share[r0:r1]
         for (il, k, i0, i1, omega, *_rest) in bases.entries[ip]:
             J[i0:i1, n_table + col[k]] += -sqrt_w[i0:i1] * (w_lines[il] * share[k] * omega)
+    n_res = 0
     if model.pawley.restraint is not None:
         # bound the write to exactly the Pawley-restraint stripe: soft-restraint
         # rows (WP-0406) sit below it when a Rietveld phase beside a Pawley
         # one carries restraints (WP-2321)
         n_res = model.pawley.restraint.shape[0]
         J[n_below:n_below + n_res, n_table:] = model.pawley.restraint
+    if pb.penalty_cols is not None:
+        # the intensity-penalty rows (WP-2368): a diagonal below the restraint
+        k = len(pb.penalty_cols)
+        J[n_below + n_res + np.arange(k), n_table + pb.penalty_cols] = pb.penalty_scale
 
 
 #: Largest fraction of the Pawley intensity block's entries that may be
@@ -2523,10 +2528,17 @@ def _pawley_tail_pattern(model: CompiledModel) -> tuple[np.ndarray, np.ndarray]:
                     + np.arange(int(width.sum()), dtype=np.intp) - first)
         # a reflection's column: its own, or its merged group's (WP-2315)
         cols.append(np.repeat(pb.refl_col[r0 + lay.k.astype(np.intp)], width))
+    n_res = 0
     if model.pawley.restraint is not None:
+        n_res = model.pawley.restraint.shape[0]
         r_rows, r_cols = np.nonzero(model.pawley.restraint)
         rows.append(pawley_blk.start + r_rows.astype(np.intp))
         cols.append(r_cols.astype(np.intp))
+    if pb.penalty_cols is not None:
+        # the intensity-penalty diagonal below the restraint rows (WP-2368)
+        rows.append(pawley_blk.start + n_res
+                    + np.arange(len(pb.penalty_cols), dtype=np.intp))
+        cols.append(pb.penalty_cols)
     row = np.concatenate(rows) if rows else np.zeros(0, dtype=np.intp)
     col = np.concatenate(cols) if cols else np.zeros(0, dtype=np.intp)
     # column-major and without repeats: two lines' windows of one reflection
@@ -5272,7 +5284,7 @@ def _table_part(jac, n_table: int, n_maps: list[int]):
     if isinstance(jac, BlockJacobian):
         return BlockJacobian([b[:, :k] for b, k in zip(jac.blocks, n_maps, strict=True)],
                              [c[:k] for c, k in zip(jac.col_maps, n_maps, strict=True)],
-                             jac.n_data, jac.n_pen, n_table)
+                             jac.n_data, jac.n_pen, n_table, n_restr=jac.n_restr)
     return np.asarray(jac)[:, :n_table]
 
 

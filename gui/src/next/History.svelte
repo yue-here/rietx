@@ -33,14 +33,16 @@
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import {
     DETAILS_W, DIFF_W, diffMetrics, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount, restorePlan,
-    rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type RestorePlan, ROW_PX,
+    nodeName, overlay, rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type Overlay, type RestorePlan, ROW_PX,
   } from "./history";
   import {
     DIFF_CAP, diffRows, formatDelta, formatPercent, formatSide, laneColor, passVerdict,
   } from "../lib/history";
+  import type { Watch } from "./watch";
 
   let {
     head,
+    stamp = 0,
     busy = false,
     view = "graph",
     compared = null,
@@ -49,9 +51,13 @@
     oncompare,
     onrestore,
     onmoved,
+    watch = null,
+    onshow = () => {},
   }: {
     /** the working state's node: the list re-reads when it moves */
     head: string | null;
+    /** rises when an agent's proposal adds steps, or is answered */
+    stamp?: number;
     busy?: boolean;
     view?: "graph" | "table";
     /** the node whose fit is overlaid on the pattern */
@@ -60,12 +66,18 @@
     /** the node count, for the tab's label */
     oncount?: (n: number) => void;
     /** overlay a node's curve, or clear it with null */
-    oncompare: (compare: { id: string; label: string; tt: Float64Array; y: Float64Array } | null) => void;
+    oncompare: (compare: Overlay | null) => void;
     /** put a node's values into the pending edits */
     onrestore: (plan: RestorePlan) => void;
     /** the head moved from `from` to `node`: the window re-reads the
      *  project, and ⌘Z does not take this move back (`undo.ts`) */
     onmoved: (node: string, from: string | null) => void;
+    /** set while the window watches another process's project (WP-2391):
+     *  `head` is then the node on screen, the project's own is the current
+     *  one, and a row offers Show where an editing window offers Restore */
+    watch?: Watch | null;
+    /** show one node, or follow the newest again with null */
+    onshow?: (node: string | null) => void;
   } = $props();
 
   let payload = $state.raw<HistoryPayload | null>(null);
@@ -211,6 +223,10 @@
 
   $effect(() => {
     void head;
+    // the other process writes while an older step is shown
+    void watch?.live_head;
+    void watch?.reads;
+    void stamp;
     load();
   });
 
@@ -231,12 +247,9 @@
       return;
     }
     try {
-      const { unpack } = await import("./rxplot.mjs");
-      const packed = unpack(await api.historyCurves(node.id));
+      const drawn = await overlay(node);
       if (seq !== comparing) return;
-      oncompare({ id: node.id, label: stepName(node),
-                  tt: Float64Array.from(packed.arrays.two_theta),
-                  y: Float64Array.from(packed.arrays.y_calc) });
+      oncompare(drawn);
     } catch (exc) {
       if (seq !== comparing) return;
       note = `Compare refused:${(exc as Error).message}`;
@@ -305,10 +318,20 @@
     }
   }
 
+  /** The newest step is followed, never pinned: the next one takes its place. */
+  function show(node: HistoryNode) {
+    onshow(node.id === current ? null : node.id);
+  }
+
   const call = (id: string) => JSON.stringify(id);
 
   function menuItems(node: HistoryNode): MenuEntry[] {
     const isHead = node.id === current;
+    if (watch) return [
+      { id: "values", label: "Compare values…", disabled: isHead,
+        title: isHead ? "This is the current state" : "Show which values differ from the current state" },
+      { id: "show", label: "Show this step", disabled: node.id === head },
+    ];
     return [
       { id: "values", label: "Compare values…", disabled: isHead,
         title: isHead ? "This is the current state"
@@ -331,6 +354,7 @@
     const target = menu;
     if (!target) return;
     if (id === "values") openDiff(target.node);
+    else if (id === "show") show(target.node);
     else if (id === "current") void makeCurrent(target.node.id);
     else ask = { at: target.at, node: target.node, verb: id as "name" | "note" | "branch" };
   }
@@ -372,17 +396,24 @@
 {#snippet actions(node: HistoryNode)}
   {#if node.kind !== "root"}
     <!-- a curve is a replay, refused while a run is in flight; taking one off is not -->
-    <button class="ib words act" aria-pressed={compared === node.id} disabled={busy && compared !== node.id}
+    <button class="ib words act" aria-pressed={compared === node.id} disabled={busy && !watch && compared !== node.id}
       title="Overlay this fit on the pattern" onclick={() => compare(node)}>Compare</button>
+    {#if !watch}
     <button class="ib words act" disabled={busy || node.id === current} title={node.id === current
       ? "This is the current state" : "Load this fit's values as pending edits"}
       onclick={() => restore(node)}>Restore</button>
+    {/if}
+  {/if}
+  {#if watch}
+    <button class="ib words act" aria-pressed={node.id === head}
+      title="Show this step in every panel" onclick={() => show(node)}>Show</button>
   {/if}
 {/snippet}
 
 {#snippet step(node: HistoryNode)}
   {stepName(node)}{#each node.tags as tag (tag)}<span class="tag muted">{tag}</span>{/each}{#if node.label}<span
-    class="note-text muted">{node.label}</span>{/if}{#if node.id === current}<span class="cur-mark muted">current</span>{/if}
+    class="note-text muted">{node.label}</span>{/if}{#if node.id === current}<span class="cur-mark muted">current</span>{/if}{#if node.notes?.proposal_answer === "declined"}<span
+    class="cur-mark muted">declined</span>{/if}
 {/snippet}
 
 {#snippet details(n: HistoryNode)}
@@ -404,12 +435,12 @@
 {#snippet diffPane(a: HistoryNode | null)}
   <div class="dv">
     <div class="dvhead">
-      <span class="pair">{diffOf} {a ? stepName(a) : ""} against</span>
+      <span class="pair">{a ? nodeName(a) : diffOf} against</span>
       <select aria-label="Compare against" value={other ?? ""}
         onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; against = v === current ? null : v; }}>
         {#each nodes as n (n.id)}
           {#if n.id !== diffOf}
-            <option value={n.id}>{n.id} {stepName(n)}{n.id === current ? " (current)" : ""}</option>
+            <option value={n.id}>{nodeName(n)}{n.id === current ? " (current)" : ""}</option>
           {/if}
         {/each}
       </select>
@@ -659,10 +690,16 @@
   /* One grid for every row, each row a subgrid of it, so a column is as wide
      as its widest cell and Rwp and the row's actions sit beside the step name.
      Two rows then read across at a glance; the free width is the last track. */
+  /* `--rail-in` sets the rails in from the row's edge, where a picked row's
+     accent bar stands (3px), so a node never touches the bar: 10px leaves the
+     current node's ring 8px clear of it (Yue, 2026-12-18: "I don't like how
+     the orange line highlight touches the graph node. There should definitely
+     be some space between them") */
   .graph {
+    --rail-in: 10px;
     position: relative;
     display: grid;
-    grid-template-columns: var(--lanes) 6ch fit-content(48ch) 9ch auto 1fr;
+    grid-template-columns: calc(var(--rail-in) + var(--lanes)) 6ch fit-content(48ch) 9ch auto 1fr;
     grid-auto-rows: 30px;
     column-gap: 12px;
     padding-left: 12px;
@@ -671,7 +708,7 @@
   .rails {
     position: absolute;
     top: 0;
-    left: 12px;
+    left: calc(12px + var(--rail-in));
     overflow: visible;
   }
 

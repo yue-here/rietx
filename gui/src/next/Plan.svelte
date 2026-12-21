@@ -46,6 +46,7 @@
     mode = "rietveld",
     head = null,
     busy = false,
+    busyWhy = "A run is in flight",
     noPhasesReason = null,
     corpus = null,
     phaseNames = [],
@@ -55,10 +56,13 @@
     onsaved = () => {},
     onedit = () => {},
     onresolved = (_resolved: any) => {},
+    onname = (_name: string) => {},
   }: {
     mode?: string;
     head?: string | null;
     busy?: boolean;
+    /** why an edit waits while `busy` */
+    busyWhy?: string;
     /** why a run is refused right now (the shell's sentence, WP-1207), or null */
     noPhasesReason?: string | null;
     corpus?: HelpCorpus | null;
@@ -75,6 +79,8 @@
     /** `GET /api/plan/resolve`'s answer for the plan the project holds, each
      *  time it is read: the Parameters panel's stage badges read it */
     onresolved?: (resolved: any) => void;
+    /** the name of the plan the project holds, for the action bar's choice */
+    onname?: (name: string) => void;
   } = $props();
 
   /** Every `StageSpec` field a stage's settings hold: all but its globs. */
@@ -135,6 +141,9 @@
    *  differ only in a setting this tab has no control for are two plans. */
   const named = $derived(chosen ? null : savedPlans.find((p) => sameAsSaved(p.plan)) ?? null);
   const planName = $derived(chosen ? chosen.title : named ? named.name : "This project's plan");
+
+  // as it reads inside the bar's brackets, where a sentence does not begin
+  $effect(() => onname(chosen || named ? planName : "this project's plan"));
 
   function sameAsSaved(plan: any): boolean {
     if (!plan) return false;
@@ -266,6 +275,11 @@
     onresolved(resolved);
   });
 
+  /** The Text tab applied another plan, which moves no head: read it again. */
+  export function reread() {
+    void load();
+  }
+
   /** A stage badge in the Parameters panel was pressed: select that stage
    *  and bring it into view (the badge asks to jump, so the scroll may move). */
   export async function show(index: number) {
@@ -363,8 +377,8 @@
   async function pick(name: string) {
     const before = snapshot();
     if (await put({ preset: name })) {
-      say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, p.doc.mode))`,
-          `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, p.doc.mode))`);
+      say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`,
+          `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`);
       history.record(before);
       typing = "";
       undoTick += 1;
@@ -590,7 +604,7 @@
     menu = { kind: "stage", index, at, anchor: null };
   }
 
-  const runWhy = $derived(busy ? "A run is in flight" : noPhasesReason ?? "");
+  const runWhy = $derived(busy ? busyWhy : noPhasesReason ?? "");
 
   const menuItems = $derived.by<MenuLine[]>(() => {
     const m = menu;
@@ -1091,12 +1105,12 @@
     <div class="grid">
       {#if s.index === null}
         <label for="plan-guard">Correlation guard</label>
-        <input id="plan-guard" class="mono" type="number" step="0.01" min="0" max="1"
+        <input id="plan-guard" class="textfield mono" type="number" step="0.01" min="0" max="1"
           bind:value={settings.values.correlation_guard} />
       {:else}
         {#each FIELDS as key (key)}
           <label for="stage-{key}"><Help for="stage_fields:{key}">{titleOf(key)}</Help></label>
-          <input id="stage-{key}" class="mono" type="number" step={STAGE_INT_WORDS.includes(key) ? 1 : "any"}
+          <input id="stage-{key}" class="textfield mono" type="number" step={STAGE_INT_WORDS.includes(key) ? 1 : "any"}
             min={key === "max_iter" ? 1 : undefined} placeholder={STAGE_NULLABLE_WORDS.includes(key) ? "default" : undefined}
             bind:value={settings.values[key]} />
         {/each}
@@ -1454,15 +1468,9 @@
     align-items: center;
   }
 
+  /* drawn as every dialog field is (`textfield`, next.css) */
   .grid input {
     width: 100%;
-    height: 26px;
-    box-sizing: border-box;
-    padding: 0 6px;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    background: var(--bg);
-    color: var(--fg);
   }
 
   .foot {

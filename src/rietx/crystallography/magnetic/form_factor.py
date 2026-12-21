@@ -1244,6 +1244,13 @@ def magnetic_form_factor(ion: str, stol, g: float | None = None):
     At g = 2 the ⟨j₂⟩ coefficient is exactly zero and the term is not
     evaluated at all, so a 3d ion's f is ⟨j₀⟩ bit-for-bit.  An unknown ion and
     an s past 6 Å⁻¹ are refused before anything is evaluated.
+
+    **A bare element label is read as that element's most common ion.**
+    ``magnetic_form_factor("Mn", s)`` returns the ``"Mn2+"`` value, the most
+    common Mn oxidation state in the ICSD (:func:`read_bare_label`), and this
+    function records nothing of that pick: only a fit does, as
+    ``MAGNETIC_ION_ASSUMED``.  State the charge (``"Mn3+"``), or ``"Mn0"``
+    for the neutral atom, when the ion is known.
     """
     _checked(ion, stol)
     gg = resolve_g(ion, g)

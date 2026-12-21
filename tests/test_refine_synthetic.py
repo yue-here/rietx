@@ -483,3 +483,38 @@ def test_background_without_mutation(synthetic_pattern):
 
     with pytest.raises(RuntimeError, match=r"ref\.background\(data\)"):
         ref.background()
+
+
+def test_background_after_a_cancelled_refit_is_the_last_answer(synthetic_pattern):
+    """The no-grid form reads the last completed fit's answer, not the models.
+
+    After an ordinary fit the two agree, so only a later fit cancelled past a
+    completed stage separates them: ``result_`` stays the earlier fit's, while
+    the models hold what the cancelled run's first stage fitted (WP-2374's
+    planted error 1640-02, filed into WP-1947).
+    """
+    from rietx import RefinementCancelled, RefinementPlan, Stage
+    from rietx.optimize.cancel import CancelToken
+
+    ref = Refinement(*_with_background())
+    first = ref.fit(synthetic_pattern, telemetry=False,
+                    plan=RefinementPlan(stages=[Stage("scale", ["phases.*.scale"])]))
+
+    token = CancelToken()
+
+    def cancel_after_the_first_stage(event):
+        if event["kind"] == "stage_end":
+            token.cancel()
+
+    plan = RefinementPlan(stages=[
+        Stage("background", ["instrument.background.*"]),
+        Stage("cell", ["phases.*.cell.*"])])
+    with pytest.raises(RefinementCancelled):
+        ref.fit(synthetic_pattern, plan=plan, telemetry=False,
+                events=cancel_after_the_first_stage, cancel=token)
+
+    assert ref.result_ is first
+    # the models moved: the live background is no longer the answer's
+    assert not np.allclose(ref.background(synthetic_pattern),
+                           np.asarray(first.y_background))
+    assert np.array_equal(ref.background(), np.asarray(first.y_background))

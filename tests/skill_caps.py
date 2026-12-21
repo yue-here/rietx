@@ -121,13 +121,13 @@ REFERENCE_BUDGET_BYTES = REFERENCE_MAX_BYTES - REFERENCE_GAP_BYTES
 #: A file not listed, a new shape's, takes the shared budget.  Lower a number
 #: when a cut shrinks its file.
 REFERENCE_BUDGETS: dict[str, int] = {
-    "abstention.md": 26_900, "batch-operating.md": 5_800, "batch.md": 7_300,
+    "abstention.md": 13_600, "batch-operating.md": 5_800, "batch.md": 7_000,
     "diagnostics-gsas.md": 22_600, "diagnostics-indexing.md": 30_600,
     "diagnostics-projects.md": 20_900, "diagnostics-reading.md": 22_100,
     "diagnostics.md": 34_100, "history.md": 7_300, "judging.md": 14_200,
     "magnetic.md": 34_600, "neutron.md": 3_000, "numbers.md": 6_900,
     "series.md": 19_300, "surprises.md": 8_400, "tof.md": 6_200,
-    "watching.md": 11_200,
+    "watching.md": 11_800,
 }
 #: `api.md` is **generated** from the installed package, so its size is a fact
 #: about the public API and not a thing an author chose.  The authored cap says

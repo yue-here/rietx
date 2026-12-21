@@ -38,6 +38,7 @@ from rietx import runs
 from rietx._about import (
     RUNS_DIR_ENV,
     RUNS_DIR_NAME,
+    STATE_DIR_ENV,
     STATE_DIR_NAME,
     TELEMETRY_ENV,
 )
@@ -978,6 +979,49 @@ def test_the_probe_is_rate_limited_to_the_cadence(tmp_path):
     recorder.close()
 
 
+def test_a_viewer_reading_a_file_does_not_stop_its_writer(tmp_path, monkeypatch):
+    """Windows replaces no file a reader has open, and viewers poll these.
+
+    A GUI polling ``status.json`` made the recorder's rename fail, and the
+    recorder stopped recording the rest of the run. Each writer here meets a
+    reader that lets go after 50 ms, and its file must say the new thing.
+    """
+    import threading
+
+    from rietx.viz import snapshot, theme
+
+    def held_open(path: Path) -> None:
+        reader = open(path, "rb")
+        threading.Timer(0.05, reader.close).start()
+
+    def said(path: Path) -> dict:
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    recorder = runs.RunRecorder(tmp_path / "run", flush_interval=30.0)
+    status = recorder.dir / runs.STATUS_FILE
+    held_open(status)
+    recorder._write_status(now=123.0)
+    assert said(status)["heartbeat"] == 123.0
+
+    runs.request_cancel(recorder.dir, who="a first click")
+    held_open(recorder.dir / runs.CANCEL_FILE)
+    runs.request_cancel(recorder.dir, who="a second click")
+    assert said(recorder.dir / runs.CANCEL_FILE)["who"] == "a second click"
+    recorder.close()
+
+    monkeypatch.setattr(snapshot, "build_snapshot", lambda *a, **k: {"stage": "second"})
+    (tmp_path / runs.SNAPSHOT_FILE).write_text("{}", encoding="utf-8")
+    held_open(tmp_path / runs.SNAPSHOT_FILE)
+    snapshot.write_snapshot(tmp_path, None, None, None, "second")
+    assert said(tmp_path / runs.SNAPSHOT_FILE)["stage"] == "second"
+
+    monkeypatch.setenv(STATE_DIR_ENV, str(tmp_path / "state"))   # a watcher reads it
+    theme.set_theme_choice("light")
+    held_open(theme.state_dir() / "settings.json")
+    theme.set_theme_choice("dark")
+    assert said(theme.state_dir() / "settings.json")["ui"]["theme"] == "dark"
+
+
 def test_a_stale_request_does_not_stop_the_next_fit(tmp_path):
     """Impossible in the run-id layout, reachable the moment anything reuses a
     directory — and there it would cancel instantly, blaming a watcher that had
@@ -1502,3 +1546,47 @@ def test_watch_names_a_process_root_it_is_not_scanning(tmp_path, monkeypatch,
     # and with recording off a fit records nowhere, so nothing is claimed
     runs.set_enabled(False)
     assert _configured_root_elsewhere(here) is None
+
+
+def test_a_reader_probing_as_a_run_opens_does_not_cost_it_its_lock(tmp_path, monkeypatch):
+    """A probe holds a shared lock for microseconds (WP-2391). A recorder that
+    met one gave up the lock, and the live run then read as abandoned."""
+    fcntl = pytest.importorskip("fcntl")
+    real, busy = fcntl.flock, [True]
+
+    def flock(fd, how):
+        if how & fcntl.LOCK_EX and busy:
+            busy.pop()
+            raise BlockingIOError
+        return real(fd, how)
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    assert not busy
+    assert runs.liveness_of(runs.read_run(tmp_path / "run")).state == "running"
+    recorder.close()
+
+
+def test_a_reader_holding_a_file_open_ends_no_recording(tmp_path, monkeypatch):
+    """Windows refuses to replace a file a reader has open (WP-2391). Played
+    here by an ``os.replace`` that refuses twice for each file."""
+    real, refused = os.replace, {}
+
+    def replace(src, dst):
+        refused[str(dst)] = refused.get(str(dst), 0) + 1
+        if refused[str(dst)] <= 2:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    recorder.close()
+    assert recorder.error is None and refused
+    assert runs.read_run(tmp_path / "run").status is not None
+
+    # one that never lets go is said, in the caller's own exception
+    monkeypatch.setattr(runs.time, "sleep", lambda s: None)
+    refused.clear()
+    monkeypatch.setattr(os, "replace", lambda src, dst: (_ for _ in ()).throw(PermissionError(dst)))
+    with pytest.raises(PermissionError):
+        runs._replace(tmp_path / "a", tmp_path / "b")
