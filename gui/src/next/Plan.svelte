@@ -46,6 +46,7 @@
     mode = "rietveld",
     head = null,
     busy = false,
+    busyWhy = "A run is in flight",
     noPhasesReason = null,
     corpus = null,
     phaseNames = [],
@@ -60,6 +61,8 @@
     mode?: string;
     head?: string | null;
     busy?: boolean;
+    /** why an edit waits while `busy` */
+    busyWhy?: string;
     /** why a run is refused right now (the shell's sentence, WP-1207), or null */
     noPhasesReason?: string | null;
     corpus?: HelpCorpus | null;
@@ -601,7 +604,7 @@
     menu = { kind: "stage", index, at, anchor: null };
   }
 
-  const runWhy = $derived(busy ? "A run is in flight" : noPhasesReason ?? "");
+  const runWhy = $derived(busy ? busyWhy : noPhasesReason ?? "");
 
   const menuItems = $derived.by<MenuLine[]>(() => {
     const m = menu;

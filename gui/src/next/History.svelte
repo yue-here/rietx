@@ -38,6 +38,7 @@
   import {
     DIFF_CAP, diffRows, formatDelta, formatPercent, formatSide, laneColor, passVerdict,
   } from "../lib/history";
+  import type { Watch } from "./watch";
 
   let {
     head,
@@ -50,6 +51,8 @@
     oncompare,
     onrestore,
     onmoved,
+    watch = null,
+    onshow = () => {},
   }: {
     /** the working state's node: the list re-reads when it moves */
     head: string | null;
@@ -69,6 +72,12 @@
     /** the head moved from `from` to `node`: the window re-reads the
      *  project, and ⌘Z does not take this move back (`undo.ts`) */
     onmoved: (node: string, from: string | null) => void;
+    /** set while the window watches another process's project (WP-2391):
+     *  `head` is then the node on screen, the project's own is the current
+     *  one, and a row offers Show where an editing window offers Restore */
+    watch?: Watch | null;
+    /** show one node, or follow the newest again with null */
+    onshow?: (node: string | null) => void;
   } = $props();
 
   let payload = $state.raw<HistoryPayload | null>(null);
@@ -214,6 +223,9 @@
 
   $effect(() => {
     void head;
+    // the other process writes while an older step is shown
+    void watch?.live_head;
+    void watch?.reads;
     void stamp;
     load();
   });
@@ -306,10 +318,20 @@
     }
   }
 
+  /** The newest step is followed, never pinned: the next one takes its place. */
+  function show(node: HistoryNode) {
+    onshow(node.id === current ? null : node.id);
+  }
+
   const call = (id: string) => JSON.stringify(id);
 
   function menuItems(node: HistoryNode): MenuEntry[] {
     const isHead = node.id === current;
+    if (watch) return [
+      { id: "values", label: "Compare values…", disabled: isHead,
+        title: isHead ? "This is the current state" : "Show which values differ from the current state" },
+      { id: "show", label: "Show this step", disabled: node.id === head },
+    ];
     return [
       { id: "values", label: "Compare values…", disabled: isHead,
         title: isHead ? "This is the current state"
@@ -332,6 +354,7 @@
     const target = menu;
     if (!target) return;
     if (id === "values") openDiff(target.node);
+    else if (id === "show") show(target.node);
     else if (id === "current") void makeCurrent(target.node.id);
     else ask = { at: target.at, node: target.node, verb: id as "name" | "note" | "branch" };
   }
@@ -373,11 +396,17 @@
 {#snippet actions(node: HistoryNode)}
   {#if node.kind !== "root"}
     <!-- a curve is a replay, refused while a run is in flight; taking one off is not -->
-    <button class="ib words act" aria-pressed={compared === node.id} disabled={busy && compared !== node.id}
+    <button class="ib words act" aria-pressed={compared === node.id} disabled={busy && !watch && compared !== node.id}
       title="Overlay this fit on the pattern" onclick={() => compare(node)}>Compare</button>
+    {#if !watch}
     <button class="ib words act" disabled={busy || node.id === current} title={node.id === current
       ? "This is the current state" : "Load this fit's values as pending edits"}
       onclick={() => restore(node)}>Restore</button>
+    {/if}
+  {/if}
+  {#if watch}
+    <button class="ib words act" aria-pressed={node.id === head}
+      title="Show this step in every panel" onclick={() => show(node)}>Show</button>
   {/if}
 {/snippet}
 

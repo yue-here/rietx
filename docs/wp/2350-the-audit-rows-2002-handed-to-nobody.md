@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-13 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason (PR #2204); the width floors stay at 0.005° and 0.1° and are tiered 3, as ruled 2026-12-13; the suggestion cut-offs wait on #1383
+Milestone: generality · Status: 🔄 2026-12-21 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason and the width floors stay at 0.005° and 0.1°, tiered 3 as ruled 2026-12-13 (PR #2204, merged 2026-12-19); the suggestion cut-offs wait on #1383
 Track: The audits
 Depends on: 2002
 
@@ -268,6 +268,21 @@ do nothing yet. He chose (b).
 ```
 
 ## Handover log
+
+- **2026-12-21** — a repair (ghostshift runner, close-only PR #2448). PR #2204 merged on
+  2026-12-19 with no entry here, so the session-start scan flagged this WP. The entry below
+  reconstructs that day from its two commits. This repair changed only this file's Status
+  line, the two entries and the generated WP index. No code, value or test moved.
+  *Next*: unchanged. The three suggestion cut-offs wait on #1383, which is still open today.
+
+- **2026-12-19** — (reconstructed post hoc, from `git log --stat`; dated by the commits.)
+  PR #2204 merged at 21:58 UTC as `2a8e9a47b`. Before the merge, `d4fff6519` merged
+  `origin/main` into the branch. Its message says the only overlap was the generated WP index,
+  which the repo's merge driver resolved, and a remerge diff of that commit is empty. So `main`
+  now holds what the two 2026-12-13 entries describe: the microabsorption advice keyed to its
+  reason (`optimize/qpa.py`, its test in `tests/test_qpa.py`), and both width floors tiered 3 in
+  `_audit.py` and off `UNAUDITED_BASELINE`. The commits do not record why the branch waited six
+  days after Yue's 12-13 ruling, so this entry does not guess.
 
 - **2026-12-13 (second)** — Yue ruled on the width-floor question: the floors stay at 0.005°
   and 0.1°, and no dead-column warning is built (PR #2204, a ghostshift runner recording the

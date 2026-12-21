@@ -55,6 +55,7 @@ def test_the_window_is_found_and_its_record_is_private(window):
     if os.name != "nt":
         assert stat.S_IMODE(record.stat().st_mode) == 0o600
     assert live.path.name in str(live)
+    assert "Call attach() again for the state now" in str(live)  # it is read once
 
 
 def test_result_and_report_are_the_fit_on_the_screen(window):
@@ -173,8 +174,11 @@ def test_a_copy_taken_while_a_step_is_being_written_opens(window, tmp_path):
 
 def test_no_window_and_several_windows(window, tmp_path):
     _, state = window
-    with pytest.raises(AttachError, match="rietx gui"):
+    with pytest.raises(AttachError, match="rietx gui") as none:
         attach(state_dir=tmp_path)
+    # where it looked, and how to look where a `--state-dir` window records itself
+    assert str(tmp_path / SERVERS_DIR_NAME) in str(none.value)
+    assert "attach(state_dir=" in str(none.value)
     # a record a crash left behind, its address answering nothing
     folder = tmp_path / SERVERS_DIR_NAME
     folder.mkdir()
@@ -382,3 +386,59 @@ def test_a_refining_verb_on_the_window_says_to_copy_first(window):
     with pytest.raises(AttributeError, match="it has result"):
         live.nothing_like_this
     assert copy.copy(live) == live  # a protocol lookup is not answered as a verb
+
+
+def test_a_watching_window_reads_and_never_outranks_the_persons(window, tmp_path):
+    """A `rietx gui --watch` window writes nothing and takes no proposal (WP-2409)."""
+    from rietx.gui.watching import WatchSession
+
+    session, state = window
+    here = session.project.path
+    other = tmp_path / "other" / here.name
+    shutil.copytree(here, other)
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    watchers = [WatchSession(where, state_dir=tmp_path / "state", poll=None)
+                for where in (here, other, runs)]
+    copies, servers, urls = [], [], []
+    try:
+        for i, watcher in enumerate(watchers):
+            servers.append(serve(watcher, port=0, open_browser=False, block=False))
+            # this process's record holds one window, so each is copied out
+            # before the next is served
+            mine = tmp_path / "state" / SERVERS_DIR_NAME / f"{os.getpid()}.json"
+            urls.append(json.loads(mine.read_text(encoding="utf-8"))["url"])
+            copies.append(state / SERVERS_DIR_NAME / f"watch{i}.json")
+            copies[-1].write_text(mine.read_text(encoding="utf-8"), encoding="utf-8")
+        assert [w.version()["watching"] for w in watchers] == ["project", "project", "folder"]
+        assert session.version()["watching"] is None
+        # the person's window outranks a watch window on the same project only:
+        # one on another project is another reading, so the caller names it
+        with pytest.raises(AttachError) as several:
+            attach(state_dir=state)
+        assert several.value.code == "SEVERAL_OPEN"
+        assert str(several.value).count("watching: it writes nothing") == 2
+        assert str(several.value).count("watching a folder of runs") == 1
+        assert attach(here, state_dir=state).url == _recorded_url(state)
+        assert attach(other, state_dir=state).url == urls[1]  # to read it
+        with pytest.raises(AttachError) as folder:
+            attach(runs, state_dir=state)
+        assert folder.value.code == "NO_PROJECT"
+        assert f"{runs.resolve()}  (" in str(folder.value)
+        # a folder with only a watched folder of runs in it says what it holds
+        with pytest.raises(AttachError, match="Watching only:") as none:
+            attach(state_dir=tmp_path / "state")
+        assert none.value.code == "NO_OPEN_GUI"
+    finally:
+        for record in copies:
+            record.unlink()
+        for server in servers:
+            server.shutdown()
+        for watcher in watchers:
+            watcher.close()
+
+
+def _recorded_url(state):
+    """The url the fixture's window recorded."""
+    record = state / SERVERS_DIR_NAME / f"{os.getpid()}.json"
+    return json.loads(record.read_text(encoding="utf-8"))["url"]

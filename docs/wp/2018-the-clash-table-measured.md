@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-12 — PR #1576 merged (`4bf3bc1d4`): 21 of 22 live pairs measured (all but C35, which waits on a series harness); the 21 questions answered (5 ruled, the rest settled) and each pair's reading in § Verdicts; the owed changes routed to follow-up PRs, none opened yet
+Milestone: generality · Status: 🔄 2026-12-20 — follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; groups (1), (2), (3) and the Q6 half of (6) are open PRs #2268-#2271; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -1001,6 +1001,54 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 - `docs/milestones/generality.md`, the plan review's clash-table requirement.
 
 ## Handover log
+
+- **2026-12-20 (later)** — Three of Mike's PRs merged on 2026-12-20, after this shift's
+  reviews and one full-suite gate on the five PRs merged together that day (these three, #2248
+  and #2223). Two are #1576's follow-ups and build three of the owed changes the 2026-12-09
+  entry groups. The third carries tests for the WP index. Post-merge bookkeeping by a
+  ghostshift runner, close-only PR #2440.
+  - **#2264, merged as `b6db23ca5`.** Groups (4) and (5). Group (5): `cos2_alpha` clamps
+    cos²α to [0, 1]. On an on-axis reflection the ratio rounded to 1 + 2.2e-16, and at
+    `MARCH_R_MIN` (1e-6) `main` returned NaN March-Dollase factors. `MARCH_R_MIN`'s
+    docstring and audit evidence now say that the floor's finiteness rests on the clamp (Q18).
+    The floor stays at 1e-6, since no test after the clamp showed a need. Group (4):
+    `fraction_profile.py`'s docstring is rewritten to C1's measurement (Q1). `rietx.help`'s
+    `SCALE_B_INSEPARABLE` entry and the Theory tab's esds page carry the µR sentence (Q5).
+    `help.py` says the blank's scale depends on the Chebyshev order beside it (Q21).
+    `tests/test_seed_invariance.py` gains the Pitschke row, slow-marked (Q11). It asserts
+    start-invariance on four lab patterns and xfails CPD corundum strictly. The corundum
+    re-measure on that test's protocol is 0.79 plain esd in Al Biso, against the 0.83 in
+    § Measured, and the test quotes both. *Review*: two rounds (pullrequestreview-6427886038
+    at `38a8fddca`; round 2 at `93716d2df`, a one-string change). The clamp moves a value only
+    where the ratio left [0, 1] by rounding. cos²α's derivative with respect to the cell is
+    zero at both ends, so no Jacobian column moves. `tests.reader_output` is unchanged.
+  - **#2273, merged as `c371c4774`.** The ΔBIC half of group (6) (Q14, pair C22), under
+    Mike's ruling of 2026-11-18, amended 2026-12-15. `solve_magnetic`'s ΔBIC now charges the
+    rank of the moment rows a trial leaves free, taken jointly over its magnetic sites and
+    read on the trial's statement before the fit. So a direction a stage holds is still
+    charged. Amplitudes the powder intensity cannot see are not. The solve table gains a `k`
+    column. Two audit rows are added at tier 3, dated by Mike: `isotropy.AMPLITUDE_RANK_FLOOR`
+    (1e-7) and `strategy.magnetic.SOLVE_RANK_MARGIN_DECADES` (2). On the PR's eight magnetic
+    patterns every fit is bit-identical, and ΔBIC moves by exactly the change in k times
+    ln N_eff. No verdict, winner or listing order moves (release note
+    `fu1576q14.numbers-that-move.md`). *Review*: two rounds (pullrequestreview-6427903557 at
+    `178231e2c`; round 2 at `82523d7df`, no findings).
+  - **#2372, merged as `f8f2a220e`.** Tests only, and it names no WP. It is recorded here
+    because the 2026-12-20 entry below tracked it with #2264. The hook fix it tests landed
+    first, in WP-2385's `8051ae8ae`. `tests/test_workflow_hooks.py` gains
+    `test_a_crlf_index_is_stale_and_rerunning_writes_lf`. `test_the_wp_index_is_the_generators_output`
+    now compares bytes, so a CRLF `docs/wp/README.md` fails it. *Review*: one round, at
+    `434901e74`.
+  - *Gate* (the five PRs stacked as `225853c66` on main `e2dbf130e`; macOS arm64, `[dev]`
+    venv). Lint clean. Fast selection: 19110 passed, 589 skipped, 31 xfailed. Slow selection:
+    1036 passed, 34 skipped, 19 xfailed, 1 xpassed. This entry's PR ran only the docs checks.
+  - *Next.* (1) Review and merge #2268 (Q3, Q4, Q13), #2269 (Q7a, Q7b), #2270 (Q8) and #2271
+    (Q6). #2268, #2269 and #2270 change what a reader receives, so each carries
+    `python -m tests.reader_output`'s before and after. (2) The follow-up the 2026-12-20 entry
+    below settled under Rule 5: carry #2273's held-column charge into `compare_freed`
+    (`report/layer2.py:320`) and `rigid_body_misfit` (`report/body_misfit.py:550-551`), and ask
+    Mike about the distortion block test. No PR for it was open on 2026-12-20. (3) The series
+    harness for C35 and the ramp halves of C3 and C18.
 
 - **2026-12-20** — the decision funnel on the follow-up PRs' open calls (a ghostshift runner,
   docs only, PR #2432). Each premise was re-checked on main `2bf9decda`; a blind

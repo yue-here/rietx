@@ -588,7 +588,10 @@ class GuiSession:
                 "project": (None if self.project is None
                             else str(Path(self.project.path).absolute())),
                 # another program has it, so this window only shows it (WP-2397)
-                "taken_over": stopped is not None and stopped["reason"] == "in_use"}
+                "taken_over": stopped is not None and stopped["reason"] == "in_use",
+                # what a `--watch` window follows, "project" or "folder";
+                # a window a person works in follows nothing (WP-2409)
+                "watching": None}
 
     # ------------------------------------------------------------------
     # uploads (WP-1014)
@@ -5602,7 +5605,15 @@ class GuiSession:
             raise GuiError("the note is empty", where=["text"])
         view = body.get("two_theta")
         if view is not None:
-            view = list(_pair(view, "two_theta"))
+            # a zoom's ends are pixel arithmetic (32.739999999999995); a
+            # thousandth of a degree is under any step a diffractometer takes
+            view = _pair(view, "two_theta")
+            if len(view) != 2 or not all(
+                    isinstance(v, (int, float)) and not isinstance(v, bool)
+                    and math.isfinite(v) for v in view):
+                raise GuiError(f"'two_theta' takes two numbers, got {list(view)!r}",
+                               where=["two_theta"])
+            view = [round(v, 3) for v in view]
         with self._cond:
             p = self._need_project()
             self._desk.send("note", len(p.history), text=text, two_theta=view,

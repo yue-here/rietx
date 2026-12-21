@@ -41,6 +41,7 @@
     preview = null,
     previewError = "",
     rwp = null,
+    named = null,
     theme = "light",
     overlays = [],
     oncurves = () => {},
@@ -51,6 +52,8 @@
     previewError?: string;
     /** the last fit's Rwp, a fraction */
     rwp?: number | null;
+    /** what the fit is called, where it is not the last one */
+    named?: string | null;
     theme?: string;
     /** other fits drawn over the last one: a compared step, the agent's
      *  running fit (WP-2398) */
@@ -136,7 +139,7 @@
   const previewing = $derived(!!preview && windows.length > 0);
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   const titleTip = $derived(previewing ? "Preview, not refined"
-    : previewError ? `Last fit. Preview refused: ${previewError}` : windows.length ? "Last fit" : "");
+    : previewError ? `${named ?? "Last fit"}. Preview refused: ${previewError}` : windows.length ? named ?? "Last fit" : "");
 
   let canvases: HTMLCanvasElement[] = $state([]);
   let overview: HTMLCanvasElement | undefined = $state();
@@ -354,7 +357,7 @@
         <span class="stat">Rwp <span class="num">{pct(preview?.curves?.header?.rwp)}</span>{#if rwp != null},
           last fit <span class="num">{pct(rwp)}</span>{/if}</span>
       {:else if windows.length}
-        <b>Last fit</b>
+        <b>{named ?? "Last fit"}</b>
         {#if previewError}<span class="bad">Preview refused</span>{/if}
         {#if rwp != null}<span class="stat">Rwp <span class="num">{pct(rwp)}</span></span>{/if}
       {/if}

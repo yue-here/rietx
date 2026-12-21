@@ -61,6 +61,10 @@ describe("the agent panel's one list (WP-2398)", () => {
     expect(doingText(true, { state: "away", title: null }, live)).toBe("Agent is fitting");
     expect(doingText(true, { state: "away", title: null }, null)).toBe("Agent is not listening");
     expect(doingText(false, null, null)).toBe("No agent yet");
+    // a Decline or a Go back is an answer, never a note
+    expect(doingText(true, { state: "read", title: null, heard: "answer" }, null)).toBe("Agent has read your answer");
+    expect(doingText(true, { state: "read", title: null, heard: "both" }, null)).toBe("Agent has read your note and answer");
+    expect(doingText(true, { state: "read", title: null }, null)).toBe("Agent has read your note");
     expect(liveText(live)).toBe("stage 2 of 5, Rwp 12.00 %, 25.0–60.0° 2θ only");
     expect(liveText({ ...live, index: null, drawn_rwp: undefined, range: null })).toBe("starting");
     expect(liveText({ ...live, index: 5, drawn_rwp: undefined, range: null })).toBe("stage 6");
