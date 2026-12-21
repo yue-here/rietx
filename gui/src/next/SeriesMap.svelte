@@ -835,22 +835,23 @@
     <div class="gctl">
       <span class="segmented" role="group" aria-label="Draw">
         <button class:on={mode === "map"} aria-pressed={mode === "map"}
-          onclick={() => (mode = "map")}>Map</button>
+          onclick={() => (mode = "map")} title="Draw the patterns as a colour map">Map</button>
         <button class:on={mode === "waterfall"} aria-pressed={mode === "waterfall"}
-          onclick={() => (mode = "waterfall")}>Waterfall</button>
+          onclick={() => (mode = "waterfall")} title="Draw the patterns as stacked curves">Waterfall</button>
       </span>
       <span class="segmented" role="group" aria-label="Show">
         <button class:on={show === "obs"} aria-pressed={show === "obs"}
-          onclick={() => (show = "obs")}>Observed</button>
+          onclick={() => (show = "obs")} title="Show the measured intensity">Observed</button>
         <button class:on={show === "diff"} aria-pressed={show === "diff"}
-          onclick={() => (show = "diff")}>Difference</button>
+          onclick={() => (show = "diff")} title="Show observed minus calculated">Difference</button>
       </span>
       <button class="ib" aria-pressed={flip} aria-label="Flip vertically"
         title="Flip vertically: first pattern at the bottom" onclick={() => (flip = !flip)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path
           d="M5 2.5v11M2.5 5 5 2.5 7.5 5M11 13.5v-11M8.5 11 11 13.5 13.5 11" /></svg>
       </button>
-      <label class="vg"><input type="checkbox" bind:checked={cuts} />Cuts</label>
+      <label class="vg"><input type="checkbox" bind:checked={cuts}
+        title={cuts ? "Hide the cuts through the map" : "Show cuts through the map at the pointer"} />Cuts</label>
       <button class="ghost" disabled={!zoom && !rowWindow} onclick={showAll}
         title="Drag across the map to zoom in; double-click it to show it all">Show all</button>
     </div>
@@ -864,7 +865,8 @@
       {#if fieldAt && cuts && cut != null}
         <label class="width" style:left="{fieldAt.x}px" style:top="{fieldAt.y}px">mean over
           <input class="num" inputmode="decimal" aria-label="Cut width in degrees 2θ"
-            value={String(roundWidth(width, step))} onchange={typed} />°</label>
+            value={String(roundWidth(width, step))} onchange={typed}
+            title="Set how wide a strip of 2θ the cut averages" />°</label>
       {/if}
     </div>
   </div>

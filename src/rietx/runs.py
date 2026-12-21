@@ -82,6 +82,7 @@ from ._about import (
     STATE_DIR_NAME,
     TELEMETRY_ENV,
 )
+from ._writer import _once_closed
 from .history.events import EVENT_SCHEMA_VERSION, EventStream
 from .schemas.common import Base
 
@@ -1022,6 +1023,19 @@ def tail_events(path: str | Path, offset: int = 0, *, inode: int | None = None,
                      skipped_bytes=start - asked)
 
 
+def _replace(tmp: Path, target: Path) -> None:
+    """``os.replace`` for a file another process may be reading.
+
+    Windows refuses to replace a file while any reader has it open, with
+    ``PermissionError``, and Python opens no file in the sharing mode that
+    would allow it.  A watcher polls these files, so its read of a few
+    milliseconds could end the recording or make the watched process's own
+    save raise (WP-2391).  The refusal is retried for half a second, and one
+    that outlasts that is the caller's to see.  POSIX never refuses for this.
+    """
+    _once_closed(lambda: os.replace(tmp, target))
+
+
 def request_cancel(run_dir: str | Path, *, who: str) -> Path:
     """Ask the fit writing ``run_dir`` to stop. Returns the file written.
 
@@ -1048,7 +1062,7 @@ def request_cancel(run_dir: str | Path, *, who: str) -> Path:
     payload = {"request": CANCEL_REQUEST, "who": who, "t": time.time()}
     tmp = path.with_name(CANCEL_FILE + ".tmp")
     tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    _replace(tmp, path)
     return path
 
 
@@ -1435,6 +1449,11 @@ class RunRecorder(EventStream):
         (:func:`liveness_of`) without any heartbeat contract. Failing to take
         it is not an error: a caller who pointed two fits at one directory gets
         the pid fallback instead, which is weaker and still true.
+
+        It is asked for a few times, because a reader's probe
+        (:func:`_probe_lock`) holds a shared lock for microseconds.  One that
+        fell between the open and the first try cost the run its lock, and the
+        run then read as abandoned until it ended (WP-2391).
         """
         try:
             # by name, so JupyterLite's empty fcntl mock reads as Windows (WP-1966)
@@ -1443,12 +1462,15 @@ class RunRecorder(EventStream):
             return
         fh = open(self.dir / LOCK_FILE, "w", encoding="utf-8",
                   newline="\n")
-        try:
-            flock(fh.fileno(), LOCK_EX | LOCK_NB)
-        except OSError:
-            fh.close()
-            return
-        self._lock_fh = fh
+        for _ in range(5):
+            try:
+                flock(fh.fileno(), LOCK_EX | LOCK_NB)
+            except OSError:
+                time.sleep(0.002)
+            else:
+                self._lock_fh = fh
+                return
+        fh.close()
 
     def _default_label(self) -> str:
         """What a run is called when nobody named it.
@@ -1482,12 +1504,16 @@ class RunRecorder(EventStream):
         while it is being replaced and a torn read would lose the run's
         progress for that poll. The reader survives a broken sidecar anyway;
         this costs one syscall and means it never has to.
+
+        Windows refuses the rename while a reader has the file open, so it is
+        tried again until the reader lets go.  Failing it once stopped the
+        recording for the rest of the run.
         """
         self._status["heartbeat"] = time.time() if now is None else now
         payload = {k: v for k, v in self._status.items() if v is not None}
         tmp = self.dir / (STATUS_FILE + ".tmp")
         tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
-        tmp.replace(self.dir / STATUS_FILE)
+        _replace(tmp, self.dir / STATUS_FILE)
 
     # -- stopping (WP-1405) ------------------------------------------------
 
@@ -1695,6 +1721,21 @@ class RunRecorder(EventStream):
             self._write_status()
         except BaseException as exc:
             self._latch(exc, "writing a stage snapshot")
+
+    def write_series(self, part: str, *args, **kwargs) -> None:
+        """A part of a series' own record: ``viz.series_files``'s ``write_<part>``.
+
+        A run inside a project keeps no curves (that module's docstring).
+        """
+        if self.error is not None:
+            return
+        try:
+            from .viz import series_files
+            if part != "result":
+                kwargs["curves"] = project_of(self.dir) is None
+            getattr(series_files, f"write_{part}")(self.dir, *args, **kwargs)
+        except BaseException as exc:
+            self._latch(exc, f"writing the series' {part}")
 
     def write_summary(self, result) -> None:
         """WP-1302's termination view, once, after the result exists.

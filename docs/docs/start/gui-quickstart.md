@@ -92,7 +92,7 @@ The graphs have four tabs:
 | `Background` | the background on its own, with the band it may move in |
 | `Structure` | the refined cell in 3D |
 
-The model has four tabs:
+The model has five tabs:
 
 | Tab | Holds |
 |---|---|
@@ -100,15 +100,20 @@ The model has four tabs:
 | `Interactive` | sliders that move a value and show the pattern before you apply it |
 | `Plan` | the stages a fit runs, and what each one frees |
 | `Text` | the whole project as one editable text document |
+| `Agent` | your coding agent's work on this project, and your notes to it |
 
 Under the model is the action bar, with `Refine`. Under everything is the
-status bar. Its left end is the `Console` button, which opens the bottom panel.
+status bar. The button at its left end, `>_`, opens the bottom panel.
 That panel has three tabs: `Console`, the log of what ran; `History`, every
 state the refinement has passed through; and `Report`, what the package says
 about the last fit.
 
 Each tab strip ends in a `?`. It opens a short note on the tab that is up, with
-a link to the section of this manual about it.
+a link to the section of this manual about it. Rest the pointer on any button,
+and a tooltip says what it does and which key does the same.
+
+In a narrow window the graphs sit above the model, and the tabs become a column
+of icons at the left. Each icon's tooltip names its tab.
 
 ## Run the fit
 
@@ -165,8 +170,8 @@ curve adds up the misfit from left to right, so a flat stretch contributed
 nothing and a step is where the fit is bad. It shows where the worst misfit is,
 which no single number can.
 
-Then press the count at the right of the status bar, such as `2 findings`. It
-opens the Report tab. The Report states what the package is prepared to say
+Then press the count at the right of the status bar, a warning triangle and a
+number. It opens the Report tab. The Report states what the package is prepared to say
 about this fit, and it is built to refuse a confident wrong answer: where two
 explanations fit the misfit equally well it says so and names both, instead of
 picking one. [](../concepts/report.md) is the full account of what those

@@ -5,9 +5,9 @@ workflow is for, and the handful of things about it that the screen cannot say
 about itself.
 
 The [GUI tutorial](../start/gui-quickstart.md) runs one fit and reads it.
-Read this page beside the app. Most controls carry
-their own explanation. A tooltip says what a button does, with its key on a
-second line. A dotted underline means a definition is one click away, and the
+Read this page beside the app. Every control has a
+tooltip, on a short hover or from the keyboard. It says what the control does,
+with its key on a second line. A dotted underline means a definition is one click away, and the
 popover it opens is generated from the same help corpus as the
 [parameter map](parameters.md) and the [diagnostic codes](diagnostics.md). Each
 tab strip ends in a `?`, which opens a short note on the tab that is up. Its
@@ -21,25 +21,26 @@ A bar along the top, the graphs on the left, the model on the right, a bottom
 panel under both, and a status bar along the foot.
 
 - The top bar holds the two panel toggles, the workflow menu, the project's
-  name with its File menu, the [`Agent` menu](#an-agents-proposals), and Settings.
+  name with its File menu, and Settings.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
   `Pattern`, `Trends` and `Map`.
-- The model shows four tabs in the Refinement workflow, `Parameters`,
-  `Interactive`, `Plan` and `Text`, with the action bar under them. Another
-  workflow replaces them with its steps.
+- The model shows `Parameters`, `Interactive`, `Plan`, `Text` and
+  [`Agent`](gui-agent.md) in the Refinement workflow, over the action bar.
+  Another workflow replaces them with its steps.
 - The bottom panel holds `Console`, `History` and `Report`. It opens hidden.
   The button at the right of its tabs maximises it over the graphs and the
   model, and restores it. `Refine` stays in reach.
-- The status bar's left end is the `Console` button, then the run in flight
-  with `Stop`, or what the last run did. Its right end counts the last fit's
-  findings, and reads values off the plot while the pointer is over one.
+- The status bar starts with `>_`, which opens the bottom panel, then the run in
+  flight with `Stop`, or what the last run did. Its right end
+  counts the last fit's errors and warnings, and reads values off the plot under
+  the pointer.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
 
-`⌘1` hides or shows the graphs, `⌘2` the model and `⌘J` the bottom panel
-(`Ctrl` off a Mac). One of the graphs and the model always stays, so the toggle
+`⌘B` hides or shows the graphs, `⌥⌘B` the model and `⌘J` the bottom panel.
+One of the graphs and the model always stays, so the toggle
 of the last one showing is disabled. What is hidden or maximised is not kept.
 The width of the model and the height of the bottom panel are kept with the
 project, and double-clicking a sash resets it. The model opens wide enough for
@@ -54,6 +55,9 @@ Below an 817 px window the graphs and the model cannot both meet their floors,
 the model below, and the sash then drags up and down. The floors follow
 Settings' density: at Reading the window stacks below 856 px, and at Compact
 below 777 px.
+
+A stacked window has the tabs as icons down its left side, the graphs' first. A
+click on the current icon hides its panel. If short too, it shows one panel.
 
 [The GUI's menus and action bar](gui-menus.md) covers the top bar, its
 File menu and Settings, and the action bar under the model.
@@ -867,7 +871,7 @@ Branching turns that into an experiment you can run twice:
 ## Report
 
 The `FitReport` rendered, in the bottom panel. The count at the right of the
-status bar, such as `2 findings`, is the last fit's errors and warnings plus
+status bar is the last fit's errors and warnings, each beside its symbol, plus
 what reading the project found, and a click on it opens this tab.
 [](../concepts/report.md) is what the statements mean; five things about this
 tab will otherwise be misread.

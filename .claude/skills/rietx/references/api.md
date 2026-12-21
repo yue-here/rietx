@@ -176,7 +176,7 @@ None nests inside another. An `rx.IndexingResult` carries no `cell` key by desig
 - `rx.replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementResult` — Recompute the curves and statistics of a recorded node.
 - `rx.Project(path: str | Path, doc: ProjectDoc, data: PatternData, refinement: Refinement, data_diagnostics: list[Diagnostic] | None = None, history_diagnostics: list[Diagnostic] | None = None)` — A refinement session stored on disk, which you can open and save.
 - `rx.Project.create(path: str | Path, *, pattern: str | Path, structure: Structure | None = None, instrument: Instrument, mode: Mode = 'rietveld', plan: Any = None, two_theta_limits: tuple[float, float] | None = None, excluded_regions: list[tuple[float, float]] | None = None, reader_options: dict[str, Any] | None = None, ui: dict[str, Any] | None = None, backend: str = 'numpy', solver: str = 'lm') -> Project` — Create a project directory around a pattern file and a model.
-- `rx.Project.open(path: str | Path, *, backend: str = 'numpy', solver: str = 'lm') -> Project` — Open an existing project, resuming at the history head.
+- `rx.Project.open(path: str | Path, *, backend: str = 'numpy', solver: str = 'lm', read_only: bool = False) -> Project` — Open an existing project, resuming at the history head.
 - `rx.Project.save()` — Rewrite `project.json`.
 - `rx.CancelToken()` — A thread-safe "stop asking for evaluations" flag.
 

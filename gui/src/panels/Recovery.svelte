@@ -67,9 +67,9 @@
     <p>{offerText(draft, savedUtc)}</p>
     {#if moved}<p class="muted">{movedText(draft)}</p>{/if}
     <footer>
-      <button type="button" class="ghost" onclick={ondiscard}>Discard</button>
+      <button type="button" class="ghost" onclick={ondiscard} title="Delete the saved edits">Discard</button>
       <!-- svelte-ignore a11y_autofocus -->
-      <button type="button" autofocus onclick={onrestore}>Restore</button>
+      <button type="button" autofocus onclick={onrestore} title="Put the edits back, still unapplied">Restore</button>
     </footer>
   </div>
 </div>
