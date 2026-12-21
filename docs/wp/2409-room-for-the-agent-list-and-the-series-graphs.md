@@ -1,6 +1,6 @@
 # WP-2409 — room for the agent list and the series graphs, and an agent that has gone
 
-Milestone: agent-access · Status: 🔄 2026-12-21 — item 4 fixed and items 1-2 re-measured (PR #2445); items 1-3 wait on the maintainer's visual ruling
+Milestone: agent-access · Status: 🔄 2026-12-21 — items 1a, 1b and 3 built (PR #2446), waiting on the maintainer's look at the pictures; item 2 open
 Depends on: 2408 soft (found in the same trial)
 Priority: P3 2026-12-20 — each costs a person a drag or a wrong reading, never a number; the maintainer put the list height to a later session
 
@@ -105,6 +105,40 @@ The defects WP-2408 fixed.
 ```
 
 ## Handover log
+
+- **2026-12-21** (the build) — The three designs the maintainer approved on 2026-12-21 are
+  built, in PR #2446, and wait for his look at the pictures before merge. A stacked window too
+  short for both panes now shows one, and the top bar's toggles switch between them. At
+  800 × 800 with the Console open the Agent list no longer shrinks to 47 px: the graphs show,
+  and the status bar names the waiting proposal. A waiting row scrolled out of the list is
+  named there too. After a minute without news the head says how old its words are. Item 2,
+  the series split under `--watch`, is not covered by the ruling and is untouched.
+  - *Done.* Item 1a (`lib/resize.ts:frameShort`, `MODEL_MIN_HEIGHT_BY_DENSITY`, Frame's
+    `short`/`shortPick`), item 1b (AgentPanel measures each waiting row's buttons against the
+    list; Frame's `agentHidden`), item 3 (`agent.ts:heardAge`, a 5 s page clock). STYLE.md
+    § Layout and panels has the three rules, tagged with the ruling and what is inferred.
+    Built by two lanes; this session read both diffs and committed them.
+  - *Review page.* https://github.com/yue-here/rietx-review/blob/096bb262e6274122a7ecfdfde89853687072169c/2409/README.md
+    Before (`main`) and after, whole windows, at 800 × 800 (Console shut and open), 800 × 1135
+    and 968 × 1135, plus the switch and the out-of-view case.
+  - *Inferred, shown on the page for his eye.* The graphs show first in a short window (the
+    model is the side panel, as for width, WP-2231). The person's last pick while short is
+    kept. The model's height floor is measured at the narrowest stacked width: 405 px at the
+    default density, so a wide stacked window switches about 110 px earlier than it must. The
+    floor also holds outside the short case, so 800 × 800 with the Console shut splits 330 /
+    405 px where it split 367 / 367. The age is added to "working" and "read" only, in whole
+    minutes then hours. A comma joins it, under the 2026-12-09 rule against centre dots: the
+    brief's example had a dot. A click on the out-of-view words scrolls the row into view.
+  - *Found, not fixed.* At 800 px the status bar cuts its findings count to "indi" whenever
+    the agent's words show: `.run` takes up to 50 % and `.offered` up to 45 %. `main` does the
+    same with the Agent tab off screen; this branch shows the words more often. It is a layout
+    choice, put to the maintainer as question 2 on the page (lean: the agent's words give way).
+  - *Measured.* `[dev]` venv plus playwright, macOS arm64, after rebasing onto main at #2445's
+    merge: the WP's acceptance browser files plus `test_gui_dist.py` and
+    `test_gui_style_guide.py`, 94 passed (68 before the build in the three acceptance files);
+    vitest 1237 passed; svelte-check clean. Fast suite: see the PR.
+  - *Next.* The maintainer looks at the page. Then build his answer to question 2 if he picks
+    A or B, decide item 2's fate (question 3), and merge #2446.
 
 - **2026-12-21** — An agent can now find the person's window while a
   `rietx gui --watch` window is open beside it. Before this, `attach()` counted a watch window
