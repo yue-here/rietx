@@ -100,16 +100,16 @@ def test_an_exact_cell_is_kept_bit_for_bit_and_a_second_reading_moves_nothing(gr
 
 # -- the read metric is the group's to round-off; the stated one was not -----------------
 
-@pytest.mark.parametrize("symbol, name, drift", [("P 63/m m c", "b", 5e-6),
+@pytest.mark.parametrize("symbol, name, amount", [("P 63/m m c", "b", 5e-6),
                                                  ("P 63/m m c", "gamma", 5e-4),
                                                  ("P m -3 m", "c", 5e-6)])
-def test_the_read_metric_is_invariant_and_the_stated_one_is_not(symbol, name, drift):
+def test_the_read_metric_is_invariant_and_the_stated_one_is_not(symbol, name, amount):
     cell = HEX if symbol.startswith("P 6") else (5.0, 5.0, 5.0, 90.0, 90.0, 90.0)
-    stated = metric(moved(cell, name, drift))
+    stated = metric(moved(cell, name, amount))
     rots = M.rotations_of(gemmi.SpaceGroup(symbol))
     assert drift(stated, symbol) > 1e-10                                 # positive arm
     for group in (gemmi.SpaceGroup(symbol), listed(symbol)):
-        read, reading = M.read_stated_cell(group, moved(cell, name, drift), where="cell=")
+        read, reading = M.read_stated_cell(group, moved(cell, name, amount), where="cell=")
         assert reading.how in ("ties", "projection")
         assert M.metric_drift(read, rots) <= M.METRIC_ROUNDOFF / 10
 
@@ -160,22 +160,22 @@ def test_a_symbol_and_its_own_operation_list_accept_and_refuse_alike(symbol):
     symbolic, operations = gemmi.SpaceGroup(symbol), listed(symbol)
     seen = set()
     for name in names:
-        for drift in DRIFTS["length" if NAMES.index(name) < 3 else "angle"]:
-            c = moved(cell, name, drift)
+        for amount in DRIFTS["length" if NAMES.index(name) < 3 else "angle"]:
+            c = moved(cell, name, amount)
             verdict = _accepts(symbolic, c)
-            assert _accepts(operations, c) == verdict, (name, drift)
+            assert _accepts(operations, c) == verdict, (name, amount)
             seen.add(verdict)
     assert seen == {True, False}                     # both sides of the band were reached
 
 
-@pytest.mark.parametrize("symbol, name, drift", [("P 63/m m c", "b", 5e-6),
+@pytest.mark.parametrize("symbol, name, amount", [("P 63/m m c", "b", 5e-6),
                                                  ("P 63/m m c", "gamma", 5e-4),
                                                  ("P m -3 m", "c", 5e-6),
                                                  ("R -3 m:R", "gamma", 5e-4)])
-def test_a_symbol_and_its_own_list_give_one_count(symbol, name, drift):
+def test_a_symbol_and_its_own_list_give_one_count(symbol, name, amount):
     cell, site, _ = FAMILIES[symbol]
     exact = absences(symbol, site, lattice(*cell), d_min=2.0)
-    c = lattice(*moved(cell, name, drift))
+    c = lattice(*moved(cell, name, amount))
     assert absences(symbol, site, c, d_min=2.0) == exact
     assert absences(listed(symbol), site, c, d_min=2.0) == exact
 
