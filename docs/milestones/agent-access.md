@@ -38,7 +38,7 @@ out of it.
 
 | Piece | What it builds | WP |
 |---|---|---|
-| 1 Watch | the GUI as a live viewer of a project an agent is refining, refinement switched off | 2391 |
+| 1 Watch | the GUI as a live viewer of a project an agent is refining, refinement switched off | [2391](../wp/2391-the-gui-as-a-live-viewer.md) |
 | 2 Offer | a script finds the open window, reads its fit, works in a copy and offers the result as a branch | [2390](../wp/2390-an-agent-offers-its-work-to-an-open-window.md) |
 | 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | [2401](../wp/2401-an-attached-agent-reads-what-the-person-is-looking-at.md) (what the person looks at), [2402](../wp/2402-a-proposal-names-the-agent-that-made-it.md) (which agent proposed) |
 | 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
@@ -227,6 +227,17 @@ He took each recommendation put to him:
 - the Approval or Auto menu sits at the head of the Agent tab;
 - the names are `working`, `finish_without_proposal`, `wait_for_reply`, `Reply`, `unread`, `title`
   and `project_settings`, the last on `propose` and on `Proposal`.
+
+### What he chose on the viewer
+
+On 2026-12-20 he answered the four questions on WP-2391's pictures with "Yes to all", taking each
+lean put to him:
+
+- a series writes each pattern's values and curves beside its run record, at the cost recorded in
+  [WP-2391](../wp/2391-the-gui-as-a-live-viewer.md) § Answered by the maintainer;
+- a series inside a project records its values and no curves;
+- the option is `--watch`, for a project or a folder;
+- the watching window's top bar is tinted and starts with an eye and the word Watching.
 
 ### Settled by Claude
 

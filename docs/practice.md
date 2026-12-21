@@ -3388,6 +3388,17 @@ damage in the middle. SQLite's WAL is read up to its first bad record, and Level
 tail, both without a word. RocksDB lets the caller choose between the two. journald keeps the
 damaged file under another name.
 
+On Windows a file that a reader holds open cannot be replaced. The rename fails with "access
+denied", because Python's `open` does not let another process delete or rename the file. With a
+reader polling as fast as it could, 153 of 244 renames tried once failed, and none failed when each
+was tried 20 times 10 ms apart (measured 2026-12-20, Windows 11, Python 3.12). Git for Windows
+retries a failed rename or delete after a short wait (recall). rietx tries again for a fraction of a
+second wherever another process may be reading the file: the claim, the theme setting, and a run's status, snapshot
+and stop request (`_writer._once_closed`; WP-2397). A venv's `python.exe` on Windows is a launcher
+that starts the interpreter as a second process, so a parent's `Popen.pid` is not the
+`os.getpid()` a claim records. Killing the launcher kills the interpreter too (measured the same
+day).
+
 ### Practice adds up to
 
 - A file names the holder and an OS lock dies with it. Neither alone is enough.
@@ -3400,6 +3411,26 @@ damaged file under another name.
   says what it dropped, Redis, makes it one.
 
 rietx follows all five (WP-2397).
+
+## Watching a refinement another process runs
+
+Surveyed 2026-12-19 for WP-2391: a window that shows a live view of work another process does.
+The questions were who may write, when the view stops following, and how the mode is shown.
+
+| Program | Following | Coming back to live | Who may write | Status |
+|---|---|---|---|---|
+| Grafana Explore, live tail | scrolling up or Pause stops the view | Resume | the view never writes | checked (manual) |
+| VS Code Live Share | a guest follows the host on joining; editing, moving the cursor or opening another file stops it | a click on the participant | depends on the session's access | checked (manual) |
+| Figma, observation mode | follows the presenter | leave with "Stop following", at the top of the canvas | both | checked (manual); what a canvas click does was not confirmed |
+| HDF5, single writer and multiple readers | a reader calls `refresh` | — | one writer; readers open with `swmr=True` in mode `r` | checked (manual) |
+| COMSOL | plots while solving; Stop returns the current approximation | — | one process | checked (manual) |
+| `less +F`, `tail --follow`, `kubectl --watch`, `gh run watch` | to the end of the file or the run | `F` again in `less` | the view never writes | recall |
+
+What they agree on. A view follows until the person looks elsewhere, and one control follows again.
+New lines keep arriving in the meantime. One process writes and every other one opens for reading.
+
+No refinement program was found that shows a run another process is doing. The search covered this
+file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
 
 ## Sources
 
@@ -3521,6 +3552,9 @@ Tests an agent writes for its own code (WP-2374, read 2026-12-16):
 - Abstract only: https://arxiv.org/abs/2610.35297 (its HTML page returned 404)
 - Search excerpts only, none read: arXiv:2607.05031; arXiv:2312.13010; arXiv:2501.12862; arXiv:2402.13521; Knight & Leveson (1986), doi 10.1109/TSE.1986.6312924; Kanewala & Bieman (2014), arXiv:1804.01954; the Claude Opus 4 and Sonnet 4 system card; Beck's newsletter; dev.to/chrisships
 
+Watching a refinement another process runs (WP-2391, read 2026-12-19):
+
+- https://docs.aws.amazon.com/grafana/latest/userguide/v9-explore-logs.html ; https://grafana.com/docs/grafana/v9.4/explore/logs-integration ; https://learn.microsoft.com/en-us/visualstudio/liveshare/use/coedit-follow-focus-visual-studio ; https://help.figma.com/hc/en-us/articles/360040322673 ; https://docs.h5py.org/en/3.9.0/swmr.html ; https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_ref_solver.36.111.html
 A second writer (WP-2397, read 2026-12-20, through a page fetcher):
 
 - `jupyterlab/jupyterlab` `packages/docregistry/src/context.ts`; https://jupyterlab-realtime-collaboration.readthedocs.io ; `marimo-team/marimo` pull request 9746; `microsoft/vscode` `src/vs/platform/files/common/fileService.ts`, `windowsFinder.ts`, `textFileSaveErrorHandler.ts`, issue 47926

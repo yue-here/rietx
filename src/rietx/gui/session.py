@@ -588,7 +588,10 @@ class GuiSession:
                 "project": (None if self.project is None
                             else str(Path(self.project.path).absolute())),
                 # another program has it, so this window only shows it (WP-2397)
-                "taken_over": stopped is not None and stopped["reason"] == "in_use"}
+                "taken_over": stopped is not None and stopped["reason"] == "in_use",
+                # what a `--watch` window follows, "project" or "folder";
+                # a window a person works in follows nothing (WP-2409)
+                "watching": None}
 
     # ------------------------------------------------------------------
     # uploads (WP-1014)
@@ -5602,7 +5605,15 @@ class GuiSession:
             raise GuiError("the note is empty", where=["text"])
         view = body.get("two_theta")
         if view is not None:
-            view = list(_pair(view, "two_theta"))
+            # a zoom's ends are pixel arithmetic (32.739999999999995); a
+            # thousandth of a degree is under any step a diffractometer takes
+            view = _pair(view, "two_theta")
+            if len(view) != 2 or not all(
+                    isinstance(v, (int, float)) and not isinstance(v, bool)
+                    and math.isfinite(v) for v in view):
+                raise GuiError(f"'two_theta' takes two numbers, got {list(view)!r}",
+                               where=["two_theta"])
+            view = [round(v, 3) for v in view]
         with self._cond:
             p = self._need_project()
             self._desk.send("note", len(p.history), text=text, two_theta=view,
@@ -6949,32 +6960,29 @@ def _validate(model, payload, where: str, context=None):
 _LEADING_PATH = re.compile(r"\b((?:phases|instrument)\.[\w.]*[\w])")
 
 
-def _manual_moves(before, after) -> dict[str, str] | None:
-    """Where each kept point of a manual background goes, old path → new path.
+def _entry_renames(refinement, instrument: Instrument, paths
+                   ) -> tuple[dict[str, str | None], set[str]]:
+    """Where each of ``paths`` goes when ``instrument`` replaces the working one.
 
-    ``None`` unless both backgrounds are manual (WP-2382). A height's path is
-    its point's place in 2θ order, so adding or deleting a point renumbers every
-    point after it, and a hold on ``h3`` would land on another point. The Background
-    graph adds or deletes one point an edit, and a move keeps its neighbours, so
-    a point is told by these two rules:
-
-    - the same number of points: point k is point k (a move, or a height typed);
-    - another number: a point is the one at the same 2θ, exactly, since every
-      point the edit did not touch is sent back as the server served it.
-
-    A point with no partner in the new list was deleted, and a new point with
-    none was added.
+    ``{old path: new path, or None}``, for the paths whose list entry the edit
+    renumbers or removes, and no other. A manual background's points, the extra
+    components and the peak equations name their entries by place, so adding or
+    deleting one renumbers those after it, and ``Refinement.edit`` carries each
+    hold, tie and free path by the same rule
+    (:func:`~rietx.crystallography.twins.entry_moves`, WP-2382): a point told by
+    its 2θ, exactly, since every point the edit did not touch is sent back as
+    the server served it, a peak equation by its target, a component by its
+    content. The set beside it holds those of ``paths`` whose entry the rule
+    cannot tell (``EntryMoves.unsure``), on which ``Refinement.edit`` refuses a
+    hold or a tie.
     """
-    if before.kind != "manual" or after.kind != "manual":
-        return None
-    old, new = list(before.two_theta), list(after.two_theta)
-    if len(old) == len(new):
-        pairs = {k: k for k in range(len(old))}
-    else:
-        at = {tt: j for j, tt in enumerate(new)}
-        pairs = {k: at[tt] for k, tt in enumerate(old) if tt in at}
-    return {f"instrument.background.h{k}": f"instrument.background.h{j}"
-            for k, j in pairs.items()}
+    from ..crystallography.twins import entry_moves, renumber_entry
+
+    moves = entry_moves(refinement.structure, refinement.structure,
+                        refinement.instrument, instrument)
+    unsure = {p for p in paths
+              if any(p == k or p.startswith(k + ".") for k in moves.unsure)}
+    return {p: q for p in paths if (q := renumber_entry(p, moves)) != p}, unsure
 
 
 def _register_arms(refinement, instrument: Instrument
@@ -7017,13 +7025,16 @@ def _register_arms(refinement, instrument: Instrument
     - ``ended``: every path whose old parameter the edit removed or
       redefined, where a pending edit typed against the old model no longer
       applies.
-    - ``hold`` and ``renamed`` (WP-2382): a manual background's point keeps
-      its identity across a renumbering (:func:`_manual_moves`). ``renamed``
-      maps each renumbered point's old path to its new one, so a client moves
-      its pending edits with it. Its old path is *ended* and its new one
-      *built*, as above, and ``hold`` lists the new paths of the points the
-      register held, held again after the edit. A held point stays out of
-      ``free`` and ``fix``, since a hold outranks a vary flag.
+    - ``hold`` and ``renamed`` (WP-2382): a manual background's point, an
+      extra component and a peak equation keep their identity across a
+      renumbering (:func:`_entry_renames`). ``renamed`` maps each renumbered
+      entry's old path to its new one, so a client moves its pending edits
+      with it. Its old path is *ended* and its new one *built*, as above, and
+      ``hold`` lists the new paths of the entries the register held, held
+      again after the edit. A held entry stays out of ``free`` and ``fix``,
+      since a hold outranks a vary flag. On an old model with no table the
+      edit carries the holds itself, and the release reads them in the new
+      numbering.
 
     Instrument paths only. A structure edit carries its holds through a
     renumbering of atoms (``Refinement.edit``, #1264), which a comparison by
@@ -7038,28 +7049,28 @@ def _register_arms(refinement, instrument: Instrument
     before, after = refinement.instrument.background, instrument.background
     rebased = (before.kind != after.kind
                or getattr(before, "breakpoints", None) != getattr(after, "breakpoints", None))
-    moves = _manual_moves(before, after)
-    renamed = {a: b for a, b in (moves or {}).items() if a != b}
     try:
         old = {e.path for e in ParameterTable(refinement.structure,
                                               refinement.instrument).entries}
     except ValueError:
-        release = sorted(h for h in refinement._user_holds if h.startswith("instrument.")
+        # the release runs after the edit, which has carried each hold to its
+        # entry's new path and dropped one on a removed entry, so it reads the
+        # holds in that numbering
+        moved, _ = _entry_renames(refinement, instrument, refinement._user_holds)
+        held = {moved.get(h, h) for h in refinement._user_holds} - {None}
+        release = sorted(h for h in held if h.startswith("instrument.")
                          and (h not in new
-                              or ((rebased or renamed)
-                                  and h.startswith("instrument.background."))))
+                              or (rebased and h.startswith("instrument.background."))))
         return release, [], [], release, True, [], {}
-    redefined: set[str] = set()
+    renames, unsure = _entry_renames(refinement, instrument, old)
+    redefined: set[str] = {p for p in renames if p in new}
     if rebased:
-        redefined = {p for p in old if p.startswith("instrument.background.")}
-    elif moves is not None:
-        # a manual background's height is redefined where its point is not the
-        # one that held the path before: deleted, added or renumbered
-        redefined = {p for p in old & new.keys()
-                     if p.startswith("instrument.background.h") and moves.get(p) != p}
+        redefined |= {p for p in old if p.startswith("instrument.background.")}
+    renamed = {p: q for p, q in renames.items() if q is not None}
     ended = (old - new.keys()) | redefined
     built = {p for p in new if p not in old or p in redefined}
-    release = sorted(refinement._user_holds & (ended | built))
+    # a hold on an entry the rule cannot tell is left for the edit to refuse
+    release = sorted((refinement._user_holds & (ended | built)) - unsure)
     hold = sorted(renamed[p] for p in refinement._user_holds if p in renamed)
     free = sorted(p for p in built if new[p].vary and p not in hold)
     declared = set(refinement._free_paths)
