@@ -92,11 +92,14 @@ goes red with the filter removed.
   stage and moves nothing by more than 0.01 esd.
 - [x] Manual: `reference/joint.md`, and the partition in `tests/api_surface.py`.
 - [x] Skill: the series reference's joint row.
-- [ ] Each declined verb is refused by name with its reason, as the parametric
-  milestone's row for this WP asks (`docs/milestones/parametric.md` § Acceptance):
-  `set_vary`, `run_stage`, `profile_interval`, `remove_variable` and `checkout`. Today
-  each raises Python's plain `AttributeError`. A test calls each. WP-2332's
-  `check_rigid_bodies` refusal is the shape to copy. (Added 2026-12-13.)
+- [x] `run_stage`, `profile_interval`, `remove_variable` and `checkout` are refused by
+  name with the reason, as the parametric milestone's row for this WP asks
+  (`docs/milestones/parametric.md` § Acceptance). A test calls each. WP-2332's
+  `check_rigid_bodies` refusal is the shape copied. (Added 2026-12-13, split 2026-12-21.)
+- [ ] `set_vary` gets the same answer, a refusal or a verb. It still raises Python's plain
+  `AttributeError`. **Waits on [WP-2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md)
+  / PR #2129**, which replaces the holds with a refine setting per parameter and takes the
+  joint fit after that. (Split from the task above, 2026-12-21.)
 - [x] `refit`'s restart stage runs at the last stage's `restraint_weight_scale` and
   `ftol`, as a single fit's warm refit does (`strategy/refit.py`). `StageResult`
   records neither weight, so the object keeps what it needs from the fit. A test
@@ -105,10 +108,14 @@ goes red with the filter removed.
 - [ ] A stage whose glob reaches a held coefficient's target reports the hold
   (`blocked_by_hold`, `HOLD_BLOCKED_PLAN`). Found 2026-11-20 and not re-measured since:
   reproduce it first, and check whether a single fit shares it. (Added 2026-12-13.)
-- [ ] `reference/joint.md` § Profile scan says `JointRefinement` "keeps no history and
-  has no `set_values` or `hold` verb". That has been false since PR #1643. Rewrite the
-  joint scan recipe around `set_values` and `hold`, and run it. Mike flagged it in
-  PR #2238, and its review left it here. (Added 2026-12-20.)
+  **Waits on WP-2341 / PR #2129.** Reproduced 2026-12-21; the measurement is in that
+  day's handover entry.
+- [x] `reference/joint.md` § Profile scan said `JointRefinement` "keeps no history and
+  has no `set_values` or `hold` verb", false since PR #1643. The sentence now says only
+  that it keeps no history. Mike flagged it in PR #2238. (Added 2026-12-20.)
+- [ ] Rewrite the joint scan recipe around the verb that keeps a row fixed, and run it.
+  **Waits on WP-2341 / PR #2129**, which decides that verb. (Split from the task above,
+  2026-12-21.)
 
 ### The survey (2026-11-17)
 
