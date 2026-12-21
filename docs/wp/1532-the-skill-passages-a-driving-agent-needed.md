@@ -65,7 +65,7 @@ pruned. The body sits at 16 981 of its 17 000 B budget, so no row went there;
 | # | row (issue #661) | placed | where |
 |---|---|---|---|
 | 1 | σ floor at 10⁻³ × median | declined: stale | `_floor_sigma` is gone; WP-1952 honours a stated σ and leaves σ ≤ 0 out of the fit, which the body row and root CLAUDE.md already say |
-| 2 | match another program's background order | reference | `diagnostics-projects.md`'s TOPAS mapping block, the `bkg` row (`model.background_terms`); the default `BackgroundChebyshev` still carries 4 terms (measured) |
+| 2 | match another program's background order | reference | the manual's TOPAS table (`docs/docs/switching/topas.md`, moved there from the skill in `83929ac6c`), the `bkg` row (`BackgroundChebyshev` with n terms); the default `BackgroundChebyshev` still carries 4 terms (measured) |
 | 3 | f′/f″ above 70 keV, `dispersion = None` | package output | the band refusal ends on `dispersion.OUT_OF_BAND_ESCAPE`, which also says no `DISPERSION_NEGLECTED` sizes the neglect out of band (WP-1925's silence); the "TOPAS zeroes above 30 keV" clause is declined (a claim from the program's own prose, and WP-1925's measurement) |
 | 4 | TCHZ bound box per preset | declined: placed | the `ProfileTCHZ` docstring states both boxes (PR #660, rewritten by WP-2002, which changed the boxes the issue quotes) |
 | 5 | two starts, two basins | no place | the paragraph moved to `judging.md` § 4b (WP-2008), which is at its size budget (14 200 B), so a sentence there is paid for by a cut in text this WP does not own; it stays in issue #661 |
@@ -73,7 +73,7 @@ pruned. The body sits at 16 981 of its 17 000 B budget, so no row went there;
 | 7 | reflection table without a fit | moved | WP-1947 (issue #1381) |
 | 8 | a coordinate `dof` reads 0 after a fit | package output | `help.py`'s `phases.*.atoms.*.dof.*` entry; measured: `dof.0` = 0.0 and `x` at the fitted value, one esd for both |
 | 9 | flattened background paths | declined: placed | `STAGE_PATH_UNKNOWN` already answers `instrument.background.chebyshev.c0` with "Did you mean 'instrument.background.c0'?" (measured) |
-| 10 | TOPAS-to-rietx mapping table | reference | `diagnostics-projects.md`, a block before the `RECIPE_*` family; `LP_Factor` maps to `model.lp_factor` and `to_structure(scale="rietx")`, which landed after the issue |
+| 10 | TOPAS-to-rietx mapping table | reference | the manual's TOPAS table (`docs/docs/switching/topas.md`, moved there from the skill in `83929ac6c`); `LP_Factor` maps to `instrument.polarization` |
 | 11 | `coverage.partial == False` is no proof | declined: placed | the `TOPAS_FEATURES_NOT_IMPORTED` row already says it (`unread_calls`, the silent bare keyword, after #651); the issue's "compare χ² with the file's `gof`" contradicts that row's "not comparable" and is not written |
 | 12 | `TOPAS_BLOCK_SKIPPED` suggestion | reference | one clause on the row: the refusal names the line to add (`_skipped_remedy`) |
 | 13 | origin-choice suffix | declined: placed | the `SPACE_GROUP_SETTING_ASSUMED` row says to write the suffix (`"F d -3 m:2"`), and the message quotes each setting's contents |
@@ -110,7 +110,8 @@ pruned. The body sits at 16 981 of its 17 000 B budget, so no row went there;
 ## Handover log
 
 - **2026-12-13** — round 2 of Yue's review (PR #1596). `diagnostics-projects.md` was
-  1 163 B over its WP-2008 budget: the TOPAS table is now 664 B added, 22 B left. Row 5
+  1 163 B over its WP-2008 budget, so the TOPAS mapping table left the skill for the manual's
+  TOPAS table (`83929ac6c`); the skill keeps only the `TOPAS_BLOCK_SKIPPED` clause. Row 5
   (two basins) has no place: its paragraph moved to `judging.md` § 4b, at its 14 200 B
   budget; milestone section moved to `docs/milestones/v1.14.md`.
 
@@ -136,8 +137,9 @@ pruned. The body sits at 16 981 of its 17 000 B budget, so no row went there;
   `test_docs_consistency`, `test_skill_claims`, `test_help` with the touched
   files): 412 passed, Mac. Canary on the workstation: 383 passed. Fast suite
   on the workstation: 14 853 passed, 280 skipped, 32 xfailed, 0 failed in 524 s on 8 cores (6.1 GB, 752 % CPU) at `0103adba7`, the code of this branch's head; the three added tests cost 0.00 s each. `tests.reader_output`: exit 0, unchanged.
-  Ruff clean. Skill caps: four references grew (+239, +1323 then +1.5 kB,
-  +352, +220 B), each far under budget.
+  Ruff clean. Skill caps at the 2026-12-21 merge, against `origin/main`:
+  `diagnostics-indexing.md` +239 B, `history.md` +380 B, `diagnostics-projects.md` 8 B smaller
+  (20 892 B of its 20 900 B budget).
   *Review*: a read-only review subagent (the runner may not run
   `/code-review`) found the FullProf leak of the escape, an isotope hint
   inventing `1O`/`3Fe`, "the same esd" wrong for a (x, 2x, ¼) site, and
