@@ -343,15 +343,16 @@ def _build_fap(data_dir: Path) -> StandardInputs:
     phase = structure.phases[0]
     phase.name = "fluorapatite"
     # the file's refine flags are not this standard's: the staged plan below
-    # frees parameters in order, and a stage's globs *add* to the free set
+    # frees parameters in order, so each is left to it (``None``; ``False``
+    # is a fix no stage frees, WP-2341)
     for name in ("a", "b", "c", "alpha", "beta", "gamma"):
         edge = getattr(phase.cell, name)
-        edge.vary = False
+        edge.vary = None
         if name in ("a", "b", "c"):
             edge.min = 1.0
     for atom in phase.atoms:
         for name in ("x", "y", "z", "occ", "biso"):
-            getattr(atom, name).vary = False
+            getattr(atom, name).vary = None
     phase.scale = _p(1e-3, min=0.0)
     phase.lor_size = _p(terms["LX"].degrees, min=0.0)
     phase.lor_strain = _p(terms["LY"].degrees, min=0.0)

@@ -4420,6 +4420,31 @@ class Refinement:
             self._head_id = node.id
         return hits, findings
 
+    def _free_again(self, paths: list[str]) -> list[str]:
+        """Put ``paths`` back in the plan's free set, as one ``set_vary`` node.
+
+        For the GUI's switch of a phase back to Rietveld (WP-2393), which
+        returns the rows a staged Pawley run left fixed to where the last
+        Rietveld fit left them.  That free state is the plan's, never a refine
+        setting (WP-2341, clause 8), so the models are untouched and a later
+        ``fit()`` stages them as before.  A path the table declines (fixed,
+        tied, locked) stays as it is.  Returns the paths freed, sorted; no
+        node is recorded when there are none.
+        """
+        self._before_write()
+        before = set(self._working_table().free_paths)
+        self._free_paths = list(dict.fromkeys([*self._free_paths, *paths]))
+        now = set(self._working_table().free_paths)
+        self._free_paths = [p for p in self._free_paths if p in now]
+        hits = sorted(now - before)
+        if hits and self.history is not None:
+            node = self.history.add(
+                parents=[self._head_id] if self._head_id else [],
+                action=NodeAction(kind="set_vary", turn_on=hits),
+                state=self.snapshot())
+            self._head_id = node.id
+        return hits
+
     def _refuse_unknown_literals(self, globs, table: ParameterTable | None = None
                                  ) -> None:
         """Raise on every literal among ``globs`` the model lacks (WP-1951).

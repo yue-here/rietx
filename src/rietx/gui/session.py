@@ -2454,7 +2454,8 @@ class GuiSession:
 
         * the ticks a staged Pawley run took off, from the last step where the
           phase was fitted from its structure, as a ``set_vary`` node when any
-          is missing;
+          is missing.  They return to the plan's free set, as the Rietveld fit
+          left them, and no row's refine setting changes (WP-2341);
         * the structure an Adopt replaced, when this phase is a cell with no
           atoms: every phase of the last step whose phases all have atoms, with
           their own cells.  Phases added since follow them.  The instrument and
@@ -2521,9 +2522,11 @@ class GuiSession:
             rows = {row.path: row for row in r.parameters(mode="rietveld")}
             lost = [path for path in ticked if path in rows
                     and rows[path].refinable and not rows[path].held
-                    and not rows[path].vary]
+                    and not rows[path].free]
             try:
-                return sorted(r.set_vary(lost, True)) if lost else []
+                # the plan's free state, which the Pawley run changed; the
+                # rows' refine settings are the caller's and stay (WP-2341)
+                return r._free_again(lost) if lost else []
             except ValueError as exc:  # pragma: no cover - rows filtered above
                 raise GuiError(str(exc), where=lost) from None
 
@@ -7231,7 +7234,7 @@ def _redeclare_variable(ref, name: str, value: float, lo: float, hi: float) -> l
     ``add_variable`` in one Apply.  ``remove_variable`` refuses while a tie
     reads the variable and drops a tie onto it, so every such tie is
     released first and declared again after, in the form it was stored in;
-    the variable keeps its free flag and unit.  The value is ``value``, the
+    the variable keeps its refine setting and unit.  The value is ``value``, the
     one the Apply leaves it at.  Every step is a history node, so the record
     says what happened.  Returns the calls, for the console.
     """
@@ -7251,12 +7254,13 @@ def _redeclare_variable(ref, name: str, value: float, lo: float, hi: float) -> l
     ref.add_variable(name, value, vary=prm.vary, min=lo, max=hi, unit=prm.unit)
     bounds = "".join(f", {k}={v!r}" for k, v in (("min", lo), ("max", hi))
                      if math.isfinite(v))
-    calls.append(f'ref.add_variable("{name}", {value!r}'
-                 f'{", vary=True" if prm.vary else ""}{bounds})')
+    # the declaration carries the variable's refine setting, which
+    # ``set_vary`` writes (WP-2341), so a fixed one says ``vary=False``
+    setting = "" if prm.vary is None else f", vary={prm.vary}"
+    calls.append(f'ref.add_variable("{name}", {value!r}{setting}{bounds})')
     if vary != next(r.vary for r in ref.parameters() if r.path == path):
-        # ``set_vary`` does not write the declaration, so the flag can differ
-        # either way: freed after it was declared (the removal took it out of
-        # the free set), or fixed after a ``vary=True`` declaration
+        # a guard: the setting is the declaration's own, so the two agree
+        # unless a rule the table holds read it otherwise
         ref.set_vary(path, vary)
         calls.append(f'ref.set_vary("{path}", {vary})')
     for target, spec in ([(path, own)] if own is not None else []) + sorted(readers.items()):

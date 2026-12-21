@@ -591,7 +591,7 @@ def test_a_profile_holds_the_project_between_its_refits(rex, other, monkeypatch)
         return result
 
     monkeypatch.setattr(rx.Refinement, "run_stage", then_asked)
-    path = next(r.path for r in project.parameters() if r.vary)
+    path = next(r.path for r in project.parameters() if r.free)
     project.refinement.profile_interval(project.data, path)
     assert len(said) > 1
     assert all(s != "ok" and s[1] == "PROJECT_IN_USE" for s in said)

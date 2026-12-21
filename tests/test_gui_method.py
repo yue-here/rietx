@@ -170,7 +170,7 @@ def test_a_round_trip_moves_no_atom_and_returns_to_the_rietveld_answer(opened, f
     first = _rows(session)
     esd = session.project.history[session.project.refinement._head_id].metrics.stderr
     atoms, plan = _atoms(session), session.project.doc.plan
-    ticked = {p for p, r in first.items() if r.vary
+    ticked = {p for p, r in first.items() if r.free
               and (".atoms." in p or p == "phases.0.scale")}
     assert len(ticked) == 8
 
@@ -180,15 +180,15 @@ def test_a_round_trip_moves_no_atom_and_returns_to_the_rietveld_answer(opened, f
     assert session.project.doc.mode == "rietveld"
     _run(session)
     assert _atoms(session) == atoms
-    assert not any(_rows(session)[p].vary for p in ticked)
+    assert not any(_rows(session)[p].free for p in ticked)
 
     out = _switch(session, "rietveld")
     assert out["restored_from"] is None and set(out["ticks"]) == ticked
     assert _atoms(session) == atoms
-    assert {p for p, r in _rows(session).items() if r.vary} >= ticked
+    assert {p for p, r in _rows(session).items() if r.free} >= ticked
     # the Together run refines exactly the ticked rows
     assert _run(session, TOGETHER)["moves"]["n_free"] == sum(
-        r.vary for r in first.values())
+        r.free for r in first.values())
     _run(session)
     assert session.project.doc.plan == plan
     second = _rows(session)
@@ -204,7 +204,7 @@ def test_a_switch_with_the_ticks_still_on_commits_one_node(opened, fitted):
     free = session.params()["n_free"]
     _switch(session, "pawley")
     # the stored ticks stay, and no count calls them free
-    assert _rows(session)["phases.0.scale"].vary
+    assert _rows(session)["phases.0.scale"].free
     assert session.params()["n_free"] == free - 8
     out = _switch(session, "rietveld")
     assert out["ticks"] == [] and len(session.project.history) == n + 2
@@ -218,7 +218,11 @@ def test_a_row_held_since_is_not_ticked_again(opened, fitted):
     session = opened(fitted)
     ref = session.project.refinement
     _switch(session, "pawley")
+    # untick the displacements and leave them to the plan, then fix one
+    # (WP-2341: ``False`` is a fix, so a row unticked but not fixed is one
+    # set ``False`` and back to ``None``)
     ref.set_vary("phases.0.atoms.*.biso", False)
+    ref.set_vary("phases.0.atoms.*.biso", None)
     ref.hold("phases.0.atoms.0.biso")
     out = _switch(session, "rietveld")
     assert out["ticks"] == [f"phases.0.atoms.{j}.biso" for j in range(1, 7)]
@@ -233,7 +237,7 @@ def test_switching_back_after_an_adopt_restores_the_structure(opened, fitted):
     ref = session.project.refinement
     before, source = ref.structure.model_copy(deep=True), ref._head_id
     ticked = {p for p, r in _rows(session).items()
-              if r.vary and p.startswith("phases.")}
+              if r.free and p.startswith("phases.")}
     adopted = _adopt(session)
     assert adopted["mode"] == "pawley"
     assert session.project.doc.mode == "rietveld"
@@ -252,7 +256,7 @@ def test_switching_back_after_an_adopt_restores_the_structure(opened, fitted):
     assert ref.structure.model_dump() == before.model_dump()
     assert ref.instrument.model_dump() == instrument
     assert {p for p, r in _rows(session).items()
-            if r.vary and p.startswith("phases.")} >= ticked
+            if r.free and p.startswith("phases.")} >= ticked
 
 
 def test_a_phase_added_after_the_adopt_stays_when_the_structure_returns(
@@ -553,13 +557,16 @@ def test_a_refusal_part_way_leaves_everything_as_it_was(opened, fitted, monkeypa
 
     session = opened(fitted)
     session.project_patch({"mode": "pawley"})
+    # unticked and left to the plan, so the switch back ticks it again
+    # (WP-2341: ``False`` alone would fix it, and a fixed row is not ticked)
     session.project.refinement.set_vary("phases.0.scale", False)
+    session.project.refinement.set_vary("phases.0.scale", None)
     before = _state(session)
 
     def refuse(self, *a, **k):
         raise ValueError("refused for the test")
 
-    monkeypatch.setattr(Refinement, "set_vary", refuse)
+    monkeypatch.setattr(Refinement, "_free_again", refuse)
     monkeypatch.setattr(method_mod, "ticks", lambda *a, **k: ["phases.0.scale"])
     _refused(lambda: _switch(session, "rietveld"), where=["phases.0.scale"])
     assert _state(session) == before

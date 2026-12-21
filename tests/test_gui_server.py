@@ -4117,7 +4117,7 @@ def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
 
     run({"kind": "fit"})
     for row in project.parameters():
-        if row.vary:
+        if row.free:     # what the fit left free (WP-2341: ``vary`` is the setting)
             project.refinement.set_vary(row.path, False)
     project.refinement.set_vary("phases.*.atoms.*.dof.*", True)
     before = {r.path: r.value for r in project.parameters()}
@@ -6549,7 +6549,8 @@ def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_
     assert after == before
     calls = payload["changed"]["variables"]["Bm"]["calls"]
     assert calls[1:3] == ['ref.remove_variable("Bm")',
-                          'ref.add_variable("Bm", 0.5, min=0.0, max=3.0)'], calls
+                          # the tick above set it to refine (WP-2341)
+                          'ref.add_variable("Bm", 0.5, vary=True, min=0.0, max=3.0)'], calls
 
     head = ref._head_id
     status, payload = client.patch("/api/params", {
@@ -6600,7 +6601,8 @@ def test_typed_names_land_with_the_rest_of_the_apply(blank, tmp_path, pattern_fi
     assert (atom.label, atom.species) == ("B2", "C")
     rows = {r["path"]: r for r in out["parameters"]}
     assert rows[biso]["tie"]["user"] and rows[biso]["value"] == pytest.approx(0.41)
-    assert "phases.0.atoms.1.occ" in project.refinement._user_holds
+    # the hold is the atom's own refine setting, ``False`` (WP-2341)
+    assert atom.occ.vary is False
 
 
 @pytest.mark.parametrize("field, text, says", [
