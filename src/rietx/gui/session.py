@@ -588,7 +588,10 @@ class GuiSession:
                 "project": (None if self.project is None
                             else str(Path(self.project.path).absolute())),
                 # another program has it, so this window only shows it (WP-2397)
-                "taken_over": stopped is not None and stopped["reason"] == "in_use"}
+                "taken_over": stopped is not None and stopped["reason"] == "in_use",
+                # what a `--watch` window follows, "project" or "folder";
+                # a window a person works in follows nothing (WP-2409)
+                "watching": None}
 
     # ------------------------------------------------------------------
     # uploads (WP-1014)
