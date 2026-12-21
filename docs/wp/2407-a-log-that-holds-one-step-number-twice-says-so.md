@@ -1,6 +1,6 @@
 # WP-2407 — a log that holds one step number twice says so
 
-Milestone: agent-access · Status: ⬜
+Milestone: agent-access · Status: 🔄 2026-12-21 — claimed by @yue-here
 Depends on: —
 Priority: P3 2026-12-20 — the loss is old and silent, but nothing writes such a log since WP-2397 and nobody has reported one
 
