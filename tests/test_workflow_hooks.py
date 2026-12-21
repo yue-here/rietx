@@ -2318,6 +2318,27 @@ def test_the_remove_hook_does_not_wait_on_its_own_parent_sitting_in_the_tree(
     assert _goes(wt)
 
 
+def test_the_remove_hook_finishes_once_git_has_deleted_its_own_script(
+    repo_with_worktree: tuple[Path, Path]
+) -> None:
+    """Under ``claude -w`` the project directory is the tree, so the hook that runs is the
+    tree's own copy, and git deletes it at the first attempt.  The copy left to finish the
+    job must not need that file (WP-2385 review, 2026-12-21)."""
+    repo, wt = repo_with_worktree
+    script = wt / ".claude" / "hooks" / "worktree_remove.py"
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / ".claude" / "hooks" / "worktree_remove.py", script)
+    parent = "import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:]).returncode)"
+    done = subprocess.run(
+        [sys.executable, "-c", parent, sys.executable, str(script)],
+        cwd=wt, input=json.dumps({"worktree_path": str(wt), "cwd": str(wt)}),
+        capture_output=True, text=True, encoding="utf-8",
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(wt)}, timeout=60,
+    )
+    assert (done.returncode, done.stderr) == (0, "")
+    assert _goes(wt)
+
+
 def test_the_start_checkout_is_never_read_off_the_project_directory(
     two_checkouts: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

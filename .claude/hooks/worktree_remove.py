@@ -41,8 +41,8 @@ interpreter keep none, and nor does the Store's ``python3`` (all measured
 makes one attempt and hands what is left to a detached copy of itself
 (``--finish``), started from the main checkout.  That copy outlives the parents and
 retries for ``RETRY_SECONDS``.  Its failure is silent, since nobody reads its
-output.  It deletes only what this hook already may: a tree git lists, or a
-folder under ``.claude/worktrees/`` once git's record of it has gone.
+output.  It deletes only a folder under ``.claude/worktrees/`` whose record git
+has already dropped, and it stops if git lists that path again.
 
 The tree's **WP claim** needs no cooperation from here and gets none:
 ``wp_claim.read_claims`` drops any claim whose worktree is gone, so this hook
@@ -122,29 +122,52 @@ def _remove(root: Path, path: Path, seconds: float) -> str | None:
         time.sleep(1)
 
 
-def _finish_later(root: Path, path: Path) -> bool:
-    """Start a detached copy of this hook in ``root`` to retry once this hook's parents
-    have exited.  Its standard streams are not the host's pipes, so the host is not kept waiting."""
-    if os.name == "nt":
-        options: dict = {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+def _finish(root: Path, path: Path) -> None:
+    """The detached copy's work: delete the folder git has dropped, for ``RETRY_SECONDS``.
+
+    It never asks git to remove anything, so a tree created again at this path in the
+    meantime, which git lists, stops it rather than being deleted."""
+    deadline = time.monotonic() + RETRY_SECONDS
+    while path.exists() and _ours(root, path) and not _listed(root, path):
+        shutil.rmtree(path, ignore_errors=True)
+        if not path.exists() or time.monotonic() >= deadline:
+            return
+        time.sleep(0.5)
+
+
+def _interpreter(path: Path) -> str:
+    """An interpreter outside the tree: a venv's launcher inside it would pin its own folder."""
+    base = getattr(sys, "_base_executable", "") or sys.executable
+    inside = Path(_key(path)) in Path(_key(sys.executable)).parents
+    return base if inside and Path(base).is_file() else sys.executable
+
+
+def _finish_later(root: Path, path: Path, source: str) -> bool:
+    """Start a detached copy of this hook in ``root`` to finish once this hook's parents have
+    exited.  It runs from ``source``, read before git deleted the tree, since in a ``claude -w``
+    session the script is the tree's own.  Its standard streams are not the host's pipes, so
+    the host is not kept waiting, and it leaves the host's job where the job allows it."""
+    argv = [_interpreter(path), "-c", source, FINISH, str(path)]
+    streams = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if os.name != "nt":
+        attempts = [{"start_new_session": True}]
     else:
-        options = {"start_new_session": True}
-    try:
-        subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), FINISH, str(path)],
-            cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            **options,
-        )
-    except OSError:
-        return False
-    return True
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        attempts = [{"creationflags": flags | subprocess.CREATE_BREAKAWAY_FROM_JOB}, {"creationflags": flags}]
+    for options in attempts:
+        try:
+            subprocess.Popen(argv, cwd=root, **streams, **options)
+            return True
+        except OSError:
+            continue
+    return False
 
 
 def main() -> int:
     if sys.argv[1:2] == [FINISH]:
-        root = _main_checkout(Path.cwd())
-        _remove(root, Path(sys.argv[2]), RETRY_SECONDS)
+        _finish(_main_checkout(Path.cwd()), Path(sys.argv[2]))
         return 0
+    source = Path(__file__).read_text(encoding="utf-8")
     payload = json.loads(sys.stdin.buffer.read())
     raw = payload.get("worktree_path")
     if not raw:
@@ -162,7 +185,10 @@ def main() -> int:
     # hook exits, so the retry goes to a copy that outlives it (module docstring).
     inside = Path(_key(path)) in (Path(_key(start)), *Path(_key(start)).parents)
     error = _remove(root, path, 0.0 if inside else RETRY_SECONDS)
-    if error is None or (inside and _finish_later(root, path)):
+    if error is None:
+        return 0
+    handed = inside and _ours(root, path) and not _listed(root, path) and _finish_later(root, path, source)
+    if handed:
         return 0
     print(f"worktree_remove: {path} is still there: {error}", file=sys.stderr)
     return 0
