@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-21 — part A ready for review (PR #2129), merged with main at f5d119540; D8 opened; parts B and C open
+Milestone: unscheduled · Status: 🔄 2026-12-21 — part A ready for review (PR #2129), merged with main at f5d119540; part F (the flags decide what refines) built on top of it for Yue's review; D8 opened; parts B and C open
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -385,6 +385,25 @@ plan never frees now raises before any work, where today the flag is ignored. Th
 examples hold 33 `vary=True` lines and the tests 315. The refusal is loud, so nothing changes
 in silence, but the release note must say it beside D3's line about `vary=False`.
 
+### Flags against plans *(2026-12-21, part F; scripts in `2341-measure/2026-12-21/`)*
+
+All development data.
+
+- **Same answer as the preset's plan** (`flagstd.py`): eight comparison standards, cell
+  started at ×1, ×1.001 and ×1.003. 24 of 24 have the same free set and Rwp, 0.09 esd apart at
+  most. The comparison harness's plans carry a closing stage the default does not; it is off
+  on both sides here.
+- **The order earns its place** (`order.py`): freeing everything at once missed in 5 of the
+  same 24, four of them reporting `converged`.
+- **Mutations**: one stage for all fails 4 tests, no scale check 2, one row too many 4.
+- **Agent trial** (`agent-trial/`): one four-step job, two fresh Sonnet and two Haiku agents,
+  half on PR #2129's build (a) and half on this one (b). All 16 fits freed the right set. Both
+  (a) agents wrote plan objects by hand and left flags alone. One put step 1 in a single
+  stage and saved `converged` at Rwp 0.799, no warning, where the other three have 0.157. Its
+  report explained it away: "Rwp is high because no peak shape is refined yet." Both
+  (b) agents used `set_vary` and `fit()`. One run a cell, and a subagent loads this
+  repository's CLAUDE.md, so this illustrates and does not measure a rate.
+
 ### The presets' order
 
 Eight of the ten presets release their families in one order: scale and background, zero
@@ -426,6 +445,14 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
 
 ## Rulings
 
+- **2026-12-21, Yue**, on a bare `fit()` with flags set and no plan named, verbatim: "I think
+  refusing is the right choice here. Can you take a step back though and look at the whole
+  API surface? If we've made a misstep with the staged plan, I'd rather fix it early at a
+  high level than continue to patch small parts." Shown today's design beside Claude's
+  proposal, he answered: "build your idea and test it." The proposal: the flags alone say
+  what refines, `fit` orders them itself, and a preset is a call that writes flags. This
+  relaxes D1 for a fit that names no plan. D1 stands under a plan the caller names. Built as
+  part F for his review; merging it is his.
 - **2026-12-07, Yue**, on D1, D3 and D4, verbatim: "Confirm D1. Advice only. D3, stamp the
   model. D4, A free. B defer." What each confirms, from the brief it answered:
   - D1. Yue's view, verbatim: "if people want different parameters in a plan, they should
@@ -827,6 +854,22 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       rewrite it to the verb that replaces `hold`, and `mccusker_structural`'s text that
       refers to it.
 - [ ] C5. Close WP-2335 and PR #2041 per D7.
+
+### Part F: the flags decide what refines *(2026-12-21, ahead of B and C)*
+
+- [x] F1. `fit(plan=None)`, now the default, refines the rows set `True`, staged by
+      `staged.plan_from_flags`. It refuses when there are none, or when a phase refined by its
+      structure has a scale at `None`.
+- [x] F2. `Refinement.use_preset(preset)` writes `True` on a preset's `None` rows.
+- [x] F3. Tests (`tests/test_fit_from_flags.py`), the eight-standard comparison, the agent trial.
+- [x] F4. Callers that meant the old default name it; manual, skill and examples.
+- [ ] F5. Decide with Yue: series, joint fits and the GUI still default to a named plan
+      (`sequential.py`, `joint.py`, `gui/session.py::_effective_plan`). `Project.fit` with no
+      stored plan already follows the flags.
+- [ ] F6. Measure the order of the families no preset places. `ParameterFamily.joins` puts
+      them beside the families they act with, or last (occupancy, variables), unmeasured.
+- [ ] F7. A Pawley fit whose every flag is fixed on purpose, to refine the intensities
+      alone, is refused. It needs `plan="pawley_default"` with the rows set `False`.
 
 ## Acceptance
 

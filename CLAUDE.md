@@ -143,11 +143,13 @@ parameter *count*. Symmetry outranks a user tie, enforced in `_apply_ties` and n
 verbs' refusals, since a model edit can symmetry-tie an already-tied path.
 
 **The refine setting** (WP-2341; was WP-1435's hold, #211). `Parameter.vary` is `True`
-(refined in every fit), `False` (fixed) or `None` (the default, left to the plan), **stored on
+(refined in every fit), `False` (fixed) or `None` (the default, undecided), **stored on
 the model**; a derived DOF takes its sources' (`combined_setting`), `set_vary` writes through.
 `Entry.held` is the fix, read by `ParameterTable.set_vary` beside `locked` — **in the table,
-never at the call sites**. A plan frees only `None` rows; a `True` row no stage frees is
-**refused before any work** (D1). Locked/`mode_fixed`/package holds outrank the setting, the
+never at the call sites**. **`fit` with no plan refines exactly the `True` rows**
+(`staged.plan_from_flags` orders them; Yue, 2026-12-21), refusing when there are none or a
+phase's scale is `None`; `use_preset` writes a preset as flags, never over a `False`. A named
+plan frees only `None` rows; a `True` row no stage frees is **refused before any work** (D1). Locked/`mode_fixed`/package holds outrank the setting, the
 setting outranks a glob, each recorded (`blocked_by_hold`, `kept_by_setting`, `fixed_by_mode`).
 A package trial **pins on a copy** (`Refinement._pin`). For a new caller: `set_vary` **can
 refuse**, so read its return; `ParameterRow.vary` is the setting where `Entry.vary` is the free

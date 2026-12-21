@@ -121,7 +121,8 @@ def test_a_run_with_no_view_shows_its_title_its_state_and_its_last_curve(
     runs = tmp_path / "runs"
     runs.mkdir()
     agent.do("r = " + {
-        "fit": "rx.Refinement(p.refinement.structure, p.refinement.instrument).fit(data,",
+        "fit": "rx.Refinement(p.refinement.structure, p.refinement.instrument).fit("
+               "data, plan='mccusker_default',",
         "joint": "rx.JointRefinement(p.refinement.structure, [p.refinement.instrument] * 2)"
                  ".fit([data, data],"}[kind] + f" label='one of a batch', telemetry={str(runs)!r})")
     session = window(runs)

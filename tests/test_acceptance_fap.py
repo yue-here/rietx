@@ -480,7 +480,7 @@ def test_a_pawley_fit_past_the_bvls_cut_converges_every_stage(fap_inputs):
 
     data, structure, instrument = fap_inputs
     ref = rx.Refinement(structure, instrument)
-    result = ref.fit(data, mode="pawley")
+    result = ref.fit(data, mode="pawley", plan="mccusker_default")
     assert ref._model.pawley.n > lm.BVLS_MAX_COLUMNS
     assert [s.status for s in result.stages] == ["converged"] * len(result.stages)
     assert result.statistics.rwp < 0.0790
