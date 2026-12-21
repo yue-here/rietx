@@ -44,8 +44,8 @@ verb would do to the working table (``ParameterTable.set_held``), so the band
 is the one the applied hold gives. A hold may be a glob, resolved as
 ``Refinement.hold`` resolves one, and may name any parameter: a held scale
 moves the background's band through the covariance too. A pending *release*
-needs no arm: a released parameter comes back fixed (``Refinement.unhold``), so
-its band is the held one. A literal path the table does not have is refused,
+needs no arm: a released parameter is not free until a fit's plan frees it
+(``Refinement.unhold``), so its band is the held one. A literal path the table does not have is refused,
 never ignored, while a glob matching nothing is an empty sweep
 (``params.vector.is_literal_path``). The hold verb accepts that glob too and
 warns (WP-2303), so the band never refuses a hold that Apply accepts.

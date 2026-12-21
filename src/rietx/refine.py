@@ -4087,7 +4087,11 @@ class Refinement:
 
     def _release_origin_fixed(self, table: ParameterTable,
                               before: list[str]) -> None:
-        """An origin hold the new ``table`` no longer makes comes back fixed.
+        """An origin hold the new ``table`` no longer makes leaves its DOF unfree.
+
+        Unfree now, never fixed: no refine setting is written, so the DOF
+        takes the setting it had, and a plan or its own ``True`` frees it
+        again (WP-2341).
 
         :meth:`unhold`'s rule, here where every model edit passes (WP-2029):
         taking back a declaration is not a decision to move the parameter.
