@@ -188,7 +188,8 @@ def test_limits_outside_the_open_interval_or_not_increasing_are_refused(limits):
         calculated_lines(_halite(), _cu(), limits)
 
 
-@pytest.mark.parametrize("width", [0.0, -0.1, float("nan"), float("inf")])
+@pytest.mark.parametrize("width", [0.0, -0.1, float("nan"), float("inf"), True,
+                                   "abc", [0.1]])
 def test_a_merge_width_that_is_not_positive_is_refused(width):
     with pytest.raises(ValueError, match="merge_width"):
         calculated_lines(_halite(), _cu(), (20.0, 80.0), merge_width=width)

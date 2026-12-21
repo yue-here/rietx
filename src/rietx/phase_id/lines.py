@@ -162,8 +162,11 @@ def calculated_lines(phase: Phase | Structure, instrument: Instrument,
             "Refinement.reflection_table(data) on the bank.")
     lo, hi = _limits(two_theta_limits)
     if merge_width is not None:
-        mw = float(merge_width)
-        if not (np.isfinite(mw) and mw > 0.0):
+        try:
+            mw = float(merge_width)
+        except (TypeError, ValueError):
+            mw = float("nan")
+        if isinstance(merge_width, bool) or not (np.isfinite(mw) and mw > 0.0):
             raise ValueError(
                 f"merge_width is a resolution in degrees 2θ and must be a "
                 f"positive number, not {merge_width!r}; pass None to join only "
