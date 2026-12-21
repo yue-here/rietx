@@ -1640,6 +1640,11 @@ class CandidateSet:
     ``space_group`` is :func:`candidates`'s own resolved group object, exactly
     as :attr:`MagneticCandidate.space_group` — see that field's docstring
     (stage3 D2).
+
+    ``cell_reading`` records how a ``cell=`` lattice was read as the parent
+    group's (:class:`~rietx.crystallography.metric.CellReading`: which metric
+    was imposed and each parameter's move), and is ``None`` when no cell was
+    passed and ``lattice`` is :func:`compatible_cell`'s placeholder.
     """
 
     space_group: object  # gemmi.SpaceGroup | rietx.crystallography.symmetry.OperatorGroup
@@ -1655,6 +1660,7 @@ class CandidateSet:
     absences: tuple[int, ...] = ()
     relations: tuple[PairVerdict, ...] = ()
     merged_classes: tuple[tuple[int, ...], ...] = ()
+    cell_reading: object = None  # rietx.crystallography.metric.CellReading | None
 
     def __len__(self) -> int:
         return len(self.candidates)
@@ -1766,6 +1772,8 @@ class CandidateSet:
                  f"  ({self.cell.index} parent lattice coset(s), "
                  f"{'anti-translation' if self.cell.doubled else 'no anti-translation'})",
                  ""]
+        if self.cell_reading is not None and self.cell_reading.moved:
+            lines.insert(2, f"cell=: {self.cell_reading}")
         cols = ("irrep", "direction", "BNS", "type", "domains/arm", "domains",
                 "free", "determinable", "absences", "class")
         widths = [7, 14, 10, 5, 11, 8, 5, 13, 9, 6]
@@ -1940,6 +1948,22 @@ def candidates(space_group, site_xyz, k, *, kind: str = "magnetic", cell=None,
     case the flag alone cannot express.  Only a sweep that has already made
     the per-candidate check elsewhere should turn ``verify`` off entirely.
 
+    ``cell`` is the parent's cell as a ``(3, 3)`` row-vector lattice in Å, in
+    the group's own setting; without it the lattice is
+    :func:`compatible_cell`'s placeholder, which decides which reflections a
+    d_min admits.  It is read as the group's cell, the one reading rietx gives
+    a stated parent cell (:func:`~rietx.crystallography.metric.
+    read_stated_cell`, MDD D172): inside the parameter table's band
+    (``SYMMETRY_LENGTH_RTOL`` on a tied length, ``SYMMETRY_ANGLE_TOL_DEG`` on a
+    fixed or tied angle) the group's metric is imposed, keeping the lattice's
+    orientation, and :attr:`CandidateSet.cell_reading` records each
+    parameter's move; past it the call raises ``ValueError`` naming the
+    parameter and ``cell=``.  A placeholder of another crystal system (a
+    ``diag(5, 6, 7)`` lattice under a tetragonal group) is the likeliest misuse,
+    and is refused.  Every absence and powder class depends on the metric being
+    the group's: a hexagonal lattice typed to six decimals, used as typed, gave
+    348 absences where its group gives 396.
+
     Raises ``ValueError`` naming the k when 2k is not a reciprocal lattice
     vector; see the module docstring's scope fence.
     """
@@ -1953,8 +1977,10 @@ def candidates(space_group, site_xyz, k, *, kind: str = "magnetic", cell=None,
         sg, site_xyz, kk, kind="axial" if kind == "magnetic" else "polar")
     small = _irreps.small_irreps(sg, kk)
     inverse = _fraction_inverse(mcell.basis)
-    parent_lattice = (compatible_cell(sg) if cell is None
-                      else np.asarray(cell, dtype=np.float64))
+    if cell is None:
+        parent_lattice, reading = compatible_cell(sg), None
+    else:
+        parent_lattice, reading = _read_stated_lattice(sg, cell)
     lattice = magnetic_lattice(mcell, parent_lattice)
 
     positions: list[np.ndarray] = []
@@ -2026,7 +2052,40 @@ def candidates(space_group, site_xyz, k, *, kind: str = "magnetic", cell=None,
     return CandidateSet(space_group=sg,
                         site=tuple(float(v) for v in site_xyz), k=kk, kind=kind,
                         cell=mcell, lattice=lattice, representation=representation,
-                        candidates=tuple(out))
+                        candidates=tuple(out), cell_reading=reading)
+
+
+def _read_stated_lattice(sg, cell):
+    """A ``cell=`` lattice read as ``sg``'s: (row-vector lattice, ``metric.CellReading``).
+
+    The reading is :func:`~rietx.crystallography.metric.read_stated_cell`'s,
+    the one ``distortion_candidates`` gives a parent phase's cell (MDD D172).
+    Where it moves the metric G to G′, the lattice keeps the caller's
+    orientation: A′ = G′^½·G^−½·A, so A′·A′ᵀ = G′.  Where it moves nothing,
+    the lattice is returned as passed, bit for bit.
+    """
+    from ..metric import _cell_of, read_stated_cell
+
+    a = np.asarray(cell, dtype=np.float64)
+    if a.shape != (3, 3) or not np.all(np.isfinite(a)) or abs(np.linalg.det(a)) == 0.0:
+        raise ValueError(f"cell= must be a finite, non-singular 3x3 row-vector lattice in Å, "
+                         f"got {np.asarray(cell).tolist()!r}")
+    g = a @ a.T
+    try:
+        read, reading = read_stated_cell(sg, _cell_of(g), where="cell=")
+    except ValueError as exc:
+        raise ValueError(f"candidates(cell=): {exc} cell= is read as its group's cell, "
+                         f"within the parameter table's band and refused past it; pass the "
+                         f"cell in its group's setting, or omit cell= for "
+                         f"compatible_cell's placeholder") from exc
+    if reading.how == "unchanged":
+        return a, reading
+
+    def root(m, power):
+        w, v = np.linalg.eigh(m)
+        return (v * w ** power) @ v.T
+
+    return root(read, 0.5) @ root(g, -0.5) @ a, reading
 
 
 def _is_conjugate_of_a_kept_irrep(irrep: SmallIrrep, kept) -> bool:
@@ -2192,6 +2251,12 @@ class DistortionCandidate:
     ``None``, so one refusal does not cost the call its other candidates;
     :attr:`child_group` is then ``None``, and :attr:`driving` and :attr:`rest`
     raise the refusal's message.
+
+    ``parent_cell_reading`` records how :func:`distortion_candidates` read the
+    parent's stated cell as its group's
+    (:class:`~rietx.crystallography.metric.CellReading`: which metric was
+    imposed and each parameter's move), the one metric every candidate of the
+    call is built at.
     """
 
     candidate: MagneticCandidate
@@ -2200,6 +2265,7 @@ class DistortionCandidate:
     basis: object  # rietx.crystallography.representation.distortion.ModeBasis, None when refused
     sites: tuple[str, ...]
     refusal: DistortionRefusal | None = None
+    parent_cell_reading: object = None  # rietx.crystallography.metric.CellReading
 
     @property
     def k(self) -> KVector:
@@ -2476,10 +2542,12 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     the reference metric, for every irrep the child admits, so
     Σ n_modes is the child's number of free coordinates.
 
-    The parent's cell is read once, as its parameter table reads it (its
-    group's ties and fixed angles imposed within ``SYMMETRY_LENGTH_RTOL`` and
-    ``SYMMETRY_ANGLE_TOL_DEG``, refused beyond), and each child's cell and
-    its basis are built at that one metric, so every candidate states through
+    The parent's cell is read once, as its group's (the one reading
+    :func:`candidates` gives a ``cell=``: a symbol's ties and fixed angles, or
+    an operation list's Reynolds average, imposed within
+    ``SYMMETRY_LENGTH_RTOL`` and ``SYMMETRY_ANGLE_TOL_DEG`` and refused beyond;
+    each candidate's :attr:`~DistortionCandidate.parent_cell_reading` records
+    the move), and each child's cell and its basis are built at that one metric, so every candidate states through
     ``displacive_statement(parent, candidate=…)``.  A parent cell its group
     refuses is refused here, before any candidate is built
     (``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``, naming the edit to the cell);
@@ -2510,17 +2578,18 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     """
     from ..representation.distortion import (
         _distortion_basis,
+        _read_parent_cell,
         _refuse_shared_sites,
-        _stated_parent_metric,
     )
     from ..symmetry import resolve_group
 
     _refuse_shared_sites(parent)  # before any group is built from atoms that share a site
     parent_group = resolve_group(parent.space_group, parent.symmetry_operations)
-    # the parent's cell, read once as its table reads it (ties imposed within
-    # SYMMETRY_LENGTH_RTOL, refused beyond, before any work): every child's
-    # cell and its basis are built at this one metric (#2024, item 2)
-    metric_p = _stated_parent_metric(parent, takes_reference=False)
+    # the parent's cell, read once as its group's (MDD D172: ties for a symbol,
+    # the Reynolds average for an operation list, within the table's band and
+    # refused beyond, before any work): every child's cell and its basis are
+    # built at this one metric (#2024, item 2), and the move is recorded
+    metric_p, reading = _read_parent_cell(parent, takes_reference=False)
     labels = [a.label for a in parent.atoms]
     if sites is None:
         chosen = list(range(len(parent.atoms)))
@@ -2557,13 +2626,14 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
         except _ChildRefused as refused:
             out.append(DistortionCandidate(candidate=cand, child=None, transform=None,
                                            basis=None, sites=tuple(on),
-                                           refusal=refused.refusal))
+                                           refusal=refused.refusal,
+                                           parent_cell_reading=reading))
             continue
         bare = _child_phase_bare(parent, symbol, big, small, metric_p)
         basis = _distortion_basis(parent, bare, (big, small), "parent", metric=metric_p)[0]
         child = _child_phase(parent, symbol, big, metric_p, basis)
         result = DistortionCandidate(candidate=cand, child=child, transform=(big, small),
-                                     basis=basis, sites=tuple(on))
+                                     basis=basis, sites=tuple(on), parent_cell_reading=reading)
         result._driving_index  # noqa: B018 - the candidate's own irrep must be in the basis
         out.append(result)
     return tuple(out)
@@ -2774,6 +2844,7 @@ def structure_factors(candidate: MagneticCandidate, refl: ReflectionSet, *,
         little = _irreps.little_group(candidate.space_group, candidate.k)
     ops = _domain_operations(candidate, little) if domains else (
         MagneticOperator.build(np.eye(3, dtype=int), (0, 0, 0), 1),)
+    _refuse_a_broken_lattice(candidate, lattice, ops)
     phase = np.exp(2j * np.pi * (refl.hkl.astype(np.float64) @ candidate.positions.T))
     unit = refl.q / np.linalg.norm(refl.q, axis=1)[:, None]
     out = np.zeros((len(ops), candidate.free_amplitudes, len(refl), 3), dtype=np.complex128)
@@ -2785,6 +2856,33 @@ def structure_factors(candidate: MagneticCandidate, refl: ReflectionSet, *,
             total = phase @ cartesian                      # (n_hkl, 3)
             out[o, p] = total - unit * np.sum(total * unit, axis=1)[:, None]
     return out
+
+
+def _refuse_a_broken_lattice(candidate: MagneticCandidate, lattice, ops) -> None:
+    """Refuse a reflection list whose lattice the candidate's operations do not keep.
+
+    M⊥'s symmetry-forced zeros (M ∥ Q) and the powder shells assume the
+    metric is the group's: the candidate's own operations, and with domains
+    the parent operations that build them.  A lattice off it by more than
+    round-off (:data:`~rietx.crystallography.metric.METRIC_ROUNDOFF`) moves
+    absence counts with no word (P n m a, γ = 90° − 1e-8 rad: 186 absences for
+    204), whichever entry point it came through, so the one function every
+    count passes through refuses it (MDD D172, P5 (i)).
+    """
+    from ..metric import METRIC_ROUNDOFF, metric_drift
+
+    rotations = {op.rotation for op in candidate.group.all_operations()}
+    rotations.update(op.rotation for op in ops)
+    a = np.asarray(lattice, dtype=np.float64)
+    drift = metric_drift(a @ a.T, [np.array(r) for r in rotations])
+    if drift > METRIC_ROUNDOFF:
+        raise ValueError(
+            f"structure_factors: the reflection list's lattice is not invariant under the "
+            f"operations of {candidate.label} (|RᵀGR − G| up to {drift:.3g} of its axes, "
+            f"{METRIC_ROUNDOFF:g} allowed for round-off), so its absences and powder shells "
+            f"would not be the candidate's. Build the reflections on the candidate set's own "
+            f"lattice, reflections(candidate_set.lattice, d_min), and pass a measured cell "
+            f"as candidates(..., cell=...), which reads it as the group's cell")
 
 
 def gram(factors: np.ndarray, shells) -> np.ndarray:
