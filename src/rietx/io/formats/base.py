@@ -718,9 +718,9 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
 #: which is exactly degenerate with the phase scale; only a division by the
 #: channel's own width has a shape in flight time.
 _DENSITY_UNIT_RE = re.compile(
-    r"per\s*(?:micro\s*second|microsec|µs|us\b|usec)"
-    r"|/\s*(?:µs|us\b|microsecond)"
-    r"|counts?\s*[/·]\s*(?:µs|us\b)", re.I)
+    r"(?:per|/)\s*(?:micro[-\s]*sec|µs|us\b|usec)"
+    r"|counts?\s*·\s*(?:µs|us\b)"
+    r"|\b(?:µs|us)\s*\^?\s*-1\b", re.I)
 
 #: …and one that is a count per channel, however else it is normalised.  Read
 #: after :data:`_DENSITY_UNIT_RE`, so "Counts per microsecond" is a density and
