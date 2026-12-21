@@ -150,7 +150,8 @@ def test_outcome_records_which_driver_ran(pattern):
     structure, ins = perturbed_models()
     model = compile_model(structure, ins, pattern, mode="rietveld")
     table = ParameterTable(structure, ins)
-    table.set_vary(["phases.*.scale", "instrument.background.*"], True)
+    # the cell too, as make_lab6's own flags freed it before WP-2341
+    table.set_vary(["phases.*.cell.*", "phases.*.scale", "instrument.background.*"], True)
 
     for solver in SOLVERS:
         outcome = run_least_squares(model, table, max_iter=20, solver=solver)
@@ -210,7 +211,8 @@ def _scale_and_background_stage(pattern):
     structure, ins = perturbed_models()
     model = compile_model(structure, ins, pattern, mode="rietveld")
     table = ParameterTable(structure, ins)
-    table.set_vary(["phases.*.scale", "instrument.background.*"], True)
+    # the cell too, as make_lab6's own flags freed it before WP-2341
+    table.set_vary(["phases.*.cell.*", "phases.*.scale", "instrument.background.*"], True)
     return model, table
 
 
@@ -280,7 +282,8 @@ def test_the_active_set_names_a_scale_held_by_its_ceiling(pattern, solver):
     structure.phases[0].scale.max = 0.5 * TRUE_SCALE
     model = compile_model(structure, ins, pattern, mode="rietveld")
     table = ParameterTable(structure, ins)
-    table.set_vary(["phases.*.scale", "instrument.background.*"], True)
+    # the cell too, as make_lab6's own flags freed it before WP-2341
+    table.set_vary(["phases.*.cell.*", "phases.*.scale", "instrument.background.*"], True)
     out = run_least_squares(model, table, solver=solver)
 
     k = table.free_paths.index("phases.0.scale")

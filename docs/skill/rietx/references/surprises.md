@@ -97,9 +97,12 @@ reflection, the split between them is not a measurement.
 included, and nothing warns.** Re-declare the component after
 `load_instrument_profile`.
 
-**8.25 `vary=False` does not keep a parameter fixed.** A plan replaces the vary
-flags, and the model still reads `False` while a stage refines it. Use
-`Refinement.hold(globs)`. Otherwise a plan that frees the cell silently refines a certified one.
+**8.25 A fixed parameter stays fixed, and one set to refine needs a stage that
+frees it.** `vary` is `True`, `False` or `None` (the default, left to the plan).
+`ref.set_vary(globs, False)` fixes rows through every plan, and `None` returns
+them to it. A row set `True` makes `fit` refuse before any work when no stage
+frees it. A model read from another program's file leaves every row to the
+plan, with the file's flags on `model.stated`.
 
 **8.27 An empty `contamination` list does not mean a clean beam.** A Kβ leak
 under about 10 % can go unseen. Read `ContaminationFlag.leak_ratio`, fitted over

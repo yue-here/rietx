@@ -444,7 +444,19 @@ def test_a_loaded_profile_holds_every_calibrated_term(tmp_path, which):
 
     path = tmp_path / "calibration.json"
     rx.save_instrument_profile(ins, path)
-    assert _free_instrument_rows(rx.load_instrument_profile(path)) == []
+    loaded = rx.load_instrument_profile(path)
+    assert _free_instrument_rows(loaded) == []
+    # the split the settings carry (WP-2341, task B1): every calibrated term
+    # fixed, the sample displacement and transparency left to the plan, which
+    # refines them per sample, although the calibration had set them True
+    per_sample = [p for p in ("instrument.geometry.sample_displacement",
+                              "instrument.geometry.sample_transparency")
+                  if p in unlocked]               # a plate's pair; locked elsewhere
+    assert per_sample or which != 0
+    back = ParameterTable(rx.Structure(phases=[make_lab6().phases[0]]), loaded)
+    settings = {p: back.setting(p) for p in unlocked}
+    assert {p: settings.pop(p) for p in per_sample} == dict.fromkeys(per_sample)
+    assert settings and all(v is False for v in settings.values()), settings
 
 
 ANALYTIC_FAMILIES = [

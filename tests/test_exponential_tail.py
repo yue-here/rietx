@@ -822,14 +822,22 @@ def test_a_saved_profile_keeps_the_tail_frozen(tmp_path):
 
 def test_a_hold_keeps_the_tail_coefficients_fixed():
     """``Refinement.hold`` reaches a tail coefficient by its dot-path, and a
-    later glob that would free it is refused by the hold, as for any entry."""
+    plan's glob that would free it is refused by the hold, as for any entry.
+
+    The hold is the setting ``False`` (WP-2341), so the glob that meets it is
+    a stage's ``turn_on``, the table's ``set_vary``; a later
+    ``Refinement.set_vary`` replaces the setting (clause 5)."""
     structure, ins, _ = _tailed("m0 + m1*tan(theta)", m0=-0.05, m1=-0.2)
     ref = rx.Refinement(structure, ins, history=False)
     assert ref.hold("instrument.peak_equations.0.*") == list(TAIL_PATHS)
-    ref.set_vary(["instrument.peak_equations.*"], True)
+    table = ref._working_table()
+    assert table.paths_with_setting(False) == list(TAIL_PATHS)
+    assert not set(table.set_vary(["instrument.peak_equations.*"], True)) & set(TAIL_PATHS)
+    assert not set(table.free_paths) & set(TAIL_PATHS)
     rows = {r.path: r for r in ref.parameters() if r.path in TAIL_PATHS}
     assert set(rows) == set(TAIL_PATHS)
-    assert all(not r.vary and r.held_because for r in rows.values())
+    assert all(r.vary is False and not r.free and r.held_because
+               for r in rows.values())
 
 
 #: the planted tail: m = m0 + m1·tanθ, low-angle, about 0.11° at 20° and

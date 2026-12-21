@@ -299,8 +299,11 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
         # may still hold more, since a lower pinned scale can hide a phase the
         # fit saw.  Each refit returns its statistics alone, since χ², the
         # status and the node are all a point reads (WP-2354, C1a).
+        # Pinned row by row (``Refinement._pin``), never by the setting,
+        # which a moment's modulus shares with its angles and one turn
+        # direction of a rigid body with the other two (WP-2341, A9).
         t = refinement._trial(record=record, statistics_only=True)
-        t.set_vary([path, *frozen], False)
+        t._pin([path, *frozen])
         return t
 
     trial = fresh()
@@ -447,6 +450,9 @@ def profile_interval(refinement, data, path: str, *,
     if isinstance(max_refits, bool) or not isinstance(max_refits, int) or max_refits < 1:
         raise ValueError(f"max_refits is a whole number of refits per side, at "
                          f"least 1, not {max_refits!r}")
+    # a row the caller fixed is not scanned: the refits honour the settings
+    # they copy, and the profile would describe a model the caller ruled out
+    refinement._refuse_fixed_scan([path], "a profile interval")
     row = _refined_row(refinement, result, path)
     step = row.stderr
     if step is None or not (math.isfinite(step) and step > 0.0):

@@ -147,7 +147,7 @@ def test_one_press_of_refine_is_one_turn_and_a_proposal_another(window):  # noqa
     _wait_idle(session)
     live = attach(state_dir=state)
     copy = live.copy_project()
-    path = next(r.path for r in copy.refinement.parameters() if r.refinable and not r.vary)
+    path = next(r.path for r in copy.refinement.parameters() if r.refinable and not r.free)
     copy.refinement.set_vary(path, True)
     copy.refinement.hold(path)
     out = live.propose(copy, "it is loose", title="Free and hold one")

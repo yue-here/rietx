@@ -753,8 +753,9 @@ def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
     held zero shift beside the fit's own free set and the refit moves it by
     the predicted number of esds, read as the package's shift test reads an
     esd (χ²_red at no more than 1, no Bérar-Lelann factor), sign included.
-    Measured 0.9997-1.0000 up to 5e-4° off and 0.995 at 2e-3° off.  A held
-    path no fit could free (a cubic ``b``, tied to ``a``) reads ``None``."""
+    Measured 0.9997-1.0000 up to 5e-4° off and 0.995 at 2e-3° off.  A cubic
+    ``b`` is tied to ``a``, so ``hold`` writes it no setting (WP-2341) and the
+    statistic has no row for it."""
     import warnings
 
     from rietx.strategy.staged import Stage
@@ -770,7 +771,7 @@ def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
         ref.hold([zero, "phases.0.cell.b"])
     first = ref.fit(data, plan="mccusker_default")
     predicted = ref._held_shift_over_esd(data)
-    assert predicted["phases.0.cell.b"] is None
+    assert "phases.0.cell.b" not in predicted
 
     ref.unhold([zero])
     refit = ref.run_stage(data, Stage(
@@ -802,15 +803,14 @@ def test_a_held_wavelength_beside_a_held_cell_is_scored(thermal_patterns):
 
 def test_a_refused_held_probe_reads_none_and_a_defect_raises(monkeypatch):
     """A probe the model refuses after the fit (a ``ValueError``) leaves each
-    held path in the model ``None`` and warns naming it; a held path the model
-    lacks stays out.  Any other exception is a defect and reaches the caller."""
+    held path in the model ``None`` and warns naming it.  Any other exception
+    is a defect and reaches the caller.  A fix lives on the model (WP-2341), so
+    no held path can outlive its row."""
     from rietx.sequential import _held_shift_over_esd
 
     structure, instrument = _start_models()
     ref = rx.Refinement(structure, instrument)
     ref.hold(["instrument.zero_shift"])
-    # a hold the model has since lost, as a ``prepare`` removing a phase leaves
-    ref._user_holds.add("phases.3.scale")
 
     def refuse(self, data):
         raise ValueError("singular probe")
@@ -2162,26 +2162,27 @@ _W_A, _W_C = 3.25, 5.20
 
 
 def _w_phase(name, a, b, c, scale, strain):
+    # every row left to the plan (WP-2341): ``vary=False`` would fix it through _W_PLAN
     P = rx.Parameter
     hexa = name == "hex"
     atoms = [rx.Atom(label=s, species=sp,
-                     x=P(value=0.0 if not hexa else 1 / 3, vary=False),
-                     y=P(value=1 / 3 if not hexa else 2 / 3, vary=False),
-                     z=P(value=z, vary=False), occ=P(value=1.0, vary=False),
-                     biso=P(value=0.5, vary=False))
+                     x=P(value=0.0 if not hexa else 1 / 3),
+                     y=P(value=1 / 3 if not hexa else 2 / 3),
+                     z=P(value=z), occ=P(value=1.0),
+                     biso=P(value=0.5))
              for s, sp, z in (("Zn", "Zn2+", 0.0), ("O", "O2-", 0.375))]
-    cell = rx.Cell(a=P(value=a, vary=False, min=2.9, max=3.6),
-                   b=P(value=b, vary=False, min=2.9 if hexa else 5.0,
+    cell = rx.Cell(a=P(value=a, min=2.9, max=3.6),
+                   b=P(value=b, min=2.9 if hexa else 5.0,
                        max=3.6 if hexa else 6.2),
-                   c=P(value=c, vary=False, min=4.7, max=5.7),
-                   alpha=P(value=90.0, vary=False), beta=P(value=90.0, vary=False),
-                   gamma=P(value=120.0 if hexa else 90.0, vary=False))
+                   c=P(value=c, min=4.7, max=5.7),
+                   alpha=P(value=90.0), beta=P(value=90.0),
+                   gamma=P(value=120.0 if hexa else 90.0))
     return rx.Phase(name=name, space_group="P63mc" if hexa else "Cmc21", cell=cell,
-                    atoms=atoms, scale=P(value=scale, vary=False, min=0.0),
-                    lor_size=P(value=0.0, vary=False),
-                    lor_strain=P(value=strain, vary=False, min=0.0, max=0.5),
-                    gauss_size=P(value=0.0, vary=False),
-                    gauss_strain=P(value=0.0, vary=False))
+                    atoms=atoms, scale=P(value=scale, min=0.0),
+                    lor_size=P(value=0.0),
+                    lor_strain=P(value=strain, min=0.0, max=0.5),
+                    gauss_size=P(value=0.0),
+                    gauss_strain=P(value=0.0))
 
 
 def _w_hex(a, c, s, e):
@@ -2196,14 +2197,14 @@ def _w_instrument():
     P = rx.Parameter
     ins = rx.Instrument.bragg_brentano(radiation="CuKa", goniometer_radius_mm=240.0)
     ins.background = BackgroundChebyshev(coefficients=[
-        P(value=v, vary=False) for v in (300.0, 20.0, -10.0, 0, 0, 0)])
+        P(value=v) for v in (300.0, 20.0, -10.0, 0, 0, 0)])
     pr = ins.profile
-    pr.x, pr.y = (P(value=0.0, vary=False, min=0.0, max=1.0),
-                  P(value=0.0, vary=False, min=0.0, max=1.0))
-    pr.v = P(value=0.0, vary=False, min=-0.5, max=0.5)
-    pr.u = P(value=0.005, vary=False, min=-0.05, max=1.0)
-    pr.w = P(value=0.005, vary=False, min=0.0, max=1.0)
-    ins.geometry.sample_displacement = P(value=0.0, vary=False, min=-1.0, max=1.0)
+    pr.x, pr.y = (P(value=0.0, min=0.0, max=1.0),
+                  P(value=0.0, min=0.0, max=1.0))
+    pr.v = P(value=0.0, min=-0.5, max=0.5)
+    pr.u = P(value=0.005, min=-0.05, max=1.0)
+    pr.w = P(value=0.005, min=0.0, max=1.0)
+    ins.geometry.sample_displacement = P(value=0.0, min=-1.0, max=1.0)
     return ins
 
 

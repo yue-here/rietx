@@ -610,7 +610,7 @@ def _render_block(header: str, prefix: str, all_rows, phase) -> list[str]:
     value_width = max((len(_fmt(row.value)) for row in rows), default=8)
     lines = [header]
     for row, local in zip(rows, locals_):
-        mark = "@" if row.vary else " "
+        mark = "@" if row.free else " "
         body = f"  {local.ljust(path_width)} {mark} {_fmt(row.value).rjust(value_width)}"
         annotations = _render_annotations(row)
         line = f"{body}  {annotations}" if annotations else body
@@ -1288,7 +1288,7 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
                      row.path, row.text)
             else:
                 delta.values[row.path] = value
-        if row.vary != live.vary:
+        if row.vary != live.free:
             if row.vary and not live.refinable:
                 fail(row.line, f"{row.path} cannot be freed: {live.held_because}",
                      row.path, row.text)
@@ -1320,7 +1320,7 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
              row.path, row.text)
         return
     for path in eligible:
-        if rows[path].vary != row.vary:
+        if rows[path].free != row.vary:
             delta.vary[path] = row.vary
 
 
@@ -1395,8 +1395,10 @@ _ANNOTATION_REASONS = {
               "this channel)",
     "mode-fixed": "mode-fixed follows how the phase's intensities are fitted; switch "
                   "the phase to Rietveld, or change 'mode' where that holds it",
-    "held": "held is a declaration you made with ref.hold(); ref.unhold() "
-            "takes it back, and until then no plan's glob frees it",
+    "held": "held is the refine setting vary=False (ref.hold() or "
+            "ref.set_vary(path, False)), or a floating origin's fix; the @ "
+            "marker or ref.set_vary(path, None) replaces the setting, and "
+            "ref.unhold() releases an origin",
     "esd": "an esd is a result of a fit, not an input to one",
 }
 
@@ -1473,8 +1475,11 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
             ref.set_values(dict(delta.values))
             out.append(f"ref.set_values({dict(delta.values)!r})")
         for path, flag in delta.vary.items():
-            hits = ref.set_vary(path, flag)
-            out.append(f"ref.set_vary({path!r}, {flag!r})  # {len(hits)} path(s)")
+            # an unticked row returns to the plan (WP-2341, interim until the
+            # document spells the three settings)
+            setting = True if flag else None
+            hits = ref.set_vary(path, setting)
+            out.append(f"ref.set_vary({path!r}, {setting!r})  # {len(hits)} path(s)")
         return out
 
     if delta.values or delta.vary:

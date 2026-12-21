@@ -14,8 +14,8 @@ A FullProf `.pcr` states a whole refinement, and `read_project_model` reads the 
 ### A codeword is a number, and a plan decides the rest
 
 A FullProf codeword stays in the file as you set it.
-rietx's plan decides which parameters refine in each stage, so a flag set by hand before `fit` is replaced.
-`Refinement.hold` keeps a parameter fixed through every stage, as a codeword of 0 does.
+rietx's plan decides when each parameter left to it (`vary=None`, the default) refines.
+`Refinement.set_vary(path, False)` keeps a parameter fixed through every stage, as a codeword of 0 does.
 [About a fit](../concepts/fit.md#the-plan) describes the plan.
 
 FullProf marks a refined parameter with a codeword, a number on the line under the values.
@@ -49,7 +49,8 @@ The parameter b carries the codeword of a, because the hexagonal cell ties b to 
 FullProf applies the cell constraints of the Laue class itself as well.
 Run on a file that gave b no codeword, FullProf 8.20 (February 2025) reports `Cell constraints according to Laue symmetry: 6/m` and gives b and γ the codeword of a.
 Files written by hand often give a and b the same codeword, and the reader accepts both forms.
-The reader maps the file back to the same free set:
+The reader decodes each codeword and keeps it on `model.stated`.
+The structure it builds leaves every parameter to the plan (`vary=None`):
 
 <!-- api-doc: no-exec — reads the flags.pcr the previous block writes; examples/switching.py runs both and asserts the free set -->
 ```python
@@ -58,13 +59,13 @@ ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation
 ```
 
 ```text
->>> [r.path for r in ref.parameters() if r.vary]
-['phases.0.cell.a', 'phases.0.cell.c', 'phases.0.scale', 'phases.0.atoms.0.biso',
- 'phases.0.atoms.6.dof.0', 'phases.0.atoms.6.dof.1', 'phases.0.atoms.6.dof.2']
+>>> [r.path for r in ref.parameters() if r.vary is not None]
+[]
+>>> {k: v.vary for k, v in model.stated.phases[0].cell.items()}
+{'a': True, 'b': True, 'c': True, 'alpha': False, 'beta': False, 'gamma': False}
+>>> [k for k, v in model.stated.phases[0].atoms[6].values.items() if v.vary]
+['z']
 ```
-
-rietx refines coordinates along the directions the site symmetry allows, one `dof` each.
-O7 is on a general position, so flagging its z frees all three.
 
 When a file shares one codeword across atoms, the reader drops the tie and reports it as `FULLPROF_TIE_DROPPED`.
 The message names the `Refinement.tie_equal` or `Refinement.tie` call that restores it.
@@ -87,7 +88,7 @@ rietx's exporters write FullProf's profile names, and nothing reads them back.
 ### The scale is not comparable
 
 FullProf folds the unit-cell content, the occupancy normalisation and its own profile normalisation into one scale.
-rietx carries the file's scale through as a starting value and a refine flag, and it does not equal a rietx scale.
+rietx carries the file's scale through as a starting value, and it does not equal a rietx scale.
 Reading a `.pcr` therefore gives a scale to refine from, and the value is no basis for a comparison.
 
 ### rietx's esds already carry SCOR

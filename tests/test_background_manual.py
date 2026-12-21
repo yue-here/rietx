@@ -432,6 +432,9 @@ def test_a_height_no_stage_freed_is_not_reported_as_held():
     s.phases[0].scale.value = 1.1 * k
     ref = rx.Refinement(s, _instrument(BackgroundManual.from_points(xs, hs)),
                         history=False)
+    # a placed point is set to refine, which a plan freeing no height refuses
+    # (WP-2341, D1); left to the plan, the heights are what this test asks about
+    ref.set_vary("instrument.background.h*", None)
     plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
     res = ref.fit(data, plan=plan, telemetry=False)
     assert not _codes(res, "BACKGROUND_POINTS_HELD")

@@ -2443,12 +2443,12 @@ def test_a_plan_replaces_the_vary_flags_it_does_not_continue_them(blank, tmp_pat
     aside = _ladder(client)["set_aside"]
     assert aside == freed["changed"]["vary"]["phases.*.atoms.*.biso"]
 
-    # …and the claim is about the run, not about this route: no stage of
-    # mccusker_default frees a biso, and the fit refines none
-    project.fit()
-    assert not [p for p in project.refinement.result_.parameters
-                if p.path in aside]
-    assert _ladder(client)["set_aside"] == []
+    # …and the claim is about the run, not about this route: the tick sets
+    # each biso to refine in every fit (WP-2341), no stage of mccusker_default
+    # frees one, and the fit refuses before any work rather than choosing
+    with pytest.raises(ValueError, match="freed by no stage of this plan"):
+        project.fit()
+    assert _ladder(client)["set_aside"] == aside
 
 
 def test_a_pattern_only_project_resolves_to_the_stages_that_reach_nothing(
@@ -3758,27 +3758,27 @@ def test_patching_vary_on_a_held_path_is_a_refusal_rather_than_a_crash(
 
     The first refusal it could raise would have left the route with an
     unhandled ``ValueError``, which is a 500 on a request the caller got
-    wrong — and the message naming ``unhold`` would never have reached them.
-    A glob is a sweep and still succeeds, holding nothing back but the held
-    row, which is the same split ``Refinement.set_vary`` makes.
+    wrong.  A literal the model lacks is one it still refuses (WP-1951).  A
+    held row is not: a later ``set_vary`` replaces the fix (WP-2341), so the
+    tick frees it.
     """
     session, client = blank
     project = _open(session, tmp_path / "heldroute.rex", pattern_file)
     project.refinement.hold("phases.0.cell.a")
 
     status, payload = client.patch("/api/params",
-                                   {"vary": {"phases.0.cell.a": True}})
+                                   {"vary": {"phases.0.atoms.9.biso": True}})
     assert status == 400, payload
-    assert "unhold" in payload["error"]["message"]
-    assert payload["error"]["where"] == ["phases.0.cell.a"]
+    assert "phases.0.atoms.9.biso" in payload["error"]["message"]
+    assert payload["error"]["where"] == ["phases.0.atoms.9.biso"]
 
     status, payload = client.patch("/api/params",
-                                   {"vary": {"phases.*.cell.*": True}})
+                                   {"vary": {"phases.0.cell.a": True}})
     assert status == 200, payload
-    assert payload["changed"]["vary"]["phases.*.cell.*"] == []
+    assert payload["changed"]["vary"]["phases.0.cell.a"] == ["phases.0.cell.a"]
     row = next(r for r in payload["parameters"]
                 if r["path"] == "phases.0.cell.a")
-    assert row["held"] and not row["vary"]
+    assert row["vary"] and not row["held"]
 
 
 def test_the_client_draws_a_mark_for_every_reason_a_row_can_be_held():
@@ -3818,7 +3818,11 @@ def test_the_client_draws_a_mark_for_every_reason_a_row_can_be_held():
     read = {node.attr for node in ast.walk(tree)
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
             and node.value.id == "self" and node.attr in ParameterRow.model_fields}
-    assert read == {"locked", "tie", "mode_fixed", "held", "needs_held_cell"}
+    assert read == {"locked", "tie", "mode_fixed", "held", "needs_held_cell", "vary"}
+    # ``vary`` is read only to except a row fixed by its own setting, which
+    # ``set_vary`` can free (WP-2341); it is no reason of its own, and the
+    # client draws such a row's hold with the ``held`` branch
+    read.discard("vary")
 
     source = (Path(__file__).parents[1] / "gui" / "src" / "lib"
               / "table.ts").read_text(encoding="utf-8")
@@ -4113,7 +4117,7 @@ def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
 
     run({"kind": "fit"})
     for row in project.parameters():
-        if row.vary:
+        if row.free:     # what the fit left free (WP-2341: ``vary`` is the setting)
             project.refinement.set_vary(row.path, False)
     project.refinement.set_vary("phases.*.atoms.*.dof.*", True)
     before = {r.path: r.value for r in project.parameters()}
@@ -5905,7 +5909,8 @@ def test_the_parameters_panel_holds_limits_and_restrains_through_one_patch(
     assert status == 200, payload
     assert payload["changed"]["hold"][path] == [path]
     row = next(r for r in payload["parameters"] if r["path"] == path)
-    assert row["held"] and not row["refinable"]
+    # fixed by its setting, which a tick replaces (WP-2341)
+    assert row["held"] and not row["vary"] and row["refinable"]
 
     # release and free in one call: the unhold runs before the vary flag
     status, payload = client.patch("/api/params", {"hold": {path: False},
@@ -5933,7 +5938,8 @@ def test_the_parameters_panel_holds_limits_and_restrains_through_one_patch(
     assert project.refinement.structure.phases[0].restraints == []
 
     kinds = [n.action.kind for n in project.history.nodes.values()][before:]
-    assert kinds == ["set_hold", "set_hold", "set_vary", "edit_model",
+    # a hold is set_vary(path, False), an unhold set_vary(path, None) (WP-2341)
+    assert kinds == ["set_vary", "set_vary", "set_vary", "edit_model",
                      "edit_model", "edit_model"]
 
 
@@ -5977,7 +5983,7 @@ def _untouched(project) -> tuple:
     return (ref._head_id, len(project.history), dict(project.history.refs),
             ref.structure.model_dump(mode="json"),
             ref.instrument.model_dump(mode="json"),
-            sorted(ref._user_holds), list(ref._free_paths))
+            list(ref._free_paths))
 
 
 def test_a_refused_params_patch_applies_none_of_its_arms(blank, tmp_path,
@@ -5994,14 +6000,15 @@ def test_a_refused_params_patch_applies_none_of_its_arms(blank, tmp_path,
     assert client.patch("/api/params", {"hold": {held: True}})[0] == 200
     before = _untouched(project)
 
-    # the value lands first, then freeing the held literal refuses
+    # the value lands first, then a literal the model lacks refuses
+    unknown = "phases.0.atoms.9.biso"
     status, payload = client.patch("/api/params", {
-        "values": {"phases.0.cell.a": 4.17}, "vary": {held: True}})
+        "values": {"phases.0.cell.a": 4.17}, "vary": {unknown: True}})
     assert status == 400, payload
-    assert "unhold it first" in payload["error"]["message"]
-    assert payload["error"]["where"] == [held]
+    assert unknown in payload["error"]["message"]
+    assert payload["error"]["where"] == [unknown]
     assert _untouched(project) == before
-    assert payload["error"]["details"][0] == {"arm": "vary", "where": [held]}
+    assert payload["error"]["details"][0] == {"arm": "vary", "where": [unknown]}
 
     # the limits-and-restraints node commits first, then a tied value refuses
     status, payload = client.patch("/api/params", {
@@ -6187,8 +6194,9 @@ def test_a_refused_text_apply_runs_none_of_its_verbs(blank, tmp_path,
     held = "phases.0.atoms.0.biso"
     assert client.patch("/api/params", {"hold": {held: True}})[0] == 200
     before = _untouched(project)
-    delta = td.Delta(values={"phases.0.cell.a": 4.17}, vary={held: True})
-    with pytest.raises(ValueError, match="unhold it first"):
+    delta = td.Delta(values={"phases.0.cell.a": 4.17},
+                     vary={"phases.0.atoms.9.biso": True})  # no such atom
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.9\.biso"):
         td.apply(project, delta)
     assert _untouched(project) == before
 
@@ -6541,7 +6549,8 @@ def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_
     assert after == before
     calls = payload["changed"]["variables"]["Bm"]["calls"]
     assert calls[1:3] == ['ref.remove_variable("Bm")',
-                          'ref.add_variable("Bm", 0.5, min=0.0, max=3.0)'], calls
+                          # the tick above set it to refine (WP-2341)
+                          'ref.add_variable("Bm", 0.5, vary=True, min=0.0, max=3.0)'], calls
 
     head = ref._head_id
     status, payload = client.patch("/api/params", {
@@ -6592,7 +6601,8 @@ def test_typed_names_land_with_the_rest_of_the_apply(blank, tmp_path, pattern_fi
     assert (atom.label, atom.species) == ("B2", "C")
     rows = {r["path"]: r for r in out["parameters"]}
     assert rows[biso]["tie"]["user"] and rows[biso]["value"] == pytest.approx(0.41)
-    assert "phases.0.atoms.1.occ" in project.refinement._user_holds
+    # the hold is the atom's own refine setting, ``False`` (WP-2341)
+    assert atom.occ.vary is False
 
 
 @pytest.mark.parametrize("field, text, says", [

@@ -20,13 +20,12 @@ The default plan refines the zero shift and the profile terms on every pattern t
 
 ## What is different
 
-### The plan sets the flags
+### A fixed parameter stays fixed
 
 In the three programs a parameter's own flag or codeword fixes it, and the series honours that flag on every pattern.
-In rietx a plan's stages free parameters by name, and they replace the `vary` flags.
-So `vary=False` on the instrument does not keep it fixed under a plan that frees it.
-`series_sample_refine` frees no instrument parameter but the background and the specimen displacement, so the calibration needs no flag.
-To hold a parameter whatever the plan frees, declare it: `declare=rx.Declaration(held=["instrument.zero_shift"])`.
+rietx does the same with the refine setting: `vary=False` on the models you pass in keeps a parameter fixed on every pattern, whatever the plan frees.
+`series_sample_refine` frees no instrument parameter but the background and the specimen displacement, so the calibration needs no setting under it.
+A declaration holds a parameter on every pattern too: `declare=rx.Declaration(held=["instrument.zero_shift"])`.
 
 ### Each pattern starts from the one before
 
