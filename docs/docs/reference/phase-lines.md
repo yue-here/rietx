@@ -87,6 +87,6 @@ A merged line sits at its members' intensity-weighted mean 2θ.
 | `CalculatedLine.intensity` | the members' summed integrated intensity, on the phase's own scale |
 | `CalculatedLine.relative_intensity` | 100 × `intensity` over the strongest line's in the limits |
 | `CalculatedLine.members` | the reflections, as `ReflectionRow` s in ascending 2θ, each with its emission line, hkl, d, multiplicity and \|F\|² |
-| `CalculatedLine.strongest` | the member with the largest intensity |
+| `CalculatedLine.strongest` | the row of the strongest reflection, a magnetic phase's nuclear and magnetic rows summed per reflection |
 | `CalculatedLine.d` | the strongest member's d in Å; a line joining two emission lines has no single d |
 | `CalculatedLine.hkl` | the strongest member's Miller indices |

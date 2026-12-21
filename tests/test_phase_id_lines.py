@@ -166,6 +166,21 @@ def _row(tt: float, inten: float) -> ReflectionRow:
                          intensity=inten)
 
 
+def test_strongest_compares_reflections_not_rows():
+    """A magnetic phase draws one reflection as a nuclear and a magnetic row:
+    111 at 30 + 30 is stronger than 200 at 40, though 200's row is larger."""
+    from dataclasses import replace
+
+    from rietx.phase_id.lines import CalculatedLine
+
+    nuc = replace(_row(20.0, 30.0), h=1, k=1, l=1, component="nuclear")
+    mag = replace(nuc, component="magnetic")
+    other = replace(_row(20.0, 40.0), h=2, k=0, l=0)
+    line = CalculatedLine(two_theta=20.0, intensity=100.0, relative_intensity=100.0,
+                          members=(nuc, mag, other))
+    assert line.hkl == (1, 1, 1)
+
+
 def test_the_strongest_line_seeds_its_group():
     """Lines at 10.0 (weak), 10.8 (strong), 11.6 (weak) under width 1.0: the
     strong line takes both neighbours.  Left to right from the weak first line

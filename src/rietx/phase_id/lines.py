@@ -72,8 +72,18 @@ class CalculatedLine:
 
     @property
     def strongest(self) -> ReflectionRow:
-        """The member with the largest intensity (lowest 2θ on a tie)."""
-        return max(self.members, key=lambda r: (r.intensity, -r.two_theta))
+        """The strongest reflection's row (lowest 2θ on a tie).
+
+        Reflections are compared, not rows: a magnetic phase draws one
+        reflection as a nuclear and a magnetic row, and the reflection's
+        intensity is their sum.  Of that reflection, its larger row.
+        """
+        total: dict[tuple, float] = {}
+        for r in self.members:
+            k = _reflection(r)
+            total[k] = total.get(k, 0.0) + r.intensity
+        return max(self.members,
+                   key=lambda r: (total[_reflection(r)], -r.two_theta, r.intensity))
 
     @property
     def d(self) -> float:
@@ -185,6 +195,11 @@ def calculated_lines(phase: Phase | Structure, instrument: Instrument,
 
 
 # ----------------------------------------------------------------------
+
+
+def _reflection(r: ReflectionRow) -> tuple:
+    """One reflection on one emission line: its rows differ only in component."""
+    return (r.line, r.h, r.k, r.l, r.satellite_order)
 
 
 def _one_phase(phase: Phase | Structure) -> Structure:
