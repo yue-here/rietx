@@ -252,10 +252,13 @@ def test_two_unknown_axes_or_one_on_the_first_dimension_are_refused(tmp_path):
         rx.read_pattern(path)
 
 
-def test_a_2theta_axis_in_radians_is_refused_not_read_as_degrees(tmp_path):
+@pytest.mark.parametrize("units,scale", [("rad", 1.0), ("µrad", 1e6)])
+def test_a_2theta_axis_in_radians_is_refused_not_read_as_degrees(units, scale,
+                                                                  tmp_path):
+    """``µrad`` too: the micro sign normalises to ``u``, so ``urad`` is listed."""
     tt, block = reel(n_scans=1)
-    path = write_nexus(tmp_path / "rad.nxs", np.radians(tt), block[0],
-                       axis_units="rad")
+    path = write_nexus(tmp_path / "rad.nxs", np.radians(tt) * scale, block[0],
+                       axis_units=units)
     with pytest.raises(ValueError, match="radians"):
         rx.read_pattern(path)
 

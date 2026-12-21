@@ -188,7 +188,7 @@ _OTHER_UNITS: dict[str, str] = {
                        "1nm", "nm1", "invangstrom")},
     **{u: "a photon energy — an energy-dispersive scan" for u in ("ev", "kev")},
     **{u: "an angle in radians, which this reader does not convert to degrees"
-       for u in ("rad", "radian", "radians", "mrad")},
+       for u in ("rad", "radian", "radians", "mrad", "urad")},
     **{u: "a d-spacing" for u in ("a", "å", "ang", "angstrom", "angstroms",
                                   "nm", "nanometre", "nanometer")},
 }
