@@ -64,17 +64,35 @@ Each item changes what the page looks like, so each design goes to the maintaine
    is another reading, so a bare `attach()` still raises `SEVERAL_OPEN` (Rule 1: an open choice
    is surfaced). Every list of windows names a watch window as watching.
 
+**The ruling, 2026-12-21.** The maintainer, answering a decision brief from the session that
+ran the trial (relayed to this session): "Go with your leans". What he approved, in the brief's
+words: (1a) a short window shows one pane at a time: when the frame is stacked and too short for
+both, the top bar's graphs and model toggles act as a switch, the height threshold computed from
+the floors already declared; vertical tab rails and icon-only tabs rejected. (1b) The status bar
+names a waiting proposal whose row is out of view, widening STYLE.md's "the Agent tab is off
+screen" rule; sticking the row to the list's edge and a minimum list height rejected. (3) The
+head keeps its words and adds their age after about a minute ("Agent is working · last heard
+6 min ago"), with no "may have stopped" state; the page computes the age from `since`, and the
+server row carries no clock (WP-1427). The brief's precedents: Claude Desktop and Material for
+1a; Jupyter's "unknown", GitHub Actions' "lost communication" and MCP tasks' `lastUpdatedAt`
+for 3. The approval covers those three designs. What this session infers beyond them is marked
+"inferred" in `gui/STYLE.md` and in the handover entry.
+
 ## Non-goals
 
 The defects WP-2408 fixed.
 
 ## Tasks
 
-- [ ] Item 1: measure the list at the sizes the layout tests use, and put two designs to the
-      maintainer with pictures
-- [ ] Item 2: the same for the series split under `--watch`, and the Series workflow beside it
-- [ ] Item 3: put the question to the maintainer, with what each answer would show
-- [ ] Build what he rules, with browser tests that measure ink against room
+- [x] Item 1: measure the list at the sizes the layout tests use, and put the designs to the
+      maintainer (ruled 2026-12-21, below)
+- [ ] Item 1a: a stacked window too short for both panes shows one, the top-bar toggles acting as
+      a switch; the height threshold computed from the declared floors
+- [ ] Item 1b: the status bar names a waiting proposal whose row is scrolled out of view
+- [ ] Item 2: the series split under `--watch` — not covered by the 2026-12-21 ruling; still open
+- [ ] Item 3: the head keeps its words and adds their age after about a minute
+- [ ] Each built item has a browser test that measures ink against room at 800×800 (Console
+      closed and open) and 800×1135, and the maintainer has seen pictures before merge
 - [x] Correct items 1 and 2's measurements: the list's heights by window size, and the
       series split at 1228×900
 - [x] Item 4: `attach()` passes over a `--watch` window and names it as watching, with a test
