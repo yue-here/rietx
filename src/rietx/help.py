@@ -824,7 +824,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "polynomial on top cannot correct this, because it is additive and the "
             "error is multiplicative. Free the scale only against a low-order "
             "polynomial. Expect `HIGH_CORRELATION` against c0 and read it as an "
-            "expected report. A curve another program computed for one phase, such as "
+            "expected report. The refined scale therefore depends on the polynomial "
+            "order beside it, so quote that order with it. A curve another program computed for one phase, such as "
             "a DIFFaX faulted-minus-ideal term, scales with that phase. Store "
             "it as c*·D, with c* converting the program's units to counts at phase "
             "scale 1, and tie this scale to the phase scale with `Refinement.tie`. The "
@@ -1466,11 +1467,15 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "isotropic limit with `Stage.strain_seed`, because at S = 0 the square root "
             "in the width has unbounded slope. Positivity of σ²(M) couples all fifteen "
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
-            "default Levenberg-Marquardt solver holds it as a linear inequality, in a "
-            "joint fit too. It holds a block only from a start inside the cone. Under "
-            "`solver=\"trf\"`, or for a block that starts a stage outside the cone, "
-            "`STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read that flag as 'these coefficients are not quotable, and the "
-            "fit leaned on the clamp'. It is no evidence of anisotropy."
+            "default Levenberg-Marquardt solver holds it as a linear inequality, one row "
+            "per fitted reflection, in a joint fit too. It holds a block only from a start "
+            "inside the cone. Under `solver=\"trf\"`, or for a block that starts a stage "
+            "outside the cone, `STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read "
+            "that flag as 'these coefficients are not quotable, and the fit leaned on the "
+            "clamp'. It is no evidence of anisotropy. The solver and the flag both read "
+            "the fitted reflections only: between them σ² can still go negative, so the "
+            "coefficients carried to other hkl, as a strain-surface render does, can "
+            "leave the cone with no warning."
         ),
         unit=None, default=None,
         typical="the isotropic seed is ε²·[M²] for a strain ε of 1e-4 to 1e-3",
@@ -3636,6 +3641,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "skipped tree's lines are still in the file."
         ),
     ),
+    "HISTORY_LAST_LINE_SKIPPED": HelpEntry(
+        title="Half-written last step in a history file skipped",
+        description=(
+            "A history file gains one line per step. This one ends in half a line, "
+            "because the program writing it was stopped, or the file was not copied "
+            "whole. Every line before it was read. Look at the last step, and run "
+            "again what is missing after it. The next "
+            "write moves the half line to a file beside the log, whose name ends in "
+            ".torn. A damaged line anywhere else is an error, because nobody can say "
+            "what was lost there."
+        ),
+    ),
     "HOLD_BLOCKED_PLAN": HelpEntry(
         title="A hold overrode part of the plan",
         description=(
@@ -4179,10 +4196,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "could not run. Typical causes are a phase with no radius, no wavelength, or "
             "no attenuation table for the source, or a phase with no weight fraction "
             "(no reflection in range, or a scale a stage held), which the mixture's mean "
-            "attenuation needs. Without the correction the fractions of strong and weak "
+            "attenuation needs. A phase fitted by Pawley inside a Rietveld fit has no "
+            "weight fraction either. A phase with a calibrated cell mass (PONKCS) has "
+            "no composition, so its attenuation is unknown. The correction cannot run "
+            "while either is in the model. Without the correction "
+            "the fractions of strong and weak "
             "absorbers are biased. Supply a radius for every phase from microscopy or "
             "particle-size analysis, and not from peak broadening; for an unmeasured phase, "
-            "reach one of its reflections or remove it."
+            "reach one of its reflections or remove it. With a structure-free phase, "
+            "quote the fractions uncorrected, with that caveat."
         ),
     ),
     "MODEL_FAR_FROM_DATA": HelpEntry(
@@ -5262,7 +5284,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "displacement parameters at the values you supplied. The weight fraction is "
             "therefore conditional on those values, and its esd carries none of their "
             "uncertainty. Supply the values from elsewhere, or widen the range to a "
-            "second d-spacing."
+            "second d-spacing. On a capillary, absorption is exactly a constant times a "
+            "displacement factor, so an absorption you did not "
+            "declare in `geometry.mu_r` would shift B. With B held, it lands on this "
+            "phase's weight fraction instead."
         ),
     ),
     "SEQUENTIAL_CANCELLED": HelpEntry(
@@ -5294,7 +5319,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "result is a bracket between two patterns, set by their spacing. It is no "
             "fitted critical point. When `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` names "
             "the same site, do not quote the bracket. Otherwise run both directions "
-            "and compare before you quote a transition value."
+            "and compare before you quote it. Quote it as where the moment loses "
+            "support: for a continuous transition the moment drops below detection "
+            "before it vanishes, so the last supported pattern bounds the ordering "
+            "temperature and does not locate it."
         ),
     ),
     "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED": HelpEntry(
@@ -6691,8 +6719,12 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "How the fit treated the peak intensities. `rietveld` computes them from "
             "the structure; `lebail` and `pawley` extract them from the pattern and "
-            "refine no structure."
+            "refine no structure. In a `rietveld` fit, a phase whose "
+            "`Phase.intensities` is `pawley` refines one intensity per reflection. "
+            "One whose value is `extracted` takes them from a table held from an "
+            "earlier extraction. The field still reads `rietveld` for such a fit."
         ),
+        anchor="theory/forward-model.html#a-pawley-phase-beside-rietveld-phases",
     ),
     "RefinementResult.parameters": HelpEntry(
         title="Refined parameters",
@@ -6796,11 +6828,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "RefinementResult.y_background_esd": HelpEntry(
         title="Background curve esd",
         description=(
-            "On a Pawley fit, the esd of `y_background` at each fitted channel, from "
-            "the data rows alone: how firmly the data fix the curve. It is a precision "
+            "On a fit with refined Pawley intensities, the esd of `y_background` at "
+            "each fitted channel, from the data rows alone: how firmly the data fix "
+            "the curve. That is a Pawley fit, or a Rietveld fit with a phase whose "
+            "`Phase.intensities` is `pawley`. It is a precision "
             "and not a check that the curve is right. An element is `None` where a "
             "direction the data do not fix reaches that channel, and the whole field "
-            "is `None` outside a Pawley fit."
+            "is `None` on any other fit."
         ),
     ),
     "RefinementResult.sigma": HelpEntry(
@@ -6847,7 +6881,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "and Howard, 1987), with esds from the correlated scale block. The "
             "fractions are of the crystalline phases in the model, so they sum to one "
             "whatever else the specimen holds. `None` in Le Bail and Pawley fits, and "
-            "where the fractions could not be formed, which `QPA_UNAVAILABLE` reports."
+            "where the fractions could not be formed, which `QPA_UNAVAILABLE` reports. "
+            "A phase fitted by Pawley inside a Rietveld fit has no structure to give "
+            "its Z·M·V. Its fraction is `None`, `structure_free_phases` lists it, and "
+            "the other fractions sum to one among the phases fitted from a structure. "
+            "A phase holding extracted intensities is treated the same way until its "
+            "cell mass is calibrated on a weighed mixture (PONKCS; Scarlett and "
+            "Madsen, 2006). A calibrated phase's row names the calibration in "
+            "`cell_mass_calibration`. Every fraction's esd is then conditional on that "
+            "constant, and `weight_fraction_calibration_stderr` gives the constant's "
+            "own share."
         ),
         anchor="theory/corrections.html#quantitative-phase-analysis-and-microabsorption",
     ),
@@ -6858,7 +6901,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "of reflections behind them (`optimize.statistics.structure_r_factors`). "
             "The observed intensities are partitioned by the model's own prediction, so "
             "a low value is not evidence that a phase is present. Empty outside "
-            "Rietveld mode."
+            "Rietveld mode. A phase fitted by Pawley inside a Rietveld fit has no row."
         ),
     ),
     "RefinementResult.texture": HelpEntry(

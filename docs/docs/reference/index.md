@@ -35,7 +35,8 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Expressions](expressions.md) gives the grammar a parametric equation is written in: its operators, functions and conditions, the spellings it refuses, how it is evaluated and differentiated, and the conformance table every evaluator answers.
 - [The refinement result](result.md) gives what a `RefinementResult` carries beside the refined values: the agreement statistics, the structure R-factors, the observation count, the identifiability evidence, the restraint and absorption records, the diagnostics and the printed views.
 - [The fit range record](fit-range.md) gives the `FitRange` a result carries: what the file held, what the limits and excluded regions cut, and the spans, with the reflections each one holds.
-- [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult`, a `SeriesResult` and a `SeriesEntry` holds, and what it means when it is empty.
+- [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult` and the report's unmatched-peak rows holds, and what it means when it is empty.
+- [Series result fields](result-fields-series.md) says the same for each field of a `SeriesResult` and a `SeriesEntry`.
 - [Derived quantities](derived.md) gives the distances, angles, cell volumes, crystallite sizes and microstrain a fit computes, with their esds.
 - [Phase fractions](qpa.md) gives the weight fractions a Rietveld fit reports, the width profile that tests whether a fraction is determined, and the Brindley microabsorption correction.
 - [The fit report](report.md) gives the fields of a `FitReport`: the misfit regions and unmatched peaks, the attribution and its gates, the trends, texture and strain readings, the suggested actions and the report at each stage.
@@ -50,6 +51,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The GUI panel by panel](gui-guide.md) says what each panel of `rietx gui` is for.
 - [The GUI's menus and action bar](gui-menus.md) gives the top bar, the File menu, Settings and the action bar.
 - [The GUI's workflows](gui-workflows.md) walks the Peaks and indexing and Series workflows step by step.
+- [Working with your agent in the window](gui-agent.md) gives the Agent tab: notes, proposals, the two modes and the agent's fit.
 - [The GUI as a text document and a wire](gui-power.md) gives the `.rxt` grammar, the keyboard, the command palette and the HTTP routes.
 - [Calling rietx from a program](programs.md) gives the exceptions and answer types a program meets, an answer's JSON form and each arm of `capabilities()`.
 - [The PowderLine recipe](recipe.md) gives what `read_recipe` reads, refuses and converts, and the four tables `write_recipe_tables` writes.
@@ -94,6 +96,7 @@ expressions
 result
 fit-range
 result-fields
+result-fields-series
 derived
 qpa
 report
@@ -108,6 +111,7 @@ foreign-names
 gui-guide
 gui-menus
 gui-workflows
+gui-agent
 gui-power
 programs
 recipe

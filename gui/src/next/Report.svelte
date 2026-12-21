@@ -36,6 +36,7 @@
   let {
     head = null,
     busy = false,
+    watching = false,
     shown = true,
     chi2 = null,
     diagnostics = [],
@@ -48,6 +49,8 @@
   }: {
     head?: string | null;
     busy?: boolean;
+    /** another process refines: `busy` for good, and every finished step reads */
+    watching?: boolean;
     /** whether the tab is up: the report is read only then */
     shown?: boolean;
     /** the last result's χ², for the observed Δχ² of an applied action */
@@ -99,15 +102,21 @@
       ? applied.chi2_before - chi2 : null);
 
   $effect(() => {
-    const at = head, up = shown, running = busy;
+    const at = head, up = shown, running = busy && !watching;
     // idle only: Layers 1-2 read the compiled model a stage would be
     // rewriting, so mid-run the route 409s and the tab keeps what it has
     if (!up || running || at === readAt) return;
+    // a watched fit moves the head every stage, faster than a report is made:
+    // one read at a time, then the newest
+    if (watching && loading) return;
     void load(at);
   });
 
+  let loading = $state(false);
+
   async function load(at: string | null) {
     readAt = at;
+    loading = true;
     const mine = ++loadSeq;
     try {
       const payload = await api.report();
@@ -127,6 +136,8 @@
       } else {
         loadError = (exc as Error).message;
       }
+    } finally {
+      loading = false;
     }
   }
 
@@ -269,7 +280,7 @@
           {#if tt}
             <button class="link mono" title="Frame where this was measured" onclick={() => frame(tt[0], tt[1])}>{tt[0].toFixed(2)}°</button>
           {/if}
-          {#if arm?.can_apply}
+          {#if arm?.can_apply && !watching}
             <button class="ghost" disabled={busy} title={arm.api_call ?? ""}
               onclick={() => apply(row.action.kind, row.action.parameter_paths, arm.api_call ?? "")}>Apply</button>
           {/if}
