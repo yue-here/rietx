@@ -654,7 +654,7 @@ def test_a_stated_density_on_a_constant_step_takes_the_counts_sigma(rounded,
     assert np.median(np.asarray(pat.sig()) / true) == pytest.approx(1.0)
     assert np.median(np.sqrt(np.maximum(y, 1.0)) / true) == pytest.approx(2.0)
     assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
-    assert "4 to 4 µs" in found[0].message
+    assert "4 µs in every channel" in found[0].message
 
 
 @pytest.mark.parametrize("ratio", [1.001, 1.004])

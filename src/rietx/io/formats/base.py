@@ -898,6 +898,9 @@ def sigma_from_density(tof: Any, intensity: Any, declared: str, *,
     width = np.gradient(t)
     sigma = sigma_from_scaled(y, 1.0 / width)
     if diagnostics is not None:
+        # equal as printed is one width, as TOF_CHANNEL_WIDTH_APPLIED says it
+        lo, hi = f"{float(width.min()):.6g}", f"{float(width.max()):.6g}"
+        span = f"{lo} µs in every channel" if lo == hi else f"{lo} to {hi} µs"
         diagnostics.append(Diagnostic(
             level="info", code="PATTERN_SIGMA_FROM_DENSITY",
             message=(f"{Path(path).name} states its intensity unit as "
@@ -906,8 +909,7 @@ def sigma_from_density(tof: Any, intensity: Any, declared: str, *,
                      "set to √max(y·W, 1)/W, the Poisson σ of N = y·W. The file "
                      "states no width: W is the spacing of the channel centres "
                      "(numpy.gradient of the flight times, the width the "
-                     "flight-time model uses), "
-                     f"{float(width.min()):.6g} to {float(width.max()):.6g} µs. "
+                     f"flight-time model uses), {span}. "
                      "It is exact on a constant step, and on a varying one a "
                      "centred estimate, one-sided at the two end channels."),
             where=["sigma"],
