@@ -14,6 +14,7 @@ from __future__ import annotations
 import dataclasses
 import fnmatch
 import functools
+import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -1367,23 +1368,28 @@ class ParameterFamily:
     families in (McCusker, Von Dreele, Cox, Louër & Scardi, 1999, J. Appl.
     Cryst. 32, 36-50), counted from 1.  Two families share a place where no
     preset frees both, so the presets do not order them.  ``None`` means no
-    preset frees the family in a staged order, so it has no established place,
-    and none is invented for it.
+    preset frees the family in a staged order, so it has no established place.
+
+    ``joins`` is where :func:`plan_from_flags` frees such a family when a caller
+    flags it: the place of the families it acts beside (a capillary offset moves
+    peaks, so it joins the zero shift).  ``None`` there puts it after every
+    placed family.  It is rietx's own grouping and no source states it.
     """
 
     name: str
     globs: tuple[str, ...]
     place: int | None
     source: str
+    joins: float | None = None
 
 
 _PRESETS = "the presets' stage order"
 _UNPLACED = "freed by no preset"
 
-#: The order the presets free each parameter family in, published as advice
-#: for a person or an agent writing a plan (WP-2341 task A6, ruled "advice
-#: only" 2026-12-07).  No code places a parameter from it: a row set to
-#: refine that a plan never frees is refused, never slotted into a stage.
+#: The order the presets free each parameter family in (WP-2341 task A6).  A
+#: fit with no plan named frees the flagged rows in it (:func:`plan_from_flags`).
+#: Under a plan the caller named it is advice only (ruled 2026-12-07): a row set
+#: to refine that such a plan never frees is refused, never slotted into a stage.
 PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
     ParameterFamily("scale and background",
                     ("phases.*.scale", "instrument.background.c*",
@@ -1444,28 +1450,30 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
     ParameterFamily("magnetic moments",
                     ("phases.*.atoms.*.moment.crystalaxis_*",
                      "phases.*.atoms.*.moment.dof*"),
-                    None, "the two magnetic presets free them in orders of their own"),
+                    None, "the two magnetic presets free them in orders of their own",
+                    joins=1.5),
     ParameterFamily("magnetic broadening",
                     ("phases.*.magnetic_lor_size", "phases.*.magnetic_lor_strain"),
-                    None, "the `magnetic_width` preset frees them after the moments"),
+                    None, "the `magnetic_width` preset frees them after the moments",
+                    joins=7),
     ParameterFamily("site occupancy", ("phases.*.atoms.*.occ",), None, _UNPLACED),
     ParameterFamily("wavelength", ("instrument.source.lines.*.wavelength",),
-                    None, _UNPLACED),
+                    None, _UNPLACED, joins=3),
     ParameterFamily("polarisation", ("instrument.polarization",), None, _UNPLACED),
     ParameterFamily("other peak-position corrections",
                     ("instrument.geometry.sample_transparency",
                      "instrument.geometry.capillary_offset_along_beam",
                      "instrument.geometry.capillary_offset_across_beam"),
-                    None, _UNPLACED),
+                    None, _UNPLACED, joins=2),
     ParameterFamily("axial divergence, second term", ("instrument.geometry.axial_hl",),
-                    None, _UNPLACED),
+                    None, _UNPLACED, joins=6),
     ParameterFamily("monochromator box",
                     ("instrument.profile.box_a", "instrument.profile.box_b"),
-                    None, _UNPLACED),
+                    None, _UNPLACED, joins=5),
     ParameterFamily("time-of-flight calibration",
                     ("instrument.source.difc", "instrument.source.difa",
                      "instrument.source.tzero", "instrument.source.difb"),
-                    None, _UNPLACED),
+                    None, _UNPLACED, joins=2),
     ParameterFamily("time-of-flight peak profile",
                     ("instrument.source.profile_tof.alpha0",
                      "instrument.source.profile_tof.alpha1",
@@ -1477,14 +1485,14 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
                      "instrument.source.profile_tof.gam0",
                      "instrument.source.profile_tof.gam1",
                      "instrument.source.profile_tof.gam2"),
-                    None, _UNPLACED),
+                    None, _UNPLACED, joins=5),
     ParameterFamily("incident spectrum", ("instrument.source.incident_spectrum.p*",),
-                    None, _UNPLACED),
+                    None, _UNPLACED, joins=1),
     ParameterFamily("peak equations",
                     ("instrument.peak_equations.*.*", "phases.*.peak_equations.*.*"),
                     None, _UNPLACED),
     ParameterFamily("parent-cell strain", ("phases.*.parent_cell.strain.*",),
-                    None, _UNPLACED),
+                    None, _UNPLACED, joins=3),
     ParameterFamily("rigid bodies",
                     ("phases.*.rigid_bodies.*.origin.x", "phases.*.rigid_bodies.*.origin.y",
                      "phases.*.rigid_bodies.*.origin.z",
@@ -1494,9 +1502,49 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
                      "phases.*.rigid_bodies.*.zmatrix.*.r",
                      "phases.*.rigid_bodies.*.zmatrix.*.angle",
                      "phases.*.rigid_bodies.*.zmatrix.*.dihedral"),
-                    None, _UNPLACED),
+                    None, _UNPLACED, joins=8),
     ParameterFamily("named variables", ("vars.*",), None, _UNPLACED),
 )
+
+
+#: What a flag-driven stage is called, by the place it frees.
+_FLAG_STAGE_NAMES: dict[float, str] = {
+    1: "scale_bkg", 1.5: "moments", 2: "positions", 3: "cell", 4: "profile_w",
+    5: "profile", 6: "lines_axial", 7: "sample_profile", 8: "coordinates",
+    9: "displacement", 10: "preferred_orientation", 11: "extinction",
+    12: "roughness", math.inf: "others"}
+
+
+def plan_from_flags(paths: Iterable[str]) -> RefinementPlan:
+    """The stages that free exactly ``paths``, in :data:`PARAMETER_FAMILY_ORDER`.
+
+    What ``Refinement.fit`` runs when no plan is named (WP-2341): the caller's
+    flags say *which* parameters refine and this says only *when*.  Every path
+    lands in one stage as a literal, so nothing else is freed and nothing is
+    dropped; one no family names goes last.  Stages are cumulative, as a
+    preset's are (McCusker et al., 1999, J. Appl. Cryst. 32, 36).
+
+    A stage carries what the presets give the same family: the surface-roughness
+    seed, the Stephens strain seed, and the moment moduli freed before the
+    angles (:meth:`RefinementPlan.magnetic_structural`).
+    """
+    by_place: dict[float, list[str]] = {}
+    for path in paths:
+        family = next((f for f in PARAMETER_FAMILY_ORDER
+                       if any(fnmatch.fnmatchcase(path, g) for g in f.globs)), None)
+        place = None if family is None else family.place or family.joins
+        by_place.setdefault(math.inf if place is None else place, []).append(path)
+    options = {7: {"strain_seed": STRAIN_SEED_PPM}, 12: {"seed": ROUGHNESS_SEED}}
+    stages: list[Stage] = []
+    for place in sorted(by_place):
+        group = by_place[place]
+        if place == 1.5 and (moduli := [p for p in group if p.endswith(".moment.dof0")]):
+            stages.append(Stage("moment_moduli", moduli))
+            group = [p for p in group if p not in moduli]
+        if group:
+            stages.append(Stage(_FLAG_STAGE_NAMES[place], group,
+                                **options.get(place, {})))
+    return RefinementPlan(stages=stages)
 
 
 def _at_zero_floor(limit: tuple[str, float] | None) -> bool:

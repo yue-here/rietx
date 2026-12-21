@@ -243,10 +243,12 @@ from .strategy.refit import REFIT_MODES, _collapse
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
+    PLAN_INFO,
     PLAN_PRESETS,
     RefinementPlan,
     Stage,
     check_guards,
+    plan_from_flags,
     refit_later,
     resolve_plan,
 )
@@ -4424,6 +4426,41 @@ class Refinement:
             self._head_id = node.id
         return hits, findings
 
+    def use_preset(self, name: str) -> list[str]:
+        """Set to refine every parameter the preset ``name`` refines.
+
+        A preset is a starting set of flags.  This writes ``True`` on the
+        parameters it names, as :meth:`set_vary` would, and the next
+        :meth:`fit` refines them; read them with :meth:`parameters` and change
+        any with :meth:`set_vary` first::
+
+            ref.use_preset("mccusker_default")
+            ref.set_vary("phases.*.atoms.*.biso", True)
+            ref.fit(data)
+
+        A parameter fixed with ``set_vary(path, False)`` stays fixed.  Flags
+        already set stay set, so a second preset adds to the first;
+        ``ref.set_vary("*", None)`` clears every flag, the fixes included.
+        Returns the paths it changed.  :data:`rietx.PLAN_INFO` says what each
+        preset is for.
+
+        ``lab_calibrate`` is refused: it solves to a tighter tolerance than a
+        flag can carry, because every later fit inherits its answer.  Run it
+        as ``ref.fit(data, plan="lab_calibrate")``.
+        """
+        self._before_write()
+        check_choice("name", name, tuple(PLAN_PRESETS))
+        plan = resolve_plan(name, "rietveld", self.instrument.geometry.kind)
+        if dataclasses.replace(plan, stages=[]) != RefinementPlan(stages=[]):
+            raise ValueError(
+                f"{name!r} solves to a tighter tolerance than a flag can carry. "
+                f"Run it as a plan: ref.fit(data, plan={name!r}).")
+        table = self._table_for(self.structure)
+        paths = [p for p in dict.fromkeys(
+                     p for s in plan.stages for p in table.would_free(s.turn_on))
+                 if table.setting(p) is None]
+        return self._write_vary(paths, True)[0] if paths else []
+
     def _free_again(self, paths: list[str]) -> list[str]:
         """Put ``paths`` back in the plan's free set, as one ``set_vary`` node.
 
@@ -7116,7 +7153,7 @@ class Refinement:
 
     @_one_call
     def fit(self, data: PatternData, *, mode: Mode = "rietveld",
-            plan: RefinementPlan | PlanSpec | str = "mccusker_default",
+            plan: RefinementPlan | PlanSpec | str | None = None,
             two_theta_limits: tuple[float, float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
             stage_reports: bool = False, progress=None,
@@ -7211,7 +7248,8 @@ class Refinement:
         """
         _refuse_read_only(self._read_only, "fit")
         check_mode(mode)
-        plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+        plan = (self._plan_from_flags(mode) if plan is None
+                else resolve_plan(plan, mode, self.instrument.geometry.kind))
         check_choice("refit", refit, REFIT_MODES)
         # a refine setting the plan cannot honour is refused here, before
         # anything moves (WP-2341, clauses 3 and 9)
@@ -7292,6 +7330,53 @@ class Refinement:
                         or not any(fnmatch.fnmatchcase(p, g)
                                    for g in stage.turn_off)}
         return frozenset(free | wanted)
+
+    def _plan_from_flags(self, mode: Mode) -> RefinementPlan:
+        """The plan of a fit that named none: the rows set ``True``, in order.
+
+        Two refusals, both before any work (WP-2341):
+
+        - Nothing is set to refine.  The package picks no set of its own.
+        - A phase refined by its structure has a scale nobody decided on.  Its
+          intensities would be computed at whatever scale it was built with,
+          and the fit would report ``converged``.  It is how a phase added
+          after the flags were set, or a Rietveld fit after
+          ``use_preset("pawley_default")``, is caught.
+        """
+        table = self._table_for(self.structure)
+        wanted = table.would_free(table.paths_with_setting(True))
+        pmodes = phase_modes(self.structure, mode)
+        moves = wanted
+        if _force_fixes(pmodes):
+            reach = table.entry_reach()
+            moves = [p for p in wanted
+                     if not mode_fixed_column(reach.get(p, [p]), pmodes)]
+        if not moves:
+            names = [n for n, info in PLAN_INFO.items() if mode in info.modes]
+            what = (f"every parameter set to refine is fixed by mode={mode!r}"
+                    if wanted else "no parameter is set to refine")
+            raise ValueError(
+                f"{what}, so fit() has nothing to do. Set the parameters to "
+                "refine, ref.set_vary([...], True), or start from a preset, "
+                f"ref.use_preset(name) with name one of {names}. "
+                "ref.parameters() lists every parameter.")
+        undecided = [f"phases.{i}.scale" for i in range(len(self.structure.phases))]
+        by_path = {e.path: e for e in table.entries}
+        undecided = [p for p in undecided
+                     if (e := by_path.get(p)) is not None and e.tie is None
+                     and not e.locked and not e.held and table.setting(p) is None
+                     and not mode_fixed_column([p], pmodes)]
+        if undecided:
+            who = ", ".join(f"{p} ({self.structure.phases[int(p.split('.')[1])].name})"
+                            for p in undecided)
+            raise ValueError(
+                f"nobody has said whether to refine {who}, and a phase's scale "
+                "sets the height of every peak it has. Refine it, "
+                f"ref.set_vary({undecided!r}, True), or keep the value it "
+                f"has, ref.set_vary({undecided!r}, False). A phase added "
+                "after the flags were set has none of its own: check its other "
+                "parameters too, or call ref.use_preset(name) again.")
+        return plan_from_flags(wanted)
 
     def _refuse_unhonoured_settings(self, plan: RefinementPlan, mode: Mode) -> None:
         """Refuse, before any work, a refine setting ``plan`` cannot honour (WP-2341).
@@ -16568,7 +16653,7 @@ def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:
 
 def refine(data: PatternData, structure: Structure, instrument: Instrument,
            *, mode: Mode = "rietveld",
-           plan: RefinementPlan | PlanSpec | str = "mccusker_default",
+           plan: RefinementPlan | PlanSpec | str | None = None,
            two_theta_limits: tuple[float, float] | None = None,
            backend: str = "numpy", solver: str = DEFAULT_SOLVER,
            history: bool | str | Path | RefinementTree = False,
