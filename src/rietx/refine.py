@@ -8930,6 +8930,28 @@ class Refinement:
                             held=list(answer["held"]),
                             free_paths=list(answer["free_paths"]), **kw)
 
+    def split_site_tests(self, data: PatternData, *, sites=None):
+        """Whether ``data`` can tell each split site from one elongated atom (WP-2053).
+
+        For a Rietveld fit on ``data``.  Every site held as a pair of images
+        closer than the pattern's d_min, and every anisotropic atom on a
+        special position whose major axis its site symmetry reverses, gets
+        one :class:`~rietx.report.SplitSiteTest`: the moment-matched other
+        description (Bachmann & Schulz 1984), the Δχ² a refit of it would
+        show, predicted by one linearised step without refitting, and the
+        2√(U∥ − U⊥) bound on a static split.  ``sites`` limits the test to
+        atom labels (fnmatch patterns); one that matches no qualifying atom
+        warns.  No verdict is read, and nothing changes: this refinement, its
+        history and its result are left as they are.  Not run inside
+        :meth:`fit`.  The physics and the pairings:
+        :mod:`rietx.report.split_site`.
+        """
+        from .report.split_site import split_site_tests
+
+        require_two_theta(data, "Refinement.split_site_tests()",
+                          instrument=self.instrument)
+        return split_site_tests(self, data, sites=sites)
+
     def check_rigid_bodies(self, data: PatternData, **kw):
         """Test each rigid body against the data (``RIGID_BODY_MISFIT``).
 
