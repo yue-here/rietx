@@ -1272,8 +1272,9 @@ def test_fit_refuses_a_crossed_pair_either_way(tof_pattern, cw_models):
     flight time against a constant-wavelength instrument, and a 2θ scan
     against a bank — each by name, before a run begins."""
     structure, instrument = cw_models
-    for call in (lambda: rx.Refinement(structure, instrument).fit(tof_pattern),
-                 lambda: rx.refine(tof_pattern, structure, instrument)):
+    for call in (lambda: rx.Refinement(structure, instrument).fit(tof_pattern,
+                                                                  plan="mccusker_default"),
+                 lambda: rx.refine(tof_pattern, structure, instrument, plan="mccusker_default")):
         with pytest.raises(ValueError) as exc:
             call()
         message = str(exc.value)
@@ -1285,7 +1286,7 @@ def test_fit_refuses_a_crossed_pair_either_way(tof_pattern, cw_models):
                        intensity=[10.0] * 200)
     with pytest.raises(ValueError, match=r"^Refinement\.fit\(\): this "
                        r"instrument's source is a neutron_tof bank"):
-        rx.Refinement(structure, bank, history=False).fit(scan)
+        rx.Refinement(structure, bank, history=False).fit(scan, plan="mccusker_default")
 
 
 def test_the_multi_histogram_entry_names_which_histogram(tof_pattern, cw_models):

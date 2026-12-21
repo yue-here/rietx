@@ -63,7 +63,7 @@ def _pattern(seed: int = 1) -> PatternData:
 def mixed_fit():
     s, ins = _models(a_lab6=4.1580, a_si=5.4295)
     ref = Refinement(s, ins)
-    result = ref.fit(_pattern(), mode="rietveld")
+    result = ref.fit(_pattern(), mode="rietveld", plan="mccusker_default")
     _save(result, "pawley_beside_rietveld.png")
     return ref, result
 
@@ -158,7 +158,7 @@ def test_a_pawley_phase_in_a_lebail_fit_is_refused_before_any_work():
     with pytest.raises(ValueError, match=r"\['LaB6'\].*mode='lebail'"):
         phase_modes(s, "lebail")
     with pytest.raises(ValueError, match="Le Bail and Pawley do not mix"):
-        Refinement(s, ins, history=False).fit(_pattern(), mode="lebail")
+        Refinement(s, ins, history=False).fit(_pattern(), mode="lebail", plan="mccusker_default")
 
 
 def test_the_fit_mode_still_governs_every_phase():

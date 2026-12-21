@@ -101,7 +101,7 @@ def test_a_pawley_band_counts_the_intensity_block():
     pattern, _, _ = _synth_overlapped()
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = rx.Refinement(s, ins, history=False)
-    result = ref.fit(pattern, mode="pawley")
+    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
     model, table = ref._model, ref._probe_table("pawley")
     table.set_vary(["instrument.background.*"], True)
     _esd, facts = background.band_esd(model, table)

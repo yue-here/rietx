@@ -4284,7 +4284,8 @@ class Refinement:
         """Write the refine setting of every parameter matching ``path_globs``.
 
         ``vary`` is the setting (WP-2341): ``True`` refines the row in every
-        fit, ``False`` fixes it, and ``None`` leaves it to the plan.  It is
+        fit, ``False`` fixes it, and ``None`` says nothing: a fit with no plan
+        keeps it at its value, and a named plan may free it.  It is
         written on the models (``Parameter.vary``), so a checkout, a saved
         project and a trial copy carry it.  A later call replaces an earlier
         one, for a pattern and a literal path alike, with no warning.
@@ -4426,8 +4427,8 @@ class Refinement:
             self._head_id = node.id
         return hits, findings
 
-    def use_preset(self, name: str) -> list[str]:
-        """Set to refine every parameter the preset ``name`` refines.
+    def use_preset(self, preset: str) -> list[str]:
+        """Set to refine every parameter ``preset`` refines.
 
         A preset is a starting set of flags.  This writes ``True`` on the
         parameters it names, as :meth:`set_vary` would, and the next
@@ -4449,12 +4450,12 @@ class Refinement:
         as ``ref.fit(data, plan="lab_calibrate")``.
         """
         self._before_write()
-        check_choice("name", name, tuple(PLAN_PRESETS))
-        plan = resolve_plan(name, "rietveld", self.instrument.geometry.kind)
-        if dataclasses.replace(plan, stages=[]) != RefinementPlan(stages=[]):
+        check_choice("preset", preset, tuple(PLAN_PRESETS))
+        plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind)
+        if not _is_flags_alone(preset):
             raise ValueError(
-                f"{name!r} solves to a tighter tolerance than a flag can carry. "
-                f"Run it as a plan: ref.fit(data, plan={name!r}).")
+                f"{preset!r} solves to a tighter tolerance than a flag can carry. "
+                f"Run it as a plan: ref.fit(data, plan={preset!r}).")
         table = self._table_for(self.structure)
         paths = [p for p in dict.fromkeys(
                      p for s in plan.stages for p in table.would_free(s.turn_on))
@@ -7158,7 +7159,19 @@ class Refinement:
             events=None, cancel=None, telemetry=None, label: str | None = None,
             stage_reports: bool = False, progress=None,
             refit: str = "single") -> RefinementResult:
-        """Run a staged refinement, or one stage on a model it already converged.
+        """Refine the parameters set to refine, or run a named plan.
+
+        ``plan`` — ``None`` (the default) refines exactly the parameters set
+        to refine, ``set_vary(paths, True)`` or :meth:`use_preset`, and no
+        others (WP-2341).  They join in groups, in the order the presets free
+        them (:data:`~rietx.strategy.staged.PARAMETER_FAMILY_ORDER`; McCusker
+        et al., 1999), and every group stays free to the end.  With nothing
+        set to refine the call raises, naming the presets.  It raises too for
+        a phase whose scale nobody has set either way, which is how a phase
+        added after the flags were set is caught.  A preset name, a
+        :class:`RefinementPlan` or a :class:`PlanSpec` runs that plan instead:
+        its stages say what refines and when, and a parameter fixed with
+        ``set_vary(paths, False)`` stays fixed under it.
 
         ``refit`` — what a **re-fit** runs (WP-2224).  A fit is a re-fit when
         the working state is exactly where an accepted fit of this same
@@ -7343,6 +7356,7 @@ class Refinement:
           after the flags were set, or a Rietveld fit after
           ``use_preset("pawley_default")``, is caught.
         """
+        _refuse_without_phases(self.structure, "fit")
         table = self._table_for(self.structure)
         wanted = table.would_free(table.paths_with_setting(True))
         pmodes = phase_modes(self.structure, mode)
@@ -7352,13 +7366,14 @@ class Refinement:
             moves = [p for p in wanted
                      if not mode_fixed_column(reach.get(p, [p]), pmodes)]
         if not moves:
-            names = [n for n, info in PLAN_INFO.items() if mode in info.modes]
+            names = [n for n, info in PLAN_INFO.items() if _is_flags_alone(n)
+                     and (mode in info.modes or n == "mccusker_default")]
             what = (f"every parameter set to refine is fixed by mode={mode!r}"
                     if wanted else "no parameter is set to refine")
             raise ValueError(
                 f"{what}, so fit() has nothing to do. Set the parameters to "
                 "refine, ref.set_vary([...], True), or start from a preset, "
-                f"ref.use_preset(name) with name one of {names}. "
+                f"ref.use_preset(preset) with one of {names}. "
                 "ref.parameters() lists every parameter.")
         undecided = [f"phases.{i}.scale" for i in range(len(self.structure.phases))]
         by_path = {e.path: e for e in table.entries}
@@ -7375,8 +7390,14 @@ class Refinement:
                 f"ref.set_vary({undecided!r}, True), or keep the value it "
                 f"has, ref.set_vary({undecided!r}, False). A phase added "
                 "after the flags were set has none of its own: check its other "
-                "parameters too, or call ref.use_preset(name) again.")
-        return plan_from_flags(wanted)
+                "parameters too, or call ref.use_preset(preset) again.")
+        plan = plan_from_flags(moves)
+        # a flag the mode fixes frees nothing, so it earns no stage of its own;
+        # named in the last one, it is dropped there and recorded
+        # (``StageResult.fixed_by_mode``)
+        kept = set(moves)
+        plan.stages[-1].turn_on += [p for p in wanted if p not in kept]
+        return plan
 
     def _refuse_unhonoured_settings(self, plan: RefinementPlan, mode: Mode) -> None:
         """Refuse, before any work, a refine setting ``plan`` cannot honour (WP-2341).
@@ -16649,6 +16670,16 @@ def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:
         geom.capillary_radius_mm, geom.packing_fraction,
         source_kind=instrument.source.kind)
     return mu_r
+
+
+def _is_flags_alone(name: str) -> bool:
+    """Does the preset ``name`` differ from the default plan by its stages alone?
+
+    ``lab_calibrate`` does not: it also tightens the stops every later fit
+    inherits, which a refine setting has no place for (WP-2341).
+    """
+    return (dataclasses.replace(PLAN_PRESETS[name](), stages=[])
+            == RefinementPlan(stages=[]))
 
 
 def refine(data: PatternData, structure: Structure, instrument: Instrument,

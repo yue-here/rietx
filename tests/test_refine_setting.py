@@ -557,7 +557,8 @@ def test_set_vary_false_keeps_zero_fixed_through_the_default_plan(nac_data):
     ref = rx.Refinement(*_nac())
     assert ref.set_vary(ZERO, False) == [ZERO]
     assert ref.instrument.zero_shift.vary is False
-    result = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False)
+    result = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False,
+                     plan="mccusker_default")
     OUT.mkdir(exist_ok=True)
     result.plot(path=str(OUT / "wp2341_nac_zero_fixed.png"))
     assert result.status == "converged"
@@ -569,7 +570,7 @@ def test_set_vary_false_keeps_zero_fixed_through_the_default_plan(nac_data):
     assert row.vary is False and not row.free
 
     # a re-fit on the converged model keeps it too
-    again = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False)
+    again = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False, plan="mccusker_default")
     assert ref.instrument.zero_shift.value == 0.0
     assert not any(ZERO in s.freed for s in again.stages)
 
@@ -579,7 +580,7 @@ def test_set_vary_false_keeps_zero_fixed_through_the_default_plan(nac_data):
 
     # returning the row to the plan frees it at the plan's own stage
     assert ref.set_vary(ZERO, None) == [ZERO]
-    freed = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False)
+    freed = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False, plan="mccusker_default")
     assert any(ZERO in s.freed for s in freed.stages)
 
 
@@ -589,7 +590,8 @@ def test_a_models_own_fixed_flag_holds_through_the_default_plan(nac_data):
     structure, ins = _nac()
     ins.zero_shift.vary = False
     ref = rx.Refinement(structure, ins)
-    result = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False)
+    result = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False,
+                     plan="mccusker_default")
     assert not any(ZERO in s.freed for s in result.stages)
     assert ref.instrument.zero_shift.value == 0.0
     _cell_a_where_a_fixed_zero_puts_it(result)
@@ -626,10 +628,10 @@ def test_a_row_set_to_refine_that_the_plan_never_frees_is_refused_on_nac(nac_dat
 
 
 @nac_group
-def test_fit_refuses_plan_none_before_any_work(nac_data):
-    """#2041's fix: ``plan=None`` is no plan, and the verb that runs a single
-    stage without one is ``run_stage``."""
+def test_a_plan_that_is_no_plan_is_refused_before_any_work(nac_data):
+    """#2041's fix.  ``plan=None`` is the flags' own fit since 2026-12-21
+    (``tests/test_fit_from_flags.py``), so the wrong type here is a number."""
     ref = rx.Refinement(*_nac())
-    with pytest.raises(TypeError, match=r"plan=None is not a plan.*run_stage"):
-        ref.fit(nac_data, plan=None, telemetry=False)
+    with pytest.raises(TypeError, match=r"plan=3 is not a plan.*run_stage"):
+        ref.fit(nac_data, plan=3, telemetry=False)
     assert ref.history is None

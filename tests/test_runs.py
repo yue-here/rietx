@@ -1005,7 +1005,7 @@ def test_reads_a_directory_a_real_live_session_wrote(tmp_path):
     project = tmp_path / "sample.rex"
     live = project / "live"
     rx.Refinement(structure, instrument, history=False).fit(
-        synthesize(), events=LiveSession(live))
+        synthesize(), events=LiveSession(live), plan="mccusker_default")
 
     (found,) = runs.discover(tmp_path)
     assert found.path == live

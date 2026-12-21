@@ -49,18 +49,42 @@ A `"pawley"` phase in a `"lebail"` fit raises.
 A phase whose `Phase.intensities` is `"extracted"` holds intensities an earlier Pawley fit extracted, and its scale refines, so with a calibrated cell mass it carries a weight fraction ([PONKCS](../reference/qpa.md)).
 It fits in `"rietveld"` mode only.
 
+## What refines
+
+Each parameter carries a refine setting, `Parameter.vary`.
+`Refinement.fit` refines every parameter set to `True`, and no other.
+`Refinement.set_vary(path, True)` sets one, and `Refinement.use_preset(name)` sets a usual starting set.
+The settings last until you change them, so a refinement grows as it does in GSAS-II or FullProf: set some, fit, set more, fit again.
+
+<!-- api-doc: no-exec — it refines the reader's own pattern -->
+```python
+ref.use_preset("mccusker_default")              # scale, background, zero shift, cell, widths
+ref.fit(data)
+ref.set_vary("phases.*.atoms.*.biso", True)     # the same set, and every Biso
+ref.fit(data)
+```
+
+You choose the parameters and `fit` chooses the order.
+It frees them in groups, in the order of the [family table](../reference/plans.md#family-order), and every group stays free to the end.
+A fit that frees everything from the first iteration can stop far from the answer and still report `converged`.
+
+`fit` raises before any work in two cases.
+With nothing set to refine, it names the presets.
+With a phase whose scale has no setting, it names the phase: a phase added after the settings were made has none.
+`set_vary(path, False)` says the scale is fixed on purpose.
+
 ## The plan
 
-A plan is a list of stages, and each stage names the parameters it frees.
+A plan replaces both choices: it is a list of stages, and each stage names the parameters it frees.
+Pass one when you need an order or a stage option of your own.
 Staging is cumulative.
 A parameter freed in one stage stays free in every later stage, so the last stage refines everything together.
-`fit` runs `mccusker_default` unless you pass another, by name or as a `RefinementPlan`.
+`fit(data, plan=...)` takes a preset's name or a `RefinementPlan`.
 `mccusker_default` frees the scale and background, then the zero shift, then the cell, then the peak widths, and never the atoms.
 The [plan presets](../reference/plans.md) page draws every stage of every preset.
 To free something no preset frees, such as an occupancy, append a `Stage` to a preset's `RefinementPlan.stages` list.
 
-Each parameter carries a refine setting, `Parameter.vary`, and the plan decides only the parameters left to it.
-`None`, the default, leaves a parameter to the plan.
+Under a plan, the settings still hold, and the plan decides only the parameters left at `None`, the default.
 `False` fixes it, and no stage of any plan frees it.
 `True` refines it in every fit, and the plan must free it at one of its stages, or the fit is refused before any work.
 `Refinement.set_vary(path, value)` writes the setting, and it lasts until you change it ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)).
@@ -70,8 +94,8 @@ Each parameter carries a refine setting, `Parameter.vary`, and the plan decides 
 
 In GSAS-II a refine flag stays as you set it, and in FullProf a codeword does.
 In TOPAS a parameter marked to refine refines from the first iteration.
-In rietx a setting of `False` stays as you set it, as a cleared flag does in GSAS-II.
-A setting of `True` joins the fit at the stage of the plan that frees it, so a plan you write for it decides when it starts to refine.
+In rietx both settings stay as you set them too.
+A setting of `True` joins the fit with its group, or at the stage of a plan you name that frees it.
 :::
 
 ## One stage

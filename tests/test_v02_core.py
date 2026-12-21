@@ -82,7 +82,7 @@ def test_berar_lelann_white_noise_expectation():
 def test_esd_inflation_in_result(synthetic_pattern):
     structure, ins = perturbed_models()
     ref = Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
     assert result.statistics.esd_inflation is not None
     assert result.statistics.esd_inflation >= 1.0
     # near-perfect synthetic fit → residuals ≈ white → near the white-noise
@@ -201,7 +201,7 @@ def test_collinear_zero_displacement_trips_the_correlation_guard():
 def test_sigma_threaded_through_result(synthetic_pattern):
     structure, ins = perturbed_models()
     ref = Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
     assert len(result.sigma) == len(result.two_theta)
     np.testing.assert_allclose(
         result.sigma, np.sqrt(np.maximum(np.asarray(result.y_obs), 1.0)))
@@ -210,7 +210,7 @@ def test_sigma_threaded_through_result(synthetic_pattern):
 def test_predict_arbitrary_grid(synthetic_pattern):
     structure, ins = perturbed_models()
     ref = Refinement(structure, ins, history=False)
-    ref.fit(synthetic_pattern)
+    ref.fit(synthetic_pattern, plan="mccusker_default")
 
     y_fit_grid = ref.predict()
     tt = np.asarray(synthetic_pattern.two_theta)

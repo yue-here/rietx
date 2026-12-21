@@ -14,7 +14,8 @@ The tree comes from a project built from the `fap` example, so the entries are t
 <!-- api-doc: no-exec — it creates a directory from the reader's own files -->
 ```python
 project = rx.Project.create("my_sample.rex", pattern="my_sample.xye",
-                            structure=structure, instrument=instrument)
+                            structure=structure, instrument=instrument,
+                            plan="mccusker_default")
 project.fit()
 project.save()
 

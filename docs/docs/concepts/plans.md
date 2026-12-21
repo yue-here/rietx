@@ -74,8 +74,9 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 | `RefinementPlan.pawley_default` | the same groups for a Pawley fit |
 | `RefinementPlan.magnetic_width` | the magnetic moment with the scale and background, then the magnetic peak widths, then both ([Magnetic peak width](../reference/magnetic.md#magnetic-peak-width)) |
 
-`fit` runs `mccusker_default` unless you pass another.
-The name follows the geometry the instrument states.
+`Refinement.use_preset(preset)` sets a preset's parameters to refine, and `fit(data)` then refines them with any you add ([What refines](fit.md#what-refines)).
+`fit(data, plan=name)` runs the preset's own stages.
+The name `mccusker_default` follows the geometry the instrument states.
 On a `bragg_brentano` instrument it frees the specimen displacement in place of the zero shift, and the zero stays at the instrument's stated value. On a flat plate the displacement is the largest peak-position error, and the two correlate almost exactly when both are free, so the plan never frees both.
 It frees nothing else of `lab_bragg_brentano`: the Kα2 ratio and the axial-divergence ratios stay where you set them, which on a calibrated instrument is its calibration.
 On a capillary, a transmission plate or an unstated geometry it frees nothing geometry-specific.

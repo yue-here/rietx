@@ -154,7 +154,8 @@ def test_a_read_only_open_writes_nothing_and_its_writing_verbs_raise(
     monkeypatch.chdir(tmp_path)  # where a fit outside a project records itself
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     for verb in (p.save, p.fit, lambda: p.run_stage(stage),
-                 lambda: ref.fit(p.data), lambda: ref.run_stage(p.data, stage)):
+                 lambda: ref.fit(p.data,
+                                 plan="mccusker_default"), lambda: ref.run_stage(p.data, stage)):
         with pytest.raises(io.UnsupportedOperation, match="read_only=True.*open the copy"):
             verb()
     assert _bytes(root) == before and [f.name for f in tmp_path.iterdir()] == [root.name]
@@ -472,7 +473,7 @@ def test_the_older_of_two_runs_at_once_is_still_followed(
     # one that fits beside the project, and records its run there
     beside = rx.Project.open(root, read_only=True)
     rx.Refinement(beside.refinement.structure, beside.refinement.instrument).fit(
-        beside.data, telemetry=root / "live")
+        beside.data, telemetry=root / "live", plan="mccusker_default")
     frame = _look(session)
     assert frame["state"] == "running" and session._seen.path == first
     assert session.cancel()["state"] == "cancelling"

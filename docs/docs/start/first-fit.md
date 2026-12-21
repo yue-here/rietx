@@ -70,7 +70,7 @@ data = rx.read_pattern("11BM_NAC.fxye")
 structure = rx.Structure.from_cif("cod_1000236.cif")
 instrument = rx.Instrument.debye_scherrer(wavelength=0.4139090)
 
-result = rx.refine(data, structure, instrument)
+result = rx.refine(data, structure, instrument, plan="mccusker_default")
 print(result)
 ```
 

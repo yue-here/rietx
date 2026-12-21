@@ -500,12 +500,13 @@ def _family_order() -> list[str]:
     from rietx.strategy.staged import PARAMETER_FAMILY_ORDER
 
     out = ["", "## Family order", "",
-           "The order the presets free each parameter family in, for a person or "
-           "an agent writing a plan. No code places a parameter from it. A "
-           "parameter set to refine that a plan never frees is refused before "
-           "the fit starts. Two families share a place where no preset frees "
-           "both. A family with no place is freed by no preset in a staged "
-           "order.", "",
+           "The order the presets free each parameter family in. A fit with no "
+           "plan frees the parameters set to refine in this order. A family "
+           "with no place is freed by no preset in a staged order: such a fit "
+           "frees it beside the families it acts with, or last. Under a plan "
+           "you name, a parameter set to refine that no stage frees is refused "
+           "before the fit starts. Two families share a place where no preset "
+           "frees both.", "",
            "| Place | Family | Paths | Source |", "| --- | --- | --- | --- |"]
     for family in sorted(PARAMETER_FAMILY_ORDER,
                          key=lambda f: (f.place is None, f.place or 0)):

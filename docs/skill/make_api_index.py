@@ -120,11 +120,10 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "one-shot function form. Plans are named in `rx.PLAN_INFO` or built as "
         "a `rx.RefinementPlan` of `rx.Stage`s; `ref.parameters()` lists every "
         "entry, fixed, locked and tied included, and the editing verbs "
-        "auto-commit a history node each. **`vary` is a setting**: `False` "
-        "fixes a parameter through every plan, `None` (the default) leaves it "
-        "to the plan, and `True` refines it in every fit, which the plan must "
-        "free at one of its stages or `fit` refuses. `ref.set_vary(globs, "
-        "value)` writes it on the model (§8.25, §7 `HOLD_BLOCKED_PLAN`). Before "
+        "auto-commit a history node each. **`fit(data)` refines the rows whose "
+        "`vary` is `True`** and refuses when there are none: "
+        "`ref.use_preset`, `ref.set_vary`; `False` fixes a row in every fit "
+        "(§8.25). `plan=` lets a plan choose (§7 `HOLD_BLOCKED_PLAN`). Before "
         "any fit, `ref.evaluate(data)`, `ref.reflection_table(data)` and "
         "`ref.background(data)` read the model at its values and write "
         "nothing; a stage takes `max_iter` ≥ 1.",
@@ -134,6 +133,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
          "rx.Refinement.reflection_table", "rx.Refinement.background",
          "rx.Refinement.run_stage",
          "rx.Refinement.parameters", "rx.Refinement.set_vary",
+         "rx.Refinement.use_preset",
          "rx.Refinement.set_values", "rx.Refinement.tie",
          "rx.Refinement.tie_equal", "rx.Refinement.untie",
          "rx.Refinement.add_variable", "rx.Refinement.remove_variable",

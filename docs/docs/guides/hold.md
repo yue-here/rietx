@@ -11,9 +11,9 @@ Every parameter carries one refine setting, `Parameter.vary`, with three values.
 
 | Setting | What a fit does |
 |---|---|
-| `None`, the default | the plan decides: a stage whose `turn_on` names the parameter frees it |
+| `None`, the default | a fit with no plan leaves it at its value; a plan you name frees it at a stage whose `turn_on` names it |
 | `False` | fixed: no stage of any plan frees it |
-| `True` | refined in every fit: the plan must free it at one of its stages |
+| `True` | refined in every fit; a plan you name must free it at one of its stages |
 
 The setting is written on the model, so it lasts through a save, a checkout and every later fit.
 `vary=False` set by hand on a parameter of the model fixes it the same way.

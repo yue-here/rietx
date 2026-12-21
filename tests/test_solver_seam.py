@@ -66,7 +66,7 @@ def test_lm_reaches_the_same_minimum_as_trf(pattern):
 
 def test_functional_api_takes_the_solver(pattern):
     structure, ins = perturbed_models()
-    result = refine(pattern, structure, ins, solver="lm")
+    result = refine(pattern, structure, ins, solver="lm", plan="mccusker_default")
     assert result.status == "converged"
     assert result.statistics.rwp < 0.10
 
@@ -457,7 +457,7 @@ def test_a_converging_fit_never_feels_the_budget(pattern, monkeypatch, solver):
     reach a convergence status and stop well inside its cap."""
     calls = _spy_least_squares(monkeypatch)
     structure, instrument = perturbed_models()
-    result = refine(pattern, structure, instrument, solver=solver)
+    result = refine(pattern, structure, instrument, solver=solver, plan="mccusker_default")
 
     assert result.status == "converged"
     assert calls and {c["driver"] for c in calls} == {solver}
@@ -484,7 +484,7 @@ def test_the_trf_tolerances_are_the_module_constants(pattern, monkeypatch):
     calls = _spy_least_squares(monkeypatch)
     structure, instrument = perturbed_models()
     # xtol and gtol are TRF's alone: the LM driver takes neither
-    refine(pattern, structure, instrument, solver="trf")
+    refine(pattern, structure, instrument, solver="trf", plan="mccusker_default")
     assert calls and {c["driver"] for c in calls} == {"trf"}
     for c in calls:
         assert c["xtol"] == XTOL and c["gtol"] == GTOL

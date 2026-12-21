@@ -241,3 +241,29 @@ def test_a_stage_carries_the_seed_its_preset_gives_the_family():
         ("scale_bkg", 0.0, 0.0), ("sample_profile", 0.0, STRAIN_SEED_PPM),
         ("roughness", ROUGHNESS_SEED, 0.0)]
     assert np.isfinite(STRAIN_SEED_PPM)
+
+
+# --- beside the other modes --------------------------------------------------
+def test_one_preset_serves_a_pawley_fit_and_the_rietveld_fit_after_it(nac):
+    """The skill's worked default.  The atoms' flags cost Pawley no stage and
+    are recorded, and the Rietveld fit then refines them."""
+    ref = _ref()
+    ref.use_preset("mccusker_structural")
+    pawley = _fit(ref, nac, mode="pawley")
+    assert [s.name for s in pawley.stages] == ["scale_bkg", "positions", "cell",
+                                               "profile_w", "profile"]
+    assert set(pawley.stages[-1].fixed_by_mode) >= {"phases.0.atoms.0.biso"}
+    ref.set_vary([WIDTHS, ZERO], False)
+    result = _fit(ref, nac)
+    assert not _refined(result) & {ZERO, *_matching(ref, WIDTHS)}
+    assert _refined(result) >= _matching(ref, [*SCALE_BKG, CELL, BISO])
+
+
+@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
+def test_every_preset_a_refusal_names_can_be_used(nac, mode):
+    with pytest.raises(ValueError) as err:
+        _fit(_ref(), nac, mode=mode)
+    named = [n for n in PLAN_PRESETS if f"'{n}'" in str(err.value)]
+    assert "mccusker_default" in named and "lab_calibrate" not in named
+    for name in named:
+        _ref().use_preset(name)

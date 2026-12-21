@@ -10,7 +10,7 @@ A Le Bail or Pawley fit reports none, because its scales are degenerate with the
 
 <!-- api-doc: no-exec — it refines a three-phase mixture -->
 ```python
-result = rx.refine(pattern, structure, instrument)
+result = rx.refine(pattern, structure, instrument, plan="mccusker_default")
 for row in result.qpa.phases:
     print(row.name, 100 * row.weight_fraction)
 ```

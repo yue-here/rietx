@@ -13,12 +13,12 @@ It is on the [validation page](validation.md#fluorapatite-against-gsas).
 
 ## Differences in concepts
 
-### The plan sets the flags
+### Flags, and the order they join in
 
 In GSAS-II a refine flag stays as you set it, and a recipe such as `do_refinements` sets some and runs a refinement.
-In rietx a parameter left to the plan (`vary=None`, the default) refines at the stage that frees it.
-`Refinement.set_vary(path, False)` keeps a parameter fixed through every stage, as a cleared flag does in GSAS-II.
-`set_vary(path, True)` refines it in every fit, from the stage of the plan that frees it.
+In rietx `Refinement.set_vary(path, True)` sets a flag, `set_vary(path, False)` clears it, and `Refinement.fit` refines the ones that are set.
+One rietx fit frees the set parameters group by group, where GSAS-II refines every flagged parameter from the first cycle.
+A refinement plan writes that order out, and may also choose the parameters.
 
 This GSAS-II recipe frees the background and scale, then the cell and zero, then the profile, then the atoms.
 It uses the keys of the `GSASIIscriptable` module in GSAS-II 5.8.4, and it has not been run for this page:

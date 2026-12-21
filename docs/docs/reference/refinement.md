@@ -17,10 +17,13 @@ import rietx as rx
 result = rx.refine(data, structure, instrument, plan="mccusker_default")
 
 ref = rx.Refinement(structure, instrument)
+ref.use_preset("mccusker_default")
 result = ref.fit(data)
 ```
 
-`Refinement.fit` runs a whole plan from the current values, and the plan's stages decide what is free.
+`Refinement.fit` refines the parameters set to refine from the current values, or runs the plan you name.
+`Refinement.use_preset(name)` sets every parameter a preset frees to refine, except those you fixed, and returns the paths it changed.
+It refuses `lab_calibrate`, whose tighter tolerance a setting cannot carry: pass that one as `plan=`.
 `Refinement.run_stage` runs one `Stage` from the current values and stops ([How to run a plan one stage at a time](../guides/stage.md)).
 A plan with no stages is refused, because it frees nothing.
 `Refinement.predict` evaluates the model without refining it.
@@ -33,7 +36,7 @@ A setting about one pattern, or one run in flight, belongs to the call.
 | `backend`, `solver` | `Refinement(...)` and `refine` | `"numpy"` and `"lm"` |
 | `history` | `Refinement(...)` and `refine` | on for `Refinement`, off for `refine`, which discards the tree with the object ([The refinement history](history.md)) |
 | `mode`, `two_theta_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"` and the whole pattern; `run_stage` reuses the last call's when given `None` |
-| `plan`, `refit` | `Refinement.fit` and `refine` | `"mccusker_default"`, `"single"` (one-stage re-fit) |
+| `plan`, `refit` | `Refinement.fit` and `refine` | `None` (refine the parameters set to refine, [What refines](../concepts/fit.md#what-refines)), `"single"` (one-stage re-fit) |
 | `events`, `cancel`, `telemetry`, `label` | `Refinement.fit`, `Refinement.run_stage` and `refine` | none; a run records itself unless told not to ([How to watch or stop a running fit](../guides/watch.md)) |
 | `stage_reports`, `progress` | `Refinement.fit` | off ([Reports at every stage](report.md#reports-at-every-stage), [Progress lines](result.md#progress-lines)) |
 | `correlation_guard`, `phase_support_sigma` | `Refinement.run_stage` | 0.98 and 3, since no plan supplies them; `Project.run_stage` passes the `phase_support_sigma` of the plan the project stores |

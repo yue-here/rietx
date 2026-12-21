@@ -558,7 +558,7 @@ def _nac() -> Setup:
 
     data, structure, instrument = _nac_inputs()
     ref_lb = rx.Refinement(structure, instrument, history=False)
-    ref_lb.fit(data, mode="lebail", two_theta_limits=LIMITS)
+    ref_lb.fit(data, mode="lebail", plan="profile_only", two_theta_limits=LIMITS)
 
     structure2 = ref_lb.fitted_structure.model_copy(deep=True)
     instrument2 = ref_lb.fitted_instrument.model_copy(deep=True)
