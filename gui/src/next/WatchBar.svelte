@@ -57,7 +57,8 @@
 {#if watch.run?.kind === "series" && !watch.folder}
   <span class="segmented" role="group" aria-label="View">
     {#each [["series", "Series"], ["refine", "Refinement"]] as [id, label] (id)}
-      <button class:on={wf === id} aria-pressed={wf === id} onclick={() => onworkflow(id)}>{label}</button>
+      <button class:on={wf === id} aria-pressed={wf === id} onclick={() => onworkflow(id)}
+        title={`Show the ${label} view`}>{label}</button>
     {/each}
   </span>
 {/if}
@@ -65,7 +66,7 @@
   <span class="what" role="status">{#if watch.following}Following the newest step{:else}Showing {shown}{fresh
     ? `, ${fresh} new step${fresh === 1 ? "" : "s"}` : ""}{/if}</span>
   <button class="ghost live" class:gone={watch.following} disabled={watch.following}
-    onclick={() => void onlive()}>Back to live</button>
+    onclick={() => void onlive()} title="Follow the run's newest step again">Back to live</button>
 {/if}
 <span class="gap"></span>
 {#if refusal}<span class="bad" role="status" title={refusal}>{refusal}</span>{/if}

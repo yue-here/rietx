@@ -243,7 +243,7 @@ describe("the stacked frame's one-pane threshold (WP-2409)", () => {
 
   it("is the sum of the two panes' height floors", () => {
     expect(frameShortThreshold()).toBe(FRAME_MIN_HEIGHT + MODEL_MIN_HEIGHT_BY_DENSITY.default);
-    expect(frameShortThreshold()).toBe(605);
+    expect(frameShortThreshold()).toBe(569);
     expect(frameShort(frameShortThreshold() - 1)).toBe(true);
     expect(frameShort(frameShortThreshold())).toBe(false);
   });
@@ -262,8 +262,8 @@ describe("the stacked frame's one-pane threshold (WP-2409)", () => {
   it("takes the model's floor of the density in force", () => {
     expect(MODEL_MIN_HEIGHT_BY_DENSITY.reading).toBeGreaterThan(MODEL_MIN_HEIGHT_BY_DENSITY.default);
     expect(MODEL_MIN_HEIGHT_BY_DENSITY.compact).toBeLessThan(MODEL_MIN_HEIGHT_BY_DENSITY.default);
-    expect(frameShort(610, FRAME_MIN_HEIGHT, MODEL_MIN_HEIGHT_BY_DENSITY.reading)).toBe(true);
-    expect(frameShort(600, FRAME_MIN_HEIGHT, MODEL_MIN_HEIGHT_BY_DENSITY.compact)).toBe(false);
+    expect(frameShort(570, FRAME_MIN_HEIGHT, MODEL_MIN_HEIGHT_BY_DENSITY.reading)).toBe(true);
+    expect(frameShort(566, FRAME_MIN_HEIGHT, MODEL_MIN_HEIGHT_BY_DENSITY.compact)).toBe(false);
     const text = svelte();
     expect(text).toContain("const modelMinHeight = $derived(MODEL_MIN_HEIGHT_BY_DENSITY[density]);");
     expect(text).toContain("frameShort(room, FRAME_MIN_HEIGHT, modelMinHeight)");

@@ -7,6 +7,7 @@
    * ones; Cancel, Escape and a click beside the dialog leave the file out.
    */
   import type { ScanFacts } from "./seriesscans";
+  import { tip } from "../lib/keys";
 
   let { filename, scans, onadd, onclose }: {
     filename: string;
@@ -50,7 +51,8 @@
             <th class="ck"><input type="checkbox" aria-label="Every scan"
               checked={chosen.length === scans.length}
               indeterminate={chosen.length > 0 && chosen.length < scans.length}
-              onchange={(e) => (off = new Set(e.currentTarget.checked ? [] : scans.map((s) => s.index)))} /></th>
+              onchange={(e) => (off = new Set(e.currentTarget.checked ? [] : scans.map((s) => s.index)))}
+              title={chosen.length === scans.length ? "Untick every scan" : "Tick every scan"} /></th>
             <th class="r">#</th><th>Scan</th><th class="r">Points</th>
           </tr>
         </thead>
@@ -60,7 +62,8 @@
               if (!(e.target as HTMLElement).closest("input")) set(s.index, off.has(s.index)); }}>
               <td class="ck"><input type="checkbox" checked={!off.has(s.index)}
                 aria-label="Scan {s.index + 1}, {s.label}"
-                onchange={(e) => set(s.index, e.currentTarget.checked)} /></td>
+                onchange={(e) => set(s.index, e.currentTarget.checked)}
+                title={off.has(s.index) ? "Add this scan" : "Leave this scan out"} /></td>
               <td class="r num muted">{s.index + 1}</td>
               <td>{s.label}</td>
               <td class="r num">{s.n_points.toLocaleString("en")}</td>
@@ -70,8 +73,8 @@
       </table>
     </div>
     <div class="foot">
-      <button class="ghost" onclick={onclose}>Cancel</button>
-      <button bind:this={add} disabled={!chosen.length} onclick={() => onadd(chosen)}
+      <button class="ghost" onclick={onclose} title={tip("Add none of them", "close")}>Cancel</button>
+      <button bind:this={add} disabled={!chosen.length} onclick={() => onadd(chosen)} title="Add the ticked scans as patterns"
         >Add {chosen.length} scan{chosen.length === 1 ? "" : "s"}</button>
     </div>
   </div>
