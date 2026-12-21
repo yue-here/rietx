@@ -841,7 +841,7 @@
           ambientOcclusion = (e.currentTarget as HTMLInputElement).checked;
           renderer?.setAmbientOcclusion(ambientOcclusion);
           schedule();
-        }} />
+        }} title={ambientOcclusion ? "Draw atoms without the shading where they crowd together" : "Darken atoms where others crowd close around them"} />
         Ambient occlusion</label>
       <label class="check"><input type="checkbox" checked={planarRings}
         onchange={(e) => (planarRings = (e.currentTarget as HTMLInputElement).checked)}
