@@ -675,8 +675,9 @@ def _suggest_on_zero_apertures(truth, seed, exclude=()):
     """``_noisy_rutile_pair`` converged with the apertures held on zero, its
     weighted SSR, and ``suggest``'s answer there."""
     start, data = _noisy_rutile_pair(truth, seed)
-    start.set_vary(["*"], False)
-    start.set_vary(_SUGGEST_BASE, True)
+    # every row left to the plan, so the stage frees the base and ``suggest``
+    # may score the rest; ``False`` would fix them through any plan (WP-2341)
+    start.set_vary(["*"], None)
     start.run_stage(data, rx.Stage("base", _SUGGEST_BASE, max_iter=60),
                     telemetry=False)
     res = start.suggest(data, top_n=50, exclude=list(exclude))
@@ -716,8 +717,7 @@ def test_suggest_scores_an_aperture_on_zero_from_the_stages_lift(truth, route):
     assert set(top) == set(freed), [m.path for g in res.groups[:2]
                                     for m in g.members]
     refit = rx.Refinement(start.structure, start.instrument)
-    refit.set_vary(["*"], False)
-    refit.set_vary([*_SUGGEST_BASE, *freed], True)
+    refit.set_vary(["*"], None)
     out = refit.run_stage(data, rx.Stage("axial", [*_SUGGEST_BASE, *freed],
                                          max_iter=60), telemetry=False)
     # the probe started where the stage did, and said so

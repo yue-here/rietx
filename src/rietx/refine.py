@@ -6118,16 +6118,25 @@ class Refinement:
         # so restoring first would report every tied path as one it declined
         self._apply_ties(table)
         self._apply_pins(table)
+        # A row the caller set to refine is free in every fit (WP-2341,
+        # clause 3), so a stage continuing from the working state finds it
+        # free whether or not a verb ran first.  ``set_vary`` declines a tied,
+        # locked or held one, which outranks the setting (clause 7).
+        wanted = table.paths_with_setting(True) if restore else []
         if restore and self._free_paths:
             # a held path is declined, whoever holds it (``held_by``: the
             # caller, or the floating-origin fix, WP-1912), so it is not a
             # vanished parameter; the register is asked too, for a held path
             # the model no longer has.  One call for the whole set (WP-2355):
             # a call per path rebuilt the table once per free path, and one
-            # call frees in entry order, so the cell is free before λ is asked
+            # call frees in entry order, so the cell is free before λ is asked.
+            # The rows set True join that call: freed in a second call, a cell
+            # set True beside a λ the last stage left free freed both.
             asked = [p for p in self._free_paths
                      if p not in self._ties and table.held_by(p) is None]
-            hits = set(table.set_vary(asked, True)) if asked else set()
+            both = [*asked, *wanted]
+            hits = set(table.set_vary(both, True)) if both else set()
+            wanted = []
             missing = [p for p in asked if p not in hits]
             # set_vary reports no hits for two different things, and dropping
             # either silently would lose refinement state without a trace.  A
@@ -6155,14 +6164,8 @@ class Refinement:
                     f"model but cannot be freed in it, and stay fixed: {said}"
                     f"{'…' if len(declined) > 5 else ''}",
                     UserWarning, stacklevel=3)
-        if restore:
-            # A row the caller set to refine is free in every fit (WP-2341,
-            # clause 3), so a stage continuing from the working state finds it
-            # free whether or not a verb ran first.  ``set_vary`` declines a
-            # tied, locked or held one, which outranks the setting (clause 7).
-            wanted = table.paths_with_setting(True)
-            if wanted:
-                table.set_vary(wanted, True)
+        if wanted:
+            table.set_vary(wanted, True)
         return table
 
     def _record_free_paths(self, table: ParameterTable) -> None:

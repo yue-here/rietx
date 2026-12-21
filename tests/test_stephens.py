@@ -496,7 +496,9 @@ def _brucite_coef(microstrain: float) -> np.ndarray:
     return coef
 
 
-def _strain_from_coef(coef, *, vary: bool = True) -> StephensStrain:
+def _strain_from_coef(coef, *, vary: bool | None = None) -> StephensStrain:
+    # left to the plan by default (WP-2341): ``True`` would be a setting that
+    # every fit must free, refused by a plan with no microstrain stage
     basis = stephens_basis("P -3 m 1").astype(np.float64)
     return StephensStrain.from_values(basis.T @ np.asarray(coef), vary=vary)
 

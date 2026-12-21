@@ -141,8 +141,8 @@ def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
 
     require_two_theta(None, "save_instrument_profile()", instrument=instrument)
     ins = instrument.model_copy(deep=True)
-    ins.geometry.sample_displacement.value = 0.0
-    ins.geometry.sample_transparency.value = 0.0
+    for per_sample in _per_sample_parameters(ins):
+        per_sample.value, per_sample.vary = 0.0, None
     ins.geometry.surface_roughness = None
     ins.geometry.mu_r = ins.geometry.capillary_radius_mm = None
     ins.geometry.mu_t = ins.geometry.thickness_mm = None
@@ -209,6 +209,10 @@ def load_instrument_profile(path: str | Path, *,
     require_two_theta(None, f"{path}: load_instrument_profile()", instrument=ins)
     for p in _calibration_parameters(ins):
         p.vary = False
+    # a file states the setting it was saved with; the per-sample pair is the
+    # next specimen's, so a hand-written or older file's ``True`` is not kept
+    for p in _per_sample_parameters(ins):
+        p.vary = None
     return ins
 
 
@@ -219,11 +223,15 @@ def _calibration_parameters(ins: Instrument):
     which refine per sample and arrive left to the plan (``vary=None``), so
     ``lab_sample_refine``'s displacement stage still frees them.
     """
-    per_sample = {id(ins.geometry.sample_displacement),
-                  id(ins.geometry.sample_transparency)}
+    per_sample = {id(p) for p in _per_sample_parameters(ins)}
     for p in _iter_parameters(ins):
         if id(p) not in per_sample:
             yield p
+
+
+def _per_sample_parameters(ins: Instrument):
+    """The sample displacement and transparency: one specimen's, never the goniometer's."""
+    return (ins.geometry.sample_displacement, ins.geometry.sample_transparency)
 
 
 def _iter_parameters(ins: Instrument):

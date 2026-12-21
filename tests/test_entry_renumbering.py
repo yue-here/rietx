@@ -63,17 +63,27 @@ def _edit(ref, **models) -> list[str]:
 
 
 def test_a_point_added_below_carries_the_hold_the_tie_and_the_free_path():
-    """The finding: the hold on the 30° point stayed on ``h2``, the 15° point."""
+    """The finding: the hold on the 30° point stayed on ``h2``, the 15° point.
+
+    A point from ``from_points`` starts set to refine (ruled 2026-12-17), so
+    every point is first left to the plan, and each setting below is one
+    point's: 5° set to refine, 30° fixed, 15° free in the plan's state."""
     ref = _refinement()
+    ref.set_vary(H.format("*"), None)
     ref.hold(H.format(2))                              # 30°
     ref.tie(H.format(3), H.format(1))                  # 45° follows 15°
     ref.set_vary([H.format(0)], True)                  # 5°
+    assert ref._free_again([H.format(1)]) == [H.format(1)]   # 15°, as a stage left it
     assert not _edit(ref, instrument=_with_points(ref, (5.0, 10.0, 15.0, 30.0, 45.0)))
     assert _fixed(ref) == {H.format(3)}
     assert {t: [p for p, _ in s.terms] for t, s in ref._ties.items()} == {
         H.format(4): [H.format(2)]}
-    assert {r.path for r in ref.parameters() if r.vary is True} == {H.format(0)}
-    held = {r.path for r in ref.parameters() if r.path.startswith("instrument.background.")
+    rows = {r.path: r for r in ref.parameters()}
+    assert {p for p, r in rows.items() if r.vary is True} == {H.format(0)}
+    assert H.format(2) in ref._free_paths and H.format(1) not in ref._free_paths
+    assert rows[H.format(0)].free and rows[H.format(2)].free
+    assert not rows[H.format(1)].free                  # the new 10° point
+    held = {p for p, r in rows.items() if p.startswith("instrument.background.")
             and r.held_because.startswith("fixed by its refine setting")}
     assert held == {H.format(3)}
 
