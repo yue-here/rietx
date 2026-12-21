@@ -35,9 +35,26 @@ from rietx.crystallography.symmetry import (
 NAMES = ("a", "b", "c", "alpha", "beta", "gamma")
 
 
+def metric(cell) -> np.ndarray:
+    """The direct metric of (a, b, c, α, β, γ), written here so no oracle is the code under test."""
+    a, b, c, al, be, ga = cell
+    ca, cb, cg = (math.cos(math.radians(v)) for v in (al, be, ga))
+    return np.array([[a * a, a * b * cg, a * c * cb], [a * b * cg, b * b, b * c * ca],
+                     [a * c * cb, b * c * ca, c * c]])
+
+
+def drift(g, group) -> float:
+    """max |RᵀGR − G|_ij / √(G_ii·G_jj) over ``group``'s rotations, written here for the same reason."""
+    sg = group if isinstance(group, gemmi.SpaceGroup) else gemmi.SpaceGroup(group)
+    d = np.sqrt(np.diag(g))
+    rots = {tuple(np.ravel(np.array(op.rot) // op.DEN)) for op in sg.operations()}
+    return max(float(np.max(np.abs(r.T @ g @ r - g) / np.outer(d, d)))
+               for r in (np.array(t, dtype=float).reshape(3, 3) for t in rots))
+
+
 def lattice(*cell) -> np.ndarray:
     """A row-vector lattice with the given (a, b, c, α, β, γ), Å and degrees."""
-    return np.linalg.cholesky(M.metric_from_cell(cell))
+    return np.linalg.cholesky(metric(cell))
 
 
 def listed(symbol: str) -> OperatorGroup:
@@ -88,9 +105,9 @@ def test_an_exact_cell_is_kept_bit_for_bit_and_a_second_reading_moves_nothing(gr
                                                  ("P m -3 m", "c", 5e-6)])
 def test_the_read_metric_is_invariant_and_the_stated_one_is_not(symbol, name, drift):
     cell = HEX if symbol.startswith("P 6") else (5.0, 5.0, 5.0, 90.0, 90.0, 90.0)
-    stated = M.metric_from_cell(moved(cell, name, drift))
+    stated = metric(moved(cell, name, drift))
     rots = M.rotations_of(gemmi.SpaceGroup(symbol))
-    assert M.metric_drift(stated, rots) > 100 * M.METRIC_ROUNDOFF       # positive arm
+    assert drift(stated, symbol) > 1e-10                                 # positive arm
     for group in (gemmi.SpaceGroup(symbol), listed(symbol)):
         read, reading = M.read_stated_cell(group, moved(cell, name, drift), where="cell=")
         assert reading.how in ("ties", "projection")
@@ -173,7 +190,7 @@ def test_a_band_read_on_the_projections_own_moves_would_accept_what_the_symbol_r
     c = moved(HEX, "b", 1.5 * SYMMETRY_LENGTH_RTOL)
     with pytest.raises(ValueError, match="ties cell.b to a"):
         M.read_stated_cell(gemmi.SpaceGroup("P 63/m m c"), c, where="cell=")
-    g = M.metric_from_cell(c)
+    g = metric(c)
     rots = M.rotations_of(gemmi.SpaceGroup("P 63/m m c"))
     proj = sum(r.T @ g @ r for r in rots) / len(rots)
     per_parameter = np.abs(np.sqrt(np.diag(proj)) / np.sqrt(np.diag(g)) - 1)
