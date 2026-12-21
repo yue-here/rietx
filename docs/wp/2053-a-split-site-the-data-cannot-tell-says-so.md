@@ -1,6 +1,6 @@
 # WP-2053 — a split site the data cannot tell from one elongated atom says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — the on-demand test is in PR #2412; its name ruled 12-20, task 4 is not ruled
+Milestone: unscheduled · Status: 🔄 2026-12-21 — the on-demand test merged in PR #2412 (2026-12-21); task 4, the opt-in refit comparison, is not ruled
 Track: What fires, and what stays silent
 Depends on: 2052 soft (#1088's WP: the stage compile halved a collapsed split pair, which corrupted this WP's d = 0 arm; fixed within one call by PR #1307)
 Priority: P3 2026-10-26 — a diagnostic that would say more than the fit does today, with nothing wrong in the numbers; its first task is the maintainer's ruling on the reporter's two questions
@@ -123,6 +123,15 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
 - The full list is in issue #1010 and its comment.
 
 ## Handover log
+
+- **2026-12-21** — The split-site test is on `main`. PR #2412 merged at 00:43 UTC as
+  `514b7aaf0`, with the name Yue kept on 12-20, so a caller can now run it from a released
+  tree. This entry records the merge and changes nothing else (ghostshift runner, close-only
+  PR #2448). The WP stays in flight: task 4, the opt-in two-fit comparison, waits on a
+  ruling, and so does the history-node half of § Context. Issue #1010 stays open with the WP,
+  since this file does not say the merge closes it.
+  *Next.* Yue rules task 4 in or out. Out closes the WP and its issue; in makes task 4 the
+  build.
 
 - **2026-12-20** — A refinement can now be asked, after a fit, whether the pattern can tell
   each disordered site from the other way of describing it: a pair of half atoms, or one atom
