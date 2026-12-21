@@ -101,9 +101,8 @@ included, and nothing warns.** Re-declare the component after
 frees it.** `vary` is `True`, `False` or `None` (the default, left to the plan).
 `ref.set_vary(globs, False)` fixes rows through every plan, and `None` returns
 them to it. A row set `True` makes `fit` refuse before any work when no stage
-frees it (`rietx.strategy.staged.PARAMETER_FAMILY_ORDER` says where the presets
-free each family). A model read from another program's file leaves every row
-to the plan, with the file's flags on `model.stated`.
+frees it. A model read from another program's file leaves every row to the
+plan, with the file's flags on `model.stated`.
 
 **8.27 An empty `contamination` list does not mean a clean beam.** A Kβ leak
 under about 10 % can go unseen. Read `ContaminationFlag.leak_ratio`, fitted over
