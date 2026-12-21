@@ -1,6 +1,6 @@
 # WP-2409 — room for the agent list and the series graphs, and an agent that has gone
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — item 4 fixed and items 1-2 re-measured (PR #2445); items 1-3 wait on the maintainer's visual ruling
+Milestone: agent-access · Status: 🔄 2026-12-21 — item 4 fixed and items 1-2 re-measured (PR #2445); items 1-3 wait on the maintainer's visual ruling
 Depends on: 2408 soft (found in the same trial)
 Priority: P3 2026-12-20 — each costs a person a drag or a wrong reading, never a number; the maintainer put the list height to a later session
 
@@ -88,7 +88,7 @@ The defects WP-2408 fixed.
 
 ## Handover log
 
-- **2026-12-20** (second session) — An agent can now find the person's window while a
+- **2026-12-21** — An agent can now find the person's window while a
   `rietx gui --watch` window is open beside it. Before this, `attach()` counted a watch window
   as an open project and refused with "several windows match". It now passes over a watch
   window, and every list of open windows it prints marks one as watching. Items 1 and 2 now
