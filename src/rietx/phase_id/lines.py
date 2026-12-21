@@ -23,9 +23,16 @@ merges, in this order:
    space group allows (cubic 333 and 511, hkl and khl under 4/m) are one line
    on every instrument, so they are joined whatever ``merge_width`` is; the test
    is :func:`rietx.crystallography.symmetry.lattice_coincidences`, exact in
-   integers, with no tolerance.  Rows of one reflection that differ only in
-   ``component`` (a magnetic phase's nuclear and magnetic shares) are one line
-   too.  Each emission line keeps its own lines here: a Kα₂ line is a line.
+   integers, with no tolerance.  **Except where the model can draw them
+   apart:** a ``shift`` peak equation on the phase or the instrument may read
+   h, k, l (a cubic-invariant shift puts 333 and 511 0.1° apart), so on such a
+   model no reflections are joined here and each keeps its own line, at its
+   own drawn 2θ.  That mirrors the Pawley merge,
+   ``model.forward._lattice_merge_groups``, which declines the same
+   join for a phase whose model can tell the members apart (ruled 2026-12-21,
+   PR #2350).  Rows of one reflection that differ only in ``component`` (a
+   magnetic phase's nuclear and magnetic shares) are one line always.  Each
+   emission line keeps its own lines here: a Kα₂ line is a line.
 2. *Unresolved lines*, only when the caller passes ``merge_width`` (degrees
    2θ).  Strongest first: the strongest line not yet taken takes every untaken
    line within ``merge_width`` of it, ties broken toward lower 2θ, across
@@ -154,7 +161,8 @@ def calculated_lines(phase: Phase | Structure, instrument: Instrument,
     ``merge_width`` (degrees 2θ, > 0) joins lines an instrument of that
     resolution would not separate, strongest first (module docstring).  Leave
     it ``None`` for the reflections as drawn; exact coincidences are joined
-    either way.
+    either way, except on a model with a ``shift`` peak equation (module
+    docstring).
 
     Raises ``ValueError`` before any work on a time-of-flight instrument, a
     structure with other than one phase, limits outside (0, 180) or not
@@ -184,7 +192,8 @@ def calculated_lines(phase: Phase | Structure, instrument: Instrument,
         merge_width = mw
 
     rows, wavelengths = _rows(structure, instrument, lo, hi)
-    groups = _exact_groups(structure.phases[0], rows)
+    groups = _exact_groups(structure.phases[0], rows,
+                           lattice=not _draws_shift(structure.phases[0], instrument))
     if merge_width is not None:
         groups = _merge_within(rows, groups, merge_width)
     lines = _lines(rows, groups, structure.phases[0].name)
@@ -250,13 +259,25 @@ def _rows(structure: Structure, instrument: Instrument, lo: float, hi: float
     return kept, tuple(float(w) for w in model.line_wavelengths)
 
 
-def _exact_groups(phase: Phase, rows: list[ReflectionRow]) -> list[list[int]]:
+def _draws_shift(phase: Phase, instrument: Instrument) -> bool:
+    """Whether a ``shift`` peak equation (phase or instrument) moves peaks.
+
+    Such an equation may read h, k, l, so two reflections of one d can be
+    drawn at two positions; :func:`_exact_groups` then joins no reflections,
+    as ``model.forward._lattice_merge_groups`` declines its merge.
+    """
+    return any(eq.target == "shift"
+               for eq in (*phase.peak_equations, *instrument.peak_equations))
+
+
+def _exact_groups(phase: Phase, rows: list[ReflectionRow], *,
+                  lattice: bool = True) -> list[list[int]]:
     """Row indices grouped into lines that coincide on every instrument.
 
     Within one emission line, rows of one reflection (its components) are one
-    line, and reflections the space group's metric cannot separate are one
-    line.  A satellite carries its parent's hkl, so it only joins its own
-    reflection's rows.
+    line, and, when ``lattice``, reflections the space group's metric cannot
+    separate are one line.  A satellite carries its parent's hkl, so it only
+    joins its own reflection's rows.
     """
     group = resolve_group(phase.space_group, phase.symmetry_operations)
     out: list[list[int]] = []
@@ -270,7 +291,7 @@ def _exact_groups(phase: Phase, rows: list[ReflectionRow]) -> list[list[int]]:
         refl = list(keys)
         parent = list(range(len(refl)))
         main = [j for j, k in enumerate(refl) if k[3] == 0]
-        if len(main) > 1:
+        if lattice and len(main) > 1:
             hkl = np.array([refl[j][:3] for j in main], dtype=np.int64)
             for members in lattice_coincidences(group, hkl):
                 root = main[members[0]]

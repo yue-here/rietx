@@ -55,11 +55,13 @@ A phase with no line in the limits returns an empty list.
 A line is the set of reflections an instrument draws at one position.
 Two kinds of join make one.
 
-### Exact coincidences are always joined
+### Exact coincidences are joined
 
 Reflections whose d agree in every cell the space group allows are one line on any instrument: LaB6's 221 and 300 (d² = a²/9 for both), or cubic 511 and 333.
 The test is exact, in integers, and has no tolerance, so a near coincidence that a different cell would separate is never joined this way.
-A magnetic phase's nuclear and magnetic shares of one reflection are one line too.
+A `shift` peak equation on the phase or the instrument is the exception: it may read h, k and l, so it can draw two reflections of one d at two positions, and on such a model no reflections are joined this way.
+Each is then its own line at its own drawn 2θ, and `merge_width` still joins them when you pass one.
+A magnetic phase's nuclear and magnetic shares of one reflection are always one line.
 
 ### `merge_width` joins what a peak search would not separate
 

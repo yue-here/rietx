@@ -97,6 +97,28 @@ def test_exact_coincidences_are_one_line_without_a_merge_width():
     assert lines.merge_width is None
 
 
+def test_a_shift_equation_that_reads_hkl_keeps_coincident_reflections_apart():
+    """A cubic-invariant shift draws 333 and 511 apart, so they are two lines,
+    each at its own drawn 2θ; merge_width still joins them."""
+    from rietx.schemas.peak_equation import PeakEquation
+
+    eq = PeakEquation(
+        target="shift",
+        expression="c*(h*h*h*h+k*k*k*k+l*l*l*l)/((h*h+k*k+l*l)*(h*h+k*k+l*l))",
+        coefficients={"c": rx.Parameter(value=0.2)})
+    phase = _halite().phases[0].model_copy(update={"peak_equations": [eq]})
+    ins = rx.Instrument.debye_scherrer(1.5405929)
+    lines = calculated_lines(phase, ins, (85.0, 95.0))
+    assert len(lines) == 2
+    assert [(ln.hkl, len(ln.members)) for ln in lines] == [((3, 3, 3), 1),
+                                                          ((5, 1, 1), 1)]
+    assert lines[1].two_theta - lines[0].two_theta > 0.1
+    assert all(ln.two_theta == pytest.approx(ln.members[0].two_theta, abs=1e-12)
+               for ln in lines)
+    joined = calculated_lines(phase, ins, (85.0, 95.0), merge_width=0.2)
+    assert len(joined) == 1 and len(joined[0].members) == 2
+
+
 def test_lab6_221_and_300_coincide_and_nothing_else_does():
     structure = rx.Structure.from_cif(DATA / "cod_1000055.cif")
     lines = calculated_lines(structure, rx.Instrument.debye_scherrer(1.5405929),
