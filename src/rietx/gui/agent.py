@@ -63,6 +63,8 @@ class AgentDesk:
         self.since = 0.0
         #: the agent holds something it has been given and has not said more
         self._thinking = False
+        #: what it was last given: ``note``, ``answer`` or ``both``
+        self._heard = "note"
         #: rows for the agent's work that left no step
         self.rows: list[dict] = []
         self._n_rows = 0
@@ -99,6 +101,9 @@ class AgentDesk:
         taken, self.n_read = self.unread(), len(self.sent)
         if taken:
             self._thinking, self.since = True, time.time()
+            notes = {i["kind"] == "note" for i in taken}
+            self._heard = ("both" if len(notes) == 2 else
+                           "note" if notes == {True} else "answer")
         return taken
 
     def working(self, title: str) -> None:
@@ -131,7 +136,8 @@ class AgentDesk:
         """What the agent is doing, as far as this window has been told.
 
         ``working``: it named its work.  ``read``: it was given a note or an
-        answer and has said nothing since.  ``waiting``: the next note reaches
+        answer and has said nothing since, and ``heard`` says which (``note``,
+        ``answer`` or ``both``).  ``waiting``: the next note reaches
         it at once.  ``away``: none of these, so a note waits for it.  A fit
         running in its copy is told by ``GuiSession.agent_live``.
         """
@@ -143,7 +149,8 @@ class AgentDesk:
             state = "waiting"
         else:
             state = "away"
-        return {"state": state, "title": self.title, "since": self.since}
+        return {"state": state, "title": self.title, "since": self.since,
+                "heard": self._heard}
 
 
 # ----------------------------------------------------------------------

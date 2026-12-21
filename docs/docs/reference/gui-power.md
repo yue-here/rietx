@@ -262,7 +262,10 @@ An agent that fits with another mode, 2θ range or excluded region names it, as 
 difference it does not name is refused. `live.finish_without_proposal("Preferred orientation did not
 help")` ends a try that it offers nothing from. One `wait` lasts at most two minutes, and
 an agent calls it again to go on waiting. A call raises once you have opened another
-project in the window, and the agent attaches again.
+project in the window, and the agent attaches again. A window started with
+`rietx gui --watch` writes nothing and takes no proposal. `attach` reads one that watches a
+project, but takes your own window on the same project before it, and never one watching a
+folder of runs. It lists each watch window as watching when it names the windows open.
 
 ## The routes
 
@@ -341,6 +344,7 @@ indices int32, so a browser reads each array without copying it.
 
 | Route | Is |
 |---|---|
+| `POST /api/watch/show` · `POST /api/watch/copy` | under `rietx gui --watch`: show one history node, or follow the newest with `null`; open a working copy in a window of its own. `GET /api/watch/curve` is the last curve of a run with no view of its own. Every other route that writes answers 403 there |
 | `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is |
 | `GET /api/result` | the fit's numbers, without the curves |
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |

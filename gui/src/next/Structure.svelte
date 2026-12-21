@@ -84,6 +84,7 @@
     theme = "light",
     values = null,
     say = () => {},
+    step = null,
     onreadout = () => {},
     saveAt = null,
   }: {
@@ -98,6 +99,8 @@
     /** the Interactive tab's unapplied slider values, or null */
     values?: Record<string, number> | null;
     say?: Say;
+    /** the older step a watching window shows, or null for the newest */
+    step?: string | null;
     onreadout?: (reading: StatusReadout | null) => void;
     /** File › Export › Structure image (WP-2378, inventory row 79): a request
      *  to open the Save image choices, as the View menu's item does, once the
@@ -642,6 +645,7 @@
     else if (selIndex >= 0) selected = null;
   }
 
+  const heading = $derived(step ? `Structure at step ${step}` : "Structure at the current values");
   const pctText = (p: number) => `${(p * 100).toFixed(0)} %`;
 </script>
 
@@ -649,14 +653,14 @@
 
 <div class="structgraph">
   <div class="ghead">
-    <div class="gtitle" title={[previewShown ? "Preview, not refined" : "Structure at the current values",
+    <div class="gtitle" title={[previewShown ? "Preview, not refined" : heading,
       previewError ? `Preview refused: ${previewError}` : "",
       geo && mode === "ellipsoid" ? `ellipsoids at ${pctText(geo.probability)}` : "",
       geo?.note ?? ""].filter(Boolean).join(". ")}>
       {#if previewShown}
         <b class="pv">Preview, not refined</b>
       {:else if geo}
-        <b>Structure at the current values</b>
+        <b>{heading}</b>
       {/if}
       {#if previewError}<span class="bad">Preview refused</span>{/if}
       {#if geo && mode === "ellipsoid"}

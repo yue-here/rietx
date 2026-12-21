@@ -115,12 +115,17 @@
     onrefine = null,
     refineDisabled = false,
     onscreen = true,
+    named = null,
   }: {
     result: any;
     /** false while a maximised bottom panel covers the graph, which stays
      *  mounted: its window keys then wait, so Delete never removes a region
      *  or a line nobody can see (WP-2387) */
     onscreen?: boolean;
+    /** what the fit is called where "Last fit" would be untrue, in the title,
+     *  the key and the readout: a watching window's older step, or a model
+     *  edited since its fit */
+    named?: string | null;
     /** bumped when the curves moved: a run landed or the history moved */
     plotKey: number;
     theme?: Theme;
@@ -188,6 +193,8 @@
     /** the title line for a member of a series: its name, the rest of the
      *  line, and ‹ › stepping the selection (round 12, call 2) */
     nav?: { name: string; sub: string; canPrev: boolean; canNext: boolean;
+      /** one curve with no neighbours, so no ‹ › */
+      alone?: boolean;
             onstep: (delta: number) => void;
             /** several patterns chosen: their observed counts drawn together
              *  in place of the one (the maintainer, 2026-12-16) */
@@ -316,7 +323,7 @@
   /** What the graph shows, in words (`gui/STYLE.md` § Layout: the title says it). */
   const title = $derived.by(() =>
     loadError ? "The pattern could not be drawn"
-    : !held ? "" : held.raw ? "Observed pattern" : "Last fit");
+    : !held ? "" : held.raw ? "Observed pattern" : named ?? CURVE_WORDS.calc);
 
   /** Whether the title line describes the last fit, its Rwp and GoF. */
   const fitShown = $derived(!!held && !(held as Window).raw && !!stats);
@@ -737,7 +744,7 @@
   $effect(() => {
     const reading = statusReadout(held, hoverAt, {
       // several patterns have no one count at a 2θ: the position alone is read
-      kind, wavelengths, hidden: together.length ? [...drawn, "obs"] : drawn,
+      kind, wavelengths, fit: named, hidden: together.length ? [...drawn, "obs"] : drawn,
       chi2Base: untrack(() => chart?.fig.chi2Base() ?? 0),
     });
     untrack(() => onreadout(reading));
@@ -1460,7 +1467,7 @@
     const phases = toggles.filter((t) => t.id.startsWith("ticks:")).length;
     let tick = 0;
     for (const t of toggles) {
-      const label = CURVE_WORDS[t.id] ?? t.label;
+      const label = (t.id === "calc" && named) || (CURVE_WORDS[t.id] ?? t.label);
       if (t.id.startsWith("ticks:")) {
         if (!geom) continue;
         const row = geom.ticks.height / Math.max(phases, 1), height = Math.min(row, LEGEND_ROW);
@@ -1520,12 +1527,12 @@
       {:else if nav}
         <!-- a series member: ‹ › step the one selection every view shares,
              then its name and the prototype's line (round 12, call 2) -->
-        <span class="sstep">
+        {#if !nav.alone}<span class="sstep">
           <button class="ib" aria-label="Previous pattern" title="Previous pattern (↑)"
             disabled={!nav.canPrev} onclick={() => nav.onstep(-1)}>‹</button>
           <button class="ib" aria-label="Next pattern" title="Next pattern (↓)"
             disabled={!nav.canNext} onclick={() => nav.onstep(1)}>›</button>
-        </span>
+        </span>{/if}
         {#if nav.together?.length}
           <b>{nav.together.length} patterns</b><span class="stat">observed, {nav.together.map((m) => m.name).join(", ")}</span>
         {:else}
