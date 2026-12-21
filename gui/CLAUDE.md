@@ -266,7 +266,9 @@ Each was found in a browser, and jsdom cannot see it.
   WP-1215, WP-1216): `FRAME_MIN` and `MODEL_MIN_BY_DENSITY` in `lib/resize.ts`. A width
   written in several places (a table's `min-width`, a column's `flex-basis`, the frame's
   floor) is crossed by `lib/resize.test.ts`. A stacking threshold counts the grips inside
-  the row it measures.
+  the row it measures. The stacked frame's height floors follow the same rule
+  (`FRAME_MIN_HEIGHT`, `MODEL_MIN_HEIGHT_BY_DENSITY`; WP-2409), measured at the narrowest
+  stacked width, and under their sum one pane shows (`lib/resize.ts:frameShort`).
 - **A column that must not lose gets a flex basis, not a share** (WP-1034).
 - **Anything meant to ellipsise needs `flex-basis: 0`** (WP-1034).
 - **A statistic outlives the thing it describes** (WP-1034): the run frame is the Rwp's

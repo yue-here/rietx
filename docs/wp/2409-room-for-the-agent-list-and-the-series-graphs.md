@@ -86,7 +86,7 @@ The defects WP-2408 fixed.
 
 - [x] Item 1: measure the list at the sizes the layout tests use, and put the designs to the
       maintainer (ruled 2026-12-21, below)
-- [ ] Item 1a: a stacked window too short for both panes shows one, the top-bar toggles acting as
+- [x] Item 1a: a stacked window too short for both panes shows one, the top-bar toggles acting as
       a switch; the height threshold computed from the declared floors
 - [ ] Item 1b: the status bar names a waiting proposal whose row is scrolled out of view
 - [ ] Item 2: the series split under `--watch` — not covered by the 2026-12-21 ruling; still open

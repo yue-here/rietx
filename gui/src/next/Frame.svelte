@@ -42,7 +42,8 @@
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
-  import { FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, MODEL_MIN_BY_DENSITY, frameStacks } from "../lib/resize";
+  import { FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, MODEL_MIN_BY_DENSITY, MODEL_MIN_HEIGHT_BY_DENSITY, frameShort,
+           frameStacks } from "../lib/resize";
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
@@ -303,6 +304,8 @@
   /** the graph strip's floor, which grows with the words' size */
   const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
   const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);
+  /** the model's height floor while stacked (WP-2409) */
+  const modelMinHeight = $derived(MODEL_MIN_HEIGHT_BY_DENSITY[density]);
   /** The width this project's atom table needs, measured as the project
    *  opens, or 0 before that. A U^ij matrix counts only where an atom has one.
    *  The maintainer, 2026-12-18: "uij is going to be quite rare, factor that
@@ -392,6 +395,23 @@
    *  Console opening or the window shortening leaves no drag to clamp it. */
   let modelHeight = $state<number | null>(null);
   let modelShownHeight = $state(0);
+  /** The stacked frame's room between the bars and the bottom panel. It is
+   *  kept while the bottom panel is maximised, which leaves the frame only
+   *  the action bar's height and says nothing about the window. */
+  let appHeight = $state(0);
+  let room = $state(0);
+  $effect(() => {
+    if (!filled) room = appHeight;
+  });
+  /** Too short for both panes at their floors, so one shows (WP-2409; the
+   *  maintainer, 2026-12-21). */
+  const short = $derived(stacked && frameShort(room, FRAME_MIN_HEIGHT, modelMinHeight));
+  /** The pane a short window shows when the person has shown both: the one
+   *  they last asked for while it was short, else the graphs, since the model
+   *  is the side panel and gives its room up first, as it gives its width up
+   *  first (WP-2231). A tall window keeps its own choice in `showGraphs` and
+   *  `showModel`, as each arrangement keeps its own size. */
+  let shortPick = $state<"graphs" | "model" | null>(null);
   let bottomHeight = $state(BOTTOM_DEFAULT);
   let appEl: HTMLDivElement | undefined = $state();
   let mainEl: HTMLDivElement | undefined = $state();
@@ -516,8 +536,11 @@
   /** The panel is up and maximised: the graphs and the model give their room
    *  up, and the action bar stays at the window's foot. */
   const filled = $derived(!!project && showBottom && maxed);
-  const graphsUp = $derived(showGraphs && !filled);
-  const modelUp = $derived(showModel && !filled && !bare);
+  /** Which pane a short window shows, or null while both show. */
+  const shortShows = $derived(!short || filled ? null
+    : !showModel || bare ? "graphs" : !showGraphs ? "model" : shortPick ?? "graphs");
+  const graphsUp = $derived(showGraphs && !filled && shortShows !== "model");
+  const modelUp = $derived(showModel && !filled && !bare && shortShows !== "graphs");
   const bottomTabs = $derived(record ? BOTTOM_TABS.filter((t) => t.id === "console") : BOTTOM_TABS);
   /** What the Pattern graph draws for a run with no view of its own. */
   const lastCurve = $derived.by((): SeriesView | null => {
@@ -1600,24 +1623,34 @@
   function openGraphs() {
     showGraphs = true;
     maxed = false;
+    if (short) shortPick = "graphs";
   }
 
   function openModel() {
     showModel = true;
     maxed = false;
+    if (short) shortPick = "model";
   }
 
-  /** Graphs and model cannot both be hidden (`gui/STYLE.md` § Layout). */
+  /** Graphs and model cannot both be hidden (`gui/STYLE.md` § Layout). In a
+   *  window too short for both the two toggles are a switch: hiding one pane
+   *  shows the other (WP-2409). */
   function toggleGraphs() {
     if (!project) return;
     if (filled) openGraphs();
-    else if (showModel) showGraphs = !showGraphs;
+    else if (short) {
+      if (graphsUp) openModel();
+      else openGraphs();
+    } else if (showModel) showGraphs = !showGraphs;
   }
 
   function toggleModel() {
     if (!project) return;
     if (filled) openModel();
-    else if (showGraphs) showModel = !showModel;
+    else if (short) {
+      if (modelUp) openGraphs();
+      else openModel();
+    } else if (showGraphs) showModel = !showModel;
   }
 
   function toggleMaxed() {
@@ -2183,9 +2216,12 @@
       onnew={() => (newOpen = true)} onopen={open} onexample={openExample}
       onremove={removeRecent} />
   {:else}
-  <div class="app" class:stacked class:filled bind:this={appEl}>
+  <div class="app" class:stacked class:filled bind:this={appEl} bind:clientHeight={appHeight}>
     {#if showGraphs || bare}
-      <section class="graphs" aria-label="Graphs">
+      <!-- a short window hides the pane it does not show and keeps it
+           mounted, as a maximised bottom panel does, so a switch back brings
+           the same view -->
+      <section class="graphs" class:gone={shortShows === "model"} aria-label="Graphs">
         <div class="tabs" role="tablist" aria-label="Graphs">
           {#each graphTabs as t (t.id)}
             <button class="tab" role="tab" aria-selected={graphTab === t.id} disabled={!project}
@@ -2275,7 +2311,8 @@
     <!-- mounted while hidden, so hiding the model or choosing a workflow not
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
-      <section class="model" class:gone={(!showModel && !filled) || bare} aria-label="Model" bind:this={modelEl}
+      <section class="model" class:gone={(!showModel && !filled) || bare || shortShows === "graphs"} aria-label="Model"
+        bind:this={modelEl} style:--model-min-h="{modelMinHeight}px"
         bind:offsetWidth={modelShown} bind:offsetHeight={modelShownHeight}
         style:flex={!graphsUp ? "1 1 auto"
           : stacked ? (modelHeight === null ? null
@@ -2287,7 +2324,7 @@
                sash (WP-2123); each arrangement keeps its own size -->
           <Splitter size={stacked ? modelShownHeight : modelShown || modelWidth}
             grow={stacked ? "up" : "left"}
-            min={stacked ? FRAME_MIN_HEIGHT : modelMin}
+            min={stacked ? modelMinHeight : modelMin}
             keep={stacked ? FRAME_MIN_HEIGHT : graphsMin}
             extent={() => (stacked ? appEl?.clientHeight : appEl?.clientWidth) ?? 0}
             onsize={(size, done) => {
@@ -2697,15 +2734,22 @@
 
   /* a stated minimum, since a column flex item's automatic one is its
      content's height, which let today's page's panel column take the whole
-     window (WP-2123): the tab strip, the action bar on two rows, and a row */
+     window (WP-2123): `MODEL_MIN_HEIGHT_BY_DENSITY` (`lib/resize.ts`), what
+     the Agent tab keeps whole. Under the two floors' sum one pane shows */
   .app.stacked > .model {
     flex: 0 0 50%;
-    min-height: calc(var(--tab-h) + 2 * var(--actions-h) + var(--row-h));
+    min-height: var(--model-min-h);
   }
 
   .app.stacked > .graphs + .model {
     border-left: 0;
     border-top: 1px solid var(--line);
+  }
+
+  /* the graphs a short window hides stay mounted, and the model under the top
+     bar draws no second rule */
+  .app.stacked > .graphs.gone + .model {
+    border-top: 0;
   }
 
   /* under a maximised bottom panel only the action bar is left, at the

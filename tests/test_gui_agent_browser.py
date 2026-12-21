@@ -452,3 +452,51 @@ def test_the_tabs_words_keep_one_baseline_in_every_row(window, density):
     live.finish_without_proposal("Nothing better")
     expect(_row(page, "Nothing better")).to_be_visible()
     check(".agent .row[data-row]", "Agent", "Nothing better", "no proposal")
+
+
+#: The list's visible box and the waiting row's Accept button, both on screen.
+LIST_AND_ACCEPT = """() => { const box = (e) => { const r = e.getBoundingClientRect();
+    return {top: r.top, bottom: r.bottom, height: r.height}; };
+  const list = document.querySelector('.agent .list');
+  const row = [...list.querySelectorAll('.row')].find((r) => r.querySelector('.acts'));
+  const accept = [...row.querySelectorAll('.acts button')].find((b) => b.textContent.trim() === 'Accept');
+  return {list: box(list), row: box(row), accept: box(accept)}; }"""
+
+
+def test_a_short_window_keeps_the_waiting_row_in_the_list(window):
+    """At 800 x 800 with the Console open the Agent list was 47 px high, and the
+    waiting row and its Accept button were scrolled out of sight (WP-2409).
+
+    The window is too short for both panes there, so the graphs show and the
+    status bar says the proposal; one click on the model toggle shows the model,
+    and the row's Accept button lies inside the list's visible box. At the
+    narrowest stacked window the model's height floor holds one whole waiting
+    row and the action bar, the floor crossed against the page it was measured on.
+    """
+    session, state, page = window
+    page.set_viewport_size({"width": 800, "height": 800})
+    page.locator("footer.statusbar > button.console").click()
+    _frames(page)
+    copy = attach(state_dir=state).copy_project()
+    _edit(copy, 0.002)
+    attach(state_dir=state).propose(copy, "a zero shift", title="A zero shift")
+    expect(page.locator("footer .offered")).to_have_text("Agent proposes: A zero shift")
+    model = page.locator("section.model")
+    assert model.bounding_box() is None
+    page.get_by_role("button", name="Show the model", exact=True).click()
+    _tab(page)
+    expect(_button(page, "A zero shift", "Accept")).to_be_visible()
+    _frames(page)
+    got = page.evaluate(LIST_AND_ACCEPT)
+    assert got["list"]["top"] <= got["accept"]["top"] and got["accept"]["bottom"] <= got["list"]["bottom"], got
+
+    # the narrowest stacked window, with the Console shut: both panes, and the
+    # model at its floor keeps room for the whole row and its action bar
+    page.locator("footer.statusbar > button.console").click()
+    page.set_viewport_size({"width": 382, "height": 800})
+    _frames(page)
+    got = page.evaluate(LIST_AND_ACCEPT)
+    assert got["list"]["height"] >= got["row"]["height"] - 0.5, got
+    assert page.locator("section.graphs").bounding_box() is not None
+    actions, box = page.locator("section.model .actions").bounding_box(), model.bounding_box()
+    assert actions["y"] + actions["height"] <= box["y"] + box["height"] + 0.5, (actions, box)
