@@ -1961,8 +1961,8 @@ def candidates(space_group, site_xyz, k, *, kind: str = "magnetic", cell=None,
     parameter and ``cell=``.  A placeholder of another crystal system (a
     ``diag(5, 6, 7)`` lattice under a tetragonal group) is the likeliest misuse,
     and is refused.  Every absence and powder class depends on the metric being
-    the group's: a hexagonal lattice typed to six decimals, used as typed, gave
-    348 absences where its group gives 396.
+    the group's: a P 6₃/m m c lattice with a = 3, c = 30 Å typed to nine
+    decimals, used as typed, gave 754 absences where its group gives 774.
 
     Raises ``ValueError`` naming the k when 2k is not a reciprocal lattice
     vector; see the module docstring's scope fence.
@@ -2061,8 +2061,9 @@ def _read_stated_lattice(sg, cell):
     The reading is :func:`~rietx.crystallography.metric.read_stated_cell`'s,
     the one ``distortion_candidates`` gives a parent phase's cell.
     Where it moves the metric G to G′, the lattice keeps the caller's
-    orientation: A′ = G′^½·G^−½·A, so A′·A′ᵀ = G′.  Where it moves nothing,
-    the lattice is returned as passed, bit for bit.
+    orientation: A = C·Qᵀ (C the Cholesky factor of G, Q orthogonal) becomes
+    A′ = C′·Qᵀ, so A′·A′ᵀ = G′.  Where it moves nothing, the lattice is
+    returned as passed, bit for bit.
     """
     from ..metric import _cell_of, read_stated_cell
 
@@ -2080,12 +2081,14 @@ def _read_stated_lattice(sg, cell):
                          f"compatible_cell's placeholder") from exc
     if reading.how == "unchanged":
         return a, reading
-
-    def root(m, power):
-        w, v = np.linalg.eigh(m)
-        return (v * w ** power) @ v.T
-
-    return root(read, 0.5) @ root(g, -0.5) @ a, reading
+    # A = C·Qᵀ with C lower-triangular (C·Cᵀ = G) and Q orthogonal to round-off
+    # whatever the cell's shape (Householder QR of Aᵀ); A′ = C′·Qᵀ with C′ the
+    # Cholesky factor of G′ keeps the orientation and gives A′·A′ᵀ = G′ to
+    # round-off, where square roots of G lose digits with its condition number
+    q, r = np.linalg.qr(a.T)
+    signs = np.sign(np.diag(r))
+    q = q * signs
+    return np.linalg.cholesky(read) @ q.T, reading
 
 
 def _is_conjugate_of_a_kept_irrep(irrep: SmallIrrep, kept) -> bool:
@@ -5131,4 +5134,4 @@ def analyse(candidate_set: CandidateSet, *, d_min: float = 1.5,
         lattice=candidate_set.lattice, representation=candidate_set.representation,
         candidates=candidate_set.candidates, classes=classes,
         determinable=tuple(determinable), absences=tuple(absences),
-        relations=relations, merged_classes=merged)
+        relations=relations, merged_classes=merged, cell_reading=candidate_set.cell_reading)

@@ -330,3 +330,22 @@ def test_the_round_off_bound_clears_rietxs_lattices_and_no_count_moves_under_it(
 
     assert count(10 * M.METRIC_ROUNDOFF) == count(0.0)
     assert count(1e-8) != count(0.0)
+
+
+def test_analyse_keeps_the_record_of_how_the_cell_was_read():
+    cs = I.candidates("P 4/m m m", (0.0, 0.0, 0.0), (0, 0, 0),
+                      cell=lattice(*moved((4.0, 4.0, 7.0, 90.0, 90.0, 90.0), "b", 5e-6)))
+    assert cs.cell_reading.how == "ties"
+    analysed = I.analyse(cs, d_min=2.0)
+    assert analysed.cell_reading is cs.cell_reading
+    assert "cell=: the stated cell was read" in str(analysed)
+
+
+@pytest.mark.parametrize("group", ["P 6/m m m", listed("P 6/m m m")], ids=["symbol", "list"])
+def test_a_layered_cell_is_read_back_symmetric_to_round_off(group):
+    """c/a = 80: the lattice keeps its orientation without losing digits to G's condition number."""
+    stated = lattice(*moved((2.5, 2.5, 200.0, 90.0, 90.0, 120.0), "b", 5e-6))
+    read, reading = I._read_stated_lattice(I._irreps._resolve(group), stated)
+    assert reading.moved
+    assert drift(read @ read.T, "P 6/m m m") <= M.METRIC_ROUNDOFF / 10
+    assert np.allclose(read, stated, atol=1e-4)

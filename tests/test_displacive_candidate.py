@@ -434,6 +434,10 @@ def test_an_operator_list_parent_is_read_as_its_symbol_is_and_refused_past_the_b
     assert "ties parent.cell.c to a" in message and "reference" not in message, message
     with pytest.raises(ValueError, match=r"pass reference='average'"):
         D.distortion_basis(parent, cands[0].child, cands[0].transform)
+    # a candidate's statement takes either reference, so its refusal offers neither
+    with pytest.raises(ValueError) as info:
+        D.displacive_statement(parent, candidate=cands[0], reference="average")
+    assert "ties parent.cell.c to a" in str(info.value) and "pass reference" not in str(info.value)
     symbol = perovskite(3.9475)
     symbol.cell.c.value = 3.9475 * (1.0 + 5e-5)
     with pytest.raises(ValueError, match="ties parent.cell.c to a"):

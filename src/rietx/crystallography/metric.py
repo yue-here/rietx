@@ -477,27 +477,41 @@ def read_stated_cell(group, cell, *, where: str) -> tuple[np.ndarray, CellReadin
     g = metric_from_cell(stated)
     rotations = rotations_of(group)
     listed = isinstance(group, OperatorGroup)
+    projected = reynolds_average(g, rotations) if listed else None
     if not listed or _closest_type(group.xyz) is not None:
         check_cell_angles(group, {n: values[n] for n in ("alpha", "beta", "gamma")})
         check_cell_ties(group, values, prefix=where.rstrip("=") or None)
     else:
-        _check_list_band(group, rotations, g, stated, where,
+        _check_list_band(group, rotations, g, projected, stated, where,
                          SYMMETRY_LENGTH_RTOL, SYMMETRY_ANGLE_TOL_DEG)
     if metric_drift(g, rotations) <= METRIC_ROUNDOFF:
         return g, CellReading("unchanged", stated, stated)
     if listed:
-        read = sum(np.asarray(r, dtype=np.float64).T @ g @ np.asarray(r, dtype=np.float64)
-                   for r in rotations) / len(rotations)
-        return read, CellReading("projection", stated, _cell_of(read))
+        return projected, CellReading("projection", stated, _cell_of(projected))
     cons = cell_constraints(group)
     for name, src in cons.ties.items():
         values[name] = values[src]
     values.update({n: float(v) for n, v in cons.fixed_angles.items()})
     tied = tuple(values[n] for n in _CELL_NAMES)
-    return metric_from_cell(tied), CellReading("ties", stated, tied)
+    read = metric_from_cell(tied)
+    left = metric_drift(read, rotations)
+    if left > METRIC_ROUNDOFF:  # pragma: no cover - cell_constraints spans every setting's metric
+        raise RuntimeError(
+            f"{group.xhm()!r}: its ties and fixed angles leave the metric {left:.3g} from "
+            f"invariance under its operations; cell_constraints does not span this setting's "
+            f"metric, which is a bug")
+    return read, CellReading("ties", stated, tied)
 
 
-def _check_list_band(group, rotations, g, stated, where, length_rtol, angle_tol) -> None:
+def reynolds_average(g, rotations) -> np.ndarray:
+    """⟨RᵀGR⟩ over ``rotations``: the nearest metric they leave invariant (a projection)."""
+    g = np.asarray(g, dtype=np.float64)
+    mats = [np.asarray(r, dtype=np.float64) for r in rotations]
+    return sum(r.T @ g @ r for r in mats) / len(mats)
+
+
+def _check_list_band(group, rotations, g, projected, stated, where, length_rtol,
+                     angle_tol) -> None:
     """The band of an operation list whose axes have no tabulated setting (see :func:`read_stated_cell`)."""
     lengths = np.sqrt(np.diag(g))
     for r in rotations:
@@ -511,8 +525,7 @@ def _check_list_band(group, rotations, g, stated, where, length_rtol, angle_tol)
                 f"{_CELL_NAMES[i]} onto a vector of length {image[i]:.8g} Å, but the cell "
                 f"states {_CELL_NAMES[i]} = {lengths[i]:.8g} Å, off by {off[i]:.3g} relative, "
                 f"{length_rtol:g} allowed. State a cell its operations leave unchanged.")
-    projected = _cell_of(sum(np.asarray(r, dtype=np.float64).T @ g @ np.asarray(r, dtype=np.float64)
-                             for r in rotations) / len(rotations))
+    projected = _cell_of(projected)
     for i in range(3, 6):
         off = abs(projected[i] - stated[i])
         if off > angle_tol:

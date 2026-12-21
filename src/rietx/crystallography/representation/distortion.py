@@ -285,12 +285,10 @@ def _value(x) -> float:
 
 
 def _cell_metric(cell) -> np.ndarray:
-    a, b, c, al, be, ga = (_value(getattr(cell, n))
-                           for n in ("a", "b", "c", "alpha", "beta", "gamma"))
-    ca, cb, cg = (math.cos(math.radians(v)) for v in (al, be, ga))
-    return np.array([[a * a, a * b * cg, a * c * cb],
-                     [a * b * cg, b * b, b * c * ca],
-                     [a * c * cb, b * c * ca, c * c]], dtype=np.float64)
+    from ..metric import metric_from_cell
+
+    return metric_from_cell([_value(getattr(cell, n))
+                             for n in ("a", "b", "c", "alpha", "beta", "gamma")])
 
 
 def _group(phase):
@@ -419,7 +417,7 @@ def _stated_parent_metric(parent, *, takes_reference: bool) -> np.ndarray:
     return _read_parent_cell(parent, takes_reference=takes_reference)[0]
 
 
-def _read_parent_cell(parent, *, takes_reference: bool):
+def _read_parent_cell(parent, *, takes_reference: bool, why: str | None = None):
     """The parent's stated cell read as its group's: (metric, ``metric.CellReading``).
 
     One reading of a stated parent cell, the same one
@@ -436,22 +434,22 @@ def _read_parent_cell(parent, *, takes_reference: bool):
     when it has, the refusal also names ``reference='average'``;
     :func:`~rietx.crystallography.magnetic.isotropy.distortion_candidates` has
     none, so its refusal names only the edit to the cell (#2024, item 2).
+    ``why`` replaces the clause saying what the cell is used for.
     """
     from ..metric import read_stated_cell
 
-    if takes_reference:
-        why = "the parent's stated cell is the unstrained reference"
-        average = ("reference='average' to take the parent-symmetric part of the child's cell")
-    else:
-        why = ("distortion_candidates builds each child's cell and its mode basis from the "
+    average = "reference='average' to take the parent-symmetric part of the child's cell"
+    if why is None:
+        why = ("the parent's stated cell is the unstrained reference" if takes_reference else
+               "distortion_candidates builds each child's cell and its mode basis from the "
                "parent's stated cell")
     cell = [_value(getattr(parent.cell, n)) for n in ("a", "b", "c", "alpha", "beta", "gamma")]
     try:
         return read_stated_cell(_group(parent), cell, where="parent.cell")
     except ValueError as exc:
         fix = f", or pass {average}" if takes_reference else ""
-        raise ValueError(f"REFERENCE_CELL_NOT_PARENT_SYMMETRIC: {exc}; {why}, so state it in "
-                         f"its group's setting{fix}") from exc
+        raise ValueError(f"REFERENCE_CELL_NOT_PARENT_SYMMETRIC: {str(exc).rstrip('.')}; {why}, "
+                         f"so state it in its group's setting{fix}") from exc
 
 
 def _parent_metric(parent, child, big, reference: str) -> np.ndarray:
@@ -1519,7 +1517,9 @@ def _from_candidate(parent, candidate, reference: str):
         raise ValueError(
             f"candidate {name}'s basis was not built from this parent ({parent.name!r}): "
             "its atoms are not this parent's images in the child cell")
-    carried = big.T @ _stated_parent_metric(parent, takes_reference=True) @ big
+    carried = big.T @ _read_parent_cell(
+        parent, takes_reference=False,
+        why="the candidate's child was built on the parent's stated cell")[0] @ big
     stated = _cell_metric(candidate.child.cell)
     drift = float(np.max(np.abs(carried - stated))) / float(np.max(np.abs(stated)))
     if drift > _RANK_TOL:
