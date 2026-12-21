@@ -79,7 +79,7 @@ NASA-STD-7009A (2016), Standard for Models and Simulations, via `docs/practice.m
   to tier 2 or `unaudited` fails until a later date, with a test. The new-name pairing places
   every exact rename before the retune pairing, so a split of one approved row reads the same
   whichever name sorts first, with a test. The docstring now says a same-day date fails, and
-  that the pairing is by leaf. The tier list is the same in the docstring, the v1.12 record and
+  that the pairing is by leaf. The tier list is the same in the docstring, the v1.13 record and
   WP-2017's forward note. `tests/test_audit_delta.py` is 25 passed (two tests added).
 
 - **2026-11-16** — closed, all four tasks landed (PR #1601; a ghostshift runner, one session).
@@ -95,7 +95,7 @@ NASA-STD-7009A (2016), Standard for Models and Simulations, via `docs/practice.m
   tier-2 action, the predicate of `test_audit_table.py`'s `needs grounds and approved`),
   `retuned_under_old_approval`, a message naming the row, both values and the base date, and a
   `::error` annotation. The summary line gains `, N retuned under an earlier approval` only when
-  N > 0; retunes still count under `changed`. Exit codes unchanged (1 on any failure). Seven new
+  N > 0; retunes still count under `changed`. Exit codes unchanged (1 on any failure). Nine new
   tests in `tests/test_audit_delta.py`; one sentence in `CONTRIBUTING.md`.
 
   *Decided while writing (the WP's two cases, and two it did not name).* "Needs no approval"
@@ -109,14 +109,14 @@ NASA-STD-7009A (2016), Standard for Models and Simulations, via `docs/practice.m
   and passed; a new name now pairs with a deleted one of the same kind and leaf for this check
   alone, and only when the pair fails (otherwise the report is unchanged).
 
-  *Measured.* Five of the seven new tests fail against main's `audit_delta.py` (the two
+  *Measured.* Six of the nine new tests fail against main's `audit_delta.py` (the two
   decided cases among them, the demotion test through its positive arm); the plain-rename and
-  evidence-only tests pass there too, as they should. Locally (`[dev]`, darwin/arm64) the file
-  is 23 passed, 16 on main plus 7. On purpose: `AIR_SCATTER_TRIGGER` 0.3 → 0.25 in the
+  evidence-only tests pass there too, as they should (the head's `tests/test_audit_delta.py` against main's
+  `tests/audit_delta.py`, 2026-12-21: 6 failed of 25). Locally (`[dev]`, darwin/arm64) the file
+  is 25 passed, 16 on main plus 9. On purpose: `AIR_SCATTER_TRIGGER` 0.3 → 0.25 in the
   working tree, `python -m tests.audit_delta` exited 1 printing the message, then restored. On
   #1577's head 539ef7fc7 against its merge-base: 24 changed (evidence only), 0 failures, output
-  identical to main's. Workstation canary (38132e546): 109 passed, 35 s, 4 pinned cores,
-  149 % CPU, 432 MB. Fast suite: 14857 passed, 280 skipped, 32 xfailed, 0 failed, 514 s (co-tenant, after ~4.5 min queued for memory), 5.9 GB, 745 % on 8 cores; the 7 added tests cost 0.00 s in its junit (`tests.added_test_times`) (Linux workstation, py3.12 `[dev]`). `tests.reader_output` exit 0.
+  identical to main's. Workstation canary (38132e546, before the two review fix-ups added two tests): 109 passed, 432 MB. Fast suite, also at 38132e546: 14857 passed, 280 skipped, 32 xfailed, 0 failed, 5.9 GB; the 7 tests then added cost 0.00 s in its junit (`tests.added_test_times`) (Linux workstation, py3.12 `[dev]`). `tests.reader_output` exit 0.
 
   *Review.* A read-only subagent reviewed the diff (`/code-review` not run: a ghostshift runner
   may not). Five findings: the rename-plus-retune gap (fixed, above); the vacuous action arm
