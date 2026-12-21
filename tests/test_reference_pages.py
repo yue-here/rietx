@@ -142,18 +142,15 @@ def test_the_settings_page_shows_every_entry_of_its_arms():
 
 
 def test_the_result_field_pages_show_every_field_under_its_type():
-    """The result-field pages together hold each type once, in
-    ``RESULT_FIELD_TYPES`` order on each page, every field under its type."""
     from rietx.help import RESULT_FIELD_TYPES
 
-    sections: dict[str, str] = {}
-    for page in reference_pages.RESULT_FIELD_PAGES:
+    sections = {}
+    for page, types in reference_pages.RESULT_FIELD_PAGES.items():
         text = reference_pages.result_field_page(page)
-        found = re.findall(r"^## (\w+)$", text, flags=re.M)
-        assert found == [t for t in RESULT_FIELD_TYPES if t in found], page
-        assert not set(found) & set(sections), page
-        sections.update(zip(found, re.split(r"^## \w+$", text, flags=re.M)[1:],
-                            strict=True))
+        on_page = dict(zip(re.findall(r"^## (\w+)$", text, flags=re.M),
+                           re.split(r"^## \w+$", text, flags=re.M)[1:], strict=True))
+        assert list(on_page) == [t for t in RESULT_FIELD_TYPES if t in types], page
+        sections.update(on_page)
     assert sorted(sections) == sorted(RESULT_FIELD_TYPES)
     for name, entry in help_registry()["result_fields"].items():
         assert f"\n`{name}`\n: {entry['title']}. " in sections[name.split(".")[0]], name
@@ -164,7 +161,21 @@ def test_a_result_type_with_no_lead_raises(monkeypatch):
     leads.pop("StageResult")
     monkeypatch.setattr(reference_pages, "_RESULT_TYPE_LEADS", leads)
     with pytest.raises(RuntimeError, match="StageResult"):
-        reference_pages.result_field_page()
+        reference_pages.result_field_page("result-fields.md")
+
+
+@pytest.mark.parametrize("pages", [
+    {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
+                          "FlankEvidence"),
+     "result-fields-series.md": ("SeriesResult",)},
+    {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
+                          "FlankEvidence", "SeriesEntry"),
+     "result-fields-series.md": ("SeriesEntry", "SeriesResult")},
+], ids=["a type on no page", "a type on two pages"])
+def test_a_result_type_not_on_exactly_one_page_raises(monkeypatch, pages):
+    monkeypatch.setattr(reference_pages, "RESULT_FIELD_PAGES", pages)
+    with pytest.raises(RuntimeError, match="SeriesEntry"):
+        reference_pages.result_field_page("result-fields.md")
 
 
 # ----------------------------------------------------------------------

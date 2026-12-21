@@ -55,6 +55,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2018](2018-the-clash-table-measured.md) | The clash table: actions that read or move the same parameter, measured both ways | 2026-12-20 | P3 | [generality](#generality-the-audits) |
 | [2020](2020-opt-in-sets-of-bounds-and-defaults-per-scenario.md) | Opt-in sets of bounds and defaults for a scenario, tested on the datasets they name | 2026-11-22 | P2 | [generality](#generality-the-registry-and-the-guard) |
 | [2029](2029-whether-the-centroid-fixes-a-polar-origin-by-default.md) | Whether the centroid fixes a polar origin by default | 2026-12-15 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2053](2053-a-split-site-the-data-cannot-tell-says-so.md) | A split site the data cannot tell from one elongated atom says so | 2026-12-20 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2058](2058-the-pcr-reader-takes-npatt-and-jbt-10.md) | The FullProf `.pcr` reader takes three control flags, `Jbt ±10` and `NPATT` | 2026-12-07 | P3 | [Unscheduled](#unscheduled-coming-from-another-code) |
 | [2061](2061-a-crystallite-has-a-shape.md) | A crystallite has a shape: hkl-dependent size broadening on the analytical profile | 2026-11-28 | P3 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2062](2062-pawley-is-the-structure-free-default.md) | Pawley is the structure-free default | 2026-12-12 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
@@ -87,7 +88,6 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2378](2378-the-gui-swap.md) | The swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it | 2026-12-20 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-20 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
-| [2398](2398-the-agent-panel.md) | The agent panel | 2026-12-20 | — | [agent-access](#agent-access) |
 
 ## Next, by priority
 
@@ -601,13 +601,15 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2391](2391-the-gui-as-a-live-viewer.md) | The GUI as a live viewer of what an agent is refining | ✅ 2026-12-20 | — | — |
 | [2392](2392-approval-and-auto-modes.md) | The person chooses whether an agent's proposal waits for them | ✅ 2026-12-19 | — | — ([2391](2391-the-gui-as-a-live-viewer.md) soft) |
 | [2397](2397-one-writer-per-project.md) | One writer per project | ✅ 2026-12-20 | — | — |
-| [2398](2398-the-agent-panel.md) | The agent panel | 🔄 2026-12-20 | — | [2392](2392-approval-and-auto-modes.md) ([2397](2397-one-writer-per-project.md) soft) |
+| [2398](2398-the-agent-panel.md) | The agent panel | ✅ 2026-12-20 | — | [2392](2392-approval-and-auto-modes.md) ([2397](2397-one-writer-per-project.md) soft) |
 | [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) | An attached agent reads what the person is looking at | ⬜ | P3 | [2398](2398-the-agent-panel.md), #2413 |
 | [2402](2402-a-proposal-names-the-agent-that-made-it.md) | A proposal names the agent that made it | ⬜ | P3 | [2398](2398-the-agent-panel.md), #2413 |
 | [2403](2403-every-gui-route-asks-for-a-key.md) | Every GUI route asks for a key | ⬜ | P2 | — |
 | [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | ⬜ | P3 | [2403](2403-every-gui-route-asks-for-a-key.md), [2398](2398-the-agent-panel.md), #2413 ([2402](2402-a-proposal-names-the-agent-that-made-it.md) soft) |
 | [2405](2405-command-line-verbs-for-an-open-window.md) | Command-line verbs for an open window | ⬜ | P4 | — |
 | [2407](2407-a-log-that-holds-one-step-number-twice-says-so.md) | A log that holds one step number twice says so | ⬜ | P3 | — |
+| [2408](2408-what-a-first-trial-of-the-agent-tab-found.md) | What a first trial of the agent tab and the live viewer found | ✅ 2026-12-20 | — | — |
+| [2409](2409-room-for-the-agent-list-and-the-series-graphs.md) | Room for the agent list and the series graphs, and an agent that has gone | ⬜ | P3 | — ([2408](2408-what-a-first-trial-of-the-agent-tab-found.md) soft) |
 
 ## <a id="unscheduled"></a>Unscheduled
 
@@ -753,7 +755,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2050](2050-a-correlation-with-a-flat-direction-is-not-reported.md) | A correlation with a flat direction is not reported as one | ✅ 2026-11-02 | — | — |
 | [2051](2051-compiled-per-evaluation-windows.md) | Windows resized at every evaluation, fast enough to measure | ✅ 2026-10-25 | — | [2047](2047-windows-follow-the-parameters-between-solves.md) |
 | [2052](2052-a-fit-keeps-each-sites-multiplicity.md) | A fit keeps each site's multiplicity from start to answer | ✅ 2026-11-01 | — | — ([1991](1991-a-site-and-its-own-image-are-one-atom.md) soft) |
-| [2053](2053-a-split-site-the-data-cannot-tell-says-so.md) | A split site the data cannot tell from one elongated atom says so | ⬜ | P3 | — ([2052](2052-a-fit-keeps-each-sites-multiplicity.md) soft) |
+| [2053](2053-a-split-site-the-data-cannot-tell-says-so.md) | A split site the data cannot tell from one elongated atom says so | 🔄 2026-12-20 | P3 | — ([2052](2052-a-fit-keeps-each-sites-multiplicity.md) soft) |
 | [2054](2054-the-report-names-asymmetry-with-fcj-off.md) | The report names an asymmetric residual the model cannot draw | ✅ 2026-11-05 | — | — ([1977](1977-a-flank-lobe-read-as-an-unindexed-peak.md), [2004](2004-the-fitreport-reasons-for-the-caller.md) soft) |
 | [2055](2055-a-picked-line-held-at-its-position-bound.md) | The picker holds a line shape the lab pattern does not have | ✅ 2026-11-06 | — | — |
 | [2060](2060-the-likelihood-interval-where-an-esd-cannot-be-read.md) | The likelihood interval where an esd cannot be read as one | ✅ 2026-11-07 | — | — |

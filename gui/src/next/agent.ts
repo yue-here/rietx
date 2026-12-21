@@ -59,7 +59,11 @@ export interface Row {
 export interface Doing {
   state: "working" | "read" | "waiting" | "away";
   title: string | null;
+  /** under `read`, what it was given: an answer is Accept, Decline, Go back or Stop */
+  heard?: "note" | "answer" | "both";
 }
+
+const HEARD = { note: "your note", answer: "your answer", both: "your note and answer" };
 
 /** The proposal the window has something to say about, wherever the person is. */
 export interface Notice {
@@ -211,7 +215,7 @@ export function rowsText(rows: readonly Row[]): string {
 export function doingText(attached: boolean, doing: Doing | null, live: Live | null): string {
   if (live) return "Agent is fitting";
   if (!attached || !doing) return "No agent yet";
-  return { working: "Agent is working", read: "Agent has read your note",
+  return { working: "Agent is working", read: `Agent has read ${HEARD[doing.heard ?? "note"]}`,
            waiting: "Agent is waiting for you", away: "Agent is not listening" }[doing.state];
 }
 

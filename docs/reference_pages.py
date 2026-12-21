@@ -346,8 +346,9 @@ def vocabularies() -> str:
 # ----------------------------------------------------------------------
 # The result fields
 #
-# A page of their own because the four result types' fields put
-# `settings.md` over the page cap (WP-2037).  One section per type, in
+# Pages of their own because the four result types' fields put
+# `settings.md` over the page cap (WP-2037), split in two when the six
+# types met the cap again.  One section per type, in
 # `RESULT_FIELD_TYPES` order, so a field is found under the type a reader
 # is holding; each entry keeps its full `Type.field` key, which is what
 # `rietx.help.explain` takes.
@@ -376,18 +377,18 @@ _RESULT_TYPE_LEADS = {
 }
 
 
-#: Generated body file name -> the result types its page describes.  A series
-#: has its own page because one page of all six types passed the page cap
-#: (WP-2341, 2026-12-21).
+#: Which page each result type is on.  One page held all six until it met
+#: the page cap; a fit's own types stay together, and a series' go beside
+#: `diagnostics-series.md`'s naming.
 RESULT_FIELD_PAGES = {
-    "result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                         "FlankEvidence"),
-    "series-result-fields.md": ("SeriesEntry", "SeriesResult"),
+    "result-fields.md": (
+        "RefinementResult", "StageResult", "UnmatchedPeak", "FlankEvidence"),
+    "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
 }
 
 
-def result_field_page(page: str = "result-fields.md") -> str:
-    """The body of one result-field page: its types' fields, by type."""
+def result_field_page(page: str) -> str:
+    """The body of `reference/<page>`: its result types' fields, by type."""
     from rietx.help import RESULT_FIELD_TYPES
 
     unled = sorted(set(RESULT_FIELD_TYPES) ^ set(_RESULT_TYPE_LEADS))
@@ -396,13 +397,13 @@ def result_field_page(page: str = "result-fields.md") -> str:
             f"result types with no lead sentence, or leads for no type: {unled}. "
             "Keep _RESULT_TYPE_LEADS in docs/reference_pages.py equal to "
             "rietx.help.RESULT_FIELD_TYPES")
-    paged = [name for types in RESULT_FIELD_PAGES.values() for name in types]
-    unpaged = sorted(set(RESULT_FIELD_TYPES) ^ set(paged))
-    if unpaged or len(paged) != len(set(paged)):
+    placed = [t for types in RESULT_FIELD_PAGES.values() for t in types]
+    unplaced = sorted(set(RESULT_FIELD_TYPES) ^ set(placed))
+    if unplaced or len(placed) != len(set(placed)):
         raise RuntimeError(
-            f"result types on no page, on two pages, or pages for no type: {unpaged}. "
-            "Keep RESULT_FIELD_PAGES in docs/reference_pages.py a partition of "
-            "rietx.help.RESULT_FIELD_TYPES")
+            f"result types on no page, on two, or on a page but in no registry: "
+            f"{unplaced or placed}. Put each name in rietx.help.RESULT_FIELD_TYPES "
+            "on exactly one page of RESULT_FIELD_PAGES in docs/reference_pages.py")
     registry = help_registry()["result_fields"]
     out = [_BANNER.format(source="rietx.help.RESULT_FIELD_HELP"), ""]
     for type_name in (t for t in RESULT_FIELD_TYPES if t in RESULT_FIELD_PAGES[page]):
