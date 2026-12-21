@@ -321,7 +321,8 @@ class RefinementTree:
 
     @classmethod
     def load(cls, path: str | Path, *,
-             diagnostics: list[Diagnostic] | None = None) -> "RefinementTree":
+             diagnostics: list[Diagnostic] | None = None,
+             ) -> "RefinementTree":
         """Rebuild a tree from its JSONL log.
 
         ``diagnostics``, when a list is passed, collects what the load
@@ -650,6 +651,21 @@ class RefinementTree:
             if x is None or y is None or abs(x - y) > rtol * max(1.0, abs(x), abs(y)):
                 out[path] = (x, y)  # type: ignore[assignment]
         return out
+
+    def _fit_behind(self, node_id: str) -> HistoryNode | None:
+        """The fitted node whose values ``node_id`` still holds, itself included.
+
+        A fit's node records its statistics and an edit's records none.  Freeing,
+        holding or tying a parameter leaves every value, so the fit before it
+        still describes the model.  ``None`` where a value moved since, where
+        the model was replaced or merged, and before any fit.
+        """
+        node = self[node_id]
+        while node.metrics.statistics is None:
+            if node.parent is None or node.action.kind in ("edit_model", "merge"):
+                return None
+            node = self[node.parent]
+        return None if node.id != node_id and self.diff(node.id, node_id) else node
 
     @staticmethod
     def _values(node: HistoryNode) -> dict[str, float]:

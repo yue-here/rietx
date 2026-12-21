@@ -31,6 +31,7 @@
   let {
     head = null,
     busy = false,
+    readonly = false,
     active = false,
     dark = false,
     name = "project",
@@ -44,6 +45,8 @@
   }: {
     head?: string | null;
     busy?: boolean;
+    /** the text is shown and takes no typing (a window that watches) */
+    readonly?: boolean;
     active?: boolean;
     /** the resolved theme: CodeMirror's chrome needs the flag, not the colours */
     dark?: boolean;
@@ -366,7 +369,7 @@
     try {
       const module: { createEditor: typeof createEditor } = await import("../lib/editor");
       editor = module.createEditor({ parent, doc: sync.buffer, onChange: typed,
-                                     onApply: () => onapply(), dark });
+                                     onApply: () => onapply(), dark, readOnly: readonly });
     } catch (error) {
       mounting = false;
       bootError = `The editor did not load: ${(error as Error).message}`;

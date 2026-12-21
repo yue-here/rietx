@@ -88,6 +88,7 @@ COMMITS_NONE = {
     "structure": ["symmetry/preview"],
     "cancel": [""], "plan": [""], "preview": [""], "recovery": [""],
     "settings": [""], "structure3d": [""],
+    "watch": ["copy", "show"],  # a window that writes nothing (WP-2391)
 }
 
 
@@ -371,12 +372,10 @@ def test_two_spellings_of_one_method_are_no_change(window):  # noqa: F811
 
 
 def test_a_setting_that_does_not_differ_is_refused(window):  # noqa: F811
-    """`copy.excluded_regions = [...]` sets nothing and raises nothing, and a
-    script written from the names alone has that line (the WP-2398 name probe)."""
+    """A script that names a setting and never set it is told how to set it."""
     _, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.excluded_regions = [(15.0, 20.0)]
     _edit(copy, 0.004)
     with pytest.raises(AttachError, match=r"set_excluded_regions") as exc:
         live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
@@ -413,7 +412,7 @@ def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
         time.sleep(0.02)
     assert session.agent()["agent"]["state"] == "waiting"
     t = time.monotonic()
-    out = session.agent_note({"text": "look here", "two_theta": [30.0, 35.0]})
+    out = session.agent_note({"text": "look here", "two_theta": [30.0, 34.999999999999995]})
     assert out["notes"][0]["read"] is False
     waiter.join(10)
     assert time.monotonic() - t < 5.0
@@ -422,6 +421,10 @@ def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
     assert "30.00 to 35.00" in str(got[0])
     now = session.agent()
     assert now["notes"][0]["read"] is True and now["agent"]["state"] == "read"
+    assert now["agent"]["heard"] == "note"
+    for odd in (["30", 35], [30, None], [30, 31, 32]):  # refused by name, never a 500
+        with pytest.raises(GuiError, match="two_theta"):
+            session.agent_note({"text": "x", "two_theta": odd})
     live.working("Looking near 32 degrees")
     assert session.agent()["agent"]["title"] == "Looking near 32 degrees"
     live.finish_without_proposal("Nothing near 32 degrees")
@@ -727,3 +730,23 @@ def test_stop_ends_the_agents_fit_and_the_row_says_so(window, monkeypatch):  # n
     assert session.agent()["rows"][-1]["stopped"] is True
     # said to the agent too, since a fit past its last evaluation never reads it
     assert session.agent_wait_for_reply({"seconds": ["0"]})["items"][0]["kind"] == "stopped"
+
+
+def test_the_head_says_whether_the_agent_read_a_note_or_an_answer():
+    """After a Decline the head said "Agent has read your note" (found 2026-12-20)."""
+    from rietx.gui.agent import AgentDesk
+
+    desk = AgentDesk()
+
+    def give(*kinds):
+        for kind in kinds:
+            desk.send(kind, 0)
+        desk.wait_begins()
+        desk.wait_ends(heard=True)
+        return desk.state()
+
+    assert give("declined") | {"since": 0} == {
+        "state": "read", "title": None, "since": 0, "heard": "answer"}
+    assert give("note")["heard"] == "note"
+    assert give("went_back", "note")["heard"] == "both"
+    assert give("stopped")["heard"] == "answer"
