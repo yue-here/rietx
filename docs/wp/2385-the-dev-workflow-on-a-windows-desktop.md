@@ -155,7 +155,7 @@ not a timer. CI's venv `python.exe` is CPython's venv launcher, a parent process
 started in until the real interpreter exits. A hook started inside the tree makes one attempt only, since no
 wait inside it can outlast such a parent, and that attempt failed. The hook now hands what is left to a detached
 copy of itself, started from the main checkout, which deletes the folder once the parents have exited. A ghostshift
-runner did this. PR: #PRNUM. Next: the maintainer answers the one question below (keep the detached copy, or
+runner did this. PR: #2447. Next: the maintainer answers the one question below (keep the detached copy, or
 revert to a test-only fix). Then the earlier next steps stand: archive one desktop-app session and check its
 folder goes, the liveness decision, then Mike on seed 16.
 
