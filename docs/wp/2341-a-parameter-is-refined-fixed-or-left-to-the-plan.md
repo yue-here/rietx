@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — part A ready for review (PR #2129); parts B and C open
+Milestone: unscheduled · Status: 🔄 2026-12-21 — part A ready for review (PR #2129), merged with main at f5d119540; D8 opened; parts B and C open
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -422,40 +422,7 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ### Inherited
 
-- **From WP-2355 (2026-12-08): the restore in `_prepare_table` costs one
-  table rebuild per free path, and WP-2355 fixes it.** `parameters()` takes
-  2.3 s at 714 free paths and 82 s with three rigid bodies, because
-  `Refinement._prepare_table(restore=True)` calls `set_vary([p], True)` once
-  per path (WP-2347's audit, site A3). Tasks A5, A7 and A8 here rewrite the
-  same restore and the same verbs. Whichever lands second keeps the other's
-  result: the restore is one `set_vary` call, and WP-2355's count row (calls
-  to `ParameterTable._rebuild` per `parameters()`, with no term in the number
-  of free paths) stays green.
-- **From WP-2365 (2026-12-09): the calibration loaders' freeze now reaches
-  every parameter, so task B1 inherits the coverage.** `io/instrument_profile.
-  _iter_parameters` named eleven fields and left a peak equation's
-  coefficients, the wavelengths and the capillary offsets as stored. It now
-  walks every `Parameter` outside `background`. PR #2129's
-  `_calibration_parameters` filters it by identity and needs no change. The
-  two diffs touch neighbouring lines of that module, so whichever merges second
-  resolves one small textual conflict. B1's test can read the free rows off a
-  `ParameterTable`, as `tests/test_v02_core.py::test_a_loaded_profile_holds_every_calibrated_term`
-  does, and should not use `_iter_parameters` as its oracle.
-  **An open question for B1, waiting on the maintainer:** are the two capillary
-  offsets (`geometry.capillary_offset_along_beam/_across_beam`) calibration
-  terms or per-mount ones? `save_instrument_profile` zeros displacement and
-  transparency as "one measurement, not the goniometer" but stores the offsets,
-  so WP-2365 holds them at the standard's value. A blind check leaned the
-  other way: zero them on save and leave them to the plan, like displacement,
-  since GSAS-II keeps both with its sample parameters (recall, not checked
-  against its docs). The other reading is a fixed in-situ holder, whose
-  offset recurs.
-
-- **From WP-2062 (2026-12-10, #2100): a `PLAN_INFO` text now names `Refinement.hold`.**
-  `PLAN_INFO["mccusker_default"].when_to_use` (`strategy/staged.py`) says to hold a
-  Pawley-set profile with `Refinement.hold`, or the plan frees its widths and zero shift
-  again. When `hold` retires (C3), C4 rewrites that sentence to the verb that replaces it;
-  `mccusker_structural`'s text refers to it.
+None open. The three entries were folded on 2026-12-21: see that day's handover entry.
 
 ## Rulings
 
@@ -502,9 +469,10 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ## For the maintainer
 
-Seven items. D1, D3 and D4 gated part A and were ruled 2026-12-07 (§ Rulings), except
+Eight items. D1, D3 and D4 gated part A and were ruled 2026-12-07 (§ Rulings), except
 D4(b), deferred to part C. D2, D6 and D7 were ruled the same day. Two stay open, D4(b) and
-D5, and each gates only part C. Each is briefed for a reader without this session.
+D5, and each gates only part C. D8 opened 2026-12-21 and gates nothing: the branch keeps
+one reading until it is ruled. Each is briefed for a reader without this session.
 
 ### D1. Where a parameter set to refine joins a staged plan
 
@@ -669,6 +637,43 @@ plan, with the published order as advice. The rest of this item predates it.) If
   plans, and whether presets such as `lab_sample_refine` then shrink, is Yue's. This WP
   builds neither.
 
+### D8. A new manual-background point: set to refine, or left to the plan
+
+*Raised 2026-12-21 by the session that merged main into part A; its blind check picked the
+other way, and the crux is what a ruling of Yue's means, so it is his.* Open; the branch keeps
+`True` until he rules, and either answer is a one-line change plus four tests.
+
+**What it is.** A manual background (main's WP-2382) is a set of height points the user
+places on the pattern, joined by straight lines. `BackgroundManual.from_points` builds one,
+and the GUI calls it when a point is placed. Yue ruled on 2026-12-17, for WP-2382: "A new
+point starts refined." Then a point's `vary=True` meant "free now", and every plan replaced
+the flags anyway.
+
+**Why it matters, moderate.** Under WP-2341 the same `True` means "refined in every fit". Every
+preset frees `instrument.background.*` at its first stage, so on a preset fit the two
+readings give the same answer. They differ in two places. A custom plan that frees no
+background: with `True` it is refused before any work (D1), naming the points; with `None`
+the points stay where they were placed, as on main. And the GUI: with `True` a placed
+point shows ticked at once; with `None` it shows as left to the plan, which is D5's question
+for every such row.
+
+**Options.**
+- (a) `True`, the ruling's words read literally. A custom plan without a background stage
+  refuses until the user frees the background in it or sets the points `None`.
+- (b) `None`, the ruling read as "not held". It matches what § Inventory (b) did to the
+  sibling helpers (`with_terms`, `BackgroundPSpline`, `from_pattern`), and reproduces main's
+  fit on every plan. The manual's background page, the FullProf writer's refine codes and
+  four tests change.
+
+**Practice** (recall, not checked against the programs' docs). FullProf, Jana2006 and
+HighScore leave a placed background point fixed until refined; none refines it whatever
+the plan says.
+
+**Recommendation: (b), a lean.** The crux is whether "starts refined" was about the hold
+register or about every fit. It was given when the only alternative was a hold, so (b)
+keeps its meaning and adds no refusal main never had. What would flip it: if a placed point
+should refine even under a plan written to leave the background alone.
+
 ## Non-goals
 
 - Redesigning or removing plan presets. Task A6 only writes down the order eight of them
@@ -706,7 +711,8 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       fast suite. Record how many tests move and why. This count sets the size of part A.
 - [x] A4. *(2026-12-09: done, but for old hold records and the `set_hold` docstring, which
       move to A8 with the register they describe; `SCHEMA_VERSION` stays 0.63, this cycle's
-      number, under the constant's own rule; the calibration loaders keep `False` on the
+      number, under the constant's own rule (superseded 2026-12-21: 1.14.0 shipped 0.63, so
+      the setting is 0.64's, `VARY_SETTING_SINCE` included); the calibration loaders keep `False` on the
       calibration terms and write `None` on displacement and transparency, B1's split, so
       as not to undo Q3 between the two parts.)*
       Schema and stored format, per D3 (ruled: stamp the model). The three-valued field;
@@ -781,6 +787,14 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       `lab_sample_refine` has a stage for displacement. Test on NAC with a loaded profile:
       the default plan leaves the zero shift and U, V, W, X, Y where they were, and
       `lab_sample_refine` still refines the displacement.
+      *(From WP-2365, merged 2026-12-09: the loaders' freeze reaches every `Parameter`
+      outside `background`, and its test `tests/test_v02_core.py::test_a_loaded_profile_holds_every_calibrated_term`
+      reads the free rows off a `ParameterTable`; B1's test should too, not
+      `_iter_parameters`. Open for the maintainer: are the two capillary offsets
+      (`geometry.capillary_offset_along_beam/_across_beam`) calibration terms, held like
+      the zero shift, or per-mount ones, zeroed on save and left to the plan like
+      displacement? A blind check leaned to per-mount, citing GSAS-II's sample parameters
+      from recall.)*
 - [ ] B2. The project readers and the recipe reader write the setting per D2: faithful
       (ruled). Each setting records that it came from a file, and a plan treats those as
       left to it, while a setting the caller wrote in rietx holds (D2's second half, ruled).
@@ -790,7 +804,9 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       `_keep_held_values` and `SeriesEntry.held_values` read the setting. A model's own
       `False` holds on every pattern and every rung. Checked 2026-12-07 by a reviewer: a
       series deep-copies the caller's models per pattern and `_carry_into` writes values only.
-- [ ] B5. Joint fits: build the rule A2(e) wrote down.
+- [ ] B5. Joint fits: build the rule A2(e) wrote down. `JointRefinement.unhold` and `untie`
+      (`joint.py`) say their rows "come back fixed", which now reads as a stored `False`;
+      say they are not free until a plan frees them.
 - [ ] B6. Foreign-model writers: check which flags they write (issue #722) and say what a
       `None` row is written as.
 - [ ] Skill: the series and calibration rows.
@@ -801,10 +817,15 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       `set_aside` goes. The `.rxt` text takes D4(b)'s mark, brought to Yue with worked examples first. Its `fix` clause is a stage's
       `turn_off` and is not a parameter setting, so it is untouched.
 - [ ] C2. GUI page: the three states per D5, with #2041's padlock commits carried over.
-      Real-click browser checks, whole-window screenshots, dist rebuilt.
+      Real-click browser checks, whole-window screenshots, dist rebuilt. `gui/src/next/background.ts`'s
+      `pendingHolds` comment says a released term "comes back fixed": it is unfree, not fixed.
 - [ ] C3. `hold` and `unhold` retire per D6 call 2. The call sites in tests (92 in 23 files
       on 2026-12-07), 11 example scripts and the guides move to `set_vary`.
 - [ ] C4. The hold guide, tutorials and skill copies; `rietx skill --install . --copy`.
+      `PLAN_INFO["mccusker_default"].when_to_use` (`strategy/staged.py`, from WP-2062's
+      #2100) tells the reader to hold a Pawley-set profile with `Refinement.hold`;
+      rewrite it to the verb that replaces `hold`, and `mccusker_structural`'s text that
+      refers to it.
 - [ ] C5. Close WP-2335 and PR #2041 per D7.
 
 ## Acceptance
@@ -829,6 +850,85 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+- **2026-12-21 (part A brought up to date with main; a session started from another session)** — Part A
+  was three weeks behind main and could not merge. It now holds main as of 2026-12-21, and the
+  full suite passes on the merged tree. Main had grown code written when `vary` meant "free
+  now" and a fix lived in a hold register: a manual background, a floating origin, a GUI method
+  switch, an agent panel, a history restore. Each now reads the three-valued setting. The
+  merge also found a defect the branch had carried since 12-10: the fluorapatite comparison
+  standard marked every cell and atom row `False`, which is now a fix, so its plan refined
+  only the scale. One call goes to Yue (D8: does a new manual-background point start set to
+  refine, or left to the plan?); the branch keeps the literal reading until he rules.
+
+  - **Done.** Three merges of `origin/main`: `7735044be` (7ef571452, 2508 commits, nine
+    conflict hunks in `refine.py` and the rest listed in its message), `a87c71edc`
+    (514b7aaf0; main had split the result-fields page the same day, #2431, so its split is
+    taken and this branch's own is dropped) and `fcc3005e3` (f5d119540, clean). The schema
+    entry and `VARY_SETTING_SINCE` move to 0.64, since 1.14.0 shipped 0.63 (A4's note).
+    `PARAMETER_FAMILY_ORDER` gains main's two new families: a manual background's heights
+    at place 1 beside the scale and background, and the monochromator box with no place,
+    since no preset frees it. Then 37 failures fixed in four commits:
+    - `36961e782`: three capped docs over their caps. The result-fields split (superseded by
+      main's), one sentence off API: everything else's lead, and in `docs/rulings.md` the
+      2026-12-07 refusal ruling moved to § Promoted (root CLAUDE.md's refine-setting paragraph
+      states it) and the 2026-12-06 calibration ruling folded into the 2026-12-05 entry.
+    - `ad5b408ad` (GUI lane): the method switch puts the ticks a Pawley run took off back in
+      the plan's free set through a new private `Refinement._free_again`, writing no setting;
+      the agent panel's "released" reads rows set `False`; the fap standard and its acceptance
+      builder write `None`; the GSAS free-set acceptance row is a strict xfail until B2.
+    - `c0c3ba087` (core lane): `_prepare_table` frees the plan's free set and the rows set
+      `True` in one `set_vary` call, so the table's cell-before-wavelength rule covers both;
+      `save_instrument_profile` and the loader write `None` on displacement and transparency;
+      fixtures from main that wrote `False` for "not free yet" write `None`.
+    - `4c6292ad3`, `d416e3908`: the result-field test reads both pages; two docstrings that
+      said a take-back "comes back fixed" now say unfree; the skill's §8.25 back under its
+      byte budget; the PowderLine row reads what the fit moved instead of the model's `vary`.
+    - Calls settled by Claude, each through `docs/rulings.md`'s funnel with a blind
+      `decision-check` (12 calls; it agreed on 11): `from_points` keeps `True` until D8 is
+      ruled; a floating-origin take-back gives the DOF back its own setting; `edit` refuses an
+      unsure list entry on ties only, since a fix rides on the entry; GUI `_register_arms`
+      returns empty `release` and `hold`; `_free_again` over `set_vary(True)`; fap `None`; the
+      B2 xfail; the three cap fixes; one restore call; saver and loader both write `None`; a
+      declined `True` row warns nothing between fits (the restore's warning reads the plan's
+      free set only); the panel's "released" from a table per turn; the two families' places.
+      The checker's other facts were taken: the take-back wording above, and `joint.py`'s and
+      `background.ts`'s same wording now noted on B5 and C2.
+    - `### Inherited` pruned: WP-2355 and WP-2365 have both landed and the merged restore is
+      one `set_vary` call; WP-2365's open question on the capillary offsets moved to B1, and
+      WP-2062's `PLAN_INFO` sentence naming `hold` moved to C4.
+    - Review: `/code-review high` over PR #2129's diff found no important issue.
+  - **Measured.** `[dev]` venv, CPython 3.12, macOS arm64, no other suite running.
+    - Full suite on `fcc3005e3`'s parent tree (main at 514b7aaf0 merged), 55 min:
+      20314 passed, 602 skipped, 55 xfailed, 1 xpassed, 2 failed. Both failures are fixed
+      in `d416e3908` and their files re-run green (the skill's byte budget, 198 passed; the
+      PowderLine file, 10 passed). The xpass is
+      `test_surface_roughness.py::test_qarr_pure_phases_cannot_constrain_roughness[corundum]`,
+      non-strict, and it xpasses on a main snapshot too. The last merge (f5d119540) changed
+      the GUI attach code; its test files re-ran green (319 and 38 passed).
+    - Fast selection against main f5d119540, by collection: +67 ids, -15, net +52. The 15
+      removed are renames in place in this branch's own files. The +52 is 12-10's 51 plus
+      `test_a_fixed_point_needs_no_refusal_since_its_fix_rides_on_it`. No new skip. The fast
+      run on the tree before the last two merges: 19261 passed, 590 skipped, 35 xfailed,
+      1 failed (the result-field test, fixed in `4c6292ad3`). `tests.reader_output`: unchanged.
+    - What the 52 added tests cost, one local full run's figures: 10.11 s in all, 7.33 s of it
+      in `test_refine_setting.py`; none joins the fast tier's slow tail.
+    - Lanes (`session_usage.py lanes`): two, both kept; 102 and 61 requests against an
+      estimate of 25 each (3.26x); saved +$1.90 and +$2.27; trial row in `process.md`.
+      Baseline, selective policy: sessions peaking at 300-450K change by -1 %.
+  - **Generality.** Not re-dispatched: this session added no row to `_audit.py` and changed
+    none (the merge kept main's `box_a`/`box_b` rows); the saver's `None` on displacement and
+    transparency is the loader rule the 12-10 judge already read, applied at save.
+  - **Gotchas.** `origin/main` moved twice during this session, once mid-suite. Main fixes
+    rows with `vary=False` in more fixtures than the failures showed: the core lane left about
+    21 in `test_sequential.py` and some in `test_stephens.py` that pass because nothing in their
+    plans needs those rows freed. A new test from main that writes `False` meaning "not free
+    yet" will fail the same way; the fix is `None`.
+
+  Next: Yue rules D8 (a one-line change and four tests either way), then reviews and merges
+  PR #2129, since it changes what `vary` means for every user. After the merge, part B
+  starts with B2, because it turns three strict xfails green (two reader tests and the
+  fap free-set row) and B1's capillary-offset question waits on him.
 
 - **2026-12-10 (part A built: A4-A11 and the skill line, ghostshift runners; PR #2129)** — A parameter's `vary` now means what it says, and every fit obeys it. `True` refines the
   parameter in every fit, `False` keeps it fixed through any plan, and `None`, the new
