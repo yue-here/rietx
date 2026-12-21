@@ -1100,19 +1100,23 @@ def _line_profile(model, values, cp, comps, rows, sl: float, hl: float,
     return i0, y
 
 
-def _one_line_groups(pos, fwhm, order) -> list[list[int]]:
+def _one_line_groups(pos, fwhm, order, phase=None) -> list[list[int]]:
     """``order`` (indices in ascending position) split into lines the data
     cannot tell apart: each index joins the current group while its position
     lies within :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM of the group's
     first member, at that member's FWHM.  The one grouping rule of the
     low-angle finding: reflections of one phase into a line
-    (:func:`_phase_lines`), and lines of every phase into one line
-    (:func:`_line_shifts`).
+    (:func:`_phase_lines`), and lines of different phases into one line
+    (:func:`_line_shifts`).  With ``phase``, an index never joins a group
+    already holding one of its own phase: that phase's lines were grouped
+    by its reflections, and are not grouped again.
     """
     groups: list[list[int]] = []
     for k in order:
         if groups and (pos[k] - pos[groups[-1][0]]
-                       <= VALIDITY_RADIUS_FWHM * fwhm[groups[-1][0]]):
+                       <= VALIDITY_RADIUS_FWHM * fwhm[groups[-1][0]]) and (
+                phase is None
+                or all(phase[m] != phase[k] for m in groups[-1])):
             groups[-1].append(k)
         else:
             groups.append([k])
@@ -1295,7 +1299,7 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
                     key=lambda ln: ln["pos"])
     lines = [_merged_line([pooled[k] for k in g]) for g in _one_line_groups(
         [ln["pos"] for ln in pooled], [ln["fwhm"] for ln in pooled],
-        range(len(pooled)))]
+        range(len(pooled)), [ln["phase"] for ln in pooled])]
     tt = np.asarray(model.tt, dtype=np.float64)
     out = []
     j = 0

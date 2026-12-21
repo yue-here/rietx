@@ -556,3 +556,14 @@ def test_a_coinciding_line_of_another_phase_decides_the_same_either_side(
         assert above[0].value == pytest.approx(below[0].value, abs=1e-5)
         assert "below 17.80 deg" in above[0].message
         assert "below 17.80 deg" in below[0].message
+
+
+def test_lines_of_one_phase_are_not_grouped_twice():
+    """The ruling groups lines of *different* phases.  One phase's lines were
+    grouped by its reflections, and two of its line centres (intensity-
+    weighted) can still fall within 0.4 FWHM of each other; they stay two.
+    The positive arm: without the phases, the same three positions merge."""
+    pos, fwhm = [10.0, 10.05, 10.06], [0.2, 0.2, 0.2]
+    assert M._one_line_groups(pos, fwhm, range(3)) == [[0, 1, 2]]
+    assert M._one_line_groups(pos, fwhm, range(3), [0, 0, 1]) == [[0], [1, 2]]
+    assert M._one_line_groups(pos, fwhm, range(3), [0, 1, 0]) == [[0, 1], [2]]
