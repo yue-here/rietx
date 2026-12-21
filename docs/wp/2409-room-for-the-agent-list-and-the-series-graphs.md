@@ -1,6 +1,6 @@
 # WP-2409 — room for the agent list and the series graphs, and an agent that has gone
 
-Milestone: agent-access · Status: 🔄 2026-12-21 — item 4 fixed and items 1-2 re-measured (PR #2445); items 1-3 wait on the maintainer's visual ruling
+Milestone: agent-access · Status: 🔄 2026-12-21 — items 1a, 1b and 3 built (PR #2446), waiting on the maintainer's look at the pictures; item 2 open
 Depends on: 2408 soft (found in the same trial)
 Priority: P3 2026-12-20 — each costs a person a drag or a wrong reading, never a number; the maintainer put the list height to a later session
 
@@ -64,17 +64,35 @@ Each item changes what the page looks like, so each design goes to the maintaine
    is another reading, so a bare `attach()` still raises `SEVERAL_OPEN` (Rule 1: an open choice
    is surfaced). Every list of windows names a watch window as watching.
 
+**The ruling, 2026-12-21.** The maintainer, answering a decision brief from the session that
+ran the trial (relayed to this session): "Go with your leans". What he approved, in the brief's
+words: (1a) a short window shows one pane at a time: when the frame is stacked and too short for
+both, the top bar's graphs and model toggles act as a switch, the height threshold computed from
+the floors already declared; vertical tab rails and icon-only tabs rejected. (1b) The status bar
+names a waiting proposal whose row is out of view, widening STYLE.md's "the Agent tab is off
+screen" rule; sticking the row to the list's edge and a minimum list height rejected. (3) The
+head keeps its words and adds their age after about a minute ("Agent is working · last heard
+6 min ago"), with no "may have stopped" state; the page computes the age from `since`, and the
+server row carries no clock (WP-1427). The brief's precedents: Claude Desktop and Material for
+1a; Jupyter's "unknown", GitHub Actions' "lost communication" and MCP tasks' `lastUpdatedAt`
+for 3. The approval covers those three designs. What this session infers beyond them is marked
+"inferred" in `gui/STYLE.md` and in the handover entry.
+
 ## Non-goals
 
 The defects WP-2408 fixed.
 
 ## Tasks
 
-- [ ] Item 1: measure the list at the sizes the layout tests use, and put two designs to the
-      maintainer with pictures
-- [ ] Item 2: the same for the series split under `--watch`, and the Series workflow beside it
-- [ ] Item 3: put the question to the maintainer, with what each answer would show
-- [ ] Build what he rules, with browser tests that measure ink against room
+- [x] Item 1: measure the list at the sizes the layout tests use, and put the designs to the
+      maintainer (ruled 2026-12-21, below)
+- [x] Item 1a: a stacked window too short for both panes shows one, the top-bar toggles acting as
+      a switch; the height threshold computed from the declared floors
+- [x] Item 1b: the status bar names a waiting proposal whose row is scrolled out of view
+- [ ] Item 2: the series split under `--watch` — not covered by the 2026-12-21 ruling; still open
+- [x] Item 3: the head keeps its words and adds their age after about a minute
+- [ ] Each built item has a browser test that measures ink against room at 800×800 (Console
+      closed and open) and 800×1135, and the maintainer has seen pictures before merge
 - [x] Correct items 1 and 2's measurements: the list's heights by window size, and the
       series split at 1228×900
 - [x] Item 4: `attach()` passes over a `--watch` window and names it as watching, with a test
@@ -87,6 +105,45 @@ The defects WP-2408 fixed.
 ```
 
 ## Handover log
+
+- **2026-12-21** (the build) — The three designs the maintainer approved on 2026-12-21 are
+  built, in PR #2446, and wait for his look at the pictures before merge. A stacked window too
+  short for both panes now shows one, and the top bar's toggles switch between them. At
+  800 × 800 with the Console open the Agent list no longer shrinks to 47 px: the graphs show,
+  and the status bar names the waiting proposal. A waiting row scrolled out of the list is
+  named there too. After a minute without news the head says how old its words are. Item 2,
+  the series split under `--watch`, is not covered by the ruling and is untouched.
+  - *Done.* Item 1a (`lib/resize.ts:frameShort`, `MODEL_MIN_HEIGHT_BY_DENSITY`, Frame's
+    `short`/`shortPick`), item 1b (AgentPanel measures each waiting row's buttons against the
+    list; Frame's `agentHidden`), item 3 (`agent.ts:heardAge`, a 5 s page clock). STYLE.md
+    § Layout and panels has the three rules, tagged with the ruling and what is inferred.
+    Built by two lanes; this session read both diffs and committed them.
+  - *Review page.* https://github.com/yue-here/rietx-review/blob/096bb262e6274122a7ecfdfde89853687072169c/2409/README.md
+    Before (`main`) and after, whole windows, at 800 × 800 (Console shut and open), 800 × 1135
+    and 968 × 1135, plus the switch and the out-of-view case.
+  - *Inferred, shown on the page for his eye.* The graphs show first in a short window (the
+    model is the side panel, as for width, WP-2231). The person's last pick while short is
+    kept. The model's height floor is measured at the narrowest stacked width: 405 px at the
+    default density, so a wide stacked window switches about 110 px earlier than it must. The
+    floor also holds outside the short case, so 800 × 800 with the Console shut splits 330 /
+    405 px where it split 367 / 367. The age is added to "working" and "read" only, in whole
+    minutes then hours. A comma joins it, under the 2026-12-09 rule against centre dots: the
+    brief's example had a dot. A click on the out-of-view words scrolls the row into view.
+  - *Found, not fixed.* At 800 px the status bar cuts its findings count to "indi" whenever
+    the agent's words show: `.run` takes up to 50 % and `.offered` up to 45 %. `main` does the
+    same with the Agent tab off screen; this branch shows the words more often. It is a layout
+    choice, put to the maintainer as question 2 on the page (lean: the agent's words give way).
+  - *Measured.* `[dev]` venv plus playwright, macOS arm64, after rebasing onto main at #2445's
+    merge: the WP's acceptance browser files plus `test_gui_dist.py` and
+    `test_gui_style_guide.py`, 94 passed (68 before the build in the three acceptance files);
+    vitest 1237 passed; svelte-check clean. Fast suite on the same tree: 19556 passed, 569
+    skipped, 31 xfailed, 1 failed, in 27 min beside no other suite. The failure was
+    `test_no_control_on_the_rebuilt_page_moves_the_layout[700]`: a Plan-tab control's 3 s
+    scroll timeout. Run alone it passes (both widths, 2 passed), and it passed in the
+    94-test browser run above, so it is load. The five added cases cost 7.4 s locally, the
+    agent file 5.9 s of it. Main moved between this run and #2445's, so no exact delta.
+  - *Next.* The maintainer looks at the page. Then build his answer to question 2 if he picks
+    A or B, decide item 2's fate (question 3), and merge #2446.
 
 - **2026-12-21** — An agent can now find the person's window while a
   `rietx gui --watch` window is open beside it. Before this, `attach()` counted a watch window

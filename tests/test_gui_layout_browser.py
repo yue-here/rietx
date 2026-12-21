@@ -464,6 +464,124 @@ def test_the_model_at_its_floor_keeps_its_tabs_and_refine_whole(browser, gui, de
         client.post("/api/settings", {"ui": {"density": None}})
 
 
+def _height_floors() -> dict[str, int]:
+    """The stacked frame's two height floors, default density, as ``lib/resize.ts`` states them."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "gui/src/lib/resize.ts").read_text(encoding="utf-8")
+    graphs = re.search(r"FRAME_MIN_HEIGHT = (\d+);", text)
+    model = re.search(r"MODEL_MIN_HEIGHT_BY_DENSITY = \{\s*reading: \d+, default: (\d+),", text)
+    assert graphs and model, "the height floors moved in lib/resize.ts"
+    return {"graphs": int(graphs[1]), "model": int(model[1])}
+
+
+#: The box of each pane a person can see, or null for one that draws nothing,
+#: and the room the stacked frame leaves them.
+PANES = """() => { const box = (s) => { const e = document.querySelector(s);
+    if (!e || !e.getClientRects().length) return null;
+    const r = e.getBoundingClientRect(); return {y: r.y, height: r.height, bottom: r.bottom}; };
+  const app = document.querySelector('.app');
+  return {graphs: box('section.graphs'), model: box('section.model'),
+          room: app.clientHeight, top: app.getBoundingClientRect().y}; }"""
+
+GRAPHS_TOGGLE = "header.topbar > button.ib >> nth=0"
+MODEL_TOGGLE = "header.topbar > button.ib >> nth=-1"
+CONSOLE = "footer.statusbar > button.console"
+
+
+def test_a_short_stacked_window_shows_one_pane_and_the_toggles_switch(browser, gui):
+    """A stacked window too short for both panes at their floors shows one (WP-2409).
+
+    The maintainer, 2026-12-21: "Go with your leans", on a short window showing
+    one pane, the top bar's graphs and model toggles acting as a switch, the
+    threshold computed from the floors. At 800 x 800 with the Console open the
+    Agent list was 47 px high. The floors are read from ``lib/resize.ts``, and
+    every pane's ink is measured against the room the frame leaves it.
+    """
+    url, _ = gui
+    floor = _height_floors()
+    need = floor["graphs"] + floor["model"]
+    page = _open_next(browser, url, 800, 1135)
+    toggles = {k: _box(page, sel) for k, sel in (("graphs", GRAPHS_TOGGLE), ("model", MODEL_TOGGLE))}
+
+    def panes():
+        _frames(page)
+        p = page.evaluate(PANES)
+        for k in ("graphs", "model"):
+            if p[k]:
+                # ink inside the room: no pane runs under the bottom panel or the status bar
+                assert p[k]["y"] >= p["top"] - 1 and p[k]["bottom"] <= p["top"] + p["room"] + 1, p
+        return p
+
+    def both(where):
+        p = panes()
+        assert p["room"] >= need, (where, p)
+        assert p["graphs"] and p["model"], (where, p)
+        assert p["graphs"]["height"] >= floor["graphs"] - 1, (where, p)
+        assert p["model"]["height"] >= floor["model"] - 1, (where, p)
+        assert page.locator(GRAPHS_TOGGLE).get_attribute("aria-pressed") == "true", where
+        assert page.locator(MODEL_TOGGLE).get_attribute("aria-pressed") == "true", where
+
+    def one(where, shown):
+        hidden = "model" if shown == "graphs" else "graphs"
+        p = panes()
+        assert 0 < p["room"] < need, (where, p)
+        assert p[hidden] is None, (where, p)
+        # the pane shown takes the whole room, which is at least its floor here
+        assert p[shown] and abs(p[shown]["height"] - p["room"]) <= 1, (where, p)
+        assert p[shown]["height"] >= floor[shown] - 1, (where, p)
+        pressed = {"graphs": GRAPHS_TOGGLE, "model": MODEL_TOGGLE}
+        assert page.locator(pressed[shown]).get_attribute("aria-pressed") == "true", where
+        assert page.locator(pressed[hidden]).get_attribute("aria-pressed") == "false", where
+
+    # tall: both panes, as before, with the Console shut and open
+    assert page.locator(".app.stacked").count() == 1
+    both("800 x 1135")
+    page.locator(CONSOLE).click()
+    both("800 x 1135, Console open")
+    page.locator(CONSOLE).click()
+
+    # 800 x 800 leaves 735 px, more than the floors' sum: both
+    page.set_viewport_size({"width": 800, "height": 800})
+    both("800 x 800")
+    # the Console takes 200 px of it: the graphs show, the model a click away
+    page.locator(CONSOLE).click()
+    one("800 x 800, Console open", "graphs")
+    page.locator(MODEL_TOGGLE).click()
+    one("800 x 800, Console open, model asked for", "model")
+    page.locator(GRAPHS_TOGGLE).click()
+    one("800 x 800, Console open, graphs asked for", "graphs")
+    # pressing the shown pane's own toggle hides it, which shows the other
+    page.locator(GRAPHS_TOGGLE).click()
+    one("800 x 800, Console open, graphs hidden", "model")
+    for k, sel in (("graphs", GRAPHS_TOGGLE), ("model", MODEL_TOGGLE)):
+        box = _box(page, sel)
+        assert all(abs(box[c] - toggles[k][c]) <= 1 for c in box), (k, box, toggles[k])
+
+    # a window made tall shows both again, and made short again keeps the pick
+    page.set_viewport_size({"width": 800, "height": 1135})
+    both("800 x 1135 after a pick, Console open")
+    page.set_viewport_size({"width": 800, "height": 800})
+    one("800 x 800 again, Console open", "model")
+    # the Console shut gives the room back, and both show
+    page.locator(CONSOLE).click()
+    both("800 x 800 after a pick")
+    # short with the Console shut too, one pixel under the sum and at it
+    bars = 800 - page.evaluate(PANES)["room"]
+    page.set_viewport_size({"width": 800, "height": bars + need - 1})
+    one("one pixel under the floors' sum", "model")
+    page.set_viewport_size({"width": 800, "height": bars + need})
+    both("at the floors' sum")
+    # side by side, a short window keeps both: the switch is the stacked frame's
+    page.set_viewport_size({"width": 1300, "height": 500})
+    _frames(page)
+    assert page.locator(".app.stacked").count() == 0
+    p = page.evaluate(PANES)
+    assert p["graphs"] and p["model"], p
+    assert not page.errors, page.errors
+    page.close()
+
+
 def test_a_window_under_the_graphs_floor_scrolls_to_the_help_box(browser, gui):
     """At 360 px the page keeps the graph strip's floor and scrolls sideways (WP-2231).
 
