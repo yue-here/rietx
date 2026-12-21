@@ -118,6 +118,22 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-21** (the second round) — The maintainer tried the build and liked the icons. A wide window
+  now shows the same icons beside its tabs' words, so a person knows them before the window is narrow.
+  Clicking the current icon in the narrow window hides its panel. Every tab has a key, taken from what
+  VS Code and JupyterLab use, and `⌘1` and `⌘2` are the browser's again.
+  *Done*: item 7. WP-2409 closed, its item 2 filed as WP-2411.
+  *Settled, checked blind*: the tabs' chord, numbers by place, `⌘B` and `⌥⌘B`, and words kept where a
+  strip is too narrow for both. A first check had read the picks in `gui/STYLE.md`, so a second was
+  given the evidence alone. It agreed on those four. It leaned, as a close call, against a click on the
+  last panel showing bringing the other back, and would show the maintainer, so he is asked.
+  *Measured* (arm64 Mac, py3.12, `[dev]`, chromium): fast selection 19569 passed, 579 skipped, 31
+  xfailed in 14 min, the five new browser cases and their five Firefox skips. Vitest 1254 passed. The
+  WP's 11 added tests cost 38 s. The second round's page was not driven in Firefox or Safari.
+  *Gotchas*: chromium draws an icon on a whole pixel, so a half-pixel nudge does nothing; a test that
+  clicks a rail tab checks it is not the current one first, or it hides the panel. macOS can bind
+  `⌃1` to switching desktops, and where a person has, the page never sees the key.
+  *Next*: the maintainer's three answers (https://github.com/yue-here/rietx-review/blob/65746732f23c4234598d239129fec8b57c8179fc/2410/README.md and the last panel), then the screenshots, then the merge.
 - **2026-12-21** — Every button, field and menu in the window now says what it does after half a
   second's hover, or at once from the keyboard, with its shortcut under it. A narrow window has one
   column of icons in place of two rows of tabs, so the plot is about 36 px taller. The status bar
