@@ -34,6 +34,12 @@ reads the same records.
 maintainer (`docs/rulings.md`, the entry of 2026-11-23 and his confirmation of 2026-12-02). Which
 verbs to build follows from the case.
 
+### Inherited
+
+- From WP-2409 (2026-12-20): `/api/version` now carries `watching`, true for a
+  `rietx gui --watch` window. `attach()` never chooses such a window and lists it as watching,
+  so a listing verb that reads the same records marks it the same way.
+
 ## Non-goals
 
 - A second API. Milestone rule 2: the Python API is the interface. A verb wraps it and adds no

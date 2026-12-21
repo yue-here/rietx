@@ -231,30 +231,28 @@ def attach(project: str | Path | None = None, *,
     open, when ``project`` is not, or when several are and none was named; the
     message lists what is open.  Reads only.
 
-    A window started with ``rietx gui --watch`` is passed over: it writes
-    nothing and takes no proposal.  The message lists it as watching, and a
-    ``project`` open only there raises with the code ``ONLY_WATCHED``.
+    A window a person works in comes first.  One started with ``rietx gui
+    --watch`` writes nothing and takes no proposal: it is chosen only where no
+    other window matches, for reading, and one watching a folder of runs is
+    never chosen, having no project.  The message lists each as watching.
     """
     where = theme.state_dir(state_dir)
     found = [s for s in _servers(where) if s.get("project")]
-    # a `--watch` window writes nothing and takes no proposal, so it is no
-    # project a person works in; it is listed, and never chosen (WP-2409)
-    servers = [s for s in found if not s.get("watching")]
-    named = _named(servers, project)
+    # the windows a person works in; a watched project still reads, and its
+    # propose says why it is refused (WP-2391), so it is the fallback (WP-2409)
+    named = (_named([s for s in found if not s.get("watching")], project)
+             or _named([s for s in found if s.get("watching") == "project"], project))
     if len(named) > 1:
         # a window whose project another took over still shows it (WP-2397)
         named = [s for s in named if not s.get("taken_over")] or named
     if len(named) == 1:
         return AttachedGui._read(named[0]["url"])
-    listing = "".join(f"\n  {s['project']}  ({s['url']})"
-                      + ("  watching: it writes nothing and takes no proposal"
-                         if s.get("watching") else "") for s in found)
+    listing = "".join(f"\n  {s['project']}  ({s['url']})" + _WATCHING.get(s.get("watching"), "")
+                      for s in found)
     if not named and project is not None and _named(found, project):
-        raise AttachError(f"{str(project)!r} is open only in a window watching it. "
-                          "That window writes nothing and takes no proposal; the "
-                          "program refining a watched project writes it. Work in a "
-                          f"copy of its folder. Open now:{listing}", code="ONLY_WATCHED")
-    if not servers:
+        raise AttachError(f"{str(project)!r} is a folder of runs a window is watching, and "
+                          f"holds no project. Open now:{listing}", code="NO_PROJECT")
+    if not found or (not named and project is None):
         # a window started with --state-dir records itself in that folder alone
         raise AttachError(f"no rietx window recorded in {where / SERVERS_DIR_NAME} has "
                           "a project open. The person opens one with `rietx gui "
@@ -267,6 +265,11 @@ def attach(project: str | Path | None = None, *,
                           f"{listing}")
     raise AttachError(f"several rietx windows match; pass the project's path to "
                       f"attach():{listing}", code="SEVERAL_OPEN")
+
+
+#: How a list of windows marks a ``--watch`` one, by what it follows.
+_WATCHING = {"project": "  watching: it writes nothing and takes no proposal",
+             "folder": "  watching a folder of runs: it holds no project"}
 
 
 def _named(servers: list[dict], project: str | Path | None) -> list[dict]:

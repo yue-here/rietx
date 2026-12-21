@@ -1,6 +1,6 @@
 # WP-2409 — room for the agent list and the series graphs, and an agent that has gone
 
-Milestone: agent-access · Status: 🔄 2026-12-20 — claimed by @yue-here
+Milestone: agent-access · Status: 🔄 2026-12-20 — item 4 fixed and items 1-2 re-measured (PR #2445); items 1-3 wait on the maintainer's visual ruling
 Depends on: 2408 soft (found in the same trial)
 Priority: P3 2026-12-20 — each costs a person a drag or a wrong reading, never a number; the maintainer put the list height to a later session
 
@@ -54,12 +54,13 @@ Each item changes what the page looks like, so each design goes to the maintaine
    raised "several rietx windows match" and listed the runs folder as a project (measured on
    main after PR #2444). A watch window records its folder under the same `project` key, and
    `/api/version` said nothing else about it. Fixed here: `/api/version` carries `watching`,
-   `attach()` chooses only among windows a person works in, and every list of windows names a
-   watch window as watching. `attach(project=<a watched .rex>)` refuses too, with the code
-   `ONLY_WATCHED`. A watch window refuses every verb but its looking routes, so `copy_project`,
-   `propose` and `working` would each raise after attaching. The program a watch window follows
-   is the project's writer, so an agent works in a copy of the folder instead. Where the same
-   project is also open in an ordinary window, that window is chosen.
+   `None` in a window a person works in and `"project"` or `"folder"` in a watch window.
+   `attach()` chooses a person's window first. It falls back to a watch window over a project
+   only where no other window matches, since WP-2391 built that on purpose: a script reads a
+   watched project, and its `propose` is refused with the `WATCHING` code, naming the one
+   writer. So `attach(project=<a watched .rex>)` does not refuse. A watched folder of runs holds
+   no project and is never chosen: `attach(<that folder>)` raises `NO_PROJECT`. Every list of
+   windows names a watch window as watching.
 
 ## Non-goals
 
@@ -84,5 +85,43 @@ The defects WP-2408 fixed.
 ```
 
 ## Handover log
+
+- **2026-12-20** (second session) — An agent can now find the person's window while a
+  `rietx gui --watch` window is open beside it. Before this, `attach()` counted a watch window
+  as an open project and refused with "several windows match". It now passes over a watch
+  window, and every list of open windows it prints marks one as watching. Items 1 and 2 now
+  carry the right numbers. The agent list is short only in a stacked window with the console
+  open, where it falls to 47 px. Nothing visual was designed or settled.
+  - *Done.* `GET /api/version` carries `watching`: `None` in `GuiSession.version`, `"project"`
+    or `"folder"` in `WatchSession.version`, beside `taken_over`. `attach()` chooses a person's
+    window first and a watched project only where nothing else matches. A watched runs folder
+    is never chosen (`NO_PROJECT`). With only watch windows recorded and none readable, the
+    `NO_OPEN_GUI` message lists them under "Watching only". One sentence in the manual
+    (`reference/gui-power.md` § An agent beside the window). WP-2405's `### Inherited` got a
+    note, since a listing verb reads the same records.
+  - *Revised mid-session.* The first version refused a project open only in a watch window,
+    under a new code `ONLY_WATCHED`. The fast suite then failed
+    `test_gui_watching.py::test_a_script_reads_a_watching_window_and_cannot_propose_to_it`:
+    WP-2391 lets a script attach to a watch window and read it, and refuses only its
+    `propose`. My premise that every verb fails there was wrong: `copy_project(into=...)` and the
+    reads work. That WP-2391 choice was a session's, not a ruling, so it counts as evidence.
+    It is coherent, so it stays, and a watch window became the fallback. No new code remains.
+  - *Settled by Claude, blind-checked* (`docs/rulings.md` funnel step 3). (1) A field on
+    `/api/version`, rather than a second `/api/project` call or the path's shape: the path
+    cannot tell `--watch some.rex` from `some.rex`, and `taken_over` is the convention (Rule 5).
+    The checker picked the same; it had read the implementation while checking premises, and
+    said so. (2) A watched project is the fallback, and a watched runs folder raises
+    `NO_PROJECT`. The first check weighed a refusal on a wrong premise, so this call was checked
+    again; see *Second check*.
+  - *Measured.* Reproduced first with two real processes on one state folder
+    (`rietx gui some.rex --port 8741 --machine`, `rietx gui --watch runs --port 8742
+    --machine`). After the first fix, `attach()` returned `some.rex`. The new test fails when the
+    preference is removed (checked). Item 1's table and item 2's widths were
+    measured by the session that started this one, and are quoted as given.
+  - *Gotcha.* In one process, every served window writes the same record `<pid>.json`, so the
+    test copies each watch window's record out under its own name before serving the next.
+  - *Review.* `/code-review high --fix` found nothing.
+  - *Next.* Items 1-3 wait on the maintainer, with pictures. Start with item 1's table: the 47 px
+    and 147 px rows are the cases a design must fix.
 
 - **2026-12-20** — filed from the WP-2408 trial. Nothing is built.

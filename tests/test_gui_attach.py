@@ -388,7 +388,7 @@ def test_a_refining_verb_on_the_window_says_to_copy_first(window):
     assert copy.copy(live) == live  # a protocol lookup is not answered as a verb
 
 
-def test_a_watching_window_is_listed_and_never_chosen(window, tmp_path):
+def test_a_watching_window_comes_after_the_persons_and_says_so(window, tmp_path):
     """A `rietx gui --watch` window writes nothing and takes no proposal (WP-2409)."""
     from rietx.gui.watching import WatchSession
 
@@ -396,7 +396,7 @@ def test_a_watching_window_is_listed_and_never_chosen(window, tmp_path):
     runs = tmp_path / "runs"
     runs.mkdir()
     watchers = [WatchSession(where, state_dir=tmp_path / "state", poll=None)
-                for where in (runs, session.project.path)]
+                for where in (session.project.path, runs)]
     copies, servers = [], []
     try:
         for i, watcher in enumerate(watchers):
@@ -406,17 +406,18 @@ def test_a_watching_window_is_listed_and_never_chosen(window, tmp_path):
             mine = tmp_path / "state" / SERVERS_DIR_NAME / f"{os.getpid()}.json"
             copies.append(state / SERVERS_DIR_NAME / f"watch{i}.json")
             copies[-1].write_text(mine.read_text(encoding="utf-8"), encoding="utf-8")
-        assert all(w.version()["watching"] for w in watchers)
-        assert session.version()["watching"] is False
-        # three windows, one a person works in
-        assert attach(state_dir=state).path == session.project.path
-        assert attach(session.project.path, state_dir=state).path == session.project.path
+        assert [w.version()["watching"] for w in watchers] == ["project", "folder"]
+        assert session.version()["watching"] is None
+        # three windows, one a person works in, and it is chosen
+        assert attach(state_dir=state).url == _recorded_url(state)
+        assert attach(session.project.path, state_dir=state).url == _recorded_url(state)
         with pytest.raises(AttachError) as err:
             attach(runs, state_dir=state)
-        assert err.value.code == "ONLY_WATCHED"
+        assert err.value.code == "NO_PROJECT"
         assert f"{runs.resolve()}  (" in str(err.value)
-        assert str(err.value).count("watching: it writes nothing") == 2
-        # a folder with only a watching window in it says what it does hold
+        assert str(err.value).count("watching: it writes nothing") == 1
+        assert str(err.value).count("watching a folder of runs") == 1
+        # a folder with only a watched folder of runs in it says what it holds
         with pytest.raises(AttachError, match="Watching only:") as none:
             attach(state_dir=tmp_path / "state")
         assert none.value.code == "NO_OPEN_GUI"
@@ -427,3 +428,9 @@ def test_a_watching_window_is_listed_and_never_chosen(window, tmp_path):
             server.shutdown()
         for watcher in watchers:
             watcher.close()
+
+
+def _recorded_url(state):
+    """The url the fixture's window recorded."""
+    record = state / SERVERS_DIR_NAME / f"{os.getpid()}.json"
+    return json.loads(record.read_text(encoding="utf-8"))["url"]
