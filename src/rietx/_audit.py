@@ -4967,9 +4967,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical round-off bound: max |R^T G R - G|_ij / sqrt(G_ii G_jj) over a group's "
                   "rotations below which a stated cell is left as stated and above which "
                   "isotropy.structure_factors refuses a lattice. Measured: compatible_cell over every "
-                  "tabulated setting and the cells read_stated_cell returns sit at most @R1@ from "
-                  "invariance; the first absence count to move on a drifted long cell (S1's three "
-                  "families, reading bypassed) needs @R3@ per element. "
+                  "tabulated setting and the cells read_stated_cell returns sit at most 7.1e-16 (564 settings) and "
+                  "1.7e-14 (read cells) from invariance; the first absence count to move on a drifted long cell (S1's three "
+                  "families, reading bypassed) needs 1.7e-9 to 2.0e-9 per element (counts unchanged to 6e-10). "
                   "test_the_round_off_bound_clears_rietxs_lattices_and_no_count_moves_under_it")),
     Row("rietx.crystallography.neutron.NEUTRON_LAMBDA_EV_ANGSTROM", "constant", tier=1, value=0.286014,
         evidence=('physical constant: lambda = h / sqrt(2 m_n E) = 0.286014 A eV^0.5 / sqrt(E) '

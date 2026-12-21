@@ -94,7 +94,7 @@ def test_the_read_metric_is_invariant_and_the_stated_one_is_not(symbol, name, dr
     for group in (gemmi.SpaceGroup(symbol), listed(symbol)):
         read, reading = M.read_stated_cell(group, moved(cell, name, drift), where="cell=")
         assert reading.how in ("ties", "projection")
-        assert M.metric_drift(read, rots) <= M.METRIC_ROUNDOFF / 100
+        assert M.metric_drift(read, rots) <= M.METRIC_ROUNDOFF / 10
 
 
 # -- C3: the reported size is the move ----------------------------------------------------

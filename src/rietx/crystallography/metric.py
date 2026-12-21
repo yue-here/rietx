@@ -334,10 +334,12 @@ def cell_from_metric(g) -> tuple[float, ...]:
 #: axis does not hide a short one's drift.  A metric this close is left as it
 #: is (an exact parent stays bit-identical, and a second reading moves
 #: nothing), and :func:`~rietx.crystallography.magnetic.isotropy.
-#: structure_factors` refuses a lattice past it.  Measured (WP-less, D172's
-#: build): every cell this module reads back sits within 2e-15 of invariance,
-#: and the first absence count to move on a drifted lattice needs 1e-10; the
-#: bound sits between, see ``tests/test_stated_parent_cell.py``.
+#: structure_factors` refuses a lattice past it.  Measured: ``compatible_cell``
+#: over every tabulated setting sits within 7.1e-16 of invariance and every
+#: cell :func:`read_stated_cell` returns within 1.7e-14, while the first
+#: absence count to move on a drifted long cell needs 1.7e-9 (P n m a,
+#: P 6₃/m m c, P 4/m m m with a 30 Å axis); the bound sits between, see
+#: ``tests/test_stated_parent_cell.py``.
 METRIC_ROUNDOFF = 1e-12
 
 _CELL_NAMES = ("a", "b", "c", "alpha", "beta", "gamma")
