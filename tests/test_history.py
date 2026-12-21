@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import rietx as rx
+from rietx.history.store import LogEnd
 from rietx.params.vector import ParameterTable
 from rietx.refine import replay
 from rietx.schemas.instrument import BackgroundChebyshev
@@ -425,6 +426,111 @@ def test_a_log_written_with_two_trees_loads_the_last_and_names_the_skipped_lines
     reloaded = rx.RefinementTree.load(doubled, diagnostics=again)
     assert len(reloaded) == len(reloaded.nodes) == len(alone) + 1 == len(tree)
     assert [d.code for d in again] == ["HISTORY_EARLIER_TREE_SKIPPED"]
+
+
+def _step(ref, k: int) -> None:
+    """One edit by a program that does not see the other's lines, as every
+    release before WP-2397 wrote: it numbers by its own tree and never asks
+    whether the log grew."""
+    ref.history._end = LogEnd()
+    ref.set_values({"instrument.zero_shift": 0.001 * k})
+
+
+def _shared_log(path, pattern):
+    """A log of two steps, and two programs that each opened it there."""
+    rx.Refinement(*perturbed_models(), history=path).run_stage(
+        pattern, rx.Stage("scale", ["phases.*.scale"], max_iter=5))
+    return [rx.Refinement.from_node(rx.RefinementTree.load(path), "head") for _ in range(2)]
+
+
+def _zero(node) -> float:
+    return node.state.instrument.zero_shift.value
+
+
+def test_a_step_number_held_twice_loads_once_and_names_the_step_left_out(tmp_path, pattern):
+    """WP-2407: the later line loads, the earlier is said, the file is not touched."""
+    path = tmp_path / "fit.jsonl"
+    a, b = _shared_log(path, pattern)
+    _step(a, 1)
+    _step(b, 2)
+    before = path.read_text(encoding="utf-8")
+    lines = before.splitlines(keepends=True)
+
+    notes: list = []
+    tree = rx.RefinementTree.load(path, diagnostics=notes)
+    assert path.read_text(encoding="utf-8") == before
+    assert tree.order == list(tree.nodes) == ["n0000", "n0001", "n0002"]
+    assert _zero(tree["n0002"]) == pytest.approx(0.002) and tree.head == "n0002"
+    (note,) = notes
+    assert (note.code, note.level, note.value) == ("HISTORY_CLASHING_STEP_SKIPPED",
+                                                   "warning", 1.0)
+    n = len(lines)
+    assert f"n0002 set_value (line {n - 1})" in note.message
+    assert f"delete line {n} from the copy" in note.suggestion
+
+    # the recipe reads the step left out, and that copy has nothing to say
+    copied = tmp_path / "copy.jsonl"
+    copied.write_text("".join(lines[:-1]), encoding="utf-8", newline="\n")
+    said: list = []
+    assert _zero(rx.RefinementTree.load(copied, diagnostics=said)["n0002"]) \
+        == pytest.approx(0.001)
+    assert said == []
+
+    # a step added to the loaded tree takes a free number, and reloads
+    rx.Refinement.from_node(tree, "head").set_values({"instrument.zero_shift": 0.003})
+    again: list = []
+    reloaded = rx.RefinementTree.load(path, diagnostics=again)
+    assert reloaded.order == ["n0000", "n0001", "n0002", "n0003"]
+    assert _zero(reloaded["head"]) == pytest.approx(0.003)
+    assert [d.message for d in again] == [note.message]
+
+
+def test_a_whole_branch_held_twice_loads_as_one_line_of_steps(tmp_path, pattern):
+    """Each step stood twice under its parent, so every clash doubled the
+    printed tree: 12 of them drew 8193 lines (WP-2407)."""
+    path = tmp_path / "fit.jsonl"
+    a, b = _shared_log(path, pattern)
+    for k in range(4):
+        _step(a, k)
+        _step(b, 10 + k)
+    _step(a, 4)                              # a number only one program reached
+    a.history.tag("n0005", "mine")
+
+    notes: list = []
+    tree = rx.RefinementTree.load(path, diagnostics=notes)
+    ids = [f"n{k:04d}" for k in range(7)]
+    assert tree.order == list(tree.nodes) == ids
+    assert [n.id for n in tree.lineage("head")] == ids
+    assert len(tree.summary().splitlines()) == 1 + len(tree)
+    assert [round(_zero(tree[i]) * 1000) for i in ids[2:]] == [10, 11, 12, 13, 4]
+    assert tree["mine"].id == "n0005"
+    (note,) = notes
+    assert note.value == 4.0
+    assert [i for i in ids if i in note.message] == ids[2:6]
+    first = len(path.read_text(encoding="utf-8").splitlines()) - 9
+    assert f"delete lines {first + 1}, {first + 3}, {first + 5}, {first + 7} from" \
+        in note.suggestion
+
+
+def test_a_line_written_twice_alike_loses_nothing(tmp_path, pattern):
+    """``save`` wrote a loaded clash's kept step twice, and a step added after
+    one left a gap in the numbers: neither is a step left out (WP-2407)."""
+    path = tmp_path / "fit.jsonl"
+    a, _ = _shared_log(path, pattern)
+    _step(a, 1)
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    gapped = lines[-1].replace('"id":"n0002"', '"id":"n0005"')
+    assert gapped != lines[-1]
+    path.write_text("".join([*lines, lines[-1], gapped]), encoding="utf-8", newline="\n")
+
+    notes: list = []
+    tree = rx.RefinementTree.load(path, diagnostics=notes)
+    assert notes == []
+    assert tree.order == ["n0000", "n0001", "n0002", "n0005"]
+    ref = rx.Refinement.from_node(tree, "head")
+    ref.set_values({"instrument.zero_shift": 0.005})
+    ref.set_values({"instrument.zero_shift": 0.006})
+    assert tree.order[-2:] == ["n0006", "n0007"]
 
 
 def test_save_rewrites_an_in_memory_tree(tmp_path, fitted):
