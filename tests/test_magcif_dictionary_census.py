@@ -331,13 +331,14 @@ _SUPERSPACE = {
 
 
 @pytest.mark.parametrize("tag", [*_SUPERSPACE,
-                                 "_space_group_magn_ssg_number"])
+                                 "_space_group_magn_ssg_number",
+                                 "_Space_Group_Magn.SSG_number"])
 def test_a_commensurate_file_naming_a_superspace_group_is_refused(tmp_path,
                                                                   tag):
     """A file stating a superspace group and no modulation says its structure
     is a section of a modulated one while its operator loops state a
     commensurate one.  Refused, naming the file and the item, in either
-    spelling; without the item the same file reads."""
+    spelling and in any case; without the item the same file reads."""
     base = _fixture(tmp_path, "YMnO3")
     _moment(base)                                  # the positive arm
     value = _SUPERSPACE.get(tag, _SUPERSPACE["_space_group_magn.ssg_number"])

@@ -221,6 +221,7 @@ A modulated structure is refused by name, because reading only its amplitude at 
 That covers a moment, displacement, occupancy or rotation stated as Fourier amplitudes or a special function, a cell or site wave vector, a superspace group, and a moment row flagged as modulated.
 A file that names a magnetic superspace group (`_space_group_magn.ssg_name`, `.ssg_number` or the `_space_group_magn_ssg_transforms` loop) and states no modulation is refused too, naming each item.
 Its operator loops describe a commensurate structure while those items say it is a section of a modulated one, and reading it as commensurate would drop that statement without a word.
+These items are matched in any case, as CIF data names are case-insensitive.
 
 A structure stated in a cell that is not its parent's, or a k ≠ 0 stated in the parent cell, is refused by name.
 The model builds a magnetic phase in the parent cell, one moment per nuclear site, and the refusal says which of these cases the file is:

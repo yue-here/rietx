@@ -912,6 +912,8 @@ _MODULATION = {
         "_atom_site_moment_special_func.sawtooth_ax\n"
         "Mn1 1.0\n",
     "superspace group": "\n_superspace_group.name  'Pnma(00g)s00'\n",
+    # CIF data names are case-insensitive, so the category is matched so too
+    "cell wave vector, upper case": "\n_CELL_WAVE_VECTOR.SEQ_ID 1\n",
 }
 
 

@@ -6,4 +6,6 @@
   the `_space_group_magn_ssg_transforms` loop) with no modulation is refused, naming each item,
   and so is one stating its setting transform only as `_space_group_magn.transform_BNS_Pp` or
   in a `_space_group_magn_transforms` loop, which read with no setting before. Beside
-  `transform_BNS_Pp_abc` those items are read past, as before.
+  `transform_BNS_Pp_abc` those items are read past, as before. The modulation and superspace
+  items are now matched in any case, as CIF data names are: `_CELL_WAVE_VECTOR.SEQ_ID` read
+  past without a word before.

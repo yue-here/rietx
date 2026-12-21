@@ -227,7 +227,8 @@ PRIVATE_TAGS: tuple[str, ...] = (
 #: when a file states it.  Every one describes a *modulated* structure — a
 #: moment whose magnitude or direction varies from cell to cell — which is a
 #: (3+d)-dimensional model and outside every rung of this track (WP-1328
-#: non-goals; WP-1326's incommensurate fence).  Matched as tag **prefixes**, so
+#: non-goals; WP-1326's incommensurate fence).  Matched as case-blind tag
+#: **prefixes** (CIF data names are case-insensitive), so
 #: ``_atom_site_moment_Fourier_param.modulus`` is caught by its category.
 REFUSED_TAGS: tuple[tuple[str, str], ...] = (
     ("_cell_wave_vector",
@@ -823,19 +824,20 @@ def refuse_modulation(text: str, path: str) -> None:
     """
     plain = _without_text_fields(text)
     found = [(tag, what) for tag, what in REFUSED_TAGS
-             if re.search(rf"(?m)^\s*{re.escape(tag)}[._]", plain)]
+             if re.search(rf"(?mi)^\s*{re.escape(tag)}[._]", plain)]
     if not found:
         return
     named = "; ".join(f"{tag}* ({what})" for tag, what in found)
     if {tag for tag, _what in found} <= _SUPERSPACE_GROUP_PREFIXES:
         stated = sorted({m.group(1) for tag, _what in found
                          for m in re.finditer(
-                             rf"(?m)^\s*({re.escape(tag)}[._][A-Za-z0-9_.\-]*)",
+                             rf"(?mi)^\s*({re.escape(tag)}[._][A-Za-z0-9_.\-]*)",
                              plain)})
         raise MagCifError(
             f"{path} names a magnetic superspace group ({', '.join(stated)}) "
-            f"and states no modulation: no wave vector, no Fourier amplitude "
-            f"and no superspace operator, so its operator loops describe a "
+            f"and states no modulation item: no modulation wave vector, no "
+            f"Fourier amplitude or special function and no superspace "
+            f"operator, so its operator loops describe a "
             f"commensurate structure while these items say it is a section of "
             f"a modulated one ({named}). Both cannot hold, and this reader "
             f"will not choose: read as commensurate, the superspace statement "
