@@ -158,7 +158,7 @@ term at P = 0 is bit-identical to today, and the cross-backend matrix covers its
   The warning's predicted esd no longer prints negative above 90°. Its message no longer denies a line that
   is partly nuclear. Two nearly coincident lines are both kept. Its two physics claims now cite
   their sources. This entry records that PR in the closed WP's own history and asks for no work
-  here (ghostshift runner, close-only PR #PRNUM). The one change still owed moved to WP-2324.
+  here (ghostshift runner, close-only PR #2448). The one change still owed moved to WP-2324.
 
   *Done in PR #2227* (from its body and `git log --stat`; one commit per review item): the
   predicted esd takes its magnitude (round 1, item 4); the message says "nuclear-only" and

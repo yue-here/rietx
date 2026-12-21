@@ -269,7 +269,7 @@ do nothing yet. He chose (b).
 
 ## Handover log
 
-- **2026-12-21** — a repair (ghostshift runner, close-only PR #PRNUM). PR #2204 merged on
+- **2026-12-21** — a repair (ghostshift runner, close-only PR #2448). PR #2204 merged on
   2026-12-19 with no entry here, so the session-start scan flagged this WP. The entry below
   reconstructs that day from its two commits. This repair changed only this file's Status
   line, the two entries and the generated WP index. No code, value or test moved.

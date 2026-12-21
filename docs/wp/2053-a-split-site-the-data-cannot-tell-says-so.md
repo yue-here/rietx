@@ -127,7 +127,7 @@ fit's own split (`orbit_split_of(refinement._model)`), so it is not affected.
 - **2026-12-21** — The split-site test is on `main`. PR #2412 merged at 00:43 UTC as
   `514b7aaf0`, with the name Yue kept on 12-20, so a caller can now run it from a released
   tree. This entry records the merge and changes nothing else (ghostshift runner, close-only
-  PR #PRNUM). The WP stays in flight: task 4, the opt-in two-fit comparison, waits on a
+  PR #2448). The WP stays in flight: task 4, the opt-in two-fit comparison, waits on a
   ruling, and so does the history-node half of § Context. Issue #1010 stays open with the WP,
   since this file does not say the merge closes it.
   *Next.* Yue rules task 4 in or out. Out closes the WP and its issue; in makes task 4 the
