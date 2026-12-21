@@ -75,7 +75,7 @@ def _read_cif(text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "s.cif"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         structure_from_cif(path, diagnostics=found)
     return found
 
@@ -279,7 +279,7 @@ def _read_prm(text: str, **options) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "sets.prm"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         read_gsas_prm(path, diagnostics=found, **options)
     return found
 
@@ -317,7 +317,7 @@ def _instprm_geometry_silent() -> list:
         path = pathlib.Path(tmp) / "bb.instprm"
         path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
                         "Type:PXC\nLam:1.5405\nDiff-type:Bragg-Brentano\n"
-                        "Gonio. radius:217.5\n", encoding="utf-8")
+                        "Gonio. radius:217.5\n", encoding="utf-8", newline="\n")
         read_gsas2_instprm(path, diagnostics=found)
     return found
 
@@ -334,7 +334,7 @@ def _load_log(n_trees: int) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "fit.jsonl"
-        path.write_text((line + "\n") * n_trees, encoding="utf-8")
+        path.write_text((line + "\n") * n_trees, encoding="utf-8", newline="\n")
         RefinementTree.load(path, diagnostics=found)
     return found
 
@@ -347,6 +347,30 @@ def _earlier_tree_fires() -> list:
 def _earlier_tree_silent() -> list:
     """The same log holding one tree."""
     return _load_log(1)
+
+
+def _last_line(tail: str) -> list:
+    """The load of a one-line log with ``tail`` after it."""
+    from rietx.history.tree import RefinementTree
+    from rietx.schemas.history import HistoryRecord, TreeHeader
+
+    line = HistoryRecord(record="header", header=TreeHeader(tree_id="t0")).model_dump_json()
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "fit.jsonl"
+        path.write_text(line + tail, encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
+def _last_line_fires() -> list:
+    """A log whose last write stopped part-way."""
+    return _last_line('\n{"record":"node","no')
+
+
+def _last_line_silent() -> list:
+    """A whole log that lacks only its last line break, which loses nothing."""
+    return _last_line("")
 
 
 # ------------------------------------------------------- the data-support check
@@ -633,7 +657,7 @@ def _wide_read(width: int) -> list:
         p.write_text("".join(
             "\t".join([f"{10 + 0.1 * i:.2f}", f"{100 + i}", "10.0"]
                       + [f"{i}"] * (width - 3)) + "\n"
-            for i in range(50)), encoding="utf-8")
+            for i in range(50)), encoding="utf-8", newline="\n")
         rx.read_pattern(p, diagnostics=found)
     return found
 
@@ -1103,7 +1127,7 @@ def _read_text_pattern(name: str, text: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / name
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         try:
             read_pattern(path, diagnostics=found)
         except TotalScatteringRefused:
@@ -1397,6 +1421,34 @@ def _not_counts_silent() -> list:
             + _not_counts_xy([1.37 * (500.0 + i % 7) for i in range(12)]))
 
 
+def _sub_poisson_reel(noise: bool) -> list:
+    """The NeXus reader's diagnostics for every scan of the test reel, drawn
+    as Poisson counts or left noise-free."""
+    import pytest
+
+    pytest.importorskip("h5py")
+    from rietx.io.readers import read_pattern
+    from tests.writers_hdf5 import reel, write_nexus
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        tt, block = reel(n_scans=2, noise=noise)
+        path = write_nexus(pathlib.Path(tmp) / "reel.nxs", tt, block)
+        for scan in range(len(block)):
+            read_pattern(path, scan=scan, diagnostics=found)
+    return found
+
+
+def _sub_poisson_fires() -> list:
+    """A reel of whole numbers with no counting noise in it."""
+    return _sub_poisson_reel(noise=False)
+
+
+def _sub_poisson_silent() -> list:
+    """The same reel drawn as Poisson counts."""
+    return _sub_poisson_reel(noise=True)
+
+
 def _pcr_limits(*limits: str) -> list:
     """The ``.pcr`` flags fixture with the given LINE-47 limits, built."""
     from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
@@ -1447,7 +1499,7 @@ def _gsas_bank(header: tuple[str, ...] = (), *, time_map: bool = False) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "bank.gss"
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         rx.read_pattern(str(path), diagnostics=found)
     return found
 
@@ -1480,7 +1532,7 @@ def _topas_tof_flags(flag: str) -> list:
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "tof.inp"
-        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8")
+        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8", newline="\n")
         topas_tof.to_tof_refinement(read_topas_inp(path), dataset=0,
                                     two_theta_bank_deg=90.0, diagnostics=found)
     return found
@@ -1786,7 +1838,56 @@ def _export_changed_silent() -> list:
     return out
 
 
+# ------------------------------------------------- the manual background (WP-2382)
+
+
+def _held_points(raise_by: float) -> list:
+    """``refine._background_point_diagnostics`` on the synthetic broad-peak
+    LaB6 of ``tests/test_background_manual.py``, every height held on the
+    true background times ``raise_by``, read at the true model."""
+    import numpy as np
+
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from rietx.refine import _background_point_diagnostics
+    from rietx.schemas.instrument import BackgroundManual
+    from rietx.schemas.structure import Structure
+    from tests.test_background_manual import (
+        BROAD,
+        TT,
+        _instrument,
+        _phase,
+        _simulate,
+        _true_background,
+    )
+
+    data, k = _simulate(BROAD)
+    xs = list(np.linspace(TT[0], TT[-1], 12))
+    hs = list(raise_by * np.interp(xs, TT, _true_background()))
+    structure = Structure(phases=[_phase(BROAD)])
+    structure.phases[0].scale.value = k
+    ins = _instrument(BackgroundManual.from_points(xs, hs))
+    table = ParameterTable(structure, ins)
+    assert len(table.set_held([f"instrument.background.h{i}" for i in range(12)],
+                              True)) == 12
+    model = compile_model(structure, ins, data)
+    y_calc = model.evaluate(table.decode(table.x0()))
+    return _background_point_diagnostics(model, table, y_calc)
+
+
+def _point_above_fires() -> list:
+    """Held 20 % above the true background: the curve sits above the data."""
+    return _held_points(1.2)
+
+
+def _point_above_silent() -> list:
+    """Held on the true background: every reading is noise."""
+    return _held_points(1.0)
+
+
 SILENCE: dict[str, Pair] = {
+    "BACKGROUND_POINT_ABOVE_DATA": Pair(
+        _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
@@ -1826,6 +1927,8 @@ SILENCE: dict[str, Pair] = {
         _profile_set_fires, _profile_set_silent, "tests/test_gsas_prm.py"),
     "HISTORY_EARLIER_TREE_SKIPPED": Pair(
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
+    "HISTORY_LAST_LINE_SKIPPED": Pair(
+        _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
     "INDEX_VOLUME_TOO_LARGE": Pair(
         _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "INDEX_VOLUME_TOO_SMALL": Pair(
@@ -1845,6 +1948,8 @@ SILENCE: dict[str, Pair] = {
         _parametric_range_fires, _parametric_range_silent, "tests/test_parametric_series.py"),
     "PATTERN_INTENSITY_NOT_COUNTS": Pair(
         _not_counts_fires, _not_counts_silent, "tests/test_readers_robust.py"),
+    "PATTERN_SUB_POISSON": Pair(
+        _sub_poisson_fires, _sub_poisson_silent, "tests/test_reader_hdf5.py"),
     "PATTERN_INTENSITY_BASIS_UNKNOWN": Pair(
         _basis_unknown_fires, _basis_unknown_silent, "tests/test_tof_intensity_basis.py"),
     "VARIABLE_NOT_FREED": Pair(

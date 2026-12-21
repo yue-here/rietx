@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-11-04 — trace and scrubbing landed; the annotations ruling and the screenshots (#1397) left
 Track: Render what the fit already knows
 Depends on: —
-Priority: P3 2026-09-23 — a view over what the series already knows
+Priority: P3 2026-12-19 — a view over what the series already knows; the annotations' home exists since WP-2376 closed, and their form waits on the maintainer
 
 ## Goal
 

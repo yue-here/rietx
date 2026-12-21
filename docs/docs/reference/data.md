@@ -125,7 +125,7 @@ A project keeps its excluded regions in its own document rather than in the patt
 
 Never subtract an estimated background from `intensity`.
 Subtracting changes the counting statistics that `sigma` describes and leaves `sigma` as it was.
-Hold the curve with `BackgroundFixedPlusChebyshev`, or refine it under the smoothness penalty of `BackgroundPSpline` ([Background](instrument.md#background)).
+Hold the curve with `BackgroundFixedPlusChebyshev`, or refine it under the smoothness penalty of `BackgroundPSpline` ([Background models](background.md)).
 
 ### Plotting a pattern
 
@@ -510,7 +510,7 @@ It cannot read `wavelength`, since it is also evaluated at angles no emission li
 Each coefficient is a parameter under its equation's path, such as `phases.0.peak_equations.0.w` or `instrument.peak_equations.0.sq`.
 The second index counts the equations in their list, and the last part is the coefficient's name.
 A plan frees it only by naming that path, since no preset does.
-Deleting an equation renumbers the later ones, so a hold on `peak_equations.1.*` then names another equation.
+Deleting an equation renumbers the later ones, and `Refinement.edit` moves each hold, tie and free path on them to the new number.
 
 The constructor refuses five things.
 

@@ -41,7 +41,7 @@
   });
 
   const manual = $derived(docsUrl
-    ? `${docsUrl.replace(/\/+$/, "")}/reference/gui-guide.html#${entry.anchor}` : null);
+    ? `${docsUrl.replace(/\/+$/, "")}/reference/${entry.page ?? "gui-guide"}.html#${entry.anchor}` : null);
 
   function toggle(event: MouseEvent) {
     if (open) { open = false; return; }

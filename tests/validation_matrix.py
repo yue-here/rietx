@@ -3004,6 +3004,75 @@ CLAIMS: tuple[Claim, ...] = (
         reference="existence, not a number -- a ceiling row",
         measured="four PNGs to tests/output/si640c_blank_{held,free}[_halo].png",
     ),
+    # ---- the manual background on the same scan (WP-2382) ----
+    # Points clicked on troughs, a natural cubic spline through them.  The
+    # reference curve is the measured-blank arm above (run 4736 at its refined
+    # scale plus three Chebyshev terms), whose level is itself fitted: these
+    # rows verify the manual background and validate nothing (GAPS).
+    Claim(
+        "test_acceptance_si640c",
+        "test_refined_points_across_the_halo_follow_the_measured_blank",
+        "si640c", ("own_result",),
+        "seventeen refined points, six of them across the container halo, "
+        "draw the curve the measured blank draws, and the structural answer "
+        "and its esds are the blank arm's",
+        reference="this package's measured-blank arm on the same channels "
+                  "(run 4736 at its refined scale 0.84 plus three Chebyshev "
+                  "terms), read in 1 deg bins since the blank's own sigma/I is "
+                  "8-17 % a channel.  That curve's level is fitted, so it is "
+                  "another result of this package and not a measurement",
+        measured="1 deg bins: rms 4.41 % over 2-50 deg, every halo bin "
+                 "(2-7 deg) within 8.64 % (bar 10 %), the largest bin 14.8 % "
+                 "at 7-8 deg; Biso 0.42428(442) against 0.42165(426), 0.6 of "
+                 "its esd; lambda +30.67(110) ppm against +30.55(105); "
+                 "Berar-Lelann 3.13 against 2.98.  [dev] venv, win32 x86-64",
+        features=("manual_background",),
+    ),
+    Claim(
+        "test_acceptance_si640c",
+        "test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds",
+        "si640c", ("characterisation", "own_result"),
+        "the curve follows only what the points sample: twelve even points "
+        "pass under the halo, which leaves Biso where it was and widens its "
+        "esd through the serial correlation of the residual",
+        reference="the seventeen-point arm and the measured-blank arm on the "
+                  "same channels; the mechanism is the Berar-Lelann factor "
+                  "each fit reports (Statistics.esd_inflation)",
+        measured="the click aimed at 6.36 deg lands at 7.81 deg, past the "
+                 "(111), so no point lies in the halo; "
+                 "halo bins 23.3 % under at 5 deg, rms 17.3 % against 4.4 %; "
+                 "Biso 0.42267(1935), within its esd of the blank arm; esd "
+                 "4.4x the seventeen-point arm's, Berar-Lelann 11.61 against "
+                 "3.13.  [dev] venv, win32 x86-64",
+        features=("manual_background",),
+    ),
+    Claim(
+        "test_acceptance_si640c",
+        "test_held_clicked_points_are_read_and_none_is_named",
+        "si640c", ("characterisation", "own_result"),
+        "on a sharp synchrotron pattern, held clicked points are named as "
+        "held, each reading sits near zero, and none is named above the data",
+        reference="the held-point reading's own definition (the mean of "
+                  "(obs - calc)/sigma over 21 channels, in standard errors) "
+                  "recomputed from the result's arrays, against the warning's "
+                  "cut of -15; Biso against the measured-blank arm",
+        measured="17 of 17 heights held; the lowest reading -0.8; no "
+                 "BACKGROUND_POINT_ABOVE_DATA; Biso 0.41633(1321) against "
+                 "0.42165(426), 0.4 of its esd; the held curve passes under "
+                 "the halo's crest, which the difference curve shows and no "
+                 "point reading does.  [dev] venv, win32 x86-64",
+        diagnostics=("BACKGROUND_POINTS_HELD", "!BACKGROUND_POINT_ABOVE_DATA"),
+        features=("manual_background",),
+    ),
+    Claim(
+        "test_acceptance_si640c", "test_the_manual_arms_render",
+        "si640c", ("ceiling",),
+        "the three manual arms render, each with the halo window below the "
+        "(111)",
+        reference="existence, not a number -- a ceiling row",
+        measured="six PNGs to tests/output/si640c_manual_{halo,even,held}"
+                 "[_halo].png",
+    ),
     Claim(
         "test_acceptance_si640c", "test_the_fit_renders",
         "si640c", ("ceiling",),
@@ -3385,6 +3454,20 @@ CLAIMS: tuple[Claim, ...] = (
                   "and the comparison is a characterisation, not a validation",
         measured="lambda_N 1.91252(5) A",
     ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_the_blocked_joint_solve_lands_on_the_dense_answer",
+        "pbso4_rr", ("own_result",),
+        "the same joint neutron + X-ray fit with its Jacobian forced dense and "
+        "forced blocked lands every free parameter within 0.01 esd of the other "
+        "arm, the esds within 1e-3 relative and the same diagnostics, with its "
+        "smallest equilibrated eigenvalue over 1e6 times the pseudo-inverse cut",
+        reference="the dense arm of the same fit (WP-2017 group D): two "
+                  "arithmetic routes of one model, so the bar is a "
+                  "verification of the blocked layout, not of PbSO4",
+        measured="worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp "
+                 "2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11",
+    ),
 )
 
 
@@ -3424,6 +3507,11 @@ START_DEPENDENCE_RULE = 3
 #: The TOF pair read a file and are never evaluated; the fit's refusal of a
 #: flight-time pattern is their fence and is named with them.
 FEATURE_TESTS: dict[str, tuple[str, ...]] = {
+    "manual_background": (
+        "test_background_manual.py::test_the_cubic_rows_are_the_natural_spline_of_the_derivation",
+        "test_background_manual.py::test_a_hundred_percent_step_reproduces_each_height_column",
+        "test_background_manual.py::test_refined_points_recover_the_structure_on_broad_peaks",
+    ),
     "capillary_offsets": (
         "test_capillary_displacement.py::test_eq4_is_the_ray_trace_to_first_order",
         "test_capillary_displacement.py::test_an_injected_displacement_is_recovered_on_both_axes",
@@ -3711,6 +3799,14 @@ GAPS: tuple[tuple[str, str], ...] = (
      "stops a red push landing on main today.  Every number in this document "
      "was produced by a green tree, but the enforcement that would keep it "
      "that way arrives with the v1.0 release (WP-1003)."),
+    ("The manual background is not yet validated.",
+     "Its real-data rows compare it with the measured-blank arm on SRM 640c "
+     "(WP-2382), and that arm's level is fitted: the blank's scale (0.84) "
+     "and three Chebyshev terms.  So they verify the curve against another "
+     "of this package's backgrounds.  What would close it: a background "
+     "known without a refinement, such as an empty-container scan at the "
+     "specimen scan's own monitor count with the specimen's transmission "
+     "measured, so that its scale is computed rather than fitted."),
 )
 
 
@@ -4085,5 +4181,5 @@ if __name__ == "__main__":  # pragma: no cover - regeneration entry point
     import pathlib
 
     target = pathlib.Path(__file__).resolve().parents[1] / "docs" / "VALIDATION.md"
-    target.write_text(render_markdown(), encoding="utf-8")
+    target.write_text(render_markdown(), encoding="utf-8", newline="\n")
     print(f"wrote {target} ({len(CLAIMS)} claims, {len(TIERS)} tiers)")

@@ -145,5 +145,5 @@ def accept_lines() -> list[str]:
 
 
 if __name__ == "__main__":
-    ACCEPT.write_text("\n".join(accept_lines()) + "\n", encoding="utf-8")
+    ACCEPT.write_text("\n".join(accept_lines()) + "\n", encoding="utf-8", newline="\n")
     sys.stdout.write(f"wrote {ACCEPT.relative_to(HERE.parent.parent)}\n")

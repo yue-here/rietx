@@ -53,6 +53,7 @@ from ..background.models import (
     chebyshev_design_matrix,
     hump_curve,
     interpolate_fixed,
+    manual_design_matrix,
     pspline_penalty_scale,
     second_difference_matrix,
 )
@@ -121,6 +122,7 @@ from ..schemas.instrument import (
     PEAK_FIELDS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
+    BackgroundManual,
     BackgroundPSpline,
     Instrument,
 )
@@ -1578,6 +1580,11 @@ class CompiledModel:
     # untouched; the peak sum is added after it.  A test asserts the two path
     # sets are disjoint.
     component_paths: tuple[tuple[str, str, str], ...] = ()
+    #: A manual background's placed points, °2θ, in the order of its heights'
+    #: paths in ``bkg_paths``; ``None`` for every other kind.  Read by the
+    #: report's held-point check (``refine._background_point_diagnostics``),
+    #: which needs where each height sits and holds only the compiled model.
+    bkg_points: tuple[float, ...] | None = None
     # Declared sharp peaks (schemas.instrument.PeakComponent), the *other* half
     # of the same seam.  They are here and not in ``component_paths`` because
     # the two members land in different places and that difference is the
@@ -5094,11 +5101,22 @@ class CompiledModel:
                                         dtype=np.float64)
 
     def pawley_restraint_residual(self, vec: np.ndarray) -> np.ndarray | None:
-        """√λ·R·I overlap-restraint rows appended to the residual (or None)."""
-        if self.pawley is None or self.pawley.restraint is None:
+        """√λ·R·I overlap-restraint rows, then the intensity-penalty rows
+        (:attr:`PawleyBlock.penalty_cols`, WP-2368), or None when neither is
+        built."""
+        pb = self.pawley
+        if pb is None:
             return None
-        # xp.matmul: R is a frozen numpy constant on the left (backend/api.py)
-        return get_backend().matmul(self.pawley.restraint, vec)
+        if pb.penalty_cols is None:
+            if pb.restraint is None:
+                return None
+            # xp.matmul: R is a frozen numpy constant on the left (backend/api.py)
+            return get_backend().matmul(pb.restraint, vec)
+        xp = get_backend()
+        pen = pb.penalty_rows(vec, xp)
+        if pb.restraint is None:
+            return pen
+        return xp.concatenate([xp.matmul(pb.restraint, vec), pen])
 
     def restraint_residual(self, values: dict) -> np.ndarray | None:
         """√(c_w·w)·(computed − target)/σ soft-restraint rows appended below the
@@ -5136,13 +5154,28 @@ class CompiledModel:
         return origin_residual(self.origin, values)
 
     def build_pawley_restraint(self, overlap: float | None = None,
-                               ridge: float | None = None) -> None:
+                               ridge: float | None = None,
+                               intensity_penalty: float | None = None) -> None:
         """Build the Pawley restraint rows for the current intensities.
 
         ``overlap`` and ``ridge`` are the two weights, λ below, and default to
         :data:`PAWLEY_OVERLAP_LAMBDA` and :data:`PAWLEY_OFF_DATA_LAMBDA`, read
         at the call.  A weight of 0 builds no rows of its kind, which is the
         overlap rows' default since WP-2062.
+
+        ``intensity_penalty`` is Wright's (2004, Z. Kristallogr. 219, 791,
+        p.794) penalty on the size of the intensities, in χ² units: the sum
+        of squares its rows add at the current intensities I₀, w·χ²_R in his
+        χ² = χ²_R + w·χ²_R·ΣI²/ΣI₀².  The caller computes w·χ²_R.  One row
+        per on-data column c, √(P/ΣI₀²)·√q_c·I_c, where the sum runs over
+        reflections and q_c = Σ share² over the column's members, so a merged
+        column (WP-2315) weighs as its reflections would.  Off-data columns
+        carry the ridge instead.  The rows are a diagonal
+        (:attr:`PawleyBlock.penalty_cols`), so their cost grows with the
+        reflections and not as their square.  ``None`` or 0 builds none and
+        leaves every number as it was; a pattern whose on-data intensities
+        all sit on ``LEBAIL_INTENSITY_FLOOR`` builds none either, having no I₀
+        to scale by (the group rows' rule below).
 
         For an overlap weight above 0, one row per member (column) of every
         overlapped group:
@@ -5206,10 +5239,13 @@ class CompiledModel:
             return
         lam_g = PAWLEY_OVERLAP_LAMBDA if overlap is None else float(overlap)
         lam_r = PAWLEY_OFF_DATA_LAMBDA if ridge is None else float(ridge)
-        for name, lam in (("overlap", lam_g), ("ridge", lam_r)):
+        lam_p = 0.0 if intensity_penalty is None else float(intensity_penalty)
+        for name, lam in (("overlap", lam_g), ("ridge", lam_r),
+                          ("intensity_penalty", lam_p)):
             if not (np.isfinite(lam) and lam >= 0.0):
                 raise ValueError(f"build_pawley_restraint: {name} weight {lam!r} "
                                  "must be finite and >= 0 (0 builds no rows)")
+        self._build_pawley_penalty(lam_p)
         groups = pb.groups if lam_g > 0.0 else []
         off_rows = pb.off_data if lam_r > 0.0 else []
         if not (groups or off_rows):
@@ -5245,6 +5281,26 @@ class CompiledModel:
                 rows.append(row)
         pb.restraint = np.array(rows, dtype=np.float64) if rows else None
 
+    def _build_pawley_penalty(self, weight: float) -> None:
+        """:meth:`build_pawley_restraint`'s intensity-penalty rows (WP-2368)."""
+        pb = self.pawley
+        pb.penalty_cols = pb.penalty_scale = None
+        pb._dense.pop("penalty", None)
+        if weight == 0.0:
+            return
+        on = np.ones(pb.n, dtype=bool)
+        on[pb.off_data] = False
+        # q_c: Σ share² over a column's reflections (1 for an unmerged column)
+        q = np.bincount(pb.refl_col, weights=pb.share ** 2, minlength=pb.n)
+        x0 = self.pawley_x0()
+        # nothing measured, read as the group rows read it: no I₀ to scale by
+        if not np.any(x0[on] > LEBAIL_INTENSITY_FLOOR):
+            return
+        total = float(np.sum(q[on] * x0[on] ** 2))
+        cols = np.flatnonzero(on).astype(np.intp)
+        pb.penalty_cols = cols
+        pb.penalty_scale = np.sqrt(weight / total * q[cols])
+
 
 @dataclass
 class PawleyBlock:
@@ -5274,6 +5330,15 @@ class PawleyBlock:
     groups: list[list[int]]                  # overlapped groups (column idx), size ≥ 2
     off_data: list[int] = field(default_factory=list)  # centred off the data (column idx)
     restraint: np.ndarray | None = None      # (n_rows, n) √λ-scaled restraint rows
+    #: Wright's (2004) penalty on the size of the intensities (WP-2368), built
+    #: by :meth:`CompiledModel.build_pawley_restraint` when a caller weights
+    #: it: one row per on-data column, ``penalty_scale[i]·I[penalty_cols[i]]``,
+    #: stacked below :attr:`restraint` in the Pawley-restraint block.  Kept as
+    #: a diagonal, never as rows of :attr:`restraint`, which would cost n²
+    #: memory and an n² product per residual on a large cell.  ``None`` when
+    #: no penalty is asked for, which leaves every number as it was.
+    penalty_cols: np.ndarray | None = None
+    penalty_scale: np.ndarray | None = None
     stderr: np.ndarray | None = None         # per-column esd, filled post-solve
     #: WP-2315 (ruling R5 (b)).  A column is a reflection, or a group of
     #: reflections whose d agree in every cell of the setting
@@ -5374,6 +5439,23 @@ class PawleyBlock:
             dense[np.arange(r1 - r0), cols] = share
             self._dense[ip] = dense
         return xp.matmul(xp.asarray(dense, dtype=np.float64), local)
+
+    def penalty_rows(self, vec, xp=None):
+        """The intensity-penalty rows (:attr:`penalty_cols`) at ``vec``.
+
+        A numpy gather times the frozen scales; on a traced backend a frozen
+        dense map through ``xp.matmul``, as :meth:`expand` does, since a
+        θ-derived tensor takes no numpy index array on every backend.
+        """
+        cols, scale = self.penalty_cols, self.penalty_scale
+        if xp is None or getattr(xp, "name", "numpy") == "numpy":
+            return np.asarray(vec)[cols] * scale
+        dense = self._dense.get("penalty")
+        if dense is None:
+            dense = np.zeros((len(cols), self.n), dtype=np.float64)
+            dense[np.arange(len(cols)), cols] = scale
+            self._dense["penalty"] = dense
+        return xp.matmul(xp.asarray(dense, dtype=np.float64), vec)
 
     def columns_from(self, intensities: list[np.ndarray]) -> np.ndarray:
         """The column vector a set of per-phase reflection buffers sums to."""
@@ -5841,6 +5923,15 @@ def compile_background(bkg, grid: np.ndarray, x_min: float, x_max: float,
                 weight *= pspline_penalty_scale(sigma, n_coef)
             penalty = np.hstack([weight * d2,
                                  np.zeros((d2.shape[0], n_air))])  # air term unpenalised
+    elif isinstance(bkg, BackgroundManual):
+        # A height at each placed point; the curve through them is linear in
+        # the heights, so the cardinal rows are the exact Jacobian columns and
+        # ``_make_jacobian``'s background branch takes them by path, as it
+        # takes the Chebyshev's.  The point *count* and positions are frozen
+        # per stage; a height is read from θ on every call.
+        bkg_paths = tuple(f"instrument.background.h{n}"
+                          for n in range(len(bkg.heights)))
+        design = manual_design_matrix(grid, np.asarray(bkg.two_theta), bkg.curve)
     else:  # pragma: no cover - schema exhausts the union
         raise TypeError(f"unsupported background model {type(bkg).__name__}")
     return bkg_paths, design, fixed, penalty, sigma
@@ -6902,6 +6993,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         mode=mode, phases=phases,
         fixed_background=fixed,
         bkg_paths=bkg_paths, bkg_design=design, bkg_penalty=penalty,
+        bkg_points=(tuple(float(t) for t in instrument.background.two_theta)
+                    if isinstance(instrument.background, BackgroundManual)
+                    else None),
         component_paths=component_paths,
         peak_components=peak_components,
         shape=instrument.profile.shape,

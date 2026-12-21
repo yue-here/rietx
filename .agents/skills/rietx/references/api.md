@@ -57,7 +57,7 @@ Every refinable quantity is a `rx.Parameter` (`value`, `vary`, bounds), addresse
 - `rx.StephensStrain` — Anisotropic strain broadening coefficients `S_HKL` (Stephens, 1999).
   Fields: `s400: Parameter = Parameter(0.0)`, `s310: Parameter = Parameter(0.0)`, `s301: Parameter = Parameter(0.0)`, `s220: Parameter = Parameter(0.0)`, `s211: Parameter = Parameter(0.0)`, `s202: Parameter = Parameter(0.0)`, `s130: Parameter = Parameter(0.0)`, `s121: Parameter = Parameter(0.0)`, `s112: Parameter = Parameter(0.0)`, `s103: Parameter = Parameter(0.0)`, `s040: Parameter = Parameter(0.0)`, `s031: Parameter = Parameter(0.0)`, `s022: Parameter = Parameter(0.0)`, `s013: Parameter = Parameter(0.0)`, `s004: Parameter = Parameter(0.0)`
 - `rx.Instrument` — Everything about the measurement except the sample.
-  Fields: `source: Source | NeutronSource | TOFSource`, `geometry: Geometry = Geometry(…)`, `zero_shift: Parameter = Parameter(0.0)`, `profile: ProfileTCHZ = ProfileTCHZ(…)`, `background: BackgroundChebyshev | BackgroundFixedPlusChebyshev | BackgroundPSpline = BackgroundChebyshev(…)`, `extra_components: list[HumpComponent | PeakComponent] = []`, `peak_equations: list[PeakEquation] = []`, `tables: dict[str, Table1D] = {}`
+  Fields: `source: Source | NeutronSource | TOFSource`, `geometry: Geometry = Geometry(…)`, `zero_shift: Parameter = Parameter(0.0)`, `profile: ProfileTCHZ = ProfileTCHZ(…)`, `background: BackgroundChebyshev | BackgroundFixedPlusChebyshev | BackgroundPSpline | BackgroundManual = BackgroundChebyshev(…)`, `extra_components: list[HumpComponent | PeakComponent] = []`, `peak_equations: list[PeakEquation] = []`, `tables: dict[str, Table1D] = {}`
 - `rx.Source` — Constant-wavelength X-ray source.
   Fields: `kind: Literal['xray_cw'] = 'xray_cw'`, `lines: list[EmissionLine]`, `polarization: Parameter = Parameter(0.5, min=0.0, max=1.0)`, `kbeta: Literal['filter', 'monochromator', 'mirror'] | None = None`, `dispersion: Dispersion | None = Dispersion(…)`, `harmonics: list[Harmonic] = []`
 - `rx.NeutronSource` — Constant-wavelength **neutron** source: one wavelength, nuclear scattering.
@@ -72,6 +72,8 @@ Every refinable quantity is a `rx.Parameter` (`value`, `vary`, bounds), addresse
   Fields: `kind: Literal['pspline'] = 'pspline'`, `breakpoints: list[float]`, `coefficients: list[Parameter]`, `lambda_smooth: float = 1.0`, `lambda_units: Literal['dimensionless', 'intensity'] = 'dimensionless'`, `air_scatter: Parameter | None = None`
 - `rx.BackgroundFixedPlusChebyshev` — A fixed curve held in the model, a small refinable Chebyshev correction on top, and a scale on the curve itself.
   Fields: `kind: Literal['fixed_plus_chebyshev'] = 'fixed_plus_chebyshev'`, `fixed_two_theta: list[float]`, `fixed_intensity: list[float]`, `fixed_sigma: list[float] | None = None`, `fixed_source: str | None = None`, `scale: Parameter = Parameter(1.0, min=0.0)`, `chebyshev: BackgroundChebyshev = BackgroundChebyshev(…)`
+- `rx.BackgroundManual` — A manual background: a curve drawn through points the user places.
+  Fields: `kind: Literal['manual'] = 'manual'`, `two_theta: list[float]`, `heights: list[Parameter]`, `curve: Literal['cubic', 'linear'] = 'cubic'`
 - `rx.Dispersion` — Anomalous scattering corrections f′, f″ at the source wavelengths.
   Fields: `table: Literal['cromer_liberman'] = 'cromer_liberman'`, `overrides: dict[str, tuple[float, float]] = {}`
 - `rx.PatternData` — A powder pattern.
@@ -174,7 +176,7 @@ None nests inside another. An `rx.IndexingResult` carries no `cell` key by desig
 - `rx.replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementResult` — Recompute the curves and statistics of a recorded node.
 - `rx.Project(path: str | Path, doc: ProjectDoc, data: PatternData, refinement: Refinement, data_diagnostics: list[Diagnostic] | None = None, history_diagnostics: list[Diagnostic] | None = None)` — A refinement session stored on disk, which you can open and save.
 - `rx.Project.create(path: str | Path, *, pattern: str | Path, structure: Structure | None = None, instrument: Instrument, mode: Mode = 'rietveld', plan: Any = None, two_theta_limits: tuple[float, float] | None = None, excluded_regions: list[tuple[float, float]] | None = None, reader_options: dict[str, Any] | None = None, ui: dict[str, Any] | None = None, backend: str = 'numpy', solver: str = 'lm') -> Project` — Create a project directory around a pattern file and a model.
-- `rx.Project.open(path: str | Path, *, backend: str = 'numpy', solver: str = 'lm') -> Project` — Open an existing project, resuming at the history head.
+- `rx.Project.open(path: str | Path, *, backend: str = 'numpy', solver: str = 'lm', read_only: bool = False) -> Project` — Open an existing project, resuming at the history head.
 - `rx.Project.save()` — Rewrite `project.json`.
 - `rx.CancelToken()` — A thread-safe "stop asking for evaluations" flag.
 

@@ -127,6 +127,26 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#1797): the print box is ruled, and
+  none of it is built.** Ruled by Mike on #1797. 2026-11-23: the box is
+  one-way, admitting a number within half a unit of its last printed digit
+  and convicting nothing; uses 1-3 (moment snap, two forms of a moment, a
+  listed copy) refuse at max(box, stated s.u.) with no floor; use 4, the
+  tier-1 gate, is withdrawn; no trailing-zero rule, since MAGNDATA and
+  FullProf pad; the 1e-3 in `_orbit_size` keeps its own tier-3 row (now
+  `_ORBIT_MERGE_TOL`, PR #1636). 2026-11-24: one reading of a printed token,
+  bare integers included (a bare `0` is exact; a bare non-zero moment
+  component that would have to move is refused; a bare integer cell length
+  beside a tied decimal moves within ±0.5 plus the other length's box, with
+  `CIF_CELL_TIE_CORRECTED`). The 2026-11-23 entry below, which waits on these
+  answers, is stale. PR #2166 fixed only the cell-tie band edge.
+  `MOMENT_FORM_AGREEMENT_MU_B` is still live (`cif.py:714`,
+  `_audit.py:4655`). Remains: uses 1-3, the token table, the boundary tests
+  for `INVARIANCE_MOMENT_TOL` and `INVARIANCE_POS_TOL` and the
+  `WITHIN_IRREP_DRAWS` case, and the refusal texts. Open: whether the TOPAS
+  and FullProf project readers' orbit counts take the box (the maintainer's
+  2026-11-23 question, unanswered). Checked at `286820c77`.
+
 - **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
   measurement of the agent-written tests): one magCIF read and one lattice position no fast
   test checks, and one message (PR #2102, PR #1806).** WP-2374 planted small errors, one at
