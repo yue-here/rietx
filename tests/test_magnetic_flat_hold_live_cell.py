@@ -469,8 +469,9 @@ def test_a_collapse_that_puts_the_cell_back_turns_about_the_axis_it_found(data, 
     """Review of #1908, round 3 (follow-up): the single runner's collapse
     finds a flat combination in the answer's frame, and the same restore puts
     the phase's cell back, so the frame is rebuilt at the start cell before
-    the turn.  The axis is carried across in crystal-axis components, so the
-    turn is about [111] in the restored frame and the record names [111].
+    the turn.  The axis is carried across as a lattice direction (not in
+    crystal-axis components alone), so the turn is about [111] in the
+    restored frame and the record names [111].
 
     The collapse is forced: the third stage's start-of-stage hold is turned
     off, so both angles run free while α moves from 60.7°, and the answer's
