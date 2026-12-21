@@ -96,6 +96,12 @@ npm --prefix gui test && npm --prefix gui run check
   counts errors and warnings as a symbol and a number, and no width cuts the count.
   *Done*: all six tasks. *Found on the way and fixed*: a narrow model panel drew a phase's name over
   its space group, and the other workflows' steps ran past the edge below about 500 px.
+  *Measured* (arm64 Mac, py3.12, `[dev]`, this branch on main e691aedab, other work on the
+  machine): fast selection 19562 passed, 574 skipped, 31 xfailed, 2 failed in 15 min. The two
+  failures were prose (a style rule's marker, a manual page 232 characters over its cap), fixed and
+  rerun. Vitest 1247 passed. The added browser tests cost 26 s. The tooltip tests also pass in
+  Firefox. `test_gui_undo_browser.py` failed once under load, then passed three times alone and in
+  the fast run. No library text a reader receives changed.
   *Gotchas*: `next/Tooltip.svelte` blanks the `title` it is showing, so a test reads a title
   before the pointer is there; a `focusout` can arrive inside Svelte's own update, so the layer
   answers it in a microtask (`state_unsafe_mutation` otherwise).

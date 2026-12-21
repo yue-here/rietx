@@ -6,9 +6,8 @@ about itself.
 
 The [GUI tutorial](../start/gui-quickstart.md) runs one fit and reads it.
 Read this page beside the app. Every control has a
-tooltip, which appears after a short hover, or at once when you reach the
-control from the keyboard. It says what the control does, with its key on a
-second line. A dotted underline means a definition is one click away, and the
+tooltip, on a short hover or from the keyboard. It says what the control does,
+with its key on a second line. A dotted underline means a definition is one click away, and the
 popover it opens is generated from the same help corpus as the
 [parameter map](parameters.md) and the [diagnostic codes](diagnostics.md). Each
 tab strip ends in a `?`, which opens a short note on the tab that is up. Its
@@ -34,8 +33,8 @@ panel under both, and a status bar along the foot.
   model, and restores it. `Refine` stays in reach.
 - The status bar's left end is the `>_` button, which opens the bottom panel,
   then the run in flight with `Stop`, or what the last run did. Its right end
-  counts the last fit's errors and warnings, each beside its symbol, and reads
-  values off the plot while the pointer is over one.
+  counts the last fit's errors and warnings, and reads values off the plot under
+  the pointer.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
@@ -57,11 +56,8 @@ the model below, and the sash then drags up and down. The floors follow
 Settings' density: at Reading the window stacks below 856 px, and at Compact
 below 777 px.
 
-A stacked window moves both sets of tabs into one column of icons at the left,
-the graphs' above the model's, each set with its own `?`. A workflow's steps
-stay in a row above its panel. When the window is
-also too short for both panels, it shows one, and `⌘1` and `⌘2` switch between
-them.
+A stacked window has the tabs as icons down its left side, the graphs' above the
+model's. Too short for both panels, it shows one, and `⌘1` and `⌘2` switch.
 
 [The GUI's menus and action bar](gui-menus.md) covers the top bar, its
 File menu and Settings, and the action bar under the model.
