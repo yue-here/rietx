@@ -127,7 +127,7 @@ REFERENCE_BUDGETS: dict[str, int] = {
     "diagnostics.md": 34_100, "history.md": 7_300, "judging.md": 14_200,
     "magnetic.md": 34_600, "neutron.md": 3_000, "numbers.md": 6_900,
     "series.md": 19_300, "surprises.md": 8_400, "tof.md": 6_200,
-    "watching.md": 11_800,
+    "watching.md": 11_200,
 }
 #: `api.md` is **generated** from the installed package, so its size is a fact
 #: about the public API and not a thing an author chose.  The authored cap says
