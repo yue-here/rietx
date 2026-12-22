@@ -1,6 +1,6 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — every task landed; task 7 in PR #2397, whose merge waits on Yue (fitted numbers move ≤0.006 esd) and a Mac golden re-capture
+Milestone: unscheduled · Status: 🔄 2026-12-20 — every task landed; task 7 in PR #2397 (fitted numbers move ≤0.006 esd), its merge approved by Yue 2026-12-22 and the Mac goldens re-captured; #2397 also carries #1383, #2270, #2410 and #2421
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left is the Gaussian-width floor
@@ -323,6 +323,28 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+### 2026-12-22 — the Mac goldens re-captured; four approved PRs stacked on PR #2397
+
+Yue approved the merge of five PRs on 2026-12-22, each knowing what it moves: #2397, #1383, #2270, #2410
+and #2421. They land together, through #2397's branch, so one CI run covers them.
+Each PR's head commit is an ancestor of this branch, so GitHub marks all five merged. This entry
+is a ghostshift runner's.
+
+*Done.* `origin/main` merged in, then each head by a merge commit, then `origin/main` again. Conflicts:
+`docs/contracts/schema.md` keeps every "Also in 0.64" note, and the manual's result-field
+page split stays as main has it (#2431). Six bit-identity goldens are re-captured on
+darwin/arm64 (`tests/data/README.md` § backend_goldens): only the U, V and W columns of the
+Jacobian moved, by at most 4.6e-6 of a column's norm. `y_calc`, the residual and every other
+column are bit-identical. Two size limits bound only on the stack, since main had grown too:
+one skill row (`ATOM_LABELS_RENAMED`) is a few words shorter, and `reference/api-types.md` went
+28 characters over the page cap, which main's own split of it (#2462) then resolved.
+
+*Measured* (`[dev]`, macOS 26.7.2 arm64, cpython 3.12.10). The golden file passes 19 of 19 with
+`-m ""`. The fast suite and the slow rows are running on the pushed tree, and a later commit
+records their counts.
+
+*Left.* Nothing in this WP once #2397 merges: a close-out can close it.
 
 ### 2026-12-20 (fourth session) — Task 7 done (PR #2397)
 

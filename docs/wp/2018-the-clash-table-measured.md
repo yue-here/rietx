@@ -1002,6 +1002,9 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-22** — #2270 (Q8, the profile interval's refits), approved by Yue, lands in the
+  stack on PR #2397.
+
 - **2026-12-20 (later)** — Three of Mike's PRs merged on 2026-12-20, after this shift's
   reviews and one full-suite gate on the five PRs merged together that day (these three, #2248
   and #2223). Two are #1576's follow-ups and build three of the owed changes the 2026-12-09
