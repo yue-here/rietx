@@ -1,9 +1,9 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-11-03 — PR #1370 lands Part A's reader and writer items; Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-22 — PR #2481 gives the `.prm` `ZERO` refusal a way through (#2458); Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
-Priority: P2 2026-11-28 — was P3: #1853's default TOPAS file frees what the table ties or fixes and says nothing (a silent wrong file, on a path few fits run)
+Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
 
 ## Goal
 
@@ -213,6 +213,46 @@ a `tests/data/README.md` row.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage (#2458, a message defect): the reader's refusal of a
+  non-zero `ZERO` names no way through, and one of its reasons is false.** `read_gsas_prm` refuses
+  a non-zero `ICONS` `ZERO` and stops there. *Checked against the tree at cd0d18090*:
+  `tests/data/gsas2_bt1_cu311.inst` and `tests/data/mg090.Cu311.inst` both hold 0.04, and with
+  `profile_set=3` both reach the refusal. The message says "no real file in this corpus has a
+  non-zero value", which those two files contradict (the 2026-10-10 entry below already named the
+  first). With `ZERO` edited to 0 and the columns kept, the first file reads, and
+  `instrument.zero_shift.value` then takes the offset in degrees.
+  **Settled by Claude 2026-12-22** under the 2026-11-22 delegation on diagnostic text, checked
+  blind (the picks agreed): reword the refusal, and add no keyword. The keyword would be a new
+  public name for one assignment, and step 4 below (the GSAS-I run) would retire it. The message
+  gives both readings in degrees from the file's own value: 0.04 is 0.0004° as centidegrees, which
+  is how GSAS-II's importer reads the field, or 0.04° if it was written in degrees. It says GSAS's
+  own reading is not measured. Then the way through: set `ZERO` to 0 in the file, keeping the
+  columns, read it, and set or free `instrument.zero_shift` (the reader returns it held). The
+  sibling refusal in `io/recipe.py` (`_read_zero_shift`) already ends this way. The pointer to
+  `io/recipe.py` leaves the user's message.
+  The same change corrects the false sentence in `instrument_profile.py` (the docstrings of
+  `read_gsas_prm` and `write_gsas_prm`, and the writer's own refusal) and in
+  `tests/test_gsas_prm.py::test_nonzero_zero_point_is_refused`. It also settles two manual pages
+  that disagree: `reference/foreign-models.md` states that GSAS writes this field in centidegrees,
+  while `reference/instrument-files.md` says GSAS has not confirmed it. Open PRs #2192, #2129 and
+  #1622 edit `instrument_profile.py` too. *Done 2026-12-22, PR #2481.*
+
+- **2026-12-16, from WP-2375: a Lorentzian width that goes negative is
+  written into a `.pcr` and a TOPAS input unchecked, and what either program
+  does with it is not measured.** Since WP-2002 `instrument.profile.y` has no
+  floor, so a fit can end on an (x, y) pair whose width X/cosθ + Y·tanθ is
+  negative above some 2θ past the fitted range
+  (`caglioti.lorentzian_negative_above` gives that 2θ). rietx's GSAS readers
+  refuse such a pair, and WP-2375 made the `.prm` and `.instprm` writers
+  refuse it too. `fullprof._widths` (LINE 27's X and Y) and
+  `topas_input._profile_items` write it as it stands. No rietx reader reads
+  an instrument profile out of a `.pcr` or an `.inp`, so no round trip shows
+  it and the io rulebook's "refuse what the reader refuses" does not reach
+  it. It is this WP's kind of fact: how the target reads the file. GSAS-II
+  clamps the width at a floor. FullProf's and TOPAS's behaviour needs a
+  black-box run. Until one exists, the writers could report the pair
+  (the 2θ where the width turns negative) in their diagnostics.
+
 - **2026-11-28, from the issue triage (#1853, a bug): with no `free=`, the
   TOPAS writer frees what the parameter table ties or force-fixes.** The
   default path, `stored_free_paths` (`io/projects/topas_refined.py:188`), reads
@@ -235,7 +275,8 @@ a `tests/data/README.md` row.
   written file is the header note's to state. It is a Part B task. The
   `.pcr` writer's stored-flags path (`fullprof.py`, Part B's other half) asks
   the same question and should be checked in the same change. Priority
-  re-rated P3 → P2: a silent wrong file on a path few fits run.
+  re-rated P3 → P2: a silent wrong file on a path few fits run. *Done
+  2026-12-01, PR #1930: both writers read `stored_rows`.*
 - **2026-10-24, from [2044](2044-the-sabine-laue-factor-is-continuous.md):
   two facts for C3 and the TOPAS writer.** FullProf's powder extinction is one
   empirical parameter (`Extinc`, the SHELX-style form), with no Laue and Bragg
@@ -524,6 +565,8 @@ land alone before the transform exists.
       transform, so `mag_space_group N` can be written
 - [ ] D: ties in the TOPAS writer (`prm` per tied group), and the reader
       keeping the forms the writer emits, if decided
+- [x] #1853: with no `free=`, the TOPAS and `.pcr` writers read the stored
+      flags through one `ParameterTable` *(2026-12-01, PR #1930)*
 - [x] `src/rietx/io/CLAUDE.md` § Project writers: the oracle rule, stated as
       a rule (no findings) *(2026-11-03)*
 - [ ] #732 step 2: the Chebyshev fit domain stored on `BackgroundChebyshev`,
@@ -531,6 +574,9 @@ land alone before the transform exists.
       evaluated (a stored-format change, so the maintainer's)
 - [ ] #732 step 4: the GSAS-I `ZERO` unit, once a GSAS-I run can measure it
       (`write_gsas_prm` refuses a non-zero `zero_shift` until then)
+- [x] #2458: the refusal of a non-zero `ZERO` gives both readings and the way through, and the
+      false "no real file" sentence goes (Inherited, 2026-12-22). The test follows the message on
+      `gsas2_bt1_cu311.inst` with `profile_set=3`. *(2026-12-22, PR #2481)*
 - [ ] #732 items 7 and 9: the TOPAS writer's hkl-table output, and a
       March-Dollase preferred orientation, which it names and does not write
 - [ ] Tests: per writer and per fact, an oracle reading the written file the
@@ -578,6 +624,132 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-22** (ghostshift runner, #2458 only, PR #2481). A GSAS instrument file whose zero
+  offset is not zero is still refused, and the refusal now tells the user what to do. It gives the
+  two offsets the number could mean, a factor of 100 apart. Then it says to set the field to 0 in
+  the file, read it, and state or refine the offset in rietx. The old text also claimed that no
+  real file holds such a value, and two files in this repository do. What GSAS itself means by the
+  number is still not known.
+  - Done:
+    - `_read_icons`' message; the docstrings of `read_gsas_prm`, `_read_icons` and
+      `from_instrument`, and the writer's own refusal; the clause in `src/rietx/io/CLAUDE.md`; the
+      `tests/data/README.md` row; `reference/instrument-files.md` and `reference/foreign-models.md`,
+      which now agree that GSAS has not confirmed centidegrees; a release note.
+    - The test follows the message on both files that hold 0.04 (`gsas2_bt1_cu311.inst`,
+      `mg090.Cu311.inst`) with `profile_set=3`: refused, field set to 0, read, and an offset of
+      0.0004 moves every calculated line by +0.0004°.
+    - The sign: GSAS-II's importer divides the field by 100 (`GSASIIfiles.py:251`) and its
+      `GSASIIlattice.py` adds `Zero` to the calculated 2θ, the way rietx adds `zero_shift`. Both
+      were read from GSAS-II's main branch today. GSAS's own sign is not measured, like its unit.
+  - Siblings, not changed:
+    - `io/recipe.py` (`_read_zero_shift`) already ends with a way through, and its claim that no
+      committed recipe holds a non-zero `Zero` was not rechecked.
+    - `write_fullprof_pcr`'s refusal of a non-zero zero shift says the writer "does not map it" and
+      to set it to 0. `write_zero_shift=True` does map it, and the message does not name it. It is
+      a writer's message with a different fault, so it waits for its own change.
+    - The `IPOLA` refusal in `read_gsas_prm` names no way through either. It is another quantity,
+      and what a non-zero one means is not established, so there is no true way through to name.
+    - `GsasHistogram.zero`, which a `.EXP` gives, is reported in the file's own number, and
+      `reference/foreign-models.md` states no unit for it.
+  - Review: `/code-review` ran at `low`, not the skill's `high`, to save quota on a message change.
+    It returned no result, so it counts as no review. The diff was then read once by its author.
+  - Measured (worktree `[dev]` venv, Windows 11, Python 3.12, merged with main at the PR's
+    merge commit): fast selection 19375 passed, 618
+    skipped, 31 xfailed, 0 failed. One test of one case became one of two cases, so the branch adds
+    one pass and no skip. The base count was not run.
+    The two cases take 0.05 s together. `tests.reader_output` exits 0. Ruff clean, Vale 0 errors, Sphinx `-W` clean. The full
+    selection did not run, since no computed number changes.
+  - Next: the maintainer's decisions on Parts B to D. Step 4 of #732, a GSAS run that measures the
+    `ZERO` unit, would let the reader take the value and retire this refusal.
+
+- **2026-12-01 (2nd session)** (ghostshift runner, #1853 item only, PR
+  #1930). A TOPAS or FullProf file written from a structure's stored refine
+  flags now refines what a rietx fit of the same flags would refine. Before,
+  each flag was written alone. A tetragonal cell with `a` and `c` flagged
+  came out with `b` held, so TOPAS, which takes no cell tie from the space
+  group, refined it into an orthorhombic cell. A flagged 90° angle was
+  written free, and a flagged atom on a fully fixed site was written free.
+  Nothing said so. Now `b` follows `a`, a fixed angle is held, and the fixed
+  site is refused, in both writers. A TOPAS file whose flags `@` and `!`
+  cannot state uses the named form instead. FullProf applies the cell's Laue
+  constraints itself (measured on 8.20, the switching page), so for the
+  `.pcr` the cell half restates what FullProf does; the site half matters
+  only if FullProf does not constrain special positions itself, which is
+  not measured.
+  - Done:
+    - `topas_refined.stored_rows` (replacing `stored_free_paths`) reads the
+      flags through one `ParameterTable`; both TOPAS routes and the `.pcr`
+      codewords read it. A tied `.pcr` value shares its source's parameter
+      number, the tie's coefficient as multiplier (`fullprof._codeword`).
+    - The TOPAS plain form is kept where the table agrees with it
+      (`topas._flags_misstate_the_table`); otherwise the named form, so
+      PbSO4's flagged `y` on the mirror is now `y ! 0.25` beside `x S2_x`.
+    - Two pins follow: the cubic `.pcr` round trip reads `b`, `c` back
+      refined, and `test_site_twin_merged`'s hand edit targets the new form.
+    - Four `.pcr` tests for the issue's rows plus a 4h site; all four fail
+      on the pre-fix writer. `docs/docs/reference/foreign-writers.md`,
+      `docs/docs/switching/fullprof.md` (its quoted `.pcr` cell line is now
+      `41.0 41.0 51.0`, `examples/switching.py` asserting it) and the `.pcr`
+      writer's docstring say what the codewords state.
+    - Not changed, outside this item's fence: the agent skill's
+      `references/api-io.md` says a written file's flags "reproduce the
+      `Structure`'s `vary` exactly". A symmetry-tied flag now does not. The
+      skill's live draft PR #1927 owns that file; a later skill edit should
+      say the flags are read through the space group.
+  - Review: `/code-review high --fix` found one real defect and fixed it
+    (`8218e4ef5`): an (x, x, z) site with only `z` flagged wrote `x` and `y`
+    refined, since a DOF was held only when one row followed it. It also
+    moved the `.pcr` rows after the propagation-vector refusal. It flagged
+    that a flagged sample width now refines on the `scale=` route too, with
+    its bounds, where before neither route wrote it; that is the `free=`
+    route's behaviour, now pinned by a test. Declined, with reasons: a flag on
+    a tied row whose source is held is dropped without a diagnostic (a rietx
+    fit drops it the same way and says nothing either); the plain TOPAS
+    writer raises the table's refusals only when some flag is set (a
+    structure the table refuses is one rietx cannot fit); with
+    `floating_origin="hold"` the table's origin hold can land on a DOF the
+    flags already hold, leaving the origin free (needs a table change,
+    outside this item).
+  - Measured (worktree `[dev]` venv, macOS arm64): fast selection at
+    `8218e4ef5`, 16140 passed, 468 skipped, 30 xfailed, 4 failed. Three are
+    the known spgrep 0.9.0 failures (`…_survive_a_process_that_imported_spgrep`,
+    fixed on main by PR #1929). The fourth was this branch's: the switching
+    example asserted the old `.pcr` cell line, fixed in `1c37ca489`; then
+    `test_manual_api`, `test_manual`, `test_examples`,
+    `test_projects_fullprof`, `test_topas_refined` and
+    `test_docs_consistency` gave 464 passed, 1 skipped, 1 xfailed. The
+    branch adds 12 tests (16 cases), 0.08 s together in that run. The base
+    count was not run. `tests.reader_output` exits 0. Ruff clean; Vale 0
+    errors (its warnings on `foreign-writers.md` are on lines not written
+    here).
+  - Not needed in the GSAS `.EXP`/`.gpx` writers: GSAS states one flag per
+    cell and one per site's coordinates, each meaning "refine as symmetry
+    permits" (`foreign-writers.md` § GSAS).
+  - Next: the #1853 item closes when the PR merges. Parts B-D still wait on
+    the maintainer's decisions (#722, #723, #721).
+- **2026-12-01** (ghostshift runner, paused on quota; #1853 item only, branch
+  `wp1911-topas-stored-free-paths`, no PR yet). Landed `798a6f5b1`: with no
+  `free=`, the TOPAS writer reads the stored flags through one
+  `ParameterTable` (`topas_refined.stored_rows`, replacing
+  `stored_free_paths`). A tetragonal `b` is written under `a`'s name, a
+  flagged symmetry-fixed angle is held, and a flagged fixed site is refused,
+  on both the plain and the `scale=` route. The plain `@`/`!` form is kept
+  where it states the table's reading (`topas._flags_misstate_the_table`).
+  A general position's unflagged `y` stays held beside a free `x`, and the
+  moment rule (modulus only) is kept. Tests added in
+  `tests/test_topas_refined.py`; TOPAS writer tests 747 passed (worktree
+  `[dev]` venv, macOS arm64). WIP `3e4a161fb`: the `.pcr` codewords read the
+  same rows (a tied row shares its source's parameter number, multiplier =
+  the tie's coefficient). **Next:** two tests still expect the old flags.
+  `test_projects_fullprof.py::test_write_fullprof_pcr_round_trips_a_multi_phase_structure`
+  needs the cubic `b`/`c` read back free, as `test_projects_topas.py` now
+  does. `test_site_twins_merged.py::test_a_topas_file_with_the_site_off_the_mirror_reads_four_sulfur`
+  pins TOPAS text that now differs: check it. Then add `.pcr` tests for the
+  three #1853 rows, run the fast suite through `serial.py`,
+  `tests.reader_output`, CI lint with Vale, and `/wp-handover`. Not
+  generalised: the GSAS `.EXP`/`.gpx` writers (GSAS-II imposes site and
+  cell symmetry itself, recall, not checked); the plain path's widths and
+  Stephens block keep their own flags.
 - **2026-11-03** — Part A's remaining reader and writer items are done, and
   the `.pcr` reader now says when it reads a file differently from FullProf.
   A test now reads a written R phase the way FullProf does, and it fails on

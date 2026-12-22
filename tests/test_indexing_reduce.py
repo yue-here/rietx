@@ -42,6 +42,7 @@ from rietx.indexing.reduce import (
     BRAVAIS_OBLIQUITIES,
     CELL_EQUALITY_CHI2,
     SYSTEM_RANK,
+    _niggli_violation,
     bravais_screen,
     cell_from_vectors,
     conventional_cell,
@@ -207,54 +208,30 @@ def test_conventional_cell_recovers_a_centred_lattice():
         2.0 * float(cell_volume(*prim)), rel=1e-6)
 
 
-#: The two fallbacks of ``reduce.py`` that read spglib's ``None``, each with
-#: the call that reaches it and what it must answer when spglib declines.
-#: ``conventional_cell`` returns the cell unchanged under ``P`` with no symbol;
-#: ``bravais_screen`` falls back to ``triclinic`` with no symbol at every
-#: tolerance of its sweep.  A cell of 1e-4 Å is the degenerate input measured in
-#: Yue's review of #389 — spglib's spacegroup search fails on it either way, so
-#: the *only* thing this pair of runs varies is the error mode.
-_SPGLIB_REFUSAL_PROBE = """
-import spgrep                                   # flips OLD_ERROR_HANDLING False
-import spglib.error
-from rietx.indexing.reduce import bravais_screen, conventional_cell
-
-assert spglib.error.OLD_ERROR_HANDLING is False, "spgrep no longer flips the flag"
-degenerate = (1e-4,) * 3 + (90.0, 90.0, 90.0)
-cell, centring, symbol = conventional_cell(degenerate)
-assert cell == degenerate and centring == "P" and symbol == "", (cell, centring, symbol)
-screen = bravais_screen(degenerate, cell_esd=1e-6)
-assert set(screen.by_symprec.values()) == {"triclinic"}, screen.by_symprec
-assert set(screen.spglib_symbols.values()) == {""}, screen.spglib_symbols
-print("OK")
-"""
-
-
-def test_the_spglib_fallbacks_survive_a_process_that_imported_spgrep():
+def test_the_spglib_fallbacks_survive_spglibs_raise_mode(spglib_raise_mode):
     """``reduce.py``'s ``data is None`` fallbacks must be reachable either way (#389 §2).
 
-    ``spglib.error.OLD_ERROR_HANDLING`` is a **process-global** flag, and
-    ``spgrep/__init__.py`` (0.7.0) sets it ``False`` at import and never puts it
-    back.  In that mode spglib *raises* ``SpglibError`` where it used to return
-    ``None``, so both of this module's documented fallbacks became unreachable
-    in any process that imported spgrep — which, since #389 puts spgrep in
-    ``[dev]`` and in CI, is every dev environment.  Measured in the review:
+    spglib declines a cell it cannot solve by returning ``None`` in its legacy
+    mode and by raising ``SpglibError`` in its raise mode.  The mode is
+    process-global, and the ``spglib_raise_mode`` fixture's docstring says how a
+    process enters it.  Without the guard, both of this module's documented
+    fallbacks are unreachable in that mode.  Measured in the review of #389,
+    where spgrep 0.7 set the mode at import (0.9.0 no longer does, WP-2323):
 
     * ``conventional_cell((1e-4,) * 3 + (90, 90, 90))`` gave
-      ``((1e-4, 1e-4, 1e-4, 90, 90, 90), "P", "")`` before the import, and
-      ``SpglibCppError: spacegroup search failed`` after it.
+      ``((1e-4, 1e-4, 1e-4, 90, 90, 90), "P", "")`` in the legacy mode, and
+      ``SpglibCppError: spacegroup search failed`` in the raise mode.
 
-    The run is a **subprocess** on purpose: the import is what flips the flag,
-    it happens once per process, and ``tests/conftest.py`` puts spglib's own
-    default back around every test — so no in-process test can show the
-    reported state without setting the flag by hand, which is the one thing
-    that would not prove the import still causes it.
+    ``conventional_cell`` returns the cell unchanged under ``P`` with no symbol;
+    ``bravais_screen`` falls back to ``triclinic`` with no symbol at every
+    tolerance of its sweep.  spglib's spacegroup search fails on a 1e-4 Å cell
+    in either mode, so the only thing the pair of runs varies is the mode.
     """
-    pytest.importorskip("spgrep")            # the oracle whose import flips it
-    done = subprocess.run([sys.executable, "-c", _SPGLIB_REFUSAL_PROBE],
-                          capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.strip().endswith("OK")
+    degenerate = (1e-4,) * 3 + (90.0, 90.0, 90.0)
+    assert conventional_cell(degenerate) == (degenerate, "P", "")
+    screen = bravais_screen(degenerate, cell_esd=1e-6)
+    assert set(screen.by_symprec.values()) == {"triclinic"}, screen.by_symprec
+    assert set(screen.spglib_symbols.values()) == {""}, screen.spglib_symbols
 
 
 #: A candidate whose cell esd is NaN reached ``bravais_screen`` from the
@@ -450,41 +427,6 @@ def _assert_exact_image(cell, centring):
     assert _niggli_violation(got, eps) <= 0.0
 
 
-def _niggli_violation(g, eps):
-    """By how much the metric ``g`` breaks a Niggli condition at ``eps``; at
-    most 0 when it breaks none.
-
-    The conditions are Gruber (1973), *Acta Cryst.* A29, 433, eq. (3) (the
-    normalisation) and Křivý & Gruber (1976), *Acta Cryst.* A32, 297, steps
-    5-8, each with ε placed as gemmi places it (Grosse-Kunstleve, Sauter &
-    Adams 2004, *Acta Cryst.* A60, 1).  Issue #1252: the property once
-    compared the cell with gemmi's own reduced G6 vector to within ε, but that
-    vector is not the image of anything.  ``normalize`` sets the sign of a
-    parameter within ε of zero and records no change of basis for it, and the
-    later steps carry the error, so the vector drifts from the image under
-    its own recorded basis by up to 1.65 ε (P) and 1.99 ε (I) on cells one
-    angle within 1e-5° of 90°.  These conditions ask what the reference was
-    meant to ask, whether the cell is reduced, without that drift.
-    """
-    A, B, C = g[0, 0], g[1, 1], g[2, 2]
-    xi, eta, zeta = 2 * g[1, 2], 2 * g[0, 2], 2 * g[0, 1]
-    s = A + B + xi + eta + zeta
-    v = [A - B - eps, B - C - eps,
-         # every sign alike within ε: all ≥ −ε (type I) or all ≤ ε (type II)
-         min(max(-xi, -eta, -zeta), max(xi, eta, zeta)) - eps,
-         abs(xi) - B - eps, abs(eta) - A - eps, abs(zeta) - A - eps, -s - eps,
-         # a special condition breaks when both of its halves hold
-         min(xi - B + eps, zeta - 2 * eta - eps), min(-xi - B + eps, -zeta - eps),
-         min(eta - A + eps, zeta - 2 * xi - eps), min(-eta - A + eps, -zeta - eps),
-         min(zeta - A + eps, eta - 2 * xi - eps), min(-zeta - A + eps, -eta - eps),
-         min(eps - s, 2 * (A + eta) + zeta - eps)]
-    if abs(A - B) <= eps:
-        v.append(abs(xi) - abs(eta) - eps)
-    if abs(B - C) <= eps:
-        v.append(abs(eta) - abs(zeta) - eps)
-    return max(v)
-
-
 _NEAR_RIGHT = st.one_of(
     st.just((0.0, 1.0)),                     # exactly 90°: the metric's zero entries
     st.tuples(st.floats(min_value=1e-7, max_value=1e-5),
@@ -519,6 +461,70 @@ def test_the_exact_image_holds_with_one_angle_within_epsilon_of_90(
     cell = (a, b, c, *angs)
     assume(_valid(cell))
     _assert_exact_image(cell, centring)
+
+
+def _g6_cell(a, b, c, xi, eta, zeta):
+    from rietx.indexing.reduce import _cell_from_metric
+    return _cell_from_metric(np.array([[a, zeta / 2, eta / 2], [zeta / 2, b, xi / 2],
+                                       [eta / 2, xi / 2, c]]))
+
+
+def _near_tie_b_equals_c():
+    """P-1, B = C one part in 1e8 of V^(1/3) apart (Test 3's synthetic B = C)."""
+    q = 1e-8 * np.linalg.det(np.array([[10, -1, -1.5], [-1, 12, -2], [-1.5, -2, 12]])) ** (1 / 6)
+    return _g6_cell(10.0, 12.0, 12.0 + q, -4.0, -3.0, -2.0)
+
+
+def _near_tie_monoclinic_best_a():
+    """C2/c on the best-a tie |a − 2c| = |a|, one part in 1e8 of V^(1/3) off."""
+    q = 1e-8 * (36.0 * 25.0 * 49.0) ** (1 / 6)
+    ac = -(25.0 - q / 4)
+    from rietx.indexing.reduce import _cell_from_metric
+    return _cell_from_metric(np.array([[49.0, 0.0, ac], [0.0, 36.0, 0.0], [ac, 0.0, 25.0]]))
+
+
+@pytest.mark.parametrize("cell, centring, rows, gemmi_fails", [
+    # gemmi's running G6 vector drifts 285 ε from the image: B = C, β and γ swapped
+    (_near_tie_b_equals_c(), "P", [[-32, 5, 8], [12, -2, -3], [-15, 6, 4]], "drift"),
+    (_near_tie_monoclinic_best_a(), "C", [[7, 2, 7], [17, 5, 11], [3, 1, -2]], "drift"),
+    # gemmi stops at its 100-iteration limit and returns a 41 × 51 Å cell
+    ((3.0, 9.8, 12.5, 90.0, 90.0, 90.0), "C",
+     [[1, 0, 0], [122, 7, -61], [-67, -4, 35]], "limit"),
+], ids=["P-1 B=C", "C2/c best a", "C orthorhombic, iteration limit"])
+def test_an_oblique_basis_is_reduced_to_the_niggli_conditions(cell, centring, rows,
+                                                              gemmi_fails):
+    """Test 3 on the inputs where gemmi's own reduction does not reach a Niggli
+    cell: the reduced cell re-set by an integer basis with elements 17-122
+    reduces back to the same cell, and its image meets the conditions.
+
+    The positive arm checks each fixture still exercises what it was chosen
+    for: gemmi's first pass, alone, breaks a condition (by 2e4 to 4e6 ε) or
+    stops at its iteration limit.  If a gemmi release stops doing so, pick a
+    new fixture rather than deleting the arm."""
+    import gemmi
+
+    from rietx.crystallography.lattice import direct_metric_tensor
+    from rietx.indexing.reduce import NIGGLI_EPS_RELATIVE, _cell_from_metric, _metric_image
+
+    want = reduce_cell(cell, centring).cell
+    t = np.asarray(rows, dtype=np.float64)
+    other = _cell_from_metric(t @ np.asarray(direct_metric_tensor(*want)) @ t.T)
+    eps = NIGGLI_EPS_RELATIVE * gemmi.UnitCell(*other).volume ** (1.0 / 3.0)
+
+    gv = gemmi.GruberVector(gemmi.UnitCell(*other), "P", track_change_of_basis=True)
+    iterations = gv.niggli_reduce(epsilon=eps)
+    gv.normalize(epsilon=eps)
+    first = _niggli_violation(_metric_image(other, gv.change_of_basis.triplet()), eps)
+    if gemmi_fails == "limit":
+        assert iterations >= 100, iterations
+    assert first > 1e3 * eps, f"the fixture no longer exercises the retry: {first / eps:.3g} ε"
+
+    # the conditions on the returned cell, not _assert_exact_image's 1e-12 bar:
+    # an input this oblique makes M·G·Mᵀ asymmetric by its own rounding
+    # (3.5e-11 Å² here), which no reduction can remove
+    got = reduce_cell(other).cell
+    assert _niggli_violation(np.asarray(direct_metric_tensor(*got)), eps) <= 0.0
+    assert np.allclose(got, want, atol=1e-4), f"{got} != {want}"
 
 
 _SETTING_STEPS = st.sampled_from([(1, 0, 0, 1), (1, 0, 1, 1), (1, 0, -2, 1),
@@ -1084,7 +1090,7 @@ def test_the_uncancellable_extras_answer_without_the_class():
 
     A superstructure whose class extinguishes some of its extras, and whose
     remaining ones are weak — eight observed, the rest below the floor, as on
-    certified corundum.  Asked of the whole lattice, the extinguished extras
+    the round-robin corundum.  Asked of the whole lattice, the extinguished extras
     count as absent and the true cell reads as chance.  The class removes them;
     so does counting only the reflections no class could remove, and the two
     counts agree here as they do on corundum (8 of 18 either way).

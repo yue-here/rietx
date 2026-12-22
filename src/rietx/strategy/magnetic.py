@@ -74,10 +74,10 @@ modulus alone rides a flat direction and fails the ratio however large it is,
 so the gate reads the quadrature sum the powder does measure
 (:attr:`MomentRow.pair_supported`).
 
-**What it refuses.**  An X-ray histogram, by name: the *position* of a magnetic
+**What it refuses.**  An X-ray pattern, by name: the *position* of a magnetic
 satellite and of a superstructure reflection are the same and the inference is
 not, and a moment refined against X-rays has no gradient anywhere
-(:func:`rietx.model.forward.magnetic_wanted`).  A histogram whose report shows
+(:func:`rietx.model.forward.magnetic_wanted`).  A pattern whose report shows
 no unexplained intensity is not refused — it is answered, with the reason.
 
 **Provisional.**  The chain is stable; the ranking criterion is not.  M-10
@@ -125,10 +125,12 @@ from .._nearmiss import check_choice
 from ..crystallography.magnetic import isotropy as _isotropy
 from ..crystallography.magnetic import moments as _moments
 from ..crystallography.magnetic.form_factor import (
+    _no_row_error,
     assumed_lande_g,
+    is_bare,
     magnetic_ions,
     needs_explicit_g,
-    resolve_assumed_ion,
+    read_bare_label,
 )
 from ..crystallography.magnetic.isotropy import MagneticCandidate, analyse
 from ..crystallography.magnetic.moments import tilted_seed, warm_seed
@@ -141,7 +143,13 @@ from ..crystallography.magnetic.supercell import (
 from ..crystallography.symmetry import resolve_group
 from ..schemas.common import Diagnostic
 from ..schemas.plan import CLOSING_WINDOW_TOL
-from ..schemas.structure import MagneticSymmetry, Moment, Structure
+from ..schemas.results import require_two_theta_grid
+from ..schemas.structure import (
+    MOMENT_FLOOR_MU_B,
+    MagneticSymmetry,
+    Moment,
+    Structure,
+)
 from .staged import RefinementPlan, Stage
 
 #: ΔBIC below which two classes are **tied** and the workflow abstains rather
@@ -196,6 +204,12 @@ SOLVE_K_TIE_DELTA_BIC = 10.0
 #: parameter of the answer and is quoted in the result.
 SOLVE_D_MIN = 1.5
 
+#: Decades above :data:`~rietx.crystallography.magnetic.isotropy.AMPLITUDE_RANK_FLOOR`
+#: inside which a counted singular value of ΔBIC's rank is reported (ruled on
+#: #2273): the count charged is the larger one, the rank at the floor, and the
+#: caveats say that a higher floor would charge fewer.  It changes no count.
+SOLVE_RANK_MARGIN_DECADES = 2.0
+
 #: Seed modulus, μ_B, for a trial refinement's moment.  A seed, not a claim:
 #: WP-1327 measured that four in-plane seeds on Cr₂WO₆ reach the same answer,
 #: and the direction of the seed is always **inside the candidate's own allowed
@@ -211,7 +225,7 @@ SOLVE_SEED_MU_B = 2.0
 #: see that constant's docstring for the mechanism and :func:`_seed`.
 SOLVE_SEED_TILT = _moments.SEED_TILT
 
-#: The stage list a trial refines under on a **constant-wavelength** histogram,
+#: The stage list a trial refines under on a **constant-wavelength** pattern,
 #: unless a caller supplies a plan, named by :data:`SOLVE_STAGE_NAMES`.  Moment
 #: + scale + background first — the block that has to climb out of the noise
 #: before anything else is allowed to move — then the fuller stage.
@@ -264,9 +278,37 @@ SOLVE_STAGE_NAMES: tuple[str, ...] = ("moduli", "moment", "all")
 #: not vendored).
 SOLVE_RELEASE_FRACTION = 0.05
 
-#: Relative Rwp separation above which two starts of one candidate are counted
-#: as **different minima** rather than the same one reached twice.
-SOLVE_MINIMUM_RTOL = 1e-4
+#: How many **combined esds** some site's |m| must differ by for two starts of
+#: one candidate to have ended in different minima rather than in one minimum
+#: reached twice (:func:`_same_minimum`): |m_a − m_b| > this × √(σ_a² + σ_b²)
+#: on some site, each start's esd read at the ranking's windows.  It equals
+#: :data:`~rietx.report.schemas.MOMENT_SUPPORT_SIGMA`, the multiple a modulus
+#: already needs over its own esd to read as supported, applied to a
+#: difference: two starts count apart when their moduli differ by more than
+#: their own stated precision.  An esd multiple, not a value placed where one
+#: family's fits landed.  Written out rather than imported, because
+#: ``report.schemas`` imports from this package at module level; a test holds
+#: the two equal, so a change to one fails CI until both move, and patching one
+#: at run time does not move the other.
+#:
+#: Moduli and not Rwp, because two minima of one model can sit at one Rwp: on
+#: the two-site Pnma set (Mn1 4b and Mn2 4a related by c/2, 3.5 and 0.7 μ_B,
+#: issue #1424; 24 noise draws) the swapped assignment's Rwp differs from the
+#: truth's by 1.0e-4 relative (median) and one minimum's own stopped starts by
+#: 1.1e-4, so the Rwp test that stood here until 1.x (1e-4, never measured)
+#: miscounted the solve's three starts on 15 of 24 draws.  Per site and in
+#: esds, not as a fraction of the largest |m|: on a four-site Pnma set whose
+#: weak pair (0.6 and 0.3 μ_B beside 3.5) swaps under an exact c/2 symmetry, the
+#: two weak orderings sit 0.052-0.089 of the largest |m| apart, overlapping the
+#: 0.058 that one group's starts spread by on the two-site set (a wrong class
+#: answering about 0.13 μ_B), so no fraction of the largest |m| separates both
+#: families; they sit 3.7-14
+#: combined esds apart, and the fraction this replaced (0.1) counted them as
+#: one minimum on 12 of 12 draws.  A site without a finite esd at either start agrees
+#: only when both read at or below
+#: :data:`~rietx.schemas.structure.MOMENT_FLOOR_MU_B`.  Measured on synthetic
+#: k = 0 neutron P n m a sets of two and four magnetic sites only.
+SOLVE_MINIMUM_MODULUS_SIGMA = 3.0
 
 #: How many times :func:`_fit` continues a fit that stopped on its iteration
 #: budget (``max_iter``), each continuation from where the last one stopped,
@@ -356,6 +398,44 @@ class MomentRow:
 
 
 @dataclass(frozen=True)
+class MomentMinimum:
+    """One place the moment stage's starts stopped (issue #1424).
+
+    A class with several magnetic sites is refined from several starts
+    (:func:`_starts`), and they need not end in one place.  Two minima of one
+    model are told apart by **where the moments are** — every site's |m| —
+    and not by their Rwp, which two minima can share: when two sites are
+    related by a translation that leaves |F_m|² invariant at equal Biso, the
+    pattern measures m₁ + m₂ and m₁ − m₂ and swapping the two moduli moves the
+    fit by about one χ² unit, either way (:data:`SOLVE_MINIMUM_MODULUS_SIGMA`).
+
+    ``chi2`` is the absolute weighted residual sum of squares at the
+    declared stages' windows, the precision every trial is ranked at — never
+    the winner's closing stage.  Every minimum of a trial is the same model
+    with the same free count, so two minima's ΔBIC is N_eff·ln(χ²_b/χ²_a) at
+    the ranking's N/f² (:func:`rietx.report.layer2.delta_bic`).  The raw
+    difference of their ``chi2`` is about χ²_red·f² times that, and is not a
+    ΔBIC.  ``moduli`` is each moment-carrying site's |m| in μ_B under the
+    crystal-axis cosine metric (:attr:`MomentRow.magnitude`'s), and ``esds``
+    each one's esd (``None`` where the fit gave none), both read at the best of
+    ``starts`` at the ranking's windows.  ``start_chi2`` is every start's
+    ``chi2``, in the order of ``starts``.
+
+    Two minima that differ only in the moments' *directions* or relative
+    signs, at the same moduli, are one entry here: a direction the powder
+    does not determine wanders between starts, so counting by it would split
+    one minimum into as many as there were starts.
+    """
+
+    #: the starts that ended here, lowest χ² first
+    starts: tuple[str, ...]
+    chi2: float
+    moduli: tuple[tuple[str, float], ...]
+    esds: tuple[tuple[str, float | None], ...]
+    start_chi2: tuple[float, ...]
+
+
+@dataclass(frozen=True)
 class MagneticTrial:
     """One powder-equivalence class, refined once, with what the data said.
 
@@ -394,7 +474,12 @@ class MagneticTrial:
     gof: float | None = None
     delta_bic: float | None = None
     r_magnetic: float | None = None
-    #: ``None`` on a refused trial (no fit ran), like the three fields below
+    #: the moment parameters the ΔBIC charges: the rank of the moment rows the
+    #: trial leaves free, jointly over its magnetic sites, read before any fit
+    #: (:func:`_free_row_rank`, ruled on #2273).  A row a stage held is still
+    #: counted, so it can exceed the moment rows left free; a row the caller's
+    #: plan never frees is not.  ``None`` on a refused trial (no fit ran), like
+    #: the three fields below
     n_moment_parameters: int | None = None
     n_free_parameters: int | None = None
     moments: tuple[MomentRow, ...] = ()
@@ -403,11 +488,23 @@ class MagneticTrial:
     #: how many seeds the moment stage was started from — one for a class with
     #: a single magnetic site, one per site plus the flat start otherwise
     n_starts: int | None = None
-    #: how many *distinct* converged minima those starts found.  More than one
-    #: is a reportable fact about the candidate and not about the run: it says
-    #: the moment stage of this model is multimodal, so the answer below is the
-    #: best of several and a different seed would have reported another
+    #: how many places those starts stopped, two counted apart when some
+    #: site's |m| differs by more than :data:`SOLVE_MINIMUM_MODULUS_SIGMA`
+    #: combined esds, a site without an esd counting apart unless both starts
+    #: removed its moment (:attr:`minima`, ``len`` of it).  More than one means a
+    #: single start could have reported another answer; one does not show a
+    #: single minimum, only that ``n_starts`` starts agreed
     n_minima: int | None = None
+    #: every place those starts stopped, counted as :attr:`n_minima` counts,
+    #: lowest χ² first — the first is the start the moments below continue
+    #: from (they are after the winner's closing stage, so their |m| and esds
+    #: differ slightly from its entry).  Each names the starts that ended
+    #: there, its χ², every start's χ² and every site's |m| and esd, so two
+    #: assignments of
+    #: the moduli the pattern cannot tell apart are both on the record, not
+    #: only the one a start happened to reach first (issue #1424).  ``None`` on
+    #: a refused trial, like :attr:`n_minima`
+    minima: tuple["MomentMinimum", ...] | None = None
     #: which start won, named
     start: str | None = None
     #: the winning start's ``RefinementResult.status`` — ``"converged"``,
@@ -502,7 +599,8 @@ class SubgroupAudit:
 
     bns_number: str
     label: str
-    #: ``None`` on a refused row: no fit ran, so no moment was counted
+    #: the subgroup's charged moment count, counted as
+    #: :attr:`MagneticTrial.n_moment_parameters` is; ``None`` on a refused row
     n_moment_parameters: int | None
     delta_bic_over_winner: float | None
     status: str
@@ -529,8 +627,14 @@ class MagneticSolution:
         answer about the specimen, not a failure of the run — it is the shape
         the 150 K arm of a two-temperature acceptance takes.
 
-    ``__str__`` prints the classic table.  Nothing is written to disk unless
-    :meth:`write_magcifs` is called or ``cif_dir=`` was passed.
+    ``__str__`` prints the classic table.  Its ``free`` and ``det`` are the
+    representative site's amplitudes and how many of them the powder
+    determines there (:attr:`MagneticTrial.free_amplitudes`,
+    :attr:`MagneticTrial.determinable_amplitudes`); ``k`` is what the ΔBIC
+    charges, the whole model over every site
+    (:attr:`MagneticTrial.n_moment_parameters`), ``-`` on a refused class.
+    Nothing is written to disk unless :meth:`write_magcifs` is called or
+    ``cif_dir=`` was passed.
     """
 
     verdict: str
@@ -641,9 +745,9 @@ class MagneticSolution:
         ]
         if not self.trials:
             return "\n".join(head)
-        cols = ("class", "BNS", "irrep/dir", "site", "free", "det",
+        cols = ("class", "BNS", "irrep/dir", "site", "free", "det", "k",
                 "Rwp", "GoF", "dBIC", "R_mag", "|m| (mu_B)", "held")
-        widths = (5, 10, 14, 6, 4, 3, 8, 6, 10, 6, 20, 10)
+        widths = (5, 10, 14, 6, 4, 3, 3, 8, 6, 10, 6, 20, 10)
         rows = ["", "  ".join(c.ljust(w) for c, w in zip(cols, widths))]
         for trial in self.trials:
             if trial.status != "refined":
@@ -651,7 +755,7 @@ class MagneticSolution:
                     (trial.class_index, trial.bns_number,
                      f"{trial.irrep}{trial.direction}", trial.site,
                      trial.free_amplitudes, trial.determinable_amplitudes,
-                     "refused", "-", "-", "-",
+                     "-", "refused", "-", "-", "-",
                      (trial.refusal or "")[:20], "-"), widths)))
                 continue
             best = max(trial.moments, key=lambda m: abs(m.magnitude),
@@ -664,6 +768,7 @@ class MagneticSolution:
                 (trial.class_index, trial.bns_number,
                  f"{trial.irrep}{trial.direction}", trial.site,
                  trial.free_amplitudes, trial.determinable_amplitudes,
+                 trial.n_moment_parameters,
                  f"{trial.rwp:.5f}", f"{trial.gof:.3f}",
                  f"{trial.delta_bic:.1f}" if trial.delta_bic is not None else "-",
                  f"{trial.r_magnetic:.3f}" if trial.r_magnetic is not None else "-",
@@ -778,7 +883,7 @@ def magnetic_channels(model, values, result, *,
     from ..report.satellites import _FWHM_FALLBACK_DEG
     from ..report.schemas import VALIDITY_RADIUS_FWHM
 
-    x = np.asarray(result.two_theta, dtype=np.float64)
+    x = require_two_theta_grid(result, "magnetic_channels()")
     mask = np.zeros(x.size, dtype=bool)
     idx = residual_peak_indices(_resid_norm(result),
                                 min_peak_sigma=min_peak_sigma)
@@ -845,8 +950,8 @@ def _refuse_non_neutron(instrument, phase_name: str) -> None:
     if kind == "neutron_cw":
         return
     raise ValueError(
-        f"solve_magnetic(): the histogram's source is {kind!r} and a moment "
-        f"reaches a neutron histogram and nothing else "
+        f"solve_magnetic(): the pattern's source is {kind!r} and a moment "
+        f"reaches a neutron pattern and nothing else "
         f"(model.forward.magnetic_wanted). On an X-ray pattern of "
         f"{phase_name!r} the position of a magnetic satellite and of a "
         f"superstructure reflection are the same and the inference is not: "
@@ -863,21 +968,21 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
     A species is magnetic here when the form-factor table has a key for it;
     the *ion* is the key, and it is not ``Atom.species`` — the nuclear
     scattering length is keyed by nuclide and the form factor by oxidation
-    state.  Where the species is itself a key (``"Mn"``, the neutral atom) it
-    is used and the caveat says so; where it is not, the caller must name the
-    ion, and the refusal lists the keys the table actually has for that
-    element rather than picking one — *unless* the bare element resolves
-    through :func:`~.crystallography.magnetic.form_factor.resolve_assumed_ion`
-    (WP-1327), the same fallback
-    :func:`~rietx.crystallography.cif.structure_from_cif` applies at read,
-    which this candidate builder never called before.
+    state.  Where the species is itself a key (``"Mn3+"``, or ``"Mn0"`` for
+    the neutral atom) it is used.  A bare element (``"Mn"``) is read as its
+    most common ICSD oxidation state
+    (:func:`~.crystallography.magnetic.form_factor.read_bare_label`, the
+    #1806 ruling), the same reading
+    :func:`~rietx.crystallography.cif.structure_from_cif` applies at read; one
+    whose common ion carries no moment (``"Ti"``: Ti⁴⁺) is not a magnetic
+    site, and is refused, with the ions to state, when the caller named it.
 
     ``g_map`` is ``{label: g or None}`` for every site in the returned list —
     what to pass as ``Moment.g`` for it.  A caller-stated ``g`` (mirroring
     ``ion``: one float for every site, or a mapping from label or species)
     always wins.  Otherwise, when the site's ion was **not** itself stated by
     the caller (it came from the table directly, or from
-    ``resolve_assumed_ion`` above) and needs an explicit Landé g
+    ``read_bare_label`` above) and needs an explicit Landé g
     (:func:`~.crystallography.magnetic.form_factor.needs_explicit_g`), its
     free-ion Hund's-rule g_J
     (:func:`~.crystallography.magnetic.form_factor.assumed_lande_g`) is used
@@ -933,11 +1038,34 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
             caller_stated_ion = True
         elif atom.species in table:
             key = atom.species
-        else:
-            assumed = resolve_assumed_ion(atom.species)
-            if assumed is not None:
-                key, reason = assumed
-                ion_assumed[atom.label] = (key, reason)
+        elif is_bare(atom.species):
+            # a bare element is read as its most common ICSD oxidation state
+            # (the #1806 ruling); one with no moment there is not a magnetic site
+            # unless the caller named it, when the refusal says what to state
+            try:
+                reading = read_bare_label(atom.species)
+            except KeyError:
+                reading = None  # no row of this element: refused below
+            except ValueError as exc:
+                if sites is not None or species is not None:
+                    raise ValueError(
+                        f"solve_magnetic(): {atom.label!r} was named as a "
+                        f"magnetic site: {exc.args[0]} Pass ion= with the "
+                        f"oxidation state.") from exc
+                continue
+            if reading is not None:
+                key = reading.ion
+                ion_assumed[atom.label] = (key, reading.text())
+        if key is not None and caller_stated_ion and is_bare(key):
+            # a bare ion= is read the same way, and said
+            try:
+                reading = read_bare_label(key)
+            except (KeyError, ValueError) as exc:
+                raise ValueError(
+                    f"solve_magnetic(): ion={key!r} for {atom.label!r}: "
+                    f"{exc.args[0]}") from exc
+            key = reading.ion
+            ion_assumed[atom.label] = (key, reading.text())
         if key is None:
             if sites is not None or species is not None:
                 element = "".join(c for c in atom.species if c.isalpha())
@@ -948,6 +1076,12 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
                     f"form-factor key. Pass ion= with the oxidation state; the "
                     f"table has {offered or 'nothing for this element'}.")
             continue
+        if caller_stated_ion and key not in table:
+            # a stated ion the table cannot serve (a typo, a
+            # retired 'Ce2+') is refused here, before any candidate is built
+            raise ValueError(
+                f"solve_magnetic(): ion={key!r} for {atom.label!r}: "
+                f"{_no_row_error(key).args[0]}")
         chosen.append((j, atom.label, key))
         if g_keys is not None and atom.label in g_keys:
             g_map[atom.label] = float(g_keys[atom.label])
@@ -1209,7 +1343,7 @@ def _descend(parent, winner_trial: "MagneticTrial",
                     refusal="forbids a moment on every named site"))
                 continue
             child_structure = Structure(phases=[child])
-            (_start, ref, result), _n_starts, _n_minima = _best_start(
+            (_start, ref, result), _n_starts, _minima = _best_start(
                 _starts(child_structure, instrument, data, plan, True,
                        owners, limits))
         except Exception as exc:      # noqa: BLE001 - reported, never swallowed
@@ -1218,7 +1352,9 @@ def _descend(parent, winner_trial: "MagneticTrial",
                 n_moment_parameters=None, delta_bic_over_winner=None,
                 status="refused", refusal=f"{type(exc).__name__}: {exc}"))
             continue
-        _moments, n_moment, _pair = _moment_rows(ref, result, ref.fitted_structure)
+        # the subgroup's charge, counted as the winner's was
+        n_moment = _free_row_rank(child_structure, instrument, data, ref,
+                                  plan, limits=limits).k
         chi2_sub = _chi2_absolute(result.statistics)
         margin = delta_bic(chi2_winner, chi2_sub, n_points,
                            n_moment - winner_trial.n_moment_parameters,
@@ -1574,25 +1710,102 @@ def _starts(child_structure, instrument, data, plan, zero: bool,
 
 
 def _best_start(starts):
-    """The lowest-χ² start, and how many distinct minima the sweep found.
+    """The lowest-χ² start, how many starts there were, and the distinct
+    minima they reached (:func:`_distinct_minima`), lowest χ² first.
 
     Every start ends with the same free set on the same data, so the absolute
     weighted residual sum of squares compares them directly — this is one model
     at several minima, not two models.
     """
     ranked = sorted(starts, key=lambda s: _chi2_absolute(s[2].statistics))
-    rwps = sorted(float(s[2].statistics.rwp) for s in starts)
-    minima = 1 if not rwps else 1 + sum(
-        1 for a, b in zip(rwps, rwps[1:])
-        if abs(b - a) > SOLVE_MINIMUM_RTOL * max(abs(a), 1e-12))
-    return ranked[0], len(starts), minima
+    return ranked[0], len(starts), _distinct_minima(ranked)
+
+
+def _start_moduli(structure) -> tuple[tuple[str, float], ...]:
+    """Every moment-carrying site's |m| in a fitted structure, in atom order."""
+    from ..crystallography.magnetic.operators import moment_magnitude
+
+    phase = structure.phases[0]
+    cell = tuple(float(getattr(phase.cell, k).value)
+                 for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+    return tuple((a.label, moment_magnitude(a.moment.values(), cell))
+                 for a in phase.atoms if a.moment is not None)
+
+
+def _start_esds(ref, result) -> dict[str, float | None]:
+    """Every moment-carrying site's |m| esd at a start's stop, by label, from
+    the report's own moment arm (:func:`_moment_rows`) at the windows the
+    start was ranked on."""
+    rows, _n, _pairs = _moment_rows(ref, result, ref.fitted_structure)
+    return {row.label: row.esd for row in rows}
+
+
+def _start_sites(ref, result) -> tuple[tuple[str, float, float | None], ...]:
+    """Every moment-carrying site's (label, |m|, esd) at a start's stop."""
+    esds = _start_esds(ref, result)
+    return tuple((label, m, esds.get(label))
+                 for label, m in _start_moduli(ref.fitted_structure))
+
+
+def _same_minimum(a, b) -> bool:
+    """Whether two starts' sites are one minimum reached twice.
+
+    On every site, |m_a − m_b| ≤ :data:`SOLVE_MINIMUM_MODULUS_SIGMA` ×
+    √(σ_a² + σ_b²), each |m| read no lower than ``MOMENT_FLOOR_MU_B`` (a
+    moment the fit removed is at the floor whatever digit it stopped on).  A
+    site without a finite esd at either start agrees only when both read the
+    floor; a modulus that is not a number never agrees.
+    Starts of one trial carry the same sites in the same order; a pair that
+    does not is two minima, never one.
+    """
+    from ..schemas.structure import MOMENT_FLOOR_MU_B
+
+    if [site[0] for site in a] != [site[0] for site in b]:
+        return False
+    for (_label, m_a, s_a), (_label_b, m_b, s_b) in zip(a, b):
+        m_a, m_b = max(m_a, MOMENT_FLOOR_MU_B), max(m_b, MOMENT_FLOOR_MU_B)
+        measured = (s_a is not None and s_b is not None
+                    and math.isfinite(s_a) and math.isfinite(s_b))
+        if not measured:
+            if not (m_a <= MOMENT_FLOOR_MU_B and m_b <= MOMENT_FLOOR_MU_B):
+                return False
+        elif not abs(m_a - m_b) <= SOLVE_MINIMUM_MODULUS_SIGMA * math.hypot(s_a, s_b):
+            return False
+    return True
+
+
+def _distinct_minima(ranked) -> tuple[MomentMinimum, ...]:
+    """The distinct minima of starts already sorted by χ², lowest first.
+
+    Each start joins the first minimum, in χ² order, whose best start's sites
+    it matches (:func:`_same_minimum`), or opens a new one.  So every
+    minimum's moduli, esds and χ² are its best start's, and the first minimum
+    is the one :func:`_best_start` picks.
+    """
+    groups: list[tuple[list[str], list[float], tuple]] = []
+    for name, ref, result in ranked:
+        sites = _start_sites(ref, result)
+        chi2 = float(_chi2_absolute(result.statistics))
+        for names, chi2s, kept in groups:
+            if _same_minimum(kept, sites):
+                names.append(name)
+                chi2s.append(chi2)
+                break
+        else:
+            groups.append(([name], [chi2], sites))
+    return tuple(MomentMinimum(
+        starts=tuple(names), chi2=chi2s[0],
+        moduli=tuple((label, m) for label, m, _s in sites),
+        esds=tuple((label, s) for label, _m, s in sites),
+        start_chi2=tuple(chi2s))
+        for names, chi2s, sites in groups)
 
 
 def _dead_globs(plan, result) -> tuple[str, ...]:
     """Stage free-list globs that freed nothing — reported, never silent.
 
     A ``Stage`` entry matching no parameter is accepted without a word, and the
-    two ways that happens are a typo and a term this histogram's forward model
+    two ways that happens are a typo and a term this pattern's forward model
     does not read, which changes Rwp in no digit.  In a
     ranking that is not a wasted line: it makes the models that were compared
     differ from the ones the caller believes were compared, so it goes in the
@@ -1625,6 +1838,7 @@ def _moment_rows(ref, result, structure
     evidence = analyse_moments(
         ref._model, _values_of(ref), structure,
         held=list(result.stages[-1].held) if result.stages else [],
+        held_reach=(result.stages[-1].held_reach if result.stages else None),
         esd={p.path: p.stderr for p in result.parameters
              if p.stderr is not None},
         correlations=_moment_correlations(ref, result),
@@ -1965,7 +2179,8 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
     abstention: the budget, not the data, would otherwise have decided.
     """
     def parsimony(t: MagneticTrial) -> int:
-        """The count parsimony is about: free moment DOFs of the whole model.
+        """The count parsimony is about: the whole model's moment dimension,
+        the count its ΔBIC charges (:attr:`MagneticTrial.n_moment_parameters`).
 
         **Not** ``free_amplitudes``, which is the *representative site's*
         family size.  On a parent with several magnetic sites the two differ —
@@ -2110,10 +2325,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     — and is **not** ``Atom.species``.  Where a site's ion is not stated by the
     caller here, the same fallback :func:`~rietx.crystallography.cif.
     structure_from_cif` applies at read is applied to the candidate builder
-    too (WP-1327): a bare element with no neutral-atom ``<j0>``
-    resolves through :func:`~.crystallography.magnetic.form_factor.
-    resolve_assumed_ion` to its majority magnetic oxidation state, reported as
-    ``MAGNETIC_ION_ASSUMED`` on :attr:`MagneticSolution.diagnostics`.
+    too (WP-1327, the #1806 ruling): a bare element is read through
+    :func:`~.crystallography.magnetic.form_factor.read_bare_label` as its
+    most common ICSD oxidation state, reported as ``MAGNETIC_ION_ASSUMED``
+    (a warning) on :attr:`MagneticSolution.diagnostics`.
 
     ``g`` is the Landé factor that ion needs — one float for every magnetic
     site, or a mapping from label or species to one, mirroring ``ion``.
@@ -2121,7 +2336,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     **refused** for a 4f/5f one (:func:`~.crystallography.magnetic.
     form_factor.needs_explicit_g`) *unless* that ion was itself not stated by
     the caller (came from the table directly, or from the
-    ``resolve_assumed_ion`` fallback above) — there its free-ion Hund's-rule
+    ``read_bare_label`` reading above) — there its free-ion Hund's-rule
     g_J (:func:`~.crystallography.magnetic.form_factor.assumed_lande_g`) is
     used instead of leaving every 4f/5f candidate to abstain with no route
     around it, reported as ``LANDE_G_ASSUMED``.  A caller-stated ``ion`` or
@@ -2162,7 +2377,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     — see :data:`SOLVE_K_TIE_DELTA_BIC`.  Every k actually tried is reported
     in :attr:`MagneticSolution.k_trials`, whether it won or not.
 
-    Refuses by name on a non-neutron histogram.  Everything else — no
+    Refuses by name on a non-neutron pattern.  Everything else — no
     unexplained intensity, no candidate k, a tie at the top — is *reported*,
     which is the 1043/1301 rule this workflow inherits: a determination stage
     returns a ranked list with a stated criterion and an abstention reason,
@@ -2217,25 +2432,18 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     caveats: list[str] = []
     magnetic, g_map, ion_assumed, g_assumed = _magnetic_sites(
         parent, sites, species, ion, g)
-    for _j, label, key in magnetic:
-        if key == parent.atoms[_j].species and key.isalpha():
-            caveats.append(
-                f"{label}: the neutral-atom form factor {key!r} was used "
-                f"because no oxidation state was named; pass "
-                f"ion={{{label!r}: 'X3+'}} if the ion's own coefficients matter")
     ion_g_diagnostics: list[Diagnostic] = []
     for _j, label, _key in magnetic:
         if label in ion_assumed:
             assumed_ion, reason = ion_assumed[label]
             ion_g_diagnostics.append(Diagnostic(
-                level="info", code="MAGNETIC_ION_ASSUMED",
+                level="warning", code="MAGNETIC_ION_ASSUMED",
                 where=[f"phases.{phase}.atoms.{_j}.moment.ion"],
                 message=(f"solve_magnetic(): site {label!r} states no "
-                         f"oxidation state and this table has no "
-                         f"neutral-atom ⟨j0⟩ for it. Its form factor "
-                         f"defaulted to {assumed_ion!r} ({reason})."),
-                suggestion=(f"Pass ion={{{label!r}: '<ion>'}} to "
-                            f"solve_magnetic() to state the ion.")))
+                         f"oxidation state, so its magnetic form factor is "
+                         f"{reason}. The moment depends on that pick."),
+                suggestion=(f"State the ion before quoting the moment: pass "
+                            f"ion={{{label!r}: '<ion>'}} to solve_magnetic().")))
         if label in g_assumed:
             g_value = g_assumed[label]
             ion_g_diagnostics.append(Diagnostic(
@@ -2261,8 +2469,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     mask = magnetic_channels(refinement._model, values, refinement.result_)
     # every trial and every reference is fitted over exactly these channels —
     # the ones the mask was taken on and the ones ΔBIC's N counts
-    axis = refinement.result_.two_theta
-    limits = (float(min(axis)), float(max(axis)))
+    axis = require_two_theta_grid(refinement.result_, "solve_magnetic()")
+    limits = (float(axis.min()), float(axis.max()))
 
     # --- the k step ---------------------------------------------------------
     evidence = None
@@ -2271,12 +2479,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         # ``FitReport``: the workflow needs this one section, the generator is
         # a *parameter* of it (issue #257 A1) and ``build_report`` does not
         # take one.
-        if refinement.result_.two_theta is not None:
+        if axis.size:
             from ..report import _resid_norm
             from ..report.layer0 import residual_peak_indices
             from ..report.satellites import analyse_satellites
 
-            tt = np.asarray(refinement.result_.two_theta, dtype=np.float64)
+            tt = axis
             ticks = np.asarray([t for positions in
                                 refinement.result_.ticks.values()
                                 for t in positions], dtype=np.float64)
@@ -2506,11 +2714,14 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                           if any(a.moment is not None
                                  and _moment_owner(a.label, [label]) == label
                                  for a in child_structure.phases[0].atoms)]
-                (start, ref, result), n_starts, n_minima = _best_start(
+                (start, ref, result), n_starts, minima = _best_start(
                     _starts(child_structure, instrument, data, trial_plan, zero,
                             owners, limits, extra))
-                moments, n_moment, pair_diag = _moment_rows(
+                moments, n_moment_free, pair_diag = _moment_rows(
                     ref, result, ref.fitted_structure)
+                count = _free_row_rank(child_structure, instrument, data,
+                                       ref, trial_plan, limits=limits)
+                n_moment, caller_fixed = count.k, count.caller_fixed
                 pair_diagnostics.extend(
                     _named_for_class(pair_diag, index, kk))
                 dead = _dead_globs(trial_plan, result)
@@ -2521,13 +2732,17 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                         f"model — a Stage entry that matches nothing is accepted "
                         f"silently, so the model that was ranked is not the one "
                         f"the plan describes")
+                n_minima = len(minima)
                 if n_minima > 1:
                     caveats.append(
-                        f"class {index}: {n_starts} starts found {n_minima} "
-                        f"distinct minima of the moment stage (best from "
-                        f"{start!r}); this candidate's moment problem is "
-                        f"multimodal and a single seed would have reported a "
-                        f"different answer")
+                        f"class {index}: {n_starts} starts stopped at "
+                        f"{n_minima} places whose moduli differ by more than "
+                        f"{SOLVE_MINIMUM_MODULUS_SIGMA:g} combined esds on some "
+                        f"site, or carry no esd there (best from {start!r}); a "
+                        f"single start could have reported any of them. Each is in "
+                        f"the trial's minima with its χ². This count is measured "
+                        f"only on synthetic k = 0 neutron P n m a sets of two and "
+                        f"four magnetic sites; untested beyond them")
                 if not zero:
                     drift = anti_translation_residual(
                         ref.fitted_structure.phases[0])
@@ -2546,13 +2761,28 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     status="refused", refusal=f"{type(exc).__name__}: {exc}"))
                 continue
             n_free = int(result.statistics.n_free_parameters)
-            if n_free - p_ref != n_moment:
+            if n_free - p_ref != n_moment_free:
                 caveats.append(
                     f"class {index}: the trial freed {n_free - p_ref} parameters "
-                    f"more than its nuclear reference but only {n_moment} of them "
-                    f"are moment DOFs, so ΔBIC's n_added is the moment count and "
-                    f"the rest are unaccounted; the cell constraints of the two "
-                    f"models differ")
+                    f"more than its nuclear reference but only {n_moment_free} of "
+                    f"them are moment DOFs, so ΔBIC's n_added is the moment count "
+                    f"and the rest are unaccounted; the cell constraints of the "
+                    f"two models differ")
+            if caller_fixed:
+                caveats.append(
+                    f"class {index}: the plan never frees "
+                    f"{', '.join(caller_fixed)}; they are constraints of the "
+                    f"model as stated, so ΔBIC charges {n_moment} moment "
+                    f"parameters, the rank of the rows it leaves free")
+            if _rank_is_marginal(count):
+                caveats.append(
+                    f"class {index}: ΔBIC charges {n_moment} moment "
+                    f"parameters, the rank at the "
+                    f"{_isotropy.AMPLITUDE_RANK_FLOOR:g} floor; its smallest "
+                    f"counted singular value, {count.smallest_kept:.1e} of the "
+                    f"largest, is within "
+                    f"{SOLVE_RANK_MARGIN_DECADES:g} decades of that floor, so "
+                    f"a higher floor would charge fewer")
             trials.append(MagneticTrial(
                 class_index=index, representative=candidate.label,
                 members=tuple(members), site=site_label,
@@ -2574,11 +2804,24 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 moments=moments,
                 held=tuple(result.stages[-1].held) if result.stages else (),
                 anti_translation_drift=drift,
-                n_starts=n_starts, n_minima=n_minima, start=start,
+                n_starts=n_starts, n_minima=n_minima, minima=minima,
+                start=start,
                 fit_status=result.status,
                 reference_status=reference_of[(kk, index)][5],
                 _structure=ref.fitted_structure, _result=result,
                 _refinement=ref, _plan=trial_plan))
+            if moments and all(abs(m.magnitude) <= MOMENT_FLOOR_MU_B
+                               for m in moments):
+                # ruled on #1576 (Q14): at a modulus on its floor the model is
+                # singular and a fixed-k BIC is not regular there, which is
+                # true of every fixed count; such a class is never eligible
+                caveats.append(
+                    f"class {index}: every moment modulus sits at its floor "
+                    f"({MOMENT_FLOOR_MU_B:g} μ_B), where the model is singular "
+                    f"and BIC's regular asymptotics do not hold, so its ΔBIC "
+                    f"({trials[-1].delta_bic:.1f}) places this never-eligible "
+                    f"class among the rejected ones and measures no more than "
+                    f"that")
             if result.status != "converged":
                 caveats.append(
                     f"class {index}: the trial fit stopped at "
@@ -2735,7 +2978,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
 _CRITERION = (
     "ΔBIC against a nuclear reference refined under the same stages minus the "
-    "moment paths (n_added = the moment DOFs left free), charged at the "
+    "moment paths (n_added = the rank of the moment rows the trial leaves "
+    "free, jointly over its magnetic sites, read before the fit, held rows "
+    "included), charged at the "
     "reference's N/f² observations; a supported moment (WP-1327's null test) "
     "is a precondition, and classes inside the tie width are an abstention, "
     "never a winner, listed fewest moment parameters first. The "
@@ -2751,6 +2996,138 @@ def _determinable(sets, site_label, candidate) -> int:
             if other is candidate:
                 return int(cs.determinable[i]) if cs.determinable else 0
     return 0
+
+
+@dataclass(frozen=True)
+class _MomentCount:
+    """What a class's ΔBIC charges, read by :func:`_free_row_rank`."""
+
+    #: the rank charged: moment parameters the pattern can determine
+    k: int
+    #: the independent moment rows the caller's plan never frees
+    caller_fixed: tuple[str, ...]
+    #: the smallest counted singular value, relative to the largest; ``None``
+    #: when nothing is counted
+    smallest_kept: float | None
+
+
+def _free_row_rank(structure, instrument, data, ref, plan, *,
+                   limits=None, draws: int = 3,
+                   seed: int = 20260906) -> _MomentCount:
+    """The joint rank of the moment rows a trial leaves free (ruled on #2273).
+
+    ΔBIC's k: the rank of ∂(shell intensities)/∂(free columns) over every
+    moment row the plan can move, all sites together, so two sites whose
+    families overlap in the pattern are charged what the pattern can tell
+    apart, not each site's own count added up.  Read on ``structure``, the
+    trial's statement **before the fit**, through ``ref``'s ties, holds and
+    variables (``Refinement._table_for``, the table ``_plan_frees`` asks), with
+    each atom's own form factor and Debye-Waller factor (the compiled model's
+    ``moment_f2_grads``), at reflections of the data's range to
+    :data:`SOLVE_D_MIN`, summed over equal-d shells.  The rank is taken at
+    ``draws`` random moment points and the largest is kept, as
+    :func:`~rietx.crystallography.magnetic.isotropy.determinable_amplitudes`
+    does, at its floor :data:`~rietx.crystallography.magnetic.isotropy.AMPLITUDE_RANK_FLOOR`.
+
+    A row can move when a column the plan frees reaches it
+    (``ParameterTable.moving_paths``): a tied row moves with its source, and a
+    row tied to a variable moves when the plan frees that variable, one answer
+    to "can this row move?".  A row the plan never frees is a constraint of the
+    model as stated, not charged, and the independent ones are listed
+    (``caller_fixed``); a direction a stage frees and a later stage holds is
+    charged.  A variable column is taken at its stated value, never drawn.
+    """
+    from ..crystallography.lattice import d_spacings
+    from ..model.forward import compile_model
+    from ..refine import _left_free
+
+    table = ref._table_for(structure)
+    freed = {p for stage in plan.run_stages()
+             for p in _left_free(table.would_free(stage.turn_on), stage)}
+    dof = _moments.MOMENT_DOF_PATH
+    caller_fixed = tuple(e.path for e in table.entries
+                         if dof.match(e.path) and e.tie is None
+                         and not e.locked and e.path not in freed)
+    table.set_vary(["*"], False)
+    table.set_vary(sorted(freed), True)
+    moving = set(table.moving_paths)
+    rows = [(i, e.path) for i, e in enumerate(table.entries)
+            if e.path in moving and dof.match(e.path)]
+    if not rows:
+        return _MomentCount(0, caller_fixed, None)
+    reach = table._C.tocsr()[[i for i, _p in rows], :].toarray()
+    cols = np.flatnonzero(np.any(reach != 0.0, axis=0))
+    reach = reach[:, cols]
+    model = compile_model(structure, instrument, data, mode="rietveld",
+                          two_theta_limits=limits)
+    where = [(int(p.split(".")[1]), int(p.split(".")[3]),
+              int(p.rsplit("dof", 1)[1])) for _i, p in rows]
+    rng = np.random.default_rng(seed)
+    best, smallest = 0, None
+    for _ in range(draws):
+        theta = table.x0()
+        for c in cols:
+            path = table.free_paths[c]
+            if not dof.match(path):
+                continue
+            ip, j, kk = (int(path.split(".")[1]), int(path.split(".")[3]),
+                         int(path.rsplit("dof", 1)[1]))
+            n = model.phases[ip].magnetic.n_dofs(j)
+            if kk == 0:       # the modulus, signed on a one-row site
+                value = rng.uniform(1.0, 3.0) * (rng.choice((-1.0, 1.0))
+                                                 if n == 1 else 1.0)
+            elif n == 2 or kk == 2:     # an azimuth
+                value = rng.uniform(0.0, 2.0 * math.pi)
+            else:                       # a polar angle, off the poles
+                value = rng.uniform(0.3, math.pi - 0.3)
+            scale = table._value_scale.get(path)
+            theta[c] = value if scale is None else value / scale
+        values = table.decode(theta)
+        blocks = []
+        for ip in sorted({w[0] for w in where}):
+            grads = model.moment_f2_grads(ip, values)
+            cp = model.phases[ip]
+            cell = tuple(values[f"phases.{ip}.cell.{x}"]
+                         for x in ("a", "b", "c", "alpha", "beta", "gamma"))
+            d = np.asarray(d_spacings(cp.reflections.index, *cell),
+                           dtype=np.float64)
+            keep = np.flatnonzero(d >= SOLVE_D_MIN * (1.0 - 1e-9))
+            if keep.size == 0:
+                continue
+            mult = np.asarray(cp.reflections.multiplicity, dtype=np.float64)
+            mine = [r for r, w in enumerate(where) if w[0] == ip]
+            g = np.stack([mult[keep] * np.asarray(grads[(where[r][1], where[r][2])],
+                                                  dtype=np.float64)[keep]
+                          for r in mine], axis=1)
+            order = np.argsort(-d[keep], kind="stable")
+            dk = d[keep][order]
+            starts = [0]          # isotropy.reflections' shell rule
+            for i in range(1, len(dk)):
+                if abs(dk[i] - dk[starts[-1]]) > 1e-9 * dk[starts[-1]]:
+                    starts.append(i)
+            shells = np.add.reduceat(g[order], starts, axis=0)
+            blocks.append(shells @ reach[mine])
+        if not blocks:
+            continue
+        s = np.linalg.svd(np.vstack(blocks), compute_uv=False)
+        if not s.size or s.max() <= 0.0:
+            continue
+        rel = s / s.max()
+        rank = int(np.sum(rel > _isotropy.AMPLITUDE_RANK_FLOOR))
+        kept = float(rel[rank - 1]) if rank else None
+        if rank > best:
+            best, smallest = rank, kept
+        elif rank == best and kept is not None:
+            smallest = kept if smallest is None else min(smallest, kept)
+    return _MomentCount(best, caller_fixed, smallest)
+
+
+def _rank_is_marginal(count: _MomentCount) -> bool:
+    """Whether a counted singular value sits within
+    :data:`SOLVE_RANK_MARGIN_DECADES` above the floor."""
+    return (count.smallest_kept is not None
+            and count.smallest_kept <= _isotropy.AMPLITUDE_RANK_FLOOR
+            * 10.0 ** SOLVE_RANK_MARGIN_DECADES)
 
 
 def _merge_classes(sets):

@@ -6,7 +6,9 @@ deposited powder pattern, and ``_pd_proc_ls_weight`` says which points the fit
 used: the weight it gave a fitted point, 1/σ², and 0 on every other.  A point
 outside the fit has no calculated value, so its ``_pd_calc_intensity_total`` and
 ``_pd_proc_intensity_bkg_calc`` are ``.`` (inapplicable).  Where the caller
-hands no pattern, only the fitted points are written.
+hands no pattern, only the fitted points are written, and the measured range,
+its point count and the unfitted stretches come from the result's own
+``fit_range`` when the fit recorded one (WP-2075).
 
 **The grid as measured.**  ``_pd_meas_2theta_scan``, because nothing here
 corrects the angles.  ``_pd_proc_2theta_corrected`` is reserved for a grid a
@@ -43,6 +45,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ...schemas.results import require_two_theta_grid
 from .numbers import number, text
 
 
@@ -58,7 +61,7 @@ def _fitted(result, pattern) -> np.ndarray:
     value, and a pattern that is not the one fitted is refused.
     """
     tt = np.asarray(pattern.two_theta, dtype=np.float64)
-    fit = np.asarray(result.two_theta, dtype=np.float64)
+    fit = require_two_theta_grid(result, "the CIF pattern loop")
     at = np.searchsorted(tt, fit)
     if (fit.size > tt.size or np.any(at >= tt.size)
             or not np.array_equal(tt[np.minimum(at, tt.size - 1)], fit)):
@@ -113,7 +116,7 @@ def pattern_items(result, wavelength: float, pattern=None
     value is formatted before the caller sets one, so a refusal leaves the block
     unwritten.  The module docstring says what each item states.
     """
-    fit_tt = np.asarray(result.two_theta, dtype=np.float64)
+    fit_tt = require_two_theta_grid(result, "the CIF pattern loop")
     n_fit = fit_tt.size
     if pattern is None:
         tt, y = fit_tt, np.asarray(result.y_obs, dtype=np.float64)
@@ -167,12 +170,25 @@ def pattern_items(result, wavelength: float, pattern=None
         else:
             rows.append([_g(tt[i]), yi, "0", di, ".", "."])
 
+    # Without the pattern, the measured range is the one the result recorded
+    # at fit time (WP-2075), when it recorded one: the loop then holds the
+    # fitted points alone, and the file's range and count still say what was
+    # measured, so ``_pd_meas_number_of_points`` may exceed the loop's rows.
+    # No step is written for a cut fit, the measured grid not being at hand.
+    record = getattr(result, "fit_range", None) if pattern is None else None
+    if record is not None:
+        meas_n, (meas_lo, meas_hi) = record.n_file, record.file_range
+    else:
+        meas_n, meas_lo, meas_hi = tt.size, tt[0], tt[-1]
     pairs = [
-        ("_pd_meas_number_of_points", str(tt.size)),
-        ("_pd_meas_2theta_range_min", number("_pd_meas_2theta_range_min", tt[0])),
-        ("_pd_meas_2theta_range_max", number("_pd_meas_2theta_range_max", tt[-1])),
+        ("_pd_meas_number_of_points", str(meas_n)),
+        ("_pd_meas_2theta_range_min", number("_pd_meas_2theta_range_min", meas_lo)),
+        ("_pd_meas_2theta_range_max", number("_pd_meas_2theta_range_max", meas_hi)),
     ]
-    step = _constant_step(tt)
+    # the loop is the whole file only where every channel was fitted (a σ ≤ 0
+    # channel left out by WP-1952's default is in no span, but not in the loop)
+    step = (_constant_step(tt) if record is None or record.n_fitted == record.n_file
+            else None)
     if step is not None:
         pairs.append(("_pd_meas_2theta_range_inc", _g(step)))
     pairs += [
@@ -181,19 +197,33 @@ def pattern_items(result, wavelength: float, pattern=None
         ("_pd_proc_2theta_range_max", number("_pd_proc_2theta_range_max", fit_tt[-1])),
     ]
     runs = _runs(tt, mask)
+    lead = "Not fitted, weight 0 in the profile loop: "
+    if record is not None and record.outside:
+        runs = [(s.lo, s.hi, s.n_points) for s in record.outside]
+        lead = "Not fitted, and not in the profile loop: "
     if runs:
         clauses = [f"2theta {_g(lo)} to {_g(hi)} deg ({n} point{'s' if n > 1 else ''})"
                    for lo, hi, n in runs]
         # text() wraps it in lines checkCIF reads (PLAT802)
         pairs.append(("_pd_proc_info_excluded_regions", text(
-            "_pd_proc_info_excluded_regions",
-            "Not fitted, weight 0 in the profile loop: " + "; ".join(clauses))))
+            "_pd_proc_info_excluded_regions", lead + "; ".join(clauses))))
     return pairs, tags, rows
 
 
 def write_pattern_block(block, result, wavelength: float, pattern=None) -> None:
-    """Set :func:`pattern_items`' pairs and loop on ``block``."""
-    if not result.two_theta:
+    """Set :func:`pattern_items`' pairs and loop on ``block``.
+
+    **Omitted on a time-of-flight fit**, whose ``two_theta`` is ``None``: every
+    tag written here is an angular one (``_pd_meas_2theta_scan``), and
+    pdCIF's flight-time column is a different tag
+    (``_pd_meas_time_of_flight``) with its own calibration items beside it.
+    Writing microseconds under the angular tag would produce a file that reads
+    back as a scan nobody measured, so the loop is left out and the rest of the
+    document — cell, coordinates, agreement indices, geometry — is written as
+    usual.  A flight-time pattern loop is a later rung of the time-of-flight
+    track (yue-here/rietx issue #193).
+    """
+    if result.axis != "two_theta":
         return
     pairs, tags, rows = pattern_items(result, wavelength, pattern)
     for tag, value in pairs:

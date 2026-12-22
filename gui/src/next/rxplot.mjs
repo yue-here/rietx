@@ -15,8 +15,10 @@
 // - no y axis title strip on screen: the GUI marks each scale over its top
 //   tick label, in room each pane keeps above its plot (`MARK_ROOM`);
 // - intensity tick labels abbreviate thousands (20k), and a √ or log axis
-//   takes 1, 2 and 5 times a power of ten, 22 px apart at least;
-// - `padRight`, so the plot reaches the legend gutter beside it (WP-2245).
+//   takes 1, 2 and 5 times a power of ten, 22 px apart at least, over a 0 at
+//   the foot of a √ axis;
+// - the tick labels' mono face is a web font, so every finished font load
+//   repaints the panes (WP-2253).
 //
 // rxplot: the chart module rietx's browser pages draw with (WP-1461, D3).
 //
@@ -306,9 +308,12 @@ function shortLabels(splits) {
 
 /** 1, 2 and 5 times each power of ten in [max(min, 1), max], kept only where
  *  a label sits at least `gap` CSS px from the last one kept: the prototype's
- *  ticks on a √ or log intensity axis. */
-function decadeSplits(u, min, max, gap = 22) {
-  const lo = Math.max(min, 1), out = [];
+ *  ticks on a √ or log intensity axis. A √ axis whose foot is at or under 0
+ *  (`zero`) is labelled 0 there, as every program read labels it (WP-2245
+ *  question 2, ruled 2026-12-01). The gap test then drops a 1 that sits too
+ *  close to it, as it does on any range reaching a few hundred counts. */
+function decadeSplits(u, min, max, gap = 22, zero = false) {
+  const lo = Math.max(min, 1), out = zero && min <= 0 && max > 0 ? [0] : [];
   if (!(max > lo)) return out;
   for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(max)); e++) {
     for (const m of [1, 2, 5]) {
@@ -348,7 +353,7 @@ function axes(spec, gutter) {
             { ...y, values: (u, s) => s.map(() => ""), grid: { show: false }, ticks: { show: false } }];
   }
   if (spec.y === "sqrt" || spec.y === "log") {
-    y.splits = (u, i, min, max) => decadeSplits(u, min, max);
+    y.splits = (u, i, min, max) => decadeSplits(u, min, max, 22, spec.y === "sqrt");
     // uPlot filters labels for a log axis on `distr >= 3`, which a √ scale's 100
     // is, so without this every label but a power of ten printed blank
     y.filter = (u, splits) => splits;
@@ -420,9 +425,7 @@ function quietWhenEmpty(uPlot, y) {
  * - `xLabels`, and `xLabel` the x axis title under them;
  * - `hooks`, merged into uPlot's.
  *
- * `series` and `data` leave out the x, which the group supplies. `spec.padRight`
- * is every pane's right padding on screen in CSS px, in place of uPlot's own
- * half y axis width, for a page that keeps a margin of its own at the right.
+ * `series` and `data` leave out the x, which the group supplies.
  *
  * A pane with labels that draws no value in view prints no y labels, tick
  * marks or gridlines (`quietWhenEmpty`).
@@ -537,11 +540,9 @@ export function panes(uPlot, host, spec) {
                 y: yScale(uPlot, p.y ?? "lin", copy ? () => view : () => pins[key] ?? null, p.range, p.auto) },
       axes: ((ax) => (p.range || p.yLabels === false ? ax : [ax[0], quietWhenEmpty(uPlot, ax[1])]))(axes(p, gutter)),
       // A band has no y labels for uPlot's automatic top padding to make room
-      // for, and that padding took 17 px of a one-phase band's 22. A page with
-      // a margin of its own at the right sets `padRight` for the screen; an
-      // export has no such margin and keeps uPlot's.
-      padding: [p.yLabels === false ? 0 : p.padTop ?? null,
-                copy ? null : spec.padRight ?? null, null, null],
+      // for, and that padding took 17 px of a one-phase band's 22.
+      ...(p.yLabels === false ? { padding: [0, null, null, null] }
+        : p.padTop != null ? { padding: [p.padTop, null, null, null] } : {}),
       // A line is a line. uPlot rings every point of a series whose points sit
       // far enough apart, which a zoom always reaches, and a ringed calculated
       // curve reads as observed points. A series that wants marks says so.
@@ -686,6 +687,14 @@ export function panes(uPlot, host, spec) {
   const observer = new ResizeObserver(fit);
   observer.observe(host);
 
+  // The tick labels' face is a web font here. A face still loading draws in a
+  // fallback, and nothing repaints a canvas when it arrives, so on a fresh load
+  // the numbers kept the fallback until a resize (WP-2253). Each finished load
+  // repaints every pane.
+  const fonts = globalThis.document?.fonts;
+  const refont = () => group.redraw();
+  fonts?.addEventListener?.("loadingdone", refont);
+
   // ------------------------------------------------------------ exports (D6)
 
   /** The indices of `spec.x` in view, as [i0, i1). Both ends are in the view. */
@@ -765,6 +774,7 @@ export function panes(uPlot, host, spec) {
 
   group.destroy = () => {
     observer.disconnect();
+    fonts?.removeEventListener?.("loadingdone", refont);
     for (const u of Object.values(group.panes)) u.destroy();
     for (const d of Object.values(divs)) d.remove();
   };
@@ -1043,6 +1053,13 @@ function zeroLine(u, color) {
  * WebKit, where this made none in chromium at either size. Which points a
  * payload carries is still the server's to decide; this decides which of them
  * are painted, and a hit test or the readout still reads every one.
+ *
+ * Between a column's extremes one marker is painted per cell of a marker's
+ * own size, which fills the band without stacking thousands on one place.
+ * An extreme is skipped where a neighbouring column's stands within a quarter
+ * of a marker of it, which pays for the fill.
+ * The extremes alone left a noisy background hollow, and one pattern read as
+ * two (the maintainer's look, 2026-12-16; WP-2243).
  */
 function thinMarkers(size) {
   return (u, si, i0, i1) => {
@@ -1051,17 +1068,25 @@ function thinMarkers(size) {
     // the width so the curve stays readable (the prototype's 1.6, 2.2, 2.8 px)
     const dens = (i1 - i0) / Math.max(1, u.bbox.width / devicePixelRatio);
     const h = (dens > 2 ? 1.6 : dens > 0.6 ? 2.2 : 2.8) * (size / 4) * devicePixelRatio;
-    const cross = (x, y) => { p.moveTo(x - h, y - h); p.lineTo(x + h, y + h); p.moveTo(x - h, y + h); p.lineTo(x + h, y - h); };
-    let col = NaN, lo = 0, hi = 0, loY = 0, hiY = 0;
+    const draw = (x, y) => { p.moveTo(x - h, y - h); p.lineTo(x + h, y + h); p.moveTo(x - h, y + h); p.lineTo(x + h, y - h); };
+    let col = NaN, lo = 0, hi = 0, loY = 0, hiY = 0, strip = NaN, edge = NaN;
+    const filled = new Set(), ends = new Set();
     const flush = () => {
       if (Number.isNaN(col)) return;
-      cross(col, loY);
-      if (hiY !== loY) cross(col, hiY);
+      const e = Math.floor(col / h);
+      if (e !== edge) { edge = e; ends.clear(); }
+      for (const y of hiY === loY ? [loY] : [loY, hiY]) {
+        const at = Math.round(2 * y / h);
+        if (!ends.has(at)) { ends.add(at); draw(col, y); }
+      }
     };
     for (let i = i0; i <= i1; i++) {
       const y = ys[i];
       if (y == null) continue;
       const X = Math.round(u.valToPos(xs[i], "x", true)), Y = u.valToPos(y, "y", true);
+      const s = Math.floor(X / (2 * h)), cell = Math.floor(Y / (2 * h));
+      if (s !== strip) { strip = s; filled.clear(); }
+      if (!filled.has(cell)) { filled.add(cell); draw(X, Y); }
       if (X !== col) { flush(); col = X; lo = hi = y; loY = hiY = Y; }
       else if (y < lo) { lo = y; loY = Y; }
       else if (y > hi) { hi = y; hiY = Y; }
@@ -1096,7 +1121,7 @@ const RESIDUAL_COLUMNS = { weighted: "delta_over_sigma", delta: "obs_minus_calc"
  * - `colors()`: `{ obs, masked, calc, bkg, diff, zero, phase }`, read at every
  *   draw, so a theme switch is a `redraw`. `phase` is one ink per tick row.
  * - The observed points are painted as each pixel column's lowest and
- *   highest (D5, `thinMarkers`).
+ *   highest, with markers filling the band between (D5, `thinMarkers`).
  * - `y`: the intensity scale, "lin", "sqrt" or "log". `residual`: "weighted",
  *   "delta" or "cumulative".
  * - `hidden`: the curves not drawn, as "obs", "masked", "calc", "bkg", "diff"
@@ -1114,9 +1139,6 @@ const RESIDUAL_COLUMNS = { weighted: "delta_over_sigma", delta: "obs_minus_calc"
  *   page whose y ranges are its own. The watcher holds the intensity to the
  *   observed points and the residual to a ladder of rungs, so neither moves
  *   while the fit does.
- * - `padRight`: the plot's right padding on screen, as `panes` takes it. The
- *   GUI's canvas reaches that far into its legend gutter, so the plot ends at
- *   the gutter and a 2θ label on that edge is drawn whole.
  *
  * A cumulative χ² is re-based at every x zoom (`chi2Base`), so it starts at
  * zero at the view's left edge, as the window route's did.
@@ -1190,7 +1212,7 @@ export function pattern(uPlot, host, curves, spec) {
 
   state.c = prepare(curves);
   const group = panes(uPlot, host, {
-    x: curves.arrays.two_theta, padRight: spec.padRight,
+    x: curves.arrays.two_theta,
     panes: [
       { key: "main", share: 1, y: state.y, auto: spec.ranges?.main, label: () => spec.labels?.y?.() ?? "",
         grid: true, padTop: MARK_ROOM, titled: spec.titled,

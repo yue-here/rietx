@@ -35,8 +35,8 @@ the wrong tree.
   Quote wall clock as a range, never as a single figure.
 - GUI frontend: `npm --prefix gui ci && npm --prefix gui run build`, then
   `npm --prefix gui test && npm --prefix gui run check`. The built dist
-  under `src/rietx/gui/static` is committed — rebuild it in the same change
-  that edits `gui/src`.
+  under `src/rietx/gui/static` is committed. `gui/CLAUDE.md` says whether a
+  branch commits it or main rebuilds it after the merge.
 
 ## Style essentials
 
@@ -104,6 +104,12 @@ code, action or default row, every tier-2 action, a constant that sets the
 threshold of a warning or an automatic action, every change to a value that
 alters what a default does for every user, and every row whose crux is a value
 judgement. Either may write the field into your branch. Ruled 2026-11-22.
+A search heuristic's constant is the exception to the threshold clause: the
+judge's `holds` approves it on the three conditions in
+`docs/milestones/generality.md` § The rule (ruled 2026-11-29). In indexing and
+structure solution the judge's `holds` also approves a public call's default that is a search
+heuristic, and a change to a search heuristic's value. Elsewhere both still
+wait for him (ruled 2026-11-29).
 
 **Land the machinery first.** Machinery is what a caller operates: a model,
 a fit, a reported quantity. A heuristic is a choice rietx makes for the
@@ -164,8 +170,8 @@ row then reads: the rule as one bold imperative sentence, numbered under the
 file's section; two to four sentences on what was measured — the dataset or
 episode, N, the number that decides; and a closing tag,
 `*(Measured: <the run>)*` or `*(Hypothesis: <what would decide it>)*`.
-`references/batch.md` § Writing a row is the worked form. If an agent is
-writing the rows from your logs, hand it that section and this one: every
+`references/batch.md` row 9c.1 is a worked one. If an agent is
+writing the rows from your logs, hand it that row and this section: every
 number in a row comes from the log, and anything the log does not decide is a
 Hypothesis row, never a softer Measured one. Before a row, ask whether it
 holds for one fit alone — then it is the body's or §8's, not the shape's.

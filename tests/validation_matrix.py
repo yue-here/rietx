@@ -45,12 +45,16 @@ TIERS: dict[str, str] = {
         "bug report, not a passing test."
     ),
     "certificate": (
-        "Referenced to a certified value **with its stated uncertainty**.  A "
-        "row in this tier must say whether it asserts at certificate grade "
-        "or is systematics-limited, because on lab data most are the latter: "
-        "SRM 676a's axial ratio is certificate-grade (+30 ppm against a k=2 "
-        "uncertainty of ~21 ppm) while its absolute axes carry a −300 ppm "
-        "d-scale systematic that no widened band should be allowed to hide."
+        "Referenced to a certified value **with its stated uncertainty**, "
+        "certified for the specimen the pattern measured.  Another "
+        "specimen's certified value is a reference value for drift and "
+        "claims no accuracy (WP-2308, 2026-12-08).  A row in this tier must "
+        "say whether it asserts at certificate grade or is "
+        "systematics-limited, because on lab data most are the latter: SRM "
+        "660c's cell lands +24 ppm from NIST's value for its own "
+        "certification measurement, outside the k=2 band of 19 ppm, a "
+        "characterised aberration that no widened band should be allowed to "
+        "hide."
     ),
     "cross_code": (
         "Referenced to another code's converged result, **with its protocol "
@@ -190,9 +194,11 @@ DATASETS: dict[str, Dataset] = {
         state="development"),
     "srm676a": Dataset(
         "qarr/corundum.prn",
-        "NIST SRM 676a corundum, lab Cu Ka; the round robin's pure-phase "
-        "pattern doubles as the cell-anchor specimen",
-        "absolute",
+        "The IUCr CPD round robin's pure corundum pattern, lab Cu Ka.  It is "
+        "not SRM 676a (tests/data/README.md), and NIST publishes no 676a "
+        "pattern, so a comparison with the 676a certified cell measures drift "
+        "against another specimen and claims no accuracy (WP-2308)",
+        "characterisation",
         state="development"),
     "lab6_cbn": Dataset(
         "11BM_LaB6_cBN_mg2044.xye",
@@ -259,10 +265,10 @@ DATASETS: dict[str, Dataset] = {
         state="development"),
     "ndruo_joint": Dataset(
         "mg090.fxye",
-        "Nd2Ru2O7 pyrochlore, one specimen, two histograms: APS 11-BM "
+        "Nd2Ru2O7 pyrochlore, one specimen, two patterns: APS 11-BM "
         "synchrotron X-ray (lambda 0.4132950 A, 49 493 points) and NCNR BT-1 "
         "neutron through a Cu(311) monochromator (lambda 1.54040 A, 3 296 "
-        "points).  The two histograms of the combined refinement in Gaultois "
+        "points).  The two patterns of the combined refinement in Gaultois "
         "et al., J. Phys.: Condens. Matter 25 (2013) 186004 "
         "(doi:10.1088/0953-8984/25/18/186004), whose stated method is to hold "
         "the X-ray wavelength and refine the neutron one -- the only "
@@ -307,6 +313,21 @@ DATASETS: dict[str, Dataset] = {
         "(PO_Spherical_Harmonics at order 4).  The certificate certifies "
         "relative intensities on another instrument, not this texture, so "
         "every row referenced to it is cross-code",
+        "cross_code",
+        state="development"),
+    "pbso4_rr": Dataset(
+        "gsas2_pbso4.gpx",
+        "The IUCr CPD Rietveld round robin on PbSO4, Hill (1992) J. Appl. "
+        "Cryst. 25, 589-610 (doi:10.1107/S0021889892003649): one ILL D1A "
+        "neutron pattern (lambda 1.909 A as given to the participants) and one "
+        "Cu Ka Bragg-Brentano pattern of one specimen, the two histograms of "
+        "the vendored GSAS-II tutorial project, read through the gsas2_gpx "
+        "pattern reader.  The only published inter-laboratory spread of "
+        "Rietveld parameters: 23 participants' 18 X-ray and 20 neutron "
+        "refinements with 11 programs, each parameter's range, weighted mean "
+        "(over 16 and 17 of them) and sigma_ext "
+        "(Tables 7-9, hill1992_pbso4_round_robin.json).  Every reference is "
+        "other programs' answers to the same data, so it is cross-code",
         "cross_code",
         state="development"),
     "acridine_ix": Dataset(
@@ -512,9 +533,9 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_lab6_cbn", "test_the_qpa_agrees_with_topas_within_its_own_esd",
         "lab6_cbn", ("cross_code", "ceiling"),
-        "two-phase QPA on a synchrotron histogram with the standard's cell "
+        "two-phase QPA on a synchrotron pattern with the standard's cell "
         "held, referenced to TOPAS's own two-model interval",
-        reference="TOPAS's two shipped models of this histogram give LaB6 "
+        reference="TOPAS's two shipped models of this pattern give LaB6 "
                   "17.907 and 17.950 wt %, so the reference is an interval "
                   "0.043 wt % wide, not a number; no weighed composition "
                   "exists and none is claimed",
@@ -654,26 +675,79 @@ CLAIMS: tuple[Claim, ...] = (
                  "and 6e-10 A",
         features=("primary_extinction",),
     ),
-    # ---- SRM 676a: certificate grade on the ratio only ------------------
+    # ---- the Le Bail and Pawley cells on the same counts (WP-2072) ----
+    # The NIST protocol less its Biso stage.  NIST certified the cell from
+    # these counts with an FPA fit, so the rows compare this package's
+    # extraction with that analysis of one dataset, not with an independent
+    # specimen; the wavelengths are held on the Holzer scale and the zero at
+    # 0, so lambda is not calibrated on this pattern.
+    Claim(
+        "test_acceptance_srm660c",
+        "test_srm660c_lebail_pawley_cell_against_the_certificate",
+        "srm660c", ("certificate", "own_result", "ceiling"),
+        "the Le Bail and Pawley cells land in the same interim band as the "
+        "Rietveld anchor, and agree with each other inside either fit's esd",
+        reference="NIST's cell recomputed for this dataset's 20.85 C block, "
+                  "4.156780 A, under the interim +-2e-4 A band (48 ppm).  "
+                  "Systematics-limited, not certificate grade: the "
+                  "certificate's +-8e-5 A (k = 2, 19 ppm) at 22.5 C is not "
+                  "claimed, the remaining offset being the non-FPA profile's, "
+                  "as on the Rietveld row; the 22.5 -> 20.85 C correction is "
+                  "NIST's own and is not yet checked against Sirota et al. "
+                  "(1998).  NIST certified the cell from these same counts, "
+                  "so this compares the extraction with NIST's FPA analysis "
+                  "of one dataset, not with another specimen; lambda is held "
+                  "on the Holzer scale and the zero at 0, so lambda is not "
+                  "calibrated on this pattern.  The two modes are held to "
+                  "each other by the smaller of their two esds",
+        measured="Pawley a = 4.156882(11) A, +1.02e-4 A = +24.6 ppm, Rwp "
+                 "7.90 %; Le Bail 4.156885(11) A, +1.05e-4 A = +25.2 ppm, "
+                 "Rwp 7.96 %; both outside the certificate's 19 ppm by about "
+                 "6 ppm, and 2.4e-6 A apart, 0.21 of either esd.  Zero held "
+                 "at 0.0, displacement -0.0793/-0.0794 mm against the CIF's "
+                 "-0.07877.  [dev] venv, win32 x86-64",
+        features=("lebail_pawley",),
+        domain="one phase (LaB6), one laboratory instrument (Cu Ka doublet, "
+               "graphite analyser), the Le Bail and Pawley cells at the "
+               "certification measurement's 20.85 C, the counts NIST "
+               "certified from; not the certificate's own 22.5 C band",
+    ),
+    Claim(
+        "test_acceptance_srm660c", "test_srm660c_wavelength_arms_leave_the_band",
+        "srm660c", ("identity",),
+        "the band can fail: every emission line scaled by 1 +- 1e-4 moves "
+        "the extracted cell by the same factor, Rwp unchanged, and both arms "
+        "leave the band the true-lambda arm sits in",
+        reference="d = lambda/(2 sin theta) with the zero held: lambda and "
+                  "the cell are one product, so the scaled fit is an exact "
+                  "reparameterisation of the unscaled one.  The bar on the "
+                  "ratio is 1e-9, on Rwp 1e-5 relative, since Le Bail's "
+                  "iterated intensities are path dependent",
+        measured="Pawley +124.6 and -75.4 ppm, the ratio off the scale "
+                 "factor by 4e-14 and Rwp by 1e-12; Le Bail +125.2 and "
+                 "-74.8 ppm, ratio 5e-11, Rwp 4e-7.  [dev] venv, win32 x86-64",
+    ),
+    # ---- SRM 676a's cell on another corundum: drift, no accuracy --------
     Claim(
         "test_acceptance_srm676a", "test_srm676a_corundum_cell_anchor",
-        "srm676a", ("certificate", "characterisation", "identity", "ceiling"),
-        "c/a at certificate grade, the absolute axes only at lab-realistic "
-        "grade, and the difference between them asserted to be a uniform "
-        "d-scale systematic rather than a structural error",
+        "srm676a", ("characterisation", "identity", "ceiling"),
+        "a corundum cell's drift from SRM 676a's certified cell, c/a within "
+        "100 ppm and the axes within 600 ppm, and the difference between them "
+        "asserted to be a uniform d-scale systematic rather than a structural "
+        "error",
         reference="NIST SRM 676a certificate a = 4.759355(80), "
-                  "c = 12.99231(15) A (k = 2, 22.5 C).  c/a's relative k=2 "
-                  "uncertainty is ~21 ppm and the bar is 100 ppm — a small "
-                  "multiple of it.  The absolute bar is 600 ppm, nowhere near "
-                  "certificate grade, and the uniformity check "
-                  "|da - dc| < 1.5e-4 is what stops an esd laundering a "
-                  "many-sigma systematic",
+                  "c = 12.99231(15) A (k = 2, 22.5 C), certified for another "
+                  "specimen: this pattern is not 676a, so both bars are "
+                  "regression bars and claim no accuracy (WP-2308; until "
+                  "2026-12-08 the row was tiered `certificate`).  The "
+                  "characterisation is the uniformity check |da - dc| < "
+                  "1.5e-4, which stops an esd laundering a many-sigma "
+                  "systematic",
         measured="c/a +29 ppm; absolute axes -314 / -284 ppm with |da - dc| "
                  "within 2.9e-5; Rwp 14.4 %, GoF 1.60 against a GoF floor of "
                  "1.5-1.9 for analytical-PSF lab fits (Cline 2015); 1.9.0 read "
                  "+30, -312 / -282 ppm, Rwp 14.6 % and GoF 1.63",
         features=("lattice_metric",),
-        domain="one phase (corundum), one laboratory instrument (Cu Ka), c/a and both axes; the absolute axes are not at certificate grade",
     ),
     Claim(
         "test_acceptance_srm676a",
@@ -692,8 +766,8 @@ CLAIMS: tuple[Claim, ...] = (
                   "is a sanity check that the fit found the right lattice, "
                   "not a graded comparison — this is Le Bail with only w/u/v/"
                   "x/y and lor_size free, deliberately looser than the "
-                  "Rietveld row above, which owns this specimen's certificate "
-                  "claim.  Registered because WP-1036 made the RHOMBOHEDRAL "
+                  "Rietveld row above, which owns this specimen's comparison "
+                  "with the certified cell.  Registered because WP-1036 made the RHOMBOHEDRAL "
                   "description representable at all; before it, c refined free "
                   "of a and all three angles were locked, so this row could "
                   "not have been written",
@@ -960,6 +1034,21 @@ CLAIMS: tuple[Claim, ...] = (
         features=("lebail_pawley",),
     ),
     Claim(
+        "test_acceptance_fap", "test_the_readers_scale_start_is_answer_invariant",
+        "fap", ("own_result",),
+        "the phase-scale start the GSAS and GSAS-II readers seed (1e-3, the "
+        "file's own scale being on another code's normalisation) does not "
+        "move the answer: three orders of magnitude off either way, the "
+        "protocol lands on the same parameters",
+        reference="this package's own fit from the readers' 1e-3 start, on the "
+                  "same channels and plan.  Bar: every parameter within 1e-3 "
+                  "of its own esd, an answer-invariance bar rather than an "
+                  "accuracy one (WP-2006 Ruling 20)",
+        measured="4e-8 esd at worst from 1e-6 and from 1.0, and Rwp equal to "
+                 "six figures; the default plan and seed_phase_scales' 1.5e-3 "
+                 "start agree as closely (2026-12-12, macOS arm64)",
+    ),
+    Claim(
         "test_acceptance_fap",
         "test_the_file_states_a_wider_free_set_than_this_plan",
         "fap", ("cross_code", "identity"),
@@ -969,7 +1058,7 @@ CLAIMS: tuple[Claim, ...] = (
                   "converted to rietx dot-paths through to_structure.  The "
                   "file states 28 variables in its REFN GDNFT record, and the "
                   "flags reconstruct that exactly: 2 cell + 12 coordinate DOFs "
-                  "+ 7 Biso structural, plus 1 histogram scale, 3 background "
+                  "+ 7 Biso structural, plus 1 pattern scale, 3 background "
                   "terms and 3 profile terms.  This is an identity check "
                   "against a number the file states somewhere else, not a "
                   "tolerance",
@@ -1054,6 +1143,25 @@ CLAIMS: tuple[Claim, ...] = (
                  "and its width twin hold (#1113) to 5.10 and 2.30",
         features=("qpa",),
         domain="the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator); phase weight fractions only, to the published participant spread, not to the weighing uncertainty",
+    ),
+    Claim(
+        "test_acceptance_qpa_roundrobin",
+        "test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture", "qarr",
+        ("spread", "identity"),
+        "weight fractions on the eight sample-1 mixtures with corundum as a "
+        "phase of no known structure (PONKCS): extracted by Pawley on 1e, "
+        "its cell mass calibrated there against zincite, dispersion on",
+        reference="the weighed composition is truth; the tolerance is the "
+                  "published participant spread (Madsen 2001 Fig. 2), 6.0 "
+                  "wt % for majors and 2.0 for traces, the all-Rietveld row's "
+                  "bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl "
+                  "phase within about 0.35 wt %; reported, not asserted",
+        measured="ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS "
+                 "0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to "
+                 "+0.66, inside 0.35 on four of eight.  The same protocol "
+                 "all-Rietveld: RMS 0.69, worst 1.37",
+        features=("qpa",),
+        domain="the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator), one calibration mixture (1e) and one standard (zincite); weight fractions to the participant spread",
     ),
     Claim(
         "test_acceptance_qpa_roundrobin",
@@ -1297,6 +1405,21 @@ CLAIMS: tuple[Claim, ...] = (
         reference_kind="own_arithmetic",
     ),
     Claim(
+        "test_acceptance_capillary",
+        "test_the_result_records_both_cuts_and_the_lines_above_60_degrees",
+        "srm660a_capillary", ("identity", "characterisation"),
+        "the result's fit_range restates the suite's own limits against the "
+        "file's range, and the stretch above the upper limit is reported with "
+        "its share of the counts and its largest excess (WP-2075)",
+        reference="the file's own first and last channels and the suite's "
+                  "limits (identity); the fitted count against "
+                  "len(result.two_theta); the largest excess above 60 deg "
+                  "against the same statistic below 2 deg and against the "
+                  "refined cell's LaB6 lines (characterisation)",
+        measured="116001 of 132992 points; above 60 deg: share 0.030, an "
+                 "11.6 sigma excess at 62.82 deg",
+    ),
+    Claim(
         "test_acceptance_capillary", "test_fit_quality_and_the_circular_cell",
         "srm660a_capillary", ("characterisation", "ceiling"),
         "the fit is sound and its cell agrees with SRM 660a — recorded as "
@@ -1523,7 +1646,7 @@ CLAIMS: tuple[Claim, ...] = (
                   "parameters, exactly as it passes brucite's 8.0 % one, on "
                   "7251 channels.  At N/f^2 (issue #270, WP-1417) both tests "
                   "refuse it: Delta BIC -18.0 against brucite's +21.0.  The "
-                  "certificate-grade c/a is asserted not to move (rel=1e-4)",
+                  "corundum c/a is asserted not to move (rel=1e-4)",
         measured="Delta BIC -18.1 at N/f^2 (-18.0 on 1.9.0) and Hamilton "
                  "refuses; Hamilton at raw N says justified; c/a unmoved",
         features=("stephens_strain",),
@@ -1753,13 +1876,16 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_indexing",
-        "test_a_certified_lab_pattern_indexes_and_is_graded_honestly",
-        "srm676a", ("certificate", "characterisation"),
-        "a raw certified pattern is picked and indexed end to end, the "
-        "certified lattice is ranked first with the right centring, and the "
+        "test_a_lab_corundum_pattern_indexes_and_is_graded_honestly",
+        "srm676a", ("characterisation", "ceiling"),
+        "a raw lab corundum pattern is picked and indexed end to end, the "
+        "corundum lattice is ranked first with the right centring, and the "
         "gate still refuses to promote it -- naming four reasons, all real",
-        reference="NIST SRM 676a a = 4.759355(80), c = 12.99231(15) A (k = 2). "
-                  "Both axes are asserted at 150 ppm.  An earlier version of "
+        reference="NIST SRM 676a a = 4.759355(80), c = 12.99231(15) A (k = 2), "
+                  "certified for another specimen: this pattern is not 676a, "
+                  "so the 150 ppm bar on both axes is a regression bar on the "
+                  "drift and claims no accuracy (WP-2308; tiered "
+                  "`certificate` until 2026-12-08).  An earlier version of "
                   "this row asserted c as a RANGE of 1000-5000 ppm and called "
                   "it 'what an uncalibrated lab pattern costs'; it was not, it "
                   "was dichotomy's duplicate-leaf hash skipping the leaf that "
@@ -1785,17 +1911,20 @@ CLAIMS: tuple[Claim, ...] = (
                   "chi2_red 0.67; the peak picker's changes before #1050 (#947 to #951, not bisected among them) took one line from the usable list",
         diagnostics=("INDEX_SHIFT_FROM_PAIRS",),
         features=("indexing",),
-        domain="one phase (corundum), one laboratory pattern (Cu Ka); the top-ranked cell's two axes, to 150 ppm",
     ),
     Claim(
         "test_acceptance_indexing",
         "test_declaring_the_shift_template_is_what_recovers_the_certificate",
-        "srm676a", ("certificate", "characterisation"),
+        "srm676a", ("characterisation", "ceiling"),
         "declaring a shift template recovers a specimen displacement the "
-        "package was never told about, and moves the cell to the certificate "
-        "while it does so",
-        reference="The displacement was measured independently against the "
-                  "certificate as a -0.065 deg cos(theta) term (WP-1023).  "
+        "package was never told about, and moves c/a towards SRM 676a's "
+        "certified ratio while it does so",
+        reference="The displacement was measured against SRM 676a's "
+                  "certified cell as a -0.065 deg cos(theta) term (WP-1023).  "
+                  "That cell is certified for another specimen (this pattern "
+                  "is not 676a), so the cell bars are regression bars on the "
+                  "drift and claim no accuracy (WP-2308; tiered "
+                  "`certificate` until 2026-12-08).  "
                   "This row never supplies it: the search fits the template "
                   "after each candidate survives, from the pattern alone.  The "
                   "cell and the figures of merit are asserted TOGETHER, "
@@ -1818,7 +1947,6 @@ CLAIMS: tuple[Claim, ...] = (
                   "Rwp 0.285 -> 0.224: the peak picker's changes before #1050 (#947 to #951, not bisected among them) took one line from the usable list, and WP-2002's closing stage and width twin hold (#1085, #1113) moved the Le Bail checks",
         diagnostics=("INDEX_SHIFT_FROM_PAIRS",),
         features=("indexing", "peak_shift_screen"),
-        domain="one phase (corundum), one laboratory pattern (Cu Ka); the cell with the shift template declared",
     ),
     Claim(
         "test_acceptance_indexing",
@@ -1871,18 +1999,21 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_indexing",
         "test_the_svd_zero_error_is_a_third_road_to_corundums_shift",
-        "srm676a", ("certificate", "characterisation"),
+        "srm676a", ("own_result", "characterisation"),
         "the same three-way agreement on the lab specimen with the larger "
         "shift, and the line the column is NOT allowed to rescue",
-        reference="as above, against -0.0673 deg from harmonic pairs and "
-                  "-0.0650 deg measured against the SRM 676a certificate",
+        reference="this package's own two other readings of the shift: "
+                  "-0.0673 deg from harmonic pairs, and -0.0650 deg from a "
+                  "fit holding SRM 676a's certified cell, which belongs to "
+                  "another specimen (this pattern is not 676a), so neither is "
+                  "an independent measurement (WP-2308; tiered `certificate` "
+                  "until 2026-12-08)",
         measured="-0.0674 deg, within 0.003 of both.  Needs trim=1: the list "
                   "opens on a 5.17 deg edge artifact 3.9x beyond the longest d "
                   "the lattice allows, which breaks eq. (4)'s weighting "
                   "outright.  A line no lattice can index is not a shifted "
                   "line, and the column does not pretend otherwise",
         features=("peak_shift_screen",),
-        domain="one phase (corundum), one laboratory pattern (Cu Ka); the shift read by the SVD zero-error column",
     ),
     Claim(
         "test_acceptance_indexing",
@@ -2155,8 +2286,9 @@ CLAIMS: tuple[Claim, ...] = (
         "test_the_shift_screen_survives_the_tail_components_but_the_search_cannot",
         "srm660c", ("certificate", "characterisation"),
         "an assumed matching allowance costs the relative weighting the peak "
-        "fitter measured, which is why declaring a shift template recovers "
-        "corundum's certificate and not this one's",
+        "fitter measured, which is why declaring a shift template brings "
+        "corundum's c/a to SRM 676a's certified ratio and does not bring "
+        "this one's cell to its certificate",
         reference="The displacement is PREDICTED, parameter-free, from NIST's "
                   "own recorded -0.07877 mm at R = 217.5 mm through "
                   "model.corrections.displacement_shift_deg: +0.0415 deg cos "
@@ -2387,7 +2519,7 @@ CLAIMS: tuple[Claim, ...] = (
                   "The band is 500 ppm, NOT the refinement suite's +-300: an "
                   "indexed cell has no displacement parameter and absorbs the "
                   "displacement instead, worth a measured 127 ppm on SRM 660c "
-                  "and ~180 on SRM 676a.  The row asserts MEMBERSHIP and "
+                  "and ~180 on the round-robin corundum.  The row asserts MEMBERSHIP and "
                   "REFUSAL rather than rank, because writing it as 'rank 0 is "
                   "the answer' would mean tuning the panel on a dataset whose "
                   "reference is another code's fit",
@@ -2431,12 +2563,12 @@ CLAIMS: tuple[Claim, ...] = (
         "test_holding_both_wavelengths_costs_the_neutron_histogram",
         "ndruo_joint", ("characterisation",),
         "the problem statement, asserted: one cell for two uncalibrated "
-        "wavelengths lands the whole calibration mismatch on the histogram "
+        "wavelengths lands the whole calibration mismatch on the pattern "
         "with less leverage on the cell",
-        reference="each histogram against **its own solo fit** on the same "
+        reference="each pattern against **its own solo fit** on the same "
                   "protocol -- our own results either side of one change, so "
                   "the bar is the 10 % degradation being an order larger on "
-                  "one histogram than the other, not any external value",
+                  "one pattern than the other, not any external value",
         measured="neutron Rwp 0.05234 alone -> 0.06216 jointly (+19 %); X-ray "
                  "0.09176 -> 0.09186 (+0.1 %), a ratio of ~170; 1.9.0 read "
                  "0.05259 -> 0.06226 (+18 %), 0.09365 -> 0.09373 and ~200",
@@ -2447,7 +2579,7 @@ CLAIMS: tuple[Claim, ...] = (
         "test_freeing_the_neutron_wavelength_recovers_its_fit",
         "ndruo_joint", ("characterisation",),
         "the degradation above goes away when the neutron wavelength is "
-        "freed, and the X-ray histogram does not pay for it -- the SYMPTOM, "
+        "freed, and the X-ray pattern does not pay for it -- the SYMPTOM, "
         "recorded because a correction does not ship on an Rwp comparison",
         reference="the same three fits as the row above.  Deliberately a loose "
                   "band: two independently converged fits differ by more than "
@@ -2463,12 +2595,12 @@ CLAIMS: tuple[Claim, ...] = (
         "test_the_refined_wavelength_is_the_solo_cell_disagreement",
         "ndruo_joint", ("prediction",),
         "the headline: the refined wavelength reproduces the cell "
-        "disagreement the two histograms already showed when refined "
+        "disagreement the two patterns already showed when refined "
         "separately -- one number arrived at two independent ways",
         reference="the ratio of the two SOLO cells, computed without freeing "
                   "anything, is a prediction for how far the neutron lambda "
                   "must move.  The 20 % band is the scatter two separately "
-                  "converged single-histogram fits carry, not a tolerance",
+                  "converged single-pattern fits carry, not a tolerance",
         measured="solo cells 10.342905 vs 10.340285 A = +253 ppm; refined "
                  "lambda 1.540400 -> 1.5407972(795) A = +257.9 ppm, agreeing "
                  "to 2 %; the move is 5.0x its own esd; 1.9.0 read "
@@ -2482,22 +2614,22 @@ CLAIMS: tuple[Claim, ...] = (
         "ndruo_joint", ("identity",),
         "the record field this correction ships with: WAVELENGTH_CALIBRATION "
         "fires exactly where a wavelength was refined, carries the ppm as "
-        "Diagnostic.value, and is silent on the held histogram and on a fit "
+        "Diagnostic.value, and is silent on the held pattern and on a fit "
         "that held both",
         reference="floating point (rel=1e-9) between the diagnostic's value "
                   "and the ppm recomputed from the row -- one measurement, two "
                   "surfaces, pinned rather than re-derived",
         measured="one diagnostic, level info, value +257.9 ppm (+257.6 on "
                  "1.9.0), where "
-                 "hist.1.instrument.source.lines.0.wavelength; zero on "
-                 "histogram 0 and zero on the both-held fit",
+                 "pattern.1.instrument.source.lines.0.wavelength; zero on "
+                 "pattern 0 and zero on the both-held fit",
         diagnostics=("WAVELENGTH_CALIBRATION",),
         features=("wavelength", "joint_refinement"),
     ),
     Claim(
         "test_acceptance_wavelength", "test_the_cell_belongs_to_the_synchrotron",
         "ndruo_joint", ("cross_code", "characterisation"),
-        "holding the X-ray wavelength hands the cell to the X-ray histogram "
+        "holding the X-ray wavelength hands the cell to the X-ray pattern "
         "-- the accuracy hierarchy in action -- and the result agrees with the "
         "published combined refinement",
         reference="the X-ray SOLO cell to 5e-6 relative (our own result, the "
@@ -2522,11 +2654,11 @@ CLAIMS: tuple[Claim, ...] = (
         "calibration error' is a choice of what to hold and not a result",
         reference="eq. pos-lambda-cell, which says the two runs are one fit in "
                   "two parameterisations.  Bars: the two ppm figures agree to "
-                  "2 % of the effect, every per-histogram Rwp to 2e-3 relative "
+                  "2 % of the effect, every per-pattern Rwp to 2e-3 relative "
                   "and the shared x(O) to 1e-5 absolute",
         measured="+257.9 ppm holding the X-ray against -256.9 ppm holding the "
                  "neutron -- 0.9 ppm apart on an effect of 258 (0.35 %); both "
-                 "histograms' Rwp agree to 6e-5 relative, x(O) to 1.5e-6.  "
+                 "patterns' Rwp agree to 6e-5 relative, x(O) to 1.5e-6.  "
                  "1.9.0 read +257.6 and -256.7 ppm (0.34 %), Rwp identical to "
                  "5 decimals and x(O) to 1.2e-6",
         features=("wavelength", "joint_refinement"),
@@ -2586,13 +2718,13 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_wavelength", "test_the_fits_render",
         "ndruo_joint", ("ceiling",),
-        "the per-histogram obs/calc/diff renderings exist, so the fit can be "
+        "the per-pattern obs/calc/diff renderings exist, so the fit can be "
         "looked at rather than only summarised",
         reference="existence, not a number -- a ceiling row",
         measured="two PNGs written to tests/output/, mg090_joint_hist0.png and "
                  "mg090_joint_hist1.png",
     ),
-    # ---- Si SRM 640c: the single-histogram refinable wavelength ----------
+    # ---- Si SRM 640c: the single-pattern refinable wavelength ----------
     Claim(
         "test_acceptance_si640c",
         "test_the_protocol_is_sane_and_states_what_differs_from_xnd",
@@ -2939,6 +3071,75 @@ CLAIMS: tuple[Claim, ...] = (
         reference="existence, not a number -- a ceiling row",
         measured="four PNGs to tests/output/si640c_blank_{held,free}[_halo].png",
     ),
+    # ---- the manual background on the same scan (WP-2382) ----
+    # Points clicked on troughs, a natural cubic spline through them.  The
+    # reference curve is the measured-blank arm above (run 4736 at its refined
+    # scale plus three Chebyshev terms), whose level is itself fitted: these
+    # rows verify the manual background and validate nothing (GAPS).
+    Claim(
+        "test_acceptance_si640c",
+        "test_refined_points_across_the_halo_follow_the_measured_blank",
+        "si640c", ("own_result",),
+        "seventeen refined points, six of them across the container halo, "
+        "draw the curve the measured blank draws, and the structural answer "
+        "and its esds are the blank arm's",
+        reference="this package's measured-blank arm on the same channels "
+                  "(run 4736 at its refined scale 0.84 plus three Chebyshev "
+                  "terms), read in 1 deg bins since the blank's own sigma/I is "
+                  "8-17 % a channel.  That curve's level is fitted, so it is "
+                  "another result of this package and not a measurement",
+        measured="1 deg bins: rms 4.41 % over 2-50 deg, every halo bin "
+                 "(2-7 deg) within 8.64 % (bar 10 %), the largest bin 14.8 % "
+                 "at 7-8 deg; Biso 0.42428(442) against 0.42165(426), 0.6 of "
+                 "its esd; lambda +30.67(110) ppm against +30.55(105); "
+                 "Berar-Lelann 3.13 against 2.98.  [dev] venv, win32 x86-64",
+        features=("manual_background",),
+    ),
+    Claim(
+        "test_acceptance_si640c",
+        "test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds",
+        "si640c", ("characterisation", "own_result"),
+        "the curve follows only what the points sample: twelve even points "
+        "pass under the halo, which leaves Biso where it was and widens its "
+        "esd through the serial correlation of the residual",
+        reference="the seventeen-point arm and the measured-blank arm on the "
+                  "same channels; the mechanism is the Berar-Lelann factor "
+                  "each fit reports (Statistics.esd_inflation)",
+        measured="the click aimed at 6.36 deg lands at 7.81 deg, past the "
+                 "(111), so no point lies in the halo; "
+                 "halo bins 23.3 % under at 5 deg, rms 17.3 % against 4.4 %; "
+                 "Biso 0.42267(1935), within its esd of the blank arm; esd "
+                 "4.4x the seventeen-point arm's, Berar-Lelann 11.61 against "
+                 "3.13.  [dev] venv, win32 x86-64",
+        features=("manual_background",),
+    ),
+    Claim(
+        "test_acceptance_si640c",
+        "test_held_clicked_points_are_read_and_none_is_named",
+        "si640c", ("characterisation", "own_result"),
+        "on a sharp synchrotron pattern, held clicked points are named as "
+        "held, each reading sits near zero, and none is named above the data",
+        reference="the held-point reading's own definition (the mean of "
+                  "(obs - calc)/sigma over 21 channels, in standard errors) "
+                  "recomputed from the result's arrays, against the warning's "
+                  "cut of -15; Biso against the measured-blank arm",
+        measured="17 of 17 heights held; the lowest reading -0.8; no "
+                 "BACKGROUND_POINT_ABOVE_DATA; Biso 0.41633(1321) against "
+                 "0.42165(426), 0.4 of its esd; the held curve passes under "
+                 "the halo's crest, which the difference curve shows and no "
+                 "point reading does.  [dev] venv, win32 x86-64",
+        diagnostics=("BACKGROUND_POINTS_HELD", "!BACKGROUND_POINT_ABOVE_DATA"),
+        features=("manual_background",),
+    ),
+    Claim(
+        "test_acceptance_si640c", "test_the_manual_arms_render",
+        "si640c", ("ceiling",),
+        "the three manual arms render, each with the halo window below the "
+        "(111)",
+        reference="existence, not a number -- a ceiling row",
+        measured="six PNGs to tests/output/si640c_manual_{halo,even,held}"
+                 "[_halo].png",
+    ),
     Claim(
         "test_acceptance_si640c", "test_the_fit_renders",
         "si640c", ("ceiling",),
@@ -3036,6 +3237,20 @@ CLAIMS: tuple[Claim, ...] = (
         features=("magnetic_structure",),
     ),
     # ---- SRM 1976a plate: the spherical-harmonics texture against TOPAS --
+    Claim(
+        "test_acceptance_srm1976a_texture",
+        "test_the_result_records_the_range_cut_below_20_degrees",
+        "srm1976a_plate", ("identity", "characterisation"),
+        "the result's fit_range restates the suite's limits (the upper one "
+        "clipped to the scan's end) and reports the stretch below 20 deg with "
+        "its share of the counts and its level at the cut (WP-2075)",
+        reference="the file's own first and last channels and the suite's "
+                  "limits (identity); statistics.n_points; the level at the "
+                  "cut against the fitted channels' median, and no corundum "
+                  "reflection listed below the cut (characterisation)",
+        measured="11793 of 13528 points; below 20 deg: share 0.225, level "
+                 "at the cut 2.80x the fitted median",
+    ),
     Claim(
         "test_acceptance_srm1976a_texture", "test_the_protocol_matches_before_any_number_is_compared",
         "srm1976a_plate", ("cross_code", "ceiling"),
@@ -3222,6 +3437,104 @@ CLAIMS: tuple[Claim, ...] = (
         measured="Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 10)",
         diagnostics=("!RIGID_BODY_MISFIT",),
     ),
+    # ---- acridine form IX: a refined Z-matrix bond length (WP-1814) ----
+    Claim(
+        "test_acceptance_acridine_ix", "test_a_freed_bond_length_lands_where_the_free_atom_control_puts_it",
+        "acridine_ix", ("own_result", "ceiling"),
+        "the molecule as a Z-matrix body over a declared bond tree, with the "
+        "one length C2-C3 free beside the pose, reports that bond where the "
+        "free-atom control puts it, within four esds of the difference; the "
+        "bond's geometry row is the internal and its esd; the ring closure "
+        "C3-C4 moves with it and a bond out of its reach has no esd",
+        reference="the free-atom control fit of the same pattern (Yue's bar "
+                  "for this dataset, 2026-11-05) with the Hausman (1978) esd "
+                  "of a nested difference; the deposit's 1.41(2) A, a "
+                  "restrained TOPAS answer, is a record that asserts nothing",
+        measured="C2-C3 1.4154(113) A in the body, 1.4206(162) A in the "
+                 "control, |delta|/esd 0.44 (bar 4); the deposit 1.41(2) A",
+    ),
+    Claim(
+        "test_acceptance_acridine_ix", "test_a_freed_bond_length_returns_from_a_start_0p3_angstrom_long",
+        "acridine_ix", ("own_result", "ceiling"),
+        "the free C2-C3 length started 0.3 A long (1.7045 A, #1008's "
+        "stretch) returns to where the deposited start puts it",
+        reference="the deposited-start fit of the same pattern under the same "
+                  "protocol",
+        measured="1.4153 A against 1.4154 A, 7e-5 A apart (bar 1e-3 A)",
+        starts=2,
+    ),
+    # ---- IUCr CPD round robin on PbSO4 (Hill 1992): WP-1943 ---------------
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_every_table7_value_lies_inside_the_participants_envelope",
+        "pbso4_rr", ("characterisation", "ceiling"),
+        "a single-radiation refinement from the published single-crystal "
+        "model, neutron and X-ray each, puts every cell edge, coordinate and B "
+        "of Hill's Table 7 inside the participants' range and within 3 spreads "
+        "of their weighted mean",
+        reference="Hill (1992) Table 7 p. 601: the range and the weighted mean "
+                  "of 16 X-ray and 17 neutron refinements; a spread is "
+                  "sigma_ext*sqrt(n) (Table 8), the participants' own standard "
+                  "deviation, so 3 spreads passes a participant-like fit on all "
+                  "19 values with probability ~95 %.  The participants' "
+                  "protocols varied, so the bar is their spread and the "
+                  "comparison is a characterisation, not a validation",
+        measured="neutron 19/19 inside, worst 1.52 spreads (O3 x); X-ray 19/19 "
+                 "inside, worst 1.26 spreads (B O1); bar 3 spreads",
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_the_agreement_indices_are_a_participants",
+        "pbso4_rr", ("ceiling",),
+        "Rwp and GoF of each single-radiation fit inside Table 5's participant "
+        "ranges",
+        measured="neutron Rwp 4.27 % in 2.4-12.3, GoF 2.20 in 1.0-3.1; X-ray "
+                 "Rwp 9.36 % in 8.2-20.0, GoF 1.94 in 1.3-7.4",
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_an_axial_model_raises_the_neutron_cell_towards_the_xray_cell",
+        "pbso4_rr", ("characterisation",),
+        "freeing the FCJ axial model (one SH/L) on the neutron pattern raises "
+        "every cell edge toward, and not past, the X-ray mean cell, while the "
+        "values stay inside the neutron range: Hill's Simpson's-rule finding",
+        reference="Hill (1992) p. 605: the participants who modelled the "
+                  "detector-height asymmetry physically reported larger "
+                  "neutron cells, nearer the X-ray ones; the X-ray mean cell "
+                  "of Table 7 is the ceiling.  The participants' protocols "
+                  "varied, so the bar is their spread and the comparison is a "
+                  "characterisation, not a validation",
+        measured="each edge +0.08 %; b and c then 5.5 spreads above the "
+                 "neutron mean, still inside its range",
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_the_joint_fit_finds_the_wavelength_hill_back_calculated",
+        "pbso4_rr", ("characterisation",),
+        "a joint neutron + X-ray fit with the X-ray wavelength held and the "
+        "neutron one free measures lambda_N inside the band Hill's own cells "
+        "imply, and above the nominal 1.909 A by more than 10 esd",
+        reference="Hill (1992) p. 605 ('closer to 1.912 A'); the band is "
+                  "1.909 * (X-ray mean edge) / (neutron edge) over every "
+                  "neutron edge in Table 7's range, 1.91083-1.91290 A.  The "
+                  "participants' protocols varied, so the bar is their spread "
+                  "and the comparison is a characterisation, not a validation",
+        measured="lambda_N 1.91252(5) A",
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_the_blocked_joint_solve_lands_on_the_dense_answer",
+        "pbso4_rr", ("own_result",),
+        "the same joint neutron + X-ray fit with its Jacobian forced dense and "
+        "forced blocked lands every free parameter within 0.01 esd of the other "
+        "arm, the esds within 1e-3 relative and the same diagnostics, with its "
+        "smallest equilibrated eigenvalue over 1e6 times the pseudo-inverse cut",
+        reference="the dense arm of the same fit (WP-2017 group D): two "
+                  "arithmetic routes of one model, so the bar is a "
+                  "verification of the blocked layout, not of PbSO4",
+        measured="worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp "
+                 "2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11",
+    ),
 )
 
 
@@ -3261,17 +3574,31 @@ START_DEPENDENCE_RULE = 3
 #: The TOF pair read a file and are never evaluated; the fit's refusal of a
 #: flight-time pattern is their fence and is named with them.
 FEATURE_TESTS: dict[str, tuple[str, ...]] = {
+    "manual_background": (
+        "test_background_manual.py::test_the_cubic_rows_are_the_natural_spline_of_the_derivation",
+        "test_background_manual.py::test_a_hundred_percent_step_reproduces_each_height_column",
+        "test_background_manual.py::test_refined_points_recover_the_structure_on_broad_peaks",
+    ),
     "capillary_offsets": (
         "test_capillary_displacement.py::test_eq4_is_the_ray_trace_to_first_order",
         "test_capillary_displacement.py::test_an_injected_displacement_is_recovered_on_both_axes",
     ),
     "tof_calibration": (
         "test_tof_axis.py::test_a_synthetic_bank_converts_back_to_the_d_spacings_it_was_built_from",
-        "test_tof_axis.py::test_fit_refuses_a_tof_pattern_against_a_cw_instrument",
+        "test_tof_refine.py::test_the_engine_recovers_the_generating_bank",
     ),
     "tof_profile": (
         "test_instrument_tof.py::test_the_default_type_three_block_is_read_in_the_manuals_order",
-        "test_tof_axis.py::test_fit_refuses_a_tof_pattern_against_a_cw_instrument",
+        "test_profile_tof.py::test_a_zero_gaussian_width_is_the_pure_exponential_pair",
+        "test_tof_intensity_basis.py::test_leaving_out_the_channel_width_biases_biso_and_costs_rwp",
+    ),
+    "monochromator_box": (
+        "test_monochromator_box.py::test_closed_form_is_the_box_mean_of_the_pseudo_voigt",
+        "test_monochromator_box.py::test_a_planted_box_is_recovered_in_one_stage",
+    ),
+    "exponential_tail": (
+        "test_exponential_tail.py::test_the_kernel_is_the_convolution",
+        "test_exponential_tail.py::test_tail_columns_alone_are_live_and_match_fd",
     ),
     "bragg_intensities": (
         "test_crystallography.py::test_structure_factor_against_reference",
@@ -3322,7 +3649,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "extinction_symbols": (
         "test_extinction_symbol.py::test_the_condition_derivation_is_measured_over_the_whole_table",
-        "test_extinction_symbol.py::test_corundum_returns_the_class_its_certificate_names",
+        "test_extinction_symbol.py::test_corundum_returns_the_class_listing_its_published_group",
     ),
     "derived_geometry": (
         "test_geometry_table.py::test_corundum_matches_the_published_geometry",
@@ -3341,6 +3668,8 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "distortion_modes": (
         "test_distortion_modes.py::test_lamno3_reproduces_table_13",
+        "test_distortion_complex_irrep.py::"
+        "test_knicl3_reproduces_the_printed_amplimodes_decomposition",
     ),
     "subgroup_enumeration": (
         "test_subgroups.py::test_each_published_subgroup_is_present_with_its_transformation",
@@ -3418,7 +3747,7 @@ CLOSING_WINDOW_TOL_DEFAULT = None
 #:   the model.  Neglecting it costs RMS 2.26 → 0.69 wt % on round-robin QPA
 #:   (0.62 on 1.9.0).
 #: * *Anchors survive.*  SRM 660c's cell does not move (4.156882 Å either
-#:   way since WP-1938, 4.156895 Å before).  SRM 676a's certificate-grade c/a moves +30.2 → +30.6 ppm against a
+#:   way since WP-1938, 4.156895 Å before).  Corundum's c/a against SRM 676a's certified ratio moves +30.2 → +30.6 ppm against a
 #:   100 ppm bar — measured for this WP, since WP-0504 never checked it.
 #: * *And Rwp gets **worse*** on corundum, 14.574 → 14.725 %, while the
 #:   physics gets better.  The v0.5 method result once more, now at the level
@@ -3468,6 +3797,27 @@ GAPS: tuple[tuple[str, str], ...] = (
      "19 ppm): outside the band by about one esd.  The residual is a characterised cotTheta/sin2Theta aberration — equatorial "
      "divergence, tube tails, monochromator passband — which is the "
      "fundamental-parameters territory fenced to v2, not a tuning gap."),
+    ("No corundum pattern here is a certified specimen.",
+     "qarr/corundum.prn is the IUCr CPD round robin's corundum, not SRM 676a, "
+     "and NIST publishes no 676a pattern.  The four rows that compared it "
+     "with the 676a certified cell were tiered `certificate` until "
+     "2026-12-08; they now record drift against another specimen and claim "
+     "no accuracy (WP-2308).  SRM 660c is the absolute lab cell anchor.  "
+     "What would close it: a measured pattern of SRM 676a itself."),
+    ("The extinction screen is not yet validated.",
+     "Each real pattern its screen runs on has a space group published from "
+     "a single-crystal study of another specimen.  Corundum, R -3 c (Lewis, "
+     "Schwarzenbach & Flack 1982): the answer `R - c -` lists it beside "
+     "R 3 c.  NAC, I 21 3 (Courbion & Ferey 1988): one of the six groups of "
+     "`I - - -`.  Fluorapatite, P 63/m (Hughes, Cameron & Crowley 1989): the "
+     "screen abstains, and its leading class `P 63 - -` lists it.  PbSO4, "
+     "Pnma (Miyake et al. 1978): the screen abstains, its leading class "
+     "`P c - a` excludes the group and the runner-up `P c - n` lists it.  A "
+     "group from another specimen is not an independent measurement under "
+     "Rule 2 (ruled 2026-12-08, WP-2308), and all four patterns are "
+     "development data.  What would close it: a pattern whose own specimen's "
+     "space group was determined by another probe, such as a single crystal "
+     "from the same batch."),
     ("GoF does not reach 1 on lab data and should not be expected to.",
      "Cline et al. (2015) put the floor for analytical-PSF fits on this "
      "instrument class at 1.5-1.9; FPA reaches 1.08.  Measured 1.63 on "
@@ -3516,6 +3866,14 @@ GAPS: tuple[tuple[str, str], ...] = (
      "stops a red push landing on main today.  Every number in this document "
      "was produced by a green tree, but the enforcement that would keep it "
      "that way arrives with the v1.0 release (WP-1003)."),
+    ("The manual background is not yet validated.",
+     "Its real-data rows compare it with the measured-blank arm on SRM 640c "
+     "(WP-2382), and that arm's level is fitted: the blank's scale (0.84) "
+     "and three Chebyshev terms.  So they verify the curve against another "
+     "of this package's backgrounds.  What would close it: a background "
+     "known without a refinement, such as an empty-container scan at the "
+     "specimen scan's own monitor count with the specimen's transmission "
+     "measured, so that its scale is computed rather than fitted."),
 )
 
 
@@ -3558,7 +3916,7 @@ SUITE_INTROS: dict[str, str] = {
         "reflections is where that changes, and LaB6 is not one."
     ),
     "test_acceptance_lab6_cbn": (
-        "Two-phase QPA on an APS 11-BM histogram of NIST SRM 660b LaB6 mixed "
+        "Two-phase QPA on an APS 11-BM pattern of NIST SRM 660b LaB6 mixed "
         "with cubic BN, with the standard's certified cell held so the second "
         "phase's is measurable against it.  There is no weighed composition, "
         "so every row here is cross-code against TOPAS, bounded by the "
@@ -3596,8 +3954,11 @@ SUITE_INTROS: dict[str, str] = {
         "measurement, refined against the cell recomputed for this dataset's "
         "temperature block.",
     "test_acceptance_srm676a":
-        "The second absolute anchor, and the sharper one — but only on the "
-        "axial ratio, where the lab d-scale systematic cancels.",
+        "A lab corundum cell set beside SRM 676a's certified cell, which was "
+        "certified for another specimen: the drift is recorded and no "
+        "accuracy is claimed (WP-2308).  What the suite characterises is the "
+        "offset's shape, the same on both axes, so a lab d-scale systematic "
+        "rather than a structural error.",
     "test_acceptance_fap":
         "The one cross-code comparison. GSAS-II's converged fluorapatite "
         "tutorial, with its protocol mirrored parameter for parameter.",
@@ -3610,6 +3971,22 @@ SUITE_INTROS: dict[str, str] = {
     "test_acceptance_nac":
         "The synchrotron vertical slice, and the FitReport's impurity claim: "
         "CaF2 is found from unmatched peaks rather than declared.",
+    "test_acceptance_pbso4_round_robin": (
+        "WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the "
+        "**inter-laboratory reference** for refined parameters.  Both "
+        "round-robin patterns, read from the vendored GSAS-II project through "
+        "the gsas2_gpx pattern reader, are refined from the published "
+        "single-crystal model under a protocol frozen in the module docstring, "
+        "and every cell edge, coordinate and B is asserted against the "
+        "envelope the 16 X-ray and 17 neutron refinements bracket: inside "
+        "their range and within 3 of their own standard deviations of their "
+        "mean.  Two of Hill's qualitative findings ride on top: a physical "
+        "axial model raises the neutron cell toward the X-ray cell, and a "
+        "joint fit measures the neutron wavelength above the nominal 1.909 A, "
+        "where Hill's cells put it.  No esd is compared with the spread: "
+        "Hill's spread is one dataset refined many ways, not replicate "
+        "measurements."
+    ),
     "test_acceptance_qpa_roundrobin":
         "Quantitative phase analysis against weighed truth, at tolerances "
         "referenced to what the round robin's participants achieved.",
@@ -3629,7 +4006,7 @@ SUITE_INTROS: dict[str, str] = {
         "result — an improvement both statistical tests bless and the "
         "physics rejects.",
     "test_acceptance_si640c":
-        "The single-histogram refinable wavelength, on NIST SRM 640c silicon "
+        "The single-pattern refinable wavelength, on NIST SRM 640c silicon "
         "at APS 11-BM, against an independent XND 1.42 refinement of the same "
         "scan.  Holding the certified cell is what makes a free lambda a "
         "measurement of the monochromator's calibration error, and the fit "
@@ -3642,11 +4019,11 @@ SUITE_INTROS: dict[str, str] = {
         "where the two codes model the same physics, and the residual is "
         "named rather than tuned away.",
     "test_acceptance_wavelength":
-        "A parameter that is exactly degenerate in one histogram and "
-        "measurable in several, on the two histograms of a published combined "
+        "A parameter that is exactly degenerate in one pattern and "
+        "measurable in several, on the two patterns of a published combined "
         "refinement whose stated method is precisely that. The bar worth "
         "reading is the third row: the refined wavelength reproduces, to 2 %, "
-        "the cell disagreement the two histograms already showed when refined "
+        "the cell disagreement the two patterns already showed when refined "
         "separately — a prediction made without freeing anything. The fourth "
         "adds the check that keeps it honest, which is that holding the other "
         "end measures the same ratio with the opposite sign.",
@@ -3827,7 +4204,7 @@ def render_markdown() -> str:
       "wavelength, both already in the model. Neglecting it\ncosts RMS 2.26 "
       "-> 0.69 wt % on round-robin QPA (0.62 on 1.9.0).\n")
     w("**The anchors survive.** SRM 660c's cell does not move (4.156882 A "
-      "either way since WP-1938, 4.156895 A before).\nSRM 676a's certificate-grade c/a moves +30.2 -> +30.6 "
+      "either way since WP-1938, 4.156895 A before).\nCorundum's c/a against SRM 676a's certified ratio moves +30.2 -> +30.6 "
       "ppm against a 100 ppm bar —\nmeasured for this WP, since WP-0504 never "
       "checked it. And Rwp on corundum gets\n*worse*, 14.574 -> 14.725 %, "
       "while the physics gets better: the rule at the top of\nthis document, "
@@ -3871,5 +4248,5 @@ if __name__ == "__main__":  # pragma: no cover - regeneration entry point
     import pathlib
 
     target = pathlib.Path(__file__).resolve().parents[1] / "docs" / "VALIDATION.md"
-    target.write_text(render_markdown(), encoding="utf-8")
+    target.write_text(render_markdown(), encoding="utf-8", newline="\n")
     print(f"wrote {target} ({len(CLAIMS)} claims, {len(TIERS)} tiers)")

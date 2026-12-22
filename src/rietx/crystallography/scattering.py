@@ -168,7 +168,7 @@ def xray_scatterer(species: str) -> str:
     read as ``H``, while a charge is kept, since it is the charge that changes
     f₀. It is the mirror of ``neutron.normalize_species``, which keeps the mass
     number and drops the charge (issue #552: without it a deuterated structure
-    could not go on an X-ray histogram, nor into a joint X-ray + neutron fit).
+    could not go on an X-ray pattern, nor into a joint X-ray + neutron fit).
     A mass number is dropped only where it names a nuclide the neutron table
     carries, so the two radiations accept the same isotope labels and a
     malformed ``"1Cu"`` still fails as it always did. Anything that is not an
@@ -363,6 +363,10 @@ def written_neutral_diagnostics(structure, *, code: str, program: str) -> list:
     for fallback, written, where in found.values():
         sign = "+" if fallback.charge > 0 else "-"
         ion = f"{fallback.element}{abs(fallback.charge)}{sign}"
+        # the export dialog's line (WP-2378): the file states the atom rietx
+        # computes, so only the ion's name is lost
+        from ..io.projects.export_loss import record
+        record(where, f"Ion {ion}", f"as neutral {written}")
         out.append(Diagnostic(
             level="warning", code=code, where=where, value=fallback.delta_frac,
             message=(

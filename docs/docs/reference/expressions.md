@@ -12,8 +12,9 @@ Two calls take one.
 The grammar is rietx's own.
 It reads no TOPAS or GSAS-II file, and a translation from either program's spelling is in [Switching](../switching/index.md).
 
-The grammar has a version, and this page describes version 2.
+The grammar has a version, and this page describes version 3.
 Version 2 added `orbit_mean` and `harmonic`, which read a reflection.
+Version 3 added a call to a table by its name, inside a peak equation ({ref}`expr-tables`).
 A change to what an expression means, or to what is accepted, moves the version.
 
 ## Numbers and names
@@ -91,10 +92,28 @@ Anywhere else, such as in a tie or a `ParametricEquation`, the expression is ref
 | `orbit_mean(x)` | the mean of `x` over the images of the reflection's Laue orbit | the mean of the derivatives |
 | `harmonic(l, n)` | the symmetrised spherical harmonic $K_l^n$ of the reflection's direction, with `l` and `n` integer literals | none: it reads no coefficient |
 
+(expr-tables)=
+### Tables
+
+A peak equation may call a table of one variable by its name, as in `G(two_theta)`.
+The table is an `rx.Table1D`, held in the `tables` of the instrument or phase that holds the equation.
+Each node is larger than the one before, and the table has one value per node.
+
+| Call | Value | Derivative used |
+|---|---|---|
+| `G(x)`, for a table `G` | the straight line through the two nodes either side of x, and the end value outside the nodes | the slope of the segment x falls in, and 0 outside the nodes |
+
+At a node the derivative is the slope of the segment to its right.
+At the last node it is the slope of the last segment.
+The argument is any expression, a call to the same table or another included, so `G(x + G(x) / 100)` reads G at a displaced angle.
+
+The call takes one argument, and a table name is not one of the function names above.
+Anywhere but a peak equation, such as a tie or a `ParametricEquation`, a table call is an unknown function, code `unknown_function`.
+
 ## Conditions
 
 A condition is a comparison, or comparisons joined by `and`, `or` and `not`.
-A condition appears only as the first argument of `if`.
+A condition appears as the first argument of `if`, and alone as a parametric equation's `where`, the subset it applies to ([Parametric conditions and globs](parametric-spellings.md#a-subset-by-condition)).
 An expression whose value is a condition is refused, because an equation's value is a number.
 
 A condition carries no derivative.
@@ -120,6 +139,7 @@ Each refusal names the place in the text with a caret, and gives the error code 
 An expression is at most 4096 characters long, and nests at most 64 levels deep (`too_long`, `too_deep`).
 A chain such as `x1 + x2 + … + x65` counts one level per term, so a sum of more than 64 terms is grouped in parentheses or split into intermediate equations.
 A name with no value when the expression is evaluated is `unbound`, and the message suggests the nearest bound name.
+A table named without a call, as in `G + 1`, is such a name.
 
 ## Evaluation
 
@@ -151,6 +171,7 @@ So `x^2` has the derivative 2x for negative x, where ln x is undefined.
 Every evaluator in rietx answers every row of this table, on the `numpy`, `jax` and `torch` backends.
 A number matches to a relative 10⁻¹³, and `inf` and NaN match exactly.
 An error row expects the code shown.
+A binding written `G=[0 1 2 : 0 10 40]` is a table with nodes 0, 1 and 2 and values 0, 10 and 40.
 The expected values were computed with `mpmath` at 50 digits, independently of rietx.
 
 The table is the test: `tests/test_expression.py` reads it from this page.
@@ -208,6 +229,17 @@ The table is the test: `tests/test_expression.py` reads it from this page.
 | `debye(-30)` | none | 15.05483113556151 |
 | `orbit_mean(x)` | x=1 | error: `unbound` |
 | `harmonic(4, 0)` | none | error: `unbound` |
+| `G(0.5)` | G=[0 1 2 : 0 10 40] | 5.0 |
+| `G(1.5)` | G=[0 1 2 : 0 10 40] | 25.0 |
+| `G(1)` | G=[0 1 2 : 0 10 40] | 10.0 |
+| `G(-3)` | G=[0 1 2 : 0 10 40] | 0.0 |
+| `G(7)` | G=[0 1 2 : 0 10 40] | 40.0 |
+| `G(x + G(x) / 100)` | x=0.5, G=[0 1 2 : 0 10 40] | 5.5 |
+| `G(x) * H(x)` | x=1.5, G=[0 1 2 : 0 10 40], H=[1 3 : 2 4] | 62.5 |
+| `G(x)` | x=1 | error: `unknown_function` |
+| `G(1, 2)` | G=[0 1 2 : 0 10 40] | error: `arity` |
+| `G(x > 1)` | x=2, G=[0 1 2 : 0 10 40] | error: `type` |
+| `G + 1` | G=[0 1 2 : 0 10 40] | error: `unbound` |
 | `zero_a + grad / (exp(theta / T) - 1)` | zero_a=7.29, grad=1e-5, theta=150, T=300 | 7.290015414940825 |
 | `a * (1 - T / Tc) ^ beta` | a=2, T=100, Tc=300, beta=0.3 | 1.7709349865911121 |
 | `x^y^z` | x=1, y=2, z=3 | error: `power_chain` |

@@ -20,7 +20,8 @@ rietx's plan decides which parameters refine in each stage, so a flag set by han
 
 FullProf marks a refined parameter with a codeword, a number on the line under the values.
 Two values carrying the same number follow one refined parameter, and a minus sign reverses the sign, so `11.00` and `-11.00` on two magnetic atoms are an antiferromagnetic pair.
-rietx's writer gives every free parameter its own number and never writes a shared one.
+rietx's writer gives every free parameter its own number.
+A value the space group ties to a free parameter shares that parameter's number.
 Here the fluorapatite structure is written with the lattice parameters a and c, the scale, one displacement parameter and one coordinate flagged.
 The lines that carry no codeword are elided, and each number is cut to six significant figures:
 
@@ -39,14 +40,14 @@ O7 O 0.33951 0.258126 0.070641 0.530037 1.0
 31.0 0.0 0.0 0.0 0.0 0.0
 ...
 9.3717 9.3717 6.8859 90.0 90.0 120.0
-41.0 0.0 51.0 0.0 0.0 0.0
+41.0 41.0 51.0 0.0 0.0 0.0
 ```
 
 Each atom's second line holds the codewords for its x, y, z, B and occupancy.
 `11.0` frees the B of Ca1, `21.0` the z of O7, `31.0` the scale, and `41.0` and `51.0` the lattice parameters a and c.
-The parameter b has no codeword.
-FullProf applies the cell constraints of the Laue class itself.
-Run on this file, FullProf 8.20 (February 2025) reports `Cell constraints according to Laue symmetry: 6/m` and gives b and γ the codeword of a.
+The parameter b carries the codeword of a, because the hexagonal cell ties b to a.
+FullProf applies the cell constraints of the Laue class itself as well.
+Run on a file that gave b no codeword, FullProf 8.20 (February 2025) reports `Cell constraints according to Laue symmetry: 6/m` and gives b and γ the codeword of a.
 Files written by hand often give a and b the same codeword, and the reader accepts both forms.
 The reader maps the file back to the same free set:
 
@@ -95,7 +96,7 @@ FullProf prints SCOR, the Bérar-Lelann factor for serially correlated residuals
 rietx multiplies every esd by the same correction, and `RefinedParameter.stderr_uncorrected` holds each esd without it.
 So compare a FullProf esd with `stderr_uncorrected`, or a FullProf esd times its SCOR with `stderr`.
 On FullProf's fit of the PbSO<sub>4</sub> round-robin pattern, rietx's formula gives a factor 4 % above FullProf's SCOR.
-[Estimation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation) says why rietx applies the factor and what each program reports.
+[Esds and intervals](../theory/esds.md#esds-and-the-bérar-lelann-inflation) says why rietx applies the factor and what each program reports.
 
 ### The species follow the radiation
 
@@ -121,10 +122,11 @@ A `.pcr` is positional and has no keyword to find its place again from, so the r
 The reader refuses these by name:
 
 - an anisotropic displacement block, because the conversion needs a convention no file settles, and a wrong factor of 2 is a wrong Debye–Waller factor;
-- an occupancy column that does not reduce;
+- an occupancy column whose sites differ by 0.5 % or more;
 - a refined value whose codeword is missing, because the file does not say whether FullProf refined it;
 - a magnetic phase that does not map onto a nuclear one.
 
+A smaller difference is read as fully occupied. `FULLPROF_OCCUPANCY_UNEQUAL` warns of one that the printed digits do not explain.
 A magnetic phase that does map is read as the moments of its nuclear phase, and reported as `FULLPROF_MAGNETIC_PHASE_READ`.
 `to_structure(nuclear_only=True)` declares that you want the nuclear phases alone.
 `rx.write_fullprof_pcr` writes a nuclear structure back, and refuses an anisotropic site, a magnetic phase and a propagation vector.

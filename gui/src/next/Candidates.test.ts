@@ -30,7 +30,7 @@ const cand = (a: number, c: number, over: Partial<Candidate> = {}): Candidate =>
   lattice_group: "P6/mmm", volume: 0.866 * a * a * c, n_indexed: 18, n_lines: 20,
   fom: [{ name: "m20", value: 41.25, n_lines: 20, blind_spot: "" }], found_by: ["svd"],
   confidence: "low", confidence_caveats: [], ambiguity: [],
-  lebail: { rwp: 0.183, predicted_but_absent: 34, n_reflections: 200, status: "ok",
+  pawley: { rwp: 0.183, predicted_but_absent: 34, n_reflections: 200, status: "ok",
             absent_source: "line_screen", n_lines_screened: 189 },
   diagnostics: [], ...over,
 });
@@ -143,6 +143,19 @@ describe("the Index step", () => {
     expect(index).toHaveBeenCalled();
   });
 
+  it("names the engines in words, and turns one off by its name (WP-2249)", async () => {
+    doc = { indexing: indexing() };
+    const corpus = { indexing_engines: { svd: { title: "SVD", description: "", unit: null,
+      default: null, typical: null, anchor: null, label: "SVD" } } };
+    await boot({ corpus });
+    const engines = [...document.querySelectorAll("[aria-label='Engines'] button")];
+    // a name the corpus does not describe still prints, as its name
+    expect(engines.map(text)).toEqual(["dichotomy", "SVD"]);
+    (engines[1] as HTMLElement).click();
+    await settle();
+    expect(patchProject.mock.calls.at(-1)![0].indexing.engines).toEqual(["dichotomy"]);
+  });
+
   it("shows each system's state and the cells found so far while the search runs, with Stop", async () => {
     doc = { indexing: indexing() };
     await boot({ busy: true, run: { state: "running", run: { kind: "index", stage: "hexagonal",
@@ -156,7 +169,7 @@ describe("the Index step", () => {
     flushSync();
     expect(sys()[0]).toBe("cubic searched");
     expect(text(document.querySelector("table.found td"))).toBe("a = 4.1000 Å");
-    expect(text(document.querySelector(".foot .why"))).toMatch(/^0:1\d elapsed · about 1:4\d left$/);
+    expect(text(document.querySelector(".foot .why"))).toMatch(/^0:1\d elapsed, about 1:4\d left$/);
     expect(button("Stop").classList.contains("ghost")).toBe(true);
   });
 
@@ -208,6 +221,40 @@ describe("the Index step", () => {
     expect(button("Index again").classList.contains("ghost")).toBe(true);
   });
 
+  it("hands up a hovered row's lines, once per row, and none when the pointer leaves (WP-2378)", async () => {
+    doc = { indexing: indexing() };
+    answer = answered;
+    const hovered: any[] = [];
+    await boot({ onhover: (c: any) => hovered.push(c) });
+    const rows = [...document.querySelectorAll<HTMLElement>("table.cands tbody tr")];
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#2", two_theta: [11, 20] });
+    rows[1].dispatchEvent(new PointerEvent("pointerleave"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    // the click after a hover draws the same lines, asked for once
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    rows[1].click();
+    await settle();
+    expect(drawn.at(-1)).toMatchObject({ label: "#2" });
+    expect(candidateTicks).toHaveBeenCalledTimes(1);
+    // a failed fetch is not remembered: the next hover asks again
+    candidateTicks.mockRejectedValueOnce(new Error("offline"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    rows[0].dispatchEvent(new PointerEvent("pointerleave"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#1" });
+    expect(candidateTicks).toHaveBeenCalledTimes(3);
+    // the table going takes its hover with it
+    unmount(app);
+    app = null;
+    expect(hovered.at(-1)).toBeNull();
+  });
+
   it("says what the run asked for, whatever the form says after it", async () => {
     doc = { indexing: indexing() };
     await boot();
@@ -242,9 +289,18 @@ describe("the Judge step", () => {
     doc = { indexing: indexing() };
     answer = { ...answered, refuting_caveats: ["validation_failed"],
       result: { ...answered.result, candidates: [cand(9.375, 6.89, {
-        cell_esd: [0.0006, 0, 0.0008], confidence_caveats: ["validation_failed", "zero_shift_assumed"] }),
+        cell_esd: [0.0006, 0, 0.0008],
+        confidence_caveats: ["validation_failed", "shift_allowance_assumed"] }),
         cand(9.375, 6.89)] } };
-    await boot({ step: 3 });
+    // the words are rietx.help's labels, never the code's names (WP-2249)
+    const words = (label: string) => ({ title: label, description: "", unit: null, default: null,
+                                        typical: null, anchor: null, label });
+    const corpus = {
+      indexing_caveats: { validation_failed: words("whole-pattern check failed"),
+                          shift_allowance_assumed: words("zero shift not measured") },
+      indexing_engines: { svd: words("SVD") },
+    };
+    await boot({ step: 3, corpus });
     app.judge(0);
     await settle();
     expect(text(document.querySelector(".cellline"))).toBe("a = 9.3750(6), c = 6.8900(8) Å, V = 524.4 Å³");
@@ -252,15 +308,20 @@ describe("the Judge step", () => {
     expect(document.querySelector(".relline")!.textContent).toBe(" ");
     // a refuting caveat in the danger colour, a capping one plain
     const cav = [...document.querySelectorAll(".caveats > span")];
-    expect(cav.map(text)).toEqual(["validation failed", "zero shift assumed"]);
-    expect(text(document.querySelector(".caveats"))).toBe("validation failed, zero shift assumed");
+    expect(cav.map(text)).toEqual(["whole-pattern check failed", "zero shift not measured"]);
+    expect(text(document.querySelector(".caveats"))).toBe("whole-pattern check failed, zero shift not measured");
+    const dts = [...document.querySelectorAll(".steppane:not(.gone) dt")];
+    expect(text(dts.find((d) => text(d) === "Found by")!.nextElementSibling)).toBe("SVD");
+    // and the grade beside Adopt says the same words
+    expect(text(document.querySelector(".foot .why"))).toBe(
+      "Grade low: whole-pattern check failed, zero shift not measured");
     expect(cav.map((e) => e.classList.contains("bad"))).toEqual([true, false]);
     // the check is named by the mode it ran: a record with none predates
     // WP-2011's Pawley check
     const heads = () => [...document.querySelectorAll(".steppane:not(.gone) h3")].map(text);
     expect(heads()).toContain("Le Bail check");
     answer = { ...answer, result: { ...answer.result, candidates: answer.result.candidates.map(
-      (c: any) => ({ ...c, lebail: { ...c.lebail, mode: "pawley" } })) } };
+      (c: any) => ({ ...c, pawley: { ...c.pawley, mode: "pawley" } })) } };
     app.ran("index");
     await settle();
     app.judge(0);
@@ -304,6 +365,46 @@ describe("the Judge step", () => {
     expect(adoptCandidate).toHaveBeenCalledWith(0, "P 63", "pawley");
     expect(said.at(-1)).toContain("structure_from_candidate(result.candidates[0]");
     expect(adopted).toEqual([1]);
+  });
+
+  it("says a failed check counted nothing, in its panel and its table row", async () => {
+    // WP-2329: a check whose fit raised carries null counts and an infinite
+    // Rwp, which the page used to show as "Infinity %" and "0 of 0"
+    doc = { indexing: indexing() };
+    const failed = { rwp: Infinity, predicted_but_absent: null, unmatched_observed: null,
+      n_reflections: 0, status: "failed", mode: "pawley" as const,
+      diagnostics: [{ level: "warning", code: "INDEX_VALIDATION_FAILED",
+        message: "The Pawley validation of cubic P m -3 m raised ValueError." }] };
+    answer = { ...answered, result: { ...answered.result, candidates: [
+      cand(9.375, 6.89, { pawley: failed }), cand(9.375, 6.89)] } };
+    await boot({ step: 3 });
+    app.judge(0);
+    await settle();
+    const pane = document.querySelector(".steppane:not(.gone)")!;
+    expect(text(pane)).toContain("The whole-pattern fit failed, so nothing was checked.");
+    // why it failed is the check's own note, which the cell's notes lack
+    expect(text(pane)).toContain("raised ValueError");
+    expect(text(pane)).not.toContain("Infinity");
+    const row = document.querySelectorAll("table.cands tbody tr")[0];
+    expect(text(row)).not.toContain("Infinity");
+    expect(text(row)).not.toMatch(/\b0 of 0\b/);
+  });
+
+  it("leads each note on a cell with its own level's word, so an error never says Warning", async () => {
+    // WP-2253: an error was drawn in the error's ink under the word "Warning."
+    doc = { indexing: indexing() };
+    const notes = [
+      { level: "info", code: "CELL_NOTE", message: "Two lines sit at a shoulder." },
+      { level: "warning", code: "CELL_WARN", message: "The cell's volume is large." },
+      { level: "error", code: "CELL_FAIL", message: "The cell leaves a line unindexed." }];
+    answer = { ...answered, result: { ...answered.result, candidates: [
+      cand(9.375, 6.89, { diagnostics: notes }), cand(9.375, 6.89)] } };
+    await boot({ step: 3 });
+    app.judge(0);
+    await settle();
+    const words = [...document.querySelectorAll(".steppane:not(.gone) details.notes .dg .lvl")]
+      .map((el) => [el.getAttribute("data-level"), text(el)]);
+    expect(words).toEqual([["info", "Note."], ["warning", "Warning."], ["error", "Error."]]);
   });
 
   it("drops a pending Adopt when Index chooses another candidate", async () => {

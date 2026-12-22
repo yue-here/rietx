@@ -52,6 +52,9 @@ Run the session-start ritual. The SessionStart hook's report
    `status` for the whole picture. It answers in two parts, because a clash
    comes from two directions.
 
+   It also prints whether the slow suite is green on `main`, which a merge no
+   longer proves first (WP-2413). A red line says what to do.
+
    **This machine's worktrees.** One row each: `held` means a live `claude`
    session is sitting in that tree now, `dormant` means the tree and branch
    exist with nobody in them, `→` marks this session's own. Closed WPs whose
@@ -61,7 +64,9 @@ Run the session-start ritual. The SessionStart hook's report
    **A held WP is taken**: two sessions on one WP duplicate hours of work and
    discover it at handover, so pick another or ask the user. A **dormant** one
    is the opposite and is often what you want — unfinished work with a branch
-   to continue, resumed by giving `EnterWorktree` that tree's name.
+   to continue, resumed by giving `EnterWorktree` that tree's name. A row
+   reading **`unknown`** is a machine whose `ps` cannot list sessions
+   (Windows): ask the user before resuming that tree (WP-2385).
 
    **A row reading `held by ghostshift <owner>` is a runner** of ghostshift,
    the claude-config skill that works WPs unattended. A runner has no session
@@ -136,6 +141,9 @@ Run the session-start ritual. The SessionStart hook's report
      no hook.
    - `git push origin HEAD` and `gh pr create --draft --title "WP-NNNN: <the
      WP's title>"`, body one line saying what you are starting.
+
+   **In a cloud session this step is the user's explicit request for that draft PR**,
+   since the platform opens none unasked (ruled 2026-12-15).
 
    **It is a draft of the real PR, never a second one.** `/wp-handover` step 11
    edits this same PR and marks it ready, so claiming early costs nothing at the
@@ -273,7 +281,9 @@ Run the session-start ritual. The SessionStart hook's report
    § Rules, 1). A WP filed before 2026-10-19 that plans one has no tier line
    in its Context; write the template's line there first (`docs/wp/TEMPLATE.md`,
    "The tier of each rule this WP adds"). Do not pause for the maintainer.
-   The judge still decides at handover (`/wp-handover` step 7).
+   The judge still decides at handover (`/wp-handover` step 7). Any other
+   call the item raises goes through the decision funnel in `docs/rulings.md`,
+   which lists his standing rulings and the triggers this project adds.
 
    Say the trigger out loud too, because `/wp-handover` is missed by drifting
    past it rather than by deciding against it. Run it when **any** of these

@@ -4,7 +4,7 @@ This page lists the names rietx uses besides its parameters, plans, diagnostic c
 
 The entries are generated from `rietx.help`, the one place each is written.
 The GUI puts the same sentence beside the same control, so this page and a tooltip cannot disagree.
-Parameters are on the [parameter map](parameters.md) and the [instrument parameter map](parameters-instrument.md), plans on [Plan presets](plans.md), diagnostic codes on [Diagnostic codes](diagnostics.md) and result fields on [Result fields](result-fields.md).
+Parameters are on the [parameter map](parameters.md) and the [instrument parameter map](parameters-instrument.md), plans on [Plan presets](plans.md), diagnostic codes on [Diagnostic codes](diagnostics.md) and result fields on [Result fields](result-fields.md) and [Series result fields](result-fields-series.md).
 
 ## Looking one up in code
 
@@ -54,7 +54,7 @@ print(registry["peak_flags"]["axial_tail"]["title"])
 ```
 
 ```text
-['cell_relations', 'diagnostics', 'instrument_fields', 'parameters', 'peak_flags', 'peak_origins', 'plans', 'reader_options', 'result_fields', 'search_fields', 'stage_fields']
+['cell_relations', 'diagnostics', 'indexing_caveats', 'indexing_engines', 'instrument_fields', 'parameters', 'peak_flags', 'peak_origins', 'plans', 'reader_options', 'result_fields', 'search_fields', 'stage_fields']
 Possibly a stronger line's axial tail
 ```
 

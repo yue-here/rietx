@@ -1,6 +1,6 @@
 # WP-2075 — The result records its fit range, and what lies outside it
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-15 — tasks 1-4, 6 and 7 landed in PR #1480; task 5 (only if ruled) and the window keyword task are left
 Track: What fires, and what stays silent
 Depends on: — (2005 soft: `LOW_ANGLE_UNMODELLED`'s retext points at this field)
 Priority: P3 2026-10-31 — a fact the result says less about than it could: the caller chose the cut, but after it nothing in the result says a cut happened or what it removed (42 % of the counts on the issue's planted case, 22.5 % on SRM 1976a)
@@ -64,7 +64,124 @@ chunk 2 is computed there.
 
 ### Inherited
 
-(none)
+- **2026-12-22, from the issue triage: #2488, excluding half a pattern changes no diagnostic.**
+  mustachefeeling reports an agent that masked sample-environment lines it could have fitted. The
+  mask took half the channels and half of a reflection that separates two magnetic models. The
+  issue is marked for discussion. **Nothing below is decided, and option 1 reopens this WP's
+  non-goal** ("any new diagnostic code").
+
+  *Reproduced at `d3ee6cddd`* (macOS arm64, `[dev]`) on `gsas2_bt1_lamno3_50K.gsas`, the nuclear
+  fit of `test_acceptance_magnetic_lamno3.py`. The issue does not give its eleven 6° cuts, so
+  these are eleven of our own (22-28° and every 11.6° after).
+
+  | | test's own cut | with eleven 6° cuts | limits 6-70° |
+  |---|---|---|---|
+  | channels fitted of 3296 | 2984 | 1654 | 1264 |
+  | file's counts outside | 12.9 % | 54.9 % | 59.5 % |
+  | reflections listed inside the cuts | 0 | 205 | 0 |
+  | reflections listed past the range ends | 8 | 8 | 4 |
+  | `usable`; diagnostics naming an exclusion | True; none | True; none | True; none |
+
+  The first two columns carry the same six diagnostics. `summary()` prints the excluded regions
+  and the share of counts, and does not say that a cut covers a reflection.
+
+  *What the numbers say about option 1.* Its trigger, a reflection inside a cut, is a fact with no
+  tuned number. It does not separate a bad mask from a good one.
+  `test_acceptance_extra_peaks.py` masks two holder lines on LaB6. The masks cover (111) and (200),
+  18.9 % of the counts, and that file's docstring puts the cell 0.6 ppm from the clean fit's.
+  Option 1 would fire there. It also
+  cannot see a cut made by `two_theta_limits`: past a range end the record lists only the
+  reflections the model generated (4 here), which is #1481 item 2.
+
+  *Practice.* The powder CIF dictionary defines `_pd_proc.info_excluded_regions` as the excluded
+  regions "along with a justification of why the data points were not used"
+  (`tests/data/cif_dictionaries/cif_pd.dic`). rietx's writer gives the regions and no reason. How
+  TOPAS, GSAS-II and FullProf treat a reason was not checked.
+
+  *Options, which combine:*
+  - **0. No change.** The record and the two printed lines stay as they are.
+  - **0b. The printed line says it.** `FitRange.line()` adds how many reflections lie inside the
+    cuts. No code, no level, no stored field. It follows the ruling of 2026-10-23 (a number is a
+    field, and a diagnostic fires only where it tells one fit from another). An agent that reads
+    only `diagnostics` still misses it.
+  - **1. A diagnostic where a cut covers a reflection**, info or warning. An agent sees it. It
+    fires on legitimate masks too, as above. A version that fires past some share of the counts or
+    reflections is a thresholded verdict, a trigger of Yue's. No share is proposed here.
+  - **2. A reason on each region**, optional or required. It matches the CIF item, and the writer
+    could then fill it. It changes a stored field (`ProjectDoc.excluded_regions`, plain pairs) and
+    `PatternData`, so it is Yue's. Required, it stops every caller who works by hand.
+  - **3. A ranking says what the mask hid**: how far the rivals' calculated patterns differ inside
+    the cuts against outside. For `solve_magnetic` this is Mike's call. `compare_freed` is general.
+    It answers the case that happened, and nothing has been measured.
+  - **4. The skill row 8.23**, which offers declaring a line and masking it as equals. WP-2008 owns
+    the skill's rows, and the ruling of 2026-12-09 prefers removing text to adding it.
+
+  *Who decides.* Options 1 and 2 go to Yue: a new default diagnostic for every user, and a stored
+  format. Lean, not settled: 0b now, 2 as an optional reason, and 3 measured before it is built.
+  The crux is whether a warning that also fires on good masks is worth an agent's attention.
+  Priority unchanged: the record is right and says less than it could.
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): PR #1480's fit-range code has 14 results no fast
+  test checks, and one message.** WP-2374 planted small errors, one at a time, in the lines
+  PR #1480 wrote and ran every fast test that executes each line. Each error below changes a
+  result or a message, and no test fails. These are missing tests: no defect was found in
+  the code. The judge's reading of each, and the test that would catch it, are in
+  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
+  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
+  there and none is caught by a test changed since (how: WP-2374's handover entry of that
+  date).
+  - `_pv_cdf` (`report/fit_range.py` lines 175-180; faults 1480-01, -02, -04, -05, -06, -08,
+    -09, -11, -13, -14, -18). One test reads its output,
+    `test_c8_half_of_420_is_outside_at_its_centre_and_more_below_it`: between 0.4 and 0.6 at
+    the centre, above 0.75 half a width below. A swapped operator in the Lorentzian term, or
+    a constant 1 % off, passes. `ReflectionOutside.fraction_outside` then reads wrong by
+    0.001 to 2η, and above 1 for a reflection inside an excluded band. Closed forms catch
+    all eleven: 0.5 at the centre, 0.5 + 0.5·erf(√ln 2) half a FWHM above it at η = 0,
+    0.5 + atan(2u/FWHM)/π at η = 1, and `fraction_outside` ≈ 1 for a reflection wholly
+    inside a band.
+  - `fit_range_record` (1480-03). No test puts an excluded region at the top edge of the
+    fitted window or below it, so `FitRange.excluded_applied` can list a region that removed
+    nothing. Limits (5, 20) with a region (19.5, 25) should give `[(19.5, 20.0)]`.
+  - `_ratio` (1480-10). No test reads an `OutsideSpan` level ratio's value, so `*` for `/`
+    passes and the ratio reads 10⁴ to 10⁵ too large.
+  - `describe_outside` (1480-17). No test reads `OutsideSpan.reflections_searched`.
+  - Message text (1480-16). `FitRange.line()`'s percentage of the file's counts outside the
+    fit is not asserted.
+
+- **2026-12-11, from the issue triage: #2174, an axis-neutral name for `two_theta_limits`.**
+  On a time-of-flight bank `two_theta_limits` holds flight times in µs, as built; Mike ruled
+  that on PR #2135 (item 5), and his PR #2175 documents it and makes both empty-window
+  refusals name the unit. The rename is the open question. Options on the issue: (a) keep
+  the name, documented per axis; (c) add `limits=` in the pattern's own abscissa unit, keep
+  `two_theta_limits` as a deprecated alias on a scan, and migrate the stored field. Mike's
+  addendum (2026-12-10) proposes instead a window realised as channels once at fit start,
+  the request and the realised edges both recorded (this WP's `fit_range`), typed on the
+  pattern's own axis or in d, with `two_theta_limits` refused on a bank; the spelling
+  (unit-named keywords such as `tof_limits`/`d_limits`, or one keyword with a stated unit)
+  left open. **Checked against the tree at `1306c65ac`:** the name is in 33 files under
+  `src/rietx/` (247 lines) and 32 lines of `gui/src`; two stored fields carry it,
+  `RefinementState.two_theta_limits` (`schemas/history.py`) and `ProjectDoc.two_theta_limits`
+  (`schemas/project.py`). Two axis-neutral spellings exist inside the package already: the
+  recipe reader's `limits` (`io/recipe.py`) and the bank compiler's `tof_limits=` keyword
+  in µs (`model/forward_tof.py`, `compile_tof_model`), which `refine.py` fills from
+  `two_theta_limits`. **Why here:** the issue asks for the name before
+  `fit_range` lands, so the field is not migrated twice, and this WP's open decision on
+  whether `fit_range` shares one type with `ProjectDoc.two_theta_limits` is the same seam.
+  The name is a public API name and a stored-field migration, so it is Yue's; held for him
+  in the 2026-12-11 triage batch. The axis-neutral window that T-5's joint fit (#2018) needs
+  is the case that makes it urgent.
+- **2026-12-02, from the issue triage (#1481): this WP's follow-ups, in PR #1480's
+  copy of this file.** Mike's issue lists what PR #1480 leaves: `signal_cutoffs` where
+  the caller ran it (a design call), reflections past a range end (2 listed against
+  about 40 on 11-BM LaB6 above 60°), `fit_range` on joint and replayed results, three
+  review notes, and item 5, Durbin-Watson and Bérar-Lelann per contiguous fitted run.
+  Item 5 is measured on the issue (2026-11-25, `bacb7d58b`): per-run factors only lower
+  esds, by 0 to 1.3 % on SRM 1976a and SRM 660c, and d moves 0 to −1.1 %, every arm
+  below Hill-Flack's Q. Its two questions (build the per-run form; does a data seam
+  break a run) wait on the maintainer. PR #1480 keeps this WP 🔄 and its status line
+  names #1481. Checked against the tree at `e63ea4931`: `RefinementResult` has no
+  `fit_range` yet, so none of the items can start before #1480 merges.
 
 ## Non-goals
 
@@ -75,22 +192,44 @@ chunk 2 is computed there.
 
 ## Tasks
 
-- [ ] `RefinementResult.fit_range`: file range and point count, limits requested and applied,
+- [x] `RefinementResult.fit_range`: file range and point count, limits requested and applied,
       excluded regions declared and applied, counts in the file and in the fitted channels.
-      JSON round-trip; `_audit` row at tier `caller`; `SCHEMA_VERSION` as ruled.
-- [ ] `summary()`'s protocol block prints one line from it (in place of, or beside,
-      `excluded:`, as ruled).
-- [ ] Chunk 2 facts, computed in `fit()`, on `fit_range` or a sibling field: per excluded band
+      JSON round-trip; `_audit` row at tier `caller`; `SCHEMA_VERSION` as ruled. (2026-11-09:
+      `schemas.results.FitRange`, built by `report.fit_range.fit_range_record` in `_fit_pass`;
+      the schema rule is WP-1117's, so it joins 0.62, the version in flight since v1.12 shipped
+      0.61; `tests/test_fit_range.py`.)
+- [x] `summary()`'s protocol block prints one line from it (in place of, or beside,
+      `excluded:`, as ruled). (2026-11-09: beside it, the reversible choice, until ruled;
+      `FitRange.line()`; the NAC termination golden gains the line.)
+- [x] Chunk 2 facts, computed in `fit()`, on `fit_range` or a sibling field: per excluded band
       and range end, the share of counts outside, level and slope ratio against the in-range
       median, the largest peak-like feature beyond, the fitted background's slope at the edge,
       reflections predicted in excluded bands, reflections within 3 FWHM of a range end with
       the fraction of profile outside, and `signal_cutoffs` where the caller ran it.
-- [ ] The pdCIF writer reads the range from the result when no pattern is handed.
+      (2026-11-09: on `fit_range.outside`, one `OutsideSpan` per unfitted stretch,
+      `report.fit_range.describe_outside`; "peak-like" is the excess over
+      `background_envelope`, whose window is already ruled, so no third window; the two
+      reporting windows `CUT_WINDOW_DEG` and `STRADDLE_FWHM` enter at tier 3 awaiting approval.
+      Not done: `signal_cutoffs`, since `fit()` has no channel that says the caller ran it — to
+      the follow-up issue.)
+- [x] The pdCIF writer reads the range from the result when no pattern is handed.
+      (2026-11-09: `io/cif/powder.py`, the measured count and range and the unfitted
+      stretches from `fit_range`; no `_inc`, the grid not being at hand.)
 - [ ] Optional, only if ruled: DW and the Bérar–Lelann factor per contiguous fitted run, as
       `_pooled_durbin_watson` already does; goldens re-pinned under the root rule.
-- [ ] Tests: the issue's C7 cut at 22° and C8 limit at the (420) centre; a fit with no limits
+- [x] Tests: the issue's C7 cut at 22° and C8 limit at the (420) centre; a fit with no limits
       prints equal ranges; SRM 1976a and 11-BM LaB6 660a with their acceptance limits.
-- [ ] Skill: the reference row for `fit_range` if an agent reads it to judge a cut; else none.
+      (2026-11-09: `tests/test_fit_range.py` — C7 at all five cuts, C8 at 0 and −0.5 FWHM;
+      one row each in `test_acceptance_srm1976a_texture.py` and `test_acceptance_capillary.py`
+      on the suites' own fits.)
+- [x] Skill: the reference row for `fit_range` if an agent reads it to judge a cut; else none.
+      (2026-11-09: none. `summary()` prints the range line, and the package's own output is
+      the cheapest place that holds it, WP-1338.)
+- [ ] The fit window's unit-named keywords, as ruled 2026-12-12 (#2174): `two_theta_limits` on a
+      2θ scan, `tof_limits` on a time-of-flight bank (µs), `d_limits` on any pattern.
+      `two_theta_limits` on a bank is refused before any work, naming the other two. Scan
+      projects keep their stored field; a bank's stored state moves its µs window to the new
+      field. Tests for the refusal and both migrations.
 
 ## Acceptance
 
@@ -110,6 +249,180 @@ pdCIF dictionary (`_pd_meas_2theta_range_*`, `_pd_proc_2theta_range_*`,
 Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
+
+- **2026-12-15** — the follow-ups from the maintainer's last two reviews of PR #1480 (round 3,
+  2026-12-07; round 4, 2026-12-12), recorded after the merge of 2026-12-13, docs only.
+  Two facts were missing from this log. A time-of-flight bank's fit records no fit range: the
+  record is in degrees 2θ, a bank's cuts are in microseconds, and the empty record is the honest
+  answer until the record has a bank's own axis. And the record ships in 1.14 at schema 0.63,
+  not at 0.62 as task 1's note and the 2026-11-09 entry say (1.13.0 shipped 0.62 without it).
+  Of the 2026-11-09 entry's four questions, three are answered; task 5 and the keyword task are
+  what is left.
+
+  *Done on PR #1480, recorded here.*
+  - `Refinement._attach_fit_range` returns before building the record when the pattern has no
+    2θ axis, so `RefinementResult.fit_range` is `None` on a bank's fit (merge `4318b9473`).
+    Before the guard every bank fit raised `ValueError` from `PatternData.tt()` once #1548's
+    banks reached the branch. `test_a_time_of_flight_bank_records_no_fit_range`
+    (`tests/test_fit_range.py`) fails on the unguarded code with that error.
+  - The help entry, `docs/docs/reference/fit-range.md` and the `FitRange` docstring name a
+    bank's fit among the `None` cases, and say 0.63 (`09e2fdb12`). `docs/contracts/schema.md`
+    lists the field under 0.63.
+
+  *The 2026-11-09 questions* (the maintainer's notes on PR #1480 of 2026-11-17, read in his
+  round-3 review):
+  - (a) answered 2026-11-17 and 2026-11-22 (the 2026-11-25 entry).
+  - (b) the `fit range:` line stays beside `excluded:`, accepted 2026-11-17.
+  - (c) plain `(lo, hi)` tuples, as `schemas/project.py` uses, settled 2026-11-17.
+  - (d) task 5 went to #1481 as a measure-first item on 2026-11-17 (measured 2026-11-25, see
+    `### Inherited`). It stays unticked, built only if ruled.
+
+  Next:
+  1. The keyword task, and with it the question the maintainer's round 4 attached to it: once
+     `d_limits` exists, a caller on a 2θ scan can ask for the window in Å, while
+     `FitRange.limits_requested` is documented in degrees 2θ. The task should say what the field
+     holds then. 1.14.0 shipped on 2026-12-16 with `FitRange` at schema 0.63, so the field is
+     now stored in saved results, and a rename or a change to its unit is a change to a shipped
+     field. A rename moves the schema number, and a result saved at 0.63 must still load with
+     its old key read under the new name, as `results._fold_renamed` does for earlier renames.
+     Whether to rename it is the maintainer's question and stays open.
+     The addendum on #2174 asks that the request and the realised edges both be recorded, which
+     this record's `limits_requested` and `limits_applied` already are on a scan.
+  2. Then the record on a bank. With `tof_limits` in place, a bank's window has a stated unit,
+     so `fit_range` could be recorded on the bank's own axis rather than left `None` (#1481).
+  3. Task 5, only if ruled.
+
+- **2026-12-12** — Yue's ruling on #2174, recorded on his word, docs only. The fit window
+  takes option (c), unit-named keywords: `two_theta_limits` on a 2θ scan, `tof_limits` on a
+  time-of-flight bank (µs), `d_limits` on any pattern. `two_theta_limits` on a bank is refused
+  before any work, and the refusal names the other two. Scan projects keep their stored field;
+  a bank's stored state moves its µs window to the new field. His reason: for an agent it is
+  the less nuanced shape. The keyword states its numbers' unit, a wrong keyword is refused at
+  the call with the fix named, and a stored window reads without looking up the pattern's
+  axis. Rejected: (a) keep `two_theta_limits` everywhere; (b) one axis-neutral `limits=` in the
+  pattern's unit. The build is the last task. Next: that task, beside `fit_range`, so the
+  stored window is migrated once.
+
+- **2026-11-25** — review fixes (the maintainer's review of 2026-11-24, PR #1480).
+  - `summary()` prints the `fit range:` line only where `fit_range.outside` is non-empty. An
+    uncut fit, or one that lost only σ ≤ 0 channels, prints none.
+  - `OutsideSpan.reflections` is `None` where no reflection list was read, and a list wherever
+    `fit` or `run_stage` read one.
+  - The two acceptance rows are tiered `identity` and `characterisation`.
+  - A test now holds the spans, the fitted channels and the σ ≤ 0 channels to a partition of the
+    file.
+  - Question (a) is answered: `CUT_WINDOW_DEG` was approved 2026-11-17 and `STRADDLE_FWHM`
+    2026-11-22. So `test_an_audited_row_carries_its_evidence` is green, and the 2026-11-09
+    Gotcha and its first Next step are done. Questions (b) to (d) and task 5 still wait.
+
+- **2026-11-09** — ghostshift runner, PR #1480; follow-ups in issue #1481.
+  A fit's result now says which part of its file it fitted. It records the file's range, the limits
+  and excluded regions as asked and as applied, and the counts on each side. For every stretch the
+  fit left out, it also records that stretch's share of the counts, its level and slope against the
+  fitted range, its largest excess over the background envelope, and the reflections the model put in
+  it or across its edge. `summary()` prints one line from it. The pdCIF writer reads it when no pattern
+  is handed. The issue's cases come out as #1219 measured them. On family A cut at 22°, 44 % of the
+  counts lie below the cut, at 1.3× the in-range median at the cut and 20× at the file's start. A
+  limit at the (420) centre puts 47 % of that reflection outside. SRM 1976a has 22.5 % below 20°.
+  11-BM LaB6 660a has an 11.6σ feature at 62.8°. Nothing reads any of it to decide anything.
+
+  *Done.* `schemas.results.FitRange` / `OutsideSpan` / `ReflectionOutside` (schema 0.62, WP-1117's
+  rule, beside the other 0.62 entries); `report/fit_range.py` (`fit_range_record`, chunk 1;
+  `describe_outside` + `model_reflections`, chunk 2); `Refinement._attach_fit_range`, called by
+  `fit`'s pass and by `run_stage` (the review found `run_stage` dropped the record); the summary line
+  beside `excluded:`; `io/cif/powder.py`; `_audit` rows: `RefinementResult.fit_range` (action,
+  `caller`), `report.fit_range.CUT_WINDOW_DEG` = 1.0 and `STRADDLE_FWHM` = 3.0 (tier 3, `grounds`
+  written, `approved` absent). The record also carries the two widths it was read with
+  (`cut_window_deg`, `straddle_fwhm`), from the generality review's finding 7. "Peak-like" is the
+  excess over `background_envelope`, whose window is already ruled, so it adds no third window.
+  WP-2005's `### Inherited` names the field for its retext. Nothing of `LOW_ANGLE_UNMODELLED` changed.
+
+  *Measured* (arm64 Mac, `[dev]` venv). The lane's own family-A pattern (perovskite from
+  `tests/planted_series.py`, capillary, λ 1.5406 Å, 5-130° at 0.01°, seed 7) gives these below-span
+  values per cut:
+
+  | Cut | Share | At cut | Far | Slope (/°) |
+  |---|---|---|---|---|
+  | 9° | 0.268 | 7.89 | 19.35 | 0.271 |
+  | 11° | 0.323 | 4.71 | 19.41 | 0.245 |
+  | 13° | 0.358 | 3.05 | 19.48 | 0.182 |
+  | 16° | 0.392 | 1.92 | 19.55 | 0.100 |
+  | 22° | 0.437 | 1.32 | 19.69 | 0.053 |
+
+  - C8: `fraction_outside` of (420) is 0.471 at its centre and 0.862 at −0.5 FWHM.
+  - SRM 1976a: share 0.225, at the cut 2.80×, far 5.71×, slope at the cut −0.013/° (flat to falling; not asserted).
+  - LaB6 660a: below share 0.0097; above share 0.030, peak 11.6σ at 62.82°, 2 reflections listed.
+  - Cost: 20 000 reflections across 6 spans on a 72 500-channel file take 0.05 s (review probe).
+
+  Tests:
+  - `tests/test_fit_range.py`: 16 tests.
+  - `tests/test_exporters.py`: +1.
+  - One row each in `test_acceptance_srm1976a_texture.py` and `test_acceptance_capillary.py` (slow).
+  - Fast selection, arm64 Mac, `[dev]`, through `serial.py` and `testslot.sh` (alone, `-n 4`) at
+    f1713917a: 5 failed, 14355 passed, 415 skipped, 32 xfailed in 10:13.
+    - One failure is red by design (Gotchas).
+    - The other four were this branch's misses, fixed in cbc6af89b and re-run file by file green:
+      the help entry, the API partition, the stale skill API index, and the validation-matrix
+      rows for the two acceptance tests. The API partition is now met by a § Fit range section in
+      `reference/result.md`. Deferring the names failed once main's `DEFERRED_CEILING` fell to 36.
+    - No `main` baseline was measured, so the added-test delta is CI's to read.
+    - The full selection did not run. The workstation was not answering, and only the two acceptance rows
+      above could move, run on their own: 1 passed each.
+  - After merging origin/main at 2026-11-09T01:2xZ, the touched selection was re-run: 1111 passed,
+    1 failed (the red-by-design row). The selection was `test_fit_range`, `test_exporters`,
+    `test_audit_table`, `test_help`, `test_manual_api`, `test_skill`, `test_skill_cli`,
+    `test_validation_matrix` and `test_docs_consistency`. The manual builds under `-W`.
+  - CI lint, run locally: ruff, `tests.skill_caps`, `tests.skill_surface` and `tests.audit_delta`
+    all exit 0 (3 rows added, 0 new at `unaudited`). Vale shows 0 errors. `tests.reader_output`
+    exits 0.
+
+  Lanes: one, `lane: tests C7 C8 SRM LaB6 ~25` (22 tool uses). `session_usage.py lanes` found no lane
+  dispatch in this session's transcript, so no trial row went to `process.md`.
+
+  *Review.* `/code-review` could not be pointed at this worktree from a ghostshift runner, so an Opus
+  subagent reviewed the branch diff. It found:
+  - (1) a cut-free result without its pattern lost `_pd_meas_2theta_range_inc`: fixed.
+  - (2) `run_stage` dropped the record: fixed.
+  - (3) `reflections_searched` is approximate: documented.
+  - (4) `_pd_meas_number_of_points` may exceed the loop's rows: documented.
+  - (7) ratios on a non-positive reference: now `None`.
+  - (8) declared peaks are not listed: documented.
+  - Declined: (5) and (6). These were to carry channel indices from chunk 1 to chunk 2 and to share
+    `_runs` with `io/cif/powder.py`. Both are simplifications with no effect on behaviour.
+
+  *Generality* (the judge's verdicts, condensed; its full tables are in the PR body):
+  - `RefinementResult.fit_range` **holds** at `caller`.
+  - `CUT_WINDOW_DEG` **weak**. It found no failure case, and a fixed 1° is a fraction of a FWHM on
+    11-BM but 1-3 FWHM on a broad neutron or nanocrystalline pattern, where one reflection's flank sets
+    the level and slope. It was also not on the record; it now is.
+  - `STRADDLE_FWHM` **holds**, and could move to tier 1 once the cap is recorded (done) and a
+    completeness test exists. It noted the listing ignores intensity; that went to #1481.
+  - "Peak-like" **fails as worded**. The raw envelope is biased low, and the largest of N channels
+    reads several σ on a featureless span. The docstring now says it is a location, not a detection.
+    The debiased envelope went to #1481.
+
+  *Gotchas.*
+  - `test_audit_table.py::test_an_audited_row_carries_its_evidence` is red by design until the
+    maintainer writes `approved` on the two tier-3 rows. Never revert them to `unaudited`.
+  - Past a range end, the model generates reflections only within `REFLECTION_MARGIN_DEG`, so an
+    empty list there means nothing further out (#1481 item 2).
+
+  *Questions for the maintainer* (also in the PR body):
+  - (a) The dated approval, or a retier, for `CUT_WINDOW_DEG` and `STRADDLE_FWHM`. (Answered:
+    `CUT_WINDOW_DEG` approved 2026-11-17, `STRADDLE_FWHM` 2026-11-22.)
+  - (b) Should the summary line replace `excluded:`? It now sits beside it.
+  - (c) Should `fit_range` share one type with `ProjectDoc.two_theta_limits` and the recipe's
+    `fit_range`? It now uses plain tuples (#1219 question 1).
+  - (d) Task 5, DW and the Bérar-Lelann factor per contiguous fitted run, moves every esd on a fit
+    with an excluded region. It is not built, as the WP says, only if ruled.
+
+  Next: the maintainer's rulings, in this order:
+  1. (a), which turns the one red test green.
+  2. (b) and (c), each a small edit.
+  3. Task 5, only if ruled, with goldens re-pinned.
+
+  Then #1481's items. Item 2 (reflections over the whole span) is the cheapest, and the one an agent
+  judging a cut would most miss.
 
 - **2026-10-31** — created from the issue triage (#1219). No open WP owns a fit-range record:
   WP-1033 (✅) made limits and exclusions selectable and owns `project.fitted_mask`; WP-1517 (⬜)

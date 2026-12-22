@@ -18,7 +18,7 @@ Every object on this page refuses a field it does not know, and checks its bound
 | `Instrument.geometry` | `Geometry` | a capillary with no aberrations | how the specimen sits in the beam |
 | `Instrument.zero_shift` | `Parameter` | 0.0 deg, unbounded | a constant 2θ offset, the one position error every geometry has |
 | `Instrument.profile` | `ProfileTCHZ` | see [Peak width](#peak-width) | the instrument's contribution to every peak's width |
-| `Instrument.background` | `BackgroundChebyshev`, `BackgroundPSpline` or `BackgroundFixedPlusChebyshev` | four Chebyshev terms, fixed at 0 | the curve under the peaks |
+| `Instrument.background` | `BackgroundChebyshev`, `BackgroundPSpline`, `BackgroundFixedPlusChebyshev` or `BackgroundManual` | four Chebyshev terms, fixed at 0 | the curve under the peaks |
 | `Instrument.extra_components` | list of `HumpComponent` and `PeakComponent` | `[]` | declared peaks added on top of the background |
 | `Instrument.peak_equations` | `list[PeakEquation]` | `[]` | a position term in the angle, added to every phase's peaks ([Peak equations](data.md#peak-equations)) |
 
@@ -36,7 +36,7 @@ They differ in which aberrations exist at all, and none of them frees anything.
 | `Instrument.bragg_brentano` | flat plate, reflection | an anode name (default `"CuKa"`), Kα1 and Kα2 | goniometer radius (default 217.5 mm), `ka2_ratio` (default 0.5), monochromator angle, µt, thickness |
 | `Instrument.flat_plate_transmission` | flat plate, transmission | an anode name (default `"CuKa1"`, Kα1 alone) | µt, thickness, packing fraction, `ka2_ratio` |
 | `Instrument.constant_wavelength_neutron` | capillary | one neutron wavelength | goniometer and capillary radii, µR, `fwhm_deg`, `harmonics` |
-| `Instrument.tof_neutron_bank` | capillary | a time-of-flight bank's DIFC and angle | DIFA, TZERO, DIFB, flight paths, capillary radius, µR, a `ProfileTOF` |
+| `Instrument.tof_neutron_bank` | capillary | a time-of-flight bank's DIFC and angle | DIFA, TZERO, DIFB, flight paths, capillary radius, a `ProfileTOF` |
 
 ```python
 from rietx import Instrument
@@ -245,8 +245,8 @@ The whole moderator spectrum reaches the specimen, and a bank at a fixed angle s
 The source has no wavelength.
 A reflection's position comes from its d-spacing through the bank's calibration, {eq}`pos-tof`: TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d.
 
-This version reads a bank and refines none.
-`Refinement.fit` and every other entry point that computes a pattern refuse a `neutron_tof` source by name.
+`Refinement.fit` refines one bank in Rietveld mode.
+[Time-of-flight patterns](data.md#time-of-flight-patterns) lists what is still refused on one, each by name.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -301,7 +301,10 @@ $$
 All ten default to 0 and fixed, because an instrument-parameter file's profile is a calibration refined against a standard.
 The three `sig` terms are variances and are bounded below at 0.
 A bare number becomes a fixed `Parameter` with the field's unit and bounds.
-In this version the coefficients are carried and listed in a bank's parameter table, and nothing evaluates them.
+A stage frees them like any other parameter in a bank's table.
+The forward model evaluates them ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials)).
+While every Lorentzian width is zero and held (the three `gam` terms and each phase's `lor_size` and `lor_strain`), a stage compiles the back-to-back pair convoluted with a Gaussian (GSAS type 1), and otherwise with a pseudo-Voigt (type 3).
+An all-zero profile, and a σ²(d) or γ(d) that goes negative over the fitted range, are refused by name.
 
 ### Incident spectrum
 
@@ -322,7 +325,7 @@ ISIS GEM, SNS NOMAD and POWGEN write it.
 A LANSCE-style file writes `ITYP 1` with a full `ICOFF` block.
 `read_gsas_tof_iparm` holds to the documented layout, and refuses a block whose fifth pair (P<sub>10</sub>, P<sub>11</sub>) is non-zero.
 `rietx.io.legacy.read_lansce_iparm` carries such a block as written.
-Nothing in this version evaluates a spectrum.
+The forward model evaluates the spectrum, the fifth pair as P<sub>10</sub>·exp(−P<sub>11</sub>·T⁵), and multiplies the calculated Bragg sum by it, never the background ([The incident spectrum of a time-of-flight bank](../theory/corrections.md#the-incident-spectrum-of-a-time-of-flight-bank)).
 
 ### Building a bank
 
@@ -540,112 +543,8 @@ Both shapes use the same five widths, so switching shape never changes the param
 
 ## Background
 
-Three models describe the curve under the peaks.
-The choice is about what the background is allowed to imitate.
-[Background](../concepts/parameters.md#background) explains why a background flexible enough to follow the peaks biases the displacement parameters and the scales.
-
-`Instrument.background` is a union discriminated on `kind`.
-`BackgroundChebyshev.kind`, `BackgroundPSpline.kind` and `BackgroundFixedPlusChebyshev.kind` make a saved instrument come back as the model it was.
-
-### Chebyshev polynomial
-
-`BackgroundChebyshev` is a shifted Chebyshev polynomial over the fitted range.
-`BackgroundChebyshev.coefficients` is a list of parameters, four fixed zeros by default.
-`BackgroundChebyshev.with_terms` builds n of them, free.
-`rietx.background.select_chebyshev_order` chooses the number of terms for a pattern by BIC.
-
-### P-spline
-
-`BackgroundPSpline` is a cubic spline co-refined with the structure under the second-difference penalty of {eq}`bg-penalty`.
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `BackgroundPSpline.breakpoints` | `list[float]` | required | the knots in 2θ, at least two, strictly increasing |
-| `BackgroundPSpline.coefficients` | `list[Parameter]` | required | exactly `len(breakpoints) + 2` of them, for the clamped cubic basis |
-| `BackgroundPSpline.lambda_smooth` | `float` | 1.0, ≥ 0 | the penalty weight, a pure number against the data's own weight per coefficient |
-| `BackgroundPSpline.lambda_units` | `"dimensionless"` or `"intensity"` | `"dimensionless"` | `"intensity"` restores the rows of 1.5 and earlier, whose λ moved with the intensity unit |
-| `BackgroundPSpline.air_scatter` | `Parameter` or `None` | `None` | the scale of an additive 1/2θ term for the low-angle air-scatter rise |
-
-One `lambda_smooth` means the same stiffness in counts, in a normalised unit and at any step size.
-It does not make the penalty's cost independent of the counts: on a well-counted pattern with a broad hump, the default of 1 can be stiffer than the data supports ([What the pure number leaves to the counts](../theory/background.md#what-the-pure-number-leaves-to-the-counts)).
-
-The air term is absent unless you declare it, for example with `Parameter(value=1e-3, min=0.0)`, or `auto_background` does.
-`auto_background` declares it only when the pattern diagnostics report the rise.
-Absent, it has no parameter name, so no plan can free it.
-A P-spline fit without it reports [`AIR_SCATTER_UNDECLARED`](diagnostics-corrections.md#air_scatter_undeclared) when its own residual says the term would have lowered χ².
-
-`BackgroundPSpline.for_range` builds uniform knots over a 2θ range, about `knot_step_deg` apart (default 5°), with free coefficients and no air term.
-
-```python
-from rietx.schemas.instrument import BackgroundPSpline
-
-bkg = BackgroundPSpline.for_range(2.0, 40.0, knot_step_deg=5.0)
-assert len(bkg.coefficients) == len(bkg.breakpoints) + 2
-```
-
-`auto_background` sizes a model to a pattern.
-It takes the knot spacing from the amorphous-hump score, and adds the air term only where the diagnostics ask for it.
-With `kind="chebyshev"` it gives a polynomial whose order BIC chose.
-It returns a `BackgroundChoice`, which carries the model and the scores each choice was made on.
-Assign `BackgroundChoice.background` to `Instrument.background`, as in `ins.background = rx.auto_background(data).background`.
-Before 1.10 the call returned the model alone.
-
-| Field | Meaning |
-|---|---|
-| `BackgroundChoice.background` | the model, a P-spline or a Chebyshev |
-| `BackgroundChoice.kind` | `"pspline"` or `"chebyshev"` |
-| `BackgroundChoice.amorphous_hump_score`, `BackgroundChoice.hump_trigger` | the score the knot spacing was chosen on, and the trigger above which the knots are 3° apart rather than 8° |
-| `BackgroundChoice.knot_step_deg` | the knot spacing chosen, in degrees 2θ |
-| `BackgroundChoice.air_scatter_gain`, `BackgroundChoice.air_scatter_trigger` | the score the 1/(2θ) term was chosen on, and the trigger above which it is declared |
-| `BackgroundChoice.air_scatter` | whether the model carries the 1/(2θ) term |
-| `BackgroundChoice.selection` | the Chebyshev order scan: every order tried, with its BIC and Durbin-Watson d, and whether d reached the stop |
-| `BackgroundChoice.seed_level` | the count every coefficient starts at under `seed=True` |
-
-A field the kind made no choice on is `None`: the P-spline fields on a Chebyshev, `selection` on a P-spline, and `seed_level` without `seed=True`.
-
-The order scan is a `BackgroundSelection`, the same object `rietx.background.select_chebyshev_order` returns.
-
-| Field | Meaning |
-|---|---|
-| `BackgroundSelection.method` | `"chebyshev_order"`, or `"arpls_lambda"` from `rietx.background.select_arpls_lambda` |
-| `BackgroundSelection.selected` | the order chosen, the minimum-BIC order of the scan |
-| `BackgroundSelection.n_masked_channels` | the background channels the scan scored, after the peaks were masked |
-| `BackgroundSelection.scores` | one `CandidateScore` per order tried: `CandidateScore.complexity` (the order), `CandidateScore.bic` and `CandidateScore.durbin_watson` |
-| `BackgroundSelection.stopped_by_whiteness` | whether Durbin-Watson d reached the stop, 1.8, and ended the scan |
-| `BackgroundSelection.diagnostics` | `BACKGROUND_ORDER_AT_CAP` when the order is the scan's cap rather than a choice; on an arPLS scan, `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END` when no strength reached the floor and the grid's most flexible end came back |
-
-### Fixed curve plus Chebyshev
-
-`BackgroundFixedPlusChebyshev` holds a fixed curve in the model and refines a polynomial on top of it.
-The curve is normally a measured blank.
-An estimated curve can be held the same way, but this is not recommended. SNIP is the measured case: a held SNIP curve takes intensity from the tails of the reflections and biases Biso high, and the background-absorption screen cannot see a held curve.
-Holding it in the model keeps the counting statistics intact, where subtracting it would not.
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `BackgroundFixedPlusChebyshev.fixed_two_theta` | `list[float]` | required | the curve's 2θ values |
-| `BackgroundFixedPlusChebyshev.fixed_intensity` | `list[float]` | required | the curve, one value per 2θ |
-| `BackgroundFixedPlusChebyshev.fixed_sigma` | `list[float]` or `None` | `None` | the curve's own esds, non-negative; `None` claims nothing |
-| `BackgroundFixedPlusChebyshev.fixed_source` | `str` or `None` | `None` | where the curve came from, free text |
-| `BackgroundFixedPlusChebyshev.scale` | `Parameter` | 1.0, fixed, ≥ 0 | a multiplier on the curve as stored |
-| `BackgroundFixedPlusChebyshev.chebyshev` | `BackgroundChebyshev` | four fixed terms | the refinable polynomial on top |
-
-`BackgroundFixedPlusChebyshev.from_pattern` builds the model from a blank read with `read_pattern`.
-It takes `n_terms` (default 4, free), `vary_scale` (default `False`), `scale` (default 1.0) and `source`.
-It carries the blank's own σ where the file had one, and leaves out channels in the blank's own excluded regions.
-[How to use a measured blank as the background](../guides/blank.md) is the procedure.
-
-With `fixed_sigma` set, each channel's weight becomes σ² + s²·σ<sub>f</sub>², with s the scale, {eq}`bg-measured-weight`.
-The weight then depends on the scale, so Rwp is not comparable between fits that declare different scales.
-Compare a scan of scales under one σ.
-
-`fixed_source` separates a measurement from an estimate for anything that reads the model back.
-The CIF export calls the background measured only when it is set.
-
-A scale at its floor of 0 comes back as [`FLOOR_HIT`](diagnostics-refinement.md#floor_hit).
-A fitted channel outside the curve's 2θ range, by more than about one of its steps, is refused, naming both ranges.
-Crop the fit range, or supply a curve that covers it.
-A curve of fewer than two points, or one whose 2θ values decrease, is refused when the model compiles.
+`Instrument.background` holds one of four background models, discriminated on `kind`.
+[Background models](background.md) gives each model's fields and how to choose one.
 
 ## Extra components
 
@@ -683,9 +582,9 @@ No expression member exists yet.
 
 | Field | Default | Bounds | Meaning |
 |---|---|---|---|
-| `HumpComponent.position` | required | none | the hump's apparent 2θ |
+| `HumpComponent.position` | required | none | the hump's apparent 2θ, or its flight time in µs on a bank |
 | `HumpComponent.height` | 0.0 counts | ≥ 0 | its peak value; 0 is off |
-| `HumpComponent.fwhm` | 5.0 deg | ≥ `HUMP_FWHM_MIN` (0.1°) | its width in 2θ |
+| `HumpComponent.fwhm` | 5.0 deg | ≥ `HUMP_FWHM_MIN` (0.1°) | its width in 2θ, or in µs on a bank |
 | `HumpComponent.label` | `None` | | free text, never part of a parameter's name |
 | `PeakComponent.center` | 0.0 deg | finite `min` and `max` required | the line's apparent 2θ for the primary emission line |
 | `PeakComponent.area` | 0.0 counts·deg | ≥ 0 | the integrated intensity; 0 is off |

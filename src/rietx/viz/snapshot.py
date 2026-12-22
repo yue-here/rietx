@@ -52,6 +52,7 @@ from pathlib import Path
 import numpy as np
 
 from ..crystallography.symmetry import reflection_label_row
+from ..runs import _replace
 from .compare import decimation_index
 
 #: The file a run's viewer reads. Flat in a ``LiveSession`` directory, beside
@@ -138,6 +139,8 @@ def stage_ticks(model, values: dict, *,
     separately could come apart, and the reader would never know which of the
     two was lying.
     """
+    # On the model's own axis: ``reflection_positions`` is each model's own
+    # walk, and a bank's twin places its one row by the four-term calibration.
     ticks: dict[str, dict] = {}
     for ip in range(len(model.phases)):
         # the forward model's own position (Bragg angle, zero and the
@@ -185,31 +188,41 @@ def build_snapshot(model, table, outcome, stage_name: str, *,
                                ``compile_model`` set from ``data.sigma is not
                                None``;
     ``statistics``             ``optimize.statistics.compute_statistics`` over
-                               this stage's own arrays;
+                               this stage's own arrays, P from
+                               ``count_free_parameters`` as the stage's record
+                               and node take it (a Pawley block included);
     ``two_theta``/``y_obs``    ``CompiledModel.tt``/``.y_obs``, the in-range
                                points ``compile_model`` masked to;
-    ``y_calc``                 ``model.evaluate`` at the decoded θ;
-    ``y_bkg``                  ``model.background`` at the same θ;
+    ``y_calc``                 ``model.evaluate`` at the decoded θ, read off
+                               ``evaluate_with_background`` (the same bits);
+    ``y_bkg``                  ``model.background`` at the same θ, from the
+                               same call;
     ``delta``                  Δ divided by ``CompiledModel.sigma``;
     ``ticks``                  :func:`stage_ticks`, whose rows carry
                                ``two_theta``, the matching ``hkl`` and the
                                uncapped ``n_total``;
     ``n_points``/``n_drawn``   the mask's count and the decimation's.
     """
-    from ..optimize.statistics import compute_statistics
+    from ..optimize.statistics import compute_statistics, count_free_parameters
 
     values = table.decode(outcome.theta)
-    tt = np.asarray(model.tt, dtype=np.float64)
+    # ``.grid`` rather than ``.tt``: the axis-blind accessor both
+    # ``CompiledModel`` and ``CompiledTOFModel`` carry, so a flight-time
+    # snapshot's payload holds microseconds under this same key rather than
+    # raising on a constant-wavelength-only attribute.
+    tt = np.asarray(model.grid, dtype=np.float64)
     y_obs = np.asarray(model.y_obs, dtype=np.float64)
-    y_calc = np.asarray(model.evaluate(values), dtype=np.float64)
-    y_bkg = np.asarray(model.background(values), dtype=np.float64)
+    # one background pass, not two: ``evaluate`` sums its own (WP-2354, C2)
+    y_calc, y_bkg = (np.asarray(c, dtype=np.float64)
+                     for c in model.evaluate_with_background(values))
     sigma = np.asarray(model.sigma, dtype=np.float64)
     # Δ/σ either way: it is what the fit minimised whether or not the file
     # carried an esd column, and σ here is the one the model stored (WP-1029)
     delta = (y_obs - y_calc) / sigma
 
     stats = compute_statistics(y_obs, y_calc, sigma,
-                               n_free=len(table.free_paths), y_background=y_bkg)
+                               n_free=count_free_parameters(model, table),
+                               y_background=y_bkg)
 
     # One index set for every curve, from the one authority on which points
     # survive — never striding, which drops peak tops (viz/compare.py).  The
@@ -223,7 +236,9 @@ def build_snapshot(model, table, outcome, stage_name: str, *,
         "schema": SCHEMA_VERSION,
         "written": time.time(),
         "stage": stage_name,
-        "weighted": model.sigma_measured,
+        # ``CompiledTOFModel`` carries no ``sigma_measured`` (T-1/T-1c never
+        # extended this field there); ``None`` is honest rather than a guess.
+        "weighted": getattr(model, "sigma_measured", None),
         "statistics": {
             "rwp": float(stats.rwp), "gof": float(stats.gof),
             "chi2": float(stats.chi2), "rp": float(stats.rp),
@@ -256,5 +271,5 @@ def write_snapshot(directory: str | Path, model, table, outcome,
     payload = build_snapshot(model, table, outcome, stage_name, **kwargs)
     tmp = directory / (SNAPSHOT_FILE + ".tmp")
     tmp.write_text(json.dumps(payload), encoding="utf-8")
-    tmp.replace(directory / SNAPSHOT_FILE)
+    _replace(tmp, directory / SNAPSHOT_FILE)
     return payload

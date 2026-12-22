@@ -53,6 +53,7 @@ import os
 from pathlib import Path
 
 from .._about import STATE_DIR_ENV, STATE_DIR_NAME
+from .._writer import _once_closed
 
 #: The three-way choice (WP-1029).  "Follow the system" is a *choice* and not
 #: the absence of one, so it is a member rather than a null: a user on a machine
@@ -60,12 +61,12 @@ from .._about import STATE_DIR_ENV, STATE_DIR_NAME
 #: decided wants it to stay decided through that switch.
 THEME_CHOICES = ("system", "light", "dark")
 
-#: The glyph each choice wears, and what it promises.  Here rather than in
-#: each page for the reason the colours are (WP-1429): three surfaces, one
-#: set of values.  The GUI cannot import them — `gui/src` is a build input the
-#: wheel does not ship — so `tests/test_gui_palette.py` holds `App.svelte`
-#: equal to these instead, the same way it holds `tokens.css` equal to the
-#: emitter.
+#: The glyph each choice wears, and what it promises, on the pages that draw
+#: the control as glyphs (`rietx watch`, `rietx compare`).  Here rather than in
+#: each page for the reason the colours are (WP-1429).  The GUI names each
+#: choice in words in its Settings since the swap (WP-2378), and
+#: `tests/test_gui_palette.py` holds its choices equal to
+#: :data:`THEME_CHOICES`.
 THEME_GLYPHS: dict[str, str] = {
     "system": "\u25d0", "light": "\u2600", "dark": "\u263e",
 }
@@ -105,10 +106,11 @@ SCHEMES: dict[str, str] = {"light": "light", "dark": "dark"}
 #: ``--line-strong`` (a control's border) and ``--hover`` (a hover ground).
 #: The site's other roles (a second ink, a faint ink, a tinted ground, an info
 #: state) wait for a reader: a token nothing reads is a name with no writer.
-#: ``--code-string`` is a string literal in code: the Console's (WP-2212; the
-#: maintainer accepted the drawn pair on 2026-11-21) and the Text tab's (his
-#: look of 2026-11-22), the one syntax colour the Console draws beyond its
-#: comments.
+#: The ``--code-*`` tokens colour code in the Text tab and the Console: one
+#: token per kind of word `gui/src/lib/rxt.ts` emits, named for the kind, so a
+#: scheme is these nine values and nothing else (WP-2252).  The maintainer
+#: chose them on 2026-12-03 from three schemes in rietx's own hues, and
+#: :data:`NOTES` carries how each was built.
 TOKENS: dict[str, dict[str, str]] = {
     "light": {
         "--fg": "#1c1917",
@@ -123,13 +125,21 @@ TOKENS: dict[str, dict[str, str]] = {
         "--ok": "#2a7d2a",
         "--warn": "#7d5f00",
         "--bad": "#b4271f",
-        "--code-string": "#2f6f3e",
+        "--code-keyword": "#a34c06",
+        "--code-annotation": "#a34c06",
+        "--code-flag": "#4f3189",
+        "--code-vary": "#4f3189",
+        "--code-number": "#0168a3",
+        "--code-string": "#00563c",
+        "--code-comment": "#6b6259",
+        "--code-path": "#1c1917",
+        "--code-operator": "#6b6259",
         "--plot-obs": "#1c1917",
         "--plot-calc": "#c65d0a",
         "--plot-bkg": "#b5793a",
         "--plot-diff": "#6b6259",
         "--plot-last": "#849499",
-        "--plot-compare": "#403a35",
+        "--plot-compare": "#7a3fc9",
         "--plot-zero": "#cfcfcf",
         "--plot-peak": "#0072b2",
         "--plot-peakfit": "#6f83e6",
@@ -151,13 +161,21 @@ TOKENS: dict[str, dict[str, str]] = {
         "--ok": "#5fd45f",
         "--warn": "#e3c25b",
         "--bad": "#ff8f86",
-        "--code-string": "#8fc79d",
+        "--code-keyword": "#ffb679",
+        "--code-annotation": "#ffb679",
+        "--code-flag": "#8b85de",
+        "--code-vary": "#8b85de",
+        "--code-number": "#77bff9",
+        "--code-string": "#82d9b4",
+        "--code-comment": "#a0968a",
+        "--code-path": "#f1ece5",
+        "--code-operator": "#a0968a",
         "--plot-obs": "#d2c9bd",
         "--plot-calc": "#ff9d4d",
         "--plot-bkg": "#c99a6a",
         "--plot-diff": "#8f8f8f",
         "--plot-last": "#7f8f94",
-        "--plot-compare": "#f5f5f5",
+        "--plot-compare": "#a974ff",
         "--plot-zero": "#4a4a4a",
         "--plot-peak": "#008ad5",
         "--plot-peakfit": "#516494",
@@ -220,6 +238,20 @@ PHASE_TOKENS: dict[str, str] = {
 #: them — the notes came out of ``app.css`` with WP-1429 and are emitted into
 #: the generated stylesheet, which is a file people read.
 NOTES: dict[str, str] = {
+    "--code-keyword": """Code in the Text tab and the Console, one token per
+kind of word the `.rxt` scanner emits (`gui/src/lib/rxt.ts`), so a scheme is
+these nine values (WP-2252).  Four hues, each taken from rietx's own palette
+and chosen by the maintainer on 2026-12-03 (option B of WP-2252's question 2).
+The format's words (a line's keyword, an annotation word) are `--accent-ink`.
+Numbers are the peak marks' Okabe-Ito blue (hue 244 in OKLCH) and strings the
+first phase colour's bluish green (hue 165).  A parameter's state (the `@` of a
+refined parameter, `locked`, `held`, a peak's flags) is a violet beside the
+fitted-peak marks' periwinkle (hue 295 light, 285 dark).  Each was set to the
+OKLCH lightness and chroma that clears 4.5:1 on `--bg` and `--panel`.
+Comments and operators are `--muted`, a parameter's name the ink.  The format's
+words and the numbers sit on opposite sides of the colour wheel, so they stay
+apart under red-green colour blindness (Machado 2009).  Every token keeps the
+normal weight and the upright style.""",
     "--plot-obs": """The pattern plot's curves (WP-1029, redrawn in the site's
 palette by WP-2200): observed points in the ink, the calculated curve in the
 accent, the background dashed in the figures' brown, the difference in the
@@ -241,12 +273,12 @@ the difference curve, which draws in its own strip below the pattern, and
 region, where no model curve draws.  It is at least 0.131 from every other
 plot colour and 5.25:1 on `--panel`.  `tests/test_gui_palette.py` names both
 pairs.""",
-    "--plot-compare": """A node the History tab compares, drawn dashed over the
-pattern (WP-2211).  The design rounds drew it in the site's second ink,
-`#403a35` light and `#d2c9bd` dark.  The dark one is the observed points'
-colour exactly, so the dark value here is the nearest neutral that clears the
-0.13 floor from every curve (0.132 from the observed points).  Both are the
-design's choice to confirm with the maintainer.""",
+    "--plot-compare": """Another fit than the last one, drawn over the pattern: a
+compared step, an agent's proposal, or the fit running in its copy (WP-2211,
+WP-2398).  It was a dashed neutral, which the maintainer found "quite difficult
+to view against the data" (2026-12-19).  The violet is at least 0.156 (light)
+and 0.179 (dark) in OKLab from every other curve and from both inks, so it needs
+no named pair.  His to confirm.""",
     "--plot-peak": """The picked-peak layer (WP-1210, recoloured by WP-2200).
 The marks take Okabe-Ito blue, the complement of the orange fits, which the
 maintainer chose in the design rounds of 2026-11-08 (`#0072b2`).  Its dark
@@ -499,12 +531,19 @@ def set_theme_choice(value: str) -> str:
         else {"theme": value}
     directory.mkdir(parents=True, exist_ok=True)
     # written whole and moved into place: a reader of this file is a page
-    # being drawn, and a half-written settings file would draw as `system`
+    # being drawn, and a half-written settings file would draw as `system`;
+    # tried again while a watcher reads it, which Windows refuses to replace
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(stored, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    _once_closed(lambda: temporary.replace(path))
     return value
 
 
 if __name__ == "__main__":  # pragma: no cover - the regeneration command
+    import sys
+
+    # The output is committed as UTF-8 with LF, and a redirected stdout on
+    # Windows writes cp1252 with CRLF (WP-2385).  A PowerShell 5.1 ``>``
+    # re-encodes it whatever this says; use Git Bash.
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     print(tokens_css(), end="")

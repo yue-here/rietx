@@ -6,7 +6,6 @@ import {
   shortPath,
   siteLines,
   symbolChanged,
-  symbolTokens,
   symmetryLine,
   wyckoffLabel,
   type PhaseSymmetry,
@@ -18,13 +17,13 @@ const CUBIC: PhaseSymmetry = {
   centring: "P", ext: "", unique_axis: "", centrosymmetric: true,
   reference_setting: true, setting: "P m -3 m is cubic",
   ties: { b: "a", c: "a" }, fixed_angles: { alpha: 90, beta: 90, gamma: 90 },
-  constraints: "b = a, c = a · α = β = γ = 90°",
+  constraints: "b = a, c = a, α = β = γ = 90°",
 };
 
 describe("symmetryLine", () => {
   it("reads out what the symbol is, in the order a narrow column needs", () => {
     expect(symmetryLine(CUBIC)).toBe(
-      "No. 221 · cubic · Laue m-3m · P lattice · centrosymmetric");
+      "No. 221, cubic, Laue m-3m, P lattice, centrosymmetric");
   });
 
   it("names the setting wherever the crystal system is not enough", () => {
@@ -126,7 +125,7 @@ describe("wyckoffLabel", () => {
   ];
 
   it("is empty until the letters are fetched, and stays empty on a failure", () => {
-    expect(wyckoffLabel(letters, "phases.0.atoms.0")).toBe("1a · m-3m");
+    expect(wyckoffLabel(letters, "phases.0.atoms.0")).toBe("1a, m-3m");
     expect(wyckoffLabel(letters, "phases.0.atoms.1")).toBe("");
     expect(wyckoffLabel(letters, "phases.0.atoms.9")).toBe("");
     expect(wyckoffLabel(undefined, "phases.0.atoms.0")).toBe("");
@@ -151,22 +150,5 @@ describe("shortPath", () => {
     expect(shortPath("phases.0.atoms.1.dof.0")).toBe("atoms.1.dof.0");
     expect(shortPath("instrument.profile.w")).toBe("profile.w");
     expect(shortPath("phases.12.cell.c")).toBe("cell.c");
-  });
-});
-
-describe("symbolTokens", () => {
-  it("typesets a screw axis, a glide and a bar", () => {
-    expect(symbolTokens("P 21/c").tokens).toEqual([
-      { kind: "letter", text: "P" }, { kind: "screw", text: "2", sub: "1" },
-      { kind: "slash", text: "/" }, { kind: "letter", text: "c" }]);
-    const r = symbolTokens("R -3 c:H");
-    expect(r.tokens.map((t) => t.kind)).toEqual(["letter", "bar", "letter"]);
-    expect(r.ext).toBe("H");
-    expect(symbolTokens("P 63/m m c").tokens.map((t) => t.text).join(""))
-      .toBe("P6/mmc");
-  });
-
-  it("returns nothing for an empty symbol", () => {
-    expect(symbolTokens("")).toEqual({ tokens: [], ext: "" });
   });
 });

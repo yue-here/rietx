@@ -1,9 +1,8 @@
 # WP-1515 — Scoping structure solution: which routes, which corpus, how many milestones
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: ✅ 2026-12-06 — closed post hoc: the route was decided 2026-09-30 and the structure-solution milestone carries the work (WPs 1901, 1902, 1997, 2109)
 Track: Data and metadata in, a structure out
 Depends on: — (1514 soft, the rigid bodies direct space needs; 1511 and 1513 soft, the verified cell and the contact census a search reads)
-Priority: P2 2026-09-28 — a scoping WP: the track's aim, a structure out, waits on its route decision
 
 ## Goal
 
@@ -80,170 +79,6 @@ leader. The answer is distinct solutions, ranked, with agreement across
 seeds beside each. The winner is handed to a Rietveld plan. WP-1517 measures
 the whole surface with real agents.
 
-### Inherited
-
-- **2026-11-07, from [WP-2109](2109-the-solve-cost-at-a-stated-march-dollase-r.md)'s close: two
-  review points for S9 (#677).** `SolveCost.from_model` builds the orbit layout whenever it gets
-  a `group`, and `from_pawley` always passes one. So every extraction pays for orbits that
-  nothing reads until S9 exists. S9 decides whether to build them at first use. The contributor's
-  PR #1420 comment of 2026-11-05 raised this and a redundant `group=` argument. Neither has a
-  ruling, and both belong to the S9 WP when it is cut.
-
-- **2026-11-01, from [WP-1919](1919-maximal-subgroups-generated-from-the-operators.md)'s close: #677 step 7 can start from the generator.** `subgroups.maximal(group)` gives each maximal subgroup of the leading group with its (P, p) to the standard setting, in exact arithmetic (PR #1189, `crystallography/representation/subgroups.py`). Nothing is read from a printed table.
-
-- **2026-11-01, from WP-1809 (closed, PR #1287): a radii-backed default for the
-  anti-bump pair-list builder is a later convenience, and this WP is its home.** The
-  maintainer ruled on 2026-11-01 that `anti_bump_restraints` keeps the caller-stated
-  minimum as the settled design. Reading Shannon, Pyykkö and Pauling radii
-  (`crystallography/radii.py`) for an r₀, and saying which species pairs got no row,
-  stays open here beside the clash floor this WP already names them for (#677).
-
-- **2026-10-16, from the issue triage (#998): `solve_seed` checkpoint,
-  resume and progress.** The reporter's blind kit (36 atoms, 4 species, lab
-  X-ray) ran single seeds at `budget=3` past 1 h and then 8 h timeouts, and
-  each kill lost the whole deterministic trajectory. Asked for: an atomic
-  checkpoint at `_race`'s natural boundaries (RNG state, stage and round,
-  `alive`, `rec`/`best_u`, ladders, `evals`/`swaps`, finished records);
-  resume refused on a cost, spec or version mismatch; best-so-far
-  candidates flagged `partial=True`; a progress callback with a real
-  fraction done. Acceptance: an interrupted-then-resumed run is
-  byte-identical to an uninterrupted one. The reporter is building it in
-  their WP-1515 spike and will PR it against whichever chunk brings the
-  engine to `main`. Checked at `138d55dc`: only `solve/cost.py` (WP-1902) is
-  on `main`; `solve_seed` is not. So it is a requirement on the chunk that
-  lands the engine, and the root CLAUDE.md's cancel and telemetry rules
-  (`CancelToken`, `runs.py`) are the seams to reuse rather than a new
-  channel.
-
-- **2026-10-05, from the issue triage (issue #677, follow-up to #562): a
-  second blind prototype run, and the design restated with space-group
-  competition before any `high`.** 89 cases from a private corpus (counts
-  only; the 23 earlier ones a subset). 79 reach a solve and 10 are refused
-  by name. 64 of 79 leaders are right under a site-RMS bar (RMS < 0.35 Å, no
-  site > 0.7 Å; the bar was chosen after seeing this run) and 58 under the
-  strict bar (every site < 0.3 Å). 51 are graded `high` and none of them is
-  wrong under the RMS bar (exact 95 % interval 0-7 %); 3 are wrong under the
-  strict bar. Every wrong leader is graded `low`. **The finding:** of six
-  wrong-space-group controls, five solved and one came back `high` (Imma
-  solved in Immm on a pseudo-hexagonal cell, where
-  `determine_extinction_symbol` abstains correctly). So the issue proposes
-  that `high` means "high, given this group" until groups are competed.
-  Candidates come from the unrefuted extinction classes, and only maximal
-  members are solved from scratch. All groups share one cost built on the
-  absence-free lattice group, and group leaders are compared by ΔBIC on
-  χ²_CI at N_clump (David 2004 eqs 20-22), never the raw channel count. A
-  subgroup descent is audited as the magnetic one is
-  (`MAGNETIC_SUBGROUP_PREFERRED`). `space_group_confidence` takes one of
-  `resolved`, `class_resolved`, `unresolved` or `not_competed`. Also
-  proposed:
-  - an extraction retry: a `max_iter` Le Bail fit is retried once at twice
-    the budget, and refused after that only above Rwp 0.25. That trigger
-    was set after seeing the run, so it is not a constant until measured on
-    NAC, FAP and the Kabova et al. (2025) VCT SI;
-  - a four-outcome acceptance table against a reference model, which is
-    first put through the same cost;
-  - the unsourced 1.2 Å clash floor goes, with radii from Shannon (ionic),
-    Pyykkö (covalent) and Pauling R(1) (metal-metal), and Cordero kept for
-    bond perception. The tables are in open PR #675, the reporter's, a
-    proposal not yet reviewed.
-
-  *Checked at `32ef5a6`*: `SolveCost.from_pawley` (`solve/cost.py:431`)
-  refuses `"unconverged"` and `"poor"` (Rwp above `MODEL_FAR_FROM_DATA_RWP`,
-  0.8) as the issue says, and `MAGNETIC_SUBGROUP_PREFERRED` exists
-  (`strategy/magnetic.py`). Nothing in the run is reproducible here, since
-  the corpus is private. Six questions close the issue, each with a default
-  ("the design as stated"): the caveat name, the statistic, the bounds
-  (3 classes, 6 groups), the four outcomes, the retry, and the radii. All
-  six are the maintainer's.
-
-- **2026-10-03, from [1902](1902-the-solve-cost-as-a-quadratic-form.md),
-  closed: WP-1904 is reserved.** Decided 2026-10-02 on issue #562: the
-  Wyckoff-class enumeration claims WP-1904, a separate module
-  (`crystallography/site_classes.py`, beside `wyckoff.py`, outside `solve/`)
-  with its own acceptance across all 564 gemmi settings. Its file is written
-  when its PR lands, or sooner if the reporter wants the number on record. Do
-  not take 1904 for anything else.
-
-- **2026-09-30, from the issue triage (issue #562, and its prototype
-  comment): the reporter's scoping proposal for this WP.** Thirteen chunks
-  S0-S9, six of them touching no v1.6 file. The design rests on one cost
-  object, χ²(I) = χ²_Pawley,min + (I − I_P)ᵀM(I − I_P) with M = ΩᵀWΩ (1.8e-16
-  on NAC), a ranked list with evidence and no `.structure`, and #197/#198
-  leaving the fence with direct space in the order map, direct space, charge
-  flipping. The comment reports a blind prototype on a private corpus of 23
-  inorganic patterns (counts only, nothing about a specimen): 17 right, 15
-  graded `high`, none of those wrong. It proposes amendments (a) to (g): a
-  sparse-plus-low-rank M, Wyckoff-class enumeration from the start, a
-  mandatory prior-off control arm, rival-margin and blind-contrast grade
-  edits, S4 restated as incremental-move throughput, an adaptive ladder, and
-  extraction seeding in the entry point. **The blind-contrast threshold is
-  proposed, not validated, not coded**, and the Kabova et al. (2025)
-  thresholds were taken from a summary, so neither is a constant yet.
-  *Checked at `e3e6486a`*: `structure_factor.py`, `events.py` and
-  `schemas/indexing.py` line numbers are on `4de25284` and `5ac3fc03` and
-  were not re-measured. Eight questions are open, and the reporter asks in
-  the comment whether S0 may open as the first PR. Those are the
-  maintainer's. **Decided 2026-09-30:** the route is map, then direct space, then charge
-  flipping, as one milestone (v1.9, block 19xx); #197 and #198 leave the fence
-  (DESIGN.md § Structure fence revised, edited today; maximum-entropy maps stay
-  fenced). Filed: WP-1901 (the map) and WP-1902 (the cost, doublet spike first).
-  **Adversarial review the same day** (against `e3e6486a`): the χ² identity
-  holds to 4e-16 about S0's own least-squares answer and only 1e-7 about fitted
-  Pawley intensities and 2.4e-2 about Le Bail ones, so the floor is S0's own
-  solve; the proposed identity test is tautological and the failing test is
-  Ω·I against Rietveld `evaluate`; Le Bail and Pawley apply no per-line Lp, which
-  a lab doublet needs (−0.6 % to +1.4 % over 20-130°), and NAC, single-line,
-  hides it, so a FAP spike comes first. S2b and S7a are *not* free of v1.6 files
-  (a new answer type or `Capabilities` field moves `SCHEMA_VERSION`, contested by
-  WP-1343 and PR #522); S7b's constant is `PROJECT_FORMAT_VERSION`, not SCHEMA;
-  `solve_engines`/`solve_presets` are registry arms, not `features` booleans, and
-  the grade thresholds need a seventh versioned contract like
-  `indexing_thresholds_version`. The Kabova et al. (2025) 5× bar is "worthy of
-  close inspection", not a pass bar, and RMSD₁₅ < 0.35 Å compares with a
-  DFT-D-optimised structure for molecular organics, never with deposited
-  coordinates. The prototype's thresholds were tuned on about six negatives in a
-  private corpus nobody can rerun, and "15 high, none wrong" is in-sample (rule
-  of three: up to about 20 % false-high at 95 %), so grades ship provisional,
-  under a versioned contract, validated on a public held-out set frozen first.
-  The Wyckoff-class enumeration must reuse `symmetry.site_orbit` and
-  `wyckoff.site_constraints` (a second orbit authority is the risk) and compile
-  per assignment; it comes before S2a. Defer: S4 as a general kernel, S6a/b until
-  a public case defeats direct space, S7b and S9. ATTRIBUTION.md needs rows for
-  DASH (MIT), FOX (GPL-2), GALLOP (GPL-3), Superflip (no redistribution; clean
-  room means never opening the package), TOPAS TR § 10.23, Kabova and Earl &
-  Deem, plus README rows for COD (CC0) and IUCrData (CC-BY). Corpus files "at
-  test time only" imply network fetches in the suite; the precedent is that
-  no grant means not vendored. DASH is MIT (this file's References say
-  commercial and are stale). Companion: #561,
-  under WP-1514. Private-corpus figures stay out of the public tree unless
-  the corpus is cited by number (root CLAUDE.md § Licensing).
-
-- **2026-10-11, from the issue triage (#562): the 2026-10-03 reservation of
-  WP-1904 is void.** WP-1904 was taken on 2026-10-04 by the skill evaluation
-  strategy (PR #698, ✅), and the reporter was told on the thread to claim
-  1904 for the Wyckoff-class enumeration. Checked against the tree at
-  7d9be3cb: `docs/wp/1904-the-skill-evaluation-strategy.md` exists, no
-  `crystallography/site_classes.py` exists, and no open PR claims it. The
-  module takes the next free number when it is cut, and the thread is
-  corrected in the same triage.
-
-- 2026-10-31, from the issue triage (issue #562): the reporter proposes
-  (2026-10-30) making March-Dollase r a parameter of the solve cost.
-  `SolveCost` folds each reflection's preferred-orientation factor into Ω at
-  extraction. So the cost is a function of |F|² at the extraction's texture
-  only. The reporter ran a body search outside the package on a strongly
-  textured molecular pattern. It reached the structure's basin only once r was
-  a search coordinate. The proposal evaluates the cost and ∂/∂r at a stated r
-  and axis, reusing `march_term`. It would be verified against Rietveld-mode
-  `evaluate`, with a wrong-factor arm. Whether a search moves r is left to the
-  engine. The reporter asks where it sits: in `SolveCost`, or as a factor the
-  engine applies to |F|². Checked against the tree at d87c8cc91:
-  `solve/cost.py`'s docstring confirms that preferred orientation is folded
-  into Ω's columns. `model/preferred_orientation.march_term` and
-  `march_term_and_dr` exist. WP-1997 lists preferred orientation (S9, #677) as
-  a non-goal, so this belongs with S9. Filed 2026-11-05 as
-  [WP-2109](2109-the-solve-cost-at-a-stated-march-dollase-r.md), in `SolveCost`.
-
 ## What the scoping decides
 
 1. The routes and their order.
@@ -263,20 +98,21 @@ the whole surface with real agents.
 
 ## Tasks
 
-- [ ] Prior art with licences, searching the maintainer-local paper corpus
-      first (root CLAUDE.md § Roadmap; its location is in the
-      maintainer's memory).
-- [ ] Measure the two cost functions on one public case: time per
-      evaluation, and whether each finds the published structure.
-- [ ] The corpus, with provenance for `tests/data/README.md`.
-- [ ] The route decision for #197 and #198, and the fence line in ROADMAP
-      that records it.
-- [ ] The milestone draft or drafts: WP files, a ROADMAP section with the
-      rows' order, and a DESIGN.md entry if a locked decision moves. **Open
-      the milestone's WPs in the next unused number block, checked against
-      `origin/main` and the open PRs on the day you file.** A sibling
-      scoping may be filing at the same time.
-- [ ] The maintainer's decision recorded here. This WP closes on it.
+- [x] Prior art with licences: the 2026-09-30 review of #562. The
+      `ATTRIBUTION.md` rows it listed are WP-1997's engine task.
+- [x] Measure the two cost functions on one public case. Settled without a
+      timing comparison: WP-1902 built the cost from the Pawley intensities as
+      a quadratic form that equals the profile χ² against Rietveld-mode
+      `evaluate`, so one cost serves both readings.
+- [ ] The corpus, with provenance for `tests/data/README.md`. Not done here:
+      it is S8, a later WP named in WP-1997's non-goals, and the review's
+      corpus notes moved to WP-1997's `### Inherited`.
+- [x] The route decision for #197 and #198, and the fence line in ROADMAP
+      that records it: map, direct space, then charge flipping (DESIGN.md
+      § Structure fence revised; ROADMAP § v2+ corrected 2026-12-06).
+- [x] The milestone draft: WPs 1901 and 1902 in the 19xx block, then 1997
+      and 2109, ROADMAP § structure-solution and its table row.
+- [x] The maintainer's decision recorded here (the 2026-12-06 entry).
 
 ## Acceptance
 
@@ -296,11 +132,11 @@ Verify each citation before quoting it in code.
 - Earl, D. J. & Deem, M. W. (2005). *Phys. Chem. Chem. Phys.* 7,
   3910–3916. Parallel tempering.
 - David, W. I. F. et al. (2006). *J. Appl. Cryst.* 39, 910–915. DASH
-  (commercial; papers only).
+  (MIT, per the 2026-09-30 review).
 - Coelho, A. A. (2000). *J. Appl. Cryst.* 33, 899–908. TOPAS whole-profile
   annealing (closed; papers only).
 - Favre-Nicolin, V. & Černý, R. (2002). *J. Appl. Cryst.* 35, 734–743. FOX
-  (licence unverified).
+  (GPL-2; concepts only).
 - Oszlányi, G. & Sütő, A. (2004). *Acta Cryst.* A60, 134–141. Charge
   flipping.
 - Palatinus, L. & Chapuis, G. (2007). *J. Appl. Cryst.* 40, 786–790.
@@ -309,6 +145,34 @@ Verify each citation before quoting it in code.
   222, 47–53. Charge flipping on powder data.
 
 ## Handover log
+
+- **2026-12-06** — Closed post hoc. The route this file was to decide was
+  decided on 2026-09-30, and the structure-solution milestone has carried the
+  work since. The map is WP-1901, the cost WP-1902 and WP-2109, and the
+  direct-space solver WP-1997, whose entry point is PR #1262. This file still
+  read "not started", and two of its notes had no other home.
+  *The decision, by the maintainer on 2026-09-30:* the route is map, then
+  direct space, then charge flipping, as one milestone (named v1.9 then, now
+  structure-solution, block 19xx); #197 and #198 leave the fence, and
+  maximum-entropy maps stay fenced. WP-1997 defers charge flipping until a
+  public case defeats direct space. That day's adversarial review is on issue
+  #562 and in WP-1902's Context.
+  *Where the consumed `### Inherited` went:* the #998 checkpoint and the #677
+  space-group design were already in WP-1997's `### Inherited`, and #1262,
+  still open, carries #998's checkpoint. The March-Dollase cost became WP-2109 (✅). The WP-1904
+  reservation was void since 2026-10-11. The S9 review points from WP-2109
+  and the `subgroups.maximal` note from WP-1919 moved to WP-1997's
+  `### Inherited`, with the review's corpus notes for S8. The radii-backed
+  anti-bump default from WP-1809 moved to WP-1816, the open owner of the
+  anti-bump builder.
+  *Corrected:* the ROADMAP § v2+ line still said this WP decides whether
+  charge flipping follows. It now says the 2026-09-30 decision. The
+  References' DASH and FOX licences now match the review.
+  *Checked:* PR #1262 edits no WP file and does not rest on this one staying
+  open. It is WP-1997's S2b chunk.
+  PR #2054 (the 2026-12-06 planning cleanup).
+  Next: none here. Solver work continues in WP-1997, then the S8 and S9 WPs
+  when they are cut.
 
 - **2026-09-28** — created as an implementation WP and re-scoped the same
   day into this scoping WP, after indexing's size and the route question put

@@ -67,6 +67,9 @@ re-reading its own diff.
    `docs/milestones/process.md` § Lanes within a WP: `grep -n '^| date |
    session'` for the line, then `Read` from there. Run the `baseline` command
    it prints, and quote the selective policy's row in the entry.
+3c. **Calls this session settled** go through `docs/rulings.md`'s funnel,
+   step 3, before the entry records them as settled by Claude. Step 12's
+   report lists them under **Settled for you**.
 4. **Sync the Status line** (`glyph date — free text`, vocabulary in
    `docs/wp/TEMPLATE.md`). The index row follows at the end of step 8.
 5. **Push forward references**: anything learned that changes work in a WP
@@ -198,10 +201,14 @@ re-reading its own diff.
    `.claude/agents/generality-review.md` first and follow it. Paste its
    sections into the handover entry under *Generality*, unedited, with the
    author's one-line answer under any `fails`.
-   The maintainer reads both, except on a tier-3 constant or suggestion row
-   the judge calls `holds`: write that row's `approved` (today) and
+   The maintainer reads both, except on a tier-3 constant or suggestion row,
+   or an indexing or solution default the judge calls a search heuristic,
+   that `holds`: write that row's `approved` (today) and
    `approved_by="checked"` on this branch, unless the constant sets a
-   warning's or an action's threshold (ruled 2026-11-22, WP-2238).
+   warning's or an action's threshold (ruled 2026-11-22, WP-2238) and is no
+   search heuristic (`generality.md` § The rule, ruled 2026-11-29). A
+   search-heuristic row's `grounds` opens with "Search heuristic", or the
+   audit test refuses the judge's approval on a default.
 8. **If the WP is closing** (✅/🛑): delete its consumed `### Inherited`
    section and its `Priority:` line (a closed WP's priority is moot), and
    MOVE its narrative to the record of the release in flight
@@ -221,7 +228,9 @@ re-reading its own diff.
 9. **Sweep session memory notes**: anything in the assistant memory
    directory that corrects or extends the repo record gets ported into the
    repo now — a memory note is not a channel to the next session's repo
-   state.
+   state. A ruling the maintainer gave this session that reaches beyond its
+   own case, or a reversal that makes an area a trigger, also gets a line in
+   `docs/rulings.md`.
 10. **Verify**: run `python3 .claude/hooks/session_start.py` — the scan the
     *next* session starts from. It must come back with no flag for this WP; a
     flag here means the entry was written in a form it cannot read, or that
@@ -304,6 +313,16 @@ re-reading its own diff.
       shift lead may also merge a PR its checks find clear-cut, under the
       user's standing permission of 2026-10-31
       (`~/Code/claude-config/skills/ghostshift/SKILL.md` §4).
+    - **Start the slow suite on the branch when the package changed** (ruled
+      2026-12-22, WP-2413): `git diff --name-only origin/main...HEAD --
+      src/rietx ':!src/rietx/gui'` prints something. Run
+      `gh workflow run nightly.yml --ref <branch> -f scope=branch` after the
+      final push, and put the run's URL in the PR body. GitHub does not show
+      it among the PR's checks, so the link is the only sign of it. It takes
+      1.3-4 h and the merge does not wait for it. A red result that is in
+      before the merge does stop it until someone has read the log. A later
+      push does not re-run it, unless that push changed the package. Where auto
+      mode refuses the command, say so in the report and go on.
     - **Then subscribe to it**, where `subscribe_pr_activity` exists (a cloud
       session; `ToolSearch` loads it). `.claude/hooks/pr_subscribe.py` puts
       the call, number filled in, in front of you after `gh pr ready`. From
@@ -319,7 +338,8 @@ re-reading its own diff.
     the next actions, then the PR URL, and that CI is the gate — the required checks run
     ruff plus the fast suite across the supported Pythons and a `[dev,jax]`
     job. Subscribed (step 11), say so; without the tool, offer to watch the
-    run rather than assuming. When you watch by polling, read
+    run rather than assuming. Name step 11's slow run too, where one started,
+    and offer to read its result. When you watch by polling, read
     state from `gh run list` (REST) rather than `gh pr checks` (GraphQL, which
     has 503'd through a GitHub incident while runs kept reporting), and read a
     sub-minute failure as one that never reached repo code. Only when step 10

@@ -1,7 +1,7 @@
 # %% [markdown]
 # # A simple Rietveld refinement
 #
-# We refine the fluorapatite structure against the pattern notebook 01 fitted with Le Bail.
+# We refine the fluorapatite structure against the pattern notebook 01 fitted with Pawley.
 # This time the peak intensities come from the atoms, so the fit can move them.
 # Along the way we read the plan's stages, the parameter table and the bond lengths, draw the refined structure, and save the work as a project.
 #
@@ -188,6 +188,6 @@ sorted(item.name for item in project.path.iterdir())
 # - `exports/` is where exported files go, such as a CIF of the refined structure.
 #
 # [`rx.Project.open`](https://rietx.org/docs/stable/reference/project.html#opening-a-project) reopens a project in code.
-# Every verb writes into the directory, so to look at someone's project without changing it, [open a copy](https://rietx.org/docs/stable/concepts/project.html#opening-a-project-changes-it) (`rietx gui --scratch` makes one).
+# Every verb writes into the directory, so to try something without changing a project, [open a copy](https://rietx.org/docs/stable/concepts/project.html) (`rietx gui --scratch` makes one).
 #
 # Notebook 02b starts from this fit and steers it: a constraint between three atoms, two parameters the data cannot separate, and a parameter held through a plan.

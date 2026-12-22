@@ -176,18 +176,34 @@ def restrained_pairs(monkeypatch):
     monkeypatch.setattr(fwd, "_lattice_merge_groups", lambda group, cp: [])
 
 
+@pytest.fixture
+def weighted_pairs(restrained_pairs, monkeypatch):
+    """The pairs apart, and the equal-split rows built at weight 1.
+
+    The rows' default weight is 0 since WP-2062's 10th session, so a default
+    fit builds none and the group scale's floor (WP-2311) is never read.  The
+    two WP-2311 tests pin that floor, so they weight the rows, which a caller
+    can still do."""
+    import rietx.model.forward as fwd
+
+    monkeypatch.setattr(fwd, "PAWLEY_OVERLAP_LAMBDA", 1.0)
+
+
 def test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved(
         restrained_pairs):
-    """An overlap held by the restraint rather than merged, as an accidental
+    """An overlap left as two columns rather than merged, as an accidental
     one is: the split is not resolved and the result names the pair.  This
     is the end-to-end check of ``PAWLEY_OVERLAP_UNRESOLVED`` the merged
-    test above no longer reaches."""
+    test above no longer reaches.  Since WP-2062's 10th session no restraint
+    row weighs the split, so its direction is one the covariance discards and
+    each member's esd is absent, which the message says."""
     pattern, _, _ = _synth_overlapped()
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = Refinement(s, ins, history=False)
     result = ref.fit(pattern, mode="pawley")
     pb = ref._model.pawley
     assert not pb.merged and pb.groups
+    assert pb.restraint is None              # no row weighs the split
     d = ref._model.phases[0].reflections.d
     idx = [k for k in range(len(d)) if abs(d[k] - 1.3855) < 1e-3]
     rel = np.asarray(pb.stderr)[idx] / np.maximum(ref._model.pawley_x0()[idx], 1e-9)
@@ -196,6 +212,182 @@ def test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved(
                if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"]
     named = " ".join(w for dg in flagged for w in dg.where)
     assert "(2, 2, 1)" in named and "(3, 0, 0)" in named
+    assert any("has no esd" in dg.message for dg in flagged)
+
+
+def _quoted_sum(message: str) -> tuple[float, float | None]:
+    """The summed intensity and its esd as ``PAWLEY_OVERLAP_UNRESOLVED`` quotes them."""
+    import re
+
+    hit = re.search(r"summed intensity, (\S+) ± (\S+), is", message)
+    if hit:
+        return float(hit.group(1)), float(hit.group(2))
+    hit = re.search(r"do not determine their summed intensity \((\S+)\) either", message)
+    assert hit, message
+    return float(hit.group(1)), None
+
+
+def test_an_exact_overlap_quotes_the_sum_with_the_merged_columns_esd(monkeypatch):
+    """#1852 on an exact overlap: the split is a direction the covariance
+    discards, so each member has no esd, yet the sum is an estimable function
+    of the two columns (Searle 1971, p. 169) and its esd is gᵀCg through the
+    pseudo-inverse.  The same pattern fitted with the pair merged into one
+    column refines that sum directly, so the merged column's esd is the
+    reference: the two models differ by one free column, which moves χ²_red's
+    N−P and nothing the sum depends on."""
+    import rietx.model.forward as fwd
+
+    pattern, _, _ = _synth_overlapped()
+    monkeypatch.setattr(fwd, "_lattice_merge_groups", lambda group, cp: [])
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
+    ref = Refinement(s, ins, history=False)
+    result = ref.fit(pattern, mode="pawley")
+    flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
+               and "(2, 2, 1)" in " ".join(dg.where)]
+    assert len(flagged) == 1
+    model, pb = ref._model, ref._model.pawley
+    d = model.phases[0].reflections.d
+    pair = sorted(k for k in range(len(d)) if abs(d[k] - 1.3855) < 1e-3)
+    (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == pair]
+    assert np.all(np.isinf(np.asarray(pb.stderr)[pair]))   # no member has an esd
+    esd, total = pb.group_sum_stderr[k], float(model.pawley_x0()[pair].sum())
+    assert _quoted_sum(flagged[0].message) == pytest.approx((total, esd), abs=0.05)
+
+    monkeypatch.undo()                     # back to the merging builder
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
+    ref = Refinement(s, ins, history=False)
+    ref.fit(pattern, mode="pawley")
+    group = [g for g in ref.snapshot().reflections[0].merged_groups
+             if sorted(map(tuple, g.hkl)) == [(2, 2, 1), (3, 0, 0)]]
+    assert len(group) == 1
+    # measured 1.9334 against 1.9325, 5e-4 apart (darwin/arm64, [dev])
+    assert total == pytest.approx(group[0].intensity, rel=2e-3)
+    assert esd == pytest.approx(group[0].stderr, rel=5e-3)
+
+
+def _ortho_pair_pattern():
+    """#1852's case: ``P m m m`` with a = 5.000, b = 5.003 Å puts every
+    (0 k l)/(k 0 l) pair within 0.01° in CW neutrons at 1.54 Å, peak 2·10⁴
+    counts with Poisson noise."""
+    from rietx.schemas.structure import Atom, Cell, Phase, Structure
+
+    def models():
+        cell = Cell(a=Parameter(value=5.000, vary=True), b=Parameter(value=5.003, vary=True),
+                    c=Parameter(value=3.9, vary=True), alpha=Parameter(value=90.0),
+                    beta=Parameter(value=90.0), gamma=Parameter(value=90.0))
+        s = Structure(phases=[Phase(
+            name="ortho", space_group="P m m m", cell=cell,
+            atoms=[Atom(label="Fe", species="Fe", x=Parameter(value=0.0),
+                        y=Parameter(value=0.0), z=Parameter(value=0.0)),
+                   Atom(label="O", species="O", x=Parameter(value=0.5),
+                        y=Parameter(value=0.0), z=Parameter(value=0.5))])])
+        ins = Instrument.constant_wavelength_neutron(1.54, fwhm_deg=0.15)
+        ins.background = BackgroundChebyshev(
+            coefficients=[Parameter(value=v) for v in (50.0, 0.0, 0.0)])
+        return s, ins
+
+    s, ins = models()
+    tt = np.arange(10.0, 90.0, 0.02)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    table = ParameterTable(s, ins)
+    y = np.asarray(compile_model(s, ins, blank).evaluate(table.decode(table.x0())))
+    y = 50.0 + (y - 50.0) * (2e4 / (y - 50.0).max())
+    obs = np.random.default_rng(1852).poisson(np.maximum(y, 1.0)).astype(float)
+    return PatternData(two_theta=tt.tolist(), intensity=obs.tolist()), models
+
+
+def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monkeypatch):
+    """#1852: the diagnostic names the group's sum as the datum, so the sum's
+    esd travels with it (Rule 4).  On a near overlap the members are strongly
+    anticorrelated, and adding their esds in quadrature, the only sum a
+    caller could form before, overstates the datum's esd many times.  The
+    quoted esd is checked against gᵀCg off the full covariance the solve
+    formed, read here by wrapping it."""
+    import rietx.optimize.least_squares as lsq
+
+    pattern, models = _ortho_pair_pattern()
+    seen = []
+    solve = lsq._guarded_covariance
+
+    def keep(*args, **kwargs):
+        out = solve(*args, **kwargs)
+        seen.append(out)
+        return out
+
+    monkeypatch.setattr(lsq, "_guarded_covariance", keep)
+    ref = Refinement(*models(), history=False)
+    result = ref.fit(pattern, mode="pawley")
+    model, pb = ref._model, ref._model.pawley
+    # the solve whose esds the answer carries, whatever ran after it
+    (stderr, corr, subspace), = [(o[0], o[1], o[5]) for o in seen if o[0] is not None
+                                 and np.array_equal(o[0][-pb.n:], pb.stderr)]
+    flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
+               and "ortho (0, 1, 2)" in dg.where]
+    assert len(flagged) == 1 and "ortho (1, 0, 2)" in flagged[0].where
+    hkl = [tuple(int(v) for v in row) for row in model.phases[0].reflections.hkl]
+    cols = [int(pb.refl_col[hkl.index(h)]) for h in [(0, 1, 2), (1, 0, 2)]]
+    (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == cols]
+    # one phase's own group, whose sum is a datum of that phase
+    assert all(own for _g, own in pb.overlap_groups())
+    assert flagged[0].suggestion == "Use the group's summed intensity as the datum."
+    esd = pb.group_sum_stderr[k]
+    total = float(model.pawley_x0()[cols].sum())
+    assert _quoted_sum(flagged[0].message) == pytest.approx((total, esd), abs=0.05)
+    full = [len(stderr) - pb.n + c for c in cols]
+    sd = (np.asarray(subspace.stderr) if subspace is not None
+          else np.asarray(stderr))[full]
+    rho = float(corr[full[0], full[1]])
+    want = float(np.sqrt(sd[0] ** 2 + sd[1] ** 2 + 2.0 * rho * sd[0] * sd[1]))
+    quadrature = float(np.hypot(*np.asarray(pb.stderr)[cols]))
+    assert esd == pytest.approx(want, rel=1e-12)
+    assert rho < -0.9
+    assert quadrature > 3.0 * esd
+
+
+def test_a_sum_the_data_do_not_determine_is_named_no_datum():
+    """Where the covariance does not determine the group's sum either, the
+    message says it has no esd and the suggestion names no datum, since a
+    value with no measured uncertainty is not one (Rule 4)."""
+    from rietx.model.forward import PawleyBlock
+    from rietx.refine import _pawley_unresolved_diagnostics
+
+    class _Phase:
+        name = "p"
+
+    class _Refl:
+        hklm = np.array([[1, 0, 0, 0], [0, 1, 0, 0]])
+
+    class _Compiled:
+        reflections = _Refl()
+
+    pb = PawleyBlock(n=2, phase_slices=[(0, 2)], groups=[[0, 1]])
+    pb.stderr = np.array([np.inf, np.inf])
+    pb.group_sum_stderr = [None]
+
+    class _Model:
+        pawley = pb
+        phases = [_Compiled()]
+
+        @staticmethod
+        def pawley_x0():
+            return np.array([10.0, 20.0])
+
+    class _Structure:
+        phases = [_Phase()]
+
+    (dg,) = _pawley_unresolved_diagnostics(_Model(), _Structure())
+    assert _quoted_sum(dg.message) == (30.0, None)
+    assert dg.suggestion == "Use neither the individual values nor their sum as a datum."
+
+
+def test_a_quoted_sum_is_never_rounded_past_its_own_esd():
+    """The value is printed to the esd's last digit: a ``.4g`` value would
+    round 12345.6 to 1.235e+04, ten of its own esds away."""
+    from rietx.refine import _value_pm_esd
+
+    assert _value_pm_esd(12345.6, 0.53) == "12345.60 ± 0.53"
+    assert _value_pm_esd(834.13, 4.533) == "834.1 ± 4.5"
+    assert _value_pm_esd(83412.0, 123.0) == "83412 ± 123"
 
 
 def _unit_fit(pattern: PatternData, *, intensity_factor: float = 1.0,
@@ -216,7 +408,7 @@ def _unit_fit(pattern: PatternData, *, intensity_factor: float = 1.0,
 
 
 def test_a_pawley_fit_depends_neither_on_the_units_nor_on_a_high_background_start(
-        restrained_pairs):
+        weighted_pairs):
     """WP-2311.  χ² is one function of every parameter but the intensities
     whether the counts are counts or counts × 1e-3, so the cell, the widths,
     the shift and Rwp come back unchanged and the intensities in ratio 1e-3.
@@ -259,15 +451,14 @@ def test_a_pawley_fit_depends_neither_on_the_units_nor_on_a_high_background_star
                                    atol=1e-6 * float(i_base.max()), err_msg=label)
 
 
-def test_a_one_stage_pawley_fit_from_a_seed_that_partitioned_nothing_is_not_locked(
-        restrained_pairs):
-    """WP-2311.  A background 100× above the data leaves the seed nothing to
-    partition, so every on-data intensity of the phase sits on the
-    partition's floor and no intensity can scale the equal-split rows.  With
-    rows at 5e9 a one-stage plan, which has no later stage to rebuild them,
-    ended at Rwp 0.2365 with two reflections at zero, against 0.1620 from the
-    true start.  An unmeasured phase gets no group rows for the stage, so
-    both starts reach one answer."""
+def test_a_one_stage_pawley_fit_from_a_background_far_above_the_data_is_not_locked(
+        weighted_pairs):
+    """WP-2311, then WP-2062.  Under WP-2311 a Le Bail seed under a background
+    100× above the data partitioned nothing, the equal-split rows reached 5e9,
+    and a one-stage plan ended at Rwp 0.2365 against 0.1620 from the true
+    start.  WP-2062 removed the seed: the start is flat whatever the
+    background, so both starts reach one answer without the unmeasured-phase
+    branch of ``build_pawley_restraint``."""
     from rietx.strategy.staged import RefinementPlan, Stage
 
     plan = RefinementPlan(stages=[Stage("all", [
@@ -283,6 +474,71 @@ def test_a_one_stage_pawley_fit_from_a_seed_that_partitioned_nothing_is_not_lock
     a_high = next(p for p in high.parameters if p.path.endswith("cell.a"))
     assert abs(a_high.value - a_base.value) <= 1e-3 * a_base.stderr
     assert int((model.pawley_x0() < 1e-6).sum()) == 0
+
+
+def test_reflections_of_two_phases_at_one_position_come_back_flagged():
+    """WP-2062.  Overlap groups were built per phase, so two phases' lines at
+    one 2θ were neither restrained nor named.  A second cubic phase at
+    a·√(3/2) puts its (111) on LaB6's (110), its (222) on (220), and more.
+    Measured on this fixture: each pair's sum is fitted, one member often
+    sits on zero, and every member's esd exceeds the pair's sum, so the split
+    is honest but unnamed.  The pairs must come back as
+    ``PAWLEY_OVERLAP_UNRESOLVED``, each naming both phases, and no restraint
+    row may join them, since two phases' F² share no equal-split target."""
+    from rietx.schemas.structure import Atom, Cell, Phase
+    from tests.test_refine_synthetic import TRUE_SCALE
+
+    a2 = TRUE_A * np.sqrt(1.5)
+
+    def second():
+        return Phase(name="X", space_group="P m -3 m", cell=Cell.cubic(a2, vary=True),
+                     scale=Parameter(value=TRUE_SCALE),
+                     atoms=[Atom(label="Ba", species="Ba", x=Parameter(value=0.0),
+                                 y=Parameter(value=0.0), z=Parameter(value=0.0))])
+
+    data = synthesize(noise_seed=8, extra_phases=[second()])
+    s, ins = perturbed_models()
+    for ax in ("a", "b", "c"):
+        getattr(s.phases[0].cell, ax).value = TRUE_A
+    s.phases.append(second())
+    ref = Refinement(s, ins, history=False)
+    result = ref.fit(data, mode="pawley", plan="pawley_default")
+    assert result.status == "converged"
+    pb = ref._model.pawley
+    assert pb.cross_groups
+    (_a0, b0), _ = pb.phase_slices
+    for g in pb.cross_groups:
+        assert min(g) < b0 <= max(g)               # both phases in every group
+    # no column is in two reported groups, so no line is quoted in two sums
+    reported = [c for g, _own in pb.overlap_groups() for c in g]
+    assert len(reported) == len(set(reported))
+    found = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"]
+    for dg in found:
+        mixed = len({w.split(" ")[0] for w in dg.where}) > 1
+        assert ("datum for neither phase alone" in dg.suggestion) is mixed
+    flagged = [dg.where for dg in found]
+    pair = next(w for w in flagged if any(x.startswith("X ") for x in w))
+    assert any(x.startswith("LaB6 ") for x in pair)
+    assert "LaB6 (1, 1, 0)" in pair and "X (1, 1, 1)" in pair
+    rows = pb.restraint if pb.restraint is not None else np.zeros((0, pb.n))
+    for g in pb.cross_groups:
+        lab6, x = [c for c in g if c < b0], [c for c in g if c >= b0]
+        assert not np.any((rows[:, lab6] != 0).any(axis=1)
+                          & (rows[:, x] != 0).any(axis=1))
+
+
+def test_an_own_group_touching_a_cross_group_is_reported_inside_it():
+    """:meth:`PawleyBlock.overlap_groups` on a hand-built block (WP-2374's
+    planted error).  Phase A owns columns 0-6 and phase B 7-9.  A's group
+    [0, 1] touches no line of B and stays A's own.  A's [2, 3] touches one
+    cross group and A's [4, 5] bridges two, and each joins what it touches."""
+    from rietx.model.forward import PawleyBlock
+
+    pb = PawleyBlock(n=10, phase_slices=[(0, 7), (7, 10)],
+                     groups=[[0, 1], [2, 3], [4, 5]],
+                     cross_groups=[[3, 7], [4, 8], [5, 9]])
+    assert pb.overlap_groups() == [
+        ([0, 1], True), ([2, 3, 7], False), ([4, 5, 8, 9], False)]
 
 
 # --------------------------------------------------------------- history
@@ -386,9 +642,10 @@ def test_pawley_intensity_jacobian_matches_fd():
         assert table.set_vary([path], True), path
     model = compile_model(s, ins, blank, mode="pawley",
                           moving_paths=set(table.moving_paths))
-    # realistic intensities + the restraint rows must be live for the check
+    # realistic intensities + the restraint rows must be live for the check;
+    # the overlap rows' default weight is 0 since WP-2062, so weight them
     model.lebail_update(table.decode(table.x0()), n_cycles=3)
-    model.build_pawley_restraint()
+    model.build_pawley_restraint(overlap=1.0)
 
     n_table = len(table.free_paths)
     theta = np.concatenate([table.x0(), model.pawley_x0()])
@@ -444,8 +701,11 @@ def test_the_sparse_pawley_normal_equations_are_the_dense_ones(monkeypatch):
     model = compile_model(s, ins, pattern, mode="pawley",
                           moving_paths=set(table.moving_paths))
     model.lebail_update(table.decode(table.x0()), n_cycles=3)
-    model.build_pawley_restraint()
+    # the overlap rows (0 by default since WP-2062) couple a group's columns,
+    # so the pattern is checked with them weighted as well as the ridge
+    model.build_pawley_restraint(overlap=1.0)
     assert model.pawley.restraint is not None
+    assert model.pawley.groups
 
     n_table = len(table.free_paths)
     theta = np.concatenate([table.x0(), model.pawley_x0()])
@@ -474,6 +734,46 @@ def test_the_sparse_pawley_normal_equations_are_the_dense_ones(monkeypatch):
     assert density <= ls_mod.PAWLEY_SPARSE_DENSITY
     monkeypatch.setattr(ls_mod, "PAWLEY_SPARSE_DENSITY", 0.5 * density)
     assert _pawley_normal_equations(model, n_table) is None
+
+
+# ------------------------------------------- the profile, held for Rietveld
+def test_a_pawley_profile_held_for_rietveld_keeps_a_wrong_structure_out_of_the_widths():
+    """The skill's §2 recipe (WP-2062, ruled 2026-11-30): fit Pawley, hold its
+    profile, then fit Rietveld.  With boron moved off its site and La's Biso
+    six times too large, a direct Rietveld fit puts W 8 % below the truth;
+    Pawley's W is 0.3 % from it whatever the structure (darwin/arm64,
+    ``[dev]``), and the held widths come through the Rietveld fit unchanged.
+    The bars leave a margin near 10x: Pawley's error under 2 %, and under a
+    tenth of the direct fit's."""
+    from tests.test_refine_synthetic import TRUE_W
+
+    pattern = synthesize()
+
+    def wrong_structure():
+        s, ins = perturbed_models()
+        for atom in s.phases[0].atoms:
+            if atom.label.startswith("B"):
+                atom.x.value = 0.15
+            else:
+                atom.biso.value = 3.0
+        return s, ins
+
+    direct = Refinement(*wrong_structure(), history=False)
+    direct.fit(pattern, telemetry=False)
+
+    ref = Refinement(*wrong_structure(), history=False)
+    ref.fit(pattern, mode="pawley", telemetry=False)
+    pawley_w = ref.instrument.profile.w.value
+    ref.hold(["instrument.profile.*", "instrument.zero_shift"])
+    result = ref.fit(pattern, telemetry=False)
+
+    assert result.status == "converged"
+    assert ref.instrument.profile.w.value == pawley_w
+    pawley_error = abs(pawley_w / TRUE_W - 1)
+    direct_error = abs(direct.instrument.profile.w.value / TRUE_W - 1)
+    assert pawley_error < 0.02
+    assert pawley_error < 0.1 * direct_error
+    assert any(d.code == "HOLD_BLOCKED_PLAN" for d in result.diagnostics)
 
 
 # --------------------------------------------------------------- guards
@@ -621,11 +921,11 @@ def test_lebail_cell_is_right_with_a_reflection_past_the_range_end():
     assert any("(6, 0, 2)" in w for w in ridged[0].where), ridged[0].where
 
 
-def _fap_lebail_model(mode: str = "lebail"):
+def _fap_lebail_model():
     from rietx import Structure
 
     s, ins = Structure.from_cif(str(FAP_CIF)), _fap_instrument(False)
-    model = compile_model(s, ins, fap_series(3)[2], mode=mode)
+    model = compile_model(s, ins, fap_series(3)[2], mode="lebail")
     table = ParameterTable(s, ins)
     return model, table.decode(table.x0())
 
@@ -640,8 +940,8 @@ def test_lebail_off_data_intensity_is_pawleys_least_squares_answer():
     from scipy.optimize import lsq_linear
 
     from rietx.model.forward import (
+        PAWLEY_OFF_DATA_LAMBDA,
         PAWLEY_OFF_DATA_SCALE_FLOOR,
-        PAWLEY_OVERLAP_LAMBDA,
         _partition_matrix,
     )
 
@@ -660,26 +960,63 @@ def test_lebail_off_data_intensity_is_pawleys_least_squares_answer():
     assert rows.sum() > 0  # an off-data window reaches the data here
     s_p = max(float(x[~off].max()), PAWLEY_OFF_DATA_SCALE_FLOOR)
     lhs = np.vstack([a[rows][:, off] / sigma[rows, None],
-                     np.sqrt(PAWLEY_OVERLAP_LAMBDA) / s_p * np.eye(int(off.sum()))])
+                     np.sqrt(PAWLEY_OFF_DATA_LAMBDA) / s_p * np.eye(int(off.sum()))])
     rhs = np.concatenate([resid[rows] / sigma[rows], np.zeros(int(off.sum()))])
     want = lsq_linear(lhs, rhs, bounds=(0.0, np.inf), tol=1e-14).x
     np.testing.assert_allclose(x[off], np.maximum(want, 1e-10), rtol=1e-6,
                                atol=1e-6 * s_p)
 
 
-def test_pawley_seed_partition_ignores_the_le_bail_off_data_step():
-    """The step is Le Bail's alone: a Pawley model's seed partition is the
-    same with and without an off-data mask, so a Pawley fit is bit for bit
-    what it was before option B."""
-    model, values = _fap_lebail_model("pawley")
-    assert model.phases[0].off_data.any()
-    assert model._lebail_off_data() is None
-    model.lebail_update(values, n_cycles=5)
-    seeded = model.phases[0].hkl_intensity.copy()
-    again, _ = _fap_lebail_model("pawley")
-    again.phases[0].off_data = None
-    again.lebail_update(values, n_cycles=5)
-    np.testing.assert_array_equal(seeded, again.phases[0].hkl_intensity)
+@pytest.mark.parametrize("floor", ["binds", "off"])
+def test_a_one_stage_pawley_fit_reads_the_flat_start_floor_nowhere(floor, monkeypatch):
+    """WP-2062.  A Pawley block starts flat at ``flat_intensity_start``, the
+    median count floored at ``HKL_INTENSITY_START_FLOOR``, and a one-stage
+    plan also reads that start as its overlap groups' scale (none here).  On
+    issue #440's fluorapatite, whose (6 0 2) sits past the data, the pattern
+    and σ divided by the maximum count put the median under 1, so the floor
+    binds and the start sits above every count.  With the floor at 1e-30
+    instead the start is the median, as in counts.  Both must give the counts
+    fit: the cell and widths to 1e-3 esd, Rwp to 1e-6, the ridged intensity
+    under the phase median.  The off-data ridge is 1.0 wide in both scaled
+    arms, ``PAWLEY_OFF_DATA_SCALE_FLOOR``'s doing, so this pins the start
+    alone."""
+    from rietx import Structure
+    from rietx.model import forward
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    plan = RefinementPlan(stages=[Stage("all", [
+        "instrument.background.*", "phases.*.cell.*", "instrument.profile.w",
+        "instrument.geometry.zero_shift"])])
+    pattern = fap_series(1)[0]
+
+    def one_stage(f):
+        ins = _fap_instrument(False)
+        data = pattern
+        if f != 1.0:
+            data = pattern.model_copy(update={
+                "intensity": (np.asarray(pattern.intensity) * f).tolist(),
+                "sigma": (np.asarray(pattern.sig()) * f).tolist()})
+        ref = Refinement(Structure.from_cif(str(FAP_CIF)), ins, history=False)
+        return ref.fit(data, mode="pawley", plan=plan), ref._model, data
+
+    base, m_base, _ = one_stage(1.0)
+    f = 1.0 / float(np.max(pattern.intensity))
+    if floor == "off":
+        monkeypatch.setattr(forward, "HKL_INTENSITY_START_FLOOR", 1e-30)
+    scaled, m_scaled, data = one_stage(f)
+    start = forward.flat_intensity_start(data.intensity)
+    assert (start == 1.0) == (floor == "binds") and float(np.median(data.intensity)) < 1.0
+    assert m_base.pawley.off_data
+    assert base.status == scaled.status == "converged"
+    assert scaled.statistics.rwp == pytest.approx(base.statistics.rwp, rel=1e-6)
+    rows = {p.path: p for p in base.parameters}
+    for p in scaled.parameters:
+        if p.path.startswith("instrument.background."):
+            continue                    # in the pattern's units
+        assert abs(p.value - rows[p.path].value) <= 1e-3 * rows[p.path].stderr, p.path
+    for m in (m_base, m_scaled):
+        cp = m.phases[0]
+        assert cp.hkl_intensity[cp.off_data].max() <= float(np.median(cp.hkl_intensity))
 
 
 def test_pawley_off_data_code_is_silent_when_every_reflection_is_on_the_data():

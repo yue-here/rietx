@@ -45,8 +45,7 @@ from __future__ import annotations
 
 import dataclasses
 import random
-import subprocess
-import sys
+import re
 from fractions import Fraction
 
 import numpy as np
@@ -71,6 +70,7 @@ from rietx.crystallography.magnetic.operators import (
     moment_to_cartesian,
     parse_transform,
 )
+from rietx.schemas.structure import MagneticSymmetry
 
 # ---------------------------------------------------------------------------
 # operator lists transcribed from the published record, not generated here
@@ -501,6 +501,54 @@ def test_uni_bns_and_og_numbers_reach_the_same_group():
     assert magnetic_group("1159").all_operations() == by_uni.all_operations()
 
 
+# Campbell, Stokes, Perez-Mato & Rodriguez-Carvajal (2022), Acta Cryst. A78, 99,
+# supporting information Table S2 (1651 rows, in BNS order); the row for MnF2 is
+# row 1159: BNS_MSG_num 136.499, BNS_MSG_symb P4_2'/mnm', OG_MSG_num 136.5.1156.
+_PUBLISHED_ROW = {"serial": 1159, "bns": "136.499", "og": "136.5.1156"}
+
+
+def _number_literals(text):
+    """The group-number literals a piece of prose offers: a quoted or
+    back-quoted number (``"136.499"``, ``'1159'``) and ``magnetic_symmetry=N``."""
+    quoted = re.findall(r"""[`"']\s*(\d+(?:\.\d+)*)\s*[`"']""", text)
+    return quoted + re.findall(r"magnetic_symmetry=(\d+)", text)
+
+
+def _refusal_message():
+    with pytest.raises(ValueError, match="never a Shubnikov symbol") as caught:
+        magnetic_group("P4_2'/mnm'")
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("where, text", [
+    ("magnetic_group docstring", lambda: magnetic_group.__doc__),
+    ("_accept_a_number docstring",
+     lambda: MagneticSymmetry._accept_a_number.__doc__),
+    ("the refusal message", _refusal_message),
+])
+def test_every_example_number_resolves_and_names_one_group(where, text):
+    """A number offered as an example is a number that works, and numbers
+    offered as the same group are the same group (published table above)."""
+    literals = _number_literals(text())
+    assert literals, f"no example number found in {where}"
+    groups = []
+    for literal in literals:
+        spec = int(literal) if literal.isdigit() else literal
+        groups.append(magnetic_group(spec))
+        assert MagneticSymmetry.model_validate(spec).uni_number == groups[-1].uni_number
+    assert {(g.bns_number, g.og_number) for g in groups} == \
+        {(_PUBLISHED_ROW["bns"], _PUBLISHED_ROW["og"])}, (where, literals)
+    assert len({g.all_operations() for g in groups}) == 1
+
+
+def test_the_published_row_is_what_the_number_route_resolves():
+    for spec in (_PUBLISHED_ROW["serial"], str(_PUBLISHED_ROW["serial"]),
+                 _PUBLISHED_ROW["bns"], _PUBLISHED_ROW["og"]):
+        group = magnetic_group(spec)
+        assert (group.bns_number, group.og_number) == \
+            (_PUBLISHED_ROW["bns"], _PUBLISHED_ROW["og"])
+
+
 def test_a_shubnikov_symbol_is_refused_by_name_not_guessed():
     with pytest.raises(ValueError, match="never a Shubnikov symbol"):
         magnetic_group("P4_2'/mnm'")
@@ -687,62 +735,41 @@ def test_magnetic_group_refuses_a_bad_hall_number_in_the_default_error_mode():
     """``hall_number`` is caller input, so its refusal is a reachable branch.
 
     In-process, i.e. with ``conftest``'s fixture holding spglib's own default
-    error mode.  The subprocess twin below is the half that broke.
+    error mode.  The raise-mode twin below is the half that broke.
     """
     with pytest.raises(ValueError, match="no magnetic space group for UNI 1"):
         magnetic_group(1, hall_number=9999)
 
 
-#: Reaches :func:`magnetic_group`'s spglib call with a Hall number outside
-#: spglib's table — Yue's own probe — and asserts the *authored* refusal comes
-#: back rather than spglib's exception.  A subprocess because importing spgrep
-#: is what flips the error mode, the import happens once per process, and
-#: ``tests/conftest.py`` puts spglib's default back around every test.
-_MAGNETIC_GROUP_REFUSAL_PROBE = """
-import spgrep                                   # flips OLD_ERROR_HANDLING False
-import spglib.error
-from rietx.crystallography.magnetic.operators import magnetic_group
-
-assert spglib.error.OLD_ERROR_HANDLING is False, "spgrep no longer flips the flag"
-try:
-    magnetic_group(1, hall_number=9999)
-except ValueError as exc:
-    assert "no magnetic space group for UNI 1" in str(exc), str(exc)
-    assert "Hall setting 9999" in str(exc), str(exc)
-else:
-    raise AssertionError("magnetic_group did not refuse")
-print("OK")
-"""
-
-
-def test_the_magnetic_group_refusal_survives_a_process_that_imported_spgrep():
+def test_the_magnetic_group_refusal_survives_spglibs_raise_mode(spglib_raise_mode):
     """The fourth member of the class in #389 §2, found in round 3 (§ before-merge 1).
 
-    ``spglib.error.OLD_ERROR_HANDLING`` is a **process-global** flag and
-    ``spgrep/__init__.py`` (0.7.0) sets it ``False`` at import without putting
-    it back.  In that mode spglib *raises* where it returned ``None``, so this
-    module's ``data is None`` refusal became unreachable in any process that
-    imported the oracle.  Measured on the tree round 3 was reviewed on:
+    spglib declines by returning ``None`` in its legacy mode and by raising
+    ``SpglibError`` in its raise mode.  The mode is process-global, and the
+    ``spglib_raise_mode`` fixture's docstring says how a process enters it.
+    Without the guard, this module's ``data is None`` refusal is unreachable in
+    that mode.  Measured on the tree round 3 was reviewed on, where spgrep 0.7
+    set the mode at import (0.9.0 no longer does, WP-2323):
 
-        OLD_ERROR_HANDLING True   magnetic_group(1, hall_number=9999)
+        legacy mode  magnetic_group(1, hall_number=9999)
           -> ValueError: spglib has no magnetic space group for UNI 1
-        OLD_ERROR_HANDLING False  magnetic_group(1, hall_number=9999)
+        raise mode   magnetic_group(1, hall_number=9999)
           -> SpglibCppError: spacegroup search failed
 
     The second names neither the group asked for nor the argument that was
     wrong.  The ``# pragma: no cover`` that used to sit on the branch is gone
-    with it: a ``hall_number`` is caller input, not "cannot happen".
+    with it: a ``hall_number`` is caller input, not "cannot happen".  The Hall
+    number outside spglib's table is Yue's own probe.
 
     The sibling skip in :func:`database_settings` is written the same way and
     is deliberately **not** tested: that function takes its Hall numbers from
     spglib's own table, so no caller can put an out-of-range one in.  The
     reason is in its docstring.
     """
-    pytest.importorskip("spgrep")            # the oracle whose import flips it
-    done = subprocess.run([sys.executable, "-c", _MAGNETIC_GROUP_REFUSAL_PROBE],
-                          capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.strip().endswith("OK")
+    with pytest.raises(ValueError) as caught:
+        magnetic_group(1, hall_number=9999)
+    assert "no magnetic space group for UNI 1" in str(caught.value)
+    assert "Hall setting 9999" in str(caught.value)
 
 
 # ---------------------------------------------------------------------------

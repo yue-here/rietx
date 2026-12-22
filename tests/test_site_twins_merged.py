@@ -356,8 +356,9 @@ Co1 Co 0.828 0.657 0.25 1
 def _s2_off_the_mirror(text: str, y: str) -> str:
     """A written project file with only S2's y edited, as a hand edit would."""
     out = text.replace("0.0651619194267896 0.25 ", f"0.0651619194267896 {y} ", 1)
-    out = out.replace("x @ 0.0651619194267896 y @ 0.25 ",
-                      f"x @ 0.0651619194267896 y @ {y} ", 1)
+    # TOPAS: S2's flagged y sits on the mirror, so the writer holds it (#1853)
+    out = out.replace("x S2_x 0.0651619194267896 y ! 0.25 ",
+                      f"x S2_x 0.0651619194267896 y ! {y} ", 1)
     assert out != text
     return out
 
@@ -540,7 +541,7 @@ def test_a_joint_fit_merges_its_structure_and_reports_it(pbso4):
     structure = Structure(phases=[pbso4.model_copy(deep=True)])
     (s2,) = [a for a in structure.phases[0].atoms if a.label == "S2"]
     s2.y.value = 0.25 + 1e-4
-    joint = rx.MultiHistogramRefinement(structure, [INSTRUMENT, INSTRUMENT])
+    joint = rx.JointRefinement(structure, [INSTRUMENT, INSTRUMENT])
     assert all(_y(s) == 0.25 for s in joint.fitted_structures)
     assert [d.code for d in joint._twin_findings] == ["SITE_TWINS_MERGED"]
 
@@ -1477,6 +1478,32 @@ def test_a_loaded_history_carries_its_recorded_actions_through_the_merge(
     (d,) = [d for d in found if d.code == "SITE_TWINS_MERGED"]
     assert f"the recorded stage's turn_on on {site}.dof.2 now reads {site}.dof.1" in d.message
     assert f"the recorded set_vary's turn_on on {site}.dof.1 was dropped" in d.message
+
+
+def test_a_recorded_action_follows_a_parent_whose_kept_line_comes_later(
+        tmp_path, pbso4, pattern):
+    """Two programs wrote one log, so ``n0001`` stands on two lines and the kept one is
+    after its child (WP-2407).  The child's action still follows its parent's merge."""
+    j = _o5(pbso4)
+    site = f"phases.0.atoms.{j}"
+    path = tmp_path / "shared.jsonl"
+    ref = rx.Refinement(Structure(phases=[pbso4]), INSTRUMENT, history=path)
+    ref.run_stage(pattern, Stage("scale", ["phases.*.scale"], max_iter=2))
+    ref.set_values({f"{site}.dof.2": 1e-4})
+    docs = [json.loads(row) for row in path.read_text(encoding="utf-8").splitlines()]
+    for doc in docs:
+        if doc.get("node") is not None:
+            doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2501
+    other = json.loads(json.dumps(next(d for d in docs if (d.get("node") or {}).get("id")
+                                       == "n0001")))
+    other["node"]["label"] = "the other program's"
+    path.write_text("".join(json.dumps(d) + "\n" for d in [*docs, other]), encoding="utf-8",
+                    newline="\n")
+    found: list = []
+    tree = RefinementTree.load(path, diagnostics=found)
+    assert "HISTORY_CLASHING_STEP_SKIPPED" in [d.code for d in found]
+    assert tree["n0001"].label == "the other program's"
+    assert tree["n0002"].action.values == {f"{site}.dof.1": 1e-4}      # z, renumbered
 
 
 def test_a_series_hook_names_dofs_as_the_series_own_structure_numbers_them(pbso4, pattern):

@@ -5,10 +5,13 @@
 :func:`~rietx.crystallography.representation.distortion.distortion_basis`.
 What is pinned, and against what:
 
-* **The children.**  Howard & Stokes (1998), *Acta Cryst.* B54, 782: a cubic
-  perovskite's R4+ tilt (a,0,0) → I4/mcm, (a,a,0) → Imma, (a,a,a) → R-3c, and
-  Γ4− (a,0,0) → P4mm.  B cation at the origin, so the tilt is R4+ (Campbell
-  et al. 2006 § 4.7); this package labels it S10 at R and Γ4− S9 at Γ.
+* **The children.**  A cubic perovskite's R4+ tilt (a,0,0) → I4/mcm,
+  (a,a,0) → Imma, (a,a,a) → R-3c, as Howard & Stokes (1998), *Acta Cryst.*
+  B54, 782, Table 1 list them.  B cation at the origin, so the tilt is R4+
+  (Campbell et al. 2006 § 4.7); this package labels it S10 at R.  The Γ4−
+  (S9 at Γ) children (a,0,0) → P4mm, (a,a,a) → R3m, (a,a,0) → Amm2 are not
+  in that tilt paper: they are the point groups m-3m leaves a polar vector
+  along [100], [111] and [110] (4mm, 3m, mm2), on the parent's lattice.
 * **(P, p).**  The child's own operations are symmetries of the parent's
   atoms displaced along its modes, in the child cell; an origin moved by half
   a parent cell is refused by C1's subgroup check (the positive arm).
@@ -65,9 +68,10 @@ def _perovskite(a):
 
 @pytest.fixture(scope="module")
 def lamno3():
-    """The Pnma fixture decomposed by C1, and the cubic edge of its reference metric."""
+    """The Pnma fixture decomposed by C1 at its own Γ-average, and that cubic edge."""
     child = structure_from_cif(DATA / "gsas2_bt1_lamno3.cif").phases[0]
-    dec = D.mode_amplitudes(_perovskite(3.9), child, (LAMNO3_P, LAMNO3_ORIGIN))
+    dec = D.mode_amplitudes(_perovskite(3.9), child, (LAMNO3_P, LAMNO3_ORIGIN),
+                            reference="average")
     big = np.array(LAMNO3_P, dtype=float)
     inv = np.linalg.inv(big)
     g_parent = inv.T @ dec.basis.metric @ inv
@@ -123,8 +127,12 @@ def _displaced(child, rng, scale=0.01):
 # the children
 # --------------------------------------------------------------------------
 
-def test_the_perovskite_children_are_howard_and_stokes(at_r, at_gamma):
-    """R4+ (S10): I4/mcm, R-3c, Imma; Γ4− (S9): P4mm, R3m, Amm2 (Howard & Stokes 1998)."""
+def test_the_perovskite_tilt_and_polar_children(at_r, at_gamma):
+    """R4+ (S10): I4/mcm, R-3c, Imma (Howard & Stokes 1998, Table 1); Γ4− (S9): P4mm, R3m, Amm2.
+
+    The Γ4− three are not in Howard & Stokes 1998, which lists tilts only:
+    they are the stabilisers of a polar vector along [100], [111], [110] in m-3m.
+    """
     _, r = at_r
     _, g = at_gamma
     tilt = {_number(c) for c in r if c.irrep == "S10" and "rank 1" in c.direction}
@@ -498,31 +506,25 @@ def test_a_stated_child_carries_no_refusal(at_r, at_gamma, at_x_and_m):
         assert cands and all(c.refusal is None and c.child is not None for c in cands)
 
 
-def test_fewer_operations_than_the_group_is_not_reported_as_more(at_gamma, monkeypatch):
+def test_fewer_operations_than_the_group_is_not_reported_as_more(at_gamma):
     """A draw keeping fewer operations than the isotropy group is a tolerance miss.
 
-    The probe's lattice is the parent's metric averaged over the parent's point
-    group.  Skipping the average on a parent whose c is 1.3 % longer than a
-    hands spglib a tetragonal lattice for the R3m child at Γ, which the field
-    (rms 0.05 Å, 50× the tolerance) cannot hide: spglib keeps fewer than the
-    group's 6 operations on every draw.  On main this read as
+    The probe's lattice is the parent's cell with its group's ties imposed
+    (``distortion_candidates`` refuses a cell they do not hold).  Handing the
+    probe instead a metric whose c is 1.3 % longer than a gives spglib a
+    tetragonal lattice for the R3m child at Γ, which the field (rms 0.05 Å,
+    50× the tolerance) cannot hide: spglib keeps fewer than the group's 6
+    operations on every draw.  On main this read as
     ``DISTORTION_CHILD_LARGER`` ("these atoms cannot realise the direction's
     group"), which points the user the wrong way (review round 1).
     """
     parent, cands = at_gamma
     rhombohedral = [c for c in cands if _number(c) == 160]  # R3m, Γ4− (a,a,a)
     assert len(rhombohedral) == 1, [(c.label, c.child_group) for c in cands]
-    strained = parent.model_copy(deep=True)
-    strained.cell.c.value = 1.013 * parent.cell.a.value
-
-    def unaveraged(phase, _rotations):
-        a, b, c, al, be, ga = phase.cell.lengths_angles()
-        assert al == be == ga == 90.0
-        return np.diag([a * a, b * b, c * c])
-
-    monkeypatch.setattr(I, "_parent_metric_symmetric", unaveraged)
+    a = parent.cell.a.value
+    untied = np.diag([a * a, a * a, (1.013 * a) ** 2])
     with pytest.raises(ValueError) as info:
-        I._standard_child(strained, _parent_group(strained), rhombohedral[0].candidate)
+        I._standard_child(parent, _parent_group(parent), rhombohedral[0].candidate, untied)
     message = str(info.value)
     assert message.startswith("DISTORTION_CHILD_SMALLER: "), message
     assert "cannot realise" not in message

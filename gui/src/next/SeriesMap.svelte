@@ -14,7 +14,13 @@
    * step (calls 35, 36). A drag across zooms 2θ, a drag down shows a window of
    * rows, and a shift-drag picks an area to average (calls 32, 34). Flip puts
    * the first pattern at the bottom (call 37). The colour key sits in the
-   * empty corner under the profile beside the map (call 38).
+   * empty corner under the profile beside the map (call 38). The 2θ zoom is
+   * the frame's, shared with the Pattern graph (task 7a, `bind:zoom`).
+   * The row axis reads the series coordinate or the pattern number as the
+   * frame's one Against says, set on Trends (Q11); the rows keep their order
+   * and spacing either way. The Map's title line has no room for a fourth
+   * group at 1440 px, so its own switch waits for the strip under the graphs
+   * (task 8), where one control serves all three.
    *
    * The cells come from `GET /api/series/map` (`rietx.gui.series.map_payload`),
    * which serves the staged list before any run: the counts alone are the
@@ -31,11 +37,19 @@
   import { untrack } from "svelte";
 
   import { ApiError, api } from "../api";
+  import type { Say } from "./console";
+  import { fontLoads } from "./fonts";
+  import { deliver, IMAGE_ITEMS, IMAGE_SCALE, picture } from "./graphimage";
+  import Menu, { type MenuAt } from "./Menu.svelte";
+  import { recomputeWords } from "../lib/statusbar";
   import type { StatusReadout } from "./readout";
   import {
     CUT_WIDTH, DIFF_LIMIT, bandRows, barPart, cividis, columnRanges, countLabel, cutValue, diverging,
     hexRgb, labelStep, logFraction, roundWidth, rowColumns, shownRows, type Rgb,
   } from "./seriesmap";
+  import { axisTitle, rowLabel as labelOf } from "./seriesmap";
+  import { axisParts, coordText } from "./seriesrun";
+  import type { Against } from "./seriestrends";
   import { CURVE_WORDS } from "./words";
 
   interface MapHeader {
@@ -47,6 +61,9 @@
     fitted: boolean[];
     rwp: (number | null)[];
     running: boolean;
+    /** fits a saved series has still to recompute (WP-2376): asked again
+     *  until none is */
+    pending?: number;
   }
   interface MapAnswer {
     header: MapHeader;
@@ -58,8 +75,12 @@
     busy = false,
     stamp = 0,
     selected = null,
+    zoom = $bindable(null),
+    against = "x",
     onselect = () => {},
     onreadout = () => {},
+    onrecompute = () => {},
+    say = () => {},
   }: {
     theme?: string;
     /** a run in flight: the map asks again when it starts and when it ends */
@@ -69,9 +90,18 @@
     /** the one selected pattern, by its place in the staged list (call 2);
      *  null marks the first */
     selected?: number | null;
+    /** the 2θ zoom, which the Pattern graph shares (task 7a); null shows it all */
+    zoom?: [number, number] | null;
+    /** what the row axis reads, the coordinate or the pattern number: the
+     *  frame's one choice, set on Trends (Q11) */
+    against?: Against;
     /** a click chose a row: the Series panel moves the selection */
     onselect?: (row: number) => void;
     onreadout?: (r: StatusReadout | null) => void;
+    /** the recompute's count for the status bar while fits are pending,
+     *  null once none is */
+    onrecompute?: (text: string | null) => void;
+    say?: Say;
   } = $props();
 
   let answer = $state.raw<MapAnswer | null>(null);
@@ -82,8 +112,7 @@
   let show = $state<"obs" | "diff">("obs");
   let cuts = $state(true);
   let flip = $state(false);
-  /** the 2θ zoom, and the window of rows a drag down chose (series indices) */
-  let zoom = $state.raw<[number, number] | null>(null);
+  /** the window of rows a drag down chose (series indices) */
   let rowWindow = $state.raw<[number, number] | null>(null);
   let cut = $state<number | null>(null);
   let width = $state(CUT_WIDTH);
@@ -91,6 +120,7 @@
   let band = $state.raw<[number, number] | null>(null);
   let hover = $state.raw<{ row: number | null; tt: number | null } | null>(null);
   let canvas = $state<HTMLCanvasElement | null>(null);
+  let ctxAt = $state<MenuAt | null>(null);
   let boxW = $state(0);
   let boxH = $state(0);
   /** a press in progress, and the frame the last draw laid out */
@@ -129,6 +159,13 @@
   });
   const titleLabel = $derived(header ? header.labels[sel] ?? "" : "");
   const titleX = $derived(header ? coord(header, sel) ?? "" : "");
+  /** every row carries a coordinate, so the axis can read it */
+  const coords = $derived(!!header && header.x.every((v) => v != null));
+  const along = $derived<Against>(coords ? against : "n");
+
+  /** the graph is still mounted, so a pending refill may ask again */
+  let alive = true;
+  $effect(() => () => { alive = false; });
 
   // ask again when the staged list moves, and when a run starts or ends
   $effect(() => {
@@ -150,6 +187,9 @@
       const n = next.header.n_rows;
       if (band && Math.max(...band) >= n) band = null;
       if (rowWindow && Math.max(...rowWindow) >= n) rowWindow = null;
+      // a saved series' fits arrive a batch an answer (WP-2376 task 3), so
+      // ask again after this one is drawn
+      if (next.header.pending) setTimeout(() => { if (alive && mine === asked) void load(); }, 0);
     } catch (error) {
       if (mine !== asked) return;
       answer = null;
@@ -158,26 +198,41 @@
     }
   }
 
+  /** "Recomputing fits (12/200)" while fits are pending, else null: a saved
+   *  series holds no curves, so its differences fill in as the server
+   *  replays each fit (WP-2376 task 3). The status bar says it. */
+  const recomputing = $derived.by(() => {
+    const h = answer?.header;
+    if (!h?.pending) return null;
+    const done = h.fitted.filter(Boolean).length;
+    return recomputeWords(done, done + h.pending);
+  });
+  $effect(() => onrecompute(recomputing));
+  $effect(() => () => onrecompute(null));
+
   function fmtX(x: number): string {
     return String(Number(x.toPrecision(6)));
   }
 
-  /** a row's label at the axis: its coordinate, else its number */
+  /** a row's label at the axis, as Against says (`seriesmap.rowLabel`) */
   function rowLabel(h: MapHeader, i: number): string {
-    return h.x.every((v) => v != null) ? fmtX(h.x[i]!) : String(i + 1);
+    return labelOf(h.x, i, along);
   }
 
-  /** "T 300", or null while the series has no coordinate: the server's axis
-   *  reads "index" until every pattern has one (`SeriesSetup.axis_label`) */
+  /** "46.97 K", or "T 300" on an axis that states no unit; null while the
+   *  series has no coordinate: the server's axis reads "index" until every
+   *  pattern has one (`SeriesSetup.axis_label`) */
   function coord(h: MapHeader, i: number): string | null {
-    return h.axis !== "index" && h.x[i] != null ? `${h.axis} ${fmtX(h.x[i]!)}` : null;
+    if (h.axis === "index" || h.x[i] == null) return null;
+    const x = fmtX(h.x[i]!);
+    return axisParts(h.axis)[1] ? coordText(x, h.axis) : `${h.axis} ${x}`;
   }
 
   // redraw on every input; the theme waits a microtask, as the shell stamps
   // it in an effect of the same flush
   $effect(() => {
-    void [theme, boxW, boxH, mode, show, cuts, flip, zoom, rowWindow, cut, width, band, hover,
-          dragBox, sel];
+    void [theme, fontLoads(), boxW, boxH, mode, show, cuts, flip, zoom, rowWindow, cut, width, band, hover,
+          dragBox, sel, along];
     const a = answer, cv = canvas;
     if (!a || !cv) return;
     void Promise.resolve().then(() => draw(cv, a));
@@ -192,6 +247,20 @@
     cv.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    paint(ctx, a, W, H, dpr, true);
+  }
+
+  /** The map as a picture: what is on screen, without the pointer's marks. */
+  function image(): HTMLCanvasElement {
+    const cv = canvas!;
+    return picture(cv.clientWidth, cv.clientHeight, getComputedStyle(cv.parentElement!).backgroundColor,
+      (ctx) => paint(ctx, answer!, cv.clientWidth, cv.clientHeight, IMAGE_SCALE, false));
+  }
+
+  /** The graph onto `ctx`, `W` × `H` CSS pixels at `dpr`. A `live` paint also
+   *  lays the frame the pointer is read against and draws its marks. */
+  function paint(ctx: CanvasRenderingContext2D, a: MapAnswer, W: number, H: number,
+                 dpr: number, live: boolean) {
     const style = getComputedStyle(document.body);
     const tok = (n: string) => style.getPropertyValue(n).trim();
     const h = a.header, tt = a.arrays.two_theta, m = h.n_cols;
@@ -203,7 +272,8 @@
 
     // the frame, the prototype's: the map, the profile under it, the profile
     // beside it, and the colour key in the corner the two leave empty
-    const Lm = 64, Vw = cuts && W >= 520 ? Math.min(170, Math.round(W * 0.2)) : 0, G = Vw ? 14 : 0;
+    // (a picture with no cut set leaves the side profile out)
+    const Lm = 64, Vw = cuts && (live || cut != null) && W >= 520 ? Math.min(170, Math.round(W * 0.2)) : 0, G = Vw ? 14 : 0;
     const R = W - Vw - G - 8, T = 8;
     const Hp = cuts ? Math.max(90, Math.min(150, Math.round(H * 0.2))) : 0, gap = cuts ? 10 : 0;
     const corner = !!(Vw && Hp), B = !wf && !corner ? 46 : 24;
@@ -212,9 +282,11 @@
     const [t0, t1] = zoom ?? [tt[0], tt[tt.length - 1]];
     const px = (t: number) => Lm + ((t - t0) / (t1 - t0)) * (R - Lm);
     const pT = T + Hm + gap, pB = pT + Hp;
-    geo = { Lm, R, T, Hm, rh, rows, pT, pB, Hp, vx0: R + G, vx1: R + G + Vw, t0, t1 };
-    const at = Vw && cut != null ? { x: R + G, y: pT + 34 } : null;
-    if (at?.x !== fieldAt?.x || at?.y !== fieldAt?.y) fieldAt = at;
+    if (live) {
+      geo = { Lm, R, T, Hm, rh, rows, pT, pB, Hp, vx0: R + G, vx1: R + G + Vw, t0, t1 };
+      const at = Vw && cut != null ? { x: R + G, y: pT + 34 } : null;
+      if (at?.x !== fieldAt?.x || at?.y !== fieldAt?.y) fieldAt = at;
+    }
 
     const ground = hexRgb(tok("--panel")), unfit = hexRgb(tok("--hover"));
     const font = style.fontFamily;
@@ -309,7 +381,7 @@
     ctx.translate(14, T + Hm / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = "center";
-    ctx.fillText(h.axis === "index" ? "Pattern" : h.axis, 0, 0);
+    ctx.fillText(axisTitle(h.axis, along), 0, 0);
     ctx.restore();
 
     // the selected row, the hovered row, the averaged rows and the cut
@@ -319,7 +391,7 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(Lm - 1, T + rs * rh, R - Lm + 2, rh);
     }
-    if (hover?.row != null && hover.row !== sel && !wf) {
+    if (live && hover?.row != null && hover.row !== sel && !wf) {
       const rr = rows.indexOf(hover.row);
       if (rr >= 0) {
         ctx.strokeStyle = tok("--fg");
@@ -430,7 +502,7 @@
         const what = these.length > 1
           ? `Mean of ${these.length} patterns, ${rowLabel(h, these[0])}–${rowLabel(h, these[these.length - 1])}`
           : name(these[0]);
-        ctx.fillText(what + (diff ? " · difference in esd" : ""), Lm + 8, pT + 16);
+        ctx.fillText(what + (diff ? ", difference in esd" : ""), Lm + 8, pT + 16);
         ctx.font = `11px ${font}`;
       }
       if (cutIn) {
@@ -525,11 +597,13 @@
         ctx.font = `600 11px ${font}`;
         ctx.fillText(`At ${cut.toFixed(3)}°`, vx0, pT + 28);
         ctx.font = `11px ${font}`;
+        // the page has a box to type the width in here
+        if (!live) ctx.fillText(`mean over ${roundWidth(width, step)}°`, vx0, pT + 44);
       }
     }
 
     // a drag in progress: the zoom box, or with shift the area to average
-    const D = dragBox;
+    const D = live ? dragBox : null;
     if (D && D.zone === "map" && (D.x1 != null || D.y1 != null)) {
       const xa = Math.min(D.x0, D.x1 ?? D.x0), xb = Math.max(D.x0, D.x1 ?? D.x0);
       const ya = D.y1 != null ? Math.min(D.y0, D.y1) : T, yb = D.y1 != null ? Math.max(D.y0, D.y1) : T + Hm;
@@ -761,39 +835,47 @@
     <div class="gctl">
       <span class="segmented" role="group" aria-label="Draw">
         <button class:on={mode === "map"} aria-pressed={mode === "map"}
-          onclick={() => (mode = "map")}>Map</button>
+          onclick={() => (mode = "map")} title="Draw the patterns as a colour map">Map</button>
         <button class:on={mode === "waterfall"} aria-pressed={mode === "waterfall"}
-          onclick={() => (mode = "waterfall")}>Waterfall</button>
+          onclick={() => (mode = "waterfall")} title="Draw the patterns as stacked curves">Waterfall</button>
       </span>
       <span class="segmented" role="group" aria-label="Show">
         <button class:on={show === "obs"} aria-pressed={show === "obs"}
-          onclick={() => (show = "obs")}>Observed</button>
+          onclick={() => (show = "obs")} title="Show the measured intensity">Observed</button>
         <button class:on={show === "diff"} aria-pressed={show === "diff"}
-          onclick={() => (show = "diff")}>Difference</button>
+          onclick={() => (show = "diff")} title="Show observed minus calculated">Difference</button>
       </span>
       <button class="ib" aria-pressed={flip} aria-label="Flip vertically"
         title="Flip vertically: first pattern at the bottom" onclick={() => (flip = !flip)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path
           d="M5 2.5v11M2.5 5 5 2.5 7.5 5M11 13.5v-11M8.5 11 11 13.5 13.5 11" /></svg>
       </button>
-      <label class="vg"><input type="checkbox" bind:checked={cuts} />Cuts</label>
+      <label class="vg"><input type="checkbox" bind:checked={cuts}
+        title={cuts ? "Hide the cuts through the map" : "Show cuts through the map at the pointer"} />Cuts</label>
       <button class="ghost" disabled={!zoom && !rowWindow} onclick={showAll}
         title="Drag across the map to zoom in; double-click it to show it all">Show all</button>
     </div>
   </div>
   <div class="view">
     <div class="plot" bind:clientWidth={boxW} bind:clientHeight={boxH}>
-      <canvas bind:this={canvas} aria-label="Every pattern of the series as a row of colour"
+      <canvas bind:this={canvas} aria-label="Every pattern of the series as a row of colour, against {axisTitle(header?.axis ?? 'index', along)}"
         onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={leave}
+        oncontextmenu={(e) => { e.preventDefault(); if (answer) ctxAt = { x: e.clientX, y: e.clientY }; }}
         ondblclick={showAll}></canvas>
       {#if fieldAt && cuts && cut != null}
         <label class="width" style:left="{fieldAt.x}px" style:top="{fieldAt.y}px">mean over
           <input class="num" inputmode="decimal" aria-label="Cut width in degrees 2θ"
-            value={String(roundWidth(width, step))} onchange={typed} />°</label>
+            value={String(roundWidth(width, step))} onchange={typed}
+            title="Set how wide a strip of 2θ the cut averages" />°</label>
       {/if}
     </div>
   </div>
 </div>
+
+{#if ctxAt}
+  <Menu at={ctxAt} label="Map" items={IMAGE_ITEMS} onclose={() => (ctxAt = null)}
+    onchoose={async (id) => say("comment", await deliver(id, image(), "map"))} />
+{/if}
 
 <style>
   .mapgraph {
@@ -801,6 +883,12 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+
+  /* five controls stand here, so the title gives way to nothing before the
+     last of them is cut (B1) */
+  .ghead .gtitle {
+    min-width: 0;
   }
 
   .view {
@@ -834,11 +922,6 @@
     background: var(--hover);
     border-color: var(--line-strong);
     color: var(--fg);
-  }
-
-  .vg input[type="checkbox"] {
-    margin: 0;
-    accent-color: var(--accent);
   }
 
   .width {

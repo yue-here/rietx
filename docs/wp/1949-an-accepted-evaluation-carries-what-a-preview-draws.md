@@ -61,6 +61,15 @@ can reach the caller's callback and skip the recorder.
 
 ### Inherited
 
+- **2026-12-02, from the issue triage (#1626): two cases PR #1623 leaves, each stated in
+  its docs.** A joint fit refuses `preview=True` (one `{two_theta, y_calc}` pair per
+  histogram would serve it), and a moment's Cartesian components are not in `values`,
+  being locked entries refreshed only at commit. Neither is needed by #892, the report
+  that started this WP. PR #1623's copy of this file names #1626, and its status line says
+  the WP closes with the maintainer's handover after the merge. That handover folds or
+  files these two cases before ✅. Checked against the tree at `e63ea4931`: no `preview`
+  in `history/events.py` yet.
+
 - **2026-11-21, issue triage (#1652 item 2): the "36 of 4200 channels at up
   to 8e-6" bullet above is stale.** At `c1033a0e8`, after a default fit on
   the fluorapatite tutorial, `predict()` equals `result.y_calc` bit for bit,

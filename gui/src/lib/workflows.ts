@@ -72,7 +72,7 @@ export const WORKFLOWS: readonly Workflow[] = [
     graphs: ["pattern", "trends", "map"],
     steps: [
       { name: "Patterns", body: "The files in series order, and what each pattern after the first refines.", built: true },
-      { name: "First fit", body: "Refine the walk's first pattern alone; the series starts from that result." },
+      { name: "First fit", body: "Refine the walk's first pattern alone; the series starts from that result.", built: true },
       { name: "Run", body: "Each fit as it lands.", built: true },
       { name: "Results", body: "One row per pattern, with trends and a map.", built: true },
     ],
@@ -105,12 +105,21 @@ export function workflow(id: WorkflowId): Workflow {
   return WORKFLOWS.find((w) => w.id === id)!;
 }
 
+/** How many times their floor the graphs need for their title lines to show
+ *  every control: the widest, Structure's, needs 532 px against a floor of 382
+ *  (chromium, WP-2388). */
+export const GRAPHS_WHOLE = 1.4;
+
 /** The model panel's opening width for a workflow: its own where it
- *  declares one (`Workflow.panel`), never below the frame's `fallback`, and
- *  never leaving the graphs less than the splitter's `keep` of a `frame` that
- *  wide (WP-2240). */
-export function panelWidth(id: WorkflowId, frame: number, fallback: number, keep: number): number {
-  const want = workflow(id).panel ?? fallback;
+ *  declares one (`Workflow.panel`), or wider where the project's atom table
+ *  `need`s it (WP-2378), never below the frame's `fallback`, and never
+ *  leaving the graphs less than the splitter's `keep` of a `frame` that wide
+ *  (WP-2240). `fitted` is the width the table needs once its coordinates are
+ *  refined, and only graphs with `GRAPHS_WHOLE` × `keep` to spare give it. */
+export function panelWidth(id: WorkflowId, frame: number, fallback: number, keep: number,
+  need = 0, fitted = 0): number {
+  const want = Math.max(workflow(id).panel ?? fallback, need,
+    Math.min(fitted, Math.floor(frame - GRAPHS_WHOLE * keep)));
   return Math.max(fallback, Math.min(want, frame - keep));
 }
 
@@ -128,5 +137,5 @@ export function stepGraph(id: WorkflowId, step: number): "pattern" | "peaks" | n
 
 /** The menu's label for an entry: its name, and the mark when it is not built. */
 export function menuLabel(w: Workflow): string {
-  return isNotBuilt(w.id) ? `${w.name} · ${NOT_BUILT_MARK}` : w.name;
+  return isNotBuilt(w.id) ? `${w.name} (${NOT_BUILT_MARK})` : w.name;
 }

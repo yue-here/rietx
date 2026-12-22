@@ -33,6 +33,7 @@ from contextvars import ContextVar
 import numpy as np
 
 from ..schemas.indexing import _MODE_NAMES
+from ..schemas.results import require_two_theta_grid
 from .plots import PALETTES, _palette
 
 # The roles, in PALETTES per ground: ``index_obs`` and ``index_calc`` for
@@ -327,10 +328,10 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | None = None,
 
 def plot_validation(validation, result=None, *, path: str | None = None,
                     dpi: int = 150, title: str | None = None, style: str = "light"):
-    """The whole-pattern validation fit, with both detector lists marked.
+    """The Pawley validation fit, with both detector lists marked.
 
     ``result`` is the :class:`~rietx.schemas.results.RefinementResult` from
-    ``validate_by_lebail(..., with_result=True)``.  Without it only the detector
+    ``validate_by_pawley(..., with_result=True)``.  Without it only the detector
     positions can be drawn, which is a strictly worse picture and is why the
     opt-in return exists.
 
@@ -344,18 +345,24 @@ def plot_validation(validation, result=None, *, path: str | None = None,
     """
     hue = _palette(style)
     plt = _pyplot()
-    absent = np.asarray(validation.predicted_but_absent_two_theta,
+    # a check that did not run carries None, drawn as no marks and counted as
+    # "not checked" rather than as 0 (WP-2329)
+    absent = np.asarray(validation.predicted_but_absent_two_theta or [],
                         dtype=np.float64)
-    unmatched = np.asarray(validation.unmatched_observed_two_theta,
+    unmatched = np.asarray(validation.unmatched_observed_two_theta or [],
                            dtype=np.float64)
 
     if result is None:
         with _context(plt, style):
             fig, ax = plt.subplots(figsize=(11, 3.2), dpi=dpi, FigureClass=_figure_class())
             ax.vlines(absent, 0.0, 1.0, lw=1.0, color=hue["absent"],
-                      label=f"predicted but absent ({len(absent)})")
+                      label=("predicted but absent ("
+                             + _count(validation, validation.predicted_but_absent_two_theta,
+                                      validation.predicted_but_absent) + ")"))
             ax.vlines(unmatched, -1.0, 0.0, lw=1.0, color=hue["unmatched"],
-                      label=f"unmatched observed ({len(unmatched)})")
+                      label=("unmatched observed ("
+                             + _count(validation, validation.unmatched_observed_two_theta,
+                                      validation.unmatched_observed) + ")"))
             ax.set_yticks([])
             ax.set_xlabel(r"2$\theta$ (deg)")
             ax.legend(loc="upper right", fontsize=8, frameon=False)
@@ -365,7 +372,7 @@ def plot_validation(validation, result=None, *, path: str | None = None,
                 fig.savefig(path)
         return _handed_back(fig, style)
 
-    tt = np.asarray(result.two_theta)
+    tt = require_two_theta_grid(result, "plot_validation()")
     y_obs = np.asarray(result.y_obs)
     y_calc = np.asarray(result.y_calc)
     y_bkg = np.asarray(result.y_background)
@@ -447,8 +454,8 @@ def plot_indexing(result, peaks, *, data=None, instrument=None,
       matched in the **window the search used**, reconstructed from the
       result's own provenance notes (:func:`_window_from_result`).
     * ``"validation"`` — the validation-fit panel for ``candidates[candidate]``.
-      Pass ``validation=(LeBailValidation, RefinementResult)`` from
-      ``validate_by_lebail(..., with_result=True)`` to draw a fit already in
+      Pass ``validation=(PawleyValidation, RefinementResult)`` from
+      ``validate_by_pawley(..., with_result=True)`` to draw a fit already in
       hand; or pass ``data`` **and** ``instrument`` to run that fit here; or
       neither, and the stored positions-only panel is drawn when the
       candidate carries one.
@@ -497,27 +504,50 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
             q_match=_window_from_result(result, peaks))
         chosen = cands[candidate]
         if validation is None and data is not None and instrument is not None:
-            from ..indexing.workflow import validate_by_lebail
+            from ..indexing.workflow import validate_by_pawley
 
-            validation = validate_by_lebail(chosen, data, instrument,
+            validation = validate_by_pawley(chosen, data, instrument,
                                             peaks=peaks, with_result=True)
         if validation is not None:
             val, fit = validation
             figures["validation"] = plot_validation(val, fit, dpi=dpi, style=style)
-        elif chosen.lebail is not None:
+        elif chosen.pawley is not None:
             # positions only — strictly worse than the fit panel and drawn
             # anyway: the two detector lists are what separate a wrong metric
             # from an oversized one, and they need no refit
-            figures["validation"] = plot_validation(chosen.lebail, dpi=dpi, style=style)
+            figures["validation"] = plot_validation(chosen.pawley, dpi=dpi, style=style)
     return figures
 
 
+def _check_ran(validation) -> bool:
+    """Whether the check counted anything: ``None`` counts since 0.63, and a
+    ``failed`` status on a record written before, which carries 0 (WP-2329)."""
+    return validation.predicted_but_absent is not None and validation.status != "failed"
+
+
+def _count(validation, values, count) -> str:
+    """How many marks a detector found, or that the check did not run.
+
+    The list when it is recorded, else the count beside it, so a record
+    carrying a count and no positions does not read as unchecked."""
+    if not _check_ran(validation):
+        return "not checked"
+    if values is not None:
+        return str(len(values))
+    return "not checked" if count is None else str(count)
+
+
 def _validation_title(validation) -> str:
-    return (f"{_MODE_NAMES[validation.mode]} validation of {validation.space_group}: "
-            f"Rwp={validation.rwp:.4f}, GoF={validation.gof:.2f}, "
+    head = f"{_MODE_NAMES[validation.mode]} validation of {validation.space_group}: "
+    if not _check_ran(validation):
+        # a check that did not run has no Rwp to quote (its rwp is the inf
+        # sentinel) and counted nothing (WP-2329)
+        return f"{head}absences not checked  [{validation.status}]"
+    unmatched = ("" if validation.unmatched_observed is None
+                 else f", {validation.unmatched_observed} unmatched observed")
+    return (f"{head}Rwp={validation.rwp:.4f}, GoF={validation.gof:.2f}, "
             f"{validation.predicted_but_absent}/{validation.n_reflections} "
-            f"predicted but absent, {validation.unmatched_observed} unmatched "
-            f"observed  [{validation.status}]")
+            f"predicted but absent{unmatched}  [{validation.status}]")
 
 
 __all__ = ["CANDIDATE_COLORS", "plot_candidates", "plot_indexing",

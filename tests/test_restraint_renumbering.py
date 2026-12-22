@@ -29,6 +29,7 @@ from rietx.gui import textdoc as td
 from rietx.io.projects.gsas2 import read_gsas2_gpx, to_structure
 from rietx.model.forward import compile_model
 from rietx.schemas import PatternData, Structure
+from rietx.schemas.common import STORED_DOCUMENT
 from rietx.schemas.structure import (
     AngleRestraint,
     AntiBumpRestraint,
@@ -307,15 +308,19 @@ def test_a_value_restraint_follows_its_phase_when_a_phase_is_inserted_ahead(pbso
 @pytest.mark.parametrize("kind", ["tether", "anti-bump"])
 def test_a_one_sided_restraint_out_of_range_refuses_the_edit(pbso4, kind):
     """``Phase`` checked bond, angle, planarity and torsion indices when built, and not
-    these two.  The edit now checks them.  Construction still does not, so a saved
-    history whose node holds one, which an edit accepted before, still opens."""
+    these two.  The edit checks them, and since WP-2140 construction does too.  A
+    stored document skips the check, so a saved history whose node holds one, which
+    an edit accepted before, still opens."""
     ref = _refinement(pbso4)
     candidate = ref.structure.model_copy(deep=True)
     candidate.phases[0].restraints.append(
         _restraint(kind, ["S2", "O5"]).model_copy(update={"atom_j": 7}))
     with pytest.raises(ValueError, match="refused rather than recorded.*atom_j=7"):
         ref.edit(structure=candidate)
-    rx.Phase.model_validate(candidate.phases[0].model_dump())          # still opens
+    with pytest.raises(ValueError, match="atom_j=7"):
+        rx.Phase.model_validate(candidate.phases[0].model_dump())
+    rx.Phase.model_validate(candidate.phases[0].model_dump(),
+                            context=STORED_DOCUMENT)                  # still opens
 
 
 def test_a_value_restraint_on_an_atom_the_model_lacks_refuses_the_edit(pbso4):
@@ -325,7 +330,10 @@ def test_a_value_restraint_on_an_atom_the_model_lacks_refuses_the_edit(pbso4):
         ValueRestraint(path="phases.0.atoms.9.biso", target=0.5, sigma=0.1))
     with pytest.raises(ValueError, match="refused rather than recorded.*phases.0.atoms.9.biso"):
         ref.edit(structure=candidate)
-    Structure.model_validate(candidate.model_dump())                    # still opens
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.9\.biso"):
+        Structure.model_validate(candidate.model_dump())
+    Structure.model_validate(candidate.model_dump(),
+                             context=STORED_DOCUMENT)                 # still opens
 
 
 # ------------------------------------------------------------ the other atom-indexed records

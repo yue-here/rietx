@@ -35,7 +35,9 @@ from rietx.backend.api import BACKEND_NAMES
 from rietx.model import forward
 from rietx.optimize.least_squares import SOLVERS
 from rietx.schemas.common import Mode
+from rietx.schemas.plan import PlanSpec
 from rietx.strategy.refit import REFIT_MODES
+from rietx.strategy.staged import PLAN_PRESETS
 from tests import api_surface
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
@@ -169,13 +171,13 @@ def _seq():
 
 def _joint(c, **kw):
     structure, instrument = perturbed_models()
-    return rx.refine_multi([c.data, c.data], structure,
+    return rx.refine_joint([c.data, c.data], structure,
                            [instrument, instrument.model_copy(deep=True)], **kw)
 
 
 def _joint_ref(c, **kw):
     structure, instrument = perturbed_models()
-    return rx.MultiHistogramRefinement(
+    return rx.JointRefinement(
         structure, [instrument, instrument.model_copy(deep=True)], **kw)
 
 
@@ -193,11 +195,20 @@ CASES: dict[tuple[str, str], tuple] = {
     ("refine", "refit"): (lambda c, v: rx.refine(c.data, *perturbed_models(), refit=v),
                           REFIT_MODES),
     ("Refinement.fit", "mode"): (lambda c, v: _fresh().fit(c.data, mode=v), MODES),
+    ("BackgroundManual.from_points", "curve"): (
+        lambda c, v: rx.BackgroundManual.from_points([10.0, 40.0], [1.0, 1.0], curve=v),
+        ("cubic", "linear")),
+    ("PlanSpec.preset_name", "mode"): (
+        lambda c, v: PlanSpec.from_plan(PLAN_PRESETS["mccusker_default"]()).preset_name(v),
+        MODES),
     ("Refinement.fit", "plan"): (lambda c, v: _fresh().fit(c.data, plan=v), None),
     ("Refinement.fit", "refit"): (lambda c, v: _fresh().fit(c.data, refit=v), REFIT_MODES),
     ("Refinement.run_stage", "mode"): (
         lambda c, v: _fresh().run_stage(c.data, rx.Stage("s", turn_on=["phases.*.scale"]),
                                         mode=v), MODES),
+    ("Refinement.evaluate", "mode"): (lambda c, v: _fresh().evaluate(c.data, mode=v), MODES),
+    ("Refinement.reflection_table", "mode"): (
+        lambda c, v: _fresh().reflection_table(c.data, mode=v), MODES),
     ("Refinement.parameters", "mode"): (lambda c, v: _fresh().parameters(mode=v), MODES),
     ("Refinement.suggest", "mode"): (lambda c, v: c.fitted.suggest(c.data, mode=v), MODES),
     ("Refinement.report", "plan"): (lambda c, v: c.fitted.report(plan=v), None),
@@ -235,17 +246,17 @@ CASES: dict[tuple[str, str], tuple] = {
         ("r_bragg", "r_f")),
     ("SeriesResult.summary", "deliverable"): (
         lambda c, v: rx.SeriesResult.model_construct().summary(deliverable=v), None),
-    ("refine_multi", "mode"): (lambda c, v: _joint(c, mode=v), None),
-    ("refine_multi", "plan"): (lambda c, v: _joint(c, plan=v), None),
-    ("refine_multi", "backend"): (lambda c, v: _joint(c, backend=v), BACKEND_NAMES),
-    ("refine_multi", "solver"): (lambda c, v: _joint(c, solver=v), SOLVERS),
-    ("MultiHistogramRefinement.fit", "mode"): (
+    ("refine_joint", "mode"): (lambda c, v: _joint(c, mode=v), None),
+    ("refine_joint", "plan"): (lambda c, v: _joint(c, plan=v), None),
+    ("refine_joint", "backend"): (lambda c, v: _joint(c, backend=v), BACKEND_NAMES),
+    ("refine_joint", "solver"): (lambda c, v: _joint(c, solver=v), SOLVERS),
+    ("JointRefinement.fit", "mode"): (
         lambda c, v: _joint_ref(c).fit([c.data, c.data], mode=v), None),
-    ("MultiHistogramRefinement.fit", "plan"): (
+    ("JointRefinement.fit", "plan"): (
         lambda c, v: _joint_ref(c).fit([c.data, c.data], plan=v), None),
-    ("MultiHistogramRefinement.parameters", "mode"): (
+    ("JointRefinement.parameters", "mode"): (
         lambda c, v: _joint_ref(c).parameters(mode=v), MODES),
-    ("MultiHistogramRefinement.report", "plan"): (
+    ("JointRefinement.report", "plan"): (
         lambda c, v: c.joint.report(0, plan=v), None),
     ("Project.create", "mode"): (
         lambda c, v: rx.Project.create(c.root / f"m{v}.rex", pattern=c.xy,

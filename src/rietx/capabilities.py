@@ -180,7 +180,7 @@ class RadiationCapability(Base):
     #: own refusal reads — so this cannot claim a support the validator denies.
     #: False for X-rays, where one shared f′/f″ cannot serve λ and λ/n.
     harmonic_contamination: bool
-    #: ``True`` where a histogram of this radiation carries the magnetic
+    #: ``True`` where a pattern of this radiation carries the magnetic
     #: structure factor of a phase that declares a moment (WP-1327).  Read off
     #: ``crystallography.magnetic.scattering.MAGNETIC_SOURCE_KINDS``, the table
     #: ``model.forward.magnetic_wanted`` dispatches on, so it cannot claim a
@@ -206,6 +206,12 @@ class ReaderCapability(Base):
     #: client reads it to tell "we can open this" from "we know what this is
     #: and it is the wrong kind of file", which are different answers
     refuses: str | None = None
+    #: whether this build can read the format *here* — ``False`` when the
+    #: optional dependency it needs does not import (WP-1316).  The entry is
+    #: still listed, because the file is still recognised and refused by name
+    available: bool = True
+    #: the module the format needs beyond the base install, or ``None``
+    requires: str | None = None
 
 
 class ProjectFormatCapability(Base):
@@ -243,9 +249,6 @@ class ProjectFormatCapability(Base):
     #: against ``rietx.__all__``, which is ``_SURFACE_FLAGS``' rule — a declared
     #: name drifts from its export in silence otherwise
     writes: str | None = None
-    #: set when this entry is a format the build **recognises in order to
-    #: decline**, carrying why — ``ReaderCapability.refuses``' reasoning
-    refuses: str | None = None
 
 
 class ReaderOptionCapability(Base):
@@ -297,6 +300,9 @@ class Capabilities(Base):
     #: registries so the GUI form, the agent schema and ``SearchSpec`` cannot
     #: disagree about what may be asked for
     indexing_engines: list[EngineCapability] = Field(default_factory=list)
+    #: the structure-solution engines (#562 S2b), quoted from the live
+    #: registry, as the indexing ones are
+    solve_engines: list[EngineCapability] = Field(default_factory=list)
     #: ``SYSTEM_ORDER`` verbatim — the order *is* information (cheapest first)
     crystal_systems: list[str] = Field(default_factory=list)
     #: Bravais centrings each system admits, ``engines.CENTRINGS`` verbatim
@@ -348,6 +354,7 @@ def capabilities() -> Capabilities:
     from .gui.textdoc import FORMAT_VERSION as TEXTDOC_FORMAT_VERSION
     from .model import compiled
     from .skill import skill_path
+    from .solve.engines import engine_descriptions as solve_engine_descriptions
 
     _skill = skill_path()
 
@@ -379,6 +386,8 @@ def capabilities() -> Capabilities:
         indexing_engines=[
             EngineCapability(name=name, description=desc)
             for name, desc in sorted(engine_descriptions().items())],
+        solve_engines=[EngineCapability(name=name, description=desc)
+                       for name, desc in solve_engine_descriptions().items()],
         crystal_systems=list(SYSTEM_ORDER),
         centrings={system: list(letters)
                    for system, letters in CENTRINGS.items()},
@@ -391,15 +400,16 @@ def capabilities() -> Capabilities:
             ReaderCapability(name=f.name, title=f.title,
                              extensions=list(f.extensions), sniff=f.sniff,
                              sigma=f.sigma, options=list(f.options),
-                             refuses=f.refuses)
+                             refuses=f.refuses,
+                             available=_importable(f.requires),
+                             requires=f.requires)
             for f in PATTERN_FORMATS],
         project_formats=[
             ProjectFormatCapability(name=f.name, title=f.title,
                                     extensions=list(f.extensions), sniff=f.sniff,
                                     carries=list(f.carries),
                                     reports_at=f.reports_at,
-                                    writes=None if f.write is None else f.write.__name__,
-                                    refuses=f.refuses)
+                                    writes=None if f.write is None else f.write.__name__)
             for f in PROJECT_FORMATS],
         reader_options=[
             ReaderOptionCapability(name=o.name, kind=o.kind, help=o.help)
@@ -407,6 +417,19 @@ def capabilities() -> Capabilities:
         features=_features(),
         compiled_kernels_unavailable=compiled.unavailable(),
     )
+
+
+def _importable(module: str | None) -> bool:
+    """Whether ``module`` would import here, without importing it.  ``None``
+    needs nothing.  A module set to ``None`` in ``sys.modules`` (how an import
+    is blocked) gets ``None`` back from ``find_spec`` and counts as absent; a
+    spec lookup that raises counts as absent too."""
+    if module is None:
+        return True
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def _backend(name: str) -> BackendCapability:
@@ -430,17 +453,21 @@ _RADIATION_NOTES: dict[str, tuple[str, str]] = {
     "neutron_cw": ("Constant-wavelength neutron",
                    "the nucleus, a point scatterer, so b is independent of Q"),
     # What a client reads to decide whether to hand the build a bank, so it
-    # may not overstate the answer: this build reads one and refines none.
+    # may not overstate the answer: one bank refines, several refine as one
+    # joint residual (T-5), and Le Bail and Pawley on a bank are not written.
     "neutron_tof": ("Neutron time-of-flight",
                     "the nucleus, as for CW neutron — but the bank sees the "
                     "whole moderator spectrum and separates reflections by "
                     "arrival time, so the abscissa is a flight time in µs and "
-                    "the positions come from the bank's DIFC/DIFA/TZERO/DIFB. "
-                    "This build reads a bank (GSAS TIME_MAP/RALF/SLOG and "
-                    "Mantid pattern files, GSAS-I .iparm and GSAS-II .instprm "
-                    "calibrations) and refines none: there is no flight-time "
-                    "forward model yet, and every entry that would compute a "
-                    "pattern refuses a bank by name"),
+                    "the forward model is the flight-time one: positions from "
+                    "the bank's DIFC/DIFA/TZERO/DIFB, a back-to-back "
+                    "exponential profile, the bank's own d⁴·sinθ Lorentz "
+                    "factor, the incident spectrum and the channel width per "
+                    "channel. Rietveld refinement of one bank against a "
+                    "structure, with the phase's own size and microstrain; "
+                    "JointRefinement fits several banks, or a bank beside a "
+                    "constant-wavelength scan, as one residual. Le Bail and "
+                    "Pawley extraction on a bank are not written"),
 }
 
 
@@ -526,7 +553,7 @@ def _anode(name: str) -> AnodeCapability:
 #: test asserting the same ``hasattr``, which is how ``indexing`` stayed
 #: ``False`` from the day the feature shipped (see the module docstring).
 _SURFACE_FLAGS: dict[str, str] = {
-    "multi_histogram": "refine_multi",
+    "joint_refinement": "refine_joint",
     "sequential_series": "refine_sequential",
     "project_container": "Project",
     "background_estimation": "auto_background",
@@ -585,12 +612,16 @@ def _features() -> dict[str, bool]:
         # instrument's and an hkl term the phase's
         "peak_equations": ("peak_equations" in Phase.model_fields
                            and "peak_equations" in Instrument.model_fields),
+        # a table of one variable a peak equation calls by name (WP-2155),
+        # held at both levels like the equations
+        "peak_equation_tables": ("tables" in Phase.model_fields
+                                 and "tables" in Instrument.model_fields),
         # a commensurate propagation vector, hence satellites at G ± k
         # (WP-1326).  Derived from the field, so it flips on its own
         # exactly as the rest of this arm does.
         "satellites": "propagation_vector" in Phase.model_fields,
         # a magnetic moment on a site under a magnetic space group, refined
-        # against a neutron histogram (WP-1327).  Derived from the fields, like
+        # against a neutron pattern (WP-1327).  Derived from the fields, like
         # every flag here: the two together are what makes a moment model
         # expressible at all, and either alone is not.  Which *radiations* carry
         # the term is reported per source kind, as

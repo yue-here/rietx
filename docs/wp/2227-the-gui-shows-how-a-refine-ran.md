@@ -1,8 +1,7 @@
 # WP-2227 — The GUI shows how a refine ran: in one stage or in stages
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-22 — built at `/next` (PR #1776); the maintainer's look at the three states waits
+Milestone: gui-overhaul · Status: ✅ 2026-12-01 — built at `/next` (PR #1776); the maintainer approved the look at the three states
 Depends on: 2224 (the re-fit rule)
-Priority: P2 2026-11-19 — a ruling of Yue's waiting on the GUI; the rebuild's Plan tab (R4 of WP-2214) is where it lands
 
 ## Goal
 
@@ -59,7 +58,8 @@ the same date):
    the closing stage. The stage rows keep their counts and leave Rwp blank.
 3. **A staged run for a released parameter: (a).** Name it in words where the feedback sits:
    "In stages: Atom position shift was held".
-4. **The action bar keeps "Staged plan, 6 stages"** (consent line, no objection).
+4. **The action bar keeps "Staged plan, 6 stages"** (consent line, no objection). *Replaced
+   2026-12-19 by his own words, "Staged (<plan name>)"; WP-2389.*
 5. **The status bar during a re-fit reads the title line's words**, not the internal stage name
    `warm_refit (1/1)` (consent line, no objection).
 
@@ -70,11 +70,20 @@ the same date):
    convergence. That is a standard refinement, and its behaviour stays. In the field a cycle is
    one least-squares iteration, so only the words were wrong. Its tooltip reads "Refine every
    ticked parameter together until it converges.", with the Python call on the second line.
+   *Replaced 2026-12-19: "As ticked" goes, and his word for it is "Together"; WP-2389 § Rulings. The
+   tooltip stays.*
 7. **The "As ticked" tooltip names no other program**, such as GSAS-II or TOPAS. This is a
    wording note on that one tooltip. On 2026-11-22 the branch first widened it into a rule for
    all GUI text, with a `gui/STYLE.md` line, a vitest and VESTA cut from the 3D viewer's
    tooltip. Yue withdrew that the same day: "program names isn't really a rule, it just felt
    weird there." The rule, the check and the VESTA cut are undone.
+
+**Yue, 2026-12-01**, ruled by Yue on the 2026-12-01 questions page:
+
+8. **The look at the three states: approved.** The three states are one stage, staged for a
+   released parameter, and the fallback, as built at `/next` (`2227-screenshots/` § As built).
+   The options were "Already approved" (on 2026-11-22), "Approve now" and "Change something".
+   Yue chose "Approve now", with no note. This was the acceptance's last item.
 
 ## Tasks
 
@@ -92,7 +101,15 @@ the same date):
 `npm --prefix gui test`, `tests/test_gui_server.py`, `tests/test_gui_manual.py`, and Yue's look
 at the three states.
 
+Yue's look: approved 2026-12-01 (§ Rulings, 8).
+
 ## Handover log
+
+### 2026-12-01 — the look approved; closed (PR #1939)
+
+Yue approved the three states as built, on the 2026-12-01 questions page (§ Rulings, 8). Every
+task was already ticked, so the WP closes. Its narrative moved to `docs/milestones/v1.14.md`.
+Docs only.
 
 ### 2026-11-22 (2nd session) — built at `/next` on the rulings (PR #1776)
 

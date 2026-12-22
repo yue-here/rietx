@@ -118,6 +118,7 @@ These are the fields of `Stage`, and [stage settings](settings.md#stage-settings
 | `NodeAction.restraint_weight_scale` | `1.0` | the weight on the geometric restraints |
 | `NodeAction.ftol` | `None` | the tolerance the stage stopped at; `None` is the solver's 1e-9 |
 | `NodeAction.window_slack_deg` | `None` | the extra 2θ on each side of a reflection's window, in degrees |
+| `NodeAction.lorentz_window_tol` | `None` | a bank's Lorentzian window tolerance the plan handed the stage; `None` is the answer's 1e-4, and every stage off a bank |
 
 `NodeAction.ftol` records the tolerance the stage ran at, which can differ from the one it declared.
 A stage that takes the plan's schedule (`RefinementPlan.intermediate_ftol`) declares nothing and stops at 1e-6.
@@ -148,6 +149,7 @@ import rietx as rx
 
 action = rx.NodeAction(kind="stage", name="cell",
                        turn_on=["phases.*.cell.*"], max_iter=200,
+                       lebail_cycles=25000, lebail_tol=1e-7,
                        shift_over_esd_tol=0.1)
 assert action.api_call() == (
     "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], max_iter=200))")
@@ -160,7 +162,8 @@ A node written before 1.13 records no shift test, so its line names `shift_over_
 
 The line is computed from the fields, so it cannot disagree with them.
 A stage's line always carries `max_iter`.
-It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol` and `window_slack_deg` where they differ from the `Stage` default, and it never carries `lebail_cycles`.
+It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol` and `lorentz_window_tol` where they differ from the `Stage` default.
+The `Stage` default is compared, not the `NodeAction` one, so a node written without the two partition settings renders the `3` and `0.0` it ran at.
 Two kinds render a line that does not run.
 An `edit_model` node renders a comment naming the edit, because the models it installed are in its state and in no argument.
 A `merge` renders `ref.merge(...)` followed by its name as a comment.
@@ -233,7 +236,7 @@ A phase whose model reads the indices keeps one intensity per reflection, since 
 The pattern measures only their sum, which `MergedGroup.intensity` records with its esd.
 Each member's row in `ReflectionState.intensity` is its share of the sum by multiplicity, and its `ReflectionState.stderr` row is infinite, because no member's own intensity is measured.
 
-In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Le Bail node carries 129 extracted intensities and the Rietveld nodes carry none.
+In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Pawley node carries 129 refined intensities, among them 37 merged groups, and the Rietveld nodes carry none.
 
 ## Cached metrics
 
@@ -353,7 +356,7 @@ A node that ran no fit has `None` under the last five.
 It reads every entry of each node's parameter table, named variables included as `vars.` followed by the name.
 A path that exists on one side only, such as a phase added between the two nodes, has `None` on the other.
 Two values count as equal within a relative 1e-12 (the `rtol` argument).
-In the walkthrough, 44 paths differ between the Le Bail node and the last one, and 22 of them belong to the CaF₂ phase the model edit added.
+In the walkthrough, 43 paths differ between the Pawley node and the last one, and 21 of them belong to the CaF₂ phase the model edit added.
 
 ### Printing a tree
 
@@ -434,7 +437,7 @@ The merge node records both parents and has no metrics.
 `Refinement.merge` raises `RuntimeError` when this refinement has committed nothing, and `ValueError` when the two nodes share no ancestor or `prefer` is neither word.
 
 Only values merge, so a merge across a model edit can drop a phase without raising.
-In the walkthrough the CaF₂ impurity arrives in a model edit, and merging the Le Bail node into the last one with `prefer="theirs"` returns a one-phase model.
+In the walkthrough the CaF₂ impurity arrives in a model edit, and merging the Pawley node into the last one with `prefer="theirs"` returns a one-phase model.
 Read `Refinement.structure` back after any merge that crosses a model edit.
 
 ## Replay
@@ -489,7 +492,7 @@ It answers the question a replay needs answered: are these the numbers the nodes
 A project keeps a digest of the file's bytes beside it, and [About the project](../concepts/project.md#the-pattern-and-how-it-was-read) says what a disagreement between the two means.
 
 `TreeHeader.plan` is the plan the tree was created with, and later nodes may have run others.
-In the walkthrough it holds the five stages of `profile_only`, because the first call was a Le Bail fit and that is the plan Le Bail mode runs by default.
+In the walkthrough it holds the five stages of `pawley_default`, because the first call was a Pawley fit and that is the plan Pawley mode runs by default.
 What each node ran is on that node's own `NodeAction`.
 `TreeHeader.package_version` is empty on a tree built by `RefinementTree.for_data` without one.
 
@@ -510,9 +513,9 @@ A reader branches on the tag, so a new kind of line cannot change how the earlie
 The package only appends to a log.
 Every commit, tag, annotation and checkout adds one line, and a line once written is never rewritten.
 A tag on a node written an hour ago adds an annotation line, and the node's own line stays as it was.
-`Project.open` adds a line as well, moving `head` to the node the session resumes at.
 
 `RefinementTree.save` writes a whole tree to a file and replaces what the file held.
+A step the load left out is not written, so save to another path to keep it.
 Nothing in the package calls it.
 It writes what `RefinementTree.records` returns: the header, every node in commit order with its annotations applied, and one annotation line carrying every ref.
 Later commits append to the saved file.
@@ -544,9 +547,9 @@ with tempfile.TemporaryDirectory() as tmp:
     def tags():
         return [json.loads(line)["record"] for line in log.read_text().splitlines()]
 
-    # appended: the checkout and the tag are lines of their own
-    assert tags() == ["header", "node", "annotation", "node", "annotation"]
-    tree.save(log)
+    # appended: the tag is a line of its own
+    assert tags() == ["header", "node", "node", "annotation"]
+    tree.save(log)                       # the same lines, written whole
     assert tags() == ["header", "node", "node", "annotation"]
     assert rx.RefinementTree.load(log).refs == {"head": "n0001", "freed": "n0001"}
 ```
@@ -564,10 +567,21 @@ Each earlier tree is skipped and reported as a [`HISTORY_EARLIER_TREE_SKIPPED`](
 Pass `diagnostics=[]` to collect it.
 Nothing is deleted from the file, so an earlier tree is read by copying its lines into a file of their own and loading that.
 A line that does not parse raises `ValueError` naming the file and the line number.
+The exception is a last line with no line break, which a crash in the middle of a write leaves.
+It is skipped and reported as a [`HISTORY_LAST_LINE_SKIPPED`](diagnostics-files.md#history_last_line_skipped) warning.
+The next write moves it to `history.jsonl.torn` beside the log.
+
+A log can also hold one step number on two lines.
+Two programs could write one log at the same time before 1.15, and each numbered its next step by its own count.
+The later line of each number is loaded, and the steps left out are reported in one [`HISTORY_CLASHING_STEP_SKIPPED`](diagnostics-files.md#history_clashing_step_skipped) warning with their lines.
+The file does not record which program wrote a line, so the loaded steps can come from both, and a step's parent, tag or note can be the other program's.
+The steps left out stay in the file.
+To read them, delete the lines the warning's suggestion names from a copy, and load the copy, which can mix the two programs' steps in the same way.
 
 A log has one writer.
-A node line is several kB, longer than the operating system appends in one piece, so two processes appending to one file can interleave their lines.
-Each append takes a file lock where the platform offers one, and nothing depends on it.
+A tree remembers how long the log was when it last read or wrote it.
+An append to a log of another length raises [`ProjectInUseError`](project.md#who-may-write) and writes nothing, so a step is never written over one another process added.
+Load the log again to go on from what it holds.
 A parallel search gives each worker its own file and reads them all afterwards.
 
 ### Repairs on read

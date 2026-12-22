@@ -64,6 +64,9 @@ FLAT_TRIPLE = ("phases.0.gauss_size", "phases.0.gauss_strain", "instrument.profi
 #: ``FLOOR_HIT`` moves to ``gauss_strain`` at three.  The pin holds what the
 #: platforms share, so :func:`firing_table` leaves these findings out, and
 #: every other finding on these standards is still pinned.
+#: Every start above ran without the closing stage.  With it declared, as the
+#: standards do since 2026-11-23, all four gave one set at all seven on
+#: macOS arm64; the set stays until Linux has read that protocol.
 ROUNDING = {"fluorite": frozenset({"COVARIANCE_DIRECTION_DISCARDED", "FLOOR_HIT"}),
             "zincite": frozenset({"COVARIANCE_DIRECTION_DISCARDED", "FLOOR_HIT"})}
 
@@ -193,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
                        f"Re-pin with {REPIN}."),
            "written_on": f"{sys.platform}/{platform.machine()}, {DIST_NAME} {rx.__version__}",
            **table}
-    PIN.write_text(json.dumps(pin, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    PIN.write_text(json.dumps(pin, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {PIN}")
     return 0
 

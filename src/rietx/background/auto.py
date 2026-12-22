@@ -121,9 +121,9 @@ def auto_background(data: PatternData, *, kind: str = "pspline",
     beam cannot need (WP-1445, WP-1539).  Without it the screen runs as before.
 
     ``seed=False`` (default) returns every coefficient at 0.0.  That is the
-    start the skill's Le Bail rule 5 warns about: ``lebail_update`` runs at
-    stage compile, before the background has been fitted, so a pedestal that is
-    large against the peaks goes to the Bragg reflections.  ``seed=True`` starts
+    start that hurts a Le Bail fit: ``lebail_update`` runs at stage compile,
+    before the background has been fitted, so a pedestal that is large
+    against the peaks goes to the Bragg reflections.  ``seed=True`` starts
     the background at the ``AUTO_BACKGROUND_SEED_PERCENTILE`` of the counts in
     the fitted range: every P-spline coefficient (a spline whose coefficients
     are equal is that constant) or a Chebyshev's constant term.  The air term,

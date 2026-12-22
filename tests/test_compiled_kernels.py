@@ -56,7 +56,12 @@ import rietx as rx
 from rietx import Instrument, PatternData
 from rietx._about import COMPILED_ENV
 from rietx.model import compiled
-from rietx.model.forward import BatchLayout, accumulate_planes, compile_model
+from rietx.model.forward import (
+    BatchLayout,
+    accumulate_columns,
+    accumulate_planes,
+    compile_model,
+)
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
@@ -130,6 +135,49 @@ def test_the_scatter_is_bit_identical_at_every_arity(n_terms):
         parts.append((lay, terms))
     got, want = _both(lambda: accumulate_planes(n_points, parts))
     assert _bits_equal(got, want)
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_many_columns_land_on_the_one_column_bits(monkeypatch, split):
+    """The site columns' scatter (WP-2314) takes every column in one call and
+    splits them across the pool.  Each column must still be the one-column
+    scatter to the bit, on both paths and however the call splits, and a
+    column with no nonzero coefficient must come back as zeros, as the
+    one-column caller that drops the dead term gets.
+
+    ``split=True`` forces every call through a four-worker pool, since the
+    suite runs one kernel thread per xdist worker and would never split.
+    """
+    rng = np.random.default_rng(13)
+    n_points = 4000
+    lay = _layout(rng, 400, 51, n_points)
+    plane = rng.standard_normal((len(lay.i0), lay.w_max)) * lay.mask
+    coefs = rng.standard_normal((9, len(lay.i0)))
+    coefs[3] = 0.0
+    coefs[5, ::2] = 0.0
+    want = []
+    for coef in coefs:
+        terms = [(coef, plane)] if np.any(coef != 0.0) else []
+        want.append(accumulate_planes(n_points, [(lay, terms)]))
+    submitted = []
+    if split:
+        pool = ThreadPoolExecutor(max_workers=4)
+        real = pool.submit
+        monkeypatch.setattr(
+            pool, "submit", lambda *a: submitted.append(a) or real(*a))
+        monkeypatch.setattr(compiled, "_POOL", pool)
+        monkeypatch.setattr(compiled, "_POOL_WORKERS", 4)
+        monkeypatch.setattr(compiled, "_THREAD_MIN_NS", 0.0)
+    try:
+        got, numpy_got = _both(
+            lambda: accumulate_columns(n_points, lay, plane, coefs))
+    finally:
+        if split:
+            pool.shutdown()
+    assert bool(submitted) == split
+    assert _bits_equal(got, np.stack(want))
+    assert _bits_equal(numpy_got, np.stack(want))
+    assert not np.any(got[3])
 
 
 def test_the_scatter_declines_an_arity_it_was_not_written_for():

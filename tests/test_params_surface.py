@@ -6,6 +6,7 @@ WP-1004.  Everything here is plain API — the GUI is a consumer, not a premise.
 from __future__ import annotations
 
 import dataclasses
+import fnmatch
 from pathlib import Path
 
 import pytest
@@ -18,9 +19,11 @@ from rietx.params.vector import (
     retired_spelling,
     unknown_paths_among,
 )
+from rietx.refine import replay
 from rietx.schemas.instrument import HumpComponent
 from rietx.schemas.params import ParameterRow, TieSpec
 from rietx.strategy.staged import PLAN_INFO, PLAN_PRESETS
+from rietx.viz.plots import plot_result
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
 #: obs/calc/diff panels for visual inspection, gitignored (tests/CLAUDE.md):
@@ -39,7 +42,7 @@ SHORT = rx.RefinementPlan(stages=[
 #: The first three are held-reasons an ``Entry`` cannot carry, for the same
 #: reason: they are not facts about the parameter.  ``esd`` comes from the last
 #: fit, ``mode_fixed`` from the intensity mode, and ``needs_held_cell`` from
-#: whether this histogram's *cell* is currently free — the only one that changes
+#: whether this pattern's *cell* is currently free — the only one that changes
 #: with another parameter's state, which is why it cannot be an ``Entry.locked``
 #: flag and has to be recomputed each time the surface is read.
 #:
@@ -47,11 +50,15 @@ SHORT = rx.RefinementPlan(stages=[
 #: ``locked`` in ``held_because`` because its remedy differs — and is
 #: outranked by ``mode_fixed``, which force-fixes that remedy too.
 #:
+#: ``carried_by`` (WP-1419 C3b, round 4 of #1533) names what refines a ``Phase.parent_cell``
+#: child's derived cell row, read off the table's blocks rather than the entry,
+#: and outranks ``locked`` in ``held_because`` for the same reason ``body`` does.
+#:
 #: ``help_key`` (WP-1202) is not a held-reason at all: it names the
 #: ``rietx.help`` family that describes the path, which is a fact about the
 #: path's *shape* and so belongs to no single entry.
 DELIBERATE_EXTRAS = {"esd", "mode_fixed", "needs_held_cell", "help_key", "body",
-                     "origin_axis"}
+                     "origin_axis", "carried_by"}
 
 
 @pytest.fixture(scope="module")
@@ -169,6 +176,34 @@ def test_lebail_mode_marks_the_dummy_atom_not_editable(ref, pattern):
     # ...and it is not *locked*: switching back to rietveld frees it again
     assert not rows["phases.0.scale"].locked
     assert rows["phases.0.cell.a"].refinable
+
+
+def _profile_fit(pattern, mode, plan):
+    structure, ins = perturbed_models()
+    return rx.Refinement(structure, ins, history=False).fit(
+        pattern, mode=mode, plan=plan, telemetry=False)
+
+
+def test_profile_only_refines_the_scale_in_rietveld_mode(pattern):
+    """The maintainer's ruling of 2026-12-07 (WP-2320): a Rietveld profile
+    cannot be refined without the scale, so ``profile_only``'s first stage
+    frees it beside the background."""
+    result = _profile_fit(pattern, "rietveld", "profile_only")
+    assert "phases.0.scale" in result.stages[0].freed
+
+
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_profile_only_is_unchanged_where_the_mode_fixes_the_scale(pattern, mode):
+    """Le Bail and Pawley force-fix the scale, so the glob the ruling added
+    frees nothing there: the fit is bit-identical to the plan without it."""
+    old = rx.RefinementPlan.profile_only()
+    old.stages[0] = rx.Stage(old.stages[0].name, ["instrument.background.*"])
+    new = _profile_fit(pattern, mode, "profile_only")
+    was = _profile_fit(pattern, mode, old)
+    assert not any("phases.0.scale" in st.freed for st in new.stages)
+    assert [st.freed for st in new.stages] == [st.freed for st in was.stages]
+    assert new.statistics.rwp == was.statistics.rwp
+    assert new.y_calc == was.y_calc
 
 
 # --------------------------------------------------------------------- verbs
@@ -545,10 +580,130 @@ def test_untie_releases_only_this_refinements_ties(ref):
         ref.untie("phases.0.atoms.0.biso")
 
 
-def test_a_tie_refuses_a_mode_fixed_target(ref, pattern):
-    ref.fit(pattern, mode="lebail", plan="profile_only")
-    with pytest.raises(ValueError, match="force-fixed by the 'lebail'"):
-        ref.tie_equal(BISOS)
+#: One structure-free stage, then a Rietveld one that frees both Biso.
+_PROFILE = rx.RefinementPlan(stages=[
+    rx.Stage("profile", ["phases.*.cell.*", "instrument.zero_shift",
+                         "instrument.profile.w", "instrument.background.*"],
+             max_iter=20)])
+_BISO = rx.RefinementPlan(stages=[
+    *SHORT.stages, rx.Stage("biso", ["phases.*.atoms.*.biso"], max_iter=20)])
+_BISO_BY_VARIABLE = rx.RefinementPlan(stages=[
+    *SHORT.stages, rx.Stage("biso", ["vars.*"], max_iter=20)])
+
+
+def _start_apart():
+    """The perturbed pair with unequal Biso, so a tie moves a value."""
+    structure, ins = perturbed_models()
+    structure.phases[0].atoms[0].biso.value = 0.4
+    structure.phases[0].atoms[1].biso.value = 0.7
+    return rx.Refinement(structure, ins)
+
+
+def _tie_through_a_variable(ref):
+    ref.add_variable("B", 0.4, min=0.0, vary=True)
+    ref.tie_equal(BISOS, source="vars.B")
+
+
+def _tie_by_a_formula(ref):
+    ref.add_variable("B", 0.2, min=0.0, vary=True)
+    for path in BISOS:
+        ref.tie(path, expression="2 * B")
+
+
+@pytest.mark.parametrize("mode", ["pawley", "lebail"])
+@pytest.mark.parametrize(("declare", "plan", "ratio"), [
+    (lambda ref: ref.tie_equal(BISOS), _BISO, 1.0),
+    (lambda ref: ref.tie(BISOS[1], BISOS[0], scale=2.0), _BISO, 2.0),
+    (_tie_through_a_variable, _BISO_BY_VARIABLE, 1.0),
+    (_tie_by_a_formula, _BISO_BY_VARIABLE, 1.0),
+], ids=["tie_equal", "tie", "variable", "expression"])
+def test_a_tie_after_a_structure_free_fit_is_the_tie_before_it(
+        pattern, mode, declare, plan, ratio):
+    """#2484: the tie is for the next fit, so the last fit's mode refuses nothing.
+
+    Both orders run the same two fits.  Le Bail and Pawley drop every atom
+    column whatever is tied to it, so the declaration may sit on either side
+    of the structure-free fit and the Rietveld answer is the same numbers.
+    """
+    answers = []
+    for before in (True, False):
+        ref = _start_apart()
+        if before:
+            declare(ref)
+        ref.fit(pattern, mode=mode, plan=_PROFILE)
+        if not before:
+            declare(ref)
+        result = ref.fit(pattern, mode="rietveld", plan=plan)
+        answers.append(({p.path: (p.value, p.stderr) for p in result.parameters},
+                        result.statistics.n_free_parameters, result.statistics.rwp))
+        if not before:
+            OUT.mkdir(exist_ok=True)
+            plot_result(result, path=str(OUT / f"tie_after_{mode}.png"))
+    assert answers[0] == answers[1]
+    first, second = (answers[1][0][p][0] for p in BISOS)
+    assert first != 0.4, "the tied pair refined"
+    assert second == pytest.approx(ratio * first)
+
+
+@pytest.mark.parametrize("mode", ["pawley", "lebail"])
+def test_a_structure_free_fit_leaves_a_tied_pair_alone(pattern, mode):
+    """The tie waits through the next structure-free fit: neither value moves,
+    neither is reported as fitted, though the plan names both and the variable
+    that drives them, and ``untie`` releases it in the same state."""
+    ref = _start_apart()
+    ref.fit(pattern, mode=mode, plan=_PROFILE)
+    _tie_through_a_variable(ref)
+    result = ref.fit(pattern, mode=mode, plan=rx.RefinementPlan(stages=[
+        *_PROFILE.stages,
+        rx.Stage("biso", ["phases.*.atoms.*.biso", "vars.*"], max_iter=20)]))
+    assert [a.biso.value for a in ref.structure.phases[0].atoms] == [0.4, 0.4]
+    assert not {*BISOS, "vars.B"} & {p.path for p in result.parameters}
+    rows = {r.path: r for r in ref.parameters()}
+    for path in BISOS:
+        assert rows[path].tie.sources == ["vars.B"] and rows[path].mode_fixed
+    assert ref.untie(BISOS) == BISOS
+    assert all(r.tie is None for r in ref.parameters() if r.path in BISOS)
+
+
+def test_a_tie_after_a_pawley_fit_survives_checkout_and_replay(pattern):
+    """The node is a Pawley state carrying a tie on an atom.  Checking it out
+    restores the tie and a Rietveld fit from there repeats the first one;
+    replaying it, or the fit's own node, reads the tie as the fit did."""
+    ref = _start_apart()
+    ref.fit(pattern, mode="pawley", plan=_PROFILE)
+    untied = ref.history.head
+    ref.tie_equal(BISOS)
+    tied = ref.history.head
+    assert ref.history[tied].state.mode == "pawley"
+    first = ref.fit(pattern, mode="rietveld", plan=_BISO)
+    fitted = ref.history.head
+
+    ref.checkout(untied)
+    assert ref._ties == {}
+    ref.checkout(tied)
+    assert {r.path: r for r in ref.parameters()}[BISOS[1]].tie.user
+    again = ref.fit(pattern, mode="rietveld", plan=_BISO)
+    assert again.statistics.n_free_parameters == first.statistics.n_free_parameters
+    for path in BISOS:
+        assert again.parameter(path).value == pytest.approx(
+            first.parameter(path).value, abs=1e-3 * first.parameter(BISOS[0]).stderr)
+
+    assert not set(BISOS) & {p.path for p in replay(ref.history, tied, pattern).parameters}
+    replayed = replay(ref.history, fitted, pattern)
+    assert replayed.statistics.n_free_parameters == first.statistics.n_free_parameters
+    assert replayed.parameter(BISOS[1]).value == replayed.parameter(BISOS[0]).value
+
+
+def test_a_tie_after_a_pawley_fit_still_refuses_what_symmetry_holds(ref, pattern):
+    """Only the mode's refusal went.  A row the space group fixes or ties is
+    refused by name in the same state, and the call leaves no tie behind."""
+    ref.fit(pattern, mode="pawley", plan=_PROFILE)
+    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.0\.x' is structurally fixed"):
+        ref.tie("phases.0.atoms.0.x", "phases.0.atoms.0.biso")
+    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.1\.x' already follows "
+                                         r"'phases\.0\.atoms\.1\.dof\.0' \(symmetry\)"):
+        ref.tie("phases.0.atoms.1.x", "phases.0.atoms.0.biso")
+    assert ref._ties == {}
 
 
 def test_the_esd_of_a_tied_row_is_its_sources(ref, pattern):
@@ -961,8 +1116,8 @@ def test_a_turn_on_that_reached_nothing_says_so_when_it_can(pattern, path, n_fre
         assert stage.unknown_paths == [] and not unknown
     if says is not None:
         assert says in codes
-    # a single-histogram fit has no elsewhere to have reached
-    assert stage.unreached_histograms == {}
+    # a single-pattern fit has no elsewhere to have reached
+    assert stage.unreached_patterns == {}
     assert "STAGE_FREED_NOTHING" not in codes
 
 
@@ -976,7 +1131,7 @@ def test_a_stored_stage_record_says_nobody_looked_rather_than_nothing_missing():
     old = rx.StageResult.model_validate_json(
         '{"name": "cell", "status": "converged", "n_iterations": 3, '
         '"cost_initial": 2.0, "cost_final": 1.0}')
-    assert old.unknown_paths is None and old.unreached_histograms is None
+    assert old.unknown_paths is None and old.unreached_patterns is None
 
 
 def test_a_literal_repeated_across_stages_is_one_finding_naming_both(pattern):
@@ -1166,7 +1321,6 @@ def test_set_vary_warns_on_a_request_that_changes_nothing(args, says):
 @pytest.mark.parametrize("args", [
     ("phases.*.atoms.*.dof.*",), ("phases.*.cell.*",),
     (["phases.0.cell.a", "phases.0.cell.b"],), ("phases.0.atoms.0.x", False),
-    ("instrument.extra_components.*",),
 ])
 def test_set_vary_is_silent_on_a_sweep_or_a_request_it_honoured(args):
     import warnings
@@ -1195,7 +1349,7 @@ def test_set_vary_refuses_an_unknown_literal_before_changing_anything(
     """Settled under delegation (WP-1951, 2026-11-02): a literal path the model
     lacks raises, as the sibling verbs do, and every literal is checked before
     anything applies, so a list with one typo leaves model and history as
-    they were.  A pattern matching nothing stays silent (WP-1414)."""
+    they were.  A pattern matching nothing warns (WP-2303)."""
     ref.fit(pattern, plan=SHORT)
     before = [(r.path, r.vary) for r in ref.parameters()]
     n_nodes, head = len(ref.history), ref._head_id
@@ -1208,7 +1362,110 @@ def test_set_vary_refuses_an_unknown_literal_before_changing_anything(
         "'phases.0.cel.a', did you mean 'phases.0.cell.a'?"), "each typo once"
     assert [(r.path, r.vary) for r in ref.parameters()] == before
     assert (len(ref.history), ref._head_id) == (n_nodes, head)
-    assert ref.set_vary("phases.*.nothing.*", vary) == []
+    with pytest.warns(UserWarning, match=r"'phases\.\*\.nothing\.\*'"):
+        assert ref.set_vary("phases.*.nothing.*", vary) == []
+
+
+#: Each glob verb's call with one pattern that names no parameter (WP-2303),
+#: beside one that does where the verb needs a match to reach its warning.
+EMPTY_MATCH_CALLS = {
+    "set_vary-free": ("set_vary", ("phases.0.cel.*",), "set_vary freed"),
+    "set_vary-fix": ("set_vary", ("phases.0.cel.*", False), "set_vary fixed"),
+    "set_vary-absent-family": ("set_vary", ("instrument.extra_components.*",),
+                               "set_vary freed"),
+    "hold": ("hold", (["phases.0.cell.*", "phases.0.cel.*"],), "hold held"),
+    "unhold": ("unhold", ("phases.0.cel.*",), "unhold released"),
+    "untie": ("untie", ("phases.0.atom.*.biso",), "untie released"),
+    "tie_equal": ("tie_equal", (["phases.0.atoms.*.biso", "phases.0.cel.*"],),
+                  "tie_equal tied"),
+}
+
+
+@pytest.mark.parametrize("verb, args, says", EMPTY_MATCH_CALLS.values(),
+                         ids=EMPTY_MATCH_CALLS)
+def test_a_glob_verb_warns_on_a_pattern_matching_nothing(verb, args, says):
+    """Rule 4 (WP-2303): the caller's own pattern naming nothing warns, naming it.
+
+    Before, each returned ``[]`` in silence, so a misspelt ``hold`` held
+    nothing and the parameter refined.
+    """
+    ref = rx.Refinement(*perturbed_models(), history=False)
+    paths = [r.path for r in ref.parameters()]
+    globs = [args[0]] if isinstance(args[0], str) else args[0]
+    glob = next(g for g in globs
+                if not any(fnmatch.fnmatchcase(p, g) for p in paths))
+    with pytest.warns(UserWarning) as caught:
+        getattr(ref, verb)(*args)
+    messages = [str(w.message) for w in caught]
+    assert [m for m in messages if repr(glob) in m] == [
+        f"{says} nothing for {glob!r}, which matches no parameter of this "
+        "model. Refinement.parameters() lists every path."], messages
+
+
+@pytest.mark.parametrize("glob, pointer", [
+    ("phases[0].cell.*", "Written with dots, the pattern is 'phases.0.cell.*'."),
+    ("phases[0].cel.*", "Refinement.parameters() lists every path."),
+], ids=["dotted-matches", "dotted-misses"])
+def test_a_bracket_pattern_says_why_and_names_the_dotted_one(glob, pointer):
+    """A ``[0]`` is fnmatch's character set (WP-2303, blind check): the warning
+    names the dotted pattern only where that pattern matches something."""
+    ref = rx.Refinement(*perturbed_models(), history=False)
+    with pytest.warns(UserWarning) as caught:
+        assert ref.hold(glob) == []
+    assert [str(w.message) for w in caught] == [
+        f"hold held nothing for {glob!r}, which matches no parameter of this "
+        "model. No parameter name contains square brackets, and a glob reads "
+        f"[...] as a set of characters. {pointer}"]
+
+
+def test_a_glob_verb_is_silent_when_it_matched_and_changed_nothing():
+    """Matched-and-unchanged is not the caller's mistake: a repeat says nothing."""
+    import warnings
+
+    ref = rx.Refinement(*perturbed_models(), history=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert ref.hold("phases.0.cell.*")
+        assert ref.hold("phases.0.cell.*") == []
+        assert ref.unhold("phases.0.cell.*")
+        assert ref.unhold("phases.0.cell.*") == []
+        assert ref.untie("phases.0.atoms.*.biso") == []    # nothing tied yet
+        assert ref.tie_equal("phases.0.atoms.*.biso")
+        assert ref.untie("phases.0.atoms.*.biso")
+        assert ref.untie("phases.0.atoms.*.biso") == []
+
+
+def test_a_glob_verb_commits_before_it_warns():
+    """A caller turning warnings into errors keeps what the call did."""
+    import warnings
+
+    ref = rx.Refinement(*perturbed_models(), history=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(UserWarning, match="phases.0.cel"):
+            ref.hold(["phases.0.cell.*", "phases.0.cel.*"])
+    assert "phases.0.cell.a" in ref._user_holds
+
+
+def test_tie_equal_refuses_an_unknown_literal_as_its_siblings_do():
+    """WP-2303's sibling: a literal the model lacks raised everywhere but here,
+    where it dropped out of the group in silence (WP-1951's rule)."""
+    ref = rx.Refinement(*perturbed_models(), history=False)
+    with pytest.raises(ValueError, match=r"unknown parameter path: "
+                       r"'phases\.0\.atoms\.9\.biso'"):
+        ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.9.biso"])
+    assert ref._ties == {}
+
+
+def test_a_plan_glob_matching_nothing_stays_silent(pattern):
+    """WP-1414's silence is the plan's, and a stage never calls the verb."""
+    import warnings
+
+    ref = rx.Refinement(*perturbed_models(), history=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        ref.fit(pattern, plan=rx.RefinementPlan(stages=[rx.Stage(
+            "scale", ["phases.*.scale", "phases.*.nothing.*"], max_iter=3)]))
 
 
 @pytest.mark.parametrize("verb, arg", [
@@ -1260,11 +1517,11 @@ def test_roughness_on_a_plate_names_its_declaration():
 def test_a_joint_fits_scoped_path_carries_its_histogram():
     from rietx.help import undeclared_opt_in
 
-    known = ["hist.1.phases.0.scale", "phases.0.cell.a"]
-    row, owner = undeclared_opt_in("hist.1.phases.0.extinction", known)
-    assert (row.name, owner) == ("extinction", "hist.1.phases.0")
-    assert undeclared_opt_in("hist.1.phases.0.extinction",
-                             [*known, "hist.1.phases.0.extinction"]) is None
+    known = ["pattern.1.phases.0.scale", "phases.0.cell.a"]
+    row, owner = undeclared_opt_in("pattern.1.phases.0.extinction", known)
+    assert (row.name, owner) == ("extinction", "pattern.1.phases.0")
+    assert undeclared_opt_in("pattern.1.phases.0.extinction",
+                             [*known, "pattern.1.phases.0.extinction"]) is None
 
 
 def test_a_declared_opt_in_answers_a_typo_with_the_nearest_path():
@@ -1485,6 +1742,8 @@ def test_replay_skips_a_recorded_tie_whose_source_is_now_fixed(pattern):
         update={"structure": cubic, "ties": dict(ref._ties)})
     assert node.state.ties
     with pytest.warns(UserWarning, match=r"atoms\.1\.biso.*source "
-                                         r"phases\.0\.cell\.alpha now structurally fixed"):
+                                         r"phases\.0\.cell\.alpha now structurally fixed") as caught:
         result = replay(ref.history, node.id, pattern)
+    # the warning points at the caller's line, not at rietx's
+    assert {w.filename for w in caught if "no longer apply" in str(w.message)} == {__file__}
     assert result.statistics.n_free_parameters == len(node.state.free_paths)

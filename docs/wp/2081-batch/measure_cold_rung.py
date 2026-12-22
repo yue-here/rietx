@@ -16,6 +16,10 @@ raise, so the ladder keeps its cold rung. Four arms:
 - ``hooks_forced``: the three-hook workaround. ``on_result`` keeps frame 0's
   zero shift, ``prepare`` writes it into every later frame's instrument, and
   ``constrain`` holds it; frame 2 forced cold.
+- ``declared_forced`` (WP-2300): the zero shift starts at the value the
+  ``free`` arm fitted on frame 0 (0.00797 deg), the calibration, and ``declare=rietx.Declaration(held=[...])`` holds it on
+  every frame; frame 2 forced cold. The series' acceptance row "a fixed value
+  stays fixed" reads this arm.
 
 Prints one row per frame and writes ``cold_rung.json`` beside this file.
 """
@@ -59,8 +63,10 @@ def _forcing(self, data, label, previous, *args, **kwargs):
     return _original_fit_one(self, data, label, previous, *args, **kwargs)
 
 
-def run(arm: str, patterns) -> list[dict]:
+def run(arm: str, patterns, calibrated: float | None = None) -> list[dict]:
     structure, instrument = _start_models()
+    if arm == "declared_forced":
+        instrument.zero_shift.value = calibrated
     series = SequentialRefinement(structure, instrument)
     kept: dict[str, float] = {}
 
@@ -82,6 +88,8 @@ def run(arm: str, patterns) -> list[dict]:
     elif arm == "hooks_forced":
         hooks = {"constrain": constrain, "prepare": prepare,
                  "on_result": on_result}
+    elif arm == "declared_forced":
+        hooks = {"declare": rietx.Declaration(held=[PATH])}
     forced = arm != "free"
     SequentialRefinement._fit_one = _forcing if forced else _original_fit_one
     try:
@@ -120,6 +128,8 @@ def main() -> None:
     }
     for arm in ("free", "free_forced", "held_forced", "hooks_forced"):
         out["rows"].extend(run(arm, patterns))
+    out["rows"].extend(run("declared_forced", patterns,
+                           calibrated=out["rows"][0]["zero_shift"]))
     out["seconds"] = round(time.time() - t0, 1)
     print(f"{'arm':13s} {'frame':>5s} {'rung':>11s} {'zero (deg)':>11s} "
           f"{'esd':>9s} {'cell a (ppm)':>12s} {'GoF':>6s}")

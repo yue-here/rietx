@@ -1,6 +1,6 @@
 # WP-2058 — the FullProf `.pcr` reader takes three control flags, `Jbt ±10` and `NPATT`
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — F1 and F2 merged from outside as PR #1199 (`8326bc3d`), the `Nre` limits applied as bounds as PR #1285 (`7d923c05`); the three decisions recorded; F3 (`NPATT`) remains
+Milestone: unscheduled · Status: 🔄 2026-12-20 — F1, F2 merged; F3a (`NPATT` read pattern by pattern) in PR #2401; F3b (the joint build) next, after the instrument question
 Track: Coming from another code
 Depends on: — (#193 for TOF patterns, fenced)
 Priority: P3 2026-10-26 — a reader with a workaround (rebuild the model by hand); none of FullProf's 94 example `.pcr` files reads today, and a contributor's dataset needs F2 and F3
@@ -96,6 +96,21 @@ bounds, or a report only.
 ### Inherited
 
 - Decided 2026-10-26 (maintainer, #1068): stand-alone single-crystal refinement stays "not at any version"; an intensity list joined to a powder pattern is fenced to v2+ (ROADMAP § v2+). So `Cry ≠ 0` stays a refusal here.
+- **2026-12-22, PR #2401's call B is settled: the fields a later FullProf writes are read at
+  their off value and refused by name at any other.** Settled by Claude under Yue's ruling
+  of that day ("settle the ones you can and narrow the ruling"; WP-2006 § Inherited,
+  `docs/rulings.md` § Triggers). Main reads no `NPATT` file, so the refusal is a PR's to
+  settle where its error names the fix. The alternatives were to ignore the fields at any
+  value, or to refuse every file that writes them. A blind check picked the same, and
+  corrected the premise. FullProf's own release notes (`fp2k.inf`, shipped with the
+  program) define the fields, so their off values are documented and not a guess. An
+  `NPATT` flag is 1 for refined and 0 for excluded. `Anm` 0 is an ordinary pattern. `Int` 1
+  means integrated intensities. `Nsp_Ref` counts the special-reflection lines that follow.
+  `Ph_Shift` 1 adds phase-shift lines. The last three change which lines come next, so
+  ignoring them would misread the file.
+  **PR #2401 owes, before it merges:** cite `fp2k.inf` and drop "not defined" and "not
+  evidenced" from the messages, the docstring and the WP; and make each refusal name the fix
+  beside the field, which the narrowed ruling requires.
 
 ## Non-goals
 
@@ -108,9 +123,13 @@ bounds, or a report only.
 
 - [x] Decisions (maintainer): `JCONTR = 0`, `W_PAT`, `Nre` (Context).
   2026-11-28: `Nre` by Yue (2026-11-05), `JCONTR = 0` and `W_PAT` settled by Claude (2026-11-16); handover log.
-- [ ] F1: `Nor = 1` (G₂ = 0 → March-Dollase r = G₁; G₂ ≠ 0 refused), `Dum` read and recorded, `Nre` lines read; decide whether `Nba`'s polynomial forms join it.
-- [ ] F2: `Jbt = ±10` through `magnetic_reading`; k ≠ 0 refused naming WP-1918.
-- [ ] F3: `NPATT` CW layout, `JCONTR`, per-pattern profile blocks, `to_multi()`; per-pattern sample terms → `SharingMap.per_histogram` with an info diagnostic.
+- [x] F1: `Nor = 1` (G₂ = 0 → March-Dollase r = G₁; G₂ ≠ 0 refused), `Dum` read and recorded, `Nre` lines read; decide whether `Nba`'s polynomial forms join it.
+  2026-12-07: checked on the tree, PR #1199 (`8326bc3d`): `Nor` 0 and 1 read, with a non-zero `Pref2` (G₂) under `Nor = 1` refused by name; `Dum`, `Opt` and the `Nre` lines read; the analytic backgrounds `Nba = 0, -1, -3, -4, -5` joined (`io/projects/fullprof.py`).
+- [x] F2: `Jbt = ±10` through `magnetic_reading`; k ≠ 0 refused naming WP-1918.
+  2026-12-07: checked on the tree, PR #1199: a `Jbt = ±10` phase reads its nuclear and magnetic parts in one phase; a moment stated per propagation vector is refused by name, pointing at the magCIF route (WP-1327's single commensurate moment) rather than at WP-1918.
+- [x] F3a: the `NPATT` CW layout read, `JCONTR` and the per-pattern profile blocks included, one single-pattern model per pattern (`FullProfModel.patterns`); `to_structure(model, dataset=N)` builds one, and a several-pattern file refuses a build without it.
+  2026-12-20: split from F3 by the session that did it. Checked against the July 2001 manual and a public joint neutron and X-ray PbSO4 file a later FullProf wrote (`enhantica/edi`, BSD-3), which reads in both patterns. Nuclear phases only in this layout (`Jbt ≠ 0`, `Nvk`, `More` refused by name in it).
+- [ ] F3b: the joint build — `W_PAT` to `weights`, `JCONTR = 0` per the 2026-11-16 settlement, per-pattern sample and orientation terms declared per pattern (`Declaration`, WP-2300; the WP's `SharingMap.per_histogram` is that now) with an info diagnostic. `refine_multi`/`MultiHistogramRefinement` are `refine_joint`/`JointRefinement` since v1.14, and `refine_joint` takes one `Structure` per pattern (WP-1325), which `dataset=N` gives, except that a `JCONTR = 0` phase is absent from its pattern's `Structure` while `refine_joint` needs the same phases in every pattern (`params/multi.py`), so F3b adds it back at a held zero scale. Open before it: whether this reader returns instruments at all (handover 2026-12-20).
 - [ ] Tests: per flag, a synthetic file reading to the same `Structure` as its zero-flag twin apart from the stated field, and a wrong `Nre` line count refused; F2's `Jbt 0` + `Jbt 1` pair against one `Jbt 10` and one `Jbt −10` phase, moments equal to 1e-12 in crystal axes, and a flipped moment changing `predict()`; F3's two-pattern file (X-ray CW + neutron CW) whose per-histogram `predict()` equals the two single-pattern files read alone; FullProf black-box comparisons where the oracle runs. Re-run the example census and record the new first-refusal table.
 - [ ] `_audit` rows and `help.py` entries for each new code; `io/CLAUDE.md`'s `.pcr` notes; `docs/practice.md` survey.
 - [ ] Skill: a reference row for each new diagnostic code in the foreign-files reference, and the `refine_multi` route for a read `NPATT` file; the body needs nothing.
@@ -135,6 +154,49 @@ outside the new scope still refuses by name.
 - Issue #1066; companions #1063 (mCIF), #1068 (single crystal), #193 (TOF).
 
 ## Handover log
+
+- **2026-12-20** (ghostshift runner, PR #2401) — A FullProf joint refinement over several constant-wavelength patterns now opens in rietx. Before, any `.pcr` with an `NPATT` line was refused whole. Now each pattern reads as the single-pattern file it would be, and `to_structure(model, dataset=N)` builds one pattern's `Structure`, so a user can refine any one pattern of a FullProf joint file, or hand one `Structure` per pattern to `refine_joint` with instruments they supply. The joint build itself (weights, sharing, the zero-scale phases) is not done, because it needs an answer first on whether this reader should return instruments at all. Time of flight stays refused (#193).
+
+  *Done.* F3a, split out of F3 (ticked above). `8a1e1fcfa`: the read. The single-pattern walk's steps became functions the multi-pattern walk reuses, and the three existing `.pcr` test files pass unchanged. Each split line (LINES 4, 7, 9, 19, 19-3, 19-4) is merged back into the single-pattern field table, so every single-pattern check applies per pattern and names it. `FullProfModel.patterns`, `.pattern_weights`, `.pattern_flags` are new, and `dataset=` is the conversion keyword, counted from 0. Issue #1066's 2026-12-11 comment (Mike) is covered: every FullProf-written `.pcr` he holds opens `NPATT 1 1` / `W_PAT 1.000`, the multi-pattern layout with one pattern, which now reads and builds with no `dataset=` (`test_projects_fullprof_npatt`); the old refusal and its wrong reason (a joint refinement, a bank's resolution function) are gone. Whether his files read in full is untested here, since none is on this machine. `1df994695`: `/code-review high --fix`, four findings, all taken: the manual rows for the three fields (`test_manual_api` failed without them); a joint file's own model refuses `job`, `lambda1/2`, the lambda slot and `limit_readings` naming `model.patterns` (it raised a bare `KeyError` or answered `None`); a later pattern's R_Bragg on a comment line of its own is read; a pattern no phase contributes to is refused at build. `644ff7244`: Brind moved from a read refusal to a build refusal (below, call C).
+
+  *Evidence for the layout.* The July 2001 manual (pp. 65-110), and one public joint neutron + X-ray PbSO4 file a later FullProf wrote (`enhantica/edi`, `knowledge/fitting/fullprof/pd-neut-xray-cwl_pbso4-d1a-lab/fit.pcr`, BSD-3), which reads in both patterns and builds both (one diagnostic, `FULLPROF_SPECIES_NORMALISED`). Corpus file 5 (time of flight, still refused at its first pattern's `Job = -1`) adds two later spellings: a 13-field LINE 4n and FullProf's unmarked comment after the `NPATT` flags. The test fixture is synthetic, in the PbSO4 layout: each pattern's `Structure` and diagnostics equal its single-pattern twin's, and a planted scale change on pattern 2 was confirmed to fail that comparison.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]`). Reader tests (the four `.pcr` files and the registry): 433 passed. Fast suite through `serial.py`: not completed locally. The first run through `serial.py` waited 2.3 h for the suite lock, then crashed before pytest started: its check for other suites could not decode one process's command line as UTF-8, a defect in `serial.py`, reported to the shift lead. The second took the lock after 27 min and was stopped mid-run by the harness for low system memory, with two other sessions' suites running. It was not restarted, so CI's fast matrix on the PR is this branch's first full fast run, and `tests.added_test_times` has no junit file to read. Not run: the full suite (a reader change moves no measured number of the acceptance suites), and the census over FullProf's 94 example files (the corpus is not on this machine).
+
+  *Settled by Claude* (checked blind by a fresh Opus agent given the evidence and options, not the pick). (A) The selection keyword is `dataset=`, counted from 0, under io/CLAUDE.md § Project readers ("a selection ... `to_structure(model, dataset=N)`") and TOPAS's and `scan=`'s base; alternative `pattern=` counted from 1, as FullProf's comments number them. The checker agreed. (C) `Brind` is the Brindley microabsorption factor, which enters the weight fractions only (manual pp. 41, 89), so it reads at any value and a value other than 1 is refused at build, under the reader's design decision 1; alternative: keep it with a warning that the phase fractions will not carry it. The checker corrected the premise: the first version refused at read and called Brind a scale multiplier. (D) A phase with `JCONTR(n) = 0` is absent from pattern n's model, by the manual's definition (pp. 88-89); alternative: keep it at a zero scale, which is the 2026-11-16 settlement's form for the joint build and stays F3b's. (E) Scope: the parse and per-pattern selection land now, the joint build is F3b; alternative: hold the PR for the joint build. The checker agreed. **For Yue** (call B, checker routed it under the 2026-11-28 trigger for a new ambiguous input case on a non-magnetic reader): the fields a later FullProf writes that the 2001 manual does not define (the `NPATT` per-pattern flags, `Anm`, `Int`, `Nsp_Ref`, `Ph_Shift`) are read only at the value every evidenced file writes (flags 1, the rest 0) and refused by name otherwise. The open part is whether those values are truly inert; a later manual or an fp2k run would settle it. Alternatives: ignore them at any value, or refuse every file that writes them (every current FullProf joint file).
+
+  *Generality.* Not dispatched: `_audit.py` is untouched, and no threshold, ordering or default was added (the refusals are of unevidenced values, not heuristics). No new diagnostic code, so no skill, `help.py` or `_audit` row is owed.
+
+  *reader_output*: exit 0, unchanged against the merge-base `6ebd019f7`, so the PR adds nothing a reader receives on the files it renders.
+
+  *Gotchas.* An `NPATT` line can carry an unmarked trailing comment, so its numbers are the leading numeric run. A joint file's own model has an empty `phases`; everything per pattern is on `model.patterns[N]`. The R_Bragg comment layout for a joint file is not evidenced by any file here (PbSO4 writes none), so both spellings the code reads are guesses at comments only.
+
+  *CI, run 50574903659.* The lint job's rulebook-size check failed: the three lines this PR added to `src/rietx/io/CLAUDE.md` § Project readers took that file 180 B past its budget. They are cut, and the file is back to `main`'s bytes. They restated the reader's own design decision 2 (`io/projects/fullprof.py`, and the comment above `_COMMON_CONTROL_FIELDS`), which holds the per-pattern merge in full. The rulebook's existing rule already covers an `NPATT` file as a selection by `to_structure(model, dataset=N)`. Settled by Claude under `docs/ROADMAP.md` § Session protocol, rule 4 (a rulebook takes standing rules; reader detail stays in the reader); alternative: keep a one-clause pointer and cut as many bytes from other rules.
+
+  *2026-12-22: call B settled, and the refusals reworded* (a ghostshift runner). Yue's ruling of that day ("settle the ones you can and narrow the ruling") lets a PR settle a refusal of a file main could not read, where the error names the fix. The premise above was wrong. FullProf's release notes (`fp2k.inf`, shipped with the program) define every field: an `NPATT` flag is 1 for refined and 0 for excluded (12 October 2003); `Nsp_Ref` counts the special-reflection lines (5 March 2003); `Ph_Shift` 1 adds the phase's own shift lines (7 April 2004); `Anm` asks for anomalous difference plots (14 April and 3 May 2004); `Int` marks a pattern of integrated intensities (8 January 2007, 31 August 2022). So 0, and 1 for a flag, are the documented off values. `_LATER_FIELDS` holds the definitions, and each message now says what the field does and which edit lets the file read. The `Nvk`/`More` refusal names its fix too. A second `decision-check` read the wording and its corrections were taken: an extra broadening where the draft said a width, the transparency shift, and every place a removed pattern appears. It would also have the `Jbt ≠ 0` refusal name a fix, and sends that wording to Mike, since the magnetic path is his (#1075); that message is as first built.
+
+  *Measured 2026-12-22* on FullProf 8.20's own example files (a copy on the maintainer's machine). Seven open with `NPATT` and none reads yet: four stop at `More = 1`, two at `Int = 1`, one is time of flight. With `More` set to 0 and its line removed, two of the four stop next at `Str = 1` (a strain-model block). So `More` and `Str` in this layout come next for a file FullProf wrote.
+
+  **Lands through PR #2439** (2026-12-22, a ghostshift runner): #2401's head is merged into #2439's branch with five others, and merging #2439 merges it.
+
+  Next: (1) `More = 1` and `Str = 1` in the `NPATT` layout, whose lines `fp2k.inf` and the example files show. (2) Decide whether the `.pcr` reader returns instruments (FullProf's widths are per phase, rietx's per instrument; today it builds none even for one pattern); that answer decides F3b's shape and the Goal's `(structure, instruments, sharing, weights)`. (3) F3b: `W_PAT` to `weights` by FullProf's definition, the `JCONTR = 0` phase added back at a held zero scale with the `PHASE_UNCONSTRAINED` noise check the 2026-11-16 settlement asks for, per-pattern terms as `Declaration`s. (4) Re-run the example census where the corpus is.
+
+- **2026-12-07** — PR #1923 merged (a ghostshift runner, close-only PR #2065). The three
+  follow-ups Yue left on #1285 are on `main`. A caller of the `.pcr` reader can now pass
+  `cell_limits=False` to keep a file's cell limits off the `Structure`, as the TOPAS
+  reader already allows. A limit on W now gives its own reason. The `.pcr` writer writes
+  each free cell entry's and Biso's bounds back as hard limits, so a read and a write
+  round-trip them. A bound the writer cannot carry is named once, under the new info code
+  `FULLPROF_LIMITS_NOT_WRITTEN` (tier 1). F3, `NPATT`, remains.
+  *Done.* Merged on 2026-12-07 as `602c113d7`; the PR's one commit is `b0faae5ac`
+  (2026-11-30). F1 and F2 checked against the tree and ticked, as the 2026-11-28 entry
+  asked; the notes under each say what was checked. F2's refusal names the magCIF route,
+  not WP-1918, so the box's wording is met in substance only. Status line rewritten.
+  *Measured* (the PR's own run, macOS arm64, Python 3.12, `[dev]`): fast suite 16 340
+  passed, 275 skipped, 30 xfailed, 0 failed; `tests.audit_delta` 1 added, 0 at
+  `unaudited`; `tests.reader_output` unchanged. Not re-run here. The PR notes the writer's
+  limits were not checked in FullProf itself, since no binary was at hand.
+  *Next.* F3 (`NPATT`) on decisions (1) and (2) of the 2026-11-28 entry, then its tests.
 
 - **2026-11-28** (`/pr-review`, post-merge bookkeeping; PR #1889) — PR #1285 merged from outside as `7d923c05e` after four review rounds. The `.pcr` reader now applies a file's `Nre` hard limits as `min` and `max` where FullProf's own mapping holds: a cell length or angle, `biso`, and March `r`, each only where the first value carrying the limit's number has multiplier +1. Every other limit is reported once with its reason. A limit the file's own value sits on or past is a warning, `FULLPROF_BINDING_LIMIT_NOT_APPLIED` (new, tier 1). The rest stay at info under `FULLPROF_LIMITS_NOT_APPLIED`, now one diagnostic per limit. So the same file now builds a `Structure` with bounds it did not have in 1.12.0, and a refit can land elsewhere; the release note says so.
   *Ruled by Yue, 2026-11-05.* In the shift bundle's "post all, clear calls" answer, Yue accepted the recommendation that #1285 keeps `FULLPROF_BINDING_LIMIT_NOT_APPLIED` and the `.pcr` bounds. That decides the Context's decision (3): bounds where the mapping holds. It supersedes the 2026-11-01 entry's reading of #1199 as settling (3) as a report only.

@@ -90,7 +90,7 @@ export function editorTheme(dark: boolean): Extension {
   return EditorView.theme(
     {
       "&": { height: "100%", fontSize: "var(--text-sm)", backgroundColor: "var(--bg)", color: "var(--fg)" },
-      ".cm-scroller": { fontFamily: "ui-monospace, 'SF Mono', Menlo, monospace" },
+      ".cm-scroller": { fontFamily: "var(--mono-family)" },
       ".cm-gutters": {
         backgroundColor: "var(--panel)",
         color: "var(--muted)",
@@ -140,6 +140,8 @@ interface StreamState {
  */
 const rxtLanguage = StreamLanguage.define<StreamState>({
   name: "rxt",
+  // ⌘/ comments lines in and out, which is how a plan is turned off and on
+  languageData: { commentTokens: { line: "#" } },
   startState: () => ({ spans: [], at: 0 }),
   token(stream, state) {
     if (stream.sol()) {

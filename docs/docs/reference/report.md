@@ -32,7 +32,7 @@ Store it with any report you store.
 A number compared across two versions compares two different tests.
 
 Reports are not small.
-On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Le Bail report is 38 kB of JSON and the two-phase Rietveld report 85 kB.
+On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB of JSON and the two-phase Rietveld report 121 kB.
 
 ### What a report holds
 
@@ -111,12 +111,12 @@ Cluster the positions before counting anything.
 Le Bail and Pawley extraction set each reflection's intensity from the observed counts above the background.
 A reflection predicted where there is nothing then gets almost nothing, and leaves no negative residual to detect.
 In those modes the count does not separate a right cell from a wrong one.
-The indexing validation counts absent reflections directly instead, as `LeBailValidation.predicted_but_absent`.
+The indexing validation counts absent reflections directly instead, as `PawleyValidation.predicted_but_absent`.
 The blind direction is the one de Wolff's M₂₀ has, and Oishi-Tomiyasu's reversed figure of merit exists to close it {cite}`oishitomiyasu2013`.
 
 `FlankEvidence.on_flank` is `True` when the observed curve rises from the residual peak into a calculated peak without falling {{ LAYER0_PEAK_SIGMA }} esds below its running maximum.
 The data then do not resolve the two, and Layer 2 suggests no impurity phase for the entry.
-A shape or asymmetry misfit, an unmodelled Kα2 line, a symmetry lower than the model's and a foreign line all leave such a shoulder.
+A shape or asymmetry misfit, an unmodelled Kα2 line, a symmetry lower than the model's, a class of lines drawn narrower than it is and a foreign line all leave such a shoulder.
 `rietx.help.explain("UnmatchedPeak.flank")` says what separates them, and [Result fields](result-fields.md) describes each field.
 When any entry sits on a flank, the summary's line for the unmatched peaks says how many, and names the field.
 
@@ -392,6 +392,8 @@ A suggestion naming a parameter the geometry force-fixes would be one nobody can
 `flat_plate_transmission` models neither displacement nor transparency.
 On that geometry a `cos_theta` or `sin_2theta` trend is reported as a shape with no action.
 The diagnosis, a flat specimen off the axis, is right, and there is no parameter a suggestion could free.
+The `alternatives` of `reindex_or_recheck_cell`, and of an impurity suggestion capped because a shift explains its peaks, list the same geometry's position errors.
+A capillary with no `goniometer_radius_mm` holds both offsets, and the rationale of a suggested offset says so.
 
 When Layer 1 abstains, the model-free suggestions still stand: an impurity phase for strong unmatched peaks, `reindex_or_recheck_cell` for widespread validity failures, `collect_better_data` on a `resolution_limited` abstention, and the texture and background suggestions.
 An impurity is suggested only for an unmatched observed peak above {{ IMPURITY_SIGMA }} esds.

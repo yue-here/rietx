@@ -1,6 +1,6 @@
 """Suite-wide hygiene and the fixtures that share an expensive refinement.
 
-Six things live here, in the order they have to happen:
+Seven things live here, in the order they have to happen:
 
 1. **Headless matplotlib.**  Every test refinement writes obs/calc/diff PNGs
    (CLAUDE.md's Tests convention), so ``MPLBACKEND=Agg`` is set before anything
@@ -17,7 +17,10 @@ Six things live here, in the order they have to happen:
    bound, not arithmetic bound; jax keys its on-disk cache by a content hash of
    the computation, so it is safe to share across processes (and across xdist
    workers).  A miss costs exactly what today's run costs.  ``rm -rf
-   tests/.jax_cache`` is a clean reset.
+   tests/.jax_cache`` is a clean reset.  Off on Windows: writing an entry
+   serialises the compiled executable, which overflows the 2 MB stack
+   python.exe reserves there (8 MB is Linux's usual) and kills the process
+   (WP-2385).
 3. **Figure autoclose.**  ``result.plot()`` hands back a live figure; most
    plotting tests never close theirs.  The autouse fixture below closes them
    *only* if pyplot was imported, so the ~700 tests that never plot do not pay
@@ -42,6 +45,15 @@ Six things live here, in the order they have to happen:
    seconds are the record's profile for this process's documentation switch
    (``tests/documentation.py``), since a leg skipping the documentation spends
    less on the files holding it.
+7. **A jax case returns its memory.**  jit embeds the model's arrays in each
+   compiled executable, and those stay referenced until ``jax.clear_caches()``
+   (WP-2319, issue #1847).  So after a case that ``tests/jax_cases.reaches``,
+   the fixture below clears jax's caches, collects, and hands the freed pages
+   back with glibc's ``malloc_trim(0)``.  Either half alone returns almost
+   nothing, so it runs only where ``malloc_trim`` exists: on macOS it moved
+   no measured memory and cost each recompile.  It also stands down in a
+   worker that never imported jax, so the cases that never reach it pay
+   nothing, like note 3's.
 
 Shared expensive results (``sample1_results``, ``srm660c_baseline``,
 ``cr2wo6_nuclear``, ``lamno3_nuclear``) are
@@ -57,6 +69,7 @@ The builders those fixtures call stay in their own modules on purpose:
 their locations field by field, so moving or renaming one breaks that check.
 """
 
+import functools
 import os
 import sys
 from pathlib import Path
@@ -67,6 +80,9 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 os.environ.setdefault("RIETX_TELEMETRY", "0")
 os.environ.setdefault("JAX_COMPILATION_CACHE_DIR",
                       str(Path(__file__).parent / ".jax_cache"))
+if sys.platform == "win32":
+    # item 2 above: writing the cache overflows the stack on Windows
+    os.environ.setdefault("JAX_ENABLE_COMPILATION_CACHE", "false")
 # The compiled kernels split their rows across threads (WP-1115).  Under
 # ``-n auto`` the suite is already parallel one rank up, so a second layer only
 # oversubscribes: N workers × 8 threads on N cores is slower than N × 1, and it
@@ -82,17 +98,18 @@ if os.environ.get("PYTEST_XDIST_WORKER"):
 
 @pytest.fixture(autouse=True)
 def _spglib_error_mode_is_not_a_shared_global():
-    """Put back the error mode an imported oracle changes under everyone's feet.
+    """Put back the error mode a test or an import changes under everyone's feet.
 
-    ``spgrep/__init__.py`` (0.7.0) sets ``spglib.error.OLD_ERROR_HANDLING =
-    False`` when it is imported, and it is imported *inside* the oracle tests of
-    ``tests/test_magnetic_irreps.py``.  From that point on, in that xdist
-    worker, spglib **raises** where it used to return ``None``, so
+    ``spglib.error.OLD_ERROR_HANDLING`` is process-global.  While it is
+    ``False`` spglib **raises** where it used to return ``None``, so
     ``crystallography.magnetic.operators.identify()`` — which reads the
     ``None`` — leaks a ``SpglibError`` instead of the ``ValueError`` it
-    documents.  Tests in two other files then fail or pass according to how
-    ``-n auto`` happened to deal them: measured 2026-09-06, three failures on
-    worker gw4 and none anywhere else, and green in every serial run.
+    documents.  spgrep 0.7-0.8 set it ``False`` at import, inside the oracle
+    tests of ``tests/test_magnetic_irreps.py``, and tests in two other files
+    then failed or passed according to how ``-n auto`` happened to deal them:
+    measured 2026-09-06, three failures on worker gw4 and none anywhere else,
+    and green in every serial run.  spgrep 0.9.0 no longer imports spglib
+    (WP-2323), but a test that sets the flag by hand still needs it put back.
 
     Restoring the flag per test is the suite-wide half of the fix; the other
     half is that a caller should catch both (see
@@ -101,12 +118,13 @@ def _spglib_error_mode_is_not_a_shared_global():
 
     It **sets** spglib's own default rather than preserving whatever it finds
     (Yue's review of #389).  The two are not the same: a collection-time import
-    of spgrep — a conftest, a module-scope import in a test file, a plugin —
-    happens before any fixture runs, so "restore what I found" would preserve
-    the broken mode for the whole worker and every test would run in the state
-    this fixture exists to prevent.  ``True`` is what spglib itself defaults to,
-    so a test that says nothing about the mode gets spglib's documented one; a
-    test that wants the other mode sets it and is restored here.
+    that flips it happens before any fixture runs, so "restore what I found"
+    would preserve the flipped mode for the whole worker.  ``True`` is what
+    spglib itself defaults to, so a test that says nothing about the mode gets
+    spglib's documented one; a test that wants the other mode sets it and is
+    restored here.  The ``SPGLIB_OLD_ERROR_HANDLING`` environment variable
+    outranks the attribute and is not touched here: :func:`spglib_raise_mode`
+    sets it through ``monkeypatch``, which undoes it.
     """
     import spglib.error
 
@@ -114,6 +132,36 @@ def _spglib_error_mode_is_not_a_shared_global():
     spglib.error.OLD_ERROR_HANDLING = True
     yield
     spglib.error.OLD_ERROR_HANDLING = before
+
+
+@pytest.fixture
+def spglib_raise_mode(monkeypatch):
+    """Run the test with spglib **raising** ``SpglibError`` where it returns ``None``.
+
+    spglib 2.8 reads its error mode on every call, from the
+    ``SPGLIB_OLD_ERROR_HANDLING`` environment variable before the
+    ``spglib.error.OLD_ERROR_HANDLING`` attribute, and announces raise mode as
+    its only mode in 3.0.  So a caller's shell can put rietx in this mode, and
+    no in-process reset undoes it.  Every refusal rietx authors over a spglib
+    call has to read the same in both modes (#389 §2, WP-2323).
+
+    The fixture first shows a raw spglib call raising, so a spglib that stops
+    honouring the variable fails here rather than letting the test pass in
+    the legacy mode it was meant to leave.
+    """
+    import spglib
+    import spglib.error
+
+    monkeypatch.setenv("SPGLIB_OLD_ERROR_HANDLING", "0")
+    edge = 1e-4      # Å: the degenerate cell of Yue's review of #389
+    degenerate = ([[edge, 0.0, 0.0], [0.0, edge, 0.0], [0.0, 0.0, edge]],
+                  [[0.0, 0.0, 0.0]], [1])
+    try:
+        spglib.get_symmetry_dataset(degenerate, symprec=1e-5)
+    except spglib.error.SpglibError:
+        return
+    pytest.fail("spglib did not raise under SPGLIB_OLD_ERROR_HANDLING=0: "
+                "the raise-mode guard tests would pass in the legacy mode")
 
 
 #: The one ``--dist`` that honours ``@pytest.mark.xdist_group``.  ``load``
@@ -156,6 +204,15 @@ def pytest_configure(config: pytest.Config) -> None:
             f"they assert. Both are silent. Pass --dist {REQUIRED_DIST} "
             "(CLAUDE.md § Commands), or -n 0 to run serially."
         )
+    # The BLAS numpy and scipy load is the same second layer as the compiled
+    # kernels' threads above: OpenBLAS starts one thread per logical CPU in each
+    # worker.  It reads the setting once, when it loads, and a plugin has loaded
+    # numpy before a worker reads this file, so the controller sets it here and
+    # the workers inherit it when xdist starts them (WP-2385: 24 workers on 24
+    # logical CPUs ran three slow files 2.75x faster at one BLAS thread).
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+            os.environ.setdefault(name, "1")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -334,6 +391,47 @@ def _close_figures():
         import matplotlib.pyplot as plt
 
         plt.close("all")
+
+
+@pytest.fixture(autouse=True)
+def _free_jax_memory(request):
+    yield
+    _release_jax_memory(request.node)
+
+
+def _release_jax_memory(item):
+    """Note 7's cleanup, outside the fixture: rule (b) of ``tests/jax_cases.py``
+    reads the code of every fixture a case requests, so an autouse fixture that
+    named jax itself would make every case reach jax."""
+    if "jax" not in sys.modules:
+        return
+    trim = _malloc_trim()
+    if trim is None:
+        return
+    from tests import jax_cases
+
+    if not jax_cases.reaches(item):
+        return
+    import gc
+
+    import jax
+
+    jax.clear_caches()
+    gc.collect()
+    trim(0)
+
+
+@functools.cache
+def _malloc_trim():
+    """glibc's ``malloc_trim``, or None off Linux or off glibc."""
+    if not sys.platform.startswith("linux"):
+        return None
+    import ctypes
+
+    try:
+        return ctypes.CDLL("libc.so.6").malloc_trim
+    except (OSError, AttributeError):  # musl has no libc.so.6 and no malloc_trim
+        return None
 
 
 @pytest.fixture(scope="session")
