@@ -35,16 +35,14 @@ model makes $|F_c|^2$ exactly zero. The second case hides from the difference
 map the density the model lacks there: a partial model that extinguishes a
 class of reflections passes none of their intensity to the map.
 
-A reflection the data barely hold is left out as well: one with less than
-{{ FOURIER_MIN_SHARE }} of its calculated intensity on fitted channels, over all
-its emission lines by their weights and at the shape the fit drew. That is a reflection past an
-end of the fitted range or in an excluded region, one that only a weak harmonic
-puts on the data, or a line so narrow that it falls between two channels. The
-counts under its tail over the tail's calculated counts are mostly noise, so a
-few such reflections can outweigh all the measured ones in a difference map. The
-share is rietx's own choice.
+A reflection whose top the data do not hold is left out as well: one whose
+primary line is centred more than half its FWHM from every fitted channel. That
+is a reflection past an end of the fitted range or in an excluded region, or one
+that only a harmonic puts on the data. The counts under a tail over the tail's
+calculated counts are mostly noise, so a few such reflections can outweigh all
+the measured ones in a difference map.
 
-{source}`rietx.solve.fourier.MIN_SHARE_ON_DATA`
+{source}`rietx.optimize.statistics.measured_mask`
 
 The phase of each coefficient is the model's, $\varphi(\mathbf{h}) = \arg
 A(\mathbf{h})$ with $A$ the real-amplitude sum of {eq}`int-AB`. It is computed

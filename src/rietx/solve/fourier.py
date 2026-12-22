@@ -65,6 +65,7 @@ import numpy as np
 from ..crystallography.lattice import cell_volume, d_spacings, direct_metric_tensor
 from ..crystallography.structure_factor import structure_factors_ab
 from ..crystallography.symmetry import expand_positions, reflection_orbits, resolve_group
+from ..optimize.statistics import measured_mask
 from ..schemas.pattern import is_tof_model
 
 if TYPE_CHECKING:
@@ -86,14 +87,6 @@ GRID_SAMPLES_PER_D_MIN = 3
 #: them).  Tier 3, ours: four calculated patterns, never varied on a real one
 #: (``rietx._audit``'s row, WP-1901).
 MERGE_GRID_SPACINGS = 1.0
-
-#: The share of a reflection's calculated intensity that must fall on fitted
-#: channels for the reflection to enter the maps.  Under a half, its observed
-#: share is counts over a tail.  Half is where
-#: :func:`~rietx.optimize.statistics.measured_mask` also draws the line, for a
-#: peak centred on the edge of the data.  Tier 3, ours (``rietx._audit``'s row,
-#: WP-1901).
-MIN_SHARE_ON_DATA = 0.5
 
 
 @dataclass(frozen=True)
@@ -146,12 +139,11 @@ class FourierMaps:
     the maps were drawn on, which the no-aliasing rule may make finer than
     the step asked for; ``n_reflections`` counts the unique reflections with
     an observed share, ``n_unobserved`` those the partition could give none,
-    left out of both maps.  ``n_off_data`` counts those left out because the
-    fitted channels hold less than :data:`MIN_SHARE_ON_DATA` of their
-    calculated intensity: a reflection past an end of the range or in an
-    excluded region, one only a weak harmonic puts on the data, or a line that
-    falls between two channels.  Its share would be the counts under a tail over
-    that tail's calculated ones, noise over almost nothing.
+    left out of both maps.  ``n_off_data`` counts those left out because no
+    fitted channel lies near the top of their primary line (:func:`_on_data`):
+    a reflection past an end of the range or in an excluded region, or one only
+    a harmonic puts on the data.  Its share would be the counts under a tail
+    over that tail's calculated ones, noise over almost nothing.
     A reflection has no share when its calculated
     counts W_k are zero, for either of two causes: no profile in the fitted
     range (a dead position, an empty frozen window), or a |F_calc|² that this
@@ -252,13 +244,13 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
     shared = np.isfinite(i_obs) & np.isfinite(i_calc)
     if not np.any(shared):
         raise ValueError("no reflection of this phase has an observed share")
-    live = shared & (_share_on_data(model, values, phase) >= MIN_SHARE_ON_DATA)
+    live = shared & _on_data(model, values, phase)
     n_off_data = int((shared & ~live).sum())
     if not np.any(live):
         raise ValueError(
-            f"the fitted data hold less than {MIN_SHARE_ON_DATA:.0%} of the intensity "
-            f"of each of this phase's {n_off_data} reflections, so none has a measured "
-            "magnitude to map; fit a range that holds its peaks")
+            f"the fitted data hold the top of none of this phase's {n_off_data} "
+            "reflections, only their tails, so none has a measured magnitude to "
+            "map; fit a range that holds its peaks")
     f_obs = np.sqrt(np.maximum(i_obs[live], 0.0) / mult[live])
     f_calc = np.sqrt(np.maximum(i_calc[live], 0.0) / mult[live])
     hkl = np.asarray(refl.hkl, dtype=np.intp)[live]
@@ -315,8 +307,8 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         f"{int((~shared).sum())} without, which are left out of both maps "
         "(no profile in the fitted range, or a |F_calc|² this model makes "
         "exactly zero, which hides from the difference map what the model "
-        f"lacks there), and {n_off_data} left out because the data hold less than "
-        f"{MIN_SHARE_ON_DATA:.0%} of their intensity",
+        f"lacks there), and {n_off_data} left out because the data hold only "
+        "their tails",
         "F(000) is omitted: each map has zero mean over the cell",
     ) + (("negative nuclear density is real for a species with b < 0",)
          if neutron else ())
@@ -339,40 +331,22 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
     )
 
 
-def _share_on_data(model: CompiledModel, values: dict[str, float], ip: int
-                   ) -> np.ndarray:
-    """The share of each reflection's calculated intensity on fitted channels.
+def _on_data(model: CompiledModel, values: dict[str, float], ip: int) -> np.ndarray:
+    """Which reflections the fitted channels hold the top of, (N,) bool.
 
-    Σ_l w_l·∫Ω_l over the channels, over Σ_l w_l, with l the emission lines,
-    w_l their weights and Ω_l the unit-area profile the fit drew (monochromator
-    box, tail and FCJ included).  The weights and not the drawn intensities,
-    because a line that cannot reach a reflection draws none of it: below half
-    the primary wavelength a harmonic at 1 % is all that is drawn, and it is
-    still 1 % of the beam.  A channel's width is the smaller of its two
-    neighbours' steps, which is the step itself inside the data and stops it
-    bridging an excluded region.
+    :func:`~rietx.optimize.statistics.measured_mask`, the package's rule for a
+    peak the grid measured, on the **primary** emission line alone.  The count
+    of observations asks it of any line, since a reflection seen by one line is
+    an observation; here the counts have to weigh the reflection, and a harmonic
+    at 1 % of the primary puts reflections to half its d_min on the data with
+    nothing but noise to weigh them by.  A monochromator box widens the line's
+    top by its own width.
     """
-    cp = model.phases[ip]
-    step = np.diff(model.tt)
-    width = np.minimum(np.append(step, step[-1]), np.insert(step, 0, step[0]))
-    sl = values["instrument.geometry.axial_sl"]
-    hl = values["instrument.geometry.axial_hl"]
     peaks = model.phase_peaks(ip, values)
+    pos, gamma, eta, _ = peaks[0]
     boxes = model.box_widths(values, peaks)
-    tails = model.tail_extents(values, peaks)
-    weights = [float(values[f"instrument.source.lines.{il}.weight"])
-               for il in range(len(peaks))]
-    share = np.zeros(len(cp.reflections))
-    for il, (pos, gamma, eta, _) in enumerate(peaks):
-        for k in range(len(cp.reflections)):
-            drawn = model._reflection_profile(
-                cp, il, k, pos[k], gamma[k], eta[k], sl, hl,
-                box=None if boxes is None else boxes[il][k],
-                tail=None if tails is None else tails[il][k])
-            if drawn is not None:
-                i0, i1 = int(cp.win[il, k, 0]), int(cp.win[il, k, 1])
-                share[k] += weights[il] * float(np.sum(np.asarray(drawn) * width[i0:i1]))
-    return share / sum(weights)
+    return measured_mask(model.tt, pos, np.asarray(model.peak_fwhm(gamma, eta))
+                         + (0.0 if boxes is None else np.asarray(boxes[0])))
 
 
 def _phase_index(phase: int | None, n: int, structure: Structure) -> int:

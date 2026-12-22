@@ -142,7 +142,6 @@ from rietx.schemas.suggest import SUGGEST_MIN_GAIN
 from rietx.solve.fourier import (
     GRID_SAMPLES_PER_D_MIN,
     MERGE_GRID_SPACINGS,
-    MIN_SHARE_ON_DATA,
 )
 from rietx.strategy.staged import HUMP_MIN_WIDTH_MULT
 
@@ -303,8 +302,6 @@ MYST_SUBSTITUTIONS = {
     # in grid spacings within which a weaker extremum is a symmetry copy (WP-1901)
     "FOURIER_GRID_SAMPLES": GRID_SAMPLES_PER_D_MIN,
     "FOURIER_MERGE_SPACINGS": f"{MERGE_GRID_SPACINGS:g}",
-    # the share of a reflection's calculated intensity the data must hold
-    "FOURIER_MIN_SHARE": f"{100 * MIN_SHARE_ON_DATA:.0f} %",
     "ANGLE_STEP_DEG": ANGLE_STEP_DEG,
     "AXIS_STEP": AXIS_STEP,
     "MAX_AMBIGUITY_INDEX": MAX_AMBIGUITY_INDEX,

@@ -117,17 +117,19 @@ complete 11-BM NAC model eight such reflections made up most of the difference
 map. A phase that holds extracted intensities is refused, where it was mapped on
 its placeholder atoms' phases. PR #2134.
 
-- *Off the data:* `fourier_maps` keeps a reflection when the fitted channels hold
-  at least half its calculated intensity (`MIN_SHARE_ON_DATA`), over its emission
-  lines by their weights and at the drawn shape; `n_off_data` counts the rest. Two
-  simpler rules failed on the way: "any line's centre on the data" let a 1 %
-  harmonic in, and weighing by drawn intensity did too, since below λ/2 the
-  primary draws nothing. Measured with the rule off and on, same fits: 11-BM NAC,
-  complete model, difference σ 0.227 → 0.075 e/Å³ and top peak 1.11 → 0.20 e/Å³
-  (4.9σ → 2.7σ); BT-1 Nd₂Ru₂O₇ with λ/2, 2.93 → 0.16 fm/Å³ (499 reflections → 78),
-  and without O2 its peak is 3.0 Å away → on the site; lab fluorapatite
-  0.153 → 0.143; PbSO₄ round robin, neutron 0.110 → 0.086, X-ray 0.387 both; the
-  CaF₂ impurity of NAC unchanged. d_min of NAC 0.977 → 0.996 Å.
+- *Off the data:* `fourier_maps` keeps a reflection when a fitted channel lies
+  within half a FWHM of its **primary** line's centre, `statistics.measured_mask`'s
+  rule with the monochromator box added; `n_off_data` counts the rest. Asked of
+  any line, as the observation count asks it, a 1 % harmonic brings in every
+  reflection to half the primary's d_min. A share of the calculated intensity on
+  the data was tried and dropped: it needs a new number, and channel widths are
+  ambiguous on merged scans. Measured with the rule off and on, same fits:
+  11-BM NAC, complete model, difference σ 0.227 → 0.075 e/Å³ and top peak
+  1.11 → 0.20 e/Å³ (4.9σ → 2.7σ); BT-1 Nd₂Ru₂O₇ with λ/2 refined, 2.93 → 0.17 fm/Å³
+  (499 reflections → 79), and without O2 the top peak goes from 3.0 Å away onto the
+  site; lab fluorapatite 0.153 → 0.143; PbSO₄ round robin, neutron 0.110 → 0.105,
+  X-ray 0.387 both; the CaF₂ impurity of NAC unchanged. d_min of NAC
+  0.977 → 0.996 Å.
 - *Numbers of the entries below that moved:* NAC refitted without Al1, Na1 or F3
   puts the top difference peak 0.010, 0.152 and 0.117 Å from the site (0.010,
   0.153 and 0.117 of d_min; it was 0.008, 0.122 and 0.113). The 51-site probe was

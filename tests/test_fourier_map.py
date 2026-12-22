@@ -355,7 +355,7 @@ def test_a_weak_harmonic_does_not_measure_a_reflection_for_the_maps(wavelength, 
     """λ/2 at 1 % puts reflections to half the primary's d_min on the data, each
     as counts under a line of 1 % of its intensity.  On the public BT-1 Cu(311)
     pattern of ``test_harmonics.py``, fitted with its harmonic, that gave 499
-    reflections for the primary's 78; without O2 the top difference peak lay
+    reflections for the primary's 79; without O2 the top difference peak lay
     3.0 Å from it, and lies on it with them left out."""
     structure = _nac_structure()
     instrument = rx.Instrument.debye_scherrer(wavelength=wavelength)
@@ -388,6 +388,18 @@ def test_a_flat_topped_line_is_measured_by_its_box_and_not_its_width():
     assert maps.n_reflections >= inside.sum()
 
 
+def test_merged_scans_keep_every_reflection_inside_them():
+    """Two scans at one step merged 0.002° apart leave steps of 0.002° and
+    0.018° in turn; a rule that reads channel widths can lose half of each peak
+    there."""
+    structure = _nac_structure()
+    one = np.arange(2.0, 24.0, 0.02)
+    even = fourier_maps_from_model(*_own_pattern(structure, tt=one), structure)
+    merged = fourier_maps_from_model(
+        *_own_pattern(structure, tt=np.sort(np.r_[one, one + 0.002])), structure)
+    assert (merged.n_reflections, merged.d_min) == (even.n_reflections, even.d_min)
+
+
 def test_a_range_that_holds_no_peak_says_so():
     """Tails reach the range, so the partition gives shares and "no reflection
     has an observed share" was not the reason."""
@@ -396,7 +408,7 @@ def test_a_range_that_holds_no_peak_says_so():
     centre = np.sort(np.asarray(full.phase_peaks(0, values)[0][0]))
     k = int(np.argmax(np.diff(centre)))
     between = np.linspace(centre[k] + 0.2, centre[k + 1] - 0.2, 200)
-    with pytest.raises(ValueError, match="hold less than 50% of the intensity"):
+    with pytest.raises(ValueError, match="only their tails"):
         fourier_maps_from_model(*_own_pattern(structure, tt=between), structure)
 
 

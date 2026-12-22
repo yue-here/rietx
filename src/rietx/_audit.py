@@ -9109,9 +9109,9 @@ ROWS: tuple[Row, ...] = (
                   "complete model's pattern. 49 put the top difference peak on the removed "
                   "site within 0.25 d_min at d_min/3, at most 0.195 A (NAC Ca1; 0.193 A at "
                   "d_min/6); the two misses (La1 of LaMnO3, Ba1 of YBa2Cu3O7) miss "
-                  "identically at d_min/6, so they are model bias, not the grid. Four sites "
-                  "of the organic (H1, H7, N1, C7) move by more than 0.03 A between the two "
-                  "steps, at most 0.046 A (C7, 0.053 against 0.007 A). Observed maps: "
+                  "identically at d_min/6, so they are model bias, not the grid. Three sites "
+                  "of the organic (H1, H7, C7) move by more than 0.03 A between the two "
+                  "steps, two (O5, N1) by 0.03 A, at most 0.046 A (C7, 0.053 against 0.007 A). Observed maps: "
                   "La, Mn, Ba, Y and Cu within 0.031 A of a peak at either step; "
                   "LaMnO3 O3/O4 0.111/0.191 A at d_min/3 against 0.103/0.138 A at d_min/6; "
                   "YBa2Cu3O7 O4/O5 (0.60/0.78 A) and the organic's worst atom (0.97 A) have "
@@ -9130,7 +9130,7 @@ ROWS: tuple[Row, ...] = (
                  "Mechanical ground: pending; one real family (11-BM NAC) and three "
                  "synthetic self-partitions, so 'measured on NAC, untested beyond it' on "
                  "real data."),
-        approved="2026-12-09", approved_by="checked"),
+        approved="2026-12-22", approved_by="checked"),
     Row("rietx.solve.fourier.MERGE_GRID_SPACINGS", "constant", tier=3, value=1.0,
         evidence=("WP-1901: an extremum within this many grid spacings of an image of a "
                   "stronger one already listed is dropped, a symmetry copy as a rule, and "
@@ -9138,7 +9138,7 @@ ROWS: tuple[Row, ...] = (
                   "four structures (probe, 2026-12-22): radius 0.5, 1 and 2 spacings list "
                   "the same ten highest observed-map peaks in all four; n_merged moves "
                   "by 0 to 9 (NAC 1418/1418/1421, LaMnO3 265/265/266, YBa2Cu3O7 156/156/157, "
-                  "cod_1567181 1020/1020/1028). Where it fails: two true peaks of one "
+                  "cod_1567181 1017/1017/1026). Where it fails: two true peaks of one "
                   "orbit-class closer than a grid spacing (under about 0.33 A at the default "
                   "step) list as one; no such case measured. tests/test_fourier_map.py"),
         grounds=("Judgement ground: the radius decides only which symmetry copies of a "
@@ -9147,25 +9147,6 @@ ROWS: tuple[Row, ...] = (
                  "merges the same extrema, and one spacing is under what the map resolves. "
                  "Mechanical ground: pending; four calculated patterns, never varied on a "
                  "real one."),
-        approved="2026-12-09", approved_by="checked"),
-    Row("rietx.solve.fourier.MIN_SHARE_ON_DATA", "constant", tier=3, value=0.5,
-        evidence=("WP-1901: a reflection enters the Fourier maps when at least this share of its "
-                  "calculated intensity, over its emission lines by weight, falls on fitted "
-                  "channels. Below it the observed share is counts under a tail over the tail's "
-                  "calculated counts. Measured 2026-12-22 on real fits, difference-map sigma "
-                  "with every reflection in, then at 0.25, 0.5 and 0.75: 11-BM NAC 0.227, then "
-                  "0.075 at all three; lab fluorapatite 0.153, 0.143, 0.143, 0.140; PbSO4 round "
-                  "robin neutron 0.110, 0.105, 0.086, 0.085; BT-1 Nd2Ru2O7 with its lambda/2 "
-                  "refined 2.93, 0.169, 0.162, 0.162 (499 reflections, then 79, 78, 78; without "
-                  "O2 the top peak lies 3.0 A from it, then on it). NAC minus Na1, F3 or Al1 "
-                  "keeps the removed atom first at all three. PbSO4 X-ray 0.387 at 0.5. "
-                  "tests/test_fourier_map.py"),
-        grounds=("Judgement ground: every refiner leaves out a reflection the data do not hold, "
-                 "and the share only says where that begins. Between a quarter and three "
-                 "quarters no map changed what it shows on five real patterns (synchrotron, lab "
-                 "X-ray, two neutron diffractometers), and the count left out is on the record "
-                 "(FourierMaps.n_off_data). Half is where statistics.measured_mask draws the "
-                 "same line for the observation count."),
         approved="2026-12-22", approved_by="checked"),
     Row("rietx.solve.moves._TAU", "constant", tier=1, value=6.283185307179586,
         evidence="arithmetic: 2π, the phase of exp(2πi h·x)"),

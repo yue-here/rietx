@@ -64,7 +64,7 @@ It also raises `ValueError` once the counts are shared out, where no reflection 
 | `FourierMaps.grid_step` | the largest spacing of the grid the maps were drawn on, in Å |
 | `FourierMaps.n_reflections` | the unique reflections with an observed share |
 | `FourierMaps.n_unobserved` | the reflections the partition gave no share, left out of both maps: no profile in the fitted range, or a calculated intensity this model makes exactly zero |
-| `FourierMaps.n_off_data` | the reflections left out of both maps because the fitted data hold less than `rietx.solve.fourier.MIN_SHARE_ON_DATA` (a half) of their calculated intensity: past an end of the range, in an excluded region, or there only through a weak harmonic |
+| `FourierMaps.n_off_data` | the reflections left out of both maps because no fitted channel lies within half a FWHM of their primary line's centre: past an end of the range, in an excluded region, or there only through a harmonic |
 | `FourierMaps.units` | `"e/Å³"` for X-rays, `"fm/Å³"` for neutrons |
 | `FourierMaps.phase_convention` | which phase the coefficients carry, and whether it is exact (exact when the source declares no f″) |
 | `FourierMaps.caveats` | the model bias, the resolution and the omitted F(000), each as a sentence; for neutrons also that negative density is real for a species with a negative scattering length |
