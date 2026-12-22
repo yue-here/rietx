@@ -218,13 +218,14 @@ The structure is not read, as in any Pawley fit.
 Pass a plan that names the bank's own parameters, because the presets' zero and profile stages name 2θ ones and free nothing here:
 
 ```python
+import rietx as rx
+
 shape = "instrument.source.profile_tof."
 plan = rx.RefinementPlan(stages=[
     rx.Stage("background", ["instrument.background.c*"]),
     rx.Stage("cell", ["phases.*.cell.*"]),
     rx.Stage("shape", [shape + "sig1", shape + "beta0", "phases.*.lor_strain"]),
-])
-result = ref.fit(data, mode="pawley", plan=plan)
+])  # pass it as fit(..., plan=plan)
 ```
 
 An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
