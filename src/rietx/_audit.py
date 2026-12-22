@@ -528,6 +528,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.solve.solution.SolutionResult.phase",
     "rietx.solve.solution.SolutionResult.n_reflections",
     "rietx.solve.solution.SolutionResult.chi2_floor",
+    "rietx.solve.solution.SolutionResult.patterns",
     "rietx.solve.solution.SolutionResult.timings",
     "rietx.solve.solution.SolutionResult.provenance",
     "rietx.solve.solution.RaceRecord.space_group",
@@ -8765,6 +8766,21 @@ ROWS: tuple[Row, ...] = (
                  "mis-stated, before a default path calls require. Approved on the "
                  "judgement ground while only tests call it (ruled 2026-10-24)."),
         approved="2026-10-24"),
+    Row("rietx.solve.patterns.SAME_CELL_RTOL", "constant", tier=2, value=0.015,
+        evidence=("disagreement(): two patterns' costs are refused as different cells past 1.5 % "
+                  "on an axis (or on the metric's off-diagonal terms in the same units). The value "
+                  "is ConQuest's default tolerance for a cell search of the Cambridge Structural "
+                  "Database (User Guide 2020.1, section 12.2.1), which it says was selected 'to "
+                  "allow for typical experimental errors, and for the average difference in cell "
+                  "dimensions observed between determinations at room and reduced temperatures', "
+                  "the two ways one phase's cost comes on two cells; ConQuest takes the percentage "
+                  "of the longest axis, this of each axis, the stricter reading. What it guards is "
+                  "an input: |F|^2 is computed at each cost's own d, so a cell inside the bar costs "
+                  "no accuracy, and it moves no answer it admits. Measured on Hill's PbSO4 pair, "
+                  "separate Pawley fits: 0.21 % apart. Below the bar another space group is still "
+                  "caught, exactly, by comparing the reflection lists. What passes unseen is one "
+                  "group's cell with axes permuted that lie within 1.5 % of each other, or another "
+                  "phase of the group within 1.5 % on every axis")),
     Row("rietx.solve.moves._TAU", "constant", tier=1, value=6.283185307179586,
         evidence="arithmetic: 2π, the phase of exp(2πi h·x)"),
     Row("rietx.solve.tempering.REFRESH_EVERY", "constant", tier=1, value=1000,
@@ -9997,6 +10013,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in: None searches the phase's own space group, the one the caller's Pawley or Le Bail fit was run in; a list names others, and the package picks none; the field that records the choice is SolutionResult.space_groups_searched. Dated grep, 2026-11-24: nothing under src/ calls solve_structure, so no default path reaches this switch")),
     Row("rietx.solve.workflow.solve_structure:biso", "default", tier="caller", ambiguity=1, value=None,
         evidence=("opt-in: required with composition= (solve_structure refuses its absence) and unread with units=, which carry their own; the B of every placed free site is the caller's. Dated grep, 2026-11-24: nothing under src/ calls solve_structure, so no default path reaches this switch")),
+    Row("rietx.solve.workflow.solve_structure:weights", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("off state: None leaves every pattern's chi2 as its own sigma gives it, so a joint search's chi2_data is the plain sum over independent data sets, JointRefinement.fit's own weights=None; a number is the caller's, is recorded (SolutionResult.patterns), and the package proposes none: each pattern's chi2 over its floor is reported beside the total (StructureCandidate.pattern_chi2_ratio) for the caller to read. docs/practice.md, Several patterns in one structure-solution search: TOPAS sums the patterns the same way and its tutorial has the user type a factor. Dated grep, 2026-12-22: nothing under src/ calls solve_structure, so no default path reaches this switch")),
     Row("rietx.solve.workflow.solve_structure:checkpoint", "default", tier="caller", ambiguity=1, value=None,
         evidence=("opt-in: checkpoint=None writes no checkpoint and resumes none; a path is the caller's, and a resume from it is byte-identical to the uninterrupted run (tests/test_solve_entry.py, the resume tests). Dated grep, 2026-11-24: nothing under src/ calls solve_structure, so no default path reaches this switch")),
     Row("rietx.solve.workflow.solve_structure:events", "default", tier="invariant", ambiguity=1, value=None,

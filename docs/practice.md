@@ -3586,5 +3586,12 @@ answer and TOPAS's default. Practice then lets the user lean on one pattern, and
 tutorial does it by reading each pattern's own agreement beside the total. FOX's preferred
 normalised cost is the other route, option (b) of issue #2085. rietx takes the σ-weighted sum
 with `weights=` at 1, as its joint refinement does, and reports each pattern's χ² over its own
-floor. Every program above shares one unit cell across the patterns, or, in TOPAS, writes the
-cell in each `xdd` and leaves sharing it to the file.
+floor.
+
+Patterns fitted apart come back on slightly different cells, so a program that takes them
+needs a rule for "the same cell". This survey found none stated by the programs above. The Cambridge Structural
+Database's search does: ConQuest's default tolerance is 1.5 % of the longest axis, "selected
+to allow for typical experimental errors, and for the average difference in cell dimensions
+observed between determinations at room and reduced temperatures"
+([User Guide 2020.1](https://www.ccdc.cam.ac.uk/media/Documentation/C82017ED-FAE4-4D93-BA5A-8D841F1E4314/ConQuest-UserGuide_2020_1.pdf),
+§ 12.2.1; checked (manual)). rietx takes that 1.5 %, on each axis.
