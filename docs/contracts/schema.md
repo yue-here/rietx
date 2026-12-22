@@ -1187,6 +1187,19 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
+Also in 0.64 (WP-1418 K1b, the maintainer's ruling of 2026-12-10 on decision 3 of #795):
+``rietx.indexing.ksearch.KSearchResult`` and its ``KCrowding`` row are schemas
+(``Base`` subclasses, frozen), where K1b first built them as frozen dataclasses.
+The result is the answer to one ``search_kvector`` call, so a client passes it
+on through ``model_dump(mode="json")``, as it does an ``IndexingResult``; a
+``KSearchResult`` loads back from that dump.  It is not stored in a project.
+The K1a records it holds (``KParent``, ``KPeaks``, ``KGridRow``, ``KBound``,
+``KEquivalents``) stay frozen dataclasses, which pydantic validates and dumps
+as nested objects, a k's three Fractions as strings (``"1/3"``).  No field is
+added or renamed, so a reader of the attributes sees nothing move; what
+changes is ``dataclasses.replace(result, ...)``, which becomes
+``result.model_copy(update={...})``.
+
 Also in 0.64 (WP-2140, the maintainer's ruling of 2026-12-11): an
 ``Atom.label`` in a ``Phase`` holds only ASCII letters, digits and ``_``, and
 at least one character that is not a digit. The set of legal ``Phase``
@@ -1216,16 +1229,3 @@ largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
-
-Also in 0.64 (WP-1418 K1b, the maintainer's ruling of 2026-12-10 on decision 3 of #795):
-``rietx.indexing.ksearch.KSearchResult`` and its ``KCrowding`` row are schemas
-(``Base`` subclasses, frozen), where K1b first built them as frozen dataclasses.
-The result is the answer to one ``search_kvector`` call, so a client passes it
-on through ``model_dump(mode="json")``, as it does an ``IndexingResult``; a
-``KSearchResult`` loads back from that dump.  It is not stored in a project.
-The K1a records it holds (``KParent``, ``KPeaks``, ``KGridRow``, ``KBound``,
-``KEquivalents``) stay frozen dataclasses, which pydantic validates and dumps
-as nested objects, a k's three Fractions as strings (``"1/3"``).  No field is
-added or renamed, so a reader of the attributes sees nothing move; what
-changes is ``dataclasses.replace(result, ...)``, which becomes
-``result.model_copy(update={...})``.
