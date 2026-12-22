@@ -172,7 +172,7 @@ The `xdd` block describes them, with every term rietx fits written from TOPAS's 
 | emission lines | `lam` with one `la lo lh` per line |
 | neutron source, polarisation K | `neutron_data` and `LP_Factor(90)`; for X-rays `LP_Factor(c)` with cos² c = (1 − K)/K |
 | `zero_shift` | `th2_offset` |
-| `sample_displacement` | `th2_offset = -2*Rad*(sd)*Cos(Th)/Rs;` |
+| `sample_displacement`, on Bragg-Brentano | `th2_offset = -2*Rad*(sd)*Cos(Th)/Rs;` |
 | Chebyshev background | `bkg`, the same series on the same range |
 | P-spline background | one `fit_obj` per B-spline basis function, and its smoothing penalty as `penalty` terms with `pen_weight = 1;` |
 | TCHZ profile, sample broadening | `peak_type pv`, with rietx's width laws as `pv_fwhm` and `pv_lor` equations |
@@ -363,7 +363,7 @@ A whole input, with the data beside it from the first to the last fitted point.
 
 - Exact: the phases, cells, sites and refine flags with their ties; the emission lines; the zero shift; on Bragg-Brentano, the displacement and the transparency; the Chebyshev and P-spline backgrounds; the TCHZ widths and the sample broadening (Technical Reference § 5.2); axial divergence; extinction; excluded regions inside the range.
 - Approximate: an exact Voigt, as the TCHZ pseudo-Voigt with the same widths; a polarisation K outside 1/2 to 1, as the nearest `LP_Factor`; an ion rietx's table lacks, as the neutral atom rietx computes.
-- Left out: a Stephens strain block, a monochromator box, a peak tail, any other background, a transparency away from Bragg-Brentano, a capillary offset, absorption, surface roughness, a harmonic, an extra component, a preferred orientation with r ≠ 1 and a texture.
+- Left out: a Stephens strain block, a monochromator box, a peak tail, any other background, a displacement or transparency away from Bragg-Brentano, a capillary offset, absorption, surface roughness, a harmonic, an extra component, a preferred orientation with r ≠ 1 and a texture.
 
 ### An export to FullProf
 

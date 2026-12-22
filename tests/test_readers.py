@@ -388,6 +388,131 @@ def test_a_refusal_is_an_entry_in_capabilities_not_a_side_table():
                for f in PATTERN_FORMATS if f.refuses is None)
 
 
+@pytest.mark.parametrize("rows, claimed", [(0, False), (1, False), (2, False),
+                                            (3, True), (60, True)])
+def test_a_dif_is_a_peak_list_from_its_third_hkl_row(tmp_path, rows, claimed):
+    """``dif._MIN_ROWS``, from both sides.  A scan may open with a line or two
+    of numbers that read as a reflection row (start, stop, three integers); it
+    still opens, and those lines are dropped and named.  A table of three
+    reflections has no such reading, whatever stands around it."""
+    from rietx.io.formats.dif import looks_dif
+
+    scan = "".join(f"{10 + 0.02 * i:.2f} {500 + i % 7}\n" for i in range(60))
+    p = tmp_path / "s.dif"
+    p.write_text("10.0 11.18 0 1 2\n" * rows + scan, encoding="utf-8")
+    assert looks_dif(p) is claimed
+    if claimed:
+        with pytest.raises(ValueError, match="peak list"):
+            rx.read_pattern(p)
+        return
+    notes: list = []
+    data = rx.read_pattern(p, diagnostics=notes)
+    assert len(data.two_theta) == 60 and data.two_theta[0] == 10.0
+    assert [d.code for d in notes] == ["PATTERN_ROWS_DROPPED"] * bool(rows)
+
+
+# --------------------------------------------------------------- counts test
+@pytest.mark.parametrize("stored", ["float32", "4 decimals"])
+@pytest.mark.parametrize("t", [0.31, 1.0, 10.0])
+def test_a_rate_is_read_back_as_counts_through_its_storage(stored, t):
+    """``INTEGRAL_TOL`` covers what storing a rate does to ``y·t``.  A 4-byte
+    float is off by 6e-8 of itself, so 1e4 counts come back within 6e-4; four
+    printed decimals are off by 5e-5·t, 5e-4 at 10 s."""
+    from rietx.io.formats.base import integral, sigma_by_arithmetic
+
+    counts = np.arange(10_001, dtype=np.float64)
+    rate = counts / t
+    rate = (rate.astype(np.float32).astype(np.float64) if stored == "float32"
+            else np.round(rate, 4))
+    assert integral(rate * t)
+    notes: list = []
+    sigma = sigma_by_arithmetic(rate, t, "cps", path="r.raw", diagnostics=notes)
+    assert notes == []
+    if t != 1.0:      # at one second the stored values are the counts
+        assert sigma == pytest.approx(np.sqrt(np.maximum(rate * t, 1.0)) / t)
+
+
+def test_a_scale_that_is_no_counting_time_never_reads_as_counts():
+    """The other side of ``INTEGRAL_TOL``: a scan of 1000 points or more times a
+    factor that is no whole number leaves some point off an integer by ten
+    times as much or more (0.033 at 3 counts and a real `.ras`'s 84.3047 for
+    84), and σ is then withheld aloud, never derived from the wrong count.
+
+    A strong rate stored in 4 bytes fails the same way: from about 2e4 counts
+    the storage alone passes 1e-3, so the true time does not verify either."""
+    from rietx.io.formats.base import INTEGRAL_TOL, integral, sigma_by_arithmetic
+
+    rng = np.random.default_rng(2006)
+    for level in (3, 100, 10_000):
+        counts = rng.poisson(level, 1000).astype(np.float64)
+        for factor in (0.5, 1.25, 0.31, 84.3047 / 84.0, np.pi, 100.0 / 3.0):
+            y = counts * factor
+            assert not integral(y), (level, factor)
+            assert np.abs(y - np.round(y)).max() > 10 * INTEGRAL_TOL
+    strong = np.full(1000, 1e5) + np.arange(1000)
+    rate = (strong / 0.31).astype(np.float32).astype(np.float64)
+    for y in (counts * 0.31, rate):
+        notes: list = []
+        assert sigma_by_arithmetic(y, 0.31, "cps", path="r.raw",
+                                   diagnostics=notes) is None
+        assert [d.code for d in notes] == ["PATTERN_INTENSITY_SCALED"]
+
+
+@pytest.mark.slow
+def test_the_sniff_window_decides_no_committed_file(monkeypatch):
+    """``HEAD_BYTES`` bounds what a dispatch costs and no committed file's
+    reader rests on it: an eighth of the window and eight times it claim every
+    pattern and every project file alike.  What a file may put before its
+    evidence is bounded by the two tests that place it 6 kB and 32 kB in."""
+    import importlib
+    import pkgutil
+
+    import rietx.io.formats as formats
+    import rietx.io.projects as projects
+    from rietx.io import readers
+    from rietx.io.formats import base
+    from rietx.io.projects import registry
+
+    modules = [importlib.import_module(m.name) for package in (formats, projects)
+               for m in pkgutil.iter_modules(package.__path__, package.__name__ + ".")]
+    modules += [formats, projects, readers]
+    real, window = base.head, base.HEAD_BYTES
+    readers_of_head = [m for m in modules if getattr(m, "head", None) is real]
+    holders = [m for m in modules if hasattr(m, "HEAD_BYTES")]
+    assert base in readers_of_head and registry in readers_of_head
+
+    data = Path(__file__).parent / "data"
+    files = [p for p in sorted(data.rglob("*")) if p.is_file()
+             and p.suffix not in (".md", ".py", ".npz", ".json", ".pov")]
+    assert sum(p.stat().st_size > window for p in files) > 50
+
+    def claims(size):
+        def bounded(path, n=None):
+            return real(path, size if n is None else n)
+
+        out = {}
+        with monkeypatch.context() as mp:
+            for m in readers_of_head:
+                mp.setattr(m, "head", bounded)
+            for m in holders:
+                mp.setattr(m, "HEAD_BYTES", size)
+            for p in files:
+                for identify in (readers.identify_format,
+                                 registry.identify_project_format):
+                    try:
+                        found = identify(p).name
+                    except ValueError:
+                        found = None
+                    out[p.name, identify.__name__] = found
+        return out
+
+    here = claims(window)
+    assert len({v for v in here.values()}) > 10
+    assert claims(window // 8) == here == claims(window * 8)
+    # and the comparison can see a window that is too small
+    assert claims(1024) != here
+
+
 # --------------------------------------------------------------------- head
 def test_the_head_read_is_bounded_and_reports_the_mark(tmp_path):
     """A sniff may not cost O(file): the predecessor decoded a whole file and
@@ -1300,6 +1425,21 @@ def test_the_pks_escape_survives_a_comment_header_and_a_short_scan(tmp_path):
                      "  20.00    567   2 0 0\n", encoding="utf-8")
     with pytest.raises(ValueError, match="declined on its name"):
         rx.read_pattern(peaks)
+
+
+@pytest.mark.parametrize("rows, opens", [(0, False), (1, False), (7, False),
+                                         (8, True), (60, True)])
+def test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth(tmp_path, rows, opens):
+    """``peaklist._MIN_ROWS``, both sides: a short table of positions and
+    heights keeps the refusal that points at ``index_pattern``."""
+    p = tmp_path / "bare.pks"
+    p.write_text("".join(f"{20 + 1.3 * i:.2f} {500 + 91 * i}\n" for i in range(rows)),
+                 encoding="utf-8")
+    if opens:
+        assert len(rx.read_pattern(p).two_theta) == rows
+    else:
+        with pytest.raises(ValueError, match="index_pattern"):
+            rx.read_pattern(p)
 
 
 # ---------------------------------------------------------- total scattering
