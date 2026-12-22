@@ -949,11 +949,10 @@ class RefinementPlan:
         The moment with the widths held at zero, then the widths freed beside
         the converged moment (staging is cumulative, so the moment keeps
         refining; it is not held), then the same set as the last stage.  The
-        stage list itself is
-        :data:`MAGNETIC_WIDTH_STAGE_PATHS` — one authority, so
-        this preset and the ``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`` check
-        that reports a plan violating the order cannot describe different
-        orders.
+        stage list itself is :data:`MAGNETIC_WIDTH_STAGE_PATHS`.  The moment
+        is fitted twice, with the widths held and with them free, and
+        ``RefinementResult.magnetic_width_rungs`` keeps both fits, with no
+        verdict.
 
         Continues from a converged nuclear fit rather than replacing one: it
         frees no cell, no coordinate and no instrument width, because the
@@ -1340,9 +1339,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "decides which of the two carries the effect. Expect the other "
             "term back unmeasured. Expect the last stage to report `max_iter` "
             "in that case, since the solver keeps walking a direction the data "
-            "cannot constrain. Read `MAGNETIC_WIDTH_MOVED_MOMENT` before "
-            "dropping an unmeasured term, because the shift it names is the "
-            "measurement."),
+            "cannot constrain. The moment is fitted with the widths held and "
+            "again with them free, and `RefinementResult.magnetic_width_rungs` "
+            "holds both fits."),
     ),
 }
 

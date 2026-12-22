@@ -2787,6 +2787,43 @@ def _names_pattern(d: Diagnostic, h: int) -> bool:
     return any(p.startswith(prefix) for p in d.where)
 
 
+class MagneticWidthRungs(Base):
+    """One moment fitted with the magnetic widths held, and again with them free.
+
+    A plan that refines a moment while every magnetic width
+    (``Phase.magnetic_lor_size``, ``magnetic_lor_strain``) is held, and in a
+    later stage frees a width, has fitted that moment twice.  This is both
+    fits, side by side, for one moment path (the modulus row,
+    ``….moment.dof0``), and **no verdict**: which number to quote is the
+    reader's call (the maintainer's ruling on #1075, 2026-11-25).  In the
+    linear regime the shift, in the held fit's esds, is ρ/√(1−ρ²) times the
+    width's own value/esd, so a large shift measures how strongly the width
+    correlates with the moment, not whether the width is real.
+
+    ``held_stage`` is the first stage that moved the moment while no magnetic
+    width could move; ``free_stage`` the last stage that had a width free.
+    ``held_moment`` and ``free_moment`` are |m| in μ_B at the end of each,
+    ``held_esd`` and ``free_esd`` their esds (``None`` where that stage
+    measured none), and ``delta_moment`` is ``free_moment − held_moment`` in
+    μ_B.  ``widths`` and ``width_esds`` are the magnetic widths the free
+    stage refined, by path, in degrees.  ``freed_between`` lists every other
+    path a stage freed after the held stage, up to and including the free
+    one: what else could have moved the moment between the two fits.
+    """
+
+    path: str
+    held_stage: str
+    held_moment: float
+    held_esd: float | None = None
+    free_stage: str
+    free_moment: float
+    free_esd: float | None = None
+    delta_moment: float
+    widths: dict[str, float] = Field(default_factory=dict)
+    width_esds: dict[str, float | None] = Field(default_factory=dict)
+    freed_between: list[str] = Field(default_factory=list)
+
+
 class RefinementResult(Base):
     """What a fit returns: the answer, its statistics, and what the engine
     found wrong with it.
@@ -2958,6 +2995,14 @@ class RefinementResult(Base):
     # never serialized: the ``geometry`` carrier argument.  ``None`` when no
     # phase carries ``distortion_modes``.
     distortion_totals: list[DistortionTotal] | None = None
+
+    #: Both rungs of a plan that fitted each moment with the magnetic widths
+    #: held, then with them free: one :class:`MagneticWidthRungs` per moment
+    #: path, with no verdict (the maintainer's ruling on #1075, 2026-11-25).
+    #: ``None`` when the plan never fitted the moment with the widths held, or
+    #: never freed a width after it.  One writer: ``Refinement.fit``; a joint
+    #: fit and ``run_stage`` write none.
+    magnetic_width_rungs: list[MagneticWidthRungs] | None = None
 
     # Each phase's cell volume with its esd through the cell covariance
     # (WP-1933), in every mode, since a Le Bail cell is a measurement too —

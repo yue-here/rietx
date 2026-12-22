@@ -1138,11 +1138,12 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "the moment's own stage is done. The moment keeps refining beside it (issue "
             "#609) and enters that stage at the value step 1 left it rather than cold. Both lower the "
             "calculated peak height, so freed together from a cold start they trade "
-            "against each other, and `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` says so. "
-            "Read `MAGNETIC_WIDTH_MOVED_MOMENT` before dropping the term. A width whose "
-            "esd exceeds its value can still be correlated with the moment. If "
-            "releasing it moved the moment by more than the moment's own error bar, "
-            "holding it at zero biases the moment and does not simplify the model. The "
+            "against each other. A width whose esd exceeds its value can still be "
+            "correlated with the moment. A plan that fits the moment with the widths "
+            "held and then with them free has fitted it twice, and "
+            "`RefinementResult.magnetic_width_rungs` holds both fits. Compare the "
+            "lowest magnetic line's shape under each; if the shape does not decide, "
+            "quote both moments, with the difference as a systematic. The "
             "width is identifiable only where the magnetic-to-nuclear intensity ratio "
             "differs across reflections. A k ≠ 0 structure with magnetic-only "
             "satellites measures it. A k = 0 collinear structure usually cannot, and "
@@ -4175,16 +4176,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "choose between the two by hand."
         ),
     ),
-    "MAGNETIC_WIDTH_MOVED_MOMENT": HelpEntry(
-        title="Magnetic broadening changed the refined moment",
-        description=(
-            "Freeing the magnetic broadening moved the refined moment by more than its "
-            "esd. The width is therefore correlated with the moment, even if its own esd "
-            "looks large. Holding it at zero puts the moment back where it was, with the "
-            "bias the width removes. Quote the moment from the stage that freed the "
-            "width. Give the width as an upper bound and not as a coherence length."
-        ),
-    ),
     "MAGNETIC_WIDTH_UNMEASURED": HelpEntry(
         title="Magnetic broadening not measured",
         description=(
@@ -4192,8 +4183,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "quote, or with no error estimate. Such a term can be separated only where "
             "the ratio of magnetic to nuclear intensity changes from one reflection to "
             "the next, for example in satellites with no nuclear counterpart. Elsewhere "
-            "it is not a coherence length. A correlated width can still move the moment, "
-            "so check whether releasing it changed the moment before you drop it."
+            "it is not a coherence length. A correlated width can still move the moment: "
+            "`RefinementResult.magnetic_width_rungs` holds the moment with the widths "
+            "held and with them free, when the plan fitted both."
         ),
     ),
     "MAGNETIC_WIDTH_UNMODELLED": HelpEntry(
@@ -5625,16 +5617,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "by other names, so widen the globs or scope the stage to one pattern."
         ),
     ),
-    "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT": HelpEntry(
-        title="Magnetic width and moment freed together",
-        description=(
-            "A stage frees the magnetic broadening in the same stage that first frees "
-            "the moment. Both lower the height of the calculated magnetic peak, so from "
-            "a cold start they trade against each other. Neither refined number measures "
-            "its own quantity. Refine the moment with the widths at zero, then free the "
-            "widths beside the converged moment, then free both together."
-        ),
-    ),
     "STAGE_MAX_ITER": HelpEntry(
         title="A stage stopped on its iteration limit",
         description=(
@@ -7051,6 +7033,24 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "fields (geometry, cell volumes and this one alike)."
         ),
         anchor="reference/parameter-table.html#what-the-fit-reports-about-the-blocks",
+    ),
+    "RefinementResult.magnetic_width_rungs": HelpEntry(
+        title="A moment with the magnetic widths held and free",
+        description=(
+            "One row per moment of a plan that refined it with every magnetic width "
+            "held, then freed a width in a later stage: both stages' names, |m| and its "
+            "esd from each, Δ|m| in μ_B, the widths with their esds, and any other path "
+            "freed between the two. It carries no verdict. In the linear regime the "
+            "shift, in the held fit's esds, is ρ/√(1−ρ²) times the width's own "
+            "value/esd, so it measures how strongly the width correlates with the "
+            "moment, not whether the width is real. Settle the low-angle asymmetry, "
+            "then compare the lowest magnetic line's shape with the widths held and "
+            "free; if the shape does not decide, quote both moments, with the "
+            "difference as a systematic. A plan that frees a width in the stage that "
+            "first frees the moment never fitted the moment with the widths held, so "
+            "the field is `None` when the plan never fitted the moment with the widths "
+            "held. Also `None` on a joint fit's result and on `run_stage`'s."
+        ),
     ),
     "RefinementResult.cell_volumes": HelpEntry(
         title="Cell volumes",
