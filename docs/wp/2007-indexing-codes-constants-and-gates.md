@@ -295,6 +295,7 @@ refusal, the CLI flag's name.
   twice. The monochromator advice said to run again, and a list already picked keeps its flags, so it
   says to pick again.
 - The bethanechol benchmark was not run: no engine or gate changed.
+- Branch nightly: left to the shift lead, after the sync.
 
 *Gotchas.* `DEFAULT_UNKNOWN_SHIFT_DEG` was proposed tier 2 and is not: 0.05° is a σ that `k_sigma`
 multiplies by 3, so its window is over twice ITO15's 0.06°. PR #2133 also touches `help.py`, `indexing/workflow.py`,
