@@ -1342,7 +1342,7 @@ def _box_key(af: np.ndarray) -> tuple[int, ...]:
     first is refined and the second is skipped — not merged, *skipped*, before any
     fit exists to merge.
 
-    Measured on the certified corundum pattern (SRM 676a, a = 4.7594, c = 12.9923):
+    Measured on the round-robin corundum pattern (a = 4.7594, c = 12.9923, SRM 676a's cell):
     the whole trigonal-R domain converged to **11 leaves, 3 of them skipped**, and
     one of the three was the leaf holding the certified c.  The leaf that was
     refined instead sat 0.4 % away in c and gave the answer the acceptance suite

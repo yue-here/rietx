@@ -9,7 +9,7 @@ protocols by eye.
 
     rxt 1
     project "nac"
-    pattern "11BM_NAC.fxye"          # fxye · sha256 9f3ac2… · 45001 pts · 3–155° · σ from file
+    pattern "11BM_NAC.fxye"          # fxye, sha256 9f3ac2…, 45001 pts, 3–155°, σ from file
     mode rietveld
     limits 3 60
     excluded 7.5 8  24 25.2
@@ -19,7 +19,7 @@ protocols by eye.
     stage scale_bkg   free phases.*.scale, instrument.background.*
     stage cell        free phases.*.cell.*
 
-    phase 0 "NAC"                    # I 21 3 · No. 199 · cubic · Laue m-3
+    phase 0 "NAC"                    # I 21 3 (No. 199), cubic, Laue m-3
       cell.a        @ 10.251285      min 10.1  max 10.4  esd 3.1e-05
       cell.b          10.251285      = cell.a
       scale         @ 1.234e-06      min 0
@@ -63,6 +63,24 @@ compares a typed number against the **rendered** current value rather than
 against the stored one, so re-applying an untouched document is a no-op and only
 digits a human actually typed reach the model.
 
+**The plan block follows the Refine choice** (WP-2389).  ``ui["refine"]`` in
+``project.json`` is the action bar's choice, Together or Staged.  On Staged the
+block is the plan, as above.  On Together it is ``plan none`` with the stored
+plan below it as comments, so the document shows that no plan runs and loses
+nothing.  Either way the stored plan is the project's, and turning it off never
+edits it::
+
+    # Together refines every @ parameter in one fit. Uncomment the plan to run it.
+    plan none
+    # plan mccusker_default
+    # stage scale_bkg   free phases.*.scale, instrument.background.*
+
+A ``plan`` line naming a plan turns it on and ``plan none`` turns it off, the
+last one written deciding, so uncommenting the lines is enough.  A full document
+with no plan line and no stage turns it off too, since commenting the block out
+is how a person says so.  A document that states no ``mode`` either is a
+fragment, and a fragment has no opinion.
+
 What deliberately does not survive a re-render: **the user's own comments.**  The
 document is regenerated from state on every read, and the only way to keep a
 comment would be to store it — a second authority for something nothing else
@@ -92,6 +110,7 @@ from ..schemas.plan import (
 )
 from ..schemas.project import ProjectDoc, check_interval
 from ..strategy.staged import PLAN_PRESETS, resolve_plan
+from . import method as method_mod
 
 #: The ``<magic> N`` header, where the magic is :data:`.._about.TEXTDOC_MAGIC`
 #: — the token is a format contract and lives with the other name-bearing
@@ -105,6 +124,25 @@ FORMAT_VERSION = "1"
 #: Significant digits every value renders at.  See the module docstring: the
 #: document is a lossy view and ``changes`` is what makes that safe.
 VALUE_DIGITS = 12
+
+#: ``ProjectDoc.ui``'s key for the action bar's Refine choice, and its two
+#: values (WP-2389).  The page writes it through ``POST /api/project`` as it
+#: writes any ``ui`` key; this module reads it because the plan block states it.
+#: A project with no key is on Staged, which is what a first Refine runs.
+REFINE_KEY = "refine"
+
+#: The word a phase header writes its method after, where that is not its
+#: structure: ``phase 0 "x"  intensities pawley`` (WP-2393).  Rendered and
+#: checked, never applied, like the name before it.
+INTENSITIES_WORD = "intensities"
+TICKED, STAGED = "ticked", "staged"
+#: The first one's word on screen, held equal to ``gui/src/lib/refine.ts``'s.
+TICKED_WORD = "Together"
+
+#: The line above a plan that is switched off.  It stays a comment when the
+#: lines under ``plan none`` are uncommented.
+_PLAN_OFF_NOTE = (f"# {TICKED_WORD} refines every @ parameter in one fit. "
+                  "Uncomment the plan to run it.")
 
 #: A stage line's trailing ``<key> <number>`` pairs: every :class:`StageSpec`
 #: field except the two the line already carries positionally
@@ -274,6 +312,7 @@ class ParsedDocument:
     stages: list[StageSpec] = field(default_factory=list)
     stage_lines: list[int] = field(default_factory=list)
     phases: dict[int, tuple[int, str | None]] = field(default_factory=dict)
+    intensities: dict[int, str] = field(default_factory=dict)
     rows: list[Row] = field(default_factory=list)
     has_peaks: bool = False
     peaks_count: int | None = None
@@ -289,6 +328,8 @@ class Delta:
     vary: dict[str, bool] = field(default_factory=dict)
     settings: dict[str, Any] = field(default_factory=dict)
     plan: dict[str, Any] | None = None
+    #: the Refine choice the document now states, when it is not the project's
+    refine: str | None = None
     #: peak index (as displayed at render time) → the typed 2θ / flag list;
     #: applied through the same editor the panel's drag and chips call
     peak_moves: dict[int, float] = field(default_factory=dict)
@@ -296,11 +337,12 @@ class Delta:
 
     def is_empty(self) -> bool:
         return not (self.values or self.vary or self.settings or self.plan
-                    or self.peak_moves or self.peak_flags)
+                    or self.refine or self.peak_moves or self.peak_flags)
 
     def as_dict(self) -> dict:
         return {"values": dict(self.values), "vary": dict(self.vary),
                 "settings": dict(self.settings), "plan": self.plan,
+                "refine": self.refine,
                 "peak_moves": dict(self.peak_moves),
                 "peak_flags": {k: list(v) for k, v in self.peak_flags.items()}}
 
@@ -382,12 +424,12 @@ def render(project) -> str:
     sigma = "σ from file" if data_ref.has_sigma else "σ = √max(y,1) fallback"
     # every recorded reader keyword, not just ``block``: this is inside a ``#``
     # comment, so widening it is not a grammar change and FORMAT_VERSION holds
-    extra = "".join(f" · {k} {v}" for k, v in sorted(data_ref.options.items()))
+    extra = "".join(f", {k} {v}" for k, v in sorted(data_ref.options.items()))
     lo, hi = data_ref.two_theta_range
     lines.append(
         f'pattern "{data_ref.filename}"'.ljust(34)
-        + f"# {data_ref.reader} · sha256 {data_ref.sha256[:6]}… · "
-          f"{data_ref.n_points} pts · {_fmt(lo)}–{_fmt(hi)}° · {sigma}{extra}")
+        + f"# {data_ref.reader}, sha256 {data_ref.sha256[:6]}…, "
+          f"{data_ref.n_points} pts, {_fmt(lo)}–{_fmt(hi)}°, {sigma}{extra}")
     lines.append(f"mode {doc.mode}")
     lines.append("limits none" if doc.two_theta_limits is None
                  else f"limits {_fmt(doc.two_theta_limits[0])} "
@@ -395,7 +437,9 @@ def render(project) -> str:
     lines.append("excluded none" if not doc.excluded_regions else "excluded " +
                  "  ".join(f"{_fmt(a)} {_fmt(b)}" for a, b in doc.excluded_regions))
 
-    lines.extend(["", *_render_plan(doc)])
+    lines.extend(["", *_render_plan(
+        doc, ref.instrument.geometry.kind,
+        method_mod.plan_mode(ref.structure, doc.mode))])
     rows = project.parameters()
     if not ref.structure.phases:
         # Said rather than left blank (WP-1207): a document with no phase block
@@ -406,6 +450,10 @@ def render(project) -> str:
                           "(a fit is refused until then)"])
     for index, phase in enumerate(ref.structure.phases):
         header = f'phase {index} "{phase.name}"'
+        if phase.intensities != "structure":
+            # the field's own name and value, said only where it is news, so a
+            # document of Rietveld phases reads as it did (WP-2393)
+            header += f"  {INTENSITIES_WORD} {phase.intensities}"
         note = _phase_comment(phase)
         lines.extend(["", *_render_block(
             header.ljust(34) + f"# {note}" if note else header,
@@ -457,13 +505,43 @@ def _render_peaks(project) -> list[str]:
     return lines
 
 
-def _render_plan(doc: ProjectDoc) -> list[str]:
-    spec = doc.plan
-    if spec is None:
-        return ["plan none".ljust(34)
-                + "# nothing selected; a run would use mccusker_default"]
-    name = spec.preset_name()
-    lines = [f"plan {name or 'custom'}"]
+def refine_choice(doc: ProjectDoc) -> str:
+    """The action bar's Refine choice, :data:`TICKED` or :data:`STAGED`."""
+    return TICKED if doc.ui.get(REFINE_KEY) == TICKED else STAGED
+
+
+def _plan_of(doc: ProjectDoc, geometry: str | None,
+             mode: Mode | None = None) -> PlanSpec:
+    """The plan a Staged Refine runs: the project's, or the default one that
+    ``fit`` falls back to where the project names none.
+
+    ``mode`` is the one a name is resolved under
+    (:func:`rietx.gui.method.plan_mode`), Pawley where every phase is marked
+    so; ``None`` takes the document's.
+    """
+    if doc.plan is not None:
+        return doc.plan
+    return PlanSpec.from_plan(resolve_plan("mccusker_default", mode or doc.mode,
+                                           geometry))
+
+
+def _render_plan(doc: ProjectDoc, geometry: str | None = None,
+                 mode: Mode | None = None) -> list[str]:
+    """The plan block, as comments under ``plan none`` while no plan will run."""
+    lines = _plan_lines(doc, geometry, mode)
+    if refine_choice(doc) == STAGED:
+        return lines
+    return [_PLAN_OFF_NOTE, "plan none", *(f"# {line}" for line in lines)]
+
+
+def _plan_lines(doc: ProjectDoc, geometry: str | None,
+                mode: Mode | None) -> list[str]:
+    spec = _plan_of(doc, geometry, mode)
+    name = spec.preset_name(mode or doc.mode, geometry)
+    head = f"plan {name or 'custom'}"
+    if doc.plan is None:
+        head = head.ljust(34) + "# no plan chosen yet, so a run uses this one"
+    lines = [head]
     if spec.correlation_guard != PlanSpec().correlation_guard:
         lines.append(f"guard {_fmt(spec.correlation_guard)}")
     # rendered always, unlike guard, and the only plan-level line that is: this
@@ -544,7 +622,7 @@ def _render_block(header: str, prefix: str, all_rows, phase) -> list[str]:
 
 
 def _phase_comment(phase) -> str:
-    """``# I a -3 d · cubic · Laue m-3m`` on a phase header (WP-1035).
+    """``# I a -3 d (No. 230), cubic, Laue m-3m`` on a phase header (WP-1035).
 
     The space group is the one fact about a phase that this document could not
     say, and it is **rendered, never editable**: the ``.rxt`` surface is
@@ -569,15 +647,15 @@ def _phase_comment(phase) -> str:
 
     facts = phase_facts(phase, 0)
     if "error" in facts:
-        return f"{phase.space_group} · unresolvable symbol"
+        return f"{phase.space_group}: unresolvable symbol"
     if facts["n_operations"] is not None:
         # an operation list has no number of its own: the one quoted is its
         # closest type's, and the line says so rather than naming it
-        return (f"{facts['xhm']} · {facts['n_operations']} operations · closest"
-                f" type No. {facts['number']} · {facts['crystal_system']}"
-                f" · Laue {facts['laue_class']}")
-    return (f"{facts['xhm']} · No. {facts['number']} · {facts['crystal_system']}"
-            f" · Laue {facts['laue_class']}")
+        return (f"{facts['xhm']}: {facts['n_operations']} operations, closest"
+                f" type No. {facts['number']}, {facts['crystal_system']}"
+                f", Laue {facts['laue_class']}")
+    return (f"{facts['xhm']} (No. {facts['number']}), {facts['crystal_system']}"
+            f", Laue {facts['laue_class']}")
 
 
 def _equation_comment(owner, local: str) -> str:
@@ -592,7 +670,13 @@ def _equation_comment(owner, local: str) -> str:
         eq = owner.peak_equations[int(local.split(".")[1])]
     except (AttributeError, IndexError, ValueError):
         return ""
-    return f"{eq.target} = {eq.expression}"
+    # a table the equation calls (WP-2155) is data, not a row: the comment
+    # says which, with its node count and range, and the grammar is unchanged
+    tables = getattr(owner, "tables", {}) or {}
+    held = [f"{name}: {len(tables[name].nodes)} nodes "
+            f"{tables[name].nodes[0]:.6g}-{tables[name].nodes[-1]:.6g}"
+            for name in eq.table_names() if name in tables]
+    return f"{eq.target} = {eq.expression}" + "".join(f" · {h}" for h in held)
 
 
 def _atom_comment(phase, local: str) -> str:
@@ -626,6 +710,16 @@ def _quoted(text: str) -> str | None:
     if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
         return text[1:-1]
     return None
+
+
+def _phase_header(text: str) -> tuple[str | None, str | None]:
+    """The quoted name and the ``intensities`` word of what follows the index."""
+    head, word, tail = text.rpartition(f" {INTENSITIES_WORD} ")
+    # inside the quotes it is part of the name
+    if word and '"' not in tail and head.count('"') != 1:
+        # one word: a name with an odd quote in it keeps the line's comment
+        return _quoted(head), tail.partition("#")[0].strip()
+    return _quoted(text), None
 
 
 def _number(token: str) -> float | None:
@@ -742,7 +836,9 @@ def parse(text: str) -> ParsedDocument:
                 else:
                     doc.excluded = pairs
         elif keyword == "plan":
+            # the last one decides: a plan uncommented under ``plan none``
             doc.plan_name = rest[0] if rest else ""
+            doc.lines["plan"] = n
         elif keyword == "guard":
             if not rest or _number(rest[0]) is None:
                 fail(n, "guard takes one number (the correlation threshold)",
@@ -824,7 +920,10 @@ def parse(text: str) -> ParsedDocument:
                 prefix = None
                 continue
             phase_index = int(float(rest[0]))
-            doc.phases[phase_index] = (n, _quoted(body.partition(rest[0])[2]))
+            name, method = _phase_header(body.partition(rest[0])[2])
+            doc.phases[phase_index] = (n, name)
+            if method is not None:
+                doc.intensities[phase_index] = method
             prefix = f"phases.{phase_index}."
         elif keyword == "instrument":
             prefix, phase_index = "instrument.", None
@@ -979,6 +1078,9 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             fail(_line_of(parsed, "mode"),
                  f"unknown mode {parsed.mode!r}; expected one of "
                  f"{', '.join(get_args(Mode))}", "mode")
+        elif refused := method_mod.conflict(project.refinement.structure,
+                                            parsed.mode):
+            fail(_line_of(parsed, "mode"), refused, "mode")
         else:
             delta.settings["mode"] = parsed.mode
     if parsed.has_limits and _limits(parsed.limits) != _limits(doc.two_theta_limits):
@@ -987,7 +1089,9 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             doc.excluded_regions):
         delta.settings["excluded_regions"] = [list(r) for r in parsed.excluded]
 
-    _plan_changes(parsed, doc, delta, fail)
+    _plan_changes(parsed, doc, delta, fail,
+                  project.refinement.instrument.geometry.kind,
+                  method_mod.plan_mode(project.refinement.structure, doc.mode))
 
     # Blocks before their rows, and a bad block *suppresses* its rows: a
     # mistyped 'phase 7' otherwise reports itself once and then twenty
@@ -1005,6 +1109,13 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             fail(line, f"phase {index} is named {phases[index].name!r}; renaming "
                        "a phase is a model edit (PATCH /api/structure)",
                  f"phases.{index}.name")
+        typed = parsed.intensities.get(index)
+        if 0 <= index < len(phases) and typed not in (None, phases[index].intensities):
+            fail(line, f"phase {index} has {INTENSITIES_WORD} "
+                       f"{phases[index].intensities!r}; switching a phase between "
+                       "Rietveld and Pawley is a model edit "
+                       "(POST /api/structure/method)",
+                 f"phases.{index}.{INTENSITIES_WORD}")
     models = {"phases": phases, "instrument": project.refinement.instrument}
     _row_changes(parsed, rows, models, delta, fail, orphaned)
     _peak_changes(parsed, project, delta, fail)
@@ -1026,17 +1137,27 @@ def _regions(regions) -> list[tuple[float, float]]:
 
 
 def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
-                  fail) -> None:
+                  fail, geometry: str | None, mode: Mode) -> None:
     """The ``plan`` line names a preset; the ``stage`` lines are the plan itself.
 
     Both can be edited, and they can contradict each other, so the rule is
     explicit rather than resolved by precedence: change one or the other.  A
     preset name that changed wins nothing — it is refused, because silently
     discarding the stage lines the user is looking at is the worse failure.
+
+    Whether the block is on at all is the Refine choice (module docstring), and
+    it is read beside the plan: ``plan none`` over edited stages keeps the edit
+    and runs none of it.
     """
-    current = doc.plan
-    current_name = None if current is None else current.preset_name()
+    current = _plan_of(doc, geometry, mode)
+    current_name = current.preset_name(mode, geometry)
     named = parsed.plan_name
+    if named is None and not parsed.stages:
+        choice = None if parsed.mode is None else TICKED
+    else:
+        choice = TICKED if named == "none" else STAGED
+    if choice is not None and choice != refine_choice(doc):
+        delta.refine = choice
     name_changed = named is not None and named not in (
         current_name, "custom", "none")
     if named and named not in PLAN_PRESETS and named not in ("custom", "none"):
@@ -1064,9 +1185,7 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
                         # project that set it would lose it on every save and
                         # every untouched render would read as a plan edit
                         intermediate_lorentz_window_tol=(
-                            PlanSpec().intermediate_lorentz_window_tol
-                            if current is None
-                            else current.intermediate_lorentz_window_tol))
+                            current.intermediate_lorentz_window_tol))
     stages_changed = spec is not None and spec != current
 
     if name_changed and stages_changed:
@@ -1082,7 +1201,7 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
 
 
 def _plan_line(parsed: ParsedDocument) -> int:
-    return parsed.stage_lines[0] - 1 if parsed.stage_lines else 1
+    return _line_of(parsed, "plan")
 
 
 def _schema_keeps(models: dict, row: Row) -> dict[str, float]:
@@ -1274,7 +1393,8 @@ _ANNOTATION_REASONS = {
     "max": "bounds come from the schema, not from this document",
     "locked": "locked is structural (symmetry, or a representation that owns "
               "this channel)",
-    "mode-fixed": "mode-fixed follows the intensity mode; change 'mode' instead",
+    "mode-fixed": "mode-fixed follows how the phase's intensities are fitted; switch "
+                  "the phase to Rietveld, or change 'mode' where that holds it",
     "held": "held is a declaration you made with ref.hold(); ref.unhold() "
             "takes it back, and until then no plan's glob frees it",
     "esd": "an esd is a result of a fit, not an input to one",
@@ -1360,17 +1480,32 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
     if delta.values or delta.vary:
         rehearse(project.refinement, verbs)
     calls: list[str] = verbs(project.refinement)
+    # the plan's mode before and after: a mode edited in the same delta is the
+    # one the project will run in (:func:`rietx.gui.method.plan_mode`)
+    structure = project.refinement.structure
+    geometry = project.refinement.instrument.geometry.kind
+    was = method_mod.plan_mode(structure, project.doc.mode)
+    mode = method_mod.plan_mode(
+        structure, delta.settings.get("mode", project.doc.mode))
     if delta.plan is not None:
         # a preset is stored expanded through the mode the project will run
         # in, as the GUI's preset route stores it, because a project's plan
-        # runs verbatim (WP-2102); a mode edited in the same delta is that mode
-        mode = delta.settings.get("mode", project.doc.mode)
-        spec = (PlanSpec.from_plan(resolve_plan(delta.plan["preset"], mode))
+        # runs verbatim (WP-2102)
+        spec = (PlanSpec.from_plan(resolve_plan(delta.plan["preset"], mode, geometry))
                 if "preset" in delta.plan
                 else PlanSpec.model_validate(delta.plan["plan"]))
         project.doc.plan = spec
         calls.append("p.doc.plan = rx.PlanSpec(…"
                      f"{len(spec.stages)} stage(s))")
+    else:
+        # a stored preset follows the mode, as it does from the window (WP-2393)
+        if method_mod.follow_plan(project.doc, was, mode, geometry_was=geometry,
+                                  geometry=geometry):
+            calls.append("p.doc.plan = rx.PlanSpec(…"
+                         f"{len(project.doc.plan.stages)} stage(s))")
+    if delta.refine is not None:
+        project.doc.ui[REFINE_KEY] = delta.refine
+        calls.append(f"p.doc.ui[{REFINE_KEY!r}] = {delta.refine!r}")
     settings = delta.settings
     if "mode" in settings:
         project.doc.mode = settings["mode"]
@@ -1383,7 +1518,7 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
         regions = [tuple(r) for r in settings["excluded_regions"]]
         project.set_excluded_regions(regions)
         calls.append(f"p.set_excluded_regions({regions!r})")
-    if settings or delta.plan is not None:
+    if settings or delta.plan is not None or delta.refine is not None:
         project.save()  # settings persist on the verb, not on a Save button
     calls.extend(_apply_peaks(project, delta, peak_editor))
     return calls

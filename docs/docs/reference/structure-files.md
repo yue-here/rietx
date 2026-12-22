@@ -65,6 +65,11 @@ A species label that is not a recognised scatterer is rewritten, such as `O1` in
 
 Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
 A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
+A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label holds only ASCII letters, digits and `_`, and at least one of them is not a digit.
+A label that breaks this rule is renamed at read, in every loop that names it.
+Each other character becomes `_`, so `O(1)` becomes `O_1_` and `C1'` becomes `C1_`, and a space or a non-ASCII letter becomes `_` the same way.
+A label of digits only takes its element in front: `3` on an iron site becomes `Fe3`.
+The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
 
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).
@@ -218,12 +223,19 @@ The magnetic dictionary defines none of them under any name or alias, and readin
 A modulated structure is refused by name, because reading only its amplitude at k = 0 would return a collinear structure for a modulated one.
 That covers a moment, displacement, occupancy or rotation stated as Fourier amplitudes or a special function, a cell or site wave vector, a superspace group, and a moment row flagged as modulated.
 
-A structure stated in a supercell of its parent is refused by name.
-This is the generic commensurate k ≠ 0 record.
-The asymmetric unit of the magnetic group in that cell splits one nuclear orbit into several sites with different moments, and the model stores one moment per nuclear site.
+A structure stated in a cell that is not its parent's, or a k ≠ 0 stated in the parent cell, is refused by name.
+The model builds a magnetic phase in the parent cell, one moment per nuclear site, and the refusal says which of these cases the file is:
+
+- a commensurate k ≠ 0 structure in its magnetic supercell, the generic MAGNDATA record. Whether k repeats in that cell is computed exactly: k in the child cell's basis, Pᵀk, is integral or it is not, with no tolerance. Integral, k is commensurate with that cell, and a k written as decimals (`[0.5 0.5 0.5]`) is quoted as written and never called incommensurate. Not integral with k written as rationals (`[0 0 1/3]` with `a,b,2c`), the file contradicts itself, and the refusal names k, the transform and Pᵀk. Not integral with k written as decimals (`0.3333` with `3c` may round a k that repeats), the refusal says the file states this k with that supercell, so it is treated as commensurate with that cell;
+- a k = 0 nuclear superstructure: the child transform enlarges the cell and k is 0, so the enlargement is the nuclear structure's own. A child cell smaller than the parent's, such as the primitive cell of a centred parent, is named as that, whatever k the file states;
+- a k written as decimals with no supercell stated, which is not judged commensurate or incommensurate. What it needs is a modulated-moment (superspace) model, which this version does not have (#678), or the file restated in its supercell;
+- a rational k ≠ 0 with no child transform enlarging the cell, where the transform is what is missing.
+
 The test is the child transform's determinant and the parent k.
 Every component of k is reduced modulo 1 first, so an all-integer k such as (1, 1, 1) is Γ and reads as k = 0.
-The parent k is read for this test alone, and is not stored or written back.
+The parent's symbol, child transform and every k are kept in `MagneticSymmetry.parent` as the file writes them, with no k reduced, so an integer k in a centred parent stays the zone-boundary vector it is.
+A file stating several k keeps them all, in its order.
+The record is not written back yet.
 A `_parent_space_group.transform_Pp_abc` that is not the identity records which setting the symbol was tabulated in, as every non-standard-setting MAGNDATA entry does, and is not a reason to refuse.
 Two moment rows for one site label are refused too, since that is a supercell stated in the parent cell.
 
@@ -260,20 +272,20 @@ The last is the producer's plan, and what a rietx fit frees is set by its stages
 
 The magnetic ion is not in the file.
 The magnetic dictionary has no item for it, and MAGNDATA writes a bare `Mn` for a site that is chemically Mn³⁺.
-Without `moment_ions=`, the neutral atom's ⟨j<sub>0</sub>⟩ is used and [`CIF_MAGNETIC_ION_UNCHARGED`](diagnostics-structures.md#cif_magnetic_ion_uncharged) says so.
-The two curves differ, and a moment refined under the wrong one absorbs the difference into its size.
+Without `moment_ions=`, a bare type symbol is read as its element's most common oxidation state in one census of the ICSD {cite}`ding2020`, and [`MAGNETIC_ION_ASSUMED`](diagnostics-structures.md#magnetic_ion_assumed) reports it as a warning naming the pick, its share of the element's reports and the alternatives.
+The pick is often wrong, and a moment refined under the wrong ion absorbs the difference into its size, so state the ion before quoting the moment.
 
-A bare lanthanide or actinide symbol has no neutral-atom row.
-There the reader takes the element's majority oxidation state that is magnetic, and reports [`MAGNETIC_ION_ASSUMED`](diagnostics-structures.md#magnetic_ion_assumed):
-
-| Element | Ion assumed |
+| Element | Ion read |
 |---|---|
-| Ce, Pr, Nd, Sm, Gd, Tb, Dy, Ho, Er, Tm, Yb | the 3+ ion |
-| Eu | Eu²⁺ |
-| U, Np | the 4+ ion |
-| Pu | Pu³⁺ |
+| Cr, Fe, Gd, Tb, Dy, Ho, Er, Tm, Yb, Ce, Pr, Nd, Sm | the 3+ ion |
+| Mn, Co, Ni, Cu | the 2+ ion |
+| Ru, Pu | the 4+ ion |
+| Np | Np⁵⁺ |
 
-A bare symbol of any other lanthanide or actinide is refused.
+Where the common ion carries no moment (Sc³⁺, Ti⁴⁺, V⁵⁺, Y³⁺, Zr⁴⁺, Nb⁵⁺, Mo⁶⁺, Eu³⁺, U⁶⁺, Am³⁺), or the table has no form factor for it (Tc³⁺, Rh³⁺, Pd²⁺), a bare symbol on a moment is refused, naming the ions to state.
+The neutral atom is written with a 0, `"Fe0"`.
+A bare symbol of an element the table carries no row of is refused.
+The X-ray scattering factor of a bare symbol is the neutral atom's, as before.
 
 `moment_g=` states the Landé g a 4f or 5f moment needs.
 Where the ion was assumed, its free-ion Hund's-rule g<sub>J</sub> is assumed too, and [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed) reports it.
@@ -366,7 +378,7 @@ A crystal-axis reading misses the median pair by about 58 %, and a Cartesian one
 With the moment along b alone, where the three readings coincide, all three match.
 So the comparison can tell the readings apart.
 
-A moment-bearing site whose species has no charge (`occ Cr` rather than `Cr+3`) takes the neutral atom's form factor, reported as [`TOPAS_MOMENT_ION_UNCHARGED`](diagnostics-projects.md#topas_moment_ion_uncharged).
+A moment-bearing site whose species has no charge (`occ Cr` rather than `Cr+3`) keeps the bare symbol as its moment's ion, which the fit reads as the element's most common oxidation state and reports as [`MAGNETIC_ION_ASSUMED`](diagnostics-structures.md#magnetic_ion_assumed).
 
 `mg` is the site's Landé g, which enters only the ⟨j<sub>2</sub>⟩ weight of the magnetic form factor.
 TOPAS can refine it (Technical Reference § 9, p. 66), and `Moment.g` is a fixed number.

@@ -134,6 +134,7 @@ from ..schemas.structure import (
     Cell,
     Phase,
     Structure,
+    label_segment_fault,
 )
 from ..strategy.staged import RefinementPlan, Stage
 
@@ -297,13 +298,23 @@ def read_recipe(source: str | Path | dict,
     :class:`Recipe` carries them too, so the argument is for a caller
     accumulating across several reads.
 
-    Raises :class:`RecipeError` — a ``ValueError`` — naming the field, for
-    anything this package cannot represent.  See the module docstring for the
-    list and the reason behind each.
+    Raises :class:`RecipeError` — a ``ValueError`` — naming the file and the
+    field, for anything this package cannot represent.  See the module
+    docstring for the list and the reason behind each.
     """
     diags: list[Diagnostic] = [] if diagnostics is None else diagnostics
     doc = _load(source)
+    if isinstance(source, dict):
+        return _read_document(doc, diags)
+    try:
+        return _read_document(doc, diags)
+    except RecipeError as exc:
+        # the readers below see the document alone, so its name is added here
+        raise RecipeError(f"{source}: {exc}") from exc
 
+
+def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
+    """:func:`read_recipe`, for a document already parsed."""
     name = doc.get("schema_name")
     if name != RIETVELD_SCHEMA:
         raise RecipeError(
@@ -895,6 +906,48 @@ def _read_zero_shift(iparm: dict, par: dict, instrument: Instrument,
     instrument.zero_shift.vary = flag
 
 
+def _carry_chebyshev(values, n: int, pattern: PatternData,
+                     limits: tuple[float, float] | None) -> list[float]:
+    """GSAS-II's ``chebyschev-1`` coefficients, restated on this package's domain.
+
+    Both codes sum c_n T_n(x) with x mapped linearly from the first to the
+    last fitted channel onto [-1, 1] (GSAS-II 5.8.4, ``GSASIIpwd.getBackground``;
+    :func:`~rietx.background.models.chebyshev_design_matrix`), so the basis is
+    one basis.  The fitted channels differ at the ends: GSAS-II keeps
+    ``x[searchsorted(x, lo) : searchsorted(x, hi) + 1]``
+    (``GSASIIstrMath.getPowderProfile``), one channel past an upper limit that
+    falls between channels, and keeps a zero-weight channel in the domain,
+    where this package's inclusive mask and its excluded regions drop both.
+    A Chebyshev series under an affine change of domain is the same polynomial
+    with new coefficients, so the curve is carried exactly
+    (``numpy.polynomial.Chebyshev.convert``).  On the two committed recipes
+    the domains differ by one channel at 15° and the restated curve matches
+    GSAS-II's ``y_bkg`` column to its printed digits (WP-2006 Ruling 21).
+    """
+    try:
+        coef = [float(v) for v in values]
+    except (TypeError, ValueError) as exc:
+        raise RecipeError(
+            f"payload.background.chebyshev.coefficients: {values!r} is not a "
+            f"list of numbers") from exc
+    if not all(math.isfinite(c) for c in coef):
+        raise RecipeError(
+            f"payload.background.chebyshev.coefficients: {coef} holds a "
+            f"non-finite value")
+    x = np.asarray(pattern.two_theta, dtype=float)
+    lo, hi = limits if limits is not None else (x[0], x[-1])
+    last = len(x) - 1
+    g_lo = x[min(int(np.searchsorted(x, lo)), last)]
+    g_hi = x[min(int(np.searchsorted(x, hi)), last)]
+    kept = x[pattern.in_range_mask() & (x >= lo) & (x <= hi)]
+    if kept.size < 2 or g_hi <= g_lo:
+        return coef
+    series = np.polynomial.Chebyshev(coef, domain=[g_lo, g_hi])
+    restated = series.convert(domain=[float(kept[0]), float(kept[-1])]).coef
+    out = [float(c) for c in restated[:n]]
+    return out + [0.0] * (n - len(out))
+
+
 def _read_background(payload: dict, pattern: PatternData,
                      limits: tuple[float, float] | None,
                      instrument: Instrument,
@@ -902,19 +955,48 @@ def _read_background(payload: dict, pattern: PatternData,
     bg = payload.get("background") or {}
     cheb = bg.get("chebyshev")
     if cheb is not None:
-        n = int(cheb.get("num_coefficients", len(cheb.get("coefficients", []))))
+        # null, an empty list and a list of nulls all state no coefficient
+        values = cheb.get("coefficients") or []
+        n = int(cheb.get("num_coefficients", len(values)))
         if n <= 0:
             raise RecipeError(
                 f"payload.background.chebyshev.num_coefficients: {n}; a "
                 f"Chebyshev background needs at least one term")
+        # refused, never cut or padded: the recipe states two backgrounds
+        # (ruled 2026-12-22, WP-2006).  An empty list states none
+        if values and len(values) != n:
+            raise RecipeError(
+                f"payload.background.chebyshev: num_coefficients is {n} and "
+                f"coefficients holds {len(values)}. Set num_coefficients to "
+                f"{len(values)}, or give {n} coefficients")
+        if all(v is None for v in values):
+            values = None
         vary = bool(cheb.get("refine_flag", False))
         instrument.background = BackgroundChebyshev.with_terms(n, vary=vary)
-        diags.append(Diagnostic(
-            level="info", code="RECIPE_BACKGROUND_RESEEDED",
-            message=(
-                f"The recipe's {n} Chebyshev coefficients came across as a "
-                f"count and a refine flag. Their values start at zero."),
-            where=["instrument.background"], value=float(n)))
+        if values is None and not vary:
+            diags.append(Diagnostic(
+                level="warning", code="RECIPE_BACKGROUND_HELD_AT_ZERO",
+                message=(
+                    f"The recipe states {n} Chebyshev background terms, no "
+                    f"coefficients and no refinement, so this background is "
+                    f"held at zero. The phase scale and Biso absorb any real "
+                    f"background."),
+                suggestion=(
+                    "State the coefficients, or set the background's "
+                    "refine_flag. Where the background was already subtracted, "
+                    "zero is right."),
+                where=["instrument.background.*"], value=float(n)))
+        elif values is None:
+            diags.append(Diagnostic(
+                level="info", code="RECIPE_BACKGROUND_RESEEDED",
+                message=(
+                    f"The recipe states {n} Chebyshev terms and no "
+                    f"coefficients. Their values start at zero and refine."),
+                where=["instrument.background"], value=float(n)))
+        else:
+            carried = _carry_chebyshev(values, n, pattern, limits)
+            for param, value in zip(instrument.background.coefficients, carried):
+                param.value = value
 
     peaks = bg.get("single_peaks")
     if peaks:
@@ -958,6 +1040,15 @@ def _read_extra_components(peaks: dict, pattern: PatternData,
         if pos is None and height is None and sig is None and gam is None:
             # the all-null peak every recipe writes as a placeholder
             continue
+        if pos is None:
+            # a hump's position is the caller's to state (2026-11-02 ruling on
+            # HumpComponent.position); any placeholder starts the peak at a
+            # place the recipe never named (WP-2006 Ruling 11)
+            raise RecipeError(
+                f"{base}.positions[{i}] is null, while the same peak states "
+                f"another field. A background peak needs its position in "
+                f"degrees 2θ: write one, or null every field of the peak to "
+                f"leave it out")
 
         gam_fwhm = 0.0 if gam is None else abs(gam) * CENTIDEG_TO_DEG
         if gam_fwhm > step:
@@ -991,7 +1082,7 @@ def _read_extra_components(peaks: dict, pattern: PatternData,
                 else max(abs(sig) * math.sqrt(GAUSSIAN_VARIANCE_TO_FWHM_SQUARED)
                          * CENTIDEG_TO_DEG, 1e-3))
         peak = HumpComponent(
-            position=Parameter(value=0.0 if pos is None else float(pos),
+            position=Parameter(value=float(pos),
                                vary=pos_vary, unit="deg"),
             height=Parameter(value=0.0 if height is None else abs(float(height)),
                              vary=h_vary, min=0.0, unit="counts"),
@@ -1148,6 +1239,22 @@ def _read_atoms(key: str, st: dict, par: dict,
                 f"{pbase}.Uaniso: anisotropic displacement through a recipe is "
                 f"not read yet — see the ADP refusal above")
         out.append(atom)
+    # A phase refuses a label that cannot be a path segment (WP-2140).  A
+    # recipe's site key is also the ``atom_name`` the output tables join on
+    # (``_describe``), so a renamed key would write rows no reference
+    # engine's table joins with; the key is refused instead, as a key
+    # stated twice is (``_refuse_repeated_keys``).
+    for atom in out:
+        fault = label_segment_fault(atom.label)
+        if fault is not None:
+            raise RecipeError(
+                f"payload.phases.{key}.structure.atoms: the site key "
+                f"{atom.label!r} {fault}. A site's key is its atom label, and a "
+                f"label is a segment of a parameter path here, so it holds only "
+                f"ASCII letters, digits and '_', and at least one of them is "
+                f"not a digit. "
+                f"Rename the site, in structure.atoms and parameterization.atoms "
+                f"alike, and read the recipe again")
     return out
 
 
@@ -1369,14 +1476,12 @@ def _read_plan(payload: dict, structure: Structure, instrument: Instrument,
     algorithm = controls.get("refinement_algorithm")
     if algorithm:
         diags.append(Diagnostic(
-            level="warning", code="RECIPE_FIELD_DROPPED",
+            level="info", code="RECIPE_FIELD_DROPPED",
             message=(
                 f"refinement_controls.refinement_algorithm = {algorithm!r} "
                 f"was not read, and this fit runs the package's own solver "
                 f"(bounded Levenberg-Marquardt by default)."),
-            where=["payload.refinement_controls.refinement_algorithm"],
-            suggestion=("Set solver=\"trf\" for scipy's Trust Region "
-                        "Reflective.")))
+            where=["payload.refinement_controls.refinement_algorithm"]))
 
     flagged = _flagged_paths(structure, instrument)
     if not flagged:

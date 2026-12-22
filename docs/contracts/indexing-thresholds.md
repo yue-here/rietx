@@ -171,7 +171,7 @@ group, from a seeded background when the instrument's is all zero) and
 abstains when its reference fit fails the ``REFERENCE_NET_RWP_MAX`` gate
 (``status="unreliable"``, ``EXTINCTION_SCREEN_UNRELIABLE``);
 ``ExtinctionScreen`` gains ``prefit_rwp`` and ``reference_rwp_net``.
-Every pinned class held (synthetic P 2₁/c, FAP, NAC, certified corundum),
+Every pinned class held (synthetic P 2₁/c, FAP, NAC, round-robin corundum),
 with their ΔBIC moved (corundum −3434 → −1301, FAP −16 → −83); the PbSO₄
 X-ray histogram at a 0.1-0.2 % cell went from an abstention to ``P c - n``.
 
@@ -238,3 +238,13 @@ Also 1.13 (WP-2249, Yue's ruling B of 2026-12-03): ``volume_too_small`` and
 candidate with two engines behind it whose only refuting caveat was a volume
 caveat now grades ``medium`` where it graded ``low``; no rank moves, since the
 ranking reads no caveat.
+
+Also 1.13 (WP-2120): ``PeakFlag`` gains ``tail_shoulder``.  It is a component
+carrying both ``axial_tail`` and ``position_at_bound``: a weak shoulder on a
+much stronger group-mate's axial-tail side, which the fit pushed to its position
+bound.  The flag reports and the line stays usable (ruled report-only by the
+maintainer on 2026-11-16), so ``PEAK_UNUSABLE_FLAGS``, ``usable()`` and every
+list ``pick_peaks`` offers are unchanged, and no threshold here moved.  On the
+16 IUCr round-robin lab patterns eight components carry the flag; seven of them
+are 0.070-0.142 degrees from every lattice line.  Two carry it on SRM 1976a and
+one on #916's flat synthetic silicon (0.095 degrees off its line).

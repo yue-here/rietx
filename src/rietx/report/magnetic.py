@@ -58,6 +58,8 @@ def analyse_moments(model, values, structure=None, *,
                     flat_axes: dict[str, list[float]] | None = None,
                     turned: list[str] | None = None,
                     covariance: tuple | None = None,
+                    conditional: dict | None = None,
+                    held_reach: dict[str, list[str]] | None = None,
                     ) -> list[MomentEvidence]:
     """One row per magnetic site of the compiled model, or an empty list.
 
@@ -109,7 +111,11 @@ def analyse_moments(model, values, structure=None, *,
     """
     if model is None:
         return []
+    # a held column's reach is held with it (WP-1342): a ``vars.X`` driving
+    # an azimuth names no moment DOF itself (#1576 Q6's hold fix)
     held_set = set(held or ())
+    for column in list(held_set):
+        held_set.update((held_reach or {}).get(column, ()))
     out: list[MomentEvidence] = []
     for ip, cp in enumerate(model.phases):
         msites = getattr(cp, "magnetic", None)
@@ -124,7 +130,8 @@ def analyse_moments(model, values, structure=None, *,
                 continue
             out.append(_row(model, values, ip, j, cp, msites, phase_name,
                             cell, held_set, structure, esd or {},
-                            flat_axes or {}, set(turned or ())))
+                            flat_axes or {}, set(turned or ()),
+                            conditional or {}))
     if correlations:
         out = _pair_degenerate_moments(
             out, correlations, {r.path: float(values[r.path]) for r in out},
@@ -377,10 +384,119 @@ def _modulus_line(path: str, row, withheld) -> str | None:
     return line
 
 
+def _axis_text(axis) -> str:
+    """A crystal-axis direction scaled so its largest component is 1, as the
+    moment's note prints the flat axis."""
+    u = np.asarray(axis, dtype=np.float64)
+    shown = u / float(u[int(np.argmax(np.abs(u)))])
+    return f"[{', '.join(f'{c:.3g}' for c in shown)}]"
+
+
+def _caller_action(stage, path: str, mover: str | None) -> str:
+    """What left one angle of a flat rotation's site as the stage had it,
+    read off the stage's record: a variable driving it, the stage's own hold
+    (``held``, the column itself or one whose ``held_reach`` names it), the
+    caller's hold (``blocked_by_hold``), the stage's ``turn_off``
+    (``fixed``), or a plan that never freed it."""
+    from ..params.vector import is_variable_path
+
+    if mover is not None:
+        if is_variable_path(mover):
+            return f"{path} is driven by {mover}"
+        return f"{path} is free"
+    held = getattr(stage, "held", None) or []
+    reach = getattr(stage, "held_reach", None) or {}
+    by = next((c for c in held if c == path or path in reach.get(c, [])), None)
+    if by is not None:
+        site = path.rsplit(".moment.", 1)[0]
+        hold = ("the flat-moment hold"
+                if site in (getattr(stage, "moment_flat_axes", None) or {})
+                else "the stage's own hold")
+        through = "" if by == path else f" through {by}"
+        return f"{path} is held by {hold}{through} (StageResult.held)"
+    if path in (getattr(stage, "blocked_by_hold", None) or []):
+        return f"{path} is held by Refinement.hold"
+    if path in (getattr(stage, "fixed", None) or []):
+        return f"{path} is fixed by the stage's turn_off"
+    return f"{path} is not freed by the stage's plan"
+
+
+def _fired_paths(passed, fired) -> list[str]:
+    """The round's columns that move a firing site's angles: the angle
+    itself, or the column :class:`~rietx.schemas.results.FlatRotationCheck`
+    names as moving it (review of #2271, item 1).  A round over two sites,
+    one at a real even direction, blames only the other."""
+    sites = {c.site for c in fired}
+    movers = {m for c in fired for m in c.angles.values() if m is not None}
+    return [p for p in passed.paths
+            if p in movers or p.rsplit(".moment.", 1)[0] in sites]
+
+
+def _flat_rotation_head(stage, passed, fired) -> str:
+    """``MOMENT_ANGLE_FLAT_ROTATION``'s opening (#1576 Q6, ruled by Mike
+    2026-11-18): the passing round's angles on the firing sites did not
+    reach a direction the pattern is even about, because a rotation the
+    powder cannot see (Shirane, G., 1959, *Acta Cryst.* **12**, 282) lay in
+    the free angles' span.  Names, per firing site, the axis, ψ to it, the
+    overlap, the round's Δχ² against its cut and the caller action that left
+    the rotation free, all read off :class:`~rietx.schemas.results.FlatRotationCheck`.
+    The claim covers only the firing sites' angles (:func:`_fired_paths`);
+    the round's other angles keep ``MOMENT_ANGLE_STATIONARY``'s reading.
+    """
+    k = len(passed.paths)
+    blamed = _fired_paths(passed, fired) or list(passed.paths)
+    rest = [p for p in passed.paths if p not in blamed]
+    b = len(blamed)
+    parts = []
+    for c in fired:
+        psi = math.degrees(math.asin(min(max(c.sin_psi, 0.0), 1.0)))
+        actions = "; ".join(_caller_action(stage, p, m) for p, m in c.angles.items())
+        parts.append(
+            f"on {c.site} the rotation of the moment about {_axis_text(c.axis)} "
+            f"(crystal axes), which the powder average cannot see (Shirane "
+            f"1959, Acta Cryst. 12, 282), lies in the span of the free angles "
+            f"(overlap {c.overlap:.6f}) and moves the moment there (psi "
+            f"{psi:.2f} deg from the axis, sin psi {c.sin_psi:.3g}): {actions}")
+    others = ""
+    if rest:
+        others = (
+            f"{', '.join(rest)} {'sits' if len(rest) == 1 else 'sit'} at a "
+            f"direction the pattern is even about: one the site symmetry "
+            f"fixes, or one the powder average cannot tell from its mirror "
+            f"image. ")
+    return (
+        f"{', '.join(blamed)} {'sits' if b == 1 else 'sit'} where "
+        f"{'its column vanishes' if b == 1 else 'their columns vanish'}, but "
+        f"not at a direction the site symmetry fixes or the powder average "
+        f"cannot tell from its mirror image: {'; '.join(parts)}. "
+        f"Along that rotation a free angle's column vanishes where its path "
+        f"touches the cone about the axis, and the stationary-angle test reads "
+        f"that point as such a direction. {others}The test's statistic is "
+        f"{passed.statistic:.3g} x chi2_red x f^2 against the cut of "
+        f"{passed.cut:.3g} for {k} one-sided "
+        f"{'direction' if k == 1 else 'directions'} at "
+        f"{100 * _stationary_level():g} %. "
+        f"{'Its column' if k == 1 else 'Their columns'} left the covariance, "
+        f"so {'it carries' if k == 1 else 'they carry'} no esd. The values "
+        f"are kept. Each profile interval quoted here"
+        f"{' for ' + ', '.join(blamed) if rest else ''} is conditional on the "
+        f"rotation being left where the caller left it: below, the direction "
+        f"is that point.")
+
+
+def _stationary_level() -> float:
+    from ..optimize.least_squares import STATIONARY_ANGLE_LEVEL
+    return STATIONARY_ANGLE_LEVEL
+
+
 def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                                         withheld=None) -> list[Diagnostic]:
     """``MOMENT_ANGLE_STATIONARY`` (info): the moment angles a stage's
-    covariance left out at a direction the symmetry fixes (WP-1929).
+    covariance left out at a direction the pattern is even about (WP-1929):
+    one the site symmetry fixes, or one the powder average cannot tell from
+    its mirror image (Shirane 1959).  The test sees only the vanishing column,
+    so the message names both and claims neither: on a site whose symmetry is
+    1 or -1, which fixes no direction, the second is the only one there is.
 
     Built from ``stage.moment_angle_tests``, the solve's own record, and never
     re-derived: the test needs the residual closure and the solve's stop, and
@@ -416,17 +532,25 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     k = len(passed.paths)
     kept = [p for p in dict.fromkeys(q for t in tests for q in t.paths)
             if p not in passed.paths]
-    message = (
-        f"{', '.join(passed.paths)} {'sits' if k == 1 else 'sit'} at a "
-        f"direction the site symmetry fixes. Moving {'it' if k == 1 else 'them'} "
-        f"onto that direction, the other parameters refitted, changes the data "
-        f"chi2 by {passed.statistic:.3g} x chi2_red x f^2, within the cut of "
-        f"{passed.cut:.3g} for {k} one-sided "
-        f"{'direction' if k == 1 else 'directions'} at "
-        f"{100 * STATIONARY_ANGLE_LEVEL:g} %. "
-        f"{'Its column' if k == 1 else 'Their columns'} left the covariance, "
-        f"so {'it carries' if k == 1 else 'they carry'} no esd. "
-        f"The values are kept.")
+    fired = [c for c in (passed.flat_rotation or []) if c.fired]
+    if fired:
+        message = _flat_rotation_head(stage, passed, fired)
+    else:
+        message = (
+            f"{', '.join(passed.paths)} {'sits' if k == 1 else 'sit'} at a "
+            f"direction the pattern is even about: one the site symmetry fixes, "
+            f"or one the powder average cannot tell from its mirror image (a "
+            f"moment at 90 deg to a uniaxial structure's axis, Shirane 1959). "
+            f"The test finds the direction, not which of the two it is. "
+            f"Moving {'it' if k == 1 else 'them'} "
+            f"onto that direction, the other parameters refitted, changes the data "
+            f"chi2 by {passed.statistic:.3g} x chi2_red x f^2, within the cut of "
+            f"{passed.cut:.3g} for {k} one-sided "
+            f"{'direction' if k == 1 else 'directions'} at "
+            f"{100 * STATIONARY_ANGLE_LEVEL:g} %. "
+            f"{'Its column' if k == 1 else 'Their columns'} left the covariance, "
+            f"so {'it carries' if k == 1 else 'they carry'} no esd. "
+            f"The values are kept.")
     rows = {r.path: r for r in (parameters or [])}
     moduli = [m for m in flagged_moduli(passed.paths) if m in rows or m in withheld]
     unsupported = {m for m in moduli if m in rows
@@ -492,12 +616,26 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     if kept:
         message += (f" Tested and kept with an esd, as determined: "
                     f"{', '.join(kept)}.")
+    if fired:
+        return [Diagnostic(
+            level="warning", code="MOMENT_ANGLE_FLAT_ROTATION",
+            where=_fired_paths(passed, fired) or list(passed.paths),
+            value=passed.statistic, message=message,
+            suggestion=(
+                "Do not read these angles as a direction the symmetry or the "
+                "powder average fixes. To measure the angle to the axis, free "
+                "both angles of the site in one stage, with no hold, turn_off "
+                "or variable on either, so the flat-moment hold turns the "
+                "moment onto the axis's meridian and holds the azimuth "
+                "(StageResult.moment_turned). To keep your choice, quote each "
+                "angle and modulus by its profile interval and say that it is "
+                "conditional on the rotation being left where you left it."))]
     return [Diagnostic(
         level="info", code="MOMENT_ANGLE_STATIONARY", where=list(passed.paths),
         value=passed.statistic, message=message,
         suggestion=("Quote each of these angles by its profile interval "
                     "(RefinedParameter.interval), not by an esd. Where the "
-                    "interval includes the symmetry direction, the data cannot "
+                    "interval includes that direction, the data cannot "
                     "tell the moment from one along it. One angle tested alone "
                     "nearly always lands here, because it passed the test below "
                     "the interval's cut. Where an interval excludes the "
@@ -569,8 +707,20 @@ def _rad(x: float) -> str:
     return f"{round(x, 4) + 0.0:.4f}"
 
 
+def flat_rotation_fired(stage) -> dict:
+    """``{site: FlatRotationCheck}`` for the sites whose passing
+    stationary-angle round the flat-rotation guard flagged (#1576 Q6), read
+    off ``stage.moment_angle_tests``; empty where none fired, no round passed
+    or the check did not run."""
+    tests = getattr(stage, "moment_angle_tests", None) or []
+    passed = next((t for t in tests if t.zeroed), None)
+    if passed is None:
+        return {}
+    return {c.site: c for c in (passed.flat_rotation or []) if c.fired}
+
+
 def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
-         structure, esd, flat_axes, turned) -> MomentEvidence:
+         structure, esd, flat_axes, turned, conditional=None) -> MomentEvidence:
     from ..crystallography.magnetic.moments import (
         DOF_NAMES,
         moment_from_dofs,
@@ -645,6 +795,21 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
                     f"pattern to the flat-direction floor, so the polar "
                     f"angle's esd is *not* the esd of the angle to the axis "
                     f"({psi:.2f}° at the answer)")
+    elif site in (conditional or {}):
+        # #1576 Q6: the flat rotation was left free by the caller, so the
+        # stationary-angle test's point is not a symmetry direction; read
+        # off the round's own record, in the shape of the "held where the
+        # stage found it" branch above
+        check = conditional[site]
+        psi = math.degrees(math.asin(min(max(check.sin_psi, 0.0), 1.0)))
+        note = (f"the powder average does not determine the rotation of the "
+                f"moment about {_axis_text(check.axis)} (crystal axes) on this "
+                f"site, and the fit left it free as the caller set the angles, "
+                f"so the angle the stationary-angle test left out ended where "
+                f"sliding along that rotation stops, {psi:.2f}° from the axis, "
+                f"not at a direction the symmetry fixes; its interval and the "
+                f"modulus's are conditional on that choice "
+                f"(MOMENT_ANGLE_FLAT_ROTATION)")
     elif unmeasured:
         note = (f"the powder average does not determine "
                 f"{', '.join(unmeasured)} on this site; "
@@ -1054,7 +1219,7 @@ def magnetic_width_findings(model, values, *, esds=None, free=(),
 _SHIFT_STEP_FWHM = 1e-4
 
 
-def _line_profile(model, cp, comps, rows, sl: float, hl: float,
+def _line_profile(model, values, cp, comps, rows, sl: float, hl: float,
                   shift: float = 0.0):
     """``(i0, y)``: the drawn counts of the reflections ``rows`` together,
     every component, on the union of their frozen windows (primary line).
@@ -1067,12 +1232,18 @@ def _line_profile(model, cp, comps, rows, sl: float, hl: float,
     for component, peaks in comps:
         pos, gamma, eta, inten = peaks[0]
         win = cp.win if component == 0 else cp.win_mag
+        # a live monochromator box or instrument tail is drawn at the
+        # unshifted position, the kernel the fit drew (WP-2324, WP-2351)
+        boxes = model.box_widths(values, peaks)
+        tails = model.tail_extents(values, peaks)
         for k in rows:
             if not (np.isfinite(pos[k]) and inten[k] > 0.0):
                 continue
             prof = model._reflection_profile(
                 cp, 0, k, float(pos[k]) + shift, gamma[k], eta[k], sl, hl,
-                component=component)
+                component=component,
+                box=None if boxes is None else boxes[0][k],
+                tail=None if tails is None else tails[0][k])
             if prof is None:
                 continue
             spans.append((int(win[0, k, 0]),
@@ -1140,7 +1311,7 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
         reach = MAGNETIC_WIDTH_TAIL_FWHM * w
         if centre - reach < lo or centre + reach > hi:
             continue
-        drawn = _line_profile(model, cp, comps, g, sl, hl)
+        drawn = _line_profile(model, values, cp, comps, g, sl, hl)
         if drawn is None:
             continue
         i0, y = drawn
@@ -1148,8 +1319,8 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
             continue
         h = _SHIFT_STEP_FWHM * w
         # the windows are frozen, so both shifted profiles start at i0
-        up = _line_profile(model, cp, comps, g, sl, hl, shift=h)[1]
-        dn = _line_profile(model, cp, comps, g, sl, hl, shift=-h)[1]
+        up = _line_profile(model, values, cp, comps, g, sl, hl, shift=h)[1]
+        dn = _line_profile(model, values, cp, comps, g, sl, hl, shift=-h)[1]
         lines.append({"phase": ip, "pos": centre, "fwhm": w,
                       "frac": float(np.average(frac[g], weights=inten[g])),
                       "i0": i0, "y": y, "dy": (up - dn) / (2.0 * h),
@@ -1168,7 +1339,11 @@ def _solve_shifts(tt: np.ndarray, r: np.ndarray, sigma: np.ndarray,
     line would otherwise leak into its shift.  Only the shift coefficients
     are reported, each with its counting-noise esd and no serial-correlation
     factor, since that factor is measured on the residual holding the misfit
-    under test.  A singular block is solved one line at a time.
+    under test.  A singular block is solved one line at a time, and so is a
+    near-singular one: two near-coincident lines of different phases give a
+    block ``inv`` returns without raising, with a covariance diagonal that is
+    not positive, and the filter on it would otherwise drop a line unseen
+    (a nuclear impurity line under a magnetic one among them).
     """
     chan = np.nonzero((tt >= lo) & (tt <= hi))[0]
     if not len(chan):
@@ -1189,6 +1364,12 @@ def _solve_shifts(tt: np.ndarray, r: np.ndarray, sigma: np.ndarray,
         a = np.column_stack([column(ln, key) for ln in lines
                              for key in ("dy", "y")])
         cov = np.linalg.inv(a.T @ a)
+        diag = np.diag(cov)
+        if len(lines) > 1 and not np.all(np.isfinite(diag) & (diag > 0.0)):
+            # near-singular without raising: two lines of different phases
+            # nearly coincide, and the filter below would drop one of them
+            # with no word (#1493 review, follow-up 6)
+            raise np.linalg.LinAlgError("near-singular block")
         coef = cov @ (a.T @ b)
         return [(ln, float(coef[2 * i]), float(cov[2 * i, 2 * i]))
                 for i, ln in enumerate(lines)]
@@ -1244,9 +1425,14 @@ def _cot_through(lines):
 
     Weighted least squares on the lines' own esds, with no intercept: the
     question is how a shift that is largest at the lowest line carries to
-    the next one, and cot 2θ is the shape issue #1090 measured on Ba₂FeSbSe₅
-    (about −50 mdeg at 9.35°, falling to a few mdeg by 21-22°).  It is a
-    reporting shape, not a model of the instrument.
+    the next one.  cot 2θ is the small-aperture shape of the axial-divergence
+    model rietx draws (Finger, Cox & Jephcoat, 1994, *J. Appl. Cryst.* **27**,
+    892): a ray at ξ = u/L lands at 2φ with cos 2φ = cos 2θ·√(1 + ξ²)
+    (:mod:`rietx.model.profiles.fcj`), which is ½ξ²·cot 2θ below 2θ to first
+    order, so every point of the smear, and any shift it makes, scales as
+    cot 2θ while the smear is small.  It is also the shape issue #1090
+    measured on Ba₂FeSbSe₅ (about −50 mdeg at 9.35°, falling to a few mdeg
+    by 21-22°).  It is a reporting shape, not a model of the instrument.
     """
     c = np.array([1.0 / math.tan(math.radians(ln[1])) for ln in lines])
     s = np.array([ln[4] for ln in lines])
@@ -1262,7 +1448,9 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     """``LOW_ANGLE_ASYMMETRY_UNCALIBRATED`` — the lowest lines are magnetic.
 
     On a constant-wavelength pattern the axial-divergence asymmetry is
-    largest at low angle, and the lines there are the ones that say how much
+    largest at low angle (Finger, Cox & Jephcoat, 1994, *J. Appl. Cryst.*
+    **27**, 892; the cot 2θ shape of :func:`_cot_through`), and the lines
+    there are the ones that say how much
     of it the instrument has.  When every line the data sees below some angle
     is **magnetic-only**, nothing in this sample checks that number: a
     magnetic line's shape carries the moment's form factor and any magnetic
@@ -1277,7 +1465,9 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     magnetic fraction at or above 1 − :data:`~.schemas.MAGNETIC_WIDTH_PURITY`)
     below the lowest seen nuclear-only line of any phase (a fraction at or
     below it: WP-1343's control side), or with no nuclear-only line seen at
-    all.  A half-magnetic line neither fires it nor silences it.  **What it says is arithmetic**:
+    all.  A half-magnetic line neither fires it nor silences it; one below
+    the anchor is partly nuclear, so the message names it rather than say no
+    nuclear line lies there.  **What it says is arithmetic**:
     each such line's position shift with its counting-noise esd
     (:func:`_line_shifts`), the shift at the first line that could check it,
     and what a cot 2θ shape through the magnetic-only lines predicts there
@@ -1290,9 +1480,13 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     ``y_calc`` is the drawn
     pattern where the caller already holds it.
 
-    ``moving`` is every path the fit could move (``ParameterTable.moving_paths``:
-    the free ones *and* their ties, so both halves of a tied S/L = H/L read
-    as refined): the closing sentence and the
+    ``moving`` is every path the answer stage could move (that stage's
+    ``ParameterTable.moving_paths``: the free ones *and* their ties, so both
+    halves of a tied S/L = H/L read as refined).  It is the answer stage's
+    alone, so a plan that freed the apertures in an earlier stage and held
+    them in the last would print "held at"; under cumulative staging no
+    shipped preset does this (#1493 review, round 2).  The closing sentence
+    and the
     suggestion branch three ways on the axial apertures — held at 0 (nothing
     was set), **refined in this fit** (then on these lines, since nothing
     below them is nuclear-only; "refined to 0" where one ended on its bound),
@@ -1337,6 +1531,11 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     if not low:
         return out
     anchor = lines[first] if first < len(lines) else None
+    # half-magnetic lines below the anchor are partly nuclear, so the message
+    # names them rather than deny a nuclear line is there (#1493 review,
+    # follow-up 5); they still neither anchor nor fire
+    mixed = [ln for ln in lines[:first]
+             if MAGNETIC_WIDTH_PURITY < ln[3] < 1.0 - MAGNETIC_WIDTH_PURITY]
     sl = float(values["instrument.geometry.axial_sl"])
     hl = float(values["instrument.geometry.axial_hl"])
     phases = sorted({ln[0] for ln in low})
@@ -1354,26 +1553,42 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     owner = (f"phase {phases[0]}" if len(phases) == 1
              else "phases " + ", ".join(str(p) for p in phases))
     message = (
-        f"No nuclear line the data sees lies {where_from}, where "
+        f"No nuclear-only line the data sees lies {where_from}, where "
         f"{len(low)} magnetic-only line{' of ' if one else 's of '}{owner} "
         f"{'does' if one else 'do'}, so the axial asymmetry is not "
-        f"determinable from this sample's nuclear lines where it is largest. "
+        f"determinable from this sample's nuclear-only lines where it is "
+        f"largest. "
         f"The best-fit rigid {'position shift' if one else 'position shifts'} "
         f"of the drawn {'profile' if one else 'profiles'} "
         f"{'is' if one else 'are'} {shown}{more} "
         f"(negative: observed at lower angle).")
+    if mixed:
+        single = len(mixed) == 1
+        lead = ("A half-magnetic line also lies" if single
+                else f"{len(mixed)} half-magnetic lines also lie")
+        listed = ", ".join(
+            f"{ln[1]:.2f} deg {name(ln)}, {100 * ln[3]:.0f} % magnetic"
+            for ln in mixed[:4])
+        extra = "" if len(mixed) <= 4 else f" and {len(mixed) - 4} more"
+        message += (
+            f" {lead} there, partly nuclear: {listed}{extra}; "
+            f"{'its' if single else 'their'} shape also carries the moment, "
+            f"so {'it is' if single else 'they are'} neither the anchor nor "
+            f"listed.")
     if anchor is not None:
         message += (
-            f" The first nuclear line, at {anchor[1]:.2f} "
+            f" The first nuclear-only line, at {anchor[1]:.2f} "
             f"deg, sits {1e3 * anchor[4]:+.1f}({1e3 * anchor[5]:.1f}) mdeg.")
         shape = _cot_through(low)
         if shape is not None:
             cot = 1.0 / math.tan(math.radians(anchor[1]))
+            # an esd is a magnitude: cot 2theta turns negative above 90 deg,
+            # which flips the predicted value (rightly) but not its esd
             message += (
                 f" A cot 2theta shape through the magnetic-only line"
                 f"{'' if one else 's'} (shift = A cot 2theta, A = "
                 f"{1e3 * shape[0]:+.1f}({1e3 * shape[1]:.1f}) mdeg) predicts "
-                f"{1e3 * shape[0] * cot:+.1f}({1e3 * shape[1] * cot:.1f}) mdeg "
+                f"{1e3 * shape[0] * cot:+.1f}({1e3 * abs(shape[1] * cot):.1f}) mdeg "
                 f"there.")
     paths = ("instrument.geometry.axial_sl", "instrument.geometry.axial_hl")
     refined = [p in set(moving) for p in paths]

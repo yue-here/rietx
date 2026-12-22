@@ -60,6 +60,10 @@ red there too is not this PR's (the harness's standing-down rule). Otherwise
 **reproduce it locally first** — the job's own command, on main merged in —
 then fix, then show the same command passing.
 
+- **The slow run the handover started** (`nightly (branch)`, linked in the PR
+  body) sends no event and is not among the PR's checks. Read it at each event:
+  `gh run list --workflow nightly.yml --branch <branch>`. A red one is worked
+  like red CI, after checking main's newest slow run for the same test.
 - Before any push: ruff, the touched test files, and
   `tests/test_docs_consistency.py` when a planning file moved. The full suite
   is not a PR gate here and never runs for an event.
@@ -75,9 +79,10 @@ then fix, then show the same command passing.
 
 ### 3. Review comments
 
-The harness's rules hold as written; one addition. `/pr-review` is the
+The harness's rules hold as written; two additions. `/pr-review` is the
 maintainer's bench: a review it posts on this PR is a human-directed one, so
-its asks are this session's to answer on the thread.
+its asks are this session's to answer on the thread. A design call met in a
+thread goes through `docs/rulings.md`'s funnel before the answer.
 
 ## What a fix commit carries
 

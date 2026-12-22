@@ -84,6 +84,12 @@ def cos2_alpha(members: np.ndarray, axis: np.ndarray, gstar: np.ndarray
     the reciprocal metric tensor (International Tables B).  ``axis`` need not be
     normalised — cos²α is scale-invariant in it.  Guards a zero denominator
     (only 000, which never appears in a reflection list) to cos²α = 1.
+
+    The ratio is clamped to [0, 1], the range of a squared cosine.  A reflection
+    on the axis rounds to 1 + 2.2e-16 on some cells (an orthorhombic MoO₃ cell's
+    (001) and (100) multiples), and the March bracket r²·cos²α + sin²α/r then
+    goes negative below r ≈ 6e-6 (where 2.2e-16/r equals r²) and the factor is
+    NaN (WP-2018 C29, Q18).
     """
     xp = get_backend()
     h = xp.asarray(members, dtype=np.float64)
@@ -95,7 +101,8 @@ def cos2_alpha(members: np.ndarray, axis: np.ndarray, gstar: np.ndarray
     # cannot batch — the backend expands that one shape (backend/api.py)
     aa = xp.matmul(a, ga)                          # a · G* · a          0-d scalar
     denom = hh * aa
-    return xp.where(denom > 0.0, haa * haa / xp.where(denom > 0.0, denom, 1.0), 1.0)
+    c2 = xp.where(denom > 0.0, haa * haa / xp.where(denom > 0.0, denom, 1.0), 1.0)
+    return xp.clip(c2, 0.0, 1.0)
 
 
 def march_term(cos2: np.ndarray, r: float) -> np.ndarray:
@@ -187,7 +194,8 @@ def orbit_layout(orbits: list[np.ndarray]
 #: J. Appl. Cryst. 26, 525, Table I; Ahtee et al., 1989, J. Appl. Cryst. 22,
 #: 261).  GSAS-II's ``Bragg`` uses 90° instead, so its coefficients differ by
 #: P_l(0) (WP-1960 § Pinned by Task 1).  ``tests/test_texture.py`` holds the
-#: keys equal to ``Geometry.kind``'s members.
+#: keys equal to ``Geometry.kind``'s members but ``"unstated"``, which has no
+#: ψ to give: the compile refuses texture there (WP-2015).
 TEXTURE_SAMPLE_PSI_DEG = {
     "bragg_brentano": 0.0,
     "flat_plate_transmission": 90.0,

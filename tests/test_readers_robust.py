@@ -49,6 +49,7 @@ REAL_FIXTURES = [
     ("bruker_absorber.brml", "brml"),           # a zip of XML, 4.5 MB unread
     ("bruker_raw4_scrambled.raw", "bruker_raw"),  # binary TLV, one range, 7134 pts
     ("qarr/corundum.rd", "philips_rd"),    # Philips V3, 250-byte header, packed
+    ("gsas2_pbso4.gpx", "gsas2_gpx"),      # GSAS-II pickle stream, two histograms
     ("fullprof_ins0/MAB_1p6K.dat", "fullprof_ins0"),  # NULs in a header line, no zero count
 ]
 
@@ -81,11 +82,16 @@ REAL_FIXTURES = [
 #: vendored and truncated above, but **no V5 file exists anywhere**, and V5's
 #: header is 810 bytes against V3's 250 — so a cut lands at depths the V3 file
 #: cannot reach, and this arm is the only truncation coverage that version has.
+#: ``zip`` is the seventh: a plain zip of patterns has no real fixture that may
+#: be vendored (WP-1315, ``tests/data/README.md`` § Zip collections), and its
+#: members are *stored*, so a cut lands in GSAS text a sniff can read through
+#: the archive's bytes — the mis-dispatch the format was added to end.
 #: ``fullprof_ins8`` is the ``.uxd`` case: PSI's NAC8 standard is the one real
 #: file known, and PSI's terms allow non-commercial use only
 #: (``tests/data/README.md`` § PSI HRPT pattern files).
 SYNTHETIC_FIXTURES = ["uxd", "rasx", "brml", "raw4", "raw3", "raw2", "gsas_esd",
-                      "udf", "philips_v5", "fullprof_ins8"]
+                      "udf", "philips_v5", "hdf5", "hdf5_bare", "zip",
+                      "fullprof_ins8"]
 
 
 def _synthesize(kind: str, path: Path) -> Path:
@@ -105,6 +111,26 @@ def _synthesize(kind: str, path: Path) -> Path:
         write_raw4,
     )
 
+    if kind in ("hdf5", "hdf5_bare"):
+        # no archive file may ship (WP-1316), so both tiers are synthesized:
+        # a cut lands in the superblock, the object headers and the block
+        pytest.importorskip("h5py")
+        from tests.writers_hdf5 import reel, write_bare_hdf5, write_nexus
+
+        tt, block = reel(n_scans=6, n_points=400)
+        if kind == "hdf5":
+            return write_nexus(path, tt, block,
+                               series=("temperature",
+                                       [300.0 + 10 * i for i in range(6)], "K"))
+        return write_bare_hdf5(path, tt, block)
+    if kind == "zip":
+        import zipfile
+
+        from tests.test_reader_zip import fxye_text, write_zip_collection
+
+        return write_zip_collection(path, [("a/first.fxye", fxye_text(200)),
+                                           ("b/second.fxye", fxye_text(200))],
+                                    compression=zipfile.ZIP_STORED)
     if kind == "udf":
         return write_udf(path, [500 + i % 7 for i in range(400)])
     if kind == "fullprof_ins8":
@@ -168,6 +194,16 @@ def _synthesize(kind: str, path: Path) -> Path:
 CUTS = (0.0, 0.0005, 0.001, 0.002, 0.004, 0.008, 0.015, 0.03, 0.05, 0.08,
         0.12, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.999)
 
+#: The fixtures holding several scans, which a read must name one of (WP-2006,
+#: § Rulings 23).  Scan 0 is the one these tests have always exercised.
+_MULTISCAN = {"panalytical_mesh.xrdml", "gsas2_pbso4.gpx"}
+
+
+def _read_fixture(fixture, **kw):
+    if fixture in _MULTISCAN:
+        kw["scan"] = 0
+    return rx.read_pattern(DATA / fixture, **kw)
+
 
 def test_the_offsets_are_the_twenty_the_docstring_claims():
     assert len(CUTS) == 20 and CUTS == tuple(sorted(set(CUTS)))
@@ -179,7 +215,7 @@ def test_the_fixture_reads_whole_and_is_claimed_by_the_reader_named(fixture, rea
     would pass by asserting nothing."""
     path = DATA / fixture
     assert identify_format(path).name == reader
-    assert len(rx.read_pattern(path).two_theta) > 100
+    assert len(_read_fixture(fixture).two_theta) > 100
 
 
 @pytest.mark.parametrize("fixture,reader", REAL_FIXTURES)
@@ -758,7 +794,7 @@ _WP1332_CODES = {"GSAS_BANK_COMMENTED", "PATTERN_X_AXIS_IMPLAUSIBLE",
 def test_no_real_fixture_trips_a_check_on_what_its_reader_hands_back(
         fixture, _reader):
     found = []
-    rx.read_pattern(DATA / fixture, diagnostics=found)
+    _read_fixture(fixture, diagnostics=found)
     assert not {d.code for d in found} & _WP1332_CODES
 
 
@@ -775,8 +811,8 @@ _NF_BAD = (float("nan"), float("inf"), float("-inf"))
 #: from a start and a step has no ``x``.
 _NF_COLUMNS = {"xy": "xys", "chi": "xy", "gsas_fxye": "xys", "gsas_esd": "ys",
                "ras": "xy", "uxd": "xy", "xrdml": "y", "udf": "y", "rasx": "xy",
-               "brml": "xy", "pdcif": "xys", "fullprof_ins0": "y",
-               "fullprof_ins8": "ys"}
+               "brml": "xy", "pdcif": "xys", "hdf5": "xys", "gsas2_gpx": "xy",
+               "zip_collection": "xys", "fullprof_ins0": "y", "fullprof_ins8": "ys"}
 #: Bruker RAW stores float32 counts, and a non-finite one is its evidence that
 #: the stride is wrong: the reader refuses the file, and that refusal stays.
 _NF_REFUSED = {"raw4": "y", "raw3": "x"}
@@ -799,13 +835,18 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         write_xrdml,
         write_xy,
     )
-    from tests.writers_xrd import write_raw3, write_raw4
+    from tests.writers_xrd import write_gpx, write_raw3, write_raw4
 
     def put(seq, col):
         return [bad if (i == _NF_AT and col == column) else v
                 for i, v in enumerate(seq)]
 
     tt, y, s = put(_NF_TT, "x"), put(_NF_Y, "y"), put(_NF_S, "s")
+    if kind == "hdf5":
+        pytest.importorskip("h5py")
+        from tests.writers_hdf5 import write_nexus
+
+        return write_nexus(d / "a.nxs", tt, y, errors=s)
     if kind == "xy":
         return write_xy(d / "a.xye", tt, y, s)
     if kind == "chi":
@@ -835,6 +876,16 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         return _write_pdcif(d / "a.cif", {"_pd_meas_2theta_scan": tt,
                                           "_pd_meas_counts_total": y,
                                           "_pd_meas_counts_total_su": s})
+    if kind == "gsas2_gpx":
+        # the weight column is w = 1/σ²; a non-finite *weight* is its own test
+        # (test_projects_gsas2.py), since σ is derived from it, not stored
+        return write_gpx(d / "a.gpx", [dict(x=tt, y=y, w=[1.0 / v ** 2 for v in _NF_S])])
+    if kind == "zip_collection":
+        # one member, so the archive adds nothing to the reader's one report
+        from tests.test_reader_zip import write_zip_collection
+
+        member = write_xy(d / "a.xye", tt, y, s)
+        return write_zip_collection(d / "a.zip", [("a.xye", member.read_bytes())])
     if kind == "fullprof_ins0":
         body = "".join(" ".join(f"{v}" for v in y[i:i + 6]) + "\n"
                        for i in range(0, _NF_N, 6))
@@ -926,10 +977,74 @@ def test_separate_runs_are_named_three_at_a_time(tmp_path):
                           diagnostics=found)
     assert len(pat.intensity) == 14
     (d,) = found
-    assert d.where == ["10.200-10.300", "10.700-10.700", "11.100-11.100",
-                       "11.500-11.500", "11.800-11.800"]
+    # where names the runs the message names, and the message counts the rest
+    assert d.where == ["10.200-10.300", "10.700-10.700", "11.100-11.100"]
     assert d.message.endswith(
         "at 2θ 10.2-10.3°, 10.7°, 11.1°, and 2 more range(s).")
+
+
+#: A background-subtracted export of a few hundred points: every other point
+#: below zero, so each builder below meets one run (or line) per bad point.
+_LONG_N = 400
+_LONG_TT = [10.0 + 0.02 * i for i in range(_LONG_N)]
+
+
+def _long_cases(tmp_path):
+    """Each reader report whose list scales with the points, on a file that
+    gives it ``_LONG_N // 2`` runs or lines, with how many it counts."""
+    half = _LONG_N // 2
+    odd = range(1, _LONG_N, 2)
+    net = [-5.0 if i % 2 else 40.0 for i in range(_LONG_N)]
+    nan = [float("nan") if i % 2 else 40.0 for i in range(_LONG_N)]
+    zero_sig = [0.0 if i % 2 else 6.0 for i in range(_LONG_N)]
+    # a third of the rows write a σ the rest lack, so two columns win
+    third = range(1, _LONG_N, 3)
+    arity = "".join(f"{t} 40.0{' 6.0' if i in third else ''}\n"
+                    for i, t in enumerate(_LONG_TT))
+    text = "".join(f"{t} {'n/a' if i in odd else '40.0'}\n"
+                   for i, t in enumerate(_LONG_TT))
+    for name, body in (("arity.xy", arity), ("text.xy", text)):
+        (tmp_path / name).write_text(body, encoding="utf-8")
+    from tests.test_readers import write_xy
+    return [
+        ("PATTERN_INTENSITY_NOT_COUNTS",
+         write_xy(tmp_path / "net.xy", _LONG_TT, net), half),
+        ("PATTERN_ROWS_DROPPED",
+         write_xy(tmp_path / "nan.xy", _LONG_TT, nan), half),
+        ("PATTERN_SIGMA_NONPOSITIVE",
+         write_xy(tmp_path / "sig.xy", _LONG_TT, [40.0] * _LONG_N, zero_sig),
+         half),
+        ("PATTERN_ROWS_DROPPED", tmp_path / "arity.xy", len(third)),
+        ("PATTERN_ROWS_DROPPED", tmp_path / "text.xy", half - 1),
+    ]
+
+
+def test_a_long_where_names_what_the_message_names(tmp_path):
+    """WP-2373 (issue #2241): a background-subtracted export gave one
+    ``PATTERN_INTENSITY_NOT_COUNTS`` 12 814 ``where`` spans, a 191 000-character
+    ``at:`` line in every printed result.  Each builder whose list scales with
+    the points names :data:`~rietx.io.formats.base.NAMED_RUNS` runs or lines in
+    ``where``, the ones its message names, and counts the rest in the
+    message; ``value`` still counts every point or row."""
+    from rietx.io.formats.base import NAMED_RUNS
+
+    for code, path, n in _long_cases(tmp_path):
+        found = []
+        rx.read_pattern(path, diagnostics=found)
+        (d,) = [d for d in found if d.code == code]
+        assert d.value == float(n), (path.name, d.value)
+        assert len(d.where) == NAMED_RUNS, (path.name, d.where)
+        assert f"and {n - NAMED_RUNS} more" in d.message, (path.name, d.message)
+        # the named entries are the message's own, first to last
+        if d.where[0].startswith("line "):
+            assert all(f"{w}:" in d.message for w in d.where), d.message
+        else:
+            spans = [tuple(float(v) for v in w.split("-")) for w in d.where]
+            shown = ", ".join(f"{lo:g}-{hi:g}°" if lo != hi else f"{lo:g}°"
+                              for lo, hi in spans)
+            assert f"at 2θ {shown}, and" in d.message, (d.where, d.message)
+        # what prints is the same size whatever the file's length
+        assert len(str(d)) < 900, (path.name, len(str(d)))
 
 
 def test_a_descending_scan_drops_its_nan_row_before_it_is_reversed(tmp_path):
@@ -1136,7 +1251,7 @@ def test_a_column_with_no_positive_sigma_is_not_read(kind, tmp_path):
 @pytest.mark.parametrize("fixture,_reader", REAL_FIXTURES)
 def test_no_real_fixture_carries_a_nonpositive_sigma(fixture, _reader):
     found = []
-    rx.read_pattern(DATA / fixture, diagnostics=found)
+    _read_fixture(fixture, diagnostics=found)
     assert "PATTERN_SIGMA_NONPOSITIVE" not in {d.code for d in found}
 
 
@@ -1197,7 +1312,7 @@ _COUNTS_FIXTURES = [f for f in REAL_FIXTURES
 @pytest.mark.parametrize("fixture,_reader", _COUNTS_FIXTURES)
 def test_no_real_fixture_reads_as_not_counts(fixture, _reader):
     found = []
-    rx.read_pattern(DATA / fixture, diagnostics=found)
+    _read_fixture(fixture, diagnostics=found)
     assert "PATTERN_INTENSITY_NOT_COUNTS" not in {d.code for d in found}
 
 

@@ -126,8 +126,8 @@ the IUCr convention {cite}`schwarzenbach1989`.
 | TOPAS (Technical Reference, Version 9) | from the least-squares matrix, or by bootstrap, with no correlation factor described | `stderr_uncorrected` |
 | XND 1.42 | multiplied by Bérar's factor | `stderr` |
 
-GSAS-II multiplies the inverse normal matrix by GOF² (`GSASIIstrMain.py`,
-line 397, in 5.8.4, read on 2026-10-20), and GOF² is $\chi^2_{\mathrm{red}}$.
+GSAS-II multiplies the inverse normal matrix by GoF² (`GSASIIstrMain.py`,
+line 397, in 5.8.4, read on 2026-10-20), and GoF² is $\chi^2_{\mathrm{red}}$.
 It computes the Durbin-Watson statistic and applies no correlation factor.
 
 FullProf computes Bérar and Lelann's correction and leaves its own esds as they
@@ -210,6 +210,44 @@ The partials are the restraint derivative chain of {eq}`par-restraint`
 evaluated at $\sigma = w = 1$. A geometry row is a restraint row, so the two
 cannot drift apart, and the weight scale of {eq}`par-restraint-weight` is kept
 out of them for the same reason.
+
+(est-background-curve)=
+### The background curve of a Pawley fit
+
+The fitted background $y_b(2\theta)$ is a derived quantity too, one per channel.
+A Pawley fit reports its esd from the data rows of the Jacobian alone,
+
+```{math}
+:label: est-background
+
+\sigma_b(2\theta)^2 \;=\; f^2\, g^\top \mathrm{Cov}_d\, g,
+\qquad g_k = \frac{\partial y_b(2\theta)}{\partial \theta_k},
+\qquad \mathrm{Cov}_d = \chi^2_{\mathrm{red}} \left(J_d^\top J_d\right)^{-1},
+```
+
+{source}`rietx.optimize.background_band.background_esd`
+
+where $J_d$ holds the data rows and every free column, the Pawley intensities
+included, so the band is marginal over everything else that moves. $f$ and
+$\chi^2_{\mathrm{red}}$ are those of {eq}`est-cov`. The rows below the data are left out:
+the smoothness penalty of a P-spline background {cite}`eilers1996` and the
+Pawley restraint rows. The penalty is a prior, and kept it makes a fallen
+P-spline read as confident: on a simulated crowded pattern whose P-spline ended
+85 % below the truth, the esd with the penalty kept was 3.6 % of the background.
+
+The number is a precision: the spread the data allow the curve without the
+smoothness prior, scaled by $f$ and $\chi^2_{\mathrm{red}}$ as every esd is.
+Where those are near 1, for a Chebyshev background, it is how far the curve
+would move over a refit to fresh counting noise. For a P-spline it is larger than a
+refit's spread, since a refit keeps the prior. It is large where peak tails can
+stand in for the background. It does not say that the curve is right, and two failures pass it.
+A background the data fix in the wrong place reads small: on GSAS-II's PbSO₄
+lab X-ray tutorial pattern every Pawley background ends 16-17 % below the one
+two Rietveld codes agree on, at an esd of 4.5-6.3 % of the observed intensity
+with a Chebyshev background, about what healthy fits read. A background too stiff to follow the data reads
+small too, since the esd measures the freedom the curve was given. A channel
+that a direction the data do not fix reaches has no esd, as
+{eq}`est-derived`'s absent cases have none.
 
 ## A derived esd describes one basin
 
@@ -314,7 +352,9 @@ suite the Lorentzian $Y$ refines to 0 ± 0.0181. Its 95 % end lies at 0.0166,
 ## A moment angle at a direction the symmetry fixes
 
 A moment refines as a modulus and one or two angles. At a direction the site
-symmetry fixes, the pattern is even in each angle, so the angle's Jacobian
+symmetry fixes, or one the powder average cannot tell from its mirror image (a
+moment at 90° to a uniaxial structure's axis {cite}`shirane1959`), the pattern is even
+in each angle, so the angle's Jacobian
 column vanishes there while its curvature does not. The covariance of
 {eq}`est-cov` scales every column to unit norm before the pseudo-inverse. Beside
 such a direction the scaled column points wherever the solver happened to stop,
@@ -385,6 +425,27 @@ missed its minimum and the interval is withheld.
 
 {source}`rietx.strategy.parameter_interval.attach_stationary_intervals`
 
+A uniaxial powder cannot see a rotation of the moment about the unique axis
+$\mathbf{u}$ {cite}`shirane1959`. Where the caller leaves that rotation in the
+span of the free angles, a free angle's column also vanishes where its path
+touches the cone about $\mathbf{u}$, a point no symmetry fixes. So each passing
+round is checked at its point $\mathbf{s}$, one `FlatRotationCheck` per site in
+`MomentAngleTest.flat_rotation`: `FlatRotationCheck.axis` is $\mathbf{u}$ from
+the flat-moment hold's own probe, `FlatRotationCheck.sin_psi` is
+$\lvert \mathbf{u} \times \mathbf{s} \rvert$, and `FlatRotationCheck.overlap`
+is the length of the unit tangent $\mathbf{u} \times \mathbf{s} / \lvert
+\mathbf{u} \times \mathbf{s} \rvert$ projected on the span of the free
+columns' own tangents, each column's coefficients on the two angles times their
+tangents, so one column driving both angles adds one direction: 1 when both
+angles are free, 0 once the hold has turned the moment and held the azimuth.
+`FlatRotationCheck.fired` is the first above the stationary test's response
+floor with the second 1 to roundoff, and then
+`MOMENT_ANGLE_FLAT_ROTATION` replaces `MOMENT_ANGLE_STATIONARY`.
+`FlatRotationCheck.site` names the site and `FlatRotationCheck.angles` each
+angle's free column. No value, esd or interval moves.
+
+{source}`rietx.refine._flat_rotation_checks`
+
 ## A scale and a B the range cannot separate
 
 A uniform displacement parameter $B$ multiplies every reflection of a phase by
@@ -444,8 +505,11 @@ the scales and the span of the $b_j$, stacked over patterns.
 
 With $B$ held, the phase's weight fraction is conditional on it. At fixed
 intensity, an error $\delta B$ moves the fraction by the factor
-$\exp(2\,\delta B\,\bar{s}^2)$, which `SCALE_B_INSEPARABLE` quotes per Å². A
-pair above the floor is not held, and its esd is honest, however large.
+$\exp(2\,\delta B\,\bar{s}^2)$, which `SCALE_B_INSEPARABLE` quotes per Å². An
+absorption left undeclared on a capillary is such a $\delta B$, the shift of
+{eq}`corr-deltab`: with $B$ held, it lands on the phase's fraction rather than
+on its $B$. A pair above the floor is not held, and its esd is honest, however
+large.
 
 ### A combination of three or more
 

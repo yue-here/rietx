@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — task 1, the cached |T|, Angle 9, the shared covariance eigensolve, the complete sparse factor, cancel inside the constrained step, Angle 3 and the flipped-sign guesses done (a user's 41° Stephens Pawley fit 788-835 s on 2026-11-30, 16.4-18.4 s now, with WP-2317's cone fixes); Angles 0-2 superseded; the 3× target on the bench open, since that case crosses no row
+Milestone: unscheduled · Status: 🔄 2026-12-20 — the 120° bench runs 1.8-2.0× faster than before the WP; settled: measure the one number Angle 7 rests on before anything is built, then close at about 2× if it does not pay
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P2 2026-12-04 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 2.7-3.3 s of the user's 16.4-18.4 s Stephens fit
@@ -258,9 +258,12 @@ free swap under LM.
       `solver="trf"`'s wall on both. If real data never cross, re-rate this WP and
       say so. *Done 2026-11-27: one crossing in 32 real-data runs; the table is
       Context § Task 1's count.*
-- [ ] Measure main against the branch on `bigcell-pawley`, interleaved, one
+- [x] Measure main against the branch on `bigcell-pawley`, interleaved, one
       machine, min-max over at least three runs, plus one profiled run for the
-      split. *Measured 2026-11-27 on probe 1 at 2θ ≤ 120° for a form of
+      split. *Done 2026-12-12 (8th session): today's main against the tree
+      before this WP's first speed change, 7.61-8.29 s against
+      14.57-15.57 s at 120° and 2.64-3.23 s against 3.99-4.43 s at 90°; the
+      handover log has the split.* *Measured 2026-11-27 on probe 1 at 2θ ≤ 120° for a form of
       Angle 0 since withdrawn (the `bigcell-pawley` bench case is not on the
       tree yet): main 55.0-55.4 s, that branch 52.6-52.9 s, three runs each.
       The split is in the handover log. The cached |T| alone was not timed.*
@@ -313,10 +316,23 @@ free swap under LM.
       signs as the next guess. On the user's 41° Stephens fit the
       constrained step went from 7.0 s to 2.7-3.3 s and the fit from
       20.6-21.0 s to 16.4-18.4 s, bit-identical.*
+- [x] The box-only step on `bigcell-pawley-120` (the 6th session's Next 1):
+      Angle 4's superset half, for the complete factor. *Done 2026-12-09
+      (7th session): `bccg.projected_cg` solves a face inside the last
+      factored one through that factor and the held variables' Schur
+      complement (`bccg._FaceFactors`), refactoring where the CG through it
+      stalls. 1 072 sparse factorisations in 50 solves became 152, the same
+      active set in every solve, steps to 4e-11. The projected search reads
+      its trials off one H product, bit-identical, a quarter off the walk.
+      The handover log has the fit's numbers.*
 - [ ] Put angles 5-7 to the maintainer only if 0-4 miss the target, with the
       measured remainder and each one's Rule 1 kind.
 - [ ] Tests: the FAP.XRA and NAC Pawley protocols within their recorded envelope;
-      the bench case verified as R0 asks of the angle's kind.
+      the bench case verified as R0 asks of the angle's kind. *Open on
+      2026-12-12: both passed in the 7th session's full suite (2026-12-09),
+      and each angle was verified under R0 when it landed. The item gates
+      the final tree, and main has changed the Pawley path since (WP-2368's
+      background band), so it is re-run when the WP closes.*
 - [x] Angle 9 (R5 (b)): the merge, its detection tested on every Laue class
       against GSAS-II's identities, the exception for hkl-dependent models, the
       equal-F² restraint target, and the cascade (statistics, diagnostics,
@@ -357,6 +373,256 @@ free swap under LM.
   (variable projection, angle 7).
 
 ## Handover log
+
+### 2026-12-20 — settled: measure Angle 7's one number first, and close at about 2× if it fails (ghostshift runner, decision-funnel batch)
+
+The 2026-12-12 entry asked the maintainer whether to close at about 2× or to prototype Angle
+7. No trigger sends that choice to him: the 3× target and the checklist line "put angles 5-7
+to the maintainer" were written by Claude sessions, and speed against accuracy is Claude's
+under Rule 5, *Arithmetic accuracy*. Landing Angle 7 itself would still be brought, since it
+changes the method of every Pawley fit past 128 columns.
+
+- **Settled by Claude under the maintainer's instruction of 2026-11-27 (WP-2317: "speed as
+  fast as possible by any means necessary … leave room for exploring angles of attack"),
+  checked blind.** The next session measures one number before building anything: the cost
+  per evaluation of a warm-started bounded intensity solve (the observation the 2026-12-12
+  entry names as the one that would flip its pick). If it costs about one factorisation per
+  evaluation, Angle 7 is prototyped as a probe outside the default path. Otherwise the WP
+  closes at about 2×, with Angle 7 recorded as untried and why.
+- **The blind check changed the pick.** This session's author picked closing at about 2× at
+  once. The checker picked the scoped measurement, and its reason rested on a ruling the
+  author had weighed too lightly. The maintainer's bar is "as fast as possible", not 3×, so
+  missing 3× decides nothing, and his instruction asks for untried angles to stay open. By
+  the funnel's step 3 the author adopted the checker's pick. Alternatives weighed: close now
+  at about 2×; keep the WP open with no work scheduled.
+- **Next:** the measurement above, a fraction of a session.
+
+### 2026-12-12 (8th session) — the remainder measured: no regrouping reaches 3×, and the next step is the maintainer's (ghostshift runner; PR #2199)
+
+The large-cell Pawley bench now runs 1.8-2.0× faster than before this WP.
+This session measured what is left of the 120° fit and looked for a change
+that keeps the answer while cutting the time. None is worth taking. The
+covariance's eigensolve cannot be swapped for a cheaper factorisation,
+because the same eigensolve decides which parameters get no esd, and on
+this bench that verdict sits at rounding level. The other candidates would
+save under a tenth of the fit. Reaching 3× needs a change of method, and
+the only one left, profiling the intensities out of the step (Angle 7), is
+not estimated to get there either. So the WP asks the maintainer whether to
+close at about 2× or to build Angle 7 as a probe first. No code changed.
+
+*Measured* (macOS arm64, worktree `.venv` `[dev]`, compiled tier on; the
+machine was shared with other runners, load 5-65, so wall clock is loose).
+- **Whole fits**, today's main (eb3fca424) against the tree before this
+  WP's first speed change (9f3dd5542, main just before PR #1878),
+  interleaved, three rounds, through the suite lock, load 5-17:
+  - 120°: 14.57-15.57 s → 7.61-8.29 s, 1.8-2.0×.
+  - 90°: 3.99-4.43 s → 2.64-3.23 s, 1.2-1.7×.
+  - The answer moved for reasons outside this WP: Rwp 0.029987 → 0.029477
+    at 120° and 0.030882 → 0.030507 at 90°. Main has merged two weeks of
+    other work in between (WP-2368's Pawley background build among it), so
+    the ratio is main's, and this WP's share is the 7th session's and
+    earlier entries'.
+- **Split of the 120° fit**, one profiled run of 7.89 s (`cProfile`, under
+  the lock):
+
+  | part | time | calls |
+  |---|---|---|
+  | box step (`bccg.projected_cg`) | 2.5-2.9 s | 50 solves, 152 sparse factorisations |
+  | covariance `eigh` | 1.26 s | 8 at 1 575-1 583 columns |
+  | Jacobian | 0.94 s | 48 |
+  | sparse normal equations | 0.82 s | 42 (0.37 s numeric product, 0.27 s its symbolic phase) |
+  | equilibrated normal matrix, pseudo-inverse product | 0.31 s, 0.19 s | 8 each |
+
+  The 8 eigensolves are 6 covariance solves over the 5 stages (two at
+  1 583 and two at 1 579 columns) and 2 of the background band's esd
+  (`background_band.background_esd`, data rows alone, so a different
+  matrix). Which solve the sixth covariance is was not traced.
+- **The covariance matrices.** The 8 equilibrated normal matrices, captured
+  from the fit, have condition numbers 3.3e10 to 1.6e15. The last
+  covariance's matrix, and the last background band's, each has one
+  eigenvalue cut, 1.7e-14 against a cut of 2.55e-14
+  (`PINV_RCOND`·|λ|max), so the discard verdict on this bench sits within a
+  factor of 1.5 of rounding.
+  - A dense Cholesky inverse is 5-8× cheaper than `eigh` plus the
+    pseudo-inverse. It differs from it by 4e-7 to 8e-4 relative in an esd.
+    Its backward error, about n·ε·‖E‖ ≈ 1e-11, is far above the cut, so a
+    factor that succeeds cannot show that no eigenvalue lies under it.
+  - `eigvalsh` first, then Cholesky where nothing is cut, keeps every
+    verdict on these 8 matrices. It costs 0.35-0.65 s against 0.55-0.90 s
+    for `eigh` at load 20, and adds an `eigvalsh` where a direction is cut.
+    Scaled to the profiled run that saves about 0.2-0.3 s, 3 % of the fit,
+    and moves every fit's esds at rounding level.
+- **Active sets between box-step solves.** Of the 1 569 intensities,
+  476-782 sit on their zero floor in a solve. Consecutive solves change a
+  median 24 of them (0 to 675), and only 5 of 46 change none. This is the
+  measurement behind Angle 7's estimate below.
+
+*The question for the maintainer* (also in the PR body).
+1. **Source.** WP-2315's checklist item "Put angles 5-7 to the maintainer
+   only if 0-4 miss the target", written by a Claude session; the 7th
+   session's Next 2. This session (a ghostshift runner) did the measuring.
+2. **The decision.** Close WP-2315 at about 2× on the large-cell Pawley
+   bench, or first build Angle 7 as a probe to measure. The trigger is the
+   WP's own: the target is missed, and Angle 7 changes the method of every
+   Pawley fit past 128 columns.
+3. **Why it matters.** A Pawley fit refines one intensity per reflection
+   beside the cell and profile. On a large cell that is about 1 600
+   intensities, and each least-squares step solves for all of them with
+   their zero floor held. The WP's target was a fit 3× faster than before.
+   Angles 0-4 (cheaper solves of the same step) reached 1.8-2.0×. What
+   remains is spread over the box step (about a third), the covariance (a
+   sixth), the Jacobian and the normal equations (a ninth each). If we
+   choose badly, a person fitting a large cell waits about 8 s where 5 s
+   was hoped for, or a session is spent on a method change that does not
+   pay. Importance: minor.
+4. **Aim.** Speed for people fitting large cells in Pawley mode, the
+   structure-free method rietx leads with (Rule 5), at the other codes'
+   accuracy.
+5. **Options.**
+   - (a) Close at about 2×. Optionally take two small regroupings first:
+     reuse the sparse normal matrix's symbolic structure for a stage, and
+     write the intensity columns straight into it. Estimated 0.5-0.8 s
+     (6-10 %), every large Pawley fit moving at rounding level. Reversible.
+   - (b) Build Angle 7 as a probe outside the default path, then bring the
+     method change with numbers. Angle 7 is variable projection: least
+     squares over the cell and profile only, with the intensities solved
+     (bounded at zero) inside every residual evaluation. About one session.
+     Nothing changes for users until a second decision.
+   - (c) Do nothing: the WP stays open with no next step.
+   - Dropped: Angles 5 and 6 act only when a step crosses a width row, and
+     this bench crosses none (Angle 6 was dropped on 2026-11-28).
+6. **Practice.** Not checked for this decision. From recall, labelled so:
+   TOPAS, GSAS-II and FullProf refine Pawley or Le Bail intensities jointly
+   or by Le Bail's iteration. None is known to profile them out. The
+   project's own record says profiling out a linear block cannot save an
+   evaluation and buys a smaller step, and that a bounded block loses even
+   that once a bound is active (root CLAUDE.md invariant, WP-1125).
+7. **Recommendation.** (a), without the two regroupings. Lean. The crux is
+   whether Angle 7 removes the box step's cost or moves it. With 476-782
+   intensities on their floor and a median 24 changing between solves, each
+   evaluation under Angle 7 would walk a similar active set, so the bounded
+   solve's 2.5-2.9 s moves into the evaluations rather than going. Angle 7
+   would remove the normal equations and part of the Jacobian, about 1.2 s.
+   That gives an estimated 6.5 s, about 2.3×, which is not measured. The
+   regroupings buy under a tenth and re-pin goldens for it. (b) loses on
+   that estimate. One observation would flip the pick: a probe showing that
+   a warm-started bounded intensity solve costs about one factorisation per
+   evaluation, which would put Angle 7 near 3×.
+
+*Settled by Claude* (blind check: agreed on S1 and S3, and leaned the
+other way on S2, which therefore joins the question above as option (a)'s
+variant).
+- S1. The covariance keeps its `eigh`. Grounds: measurement and R0 (a
+  regrouping must keep the reported verdict, and a Cholesky inverse cannot
+  certify the cut). Alternatives: Cholesky with an `eigh` fallback; the
+  measured `eigvalsh`-then-Cholesky route (about 3 % of the fit, every
+  fit's esds moving at rounding level); another eigen driver.
+- S3. The Tests item stays open. Grounds: it gates the final tree, and main
+  has changed the Pawley path since the 7th session's full suite.
+  Alternative: tick it on the 12-09 run.
+
+*Gates.* No code changed, so no test suite ran (root CLAUDE.md: the full
+suite only where a change could move a measured number). The nightly full
+job has been red since 2026-12-09 on setup errors in unrelated tests, so it
+does not confirm the Tests item either.
+
+*Next.*
+1. The maintainer's answer to the question above.
+2. On (a): re-run the FAP.XRA and NAC Pawley acceptance on the final tree,
+   tick the Tests item, close the WP, and move its narrative to the release
+   record. On (b): a probe of Angle 7 on `bigcell-pawley-120`, starting
+   with the warm-started intensity solve's cost per evaluation.
+
+### 2026-12-09 (7th session) — the box step reuses its factor across faces (ghostshift runner; PR #2139; handover finished by a second runner)
+
+On the large-cell bench, which never crosses a width row, half the fit was
+the ordinary bounded step. That step finds which intensities sit on their
+zero floor by walking from face to face, and it refactored the whole free
+intensity block at every face, though each face fixes only one or two
+intensities. A face inside the last factored one is now solved through
+that factor plus a small correction for the intensities it holds. The
+step's line search also stopped paying a full matrix product per trial.
+The walk visits the same faces and returns the same steps to rounding. The
+120° bench fit went from 14.7-15.4 s to 7.7-8.0 s, with its answer unchanged
+to 2.5e-7 esd. The 3× target is still missed. What remains lies mostly
+outside the step: the covariance eigensolve, the Jacobian and the normal
+equations.
+
+*Done* (commits 8d862f7b3, add39aabd, 884e8093f).
+- `bccg._FaceFactors` / `bccg._Restricted`: a face whose free set the last
+  factorisation covered is solved through it and the held variables' Schur
+  complement (Gill, Murray, Saunders & Wright 1990). A shifted factor is
+  never reused. A reused factor whose CG misses its floor within
+  `_RESTRICTED_PRODUCTS` (10, tier 1, audit row), or meets a flat
+  direction, is dropped and the face refactored in place.
+- `bccg._projected_search`: each Armijo trial's sᵀHs comes from one H·w and
+  H's block on the variables clipped at β = 1.
+- Tests in `tests/test_bccg.py` (6 added, 8 cases): the restricted solve
+  against the face's own factor, reuse against refactoring every face,
+  a cap of 0, caps 5 and 40 at λ = 1e-6 and 0, a shifted factor, and the
+  search against a per-trial product.
+
+*Measured* (macOS arm64, `[dev]`, compiled tier on; machine shared with
+other runners, load 8-20, so wall clock is loose).
+- The 50 captured box-step solves of `bigcell-pawley-120`: 1 072 sparse
+  factorisations → 152, the same active set in every solve, steps to 4e-11
+  of their largest component. Caps 3, 5, 10, 20, 40: 174, 157, 152, 151,
+  148 factorisations. The search change was bit-identical there, and the
+  walk took 6.20 s against 8.22 s (two interleaved passes).
+- Whole fits, main (archive of 96cd174eb) and branch interleaved, three
+  rounds: 90° 3.72-4.86 s → 2.67-2.93 s; 120° 14.67-31.13 s → 7.65-17.73 s
+  (the two unloaded rounds: 14.67, 15.44 → 7.65, 8.02). Same iterations
+  per stage, Rwp equal to 10 digits, the 15 refined parameters within
+  2.5e-7 esd, esds within 8e-8 relative.
+- Remainder of the 120° fit (one profiled run): box step ~3 s, covariance
+  `eigh` ~1.1 s (12 dense calls at 1 583 columns), Jacobian ~1 s, normal
+  equations ~0.9 s, residual evaluations the rest.
+
+*Tried and dropped.* The 6th session's flipped-sign guesses on the box step
+settled 28 of 50 solves; 22 oscillated to the cap (an overlapping-peak
+block is not an M-matrix), 1 284 factorisations. Bertsekas's projected
+Newton: 1 266, 12 unsettled at 60 iterations.
+
+*Review.* `/code-review high --fix`: five findings, all fixed (a budget stop
+no longer discards its face's direction; a failed reuse refactors in place;
+CSR slicing; two docstrings now say what is exact and what is to rounding).
+Generality judge: the cap row and the fallback chain **weak** (the row
+claimed both solves exact to rounding; a stall through a reused factor was
+accepted). Fixed: the row reworded, a stall refactors,
+`test_the_reuse_cap_moves_cost_alone` added. The search **holds**; its open
+gap is a hypothesis: cancellation when a trial is clipped to |w|/|s| ≥ 1e5,
+untested. The judge's other evidence ask is the FAP.XRA and NAC Pawley
+acceptance runs, which the full suite covers.
+
+*Settled by Claude* (blind check agreed on A-D, refined E): A, verified
+under R0 as the same problem regrouped (alternative: a change of method);
+B, the cap at 10, tier 1 (alternative: 20, or tier 3); C, keep the search
+change (alternative: drop); D, drop both active-set alternatives;
+E, angles 5-7 are not brought now. Angles 5-6 act only on crossings, which
+the bench has none of. Angle 7 (profiling out the intensities) is the
+remaining change-of-method angle and would cut the step and the normal
+equations. Brief it only after the R0 moves on the covariance and the
+Jacobian, and check it against "changes what a default does for every user".
+
+*Gates* (a second runner, same day; worktree `.venv` `[dev]`, macOS
+arm64).
+- Fast selection on 884e8093f: 17 419 passed, 497 skipped, 31 xfailed.
+  The six added tests cost 0.27 s together (`tests.added_test_times`).
+- Full suite on origin/main (a8988d7b0) merged in, through `serial.py`:
+  18 566 passed, 509 skipped, 49 xfailed, 1 xpassed, 46 min. The NAC
+  Pawley acceptance (both tiers) and FAP's Pawley-past-the-BVLS-cut test
+  passed. An earlier run is not quoted: it overlapped a broken shared
+  matplotlib font cache, and its 23 errors were the manual build's 300 s
+  runaway guard.
+- `tests.reader_output`: exit 0, printout unchanged. CI's lint steps,
+  Vale included: clean, Vale 0 errors (its warnings are on pages this
+  branch does not touch). Audit delta: one row added, tier 1.
+
+*Next.*
+1. The covariance `eigh` on a Pawley block (1.1 s of the 120° fit), then
+   the Jacobian and the normal equations, each under R0.
+2. Brief Angle 7 (profiling out the intensities) to the maintainer only
+   after those, as a change of method.
 
 ### 2026-12-04 (6th session) — a failed block pass takes its flipped signs as the next guess (ghostshift runner; PR #2001)
 

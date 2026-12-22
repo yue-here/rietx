@@ -153,6 +153,13 @@ output, so its wording goes to the maintainer before merge.
     Mantid first. The HDF5 magic (`\x89HDF\r\n\x1a\n` at offset 0) identifies
     the file without h5py, so this needs no new dependency. Its text is
     reader output, so its wording goes to the maintainer before merge.
+    *Premise moved 2026-12-13, from WP-1316 (PR #1607 merged as `d8f4ad502`):* a file
+    opening with the HDF5 magic now dispatches to `io/formats/hdf5.py`, not to the
+    "looks binary" refusal. Without h5py it is refused naming h5py and the `hdf5` extra.
+    With h5py it is searched for a reel. Neither path names focusing, so the named
+    refusal now belongs in that reader. WP-1316's `### Inherited` holds the same item.
+    *Owner moved 2026-12-19, from WP-1316 (closed):* the named refusal is a task in WP-2394,
+    which now owns the HDF5 reader.
   The same ruling settles issue #113's part (c), a resonance correction at
   raw-TOF level. Only pre-rebinning data could use it, and rietx never sees
   that data.
