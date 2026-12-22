@@ -767,7 +767,7 @@ class MagneticSolution:
                 f"{abs(best.magnitude):.3f} ± "
                 + ("-" if best.esd is None else f"{best.esd:.3f}")
                 + ("" if best.supported else " (unsupported)")
-                + (" (tied)" if self._tied_site(trial, best.label, ties) else ""))
+                + (" (not unique)" if self._tied_site(trial, best.label, ties) else ""))
             rows.append("  ".join(str(v).ljust(w) for v, w in zip(
                 (trial.class_index, trial.bns_number,
                  f"{trial.irrep}{trial.direction}", trial.site,
@@ -1822,7 +1822,8 @@ def _distinct_minima(ranked) -> tuple[MomentMinimum, ...]:
 
 def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
                 n_effective: float | None,
-                tie_width: float) -> Diagnostic | None:
+                tie_width: float,
+                degenerate: Sequence[Diagnostic] = ()) -> Diagnostic | None:
     """``MOMENT_MINIMA_TIED``: the assignments of one class's moduli within
     ``tie_width`` ΔBIC of its lowest minimum, reported as a set and none picked
     (#1424), or ``None``.
@@ -1842,7 +1843,8 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
     are the parent's since k ≠ 0 splits one parent site into child atoms whose
     moduli are tied to one another.  A site differs by its esds
     (:func:`_site_agrees`, a moment at the floor counting as exact), and one
-    with no esd at either stop where the two sizes print differently.
+    with an esd at one stop only by that esd, and with none where the
+    difference does not print as 0.00.
 
     ``stops`` maps a start's name to its fitted structure and status.  Where
     exactly two parent sites differ, |m_a + m_b| and |m_a − m_b| are computed
@@ -1852,6 +1854,9 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
     two sites that tie for another reason need not.  They come without an esd,
     and the message says so: a direction the pattern barely determines moves
     them at every stop alike, most where the smaller of the two is near zero.
+    They are withheld where the two sites are one of the class's
+    ``MOMENT_PAIR_DEGENERATE`` pairs (``degenerate``), of which the pattern
+    measures the quadrature sum and nothing else.
     No claim is made that the list is complete, since only the places a start
     reached are on it.
     """
@@ -1877,10 +1882,17 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
     def differing(a, b) -> set[str]:
         """The labels whose |m| differs between two minima."""
         esd_a, esd_b, m_b = esds_of(a), esds_of(b), dict(b.moduli)
-        return {label for label, m in a.moduli if (
-            not _site_agrees(m, esd_a[label], m_b[label], esd_b[label])
-            if label in esd_a and label in esd_b
-            else f"{m:.2f}" != f"{m_b[label]:.2f}")}
+        out = set()
+        for label, m in a.moduli:
+            if label in esd_a and label in esd_b:
+                same = _site_agrees(m, esd_a[label], m_b[label], esd_b[label])
+            else:
+                esd = esd_a.get(label, esd_b.get(label, 0.0))
+                same = (round(abs(m - m_b[label]), 2) == 0
+                        or _site_agrees(m, esd, m_b[label], 0.0))
+            if not same:
+                out.add(label)
+        return out
 
     def owner_of(label) -> str:
         return _moment_owner(label, owners) or label
@@ -1939,12 +1951,18 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
         return tuple(moment_magnitude([x + sign * y for x, y in zip(m[a], m[b])],
                                       cell) for sign in (1, -1))
 
+    paths = {atom.label: f"phases.0.atoms.{j}.moment.dof0" for j, atom in
+             enumerate(stops[listed[0][0].starts[0]][0].phases[0].atoms)}
+    owner_at = {path: owner_of(label) for label, path in paths.items()}
+    quadrature = any({owner_at.get(path) for path in d.where} == set(differ)
+                     for d in degenerate)
+
     message = (f"{len(listed)} assignments of the moduli fit within the tie "
                f"width of {tie_width:.1f} BIC of the lowest: "
                + "; ".join(assignment(m, gap) for m, gap in listed) + ". ")
     a, b = [labels[0] for labels in differ.values()][:2]
     pairs = []
-    if len(differ) == 2 and all(one_modulus(m) for m, _gap in listed):
+    if len(differ) == 2 and not quadrature and all(one_modulus(m) for m, _gap in listed):
         pairs = [sum_and_difference(m, a, b) for m, _gap in listed]
         esds = [math.hypot(esds_of(m)[a], esds_of(m)[b]) for m, _gap in listed]
         if any(abs(x - y) > SOLVE_MINIMUM_MODULUS_SIGMA
@@ -1956,28 +1974,29 @@ def _minima_tie(minima, stops, owners: Sequence[str], n_points: int,
         plus, minus = (f"{min(x):.2f}" + (
             "" if f"{min(x):.2f}" == f"{max(x):.2f}" else f" to {max(x):.2f}")
             for x in zip(*pairs))
-        message += (f"They agree on the vector sum |m({a}) + m({b})| = "
+        message += (f"Within their esds they agree on the vector sum |m({a}) + m({b})| = "
                     f"{plus} and difference |m({a}) − m({b})| = {minus} μ_B, "
                     f"and the pattern does not determine either site's own "
-                    f"modulus. No esd is given for the sum and difference: a "
-                    f"tilt of either moment that the pattern barely sees "
-                    f"changes them. ")
+                    f"modulus: quote every assignment, never one alone. No esd "
+                    f"is given for the sum and difference; a tilt the pattern "
+                    f"barely sees changes them, and raises one near zero. ")
     else:
         message += (f"The pattern does not determine the moduli of "
-                    f"{', '.join(differ)}: quote all of them, never just "
-                    f"one. ")
+                    f"{', '.join(differ)}: quote every assignment, never "
+                    f"one alone. ")
+        if quadrature:
+            message += ("Their quadrature sum is determined, as "
+                        "MOMENT_PAIR_DEGENERATE gives it. ")
     n_stops = len(within) - len(listed)
     if n_stops:
         message += (f"MagneticTrial.minima holds {n_stops} more within the "
-                    f"width, not counted because it differs from a listed one "
-                    f"on fewer than two sites"
+                    f"width, not counted: on fewer than two sites different "
+                    f"from a listed one"
                     + (", the lowest among them. " if listed[0][0]
                        is not minima[0] else ". "))
     message += ("The trial's moments are the lowest place's, picked by χ² "
                 "alone. Only places a start reached are known; other "
                 "assignments may fit as well.")
-    paths = {atom.label: f"phases.0.atoms.{j}.moment.dof0" for j, atom in
-             enumerate(stops[listed[0][0].starts[0]][0].phases[0].atoms)}
     return Diagnostic(
         level="warning", code="MOMENT_MINIMA_TIED", message=message,
         where=[paths[label] for labels in differ.values() for label in labels],
@@ -2043,7 +2062,7 @@ def _moment_rows(ref, result, structure
 def _class_name(class_index: int, k) -> str:
     """``class N``, with the propagation vector when it is not Γ."""
     name = f"class {class_index}"
-    if any(Fraction(str(c)) != 0 for c in k):
+    if any(Fraction(str(c)) != 0 for c in k or ()):
         name += " (k = (" + ", ".join(str(c) for c in k) + "))"
     return name
 
@@ -2937,7 +2956,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                         f"four magnetic sites; untested beyond them")
                     tie = _minima_tie(
                         minima, stops, owners, int(result.statistics.n_points),
-                        reference_of[(kk, index)][6], tie_width)
+                        reference_of[(kk, index)][6], tie_width, pair_diag)
                     if tie is not None:
                         pair_diagnostics.extend(
                             _named_for_class((tie,), index, kk))

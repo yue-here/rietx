@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -147,7 +148,7 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
     printed = str(solution)
     assert tie.message in printed
     (row,) = [x for x in printed.splitlines() if x.startswith("0  ")]
-    assert " (tied)" in row, row
+    assert " (not unique)" in row, row
     for start in ("flat", "Mn1 only, then released", "Mn2 only, then released"):
         if any(entry.starts[0] == start for entry in winner.minima):
             assert repr(start) in tie.message
@@ -335,7 +336,7 @@ def test_two_sites_apart_in_biso_are_no_tie():
     assert not [d for d in solution.diagnostics if d.code == "MOMENT_MINIMA_TIED"
                 and d.message.startswith("class 0:")], solution.diagnostics
     (row,) = [x for x in str(solution).splitlines() if x.startswith("0  ")]
-    assert "(tied)" not in row, row
+    assert "(not unique)" not in row, row
     # the truth's assignment won, and any other place the starts stopped is
     # outside the tie width
     moduli = {row.label: row.magnitude for row in winner.moments}
@@ -343,7 +344,8 @@ def test_two_sites_apart_in_biso_are_no_tie():
 
 
 def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
-         cell=(5.74, 7.70, 5.54, 90.0, 90.0, 90.0), status="converged"):
+         cell=(5.74, 7.70, 5.54, 90.0, 90.0, 90.0), status="converged",
+         degenerate=()):
     """``_minima_tie`` at N_eff = 250 (N = 1000) on constructed places, each
     ``(start, chi2, {label: moment})`` with a moment a component along **a** or
     three components.  ``esd`` is every site's, a mapping by label, or a
@@ -369,7 +371,8 @@ def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
             atoms=[NS(label=k, moment=Moment.from_values(v, "Mn3+"))
                    for k, v in vectors.items()])
         stops[name] = (NS(phases=[phase]), status)
-    return _minima_tie(tuple(minima), stops, owners, 1000, 250.0, width)
+    return _minima_tie(tuple(minima), stops, owners, 1000, 250.0, width,
+                        degenerate)
 
 
 _TRUTH, _SWAP = {"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 0.7, "Mn2": 3.5}
@@ -444,6 +447,19 @@ def test_stops_of_one_assignment_are_not_counted_as_assignments():
         assert ("the lowest among them" in found.message) == (order[0] == "c")
 
 
+def test_a_degenerate_pair_is_quoted_no_sum_or_difference():
+    """Where ``MOMENT_PAIR_DEGENERATE`` says only the quadrature sum of the two
+    sites is determined, the tie row does not give their sum and difference."""
+    places = ("flat", 1000.0, _TRUTH), ("b", 1000.1, _SWAP)
+    pair = SimpleNamespace(where=_WHERE[:2])
+    found = _tie(*places, degenerate=(pair,))
+    assert "|m(" not in found.message
+    assert "quadrature sum is determined, as MOMENT_PAIR_DEGENERATE" in found.message
+    # a pair of other atoms says nothing about these two
+    other = SimpleNamespace(where=_WHERE[2:4])
+    assert "|m(Mn1) + m(Mn2)| = 4.20" in _tie(*places, degenerate=(other,)).message
+
+
 def test_a_swap_is_reported_where_a_site_has_no_esd():
     """Without an esd at a stop a site differs where its two sizes print
     differently: one size is no difference, a swap is.  A moment the fit removed
@@ -458,6 +474,13 @@ def test_a_swap_is_reported_where_a_site_has_no_esd():
         assert found.message.startswith("2 assignments")
         # with no esd there is nothing to judge agreement by
         assert "|m(" not in found.message
+    # two sizes 0.0002 apart either side of a rounding edge are one size, and
+    # an esd known at one stop is used
+    assert _tie(("flat", 1000.0, {"Mn1": 3.5049, "Mn2": 0.7049}),
+                ("b", 1000.0, {"Mn1": 3.5051, "Mn2": 0.7051}), esd=None) is None
+    assert _tie(("flat", 1000.0, {"Mn1": 3.50, "Mn2": 0.70}),
+                ("b", 1000.0, {"Mn1": 3.45, "Mn2": 0.75}),
+                esd=lambda m: 0.3 if round(m, 2) in (3.5, 0.7) else None) is None
     # one site carries the whole moment, whichever: the other is at the floor
     found = _tie(("flat", 1000.0, {"Mn1": 3.5, "Mn2": 0.0}),
                  ("b", 1000.0, {"Mn1": 0.0, "Mn2": 3.5}),
@@ -473,7 +496,7 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
     found = _tie(("flat", 1000.0, _TRUTH),
                  ("b", 1000.2, {"Mn1": 2.524, "Mn2": 2.524}))
     assert "|m(" not in found.message
-    assert "does not determine the moduli of Mn1, Mn2: quote all" in found.message
+    assert "does not determine the moduli of Mn1, Mn2: quote every" in found.message
     # two components that swap apart from each other: three assignments of
     # different sizes, one sum and one difference (3, 0, 0) ± (1, 0, 2)
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 2.0), "Mn2": (1.0, 0, 0)}),
@@ -485,7 +508,7 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
     # and never with an instruction to quote them: they carry no esd
     found = _tie(("flat", 1000.0, _TRUTH),
                  ("b", 1000.2, {"Mn1": 1.0, "Mn2": 3.5}), esd=0.2)
-    assert ("They agree on the vector sum |m(Mn1) + m(Mn2)| = 4.20 to 4.50 "
+    assert ("Within their esds they agree on the vector sum |m(Mn1) + m(Mn2)| = 4.20 to 4.50 "
             "and difference |m(Mn1) − m(Mn2)| = 2.50 to 2.80 μ_B" in found.message)
     assert "No esd is given" in found.message
     # two components that swap apart, as above
