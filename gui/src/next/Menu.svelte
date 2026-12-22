@@ -4,6 +4,10 @@
     id: string;
     label: string;
     disabled?: boolean;
+    /** greyed like a disabled row, yet the keyboard reaches it and a click
+     *  still chooses it, so its owner can refuse with the reason its `title`
+     *  gives (WAI-ARIA's menu pattern: an unavailable item stays focusable) */
+    dimmed?: boolean;
     /** a verb phrase, or why the row is disabled */
     title?: string;
     /** a checkbox row's state; a radio row is `checked` with `radio` set */
@@ -41,6 +45,19 @@
     }
     return out;
   }
+  /** Whether a group's heading takes a rule above it: every group but one
+   *  that opens the menu or already follows a separator, so the groups are
+   *  told apart by structure as a platform menu's sections are (Yue,
+   *  2026-12-18: "Can we use structural elements instead to separate them
+   *  out?"). */
+  export function ruledAbove(blocks: readonly MenuBlock[], i: number): boolean {
+    return i > 0 && blocks[i - 1] !== "-";
+  }
+  /** Whether a menu keeps a column for ticks. Every row keeps it where one row
+   *  can carry a tick, so the labels share an edge, and where a heading's rows
+   *  hang under it. A menu with neither has nothing to indent for. */
+  export const hasTicks = (list: readonly MenuLine[]): boolean =>
+    list.some((e) => e !== "-" && ("heading" in e || e.checked !== undefined));
   let menus = 0;
   /** Where the menu opens: `x` is its left edge, or its right edge under `align: "right"`. */
   export type MenuAt = { x: number; y: number; align?: "left" | "right" };
@@ -178,13 +195,13 @@
 
 <svelte:window onkeydowncapture={keydown} onpointerdowncapture={away} onresize={onclose} />
 
-<div class="rx-menu" role="menu" aria-label={label} bind:this={el} bind:offsetWidth={width}
+<div class="rx-menu" class:bare={!hasTicks(items)} role="menu" aria-label={label} bind:this={el} bind:offsetWidth={width}
   bind:offsetHeight={height} style="left: {left}px; top: {top}px">
   {@render rows(items, false)}
 </div>
 
 {#if subItems && subAt}
-  <div class="rx-menu sub" role="menu" aria-label={subLabel || label} bind:this={subEl} bind:offsetWidth={subWidth} bind:offsetHeight={subHeight}
+  <div class="rx-menu sub" class:bare={!hasTicks(subItems)} role="menu" aria-label={subLabel || label} bind:this={subEl} bind:offsetWidth={subWidth} bind:offsetHeight={subHeight}
     style="left: {subLeft}px; top: {subTop}px">
     {@render rows(subItems, true)}
   </div>
@@ -197,9 +214,10 @@
     {:else if "heading" in block}
       <!-- the heading names the group for a screen reader, and is no row. It is
            an h3 for the page's heading role, and hidden so it is read once,
-           as the group's name -->
+           as the group's name. A rule above it parts it from the group before -->
       <!-- svelte-ignore a11y_hidden -->
       <div class="group" role="group" aria-labelledby="{uid}-{inSub ? 's' : ''}{i}">
+        {#if ruledAbove(menuBlocks(list), i)}<div class="sep" aria-hidden="true"></div>{/if}
         <h3 class="heading" id="{uid}-{inSub ? 's' : ''}{i}" aria-hidden="true">{block.heading}</h3>
         {#each block.rows as entry (entry.id)}
           {@render row(entry, inSub)}
@@ -224,7 +242,8 @@
       <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
     </button>
   {:else}
-    <button class="pick item" disabled={entry.disabled} title={entry.title}
+    <button class="pick item" class:dim={entry.dimmed} disabled={entry.disabled} title={entry.title}
+      aria-disabled={entry.dimmed || undefined}
       role={entry.checked === undefined ? "menuitem"
         : entry.radio ? "menuitemradio" : "menuitemcheckbox"}
       aria-checked={entry.checked === undefined ? undefined : entry.checked}
@@ -264,19 +283,35 @@
     font-weight: 400;
   }
 
-  .item:hover:not(:disabled) {
+  .item:hover:not(:disabled):not(.dim) {
     background: var(--hover);
   }
 
-  .item:disabled {
+  .item:disabled,
+  .item.dim {
     color: var(--muted);
   }
 
-  /* the tick's column is kept on every row, so the labels share one edge */
+  /* a greyed row reads as a disabled one does (app.css's button:disabled),
+     so the menu has one grey */
+  .item.dim {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  /* the tick's column, on every row so the labels share one edge, or on none */
   .mark {
     flex: none;
     display: inline-flex;
     width: 16px;
+  }
+
+  .bare > .item {
+    padding-left: 10px;
+  }
+
+  .bare .mark {
+    display: none;
   }
 
   .mark svg {
@@ -323,13 +358,16 @@
 
   /* a group's heading: the page's heading role (`h3`, the words' size and
      the heading weight, which move with density; gui/STYLE.md § Type) in the
-     muted ink, its words on the labels' edge (the tick's column, 16px, and
-     the row's gap and padding, 6px each). It was the step below the words,
-     which no density moved (Yue, 2026-12-17: "I don't like the small text
-     for the plans and rietx preset headings") */
+     muted ink. It was the step below the words, which no density moved (Yue,
+     2026-12-17: "I don't like the small text for the plans and rietx preset
+     headings"). Weight alone did not part it from the rows (Yue, 2026-12-18:
+     "It's almost impossible to see the difference between the heading and the
+     actual plans"), so structure does: a rule above each group after the
+     first (`ruledAbove`), and the heading set out to the tick's column, the
+     row's own padding, so the rows hang under it */
   .heading {
     margin: 0;
-    padding: 6px 10px 2px 28px;
+    padding: 6px 10px 2px 6px;
     color: var(--muted);
     white-space: nowrap;
   }
