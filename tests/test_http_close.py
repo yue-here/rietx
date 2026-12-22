@@ -91,7 +91,7 @@ def test_every_request_handler_in_the_package_closes_this_way():
 
 
 def _one_request(monkeypatch, do_get=None):
-    """A server of one handler, its errors, and an event set when a handler has ended."""
+    """A server of one handler, its errors, and an event set when a request is over."""
     ended, errors = threading.Event(), []
 
     class Handler(_http.LingeringClose, http.server.BaseHTTPRequestHandler):
@@ -99,23 +99,25 @@ def _one_request(monkeypatch, do_get=None):
             if do_get is not None:
                 do_get(self)
 
-        def finish(self):
-            try:
-                super().finish()
-            finally:
-                ended.set()
-
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     monkeypatch.setattr(httpd, "handle_error", lambda *a: errors.append(a))
+    close = httpd.shutdown_request
+
+    def closed(request):  # socketserver's last act, after any handle_error
+        close(request)
+        ended.set()
+
+    monkeypatch.setattr(httpd, "shutdown_request", closed)
     threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02},
                      daemon=True).start()
     return httpd, ended, errors
 
 
 def test_a_client_that_left_prints_no_traceback(monkeypatch):
-    gone, wrote = threading.Event(), []
+    asked, gone, wrote = threading.Event(), threading.Event(), []
 
     def answer(handler):
+        asked.set()
         assert gone.wait(30)
         try:
             for _ in range(200):
@@ -128,7 +130,7 @@ def test_a_client_that_left_prints_no_traceback(monkeypatch):
     try:
         sock = socket.create_connection(httpd.server_address)
         sock.sendall(b"GET / HTTP/1.0\r\n\r\n")
-        time.sleep(GAP)
+        assert asked.wait(30)  # a reset that came first would discard the request
         # closing with a zero linger sends a reset; the struct is two shorts on Windows
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
                         struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0))
@@ -136,7 +138,6 @@ def test_a_client_that_left_prints_no_traceback(monkeypatch):
         gone.set()
         assert ended.wait(30)
         assert wrote and isinstance(wrote[0], _http.CLIENT_LEFT)
-        time.sleep(GAP)  # handle_error runs just after the handler ends
         assert not errors
     finally:
         httpd.shutdown()
