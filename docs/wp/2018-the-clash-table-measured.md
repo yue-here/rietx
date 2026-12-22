@@ -1006,7 +1006,7 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
-- **2026-12-22** (decision funnel, a ghostshift runner, docs only) — Where a caller's impossible
+- **2026-12-22** (decision funnel, PR #2468, a ghostshift runner, docs only) — Where a caller's impossible
   anisotropic-strain start is moved to is settled as PR #2269 builds it: the stage's own
   `strain_seed`, and `STRAIN_SEED_PPM` (1000 ppm) where the stage names none. The PR still waits
   on Yue's dated approval of its audit row.
