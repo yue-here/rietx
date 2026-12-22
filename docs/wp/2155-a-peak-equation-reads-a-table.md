@@ -148,8 +148,8 @@ B3 as XPASS, and `pytest -m today` still passes.
 ## Handover log
 
 - **2026-12-22** — The three names were probed on fresh agents, and nothing separates the
-  spellings. The names still wait on the maintainer (decision funnel, a ghostshift runner,
-  docs only).
+  spellings. The names still wait on the maintainer (decision funnel, PR #2468, a ghostshift
+  runner, docs only).
   - *Measured.* Four fresh Sonnet agents read a short script without the manual. Two saw
     `rx.Table1D` with `G(two_theta)`, and two saw `rx.LookupTable` with `table(G, two_theta)`.
     All four took G for the user's own table, gave the linearly interpolated value at a point
