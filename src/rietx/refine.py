@@ -4399,7 +4399,8 @@ class Refinement:
         :meth:`hold` words its own, so it takes them back instead, and passes
         ``record_unchanged=False``: a hold that changed nothing records no node.
         ``release`` also takes the rows out of what the last stage left free,
-        which the GUI's cleared box asks for: its ticks are that state.
+        which the GUI's cleared box asks for: its ticks are that state.  It
+        passes over a row set ``False``, which has a padlock and no box.
         """
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -4421,6 +4422,8 @@ class Refinement:
         matched = [e.path for e in table.entries
                    if any(fnmatch.fnmatchcase(e.path, g) for g in globs)]
         targets = [p for p in matched if table.takes_setting(p, user_ties)]
+        if release:
+            targets = [p for p in targets if table.setting(p) is not False]
         if vary is True:
             # a wildcard skips the box at zero, as a stage's glob does (WP-2324)
             targets = [p for p in targets
@@ -12429,9 +12432,11 @@ def _geometry_unstated_diagnostics(model: CompiledModel) -> list[Diagnostic]:
         message=("The instrument states no geometry, so no displacement, "
                  "transparency, capillary offset or absorption correction "
                  "was applied or refined."),
-        suggestion=("Set instrument.geometry.kind, or build the instrument "
-                    "with Instrument.bragg_brentano, "
-                    "Instrument.debye_scherrer or "
+        suggestion=("Set instrument.geometry.kind, which keeps the widths and "
+                    "axial divergence an instrument file gave; "
+                    "\"bragg_brentano\" needs geometry.goniometer_radius_mm set "
+                    "first. Or build the instrument with "
+                    "Instrument.bragg_brentano, Instrument.debye_scherrer or "
                     "Instrument.flat_plate_transmission."))]
 
 

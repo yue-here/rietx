@@ -912,9 +912,9 @@ the APS SVN host has since been intermittently behind a failover page.)
 | Established | Evidence |
 |---|---|
 | A `TIME_MAP` step table is written **before** the bank it feeds | `TIME_MAP10   703   71 TIME_MAP  50 CONLOG[0.30:0.0005]` opening the file, followed by 71 records of `(10I8)` |
-| A long table pushes the first `BANK` record **past the 4 kB sniff window** | first bank at byte **6068** — the sniff read only `head()`'s 4 kB, so the file was never claimed as `gsas` and fell to the `xy` catch-all |
+| A long table pushes the first `BANK` record **past the 4 kB sniff window** | first bank at byte **6068** — the sniff then read only 4 kB, so the file was never claimed as `gsas` and fell to the `xy` catch-all. `HEAD_BYTES` is 64 kB since WP-2006 and reaches it |
 | A real `TIME_MAP` bank writes **one coefficient** (the map number), not the CONS start/step pair | `BANK  1  7550  755 TIME_MAP   1 STD 00000000` — which is why a strict two-coefficient record regex cannot see it, and the bintype must be read off a **loose header match** before the layout parse |
-| The `TIME_MAP` token itself lands **inside** the first 4 kB | it opens the table — the shape gate the bounded 64 kB escalation fires on, so a random pattern never escalates |
+| The `TIME_MAP` token itself lands **inside** the first 4 kB | it opens the table. The escalation that once fired on it is gone, since the one 64 kB window reaches the bank |
 | What the miss cost before this round | `xy` read the 8-column fixed-format records as columns and refused with the wrong cause — "2θ does not run in one direction — 18002° → 12°" — a 2θ complaint about a file that has no 2θ axis, and only the misread column running backwards kept it from being a plausible wrong pattern |
 
 The synthetic fixture reproduces every row of that table by construction (the
@@ -1729,7 +1729,7 @@ drawn width of `y_calc − y_bkg` in `fit_profile.txt`:
 | `Itth_weights` | 1/σ² | `PatternData.sigma` = 1/√w | Confirmed against `easydiff/conversions.py:crop_and_sigma` |
 | `fit_range` | °2θ, **inclusive** both ends | `two_theta_limits` | Same source |
 | `Uiso` | Å² | `biso` = 8π²·Uiso | Direct |
-| Chebyshev coefficients | GSAS-II domain | count and `refine_flag` carried; **coefficients re-seeded** | The two codes scale the Chebyshev domain differently; carrying the numbers would be a wrong start dressed as a right one |
+| Chebyshev coefficients | GSAS-II `chebyschev-1`, T_n over the fitted range | count, `refine_flag` and curve carried, the coefficients **restated** on rietx's fitted range | GSAS-II's fitted range ends at `x[searchsorted(x, hi)]`, one channel past a limit between channels (`GSASIIstrMath.getPowderProfile`, 5.8.4); on DRX_33 the restated curve matches GSAS-II's `y_bkg` column to 0.0056 counts, the printed coefficients' rounding, where the unconverted numbers miss by 0.033 (WP-2006 Ruling 21) |
 
 ## Philips/PANalytical pattern formats (WP-1407)
 

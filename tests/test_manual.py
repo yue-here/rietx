@@ -95,11 +95,18 @@ def built_docs_tree(tmp_path_factory):
     return _build(DOCS_TREE, tmp_path_factory.mktemp("docs-tree") / "html")
 
 
+#: a runaway guard, never a timer (tests/CLAUDE.md § Budgets in tests).  The
+#: whole tree built in 134 s on a 12-core Windows desktop beside another suite
+#: (2026-12-22), and overran the old 300 s guard at load averages of 30 and up,
+#: erroring all 23 tests that read the build (WP-2413)
+BUILD_GUARD_S = 1800
+
+
 def _build(source: Path, out: Path):
     result = subprocess.run(
         [sys.executable, "-m", "sphinx", "-W", "-q", "-E", "-b", "html",
          str(source), str(out)],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, text=True, timeout=BUILD_GUARD_S,
     )
     return out, result
 

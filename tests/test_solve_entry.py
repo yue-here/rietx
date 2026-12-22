@@ -734,6 +734,25 @@ def test_a_mismatched_checkpoint_is_refused_by_name(acr, tmp_path):
                     checkpoint_every_s=5.0, total_budget_seconds=1e6), checkpoint=ck)
 
 
+def test_a_checkpoint_of_the_old_format_is_refused(acr, tmp_path):
+    """A ``/1`` file of this same package version, which a development install can
+    hold: its records lack each pattern's chi2 (WP-2345)."""
+    spec = _spec(seeds=(0,), control_seeds=(), sweeps=1000)
+    ck = tmp_path / "old.ckpt"
+    acr.solve(spec, checkpoint=ck)
+    payload = json.loads(ck.read_text(encoding="utf-8"))
+    assert payload["format"] == "rietx-solve-checkpoint/2"
+    payload["format"] = "rietx-solve-checkpoint/1"
+    ck.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(wf.CheckpointMismatch) as err:
+        acr.solve(spec, checkpoint=ck)
+    assert err.value.field == "version"
+    message = str(err.value)
+    assert "written by 'rietx-solve-checkpoint/1'" in message
+    assert "this run is 'rietx-solve-checkpoint/2'" in message
+    assert "Delete it to start again" in message
+
+
 def test_a_killed_checkpoint_write_leaves_the_last_one_whole(tmp_path, monkeypatch):
     ck = tmp_path / "a.ckpt"
     wf.write_checkpoint(ck, {"n": 1, "pad": "x" * 5000})

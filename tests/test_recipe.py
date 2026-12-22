@@ -430,6 +430,16 @@ def test_a_wide_hump_gamma_is_refused_and_a_narrow_one_dropped(
         read_recipe(doc)
 
 
+def test_a_background_peak_with_no_position_is_refused(lab6_doc):
+    """No placeholder position: 0.0 sat below any measured range (WP-2006
+    Ruling 11, after the 2026-11-02 ruling that a hump states its position)."""
+    doc = _edit(lab6_doc)
+    doc["payload"]["background"]["single_peaks"]["positions"] = [
+        [None, True, None, None]]
+    with pytest.raises(RecipeError, match=r"positions\[0\] is null"):
+        read_recipe(doc)
+
+
 def test_an_inverted_fit_range_is_refused(lab6_doc):
     doc = _edit(lab6_doc)
     doc["payload"]["fit_range"] = [15.0, 1.0]
@@ -545,15 +555,129 @@ def test_the_scale_is_reseeded_not_carried(lab6, lab6_doc):
     assert "RECIPE_SCALE_RESEEDED" in _codes(lab6)
 
 
-def test_the_background_is_reseeded_with_the_count_and_the_flag(lab6, lab6_doc):
+def test_the_background_carries_its_count_its_flag_and_its_curve(lab6, lab6_doc):
     cheb = lab6_doc["payload"]["background"]["chebyshev"]
     coefficients = lab6.instrument.background.coefficients
     assert len(coefficients) == cheb["num_coefficients"]
     freed = _freed(lab6)
     assert all((f"instrument.background.c{n}" in freed) is cheb["refine_flag"]
                for n in range(len(coefficients)))
-    assert all(c.value == 0.0 for c in coefficients)
-    assert "RECIPE_BACKGROUND_RESEEDED" in _codes(lab6)
+    assert any(c.value != 0.0 for c in coefficients)
+    assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(lab6)
+
+
+def test_a_carried_background_is_gsas_ii_s_own_curve(drx_doc):
+    """The oracle is GSAS-II 5.8.4's own ``y_bkg`` column for this recipe,
+    evaluated at the coefficients its ``.lst`` printed (DRX_33 has no single
+    background peak, so the column is the Chebyshev alone).  The two codes'
+    domains differ by one channel at the upper limit, and carrying the
+    numbers unconverted misses by 0.033 counts; restated on this package's
+    domain they match to the coefficients' four printed figures (WP-2006
+    Ruling 21)."""
+    import numpy as np
+
+    from rietx.background.models import chebyshev_background
+
+    refined = [65.33, -2.436, 0.7135, 1.625, -0.7395, 2.373]   # dummy.lst, 4 s.f.
+    doc = _edit(drx_doc)
+    doc["payload"]["background"]["chebyshev"]["coefficients"] = refined
+    recipe = read_recipe(doc)
+    tt = np.asarray(recipe.pattern.two_theta)
+    lo, hi = recipe.limits
+    fitted = tt[recipe.pattern.in_range_mask() & (tt >= lo) & (tt <= hi)]
+    ours = chebyshev_background(
+        fitted, np.array([c.value for c in recipe.instrument.background.coefficients]),
+        fitted[0], fitted[-1])
+    rows = np.loadtxt(DRX / "output" / "fit_profile.txt", skiprows=1)
+    computed = rows[:, 3] != 0.0
+    gsas = dict(zip(np.round(rows[computed, 0], 5), rows[computed, 5]))
+    theirs = np.array([gsas[t] for t in np.round(fitted, 5)])
+    # the printed coefficients' own rounding reaches 0.0056 counts here
+    assert np.max(np.abs(ours - theirs)) < 0.01
+    assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(recipe)
+
+
+@pytest.mark.parametrize("stated", ["absent", None, [], [None] * 6])
+def test_a_background_stating_only_its_count_starts_at_zero(lab6_doc, stated):
+    """Null, an empty list and a list of nulls state no coefficient either."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    if stated == "absent":
+        del cheb["coefficients"]
+    else:
+        cheb["coefficients"] = stated
+    recipe = read_recipe(doc)
+    assert len(recipe.instrument.background.coefficients) == 6
+    assert all(c.value == 0.0 for c in recipe.instrument.background.coefficients)
+    (row,) = [d for d in recipe.diagnostics if d.code == "RECIPE_BACKGROUND_RESEEDED"]
+    assert row.level == "info"
+    assert "RECIPE_BACKGROUND_HELD_AT_ZERO" not in _codes(recipe)
+
+
+@pytest.mark.parametrize("flag", [False, None])
+def test_a_background_with_a_count_and_nothing_else_is_held_at_zero_and_warns(
+        lab6_doc, flag):
+    """No coefficients and no refinement: the recipe is read, and what it asks
+    for costs the scale and Biso, so it warns (WP-2006 § Rulings 21, settled
+    2026-12-22)."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    del cheb["coefficients"]
+    if flag is None:
+        del cheb["refine_flag"]
+    else:
+        cheb["refine_flag"] = flag
+    recipe = read_recipe(doc)
+    coefficients = recipe.instrument.background.coefficients
+    assert len(coefficients) == cheb["num_coefficients"]
+    assert all(c.value == 0.0 and not c.vary for c in coefficients)
+    (row,) = [d for d in recipe.diagnostics
+              if d.code == "RECIPE_BACKGROUND_HELD_AT_ZERO"]
+    assert row.level == "warning"
+    assert "scale and Biso" in row.message
+    assert "coefficients" in row.suggestion and "refine_flag" in row.suggestion
+    assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(recipe)
+
+
+@pytest.mark.parametrize("count", [5, 7])
+def test_a_background_stating_two_term_counts_is_refused(lab6_doc, tmp_path, count):
+    """The recipe holds six coefficients.  A count one either side states a
+    second background, and the refusal names the file, both numbers and the fix
+    (ruled 2026-12-22, WP-2006)."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    assert len(cheb["coefficients"]) == 6
+    cheb["num_coefficients"] = count
+    path = tmp_path / "two_counts.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(RecipeError) as refused:
+        read_recipe(path)
+    message = str(refused.value)
+    assert message.startswith(f"{path}: ")
+    assert f"num_coefficients is {count} and coefficients holds 6" in message
+    assert "Set num_coefficients to 6" in message
+    with pytest.raises(RecipeError, match=f"num_coefficients is {count}"):
+        read_recipe(doc)
+
+
+def test_a_background_whose_count_matches_its_list_is_carried(lab6_doc):
+    """The other side of that line: the count dropped to five with its last
+    coefficient reads, with five carried terms."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    cheb["num_coefficients"] = 5
+    del cheb["coefficients"][5:]
+    coefficients = read_recipe(doc).instrument.background.coefficients
+    assert len(coefficients) == 5
+    assert any(c.value != 0.0 for c in coefficients)
+
+
+def test_a_list_of_nulls_of_another_length_is_refused_too(lab6_doc):
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    cheb["coefficients"] = [None] * 3
+    with pytest.raises(RecipeError, match="num_coefficients is 6 and coefficients holds 3"):
+        read_recipe(doc)
 
 
 def test_refinement_cycles_is_dropped_with_a_reason(lab6):
@@ -561,6 +685,21 @@ def test_refinement_cycles_is_dropped_with_a_reason(lab6):
                if d.code == "RECIPE_FIELD_DROPPED"
                and "refinement_cycles" in d.message]
     assert len(dropped) == 1
+
+
+def test_a_named_refinement_algorithm_is_dropped_at_info(lab6, lab6_doc):
+    """Every GSAS-II algorithm minimises the same weighted chi2, so a converged
+    answer does not depend on it, and the drop is one more info line under
+    RECIPE_FIELD_DROPPED (WP-2006 Ruling 10, as re-settled)."""
+    def named(found):
+        return [d for d in found if "refinement_algorithm" in d.message]
+
+    assert named(lab6.diagnostics) == []                  # the fixture writes null
+    doc = _edit(lab6_doc)
+    doc["payload"]["refinement_controls"]["refinement_algorithm"] = "LM"
+    (solver,) = named(read_recipe(doc).diagnostics)
+    assert (solver.code, solver.level, solver.suggestion) == (
+        "RECIPE_FIELD_DROPPED", "info", None)
 
 
 def test_an_unknown_schema_version_warns_rather_than_refusing(lab6_doc):

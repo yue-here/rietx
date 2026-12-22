@@ -507,11 +507,21 @@
     }
   }
 
+  /** A cleared box in Python: `False` stops the row refining, then `None`
+   *  leaves it to the plan. The rows are named, since a glob would release
+   *  the padlocked ones the page passed over. */
+  function sayCleared(paths: string[]) {
+    if (!paths.length) return;
+    say("call", `ref.set_vary(${py(paths)}, False)`);
+    say("call", `ref.set_vary(${py(paths)}, None)`);
+  }
+
   async function bulkVary(vary: boolean) {
     // echoed once it lands: the console is what ran, and the script repeats it
     const landed = await patch({ vary: { [glob]: vary } });
     if (!landed) return;
-    say("call", `ref.set_vary(${JSON.stringify(glob)}, ${vary ? "True" : "None"})`);
+    if (vary) say("call", `ref.set_vary(${JSON.stringify(glob)}, True)`);
+    else sayCleared(landed.changed?.vary?.[glob] ?? []);
     for (const line of warned(landed)) say("output", line);
   }
 
@@ -588,7 +598,8 @@
       say("call", `ref.tie_equal(${py(group.followers)}, source=${JSON.stringify(group.source)})`);
     }
     for (const [path, flag] of varyEdits) {
-      say("call", `ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "None"})`);
+      if (flag) say("call", `ref.set_vary(${JSON.stringify(path)}, True)`);
+      else sayCleared([path]);
     }
     for (const [path, flag] of holdEdits) {
       if (flag) say("call", `ref.hold(${JSON.stringify(path)})`);

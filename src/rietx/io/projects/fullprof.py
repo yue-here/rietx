@@ -671,6 +671,9 @@ class FullProfAtom:
     #: The anisotropic β block, where ``N_t = 2`` states one. Keyed by
     #: :data:`_BETA_COLUMNS`.
     betas: dict = field(default_factory=dict)
+    #: Half a unit in the last digit the file printed ``Occ`` to; ``None`` for
+    #: a site built in code.  Read by the occupancy gate only.
+    _occ_rounding: float | None = field(default=None, repr=False, compare=False)
 
     @property
     def n_t(self) -> int:
@@ -2614,7 +2617,8 @@ def _read_nuclear_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfAt
         label=tokens[0], species_raw=tokens[1],
         species=normalize_species(tokens[1]),
         values=_row(_ATOM_COLUMNS, numbers, codewords),
-        flags=tuple(numbers[len(_ATOM_COLUMNS):]))
+        flags=tuple(numbers[len(_ATOM_COLUMNS):]),
+        _occ_rounding=_occ_rounding(tokens[2 + _ATOM_COLUMNS.index("occ")]))
     extra = _N_T_EXTRA_LINES.get(atom.n_t)
     if extra is None:
         raise FullProfPcrError(
@@ -2780,7 +2784,9 @@ def _read_combined_atom(cur: _Cursor, where: str, i: int, nat: int) -> FullProfA
     if label and (n_t or numbers[0]):
         species = label.group(2).capitalize()
     return FullProfAtom(label=tokens[0], species_raw=tokens[1], species=species,
-                        values=values, flags=flags)
+                        values=values, flags=flags,
+                        _occ_rounding=_occ_rounding(
+                            tokens[4 + _ATOM_COLUMNS.index("occ")]))
 
 
 def _read_trailing(cur: _Cursor, path: Path, model: FullProfModel) -> None:
@@ -2936,12 +2942,48 @@ def _parameter_limit(path: Path, line: _Line, nre: int) -> ParameterLimit:
 # --------------------------------------------------- to_structure
 
 
-#: How far the per-site occupancy ratios may spread and still be called
-#: constant. The corpus states ``Occ`` to five decimals — ``0.16667`` for 1/6 —
-#: so the ratios carry ~2e-5 of rounding; the origin-choice error this gate
-#: exists to catch is a **factor of two**. Anything between is a real partial
-#: occupancy, and a real partial occupancy is refused rather than rounded off.
+#: How far the magnetic Scale x f^2 match (:func:`magnetic_reading`) lets
+#: its ratios spread.  The nuclear occupancy gate has its own number,
+#: :data:`_OCCUPANCY_REFUSED_FROM`.
 _OCCUPANCY_RTOL = 5e-3
+
+#: Where the nuclear occupancy gate starts to refuse: the largest difference
+#: between two sites' ``Occ x M_general/M_site``, over the largest ratio.
+#: Below it a phase is built full, and ``FULLPROF_OCCUPANCY_UNEQUAL`` warns
+#: where the difference is more than the file's own printing allows
+#: (:func:`_occ_rounding`).
+#: *(Chosen: WP-2006, 2026-12-22 — ruled: a file off by less than 0.5 % is read
+#: with a warning, and one off by 0.5 % or more is refused.)*
+_OCCUPANCY_REFUSED_FROM = 5e-3
+
+
+def _occ_rounding(token: str) -> float:
+    """Half a unit in the last digit ``token`` is printed to, the reach of the
+    file's own rounding (``crystallography.cif.CIF_PRINTED_ROUNDING``'s rule):
+    ``0.16667`` gives 5e-6, ``0.2083E-01`` gives 5e-6 too."""
+    from decimal import Decimal, InvalidOperation
+
+    from ...crystallography.cif import CIF_PRINTED_ROUNDING
+
+    try:
+        exponent = Decimal(token).as_tuple().exponent
+    except InvalidOperation:
+        return math.nan
+    return CIF_PRINTED_ROUNDING * 10.0 ** exponent if isinstance(exponent, int) else math.nan
+
+
+@dataclass(frozen=True)
+class _OccupancyCheck:
+    """What :func:`occupancy_factor`'s gate read off one phase's ``Occ`` column."""
+
+    factor: float
+    #: ``Occ x M_general/M_site`` per site, in the file's order.
+    ratios: tuple[float, ...]
+    #: The sites whose ratio lies below another site's by more than the two
+    #: printed roundings together; empty where a site carries no printing.
+    unequal: tuple[int, ...]
+    #: The largest such difference, over ``factor``.
+    spread: float
 
 
 def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
@@ -2961,6 +3003,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     refused, naming the ratios: handing the column through would be a silently
     wrong structure factor.
 
+    A phase whose ratios differ by :data:`_OCCUPANCY_REFUSED_FROM` or more is
+    refused.  A smaller difference reads, since a rounded ``Occ`` and a small
+    vacancy look alike there, and :func:`to_structure` warns where the file's
+    printed digits do not account for it.  A site built in code states no
+    printing, so a phase holding one warns of nothing.
+
     Returns the common factor, for the record.  A site whose own images
     coincide is read on its special position, and the gate that decides whether
     it merges is fed the occupancy *divided by that factor*: the column carries
@@ -2968,6 +3016,12 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     ``Occ x M/m x F`` decided differently at each F for the same file (#1014
     round 7, item 3).
     """
+    return _check_occupancies(phase, where).factor
+
+
+def _check_occupancies(phase: FullProfPhase,
+                       where: str | None = None) -> _OccupancyCheck:
+    """:func:`occupancy_factor`'s gate, with the ratios it compared."""
     import gemmi
     import numpy as np
 
@@ -3023,9 +3077,13 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
 
     ratios = ratios_under(applied)
     reference = max(ratios, key=abs)
-    if reference == 0.0 or any(
-            abs(r - reference) > _OCCUPANCY_RTOL * abs(reference) for r in ratios):
-        stated = ", ".join(f"{a.label}={r:.4f}"
+    # refused first, whatever the file printed: an Occ spelled ``1.`` prints to
+    # the units place, and its half-unit reach would let the factor-of-two
+    # origin error through.  1e-12 keeps a difference of exactly the limit on
+    # the refused side of the division's own rounding
+    limit = (_OCCUPANCY_REFUSED_FROM - 1e-12) * abs(reference)
+    if reference == 0.0 or any(abs(r - reference) >= limit for r in ratios):
+        stated = ", ".join(f"{a.label}={r:.6f}"
                            for a, r in zip(phase.atoms, ratios, strict=True))
         raise FullProfPcrError(
             f"{where}: FullProf's Occ column does not reduce to one chemical "
@@ -3035,9 +3093,27 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
             f"degenerate with the phase scale, so a partial occupancy is not "
             f"separable from it. Unequal ratios mean either a genuinely "
             f"partially occupied phase, whose chemical occupancies are not in "
-            f"the file, or the wrong origin choice for this symbol. Read "
+            f"the file, or the wrong origin choice for this symbol, or an Occ "
+            f"typed to too few digits (1/48 as 0.021). For the last, write Occ "
+            f"to five decimals (0.02083). Read "
             f"`phase.atoms[i].values['occ']` for what the file does state.")
-    return reference
+    # Each ratio is Occ x M/m, so its rounding is the printed Occ's times M/m,
+    # and two ratios agree when they differ by no more than the two roundings
+    # together (WP-2006 Ruling 7).  A site built in code carries no printing,
+    # so nothing is claimed about one.  Every pair is asked, since one coarsely
+    # printed site (``1.``) agrees with all the others and hides none of them
+    below: dict[int, float] = {}
+    printed = [a._occ_rounding for a in phase.atoms]
+    if all(p is not None and math.isfinite(p) for p in printed):
+        slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
+                 for p, r, a in zip(printed, ratios, phase.atoms, strict=True)]
+        share = [r / reference for r in ratios]
+        for j, k in itertools.permutations(range(len(ratios)), 2):
+            gap = share[k] - share[j]
+            if gap > (slack[j] + slack[k]) / abs(reference) + 1e-12:
+                below[j] = max(gap, below.get(j, 0.0))
+    return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
+                           max(below.values(), default=0.0))
 
 
 #: How close two numbers the stance below compares must be, and why each is
@@ -4276,6 +4352,10 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     the same channel and code shape as ``crystallography.cif.structure_from_cif``
     (``CIF_SPECIES_NORMALISED``). A file that needs no rewrite appends nothing.
 
+    ``FULLPROF_OCCUPANCY_UNEQUAL`` warns that a phase was built fully occupied
+    although its ``Occ`` column differs between sites by more than its printed
+    digits allow, and by less than the 0.5 % :func:`occupancy_factor` refuses.
+
     Three more repairs are reported the same way where ``diagnostics=`` is
     passed: ``FULLPROF_ORIGIN_CHOICE`` where :func:`normalize_space_group` added
     an origin suffix the file did not write (``F D -3 M`` → ``F d -3 m:2``),
@@ -4431,6 +4511,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     #: Bare R symbols read on rhombohedral axes from the cell, where FullProf
     #: itself reads hexagonal axes: (phase path, raw, resolved, cell).
     rhombohedral_axes: list[tuple[str, str, str, dict]] = []
+    #: Phases built full whose ratios differ by more than their printing allows.
+    unequal_occupancy: list[tuple[str, FullProfPhase, _OccupancyCheck]] = []
     #: Phases whose occupancy-ratio cross-check could not discriminate.
     unchecked_occupancy: list[tuple[str, str]] = []
     for structure_index, ph in enumerate(model.nuclear_phases):
@@ -4462,14 +4544,19 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # The occupancy check is also what verifies `normalize_space_group`'s
         # origin choice: a wrong origin gives wrong multiplicities, so the
         # ratios stop agreeing and the phase is refused rather than returned.
-        occupancy_factor(ph, where)
+        check = _check_occupancies(ph, where)
+        if check.unequal:
+            unequal_occupancy.append((f"phases.{structure_index}", ph, check))
         # ...but only where it has more than one ratio to compare. With a single
         # site the test compares one number with itself and passes for *every*
         # setting, so the licence it grants the origin choice above is vacuous
         # exactly there. That cannot be repaired by a better test — FullProf's
         # Occ carries one arbitrary common factor per phase, so one site is one
-        # equation in two unknowns — so it is reported rather than fixed.
-        if len(ph.atoms) == 1:
+        # equation in two unknowns — so it is reported rather than fixed, and
+        # only where an origin was chosen: a symbol with one origin setting
+        # leaves the check nothing to license (WP-2006 Ruling 8).
+        if (len(ph.atoms) == 1 and ph.space_group.endswith((":1", ":2"))
+                and ":" not in ph.space_group_raw):
             unchecked_occupancy.append(
                 (f"phases.{structure_index}", ph.space_group))
         # Only the *setting* suffix is reported, not the case repair beside it:
@@ -4771,12 +4858,27 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"α = β = 90°, γ = 120°, so FullProf would refine "
                          f"this file as a different cell."),
                 where=[f"{path}.space_group"]))
+        for path, ph, check in unequal_occupancy:
+            stated = ", ".join(
+                f"{a.label}={r / check.factor:.6f}"
+                for a, r in zip(ph.atoms, check.ratios, strict=True))
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_OCCUPANCY_UNEQUAL",
+                message=(f"The Occ column of {path} in {named} gives relative "
+                         f"occupancies [{stated}]. They differ by up to "
+                         f"{100 * check.spread:.3g} %, more than the printed digits "
+                         f"allow. Every site was built fully occupied."),
+                suggestion=("If a site is partly vacant, set its occ. An Occ "
+                            "typed to too few digits, such as 1/48 as 0.0208, "
+                            "needs nothing."),
+                where=[f"{path}.atoms.{j}.occ" for j in check.unequal],
+                value=check.spread))
         for path, sg in unchecked_occupancy:
             diagnostics.append(Diagnostic(
                 level="warning", code="FULLPROF_OCCUPANCY_UNCHECKED",
                 message=(f"The occupancy-ratio check on {path} of {named} "
                          f"compared a single site with itself, so it passed "
-                         f"for {sg!r} without testing the setting."),
+                         f"for {sg!r} without testing the origin choice."),
                 suggestion="Check the setting against the published "
                            "structure.",
                 where=[f"{path}.atoms.0.occ"]))
@@ -5548,7 +5650,8 @@ def from_structure(structure: Structure, *,
     :func:`occupancy_factor`'s consistency check). That is the fully
     occupied value, so an atom whose ``occ`` is not 1 is **refused**, as the
     ``.prm`` writer refuses it: writing ``occ·m/M`` would not read back
-    (:func:`occupancy_factor` refuses a partial occupancy), and writing
+    (:func:`occupancy_factor` refuses a partial occupancy, or reads one under
+    0.5 % off as full), and writing
     ``m/M`` would state a whole atom where rietx refined a fraction.
 
     Further refusals, each naming what FullProf's grammar cannot state, or
@@ -5736,19 +5839,19 @@ def from_structure(structure: Structure, *,
                     f"phase {phase.name!r}: atom {atom.label!r} has occ = "
                     f"{atom.occ.value!r}. This writer's Occ column is the site "
                     f"multiplicity over the general one, the fully occupied "
-                    f"value, because to_structure's occupancy_factor refuses a "
-                    f"partial occupancy on the way back in; writing occ·m/M "
-                    f"would not read back, and writing m/M would state a full "
+                    f"value, because to_structure reads no partial occupancy back "
+                    f"in (it refuses one, or reads one under 0.5 % off as "
+                    f"full); writing occ·m/M would not read back, and writing m/M would state a full "
                     f"site. The .prm writer refuses it for the same reason"),
                     where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.occ",
                     # FullProf's Occ is the chemical occupancy times m/M
                     # (manual p. 102), so occ·m/M is FullProf's own statement
-                    # of it; only this module's reader refuses it back
+                    # of it; only this module's reader does not read it back
                     level="info",
                     message=f"Occupancy {atom.occ.value:g} of {atom.label} in "
                             f"{phase.name}. The file states it as FullProf's "
                             f"Occ = occ·m/M. rietx's own FullProf reader "
-                            f"will not read the file back.")
+                            f"does not read a partial occupancy back.")
 
     from ...schemas.structure import Structure as _Structure
     from .topas_refined import stored_rows

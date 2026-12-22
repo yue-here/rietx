@@ -230,6 +230,17 @@ def test_clearing_a_box_a_plan_ticked_stops_the_row_refining(opened, fitted):
     assert not _rows(session)[path].free
 
 
+def test_clearing_a_filters_boxes_leaves_a_padlocked_row_fixed(opened, fitted):
+    session = opened(fitted)
+    ref, path = session.project.refinement, "phases.0.cell.a"
+    ref.hold(path)
+    changed = session.params_patch({"vary": {"phases.*": False}})["changed"]
+    assert "phases.0.scale" in changed["vary"]["phases.*"]
+    assert path not in changed["vary"]["phases.*"]
+    row = _rows(session)[path]
+    assert row.vary is False and row.held
+
+
 def test_a_row_held_since_is_not_ticked_again(opened, fitted):
     session = opened(fitted)
     ref = session.project.refinement

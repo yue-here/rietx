@@ -146,12 +146,12 @@ verbs' refusals, since a model edit can symmetry-tie an already-tied path.
 (fixed) or `None` (default, undecided), **stored on the model**; a derived DOF takes its sources'.
 `Entry.held` is the fix, read by `ParameterTable.set_vary` beside `locked` — **in the table,
 never at the call sites**. **A fit with no plan refines exactly the `True` rows** (ordered by
-`staged.plan_from_flags`; `staged=False` frees them at once), refusing when there are none, or on an undecided scale, background or
+`staged.plan_from_flags`; `staged=False`: at once), refusing when none, or on an undecided scale, background or
 driver of a flagged row. A named plan frees only `None` rows; a `True` row no stage frees is
 **refused before any work**. Locked/`mode_fixed`/package holds outrank the setting, the setting
 outranks a glob, each recorded (`blocked_by_hold`, `kept_by_setting`). A package
-trial **pins on a copy**. `set_vary` **can refuse**, so read its return;
-`ParameterRow.vary` is the setting, `Entry.vary` the free state, and neither is `_held`.
+trial **pins on a copy**. `set_vary` **can refuse**: read its return;
+`ParameterRow.vary` is the setting, `Entry.vary` the free state; not `_held`.
 
 **Plans.** Exactly **one** `StageSpec`/`PlanSpec`, in `schemas/plan.py`; import both from
 there. `PLAN_INFO` (`strategy/staged.py`) carries title/description/modes/when-to-use per

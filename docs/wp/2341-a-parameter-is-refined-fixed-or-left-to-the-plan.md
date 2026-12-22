@@ -1012,8 +1012,13 @@ box beside the first refines everything at once. In Python the same three are `f
 - **Found on the way.** Clearing a box a plan had ticked did nothing: the page wrote `None`, and the
   row stayed in what the last stage left free, so it still refined. The page's write now also takes
   it out of that set (`Refinement._write_vary(release=True)`). `set_vary(path, None)` in Python is
-  as it was. The Console prints that call for a cleared box, which is right for the next
-  `p.fit()`, and the page's own refine is what the difference reaches.
+  as it was, so the Console prints the two calls that do the same: `False`, then `None`.
+- **Found by the judge below, then confirmed.** Clearing a filter's boxes ("Fix all", the `x` key)
+  wrote `None` over a padlocked row, so the next plan could free a certified cell. This branch
+  caused it: a hold had been a register of its own. A cleared box now passes over a fixed row.
+- **Main merged in** (105 commits). Three benchmark scripts still passed `refit=`; fixed.
+- **Tests.** The fast suite did not finish here: other sessions' suites held the machine at a load
+  of 78, so CI's run on the pushed head is the count to read.
 - **Settled by Claude.** `staged` over `simultaneous`, since one word then has a true and a false
   (practice: a boolean names the usual state). A group's stage badge is gone (inventory row 97):
   with both runs always offered, a tick always says what Refine ticked does. The empty graph
@@ -1022,8 +1027,100 @@ box beside the first refines everything at once. In Python the same three are `f
   A lone stage run marks neither button; the status bar names it.
 - **Measured.** A Suortti roughness freed at b = 0 with `staged=False` is not stuck: its column is
   live and Rwp matches the staged fit.
+- **For Yue: what an empty box means** (D5). It is written as undecided, so Refine ticked leaves the
+  parameter alone and Run plan may free it. The tooltips say "Fix". TOPAS and FullProf keep an
+  unmarked parameter fixed; GSAS-II's scripts may free a cleared flag, and keep only a Hold.
 - **Next.** Yue looks at the window and rules the merge of #2464, which changes what `fit()`,
   `Project.fit()` and a series with no plan do. Then F6 to F8.
+
+**Generality** (the `generality-review` agent, unedited).
+
+**1. `rietx.refine.Refinement.fit:staged` (default None, was `:refit` = "single")**
+
+**holds.** For the default the rename changes no behaviour, and the evidence for acting is stronger. One sentence in the row should be reworded, because it states the 2026-12-22 ruling more broadly than it was given. I read the code and ran nothing.
+
+| Question | Author's answer, and where | What I found | Verdict |
+|---|---|---|---|
+| Does None equal the old "single"? | "`None`, the default, runs the plan in stages, and a re-fit of a converged model in one" (`strategy/refit.py` docstring) | Yes. The only test that changed is `refit == "single"` to `staged is None` (`refine.py:7386`). The other conditions are untouched: same pattern, mode and channels, no value written since, no stage that fixes parameters, nothing newly freed. The fallback after a rejected one-stage fit is untouched too. The new `False` branch runs only when asked. `tests/test_refit_single.py` still covers first fit, repeat and fallback. | holds |
+| 1. What it decides unasked | "Acts only on a re-fit" (row) | Two things. A first fit goes in stages. A repeat of a converged fit goes in one. The row argues the second in full and the first in one clause ("which is why a first fit stays staged"). | holds, thin on the first fit |
+| 2. Ambiguity | 1 (the data settle it) | Right for a repeat: the model is already at the answer. For a first fit it is less clean, because practice splits (next line). | holds |
+| 3. Case against | "McCusker et al. (1999) free cumulatively and BGMN and MAUD stage by default" (row) | Those dissent from the one-stage repeat. For a first fit the dissenters are the other side: TOPAS, GSAS-II and FullProf stage nothing, so a user of theirs with a good starting model would expect every ticked parameter to refine together. The row names those three programs but never as dissenters. `staged=False` now gives that user the option. | holds |
+| 4. Case for | "8 of 8 reach the staged answer, within 0.41 esd, at 0.35-0.50 of its time; from a cold start one stage reaches 20 of 48" (row) | Matches WP-2224 § Measured (staged reached 46 of 48). The new table in WP-2341 is stronger, and the row omits it. With everything ticked at once, 0 of 24 staged fits missed and 16 of 24 all-at-once fits did. Seven of those were over 50 % high in chi-squared, and four of the seven still reported `converged`. | strong |
+| 5. Tier | 2 | Fits. Repeat: TOPAS, GSAS-II and FullProf. First fit: McCusker, BGMN, MAUD, and RIETAN-FP's recommended `NAUTO=2`. Sources are in `docs/practice.md` § Staging and what a stage holds; I did not recheck the programs. A dissent does not move a default off tier 2. | holds |
+| 6. Support | "seven materials from four instruments, all development data, against rietx's own staged answer" (row) | Honestly stated. The reference is rietx's own answer, so this verifies and validates nothing. | holds |
+| 7. Record | `WARM_REFIT_REJECTED` (row) | Also the stage name `warm_refit` or `all_at_once`, and the plan line in `summary()`. | holds |
+
+- **Does the earlier approval carry?** Yes for the repeat ("Yes, by default", 2026-11-19), since that behaviour is the same.
+- **Sentence to reword.** The row says "the maintainer ruled a first fit staged by default 2026-12-22". He was asked about the GUI's ticked run (WP-2341 § Rulings), and "Staged by default" answered that. Suggested: "ruled a run of the ticked parameters staged by default".
+- **Two figures to reconcile.** The neighbouring `plan` row says all-at-once "missed in 5 of 24". The `fit` docstring says 8 of 24 succeeded, so 16 missed. Both cover the same eight standards and three starts. The WP defines a miss for the second figure (over 1 % in chi-squared) and I found no definition for the first.
+
+*What would change the verdict:* a converged model where the one-stage repeat lands more than about 1 esd from the staged answer without being rejected.
+
+**2. `rietx.refine.refine:staged` (default None, was `:refit` = "single")**
+
+**holds.** It passes the argument straight to item 1, so the evidence and the stronger side are the same.
+
+| Question | Author's answer, and where | What I found | Verdict |
+|---|---|---|---|
+| Same behaviour? | "`staged` is `Refinement.fit`'s too" (docstring) | Yes: `staged=staged` is forwarded and nothing else is decided. | holds |
+| 1. What it decides | As item 1 | In practice nearly always the first-fit half. A new refinement repeats a fit only when `history=` is a tree whose latest node is an accepted fit at these values. The docstring says so; the row does not. | holds |
+| 2. Ambiguity | 1 | As item 1. | holds |
+| 3. Case against | As item 1 | As item 1. It weighs a little more here, since this call is almost always a first fit. | holds |
+| 4. Case for | As item 1 | As item 1. The cold-start figures matter most for this call. | strong |
+| 5. Tier | 2 | As item 1. | holds |
+| 6. Support | As item 1 | As item 1. | holds |
+| 7. Record | As item 1 | As item 1. The stage names are on the returned result. | holds |
+
+The same sentence about the 2026-12-22 ruling needs the same rewording.
+
+*What would change the verdict:* the same as item 1.
+
+**3. `rietx.sequential.SequentialRefinement.fit:staged` (default None, was `:refit` = "single")**
+
+**holds.** Behaviour under the default is unchanged, and the evidence for acting is stronger, though it rests on one dataset family.
+
+| Question | Author's answer, and where | What I found | Verdict |
+|---|---|---|---|
+| Same behaviour? | "By default every later pattern frees the same set in one stage" (docstring) | Yes. `in_stages = bool(staged) or <plan has a stage that fixes>` gives the old value for None (`sequential.py:1716`). The retry order is the same: one stage, then stages from the warm state, then stages from cold. Only `False` drops the middle retry. The GUI's stored word "single" maps to None (`gui/series.py:68`). | holds |
+| 1. What it decides | "a warm rung fits in one stage freeing the set its neighbour's fit converged" (row) | Correct. The first pattern still goes in stages, which the row leaves unsaid. | holds |
+| 2. Ambiguity | 1 | Acceptable. The start is a converged neighbour, and a rejected fit is retried in stages. | holds |
+| 3. Case against | "1.04-1.29x above staged=True in Rwp ... a collapse every pattern shares"; "1253 against 1603 nfev" (row) | Real, and well stated. When every pattern is slightly worse in the same way, nothing rejects it. A refiner freeing U, V and W along a series would choose `staged=True`. | holds |
+| 4. Case for | "904 iterations against 1623 staged and 2863 unchained, RMS \|dW\| 2.26 against 2.27 wt %" (row) | Measured against weighed compositions, a real independent reference. The accuracy is equal at about 56 % of the iterations. | strong |
+| 5. Tier | 2 | GSAS-II and EasyDiffraction (source) and FullProf (manual) use one refine list for every pattern. The row marks BGMN "not checked", honestly. | holds |
+| 6. Support | "one family, development data" (row) | Correctly stated. Tier 2 does not need three families. | holds |
+| 7. Record | "`SeriesEntry.rung` ... and `SeriesEntry.rungs_tried`" (row) | Present. | holds |
+
+The basis is "Settled by Claude 2026-11-21 under established practice", and this rename does not disturb it. The other two rows note the old argument name and this one does not. One clause would keep the trail.
+
+*What would change the verdict:* a second series with an independent reference where the one-stage chain is further from it than the staged chain.
+
+**4. Clearing a tick box in the GUI (`Refinement._write_vary(release=True)`; the table cannot see it)**
+
+**weak.** Two decisions sit here. Stopping the parameter from refining is plainly right. Recording it as "undecided" rather than "fixed" has the stronger case against it, and its reason is given only as an interim measure. This is a GUI default that every user meets, so it goes to the maintainer.
+
+| Question | Author's answer, and where | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides unasked | "a cleared box stops it refining and leaves it to the plan (WP-2341, interim until the window draws the three settings)" (`gui/session.py:7491`) | (a) `Refine ticked` no longer refines the parameter. (b) `Run plan` may free it again. The person asked for (a) and is not asked about (b). | (a) holds, (b) weak |
+| 2. Ambiguity | **none given**: no row, and no entry under WP-2341 § Tier of each rule | (a) is kind 1: nobody clears a tick to keep refining. (b) is kind 3: whether the person meant "never" or "not now" is not in the data. Rule 1 says an open choice is surfaced. | weak |
+| 3. Case against | "A cleared box does not keep a parameter out of the plan. Hold the parameter for that." (manual, `gui-menus.md:139`) | In TOPAS and FullProf an unmarked parameter is fixed, and no step of the program frees it (`docs/practice.md` § Fixed parameters). The page's own words say "fix": the tooltip is "Fix this parameter", and the filter menu says "Fix all". The WP itself says "An unticked box in the GUI is a person's 'no'". The ruling of 2026-12-05 was that a fix set by a user is not later freed. | strong |
+| 4. Case for | "Clearing a box a plan had ticked did nothing ... so it still refined" (handover, 3rd session) | Strong for (a): it repairs a visible fault, and `tests/test_gui_method.py:217` holds it. For (b), a GSAS-II script also frees a cleared flag but not a Hold, and the padlock already means "fixed". The WP cites neither for this choice. Cost of (b) to a user: none measured. | (a) strong, (b) moderate |
+| 5. Tier | **none given** | (a) needs no threshold or citation. (b) has mixed practice: GSAS-II supports it, TOPAS and FullProf do not. | weak |
+| 6. Support | Not applicable; no number is involved | | |
+| 7. Record | A `set_vary` history node listing the path as unset | It records the setting, but not that the parameter was also taken out of the free set. The Console prints `ref.set_vary(path, None)`, which in Python leaves the parameter free. The handover admits this and says it is right for the next `p.fit()`. It is also wrong for a single-stage run, which continues from the free set. `set_vary(path, False)` then `set_vary(path, None)` reproduces the GUI's result, so the Console could print both. | weak |
+
+**A related fault, found by reading and not run.** "Fix all" in the filter menu, and the `x` key, send the whole filter pattern through this same path. `takes_setting` (`params/vector.py:1779`) turns away locked and tied rows but not padlocked ones. So "Fix all" should overwrite each padlocked parameter's "fixed" with "undecided", and the next `Run plan` could then free it.
+- The group and matrix boxes in `Params.svelte` skip padlocked rows deliberately; the bulk action does not.
+- The count on the button leaves those rows out.
+- The writing of "undecided" causes this, not `release` itself.
+- I found no test for it. A certified cell held by padlock is the case that would hurt.
+
+*What would change the verdict:* a ruling on what an empty box means (WP-2341's open question D5), or a tooltip that says a plan may still free the parameter. Either one, plus a test that padlocked parameters survive "Fix all".
+
+Author's answers. The two rows' sentence on the ruling is reworded, and the series row names the old
+argument. The two figures differ in the test: 5 of
+24 was judged by a parameter's distance in esd from the plan's answer (`order.txt`), 16 of 24 by
+chi-squared over 1 % above the best route (`ticks.py`). Item 4: the padlock fault and the Console's call are fixed as above, and what an
+empty box means goes to Yue.
 
 ### 2026-12-22 (2nd session) — a hold in a joint fit holds, and a stage says what it stopped
 
