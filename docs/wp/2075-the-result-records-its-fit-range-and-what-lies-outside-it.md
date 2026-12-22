@@ -64,6 +64,63 @@ chunk 2 is computed there.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage: #2488, excluding half a pattern changes no diagnostic.**
+  mustachefeeling reports an agent that masked sample-environment lines it could have fitted. The
+  mask took half the channels and half of a reflection that separates two magnetic models. The
+  issue is marked for discussion. **Nothing below is decided, and option 1 reopens this WP's
+  non-goal** ("any new diagnostic code").
+
+  *Reproduced at `d3ee6cddd`* (macOS arm64, `[dev]`) on `gsas2_bt1_lamno3_50K.gsas`, the nuclear
+  fit of `test_acceptance_magnetic_lamno3.py`. The issue does not give its eleven 6° cuts, so
+  these are eleven of our own (22-28° and every 11.6° after).
+
+  | | test's own cut | with eleven 6° cuts | limits 6-70° |
+  |---|---|---|---|
+  | channels fitted of 3296 | 2984 | 1654 | 1264 |
+  | file's counts outside | 12.9 % | 54.9 % | 59.5 % |
+  | reflections listed inside the cuts | 0 | 205 | 0 |
+  | reflections listed past the range ends | 8 | 8 | 4 |
+  | `usable`; diagnostics naming an exclusion | True; none | True; none | True; none |
+
+  The first two columns carry the same six diagnostics. `summary()` prints the excluded regions
+  and the share of counts, and does not say that a cut covers a reflection.
+
+  *What the numbers say about option 1.* Its trigger, a reflection inside a cut, is a fact with no
+  tuned number. It does not separate a bad mask from a good one.
+  `test_acceptance_extra_peaks.py` masks two holder lines on LaB6. The masks cover (111) and (200),
+  18.9 % of the counts, and that file's docstring puts the cell 0.6 ppm from the clean fit's.
+  Option 1 would fire there. It also
+  cannot see a cut made by `two_theta_limits`: past a range end the record lists only the
+  reflections the model generated (4 here), which is #1481 item 2.
+
+  *Practice.* The powder CIF dictionary defines `_pd_proc.info_excluded_regions` as the excluded
+  regions "along with a justification of why the data points were not used"
+  (`tests/data/cif_dictionaries/cif_pd.dic`). rietx's writer gives the regions and no reason. How
+  TOPAS, GSAS-II and FullProf treat a reason was not checked.
+
+  *Options, which combine:*
+  - **0. No change.** The record and the two printed lines stay as they are.
+  - **0b. The printed line says it.** `FitRange.line()` adds how many reflections lie inside the
+    cuts. No code, no level, no stored field. It follows the ruling of 2026-10-23 (a number is a
+    field, and a diagnostic fires only where it tells one fit from another). An agent that reads
+    only `diagnostics` still misses it.
+  - **1. A diagnostic where a cut covers a reflection**, info or warning. An agent sees it. It
+    fires on legitimate masks too, as above. A version that fires past some share of the counts or
+    reflections is a thresholded verdict, a trigger of Yue's. No share is proposed here.
+  - **2. A reason on each region**, optional or required. It matches the CIF item, and the writer
+    could then fill it. It changes a stored field (`ProjectDoc.excluded_regions`, plain pairs) and
+    `PatternData`, so it is Yue's. Required, it stops every caller who works by hand.
+  - **3. A ranking says what the mask hid**: how far the rivals' calculated patterns differ inside
+    the cuts against outside. For `solve_magnetic` this is Mike's call. `compare_freed` is general.
+    It answers the case that happened, and nothing has been measured.
+  - **4. The skill row 8.23**, which offers declaring a line and masking it as equals. WP-2008 owns
+    the skill's rows, and the ruling of 2026-12-09 prefers removing text to adding it.
+
+  *Who decides.* Options 1 and 2 go to Yue: a new default diagnostic for every user, and a stored
+  format. Lean, not settled: 0b now, 2 as an optional reason, and 3 measured before it is built.
+  The crux is whether a warning that also fires on good masks is worth an agent's attention.
+  Priority unchanged: the record is right and says less than it could.
+
 - **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
   measurement of the agent-written tests): PR #1480's fit-range code has 14 results no fast
   test checks, and one message.** WP-2374 planted small errors, one at a time, in the lines

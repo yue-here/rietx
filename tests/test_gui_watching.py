@@ -14,7 +14,6 @@ import os
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -33,10 +32,11 @@ from tests.test_refine_synthetic import synthesize
 pytestmark = pytest.mark.xdist_group("gui-watching")
 
 #: Reads one line of Python at a time and answers ``ok`` or the exception's
-#: name.  ``slow`` gives a fit an ``events=`` callback that holds each event, so
-#: a test can act while the fit runs.  Every record appended is counted.
+#: name.  ``held`` gives a fit an ``events=`` callback that stops at each event of
+#: those kinds, says which, and waits for a line: a test acts while the fit stands
+#: there, however slow its machine.  Every record appended is counted.
 _AGENT = '''
-import sys, time, os
+import sys, os
 import rietx as rx
 from rietx.history import tree as _tree
 _append, n_records = _tree.append_record, 0
@@ -45,7 +45,12 @@ def _count(path, record, **how):
     n_records += 1
     _append(path, record, **how)
 _tree.append_record = _count
-slow = lambda e: time.sleep(0.02)
+def held(*kinds):
+    def wait(e):
+        if e["kind"] in kinds:
+            print("held", e["kind"], flush=True)
+            sys.stdin.readline()
+    return wait
 print("ready", flush=True)
 for line in sys.stdin:
     try:
@@ -76,6 +81,21 @@ class Agent:
     def do(self, line: str, expect: str = "ok") -> None:
         self.start(line)
         assert self.answer() == expect
+
+    def steps(self):
+        """The kind of each event a ``held`` fit stops at, which it leaves when
+        the next is asked for.  Ends with the fit, which must answer ``ok``."""
+        while (said := self.answer()).startswith("held "):
+            yield said.removeprefix("held ")
+            self.start("")
+        assert said == "ok", said
+
+    def let_go(self) -> str:
+        """Lets a fit standing at an event run to its end, and gives its answer."""
+        self.start("")
+        while (said := self.answer()).startswith("held "):
+            self.start("")
+        return said
 
     def end(self) -> None:
         self.proc.kill()
@@ -129,16 +149,6 @@ def _look(session: WatchSession) -> dict:
     session._rest_until = 0.0
     session.poll()
     return session.run_state()
-
-
-def _until(session: WatchSession, test, timeout: float = 60.0) -> dict:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        frame = _look(session)
-        if test(frame):
-            return frame
-        time.sleep(0.02)
-    raise AssertionError(f"never seen: {frame}")
 
 
 # ----------------------------------------------------------------------
@@ -348,21 +358,21 @@ def test_the_window_follows_each_stage_of_another_process_and_adds_nothing(
     session = window(root)
     assert session.project_doc()["watch"]["following"]
     assert session.run_state()["state"] == "idle"
-    agent.start("r = p.fit(events=slow)")
-    heads, running = [], False
-    while not (running and session.run_state()["state"] == "idle"):
+    agent.start("r = p.fit(events=held('stage_start', 'stage_end'))")
+    heads = []
+    for _ in agent.steps():
         frame = _look(session)
-        running = running or frame["state"] == "running"
+        assert frame["state"] == "running"
         if frame["head"] not in heads:
             heads.append(frame["head"])
             # what a window asks for as each step lands, in the middle of the fit
             session.result()
             assert len(session.params()["parameters"])
-        time.sleep(0.01)
-    assert agent.answer() == "ok"
     frame = _look(session)
-    assert frame["run"]["status"] == "done"
-    assert len(heads) > 3 and heads == sorted(heads)
+    assert (frame["state"], frame["run"]["status"]) == ("idle", "done")
+    # each step was followed as it landed, and none was passed over
+    nodes = [n["id"] for n in session.history()["nodes"]]
+    assert len(heads) > 3 and heads == nodes[:len(heads)]
     assert session.result()["result"]["node_id"] == frame["watch"]["live_head"]
     kinds = {e["kind"] for e in session.events_since(0)["events"]}
     assert {"stage_start", "stage_end"} <= kinds
@@ -466,8 +476,9 @@ def test_the_older_of_two_runs_at_once_is_still_followed(
     late = window(root.parent / "late.rex")  # opened before either
     late.path = root
     session = window(root)
-    agent.start("r = p.fit(events=lambda e: time.sleep(0.1))")
-    _until(session, lambda f: f["state"] == "running")
+    agent.start("r = p.fit(events=held('stage_start'))")
+    assert agent.answer() == "held stage_start"
+    assert _look(session)["state"] == "running"
     first = session._seen.path
     # one that fits beside the project, and records its run there
     beside = rx.Project.open(root, read_only=True)
@@ -477,8 +488,8 @@ def test_the_older_of_two_runs_at_once_is_still_followed(
     assert frame["state"] == "running" and session._seen.path == first
     assert session.cancel()["state"] == "cancelling"
     # and a window that opens now finds the one still going
-    assert _look(late)["state"] in ("running", "cancelling") and late._seen.path == first
-    assert agent.answer() == "RefinementCancelled"
+    assert _look(late)["state"] == "cancelling" and late._seen.path == first
+    assert agent.let_go() == "RefinementCancelled"
     frame = _look(session)
     assert (frame["state"], frame["run"]["status"]) == ("idle", "cancelled")
     kinds = [e["kind"] for e in session.events_since(0)["events"]]
@@ -581,10 +592,13 @@ def test_a_fit_that_ends_badly_says_how(root, agent, window, line, answer, statu
 
 def test_stop_asks_the_other_process_and_its_fit_raises(root, agent, window):
     session = window(root)
-    agent.start("p.fit(events=slow)")
-    _until(session, lambda f: f["state"] == "running" and f["run"]["completed_stages"])
+    agent.start("p.fit(events=held('stage_start'))")
+    steps = agent.steps()
+    next(steps), next(steps)  # the first stage has ended
+    frame = _look(session)
+    assert frame["state"] == "running" and len(frame["run"]["completed_stages"]) == 1
     assert session.cancel()["state"] == "cancelling"
-    assert agent.answer() == "RefinementCancelled"
+    assert agent.let_go() == "RefinementCancelled"
     frame = _look(session)
     assert (frame["state"], frame["run"]["status"]) == ("idle", "cancelled")
     run = runs.discover(root / "live")[0]
