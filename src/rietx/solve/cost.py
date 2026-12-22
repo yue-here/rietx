@@ -125,6 +125,7 @@ from ..model.forward import d_spacings
 from ..model.preferred_orientation import march_dollase_and_dr, orbit_layout
 from ..optimize import lapack
 from ..optimize.statistics import column_rescale
+from ..schemas.pattern import is_tof_model
 from ..schemas.structure import MARCH_R_MIN
 
 _CELL_KEYS = ("a", "b", "c", "alpha", "beta", "gamma")
@@ -656,6 +657,12 @@ class SolveCost:
         holds one.  Without either, the cost is built and an evaluation at a
         stated r is refused.
         """
+        if is_tof_model(model):
+            raise ValueError(
+                "SolveCost.from_model: a solve cost is not written for a "
+                "time-of-flight bank, whose per-channel spectrum and width and "
+                "flight-time axis this form does not carry (yue-here/rietx "
+                "issue #2075)")
         if model.mode != "rietveld":
             raise ValueError(
                 f"SolveCost.from_model needs a Rietveld-mode compiled model (got "

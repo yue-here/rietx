@@ -5811,6 +5811,14 @@ class Refinement:
         # floor, is 9-14x the partitioned one: cold on FAP and NAC it
         # returned no suggestion at all, which reads as a converged fit.
         # A Pawley phase beside Rietveld ones (WP-2321) has the block too.
+        if _is_tof(model) and model.pawley is not None and not carried:
+            raise ValueError(
+                "a Pawley suggestion on a time-of-flight bank reads the last "
+                "fit's intensities, and this state has none: the Le Bail "
+                "partition that starts a cold one is not written on a bank "
+                "(yue-here/rietx issue #193). Run a stage first, for example "
+                "run_stage(data, Stage('background', "
+                "['instrument.background.c*']), mode='pawley').")
         if mode == "lebail" or (model.pawley is not None and not carried):
             model.lebail_update(table.decode(table.x0()),
                                 n_cycles=probe.lebail_cycles, tol=probe.lebail_tol)
@@ -9594,6 +9602,11 @@ class Refinement:
                 f"{'held extracted intensities' if cp.f2_table is not None else 'its structure'}, "
                 "so the fit extracted no intensities for it.  Fit it with "
                 "intensities='pawley' first")
+        if _is_tof(self._model):
+            raise ValueError(
+                f"{verb}: an hkl phase is not written for a time-of-flight bank, "
+                "which refuses intensities='extracted' (yue-here/rietx issue "
+                "#193).  The refined intensities are on this fit's own model")
         if cp.reflections.satellite_order is not None:
             raise ValueError(f"{verb}: a phase with satellite reflections has no "
                              "hkl phase form")

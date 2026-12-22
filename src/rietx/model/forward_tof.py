@@ -117,7 +117,8 @@ from ..crystallography.structure_factor import (
     compile_phase_sites,
     structure_factors_squared,
 )
-from ..crystallography.symmetry import generate_reflections
+from ..crystallography.symmetry import generate_reflections, resolve_group
+from ..schemas.common import phase_modes
 from ..schemas.instrument import HUMP_FIELDS, Instrument, TOFSource
 from ..schemas.pattern import (
     IntensityBasis,
@@ -129,14 +130,19 @@ from ..schemas.structure import Structure
 from .absorption import cylinder_absorption
 from .extinction import sabine_extinction
 from .forward import (
+    CompiledModel,
     CompiledPhase,
     DerivativeBases,
     Mode,
+    PawleyBlock,
     PhasePlanes,
     _batch_layout,
+    _build_pawley_block,
+    _lattice_merge_groups,
     background_curve,
     background_penalty_rows,
     compile_background,
+    flat_intensity_start,
     magnetic_wanted,
     size_unit_refusal,
     window_fwhm_mult,
@@ -261,6 +267,15 @@ _MIN_RATE = 1e-12
 def _require(cond: bool, message: str) -> None:
     if not cond:
         raise ValueError(message)
+
+
+def _fwhm_estimate(alpha, beta, sigma, gamma):
+    """:meth:`CompiledTOFModel.peak_fwhm`'s number, for the compile as well."""
+    xp = get_backend()
+    fwhm_pv, _eta, _s = tof_pseudovoigt_widths(sigma, gamma)
+    expo = math.log(2.0) * (1.0 / xp.maximum(alpha, _MIN_RATE)
+                            + 1.0 / xp.maximum(beta, _MIN_RATE))
+    return xp.sqrt(expo ** 2 + fwhm_pv ** 2)
 
 
 def sample_broadening_terms(ip: int, values: dict[str, float]) -> tuple:
@@ -464,9 +479,12 @@ class CompiledTOFModel:
 
     restraints: object | None = None
     restraint_weight_scale: float = 1.0
-    #: Pawley is not wired on this arm (see :func:`compile_tof_model`); the
-    #: field exists because every consumer tests it for ``None``.
-    pawley: None = None
+    #: The Pawley intensity block, the constant-wavelength model's own class
+    #: built by its own function; ``None`` outside ``mode="pawley"``.  An
+    #: intensity here is the coefficient of a unit-area Ω *before* the two
+    #: channel factors (:meth:`channel_factor`), so it is on the footing of a
+    #: Rietveld fit's scale·m·|F|²·L·A·E.
+    pawley: PawleyBlock | None = None
     #: The ``"centroid"`` floating-origin rows (WP-1912), as on the
     #: constant-wavelength model and written by the same stage runner.
     #: They are a statement about site positions
@@ -692,6 +710,31 @@ class CompiledTOFModel:
         return y
 
     # ------------------------------------------------------------------
+    # the Pawley intensity block: the constant-wavelength model's methods
+    # ------------------------------------------------------------------
+    #: Borrowed, never restated: they read ``pawley`` and the phases' buffers
+    #: and nothing about an axis, so a bank's block is started, bounded,
+    #: restrained and committed by the code a scan's is.
+    pawley_x0 = CompiledModel.pawley_x0
+    pawley_bounds = CompiledModel.pawley_bounds
+    split_pawley_intensities = CompiledModel.split_pawley_intensities
+    set_pawley_intensities = CompiledModel.set_pawley_intensities
+    pawley_restraint_residual = CompiledModel.pawley_restraint_residual
+    build_pawley_restraint = CompiledModel.build_pawley_restraint
+    _build_pawley_penalty = CompiledModel._build_pawley_penalty
+
+    def pawley_peaks(self, ip: int, values: dict[str, float]
+                     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """``(position, FWHM, on the data)`` of phase ``ip``'s peaks at
+        ``values``, in µs: what ``forward.pawley_layout_at`` groups a bank by,
+        on the widths the compile grouped by (:func:`_fwhm_estimate`)."""
+        pos, alpha, beta, sigma, gamma, _ = (
+            np.asarray(v, dtype=np.float64)
+            for v in self.phase_peaks(ip, values)[0])
+        return (pos, np.asarray(_fwhm_estimate(alpha, beta, sigma, gamma)),
+                (pos >= self.tof_min) & (pos <= self.tof_max))
+
+    # ------------------------------------------------------------------
     # the time-of-flight physics
     # ------------------------------------------------------------------
     def calibration(self, values: dict[str, float]) -> tuple:
@@ -890,7 +933,7 @@ class CompiledTOFModel:
         # instrument's σ², γ are per bank.
         alpha, beta, sigma, gamma = self.shape_parameters(d, values, ip)
 
-        if self.mode in ("lebail", "pawley"):
+        if cp.mode in ("lebail", "pawley"):
             intensity = cp.hkl_intensity if hkl_intensity is None else hkl_intensity
             intensity = xp.asarray(intensity, dtype=np.float64)
         else:
@@ -1059,11 +1102,7 @@ class CompiledTOFModel:
         labelled one — it is used for window sizing and for reporting a width,
         never inside the residual.
         """
-        xp = get_backend()
-        fwhm_pv, _eta, _s = tof_pseudovoigt_widths(sigma, gamma)
-        expo = math.log(2.0) * (1.0 / xp.maximum(alpha, _MIN_RATE)
-                                + 1.0 / xp.maximum(beta, _MIN_RATE))
-        return xp.sqrt(expo ** 2 + fwhm_pv ** 2)
+        return _fwhm_estimate(alpha, beta, sigma, gamma)
 
     def instrument_fwhm_us(self, tof, values: dict[str, float]) -> np.ndarray:
         """The bank's instrumental FWHM in µs at flight times ``tof`` (µs).
@@ -1350,21 +1389,23 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
             _require(len(ops) == len(phase.atoms),
                      f"phase {phase.name!r}: an orbit split for {len(ops)} "
                      f"atoms was handed to a phase of {len(phase.atoms)}")
-    _require(mode == "rietveld",
+    _require(mode in ("rietveld", "pawley"),
              f"compile_tof_model(): mode={mode!r} is not implemented for a "
-             f"time-of-flight bank. Le Bail and Pawley extraction both need "
-             f"the per-reflection profile partition this arm does not have "
-             f"yet; they are a later rung of the time-of-flight track "
-             f"(yue-here/rietx issue #193). Rietveld refinement against a "
-             f"structure is what this build does.")
-    pawley_phases = [ph.name for ph in structure.phases
-                     if ph.intensities != "structure"]
-    _require(not pawley_phases,
-             f"compile_tof_model(): phase(s) {pawley_phases} declare "
-             f"intensities other than 'structure' (Pawley or extracted), which "
-             f"a time-of-flight bank does not "
-             f"implement yet (yue-here/rietx issue #193). Set them back to "
-             f"'structure' to refine them from their atoms.")
+             f"time-of-flight bank: Le Bail's partition is not written there "
+             f"(yue-here/rietx issue #193). mode='pawley' refines the same "
+             f"per-reflection intensities inside the solve; mode='rietveld' "
+             f"refines the structure.")
+    # raises on a phase whose declaration the fit's mode cannot honour
+    phase_modes(structure, mode)
+    mixed = [] if mode == "pawley" else [
+        ph.name for ph in structure.phases if ph.intensities != "structure"]
+    _require(not mixed,
+             f"compile_tof_model(): phase(s) {mixed} declare "
+             f"intensities other than 'structure' (Pawley or extracted) in a "
+             f"Rietveld fit, which a time-of-flight bank does not implement "
+             f"yet (yue-here/rietx issue #193). Fit with mode='pawley' to give "
+             f"every phase free intensities, or set these back to 'structure' "
+             f"to refine them from their atoms.")
 
     src = instrument.source
     geom = instrument.geometry
@@ -1435,7 +1476,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         _require(phase.propagation_vector is None,
                  f"compile_tof_model(): phases.{ip} declares propagation_vector "
                  f"= {phase.propagation_vector!r} and this arm builds no "
-                 f"satellite reflections: the time-of-flight model generates "
+                 f"satellite reflections, in either mode: the time-of-flight model generates "
                  f"the nuclear list only, so k would be read by nothing. Set "
                  f"phases[{ip}].propagation_vector = None; magnetic scattering "
                  f"on a bank is a later rung of the time-of-flight track "
@@ -1708,6 +1749,20 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
 
         cp = CompiledPhase(reflections=refl, sites=sites, win=win,
                            fcj_n=np.zeros((1, n), dtype=np.int64))
+        cp.mode = mode
+        if mode == "pawley":
+            # ``compile_model``'s Pawley block, field for field, with the
+            # peaks in µs: the flat start (WP-2062), the lattice-forced
+            # coincidences as one column (WP-2315), the widths the overlap
+            # groups are read from and the reflections centred off the data
+            cp.batch = _batch_layout(win, cp.fcj_n, tof)
+            cp.hkl_intensity = np.full(n, flat_intensity_start(y_obs))
+            cp.lattice_groups = _lattice_merge_groups(
+                resolve_group(phase.space_group, phase.symmetry_operations), cp)
+            cp.tt_primary = pos
+            cp.fwhm_primary = np.asarray(_fwhm_estimate(
+                alpha, beta, np.sqrt(np.maximum(var, 0.0)), gam), dtype=np.float64)
+            cp.off_data = ~((pos >= tof_min) & (pos <= tof_max))
         # The same off-state gate ``compile_model`` uses, and for the same
         # reason: ext = 0 makes Sabine's E exactly 1.0 in floating point, so a
         # phase that cannot move it off zero this stage skips the six-term Laue
@@ -1799,6 +1854,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         sigma_uniform=sigma_uniform,
         d_range=(d_lo, d_hi), difc_stage=float(src.difc.value),
         restraint_weight_scale=float(restraint_weight_scale),
+        pawley=_build_pawley_block(phases) if mode == "pawley" else None,
         lorentz_window_tol=(None if profile_kind == "gaussian"
                             else TOF_WINDOW_AREA_TOL if lorentz_tol is None
                             else lorentz_tol),

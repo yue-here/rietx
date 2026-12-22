@@ -4589,6 +4589,14 @@ def _refuse_joint_mode(mtable, mode: str) -> None:
     if mode != "pawley":
         raise ValueError(f"unknown mode {mode!r}; a joint fit runs 'rietveld' "
                          f"or 'pawley'")
+    banks = [h for h, ins in enumerate(mtable.instruments)
+             if ins.source.kind == "neutron_tof"]
+    if banks:
+        raise NotImplementedError(
+            f"mode='pawley' is not built for a joint fit holding a "
+            f"time-of-flight bank (pattern {', '.join(map(str, banks))}): fit "
+            "each bank with Refinement.fit(mode='pawley'), or the banks "
+            "together with mode='rietveld' (yue-here/rietx issue #1982)")
     dead = sorted({r.target for r in (*mtable.parametric, *mtable.expressions)
                    if mode_fixed_path(r.target, mode)})
     if dead:
