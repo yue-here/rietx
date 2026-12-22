@@ -586,10 +586,17 @@ def test_a_carried_background_is_gsas_ii_s_own_curve(drx_doc):
     assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(recipe)
 
 
-def test_a_background_stating_only_its_count_starts_at_zero(lab6_doc):
+@pytest.mark.parametrize("stated", ["absent", None, [], [None] * 6])
+def test_a_background_stating_only_its_count_starts_at_zero(lab6_doc, stated):
+    """Null, an empty list and a list of nulls state no coefficient either."""
     doc = _edit(lab6_doc)
-    del doc["payload"]["background"]["chebyshev"]["coefficients"]
+    cheb = doc["payload"]["background"]["chebyshev"]
+    if stated == "absent":
+        del cheb["coefficients"]
+    else:
+        cheb["coefficients"] = stated
     recipe = read_recipe(doc)
+    assert len(recipe.instrument.background.coefficients) == 6
     assert all(c.value == 0.0 for c in recipe.instrument.background.coefficients)
     (row,) = [d for d in recipe.diagnostics if d.code == "RECIPE_BACKGROUND_RESEEDED"]
     assert row.level == "info"

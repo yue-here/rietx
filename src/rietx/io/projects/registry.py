@@ -285,7 +285,9 @@ def _matches_gsas_exp(path: Path) -> bool:
     if b"\n" in raw or b"\r" in raw:
         lines = [ln for ln in raw.splitlines() if ln.strip()]
         # the last line of a bounded head read is usually truncated
-        lines = lines[:-1] or lines
+        # and the first 50 cards decide: a hand-edited card further down is the
+        # reader's to read or refuse, never a reason to call this no .EXP
+        lines = (lines[:-1] or lines)[:50]
         if not lines or any(len(ln) != RECORD_BYTES for ln in lines):
             return False
     else:

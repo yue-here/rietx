@@ -2561,7 +2561,9 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
             f"degenerate with the phase scale, so a partial occupancy is not "
             f"separable from it. Unequal ratios mean either a genuinely "
             f"partially occupied phase, whose chemical occupancies are not in "
-            f"the file, or the wrong origin choice for this symbol. Read "
+            f"the file, or the wrong origin choice for this symbol, or an Occ "
+            f"rounded further than it is printed (1/48 as 0.02080). For the "
+            f"last, write Occ to five figures (0.02083). Read "
             f"`phase.atoms[i].values['occ']` for what the file does state.")
     return reference
 

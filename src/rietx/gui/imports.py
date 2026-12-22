@@ -564,7 +564,8 @@ def _printed_reach(metadata: dict, key: str) -> float:
     """Half a unit in the last place the header printed ``key`` to, the
     reach of its own rounding (``crystallography.cif.CIF_PRINTED_ROUNDING``'s
     rule): ``"0.71"`` gives 0.005.  Zero where the value is not a printed
-    decimal.  A text reader hands on the file's own token
+    decimal, and where it prints fewer than two: 0.7 is a synchrotron setting
+    as often as it is Mo Kα, and its half unit spans 7 %.  A text reader hands on the file's own token
     (``io.formats.base.stated_number``), so ``0.70000`` keeps its digits; a
     binary header's number arrives as its shortest ``repr``, the decimal its
     writer most likely entered."""
@@ -576,7 +577,9 @@ def _printed_reach(metadata: dict, key: str) -> float:
         exponent = Decimal(str(metadata[key]).strip()).as_tuple().exponent
     except (KeyError, InvalidOperation):
         return 0.0
-    return CIF_PRINTED_ROUNDING * 10.0 ** exponent if isinstance(exponent, int) else 0.0
+    if not isinstance(exponent, int) or exponent > -2:
+        return 0.0
+    return CIF_PRINTED_ROUNDING * 10.0 ** exponent
 
 
 def _by_wavelength(wavelength: float | None, reach: float = 0.0) -> str | None:

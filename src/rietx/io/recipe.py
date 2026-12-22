@@ -950,14 +950,17 @@ def _read_background(payload: dict, pattern: PatternData,
     bg = payload.get("background") or {}
     cheb = bg.get("chebyshev")
     if cheb is not None:
-        n = int(cheb.get("num_coefficients", len(cheb.get("coefficients", []))))
+        # null, an empty list and a list of nulls all state no coefficient
+        values = cheb.get("coefficients") or []
+        n = int(cheb.get("num_coefficients", len(values)))
+        if all(v is None for v in values):
+            values = None
         if n <= 0:
             raise RecipeError(
                 f"payload.background.chebyshev.num_coefficients: {n}; a "
                 f"Chebyshev background needs at least one term")
         vary = bool(cheb.get("refine_flag", False))
         instrument.background = BackgroundChebyshev.with_terms(n, vary=vary)
-        values = cheb.get("coefficients")
         if values is None and not vary:
             diags.append(Diagnostic(
                 level="warning", code="RECIPE_BACKGROUND_HELD_AT_ZERO",

@@ -176,6 +176,19 @@ def test_the_record_width_is_half_the_exp_evidence(tmp_path):
         identify_project_format(_write(tmp_path, "narrow.EXP", EXP_WRONG_WIDTH))
 
 
+@pytest.mark.parametrize("edit", [lambda c: c.rstrip() + b"\r\n",
+                                  lambda c: c.rstrip(b"\r\n") + b" \r\n"])
+def test_an_uneven_card_deep_in_an_exp_does_not_unclaim_the_file(tmp_path, edit):
+    """One card trimmed or padded by an editor past the opening cards.  The
+    card reader takes a short or long card, so the sniff must not decline it."""
+    cards = (Path(__file__).parent / "data" / "FAP.EXP").read_bytes().splitlines(keepends=True)
+    at = next(i for i in range(60, len(cards)) if cards[i].endswith(b" \r\n"))
+    cards[at] = edit(cards[at])
+    path = tmp_path / "edited.EXP"
+    path.write_bytes(b"".join(cards))
+    assert read_project_model(path).format.name == "gsas_exp"
+
+
 def test_a_gsas_instrument_file_is_not_claimed_as_a_refinement(tmp_path):
     """``.PRM`` is 80-column GSAS too, and belongs to a different reader.
 

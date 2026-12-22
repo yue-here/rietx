@@ -924,8 +924,8 @@ def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
 def looks_binary(h: Head) -> bool:
     """Whether ``h`` came from a file no text reader should try to decode.
 
-    A NUL byte in the first :data:`HEAD_BYTES` — the test every ``file(1)``-like
-    heuristic starts from, and enough here because the alternative is not "guess
+    A NUL byte in the opening 4 kB (git samples 8000 bytes) — the test every
+    ``file(1)``-like heuristic starts from, and enough here because the alternative is not "guess
     better" but "fall through to the ASCII-column reader", which is what turned
     a Bruker binary into a bare ``UnicodeDecodeError``.
 
@@ -934,7 +934,9 @@ def looks_binary(h: Head) -> bool:
     software genuinely exports it, and calling such a file binary would be the
     confidently-wrong-message class this seam exists to remove.
     """
-    return b"\x00" in h.raw and not h.bom
+    # the opening decides, not the whole sniff window: a text scan padded with
+    # NULs, or with one in its footer, is still a text scan
+    return b"\x00" in h.raw[:4096] and not h.bom
 
 
 #: A byte no text file holds: the C0 controls but tab, line feed and carriage

@@ -5427,7 +5427,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.gui.imports.WAVELENGTH_RTOL", "constant", tier=1, value=0.0005,
         evidence=('suggest_instrument matches a header wavelength to an anode within the wider '
                   'of this band and the header\'s own printed rounding (_printed_reach, WP-2006 '
-                  'Ruling 13). The band covers the measured ~3 ppm spread between vendor headers '
+                  'Ruling 13; a header printing fewer than two decimals gets the band alone). The '
+                  'band covers the measured ~3 ppm spread between vendor headers '
                   'and the NIST-scale table; the closest two anode lines (Co Ka2, Fe Ka1) differ '
                   'by 8 %, so any band '
                   'from 3e-6 to several 1e-2 maps every spelling alike '

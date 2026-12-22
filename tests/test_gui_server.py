@@ -5338,6 +5338,17 @@ def test_every_common_header_spelling_names_its_anode(printed, radiation):
     assert suggest_instrument({"wavelength": printed})["radiation"] == radiation
 
 
+@pytest.mark.parametrize("printed", ["0.7", "0.6", "1.5", "1.9"])
+def test_a_one_decimal_wavelength_names_no_anode(printed):
+    """Its half unit spans 7 % at Mo, so 0.7 is a beamline's setting as readily
+    as a tube's, and the stated wavelength is kept."""
+    from rietx.gui.imports import suggest_instrument
+
+    hint = suggest_instrument({"wavelength": printed})
+    assert hint["preset"] == "debye_scherrer"
+    assert hint["wavelength"] == pytest.approx(float(printed))
+
+
 @pytest.mark.parametrize("metadata", [
     {"anode": "Cu", "wavelength": "0.4139090"},   # a name and a λ that disagree
     {"anode": "Cu", "wavelength": "0.70932"},     # …disagreeing by being Mo's

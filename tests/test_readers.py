@@ -1283,6 +1283,16 @@ def test_the_pks_escape_survives_a_comment_header_and_a_short_scan(tmp_path):
         assert rx.io.readers.identify_format(p).name == "xy"
         assert len(rx.read_pattern(p).two_theta) == 40
 
+    footed = tmp_path / "footed.pks"        # a footer far below the opening rows
+    footed.write_text("".join(f"{10 + 0.02 * i:.2f} {100 + i % 7}\n"
+                              for i in range(1200)) + "End of data\n", encoding="utf-8")
+    assert len(rx.read_pattern(footed).two_theta) == 1200
+
+    # nor does NUL padding below the opening 4 kB make a text scan binary
+    padded = tmp_path / "padded.xy"
+    padded.write_bytes(footed.read_bytes().replace(b"End of data\n", b"\0" * 512))
+    assert rx.io.readers.identify_format(padded).name == "xy"
+
     # and a peak list is still one: its rows carry an hkl and its header is not
     # a comment marker either reader knows
     peaks = tmp_path / "real.pks"
