@@ -137,7 +137,15 @@ with the page's own key.
   `gui/server.py::_dispatch` asks before every route. The tests walk the route table. The calls
   settled are in § Context.
 
-  *Measured*, macOS arm64, Python 3.12, `[dev]` plus playwright: @@COUNTS@@
+  *Measured*, macOS arm64, Python 3.12, `[dev]` plus playwright: the fast suite on `60f1d3964` (main as
+  of that merge) gave 19765 passed, 580 skipped, 31 xfailed in 17:40. Main then moved again, and
+  the merge after it ran the acceptance command, the GUI and watcher tests and the lint steps;
+  CI runs the whole fast suite there. Every `tests/*_browser.py`, before the merges: 342 passed,
+  10 skipped (tooltips, for browsers not installed here) and 1 error in a test's own teardown,
+  fixed since. The three browser files main or the fix touched pass on the last tree. The GUI's
+  vitest: 1255 passed; svelte-check: no errors. The branch adds 16 tests (17 cases). One is a new
+  skip off Windows, and the 5 browser ones skip in CI. The 15 that ran cost 22 s, one run on this
+  Mac; the slowest is 4.2 s.
 
   *Review* (`/code-review high`): seven findings, all fixed. Two were tests this branch had
   broken. `attach()` sent a key to the port another computer's record named, so on a shared home
