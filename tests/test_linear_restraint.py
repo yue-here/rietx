@@ -501,3 +501,18 @@ def test_a_joint_fit_tells_a_stale_row_on_each_patterns_own_list(separate_patter
     quiet = joint(STAGE)
     assert not [d for h in quiet.patterns for d in h.diagnostics
                 if d.code == "LINEAR_RESTRAINT_STALE"]
+
+
+def test_a_time_of_flight_bank_refuses_a_structure_level_row():
+    """The bank model assembles no restraint rows and refuses a phase's own by
+    name (issue #193), so a row on ``Structure.restraints`` is refused too: it
+    was read by nothing, and the fit came back as if it had been held."""
+    from tests.test_tof_refine import _synthetic_pattern, bank, silicon
+
+    structure = silicon()
+    structure.restraints = [LinearRestraint(terms=[("phases.0.scale", 1.0)],
+                                            target=6.0, sigma=1e-4)]
+    ref = Refinement(structure, bank(), history=False)
+    with pytest.raises(ValueError, match="structure's restraints list holds 1 soft "
+                                         "restraint"):
+        ref.run_stage(_synthetic_pattern(), Stage("scale", ["phases.*.scale"]))
