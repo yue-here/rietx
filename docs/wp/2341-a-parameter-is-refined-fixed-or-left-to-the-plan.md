@@ -389,10 +389,15 @@ in silence, but the release note must say it beside D3's line about `vary=False`
 
 All development data.
 
-- **Same answer as the preset's plan** (`flagstd.py`): eight comparison standards, cell
-  started at ×1, ×1.001 and ×1.003. 24 of 24 have the same free set and Rwp, 0.09 esd apart at
-  most. The comparison harness's plans carry a closing stage the default does not; it is off
-  on both sides here.
+- **Same answer as each standard's own plan** (`flagstd.py`; six of the eight plans are the
+  comparison harness's, two are `mccusker_default` with a Biso stage): cell started at ×1,
+  ×1.001 and ×1.003. On the shipped build (`extend/flagstd_shipped.txt`) all 24 free the same
+  set, and seven standards land within 0.07 esd. The harness's plans carry a closing stage
+  the default does not; it is off on both sides here.
+- **Brucite is the eighth** (`extend/brucite_lift.txt`). The last stage's restart of S/L takes
+  it from 0 to 0.046 and chi-squared from 52.82 to 51.60, a lower minimum of the same model.
+  Cell a goes from 3.1494 to 3.1591 Å. Its esd is 0.09 Å with the restart and 1.4 Å without,
+  and two Biso sit at their limit, so no route gives a quotable answer.
 - **The order earns its place** (`order.py`): freeing everything at once missed in 5 of the
   same 24, four of them reporting `converged`.
 - **Mutations**: one stage for all fails 4 tests, no scale check 2, one row too many 4.
@@ -422,6 +427,9 @@ and the last stage starts an S/L at zero from 0.02 (`extend/`).
 
 - **Series and joint** (`extend/series_joint.py`): SRM 660c, corundum, NAC and fluorapatite, each
   cut into two patterns. The cells agree with the preset's within 0.3 esd in all eight fits.
+- **A real series** (`extend/ramp_flags.py`): the CuCr2O4 ramp, 17 patterns from 6.8 to 288.7 K,
+  by `mccusker_default` and by the same rows as flags. 0.03 esd apart at most, 66 s against
+  69 s, and the transition closes between 111 and 123 K on both.
 - **GUI** (`extend/gui_together.py`): Together equals Staged on synthetic LaB6. A refused Refine
   used to show only in the closed Console, under the last run's line; it takes that line now.
 
@@ -460,10 +468,20 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
   ruling of 2026-12-05 says no competent refiner expects a fix to be freed later. Named
   practice: TOPAS, GSAS-II, FullProf.
 - A row set to refine that the plan does not free (D1, ruled): a refusal before any work,
-  Rule 4's form for a request the call cannot honour. No automatic action, so no `_audit`
-  row for a placement. The family order is published as advice (task A6). It states the
-  order McCusker (1999) and the presets place, with that source. A family no preset places
-  is listed with no established place, and no rank is invented for it.
+  Rule 4's form for a request the call cannot honour.
+- Which parameters a fit with no plan refines (part F): the caller's, tier `caller`.
+- The order it frees them in: the package's. The families a preset places follow McCusker
+  (1999) and the presets, tier 2. The places in `ParameterFamily.joins`, for families no
+  preset places, are rietx's own grouping, tier 3, with no source and no measurement (F6).
+  They acted as advice only until part F. The magnetic and time-of-flight ones are Mike's.
+- The last stage's restart of an S/L at zero: the package's, tier 3. WP-1955 stopped a
+  closing stage from re-lifting an aperture, because there the data had put it at zero.
+  Here an earlier stage can put it there with the sample's widths still fixed, and the
+  column is nil at zero, so nothing after can say whether the data want it. The restart
+  asks once, and the solve returns to zero where they do (corundum).
+  Both rows wait on Yue: neither has his dated approval.
+- An unticked box in the GUI is a person's "no" until D5 draws three states, so Together
+  runs the ticked rows and does not ask about an unticked background or scale.
 - A calibration arrives fixed: ruled (Q3 below). Named practice: GSAS-II, FullProf.
 
 ### Inherited
@@ -903,7 +921,8 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
 - [ ] F6. Measure the order of the families no preset places. `ParameterFamily.joins` puts
       them beside the families they act with, or last (occupancy, variables), unmeasured.
 - [ ] F7. A Pawley fit whose every flag is fixed on purpose, to refine the intensities
-      alone, is refused. It needs `plan="pawley_default"` with the rows set `False`.
+      alone, is refused. It needs `plan="pawley_default"` with the rows set `False`, which
+      the refusal now says (`profile_only` for Le Bail).
 
 ## Acceptance
 

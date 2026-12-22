@@ -16797,10 +16797,17 @@ def _refuse_flags(patterns: "Sequence[_Flags]", mode: Mode, *,
                 if any(f.mode_fixed for f in patterns)
                 else "no parameter is set to refine")
         fixed = len({row(h, p) for h, f in enumerate(patterns) for p in f.fixed})
+        # a structure-free fit with every row fixed still has its intensities to
+        # extract, which only a named plan asks for (WP-2341, F7)
+        alone = {"pawley": "pawley_default", "lebail": "profile_only"}.get(mode)
         raise ValueError(
             f"{what}, so fit() has nothing to do. Set the parameters to "
             "refine, ref.set_vary([...], True), or start from a preset, "
-            f"ref.use_preset(preset) with one of {names}. "
+            f"ref.use_preset(preset) with one of {names}, or name a plan, "
+            f"plan={alone or 'mccusker_default'!r}. "
+            + (f"To extract the intensities alone, fix every parameter, "
+               f'ref.set_vary("*", False), and name plan={alone!r}. '
+               if alone else "")
             + (f"A preset leaves the {fixed} parameter(s) you fixed as they "
                'are; ref.set_vary("*", None) clears every setting first. '
                if fixed else "")
@@ -16829,7 +16836,8 @@ def _refuse_flags(patterns: "Sequence[_Flags]", mode: Mode, *,
         "the background, for the scale of each phase, and for whatever a "
         "parameter set to refine follows. Refine them, "
         f"ref.set_vary({paths!r}, True), or keep the values they have, "
-        f"ref.set_vary({paths!r}, False). A phase or a background added after "
+        f"ref.set_vary({paths!r}, False). With no refinement object, set vary on "
+        "the models or name a plan. A phase or a background added after "
         "the flags were set has none of its own: check its other parameters "
         "too, or call ref.use_preset(\"mccusker_default\") again.")
 

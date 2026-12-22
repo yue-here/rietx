@@ -594,3 +594,14 @@ def test_a_joint_setting_on_one_turn_direction_is_refused():
     with pytest.raises(ValueError, match=r"one refine setting.*rotation\.\*"):
         ref.set_vary(f"{rotation}.0", False)
     assert ref.set_vary(f"{rotation}.*", False) == [f"{rotation}.{k}" for k in range(3)]
+
+
+@pytest.mark.parametrize("mode, plan", [("pawley", "pawley_default"), ("lebail", "profile_only")])
+def test_the_refusal_of_a_fixed_profile_names_the_call_that_extracts(mode, plan):
+    """Extracting intensities on a fixed profile is a real job (WP-2341, F7)."""
+    ref = rx.Refinement(*perturbed_models())
+    ref.set_vary("*", False)
+    with pytest.raises(ValueError, match=rf'set_vary\("\*", False\), and name plan=.{plan}'):
+        ref.fit(synthesize(), mode=mode)
+    result = ref.fit(synthesize(), mode=mode, plan=plan, telemetry=False)
+    assert result.status == "converged" and not _refined(result)
