@@ -1,6 +1,6 @@
 # WP-2383 — trial_error's in-loop dedup reads its budget
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-22 — claimed by @yue-here
 Track: A long run is not one fit
 Depends on: —
 Priority: P3 2026-12-17 — a unit overruns its own budget by one dedup (17 s on 600 s, 3 %), inside the run's slice; cost only, with no wrong answer and no user at the wall
