@@ -19,6 +19,9 @@ let result: any = RESULT;
 let kept: any = { draft: null };
 // an idle answer, so a second Refine is not refused as a run in flight
 const runFit = vi.fn(async (_body: unknown) => ({ state: "idle", run: {} }));
+const checkout = vi.fn(async (_node: string) => ({}));
+const patchProject = vi.fn(async (body: any): Promise<any> =>
+  ({ ...PROJECT, doc: { ...PROJECT.doc, ui: body.ui ?? {} } }));
 const putRecovery = vi.fn(async () => ({}));
 const TEXT = 'rxt 1\nproject "fap"\n';
 const putTextdoc = vi.fn(async (text: string, _rev: string, validateOnly: boolean) =>
@@ -31,6 +34,7 @@ vi.mock("../api", () => ({
     patchSettings: async () => ({}),
     version: async () => ({ package_version: "9.9.9" }),
     project: async () => PROJECT,
+    patchProject: (body: unknown) => patchProject(body),
     runState: async () => ({ state: "idle", run: {} }),
     capabilities: async () => ({}),
     help: async () => ({ docs_url: null }),
@@ -44,6 +48,9 @@ vi.mock("../api", () => ({
     params: async () => ({ head: "n1", rows: [] }),
     structure: async () => ({ phases: [] }),
     run: (body: unknown) => runFit(body),
+    history: async () => ({ head: "n1", nodes: [{ id: "n0", kind: "root", parents: [] },
+                                                { id: "n1", kind: "stage", parents: ["n0"] }] }),
+    checkout: (node: string) => checkout(node),
     textdoc: async () => ({ text: TEXT, revision: "r1" }),
     putTextdoc: (t: string, r: string, v: boolean) => putTextdoc(t, r, v),
   },
@@ -75,6 +82,7 @@ beforeEach(() => {
   result = RESULT;
   kept = { draft: null };
   runFit.mockClear();
+  checkout.mockClear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
 
@@ -88,7 +96,7 @@ afterEach(() => {
 describe("the status bar's right half", () => {
   it("counts the result's errors and warnings at rest", async () => {
     await boot();
-    expect(document.querySelector("footer .right")!.textContent!.trim()).toBe("2 findings");
+    expect(document.querySelector("footer .right button")!.getAttribute("aria-label")).toBe("1 error, 1 warning");
   });
 
   it("is empty with no fit", async () => {
@@ -127,6 +135,25 @@ describe("the action bar", () => {
     expect(runFit).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps ⌘Z off the model while a run's request is on its way (WP-2378)", async () => {
+    await boot();
+    const undo = async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    let answer!: (frame: any) => void;
+    runFit.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    button("Refine")!.click();
+    for (let i = 0; i < 4; i++) await tick();
+    expect(runFit).toHaveBeenCalledTimes(1);
+    await undo();
+    expect(checkout).not.toHaveBeenCalled();
+    answer({ state: "idle", run: {} });
+    for (let i = 0; i < 24; i++) await tick();
+    await undo();
+    expect(checkout).toHaveBeenLastCalledWith("n0");
+  });
+
   it("runs the staged plan on `r`, but never from a text field (WP-2214 row 231)", async () => {
     await boot();
     document.querySelector<HTMLInputElement>("#param-filter")!.dispatchEvent(
@@ -152,13 +179,31 @@ describe("the action bar", () => {
     expect(tab("Parameters").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("runs one stage on what is ticked when As ticked is chosen", async () => {
+  it("runs one stage on what is ticked when Together is chosen", async () => {
     await boot();
-    button("As ticked")!.click();
+    button("Together")!.click();
     flushSync();
     button("Refine")!.click();
     for (let i = 0; i < 4; i++) await tick();
     expect(runFit).toHaveBeenLastCalledWith({ kind: "stage", stage: { name: "cycle", turn_on: [] } });
+  });
+
+  it("keeps the last choice pressed, though the first is still being kept", async () => {
+    await boot();
+    patchProject.mockClear();
+    const real = patchProject.getMockImplementation()!;
+    let answer = () => {};
+    patchProject.mockImplementationOnce(async (body) => {
+      await new Promise<void>((done) => (answer = done));
+      return real(body);
+    });
+    button("Together")!.click();
+    flushSync();
+    button("Staged (this project's plan)")!.click();
+    flushSync();
+    answer();
+    for (let i = 0; i < 24; i++) await tick();
+    expect(patchProject.mock.calls.map(([body]) => body.ui.refine)).toEqual(["ticked", "staged"]);
   });
 
   it("carries Rwp and GoF only while the graphs are hidden", async () => {
@@ -179,9 +224,10 @@ describe("the recovery offer", () => {
     expect(document.body.textContent).toMatch(/Unapplied edits/);
   });
 
-  it("names the Text and Model parts beside the Parameters edits, so Discard is understood", async () => {
-    // WP-2213 (ruled 2026-11-17): this page has no Model tab yet, and the
-    // dialog still says what Discard would drop
+  it("names the Text part beside the Parameters edits, so Discard is understood", async () => {
+    // WP-2213 (ruled 2026-11-17): the dialog says what Discard would drop.
+    // A Model arm kept by the page before the swap has no panel to go back
+    // to, so it is not offered (WP-2378)
     kept = { draft: { count: 1, params: { values: { "phases.0.scale": "2" } },
                       text: { buffer: "rxt 1\n# note\n", revision: "r1" },
                       model: { count: 1, edits: { "phases.0.name": "x" }, params: {},
@@ -190,8 +236,7 @@ describe("the recovery offer", () => {
     await boot();
     const lines = [...document.querySelectorAll(".rc-dialog p")].map((p) => p.textContent);
     expect(lines).toEqual([
-      "Not applied when the project closed: 1 edit waiting at Apply, "
-      + "1 edit in the Model forms, and the Text document.",
+      "Not applied when the project closed: 1 edit waiting at Apply and the Text document.",
       "The project has been refined or edited since. Restored values will replace the current ones. "
       + "The Text document comes back marked out of date. Copy what you need from it, then re-read.",
     ]);

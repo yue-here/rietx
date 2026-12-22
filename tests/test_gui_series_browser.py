@@ -1,4 +1,4 @@
-"""WP-2243: the series workflow at ``/next``, driven in chromium with real clicks.
+"""WP-2243: the series workflow, driven in chromium with real clicks.
 
 The Patterns step loads three files of a cell ramp through the file chooser
 Add files… opens, takes a typed coordinate for each, sorts them by it and sets

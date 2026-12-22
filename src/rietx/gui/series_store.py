@@ -55,6 +55,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from .. import runs
 from ..history.tree import RefinementTree
 from ..schemas.common import Base, Mode
 from ..schemas.plan import PlanSpec
@@ -154,7 +155,7 @@ def _sha256(path: Path) -> str:
 def _replace_text(path: Path, text: str) -> None:
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)   # a crash leaves the previous document, not half of one
+    runs._replace(tmp, path)   # a crash leaves the previous document, not half of one
 
 
 def _load(path: Path, model: type[Base]):
