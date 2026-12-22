@@ -53,6 +53,41 @@ the bare address opens the GUI as today, which hands the key to any program that
 page; or no key is built. The first would leave the key guarding nothing, by reasoning from the
 design and not by a test. Nothing else is in this WP's way.
 
+**Settled by Claude, 2026-12-22**, on the survey (`docs/practice.md` § The key to a local
+server) and a blind check by the `decision-check` agent, which agreed on the first three.
+
+- *A request without the key* is refused 403 with the code `KEY_REQUIRED`, on every route and
+  static file, and the words name the printed link and `attach()`. The ruled page is the
+  answer at the window's own address. Passed over: serving the static files to anyone.
+- *The key does not survive a restart.* Jupyter and marimo make a new one each time, and
+  `rietx gui` opens the window itself, so a paste is rare. Passed over: VS Code's stored key.
+- *A request whose page comes from another port is refused*, marimo's check, since a browser
+  sends the cookie to every port.
+- *The clean address* comes from a page that replaces its own address, and the cookie is
+  `SameSite=Strict`, as the task's brief asked. The checker preferred a redirect with a `Lax`
+  cookie, because a later link from another site must open the window. The page asks once more
+  from its own origin, which meets that. A browser test clicks both links.
+- *The browser that `rietx gui` starts* is given an address that works once, because Linux
+  shows a command line to every account. Passed over: Jupyter's redirect file, which a
+  browser installed as an Ubuntu snap cannot read. What is left: a program that watches every
+  new process could use that address first, and then the person's window asks for its key.
+
+**Open, for Yue: do `rietx watch` and `rietx compare` ask for a key too?** The blind check sent
+this one to him, because it widens his ruling and changes what each server does for every user.
+Claude's lean is yes, for all three, on DESIGN-RULES Rule 5 (*Convention*). `gui/access.py` holds
+the key and the page, so a yes reuses them. Two repairs stand either way. The watcher's `open`
+button no longer passes the GUI's key on, so the copy's window opens its own tab. And the
+watcher served any file under the folder it scans to any program: started in the home folder it
+served `~/.rietx/servers/`, measured on `d3ee6cddd`. It now serves the runs it lists and nothing
+beside them.
+
+**Who can read the private record**, measured. macOS: the folder is `0700` and the record
+`0600`. Linux: `tests/test_gui_attach.py` asserts `0600`, and CI runs it there. Windows: the
+folder is now made with mode `0o700`, which Python 3.12.4 and later turn into an access list for
+the owner, administrators and the system. `tests/test_gui_access.py` reads that list with
+`icacls`, and only the nightly Windows job runs it, so it is not yet seen to pass. Earlier
+Pythons keep the list of the home folder.
+
 **Tier.** No fit threshold. The key's length and source are security practice, cited from the
 survey.
 
@@ -65,7 +100,7 @@ survey.
 
 ## Tasks
 
-- [ ] Survey, into `docs/practice.md`.
+- [x] Survey, into `docs/practice.md`.
 - [ ] Measure who can read the private record on macOS, Linux and Windows.
 - [ ] The key: written to the private record at start, carried by the page's address, checked
       once in front of every route.
