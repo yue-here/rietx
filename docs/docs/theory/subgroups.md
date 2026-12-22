@@ -118,12 +118,12 @@ one standardised exactly and rebuilt from its own (P, p) as maximal.
 
 ## Every subgroup in a stated cell
 
-A distortion whose superlattice peaks index on a child cell P_c keeps a
-subgroup H of G whose translations contain that cell's lattice L_c. Such an H
+A distortion whose superlattice peaks index on a child cell $P_c$ keeps a
+subgroup H of G whose translations contain that cell's lattice $L_c$. Such an H
 need not be maximal, and a chain of maximal subgroups to it can pass through
-groups whose lattices do not contain L_c, so the subgroups that fit the cell are
+groups whose lattices do not contain $L_c$, so the subgroups that fit the cell are
 listed directly, as the subgroups of one finite group. Let L₀ be the largest
-sublattice of L_c that the point group P maps onto itself,
+sublattice of $L_c$ that the point group P maps onto itself,
 
 ```{math}
 :label: sub-l0
@@ -135,7 +135,7 @@ L_0 \;=\; \bigcap_{W \in P} W L_c ,
 
 {source}`rietx.crystallography.representation.subgroups.in_cell`
 
-computed exactly as the dual of the sum of the duals of the lattices $W L_c$.
+computed exactly as the dual of the sum of the dual lattices of the lattices $W L_c$.
 L₀ is a normal subgroup of G, because P maps it onto itself, and every H with
 $T(H) \supseteq L_c$ contains it, since $L_0 \subseteq L_c$. So the
 subgroups that fit the cell are exactly the subgroups of the finite group
