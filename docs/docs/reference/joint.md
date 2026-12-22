@@ -83,7 +83,7 @@ Its four fields are lists of globs over the bare parameter paths, written withou
 | `Declaration.held` | held on every pattern at the value the models carry, whatever a plan's stage frees |
 | `Declaration.parametric` | `ParametricEquation`s that compute their targets from each pattern's coordinates ([Parametric refinement](parametric.md)) |
 
-A parameter named by no list follows the default rule, instrument against sample: a path is per-pattern if it starts with `instrument.`, ends with `.scale` or is a phase's preferred orientation (`phases.N.preferred_orientation.*`, `phases.N.texture.*`), and shared otherwise, on the reading that there is one specimen and one crystal in several mounts.
+A parameter named by no list follows the default rule, instrument against sample: a path is per-pattern if it starts with `instrument.`, ends with `.scale` or is a phase's preferred orientation (`phases.*.preferred_orientation.*`, `phases.*.texture.*`), and shared otherwise, on the reading that there is one specimen and one crystal in several mounts.
 Preferred orientation belongs to the mount, because the same powder sits differently in a flat plate and in a capillary.
 `Declaration(shared=["phases.*.preferred_orientation.*", "phases.*.texture.*"])` pools it, for patterns taken on one mount.
 `per_pattern` is read before `shared`, so `shared=["phases.0.*"], per_pattern=["phases.0.scale"]` shares the whole phase but its scale.
