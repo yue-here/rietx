@@ -1752,6 +1752,8 @@ class SequentialRefinement:
         cancelled = cancel is not None and bool(cancel)
         if cancelled:
             diagnostics.append(_cancelled_diagnostic(len(entries), len(patterns)))
+            if record is not None:
+                record.stopped()    # no event says a stop between two patterns
         series = SeriesResult(
             mode=mode, entries=entries, x_label=x_label,
             direction=direction,  # type: ignore[arg-type]
@@ -1849,6 +1851,8 @@ class SequentialRefinement:
                 diagnostics.append(
                     _cancelled_diagnostic(len(back_entries), len(patterns),
                                           pass_name="backward"))
+                if record is not None:
+                    record.stopped()
                 in_flight = ("" if back_stop is None else
                              f", in flight on pattern {back_stop} "
                              f"({names[back_stop]})")

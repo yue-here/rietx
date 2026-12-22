@@ -1006,6 +1006,13 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-22 (later)** (Yue's answers, docs only) — Yue approved three of Mike's PRs ("go on
+  all"): #2269's audit row for the moved Stephens start, dated 2026-12-22; #2271's stored field
+  `MomentAngleTest.flat_rotation`; and #2312's removal of `MAGNETIC_WIDTH_MOVED_MOMENT` and
+  `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`, both shipped in 1.14.0. The approvals cover those
+  choices, and each PR still takes its review and gate. The question whether the distortion-mode
+  block test charges ΔBIC for held columns (Q14's third path) was posted to Mike on #1075 the
+  same day.
 - **2026-12-22** (decision funnel, PR #2468, a ghostshift runner, docs only) — Where a caller's impossible
   anisotropic-strain start is moved to is settled as PR #2269 builds it: the stage's own
   `strain_seed`, and `STRAIN_SEED_PPM` (1000 ppm) where the stage names none. The PR still waits
