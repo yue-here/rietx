@@ -6,4 +6,5 @@
   origin-1 diamond read in origin 2 with twice the atoms, a dotted cell as a
   1 Å cube, dotted sites as "no atom sites found". Each now reads as its DDL1
   alias does. A file that states one item under both names with different
-  values is refused, naming both tags.
+  values is refused, naming both tags; a null (`?` or `.`) beside a value is not
+  a second value.

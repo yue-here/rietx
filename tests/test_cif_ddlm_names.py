@@ -269,6 +269,57 @@ def test_two_spellings_that_agree_read_as_one(tmp_path):
     assert diagnostics == []
 
 
+@pytest.mark.parametrize("null", ["?", "."])
+@pytest.mark.parametrize("classic, dotted", [("'F 4d 2 3 -1d'", None),
+                                             (None, "'F 4d 2 3 -1d'")])
+def test_a_null_beside_a_value_is_not_a_second_value(tmp_path, null, classic, dotted):
+    """``?`` and ``.`` state nothing, so a file that writes one name as a null and
+    the other as a value states the item once, whichever name holds the value."""
+    text = _diamond(f"_space_group_name_Hall {classic or null}\n"
+                    f"_space_group.name_Hall {dotted or null}\n")
+    structure, diagnostics = _read(tmp_path, text)
+    assert _group(structure) == "F d -3 m:1"
+    assert diagnostics == []
+
+
+def test_a_null_under_one_name_is_filled_row_by_row(tmp_path):
+    """A loop holding both spellings of one column, each null where the other has
+    the value, reads every row."""
+    sites = ("Ca1 Ca 0 0 0 ? 0.5\nCa2 Ca 0.5 0.5 0.5 0.25 .\n")
+    text = (_diamond("").split("loop_")[0].replace("F d -3 m", "P 1")
+            + "loop_\n_atom_site_label\n_atom_site_type_symbol\n"
+              "_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n"
+              "_atom_site_occupancy\n_atom_site.occupancy\n" + sites)
+    structure, _ = _read(tmp_path, text)
+    assert [a.occ.value for a in structure.phases[0].atoms] == [0.5, 0.25]
+
+
+@pytest.mark.parametrize("item", ["name_H-M_alt", "name_H-M_full", "name_Hall",
+                                  "IT_number"])
+def test_a_null_dotted_symmetry_item_does_not_hide_the_symbol(tmp_path, item):
+    """A null symbol renamed to the DDL1 name would stand in front of the one the
+    file states: diamond moved to the other origin without a word."""
+    text = _diamond("").replace("_space_group_name_H-M_alt",
+                                "_symmetry_space_group_name_H-M")
+    (tmp_path / "bare").mkdir()
+    alone, _ = _read(tmp_path / "bare", text)
+    beside, _ = _read(tmp_path, text.replace(
+        "loop_\n_atom_site", f"_space_group.{item} ?\nloop_\n_atom_site", 1))
+    assert _group(beside) == _group(alone)
+
+
+def test_one_value_with_its_uncertainty_under_one_name_only(tmp_path):
+    """DDLm gives the uncertainty an item of its own, so ``3.567`` with
+    ``_cell.length_a_su`` is DDL1's ``3.567(2)``, the same number."""
+    text = _diamond("").replace("_cell_length_a 3.567", "_cell_length_a 3.567(2)\n"
+                                "_cell.length_a 3.567\n_cell.length_a_su 0.002")
+    structure, _ = _read(tmp_path, text)
+    assert structure.phases[0].cell.a.value == pytest.approx(3.567)
+    for other in ("3.568", "3.567(3)"):
+        with pytest.raises(ValueError, match=r"_cell\.length_a and _cell_length_a"):
+            _read(tmp_path, text.replace("_cell.length_a 3.567", f"_cell.length_a {other}"))
+
+
 def test_a_null_in_a_dotted_cell_is_refused_under_the_files_own_tag(tmp_path):
     text = _diamond("", cell="_cell.length_{}").replace(
         "_cell.angle_beta 90", "_cell.angle_beta ?")

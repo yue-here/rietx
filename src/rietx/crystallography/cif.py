@@ -831,12 +831,13 @@ _DDLM_NAMES: dict[str, tuple[str, ...]] = {
 
 def _same_statement(a: str, b: str) -> bool:
     """Whether two CIF tokens state one value: the same text once unquoted and
-    stripped of blanks (``'x, y, z'`` is ``x,y,z``), or the same number where
-    neither prints an uncertainty (``90`` is ``90.0``)."""
+    stripped of blanks (``'x, y, z'`` is ``x,y,z``), or the same number where at
+    most one prints an uncertainty (``90`` is ``90.0``, and ``3.567`` is
+    ``3.567(2)``, since DDLm states the uncertainty in an item of its own)."""
     a, b = ("".join(gemmi.cif.as_string(t).split()) for t in (a, b))
     if a == b:
         return True
-    if "(" in a or "(" in b:
+    if "(" in a and "(" in b:
         return False
     x, y = gemmi.cif.as_number(a), gemmi.cif.as_number(b)
     return not math.isnan(x) and x == y
@@ -848,14 +849,21 @@ def _read_ddlm_names(block, path: str) -> dict[str, str]:
 
     A block that states an item under both spellings with different values is
     refused, naming both, since the file does not say which it means; the same
-    values read as one statement.  Returns ``{DDL1 tag, lower case: the tag as
-    the file spells it}`` for each item renamed, so a refusal further on names
-    the tag the file holds.
+    values read as one statement.  A null (``?`` or ``.``) states nothing, so
+    beside a value it is not a second one: the value is read, whichever name
+    holds it.  Returns ``{DDL1 tag, lower case: the tag as the file spells it}``
+    for each item renamed, so a refusal further on names the tag the file holds.
     """
+    null = gemmi.cif.is_null
     spelled: dict[str, str] = {}
     for ddlm, aliases in _DDLM_NAMES.items():
         dotted = block.find_values(ddlm)
         if not dotted:
+            continue
+        # The H-M symbol is two items here (``alt`` and ``full``), and gemmi takes
+        # the first DDL1 one present, null or not: a null symmetry item renamed
+        # would hide the symbol the file states under the other.
+        if ddlm.startswith("_space_group.") and all(null(v) for v in dotted):
             continue
         stated = False
         for alias in aliases:
@@ -865,8 +873,12 @@ def _read_ddlm_names(block, path: str) -> dict[str, str]:
             stated = True
             ours, theirs = list(dotted), list(other)
             differ = next((k for k in range(min(len(ours), len(theirs)))
-                           if not _same_statement(ours[k], theirs[k])), None)
+                           if not (null(ours[k]) or null(theirs[k])
+                                   or _same_statement(ours[k], theirs[k]))), None)
             if len(ours) == len(theirs) and differ is None:
+                for k, value in enumerate(ours):
+                    if null(theirs[k]) and not null(value):
+                        other[k] = value
                 continue
             what = (f"{len(ours)} values against {len(theirs)}"
                     if differ is None else
