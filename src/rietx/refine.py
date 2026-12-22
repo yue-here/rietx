@@ -4320,7 +4320,7 @@ class Refinement:
 
     def set_vary(self, path_globs: list[str] | str,
                  vary: bool | None = True) -> list[str]:
-        """Write the refine setting of every parameter matching ``path_globs``.
+        """Write the refine setting of parameters matching ``path_globs``.
 
         ``vary`` is the setting (WP-2341): ``True`` refines the row in every
         fit, ``False`` fixes it, and ``None`` says nothing: a fit with no plan
@@ -5249,7 +5249,7 @@ class Refinement:
     # caller-declared holds (WP-1435)
     # ------------------------------------------------------------------
     def hold(self, path_globs: list[str] | str) -> list[str]:
-        """Fix these parameters: :meth:`set_vary` with ``False`` (WP-2341, D6).
+        """Fix these: :meth:`set_vary` with ``False``.
 
         Kept as a thin caller of the setting while the refine setting replaces
         the hold register.  Returns the paths whose setting or free state the
@@ -5392,7 +5392,7 @@ class Refinement:
         return table
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
-        """Return fixed parameters to the plan: :meth:`set_vary` with ``None``.
+        """Undo a fix: :meth:`set_vary` with ``None``.
 
         Kept as a thin caller of the setting while the refine setting replaces
         the hold register (WP-2341, D6).  Returns the paths released, sorted.

@@ -94,7 +94,7 @@ Every refinable quantity is a `rx.Parameter` (`value`, `vary`, bounds), addresse
 - `rx.Refinement.background(two_theta=None) -> np.ndarray` — The background alone at the current parameters, without a fit.
 - `rx.Refinement.run_stage(data: PatternData, stage: Stage, *, mode: Mode | None = None, two_theta_limits: tuple[float, float] | None = None, correlation_guard: float = 0.98, phase_support_sigma: float | None = 3.0, window_area_tol: float | None = None, shift_over_esd_tol: float | None = 0.1, events=None, cancel=None, telemetry=None, label: str | None = None) -> RefinementResult` — Run a single stage from the current state, recording a child node.
 - `rx.Refinement.parameters(*, mode: Mode | None = None) -> list[ParameterRow]` — Every parameter as data, with fixed, locked and tied rows included.
-- `rx.Refinement.set_vary(path_globs: list[str] | str, vary: bool | None = True) -> list[str]` — Write the refine setting of every parameter matching `path_globs`.
+- `rx.Refinement.set_vary(path_globs: list[str] | str, vary: bool | None = True) -> list[str]` — Write the refine setting of parameters matching `path_globs`.
 - `rx.Refinement.use_preset(preset: str) -> list[str]` — Set to refine every parameter `preset` refines.
 - `rx.Refinement.set_values(values: dict[str, float])` — Set parameter values by dot-path, recording a `set_value` node.
 - `rx.Refinement.tie(path: str, source: str | dict[str, float] | Sequence[tuple[str, float]] | None = None, *, scale: float = 1.0, offset: float = 0.0, expression: str | None = None) -> str` — Constrain the parameter dot-path `path` to `scale·source + offset`, or to `expression=`: a formula over `add_variable` names, trig in radians.
@@ -102,8 +102,8 @@ Every refinable quantity is a `rx.Parameter` (`value`, `vary`, bounds), addresse
 - `rx.Refinement.untie(paths: list[str] | str) -> list[str]` — Release user ties, recording a `set_tie` node.
 - `rx.Refinement.add_variable(name: str, value: float, *, vary: bool | None = None, min: float = -inf, max: float = inf, unit: str | None = None) -> str` — Declare a named variable other parameters can follow.
 - `rx.Refinement.remove_variable(name: str) -> str` — Delete a named variable, refusing while anything follows it.
-- `rx.Refinement.hold(path_globs: list[str] | str) -> list[str]` — Fix these parameters: `set_vary` with `False` (WP-2341, D6).
-- `rx.Refinement.unhold(path_globs: list[str] | str) -> list[str]` — Return fixed parameters to the plan: `set_vary` with `None`.
+- `rx.Refinement.hold(path_globs: list[str] | str) -> list[str]` — Fix these: `set_vary` with `False`.
+- `rx.Refinement.unhold(path_globs: list[str] | str) -> list[str]` — Undo a fix: `set_vary` with `None`.
 - `rx.Refinement.edit(*, structure: Structure | None = None, instrument: Instrument | None = None, label: str = '') -> str | None` — Record a change to the model itself, such as adding an impurity phase, raising the background order or swapping the geometry.
 - `rx.refine(data: PatternData, structure: Structure, instrument: Instrument, *, mode: Mode = 'rietveld', plan: RefinementPlan | PlanSpec | str | None = None, two_theta_limits: tuple[float, float] | None = None, backend: str = 'numpy', solver: str = 'lm', history: bool | str | Path | RefinementTree = False, events=None, cancel=None, telemetry=None, label: str | None = None, refit: str = 'single') -> RefinementResult` — One-shot functional API: `refine(data, structure, instrument)`.
 - `rx.RefinementPlan`

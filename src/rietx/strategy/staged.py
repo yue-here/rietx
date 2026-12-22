@@ -1365,9 +1365,13 @@ class ParameterFamily:
     nothing about a name that the help entries do not already define, and
     ``tests/test_params_surface.py`` holds the families to a partition of those
     keys.  ``place`` is the family's rank in the order every preset frees its
-    families in (McCusker, Von Dreele, Cox, Louër & Scardi, 1999, J. Appl.
-    Cryst. 32, 36-50), counted from 1.  Two families share a place where no
-    preset frees both, so the presets do not order them.  ``None`` means no
+    families in, counted from 1.  McCusker, Von Dreele, Cox, Louër & Scardi
+    (1999, J. Appl. Cryst. 32, 36-50, §§ 5 and 7) give the outline: scale, then
+    cell and 2θ correction together, peak width, asymmetry, positions, thermal
+    parameters.  The finer steps are rietx's.  Two families share a place where
+    no preset frees both.  No preset frees both the axial terms and the sample
+    broadening either, and that order (6 before 7) is rietx's too, against the
+    paper's width before asymmetry.  ``None`` means no
     preset frees the family in a staged order, so it has no established place.
 
     ``joins`` is where :func:`plan_from_flags` frees such a family when a caller
