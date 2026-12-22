@@ -346,21 +346,13 @@ def vocabularies() -> str:
 # ----------------------------------------------------------------------
 # The result fields
 #
-# A page of their own because the four result types' fields put
-# `settings.md` over the page cap (WP-2037).  One section per type, in
+# Pages of their own because the four result types' fields put
+# `settings.md` over the page cap (WP-2037), split in two when the six
+# types met the cap again.  One section per type, in
 # `RESULT_FIELD_TYPES` order, so a field is found under the type a reader
 # is holding; each entry keeps its full `Type.field` key, which is what
 # `rietx.help.explain` takes.
 # ----------------------------------------------------------------------
-
-#: Generated body -> the `RESULT_FIELD_TYPES` it shows.  One page held every
-#: type until it passed the page contract's 50 000-character cap, so a series'
-#: two types have a page of their own beside a single fit's and its report's.
-RESULT_FIELD_PAGES = {
-    "result-fields.md": ("RefinementResult", "StageResult",
-                         "UnmatchedPeak", "FlankEvidence"),
-    "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
-}
 
 #: The lead sentence under each type's heading, keyed as `RESULT_FIELD_TYPES`.
 _RESULT_TYPE_LEADS = {
@@ -385,11 +377,18 @@ _RESULT_TYPE_LEADS = {
 }
 
 
-def result_field_page(body: str = "result-fields.md") -> str:
-    """One result-field body: the fields of each type it shows, by type.
+#: Which page each result type is on.  One page held all six until it met
+#: the page cap; a fit's own types stay together, and a series' go beside
+#: `diagnostics-series.md`'s naming.
+RESULT_FIELD_PAGES = {
+    "result-fields.md": (
+        "RefinementResult", "StageResult", "UnmatchedPeak", "FlankEvidence"),
+    "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
+}
 
-    Raises naming every type that no body shows, or that two show.
-    """
+
+def result_field_page(page: str) -> str:
+    """The body of `reference/<page>`: its result types' fields, by type."""
     from rietx.help import RESULT_FIELD_TYPES
 
     unled = sorted(set(RESULT_FIELD_TYPES) ^ set(_RESULT_TYPE_LEADS))
@@ -398,18 +397,16 @@ def result_field_page(body: str = "result-fields.md") -> str:
             f"result types with no lead sentence, or leads for no type: {unled}. "
             "Keep _RESULT_TYPE_LEADS in docs/reference_pages.py equal to "
             "rietx.help.RESULT_FIELD_TYPES")
-    shown = [t for types in RESULT_FIELD_PAGES.values() for t in types]
-    wrong = sorted({t for t in RESULT_FIELD_TYPES if shown.count(t) != 1}
-                   | (set(shown) - set(RESULT_FIELD_TYPES)))
-    if wrong:
+    placed = [t for types in RESULT_FIELD_PAGES.values() for t in types]
+    unplaced = sorted(set(RESULT_FIELD_TYPES) ^ set(placed))
+    if unplaced or len(placed) != len(set(placed)):
         raise RuntimeError(
-            "RESULT_FIELD_PAGES in docs/reference_pages.py must show each type "
-            f"exactly once: {wrong}")
+            f"result types on no page, on two, or on a page but in no registry: "
+            f"{unplaced or placed}. Put each name in rietx.help.RESULT_FIELD_TYPES "
+            "on exactly one page of RESULT_FIELD_PAGES in docs/reference_pages.py")
     registry = help_registry()["result_fields"]
     out = [_BANNER.format(source="rietx.help.RESULT_FIELD_HELP"), ""]
-    for type_name in RESULT_FIELD_TYPES:
-        if type_name not in RESULT_FIELD_PAGES[body]:
-            continue
+    for type_name in (t for t in RESULT_FIELD_TYPES if t in RESULT_FIELD_PAGES[page]):
         out += [f"## {type_name}", "", _RESULT_TYPE_LEADS[type_name], ""]
         for key, entry in registry.items():
             if key.startswith(f"{type_name}."):
@@ -1010,9 +1007,14 @@ def api_tiers() -> list[tuple[str, list[tuple[str, list[str]]], str | None]]:
     placed = {name.split(".")[1] for _, sections in [("", everyday)] + [(t, s) for t, s, _ in techniques]
               for _, names in sections for name in names if name.startswith("rx.")}
     rest = sorted(set(rietx.__all__) - placed, key=str.lower)
+    # two pages by first letter, so each stays under the manual's page cap
+    # (tests/test_manual.py's PAGE_CHAR_CAP) and a name's page never moves
+    first = [name for name in rest if name[0].lower() <= "l"]
+    second = [name for name in rest if name[0].lower() > "l"]
     return ([("Everyday calls", everyday, None)]
             + [(title, sections, key) for title, sections, key in techniques]
-            + [("Everything else in rx", [("", [f"rx.{name}" for name in rest])], None)])
+            + [("Everything else in rx, A to L", [("", [f"rx.{name}" for name in first])], None),
+               ("Everything else in rx, M to Z", [("", [f"rx.{name}" for name in second])], None)])
 
 
 def _api_body(start: int, stop: int | None) -> str:
@@ -1045,11 +1047,16 @@ def api_everyday() -> str:
 
 def api_techniques() -> str:
     """The body of `reference/api-techniques.md`: one tier per technique."""
-    return _api_body(1, -1)
+    return _api_body(1, -2)
 
 
 def api_everything_else() -> str:
-    """The body of `reference/api-types.md`: the rest of `rietx.__all__`."""
+    """The body of `reference/api-types.md`: the rest of `rietx.__all__`, A to L."""
+    return _api_body(-2, -1)
+
+
+def api_everything_else_m_z() -> str:
+    """The body of `reference/api-types-m-z.md`: the rest of `rietx.__all__`, M to Z."""
     return _api_body(-1, None)
 
 
@@ -1067,6 +1074,7 @@ BODIES = {
     "api.md": api_everyday,
     "api-techniques.md": api_techniques,
     "api-types.md": api_everything_else,
+    "api-types-m-z.md": api_everything_else_m_z,
 }
 
 

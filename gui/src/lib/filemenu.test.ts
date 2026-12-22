@@ -26,7 +26,7 @@ describe("the File menu", () => {
     expect(item(fileMenu(OPEN), "open").key).toBe("⌘O");
     expect(item(fileMenu(OPEN), "copy").key).toBe("⇧⌘S");
     expect(item(fileMenu({ ...OPEN, mac: false }), "copy").key).toBe("Ctrl+Shift+S");
-    expect(keyLabel(false, false, "O")).toBe("Ctrl+O");
+    expect(keyLabel(false, "open")).toBe("Ctrl+O");
   });
 
   it("leaves the open project off Open recent and disables a missing one", () => {
@@ -165,7 +165,9 @@ describe("the File menu", () => {
       ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...mods });
     expect(shortcut(ev("o", { metaKey: true }))).toBe("open");
     expect(shortcut(ev("S", { metaKey: true, shiftKey: true }))).toBe("copy");
-    expect(shortcut(ev("s", { ctrlKey: true }))).toBe("saved");
+    expect(shortcut(ev("s", { ctrlKey: true }), "Win32")).toBe("saved");
+    // a Mac's Ctrl is its text fields' own
+    expect(shortcut(ev("s", { ctrlKey: true }), "MacIntel")).toBeNull();
     expect(shortcut(ev("n", { metaKey: true }))).toBeNull();
     expect(shortcut(ev("w", { metaKey: true }))).toBeNull();
     expect(shortcut(ev("s", { metaKey: true, altKey: true }))).toBeNull();

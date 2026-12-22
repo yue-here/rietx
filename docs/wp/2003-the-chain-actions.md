@@ -199,6 +199,14 @@ which Yue decided on 2026-11-29.
 
 ### Inherited
 
+- **2026-12-15, from WP-2373: a reader's 2θ span is a `code_counts` path.** `_code_counts`
+  makes one row per (code, `where` entry). `PATTERN_INTENSITY_NOT_COUNTS`,
+  `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_ROWS_DROPPED` put up to three 2θ spans in `where`
+  (WP-2373 cut it from every run). Spans differ from pattern to pattern, so a series of
+  background-subtracted exports should read as many "1 of N" rows rather than one "N of N".
+  Read from the code, not measured on a series. WP-2373's blind check named one fix: `where`
+  names the column (`intensity`, `sigma`, the axis). Another is to key those codes on no path
+  here.
 - **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
   from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
   reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
@@ -416,6 +424,29 @@ summary).
 
 ## Handover log
 
+### 2026-12-20 (later) — PR #2223 merged as `8146f527b`
+
+Mike's PR #2223 merged on 2026-12-20 as `8146f527b`, after this shift's review and one
+full-suite gate on the five PRs merged together that day. It is #1410's follow-up PR. Its own
+2026-12-14 entry below records what it landed, and nothing is added to it here. In short:
+`SEQUENTIAL_MOMENT_ONSET`'s message, advice, row and help entry now call the onset bracket a
+support bracket that bounds the transition and does not locate it (#1075 question 3, ruled
+2026-11-25). Review follow-ups 1, 2 and 4 of #1410 are built, and `docs/milestones/series.md`
+records the 2026-11-25 ruling. No fitted number moves. No task here is ticked by it, so the
+Status is unchanged. Post-merge bookkeeping by a ghostshift runner, close-only PR #2440.
+
+*Review.* One round (pullrequestreview-6430070565 at `88448dd3f`, no findings). It checked
+which end of the bracket the message names as supported under each `sense`, and that the five
+changed audit rows move text only. *Gate*: the five PRs stacked as `225853c66` on main
+`e2dbf130e` (macOS arm64, `[dev]` venv): lint clean; fast selection 19110 passed, 589 skipped,
+31 xfailed; slow selection 1036 passed, 34 skipped, 19 xfailed, 1 xpassed. This entry's PR ran
+only the docs checks.
+
+*Still open from it.* The 2026-12-14 entry's note on the bracket row: it is expected to become
+a field and one summary line when #1411 item 9 is ruled, and that stored format is Yue's.
+
+*Next.* The 2026-12-20 (eighth session) entry's list, unchanged.
+
 ### 2026-12-20 (eighth session, a ghostshift runner, from 2026-12-19, PR #2395) — X14 measured; `is_shared` tiered on a seven-program survey; one question for Yue
 
 A joint fit that reports whether a declared equation fits its data now has evidence that the
@@ -551,6 +582,51 @@ joint fit until the caller declares each term (TOPAS's shape); nothing.
    so its reader diff goes through `tests.reader_output`.
 3. Inherited, the blank-frame reading: needs a design and more than WP-2017's fixtures.
 4. The goldens and tests-and-PNGs tasks, at close.
+
+### 2026-12-14 — #1410's follow-ups: the onset bracket's wording, review follow-ups 1, 2 and 4
+
+Mike's follow-up PR to #1410, as promised on #1410 (2026-11-19) and on #1075 (2026-11-25).
+Off `main` `bb88db734`; one commit per item.
+
+- **The bracket bounds the transition and never locates it** (#1075 question 3, ruled
+  2026-11-25). `SEQUENTIAL_MOMENT_ONSET`'s message said "so the onset is x ± x_esd", the
+  agreeing fold "the onset is the data's", and the advice "Quote the bracket". The message
+  now calls it a support bracket and names the last supported pattern as the bound; the fold
+  says both chains place the loss of support in the same place; the advice, the row's
+  `responds`, the suggestion row and the help entry say to quote it as where the moment
+  loses support, not as the ordering temperature. Test:
+  `test_the_bracket_row_bounds_the_transition_and_never_locates_it` (both senses).
+- **Follow-up 2:** a bracket the backward chain could not check keeps its message; the
+  `…_UNCHECKED` row and the amended advice carry the fact. The row's dated grep now reads
+  `gui/series.py:74` (round 3, follow-up 3).
+- **Follow-up 4:** `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED`'s `responds` says the switches'
+  envelope is a range, not an onset.
+- **Follow-up 1:** `fit:x`'s invariant row reaches the magnetic onset: a six-pattern magnetic
+  ramp with and without `x` (`test_a_magnetic_series_on_an_axis_is_the_series_on_its_index`).
+- **Follow-up 3** is a note only, and nothing is built for it: an unquotable forward bracket
+  that also disagrees keeps "raise max_iter" as its only advice, as on main.
+- **Round 3, follow-up 2:** the task entry's owed list drops the rung tiers and `fit:refit`,
+  settled 2026-11-21/22 and landed 2026-11-29. The 2026-12-12 entry below still lists them.
+- `docs/milestones/series.md`: the 2026-11-22 open decision records the 2026-11-25 ruling, and
+  the acceptance row names the three codes left on `MOMENT_SUPPORT_SIGMA`.
+
+**Rule 5's departure** (DESIGN-RULES § Convention). Series findings are fields since C5;
+`SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` stays a `warning` code because a field would let one wrong
+number through quietly. A moment carried past the transition by a warm start, or left supported
+by a fit that hit its cap, gets no row anywhere else: `direction_gaps` cannot size it, because
+the held chain's modulus has an esd of order 10⁴ μ_B, and `STAGE_MAX_ITER` also fires on
+healthy patterns above the transition. The bracket row itself is expected to become a field
+and one summary line when #1411 item 9 is ruled; the stored format is the maintainer's.
+
+**Checks** (macOS arm64, Python 3.12, the worktree's `[dev]` venv, serial): `test_magnetic_series`,
+`test_answer_invariant_defaults`, `test_audit_table`, `test_help`, `test_docs_consistency`,
+`test_manual` and `test_manual_api` give 313 passed, 1 skipped. `ruff check src tests examples` is
+clean, `tests.release_notes --check` passes, `tests.audit_delta` gives 0 added, 5 changed (text
+only), 0 new at `unaudited`, and `tests.reader_output` is unchanged (its corpus has no magnetic
+series). The two behaviour tests fail on `main`'s `sequential.py` and pass here. No fast suite: no
+fitted number moves.
+
+*Next*: steps 2 to 4 of the 2026-11-30 entry, in its order, as the 2026-12-12 entry says.
 
 ### 2026-12-12 — PR #1410 merged as `5be8fbe31`
 

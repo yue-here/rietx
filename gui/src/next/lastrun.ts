@@ -28,7 +28,7 @@ export interface LastRun {
   failed: boolean;
 }
 
-const pct = (v: number) => (v * 100).toFixed(2);
+export const pct = (v: number) => (v * 100).toFixed(2);
 
 /** A duration to the figure a person reads: 0.16 s, 12.3 s, 2 min 5 s. */
 export function seconds(t: number): string {

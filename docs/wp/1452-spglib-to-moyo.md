@@ -308,6 +308,23 @@ spglib convention, as PRs against the migration branch once it exists.
 
 ## Handover log
 
+- **2026-12-20** — Yue ruled the origin a CIF route takes (given in a ghostshift close-out
+  session; pointer in [rulings.md](../rulings.md) § Promoted, beside Rule 1). The question: a
+  CIF names a two-origin group by a bare symbol, with no operator loop and no Hall symbol.
+  Today the reader takes origin 2 in silence, where a typed symbol takes origin 1 and warns.
+  Three options were put: (a) the CIF route moves to origin 1 and warns, as Rule 1 says;
+  (b) amend Rule 1 so a CIF's bare symbol takes origin 2 and warns, while a typed one keeps
+  origin 1; (c) refuse a bare two-origin symbol in a CIF with no operators. Yue answered
+  "(a)". Rule 1 covers the CIF route as written, and its text does not change. For this
+  route the 2026-09-30 choice of origin 2 no longer holds.
+  - PR #2323 (Mike's, open) carries the code change. It warns today and keeps origin 2; a
+    review posted on it on 2026-12-20 asks for origin 1. WP-1933's task C-e (one resolver
+    for a bare symbol) follows the same answer.
+  - Still open: items (1) to (3) of the 2026-12-19 proposal, and the other routes #2322
+    lists (a superspace basic group and `standard_setting` at origin 2). The ruling was given
+    for the CIF route, so it is not widened to them (rulings.md, 2026-11-22). Recorded in
+    PR #2428; no code changed.
+
 - **2026-12-20** — one sub-question of #2316 settled (ghostshift runner, decision-funnel
   batch). Mike asked whether `tests/` may hold, per magnetic space group, a digest of the
   closed generator set in Campbell et al. 2022's Table S3, so a test can check rietx's

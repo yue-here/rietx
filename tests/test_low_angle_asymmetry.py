@@ -33,6 +33,7 @@ fixture, in ``tests/test_magnetic_series.py``.  PNGs of the lowest lines go to
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import numpy as np
@@ -49,6 +50,7 @@ pytestmark = pytest.mark.xdist_group("low-angle-asymmetry")
 CODE = "LOW_ANGLE_ASYMMETRY_UNCALIBRATED"
 SEED = 2056
 ASYMMETRY = 0.03
+_STARTED = time.time()  # a PNG older than this run is a stale one
 
 
 def _truth(asymmetry: float) -> rx.PatternData:
@@ -127,13 +129,26 @@ def arms():
     nuc = rx.Refinement(rx.Structure(phases=[G.nuclear_phase()]), G.instrument())
     out["paramagnetic"] = (nuc, nuc.fit(G.pattern("paramagnetic"), plan=rx.RefinementPlan(
         stages=[rx.Stage("nuclear", ["phases.*.scale", "instrument.background.c*"])])))
-    for stem in ("positive", "null"):
-        _draw(out[stem][1], stem)
+    # every test refinement draws its obs/calc/diff PNG (tests/CLAUDE.md
+    # § Running), not only the two arms the shift is read on
+    for stem, (_, res) in out.items():
+        _draw(res, stem)
     return out
 
 
 def _findings(res):
     return [d for d in res.diagnostics if d.code == CODE]
+
+
+def test_every_arm_draws_its_png(arms):
+    """Yue's review of #1493, follow-up 8: only the positive and null arms drew
+    obs/calc/diff PNGs; tests/CLAUDE.md § Running asks it of every test
+    refinement.  Fails on main, which drew two of the nine."""
+    out = Path(__file__).parent / "output"
+    png = {stem: out / f"low_angle_asymmetry_{stem}.png" for stem in arms}
+    missing = [stem for stem, p in png.items()
+               if not p.is_file() or p.stat().st_mtime < _STARTED - 1.0]
+    assert not missing, missing
 
 
 def test_an_asymmetry_the_model_lacks_shows_as_a_negative_shift_at_the_magnetic_line(arms):
@@ -149,7 +164,7 @@ def test_an_asymmetry_the_model_lacks_shows_as_a_negative_shift_at_the_magnetic_
     assert moments and all(w.startswith("phases.0.atoms.") and w.endswith(".moment")
                            for w in moments), d.where
     assert "(0 0 1) " in d.message and "1 magnetic-only line of phase 0 does" in d.message
-    assert "not determinable from this sample's nuclear lines" in d.message
+    assert "not determinable from this sample's nuclear-only lines" in d.message
     assert "held at 0" in d.message and "predicts" in d.message
 
 
@@ -380,3 +395,99 @@ def test_an_anti_centring_absence_is_tested_on_every_member_of_the_orbit():
     members, seg, _ = orbit_layout(reflection_orbits("P m -3 m", hkl))
     assert anti_centring_absences(group, hkl).tolist() == [False, False]
     assert anti_centring_absences(group, hkl, members, seg).tolist() == [True, False]
+
+
+def _stub_findings(monkeypatch, rows):
+    """The finding on a stand-in model whose seen lines are ``rows``, given as
+    ``(position, magnetic fraction, shift, esd)`` in degrees, all of phase 0.
+    Only the wording is under test, so the line reading is replaced."""
+    from types import SimpleNamespace
+
+    from rietx.report.magnetic import low_angle_asymmetry_findings
+
+    phase = SimpleNamespace(magnetic=SimpleNamespace(n_dofs=lambda j: 3),
+                            sites=SimpleNamespace(n_asym=1))
+    tt = np.linspace(5.0, 150.0, 11)
+    model = SimpleNamespace(phases=[phase], tt=tt, sigma=np.ones_like(tt),
+                            y_obs=np.zeros_like(tt))
+    lines = [(0, pos, 0.2, frac, shift, esd, [(0, 0, k + 1)])
+             for k, (pos, frac, shift, esd) in enumerate(rows)]
+    monkeypatch.setattr(M, "_line_shifts", lambda *a, **k: lines)
+    values = {"instrument.geometry.axial_sl": 0.0,
+              "instrument.geometry.axial_hl": 0.0}
+    return low_angle_asymmetry_findings(model, values, y_calc=np.zeros_like(tt))
+
+
+def test_the_predicted_esd_is_positive_when_the_first_nuclear_line_is_above_90_deg(
+        monkeypatch):
+    """Yue's review of #1493, follow-up 4: cot 2theta is negative above 90 deg,
+    so the prediction's value flips sign (rightly) and its esd must not.
+    Fails on the unwrapped ``shape[1] * cot``, which printed "(-...)"."""
+    import re
+
+    (d,) = _stub_findings(monkeypatch, [(60.0, 1.0, -0.004, 0.001),
+                                        (100.0, 0.0, 0.001, 0.001)])
+    value, esd = re.search(r"predicts ([+-]\d+\.\d)\((-?\d+\.\d)\) mdeg",
+                           d.message).groups()
+    assert float(esd) > 0.0, d.message
+    # A = -0.004 cot 60 / cot^2 60 = -6.93 mdeg; times cot 100 deg = +1.22 mdeg
+    assert float(value) == pytest.approx(1.2, abs=0.05), d.message
+
+
+def test_a_half_magnetic_line_below_the_anchor_is_named_and_not_denied(monkeypatch):
+    """Yue's review of #1493, follow-up 5: the anchor skips half-magnetic lines,
+    so a mixed line below it is partly nuclear, and "No nuclear line the data
+    sees lies below X" was false.  The message says nuclear-only and names the
+    mixed line; the line still neither anchors nor fires.  Fails on the old
+    wording."""
+    (d,) = _stub_findings(monkeypatch, [(9.0, 1.0, -0.03, 0.001),
+                                        (12.3, 0.4, -0.01, 0.002),
+                                        (17.8, 0.0, -0.002, 0.001)])
+    assert "No nuclear line" not in d.message
+    assert "No nuclear-only line the data sees lies below 17.80 deg" in d.message
+    assert ("A half-magnetic line also lies there, partly nuclear: "
+            "12.30 deg (0 0 2), 40 % magnetic") in d.message, d.message
+    assert "The first nuclear-only line, at 17.80 deg" in d.message
+    assert "1 magnetic-only line of phase 0 does" in d.message
+    assert d.value == pytest.approx(-0.03)
+    # with no half-magnetic line below the anchor, nothing is added
+    (plain,) = _stub_findings(monkeypatch, [(9.0, 1.0, -0.03, 0.001),
+                                            (17.8, 0.0, -0.002, 0.001)])
+    assert "half-magnetic" not in plain.message
+
+
+@pytest.mark.parametrize("gap", [1e-5, 1e-12])
+def test_two_near_coincident_lines_are_both_kept_and_solved_singly(gap):
+    """Yue's review of #1493, follow-up 6: two near-coincident lines of
+    different phases make the joint block near-singular without raising;
+    ``inv`` returned a negative diagonal and the ``v > 0`` filter dropped one
+    line with no note, so a nuclear impurity line under the magnetic one
+    could go missing.  Both lines now come back, each solved on its own.
+    Fails on main, which returned one row at both gaps (measured on macOS
+    arm64)."""
+    from rietx.report.magnetic import _solve_shifts
+
+    tt = np.linspace(8.0, 10.0, 401)
+    sigma = np.full(len(tt), 10.0)
+
+    def line(pos, amp):
+        s = 0.2 / 2.3548
+        y = amp * np.exp(-0.5 * ((tt - pos) / s) ** 2)
+        return {"pos": pos, "fwhm": 0.2, "i0": 0, "y": y,
+                "dy": y * (tt - pos) / s ** 2}
+
+    magnetic, nuclear = line(9.0, 1000.0), line(9.0 + gap, 300.0)
+    r = np.random.default_rng(SEED).normal(0.0, 10.0, len(tt))
+    rows = _solve_shifts(tt, r, sigma, [magnetic, nuclear], 8.0, 10.0)
+    assert [ln["pos"] for ln, _, _ in rows] == [9.0, 9.0 + gap]
+    for ln, shift, esd in rows:
+        ((_, alone, alone_esd),) = _solve_shifts(tt, r, sigma, [ln], 8.0, 10.0)
+        # a block singular to roundoff is solved one line at a time, exactly
+        # (1e-12 on macOS arm64 and Linux).  At 1e-5 the block is only
+        # ill-conditioned: macOS rounding takes the same fallback, Linux
+        # returns the joint solution (shift 5.1 deg, esd 1.9 deg against
+        # 1e-4 deg alone, measured in CI on 2026-12-14), so the claim held
+        # on both is that no line is lost and the pair's doubt is in its esd.
+        assert esd >= alone_esd
+        if gap < 1e-9:
+            assert (shift, esd) == (alone, alone_esd)

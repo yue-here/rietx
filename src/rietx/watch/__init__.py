@@ -30,9 +30,8 @@ should be stopping things.
 
 **Neither verb touches the project the fit is writing.** Stopping writes into
 the *run* directory. The GUI launch copies the project first and opens the
-copy, because there is no read-only way to open one and two appenders on one
-``history.jsonl`` is the interleaving WP-1403 separated the run directories to
-avoid. The copy is frozen at the click and never follows the fit.
+copy, because the fit holds the project and a project has one writer (WP-2397).
+The copy is frozen at the click and never follows the fit.
 
 **A click here raises in another process.** That is the sharpest fact in this
 module: a fit that did not ask to be cancellable is cancellable, and a script
@@ -66,6 +65,7 @@ from pathlib import Path
 
 from .. import runs as runs_mod
 from .._about import DIST_NAME, PROJECT_SUFFIX, RUNS_DIR_NAME, STATE_DIR_NAME
+from .._http import LingeringClose
 from ..viz import theme as theme_mod
 from ..viz.chart import CHART_DIR, CHART_FILES
 
@@ -183,7 +183,7 @@ class _RunIndex:
             return self._runs
 
 
-class _Handler(http.server.SimpleHTTPRequestHandler):
+class _Handler(LingeringClose, http.server.SimpleHTTPRequestHandler):
     """Routes, and a static fallback rooted at the scanned directory.
 
     The fallback is what keeps ``rietx watch live/`` working for anything that
@@ -355,10 +355,8 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             except ValueError:                      # pragma: no cover - Windows
                 where = str(project)
             # `--scratch`, always: the run this row is about is *writing* that
-            # project, and there is no read-only way to open one — `Project.open`
-            # appends a head annotation before any verb runs (WP-1428). Without
-            # the flag this row hands a reader the one command that puts a
-            # second appender on a `history.jsonl` a fit is still growing.
+            # project, so without the flag the command is refused until the fit
+            # ends (WP-1428, WP-2397).
             row["gui_command"] = f"{DIST_NAME} gui --scratch {where}"
         return row
 
@@ -628,13 +626,9 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
     def _open_gui(self, run_id: str) -> None:
         """Start a GUI on a throwaway copy of this run's project (WP-1428).
 
-        A **copy**, and never the project itself. There is no read-only way to
-        open one: ``Project.open`` appends a head annotation before any verb
-        runs, every verb after that appends more, and the fit is appending to
-        the same ``history.jsonl`` at every stage. Two appenders on one log is
-        the interleaving WP-1403 separated the run directories to avoid, and
-        this log has no such separation. So the copy is the whole safety
-        argument, and ``--scratch`` is not a convenience here.
+        A **copy**, and never the project itself: the fit holds the project, and
+        a project has one writer (WP-2397). So ``--scratch`` is not a
+        convenience here.
 
         The copy is frozen at the click. It cannot follow the fit — the GUI's
         live panel reads an in-process ring, which is why ``rietx watch``
