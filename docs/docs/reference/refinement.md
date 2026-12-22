@@ -397,6 +397,7 @@ for stage in result.stages:
 | `StageResult.freed` | the parameters this stage's patterns freed, less any the stage held |
 | `StageResult.ftol` | the tolerance it ran at; `None` is the solver default |
 | `StageResult.shift_over_esd_tol` | the shift test it ran, as a fraction of each esd; `None` when it ran none ([The shift test](stopping.md#the-shift-test)) |
+| `StageResult.shift_over_esd` | the largest shift over its esd the shift test last read, the number it compared with `shift_over_esd_tol`; `None` when it ran none |
 | `StageResult.n_constraint_truncations` | steps the `lm` driver held on a linear inequality |
 | `StageResult.n_degenerate_cell_probes` | trial cells the residual refused for zero or negative volume |
 | `StageResult.n_lapack_fallbacks` | LAPACK calls repeated with a second driver after the first failed to converge, the same answer by another route |

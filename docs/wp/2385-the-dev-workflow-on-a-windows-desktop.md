@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — the workflow and both test suites run on Windows, the jax rows included, and every script writes LF; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
+Milestone: unscheduled · Status: 🔄 2026-12-22 — the workflow and both test suites run on Windows, the jax rows included, every script writes LF, and the remove hook takes a tree from inside it whichever parent started it; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
 Track: The repo's own process
 Depends on: —
 
@@ -60,12 +60,7 @@ threshold or automatic action to the package.
 
 ### Inherited
 
-- **From WP-2399, 2026-12-20: this WP's `newline="\n"` breaks scripts that a Mac runs with its
-  own Python 3.9.** `Path.write_text` takes `newline=` from Python 3.10. The bare `python3` calls
-  that reach it are the WP index's merge driver (`.claude/hooks/wp_index.py`, so an index merge
-  falls back to a plain text merge) and `npm --prefix gui run build` (`gui/scripts/vendor.py`,
-  which stops the build). Both failed on the maintainer's Mac. `write_bytes(text.encode("utf-8"))`
-  writes LF on every version.
+None open.
 
 ## Non-goals
 
@@ -90,16 +85,33 @@ threshold or automatic action to the package.
   the page's own modifier glyph, date fixture logs apart and pin Menlo metrics only on a Mac; `rietx watch` sends the
   log's inode as a string; the rest is § Found by the browser tests
 - [x] The desktop app starts a session on Windows: the two worktree hooks, which the app runs itself through no
-  POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR`
+  POSIX shell, name their script relative to the root instead of through `$CLAUDE_PROJECT_DIR` (both take the
+  exec form since 2026-12-20, task below)
 - [x] A parallel run starts one BLAS thread per test worker, as it already does for the compiled kernels: 24
   workers each starting 24 OpenBLAS threads made the fast suite's slowest files run 10-20x their CI time
 - [x] Archiving a session on Windows removes its worktree: the remove hook retries for 20 s, and once git has
-  dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself
+  dropped its record of a tree under `.claude/worktrees/` it deletes the directory itself. *Superseded in part
+  2026-12-20:* in the app it never did. The hook read the tree from the payload's `cwd`, which the app sets to
+  the main checkout, so it asked git to remove the main checkout, and git refused
+- [x] The worktree hooks work wherever each host starts them (two review findings on PRs #2373 and #2374, both real
+  for `WorktreeRemove`): both take the exec form with `${CLAUDE_PROJECT_DIR}`, so a folder inside the tree cannot
+  lose the script; the remove hook reads `worktree_path`, moves to the main checkout before deleting, so its own
+  process no longer holds the tree on Windows, and does not wait on a parent that started it inside the tree
+- [x] The remove hook removes a tree from inside it whichever parent started it there (the 2026-12-20 nightly
+  failed two remove-hook tests on Windows): CPython's venv launcher, like Git Bash, keeps the folder it started in
+  until the hook exits, so a hook started inside the tree hands what is left to a detached copy of itself, started
+  from the main checkout, which retries once those parents have gone
 - [x] The jax rows run on Windows: `conftest.py` turns jax's on-disk compilation cache off there, since writing an
   entry overflows the interpreter's stack and kills the process
 - [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API
   list, the release notes, the alarm pin, the Vale vocabulary, the form-factor table and the theme's stylesheet among
   them; the fixture-generator guard now reads every committed script outside `src/`, `examples/` and `docs/wp/`
+- [x] Every script a bare `python3` runs keeps LF on Python 3.9, the Mac's own (§ Inherited): eight writes in seven
+  scripts write bytes instead of `write_text(newline=)`, which 3.9 lacks. They are the Stop hook's nudge stamp, the
+  claim file, the WP index and its merge driver, the issue-review backlog, the GUI build's vendor and build-info
+  steps, and the Lite wheel builder's `pyproject.toml` patch. `test_portability.py` fails on syntax, a keyword
+  or a module newer than 3.9 in those scripts: `.claude/`, `gui/scripts/`, and any script a committed file says
+  to run as `python3 <path>.py`
 - [ ] Windows sessions read as live or dormant in `wp_claim.py status`, not `unknown`. Open: on 2026-12-20 every
   live session's `~/.claude/sessions/<pid>.json` (Claude Code 2.1.353, desktop app) named a `cwd`, and
   `procStart` is the process's creation time as a Windows FILETIME (within 1 s of the file's `startedAt`), which
@@ -131,8 +143,201 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
 
 - Python 3.13 "What's new": `time.monotonic()` uses the high-resolution performance counter on Windows.
 - Node.js `url.fileURLToPath`.
+- Claude Code hooks reference (code.claude.com/docs/en/hooks, read 2026-12-20): exec and shell form, path
+  placeholders, `WorktreeRemove` input.
 
 ## Handover log
+
+### 2026-12-22 — the detached copy stays (PR #2447)
+
+The question the 2026-12-21 entry left for the maintainer is settled, and no code changed. PR #2447 merges as built:
+a hook started inside the tree hands what is left to a detached copy of itself. Main was merged into the branch.
+Next: archive one desktop-app session and check its folder goes, the liveness decision, then Mike on seed 16.
+
+- *Settled by Claude* under the documented contract of Claude Code's `WorktreeRemove` hook
+  (https://code.claude.com/docs/en/hooks.md): "if the worktree's directory is still there, remove it yourself, because
+  Claude Code doesn't fall back to git". The cleanup by the CLI measured on 2026-12-20 is one measurement of
+  undocumented behaviour.
+- *Blind check*: a decision-check agent first leaned to a test-only fix, since no real `python3` was known to hold the
+  folder. One fact moved it to this pick, as a clear call: python.org's install manager ships a `python3` that
+  starts the interpreter with `CreateProcess` and waits (python/pymanager `_msbuild.py:279`, `_launch.cpp:109,133`). That
+  source was read, not run. The 2026-12-21 checker, which preferred the test-only change, was not shown the
+  documented contract.
+- *Alternatives*: a test-only fix with the assertion kept, a test-only fix relying on the CLI, or skipping the two tests.
+
+### 2026-12-21 — the remove hook outlasts any parent that started it inside the tree
+
+The 2026-12-20 nightly failed two remove-hook tests on Windows, the first nightly after PR #2422. The cause is
+not a timer. CI's venv `python.exe` is CPython's venv launcher, a parent process that keeps the folder it was
+started in until the real interpreter exits. A hook started inside the tree makes one attempt only, since no
+wait inside it can outlast such a parent, and that attempt failed. The hook now hands what is left to a detached
+copy of itself, started from the main checkout, which deletes the folder once the parents have exited. A ghostshift
+runner did this. PR: #2447. Next: the maintainer answers the one question below (keep the detached copy, or
+revert to a test-only fix). Then the earlier next steps stand: archive one desktop-app session and check its
+folder goes, the liveness decision, then Mike on seed 16.
+
+- *Source*: the nightly run 50618335714 (2026-12-20), job "fast suite (Windows)":
+  `test_the_remove_hook_as_configured_runs_from_a_folder_inside_the_tree[main]` and `[tree]`, "failed to delete
+  …/wp9001: Permission denied". The same run's macOS job failed one timing test,
+  `test_report_cost.py::test_the_correlation_listings_run_in_array_time_at_joint_fit_size` (1.03 s against 1.0);
+  not this WP's, left alone.
+- *Measured* (Windows 11, this desktop, 2026-12-21):
+  - CI made its venv with uv 0.14.0 over the runner's python.org CPython 3.13.17 (job log), so its `python.exe`
+    is the venv launcher. Locally a stdlib `python -m venv` over uv's CPython 3.13.18 has the same launcher, and
+    the two tests fail exactly as on CI (2 failed, 4 passed). This worktree's uv 3.12 venv (a copied
+    interpreter), a uv 3.13 venv (uv's own launcher) and the Store `python3` start no holding parent, and pass.
+  - A probe started each interpreter in `tree/sub`, its child moving out at once: the stdlib launcher keeps the
+    folder (WinError 32, the folder is in use); the other two do not.
+  - Fail on purpose: the old hook against the new tests fails the strengthened parent test on every venv
+    (folder kept after 30 s) and both CI tests under the launcher. The new test for a `claude -w` run fails
+    against the first commit's hook, whose copy ran the tree's own deleted script.
+  - End to end: through the Store `python3` under a parent sitting in the tree, the old hook kept the folder for
+    40 s and printed "Permission denied"; the new one returned in 0.42 s and the folder was gone at 0.72 s. Under
+    a node host that exits as soon as the hook returns (libuv, as the CLI and the app use), with the launcher as
+    `python3`, the folder was gone 1.26 s after the start.
+  - Tests (`[dev]`, Python 3.12.16, Windows 11): the fast selection through the suite lock, on the first commit,
+    1 failed, 19204 passed, 618 skipped, 31 xfailed, 16:10, with my own probes running beside it. The failure,
+    `test_gui_watching.py::test_every_route_that_writes_is_refused_and_the_rest_write_nothing`, was a
+    `ConnectionAbortedError` under that load; it passes alone (29 s). The second commit touched only the hook and its
+    test file, which reran with three neighbours after it: `test_workflow_hooks.py`, `test_portability.py`,
+    `test_docs_consistency.py`, `test_private_terms.py`, 252 passed, 2 skipped (`-n 4`), one more than before the
+    commit, the one added test. It takes 1.43 s locally, as it waits for a parent and a detached copy. Under the
+    stdlib launcher venv the seven remove-hook tests pass (7 passed). Full suite not run: no measured number moves.
+- *Done*: `worktree_remove.py`. Started inside the tree, the hook makes one attempt. If the folder stays and git's
+  record of it has gone, it starts a detached copy (`--finish`) from the main checkout, with its streams on the
+  null device, leaving the host's job where the job allows. The copy runs from the source read at start, since
+  under `claude -w` the script is the tree's own and git deletes it. It takes an interpreter outside the tree. It
+  only deletes a folder under `.claude/worktrees/` that git no longer lists, for up to 20 s, and stops if git lists
+  the path again. A tree outside `.claude/worktrees/` gets no copy and keeps the "still there" message. Tests: the
+  parent-held test and the CI pair now wait for the folder to go (a runaway guard of 30 s); one new test runs
+  the tree's own copy of the hook.
+- *Review* (`/code-review high`, review only, six findings): five fixed in the second commit (the deleted script,
+  an interpreter inside the tree, a tree outside `.claude/worktrees/`, the host's job object, a tree made again
+  at the same path, which the copy would have force-removed through git). Declined: "a parent holding the tree
+  past 20 s defeats the copy", since the 2026-12-20 entry measured the CLI removing a tree from inside it in
+  0.4 s, so the CLI holds nothing.
+- *Settled by Claude* under the decision funnel, checked blind by a fresh agent:
+  (2) the copy fails silently, over a log file nobody reads or a "handed off" line (the 2026-11-21 ruling on
+  attention); the checker agreed. (3) finding 6 declined, as above; the checker agreed.
+- *Question for the maintainer* (call 1, a judgement difference): the checker leaned the other way. Its pick: change
+  only the test, starting the hook with the base interpreter, and stop asserting that the folder goes, because the
+  CLI was measured on 2026-12-20 removing the empty folder git left once the hook exited, so no production run on
+  record has kept a folder; "nothing is built before a case needs it" (design rule 5). This session's pick: the
+  detached copy, because the CLI's cleanup is undocumented and was measured once, at the tree's root and not from
+  a folder inside it, and because without the copy a launcher-`python3` user still sees a false "still there"
+  message. The copy is two commits on this branch; reverting them and taking the checker's test change is a small
+  diff either way.
+- *Not generalised*: the in-hook 20 s retry for a hook started outside the tree is unchanged, since a holder there
+  is not the hook's parent and a copy would wait no better. The create hook needs nothing: it deletes no folder.
+
+### 2026-12-20 (3rd session) — scripts a bare python3 runs keep LF on Python 3.9
+
+The LF fix of the 2026-12-20 entry broke the Mac. Its `python3` is the system's 3.9.6, and the keyword that fix
+used arrived in 3.10. On the Mac the WP index's merge driver fell back to a plain text merge, the GUI build stopped,
+and the Stop hook raised. Eight writes in seven scripts now write bytes, which keeps LF on Windows and runs on 3.9.
+A new test fails on anything newer than 3.9 in the scripts a bare `python3` runs. Before, no test could see this,
+because the venv and CI run 3.11 or later. A ghostshift runner did this. PR: #2433. Next: unchanged from the
+entries below. The maintainer decides on the partial liveness probe, then its measurement, then Mike rules on
+seed 16.
+
+- *Done*: `write_bytes(text.encode("utf-8"))` at `handover_owed.py:168`, `wp_claim.py:220`, `wp_index.py:467` and
+  `:489`, `issue-review/backlog.py:520`, `gui/scripts/vendor.py:114`, `gui/scripts/build_info.py:115` and
+  `docs/lite/build_wheels.py:155`. The last one was missing from both earlier lists. `test_portability.py` adds
+  `test_a_bare_python3_script_runs_on_macos_own_python` and its can-fail twin. It scans `.claude/`, `gui/scripts/`
+  and every script a committed file says to run as `python3 <path>.py`, which today makes 18 scripts. It fails on
+  syntax newer than 3.9 (`ast.parse(feature_version=(3, 9))`), on `write_text`/`read_text(newline=)`,
+  `zip(strict=)` and `dataclass(slots=, kw_only=)`, and on `import tomllib`. The older script rule's message now
+  says that such a script writes bytes.
+- *Measured*: under `/usr/bin/python3` 3.9.6 and the worktree venv's 3.12.10 (macOS arm64), each changed write
+  ran on a scratch copy. That covered the stamp, the claim file, the index regenerated and merged, vendor with stand-in
+  packages, build_info, the backlog for real on issue #920, and the wheel builder's write line. Every file was
+  LF and nonempty under both. The regenerated index matched the committed one byte for byte, and build-info was
+  identical across the two versions. The old spelling under 3.9 raises `TypeError: write_text() got an
+  unexpected keyword argument 'newline'`. All 18 scripts load under 3.9 (`runpy`, module level). Fast
+  selection, `[dev]`, `-n auto`, through the suite lock, after it waited 361 s for another suite: 2 failed,
+  19032 passed, 589 skipped, 31 xfailed, 12:42. Both failures are `test_gui_dist.py`'s freshness tests. They
+  fail because `gui/scripts/` feeds the dist's source hash, and CI skips them (`RIETX_STALE_DIST=skip`) since
+  main rebuilds the dist after a merge. Added tests: 1.10 s and 1.02 s. Lint as CI runs it: ruff 0, format 0,
+  Vale 0 errors, every delta check 0. `tests.reader_output`: exit 0, unchanged.
+- *Review* (`/code-review high --fix`): no finding.
+- *Settled by Claude* under the decision funnel, checked blind by a fresh agent: (1) bytes over an
+  `open(..., newline="\n")` handle or a helper, since a hook must stay stdlib-only and one line suffices; (2) a
+  derived scope over two fixed trees, since the wheel builder is named only in a README and a workflow; (3) the
+  syntax, keyword and module checks over the `newline=` check alone, which closes the class rather than the
+  instance. The checker leaned this way too. (4) `tools/magnetic_form_factors/` left alone: it needs numpy,
+  so it never runs under 3.9. On (5), recording, this session first added a "done" line above the § Inherited
+  entry. The checker cited the 2026-11-21 ruling, which says to replace prose before adding it, and that fact
+  moved the pick to the checker's: no new line. The ticked task records the fix, and the next `/wp-start`
+  deletes the stale entry, with PR #2432's addendum to it in view. Editing that entry here would conflict with
+  #2432.
+- *Not generalised*: the guard cannot see a PEP 604 union evaluated at run time. All 18 scripts import
+  `from __future__ import annotations`, so none evaluates one today. `src/`, `tests/` and `docs/` scripts run
+  in the venv (3.11 or later), so their `newline=` stays.
+
+### 2026-12-20 (2nd session) — the worktree hooks work wherever each host starts them
+
+Archiving a session in the desktop app had never removed its worktree, despite the 2026-12-19 entry. The
+remove hook read the tree from the wrong payload field, which in the app names the main checkout, so it
+asked git to remove the main checkout and git refused. That is fixed, along with the two review findings
+this session was sent to check. Both were real for the remove hook. Removing a tree from the terminal on
+Windows now takes 0.4 s instead of 21 s, and it also works after the session has moved into a folder inside
+the tree. A ghostshift runner did this. PR: #2422. Next: the maintainer archives one desktop-app session and
+checks that its folder under `.claude/worktrees/` is gone, which is the one step no tool here could drive.
+The earlier next steps stand: the liveness decision, then its measurement, then Mike on seed 16.
+
+- *Source*: a `/code-review` pass aimed by mistake at the merged PRs #2373 and #2374 raised two findings,
+  unverified: (1) the worktree hooks name their script relative to the working directory and fail from a
+  subfolder; (2) on Windows the remove hook's retry cannot succeed while its own process sits in the tree.
+- *Measured* (Windows 11, CLI 2.1.353 through `claude -p` on Haiku, in a throwaway repo under the runner's
+  scratch with logging hooks; no rietx tree was touched):
+  - `WorktreeCreate` ran from the project root every time, even after the PowerShell tool had moved the
+    session into a subfolder. A session started in a subfolder loads no repo-root settings, so no hook runs.
+  - `WorktreeRemove` ran in the session's directory: the tree, or `tree/sub` after a PowerShell
+    `Set-Location`. Its payload has `worktree_path`, and `cwd` is that same directory. From `tree/sub`, the
+    relative command failed ("can't open file", exit 2), and Claude Code kept the tree. So finding 1 is real
+    for remove. The repo's cd gate covers the Bash tool only.
+  - Shell form from inside the tree: `git worktree remove --force` failed with "Permission denied", even after
+    the hook had moved its own process out. Its Git Bash parent still sat in the tree. The old hook spun all
+    20 s (21.3 s in all), and then the CLI removed the empty folder git had left. So finding 2 is real.
+    Exec form plus the move: removed first time, 0.42 s and 0.38 s, from the tree and from `tree/sub`.
+  - The desktop app's code (19.39161.4.0, read from its bundle): both hooks run with the main checkout as
+    directory, `CLAUDE_PROJECT_DIR` and payload `cwd`. The remove payload carries `worktree_path`. Shell
+    form goes through `cmd.exe /d /s /c`. Exec form substitutes `${CLAUDE_PROJECT_DIR}` in `command` and
+    `args` and spawns with no shell, quoting each argument. A node emulation of that spawn removed a tree
+    held by another process 1.5 s after the holder exited. An emulated exec-form create printed its path.
+  - Tests: `test_workflow_hooks.py`, `test_portability.py`, `test_docs_consistency.py` and
+    `test_private_terms.py`: 248 passed, 2 skipped (`[dev]`, Python 3.12.16, `-n 4`). The 7 remove-hook
+    tests took 4.6 s together. The new tests fail on the old code: the app-shaped payload (5 failed), the
+    inner-folder run on the old settings (2), the inner-folder run without the move ("Permission denied"),
+    and the parent-held start without the no-wait rule (20.8 s). Fast selection through the suite lock on
+    the first commit (3 tests added there): 18935 passed, 608 skipped, 31 xfailed, 0 failed, 12:54. The
+    second commit adds 1 test and touches only `.claude/` and that test file, which reran after it. Lint as
+    CI runs it: ruff 0, Vale 0 errors. `tests.reader_output`: exit 0, unchanged.
+- *Done*: both worktree hooks take the exec form, `"command": "python3"` with
+  `"args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/…"]`. The remove hook reads `worktree_path` alone. It finds
+  the main checkout as the first tree git lists, which still holds under `claude -w`, where
+  `CLAUDE_PROJECT_DIR` is the tree. It moves there before deleting, and it skips the 20 s wait when it
+  started inside the tree. The settings test now allows the placeholder only in `args`. `docs/practice.md`
+  records the hosts' behaviour, superseding its 12-18 line in part.
+- *Review* (`/code-review high`, review only): three findings. (a) A path with a space would split under
+  `cmd.exe`: declined, since exec form never reaches `cmd.exe` and the app quotes each argument. (b) The new
+  test swapped in the base interpreter, so it never started the hook through a parent that sits in the tree:
+  fixed. The test now runs the configured argument list, and a second test starts it through such a parent.
+  (c) A tree made inside a `claude -w` tree gets no fallback delete: not fixed. The create hook takes its
+  root from `CLAUDE_PROJECT_DIR`, the outer tree there. Changing that is outside these findings, and whether
+  `EnterWorktree` runs inside a worktree session at all was not checked.
+- *Settled by Claude* under the decision funnel, each checked blind by a fresh agent: (A) the exec form for
+  the remove hook, over a `python3 -c` bootstrap or a PowerShell cd gate, because the hooks reference documents it
+  for a path placeholder and only it drops the parent that held the tree; (B) the exec form for the create hook too, over
+  keeping its relative path. The checker leaned this way: the reference promises no start directory, so a
+  root measured today is no guarantee. Adopted, so no call differs. (C) `worktree_path` alone, over falling
+  back to `cwd`, which in the app names the main checkout; (D) the main checkout read from git, over
+  `CLAUDE_PROJECT_DIR`, which is the tree itself under `claude -w`.
+- *Not generalised*: `### Inherited` (Python 3.9's `newline=`) is still true and stays; another runner
+  was active on this WP. The six GUI findings wait on the maintainer, untouched.
+- *Gotchas*: `claude -p "<prompt>" --allowedTools "A,B"` takes the prompt first; after the flag it is read as
+  a tool name. A probe that writes its log inside the tree it removes keeps the folder, because the folder
+  is no longer empty.
 
 - **2026-12-20** — The jax test rows now run on Windows, and every script in the repository writes
   committed files with LF endings. Before, any jax test on this desktop killed its process when jax

@@ -1441,7 +1441,7 @@ The six, and what each settled:
 | `corpus file 3` | The two **single-atom coordinate ties** that must *not* refuse: O1's x to its y (parameter 56) and O2's (parameter 57), on `P 42/m n m`'s 4f site, which rietx's own `dof.0` already reproduces. This is the file that makes the tie check re-derive a site's DOF count instead of refusing every shared codeword |
 | `corpus file 1` | A second magnetic layout (two magnetic sites), and the **lying phase-number comments** — a `.pcr`'s inline `!Phase No.` text disagrees with the block order, so the reader counts blocks and never trusts the comment |
 | `corpus file 4` | `Aut 1`; the `Jbt` header rename; O1's **negative `Biso` = −0.67266 Å²**, a real FullProf outcome that rietx's zero bound cannot clamp without changing every high-Q intensity, hence a refusal rather than a repair; and the cubic **`a = b = c`** cell tie (parameter 40) plus the `F D -3 M` → `F d -3 m:2` origin choice |
-| `corpus file 5` | The **`NPATT 6` refusal**. A joint refinement over six patterns is a different layout throughout, and which bank's resolution function to return is a question the file does not answer. This is the only one of the six that does not read |
+| `corpus file 5` | A six-bank **time-of-flight** joint refinement (`NPATT 6`), refused at its first pattern's `Job = -1`. It is also the evidence for two later-FullProf spellings of the multi-pattern layout (WP-2058): the per-pattern flags after the `NPATT` count, with FullProf's own unmarked comment `<- Flags for patterns (1:refined, 0: excluded)`, and a thirteen-field LINE 4n (`Anm` without `Int`). This is the only one of the six that does not read |
 
 Two limits of this corpus are recorded rather than smoothed over, because both
 shaped the code:

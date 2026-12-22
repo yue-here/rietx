@@ -1,6 +1,6 @@
 # WP-2382 — a background drawn through points the user places
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-19 — the Si 640c + Kapton run landed (verifies; not yet validated), PR #2384; the hold carry in `Refinement.edit` next
+Milestone: gui-overhaul · Status: 🔄 2026-12-20 — the hold carry for renumbered list entries landed, PR #2426; the FullProf reader item waits on a FullProf instrument builder
 Depends on: —
 Priority: P3 2026-12-17 — a feature the open milestone deferred to the port (P2); down a rung, since nothing in it can start before the maintainer picks an option
 
@@ -494,6 +494,10 @@ matrix's written reference kinds* (`REFERENCE_KINDS`, DESIGN-RULES Rule 2).
       screen names held heights; the exporters write the curve as an estimate.
 - [x] **Readers of the kind**: the sixteen modules above, each a branch or a refusal naming the
       kind.
+- [x] **The hold carry** (the 2026-12-18 code review): `Refinement.edit` reads each hold, tie
+      and free path into a manual background's new point numbering, a point told by its 2θ,
+      and the same for the other unlabelled lists (extra components, peak equations, emission
+      lines); `tests/test_entry_renumbering.py`.
 - [~] **The FullProf reader** keeps `Nba` ≥ 2 and ≤ −4 points as this background.
 - [x] **The manual**: the equations in `theory/background.md`, and the GUI chapter.
 - [x] **The GUI**: Points as a Type, from the prototype, with a vitest and a browser test with real
@@ -563,6 +567,64 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-20 (ghostshift runner, GUAIGUAI-7194-9db21f)** — A hold now stays on the point the
+  user held. Before, adding a manual background point below a held one moved the hold onto the
+  neighbouring point, and a tie between two heights onto two other points, with no warning, on
+  every route but the GUI's (confirmed on `042981cfa`: the hold on the 30° point landed on the
+  15° point after a point went in at 10°). `Refinement.edit` now reads each hold, tie and free
+  path into the new numbering, as it already did for atoms (#1264). The same defect sat in every
+  other list whose entries have no name (extra components, peak equations, emission lines), and
+  they carry the same way. Where one edit both removes or changes an entry and adds another, the
+  package cannot tell which entry a hold meant, so it refuses the edit and says to make one
+  change per edit, rather than drop the hold and let a plan free what the user fixed.
+  *Done*: `twins.item_moves` (the atoms' matcher, now shared by `atom_moves`), `entry_moves`
+  with its `unsure` set, and `renumber_entry`; `Refinement._renumber_registers` (was
+  `_renumber_atoms`) and `_refuse_unsure_entries`; `edit`'s docstring. Keys: a point by its exact
+  2θ, a peak equation (instrument or phase) by its target, line 0 by its role as the primary,
+  an extra component or another line by its whole content. The GUI's `_register_arms` reads
+  every carried list through the same rule (`_entry_renames`, replacing `_manual_moves`): it
+  names a renumbered component in `renamed`, keeps a hold on an entry the rule cannot tell for
+  the edit to refuse, and on an old model with no table releases holds in the carried
+  numbering. Two manual sentences (`reference/background.md`, `reference/data.md`). WP-2140's
+  `### Inherited` gets the atoms' side: atoms still drop a hold on "a rename beside a removal".
+  *Tests*: `tests/test_entry_renumbering.py` (12 cases; 6 of the first 7 fail on `042981cfa`,
+  the in-place move passes there as a guard) and three in `tests/test_gui_background.py`.
+  The fast selection on the final code (win32 x86-64, Python 3.12, `[dev]` venv, `-n 8`, alone
+  through `serial.py`): 18 973 passed, 613 skipped, 31 xfailed, exit 0, in about 18 min. The
+  branch adds 15 fast cases (14 tests, one parametrised twice), 0.51 s together in that run's
+  junit; none joins the slow tail.
+  `tests.reader_output`: exit 0, unchanged against `042981cfa`; the printout cap within budget.
+  CI's lint steps (ruff, format, the five `tests.*` checks, Vale with relative paths): clean, 0
+  Vale errors, no warning on a changed line.
+  *Code review* (`/code-review high`, read-only while the suite queued): three findings, all
+  fixed in `ad8c2f8e6`. (1) On an old model with no table the GUI unholds after the edit, which
+  had already moved the hold, so the release raised; (2) the GUI released holds the engine now
+  carries on a shortened component list and never told the client of the renumbering; (3) the
+  whole-content key dropped a hold on an entry changed beside a removal (and a primary λ hold on
+  a source swap). The fix for (3) is the refusal above, peak equations keyed by target, and line
+  0 keyed by role.
+  *Generality*: not dispatched; the branch adds no audit row and no threshold. The refusal is a
+  kind-1 action under the 2026-12-05 ruling, recorded in the raise.
+  *Settled* (each checked blind by a fresh Opus agent following `decision-check.md`, two
+  rounds; settled by Claude under the grounds named):
+  (a) a point is told by `_matched_atoms` over its 2θ, not the GUI's old "same count, same
+  index" rule, under Rule 5 *Convention*: the old rule read a delete-plus-add as moves.
+  (b) the carry covers every unlabelled list, under the lead's brief and "a reported defect …
+  its siblings are found and fixed" (rulings, 2026-11-22); a component's `label` is a free tag,
+  so its key is its content.
+  (c) a constraint on an entry the edit clearly removed is dropped with a warning, the atoms'
+  convention (#1264).
+  (d) an entry the rule cannot tell refuses the edit, under the 2026-12-05 ruling (a fixed
+  parameter is never freed later) and WP-2121's restraint refusal; the alternative was the
+  atoms' drop.
+  (e) the GUI uses the engine's rule for every carried list (one authority).
+  (f) emission lines: I first left them out (a line's place is its role); the second check
+  found that only line 0 has a role, so a Kβ inserted ahead of a held Kα2 lost the hold, and
+  the branch adopted its pick: line 0 by role, the others by content.
+  *Next*: the FullProf reader item still waits for a FullProf instrument builder. WP-2140 decides
+  whether atoms take the same refusal.
+  *PR*: #2426.
+
 - **2026-12-19 (ghostshift runner, GUAIGUAI-7194-9db21f)** — The manual background now has
   real-data rows. On 11-BM's Si SRM 640c, seventeen refined points, six of them clicked across
   the Kapton halo, draw the same curve as the fit that holds the measured empty capillary:
@@ -606,6 +668,13 @@ npm --prefix gui test && npm --prefix gui run check
   across the halo, since a person puts points where the background bends).
   *Next*: `Refinement.edit`'s hold carry for a renumbered point (the 2026-12-18 entry's code
   review); the FullProf reader item waits for a FullProf instrument builder.
+
+- **2026-12-20** (ghostshift close-batch, PR #2427) — The 2026-12-18 entry below names no
+  PR. Its work is PR #2364, merged on 2026-12-18 as `28425f3ec` (head `a1bb281b5`). The log is
+  append-only, so this entry adds the number and leaves that entry as written. It sits here,
+  out of date order, because a runner holds this WP on branch `wp2382-hold-carry` and will
+  prepend its own entry at the top; two entries there would conflict. Nothing else in the WP
+  moved. *Next:* unchanged from the 2026-12-19 entry.
 
 - **2026-12-18 (ghostshift runner, MacBook-Air-9db21f)** — A user can now draw the background
   by hand: place points on the pattern, and the fit refines a height at each one, along a
