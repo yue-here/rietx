@@ -1,6 +1,6 @@
 # WP-2403 — every GUI route asks for a key
 
-Milestone: agent-access · Status: 🔄 2026-12-22 — claimed by @yue-here
+Milestone: agent-access · Status: 🔄 2026-12-22 — built in PR #2489; waits on Yue for the page's look and for whether `rietx watch` and `rietx compare` ask for a key
 Depends on: —
 Priority: P2 2026-12-20 — a piece the milestone was opened for (piece 5); `attach` keeps its provisional mark until it lands, and the extension (WP-2404) waits on it
 
@@ -78,8 +78,9 @@ Claude's lean is yes, for all three, on DESIGN-RULES Rule 5 (*Convention*). `gui
 the key and the page, so a yes reuses them. Two repairs stand either way. The watcher's `open`
 button no longer passes the GUI's key on, so the copy's window opens its own tab. And the
 watcher served any file under the folder it scans to any program: started in the home folder it
-served `~/.rietx/servers/`, measured on `d3ee6cddd`. It now serves the runs it lists and nothing
-beside them.
+served `~/.rietx/servers/`, measured on `d3ee6cddd`. It now serves the files a listed run holds
+and nothing else. What a no would leave: the watcher's reading routes check neither `Host` nor
+a key, so any program can read the runs, and a hostile web page could by DNS rebinding.
 
 **Who can read the private record**, measured. macOS: the folder is `0700` and the record
 `0600`. Linux: `tests/test_gui_attach.py` asserts `0600`, and CI runs it there. Windows: the
@@ -111,6 +112,9 @@ survey.
       new route cannot skip it. The page and `attach()` still work.
 - [x] The manual's Power page, and the skill's paragraph on an open window (§ 9d.11).
 
+- [ ] If Yue says yes: `rietx watch` and `rietx compare` behind the same check (§ Context,
+      *Open, for Yue*).
+
 ## Acceptance
 
 ```sh
@@ -121,6 +125,37 @@ A request without the key to any route in the table is refused. The browser test
 with the page's own key.
 
 ## Handover log
+
+- **2026-12-22** (second entry) — a program under another account on the same computer can no
+  longer open a person's window or change their project. Each start of `rietx gui` makes a key.
+  The person's browser gets it from the printed link and remembers it, and a script gets it from
+  `attach()`. A browser without it meets a page to paste it into. Building it found that
+  `rietx watch` served any file under the folder it was started in, which is repaired. PR #2489
+  (a ghostshift runner). It waits on two answers from Yue.
+
+  *Done.* `src/rietx/gui/access.py` holds the key, the cookie and the page, and
+  `gui/server.py::_dispatch` asks before every route. The tests walk the route table. The calls
+  settled are in § Context.
+
+  *Measured*, macOS arm64, Python 3.12, `[dev]` plus playwright: @@COUNTS@@
+
+  *Review* (`/code-review high`): seven findings, all fixed. Two were tests this branch had
+  broken. `attach()` sent a key to the port another computer's record named, so on a shared home
+  folder another account could have received it. A browser that waits for its page blocked the
+  server, because the tab was opened first. The watcher's `open` left a reader in another browser
+  with no way in, so its terminal prints the link. The narrowed file service still served
+  everything when the scanned folder was itself a run. A page on another port could send a plain
+  `GET` with the cookie, which `Sec-Fetch-Site` now stops.
+
+  *Gotchas.* A test's page opens `httpd.link`, and tabs that visit two windows share one browser
+  context. `rietx-review` is a public repository. The Windows access list is read by the nightly
+  job alone, so look at its next run.
+
+  *Generality:* no row of the audit table changed, and no heuristic about a fit was added.
+
+  Next: (1) Yue looks at the page, [615224f1e](https://github.com/yue-here/rietx-review/blob/615224f1ea4affd56e056eb7103b11f7ee026086/2403/README.md);
+  (2) Yue answers whether the watcher and the comparison page ask for a key; (3) a yes is the
+  last task above, in a PR of its own; a no closes this WP.
 
 - **2026-12-22** — the one call this WP sent to Yue is ruled, so it can be built to the end
   (a ghostshift runner, docs only, PR #2461). A person who types the bare address without the key

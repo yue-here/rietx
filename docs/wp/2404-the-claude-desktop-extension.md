@@ -47,6 +47,14 @@ the window showing the offer (WP-2392, shipped, and WP-2398's panel). Naming whi
 how other scientific programs ship one. Agent tooling moves fast, so read the docs at the time
 of building and date what was read.
 
+### Inherited
+
+- From WP-2403 (2026-12-22, PR #2489): every route asks for the window's key. `attach()` finds and
+  carries it, so an extension that goes through Python needs nothing. One that starts its own
+  window reads the key off `url` in the `--machine` line, and sends it as
+  `Authorization: Bearer <key>`. A page of its own cannot call the routes, since a request from
+  another origin is refused.
+
 ## Non-goals
 
 - An MCP server for coding agents. Ruled out on 2026-10-18; they keep the Python API.
