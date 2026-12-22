@@ -29,6 +29,10 @@ describe("the workflows", () => {
     expect(panelWidth("refine", 1170, 785, 360, 823)).toBe(810);
     // a workflow's own width and the table's: the wider
     expect(panelWidth("index", 1440, 785, 360, 823)).toBe(952);
+    // the room for refined coordinates, from graphs that can spare it
+    expect(panelWidth("refine", 1440, 785, 382, 793, 843)).toBe(843);
+    expect(panelWidth("refine", 1280, 785, 382, 793, 843)).toBe(793);
+    expect(panelWidth("refine", 1350, 785, 382, 793, 843)).toBe(815);
     expect(panelWidth("index", 1440, 785, 360, 1000)).toBe(1000);
   });
 

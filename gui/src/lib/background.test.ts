@@ -96,12 +96,12 @@ describe("drawing", () => {
 });
 
 describe("what the band says about itself", () => {
-  it("states the level, the size and the free set, and that ×N only exaggerates", () => {
+  it("states the level, the size and the free set, and that a wider band only exaggerates", () => {
     expect(bandSize([1, 2, 3])).toEqual({ typical: 6, largest: 9 });
     const text = bandTitle(header({ n_other_free: 1 }), [1, 2, 3]);
     expect(text).toContain("±3 esd");
     expect(text).toContain("6 background and 1 other parameter free");
-    expect(text).toContain("exaggerates the drawing only");
+    expect(text).toContain("A band wider than ±3 exaggerates the drawing only.");
   });
 
   it("says why there is no band rather than drawing a zero one", () => {

@@ -548,38 +548,25 @@ def test_the_single_phase_neutral_is_not_a_member_of_the_set(theme):
 
 
 # ----------------------------------------------------------------------
-# the theme control, on two pages (WP-1438)
+# the theme control (WP-1438)
 # ----------------------------------------------------------------------
-APP_SVELTE = Path(__file__).resolve().parents[1] / "gui" / "src" / "App.svelte"
+SETTINGS_SVELTE = Path(__file__).resolve().parents[1] / "gui" / "src" / "next" / "Settings.svelte"
 
 
-def _declared(source: str, name: str) -> dict[str, str]:
-    """The `Record<ThemeChoice, string>` literal `name` holds, as a dict.
+def test_the_gui_offers_the_watchers_three_themes():
+    """One set of choices for three surfaces is WP-1429's rule (WP-1438).
 
-    Parsed rather than imported: `gui/src` is a build input the wheel does not
-    ship, so there is no importing it from here — the same reason
-    `tokens.css` is generated and byte-compared rather than read.
+    The watcher draws its control from `viz/theme.py` over the wire, with the
+    module's glyphs. The GUI's Settings names each choice in words instead,
+    since the swap (WP-2378). It cannot import the module, since `gui/src` is
+    a build input the wheel does not ship, so this holds its choices equal to
+    the module's: an edit on either side fails until the other follows.
     """
-    start = source.index(f"const {name}")
-    body = source[source.index("{", start) + 1:source.index("}", start)]
-    return {m.group(1): m.group(2) for m in
-            re.finditer(r'(\w+)\s*:\s*"((?:[^"\\]|\\.)*)"', body)}
-
-
-def test_the_watcher_and_the_gui_offer_the_same_three_themes():
-    """One set of values for three surfaces is WP-1429's rule, and a glyph is
-    a value (WP-1438).
-
-    The watcher draws its control from `viz/theme.py` over the wire. The GUI
-    cannot import that module, so this holds its literals equal to it
-    instead — an edit on either side fails until the other follows, which is
-    exactly what `tokens.css` is held to.
-    """
-    source = APP_SVELTE.read_text(encoding="utf-8")
-    glyphs = _declared(source, "GLYPH")
-    titles = _declared(source, "THEME_TITLE")
-    assert glyphs == THEME_GLYPHS
-    assert titles == THEME_TITLES
+    source = SETTINGS_SVELTE.read_text(encoding="utf-8")
+    start = source.index("const THEMES")
+    body = source[start:source.index("];", start)]
+    offered = re.findall(r'\[\s*"(\w+)"\s*,', body)
+    assert offered == list(THEME_CHOICES)
     assert set(THEME_GLYPHS) == set(THEME_TITLES) == set(THEME_CHOICES)
 
 

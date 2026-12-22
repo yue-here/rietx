@@ -32,7 +32,9 @@ which is the axis of each dimension, and it cannot disagree with itself, so it i
 trusted — and a declaration that does contradict itself (an axis whose length is
 not its dimension's) is refused, never repaired, as is one that does not say
 which dimension a name labels (an ``@axes`` shorter than the signal's rank with
-no ``@<axis>_indices``).  ``@default`` is followed from the root, or from the
+no ``@<axis>_indices``).  The pre-2014 form, ``@axis=N`` on each axis
+dataset, is read as a declaration too, its dimension taken from its length
+(:func:`_legacy_axes`).  ``@default`` is followed from the root, or from the
 one NXentry where the root names nothing; a file of several NXentry groups each
 declaring a pattern is refused, since ``@default`` names what to show and not
 that the rest is not data.  A file with no usable
@@ -75,12 +77,17 @@ declares it (:func:`~rietx.schemas.pattern.require_intensity_basis`), the shape
 group declares one with a positive entry (structural, trusted); on a
 flight-time pattern whose signal states a count per µs, the Poisson σ of the
 count y·W, W the channel width (:func:`base.sigma_from_density`,
-``PATTERN_SIGMA_FROM_DENSITY``),
-because the unit that declares the basis declares the count too; otherwise the
-Poisson fallback where every intensity in the scan is a whole number (counts);
-and otherwise **withheld** with ``PATTERN_INTENSITY_SCALED``
+``PATTERN_SIGMA_FROM_DENSITY``), because the unit that declares the basis
+declares the count too, whole numbers or not; the Poisson fallback where
+every intensity in the scan is a whole number (counts); a rate's σ, √(y·t)/t,
+where an NXmonitor or NXdetector ``count_time`` states the time t with its
+unit and every y·t is a whole number (:func:`_count_time`); and otherwise
+**withheld** with ``PATTERN_INTENSITY_SCALED``
 (:func:`base.sigma_by_arithmetic`), since a normalised block's scale cannot be
-verified from the file.
+verified from the file.  A count per µs takes its tier even where the file
+also states a ``count_time``: its normalisation is per µs of flight time, not
+per second of counting.  An ``errors`` dataset with no positive entry states no
+weight, and the tiers after it apply.
 
 **A scan read as counts is checked for counting noise** (issue #1618), and the
 check only ever reports.  A whole-number block is counts by the arithmetic
@@ -95,11 +102,14 @@ measurement fails the check too, and only the file's history says which.
 **A series coordinate is surfaced only where the file names it** (WP-1110 item
 17): the ``NXdata`` axis declared for the reel's other dimension labels each
 scan, and becomes ``temperature_k`` only when it is a temperature in kelvin.
-An axis the search found is never read as a coordinate.
+An axis the search found is never read as a coordinate.  The wavelength an
+NXmonochromator states in Å becomes ``wavelength``, recorded and never used
+(:func:`_wavelength`).
 """
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -163,8 +173,10 @@ _HALF_NORMAL_MEDIAN = NormalDist().inv_cdf(0.75)
 
 
 def _norm(text: str) -> str:
-    # the micro sign and the Greek mu both spell the prefix: ``µs`` is ``us``
-    return re.sub(r"[^a-z0-9å]", "", re.sub("[µμ]", "u", text.lower()))
+    # the micro sign and the Greek mu are both written for µ, and both fall
+    # outside the kept characters, so "µs" would otherwise read as "s"
+    lowered = text.lower().replace("\u00b5", "u").replace("\u03bc", "u")
+    return re.sub(r"[^a-z0-9å]", "", lowered)
 
 
 #: Axis names that are 2θ, normalised.  ``polar_angle`` is the NeXus name for
@@ -189,7 +201,8 @@ _OTHER_UNITS: dict[str, str] = {
                        "1nm", "nm1", "invangstrom")},
     **{u: "a photon energy — an energy-dispersive scan" for u in ("ev", "kev")},
     **{u: "an angle in radians, which this reader does not convert to degrees"
-       for u in ("rad", "radian", "radians", "mrad", "urad")},
+       for u in ("rad", "radian", "radians", "mrad", "urad", "microradian",
+                 "microradians")},
     **{u: "a d-spacing" for u in ("a", "å", "ang", "angstrom", "angstroms",
                                   "nm", "nanometre", "nanometer")},
 }
@@ -206,6 +219,19 @@ _MICROSECOND_UNITS = frozenset({"us", "usec", "microsecond", "microseconds",
 _TEMPERATURE_NAMES = frozenset({"temperature", "temp", "sampletemperature"})
 #: Units of a temperature, normalised (``°C`` normalises to ``c``).
 _TEMPERATURE_UNITS = frozenset({"k", "kelvin", "c", "degc", "celsius"})
+#: Units of a counting time, normalised, each with its length in seconds.  A
+#: ``count_time`` stating none of these has no known length and is not used.
+_TIME_UNITS: dict[str, float] = {
+    **dict.fromkeys(("s", "sec", "secs", "second", "seconds"), 1.0),
+    **dict.fromkeys(("ms", "millisecond", "milliseconds"), 1e-3),
+    **dict.fromkeys(("us", "microsecond", "microseconds"), 1e-6),
+    **dict.fromkeys(("min", "minute", "minutes"), 60.0),
+}
+#: Spellings of the ångström, normalised (``Å`` stays ``å``).
+_ANGSTROM_UNITS = frozenset({"å", "a", "ang", "angstrom", "angstroms"})
+#: The NeXus base classes that carry a ``count_time`` field, "elapsed actual
+#: counting time", in units of time.
+_COUNTING_CLASSES = ("NXmonitor", "NXdetector")
 
 
 @dataclass(frozen=True)
@@ -394,6 +420,82 @@ def _is_one(flag: Any) -> bool:
         return False
 
 
+def _legacy_axes(group: Any, sname: str, *, path: Path, gname: str,
+                 h5py: Any) -> list[str] | None:
+    """The axes a group declares the pre-2014 way, as a full ``@axes`` list
+    (``.`` where a dimension has none), or ``None`` where no dataset carries
+    the legacy ``@axis`` attribute.
+
+    The legacy method marks each axis dataset with ``@axis=N`` and, where two
+    share an N, the preferred one with ``@primary=1`` (NeXus manual, "Rules
+    for Storing Data Items", the dimension-number method).  The manual counts
+    N from the fastest-varying dimension, the last in C order; a 1-based count
+    from the first dimension reads every 2-D file the other way round, and
+    the number alone cannot say which convention a writer followed.  So the
+    number says which datasets are axes, and the **length** says which
+    dimension each one labels.  Where a length fits both dimensions (a square
+    reel) the two readings disagree and nothing in the file settles it, so the
+    file is refused (DESIGN-RULES Rule 1)."""
+    signal = group[sname]
+    marked: dict[int, list[str]] = {}
+    for key, child in group.items():
+        if key == sname or "axis" not in child.attrs:
+            continue
+        if not (_numeric(child, h5py) and child.ndim == 1):
+            raise ValueError(
+                f"{path.name}: {gname}/{key} carries the legacy @axis attribute "
+                "and is not a 1-D numeric dataset, so it cannot be an axis")
+        number = int(np.asarray(child.attrs["axis"]).reshape(-1)[0])
+        if not 1 <= number <= signal.ndim:
+            raise ValueError(
+                f"{path.name}: {gname}/{key} carries @axis={number}, and its "
+                f"signal {sname!r} has {signal.ndim} dimension(s), numbered 1 "
+                f"to {signal.ndim}")
+        marked.setdefault(number, []).append(key)
+    if not marked:
+        return None
+    chosen: list[str] = []
+    for number, keys in sorted(marked.items()):
+        if len(keys) > 1:
+            keys = [k for k in keys if "primary" in group[k].attrs
+                    and _is_one(group[k].attrs["primary"])]
+            if len(keys) != 1:
+                shown = ", ".join(repr(k) for k in marked[number])
+                raise ValueError(
+                    f"{path.name}: {gname} marks {shown} with @axis={number}, "
+                    "and not exactly one of them carries @primary=1, so which "
+                    "one is the axis is not stated")
+        chosen.append(keys[0])
+    by_dim: dict[int, str] = {}
+    for key in chosen:
+        fits = [d for d in range(signal.ndim)
+                if signal.shape[d] == group[key].shape[0]]
+        if not fits:
+            raise ValueError(
+                f"{path.name}: {gname} marks {key!r} ({group[key].shape[0]} "
+                f"points) as an axis of its signal {sname!r} with the legacy "
+                f"@axis attribute, and no dimension of the signal, shape "
+                f"{signal.shape}, has that length")
+        if len(fits) > 1:
+            raise ValueError(
+                f"{path.name}: {gname} marks {key!r} as an axis of its square "
+                f"signal {sname!r}, shape {signal.shape}, with the legacy @axis "
+                "attribute, which counts dimensions from the fastest-varying "
+                "one in the NeXus manual and from the first in other writers, "
+                "so which dimension it labels is not stated. Declare the axes "
+                "with the group's @axes attribute, one entry per dimension, "
+                "the slowest-varying (first) dimension first and '.' for one "
+                "with no axis")
+        if fits[0] in by_dim:
+            raise ValueError(
+                f"{path.name}: {gname} marks both {by_dim[fits[0]]!r} and "
+                f"{key!r} as axes with the legacy @axis attribute, and both "
+                f"have the length of dimension {fits[0]} of {sname!r}, so which "
+                "one labels it is not stated")
+        by_dim[fits[0]] = key
+    return [by_dim.get(d, ".") for d in range(signal.ndim)]
+
+
 def _declared_reel(f: Any, gname: str, *, path: Path, h5py: Any) -> _Reel | None:
     """The reel an NXdata group declares, ``None`` if it declares no 1-/2-D
     numeric signal, or a refusal where the declaration contradicts itself."""
@@ -405,7 +507,9 @@ def _declared_reel(f: Any, gname: str, *, path: Path, h5py: Any) -> _Reel | None
     if signal.ndim not in (1, 2):
         return None
     axes = (_names(group.attrs.get("axes"))
-            or _names(signal.attrs.get("axes")) or [])
+            or _names(signal.attrs.get("axes"))
+            or _legacy_axes(group, sname, path=path, gname=gname, h5py=h5py)
+            or [])
     if len(axes) != signal.ndim:
         # a name's position is its dimension only in a full list: a short one
         # read by position puts a square reel's 2θ on the wrong dimension, and
@@ -646,13 +750,136 @@ def _check_axis(f: Any, reel: _Reel, *, path: Path,
     return "two_theta", stated
 
 
-def _entry_text(f: Any, block: str, h5py: Any) -> tuple[str | None, str | None]:
-    """The enclosing NXentry's ``title`` and its NXsample's ``name``."""
+def _entry_of(f: Any, block: str) -> Any | None:
+    """The NXentry enclosing ``block``, else ``None``."""
     parts = block.strip("/").split("/")
     for depth in range(len(parts) - 1, 0, -1):
         node = f["/" + "/".join(parts[:depth])]
-        if _attr(node, "NX_class") != "NXentry":
-            continue
+        if _attr(node, "NX_class") == "NXentry":
+            return node
+    return None
+
+
+def _fields(entry: Any, classes: tuple[str, ...], field: str,
+            h5py: Any) -> list[tuple[str, Any]]:
+    """Every numeric ``field`` of a group of one of ``classes`` inside
+    ``entry``, as ``(path, dataset)``."""
+    found: list[tuple[str, Any]] = []
+
+    def visit(name: str, obj: Any) -> None:
+        if (isinstance(obj, h5py.Group)
+                and _attr(obj, "NX_class") in classes
+                and field in obj and _numeric(obj[field], h5py)):
+            found.append((obj[field].name, obj[field]))
+
+    entry.visititems(visit)
+    return found
+
+
+#: NXsource ``probe`` values, normalised, in the package's own spelling of
+#: the ``probe`` metadata key.
+_PROBES = {"neutron": "neutron", "xray": "xray"}
+
+
+def _probe(f: Any, reel: _Reel, h5py: Any) -> str | None:
+    """The radiation the block's NXentry states in an NXsource ``probe``,
+    ``"xray"`` or ``"neutron"``, for the ``probe`` metadata key; ``None``
+    where none is stated, another kind is, or two sources disagree.
+
+    Recorded beside the wavelength because the import wizard pre-fills an
+    X-ray instrument from a wavelength unless the file says neutron."""
+    entry = _entry_of(f, reel.block)
+    if entry is None:
+        return None
+    found: set[str | None] = set()
+
+    def visit(_: str, obj: Any) -> None:
+        if (isinstance(obj, h5py.Group) and _attr(obj, "NX_class") == "NXsource"
+                and "probe" in obj and isinstance(obj["probe"], h5py.Dataset)):
+            found.add(_PROBES.get(_norm(_text(obj["probe"][()]) or "")))
+
+    entry.visititems(visit)
+    return found.pop() if len(found) == 1 else None
+
+
+def _wavelength(f: Any, reel: _Reel, index: int, *, n_scans: int,
+                h5py: Any) -> float | None:
+    """The wavelength in Å an NXmonochromator states for scan ``index``, for
+    the ``wavelength`` metadata key: recorded, never used.
+
+    Only a value in Å is surfaced, as the file states it, scalar or one per
+    scan; one in another unit, or two monochromators disagreeing, is left
+    out, since a converted or chosen number is not the file's."""
+    entry = _entry_of(f, reel.block)
+    if entry is None:
+        return None
+    values: set[float] = set()
+    for _, ds in _fields(entry, ("NXmonochromator",), "wavelength", h5py):
+        if _norm(_attr(ds, "units") or "") not in _ANGSTROM_UNITS:
+            return None
+        stated = np.asarray(ds[()], dtype=np.float64).reshape(-1)
+        if stated.size == 1:
+            values.add(float(stated[0]))
+        elif stated.size == n_scans:
+            values.add(float(stated[index]))
+        else:
+            return None
+    if len(values) != 1:
+        return None
+    value = values.pop()
+    return value if np.isfinite(value) and value > 0 else None
+
+
+def _count_time(f: Any, reel: _Reel, index: int, *, n_scans: int,
+                n_points: int, h5py: Any) -> tuple[float | None, str]:
+    """The counting time in seconds the file states for scan ``index``, or
+    ``None`` with the reason in words.
+
+    The time is a ``count_time`` field of an NXmonitor or NXdetector in the
+    block's NXentry (NeXus base classes: "elapsed actual counting time"),
+    read only where its ``@units`` names a time.  It is a scalar, or one value
+    per scan of the reel.  Several such fields must state the same time; a
+    per-point time (a step scan whose dwell varied) is not read.  The time is
+    then *measured* against the block, never trusted: it is used only where
+    every rate times it is a whole number (:func:`base.sigma_by_arithmetic`).
+    """
+    entry = _entry_of(f, reel.block)
+    if entry is None:
+        return None, "the file states no counting time (no NXentry holds one)"
+    stated = _fields(entry, _COUNTING_CLASSES, "count_time", h5py)
+    if not stated:
+        return None, ("the file states no counting time (an NXmonitor or "
+                      "NXdetector count_time)")
+    times: dict[str, float] = {}
+    for name, ds in stated:
+        unit = _TIME_UNITS.get(_norm(_attr(ds, "units") or ""))
+        if unit is None:
+            return None, (f"its counting time {name} states no unit of time, "
+                          "so its length is not known")
+        values = np.asarray(ds[()], dtype=np.float64).reshape(-1)
+        if values.size == 1:
+            value = values[0]
+        elif values.size == n_scans and n_scans != n_points:
+            value = values[index]
+        else:
+            return None, (f"its counting time {name} holds {values.size} "
+                          f"values, neither one nor one per scan ({n_scans})")
+        times[name] = float(value) * unit
+    distinct = sorted(set(times.values()))
+    if not all(np.isfinite(distinct)) or distinct[0] <= 0:
+        return None, ("its counting time is not a positive number ("
+                      f"{', '.join(f'{k} = {v:g} s' for k, v in times.items())})")
+    if not math.isclose(distinct[0], distinct[-1]):
+        return None, ("its counting times disagree ("
+                      f"{', '.join(f'{k} = {v:g} s' for k, v in times.items())}"
+                      "), and which one the block was divided by is not stated")
+    return distinct[0], ""
+
+
+def _entry_text(f: Any, block: str, h5py: Any) -> tuple[str | None, str | None]:
+    """The enclosing NXentry's ``title`` and its NXsample's ``name``."""
+    node = _entry_of(f, block)
+    if node is not None:
         title = (_text(node["title"][()])
                  if "title" in node and isinstance(node["title"], h5py.Dataset)
                  else None)
@@ -806,10 +1033,18 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             else:
                 # whole numbers are counts and get the fallback; anything else
                 # is withheld and says so — the block's scale is unverifiable
-                sigma = sigma_by_arithmetic(y, None, units or "", path=p,
-                                            diagnostics=diagnostics)
+                # a rate whose counting time the file states is converted
+                # back to counts, where the arithmetic confirms the time
+                count_time, why = _count_time(f, reel, index, n_scans=n_scans,
+                                              n_points=y.size, h5py=h5py)
+                sigma = sigma_by_arithmetic(y, count_time, units or "", path=p,
+                                            diagnostics=diagnostics,
+                                            no_time=why)
             _, temperature = _series_value(f, reel, index)
             title, sample = _entry_text(f, reel.block, h5py)
+            wavelength = _wavelength(f, reel, index, n_scans=n_scans,
+                                     h5py=h5py)
+            probe = _probe(f, reel, h5py)
             counts = reel.errors is None and not density and integral(y)
         if kind == "tof" and basis is None:
             _no_basis_diagnostic(p, reel, units, diagnostics)
@@ -831,7 +1066,8 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
                             source_file=p.name, format="hdf5",
                             scan=index, scan_count=n_scans, scan_axis=axis,
                             title=title, sample=sample, intensity_unit=units,
-                            temperature_k=temperature)
+                            temperature_k=temperature, wavelength=wavelength,
+                            probe=probe)
 
     return _guarded(p, work)
 
@@ -913,7 +1149,9 @@ HDF5 = PatternFormat(
     sigma=("the NXdata group's errors dataset where it has a positive entry; on a "
            "flight-time scan whose signal states a count per µs, √max(y·W, 1)/W, "
            "the Poisson σ of the count y·W (PATTERN_SIGMA_FROM_DENSITY); the Poisson "
-           "fallback for a scan of whole numbers, which are counts; otherwise "
+           "fallback for a scan of whole numbers, which are counts; for a rate, "
+           "√(y·t)/t where an NXmonitor or NXdetector count_time states t and "
+           "makes every y·t whole; otherwise "
            "withheld (PATTERN_INTENSITY_SCALED), since a normalised block's scale "
            "cannot be verified from the file"),
     matches=looks_hdf5,

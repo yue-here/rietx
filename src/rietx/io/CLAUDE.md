@@ -134,18 +134,25 @@ Poisson fallback √max(y, 1), which is **correct** for raw counts and wrong by
 that counted zero gets the same floor a counts channel gets.
 
 Which of the two a file holds is decided by **what kind of declaration it
-makes**, and the three cases are the whole rule:
+makes**. In order, the first that applies wins:
 
-- **Structural** — trusted. `.uxd` names the unit in the token that opens the
-  data block (`_2THETACOUNTS` / `_2THETACPS`) and `.xrdml` in a schema-enumerated
-  attribute *on* the data element, where neither can disagree with itself;
-  so is a NeXus TOF signal's count/µs: σ = √max(yW, 1)/W, W the TOF model's
-  (`base.sigma_from_density`).
-- **Free text** — measured, not trusted, by `base.sigma_by_arithmetic`: counts
-  are integers, and a rate times its counting time is. Both Rigaku formats
-  declare the unit this way and real files of each get it wrong (v1.0 record).
-- **Neither settles it** — σ is **withheld** with `PATTERN_INTENSITY_SCALED`,
-  never faked.
+1. **The file's own esds** — an `errors` dataset or column with a positive
+   entry. One with no positive entry states no weight and is read as absent.
+2. **A stated count per µs** (a NeXus TOF signal's `@units`) — structural,
+   trusted, whole numbers or not, and even where the file also states a
+   `count_time` (its normalisation is per µs of flight time, not per second of
+   counting): σ = √max(yW, 1)/W, W the TOF model's
+   (`base.sigma_from_density`). `.uxd` (`_2THETACOUNTS` / `_2THETACPS`) and
+   `.xrdml` (a schema-enumerated attribute on the data element) are the same
+   kind: the unit sits where it cannot disagree with itself.
+3. **Poisson where every y is a whole number** — free text, measured, not
+   trusted, by `base.sigma_by_arithmetic`: counts are integers.
+4. **A rate times its stated counting time** (NeXus `count_time`) — measured the
+   same way: √(y·t)/t, where every y·t is a whole number. Both Rigaku formats
+   declare the unit as free text and real files of each get it wrong (v1.0
+   record).
+5. **Neither settles it** — σ is **withheld** with `PATTERN_INTENSITY_SCALED`,
+   never faked.
 
 Deriving the counting time is part of this: `.uxd` gives `_STEPTIME` in seconds
 directly, `.ras` gives a speed whose **unit** must be read (`deg/min`, so a step

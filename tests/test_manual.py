@@ -1985,7 +1985,7 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
     out, result = built_docs_tree
     assert result.returncode == 0, "manual did not build — see test_manual_builds_warning_free"
     pages = {name: _PRE.sub(r"\1", (out / "reference" / f"{name}.html").read_text(encoding="utf-8"))
-             for name in ("api", "api-techniques", "api-types")}
+             for name in ("api", "api-techniques", "api-types", "api-types-m-z")}
     for name, html in pages.items():
         signatures = html.count('<dt class="sig sig-object py')
         assert signatures > 30, name
