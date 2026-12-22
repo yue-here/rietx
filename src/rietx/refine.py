@@ -2726,10 +2726,10 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     reach (:func:`_fitted_scale_theta`, WP-2320), with no screen bound and
     never below zero, where a solve bounded at zero would stop.  Beside a
     Pawley phase that step holds the Pawley intensities, as it holds another
-    phase's scale, so where every line of the phase lies under one of theirs
-    the reading follows the scale handed in (WP-2062).  The solve's own
-    Jacobian is reused unless a held column must be freed; ``set_vary`` can
-    decline a row, so only what it freed is held again.
+    phase's scale, so where their lines cover the phase's the reading follows
+    the scale handed in, and ``PHASE_UNCONSTRAINED`` says so (WP-2062).  The
+    solve's own Jacobian is reused unless a held column must be freed;
+    ``set_vary`` can decline a row, so only what it freed is held again.
 
     ``sigma`` is the threshold the readers will compare against: the plan's
     ``phase_support_sigma``, or :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`
@@ -12773,7 +12773,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         _range_text(model), list(table.free_paths), structure,
         stage_results, decided=decided, sigma=support_sigma,
         quantified=model.mode == "rietveld", unmeasured=unmeasured_now,
-        read_at_data=_scales_read_at_the_data([model], [table], decided))
+        read_at_data=_scales_read_at_the_data([model], [table], decided),
+        pawley_held=model.pawley is not None)
 
     # A phase whose scale and B the range cannot separate (WP-1534), and what
     # its fraction is conditional on.  Read off the stage records, which carry
@@ -15168,6 +15169,7 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                quantified: bool = False,
                                unmeasured: set[int] | None = None,
                                read_at_data: Collection[int] = (),
+                               pawley_held: bool = False,
                                ) -> list[Diagnostic]:
     """``PHASE_UNCONSTRAINED`` — a phase the data cannot see, and what was done.
 
@@ -15235,7 +15237,10 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     ``read_at_data`` names the phases whose reading took the scale the data
     give, because no stage refined it (:func:`_scales_read_at_the_data`), and
     the message says so: the value beside it is the one handed in (WP-2320,
-    ruled 2026-12-07).
+    ruled 2026-12-07).  ``pawley_held`` says the fit has a Pawley phase, whose
+    intensities that reading holds: they have absorbed what the handed-in
+    scale left under their lines, so the message does not claim the reading
+    is free of that value (WP-2062).
     """
     n_phases = len(support_by_phase)
     held_paths, held_stages = _held_by_phase(stage_results or [], n_phases)
@@ -15288,8 +15293,14 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
         clauses = []
         if ip in read_at_data and not (no_lines or scale_only):
             # the stored scale is the caller's, so the reading is not of it
-            clauses.append("No stage refined its scale, so it was read at the "
-                           "scale the data give rather than the value handed in.")
+            clauses.append(
+                "No stage refined its scale, so it was read at the scale the "
+                "data give with the Pawley intensities held. Where Pawley "
+                "lines cover this phase's lines, that scale follows the value "
+                "handed in."
+                if pawley_held else
+                "No stage refined its scale, so it was read at the "
+                "scale the data give rather than the value handed in.")
         # a phase with no line in range has its scale held too (WP-1958), and
         # the scale is not a structural parameter, so it is named on its own
         # (a joint fit's per-pattern scale is scoped ``pattern.h.``).  A held

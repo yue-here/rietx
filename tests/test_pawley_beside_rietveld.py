@@ -321,6 +321,20 @@ def test_the_scale_is_read_with_the_pawley_intensities_of_the_answer():
     assert got == pytest.approx(want, rel=1e-3)
 
 
+def test_an_unseen_phase_under_pawley_lines_is_not_said_to_be_read_at_the_data():
+    """Si's scale stored near zero under the Pawley phase's lines: the Pawley
+    intensities take all of Si's, so the reading follows the stored value.
+    ``PHASE_UNCONSTRAINED`` must not claim the data chose it."""
+    s, ins = _models(a_lab6=TRUE["Si"])
+    s.phases[1].scale.value = 1e-9 * SI_SCALE
+    result = _run(Refinement(s, ins), _overlapped_pattern(),
+                  ["instrument.background.c0", "phases.1.cell.a"])
+    _save(result, "pawley_over_unseen_rietveld.png")
+    (found,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    assert "rather than the value handed in" not in found.message
+    assert "that scale follows the value handed in" in found.message
+
+
 def test_a_pawley_phase_is_not_called_unseen_after_a_rietveld_fit():
     """The trial's own path (WP-2392): both phases fitted from their
     structures, then one refitted by Pawley.  The Rietveld fit's free scale
