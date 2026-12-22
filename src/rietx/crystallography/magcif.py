@@ -11,7 +11,7 @@ tag set is its own dictionary — the COMCIFS ``magnetic_dic`` (``cif_mag.dic``,
 tags checked against the 2026-06-03 revision) — and because "which tags does
 rietx know?" has to be answerable as a *list* (:data:`READ_TAGS`,
 :data:`IGNORED_TAGS`, :data:`WRITTEN_TAGS`, :data:`REFUSED_TAGS`,
-:data:`REFUSED_SPELLINGS`), not as
+:data:`REFUSED_SPELLINGS`, :data:`TRANSFORM_SOURCES_READ_PAST`), not as
 whatever the code happens to branch on.  That is `io/CLAUDE.md`'s report-or-refuse rule applied to a
 dictionary: a magnetic item this reader has no model for is **named**, never
 dropped.
@@ -227,7 +227,8 @@ PRIVATE_TAGS: tuple[str, ...] = (
 #: when a file states it.  Every one describes a *modulated* structure — a
 #: moment whose magnitude or direction varies from cell to cell — which is a
 #: (3+d)-dimensional model and outside every rung of this track (WP-1328
-#: non-goals; WP-1326's incommensurate fence).  Matched as tag **prefixes**, so
+#: non-goals; WP-1326's incommensurate fence).  Matched as case-blind tag
+#: **prefixes** (CIF data names are case-insensitive), so
 #: ``_atom_site_moment_Fourier_param.modulus`` is caught by its category.
 REFUSED_TAGS: tuple[tuple[str, str], ...] = (
     ("_cell_wave_vector",
@@ -276,24 +277,47 @@ REFUSED_TAGS: tuple[tuple[str, str], ...] = (
 _SUPERSPACE_GROUP_PREFIXES = frozenset({
     "_space_group_magn.ssg", "_space_group_magn_ssg"})
 
+#: The items of ``cif_mag.dic``'s ``_space_group_magn_transforms`` loop.
+_TRANSFORM_LOOP_ITEMS = ("id", "Pp", "Pp_abc", "source", "description",
+                         "space_group_magn_id")
+
 #: ``cif_mag.dic`` items that state the magnetic group's setting transform in a
-#: spelling this reader does not take, refused **by name** where they are the
-#: file's only statement of a transform.  The reader takes the transform from
-#: ``_space_group_magn.transform_BNS_Pp_abc`` alone (into
+#: spelling this reader does not take, refused **by name** where they may be
+#: the file's only statement of its BNS transform.  The reader takes the
+#: transform from ``_space_group_magn.transform_BNS_Pp_abc`` alone (into
 #: ``MagneticSymmetry.setting``, written back on a round trip).  Read past with
-#: no ``transform_BNS_Pp_abc`` beside them, one of these would leave
-#: ``setting = None`` and a rewrite stating no transform, a setting the file
-#: states lost in silence; beside it, the setting is read from it and these
-#: are read past, as they always were.  Matched as whole items, in the dotted
-#: and the flat spelling and case-blind, because ``transform_BNS_Pp`` is a
-#: prefix of the item that is read.
+#: no ``transform_BNS_Pp_abc`` beside them, a BNS transform stated in one of
+#: these would leave ``setting = None`` and a rewrite stating no transform, a
+#: setting the file states lost in silence; beside it, the setting is read from
+#: it and these are read past, as they always were.  The matrix
+#: ``transform_BNS_Pp`` is always the BNS transform and always refuses there.
+#: The loop refuses unless every row's ``.source`` names one of
+#: :data:`TRANSFORM_SOURCES_READ_PAST`: a row sourced ``BNS``, or one whose
+#: reference is not stated (no ``.source``, or ``.``/``?``), may be the BNS
+#: transform.  Matched as whole items, in the dotted and the flat spelling and
+#: case-blind, because ``transform_BNS_Pp`` is a prefix of the item that is
+#: read.
 REFUSED_SPELLINGS: tuple[tuple[str, str], ...] = (
     ("_space_group_magn.transform_BNS_Pp",
      "the BNS setting transform as a matrix"),
     *((f"_space_group_magn_transforms.{item}",
        "a row of the loop of setting transforms")
-      for item in ("id", "Pp", "Pp_abc", "source", "description",
-                   "space_group_magn_id")),
+      for item in _TRANSFORM_LOOP_ITEMS),
+)
+
+#: The ``_space_group_magn_transforms.source`` values (``cif_mag.dic``'s
+#: enumeration, matched case-blind) whose rows are read past with no
+#: ``transform_BNS_Pp_abc`` beside them, each with why nothing the phase keeps
+#: is lost.  The dictionary's third value, ``BNS``, refuses, and so does a row
+#: stating no source (ruled by Mike, 2026-12-22, on #2334).
+TRANSFORM_SOURCES_READ_PAST: tuple[tuple[str, str], ...] = (
+    ("data_block_CURRENT",
+     "the transform to the setting the block is written in, which "
+     "cif_mag.dic defines as the identity: it states no setting to keep"),
+    ("OG",
+     "a transform to the OG setting, read past as "
+     "_space_group_magn.transform_OG_Pp_abc is: the phase keeps the BNS "
+     "transform alone"),
 )
 
 
@@ -811,6 +835,12 @@ def _moment_table(block):
     return rows
 
 
+#: What follows a tag whose value, on its own line, states nothing: CIF's
+#: unknown (``?``) or not applicable (``.``).  A loop's tag has no value on its
+#: line, so it always counts as stated.
+_NO_VALUE = r"[ \t]+[?.][ \t\r]*(?:#.*)?$"
+
+
 def refuse_modulation(text: str, path: str) -> None:
     """Raise naming every modulation construct the file states.
 
@@ -820,22 +850,28 @@ def refuse_modulation(text: str, path: str) -> None:
     collinear structure for an incommensurate one — a structure that looks
     complete, which is the failure the whole coverage discipline exists to
     prevent (WP-1118).
+
+    A superspace group's name or number written ``?`` or ``.`` names no group,
+    so it contradicts nothing and refuses nothing.
     """
     plain = _without_text_fields(text)
     found = [(tag, what) for tag, what in REFUSED_TAGS
-             if re.search(rf"(?m)^\s*{re.escape(tag)}[._]", plain)]
+             if re.search(rf"(?mi)^\s*{re.escape(tag)}[._]", plain)]
+    stated = {tag: sorted({m.group(1) for m in re.finditer(
+                  rf"(?mi)^\s*({re.escape(tag)}[._][A-Za-z0-9_.\-]*)"
+                  rf"(?![A-Za-z0-9_.\-])(?!{_NO_VALUE})", plain)})
+              for tag, _what in found if tag in _SUPERSPACE_GROUP_PREFIXES}
+    found = [(tag, what) for tag, what in found if stated.get(tag, True)]
     if not found:
         return
     named = "; ".join(f"{tag}* ({what})" for tag, what in found)
     if {tag for tag, _what in found} <= _SUPERSPACE_GROUP_PREFIXES:
-        stated = sorted({m.group(1) for tag, _what in found
-                         for m in re.finditer(
-                             rf"(?m)^\s*({re.escape(tag)}[._][A-Za-z0-9_.\-]*)",
-                             plain)})
+        stated = sorted(set().union(*(stated[tag] for tag, _what in found)))
         raise MagCifError(
             f"{path} names a magnetic superspace group ({', '.join(stated)}) "
-            f"and states no modulation: no wave vector, no Fourier amplitude "
-            f"and no superspace operator, so its operator loops describe a "
+            f"and states no modulation item: no modulation wave vector, no "
+            f"Fourier amplitude or special function and no superspace "
+            f"operator, so its operator loops describe a "
             f"commensurate structure while these items say it is a section of "
             f"a modulated one ({named}). Both cannot hold, and this reader "
             f"will not choose: read as commensurate, the superspace statement "
@@ -854,18 +890,113 @@ def refuse_modulation(text: str, path: str) -> None:
         f"chapter.")
 
 
+_TRANSFORM_LOOP_PREFIXES = ("_space_group_magn_transforms.",
+                            "_space_group_magn_transforms_")
+
+
+def _transform_statements(block) -> tuple[list[str],
+                                          list[tuple[str, str | None]]]:
+    """Every :data:`REFUSED_SPELLINGS` item ``block`` states, as written, and
+    the ``_space_group_magn_transforms`` rows it states, as ``(row, source)``.
+
+    Read from the parsed items, not the text, so an item that shares its line
+    with another is found too, in either spelling, in any case and inside a
+    save frame.  Each loop carrying an item of the category gives its rows: a
+    row is named by its ``id`` (or its place in the loop) and carries its
+    ``.source`` unquoted, ``None`` where it states none (no such column in
+    that loop, ``.`` or ``?``).  A source stated twice, in the dotted and the
+    flat spelling, with values that differ is carried as both (``BNS / OG``),
+    which names no one reference.  The category's items stated outside a loop
+    are one row more, per data block or save frame.  So a category split
+    over two loops, or over a loop and single items, gives a row with no
+    source wherever a part states none.  An item outside a loop whose value is
+    ``?`` or ``.`` states nothing: it is not listed, and a row of only such
+    items is no row.
+    """
+    import gemmi
+
+    spellings = {s.lower() for tag, _what in REFUSED_SPELLINGS
+                 for s in (tag, _flat(tag))}
+    names = {n.lower() for n in _TRANSFORM_LOOP_ITEMS}
+
+    def item_of(tag: str) -> str | None:
+        low = tag.lower()
+        for prefix in _TRANSFORM_LOOP_PREFIXES:
+            if low.startswith(prefix) and low[len(prefix):] in names:
+                return low[len(prefix):]
+        return None
+
+    def text(raw: str) -> str | None:
+        raw = raw.strip()
+        return (None if raw in ("", ".", "?")
+                else gemmi.cif.as_string(raw).strip())
+
+    def row(values: dict[str, list[str]], place: str
+            ) -> tuple[str, str | None]:
+        idents = [t for t in map(text, values.get("id", [])) if t]
+        sources = [text(v) for v in values.get("source", [])]
+        if not sources or None in sources:
+            source = None
+        else:   # two that differ read as neither, and so refuse
+            source = " / ".join(dict.fromkeys(sources)) if len(
+                {t.lower() for t in sources}) > 1 else sources[0]
+        return (f"id {idents[0]}" if idents else place, source)
+
+    tags: list[str] = []
+    rows: list[tuple[str, str | None]] = []
+
+    def walk(items) -> None:
+        single: dict[str, list[str]] = {}
+        for item in items:
+            if item.frame is not None:
+                walk(item.frame)
+            elif item.pair is not None:
+                tag, value = item.pair
+                if tag.lower() in spellings and text(value) is not None:
+                    tags.append(tag)
+                if item_of(tag):
+                    single.setdefault(item_of(tag), []).append(value)
+            elif item.loop is not None:
+                loop = item.loop
+                columns: dict[str, list[int]] = {}
+                for k, tag in enumerate(loop.tags):
+                    if tag.lower() in spellings:
+                        tags.append(tag)
+                    if item_of(tag):
+                        columns.setdefault(item_of(tag), []).append(k)
+                for r in range(loop.length() if columns else 0):
+                    rows.append(row({n: [loop[r, k] for k in ks]
+                                     for n, ks in columns.items()},
+                                    f"row {r + 1}"))
+        if any(text(v) is not None for vs in single.values() for v in vs):
+            rows.append(row(single, "the row stated outside a loop"))
+
+    walk(block)
+    return tags, rows
+
+
 def refuse_other_transform_spellings(block, text: str, path: str) -> None:
-    """Raise naming every :data:`REFUSED_SPELLINGS` item the file states, where
-    no ``transform_BNS_Pp_abc`` is stated beside them.
+    """Raise naming every :data:`REFUSED_SPELLINGS` item the file states that
+    may hold its BNS transform, where no ``transform_BNS_Pp_abc`` is stated
+    beside them.
 
     The magnetic group's setting transform is read from
     ``_space_group_magn.transform_BNS_Pp_abc`` into
     ``MagneticSymmetry.setting``.  ``cif_mag.dic`` also lets a file state it as
     a matrix (``transform_BNS_Pp``) or as rows of a
     ``_space_group_magn_transforms`` loop, and this reader takes neither, so a
-    file stating its transform only in those would read with no setting and be
-    rewritten stating no transform.  Such a file is refused rather than read
-    past, naming each item and the spelling that reads.  A file that also
+    file stating its BNS transform only in those would read with no setting
+    and be rewritten stating no transform.  Such a file is refused rather than
+    read past, naming each item and the spelling that reads.  The matrix is
+    always the BNS transform.  A loop row is the BNS transform where its
+    ``.source`` says ``BNS``, and may be where its ``.source`` is absent,
+    ``.`` or ``?``; so the loop is read past only where every row's
+    ``.source`` names one of :data:`TRANSFORM_SOURCES_READ_PAST` (``OG``,
+    ``data_block_CURRENT``, case-blind), as ``transform_OG_Pp_abc`` is (ruled
+    by Mike, 2026-12-22, on #2334).  The items are found in the text, as the
+    sibling refusals find theirs, and in the parsed block
+    (:func:`_transform_statements`), where an item sharing its line with
+    another, or a row split over two loops, is seen too.  A file that also
     states ``transform_BNS_Pp_abc`` has its setting read from it, and the
     other spellings are read past.
     """
@@ -876,20 +1007,37 @@ def refuse_other_transform_spellings(block, text: str, path: str) -> None:
     for tag, _what in REFUSED_SPELLINGS:
         for spelling in (tag, _flat(tag)):
             for m in re.finditer(
-                    rf"(?mi)^\s*({re.escape(spelling)})(?![A-Za-z0-9_.\-])",
-                    plain):
+                    rf"(?mi)^\s*({re.escape(spelling)})(?![A-Za-z0-9_.\-])"
+                    rf"(?!{_NO_VALUE})", plain):
                 found.append(m.group(1))
+    parsed, rows = _transform_statements(block)
+    found += parsed
+    in_loop = [t for t in found
+               if t.lower().startswith(_TRANSFORM_LOOP_PREFIXES)]
+    read_past = {s.lower() for s, _why in TRANSFORM_SOURCES_READ_PAST}
+    held = [(row, source) for row, source in rows
+            if source is None or source.lower() not in read_past]
+    if rows and not held:
+        found = [t for t in found if t not in in_loop]
     if not found:
         return
     stated = sorted(set(found))
+    loop = ""
+    if held:
+        loop = (" Of its _space_group_magn_transforms rows, "
+                + ", ".join(f"{row} (source {source})" if source
+                            else f"{row} (no source)" for row, source in held)
+                + " may be the BNS transform: a row is read past only where "
+                  "its .source names OG or data_block_CURRENT.")
     raise MagCifError(
-        f"{path} states the magnetic group's setting transform only in a "
-        f"spelling this reader does not take: {', '.join(stated)}. The "
-        f"transform is read from _space_group_magn.transform_BNS_Pp_abc alone "
-        f"(the (P,p) to the BNS setting, as 'a,b,c;0,0,0'), the one transform "
-        f"a phase keeps; read past, these items would leave the phase with no "
-        f"setting and a rewrite stating none. State the BNS transform as "
-        f"_space_group_magn.transform_BNS_Pp_abc.")
+        f"{path} states a setting transform that is, or may be, the magnetic "
+        f"group's BNS transform only in a spelling this reader does not "
+        f"take: {', '.join(stated)}.{loop} The transform is read from "
+        f"_space_group_magn.transform_BNS_Pp_abc alone (the (P,p) to the BNS "
+        f"setting, as 'a,b,c;0,0,0'), the one transform a phase keeps; read "
+        f"past, a BNS transform stated in these items would leave the phase "
+        f"with no setting and a rewrite stating none. State the BNS transform "
+        f"as _space_group_magn.transform_BNS_Pp_abc.")
 
 
 def read_setting(block, path: str) -> str | None:

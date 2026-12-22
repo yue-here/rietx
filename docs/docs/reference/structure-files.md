@@ -221,6 +221,7 @@ A modulated structure is refused by name, because reading only its amplitude at 
 That covers a moment, displacement, occupancy or rotation stated as Fourier amplitudes or a special function, a cell or site wave vector, a superspace group, and a moment row flagged as modulated.
 A file that names a magnetic superspace group (`_space_group_magn.ssg_name`, `.ssg_number` or the `_space_group_magn_ssg_transforms` loop) and states no modulation is refused too, naming each item.
 Its operator loops describe a commensurate structure while those items say it is a section of a modulated one, and reading it as commensurate would drop that statement without a word.
+These items are matched in any case, as CIF data names are case-insensitive.
 
 A structure stated in a cell that is not its parent's, or a k ≠ 0 stated in the parent cell, is refused by name.
 The model builds a magnetic phase in the parent cell, one moment per nuclear site, and the refusal says which of these cases the file is:
@@ -256,8 +257,12 @@ Applying it would move the group away from the atoms beside it.
 A stated value that is not a (P,p) transform is refused, naming the file and the value, because it would be a setting nothing can apply and a rewrite would drop it.
 A stray comma is not repaired either; write `?` where the transform is not known.
 The dictionary's other spellings of a setting transform, the matrix `_space_group_magn.transform_BNS_Pp` and the `_space_group_magn_transforms` loop, are not read.
-A file stating its transform only in either is refused, naming each item, because the phase would otherwise carry no setting and a rewrite would state none.
-Beside `transform_BNS_Pp_abc` they are read past, and the setting is read from it.
+A file stating its BNS transform only in either is refused, naming each item, because the phase would otherwise carry no setting and a rewrite would state none.
+The matrix is always the BNS transform.
+A loop row may be, so the loop is refused unless every row's `_space_group_magn_transforms.source` names `OG` or `data_block_CURRENT`, in any case; the refusal names each row sourced `BNS` or stating no source.
+A loop of only such rows is read past: a `data_block_CURRENT` row is the identity, and an `OG` row is read past as `_space_group_magn.transform_OG_Pp_abc` is.
+Beside `transform_BNS_Pp_abc` they are all read past, and the setting is read from it.
+A superspace-group or transform item whose own value is `?` or `.` states nothing, and refuses nothing.
 
 `MagneticSymmetry.uni_number` is derived from the operators through spglib, so it is the same on both sides of a round trip.
 Where no tabulated magnetic group matches, it is `None`, with [`CIF_MAGNETIC_UNIDENTIFIED`](diagnostics-structures.md#cif_magnetic_unidentified).
