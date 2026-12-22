@@ -382,7 +382,11 @@ unit, and each other task is ticked or declined with its reason.
   confirmed at 12:51, "`us` stands for every bank hump already saved". The task above carries his
   three migration points. He left the stored-format half with the maintainer. It is not built.
   *Also ticked.* The `ESD` basis (#1980) landed as Mike's PR #2079.
-  *Measured.* GATES
+  *Measured.* Fast suite on `b49417681` (this branch merged with `main` `4b132fb21`), `[dev]` venv,
+  darwin arm64, Python 3.12.10: 19629 passed, 590 skipped, 31 xfailed. The bank, joint-bank,
+  TOPAS import and QPA files, slow rows included, pass on that tree. `tests.reader_output` exits
+  0 and CI's lint steps are clean. `/code-review` was not run again: the takeover adds tests and
+  prose, and takes `refine.py` from `main`.
   *Next.* Yue's word on the hump's stored unit (the task above). Then PR #2135, the post-fit
   verbs. Layer 0 on a bank is Mike's open PR #2253.
 
