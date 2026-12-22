@@ -444,14 +444,49 @@ def test_a_ratio_outside_the_weight_range_is_refused(tmp_path):
         read_gsas_prm(p)
 
 
-def test_nonzero_zero_point_is_refused(tmp_path):
-    """ICONS ``ZERO`` has a disputed unit convention (``io/recipe.py``'s
-    ``_read_zero_shift``) and no real file in the corpus has a non-zero value
-    to settle it against — refused rather than mapped on either guess."""
-    p = tmp_path / "nonzero_zero.prm"
-    p.write_text(_prm(icons=_icons(zero=0.0123)), encoding="utf-8")
-    with pytest.raises(ValueError, match="ZERO"):
-        read_gsas_prm(p)
+@pytest.mark.parametrize("name", ["gsas2_bt1_cu311.inst", "mg090.Cu311.inst"])
+def test_nonzero_zero_point_is_refused_and_the_message_gets_the_file_read(
+        name, tmp_path):
+    """ICONS ``ZERO`` has no established unit, so both real files holding 0.04
+    are refused, with both readings and a way through (#2458). The second half
+    does what the message says and checks the offset it promises: degrees,
+    added to the calculated 2θ."""
+    import numpy as np
+
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from tests.test_schemas import make_lab6
+
+    with pytest.raises(ValueError) as exc:
+        read_gsas_prm(DATA / name, profile_set=3)
+    message = str(exc.value)
+    assert message.startswith(f"{name}: ICONS field ZERO is 0.04,")
+    assert "offset of 0.0004°" in message and "In degrees it is 0.04°" in message
+    assert "set ZERO (columns 33-42 of the ICONS line) to 0" in message
+    assert "instrument.zero_shift.value" in message
+
+    lines = (DATA / name).read_bytes().decode("latin-1").splitlines(keepends=True)
+    (i,) = [k for k, line in enumerate(lines) if line[7:12] == "ICONS"]
+    assert float(lines[i][32:42]) == 0.04
+    lines[i] = lines[i][:32] + f"{0:10.5f}" + lines[i][42:]
+    edited = tmp_path / name
+    edited.write_bytes("".join(lines).encode("latin-1"))
+    instrument = read_gsas_prm(edited, profile_set=3)
+    assert instrument.zero_shift.value == 0.0
+
+    two_theta = np.arange(20.0, 60.0, 0.05)
+    data = rx.PatternData(two_theta=two_theta.tolist(), intensity=[1.0] * len(two_theta))
+
+    def positions(offset):
+        instrument.zero_shift.value = offset
+        structure = make_lab6()
+        table = ParameterTable(structure, instrument)
+        model = compile_model(structure, instrument, data, mode="rietveld")
+        return model.reflection_positions(0, table.decode(table.x0()))[0]
+
+    moved = positions(0.0004) - positions(0.0)
+    assert len(moved) > 3
+    assert moved == pytest.approx(0.0004, abs=1e-9)
 
 
 def test_nonzero_polarization_type_is_refused(tmp_path):
@@ -1220,14 +1255,14 @@ def test_the_written_file_says_what_it_could_not_state(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "debye_scherrer" in row.message
+    assert "Debye-Scherrer geometry" in row.message
     assert "S/L and H/L are the two geometry numbers that do cross" in row.message
     assert "every refine flag" in row.message
 
 
 def test_write_gsas_prm_refuses_a_non_zero_zero_shift(tmp_path):
-    """``ICONS``' ``ZERO`` is the one field here whose unit no file in this
-    corpus settles, and ``read_gsas_prm`` refuses a non-zero one for that
+    """``ICONS``' ``ZERO`` is the one field here whose unit no GSAS run has
+    settled, and ``read_gsas_prm`` refuses a non-zero one for that
     reason — so writing a guess would make a file this package will not read
     back, wrong by 100× if the guess is wrong.  ``io/CLAUDE.md``'s own rule
     decides the direction: a value at the model's identity is dropped, a
@@ -1345,7 +1380,8 @@ def test_a_value_that_did_not_fit_its_field_is_named(tmp_path):
     (row,) = [d for d in diagnostics if d.code == "GSAS_PRM_VALUE_NARROWED"]
     assert row.level == "info"
     assert "7.882525029657254" in row.message
-    assert row.where == ["PRCF GU"]
+    assert row.where == ["instrument.profile.u"]
+    assert "Caglioti U, written as GU" in row.message
 
 
 def test_a_calibration_that_fits_says_nothing_about_narrowing(tmp_path):

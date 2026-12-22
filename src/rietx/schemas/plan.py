@@ -249,7 +249,9 @@ def default_closing_window_tol(freed: Iterable[str]) -> float | None:
 #: walk.  The test stays as it is for that fit (settled by Claude under Rule 5
 #: *Arithmetic accuracy*, WP-2317's handover of 2026-12-10).  GSAS-II, in its
 #: own program on the same fit, reports convergence 5.7-16.8 of its own esds
-#: from where its last step goes when run on.  The 2026-11-19 ruling turning
+#: from where its last step goes when run on, though that 200-cycle run did
+#: not converge and its Pawley holds no intensity positivity, so part of the
+#: walk may lie along a direction rietx's zero floor closes.  The 2026-11-19 ruling turning
 #: the closing stage off accepted 0.9-2.0 esd on three fits (WP-2222).  Two
 #: checks on the realised last step left that fit 1.05 and 1.07 esd short,
 #: and a 0.03 tolerance brought it to 0.06 esd at 1.8× its iterations.

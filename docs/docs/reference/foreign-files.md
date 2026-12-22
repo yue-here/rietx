@@ -79,7 +79,7 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 | Format | Keywords |
 |---|---|
 | TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Structure files](structure-files.md#reading-a-magnetic-phase)) |
-| FullProf `.pcr` | `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply |
+| FullProf `.pcr` | `dataset=` picks one pattern of a multi-pattern (`NPATT`) file, counted from 0, so `dataset=0` is the file's `Pattern# 1`; such a file refuses a build without it and lists its patterns. `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply |
 | GSAS `.EXP` | `phase=` picks a phase by number |
 | GSAS-II `.gpx` | `phase=` picks a phase by name or by number |
 
@@ -108,7 +108,7 @@ The order is the dispatch order, and the first format whose test passes claims t
 | Format | Recognised by |
 |---|---|
 | GSAS-II `.gpx` | a pickle stream whose head carries one of GSAS-II's own top-level tree labels |
-| FullProf `.pcr` | a title line opening with `COMM`, or any title line followed by `NPATT` or the 19-integer control line |
+| FullProf `.pcr` | a title line opening with the word `COMM`, or any title line followed by `NPATT` or the 19-integer control line |
 | GSAS `.EXP` | 80-character records whose first 12 characters are a GSAS record key |
 | TOPAS `.inp` | a TOPAS block opener or top-level directive at the start of a line, in the first 64 kB |
 

@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — the 120° bench runs 1.8-2.0× faster than before the WP and no regrouping left reaches 3×; whether to close here or prototype Angle 7 waits on the maintainer (PR #2199)
+Milestone: unscheduled · Status: 🔄 2026-12-20 — the 120° bench runs 1.8-2.0× faster than before the WP; settled: measure the one number Angle 7 rests on before anything is built, then close at about 2× if it does not pay
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P2 2026-12-04 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 2.7-3.3 s of the user's 16.4-18.4 s Stephens fit
@@ -373,6 +373,29 @@ free swap under LM.
   (variable projection, angle 7).
 
 ## Handover log
+
+### 2026-12-20 — settled: measure Angle 7's one number first, and close at about 2× if it fails (ghostshift runner, decision-funnel batch)
+
+The 2026-12-12 entry asked the maintainer whether to close at about 2× or to prototype Angle
+7. No trigger sends that choice to him: the 3× target and the checklist line "put angles 5-7
+to the maintainer" were written by Claude sessions, and speed against accuracy is Claude's
+under Rule 5, *Arithmetic accuracy*. Landing Angle 7 itself would still be brought, since it
+changes the method of every Pawley fit past 128 columns.
+
+- **Settled by Claude under the maintainer's instruction of 2026-11-27 (WP-2317: "speed as
+  fast as possible by any means necessary … leave room for exploring angles of attack"),
+  checked blind.** The next session measures one number before building anything: the cost
+  per evaluation of a warm-started bounded intensity solve (the observation the 2026-12-12
+  entry names as the one that would flip its pick). If it costs about one factorisation per
+  evaluation, Angle 7 is prototyped as a probe outside the default path. Otherwise the WP
+  closes at about 2×, with Angle 7 recorded as untried and why.
+- **The blind check changed the pick.** This session's author picked closing at about 2× at
+  once. The checker picked the scoped measurement, and its reason rested on a ruling the
+  author had weighed too lightly. The maintainer's bar is "as fast as possible", not 3×, so
+  missing 3× decides nothing, and his instruction asks for untried angles to stay open. By
+  the funnel's step 3 the author adopted the checker's pick. Alternatives weighed: close now
+  at about 2×; keep the WP open with no work scheduled.
+- **Next:** the measurement above, a fraction of a session.
 
 ### 2026-12-12 (8th session) — the remainder measured: no regrouping reaches 3×, and the next step is the maintainer's (ghostshift runner; PR #2199)
 

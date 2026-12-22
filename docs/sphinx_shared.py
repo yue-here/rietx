@@ -79,6 +79,12 @@ from rietx.model.geometry import (
 from rietx.model.microstructure import BOUND_QUANTILE
 from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.box import BOX_GL_ORDER, BOX_SERIES_RATIO
+from rietx.model.profiles.tail import (
+    TAIL_GAUSS_ORDER,
+    TAIL_MEAN_FRACTION,
+    TAIL_SERIES_RATIO,
+    TAIL_TRUNCATION,
+)
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
     CLOSING_SKIP_EXTENT_FWHM_RATIO,
@@ -106,7 +112,13 @@ from rietx.params.vector import (
     SIZE_CAP_RANGE_FRACTION,
     STRAIN_CAP_RANGE_FRACTION,
 )
-from rietx.refine import SCALE_B_SEPARATION_FLOOR, SIZE_FLAG_SIZE_A, STRAIN_FLAG_WIDTH
+from rietx.refine import (
+    BACKGROUND_POINT_WINDOW,
+    BACKGROUND_POINT_Z,
+    SCALE_B_SEPARATION_FLOOR,
+    SIZE_FLAG_SIZE_A,
+    STRAIN_FLAG_WIDTH,
+)
 from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
 from rietx.report.layer2 import IMPURITY_SIGMA
 from rietx.report.schemas import (
@@ -274,6 +286,10 @@ MYST_SUBSTITUTIONS = {
     # the parametric form test's level (WP-1325)
     "PARAMETRIC_FORM_LEVEL": FORM_TEST_LEVEL,
     "SCALE_B_SEPARATION_FLOOR": f"{SCALE_B_SEPARATION_FLOOR:.1e}",
+    # the manual background's held-point check: its window in channels and its
+    # cut in standard errors (WP-2382, ruled 2026-12-18)
+    "BACKGROUND_POINT_WINDOW": BACKGROUND_POINT_WINDOW,
+    "BACKGROUND_POINT_Z": f"{BACKGROUND_POINT_Z:.0f}".replace("-", "−"),
     "DEFAULT_N_UNINDEXED": DEFAULT_N_UNINDEXED,
     "DEFAULT_SEARCH_LINES": DEFAULT_SEARCH_LINES,
     "SEARCH_POOL_MULTIPLE": SEARCH_POOL_MULTIPLE,
@@ -340,6 +356,12 @@ MYST_SUBSTITUTIONS = {
     # the monochromator box's small-box quadrature switch and order (WP-2324)
     "BOX_SERIES_RATIO": f"{BOX_SERIES_RATIO:g}",
     "BOX_GL_ORDER": BOX_GL_ORDER,
+    # the exponential tail's truncation, centroid fraction and small-extent
+    # rule (WP-2351)
+    "TAIL_TRUNCATION": f"{TAIL_TRUNCATION:g}",
+    "TAIL_MEAN_FRACTION": f"{TAIL_MEAN_FRACTION:.4f}",
+    "TAIL_SERIES_RATIO": f"{TAIL_SERIES_RATIO:g}",
+    "TAIL_GAUSS_ORDER": TAIL_GAUSS_ORDER,
     "NODES_PER_FWHM": NODES_PER_FWHM,
     "CLOSING_NODES_PER_FWHM": CLOSING_NODES_PER_FWHM,
     "CLOSING_SKIP_EXTENT_FWHM_RATIO": CLOSING_SKIP_EXTENT_FWHM_RATIO,
