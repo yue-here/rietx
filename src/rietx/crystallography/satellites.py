@@ -608,7 +608,11 @@ def _declared_values(q, lambdas, where: str) -> tuple:
         if isinstance(v, (Fraction, int, np.integer)):
             out.append(Fraction(v) if isinstance(v, Fraction) else Fraction(int(v)))
             continue
-        out.append(float(v))
+        x = float(v)
+        if not math.isfinite(x):
+            raise ValueError(
+                f"{where}: lambdas value {v!r} is not finite")
+        out.append(x)
     return tuple(out)
 
 

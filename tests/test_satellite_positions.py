@@ -350,7 +350,7 @@ def test_the_values_on_the_line_are_declared_not_inferred():
         satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, (GAMMA, 0.1))
     with pytest.raises(ValueError, match="2 free parameter.*1 value"):
         satellite_positions(*NBTE4, CU_KA1, WINDOW, "(α,β,0)", (0.2,))
-    with pytest.raises(TypeError, match="not a real number"):
+    with pytest.raises(TypeError, match="is not an int, a Fraction, a float"):
         satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, ("0.691",))
     with pytest.raises(ValueError, match="not finite"):
         satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, (float("nan"),))
@@ -509,5 +509,5 @@ def test_lambdas_given_as_a_mapping_are_refused_as_one_value(lambdas):
     """A dict iterates its keys, so ``{0.3: "x"}`` would be read as λ = 0.3
     and ``{"γ": 0.691}`` refused naming the key.  A mapping stays one item,
     refused as main refused it, naming the whole argument."""
-    with pytest.raises(TypeError, match=r"lambdas value \S*\{.*\}\)? is not a real number"):
+    with pytest.raises(TypeError, match=r"lambdas value \S*\{.*\}\)? \(type \w+\) is not an int"):
         satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, lambdas)

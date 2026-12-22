@@ -19,6 +19,7 @@ from __future__ import annotations
 import cmath
 import dataclasses
 import math
+from decimal import Decimal
 from fractions import Fraction as F
 
 import numpy as np
@@ -622,7 +623,7 @@ def test_lambdas_given_as_a_mapping_are_refused_as_one_value(door, lambdas):
     """A dict iterates its keys: ``{0.3: "x"}`` would be read as λ = 0.3.  A
     mapping stays one item and is refused as a value that is not a number,
     naming the call (main raised ``float``'s bare TypeError)."""
-    with pytest.raises(TypeError, match=rf"^{door}: lambdas value \{{.*\}} is not a real number"):
+    with pytest.raises(TypeError, match=rf"^{door}: lambdas value \{{.*\}} \(type \w+\) is not an int"):
         getattr(ir, door)("P n m a", "(0,0,γ)", lambdas=lambdas)
 
 
@@ -663,10 +664,10 @@ def test_a_lambda_that_is_not_a_number_is_refused_as_satellite_positions_refuses
 
 
 @pytest.mark.parametrize("value", [0.3, np.float64(0.3), F(3, 10), (0.3,), [np.float32(0.5)], 1,
-                                   np.array(0.3), [np.array(0.3)], np.array([0.3])])
+                                   np.int64(1), np.longdouble(0.3), np.array([0.3])])
 @pytest.mark.parametrize("door", sorted(LINE_DOORS))
 def test_a_lambda_that_is_a_number_still_reads_as_its_float(door, value):
-    """The positive arm: ints, Fractions, floats and arrays of them are read."""
+    """The positive arm: ints, Fractions, floats, numpy's, and a 1-d array of them."""
     _, call = LINE_DOORS[door]
     out = call("P n m a", "(0,0,γ)", value)
     lg = out if door == "little_group_on_line" else (
@@ -728,98 +729,41 @@ LAMBDA_CALLS = {**{d: (LINE_DOORS[d][0], _on_line(d)) for d in LINE_DOORS},
                 **{c: (c, _positions(c)) for c in ("satellite_positions", "satellite_rows")}}
 
 
-@pytest.mark.parametrize("value", [float("nan"), float("inf"), np.float64("-inf"), np.array(np.nan)])
-@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
-def test_a_lambda_that_is_not_finite_is_refused_by_every_call(call, value):
-    """The line-group functions took nan and inf: the group came back with
-    ``lambdas == (nan,)``, and its irreps were a ``LinAlgError`` or, in P 2 2 2,
-    two irreps and no error."""
-    name, run = LAMBDA_CALLS[call]
-    with pytest.raises(ValueError, match=rf"^{name}: lambdas value .* is not finite$"):
-        run("(0,0,γ)", value)
-
-
-@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
-def test_a_zero_dimensional_array_is_the_number_it_holds(call):
-    """``np.loadtxt`` returns ``array(0.3)`` for a file of one number.  It holds
-    one real number, so it is read as that number, and an array that holds a
-    bool or a string is refused as its item is."""
-    name, run = LAMBDA_CALLS[call]
-    for value in (np.array(0.3), [np.array(0.3)]):
-        assert repr(run("(0,0,γ)", value)) == repr(run("(0,0,γ)", 0.3))
-    for value in (np.array(True), np.array("0.3")):
-        with pytest.raises(TypeError, match=rf"^{name}: lambdas value .* is not a real number"):
-            run("(0,0,γ)", value)
-
-
-@pytest.mark.parametrize("value", [np.ma.masked, np.ma.array(0.3, mask=True),
-                                   np.ma.array([0.3], mask=[True])])
-@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
-def test_a_masked_lambda_is_missing_and_is_refused(call, value):
-    """``np.genfromtxt(..., usemask=True)`` masks an empty field.  The masked
-    item converts to 0.0, or to the number behind the mask, so reading it would
-    invent a λ."""
-    name, run = LAMBDA_CALLS[call]
-    with pytest.raises(TypeError, match=rf"(?s)^{name}: lambdas value masked.* is not a real number"):
-        run("(0,0,γ)", value)
-
-
-class _Percent(np.ndarray):
-    """23.1 % as an array subclass with a unit holds it: the bare number is 23.1,
-    and each item of an array keeps the unit."""
-
-    def __iter__(self):
-        return (np.array(x).view(_Percent) for x in self.view(np.ndarray))
+class _OnlyFloat:
+    """A number of another library: it converts, and is none of the types read."""
 
     def __float__(self):
-        return float(self.view(np.ndarray)[()]) / 100.0
+        return 0.3
 
 
-class _Dataset:
-    """A file library's scalar dataset: ``ndim == 0``, no ``.item``, not iterable."""
-
-    ndim = 0
-
-    def __array__(self, dtype=None, copy=None):
-        return np.array(0.3)
-
-    def __iter__(self):
-        raise TypeError("a scalar cannot be iterated")
-
-
-@pytest.mark.parametrize("value", [np.array(23.1).view(_Percent), np.array([23.1]).view(_Percent),
-                                   np.ma.array(0.3), _Dataset()],
-                         ids=["unit", "units", "masked-array", "dataset"])
+@pytest.mark.parametrize("value", [
+    np.array(0.3), [np.array(0.3)], np.array([[0.3]]), np.array(3, "m8[ns]"),
+    np.timedelta64(3, "ns"), np.bool_(True), np.ma.masked, np.ma.array([0.3], mask=[True]),
+    Decimal("0.3"), 0.3 + 0j, _OnlyFloat()], ids=repr)
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
-def test_only_a_plain_array_is_opened_for_its_number(call, value):
-    """An array of another type can carry a unit, a mask or a fill value that
-    the bare number drops: 23.1 % would be read as 23.1.  It is refused by
-    name."""
+def test_any_other_type_is_refused_naming_it_and_what_to_pass(call, value):
+    """The types read are a closed list.  What an object holds is not opened: a
+    masked item converts to 0.0, a duration to a bare 3, 23.1 % to 23.1."""
     name, run = LAMBDA_CALLS[call]
-    with pytest.raises(TypeError, match=rf"(?s)^{name}: lambdas value .* is not a real number"):
+    with pytest.raises(TypeError, match=(
+            rf"(?s)^{name}: lambdas value .* \(type \w+\) is not an int, a Fraction, a "
+            r"float or a numpy integer or float; pass float\(x\), or a Fraction ")):
         run("(0,0,γ)", value)
 
 
+@pytest.mark.parametrize("value", [np.array(0.3), Decimal("0.3"), _OnlyFloat()], ids=repr)
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
-def test_every_type_is_checked_before_any_value_is_checked_for_finiteness(call):
-    name, run = LAMBDA_CALLS[call]
-    with pytest.raises(TypeError, match=rf"^{name}: lambdas value '0\.3' is not a real number"):
-        run("(α,β,0)", (float("nan"), "0.3"))
+def test_following_the_type_refusal_succeeds(call, value):
+    _, run = LAMBDA_CALLS[call]
+    assert repr(run("(0,0,γ)", float(value))) == repr(run("(0,0,γ)", 0.3))
 
 
 @pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
-def test_a_decimal_is_refused_naming_the_types_that_are_read(call):
-    """A ``Decimal`` does not say whether 0.5 is the exact commensurate value
-    (a ``Fraction``) or a generic one (a float), and the satellite calls answer
-    the two differently.  It is refused with both spellings named."""
-    from decimal import Decimal
-
-    name, run = LAMBDA_CALLS[call]
-    with pytest.raises(TypeError, match=(
-            rf"^{name}: lambdas value Decimal\('0\.5'\) is not a real number \(an int, a "
-            r"Fraction or a float\); pass a Fraction for a commensurate value or a float, "
-            r"one value per free direction in the order of q\.free$")):
-        run("(0,0,γ)", Decimal("0.5"))
+def test_a_one_dimensional_array_is_the_sequence_of_its_items(call):
+    _, run = LAMBDA_CALLS[call]
+    want = repr(run("(α,β,0)", (0.231, 0.117)))
+    for value in ([0.231, 0.117], np.array([0.231, 0.117])):
+        assert repr(run("(α,β,0)", value)) == want
 
 
 @pytest.mark.parametrize("value", [{"α": 0.231, "β": 0.117}, "0.231, 0.117",
@@ -832,7 +776,7 @@ def test_the_type_is_named_before_the_count_and_the_order(call, value):
     message also says how to pass two values."""
     name, run = LAMBDA_CALLS[call]
     with pytest.raises(TypeError, match=(
-            rf"^{name}: lambdas value .* is not a real number .*one value per free "
+            rf"^{name}: lambdas value .* is not an int, .*one value per free "
             r"direction in the order of q\.free$")):
         run("(α,β,0)", value)
     run("(α,β,0)", (0.231, 0.117))

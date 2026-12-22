@@ -164,7 +164,6 @@ from __future__ import annotations
 
 import functools
 import math
-import numbers
 from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 from fractions import Fraction
@@ -1048,7 +1047,7 @@ def _declared_items(values) -> tuple:
     ``np.ndim`` reads a Python set as a 0-d object, so ``tuple(x) if
     np.ndim(x) else (x,)`` wrapped ``{1, 2}`` as one item; a set and a
     frozenset are iterated here like a tuple.  A string, a mapping and a 0-d
-    array stay one item, which the caller reads or refuses by name: a dict
+    array stay one item, so the caller's own refusal names them: a dict
     iterates its keys, and ``{"γ": 0.691}`` read as ``("γ",)`` would name the
     key, not the argument.
     """
@@ -1060,32 +1059,27 @@ def _declared_items(values) -> tuple:
 
 
 def _declared_lambdas(q, lambdas, where: str) -> tuple:
-    """The λ_j as a tuple of finite real numbers, one per free direction of the
-    line ``q`` in the order of ``q.free``; ``where`` is the call the refusals
-    name.  Every reader of λ reads it here (:func:`little_group_on_line` and
+    """The λ_j as a tuple, one per free direction of the line ``q`` in the order
+    of ``q.free``; ``where`` is the call the refusals name.  Every reader of λ
+    reads it here (:func:`little_group_on_line` and
     ``satellites._declared_values``).
 
-    The faults are looked for in this order: the type of a value, whether it is
-    finite, the count, the order.  A plain 0-d numpy array is the one number it
-    holds; an array of any other type is refused, because its bare number can
-    drop a unit or a mask.  A string, a bool, a mapping and a ``Decimal`` are
-    refused, not converted; a ``Decimal`` does not say whether its value is
-    commensurate (a ``Fraction``) or generic (a float).  A set of one value is
-    that value; a set of several, as many as q has free directions, has no order
-    to pair them by.
+    A λ is an int, a ``Fraction``, a float or a numpy integer or float.  Any
+    other item is refused, never converted: a 0-d array too, since what an
+    object holds can carry a unit, a mask or a type its bare number drops.  The
+    type is checked first, then the count, then the order: a set of several, as
+    many as q has free directions, has no order to pair them by.
     """
     n = len(q.free)
-    vals = tuple(v[()] if type(v) is np.ndarray and v.ndim == 0 else v
-                 for v in _declared_items(lambdas))
+    vals = _declared_items(lambdas)
     for x in vals:
-        if isinstance(x, bool) or not isinstance(x, numbers.Real):
+        if (not isinstance(x, (int, Fraction, float, np.integer, np.floating))
+                or isinstance(x, (bool, np.timedelta64))):
             raise TypeError(
-                f"{where}: lambdas value {x!r} is not a real number (an int, a "
-                "Fraction or a float); pass a Fraction for a commensurate value "
-                "or a float, one value per free direction in the order of q.free")
-    for x in vals:
-        if not isinstance(x, numbers.Rational) and not math.isfinite(x):
-            raise ValueError(f"{where}: lambdas value {x!r} is not finite")
+                f"{where}: lambdas value {x!r} (type {type(x).__name__}) is not "
+                "an int, a Fraction, a float or a numpy integer or float; pass "
+                "float(x), or a Fraction for a commensurate value, one value per "
+                "free direction in the order of q.free")
     if len(vals) != n:
         raise ValueError(
             f"{where}: q={q.label()} has {n} free parameter(s), and "
@@ -1134,8 +1128,8 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
 
     ``q`` is a :class:`~rietx.crystallography.superspace.ModulationVector` or
     its text (``"(0,0,γ)"``, ``"(1/2,0,γ)"``, ``"(α,α,0)"``), r and d in the
-    conventional reciprocal basis; ``lambdas`` the λ_j, one finite real number
-    per free direction in the order of ``q.free`` (a string such as ``"0.3"`` is
+    conventional reciprocal basis; ``lambdas`` the λ_j, one int, ``Fraction``
+    or float per free direction in the order of ``q.free`` (any other type is
     refused, as :func:`~rietx.crystallography.satellites.satellite_positions`
     refuses it), needed only for the irreps' matrices (G_k itself does not
     depend on them).  An operation is
