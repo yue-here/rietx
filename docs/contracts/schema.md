@@ -1186,3 +1186,19 @@ per point (paths ``instrument.background.h0``, ``h1``, …) and
 consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
+
+Also in 0.64 (WP-2140, the maintainer's ruling of 2026-12-11): an
+``Atom.label`` in a ``Phase`` holds only ASCII letters, digits and ``_``, and
+at least one character that is not a digit. The set of legal ``Phase``
+constructions shrank, as in 0.16 → 0.17: a label such as ``O(1)``, ``C1'``,
+``O 1``, ``Fe3+`` or ``Ö1``, accepted before, now raises ``ValidationError``.
+The rule replaces a shorter refuse-list (``.``, ``*``, ``?``, ``[``, ``]``,
+digits only, empty; PR #2183), which with the repeated-label refusal (PR #1956)
+landed without a note here. **An already-written document still opens**: a
+stored history skips the check and says so as
+``HISTORY_ATOM_REFERENCES_KEPT``. Its values, vary flags and fits work as
+before, but ``Refinement.edit`` refuses a structure holding such a label until
+the label is renamed, as the 2026-11-03 ruling has it (only a new write is
+refused). Every structure reader renames such a label
+(each other character becomes ``_``) and reports it as
+``ATOM_LABELS_RENAMED``, so a file from another program still reads.
