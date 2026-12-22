@@ -19,9 +19,11 @@ from rietx.params.vector import (
     retired_spelling,
     unknown_paths_among,
 )
+from rietx.refine import replay
 from rietx.schemas.instrument import HumpComponent
 from rietx.schemas.params import ParameterRow, TieSpec
 from rietx.strategy.staged import PLAN_INFO, PLAN_PRESETS
+from rietx.viz.plots import plot_result
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
 #: obs/calc/diff panels for visual inspection, gitignored (tests/CLAUDE.md):
@@ -578,10 +580,128 @@ def test_untie_releases_only_this_refinements_ties(ref):
         ref.untie("phases.0.atoms.0.biso")
 
 
-def test_a_tie_refuses_a_mode_fixed_target(ref, pattern):
-    ref.fit(pattern, mode="lebail", plan="profile_only")
-    with pytest.raises(ValueError, match="force-fixed by the 'lebail'"):
-        ref.tie_equal(BISOS)
+#: One structure-free stage, then a Rietveld one that frees both Biso.
+_PROFILE = rx.RefinementPlan(stages=[
+    rx.Stage("profile", ["phases.*.cell.*", "instrument.profile.w",
+                         "instrument.background.*"], max_iter=20)])
+_BISO = rx.RefinementPlan(stages=[
+    *SHORT.stages, rx.Stage("biso", ["phases.*.atoms.*.biso"], max_iter=20)])
+_BISO_BY_VARIABLE = rx.RefinementPlan(stages=[
+    *SHORT.stages, rx.Stage("biso", ["vars.*"], max_iter=20)])
+
+
+def _start_apart():
+    """The perturbed pair with unequal Biso, so a tie moves a value."""
+    structure, ins = perturbed_models()
+    structure.phases[0].atoms[0].biso.value = 0.4
+    structure.phases[0].atoms[1].biso.value = 0.7
+    return rx.Refinement(structure, ins)
+
+
+def _tie_through_a_variable(ref):
+    ref.add_variable("B", 0.4, min=0.0, vary=True)
+    ref.tie_equal(BISOS, source="vars.B")
+
+
+def _tie_by_a_formula(ref):
+    ref.add_variable("B", 0.2, min=0.0, vary=True)
+    for path in BISOS:
+        ref.tie(path, expression="2 * B")
+
+
+@pytest.mark.parametrize("mode", ["pawley", "lebail"])
+@pytest.mark.parametrize(("declare", "plan", "ratio"), [
+    (lambda ref: ref.tie_equal(BISOS), _BISO, 1.0),
+    (lambda ref: ref.tie(BISOS[1], BISOS[0], scale=2.0), _BISO, 2.0),
+    (_tie_through_a_variable, _BISO_BY_VARIABLE, 1.0),
+    (_tie_by_a_formula, _BISO_BY_VARIABLE, 1.0),
+], ids=["tie_equal", "tie", "variable", "expression"])
+def test_a_tie_after_a_structure_free_fit_is_the_tie_before_it(
+        pattern, mode, declare, plan, ratio):
+    """#2484: the tie is for the next fit, so the last fit's mode refuses nothing.
+
+    Both orders run the same two fits.  Le Bail and Pawley drop every atom
+    column whatever is tied to it, so the declaration may sit on either side
+    of the structure-free fit and the Rietveld answer is the same numbers.
+    """
+    answers = []
+    for before in (True, False):
+        ref = _start_apart()
+        if before:
+            declare(ref)
+        ref.fit(pattern, mode=mode, plan=_PROFILE)
+        if not before:
+            declare(ref)
+        result = ref.fit(pattern, mode="rietveld", plan=plan)
+        answers.append(({p.path: (p.value, p.stderr) for p in result.parameters},
+                        result.statistics.n_free_parameters, result.statistics.rwp))
+        if not before:
+            plot_result(result, path=str(OUT / f"tie_after_{mode}.png"))
+    assert answers[0] == answers[1]
+    first, second = (answers[1][0][p][0] for p in BISOS)
+    assert first != 0.4, "the tied pair refined"
+    assert second == pytest.approx(ratio * first)
+
+
+@pytest.mark.parametrize("mode", ["pawley", "lebail"])
+def test_a_structure_free_fit_leaves_a_tied_pair_alone(pattern, mode):
+    """The tie waits through the next structure-free fit: neither value moves,
+    neither is reported as fitted, though the plan names both and the variable
+    that drives them, and ``untie`` releases it in the same state."""
+    ref = _start_apart()
+    ref.fit(pattern, mode=mode, plan=_PROFILE)
+    _tie_through_a_variable(ref)
+    result = ref.fit(pattern, mode=mode, plan=rx.RefinementPlan(stages=[
+        *_PROFILE.stages,
+        rx.Stage("biso", ["phases.*.atoms.*.biso", "vars.*"], max_iter=20)]))
+    assert [a.biso.value for a in ref.structure.phases[0].atoms] == [0.4, 0.4]
+    assert not {*BISOS, "vars.B"} & {p.path for p in result.parameters}
+    rows = {r.path: r for r in ref.parameters()}
+    for path in BISOS:
+        assert rows[path].tie.sources == ["vars.B"] and rows[path].mode_fixed
+    assert ref.untie(BISOS) == BISOS
+    assert all(r.tie is None for r in ref.parameters() if r.path in BISOS)
+
+
+def test_a_tie_after_a_pawley_fit_survives_checkout_and_replay(pattern):
+    """The node is a Pawley state carrying a tie on an atom.  Checking it out
+    restores the tie and a Rietveld fit from there repeats the first one;
+    replaying it, or the fit's own node, reads the tie as the fit did."""
+    ref = _start_apart()
+    ref.fit(pattern, mode="pawley", plan=_PROFILE)
+    untied = ref.history.head
+    ref.tie_equal(BISOS)
+    tied = ref.history.head
+    assert ref.history[tied].state.mode == "pawley"
+    first = ref.fit(pattern, mode="rietveld", plan=_BISO)
+    fitted = ref.history.head
+
+    ref.checkout(untied)
+    assert ref._ties == {}
+    ref.checkout(tied)
+    assert {r.path: r for r in ref.parameters()}[BISOS[1]].tie.user
+    again = ref.fit(pattern, mode="rietveld", plan=_BISO)
+    assert again.statistics.n_free_parameters == first.statistics.n_free_parameters
+    for path in BISOS:
+        assert again.parameter(path).value == pytest.approx(
+            first.parameter(path).value, abs=1e-3 * first.parameter(BISOS[0]).stderr)
+
+    assert not set(BISOS) & {p.path for p in replay(ref.history, tied, pattern).parameters}
+    replayed = replay(ref.history, fitted, pattern)
+    assert replayed.statistics.n_free_parameters == first.statistics.n_free_parameters
+    assert replayed.parameter(BISOS[1]).value == replayed.parameter(BISOS[0]).value
+
+
+def test_a_tie_after_a_pawley_fit_still_refuses_what_symmetry_holds(ref, pattern):
+    """Only the mode's refusal went.  A row the space group fixes or ties is
+    refused by name in the same state, and the call leaves no tie behind."""
+    ref.fit(pattern, mode="pawley", plan=_PROFILE)
+    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.0\.x' is structurally fixed"):
+        ref.tie("phases.0.atoms.0.x", "phases.0.atoms.0.biso")
+    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.1\.x' already follows "
+                                         r"'phases\.0\.atoms\.1\.dof\.0' \(symmetry\)"):
+        ref.tie("phases.0.atoms.1.x", "phases.0.atoms.0.biso")
+    assert ref._ties == {}
 
 
 def test_the_esd_of_a_tied_row_is_its_sources(ref, pattern):
