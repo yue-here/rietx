@@ -241,7 +241,7 @@ Both refusals name what would be needed.
 
 Also refused: moments with no magnetic operator loop, a moment row whose label is not an `_atom_site_label`, and a moment row that states no form.
 
-### Refining a supercell phase directly
+### A supercell phase refined directly
 
 A phase from `magnetic_supercell` refined directly in one `Refinement` has two free columns for each anti-centring pair.
 Only `solve_magnetic` ties them, so the pair gets no esd and `FLAT_DIRECTION`.
