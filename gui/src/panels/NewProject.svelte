@@ -50,6 +50,7 @@
     sparkline,
     type NewPhase,
   } from "../lib/wizard";
+  import { tip } from "../lib/keys";
 
   let {
     capabilities = null,
@@ -81,6 +82,11 @@
   const anodes = $derived<any[]>(capabilities?.anodes ?? []);
   const readerOptions = $derived<any[]>(capabilities?.reader_options ?? []);
   const reason = $derived(blocked(wiz));
+  /** The footer's line: why Create is off, unless the pattern's own box
+   *  already asks for the file, so the dialog never says it twice (Yue,
+   *  2026-12-18: "choose a pattern file is written twice"). Create's hover
+   *  still gives the reason. */
+  const footReason = $derived(wiz.pattern ? reason : "");
   const cellReason = $derived(cellBlocked(wiz.cellDraft));
   const CELL_GLYPH: Record<string, string> = { alpha: "α", beta: "β", gamma: "γ" };
 
@@ -273,17 +279,20 @@
       <div class="nlabel">Pattern</div>
       <div class="nbody">
         {#if !wiz.pattern}
-          <div class="slot">
-            <label class="file">
-              <input type="file" onchange={(e) => upload("pattern", e)} />
-              <span>{staging === "pattern" ? "Reading…" : "Choose a pattern file…"}</span>
-            </label>
-          </div>
+          <!-- the dashed box is the one control, as the prototype draws it: a
+               button inside it was a second box saying the same thing (Yue,
+               2026-12-18: "Choose a pattern file button is a button within a
+               box. Do we need both?") -->
+          <label class="slot">
+            <input type="file" onchange={(e) => upload("pattern", e)}
+              title="Choose the measured pattern to fit" />
+            <span>{staging === "pattern" ? "Reading…" : "Choose a pattern file…"}</span>
+          </label>
         {:else}
           <div class="line">
             <span class="mono fname">{wiz.pattern.filename}</span>
             <label class="file">
-              <input type="file" onchange={(e) => upload("pattern", e)} />
+              <input type="file" onchange={(e) => upload("pattern", e)} title="Choose another pattern" />
               <span>{staging === "pattern" ? "Reading…" : "Replace…"}</span>
             </label>
           </div>
@@ -302,7 +311,8 @@
             <label class="inline">
               <span class="muted">Scan</span>
               <select value={wiz.readerOptions.scan ?? ""}
-                onchange={(e) => rereadPattern("scan", (e.currentTarget as HTMLSelectElement).value)}>
+                onchange={(e) => rereadPattern("scan", (e.currentTarget as HTMLSelectElement).value)}
+                title="Choose which scan in the file to fit">
                 {#if scanRequired(wiz.pattern)}
                   <option value="" disabled>Choose a scan…</option>
                 {/if}
@@ -314,7 +324,7 @@
             </label>
           {/if}
           <details>
-            <summary class="muted">How the file was read</summary>
+            <summary class="muted" title="Show or hide the reader's settings">How the file was read</summary>
             <p class="muted">
               Read as {wiz.pattern.format.title} by the
               <Help text="{wiz.pattern.format.sniff} σ: {wiz.pattern.format.sigma}"
@@ -324,10 +334,11 @@
                 && wiz.pattern.format.options.includes(o.name)) as opt (opt.name)}
               <label class="inline">
                 <Help for="reader_options:{opt.name}">{opt.name}</Help>
-                <input class="mono" value={wiz.readerOptions[opt.name] ?? ""}
+                <input class="textfield mono" value={wiz.readerOptions[opt.name] ?? ""}
                   inputmode={opt.kind === "int" ? "numeric" : undefined}
                   onchange={(e) => rereadPattern(opt.name,
-                    (e.currentTarget as HTMLInputElement).value.trim())} />
+                    (e.currentTarget as HTMLInputElement).value.trim())}
+                    title="Set this for the reader. The file is read again." />
               </label>
             {/each}
             {#each wiz.pattern.diagnostics ?? [] as note (note.code + note.message)}
@@ -353,7 +364,7 @@
             <span class="muted">{phase.kind === "cif" ? `${first?.n_atoms ?? 0} sites` : "cell only"}</span>
             <span class="muted src">{phase.kind === "cif" ? phase.preview.filename : ""}</span>
             <button class="ghost" aria-label="Remove this phase"
-              onclick={() => removePhase(i)}>×</button>
+              onclick={() => removePhase(i)} title="Take this phase out">×</button>
           </div>
           {#if phase.kind === "cif" && (phase.preview.phases?.length ?? 0) > 1}
             <p class="muted">and {phase.preview.phases.length - 1} more phase(s) in this file</p>
@@ -361,7 +372,8 @@
           {#if phase.kind === "cif" && phase.preview.aniso_available}
             <label class="inline">
               <input type="checkbox" checked={phase.aniso}
-                onchange={(e) => setAniso(i, (e.currentTarget as HTMLInputElement).checked)} />
+                onchange={(e) => setAniso(i, (e.currentTarget as HTMLInputElement).checked)}
+                title={phase.aniso ? "Read each atom's displacement as one number" : "Keep each atom's six displacement values"} />
               <span class="muted">Keep the file's anisotropic ADPs</span>
             </label>
           {/if}
@@ -377,7 +389,8 @@
           <div class="tc">
             <label class="inline">
               <span class="muted">Space group</span>
-              <input class="mono" bind:value={wiz.cellDraft.symbol} onchange={lookupSymbol} />
+              <input class="textfield mono" bind:value={wiz.cellDraft.symbol} onchange={lookupSymbol}
+                title="Type the space group's symbol" />
             </label>
             {#if wiz.cellDraft.facts}
               <p class="muted">{wiz.cellDraft.facts.setting}; {wiz.cellDraft.facts.constraints}</p>
@@ -386,7 +399,8 @@
                   <label class="fld">
                     <span class="muted"><Help for="parameters:phases.*.cell.{name}"
                       >{CELL_GLYPH[name] ?? name}</Help>{name in CELL_GLYPH ? " (°)" : " (Å)"}</span>
-                    <input class="mono" bind:value={wiz.cellDraft.cell[name]} />
+                    <input class="textfield mono" bind:value={wiz.cellDraft.cell[name]}
+                      title={`Type the cell's ${name}`} />
                   </label>
                 {/each}
               </div>
@@ -395,9 +409,9 @@
             <div class="line">
               <span class="muted">{cellReason}</span>
               <span class="grow"></span>
-              <button class="ghost" onclick={() => (wiz.cellDraft = null)}>Cancel</button>
+              <button class="ghost" onclick={() => (wiz.cellDraft = null)} title="Add no cell">Cancel</button>
               <button class="ghost" disabled={!!cellReason}
-                onclick={() => (wiz = addTypedCell(wiz))}>Add</button>
+                onclick={() => (wiz = addTypedCell(wiz))} title="Add a phase with this space group and cell">Add</button>
             </div>
           </div>
         {/if}
@@ -411,7 +425,7 @@
         <div class="addphase">
           <button class="ghost" aria-haspopup="menu" aria-expanded={addOpen}
             disabled={staging === "cif"}
-            onclick={() => (addOpen = !addOpen)}
+            onclick={() => (addOpen = !addOpen)} title="Add a phase from a CIF or a cell"
             >{staging === "cif" ? "Reading…" : "Add phase"}</button>
           {#if addOpen}
             <div class="menu" role="menu">
@@ -434,10 +448,11 @@
           {/if}
           <span class="grow"></span>
           {#if wiz.instrument}
-            <button class="ghost" onclick={() => (wiz.instrument = null)}>Use the form</button>
+            <button class="ghost" onclick={() => (wiz.instrument = null)}
+              title="Set the instrument here instead of from the file">Use the form</button>
           {:else}
             <button class="ghost" aria-expanded={instrumentOpen}
-              onclick={() => (instrumentOpen = !instrumentOpen)}
+              onclick={() => (instrumentOpen = !instrumentOpen)} title={instrumentOpen ? "Fold the instrument's settings" : "Set the instrument"}
               >{instrumentOpen ? "Done" : "Change…"}</button>
           {/if}
         </div>
@@ -449,7 +464,8 @@
             <label class="fld">
               <span class="muted">Geometry</span>
               <select value={wiz.preset}
-                onchange={(e) => setPreset((e.currentTarget as HTMLSelectElement).value)}>
+                onchange={(e) => setPreset((e.currentTarget as HTMLSelectElement).value)}
+                title="Choose the kind of instrument">
                 {#each Object.keys(PRESET_FIELDS) as name (name)}
                   <option value={name}>{PRESET_TITLES[name]}</option>
                 {/each}
@@ -460,7 +476,8 @@
                 <span class="muted" class:cap={/^[a-z]{2}/.test(f.label)}><Help for={presetHelp(f)}>{f.label}</Help>{f.unit ? ` (${f.unit})` : ""}</span>
                 {#if f.kind === "anode"}
                   <select value={wiz.values[f.name] ?? f.initial ?? ""}
-                    onchange={(e) => setValue(f.name, (e.currentTarget as HTMLSelectElement).value)}>
+                    onchange={(e) => setValue(f.name, (e.currentTarget as HTMLSelectElement).value)}
+                    title="Choose the X-ray tube's anode">
                     {#each anodes as anode (anode.name)}
                       <option value={anode.name}>
                         {anode.name} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
@@ -468,9 +485,10 @@
                     {/each}
                   </select>
                 {:else}
-                  <input class="mono" value={wiz.values[f.name] ?? ""}
+                  <input class="textfield mono" value={wiz.values[f.name] ?? ""}
                     placeholder={f.kind === "optnumber" ? "default" : ""}
-                    oninput={(e) => setValue(f.name, (e.currentTarget as HTMLInputElement).value)} />
+                    oninput={(e) => setValue(f.name, (e.currentTarget as HTMLInputElement).value)}
+                    title="Type a value. Empty uses the default." />
                 {/if}
               </label>
             {/snippet}
@@ -478,7 +496,7 @@
               {@render field(f)}
             {/each}
             <details class="more">
-              <summary class="muted">Advanced</summary>
+              <summary class="muted" title="Show or hide the advanced settings">Advanced</summary>
               <div class="iform">
                 {#each PRESET_FIELDS[wiz.preset].filter((f) => !basicField(f)) as f (f.name)}
                   {@render field(f)}
@@ -486,7 +504,8 @@
               </div>
             </details>
             <label class="file">
-              <input type="file" onchange={(e) => upload("instrument", e)} />
+              <input type="file" onchange={(e) => upload("instrument", e)}
+                title="Read the instrument from a file" />
               <span>{staging === "instrument" ? "Reading…" : "Load an instrument profile…"}</span>
             </label>
           </div>
@@ -500,17 +519,19 @@
         <label class="fld">
           <span class="muted">Name</span>
           <span class="pjn">
-            <input class="mono" value={wiz.name}
-              oninput={(e) => { wiz.name = (e.currentTarget as HTMLInputElement).value; wiz.nameSet = true; }} />
-            <span class="muted mono">.rex</span>
+            <input class="textfield" value={wiz.name}
+              oninput={(e) => { wiz.name = (e.currentTarget as HTMLInputElement).value; wiz.nameSet = true; }}
+              title="Name the project's directory" />
+            <span class="muted">.rex</span>
           </span>
         </label>
         <label class="fld">
           <span class="muted">Where</span>
           <span class="pjn">
-            <input class="mono" value={wiz.where}
-              oninput={(e) => { wiz.where = (e.currentTarget as HTMLInputElement).value; wiz.whereSet = true; }} />
-            <button class="ghost" onclick={() => (picking = true)}>Browse…</button>
+            <input class="textfield" value={wiz.where}
+              oninput={(e) => { wiz.where = (e.currentTarget as HTMLInputElement).value; wiz.whereSet = true; }}
+              title="Type the directory to keep the project in" />
+            <button class="ghost" onclick={() => (picking = true)} title="Choose the directory from a list">Browse…</button>
           </span>
         </label>
       </div>
@@ -518,9 +539,10 @@
 
     {#if error}<p class="bad">{error}</p>{/if}
     <footer class="npf">
-      <span class="muted reason">{reason}</span>
-      <button class="ghost" onclick={onclose}>Cancel</button>
-      <button disabled={!!reason || busy || creating} onclick={create}>Create project</button>
+      <span class="muted reason">{footReason}</span>
+      <button class="ghost" onclick={onclose} title={tip("Close without making a project", "close")}>Cancel</button>
+      <button disabled={!!reason || busy || creating} title={reason || "Make the project and open it"}
+        onclick={create}>Create project</button>
     </footer>
   </div>
 </div>
@@ -589,13 +611,36 @@
     margin: 0;
   }
 
+  /* the dashed box is the control: the whole box takes the click, the hover
+     ground and the focus ring, and its words are the ink */
   .slot {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 52px;
     border: 1px dashed var(--line);
     border-radius: 8px;
+    color: var(--fg);
+    cursor: pointer;
+  }
+
+  .slot > input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+
+  .slot:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  @media (hover: hover) {
+    .slot:hover {
+      background: var(--hover);
+    }
   }
 
   .line {

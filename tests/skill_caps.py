@@ -132,7 +132,7 @@ REFERENCE_BUDGET_BYTES = REFERENCE_MAX_BYTES - REFERENCE_GAP_BYTES
 #: A file not listed, a new shape's, takes the shared budget.  Lower a number
 #: when a cut shrinks its file.
 REFERENCE_BUDGETS: dict[str, int] = {
-    "abstention.md": 26_900, "batch-operating.md": 5_800, "batch.md": 7_300,
+    "abstention.md": 13_600, "batch-operating.md": 5_800, "batch.md": 7_000,
     "diagnostics-gsas.md": 22_600, "diagnostics-indexing.md": 30_600,
     "diagnostics-projects.md": 20_900, "diagnostics-reading.md": 22_100,
     "diagnostics.md": 34_100, "history.md": 7_300, "judging.md": 14_200,

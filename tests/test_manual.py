@@ -1394,10 +1394,11 @@ def _built_pages(out: Path) -> list[Path]:
 
 
 def test_the_site_draws_one_mark():
-    """The favicon, the manual's header and the landing page's header draw one mark.
+    """The favicon, the two headers and the GUI's start screen draw one mark.
 
     `docs/landing/src/favicon.svg` is the site's one favicon and the mark's
-    authority (WP-2021).  The two headers copy its geometry inline, because an
+    authority (WP-2021).  The manual's and the landing page's headers and the GUI's
+    lockup copy its geometry inline, because an
     `<img>` is its own document and cannot follow the theme toggle, so the copies
     are held to it: one mark, never redrawn.  Compared on the drawn shapes rather
     than the bytes, since the favicon carries a `<style>` and the headers take
@@ -1426,7 +1427,9 @@ def test_the_site_draws_one_mark():
         drawing = re.search(r'<svg[^>]*viewBox="0 0 32 32".*?</svg>',
                             path.read_text(encoding="utf-8"), re.S)
         return SVG_SHAPES.findall(drawing.group(0)) if drawing else []
-    for copy in (DOCS_TREE / "_templates" / "rietx-brand.html", LANDING_SRC / "shell.html"):
+    # the GUI's start screen draws the lockup too (Yue, 2026-12-17; WP-2378)
+    for copy in (DOCS_TREE / "_templates" / "rietx-brand.html", LANDING_SRC / "shell.html",
+                 REPO_ROOT / "gui" / "src" / "next" / "Lockup.svelte"):
         where, inlined = copy.relative_to(REPO_ROOT).as_posix(), mark(copy)
         assert inlined == shapes, (
             f"{where} has drifted from docs/landing/src/favicon.svg, which is the "
@@ -1982,7 +1985,7 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
     out, result = built_docs_tree
     assert result.returncode == 0, "manual did not build — see test_manual_builds_warning_free"
     pages = {name: _PRE.sub(r"\1", (out / "reference" / f"{name}.html").read_text(encoding="utf-8"))
-             for name in ("api", "api-techniques", "api-types")}
+             for name in ("api", "api-techniques", "api-types", "api-types-m-z")}
     for name, html in pages.items():
         signatures = html.count('<dt class="sig sig-object py')
         assert signatures > 30, name

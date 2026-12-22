@@ -47,7 +47,7 @@ The magnetic diagnostic family lives in this file and `magnetic-interchange.md`,
 
 ## Mode-amplitude blocks
 
-A child stated on mode amplitudes (`Phase.distortion_modes`) reports per irrep block on `RefinementResult.distortion_totals`; `Refinement.distortion_block_tests` refits with blocks held at 0. Numbers only: no verdict field, and one `info` code. `distortion_totals` is `None` on a joint fit's result too (its builder writes none of the per-phase technique fields), so `None` there does not mean no modes.
+A child stated on mode amplitudes (`Phase.distortion_modes`) reports per irrep block on `RefinementResult.distortion_totals`; `Refinement.distortion_block_tests` refits with blocks held at 0. Numbers only: no verdict field, and `DISTORTION_LATTICE_SHIFTED` (§7). `distortion_totals` is `None` on a joint fit's result too (its builder writes no per-phase technique field), so `None` there does not mean no modes.
 
 | reading | what you must not assume, and what to do |
 |---|---|
