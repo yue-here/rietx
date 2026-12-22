@@ -430,6 +430,9 @@ def test_the_default_count_is_the_largest_standard_grid():
     assert size("F d d d") == ksearch.K_SEARCH_BUDGET_K
     assert size("C 1 2/c 1") < ksearch.K_SEARCH_BUDGET_K
     assert size("P -1") < ksearch.K_SEARCH_BUDGET_K
+    # not every setting: a centred triclinic cell's grid is larger, as the
+    # docstring says, and the default search of it is cut
+    assert size("C -1") == 262_147 > ksearch.K_SEARCH_BUDGET_K
 
 
 # ================================================================ few peaks
@@ -498,6 +501,24 @@ def test_a_k0_residue_sorts_out_every_peak_and_returns_before_scoring(monkeypatc
     assert "k = 0" in warn.message and "best_or_none() returns None" in warn.message
     assert "k = 0" in warn.suggestion
     assert "no_peaks_kept" in repr(res)
+
+
+def test_windows_that_cover_the_whole_range_leave_no_peak_and_do_not_raise(monkeypatch):
+    """A large cell with broad lines: at 0.5° FWHM the windows of a 2780 Å³
+    P2_1/c cell's 1408 lines leave no gap over 40-140°, so every peak is sorted
+    out, and that is ``K_SEARCH_NO_PEAKS_KEPT``, not an error.  At 0.2° the same
+    call always answered; a caller's own window over the range is the same case."""
+    monkeypatch.setattr(ksearch, "score_kgrid", _no_scoring)
+    big = KParent("P 1 21/c 1", (12.1, 14.3, 16.2, 90.0, 98.0, 90.0), LAMBDA, 40.0, 140.0)
+    peaks = (55.3, 61.2, 77.7)
+    whole = search_kvector(peaks, PNMA, RADIUS, exclude=[(75.0, 65.0)],
+                           strata=kgrid_strata("P n m a", denominator=8))
+    for res in (whole, *(search_kvector(peaks, big, nuclear_fwhm=fw,
+                                        strata=kgrid_strata("P 1 21/c 1", denominator=8))
+                         for fw in (0.2, 0.5))):
+        assert _codes(res) == {"K_SEARCH_NO_PEAKS_KEPT"}
+        assert res.sorted_out == (0, 1, 2) and res.rows == ()
+        assert res.exclude and KSearchResult.model_validate_json(res.model_dump_json()) == res
 
 
 def test_misuse_no_peak_kept_offers_no_row_to_take_and_names_k0(monkeypatch):

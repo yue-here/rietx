@@ -101,7 +101,7 @@ from .kvector import (
     KPeaks,
     KStratum,
     Weighting,
-    _exclude_windows,
+    _exclude_pairs,
     _grid_source,
     _peak_array,
     _positive,
@@ -621,7 +621,10 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
       adjusted p too small.
     * ``budget=None``: :data:`K_SEARCH_BUDGET_K` k scored, a count and not a
       clock, so the same input gives the same answer under any machine load; it
-      covers the whole default grid of every space group.  An int is the
+      covers the whole default grid of every space group in its standard
+      setting.  A centred triclinic or an F-centred monoclinic setting has a
+      larger grid (``C -1`` and ``I -1`` 262 147 k, ``F -1`` 524 291), which
+      the default cuts and says so; pass ``"full"`` there.  An int is the
       caller's own count; ``"full"`` is unbounded, ``"quick"`` the indexing
       package's 120 s wall-clock preset, and a
       :class:`~rietx.indexing.engines.Budget` the caller's.  It is read
@@ -820,8 +823,9 @@ def _no_peaks_kept(parent: KParent, kp: KPeaks, out: tuple[int, ...],
     """The answer when the windows left no peak: no k is scored (a grid scored
     against nothing ranks nothing, and on the 1/64 grid it cost minutes and
     gigabytes), and one warning names the state."""
-    exclude, _ = (_exclude_windows(pairs, parent.two_theta_min, parent.two_theta_max)
-                  if pairs else ((), None))
+    # the pairs alone: windows that cover the whole range leave no allowed part,
+    # which the scorer refuses and this answer is for
+    exclude = _exclude_pairs(pairs)
     dens = " and ".join(f"1/{d}" for d in sorted({s.denominator for s in strata}))
     coverage = (f"No k was scored: no peak was left to score, so the {dens} grid "
                 f"({len(strata)} stratum(s) given) was not searched and nothing is ranked."

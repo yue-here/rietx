@@ -1157,9 +1157,8 @@ class KNull:
                 f"grid step {self.grid_step:.4g}; {self.coverage})")
 
 
-def _exclude_windows(exclude, lo: float, hi: float) -> tuple[tuple[tuple[float, float], ...], np.ndarray]:
-    """The exclusion windows as (centre, half-width) pairs, and the allowed
-    intervals of [lo, hi] they leave, as an (m, 2) array."""
+def _exclude_pairs(exclude) -> tuple[tuple[float, float], ...]:
+    """The exclusion windows as (centre, half-width) pairs, checked."""
     arr = np.asarray(exclude, dtype=np.float64)
     if arr.size == 0:
         arr = arr.reshape(0, 2)
@@ -1167,7 +1166,13 @@ def _exclude_windows(exclude, lo: float, hi: float) -> tuple[tuple[tuple[float, 
         raise ValueError("exclude must be (centre, half_width) pairs in ° 2θ")
     if (arr[:, 1] < 0).any():
         raise ValueError("an exclusion half-width is negative")
-    pairs = tuple((float(c), float(h)) for c, h in arr)
+    return tuple((float(c), float(h)) for c, h in arr)
+
+
+def _exclude_windows(exclude, lo: float, hi: float) -> tuple[tuple[tuple[float, float], ...], np.ndarray]:
+    """The exclusion windows as (centre, half-width) pairs, and the allowed
+    intervals of [lo, hi] they leave, as an (m, 2) array."""
+    pairs = _exclude_pairs(exclude)
     ivs = sorted((c - h, c + h) for c, h in pairs)
     allowed, cur = [], lo
     for a, b in ivs:
