@@ -182,6 +182,7 @@ from .refine import (
     _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
+    _stages_freed,
     _start_support,
     _still_case,
     _strain_flag_diagnostics,
@@ -3594,14 +3595,17 @@ class JointRefinement:
             # columns cut to this pattern's own names, as the origin findings
             # cut ``freed`` (``_joint_origin_findings``), and this pattern's
             # table for the caller's hold
+            def own(names, prefix=f"pattern.{h}."):
+                return {_unscoped(q) for q in names
+                        if q.startswith(prefix) or not q.startswith("pattern.")}
+
             stopped_h = _answer_stopped(stage_results)
             if stopped_h is not None:
-                stopped_h = {_unscoped(q) for q in stopped_h
-                             if q.startswith(f"pattern.{h}.")
-                             or not q.startswith("pattern.")}
+                stopped_h = own(stopped_h)
 
-            def still_h(path, table=table, stopped=stopped_h):
-                return _still_case(path, table, stopped)
+            def still_h(path, table=table, stopped=stopped_h,
+                        refined=own(_stages_freed(stage_results))):
+                return _still_case(path, table, stopped, refined)
 
             diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h,
                                                   still=still_h))

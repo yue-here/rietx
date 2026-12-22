@@ -1262,10 +1262,14 @@ def test_still_case_names_the_hold_off_the_records():
     assert _still_case(path, t, {path}) == "stage"
     assert _still_case(path, t, None) is None
     assert _still_case("phases.9.lor_strain", t, set()) is None
+    # a stage refined it and the answer stage neither held nor moved it
+    assert _still_case(path, t, set(), {path}) == "earlier"
+    assert _still_case(path, t, {path}, {path}) == "stage"
     t.set_held([path], True)
     assert t.held_by(path) == "caller"
     assert _still_case(path, t, {path}) == "caller"
     assert _still_case(path, t, None) == "caller"
+    assert _still_case(path, t, set(), {path}) == "caller"
 
 
 def test_the_flags_suggestion_names_the_case_still_gives():
@@ -1288,10 +1292,10 @@ def test_the_flags_suggestion_names_the_case_still_gives():
     t = ParameterTable(s, ins)
     values = t.decode(t.x0())
     texts = set(_HELD_FLAG_SUGGESTIONS.values())
-    assert len(texts) == 4
+    assert len(texts) == 5
     for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),
                      (_size_flag_diagnostics, "phases.0.lor_size")):
-        for case in ("stage", "caller", "plan", None):
+        for case in ("stage", "caller", "plan", "earlier", None):
             (d,) = [d for d in fn(model, values, s, set(), still=lambda p, c=case: c)
                     if d.where == [path]]
             assert d.suggestion == _HELD_FLAG_SUGGESTIONS[case]
@@ -1341,6 +1345,37 @@ def test_a_held_strains_suggestion_names_the_hold_that_kept_it(hold, free_strain
     assert flag.suggestion.startswith(opening)
     assert "StageResult.held" not in flag.suggestion
     assert "phases.0.lor_strain" not in result.stages[-1].held
+
+
+@pytest.mark.parametrize("joint", [False, True], ids=["single", "joint"])
+def test_a_strain_an_earlier_stage_refined_is_not_called_handed_in(joint):
+    """A plan that refines the strain and then turns it off: the answer did not
+    move it, and its value is that stage's.  The suggestion said no stage had
+    left it free and that the value was the one handed in, of a strain that
+    came in at 3.0 and left at 2.5."""
+    from rietx import JointRefinement, RefinementPlan, Stage
+
+    path = "phases.0.lor_strain"
+    data, s, ins = _i1213_case("real weak")
+    s.phases[0].lor_strain.value, s.phases[0].lor_strain.min = 3.0, 2.5
+    plan = RefinementPlan(stages=[
+        Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+        Stage("strain", [path]),
+        Stage("cell", ["phases.*.cell.*"], turn_off=[path])])
+    if joint:
+        ref = JointRefinement(s, [ins, ins.model_copy(deep=True)])
+        result = ref.fit([data, data.model_copy(deep=True)], plan=plan)
+        lists = [result.for_pattern(h).diagnostics for h in range(2)]
+    else:
+        result = Refinement(s, ins).fit(data, plan=plan, telemetry=False)
+        lists = [result.diagnostics]
+    assert path in result.stages[1].freed and path not in result.stages[-1].held
+    for diagnostics in lists:
+        (flag,) = [d for d in diagnostics if d.code == "STRAIN_UNUSUALLY_LARGE"
+                   and d.where == [path]]
+        assert "held lor_strain at a strain broadening of 2.5" in flag.message
+        assert flag.suggestion.startswith("An earlier stage refined the path")
+        assert "handed in" not in flag.suggestion
 
 
 @pytest.mark.parametrize("hold,free_strain,opening", [

@@ -12772,9 +12772,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # the answer's ``moving_paths``, the set the parameter rows were read off.
     # The suggestion names which hold kept it (the maintainer's follow-up).
     stopped = _answer_stopped(stage_results)
+    refined = _stages_freed(stage_results)
 
     def still(path: str) -> str | None:
-        return _still_case(path, table, stopped)
+        return _still_case(path, table, stopped, refined)
 
     diagnostics = diagnostics + _strain_flag_diagnostics(model, values, structure,
                                                          set(table.moving_paths),
@@ -15591,7 +15592,7 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
     rule of WP-1076 that a message naming its discriminator makes the claim).
     ``None`` makes no claim about which paths moved and keeps the refined
     wording, which is what a caller with no table has always read.
-    ``still`` says which of those three held a path (:func:`_still_case`), and
+    ``still`` says which case kept a path (:func:`_still_case`), and
     the suggestion names that one; ``None``, or a case it cannot settle, keeps
     the suggestion naming all three.
     """
@@ -15632,9 +15633,10 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
 
 
 #: The suggestion the two width flags carry when the flagged path did not move
-#: in the answer (WP-2073), keyed by which of the three ways a path is still
+#: in the answer (WP-2073), keyed by which way a path is still
 #: :func:`_still_case` established: a stage hold (``StageResult.held``), the
-#: caller's hold (:meth:`Refinement.hold`), or a plan that left it fixed.  The
+#: caller's hold (:meth:`Refinement.hold`), a plan that never freed it, or a
+#: plan that refined it and then fixed it (``turn_off``).  The
 #: message says "held at" once and no more (the maintainer cut a second
 #: sentence that repeated it, 2026-11-17).  ``None``, a case the records do not
 #: settle (a tied path, or no stage record), keeps the text naming all three.
@@ -15645,6 +15647,9 @@ _HELD_FLAG_SUGGESTIONS: dict[str | None, str] = {
                "This flag changes nothing in the fit."),
     "plan": ("No stage of the plan left the path free, so the value is the one "
              "handed in. This flag changes nothing in the fit."),
+    "earlier": ("An earlier stage refined the path and the plan then fixed it "
+                "(StageResult.freed and StageResult.fixed), so the value is that "
+                "stage's. This flag changes nothing in the fit."),
     None: ("If StageResult.held names the path, PHASE_UNCONSTRAINED says why the "
            "stage held it; otherwise your hold or the plan kept it, and the value "
            "is yours. This flag changes nothing in the fit."),
@@ -15653,8 +15658,9 @@ _HELD_FLAG_SUGGESTIONS: dict[str | None, str] = {
 
 def _still_case(path: str, table: ParameterTable,
                 stopped: Iterable[str] | None,
-                ) -> Literal["stage", "caller", "plan"] | None:
-    """Which of the three ways a path the answer did not move was kept still
+                refined: Iterable[str] = (),
+                ) -> Literal["stage", "caller", "plan", "earlier"] | None:
+    """Which way a path the answer did not move was kept still
     (WP-2073, the maintainer's follow-up on #1477).
 
     Read off the answer's own records, each case by a positive test: the
@@ -15662,8 +15668,11 @@ def _still_case(path: str, table: ParameterTable,
     never the verb's), on the path or on a source its tie follows; a stage hold
     is the path, or a tie source, among ``stopped``, the columns the **answer
     stage** held and what each stopped (``StageResult.held`` and
-    ``held_reach``, as :func:`_phase_conditions` reads them); and the plan is
-    what is left for an untied, unheld path once both are excluded, which needs
+    ``held_reach``, as :func:`_phase_conditions` reads them); an earlier stage
+    is the path, or a tie source, among ``refined``, what the stages freed
+    (:func:`_stages_freed`), so a strain a later ``turn_off`` fixed is not
+    called handed in; and the plan is
+    what is left for an untied, unheld path once these are excluded, which needs
     the stage record, so ``stopped`` ``None`` never reads as "plan".  ``None``
     where the records do not settle it (a locked or tied path the two tests
     miss, a path not in ``table``): the caller gets the text naming all three.
@@ -15678,6 +15687,8 @@ def _still_case(path: str, table: ParameterTable,
         return None
     if not sources.isdisjoint(stopped):
         return "stage"
+    if not sources.isdisjoint(refined):
+        return "earlier"
     if entry.tie is None and not entry.held:
         return "plan"
     return None
@@ -15691,6 +15702,12 @@ def _answer_stopped(stage_results: list[StageResult] | None) -> set[str] | None:
         return None
     last = stage_results[-1]
     return {*last.held, *(q for reach in last.held_reach.values() for q in reach)}
+
+
+def _stages_freed(stage_results: list[StageResult] | None) -> set[str]:
+    """Every column any stage refined (``StageResult.freed``, which leaves out
+    what the stage held), for :func:`_still_case`."""
+    return {q for sr in stage_results or () for q in sr.freed}
 
 
 def _sqrt_or_none(variance: float | None) -> float | None:
