@@ -803,6 +803,20 @@ def test_a_density_that_is_not_a_count_over_us_alone_withholds_sigma(units,
     assert "not a count over µs alone" in found[0].message
 
 
+def test_a_density_that_is_no_count_beside_zero_errors_says_both(tmp_path):
+    """An errors dataset with no positive entry beside ``counts/us/uAh`` gets
+    both codes: ``PATTERN_INTENSITY_SCALED``, because no σ can be derived, and
+    ``PATTERN_SIGMA_NONPOSITIVE``, because the dataset was not read."""
+    c, _, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    pat, found = _read(write_nexus(tmp_path / "qz.nxs", c, y,
+                                   errors=np.zeros_like(y), axis_name="tof",
+                                   axis_units="us",
+                                   signal_units="counts/us/uAh"))
+    assert pat.intensity_basis == "density" and pat.sigma is None
+    assert [d.code for d in found][:2] == ["PATTERN_INTENSITY_SCALED",
+                                           "PATTERN_SIGMA_NONPOSITIVE"]
+
+
 def test_a_density_with_a_negative_value_withholds_sigma(tmp_path):
     """Positive arm (#2328 round 1, item 3): a background subtraction can
     leave a count per µs below zero, which no count over a width can be, so

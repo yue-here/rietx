@@ -1097,11 +1097,11 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
                 sig = sigma_from_density(xs, y, units or "", path=p,
                                          diagnostics=diagnostics, every=x,
                                          errors=sig)
-            elif sig is None:
+            else:
+                # an errors dataset with no positive entry still meets
+                # read_pattern's σ ≤ 0 rule, which says it was not read
                 _withhold_density_sigma(p, units or "", negative, y.size,
                                         diagnostics)
-            # otherwise the errors dataset meets read_pattern's σ ≤ 0 rule, as
-            # any format's column does
         # read_pattern's σ ≤ 0 rule then applies the Poisson σ, so a block
         # with such a dataset is checked as a block with no errors dataset is
         elif sig is not None and no_esd:
@@ -1135,7 +1135,7 @@ def _withhold_density_sigma(p: Path, units: str, negative: int, n: int,
         level="warning", code="PATTERN_INTENSITY_SCALED",
         message=(f"{p.name} states its intensity unit as {units!r}, a density "
                  f"per µs of flight time, but {why}. So y·W is not the count "
-                 "and no σ was supplied."),
+                 "and no σ was derived."),
         where=["sigma"],
         suggestion=("Supply the esds: write them to the NXdata group's errors "
                     "dataset, or set pattern.sigma.")))
