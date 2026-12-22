@@ -365,7 +365,9 @@ named in the 2026-11-29 entry's Next, item 1. Its note is
 *Measured*, `[dev]` venv, macOS arm64, on `156d1d46a` with #2240 merged in. With the reader as #2240
 leaves it, the 18 new tests for a missing or split item fail, and so do #2240's three, which now also check the
 advice. With the reader as those left it, 18 of the 20 for an impossible number fail, and the other
-two are the cells that must read. FASTRESULT `tests.reader_output` is unchanged and no audit row moved.
+two are the cells that must read. The fast suite on the final tree: 19541 passed, 590 skipped, 31 xfailed. This
+PR's 38 new cases take 0.4 s together, and none is a skip. The slow suite did not run: no CIF at hand
+reads differently, so no measured number can move. `tests.reader_output` is unchanged and no audit row moved.
 `/code-review medium` found nothing on the missing item. On the impossible numbers it found one fault,
 fixed: flat angles compared as floats passed on Python 3.11, whose `sum` is not compensated, so
 the printed decimals are compared. Skill: no row, since no code or verb is new.
