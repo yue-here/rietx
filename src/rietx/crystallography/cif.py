@@ -438,8 +438,7 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
                     f"standard uncertainty in parentheses, as in '5.4307(2)')")
 
 
-#: What a refused null cell item asks for.  An item the space group ties or
-#: fixes is wanted too: only one the file leaves out is filled
+#: What a cell item asks for where the space group cannot be used to fill it
 #: (:func:`_fill_cell`).
 _CELL_REMEDY = ("State all six cell lengths and angles as numbers, also one the "
                 "space group fixes (an angle of 90° or 120°, a length equal to "
@@ -460,6 +459,7 @@ class _CellFill(NamedTuple):
     name: str              #: cell name, ``"b"``
     value: float           #: Å or degrees
     equal_to: str | None   #: the stated name it equals, or ``None`` for a fixed angle
+    written: str | None    #: ``"?"`` or ``"."``, or ``None`` where the item is absent
 
 
 def _named_settings(symbol: str) -> dict[str, gemmi.SpaceGroup]:
@@ -545,15 +545,22 @@ def _angles_contradict(sg, stated: dict[str, float]) -> bool:
     return bool(equal) and max(equal) - min(equal) > CIF_ANGLE_CORRECT_MAX_DEG
 
 
+def _left_out(missing: dict[str, str | None]) -> str:
+    """The tags of the missing items, each null one with what the file wrote."""
+    return ", ".join(_CELL_TAGS[name] + ("" if token is None else f" (written {token!r})")
+                     for name, token in missing.items())
+
+
 def _fill_cell(path: str, source, small, *, magnetic: bool) -> list[_CellFill]:
-    """Write into the block each cell item it leaves out and symmetry gives.
+    """Write into the block each cell item it does not state and symmetry gives.
 
     gemmi sets a cell only where all six items are stated together.  Otherwise
     it keeps its default, 1, 1, 1, 90, 90, 90, so a rutile file without its b
     lost all six numbers without a diagnostic (WP-1933).  An item the space
     group ties or fixes is supplied from ``symmetry.complete_cell`` and
     returned, so the caller can say so; any stated item of a tied set supplies
-    the others (maintainer's ruling, 2026-12-22, ``docs/rulings.md``).
+    the others.  An item written ``?`` or ``.`` is filled as an absent one is
+    (both the maintainer's rulings, 2026-12-22, ``docs/rulings.md``).
 
     Only a certain setting fills.  Where the file's statements of its group
     allow several settings (a bare R symbol on either axes), the stated angles
@@ -563,10 +570,16 @@ def _fill_cell(path: str, source, small, *, magnetic: bool) -> list[_CellFill]:
     90°: COMCIFS withdrew that default in 2018 (COMCIFS/cif_core issue 57).
     A magnetic CIF is refused too, until issue #1075 rules on it.
     """
-    missing = [name for name, tag in _CELL_TAGS.items() if not source.find_values(tag)]
+    raw = {name: next(iter(source.find_values(tag)), None)
+           for name, tag in _CELL_TAGS.items()}
+    # a magCIF's null keeps the refusal it had, with its absent item beside it
+    missing = {name: value for name, value in raw.items()
+               if value is None or (gemmi.cif.is_null(value) and not magnetic)}
     if not missing:
         return []
-    head = f"{path} states no {', '.join(_CELL_TAGS[name] for name in missing)}"
+    # a malformed number is named for what it is before it can supply another
+    _number_fault(path, source, [_CELL_TAGS[n] for n in raw if n not in missing])
+    head = f"{path} states no {_left_out(missing)}"
 
     dotted = [tag for tag in (_CELL_TAGS[name].replace("_cell_", "_cell.")
                               for name in missing) if source.find_values(tag)]
@@ -580,8 +593,8 @@ def _fill_cell(path: str, source, small, *, magnetic: bool) -> list[_CellFill]:
     if not settings:
         raise ValueError(f"{head}, and {why}. {_CELL_REMEDY}")
 
-    stated = {name: gemmi.cif.as_number(source.find_values(tag)[0])
-              for name, tag in _CELL_TAGS.items() if name not in missing}
+    stated = {name: gemmi.cif.as_number(token) for name, token in raw.items()
+              if name not in missing}
     settings = [sg for sg in settings if not _angles_contradict(sg, stated)] or settings
     fills: list[list[_CellFill]] = []
     needs: list[str] = []
@@ -596,16 +609,22 @@ def _fill_cell(path: str, source, small, *, magnetic: bool) -> list[_CellFill]:
         if None in supplier.values():
             continue
         cell = complete_cell(sg, {name: stated[n] for name, n in supplier.items()})
-        fills.append([_CellFill(name, cell[name], supplier.get(ties.get(name, name)))
-                      for name in missing])
+        fills.append([_CellFill(name, cell[name], supplier.get(ties.get(name, name)),
+                                token) for name, token in missing.items()])
     if len(fills) == len(settings) and all(fill == fills[0] for fill in fills):
-        for name, value, _ in fills[0]:
+        for name, value, equal_to, token in fills[0]:
+            # the supplier's own digits, since the tie check reads its band off
+            # the last one printed
+            digits = None if equal_to is None else _printed_decimal(raw[equal_to])
+            printed = repr(value) if digits is None else str(digits)
+            tag = _CELL_TAGS[name]
             beside = source.find_loop(next(iter(_CELL_TAGS[n] for n in stated)))
-            printed = repr(value).removesuffix(".0")
-            if (loop := beside.get_loop()) is not None:
-                loop.add_columns([_CELL_TAGS[name]], printed)
+            if token is not None:
+                source.find_values(tag)[0] = printed
+            elif (loop := beside.get_loop()) is not None:
+                loop.add_columns([tag], printed)
             else:
-                source.set_pair(_CELL_TAGS[name], printed)
+                source.set_pair(tag, printed)
         return fills[0]
     if len(settings) == 1:
         raise ValueError(f"{head}, and space group {'; '.join(needs)}. State the "
@@ -626,7 +645,7 @@ def _report_filled_cell(path: str, sg, cell: dict[str, float],
     against ``sg`` by the parameter table's own two tests: a stated number that
     contradicts the symbol is refused here, never used to fill another.
     """
-    left_out = ", ".join(_CELL_TAGS[fill.name] for fill in filled)
+    left_out = _left_out({fill.name: fill.written for fill in filled})
     given = ", ".join(
         f"{fill.name} = {'' if fill.equal_to is None else fill.equal_to + ' = '}"
         f"{cell[fill.name]:.10g}{' Å' if fill.name in ('a', 'b', 'c') else '°'}"
@@ -1247,10 +1266,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     generator), the file is refused naming both groups (issue #913); another
     setting or origin of the symbol's group reads in the loop's setting, as
     before.  A coordinate written ``.`` or ``?`` is refused by site and tag, and
-    a cell length or angle so written, or impossible (a length of 0), by tag.  A
-    cell item the file leaves out is filled where its space group ties or fixes
-    it, and reported as ``CIF_CELL_FILLED_FROM_SYMMETRY``; one that symmetry
-    leaves free is refused.
+    an impossible cell number (a length of 0) by tag.  A cell item the file
+    leaves out, or writes ``.`` or ``?``, is filled where its space group ties or
+    fixes it, and ``diagnostics`` receives one ``CIF_CELL_FILLED_FROM_SYMMETRY``;
+    one that symmetry leaves free is refused.
 
     ``aniso=True`` keeps ``_atom_site_aniso_U_ij`` as an
     :class:`~rietx.schemas.structure.AnisoU` block on each site that has
@@ -1370,10 +1389,9 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     _refuse_cell_items_apart(path, source)
     cell_values = (small.cell.a, small.cell.b, small.cell.c,
                    small.cell.alpha, small.cell.beta, small.cell.gamma)
-    # A null cell *length* reaches gemmi as no cell at all, so it keeps its
-    # default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read too,
-    # or the file builds a 1 Å cell in silence (#913 item 1's refusal, which a
-    # null angle already met through its NaN).
+    # A magCIF's null cell *length* reaches gemmi as no cell at all, so it keeps
+    # its default (1, 1, 1, 90, 90, 90) and no NaN shows; the tokens are read
+    # too, or the file builds a 1 Å cell in silence (#913 item 1's refusal).
     if (any(math.isnan(v) for v in cell_values)
             or any(source.find_value(t) in ("?", ".") for t in cell_tags)):
         _number_fault(path, source, cell_tags)

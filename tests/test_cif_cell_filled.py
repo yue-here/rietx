@@ -3,8 +3,8 @@
 gemmi keeps its default cell, 1, 1, 1, 90, 90, 90, for a block that states fewer
 than six items, so rutile without its b read as a cube of 1 Å with no
 diagnostic.  The maintainer ruled "Fill it in" (2026-12-22, docs/rulings.md):
-the reader supplies an item the space group ties or fixes and says so, and
-refuses every other missing item by name.  The refusals that need no space
+the reader supplies an item the space group ties or fixes and says so, one
+written ``?`` or ``.`` included, and refuses every other missing item by name.  The refusals that need no space
 group are in ``test_cif_syntax_faults.py``.
 """
 
@@ -107,6 +107,45 @@ def test_a_cell_item_symmetry_gives_is_filled_and_said(tmp_path, symbol, cell,
     group = filled.phases[0].space_group
     # the value does not depend on the origin, so the message claims none
     assert repr(group.removesuffix(":2")) in diagnostic.message
+
+
+@pytest.mark.parametrize("null", ["?", "."])
+@pytest.mark.parametrize("loop", [False, True])
+@pytest.mark.parametrize("symbol, cell, without", FILLED)
+def test_a_null_symmetry_gives_is_filled_as_an_absent_item_is(tmp_path, symbol, cell,
+                                                              without, loop, null):
+    """"Yes, same way" (maintainer, 2026-12-22), and the message says what the
+    file has in the place of each number."""
+    written = [null if n in without else v for n, v in zip(NAMES, cell)]
+    structure, [said] = _read(tmp_path, cif(symbol, written, loop=loop))
+    assert _cell(structure) == cell
+    assert said.where == [f"phases.0.cell.{n}" for n in without]
+    for name in without:
+        assert f"{TAGS[name]} (written {null!r})" in said.message
+
+
+def test_the_message_tells_a_null_from_an_absent_item(tmp_path):
+    cell = (4.594, "?", 2.959, 90, 90, 0)
+    _, [said] = _read(tmp_path, cif("P 42/m n m", cell, without=("gamma",)))
+    assert "states no _cell_length_b (written '?'), _cell_angle_gamma. Its" in said.message
+
+
+@pytest.mark.parametrize("null", ["?", "."])
+@pytest.mark.parametrize("symbol, cell, nulls, why", [
+    ("P 42/m n m", RUTILE, ("b", "c"), "does not give c."),
+    ("F m -3 m", CUBIC, ("a", "b", "c"), "does not give a or b or c."),
+    ("P -1", CUBIC, ("a",), "does not give a."),
+    ("R -3 m", HEXAGONAL, ("gamma",), "open between 'R -3 m:H', 'R -3 m:R'"),
+    ("R -3 m", HEXAGONAL, ANGLES, "open between 'R -3 m:H', 'R -3 m:R'"),
+])
+def test_a_null_symmetry_does_not_settle_is_refused(tmp_path, symbol, cell, nulls,
+                                                    why, null):
+    written = [null if n in nulls else v for n, v in zip(NAMES, cell)]
+    with pytest.raises(ValueError) as info:
+        _read(tmp_path, cif(symbol, written))
+    assert why in str(info.value)
+    for name in nulls:
+        assert f"{TAGS[name]} (written {null!r})" in str(info.value)
 
 
 def test_the_message_says_which_stated_number_a_length_came_from(tmp_path):
@@ -237,17 +276,28 @@ def test_filled_angles_that_form_no_cell_are_refused(tmp_path):
                             without=("beta", "gamma")))
 
 
-@pytest.mark.parametrize("bad, said", [("?", "is '?'"), (".", "is '.'"),
-                                       ("4,594", "'4,594'")])
-@pytest.mark.parametrize("name", ["a", "c"])
-def test_a_bad_number_beside_a_missing_item_is_named_for_what_it_is(tmp_path, name,
-                                                                    bad, said):
-    """Also where it is the number the missing one would come from."""
-    cell = [4.594, 0, 2.959, 90, 90, 90]
-    cell[NAMES.index(name)] = bad
+@pytest.mark.parametrize("missing, bad", [("b", "a"), ("a", "b"), ("b", "c")])
+def test_a_malformed_number_beside_a_missing_item_is_named(tmp_path, missing, bad):
+    """Also where it is the number the missing one would come from, and never as
+    a value of the missing item."""
+    cell = dict(zip(NAMES, RUTILE), **{bad: "4,594"})
     with pytest.raises(ValueError) as info:
-        _read(tmp_path, cif("P 42/m n m", cell, without=("b",)))
-    assert f"{TAGS[name]} " in str(info.value) and said in str(info.value)
+        _read(tmp_path, cif("P 42/m n m", cell.values(), without=(missing,)))
+    assert f"{TAGS[bad]} is '4,594'" in str(info.value)
+    assert TAGS[missing] not in str(info.value)
+
+
+@pytest.mark.parametrize("symbol, cell, missing", [
+    ("F m -3 m", ("4.0", "4.000", "4.45", 90, 90, 90), "a"),
+    ("F m -3 m", ("4.2", "4.200", "4.24", 90, 90, 90), "a"),
+    ("R -3 m:R", (5, 5, 5, "55.3", "55.300", "55.34"), "alpha"),
+])
+def test_a_filled_item_keeps_the_printed_digits_of_its_source(tmp_path, symbol, cell,
+                                                              missing):
+    """The tie correction reads its band off the last printed digit, so a fill
+    that dropped trailing zeros widened it, and c = 4.45 was read as 4."""
+    with pytest.raises(ValueError, match="contradicts its space group"):
+        _read(tmp_path, cif(symbol, cell, without=(missing,)))
 
 
 def test_a_filled_cell_builds_its_parameter_table(tmp_path):

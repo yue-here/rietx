@@ -2503,7 +2503,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "CIF_CELL_FILLED_FROM_SYMMETRY": HelpEntry(
         title="Missing cell parameter taken from the space group",
         description=(
-            "The file leaves out a cell length or angle that its space group "
+            "The file leaves out a cell length or angle, or writes it as ? or a "
+            "full stop, and its space group "
             "determines, such as b of a tetragonal cell or the 120° angle of a "
             "hexagonal one. The reader worked the value out from the numbers the "
             "file does state. The message names each missing item, its value and "

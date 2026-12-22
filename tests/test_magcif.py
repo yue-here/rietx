@@ -273,6 +273,17 @@ def test_a_magcif_without_a_cell_item_is_refused_by_name(tmp_path):
         structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"])
 
 
+def test_a_magcif_with_a_null_cell_length_is_refused_by_name(tmp_path):
+    """As PR #2240 left it: a null here is not filled, tied or not (#1075)."""
+    path = _fixture(tmp_path, "LaMnO3")
+    text = path.read_text(encoding="utf-8")
+    path.write_text("\n".join("_cell_length_b ?" if line.startswith("_cell_length_b")
+                              else line for line in text.split("\n")),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match=r"_cell_length_b is '\?', which CIF reads"):
+        structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"])
+
+
 def _without_parent(structure):
     """``structure`` with every phase's ``MagneticSymmetry.parent`` cleared.
 

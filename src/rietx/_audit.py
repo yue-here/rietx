@@ -901,8 +901,8 @@ ROWS: tuple[Row, ...] = (
         responds=("compare the cell with the source of the file: the values named were "
                   "worked out from its space group and the numbers it states, and are "
                   "right only if those are"),
-        evidence=("arithmetic from the space group: a cell item the file leaves out is "
-                  "written from symmetry.complete_cell, so a tied one equals the stated "
+        evidence=("arithmetic from the space group: a cell item the file leaves out, or "
+                  "writes ? or ., is written from symmetry.complete_cell, so a tied one equals the stated "
                   "one and a fixed angle is 90 or 120 deg. Only where every setting that "
                   "the file's loop, Hall symbol, H-M symbols and number all allow, and "
                   "its stated angles do not rule out (by CIF_ANGLE_CORRECT_MAX_DEG), gives "
