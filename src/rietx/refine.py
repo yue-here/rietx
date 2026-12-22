@@ -469,7 +469,8 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
 def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
                    mode: "Mode | Sequence[Mode]",
                    blocked, reach, owned, origin, carried, path: str | None = None,
-                   lo: float | None = None, hi: float | None = None) -> ParameterRow:
+                   lo: float | None = None, hi: float | None = None,
+                   value: float | None = None) -> ParameterRow:
     """The one place an ``Entry`` becomes a :class:`ParameterRow` (WP-2028).
 
     ``Refinement.parameters`` and ``JointRefinement.parameters`` both
@@ -479,12 +480,14 @@ def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
     added to ``Entry`` alone fails ``ParameterRow`` (``extra="forbid"``) in the
     first call rather than reading as an empty answer.  The keywords are what a
     joint fit respells: ``path``, ``tie`` (its sources under the joint result's
-    paths), and ``lo``/``hi`` (a shared row's intersected window).
+    paths), ``lo``/``hi`` (a shared row's intersected window) and ``value``
+    (a shared size in the column's unit, D154).
     """
     kw = {f.name: getattr(e, f.name) for f in dataclasses.fields(e)}
     kw.update(
         path=e.path if path is None else path,
         lo=e.lo if lo is None else lo, hi=e.hi if hi is None else hi,
+        value=e.value if value is None else value,
         tie=tie, esd=esd,
         mode_fixed=(mode_fixed_column(reach[e.path], mode)
                     if e.path in reach else mode_fixed_path(e.path, mode)),
@@ -3002,9 +3005,12 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     freeing none, or a user hold) holds the caller's value, so its screen reads that choice:
     it is read instead at the scale one Gauss-Newton step freeing it would
     reach (:func:`_fitted_scale_theta`, WP-2320), with no screen bound and
-    never below zero, where a solve bounded at zero would stop.  The solve's own
-    Jacobian is reused unless a held column must be freed; ``set_vary`` can
-    decline a row, so only what it freed is held again.
+    never below zero, where a solve bounded at zero would stop.  Beside a
+    Pawley phase that step holds the Pawley intensities, as it holds another
+    phase's scale, so where their lines cover the phase's the reading follows
+    the scale handed in, and ``PHASE_UNCONSTRAINED`` says so (WP-2062).  The
+    solve's own Jacobian is reused unless a held column must be freed;
+    ``set_vary`` can decline a row, so only what it freed is held again.
 
     ``sigma`` is the threshold the readers will compare against: the plan's
     ``phase_support_sigma``, or :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`
@@ -3017,7 +3023,11 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     if model.mode != "rietveld":
         return out
     moving = set(table.moving_paths)
+    # a Pawley phase beside Rietveld ones has no measured scale: its intensities
+    # are the block's own columns, so a scale an earlier Rietveld stage left
+    # free is a dead column, and reading it called a plain phase 0σ (WP-2062)
     seen = [ip for ip in range(len(out)) if out[ip] >= sigma
+            and model.phases[ip].mode == "rietveld"
             and f"phases.{ip}.scale" in moving]
     # a scale no stage refines holds the caller's value, so the screen reads
     # the caller's choice rather than the data (WP-2320): its phase is read at
@@ -3058,9 +3068,15 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     unfitted = [ip for ip in unfitted if f"phases.{ip}.scale" in freed]
     try:
         th = table.x0()
+        # what the solver's closures take: a Pawley phase's intensities ride
+        # after the table's columns, at the answer the solve pinned into the
+        # model.  The covariance leaves their columns out, as it does another
+        # phase's scale (:func:`_significance_columns`)
+        x = (th if model.pawley is None
+             else np.concatenate([th, model.pawley_x0()]))
         if freed or outcome.jac is None:
-            jac = np.asarray(_jacobian_for(model, table, backend)(th),
-                             dtype=np.float64)
+            jac = np.asarray(_jacobian_for(model, table, backend)(x),
+                             dtype=np.float64)[:, :len(th)]
         else:
             jac = np.asarray(outcome.jac, dtype=np.float64)
         if not np.all(np.isfinite(jac)):
@@ -3080,7 +3096,7 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
             except np.linalg.LinAlgError:
                 pass  # no covariance: the screen stands
         if unfitted:
-            resid = np.asarray(_make_residual(model, table)(th), dtype=np.float64)
+            resid = np.asarray(_make_residual(model, table)(x), dtype=np.float64)
             index = {p: k for k, p in enumerate(table.free_paths)}
             if not np.all(np.isfinite(resid)):
                 # no step from a non-finite residual (WP-2048): the screen stands
@@ -13041,7 +13057,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         _range_text(model), list(table.free_paths), structure,
         stage_results, decided=decided, sigma=support_sigma,
         quantified=model.mode == "rietveld", unmeasured=unmeasured_now,
-        read_at_data=_scales_read_at_the_data([model], [table], decided))
+        read_at_data=_scales_read_at_the_data([model], [table], decided),
+        pawley_held=model.pawley is not None)
 
     # A phase whose scale and B the range cannot separate (WP-1534), and what
     # its fraction is conditional on.  Read off the stage records, which carry
@@ -15060,12 +15077,19 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
                 if ip not in set(unmeasured)]
     if len(measured) < 2:
         return []
+    # only a phase carrying the factor is read, and only then the 2θ range:
+    # a time-of-flight bank builds no ``peq`` (``compile_tof_model`` refuses
+    # a peak equation) and its ``tt`` raises, so a two-phase bank is silent
+    # here rather than failing its result build
+    carriers = [ip for ip in measured
+                if getattr(model.phases[ip], "peq", None) is not None
+                and model.phases[ip].peq.has("intensity_factor")]
+    if not carriers:
+        return []
     lo, hi = float(np.min(model.tt)), float(np.max(model.tt))
     out: list[Diagnostic] = []
-    for ip in measured:
+    for ip in carriers:
         cp = model.phases[ip]
-        if cp.peq is None or not cp.peq.has("intensity_factor"):
-            continue
         cell = model._phase_cell(ip, values)
         d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
         tt = np.asarray(tt_lines[0], dtype=np.float64)
@@ -15410,18 +15434,23 @@ def _instrument_held(stage_results: list[StageResult]
 def _range_text(*models) -> str:
     """The fitted range of one or more compiled models, **in their own unit**.
 
-    Its one consumer is :func:`_phase_support_diagnostics`, whose ``no_lines``
-    message quotes it.  A formatted string rather than a pair of floats,
-    because the unit is a property of the model.  Several models report the
-    span that covers them all: the joint path's patterns, which share an
-    axis because ``JointRefinement`` refuses a bank by name.  The
-    constant-wavelength spelling is byte-identical to the one this replaced.
+    Quoted by :func:`_phase_support_diagnostics`' ``no_lines`` message and by
+    the scale-displacement one.  A formatted string rather than a pair of
+    floats, because the unit is a property of the model.  Several models on
+    one axis report the span that covers them all: the joint path's
+    patterns.  A bank beside a scan (T-5) has two axes, and each gets its own
+    span in its own unit, since one span across degrees and µs means nothing.
+    The constant-wavelength spelling is byte-identical to the one this
+    replaced.
     """
-    lo = min(m.x_min for m in models)
-    hi = max(m.x_max for m in models)
-    if not any(is_tof_model(m) for m in models):
-        return f"{lo:.4g}-{hi:.4g}°"
-    return f"{lo:.4g}-{hi:.4g} µs"
+    def span(group, unit: str) -> str:
+        lo = min(m.x_min for m in group)
+        hi = max(m.x_max for m in group)
+        return f"{lo:.4g}-{hi:.4g}{unit}"
+
+    scans = [m for m in models if not is_tof_model(m)]
+    banks = [m for m in models if is_tof_model(m)]
+    return " and ".join(span(g, u) for g, u in ((scans, "°"), (banks, " µs")) if g)
 
 
 def _phase_support_diagnostics(support_by_phase: np.ndarray,
@@ -15436,6 +15465,7 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                quantified: bool = False,
                                unmeasured: set[int] | None = None,
                                read_at_data: Collection[int] = (),
+                               pawley_held: bool = False,
                                ) -> list[Diagnostic]:
     """``PHASE_UNCONSTRAINED`` — a phase the data cannot see, and what was done.
 
@@ -15503,7 +15533,10 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     ``read_at_data`` names the phases whose reading took the scale the data
     give, because no stage refined it (:func:`_scales_read_at_the_data`), and
     the message says so: the value beside it is the one handed in (WP-2320,
-    ruled 2026-12-07).
+    ruled 2026-12-07).  ``pawley_held`` says the fit has a Pawley phase, whose
+    intensities that reading holds: they have absorbed what the handed-in
+    scale left under their lines, so the message does not claim the reading
+    is free of that value (WP-2062).
     """
     n_phases = len(support_by_phase)
     held_paths, held_stages = _held_by_phase(stage_results or [], n_phases)
@@ -15556,8 +15589,14 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
         clauses = []
         if ip in read_at_data and not (no_lines or scale_only):
             # the stored scale is the caller's, so the reading is not of it
-            clauses.append("No stage refined its scale, so it was read at the "
-                           "scale the data give rather than the value handed in.")
+            clauses.append(
+                "No stage refined its scale, so it was read at the scale the "
+                "data give with the Pawley intensities held. Where Pawley "
+                "lines cover this phase's lines, that scale follows the value "
+                "handed in."
+                if pawley_held else
+                "No stage refined its scale, so it was read at the "
+                "scale the data give rather than the value handed in.")
         # a phase with no line in range has its scale held too (WP-1958), and
         # the scale is not a structural parameter, so it is named on its own
         # (a joint fit's per-pattern scale is scoped ``pattern.h.``).  A held
