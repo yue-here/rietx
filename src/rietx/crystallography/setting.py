@@ -525,7 +525,7 @@ def _too_oblique(phase, step: str = "setting") -> str:
     reduction (triclinic groups) refused the cell in the standard setting's
     axes.  The re-set is read off the phase's own cell, not the metric
     averaged over its group: measured on three synthetic re-sets (C 1 2/c 1,
-    P m m m, I m m m, basis elements 37 to 336), the cell reduces correctly
+    P m m m, I m m m, largest elements 153, 336 and 128), the cell reduces correctly
     while the averaged metric, written back as six numbers, has a volume of
     NaN.
     """
