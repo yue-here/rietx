@@ -519,6 +519,37 @@ def test_a_file_stating_the_same_instrument_everywhere_reads_without_a_keyword(t
                                ).profile.u.value == pytest.approx(0.034)
 
 
+@pytest.mark.parametrize("tail", [
+    # the call after the Pawley block, and before it, in one phase's own cards
+    'phase_name "H"\n  space_group "F m -3 m"\n  a 5.6\n  hkl_Is\n'
+    '    hkl_m_d_th2 1 1 1 8 3.2 27.\n  {call}\n',
+    'phase_name "H"\n  space_group "F m -3 m"\n  a 5.6\n  {call}\n  hkl_Is\n'
+    '    hkl_m_d_th2 1 1 1 8 3.2 27.\n',
+    'phase_name "X"\n  xo_Is\n    xo 27.0 I 100\n  {call}\n',
+])
+def test_one_phase_with_a_pawley_block_reads_without_a_keyword(tmp_path, tail):
+    """The block ``hkl_Is`` or ``xo_Is`` opens inside one ``str`` is the same
+    phase, so a file of one such phase is one instrument: the phase-level
+    refusal must not count the block as a second, silent phase."""
+    call = TCHZ_LINE.search(RUN10).group(0)
+    model = _inp(tmp_path, RUN10[:RUN10.index("str\n")] + "str\n  "
+                 + tail.format(call=call))
+    ref, _ = case_nacl_xray()
+    inst = topas.to_instrument(model, ref.fitted_instrument)
+    assert inst.profile.u.value == pytest.approx(0.034)
+
+
+def test_a_fold_that_cancels_to_rounding_is_not_a_negative_w(tmp_path):
+    """Slots 3 and 4 fold into W, and 0.3 + (-0.1 - 0.2) is -5.6e-17: rounding,
+    the same part in 1e9 that the Gaussian check forgives."""
+    call = ("TCHZ_Peak_Type(!a, 0.004, !b, 0.002, !c, 0.3, !d, -0.1, !e, 0.008, "
+            "!f, 0.0)").replace("!d, -0.1", "!d, -0.30000000000000004")
+    model = _with_call(tmp_path, call)
+    ref, _ = case_nacl_xray()
+    inst = topas.to_instrument(model, ref.fitted_instrument)
+    assert inst.profile.w.value >= 0.0
+
+
 def test_a_call_stated_in_some_phases_only_is_refused(tmp_path):
     """One dataset, phase A stating the call and phase B another peak shape:
     A's profile came back for both. ``phase=`` reads A's, as it did."""

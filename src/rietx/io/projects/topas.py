@@ -5065,6 +5065,10 @@ def to_instrument(model: TopasModel, instrument, *,
             f"one. {advice}")
     values = calls[0].values
     widths = tchz_widths(values)
+    if -1e-9 * sum(abs(v) for v in values) < widths["w"] < 0.0:
+        # W = slot 3 + slot 4 where the two cancel: rounding, not a negative
+        # variance (the same part in 1e9 as _gaussian_negative_above)
+        widths["w"] = 0.0
     if widths["w"] < 0.0 or widths["x"] < 0.0:
         name = "w" if widths["w"] < 0.0 else "x"
         what = ("W = slot 3 + slot 4 (the Z/cos²θ term folds into W)"
@@ -5144,7 +5148,9 @@ def _refuse_a_partly_stated_profile(model: TopasModel, calls, where: str,
     them all. A dataset with no phase block counts as one place. Where some
     places are covered and some are not, no place of the file states the
     instrument that would come back, so the refusal names what does and which
-    keyword chooses."""
+    keyword chooses. A file with a phase that has no name (or an ``hkl_Is`` or
+    ``xo_Is`` block inside a ``str``) is refused at dataset level only: no
+    ``phase=`` could name those places, so the phase-level test does not run."""
     places: set = set()
     for name, datasets in model.phase_datasets.items():
         places.update((d, name) for d in (tuple(datasets) or (None,)))
@@ -5173,6 +5179,11 @@ def _refuse_a_partly_stated_profile(model: TopasModel, calls, where: str,
             f"instrument describes one pattern, so no dataset of the file "
             f"states the instrument that would come back. Pass dataset= to "
             f"read one dataset's")
+    if any(str(n).startswith("<unnamed") for _, n in places if n):
+        # a phase with no name, or the second block an ``hkl_Is``/``xo_Is``
+        # opens inside one ``str``, is not told apart from the others by any
+        # keyword, so a phase-level refusal would be a guess
+        return
     named = sorted({n for _, n in stating if n}, key=str)
     silent_names = sorted({n for _, n in silent if n}, key=str)
     raise ValueError(
