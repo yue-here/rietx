@@ -1,6 +1,6 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: ✅ 2026-12-22 — tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221); task 7 measured and not built, ruled by Yue (PR #2397, closed unmerged)
+Milestone: unscheduled · Status: ✅ 2026-12-22 — tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221); task 7 measured and not built, ruled by Yue (PR #2397, closed unmerged; PR #2516)
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -371,7 +371,7 @@ difference in how the slope is written.
 Two strict xfails gave a wrong cause and are corrected: cpd-1a's in `tests/test_cross_backend.py` and
 LaB6's in `tests/test_window_domain.py`. LaB6's in the first file now names this decision.
 
-*PR.* @@PR@@
+*PR.* #2516 carries this record and the test repair.
 
 *Forwarded.* WP-2084 § Inherited has the closing-stage cause, and the places in `src` that still blame
 the clamp. WP-1460 § Inherited has zincite's row, which passes on the branch and fails on main.
