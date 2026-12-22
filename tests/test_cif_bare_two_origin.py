@@ -187,3 +187,66 @@ def test_a_stated_coordinate_system_code_is_named_not_denied(
         assert f"otherwise write '{symbol}:1'" in said
     else:
         assert f"It was read as '{symbol}:1', the origin the file states" in said
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+@pytest.mark.parametrize("origin", ["1", "2"])
+def test_an_origin_named_in_the_legacy_tag_beside_a_bare_one_is_read(
+        tmp_path, family, origin):
+    """gemmi takes the H-M symbol from ``_space_group_name_H-M_alt`` alone where
+    both tags are present, so a legacy tag that names the origin was ignored:
+    the file read as origin 1 with a warning that it states no origin.  The two
+    tags agree on the group and one names the setting, so nothing is assumed."""
+    symbol, _, cell, site = FAMILIES[family]
+    structure, found = _read(tmp_path, _cif(
+        f"_symmetry_space_group_name_H-M '{symbol}:{origin}'\n"
+        f"_space_group_name_H-M_alt '{symbol}'\n", cell, site))
+    assert structure.phases[0].space_group == f"{symbol}:{origin}"
+    assert found == []
+
+
+@pytest.mark.parametrize("lines", [
+    "_space_group_symop_operation_xyz ?\n",
+    "_symmetry_equiv_pos_as_xyz ?\n",
+    "_space_group_symop_operation_xyz .\n",
+    "loop_\n_space_group_symop_operation_xyz\n?\n",
+    "_space_group_name_Hall '?'\n",
+    "_space_group_symop_operation_xyz ?\n_space_group_name_Hall ?\n",
+], ids=["symop item ?", "legacy item ?", "symop item .", "symop loop ?", "quoted Hall ?",
+        "both ?"])
+def test_a_placeholder_states_no_origin(tmp_path, lines):
+    """A template's ``?`` is an entry, not a statement.  gemmi falls back on the
+    symbol for it (origin 2), so counting it as stated operators or a stated
+    Hall symbol left the file read in origin 2 with nothing said."""
+    symbol, _, cell, site = FAMILIES["diamond, F d -3 m"]
+    structure, found = _read(tmp_path, _cif(
+        f"_space_group_name_H-M_alt '{symbol}'\n" + lines, cell, site))
+    assert structure.phases[0].space_group == "F d -3 m:1"
+    assert len(found) == 1
+    assert found[0].suggestion.startswith(
+        "The file states no _space_group_symop_operation_xyz loop and no "
+        "_space_group_name_Hall, ")
+
+
+@pytest.mark.parametrize("lines, said", [
+    # the H-M symbol pasted into the Hall item
+    ("_space_group_name_Hall 'F d -3 m'\n",
+     "states _space_group_name_Hall 'F d -3 m', which names no tabulated setting"),
+    # a well-formed Hall symbol of an origin the tables do not hold
+    ("_symmetry_space_group_name_Hall 'F 41 2 3 -1d'\n",
+     "states _symmetry_space_group_name_Hall 'F 41 2 3 -1d', which names no "
+     "tabulated setting"),
+    # one operator that cannot be parsed
+    (_ops_loop("F d -3 m:2") + "'x,y,oops'\n",
+     "lists operators in _space_group_symop_operation_xyz that this reader "
+     "cannot use"),
+], ids=["H-M symbol as Hall", "untabulated Hall", "unparsable operator"])
+def test_an_entry_that_fixes_no_setting_is_named_not_denied(tmp_path, lines, said):
+    symbol, _, cell, site = FAMILIES["diamond, F d -3 m"]
+    structure, found = _read(tmp_path, _cif(
+        f"_space_group_name_H-M_alt '{symbol}'\n" + lines, cell, site))
+    assert structure.phases[0].space_group == "F d -3 m:1"
+    assert len(found) == 1
+    suggestion = found[0].suggestion
+    assert suggestion.startswith(f"The file {said}, ")
+    assert "'F d -3 m:1' (the one taken) or 'F d -3 m:2'" in suggestion
