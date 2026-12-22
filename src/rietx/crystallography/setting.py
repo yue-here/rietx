@@ -258,7 +258,15 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
     column of P must be a lattice translation of the phase's group (centring
     vectors count), so the new cell is a cell of the crystal: a primitive
     rhombohedral cell of an R lattice, a C cell of an I-centred monoclinic one,
-    or a supercell, whose extra translations become centrings.
+    or a supercell, whose extra translations become centrings.  Two supercells
+    are refused.  One the group's rotations do not keep, such as 2a, b, c of a
+    cubic cell, raises "P does not carry … to integer rotations": in its axes
+    a rotation is no integer matrix, so the lattice is a subgroup's.  And
+    gemmi states a translation in 24ths (``gemmi.Op.DEN``), so a supercell
+    whose centrings, or whose screw and glide translations in the new axes,
+    need another denominator raises "translation 1/5 is not a multiple of
+    1/24": a 5×, 7× or 9× cell, an 8× c cell of P2₁/c (the c glide becomes
+    1/16) or a 3× c cell of P6₁22.
 
     What moves and how (ITA A1 § 2.1.3): the cell through G′ = PᵀGP; each
     listed atom's coordinates through x′ = P⁻¹(x − p), wrapped into [0, 1); an
@@ -309,7 +317,7 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
                 f"{phase.space_group!r}: the new axes would not span a cell of the crystal")
     try:
         new_group = group.transformed(P, p)
-    except _NotIntegral as exc:  # pragma: no cover - lattice columns keep W integral
+    except _NotIntegral as exc:  # a lattice the rotations do not keep: 2a, b, c of a cubic cell
         raise ValueError(f"P does not carry {phase.space_group!r} to integer rotations") from exc
     ops = _all_operations(new_group)
     named = _named(ops)

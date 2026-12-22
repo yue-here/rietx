@@ -2258,11 +2258,14 @@ def test_write_fullprof_pcr_refuses_an_anisotropic_site(tmp_path):
 
 def test_write_fullprof_pcr_refuses_a_label_or_species_with_whitespace(tmp_path):
     """A `.pcr` atom line is whitespace-tokenized, so an embedded space would
-    desynchronise every column after it."""
-    atom = rx.Atom(label="Al 1", species="Al", x=rx.Parameter(value=0.0),
+    desynchronise every column after it.  A phase refuses ``Al 1`` at
+    construction (WP-2140), so the label is set afterwards, as a history
+    stored before that rule can hold one."""
+    atom = rx.Atom(label="Al1", species="Al", x=rx.Parameter(value=0.0),
                    y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0))
     structure = rx.Structure(phases=[rx.Phase(
         name="Al", space_group="Fm-3m", cell=rx.Cell.cubic(4.0495), atoms=[atom])])
+    structure.phases[0].atoms[0].label = "Al 1"
     with pytest.raises(ValueError, match="whitespace"):
         from_structure(structure)
 
@@ -2296,11 +2299,13 @@ def test_write_fullprof_pcr_refuses_a_blank_phase_name():
 
 def test_write_fullprof_pcr_refuses_a_comment_marker_in_an_atom_label():
     """The same `!`/`#`/`<--` markers refused in a phase name also cut a
-    `.pcr` atom line, since `_strip` applies to every data line alike."""
-    atom = rx.Atom(label="Fe#1", species="Fe3+", x=rx.Parameter(value=0.0),
+    `.pcr` atom line, since `_strip` applies to every data line alike.  The
+    label is set after construction, which refuses it (WP-2140)."""
+    atom = rx.Atom(label="Fe1", species="Fe3+", x=rx.Parameter(value=0.0),
                    y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0))
     structure = rx.Structure(phases=[rx.Phase(
         name="FeO", space_group="Fm-3m", cell=rx.Cell.cubic(4.0495), atoms=[atom])])
+    structure.phases[0].atoms[0].label = "Fe#1"
     with pytest.raises(ValueError, match="comment marker"):
         from_structure(structure)
 

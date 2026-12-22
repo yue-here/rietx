@@ -2194,7 +2194,8 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # and #1395's review's one-name-per-pattern refusal in the same number,
     # and WP-1453's ``SeriesResult.direction_costs`` in the same number,
     # and WP-1965's ``ParametricEquation.where`` in the same number.
-    # and WP-2382's ``BackgroundManual`` bumps it to 0.64.
+    # and WP-2382's ``BackgroundManual`` bumps it to 0.64,
+    # and WP-1998's ``ParameterCandidate.gain_unbounded`` and ``SuggestionResult.bound_limited`` in the same number.
     assert caps.schema_version == "0.64"
 
 
