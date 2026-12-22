@@ -1412,11 +1412,18 @@ def _parent_actions(parent, ref: _Reference, big, small) -> list[tuple[np.ndarra
     distinct modulo the child lattice but not always modulo its image under R,
     so where a rotation moves the child lattice some cosets can go unreached,
     under a primitive or a centred parent (P = diag(2, 1, 1): 64 of 96 for
-    Pm-3m, 128 of 192 for Im-3m).  The results that read the set are the
-    ``parent_invariant`` flag and the seed's stabiliser order against |H|.
-    Keeping only the operations whose rotation keeps the child lattice is
-    wrong: it drops actions that no kept one reaches, and on Fm-3m → P2₁/n the
-    S6 k = 0 field is then flagged ``parent_invariant``.
+    Pm-3m, 128 of 192 for Im-3m).
+
+    Two results read the set.  The ``parent_invariant`` flag does not need the
+    unreached cosets: the set holds every parent lattice translation and at
+    least one operation per rotation, and a field that every translation fixes
+    is periodic on the parent lattice, so one operation decides each rotation.
+    The rotations that move the child lattice are needed: without them the
+    S6 k = 0 field of Fm-3m → P2₁/n is flagged ``parent_invariant``.  The
+    seed's stabiliser order against |H| would be exact on the operations that
+    keep the child lattice alone: the actions are compared at the child cell's
+    atoms only, so one that moves the child lattice can seem to fix a field it
+    changes, and the order counted here can then depend on the child's axes.
     """
     inv = np.linalg.inv(big)
     rot_g, tran_g = _operations(_group(parent))
