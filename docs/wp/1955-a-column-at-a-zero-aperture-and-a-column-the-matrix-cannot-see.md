@@ -360,14 +360,16 @@ difference in how the slope is written.
 *Tests.* One repair came over from the branch, and one did not.
 
 - `test_the_lift_lands_where_trf_from_zero_does[cpd1a]` starts TRF's S/L at 1e-4 in place of 0. It is
-  main's own coin toss: @@Q1@@
+  main's own coin toss: with main's column, 2 of 21 starts of W moved by k·1e-12 (k = 1 and 9)
+  stay on S/L = 0 and miss the bar, V about 4.5 esd away. From 1e-4, 1e-6 or 1e-3 all 21 land
+  0.10 esd from the lifted answer. Both were measured on main's code at `f9ef3fb51`.
 - The blank frame's noise draw stays at seed 107 (`tests/test_phase_significance.py` and its
   joint-fit twin). On main its screen reads 3.03σ at all 25 starts of W moved by k·1e-14, never
   under the 3σ the test needs, and CI on Linux passes. It fell under only on the branch. Should a
   later change trip it, seed 288 reads 3.76σ or more at the same starts.
 
-The reasons on three strict xfails were wrong and are corrected, in `tests/test_cross_backend.py`
-(cpd-1a, and LaB6's now names this decision) and `tests/test_window_domain.py`.
+Two strict xfails gave a wrong cause and are corrected: cpd-1a's in `tests/test_cross_backend.py` and
+LaB6's in `tests/test_window_domain.py`. LaB6's in the first file now names this decision.
 
 *Forwarded.* WP-2084 § Inherited has the closing-stage cause, and the places in `src` that still blame
 the clamp. WP-1460 § Inherited has zincite's row, which passes on the branch and fails on main.
