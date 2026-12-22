@@ -914,6 +914,164 @@ def test_one_ion_with_no_site_named_is_refused_as_that():
     assert chosen == [(1, "RE1", "Dy3+")]
 
 
+def _two_ions(*species) -> Phase:
+    """One general site per species, labelled by element and position in the list."""
+    where = [(0.0, 0.0, 0.0), (0.5, 0.5, 0.5), (0.3, 0.3, 0.0)]
+    return Phase(name="p", space_group="P 1", cell=_cell(4.9, 5.1, 5.3), atoms=[
+        _atom(f"{sp.rstrip('0123456789+')}{i + 1}", sp, where[i])
+        for i, sp in enumerate(species)])
+
+
+def test_one_ion_that_a_species_contradicts_is_refused_and_not_dropped():
+    """``ion="Mn3+"`` with no site named, on a site whose species states Mn2+:
+    the string was dropped in silence and the moment came from the Mn2+ form
+    factor.  The caller and the structure disagree, so the call refuses, naming
+    the site and both ions, and each fix it names selects what it says."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Mn2+", "O")
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, "Mn3+")
+    text = str(err.value)
+    for part in ("ion='Mn3+' names no site", "'Mn1' ('Mn2+')", "ion={'Mn1': 'Mn3+'}",
+                 "sites=['Mn1']"):
+        assert part in text, (part, text)
+    assert "g={label: g}" not in text  # a 3d ion needs none
+    want = [(0, "Mn1", "Mn3+")]
+    assert _magnetic_sites(phase, None, None, {"Mn1": "Mn3+"})[0] == want
+    assert _magnetic_sites(phase, ["Mn1"], None, "Mn3+")[0] == want
+    # where the caller and the species agree nothing changes, a defaulted g included
+    assert _magnetic_sites(phase, None, None, "Mn2+") == _magnetic_sites(phase, None, None, None)
+    dy = _two_ions("Dy3+", "O")
+    assert _magnetic_sites(dy, None, None, "Dy3+") == _magnetic_sites(dy, None, None, None)
+
+
+def test_the_contradicted_ion_is_offered_for_the_sites_of_its_own_element():
+    """GdFeO3 with both ions stated: ``ion="Fe3+"`` contradicts the Gd site, and
+    the fix is about the Fe one.  Two Fe sites are both offered.  An ion of an
+    element the phase does not have is offered for no site."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Gd3+", "Fe3+", "O")
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, "Fe3+")
+    text = str(err.value)
+    for part in ("'Gd1' ('Gd3+')", "ion={'Fe2': 'Fe3+'}", "sites=['Fe2']"):
+        assert part in text, (part, text)
+    assert _magnetic_sites(phase, None, None, {"Fe2": "Fe3+"})[0] == [
+        (0, "Gd1", "Gd3+"), (1, "Fe2", "Fe3+")]
+    assert _magnetic_sites(phase, ["Fe2"], None, "Fe3+")[0] == [(1, "Fe2", "Fe3+")]
+
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(_two_ions("Fe2+", "Fe3+", "O"), None, None, "Fe3+")
+    text = str(err.value)
+    for part in ("'Fe1' ('Fe2+')", "ion={'Fe1': 'Fe3+', 'Fe2': 'Fe3+'}",
+                 "sites=['Fe1', 'Fe2']"):
+        assert part in text, (part, text)
+    assert "'Fe2' ('Fe3+')" not in text  # it agrees
+
+    with pytest.raises(ValueError, match="'Mn1' \\('Mn2\\+'\\).*No site of 'p' is Cr.*ion={label: 'Cr3\\+'}"):
+        _magnetic_sites(_two_ions("Mn2+", "O"), None, None, "Cr3+")
+    # V5+ carries no moment and has no row, so it is not a site to state V4+ for
+    with pytest.raises(ValueError, match="ion={'V1': 'V4\\+'} to state it"):
+        _magnetic_sites(_two_ions("V3+", "V5+", "O"), None, None, "V4+")
+    # a 4f ion the caller states needs its g, so the fix says so
+    with pytest.raises(ValueError, match="'Er3\\+'.*needs its Landé g: g={label: g}"):
+        _magnetic_sites(_two_ions("Er2+", "O"), None, None, "Er3+")
+
+
+def test_one_ion_the_table_cannot_serve_is_refused_before_it_is_compared():
+    """A bare or mistyped ``ion=`` beside a species that states its ion: neither
+    way of naming the site would accept it, so the refusal is about the ion."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Mn2+", "O")
+    with pytest.raises(ValueError, match="ion='Mn' for 'Mn1'.*'Mn' states no oxidation state"):
+        _magnetic_sites(phase, None, None, "Mn")
+    with pytest.raises(ValueError, match="ion='Mn3' for 'Mn1'.*is not a magnetic-ion spelling"):
+        _magnetic_sites(phase, None, None, "Mn3")
+    # with a bare site beside it, too: "Mn" states no other ion than Mn2+
+    beside = _two_ions("Mn2+", "Fe", "O")
+    for ion, why in (("Mn", "states no oxidation state"), ("Mn7+", "no magnetic form factor")):
+        with pytest.raises(ValueError) as err:
+            _magnetic_sites(beside, None, None, ion)
+        assert f"ion={ion!r} for 'Mn1': " in str(err.value) and why in str(err.value)
+        assert "states another ion" not in str(err.value)
+    with pytest.raises(ValueError, match="no magnetic form factor for 'Mn7\\+'"):
+        _magnetic_sites(phase, None, None, "Mn7+")
+
+
+def test_the_contradicted_ion_is_offered_for_its_element_even_with_no_row():
+    """``Ti4+`` has no form-factor row, so it is no magnetic site by itself; it is
+    still the site ``ion="Ti3+"`` is about, not the Cr one.  ``160Gd`` is Gd."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    for species, ion, label in ((("Cr3+", "Ti4+", "O"), "Ti3+", "Ti2"),
+                                (("Fe3+", "160Gd"), "Gd3+", "Gd2")):
+        phase = _two_ions(*species)
+        if species[1] == "160Gd":
+            phase.atoms[1].label = label
+        with pytest.raises(ValueError) as err:
+            _magnetic_sites(phase, None, None, ion)
+        assert f"ion={ {label: ion} }" in str(err.value), str(err.value)
+        assert _magnetic_sites(phase, None, None, {label: ion})[0][1] == (1, label, ion)
+
+
+def test_the_g_a_restated_rare_earth_needs_is_named_unless_it_was_passed():
+    """A stated 4f ion takes no default g, so the fix is incomplete without one:
+    asked for with no ``g`` and with a mapping that leaves the site out."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Er2+", "Fe3+", "O")
+    for g, asked in ((None, True), ({"Fe2": 2.0}, True), ({"Er1": 1.2}, False),
+                     ({"Er2+": 1.2}, False), (1.2, False)):
+        with pytest.raises(ValueError) as err:
+            _magnetic_sites(phase, None, None, "Er3+", g)
+        assert ("g={label: g}" in str(err.value)) is asked, (g, str(err.value))
+
+
+def test_whitespace_around_one_ion_is_no_disagreement():
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = _two_ions("Mn3+", "O")
+    assert _magnetic_sites(phase, None, None, " Mn3+ ") == _magnetic_sites(
+        phase, None, None, None)
+    with pytest.raises(ValueError, match="ion={'Mn1': 'Mn2\\+'}"):
+        _magnetic_sites(phase, None, None, " Mn2+")
+
+
+def test_one_ion_no_site_could_read_is_said_to_be_unread():
+    """``Tb4+`` has no row, so the phase has no magnetic site and the call is
+    refused; the refusal says what became of the ion it was given."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    with pytest.raises(ValueError, match="no site of this phase.*ion='Tb3\\+' was not read"):
+        _magnetic_sites(_two_ions("Tb4+", "O"), None, None, "Tb3+")
+
+
+def test_a_bare_site_beside_a_contradicted_one_names_both():
+    """The refusal of the bare Fe would leave the Mn site's own Mn2+ to be used
+    in silence once the caller moved to a mapping, so it names that site too."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(_two_ions("Mn2+", "Fe", "O"), None, None, "Mn3+")
+    text = str(err.value)
+    for part in ("'Fe2' (Fe)", "ion='Mn3+' was not read", "'Mn1' ('Mn2+')"):
+        assert part in text, (part, text)
+
+
+@pytest.mark.xdist_group("magnetic-solve-dy-charged")
+def test_solve_magnetic_refuses_a_contradicted_ion_before_any_fit(
+        dy_charged_type, monkeypatch):
+    """The likeliest call, on the verb itself: no reference and no trial is fitted."""
+    ref, data, _ = dy_charged_type
+    monkeypatch.setattr(rx.Refinement, "fit",
+                        lambda *a, **k: pytest.fail("a fit ran before the refusal"))
+    with pytest.raises(ValueError, match="names no site.*'RE1' \\('Dy3\\+'\\)"):
+        rx.solve_magnetic(ref, data, ion="Dy2+")
+
+
 @pytest.mark.slow
 @pytest.mark.xdist_group("magnetic-solve-dy-charged")
 def test_a_caller_stated_ion_still_needs_an_explicit_g_issue_257_a5(dy_charged_type):

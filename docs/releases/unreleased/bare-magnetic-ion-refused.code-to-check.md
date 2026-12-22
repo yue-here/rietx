@@ -5,8 +5,12 @@
   `Structure.from_cif` unless `moment_ions=` states its ion, a TOPAS site written
   `occ Fe` with a moment is refused at the build, and `solve_magnetic` refuses every
   selected site whose species is a bare element of that kind until `ion=` states it.
-  Each refusal lists the ions the table carries for the element, with their share of
-  one ICSD census (Ding, Kumagai, Oba & Burton 2020, SI Table 1), and the neutral
+  `solve_magnetic(ion="Mn3+")` with no `sites=` or `species=` is refused where the
+  species of a site it takes states another ion: the string was dropped in silence, and
+  the moment came from the species' ion. Name the site, or pass a mapping,
+  `ion={"Mn1": "Mn3+"}`.
+  Each refusal of a bare label lists the ions the table carries for the element, with
+  their share of one ICSD census (Ding, Kumagai, Oba & Burton 2020, SI Table 1), and the neutral
   spelling `"Fe0"`. State the ion: `moment_ions={"Mn1": "Mn3+"}`,
   `ion={"Fe1": "Fe2+"}`, `occ Mn+3`. A stored structure or project whose moment has
   a bare ion no longer loads; set `Atom.moment.ion` to a charged one.

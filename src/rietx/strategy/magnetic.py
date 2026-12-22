@@ -937,6 +937,59 @@ def _refuse_non_neutron(instrument, phase_name: str) -> None:
         f"gradient anywhere. Bring a neutron pattern of the same specimen.")
 
 
+def _refuse_unusable_ion(ion: str, label: str, table: set[str]) -> None:
+    """Refuse an ``ion=`` that is bare, or that the form-factor table has no
+    row for (a typo, a retired ``"Ce2+"``), before any candidate is built."""
+    if ion in table:
+        return
+    try:
+        error = bare_label_error(ion) if is_bare(ion) else _no_row_error(ion)
+    except ValueError as malformed:  # "Mn3" is no spelling of an ion
+        error = malformed
+    raise ValueError(f"solve_magnetic(): ion={ion!r} for {label!r}: {error.args[0]}")
+
+
+def _species_element(species: str) -> str:
+    """The element symbol of a species or an ion: ``Gd`` of ``160Gd``, ``Mn`` of ``Mn3+``."""
+    return species.lstrip("0123456789").rstrip("0123456789+-")
+
+
+def _refuse_contradicted_ion(phase, ion: str, contradicted: list[tuple[str, str]],
+                             chosen: list[tuple[int, str, str]], g) -> None:
+    """Refuse one ``ion=`` with no site named, where the species of the
+    ``contradicted`` ``(label, species)`` sites state another ion.
+
+    The fixes are written for every ``chosen`` site of the ion's own element,
+    so that ``ion="Fe3+"`` on a phase of Gd³⁺ and Fe³⁺ sites offers the Fe
+    one, or else for every site of that element (a Ti⁴⁺ has no row, and is
+    still the site ``"Ti3+"`` is about).  An ion of an element the phase does
+    not have is written with a placeholder.
+    """
+    element = _species_element(ion)
+    of_element = [a for a in phase.atoms if _species_element(a.species) == element]
+    magnetic = {label for _, label, _ in chosen}
+    own = [a for a in of_element if a.label in magnetic] or of_element
+    labels = [a.label for a in own]
+    mapping = {label: ion for label in labels}
+    states = ", ".join(f"{lab!r} ({sp!r})" for lab, sp in contradicted)
+    if own:
+        fix = (f"Pass ion={mapping} to state it, which leaves "
+               f"every other site the ion of its species, or add sites={labels} to "
+               f"solve for a moment there alone.")
+    else:
+        fix = (f"No site of {phase.name!r} is {element}; to state it for another "
+               f"one, pass ion={{label: {ion!r}}}, or add sites=[label] to solve "
+               f"for a moment there alone.")
+    unstated_g = g is None or (not isinstance(g, (int, float)) and not (own and all(
+        a.label in g or a.species in g for a in own)))
+    need_g = (" A 4f/5f ion that you state also needs its Landé g: g={label: g}."
+              if needs_explicit_g(ion) and unstated_g else "")
+    raise ValueError(
+        f"solve_magnetic(): ion={ion!r} names no site, and the species of "
+        f"{states} states another ion, so it is not clear which ion is "
+        f"meant where. {fix} Without ion=, the ion each species states is used.{need_g}")
+
+
 def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
         list[tuple[int, str, str]], dict[str, float | None], dict[str, float]]:
     """``([(atom index, label, form-factor key)], g_map, g_assumed)``.
@@ -954,6 +1007,12 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
     the 2026-12-20 ruling, reversing #1806's most-common-ion reading, as
     :func:`~rietx.crystallography.cif.structure_from_cif` refuses at read).
     A bare ``ion=`` is refused the same way.
+
+    One ``ion=`` string is the ion of the sites the caller names.  With
+    neither ``sites`` nor ``species`` it is read for none, so where a selected
+    site's species states another ion the two contradict each other and the
+    call is refused (:func:`_refuse_contradicted_ion`); before, the string was
+    dropped and the species' ion used in silence.
 
     ``g_map`` is ``{label: g or None}`` for every site in the returned list —
     what to pass as ``Moment.g`` for it.  A caller-stated ``g`` (mirroring
@@ -995,6 +1054,7 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
     g_map: dict[str, float | None] = {}
     g_assumed: dict[str, float] = {}
     unstated: list[tuple[str, str, str]] = []
+    contradicted: list[tuple[str, str]] = []
     for j, atom in enumerate(phase.atoms):
         if sites is not None and atom.label not in sites:
             continue
@@ -1013,6 +1073,8 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
             caller_stated_ion = True
         elif atom.species in table:
             key = atom.species
+            if isinstance(ion, str) and ion.strip() != key:
+                contradicted.append((atom.label, key))
         elif is_bare(atom.species):
             # a bare element leaves the oxidation state open; where the table
             # has an ion of it with a moment the site may be magnetic, and is
@@ -1024,11 +1086,6 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
             if isinstance(exc, ValueError) and (asked or has_moment_ion(atom.species)):
                 unstated.append((atom.label, atom.species, exc.args[0]))
                 continue
-        if key is not None and caller_stated_ion and is_bare(key):
-            # a bare ion= states no oxidation state either
-            raise ValueError(
-                f"solve_magnetic(): ion={key!r} for {atom.label!r}: "
-                f"{bare_label_error(key).args[0]}")
         if key is None:
             if sites is not None or species is not None:
                 element = "".join(c for c in atom.species if c.isalpha())
@@ -1039,12 +1096,8 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
                     f"form-factor key. Pass ion= with the oxidation state; the "
                     f"table has {offered or 'nothing for this element'}.")
             continue
-        if caller_stated_ion and key not in table:
-            # a stated ion the table cannot serve (a typo, a
-            # retired 'Ce2+') is refused here, before any candidate is built
-            raise ValueError(
-                f"solve_magnetic(): ion={key!r} for {atom.label!r}: "
-                f"{_no_row_error(key).args[0]}")
+        if caller_stated_ion:
+            _refuse_unusable_ion(key, atom.label, table)
         chosen.append((j, atom.label, key))
         if g_keys is not None and atom.label in g_keys:
             g_map[atom.label] = float(g_keys[atom.label])
@@ -1061,12 +1114,19 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
                 g_map[atom.label] = None
         else:
             g_map[atom.label] = None
+    # one string is the ion of the sites the caller names; past the loop above
+    # with none named, it was not read
+    unread = (f" ion={ion!r} was not read: one ion is read only for the sites that "
+              f"sites= or species= names."
+              if isinstance(ion, str) and sites is None and species is None else "")
+    if contradicted:
+        _refuse_unusable_ion(ion.strip(), contradicted[0][0], table)
     if unstated:
         named = ", ".join(f"{lab!r} ({sp})" for lab, sp, _ in unstated)
-        # one string is the ion of the sites the caller names; here none was
-        # named, so it was not read
-        unread = (f" ion={ion!r} was not read: one ion is read only for the sites that "
-                  f"sites= or species= names." if isinstance(ion, str) else "")
+        if contradicted:
+            unread += (" The species of "
+                       + ", ".join(f"{lab!r} ({sp!r})" for lab, sp in contradicted)
+                       + " states another ion, which a mapping without that site keeps.")
         need_g = (" A 4f/5f ion also needs its Landé g: g={label: g}."
                   if any(needs_explicit_g(sp) for _, sp, _ in unstated) and g is None else "")
         reasons = " ".join(dict.fromkeys(m for _, _, m in unstated))
@@ -1075,11 +1135,13 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
             f"and each could carry a moment.{unread} "
             f"{reasons} Pass ion={{label: ion}} for each magnetic site, and "
             f"sites=[...] to leave out the ones that carry none.{need_g}")
+    if contradicted:
+        _refuse_contradicted_ion(phase, ion.strip(), contradicted, chosen, g)
     if not chosen:
         raise ValueError(
             "solve_magnetic(): no site of this phase carries a magnetic form "
             "factor. Name the sites with sites=['Mn1'] or the species with "
-            "species=['Mn'], and the form-factor key with ion='Mn3+'.")
+            "species=['Mn'], and the form-factor key with ion='Mn3+'." + unread)
     return chosen, g_map, g_assumed
 
 
@@ -2296,13 +2358,15 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     neither, every site whose species is a magnetic form-factor key is taken.
     ``ion`` is that key — ``"Mn3+"`` for the sites ``sites`` or ``species``
     names, or a mapping from label or species to one — and is **not**
-    ``Atom.species``.  Where a site's ion is not stated by the
-    caller here, its species is used if it states one (``"Mn3+"``).  A site
-    whose species is a bare element (``"Mn"``) and that could carry a moment
-    is refused, naming the ions to choose from: the moment depends on the
-    oxidation state, and no ion is assumed (the 2026-12-20 ruling, reversing
-    #1806; :func:`~rietx.crystallography.cif.structure_from_cif` refuses the
-    same way at read).
+    ``Atom.species``.  One string with no site named is refused where the
+    species of a site taken this way states another ion.  Where a site's
+    ion is not stated by the caller here, its species is used if it states
+    one (``"Mn3+"``).  A site whose species is a bare element (``"Mn"``)
+    and that could carry a moment is refused, naming the ions to choose
+    from: the moment depends on the oxidation state, and no ion is assumed
+    (the 2026-12-20 ruling, reversing #1806;
+    :func:`~rietx.crystallography.cif.structure_from_cif` refuses the same
+    way at read).
 
     ``g`` is the Landé factor that ion needs — one float for every magnetic
     site, or a mapping from label or species to one, mirroring ``ion``.
