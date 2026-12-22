@@ -457,11 +457,11 @@ a joint result directly.
 | 100 wt%, plate cut to 25-40° | 0.79-0.81 | 0.009 | 1.04-1.07 | 0.016 |
 | 100 wt%, plate cut to 27.5-31.5° (two lines) | 1.03-1.05, or held | 0.10-0.11 | 1.03-1.05 | 0.015 |
 
-Every fit converged. From 3 wt% up, starting r at 0.6, 1.0 or 1.5 gave one answer. At 1 wt%
-the start chose the answer (0.83 or 1.76 on one seed), and pooling at 1 wt% scattered too
+Every fit converged. On two seeds, r was started at 0.6, 1.0 and 1.5. At 3 wt% the three answers
+agreed within 0.3 esd. At 1 wt% the start chose the answer (0.83 or 1.76 on one seed), and pooling at 1 wt% scattered too
 (0.74-0.92). On the two-line plate the scale is 15 to 16 % high with an esd near 1 % from a start
 of 1.0, pooled or not, because the (104) intensity is stationary in r near 1. A start of 0.6
-found 0.81(7) on one seed and raised `HIGH_CORRELATION`. On 25-40° a start of 1.5 stopped at a second
+found 0.81(7) on one seed and raised `HIGH_CORRELATION`. With both patterns cut short, a start of 1.5 on the plate stopped at a second
 minimum, r = 1.51-1.55. At 1 wt% on the 25-40° plate the plate's r was held in three seeds of
 four, and pooled r ran from 0.68 to 1.95.
 
