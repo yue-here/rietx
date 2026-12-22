@@ -1,6 +1,6 @@
 # WP-2075 — The result records its fit range, and what lies outside it
 
-Milestone: unscheduled · Status: 🔄 2026-11-09 — tasks 1-4, 6 and 7 landed in PR #1480; task 5 and three rulings wait on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-15 — tasks 1-4, 6 and 7 landed in PR #1480; task 5 (only if ruled) and the window keyword task are left
 Track: What fires, and what stays silent
 Depends on: — (2005 soft: `LOW_ANGLE_UNMODELLED`'s retext points at this field)
 Priority: P3 2026-10-31 — a fact the result says less about than it could: the caller chose the cut, but after it nothing in the result says a cut happened or what it removed (42 % of the counts on the issue's planted case, 22.5 % on SRM 1976a)
@@ -192,6 +192,48 @@ pdCIF dictionary (`_pd_meas_2theta_range_*`, `_pd_proc_2theta_range_*`,
 Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
+
+- **2026-12-15** — the follow-ups from the maintainer's last two reviews of PR #1480 (round 3,
+  2026-12-07; round 4, 2026-12-12), recorded after the merge of 2026-12-13, docs only.
+  Two facts were missing from this log. A time-of-flight bank's fit records no fit range: the
+  record is in degrees 2θ, a bank's cuts are in microseconds, and the empty record is the honest
+  answer until the record has a bank's own axis. And the record ships in 1.14 at schema 0.63,
+  not at 0.62 as task 1's note and the 2026-11-09 entry say (1.13.0 shipped 0.62 without it).
+  Of the 2026-11-09 entry's four questions, three are answered; task 5 and the keyword task are
+  what is left.
+
+  *Done on PR #1480, recorded here.*
+  - `Refinement._attach_fit_range` returns before building the record when the pattern has no
+    2θ axis, so `RefinementResult.fit_range` is `None` on a bank's fit (merge `4318b9473`).
+    Before the guard every bank fit raised `ValueError` from `PatternData.tt()` once #1548's
+    banks reached the branch. `test_a_time_of_flight_bank_records_no_fit_range`
+    (`tests/test_fit_range.py`) fails on the unguarded code with that error.
+  - The help entry, `docs/docs/reference/fit-range.md` and the `FitRange` docstring name a
+    bank's fit among the `None` cases, and say 0.63 (`09e2fdb12`). `docs/contracts/schema.md`
+    lists the field under 0.63.
+
+  *The 2026-11-09 questions* (the maintainer's notes on PR #1480 of 2026-11-17, read in his
+  round-3 review):
+  - (a) answered 2026-11-17 and 2026-11-22 (the 2026-11-25 entry).
+  - (b) the `fit range:` line stays beside `excluded:`, accepted 2026-11-17.
+  - (c) plain `(lo, hi)` tuples, as `schemas/project.py` uses, settled 2026-11-17.
+  - (d) task 5 went to #1481 as a measure-first item on 2026-11-17 (measured 2026-11-25, see
+    `### Inherited`). It stays unticked, built only if ruled.
+
+  Next:
+  1. The keyword task, and with it the question the maintainer's round 4 attached to it: once
+     `d_limits` exists, a caller on a 2θ scan can ask for the window in Å, while
+     `FitRange.limits_requested` is documented in degrees 2θ. The task should say what the field
+     holds then. 1.14.0 shipped on 2026-12-16 with `FitRange` at schema 0.63, so the field is
+     now stored in saved results, and a rename or a change to its unit is a change to a shipped
+     field. A rename moves the schema number, and a result saved at 0.63 must still load with
+     its old key read under the new name, as `results._fold_renamed` does for earlier renames.
+     Whether to rename it is the maintainer's question and stays open.
+     The addendum on #2174 asks that the request and the realised edges both be recorded, which
+     this record's `limits_requested` and `limits_applied` already are on a scan.
+  2. Then the record on a bank. With `tof_limits` in place, a bank's window has a stated unit,
+     so `fit_range` could be recorded on the bank's own axis rather than left `None` (#1481).
+  3. Task 5, only if ruled.
 
 - **2026-12-12** — Yue's ruling on #2174, recorded on his word, docs only. The fit window
   takes option (c), unit-named keywords: `two_theta_limits` on a 2θ scan, `tof_limits` on a

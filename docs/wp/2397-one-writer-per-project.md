@@ -124,6 +124,52 @@ picks and agreed on all of these.
 
 ## Handover log
 
+- **2026-12-20 (post-close, Windows; PR #2441)** — a correction to this WP's own record, so the WP
+  stays closed. Three tests that pass on Linux failed on Windows. One was a real defect: on Windows a
+  program reading a run's files, such as the window's agent panel, could make the fit's recorder stop
+  recording for the rest of the run, so the live view of an agent's fit froze. That is fixed. The
+  other two were tests written for POSIX. On Windows a window still offers Take over while a script
+  fits the project, as § The design's Windows row says, so clicking it stops that fit.
+
+  *Done.* Windows refuses to rename a file over one another process has open, and the recorder gave
+  up at the first refusal. The run's status, its snapshot, the stop request and the theme's
+  `settings.json` now rename through `_writer._once_closed`, as the claim did already. These are the
+  files another process polls. The other renames in the package are left alone: `project.json` is read
+  once at open and at save, and the window's own stores are read only by the window. The test helper
+  `Other` reports the interpreter's process id, since a venv's `python.exe` on Windows is a launcher
+  whose child is the interpreter, and it waits for that child to die after a kill. The take-over test
+  now asserts per platform and is renamed
+  `test_a_window_offers_take_over_only_where_no_fit_is_known_to_run`. `docs/practice.md` § A second
+  writer has the Windows note.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]` venv, scripts in the runner's scratch folder). With a
+  reader polling as fast as it could, 153 of 244 renames tried once failed with "access denied", and
+  0 of 136 failed when tried 20 times 10 ms apart. The child's `os.getpid()` differed from the parent's
+  `Popen.pid` and named the launcher as its parent. Killing the launcher ended the interpreter. The new
+  test `test_a_viewer_reading_a_file_does_not_stop_its_writer` failed on Windows before the fix with
+  the same `PermissionError`. The fast suite on the final tree, run alone
+  through the machine's suite lock at `-n 8`, gave 19,085 passed, 616 skipped, 31 xfailed and 1 failed
+  in about 15 minutes. The failure was `test_gui_agent_modes.py::test_a_script_is_refused_the_persons_routes_and_a_page_is_not[route3]`,
+  a connection the server aborted under load (WinError 10053). It passed 3 times of 3 alone and touches
+  no file this entry changed. The two tests new by name cost 2.2 s together (`tests.added_test_times`).
+
+  *Settled by Claude*, each checked by a `decision-check` agent that agreed. The checker read the
+  branch's diff while checking premises, so it was not fully blind. (1) The Take over on Windows is the
+  documented behaviour, not a defect, under § The design's Windows row. Treating a live process id as
+  "running" instead would hide Take over from a person whose claim was left by a dead program whose id
+  Windows had reused, and they would wait for a program that never finishes. Making Windows exact
+  needs an OS lock there (`msvcrt.locking`), which WP-1439 fenced as a feature of its own. (2) The
+  retry goes through `_once_closed` unchanged rather than through a new helper, so PR #2381's change
+  to its retries reaches all five files. (3) This entry, not a reopened status or a new WP.
+
+  *Review.* `/code-review high` found two things. The killed launcher's interpreter dies a moment after
+  the launcher, so `Other.kill` now waits for it. It also asked that a window refuse Take over while a
+  script's live claim stands on Windows. That was declined, for the reason in (1).
+
+  *Not done here.* The window's "in use" dialog says "A refinement is running there" only for another
+  window's claim (`gui/src/next/inuse.ts`). On Windows it therefore does not tell a person that Take
+  over stops a script's fit. The GUI's source was out of this PR's scope.
+
 ### 2026-12-20 — the claim, the length check, the window, two trials; draft PR #2411
 
 Two rietx programs that write one project no longer lose each other's steps. A window, a script or

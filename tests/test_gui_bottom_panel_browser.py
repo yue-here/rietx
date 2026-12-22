@@ -35,7 +35,9 @@ pytestmark = pytest.mark.xdist_group("gui-bottom-panel")
 #: scrolled area shows of it, which is what a person sees.
 ROWS = """() => {
   const app = document.querySelector('.app'), a = app.getBoundingClientRect();
-  return ['header.topbar', 'section.graphs > .tabs', 'section.model .actions',
+  // a one-column window has the graphs' tabs in the rail, whose own row this is
+  const tabs = document.querySelector('nav.rail') ? 'nav.rail' : 'section.graphs > .tabs';
+  return ['header.topbar', tabs, 'section.model .actions',
           'section.bottom', 'section.bottom > .tabs', 'footer.statusbar'].map((sel) => {
     const e = document.querySelector(sel), r = e.getBoundingClientRect();
     const inside = app.contains(e);
@@ -81,9 +83,10 @@ def _as_new(gui):
 def _overlaps(page) -> list[str]:
     """The frame's rows that reach into the one under them."""
     at = {sel: (top, bottom) for sel, top, bottom in page.evaluate(ROWS)}
+    tabs = "nav.rail" if "nav.rail" in at else "section.graphs > .tabs"
     above_below = [
-        ("header.topbar", "section.graphs > .tabs"),
-        ("section.graphs > .tabs", "section.bottom"),
+        ("header.topbar", tabs),
+        (tabs, "section.bottom"),
         ("section.model .actions", "section.bottom"),
         ("section.bottom", "footer.statusbar"),
         ("section.bottom > .tabs", "footer.statusbar"),
@@ -266,9 +269,9 @@ def test_the_status_bar_s_words_share_a_baseline(browser, gui, density):  # noqa
         texts = _lined_up(page, "footer.statusbar", where)
         assert set(words) <= {name for name, _, _ in texts}, (where, texts)
 
-    check("at rest", "Console")
+    assert "1" in {name for name, _, _ in _lined_up(page, "footer.statusbar", "at rest")}, "the findings count"
     _run_says(page, None, running=True, holds="starting")
-    check("running", "Console", "starting", "Stop")
+    check("running", "starting", "Stop")
     over = page.locator("section.graphs .u-over").first.bounding_box()
     page.mouse.move(over["x"] + over["width"] / 2, over["y"] + over["height"] / 2)
     page.wait_for_selector("footer.statusbar .ro")

@@ -57,4 +57,7 @@ A window holds its project for as long as it is open, and a script holds one whi
 Everyone else reads, or works in a copy: `rietx gui my_sample.rex --scratch` opens one in a temporary directory.
 [Who may write](../reference/project.md#who-may-write) gives what a second writer is told.
 
+`Project.open(path, read_only=True)` refuses `save`, `fit` and `run_stage`, also through its `refinement`, so a script that only looks cannot write by mistake.
+`rietx gui my_sample.rex --watch` is a window that only looks.
+
 To share a project, copy the whole directory.

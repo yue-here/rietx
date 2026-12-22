@@ -13,12 +13,13 @@
    */
   import { onDestroy, tick, untrack } from "svelte";
   import { api } from "../api";
-  import { MODES, HELD_WORDS, WHO, changeText, changes, doingText, feed, liveText, rangeText, rowsText,
-           turnTitle, type Agent, type AgentMode, type Doing, type Live, type Turn } from "./agent";
+  import { AGED, MODES, HELD_WORDS, WHO, changeText, changes, doingText, feed, liveText, outOfView, rangeText,
+           rowsText, turnTitle, type Agent, type AgentMode, type Doing, type Live, type Turn } from "./agent";
   import Ask from "./Ask.svelte";
   import type { LineKind } from "./console";
   import { nodeName, overlay, rwpText, type HistoryPayload, type Overlay } from "./history";
   import Menu, { type MenuAt } from "./Menu.svelte";
+  import { tip } from "../lib/keys";
 
   let {
     stamp,
@@ -32,6 +33,7 @@
     onlive,
     onagent,
     onmoved,
+    onout = () => {},
   }: {
     /** the state frame's counter: the server has something new to say */
     stamp: number;
@@ -50,6 +52,9 @@
     onagent: (agent: Agent) => void;
     /** the working state is another step now: read the project again */
     onmoved: () => void;
+    /** the waiting proposals whose answers the list's edge cuts, while the tab
+     *  is on screen (WP-2409) */
+    onout?: (nodes: string[]) => void;
   } = $props();
 
   let agent = $state.raw<Agent | null>(null);
@@ -128,8 +133,66 @@
     if (active) void toEnd();
   });
 
+  /** The waiting proposals the list's edge cuts, as last told to the frame. */
+  let out = "";
+  /** Measure each waiting row's answers against the list's room. A tab off
+   *  screen cuts nothing: the frame says its proposal anyway. */
+  function measure() {
+    const cut: string[] = [];
+    if (active && list) {
+      const room = list.getBoundingClientRect();
+      for (const el of list.querySelectorAll<HTMLElement>("[data-answers]"))
+        if (outOfView(el.getBoundingClientRect(), room)) cut.push(el.dataset.answers!);
+    }
+    const key = cut.join(" ");
+    if (key === out) return;
+    out = key;
+    onout(cut);
+  }
+  let measuring = 0;
+  function remeasure() {
+    if (!measuring) measuring = requestAnimationFrame(() => ((measuring = 0), measure()));
+  }
+  // the list scrolls, changes size, or its rows change
+  $effect(() => {
+    const el = list;
+    if (!el) return;
+    const sized = new ResizeObserver(remeasure);
+    sized.observe(el);
+    el.addEventListener("scroll", remeasure, { passive: true });
+    return () => {
+      sized.disconnect();
+      el.removeEventListener("scroll", remeasure);
+      cancelAnimationFrame(measuring);
+      measuring = 0;
+    };
+  });
+  $effect(() => {
+    void [items, waiting, opened, live, doing, refusal, active];
+    void tick().then(remeasure);
+  });
+
+  /** Bring a waiting proposal's row into view, its answers whole. */
+  export function reveal(node: string) {
+    const answers = list?.querySelector<HTMLElement>(`[data-answers="${CSS.escape(node)}"]`);
+    answers?.closest(".row")?.scrollIntoView({ block: "nearest" });
+    answers?.scrollIntoView({ block: "nearest" });
+  }
+
   /** The fit in the agent's copy has no event here, so the page asks for it. */
   const attached = $derived(!!agent?.attached);
+
+  /** The page's clock, in seconds, for the head's age (WP-2409). It ticks only
+   *  while the head shows words that can age. */
+  const AGE_TICK_MS = 5000; // the age is said in minutes
+  let now = $state(Date.now() / 1000);
+  const aging = $derived(!live && attached && !!doing?.since && AGED.has(doing.state));
+  $effect(() => {
+    if (!aging) return;
+    now = Date.now() / 1000;
+    const clock = setInterval(() => (now = Date.now() / 1000), AGE_TICK_MS);
+    return () => clearInterval(clock);
+  });
   $effect(() => {
     if (!attached) return;
     let timer: ReturnType<typeof setTimeout>, gone = false;
@@ -289,7 +352,7 @@
 
 <div class="agent">
   <div class="top">
-    <span class="doing" role="status">{doingText(attached, doing, live)}</span>
+    <span class="doing" role="status">{doingText(attached, doing, live, now)}</span>
     <button class="mbtn mode" bind:this={control} aria-haspopup="menu" aria-expanded={!!menuAt}
       title={`What an agent's proposal does in this window\n${mode.says}`} onclick={openMenu}
       >{mode.label}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
@@ -326,7 +389,7 @@
               </ul>
             {/if}
             {#if waiting.has(t.tip)}
-              <span class="acts">
+              <span class="acts" data-answers={t.tip}>
                 <button class="ghost" aria-pressed={compared === t.tip} disabled={busy && compared !== t.tip}
                   title="Overlay the proposed fit on the pattern" onclick={() => compare(t)}>Compare</button>
                 <button class="ghost" disabled={busy || acting} onclick={() => answer(t, "accept")}
@@ -383,7 +446,7 @@
       <textarea class="textfield" rows="2" aria-label="Note to the agent" placeholder="Note to the agent"
         bind:value={draft} onkeydown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); }
-        }}></textarea>
+        }} title={tip("Type a note for the agent to read", "enter")}></textarea>
       <!-- its own line always, so a zoom moves nothing -->
       <span class="with">{range ? `Goes with ${rangeText(range)}, the range in view` : ""}</span>
       <button class="ghost" disabled={!draft.trim() || acting} title={"Send the note\nEnter"}>Send</button>
