@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-22 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason and the width floors stay at 0.005° and 0.1°, tiered 3 as ruled 2026-12-13 (PR #2204, merged 2026-12-19); the suggestion cut-offs are unblocked, #1383 having merged 2026-12-22
+Milestone: generality · Status: 🔄 2026-12-22 — claimed by @yue-here (ghostshift runner): the three suggestion cut-offs
 Track: The audits
 Depends on: 2002
 
