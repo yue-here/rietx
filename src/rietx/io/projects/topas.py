@@ -2844,6 +2844,10 @@ def _call_args(text: str, open_paren: int) -> list[str] | None:
 #: ``_esd``/``_LIMIT_*`` annotation TOPAS appends to a refined one.
 _ARG_NUMBER = re.compile(rf"({_NUM})`?(?:_\S*)?")
 
+#: What may follow an equation's value in a macro argument: that annotation and
+#: a ``min``/``max`` window. Anything else means the value was not read whole.
+_ARG_EQUATION_REST = re.compile(rf"(?:_\S*)?(?:{_ADP_WINDOW.pattern})*\s*")
+
 
 def _enclosing_phase(active: str, openers: list, offset: int) -> str:
     """The phase a card at ``offset`` belongs to: the ``phase_name`` of the
@@ -2872,7 +2876,9 @@ def _slot_value(raw: str, symbols: dict[str, float]) -> float | None:
         return float(n.group(1))
     if raw.startswith("="):
         read = _read_tail(raw, symbols)
-        return None if read is None else read.value
+        if read is None or not _ARG_EQUATION_REST.fullmatch(read.rest):
+            return None
+        return read.value
     return _resolve(raw, symbols)
 
 

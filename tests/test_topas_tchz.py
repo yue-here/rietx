@@ -154,11 +154,12 @@ def test_a_slot_may_be_an_equation_as_topas_writes_one(tmp_path, value, vary):
     assert inst.profile.u.value == pytest.approx(0.034)
 
 
-def test_a_slot_equation_that_does_not_resolve_is_refused(tmp_path):
-    model = _with_call(tmp_path, "TCHZ_Peak_Type(pku, =nowhere;, !pkv, -0.002, !pkw, 0.003, "
+@pytest.mark.parametrize("value", ["=nowhere;", "=0.004; 0.009", "=0.004;: 5.e-3"])
+def test_a_slot_equation_that_is_not_read_whole_is_refused(tmp_path, value):
+    model = _with_call(tmp_path, f"TCHZ_Peak_Type(pku, {value}, !pkv, -0.002, !pkw, 0.003, "
                                  "!pkx, 0.03, !pky, 0.008, !pkz, 0.0015)")
     ref, _ = case_nacl_xray()
-    with pytest.raises(ValueError, match="slot 1 value '=nowhere;' does not resolve"):
+    with pytest.raises(ValueError, match=re.escape(f"slot 1 value '{value}' does not resolve")):
         topas.to_instrument(model, ref.fitted_instrument)
 
 
