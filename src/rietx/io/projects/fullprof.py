@@ -2979,9 +2979,11 @@ class _OccupancyCheck:
     factor: float
     #: ``Occ x M_general/M_site`` per site, in the file's order.
     ratios: tuple[float, ...]
-    #: The sites whose ratio differs from ``factor`` by more than the two
+    #: The sites whose ratio lies below another site's by more than the two
     #: printed roundings together; empty where a site carries no printing.
     unequal: tuple[int, ...]
+    #: The largest such difference, over ``factor``.
+    spread: float
 
 
 def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
@@ -3098,16 +3100,20 @@ def _check_occupancies(phase: FullProfPhase,
     # Each ratio is Occ x M/m, so its rounding is the printed Occ's times M/m,
     # and two ratios agree when they differ by no more than the two roundings
     # together (WP-2006 Ruling 7).  A site built in code carries no printing,
-    # so nothing is claimed about one
-    unequal: tuple[int, ...] = ()
+    # so nothing is claimed about one.  Every pair is asked, since one coarsely
+    # printed site (``1.``) agrees with all the others and hides none of them
+    below: dict[int, float] = {}
     printed = [a._occ_rounding for a in phase.atoms]
     if all(p is not None and math.isfinite(p) for p in printed):
         slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
                  for p, r, a in zip(printed, ratios, phase.atoms, strict=True)]
-        own = slack[ratios.index(reference)] + 1e-12 * abs(reference)
-        unequal = tuple(j for j, r in enumerate(ratios)
-                        if abs(r - reference) > slack[j] + own)
-    return _OccupancyCheck(reference, tuple(ratios), unequal)
+        share = [r / reference for r in ratios]
+        for j, k in itertools.permutations(range(len(ratios)), 2):
+            gap = share[k] - share[j]
+            if gap > (slack[j] + slack[k]) / abs(reference) + 1e-12:
+                below[j] = max(gap, below.get(j, 0.0))
+    return _OccupancyCheck(reference, tuple(ratios), tuple(sorted(below)),
+                           max(below.values(), default=0.0))
 
 
 #: How close two numbers the stance below compares must be, and why each is
@@ -4847,8 +4853,6 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"this file as a different cell."),
                 where=[f"{path}.space_group"]))
         for path, ph, check in unequal_occupancy:
-            off = max(abs(check.ratios[j] / check.factor - 1.0)
-                      for j in check.unequal)
             stated = ", ".join(
                 f"{a.label}={r / check.factor:.6f}"
                 for a, r in zip(ph.atoms, check.ratios, strict=True))
@@ -4856,13 +4860,13 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 level="warning", code="FULLPROF_OCCUPANCY_UNEQUAL",
                 message=(f"The Occ column of {path} in {named} gives relative "
                          f"occupancies [{stated}]. They differ by up to "
-                         f"{100 * off:.3g} %, more than the printed digits "
+                         f"{100 * check.spread:.3g} %, more than the printed digits "
                          f"allow. Every site was built fully occupied."),
                 suggestion=("If a site is partly vacant, set its occ. An Occ "
                             "typed to too few digits, such as 1/48 as 0.0208, "
                             "needs nothing."),
                 where=[f"{path}.atoms.{j}.occ" for j in check.unequal],
-                value=off))
+                value=check.spread))
         for path, sg in unchecked_occupancy:
             diagnostics.append(Diagnostic(
                 level="warning", code="FULLPROF_OCCUPANCY_UNCHECKED",
@@ -5640,7 +5644,8 @@ def from_structure(structure: Structure, *,
     :func:`occupancy_factor`'s consistency check). That is the fully
     occupied value, so an atom whose ``occ`` is not 1 is **refused**, as the
     ``.prm`` writer refuses it: writing ``occ·m/M`` would not read back
-    (:func:`occupancy_factor` refuses a partial occupancy), and writing
+    (:func:`occupancy_factor` refuses a partial occupancy, or reads one under
+    0.5 % off as full), and writing
     ``m/M`` would state a whole atom where rietx refined a fraction.
 
     Further refusals, each naming what FullProf's grammar cannot state, or
@@ -5828,19 +5833,19 @@ def from_structure(structure: Structure, *,
                     f"phase {phase.name!r}: atom {atom.label!r} has occ = "
                     f"{atom.occ.value!r}. This writer's Occ column is the site "
                     f"multiplicity over the general one, the fully occupied "
-                    f"value, because to_structure's occupancy_factor refuses a "
-                    f"partial occupancy on the way back in; writing occ·m/M "
-                    f"would not read back, and writing m/M would state a full "
+                    f"value, because to_structure reads no partial occupancy back "
+                    f"in (it refuses one, or reads one under 0.5 % off as "
+                    f"full); writing occ·m/M would not read back, and writing m/M would state a full "
                     f"site. The .prm writer refuses it for the same reason"),
                     where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.occ",
                     # FullProf's Occ is the chemical occupancy times m/M
                     # (manual p. 102), so occ·m/M is FullProf's own statement
-                    # of it; only this module's reader refuses it back
+                    # of it; only this module's reader does not read it back
                     level="info",
                     message=f"Occupancy {atom.occ.value:g} of {atom.label} in "
                             f"{phase.name}. The file states it as FullProf's "
                             f"Occ = occ·m/M. rietx's own FullProf reader "
-                            f"will not read the file back.")
+                            f"does not read a partial occupancy back.")
 
     from ...schemas.structure import Structure as _Structure
     from .topas_refined import stored_rows

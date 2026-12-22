@@ -1248,6 +1248,24 @@ def test_an_occ_off_by_less_than_half_a_percent_is_read_and_warns(tmp_path, occ,
     assert "vacant" in row.suggestion and "digits" in row.suggestion
 
 
+@pytest.mark.parametrize("coarse", [0, 1])
+def test_a_coarsely_printed_site_hides_no_difference_between_the_others(tmp_path, coarse):
+    """O2 printed ``1.`` agrees with every site inside its half unit.  Cr is
+    0.4 % below O1 and warns wherever the coarse site stands in the file."""
+    lines = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
+                                 "0.31111  0.21111   0.49800", 1).replace(
+        "0.36666  0.17777   1.00000", "0.36666  0.17777   1.     ", 1).splitlines()
+    atoms = [lines[i:i + 2] for i in range(0, len(lines), 2)]
+    order = [3, 0, 1, 2] if coarse == 0 else [0, 3, 1, 2]
+    sites = "\n".join(line for i in order for line in atoms[i])
+    model = read_fullprof_pcr(_pcr(tmp_path, "mixed.pcr", _phase(atoms=sites)))
+    diagnostics: list = []
+    to_structure(model, diagnostics=diagnostics)
+    (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
+    assert row.where == [f"phases.0.atoms.{order.index(0)}.occ"]
+    assert row.value == pytest.approx(0.004, rel=1e-3)
+
+
 @pytest.mark.parametrize("occ", ["0.49750", "0.49700", "0.5026"])
 def test_an_occ_off_by_half_a_percent_or_more_is_refused(tmp_path, occ):
     """The other side of that line, 0.49750 (exactly 0.5 %) included."""
@@ -1255,13 +1273,18 @@ def test_an_occ_off_by_half_a_percent_or_more_is_refused(tmp_path, occ):
         to_structure(_cr_occ(tmp_path, occ))
 
 
-@pytest.mark.parametrize("occ", ["0.50000", "0.49999", "0.50"])
-def test_an_occ_off_by_its_own_rounding_warns_of_nothing(tmp_path, occ):
+@pytest.mark.parametrize(("full", "printed"), [
+    ("0.50000   0   0   0    1", "0.50      0   0   0    1"),
+    ("0.36666  0.17777   1.00000", "0.36666  0.17777   0.99999")])
+def test_an_occ_off_by_its_own_rounding_warns_of_nothing(tmp_path, full, printed):
     """A disagreement in the last printed place, the size five-decimal rounding
     of 1/3 or 1/6 leaves between two sites, is the file's own printing
     (WP-2006 Ruling 7)."""
+    sites = _PHASE_SITES.replace(full, printed, 1)
+    assert sites != _PHASE_SITES
+    model = read_fullprof_pcr(_pcr(tmp_path, "rounded.pcr", _phase(atoms=sites)))
     diagnostics: list = []
-    structure = to_structure(_cr_occ(tmp_path, occ), diagnostics=diagnostics)
+    structure = to_structure(model, diagnostics=diagnostics)
     assert [a.occ.value for a in structure.phases[0].atoms] == [1.0] * 4
     assert "FULLPROF_OCCUPANCY_UNEQUAL" not in {d.code for d in diagnostics}
 

@@ -246,8 +246,8 @@ maintainer, who answered "All as recommended".
    2026-12-12**: two sites' ratios agree within their two printed roundings (half a unit in
    the last place of each `Occ`, scaled by M/m). **Ruled by Yue 2026-12-22, and built:** a file
    whose ratios differ by more than that and by less than 0.5 % is read, with a warning; 0.5 %
-   or more is refused. "Off by" is |ratio − largest ratio| / |largest ratio|, with
-   ratio = `Occ` × M_general/M_site. The warning is `FULLPROF_OCCUPANCY_UNEQUAL`, and the 0.5 %
+   or more is refused. "Off by" is the difference between two sites' ratios over the largest
+   ratio, with ratio = `Occ` × M_general/M_site. The warning is `FULLPROF_OCCUPANCY_UNEQUAL`, and the 0.5 %
    is `_OCCUPANCY_REFUSED_FROM`, tested before the printing is read, so an `Occ` printed `1.`
    cannot hide a factor of two. `_OCCUPANCY_RTOL` keeps the magnetic match alone, and its row
    stays with Mike at `unaudited`.
@@ -352,7 +352,8 @@ reading defaults.
   (a) Ruling 7: a FullProf file whose `Occ` is off by more than its own rounding and by less
   than 0.5 % is read, with a warning. One off by 0.5 % or more is refused, as on main.
   FullProf rewrites an `Occ` typed `0.0208` for 1/48 as `0.02080`, 0.16 % off, and that full
-  phase reads again.
+  phase reads again. None of the 60 nuclear phases that build from the `.pcr` files on this
+  Mac warns.
   (b) A recipe whose `num_coefficients` differs from the length of its coefficient list is
   refused, naming the file, both numbers and the fix. Every other refusal of a recipe read
   from a path now names the file too, which `io/CLAUDE.md` asks of a reader. A list of nulls
@@ -369,6 +370,10 @@ reading defaults.
   reasoned check and not a blind one. It also found that a caller who edits a read `Occ` in
   place keeps the old token's rounding, so the warning is judged by digits the new value never
   had. That is left as it is: only the warning is touched, and no caller in the tree does it.
+  `/code-review medium` on this commit found two, both fixed. A coarsely printed first site
+  (`1.`) hid a difference between two others, so every pair is now compared. The FullProf
+  writer said that rietx refuses any partial occupancy it wrote, and one under 0.5 % off reads
+  as full.
   Each new test was seen to fail with the code broken once (eight breaks in a copy of the tree).
   *Not generalised*: a recipe with no background block at all also holds four zero terms and
   says nothing; `read_recipe` always builds a capillary, though a recipe states no geometry
@@ -393,8 +398,8 @@ reading defaults.
 
   Judged after Yue's answers, in a second run: `FULLPROF_OCCUPANCY_UNEQUAL` and its suggestion
   **hold**; `_OCCUPANCY_REFUSED_FROM` was **weak** for a ground that claimed no difference passes
-  in silence. The row now says when one does (no `diagnostics=` list, a site built in code, a
-  largest ratio printed coarsely) and that no file on disk lies between 0.002 % and 0.5 %. Its
+  in silence. The row now says when one does (no `diagnostics=` list, a site built in code)
+  and that no file on disk lies between 0.002 % and 0.5 %. Its
   corrections to the help entry, the printed percentage and the skill copies are in the tree.
 
   *Judged by reading only: nothing was run. GSAS-II line numbers were checked in the 5.8.4 source. "WP" is `docs/wp/2006-readers-crystallography-gui-and-the-dead-surface.md`.*

@@ -2979,8 +2979,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The file states this setting exactly, in the other program's own terms, "
             "so that program computes the same pattern rietx does. rietx's own reader "
-            "of the format refuses that form, so the file does not open back in "
-            "rietx. Keep the rietx project as the record. A writer does this only "
+            "of the format does not read that form back. It refuses the file, or reads "
+            "an occupancy less than 0.5 % off as full. Keep the rietx project as the record. A writer does this only "
             "when called with strict=False, as the GUI's export does."
         ),
     ),

@@ -1229,7 +1229,7 @@ ROWS: tuple[Row, ...] = (
                   "strict=False (io/projects/export_loss.py) where the file states a "
                   "setting exactly in the other program's own terms (FullProf's "
                   "Occ = occ*m/M, manual p. 102; zero f', f'' under ITY = 2) that "
-                  "rietx's reader of that format refuses on the way in; "
+                  "rietx's reader of that format does not read back; "
                   "tests/test_export_loss.py; acts on nothing"),
         grounds=("The maintainer's ruling of 2026-12-17 (WP-2378), and the format's "
                  "own definition of the field."),
@@ -1286,8 +1286,8 @@ ROWS: tuple[Row, ...] = (
         grounds=('The arithmetic fact is exact, and it is raised only where a chosen origin '
                  'went untested.')),
     Row("FULLPROF_OCCUPANCY_UNEQUAL", "code", tier=1, ambiguity=3,
-        evidence=("arithmetic: fires where a site's Occ x M_general/M_site differs from the "
-                  "phase's largest by more than the two half units of the last printed digits "
+        evidence=("arithmetic: fires where a site's Occ x M_general/M_site lies below "
+                  "another site's by more than the two half units of the last printed digits "
                   "(fullprof._occ_rounding, "
                   "cif.CIF_PRINTED_ROUNDING's rule) and by less than _OCCUPANCY_REFUSED_FROM; "
                   'the phase is built full, as main built it in silence '
@@ -5945,8 +5945,8 @@ ROWS: tuple[Row, ...] = (
         grounds=("Between a rounding and an origin error the data cannot settle what an unequal "
                  "Occ means. A wrong value moves a phase between a refusal and "
                  "FULLPROF_OCCUPANCY_UNEQUAL, and both name the ratios. A caller passing "
-                 "diagnostics= is told of any site that differs from the largest ratio by more "
-                 "than the two printings allow; a site built in code states no printing and "
+                 "diagnostics= is told of any two sites that differ by more than their two "
+                 "printings allow; a site built in code states no printing and "
                  "raises nothing (ruled 2026-12-22, WP-2006)."),
         approved="2026-12-22"),
     Row("rietx.io.projects.fullprof._OCCUPANCY_RTOL", "constant", value=0.005),

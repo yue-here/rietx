@@ -1419,14 +1419,14 @@ def _binding_limit_silent() -> list:
     return _pcr_limits((7, 1.0, 10.0), (5, 4.9, 5.0))
 
 
-def _pcr_occ(occ: str) -> list:
-    """``to_structure``'s diagnostics for the four-site phase with Cr's ``Occ``
-    printed as ``occ``; ``0.50000`` is full."""
+def _pcr_occ(full: str, printed: str) -> list:
+    """``to_structure``'s diagnostics for the four-site phase with one site's
+    ``full`` columns printed as ``printed``."""
     from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
     from tests.test_projects_fullprof import _PHASE_SITES, _pcr, _phase
 
-    sites = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
-                                 f"0.31111  0.21111   {occ}", 1)
+    assert full in _PHASE_SITES
+    sites = _PHASE_SITES.replace(full, printed, 1)
     found: list = []
     with tempfile.TemporaryDirectory() as tmp:
         path = _pcr(pathlib.Path(tmp), "occ.pcr", _phase(atoms=sites))
@@ -1436,12 +1436,12 @@ def _pcr_occ(occ: str) -> list:
 
 def _occ_unequal_fires() -> list:
     """Cr 0.4 % below the other sites, printed to five decimals."""
-    return _pcr_occ("0.49800")
+    return _pcr_occ("0.31111  0.21111   0.50000", "0.31111  0.21111   0.49800")
 
 
 def _occ_unequal_silent() -> list:
-    """Cr one unit off in the last printed place, which is rounding."""
-    return _pcr_occ("0.49999")
+    """O2 one unit off in the last printed place, which is rounding."""
+    return _pcr_occ("0.36666  0.17777   1.00000", "0.36666  0.17777   0.99999")
 
 
 # ------------------------------------------------- a flight-time bank's ordinate
