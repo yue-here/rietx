@@ -198,7 +198,7 @@ def test_the_same_phases_are_silent_with_the_fix(build):
 def _supercell_child() -> rx.Phase:
     """Pbcm on k = (½, 0, ½): the child cell 2a, b, a+c states its metric through
     ``Phase.parent_cell``, whose strains are counted for the child's own group."""
-    from test_magnetic_supercell_carrier import HALF_A_HALF_C, _child, pbcm_parent
+    from tests.test_magnetic_supercell_carrier import HALF_A_HALF_C, _child, pbcm_parent
 
     child = _child(pbcm_parent(), HALF_A_HALF_C)
     assert child.parent_cell is not None
@@ -207,10 +207,9 @@ def _supercell_child() -> rx.Phase:
 
 def _with_modes() -> rx.Phase:
     """NaTaO₃ P4/mbm on one displacive mode, with a moment on Ta's site."""
-    from test_distortion_block import _phase
-
     from rietx.crystallography.magnetic.isotropy import candidates
     from rietx.crystallography.magnetic.supercell import magnetic_supercell
+    from tests.test_distortion_block import _phase
 
     nuclear = _phase()
     group = candidates("P 4/m b m", (0.0, 0.0, 0.0), (0, 0, 0)).candidates[0]
@@ -221,7 +220,7 @@ def _with_modes() -> rx.Phase:
 
 
 def _with_a_rigid_body() -> rx.Phase:
-    from test_rigid_body import body_from_atoms
+    from tests.test_rigid_body import body_from_atoms
 
     group = MagneticSymmetry(operations=["x,y,z,+1", "-x,-y,-z,+1"])
     carbons = [rx.Atom(label=f"A{i}", species="C", x=Parameter(value=0.2 + 0.07 * i),
