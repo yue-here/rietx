@@ -473,12 +473,18 @@ independent value.
   `SUGGEST_ABSORPTION_MAX` is tier 3 and off `UNAUDITED_BASELINE`. `comparison.md`'s NAC example still held
   the numbers from before #1383, so it was refreshed.
   *Measured.* § Ruled: the summary drops the count, for the time saved. § Measured: what the overlap cut
-  still decides, for the pick at six values of the cut. SUITE_PLACEHOLDER
+  still decides, for the pick at six values of the cut. Fast suite
+  (`-m "not slow"`, `.venv` cpython 3.12, `[dev]`, macOS arm64) on `8afccd030`, with main at `bc30dd5f6`
+  merged in: 19534 passed, 590 skipped, 31 xfailed. The branch's ten added or renamed tests take 3.1 s
+  together in that run. `tests/test_acceptance_nac.py`: 3 passed. `tests.reader_output`: unchanged, since it
+  prints `str(result)` and not `summary()`. `tests.audit_delta`: 0 new at `unaudited`. Vale: 0 errors.
   *Tests.* `test_summary_says_nothing_about_freeing_a_fixed_parameter` fails in all three modes on main's
   `refine.py`. `test_every_scored_parameter_is_in_exactly_one_list` fails when a list is emptied. The
   Pawley and Le Bail test of the count is replaced by the first, and the summary half of
   `test_predict_keeps_a_counts_banks_channel_width` is dropped.
-  *Review.* REVIEW_PLACEHOLDER
+  *Review.* `/code-review high --fix` changed nothing. It found this entry's blanks, now filled, and that a tie
+  with an absorbed twin is charged for two parameters where the data see one direction. The second is
+  declined here, because WP-2115 item 2 already holds it as an open question.
   *Generality.* The `generality-review` judge held `SUGGEST_ABSORPTION_MAX` at tier 3 and wrote the text the
   row carries: "The case for acting is slightly stronger, because the cut now hides nothing. The data do
   not choose 0.95." It found no trigger that sends the row to the maintainer. It held `SUGGEST_MIN_GAIN`
