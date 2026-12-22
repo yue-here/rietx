@@ -2356,15 +2356,18 @@ ROWS: tuple[Row, ...] = (
                   "carried from the raw counts where the intensities were scaled or had a "
                   "background subtracted")),
     Row("PATTERN_INTENSITY_SCALED", "code", tier=1, ambiguity=1,
-        evidence=('warning; seven send sites in six modules, one meaning: the stored values are y '
-                  '= c*s for a scale s the reader cannot establish. Six sites withhold sigma, so the '
+        evidence=('warning; eight send sites in seven modules, one meaning: the stored values are y '
+                  '= c*s for a scale s the reader cannot establish. Seven sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py:744-754 (neither y nor y*t whole numbers, or no counting time, '
                   'the Rigaku and Bruker RAW path), brml.py:321-333 (unit not counts), '
                   'uxd.py:210-222 (cps with no usable _STEPTIME), xrdml.py:305-324 (cps with no '
                   'counting time, or an unrecognised unit), gsas.py:1027-1040 (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
-                  "mean). The seventh, fullprof_ins0.py:242-251, reports a WinPLOTR header "
+                  'mean), hdf5.py _withhold_density_sigma (a flight-time signal stated as a '
+                  'density per us that is not a count over us alone, counts/us/uAh or 1/us, or '
+                  'holds a negative value: y*W is then not the count, #2328). '
+                  "The eighth, fullprof_ins0.py:242-251, reports a WinPLOTR header "
                   "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
                   "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
                   "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
@@ -2375,7 +2378,9 @@ ROWS: tuple[Row, ...] = (
                   'every COUNTS block of 3774 .uxd points integral (io/CLAUDE.md § σ; '
                   'tests/test_readers.py::test_the_declared_intensity_unit_is_a_claim_and_does_not_decide_sigma, '
                   '::test_the_real_v4_fixture_withholds_sigma_because_no_scale_verifies, '
-                  '::test_a_udf_with_scaled_intensities_withholds_sigma_and_says_so)'),
+                  '::test_a_udf_with_scaled_intensities_withholds_sigma_and_says_so; '
+                  'tests/test_reader_hdf5.py::test_a_density_that_is_not_a_count_over_us_alone_withholds_sigma, '
+                  '::test_a_density_with_a_negative_value_withholds_sigma)'),
         grounds=('The act is withholding a number that cannot be derived, never faking one; the '
                  "base site's decision rests on INTEGRAL_TOL, which has its own row.")),
     Row("PATTERN_NET_HAS_BACKGROUND", "code", tier=3, ambiguity=3,
@@ -2480,26 +2485,39 @@ ROWS: tuple[Row, ...] = (
                   "counts what the fit weighted by which rule")),
     Row("PATTERN_SIGMA_FROM_DENSITY", "code", tier=1, ambiguity=1,
         evidence=("info; the NeXus/HDF5 reader raises it on a flight-time scan whose "
-                  "signal states a count per µs (intensity_basis 'density') and whose "
-                  "NXdata group has no errors dataset, or one with no positive entry (hdf5.py read_hdf5, "
-                  "base.sigma_from_density). Such a channel holds N/W, so sigma is the "
+                  "signal states a count over µs and nothing else (intensity_basis "
+                  "'density', base.is_count_per_us), holds no negative value, and whose "
+                  "NXdata group has no errors dataset, or one with no positive entry, which "
+                  "the message names with what it held (hdf5.py read_hdf5, "
+                  "base.sigma_from_density). Any other density (counts/us/uAh, 1/us, a "
+                  "negative value) has sigma withheld with PATTERN_INTENSITY_SCALED. "
+                  "Such a channel holds N/W, so sigma is the "
                   "Poisson sigma of N = y*W divided by W, sqrt(max(y*W, 1))/W, the composition "
                   "base.sigma_from_scaled already makes for a rate (uxd's _2THETACPS). W is "
-                  "numpy.gradient of the flight times as read, the width the flight-time "
-                  "model multiplies a counts bank by (CompiledTOFModel.channel_width_factor): "
-                  "exact on a constant step, and on a logarithmic one off by (rho-1)^2/(8 rho) "
-                  "inside and about (rho-1)/4 at the two end channels, rho = 1 + dt/t, both "
-                  "pinned in closed form. No threshold. Before it the Poisson fallback sqrt(y) "
-                  "was sqrt(W) too large (2.0 on a 4 us bank). "
+                  "numpy.gradient of the file's finite flight times (base.channel_widths, "
+                  "taken before a row with a NaN intensity is dropped), the width the "
+                  "flight-time model multiplies a counts bank by "
+                  "(CompiledTOFModel.channel_width_factor): exact on a constant step, and on "
+                  "a logarithmic one W is off by (rho-1)^2/(4 rho) inside and about (rho-1)/2 "
+                  "at the two end channels, so sigma by (rho-1)^2/(8 rho) and about "
+                  "(rho-1)/4, rho = 1 + dt/t, both pinned in closed form. No threshold. This "
+                  "reader refused every flight-time axis before #2328, so no earlier sigma "
+                  "is replaced; the Poisson fallback sqrt(y) would be sqrt(W) too large (2.0 "
+                  "on a 4 us bank). "
                   "tests/test_reader_hdf5.py::test_a_stated_density_on_a_constant_step_takes_the_counts_sigma, "
                   "::test_a_stated_density_on_a_log_binned_bank_is_within_the_gradients_error, "
-                  "::test_a_density_with_errors_or_a_stated_count_takes_no_derived_sigma"),
+                  "::test_a_density_with_errors_or_a_stated_count_takes_no_derived_sigma, "
+                  "::test_a_row_with_no_intensity_leaves_its_neighbours_widths"),
         grounds=("Arithmetic on a declared unit: a count per µs times the channel's width "
                  "is the count, and a count's sigma is Poisson (Larson & Von Dreele 2004, "
-                 "GSAS manual LAUR 86-748, p. 127, for the normalisation). No competent "
-                 "refiner would weight a stated count density by the root of the density; "
-                 "the one who reads the unit as wrong is answered by the suggestion "
-                 "(Rule 1, first kind, recorded by the code)."),
+                 "GSAS manual LAUR 86-748, p. 127, for the normalisation). The dissenter "
+                 "is a refiner whose signal was also divided by a charge or a monitor "
+                 "(or a vanadium spectrum) under the same count-per-µs label: there y*W "
+                 "is not the count and this sigma is off by the root of that factor. A "
+                 "unit that names the division (counts/us/uAh) or no count (1/us), and a "
+                 "negative value, withhold sigma (PATTERN_INTENSITY_SCALED); where the "
+                 "label hides it, the file states nothing else and the suggestion names "
+                 "the way out (Rule 1, first kind, recorded by the code)."),
         response="info",
         responds=("note that sigma was derived from the stated unit and the channel "
                   "spacing; if the channels hold counts, set intensity_basis to 'counts' "
@@ -10510,10 +10528,11 @@ ROWS: tuple[Row, ...] = (
                   "and both of its values, with what tells them apart (whether the export "
                   "multiplied by the bin width); ranks neither, the answer being how the "
                   "bank was reduced, and moves nothing")),
-    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=7,
-        evidence=('seven sites, all the same advice: export the scan in counts, or supply the esds '
+    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=8,
+        evidence=('eight sites, all the same advice: export the scan in counts, or supply the esds '
                   '(base.py:753, brml.py:332, gsas.py:1040, uxd.py:219, xrdml.py:311, 324; '
-                  'fullprof_ins0.py:251 reads the original file). Each '
+                  'fullprof_ins0.py:251 reads the original file; hdf5.py '
+                  '_withhold_density_sigma names the errors dataset or pattern.sigma). Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_NET_HAS_BACKGROUND.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

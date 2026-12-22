@@ -723,6 +723,10 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
     return stated or None
 
 
+#: A microsecond, however a unit text spells it, matched on
+#: :func:`_unit_text`'s normalised form (``µs``, ``μs`` → ``us``): ``us``,
+#: ``usec``, ``microsec``, ``microsecond(s)``, ``micro-second``.
+_US = r"(?:u|micro[-\s]?)s(?:ec(?:onds?|s)?)?\b"
 #: A stated y unit that is a count **per unit flight time**: the file has
 #: already divided by the channel width and the flight-time forward model owes
 #: it no factor of W (``schemas.pattern.PatternData.intensity_basis``).  The
@@ -730,16 +734,38 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
 #: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Both of
 #: those divide by a **scalar** (an integrated proton charge, a counting time),
 #: which is exactly degenerate with the phase scale; only a division by the
-#: channel's own width has a shape in flight time.
+#: channel's own width has a shape in flight time.  The µs is a denominator by
+#: ``per`` or ``/`` (bracketed or not), by a power of −1 (``us^-1``,
+#: ``us**-1``, ``µs⁻¹``), or by ``·`` after a count.
 _DENSITY_UNIT_RE = re.compile(
-    r"(?:per|/)\s*(?:micro[-\s]*sec|µs|us\b|usec)"
-    r"|counts?\s*·\s*(?:µs|us\b)"
-    r"|\b(?:µs|us)\s*\^?\s*-1\b", re.I)
-
+    rf"(?:\bper|/)\s*\(?\s*{_US}"
+    rf"|\b{_US}\s*\)?\s*\^?\s*-\s*1\b"
+    rf"|counts?\s*·\s*{_US}")
+#: A µs the pattern above did not read as a denominator (``counts us``,
+#: ``counts (us)``), or another flight-time unit (``counts/ms``,
+#: ``counts/ns``): a time word the reading does not understand, so the basis
+#: is left undetermined rather than read as a count per channel.
+_TIME_WORD_RE = re.compile(
+    rf"\b{_US}|\b(?:[mnp]s|[mnp]secs?|(?:milli|nano|pico)[-\s]?sec\w*)\b")
 #: …and one that is a count per channel, however else it is normalised.  Read
 #: after :data:`_DENSITY_UNIT_RE`, so "Counts per microsecond" is a density and
 #: "Counts per microAmp.hour" is a count.
-_COUNTS_UNIT_RE = re.compile(r"\bcounts?\b", re.I)
+_COUNTS_UNIT_RE = re.compile(r"\bcounts?\b")
+#: A unit that is a count over µs **and nothing else** (``counts/us``,
+#: ``counts per (microsecond)``, ``counts us^-1``): the one density whose y·W
+#: is the count, so the one whose σ :func:`sigma_from_density` derives.
+_COUNT_PER_US_RE = re.compile(
+    rf"counts?\s*(?:(?:per|/)\s*(?:\(\s*{_US}\s*\)|{_US})"
+    rf"|[\s·.*]*(?:\(\s*{_US}\s*\)|{_US})\s*\^?\s*-\s*1)")
+
+
+def _unit_text(unit: str) -> str:
+    """``unit`` lower-cased with its spellings folded to one: the micro sign
+    and Greek mu to ``u``, a superscript or Unicode minus one to ``^-1``,
+    ``**`` to ``^``, runs of white space to one space."""
+    t = unit.lower().replace("µ", "u").replace("μ", "u")
+    t = t.replace("⁻¹", "^-1").replace("−", "-").replace("**", "^")
+    return re.sub(r"\s+", " ", t).strip()
 
 
 def basis_from_unit(unit: str) -> IntensityBasis | None:
@@ -748,14 +774,26 @@ def basis_from_unit(unit: str) -> IntensityBasis | None:
     One reading for every reader that has a unit to read: ``xy``'s y-axis
     unit line and an ``hdf5`` signal's ``@units`` (``io/CLAUDE.md`` § The
     intensity basis is never inferred).  A count per unit flight time is a
-    density; any other count is a count per channel, however else it is
-    normalised; a unit naming neither leaves the basis undetermined.
+    density; a unit with a time word this reading does not understand (a µs
+    that is not a denominator, a ms or ns) is undetermined; any other count is
+    a count per channel, however else it is normalised; a unit naming neither
+    leaves the basis undetermined.
     """
-    if _DENSITY_UNIT_RE.search(unit):
+    t = _unit_text(unit)
+    if _DENSITY_UNIT_RE.search(t):
         return "density"
-    if _COUNTS_UNIT_RE.search(unit):
+    if _TIME_WORD_RE.search(t):
+        return None
+    if _COUNTS_UNIT_RE.search(t):
         return "counts"
     return None
+
+
+def is_count_per_us(unit: str) -> bool:
+    """Whether ``unit`` is a count over µs and nothing else, the one density
+    whose y·W is a count: ``counts/us/uAh`` divides by a charge too and
+    ``1/us`` names no count, so neither is."""
+    return _COUNT_PER_US_RE.fullmatch(_unit_text(unit)) is not None
 
 
 #: The header line of an APS 11-BM file, ``# Temp (K) =              6.778``.
@@ -880,9 +918,25 @@ def sigma_from_cps(intensity: Any, count_time_s: float) -> np.ndarray:
     return sigma_from_scaled(intensity, 1.0 / count_time_s)
 
 
+def channel_widths(tof: Any, every: Any = None) -> np.ndarray:
+    """W at each flight time of ``tof``: ``numpy.gradient`` over every finite
+    flight time of ``every`` (``tof`` itself by default), ascending and each
+    once, the spacing ``CompiledTOFModel.channel_width_factor`` takes.
+
+    ``every`` is the file's column before rows were dropped, so a channel the
+    reader drops for a NaN *intensity* leaves its neighbours' widths as the
+    file spaced them; a channel with no flight time has no place and is not
+    in it.  ``tof`` must be among ``every``'s finite values, at least two."""
+    t = np.asarray(tof, dtype=np.float64)
+    pool = t if every is None else np.asarray(every, dtype=np.float64)
+    grid = np.unique(pool[np.isfinite(pool)])
+    return np.gradient(grid)[np.searchsorted(grid, t)]
+
+
 def sigma_from_density(tof: Any, intensity: Any, declared: str, *,
                        path: str | Path,
                        diagnostics: list[Diagnostic] | None = None,
+                       every: Any = None, errors: Any = None,
                        ) -> np.ndarray | None:
     """σ for a flight-time pattern whose **stated** unit is a count per µs.
 
@@ -891,41 +945,52 @@ def sigma_from_density(tof: Any, intensity: Any, declared: str, *,
     System*, Los Alamos National Laboratory Report LAUR 86-748, p. 127), so
     the counted quantity is y·W and σ is :func:`sigma_from_scaled` at the
     scale 1/W: √max(y·W, 1)/W.  The precedent is ``uxd``'s ``_2THETACPS``,
-    where a declared rate sets σ through the step time.  The stated unit
-    governs σ as it governs ``intensity_basis`` (:func:`basis_from_unit`), so
-    a declared density never takes :func:`sigma_by_arithmetic`'s
-    whole-numbers-are-counts tier; a count or no unit still does.
+    where a declared rate sets σ through the step time.  The caller derives
+    it only where y·W is a count: the unit is a count over µs and nothing
+    else (:func:`is_count_per_us`) and no value is negative.
 
-    W is the forward model's: ``numpy.gradient`` of the flight times,
-    ``CompiledTOFModel.channel_width_factor``'s widths, exact on a constant
-    step and a centred estimate on a varying one, one-sided at the two end
-    channels.  So ``tof`` is the abscissa :func:`ascending` returns, never
-    the file's raw column: a NaN flight time would spoil its neighbours'
-    widths and a repeated point would halve them.  The file states no width,
-    so the reader says what it derived (``PATTERN_SIGMA_FROM_DENSITY``).
+    W is :func:`channel_widths`: ``numpy.gradient`` of the flight times, the
+    forward model's widths, exact on a constant step and a centred estimate on
+    a varying one, one-sided at the two end channels.  So ``tof`` is the
+    abscissa :func:`ascending` returns, never the file's raw column: a
+    repeated point would halve the widths.  ``every`` is the file's column, so
+    a row dropped for a NaN intensity leaves its neighbours' widths as the
+    file spaced them.  The file states no width, so the reader says what it
+    derived (``PATTERN_SIGMA_FROM_DENSITY``), and whether the file had no
+    errors dataset or one with no positive entry (``errors``, as read).
     ``None`` for fewer than two points, which :func:`pattern_data` refuses.
     """
     t = np.asarray(tof, dtype=np.float64)
     y = np.asarray(intensity, dtype=np.float64)
     if t.size < 2:
         return None
-    width = np.gradient(t)
+    width = channel_widths(t, every)
     sigma = sigma_from_scaled(y, 1.0 / width)
     if diagnostics is not None:
         # equal as printed is one width, as TOF_CHANNEL_WIDTH_APPLIED says it
         lo, hi = f"{float(width.min()):.6g}", f"{float(width.max()):.6g}"
         span = f"{lo} µs in every channel" if lo == hi else f"{lo} to {hi} µs"
+        varying = ("" if lo == hi else
+                   " On a varying step W is a centred estimate, one-sided at "
+                   "the two end channels.")
+        if errors is None:
+            had = "has no errors dataset"
+        else:
+            e = np.asarray(errors, dtype=np.float64)
+            n_zero, n_neg = int((e == 0).sum()), int((e < 0).sum())
+            what = " and ".join(([f"{n_zero} zero"] if n_zero else [])
+                                + ([f"{n_neg} negative"] if n_neg else []))
+            had = (f"its errors dataset has no positive entry ({what}), which "
+                   "states no weight, so it was not read")
         diagnostics.append(Diagnostic(
             level="info", code="PATTERN_SIGMA_FROM_DENSITY",
             message=(f"{Path(path).name} states its intensity unit as "
-                     f"{declared!r}, a count per µs, and supplies no esds. Each "
+                     f"{declared!r}, a count per µs, and {had}. Each "
                      "channel holds its count N divided by its width W, so σ was "
                      "set to √max(y·W, 1)/W, the Poisson σ of N = y·W. The file "
                      "states no width: W is the spacing of the channel centres "
-                     "(numpy.gradient of the flight times, the width the "
-                     f"flight-time model uses), {span}. "
-                     "It is exact on a constant step, and on a varying one a "
-                     "centred estimate, one-sided at the two end channels."),
+                     "(numpy.gradient of the file's finite flight times, as the "
+                     f"flight-time model takes it), {span}.{varying}"),
             where=["sigma"],
             suggestion=("If the channels hold counts and only the unit says per "
                         "µs, set pattern.intensity_basis to 'counts' and "

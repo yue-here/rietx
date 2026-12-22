@@ -621,6 +621,9 @@ def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
     ("counts/us", "density"), ("counts per microsecond", "density"),
     ("counts/µs", "density"), ("counts/usec", "density"),
     ("counts per micro-second", "density"), ("counts us^-1", "density"),
+    ("counts/(us)", "density"), ("counts per (microsecond)", "density"),
+    ("counts microsecond^-1", "density"), ("counts µs⁻¹", "density"),
+    ("counts.us**-1", "density"),
     ("Counts per microAmp.hour", "counts")])
 def test_a_stated_signal_unit_sets_the_basis(units, basis, tmp_path):
     """The signal's ``@units`` is read as ``xy``'s y unit is
@@ -682,6 +685,8 @@ def test_a_stated_density_on_a_constant_step_takes_the_counts_sigma(rounded,
     assert np.median(np.sqrt(np.maximum(y, 1.0)) / true) == pytest.approx(2.0)
     assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
     assert "4 µs in every channel" in found[0].message
+    assert "has no errors dataset" in found[0].message
+    assert "centred estimate" not in found[0].message
 
 
 @pytest.mark.parametrize("ratio", [1.001, 1.004])
@@ -713,6 +718,7 @@ def test_a_stated_density_on_a_log_binned_bank_is_within_the_gradients_error(
     np.testing.assert_allclose(before[ok], np.sqrt(w[ok]), rtol=1e-12)
     assert w[-1] / w[0] > 1.4
     assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
+    assert "On a varying step W is a centred estimate" in found[0].message
 
 
 def test_a_density_with_errors_or_a_stated_count_takes_no_derived_sigma(tmp_path):
@@ -740,7 +746,8 @@ def test_a_density_whose_errors_dataset_has_no_positive_entry_takes_the_derived_
     stated count per µs takes the derived σ and says so, where it had the
     Poisson fallback √max(y, 1), 2× too large on a 4 µs step.  An errors
     dataset with one positive entry is still the file's σ (the negative arm
-    above)."""
+    above).  The message says it was such a dataset, and what it held, where
+    a file with none says it has none."""
     c, w, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
     esd = np.zeros_like(y) if errors == "zeros" else np.full_like(y, -1.0)
     pat, found = _read(write_nexus(tmp_path / "z.nxs", c, y, errors=esd,
@@ -751,6 +758,67 @@ def test_a_density_whose_errors_dataset_has_no_positive_entry_takes_the_derived_
                                atol=1e-12)
     assert [d.code for d in found] == ["PATTERN_SIGMA_FROM_DENSITY"]
     assert "4 µs in every channel" in found[0].message
+    held = f"{c.size} zero" if errors == "zeros" else f"{c.size} negative"
+    assert f"its errors dataset has no positive entry ({held})" in found[0].message
+    assert "has no errors dataset" not in found[0].message
+
+
+def test_a_row_with_no_intensity_leaves_its_neighbours_widths(tmp_path):
+    """Positive arm (#2328 round 1, item 4): W is the spacing of the file's
+    finite flight times, taken before a row with a NaN intensity is dropped,
+    so its two neighbours keep the 4 µs the file spaced them at, where the
+    spacing of the rows left gave them 6 µs and a σ about 18 % low.  The
+    message then gives one width and no varying-step sentence."""
+    c, w, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    holed = y.copy()
+    holed[1000] = np.nan
+    pat, found = _read(write_nexus(tmp_path / "nan.nxs", c, holed,
+                                   axis_name="tof", axis_units="us",
+                                   signal_units="counts/us"))
+    keep = np.arange(c.size) != 1000
+    true = np.sqrt(np.maximum(y[keep] * w[keep], 1.0)) / w[keep]
+    np.testing.assert_allclose(np.asarray(pat.sigma) / true, 1.0, rtol=0,
+                               atol=1e-12)
+    assert [d.code for d in found] == ["PATTERN_ROWS_DROPPED",
+                                       "PATTERN_SIGMA_FROM_DENSITY"]
+    assert "4 µs in every channel" in found[1].message
+    assert "centred estimate" not in found[1].message
+
+
+@pytest.mark.parametrize("units", ["counts/us/uAh", "1/us"])
+def test_a_density_that_is_not_a_count_over_us_alone_withholds_sigma(units,
+                                                                     tmp_path):
+    """Positive arm (#2328 round 1, item 3): y·W is a count only where the
+    unit is a count over µs and nothing else.  ``counts/us/uAh`` was also
+    divided by a charge Q, so the count is y·W·Q, and ``1/us`` names no count;
+    both keep the ``'density'`` basis and withhold σ with
+    ``PATTERN_INTENSITY_SCALED``, whole numbers or not."""
+    c, _, n, _ = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    pat, found = _read(write_nexus(tmp_path / "q.nxs", c, n, axis_name="tof",
+                                   axis_units="us", signal_units=units))
+    assert pat.intensity_basis == "density" and pat.sigma is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED"]
+    assert found[0].where == ["sigma"]
+    assert f"{units!r}" in found[0].message
+    assert "not a count over µs alone" in found[0].message
+
+
+def test_a_density_with_a_negative_value_withholds_sigma(tmp_path):
+    """Positive arm (#2328 round 1, item 3): a background subtraction can
+    leave a count per µs below zero, which no count over a width can be, so
+    σ is withheld (``PATTERN_INTENSITY_SCALED``) and ``read_pattern``'s
+    ``PATTERN_INTENSITY_NOT_COUNTS`` counts the points, where the derived σ
+    gave each negative channel σ = 0.25 and neither code fired."""
+    c, _, _, y = _density_bank(np.arange(6000.0, 6000.0 + 4.0 * 2001, 4.0))
+    shifted = y - np.median(y)
+    pat, found = _read(write_nexus(tmp_path / "bg.nxs", c, shifted,
+                                   axis_name="tof", axis_units="us",
+                                   signal_units="counts/us"))
+    assert pat.intensity_basis == "density" and pat.sigma is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_INTENSITY_NOT_COUNTS"]
+    n_neg = int((shifted < 0).sum())
+    assert f"{n_neg} of its {c.size} values are negative" in found[0].message
 
 
 def test_a_density_takes_its_widths_from_the_axis_as_read(tmp_path):
@@ -777,6 +845,23 @@ def test_a_density_takes_its_widths_from_the_axis_as_read(tmp_path):
     assert np.isfinite(holed.sigma).all()
     assert [d.code for d in found] == ["PATTERN_ROWS_DROPPED",
                                        "PATTERN_SIGMA_FROM_DENSITY"]
+
+
+@pytest.mark.parametrize("units", ["counts us", "counts (us)", "counts/ms",
+                                   "counts/ns", "counts per millisecond"])
+def test_a_time_word_the_reading_does_not_understand_leaves_the_basis_unknown(
+        units, tmp_path):
+    """Positive arm (#2328 round 1, item 2): a unit with a µs that is not a
+    denominator, or a count per another unit of time, was read as a count
+    per channel through ``counts``.  It is undetermined now: the warning
+    fires and a fit stops until the caller declares the basis."""
+    _, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block[0], axis_name="tof",
+                       axis_units="us", signal_units=units)
+    pat, found = _read(path)
+    assert pat.intensity_basis is None
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_BASIS_UNKNOWN"]
+    assert repr(units) in found[0].message
 
 
 def test_a_signal_unit_naming_neither_leaves_the_basis_unknown(tmp_path):
@@ -831,13 +916,74 @@ def test_a_flight_time_reel_reads_by_scan_against_its_temperatures(tmp_path):
     assert [s.temperature_k for s in list_scans(path)] == [10.0, 20.0, 30.0]
 
 
-def test_a_flight_time_on_both_dimensions_is_a_map_and_refused(tmp_path):
+@pytest.mark.parametrize("name", ["delay", "time"])
+def test_a_2theta_reel_against_a_series_in_microseconds_reads_one_pattern_per_step(
+        name, tmp_path):
+    """Positive arm (#2328 round 1, item 1): a declared 2θ axis is the
+    abscissa whatever unit the other axis has, as on ``main``, so a
+    time-resolved reel at one wavelength reads one pattern per delay; the
+    same file with the delay in ``ms`` read so already."""
+    tt, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "d.nxs", tt, block,
+                       series=(name, [1.0, 2.0, 3.0], "us"))
+    pat, found = _read(path, scan=1)
+    assert pat.axis == "two_theta" and pat.intensity == list(block[1])
+    assert pat.two_theta == pytest.approx(list(tt)) and found == []
+    assert [s.axis for s in list_scans(path)] == [None] * 3
+
+
+def test_a_2theta_axis_beside_a_named_flight_time_reads_as_2theta(tmp_path):
+    """A declared 2θ axis wins over a ``tof`` name too (the reading ``main``
+    gives): a slice at one flight time and one path length is at one
+    wavelength, so each row is a pattern against 2θ."""
     _, block = reel(n_scans=3)
     path = write_nexus(tmp_path / "m.nxs", _TOF, block, axis_name="tof",
                        axis_units="us", series=("two_theta", [30.0, 60.0, 90.0],
                                                 "degrees"))
-    with pytest.raises(ValueError, match="two-axis map"):
+    pat, _ = _read(path, scan=0)
+    assert pat.axis == "two_theta" and pat.two_theta == [30.0, 60.0, 90.0]
+    assert pat.intensity == list(block[:, 0])
+
+
+def test_a_named_flight_time_wins_over_a_time_series_in_microseconds(tmp_path):
+    """Positive arm (#2328 round 1, item 1): ``tof [us]`` against
+    ``time [us]`` reads ``tof`` as the abscissa and ``time`` as the series."""
+    _, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "t.nxs", _TOF, block, axis_name="tof",
+                       axis_units="us", signal_units="counts",
+                       series=("time", [1.0, 2.0, 3.0], "us"))
+    pat, found = _read(path, scan=2)
+    assert pat.axis == "tof" and pat.tof == list(_TOF)
+    assert pat.intensity == list(block[2]) and found == []
+
+
+@pytest.mark.parametrize("axis_name,series", [("time", "delay"),
+                                              ("tof", "time_of_flight")])
+def test_two_flight_times_of_one_kind_are_a_map_and_refused(axis_name, series,
+                                                            tmp_path):
+    """Two axes that are each a flight time by their unit alone, or each by
+    name, leave the abscissa open, and the reader does not choose."""
+    _, block = reel(n_scans=3)
+    path = write_nexus(tmp_path / "m.nxs", _TOF, block, axis_name=axis_name,
+                       axis_units="us", series=(series, [1.0, 2.0, 3.0], "us"))
+    with pytest.raises(ValueError, match="a flight time on both dimensions"):
         rx.read_pattern(path, scan=0)
+
+
+def test_a_flight_time_reel_is_listed_in_microseconds(tmp_path):
+    """Positive arm (#2328 round 1, item 5): ``list_scans`` sets
+    ``ScanInfo.axis`` to ``"tof"``, so the refusal with no ``scan=`` and the
+    GUI's picker give the range in µs, where they gave
+    ``2000–1.8e+04°, step 4°``."""
+    tof = 2000.0 + 4.0 * np.arange(4001)
+    rows = np.tile(np.linspace(100.0, 200.0, tof.size), (3, 1))
+    path = write_nexus(tmp_path / "r.nxs", tof, rows, axis_name="tof",
+                       axis_units="us", signal_units="counts")
+    assert [s.axis for s in list_scans(path)] == ["tof"] * 3
+    with pytest.raises(ScanNotChosen) as refusal:
+        rx.read_pattern(path)
+    message = str(refusal.value)
+    assert "2000–18000 µs" in message and "°" not in message
 
 
 def test_a_found_flight_time_is_refused_only_a_declared_one_reads(tmp_path):
