@@ -636,7 +636,7 @@ def _x_dim(f: Any, by_dim: dict[int, str], ndim: int, *, path: Path,
         raise ValueError(
             f"{path.name}: {gname} declares {shown}, a flight time on both "
             "dimensions, so its signal is a two-axis map, not a reel of powder "
-            "patterns")
+            "patterns. Export each pattern against one flight-time axis.")
     if tof and len(candidates) == 1:
         return tof[0]
     named = [d for d, (_, other) in kinds.items() if other is not None]
@@ -1143,8 +1143,8 @@ def _withhold_density_sigma(p: Path, units: str, negative: int, n: int,
         message=(f"{p.name} states its intensity unit as {units!r}, a density "
                  f"per µs of flight time, {why}. So y·W, with W the channel "
                  "width, is not the count, and no σ was derived. A fit then "
-                 "weights each point by √max(y, 1), which is not the error of "
-                 "these values."),
+                 "takes σ = √max(y, 1), which is not the error of these "
+                 "values."),
         where=["sigma"],
         suggestion=("Export the signal in counts, with nothing subtracted, or "
                     "supply the esds: write them to the NXdata group's errors "
