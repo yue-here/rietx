@@ -1,6 +1,6 @@
 # WP-2413 — the merge path at agent volume
 
-Milestone: unscheduled · Status: 🔄 2026-12-22
+Milestone: unscheduled · Status: 🔄 2026-12-22 — paused for a handover; the slow gate measured bar the nightlies, a stacked-merge trial in the ghostshift skill
 Depends on: —
 Priority: P2 2026-12-22 — the merge path now limits how fast finished work reaches `main`
 
@@ -65,9 +65,14 @@ Cutting the CI matrix: CI is free on a public repository and its jobs run in par
 
 ## Handover log
 
-- **2026-12-22** — Filed with the practice recorded (`edab12bb0`). Paused at the maintainer's
-  request for a handover, with tasks 2 and 3 in flight. Working files are kept in
-  `~/.cache/ghostshift/rietx/wp2413/` (outside the repo, this machine only).
+- **2026-12-22** — How teams that merge thousands of agent PRs test and merge is now on
+  record, beside rietx's own numbers. The first measurement refutes half of the obvious fix.
+  The whole slow test suite does catch real defects, so it should not simply move after
+  merging. But the copy a reviewer runs before each merge has caught none in about 70 runs,
+  while a moved `main` threw away at least 19 of them. A trial that merges ready PRs as one
+  tested batch is now in the shift skill, and no shift has run it yet. Paused here at the
+  maintainer's request. The WP was filed with the practice in `edab12bb0`, and working files
+  are kept in `~/.cache/ghostshift/rietx/wp2413/` (outside the repo, this machine only).
   - **Task 2, the slow gate** (an Opus agent over every shift log and `git grep -i slow --
     docs/wp`; full tables in `wp2413-slow/report.md` there). About 70 reviewer slow gates are
     logged. Failures by class: a defect the change brought in, 0; a red already on `main`,
