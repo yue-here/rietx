@@ -498,6 +498,7 @@ def test_the_judged_grid_runs_out_to_the_stated_ends(tmp_path):
     ("start_X 1000 finish_X 30000 prm q = Get(start_X);", "", (1000.0, 30000.0)),
     # stated, and not known here
     ("start_X LO finish_X 30000", "macro LO { 1000 }\n", (None, 30000.0)),
+    ("start_X @ finish_X 30000", "", (None, 30000.0)),
     ("start_X 5000 finish_X 30000 Window", "macro Window { start_X 1000 }\n",
      (None, 30000.0)),
     ("start_X = If(1, 1000, 2); finish_X 30000", "", (None, 30000.0)),

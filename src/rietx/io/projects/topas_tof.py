@@ -487,7 +487,8 @@ def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
     text = re.sub(r"\bGet\s*\([^)]*\)", " ", text)       # read there, not stated
     for m in re.finditer(rf"\b{keyword}\b", text):
         stated = re.match(
-            r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s*)?(?:=(?P<eq>[^;]*);"
+            r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X)[A-Za-z_]\w*\s*)?"
+            r"(?:=(?P<eq>[^;]*);"
             r"|(?<=\s)(?P<num>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))",
             text[m.end():])
         out.append(math.nan if stated is None else float(stated["num"])
