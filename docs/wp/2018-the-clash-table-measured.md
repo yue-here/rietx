@@ -883,7 +883,7 @@ of 2026-12-09 gives each answer's grounds.
    suggestion to stop telling an LM fit to switch to LM; (c) put an infeasible start back on
    the isotropic ray (as `seed_stephens` does for a zero block, and as the `*_seeded` arms show
    holds the cone), which changes a caller's starting values and so is a default flip?
-   *Answer.* Settled by Claude (2026-11-16): a clash, and (b) the suggestion is fixed. Ruled by the maintainer (2026-11-17): (c) the start moves onto the isotropic ray, and the move is recorded.
+   *Answer.* Settled by Claude (2026-11-16): a clash, and (b) the suggestion is fixed. Ruled by the maintainer (2026-11-17): (c) the start moves onto the isotropic ray, and the move is recorded. The ruling names no magnitude on that ray; that part is settled by Claude (2026-12-22, handover log).
 8. **C2.** On the trace the hold acts inside the interval's refits and narrows the upper end
    by 0.56 esd (14 % of the width), and that end sits on a step the hold made rather than a
    crossing of the cut. On cpd-1a's corundum (1.15 wt % weighed) no refit holds anything
@@ -1005,6 +1005,24 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 - `docs/milestones/generality.md`, the plan review's clash-table requirement.
 
 ## Handover log
+
+- **2026-12-22** (decision funnel, PR #2468, a ghostshift runner, docs only) — Where a caller's impossible
+  anisotropic-strain start is moved to is settled as PR #2269 builds it: the stage's own
+  `strain_seed`, and `STRAIN_SEED_PPM` (1000 ppm) where the stage names none. The PR still waits
+  on Yue's dated approval of its audit row.
+  - **Settled by Claude under DESIGN-RULES Rule 5 *Convention***: the same seed already serves a
+    block that starts at zero. A blind `decision-check` agent picked the same, a clear call.
+    What decides it: an isotropic magnitude can be close to nothing (brucite's fitted isotropic
+    strain is 0.35 ppm, `_audit.py`), and there the width's square root has unbounded slope. Alternatives: that
+    magnitude; the nearest allowed point and a refusal, both excluded by the 2026-11-17 ruling.
+  - *Not settled here:* the row `StageResult.strain_start_moved` is a tier-3 action, so
+    `CONTRIBUTING.md` § A heuristic needs its tier keeps its date for Yue. The 2026-11-17 ruling
+    covers the move and names no magnitude.
+  - *For #2269 before it merges.* The row's grounds call it the ruling of exactly this action;
+    they should say that Claude settled the magnitude. The `STRAIN_SEED_PPM` row and comment
+    describe an all-zero block only, and should name this second use. The brucite result (0 of 43
+    reflections at a negative variance, 19 before) used the plan's 800 ppm stage seed; the
+    1000 ppm fallback is tested on a synthetic case alone.
 
 - **2026-12-22** — #2270 (Q8, the profile interval's refits), approved by Yue, lands in the
   stack on PR #2410.
