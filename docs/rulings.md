@@ -213,10 +213,10 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
-- **2026-12-22, Yue.** Blind checks and code reviews stay on every kind of change: "I lean to
-  a". Recount what they change at each model update. A blind pick that differs is settled "by
-  reason" (2026-12-04, funnel step 3). Source: [WP-2413](wp/2413-the-merge-path-at-agent-volume.md),
-  [WP-2238](wp/2238-the-decision-funnel.md).
+- **2026-12-22, Yue.** Blind checks and code reviews stay as they are: "I lean to a".
+  Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
+  A blind pick that differs is settled "by reason" (2026-12-04, step 3,
+  [WP-2238](wp/2238-the-decision-funnel.md)).
 - **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
   folder rulebook: "Leave it". The question re-opens only on new evidence about how a moved
   rule reaches a subagent. Source:
