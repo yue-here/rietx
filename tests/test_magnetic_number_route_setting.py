@@ -707,6 +707,27 @@ def test_the_topas_writer_refuses_the_nine_in_either_setting(bns, transform, tmp
                       message) == number_route
 
 
+@pytest.mark.parametrize("bns", sorted(set(AXES_EXCHANGED) - {"27.80", "16.3"}))
+def test_the_measured_sentence_names_the_keyword_and_the_phase_its_own_number(
+        bns, tmp_path):
+    """The sentence that reports what was measured, for 27.80 and 16.3, names
+    the keyword alone.  A phase in any of the other seven is told its own
+    number in the opening clause, and the measured sentence never reads as a
+    measurement of that number (Yue, #2315 round 2: a phase in 32.137 was told
+    TOPAS 6 builds the published setting from `mag_space_group 32.137`)."""
+    from rietx.io.projects.topas import _GroupIdentityRefusal, write_topas_inp
+
+    with pytest.raises(_GroupIdentityRefusal) as caught:
+        write_topas_inp(rx.Structure(phases=[_magnetic_phase(bns, None)]),
+                        tmp_path / "m.inp", p1_expand=False)
+    message = str(caught.value)
+    opening, _, rest = message.partition("For 27.80 and 16.3, ")
+    assert f"`mag_space_group {bns}`" in opening
+    assert rest.startswith("TOPAS 6 builds the published setting from "
+                           "`mag_space_group` (measured, rietx #2322)")
+    assert f"`mag_space_group {bns}`" not in rest.split("for the other seven")[0]
+
+
 @pytest.mark.parametrize("bns, transform", _settings())
 def test_p1_expand_auto_writes_the_nine_in_p1_and_reads_every_moment_back(
         bns, transform, tmp_path):

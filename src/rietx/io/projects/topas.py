@@ -4850,13 +4850,14 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
         # the phase in P 1 instead.
         symbol, _, pair, published, database = lists
         raise _GroupIdentityRefusal(
-            f"{where}: its magnetic group is BNS {number} ({symbol}), one of "
+            f"{where}: its magnetic group is BNS {number} ({symbol}), which a "
+            f"TOPAS file states as `mag_space_group {number}`, one of "
             f"nine numbers that name two settings (the published reference "
             f"setting: {'; '.join(published)}; spglib's database setting, the "
             f"published one with {pair} exchanged: {'; '.join(database)}; the "
             f"centring translations are the same in both). For 27.80 and "
             f"16.3, TOPAS 6 builds the published setting from "
-            f"`mag_space_group {number}` (measured, rietx #2322), while "
+            f"`mag_space_group` (measured, rietx #2322), while "
             f"`magnetic_group` here returns the database's; for the other seven "
             f"numbers which setting TOPAS builds is not measured. A moment on "
             f"the crystal axes is a different "
