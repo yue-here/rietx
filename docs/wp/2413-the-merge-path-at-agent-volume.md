@@ -58,9 +58,10 @@ tier did catch defects in authors' own runs and, after merging, in the nightly.
 The numbers are in `docs/practice.md` § Merging and testing at agent volume.
 
 - **D1, idea 4: the slow suite a reviewer runs before each merge.** Options: (a) keep it; (b)
-  drop it, run the slow suite on `main` every 6 h on GitHub, and make a release wait for a
-  green one; (c) run a selection of slow tests; (d) every author runs it whenever `src/`
-  changed. Recommended: (b). Crux: whether `main` may hold a slow-suite failure for up to
+  have the reviewer run only the slow tests of what the PR changes, run the whole slow suite
+  on `main` every 6 h on GitHub, and make a release wait for a green one; (c) run no slow test in review; (d) every author runs it whenever `src/`
+  changed. Recommended: (b), since the one slow failure
+  a review did stop, #1108's, came from such a targeted run. Crux: whether `main` may hold a slow-suite failure for up to
   about 10 h, as it already did four times, given that users install releases.
 - **D2, idea 3: a gate stays valid when `main` moved only in planning files.** Matters only if
   D1 keeps the gate. The planning files are the `PLANNING` list in `ci.yml`. It would have saved
@@ -136,6 +137,10 @@ are now with the maintainer, with counts behind them.
   (outside the repo, the Windows machine only). Two Sonnet agents counted them, and a dozen of
   their pointers were opened and held.
 
+- *Review.* `/code-review high --fix` found one fault and fixed it: #1108's slow failure was
+  caught by a reviewer's targeted run and was credited to an author. D1's option (b) changed
+  with it.
+
 *Gotchas.*
 
 - **The viewer's blank canvas was not reproduced.** Eight opens under 40 busy processes all
@@ -164,8 +169,9 @@ only the maintainer can change.
     logged. Failures by class: a defect the change brought in, 0; a red already on `main`,
     about 25 (most the Mac two-site row of #1424); environment, about 13 (Windows
     covariance[16], a stale Jupyter kernel spec); a timeout under load, 8 or 9. Authors' own
-    full runs did catch change-caused slow failures before their PRs opened: #1881 (WP-2317
-    R7, two rows fast missed), WP-2219's W hold (13 failures, reverted), #1108 (a slow pin).
+    full runs did catch change-caused slow failures before their PRs were ready: #1881 (WP-2317
+    R7, two rows fast missed), WP-2219's W hold (13 failures, reverted). A reviewer's targeted
+    slow run, not a whole-suite gate, caught a third on an open outside PR: #1108 (a slow pin).
     At least four slow-tier reds reached `main` from PRs that skipped the slow tier (#1046,
     #1391, #1707, WP-2350's summary PR), found by the nightly or a later gate. A moved `main`
     voided at least 19 gates (25-53 min each on the Mac, 42-49 on Windows); #2264 with #2372
@@ -173,10 +179,10 @@ only the maintainer can change.
     11-22 to 12-21 are fetched to `wp2413-slow/logs/` and unread, and 11-01 to 11-21 were
     never fetched (`nightly_jobs.py` there resumes it).
   - **What it means for idea 4.** The slow tier earns its place, and the per-PR reviewer gate
-    is not where it has earned it. The catches were authors' runs before a PR opened, and
-    the misses were PRs that never ran it. The case to bring is "the author's slow run before
-    opening, the nightly after merging, and the reviewer gate dropped or selected". Finish
-    part C first, since it says how much the nightly catches alone.
+    is not where it has earned it. The catches were two authors' runs before a PR was ready
+    and one targeted run in review, and the misses were PRs that never ran it. The case
+    to bring is "the author's slow run before opening, the nightly after merging, and the
+    reviewer gate dropped or selected". Finish part C first, since it says how much the nightly catches alone.
   - **Load-sensitive tests, for task 4.** `test_site_classes.py::test_an_unplaceable_species_does_not_enumerate_the_others`
     (fast; 15 s budget read 18-24 s, 6 trips); `test_events_aggregator.py::test_a_rerun_into_one_path_is_two_runs_with_their_own_durations`
     (fast; wall-clock, 5 or more trips, in CI too); the indexing budget rows

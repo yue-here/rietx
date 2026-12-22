@@ -3464,9 +3464,10 @@ Measured on rietx, 2026-12-17 to 12-22:
 - **What the slow gate caught** (WP-2413, shift logs 2026-10-31 to 12-22). About 70 reviewer
   slow gates are logged, and none caught a defect the change brought in. Their failures were
   reds already on `main` (about 25), environment (about 13) and timeouts under load (8 or 9).
-  The slow tier does catch such defects elsewhere. Authors' own full runs caught three before
-  their PRs opened. At least four reached `main` from PRs that skipped the slow tier, and the
-  nightly or a later gate found them.
+  The slow tier does catch such defects elsewhere. Authors' own full runs caught two before
+  their PRs were ready. A reviewer's targeted slow run caught a third, on an outside PR already
+  open (#1108, a slow test's pinned count), with no whole-suite gate. At least four
+  reached `main` from PRs that skipped the slow tier, and the nightly or a later gate found them.
 - **What the nightly caught** (WP-2413, 2026-11-01 to 12-21, every failed job's log). 34 of 59
   runs were red. Four were slow-tier failures a change brought in. Each was red at the first
   nightly after its merge, 4-21 h later, and repaired 15-22 h after the merge. Eleven were
