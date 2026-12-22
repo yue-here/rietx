@@ -1,6 +1,6 @@
 # WP-2413 — the merge path at agent volume
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — claimed by @yue-here; the nightly reds counted, five load-sensitive tests fixed, the brief for ideas 3 to 5 next
+Milestone: unscheduled · Status: 🔄 2026-12-22 — the nightly reds counted and five load-sensitive tests fixed; D1-D4 wait on the maintainer, the stack trial on a shift
 Depends on: —
 Priority: P2 2026-12-22 — the merge path now limits how fast finished work reaches `main`
 
@@ -51,7 +51,28 @@ tier did catch defects in authors' own runs and, after merging, in the nightly.
       on 2026-12-22 (see the entry); then judge the trial on the next shifts' numbers
 - [x] The tests that fail under load: each one, its count, and its cause fixed or its timing
       taken out of the assertion. (Done 2026-12-22, second entry; one cause inferred)
-- [ ] Ideas 3 to 5 to the maintainer, with task 2's numbers
+- [x] Ideas 3 to 5 to the maintainer, with task 2's numbers (brought 2026-12-22, § Decisions)
+
+## Decisions for the maintainer (brought 2026-12-22, unanswered)
+
+The numbers are in `docs/practice.md` § Merging and testing at agent volume.
+
+- **D1, idea 4: the slow suite a reviewer runs before each merge.** Options: (a) keep it; (b)
+  drop it, run the slow suite on `main` every 6 h on GitHub, and make a release wait for a
+  green one; (c) run a selection of slow tests; (d) every author runs it whenever `src/`
+  changed. Recommended: (b). Crux: whether `main` may hold a slow-suite failure for up to
+  about 10 h, as it already did four times, given that users install releases.
+- **D2, idea 3: a gate stays valid when `main` moved only in planning files.** Matters only if
+  D1 keeps the gate. The planning files are the `PLANNING` list in `ci.yml`. It would have saved
+  about one voided run in six (66 % of 40-minute windows voided, against 54 %). Recommended
+  if D1 is (a).
+- **D3, idea 5: checks scaled to risk.** Options: (a) keep both as they are; (b) stop the blind
+  check on docs, process and filing calls, bar edits to the rules, and run the code review at
+  `medium` where only tests or tooling changed; (c) stop it for internal code and tests too.
+  Recommended: (b).
+- **D4: does a stack's gate finish each PR's verdict when `main` moved after the review?** The
+  ghostshift skill now says yes. Recommended: yes, since the stack's tests run on the tree
+  that lands and the reviewed diff has not moved.
 
 ## Non-goals
 
@@ -64,6 +85,71 @@ Cutting the CI matrix: CI is free on a public repository and its jobs run in par
 ```
 
 ## Handover log
+
+### 2026-12-22 (2nd session) — what the nightly catches, and the load-sensitive tests
+
+The nightly run is a working safety net, though a noisy one. Of its 34 red nights since
+1 November, four were slow-suite failures that a merged change had caused, and each was found
+by the next nightly. All four came from the maintainer's own PRs, which the reviewer's slow
+gate never covers, so that gate would have stopped none of them. Five tests that failed on a
+busy machine no longer read the machine's speed. The questions about dropping gates and checks
+are now with the maintainer, with counts behind them.
+
+*Done.*
+
+- **Task 2, part C.** All 59 nightly runs from 2026-11-01 to 12-21, by their primary cause:
+
+  | class | runs | causes |
+  |---|---|---|
+  | (i) a per-PR slow gate would have caught it | 4 | 11-03 `test_eval_skill` (#1356), 11-05 neutron widths (#1391), 11-20 alarm pin (#1707), 12-10 NAC termination golden (`46fbb4693`, landed with #2161) |
+  | (ii) real, and nothing before a merge runs it | 11 | 11-01 a Le Bail NaN on Linux (fixed by #1292). The Windows fast suite on ten: a case-only rename (11-10, 11-11), path separators (11-22), line endings (11-28, 11-29 twice, 12-02, 12-03), the worktree remove hook (12-20, 12-21) |
+  | (iii) infrastructure, or rounding another platform decides | 19 | no macOS runner 5, a lost or shut-down runner 4, the old 150 min cap 1, xdist 3.9.0 1, runner speed 5 (#1374's row 3, `test_report_cost`, the LM cancel row, whose cause is not recorded), rounding 3 (#1424's two-site row 2, fluorite's alarm pin 1) |
+
+  A run with two causes sits in its more serious class. The full job, the only one that runs
+  the slow suite, failed or was cancelled on 22 of 59 nights: 4 in (i), 1 real on Linux alone,
+  and 17 noise. The noise includes two rounding rows inside (ii) runs, Cr₂WO₆ after #1890 and
+  corundum's seed. On 7 nights it gave no verdict on the tests. The four in (i) were found 4-21 h after their merges
+  and repaired 15-22 h after them. A fifth, #1046's si640c row, was fixed by #1334 before a
+  nightly completed.
+- **None of the five PRs had a slow gate to skip.** `/pr-review` step 9 covers outside PRs.
+  These were WP branches. Where their entries say what ran, it was the fast selection or a few
+  slow files.
+- **Task 4.** (1) `count_site_assignments` summed every prefix from the start, cubic in the
+  atoms. It now keeps a running sum: 3.9 s to 0.64 s, same integers, against the test's 15 s
+  guard. (2) The two-runs event test reads a clock that ticks once per read and asserts exact
+  durations. (3) `test_report_cost`'s listing row, red on two nightlies' macOS job, counts
+  lines run. (4) The structure viewer's rows start once the canvas shows a drawing, under a 30 s
+  guard. (5) The manual build's guard is 1800 s, where 300 s was 2.2 times its cost.
+- **The indexing rows needed nothing.** `test_truth_rank_on_main[a-0]` was narrowed on 11-13
+  (WP-2078) and #1374's row on 12-05 (#2047, #2049). The monoclinic recovery rows take under
+  150 s of a 900 s budget on the Linux nightly. The acceptance budget guard skips, by design.
+- **Task 3.** No shift has run a stack: no `stack/*` branch on origin, none in the logs to
+  12-22. Nothing to judge yet.
+- **Task 5.** The brief is with the maintainer (§ Decisions above).
+
+*Measured.*
+
+- Every other fast row asserting on elapsed time was timed serially (Windows, `[dev]`). The
+  tightest is `test_a_six_decimal_approximation_of_thirds…`, 3.9 s against 30 s.
+- How often a check changed anything: `docs/practice.md`, same section. The row-by-row tables
+  are `blind_table.md` and `review_table.md` in `~/.cache/ghostshift/rietx/wp2413/checks/`
+  (outside the repo, the Windows machine only). Two Sonnet agents counted them, and a dozen of
+  their pointers were opened and held.
+
+*Gotchas.*
+
+- **The viewer's blank canvas was not reproduced.** Eight opens under 40 busy processes all
+  drew. The cause is inferred: the first row looked four frames after opening. Hiding the
+  canvas for 3 s showed the wait works, and a canvas that never draws still fails. If the row
+  goes red again it is a page defect.
+- The 11-20 and 11-21 reds share a test and not a cause: #1707, then fluorite's rounding.
+- This worktree was deleted under the session at 01:05, probably by the previous session's
+  exit. Nothing was lost, and `EnterWorktree` rebuilt it.
+
+*Next.* (1) The maintainer's answers to D1-D4. D1 decides whether D2 matters and what a stack's
+gate runs. (2) The first shift that runs a stack logs its three numbers against the 2026-12-19
+e9cebc baseline. It needs `gh workflow run` allowed on `stack/*` branches in `grant.py`, which
+only the maintainer can change.
 
 - **2026-12-22** — How teams that merge thousands of agent PRs test and merge is now on
   record, beside rietx's own numbers. The first measurement refutes half of the obvious fix.

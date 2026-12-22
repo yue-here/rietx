@@ -3448,7 +3448,7 @@ source before it is quoted as evidence. Rows marked "recall" were not searched t
 | StrongDM, "Software Factory" ([2026-02](https://factory.strongdm.ai/)) | Scenarios kept outside the codebase act as a holdout set, because a stored test "can be lazily rewritten to match the code". No human writes or reviews code | page summary |
 | TianPan, "The merge queue is the new bottleneck" ([2026-07](https://tianpan.co/blog/2026/07/02/the-merge-queue-is-the-new-bottleneck)) | A queue that merges one PR per CI run lands at most one PR per CI duration: two an hour at 30 min. The flaky-test rate sets how often a batching queue breaks | page summary |
 | Google TAP; Memon et al. (2017) ICSE-SEIP | Presubmit runs only the tests that depend on the change. The whole suite runs after submit, in batches, with culprit-finding when a batch fails | recall |
-| Meta; Machalica et al. (2019) ICSE-SEIP, "Predictive test selection" | A model trained on past failures picks the tests to run. It catches most failing changes while running a fraction of the tests | recall |
+| Meta; [Machalica et al. (2019)](https://arxiv.org/abs/1810.05286) ICSE-SEIP, "Predictive test selection" | A model trained on past failures picks the tests to run. Testing cost falls "by a factor of two", and "over 99.9% of faulty changes are still reported". After landing, "once every few hours, all tests are exercised on the most recent version of master branch" | read 2026-12-22 |
 | Uber; Ananthanarayanan et al. (2019) EuroSys, "Keeping master green at scale" | SubmitQueue predicts which pending changes will pass and builds them speculatively, so changes merge in parallel and main stays green | recall |
 
 Measured on rietx, 2026-12-17 to 12-22:
@@ -3468,15 +3468,23 @@ Measured on rietx, 2026-12-17 to 12-22:
   their PRs opened. At least four reached `main` from PRs that skipped the slow tier, and the
   nightly or a later gate found them.
 - **What the nightly caught** (WP-2413, 2026-11-01 to 12-21, every failed job's log). 34 of 59
-  runs were red. Four were slow-tier failures a change brought in, each red at the first
-  nightly after its merge, 4-21 h later, and repaired 15-22 h after the merge. Six were real failures that nothing before
-  a merge runs, mostly the Windows fast suite. The other 24 were rounding on another platform,
-  a slow or lost runner, or a dependency's release. On 7 nights the slow suite gave no verdict.
+  runs were red. Four were slow-tier failures a change brought in. Each was red at the first
+  nightly after its merge, 4-21 h later, and repaired 15-22 h after the merge. Eleven were
+  real failures that nothing before a merge runs, ten of them in the Windows fast suite. The
+  other 19 were rounding on another platform, a slow or lost runner, or a dependency's
+  release. On 7 nights the slow suite gave no verdict.
 - **A moved main.** 928 merges reached `main` from 2026-11-01 to 12-21. `main` moved within
   40 min of 66 % of them. Not counting moves in planning files alone, which no slow test file
   names, it moved after 54 %.
 - **Checking agents.** In one shift (2026-12-19, $330), blind decision checks, code reviews
   and generality judges were 29 % of the agents' spend. Work-package runners were 48 %.
+- **What the checks changed** (WP-2413, counted from WP files and shift logs by two agents; lower
+  bounds). *Blind decision checks*, 2026-11-22 to 12-22: 175 checks over 686 calls changed 80
+  calls (12 %). By kind: 15 % of calls a user sees, 11 % of code and test design, 8 % of docs and
+  process. A check costs 105-240 thousand tokens. *Code reviews before a PR opens*, 263 read
+  (every December one, a third of November's): 92-95 % led to a fix in every kind of change. In
+  34 reviews read closely, a user would have met 30 of 58 faults fixed in numerics, 38 of 48 in
+  other source and GUI code, and 0 of 35 in tests and tooling.
 
 ### Practice adds up to
 
