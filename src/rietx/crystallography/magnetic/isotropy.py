@@ -217,9 +217,17 @@ try:  # pragma: no cover - present in every spglib this package supports
 except ImportError:  # pragma: no cover - a spglib without the error module
     pass
 
-#: Relative tolerance on |M⊥|² below which a reflection counts as absent, and
-#: on a singular value below which an amplitude counts as undeterminable.
+#: Relative tolerance on |M⊥|² below which a reflection counts as absent.
+#: :func:`determinable_amplitudes` does not read it: its floor on a singular
+#: value is :data:`AMPLITUDE_RANK_FLOOR`.
 INTENSITY_RTOL = 1e-9
+
+#: Relative floor on a singular value of ∂(shell intensities)/∂(amplitudes)
+#: below which a direction counts as one the powder cannot determine.
+#: :func:`determinable_amplitudes` reads it per site, and so does
+#: ``solve_magnetic``'s ΔBIC charge, on the rows a trial leaves free jointly
+#: over its sites; ΔBIC's k is a rank at this floor.
+AMPLITUDE_RANK_FLOOR = 1e-7
 
 #: Draws per direction on a pair no certificate settles, when the caller
 #: names none (issue #565, decision 3): 12 between two irreps, where 8 % of
@@ -2934,7 +2942,8 @@ def determinable_amplitudes(candidate: MagneticCandidate, refl: ReflectionSet, *
         rows = 2.0 * (grams @ a).T                         # dI_s/da_q = 2 (G_s a)_q
         s = np.linalg.svd(rows, compute_uv=False)
         scale = float(s.max()) if s.size else 0.0
-        best = max(best, int(np.sum(s > 1e-7 * max(scale, 1e-300))))
+        best = max(best, int(np.sum(
+            s > AMPLITUDE_RANK_FLOOR * max(scale, 1e-300))))
     return best
 
 
@@ -3669,7 +3678,9 @@ def _min_norm_certificate(grams: np.ndarray, t_hat: np.ndarray,
     maximiser's drift nor on the platform's rounding beyond the tolerance
     (measured: d agrees to 1e-11 between macOS arm64 and Linux x86-64, where
     a BFGS barrier stopped on "precision loss" at points 3.7× apart in d).
-    One live shell: both are −t̂.
+    A μ step that starts where M(y) has no Cholesky factor ends the method
+    at that point; :func:`_farkas_certificate`'s ratio and exact checks then
+    refuse it.  One live shell: both are −t̂.
     """
     y0 = -t_hat
     if t_hat.shape[0] == 1:
@@ -3709,6 +3720,8 @@ def _min_norm_certificate(grams: np.ndarray, t_hat: np.ndarray,
     mu = float(anchor @ anchor)
     for _ in range(64):
         value, inverse = barrier(z, mu)
+        if inverse is None:     # M(y) not positive definite at z: no centring step can start from it
+            break
         for _ in range(100):
             y = y0 + basis @ z
             b = np.einsum("ij,sjk->sik", inverse, grams)          # M⁻¹ G_s
@@ -3822,6 +3835,8 @@ def _farkas_certificate(grams_live: np.ndarray, target_live: np.ndarray,
     (:func:`_kernel_amplitude_ratio`), ratio, rounding bound and the exact
     check; None when the dual is below the floor, the kernel residual is
     above :data:`INTENSITY_RTOL` (dual None too: nothing is solved), the
+    dual's ascent ends at a non-finite point (dual None too: the ascent
+    overflowed, so nothing is solved; issue #2256), the
     quoted ratio is below the floor, the exact check fails, or ρ_max is
     below :data:`KERNEL_AMPLITUDE_RATIO` (the guard tied to the quoted
     margin: solved, and refused).
@@ -3831,6 +3846,8 @@ def _farkas_certificate(grams_live: np.ndarray, target_live: np.ndarray,
     if residual > INTENSITY_RTOL:
         return None, None
     dual, y_dual = _farkas_dual(projected, t_hat)
+    if not (np.isfinite(dual) and np.all(np.isfinite(y_dual))):
+        return None, None
     if dual < FARKAS_FLOOR:
         return dual, None
     y_mn, anchor = _min_norm_certificate(projected, t_hat, y_dual)

@@ -1620,6 +1620,8 @@ def test_replay_skips_a_recorded_tie_whose_source_is_now_fixed(pattern):
         update={"structure": cubic, "ties": dict(ref._ties)})
     assert node.state.ties
     with pytest.warns(UserWarning, match=r"atoms\.1\.biso.*source "
-                                         r"phases\.0\.cell\.alpha now structurally fixed"):
+                                         r"phases\.0\.cell\.alpha now structurally fixed") as caught:
         result = replay(ref.history, node.id, pattern)
+    # the warning points at the caller's line, not at rietx's
+    assert {w.filename for w in caught if "no longer apply" in str(w.message)} == {__file__}
     assert result.statistics.n_free_parameters == len(node.state.free_paths)

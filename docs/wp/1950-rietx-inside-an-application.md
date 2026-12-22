@@ -1,6 +1,6 @@
 # WP-1950 — rietx inside an application
 
-Milestone: unscheduled · Status: 🔄 2026-11-25 — a process-wide run root, a shipped PyInstaller hook and the embedding guide landed (PR #1644); the WP closes with the maintainer's handover after the merge; a CI freeze on Linux and Windows is issue #1651
+Milestone: unscheduled · Status: ✅ 2026-12-17 — a process-wide run root, a shipped PyInstaller hook and the embedding guide, merged in PR #1644 on 2026-12-15 and shipped in 1.14.0; the CI freeze on Linux and Windows (issue #1651) is WP-2384
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: —
 
@@ -102,17 +102,6 @@ parallel work, and does not recommend 1 for speed (a pool of 26 fits ran
 1.9-2.8× slower at 1 than at the default, `docs/practice.md` § Inner threads
 in a process pool). This WP closed without taking the affinity question up.
 
-- **2026-12-07, from the issue triage (issue #1651, the follow-up PR #1644 files).**
-  Checked against the tree at `cbd3f05d1`: PR #1644 (the shipped PyInstaller hook through
-  the `pyinstaller40` entry point) is open and unmerged; `pyproject.toml` declares no such
-  entry point and `tests/test_pyinstaller_hook.py` does not exist on `main`. The issue asks
-  for this WP's task "verify it with a real freeze of a one-fit script in CI", which the PR
-  verified once by hand on macOS arm64 only: a CI or nightly job that installs the built
-  wheel and PyInstaller, freezes `one_fit.py`, runs it from an empty working directory with
-  `RIETX_RUNS_DIR` set, and asserts the compiled kernels loaded, the provenance version
-  equals the installed metadata and exactly one run directory exists under the root; the
-  same on Windows. It stays this WP's task, or a follow-up WP's, when #1644 merges.
-
 ## Non-goals
 
 - Changing the telemetry default (Decided 2026-10-11, above).
@@ -162,6 +151,11 @@ root's precedence against `telemetry=` and the working directory.
   *Run-time Information*.
 
 ## Handover log
+
+- **2026-12-17** — closed after the merge (a ghostshift runner, close only; one PR with WP-1924's close, PR #2355). An application that embeds rietx has had a process-wide run root, a PyInstaller hook and a guide page since 1.14.0. All six tasks landed in PR #1644, which merged on 2026-12-15 as `6b509134b`. The one thing left is a freeze that CI repeats on Linux and Windows. It now has its own WP-2384, because the 2026-12-07 issue triage left it to this WP or a follow-up and no open WP owns it. Nothing in the package changed.
+  - *Done.* Premises checked against `origin/main` at `6c39c8298`: `runs.set_root`, `runs.configured_root`, `src/rietx/__pyinstaller/` and the `pyinstaller40` entry point are on `main`, and issue #1651 is open. The #1651 bullet the triage left in Context moved to WP-2384 and is deleted here. Status to ✅. The WP has no `Priority:` line and no `### Inherited` heading to delete. The narrative stays in `docs/milestones/v1.14.md`, the release that shipped it, and its last sentence now says the WP closed.
+  - *Not run.* The acceptance's pytest lines: no file they test changed since the merge.
+  - *Next.* None in this WP. WP-2384 for the CI freeze.
 
 - **2026-11-17** — built, awaiting merge (ghostshift runner, PR #1644; the WP closes with the maintainer's handover after the merge). An application that
   embeds rietx can now settle where runs go once per process, with

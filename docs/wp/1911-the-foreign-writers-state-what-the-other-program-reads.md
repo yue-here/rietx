@@ -213,6 +213,30 @@ a `tests/data/README.md` row.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage (#2458, a message defect): the reader's refusal of a
+  non-zero `ZERO` names no way through, and one of its reasons is false.** `read_gsas_prm` refuses
+  a non-zero `ICONS` `ZERO` and stops there. *Checked against the tree at cd0d18090*:
+  `tests/data/gsas2_bt1_cu311.inst` and `tests/data/mg090.Cu311.inst` both hold 0.04, and with
+  `profile_set=3` both reach the refusal. The message says "no real file in this corpus has a
+  non-zero value", which those two files contradict (the 2026-10-10 entry below already named the
+  first). With `ZERO` edited to 0 and the columns kept, the first file reads, and
+  `instrument.zero_shift.value` then takes the offset in degrees.
+  **Settled by Claude 2026-12-22** under the 2026-11-22 delegation on diagnostic text, checked
+  blind (the picks agreed): reword the refusal, and add no keyword. The keyword would be a new
+  public name for one assignment, and step 4 below (the GSAS-I run) would retire it. The message
+  gives both readings in degrees from the file's own value: 0.04 is 0.0004° as centidegrees, which
+  is how GSAS-II's importer reads the field, or 0.04° if it was written in degrees. It says GSAS's
+  own reading is not measured. Then the way through: set `ZERO` to 0 in the file, keeping the
+  columns, read it, and set or free `instrument.zero_shift` (the reader returns it held). The
+  sibling refusal in `io/recipe.py` (`_read_zero_shift`) already ends this way. The pointer to
+  `io/recipe.py` leaves the user's message.
+  The same change corrects the false sentence in `instrument_profile.py` (the docstrings of
+  `read_gsas_prm` and `write_gsas_prm`, and the writer's own refusal) and in
+  `tests/test_gsas_prm.py::test_nonzero_zero_point_is_refused`. It also settles two manual pages
+  that disagree: `reference/foreign-models.md` states that GSAS writes this field in centidegrees,
+  while `reference/instrument-files.md` says GSAS has not confirmed it. Open PRs #2192, #2129 and
+  #1622 edit `instrument_profile.py` too.
+
 - **2026-12-16, from WP-2375: a Lorentzian width that goes negative is
   written into a `.pcr` and a TOPAS input unchecked, and what either program
   does with it is not measured.** Since WP-2002 `instrument.profile.y` has no
@@ -550,6 +574,9 @@ land alone before the transform exists.
       evaluated (a stored-format change, so the maintainer's)
 - [ ] #732 step 4: the GSAS-I `ZERO` unit, once a GSAS-I run can measure it
       (`write_gsas_prm` refuses a non-zero `zero_shift` until then)
+- [ ] #2458: the refusal of a non-zero `ZERO` gives both readings and the way through, and the
+      false "no real file" sentence goes (Inherited, 2026-12-22). The test follows the message on
+      `gsas2_bt1_cu311.inst` with `profile_set=3`.
 - [ ] #732 items 7 and 9: the TOPAS writer's hkl-table output, and a
       March-Dollase preferred orientation, which it names and does not write
 - [ ] Tests: per writer and per fact, an oracle reading the written file the
