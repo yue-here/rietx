@@ -16801,7 +16801,7 @@ def _refuse_flags(patterns: "Sequence[_Flags]", mode: Mode, *,
         # extract, which only a named plan asks for (WP-2341, F7)
         alone = {"pawley": "pawley_default", "lebail": "profile_only"}.get(mode)
         raise ValueError(
-            f"{what}, so fit() has nothing to do. Set the parameters to "
+            f"{what}, and fit() refines only those. Set the parameters to "
             "refine, ref.set_vary([...], True), or start from a preset, "
             f"ref.use_preset(preset) with one of {names}, or name a plan, "
             f"plan={alone or 'mccusker_default'!r}. "
