@@ -309,17 +309,17 @@ The preset frees both terms, because which one carries an excess is a property o
 [`MAGNETIC_WIDTH_UNMEASURED`](diagnostics-structures.md#magnetic_width_unmeasured) names a freed width below three of its own esds, or one with no esd.
 
 An unmeasured width can still move the moment, so `RefinementResult.magnetic_width_rungs` keeps the preset's fit with the widths at zero beside the one with them free, one `MagneticWidthRungs` per moment, with no verdict.
-In the linear regime the shift, in the held fit's esds, is ρ/√(1−ρ²) times the width's own value/esd: it measures the correlation, not whether the width is real.
-Settle the low-angle asymmetry, then compare the lowest magnetic line's shape with the widths held and free; if that does not decide, quote both moments, with the difference as a systematic.
+The shift measures their correlation, not whether the width is real ([theory](../theory/intensities.md)).
+Compare the lowest magnetic line's shape in the two; if that does not decide, quote both moments, with the difference as a systematic.
 The field is `None` when no stage fitted the moment with every width held.
 
 | field | holds |
 |---|---|
 | `MagneticWidthRungs.path` | the moment's modulus path |
-| `MagneticWidthRungs.held_stage`, `held_moment`, `held_esd` | its first stage with every width held; modulus (μ<sub>B</sub>), esd |
-| `MagneticWidthRungs.free_stage`, `free_moment`, `free_esd`, `delta_moment` | its last stage with a width free; the same, and free − held |
-| `MagneticWidthRungs.widths`, `width_esds` | the free widths by path (°), and esds |
-| `MagneticWidthRungs.freed_between` | other paths freed after the held stage |
+| `MagneticWidthRungs.held_stage`, `MagneticWidthRungs.held_moment`, `MagneticWidthRungs.held_esd` | its first fit with every width held (μ<sub>B</sub>) |
+| `MagneticWidthRungs.free_stage`, `MagneticWidthRungs.free_moment`, `MagneticWidthRungs.free_esd`, `MagneticWidthRungs.delta_moment` | its last with a width free, and free − held |
+| `MagneticWidthRungs.widths`, `MagneticWidthRungs.width_esds` | the free widths by path (°) |
+| `MagneticWidthRungs.freed_between` | other paths freed since |
 
 On the Cr<sub>2</sub>WO<sub>6</sub> tutorial pattern at 4 K, which has magnetic-only intensity on the parent's absences, the preset returned a size term of 0.034 ± 0.024°, 1.4 esds and so unmeasured, and a strain term on its floor at 0 ± 0.059°.
 The moment was 2.125 ± 0.031 μ<sub>B</sub> with the widths at zero and 2.171 ± 0.035 μ<sub>B</sub> with them free.
