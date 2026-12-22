@@ -347,7 +347,6 @@
   "diagnostics:TOPAS_SPECIES_NORMALISED",
   "diagnostics:TOPAS_SPECIES_WRITTEN_NEUTRAL",
   "diagnostics:TOPAS_TOF_FLAG_HELD",
-  "diagnostics:TOPAS_TOF_LAW_RANGE",
   "diagnostics:VARIABLE_NOT_FREED",
   "diagnostics:WARM_REFIT_REJECTED",
   "diagnostics:WAVELENGTH_CALIBRATION",

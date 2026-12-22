@@ -345,172 +345,131 @@ def test_the_writer_states_nothing_topas_refuses(tmp_path):
     assert "peak_type pv" in text and "fp" not in text.split() and "xo_Is" not in text
 
 
-# ------------------------------------ an equation judged over a fixed d range
+# ------------------------------------ a law judged over the range the file states
 
 #: The shape of ``test_exp_conv_const_is_a_rate_by_its_sign``: every law
-#: stated as an equation the reader evaluates.
-_EQUATION_SHAPE = ('    peak_type pv pv_lor 0 pv_fwhm = 3 D_spacing;\n'
-                   '    exp_conv_const = Ln(0.001) / (0.1 + 0.4 / D_spacing);\n'
-                   '    exp_conv_const = -Ln(0.001) / (0.03 + 0.002 / D_spacing^4);\n')
-
-
+#: stated as an equation the reader evaluates.  ``{f}``, ``{l}``, ``{a}`` and
+#: ``{b}`` each take a term added to one of them.
+_LAWS = ("    peak_type pv pv_lor = 0.3{l}; pv_fwhm = 3 D_spacing{f};\n"
+         "    exp_conv_const = Ln(0.001) / (0.1 + 0.4 / D_spacing{a});\n"
+         "    exp_conv_const = -Ln(0.001) / (0.03 + 0.002 / D_spacing^4{b});\n")
 _CAL = "  TOF_x_axis_calibration(!t0, 7.5, t1, 10000, !t2, -3.25)\n"
-_CAL_DIFB = ("  pk_xo = 7.5 + 10000 D_spacing - 3.25 D_spacing^2 "
-             "+ 25 / D_spacing;\n")
+_CAL_EQ = "  pk_xo = 7.5 + 10000 D_spacing - 3.25 D_spacing^2{t};\n"
+#: Terms no sum of powers of d makes, under 1e-34 over 0.25 to 8 Å.
+_SHORT = " + 0.1 Exp(-4000 (D_spacing - 0.11)^2)"
+_LONG = " + 0.1 Exp(20 (D_spacing - 12))"
 
 
-def _law_range_hits(tmp_path, ends="start_X 5000 finish_X 30000",
-                    shape=_EQUATION_SHAPE, cal=_CAL, macros=""):
+def _judged(tmp_path, ends, cal=_CAL, macros="", **terms):
+    laws = dict.fromkeys("flabt", "") | terms
     head = macros + _HEAD.replace("start_X 5000 finish_X 30000", ends)
-    head = head.replace(_CAL, cal)
-    model, bank = _bank(tmp_path, head=head, phase=_PHASE + shape)
-    assert not bank.refused
+    head = head.replace(_CAL, cal.format(**laws))
+    return _bank(tmp_path, head=head, phase=_PHASE + _LAWS.format(**laws))
+
+
+@pytest.mark.parametrize("ends, term, out", [
+    ("start_X 1000 finish_X 30000", _SHORT, (0.099, 0.25)),
+    ("start_X 5000 finish_X 120000", _LONG, (8, 12.05)),
+    ("start_X 1000", _SHORT, (0.099, 0.25)),    # one end: the other is the data's
+    ("finish_X 120000", _LONG, (8, 12.05)),
+    ("start_X 0 finish_X 30000", _SHORT, (0, 0.25)),           # before any peak
+    ("start_X 5000 finish_X 1e9", _LONG, (8, 1e9)),            # after every peak
+])
+@pytest.mark.parametrize("law, construct", [
+    ("f", "peak width"), ("l", "peak width"), ("a", "early-side exponential"),
+    ("b", "late-side exponential"), ("t", "pk_xo")])
+def test_a_law_that_departs_only_where_the_bank_reaches_is_refused(
+        tmp_path, law, construct, ends, term, out):
+    """A law is judged on 0.25 to 8 Å and on out to the ends the file states.
+    One that agrees with rietx's over the first alone used to be read as
+    rietx's, with the term lost and nothing said."""
+    model, bank = _judged(tmp_path, ends, _CAL_EQ if law == "t" else _CAL,
+                          **{law: term})
+    assert [c for c, _ in bank.refused] == [construct]
+    (why,) = [w for _, w in bank.refused]
+    d = re.search(r"over d = 0.25 to 8 Å and departs from it at d = (\S+) Å", why)[1]
+    assert out[0] < float(d) < out[1]
+    with pytest.raises(TopasInpError, match="departs from it at d"):
+        TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
+
+
+@pytest.mark.parametrize("ends", ["", "start_X 5000 finish_X 30000",
+                                  "start_X 5000", "finish_X 79799"])
+def test_with_no_end_outside_the_fixed_range_decides(tmp_path, ends):
+    """0.25 to 8 Å is the whole of it where the file states no end beyond it,
+    the data file's range being unread here."""
+    _, bank = _judged(tmp_path, ends, f=_SHORT + _LONG)
+    assert not bank.refused and bank.beyond == []
+
+
+@pytest.mark.parametrize("ends", [
+    "start_X 1000 finish_X 30000", "start_X 5000 finish_X 260000",
+    "start_X 90000", "finish_X 1.e3", "start_X 0 finish_X 1e9",
+    "start_X = 2 500; finish_X = 40 Sqrt(1e6);",
+    "start_X = If(1, 5, 2); finish_X = 1000 D_spacing;", "Window(1000, 2e5)"])
+@pytest.mark.parametrize("cal", [
+    _CAL, _CAL_EQ, "  pk_xo = 7.5 + 10000 D_spacing - 3.25 D_spacing^2 + 25 / D_spacing;\n",
+    "  pk_xo = 10000 D_spacing - 500 D_spacing^2 - 4 / D_spacing;\n"])   # turns at 10 Å
+def test_a_law_of_rietxs_own_reads_the_same_at_any_range(tmp_path, ends, cal):
+    macros = "macro Window(a, b) { start_X a finish_X b }\n"
+    want = _judged(tmp_path, "start_X 5000 finish_X 30000", cal, macros)[1]
+    model, bank = _judged(tmp_path, ends, cal, macros)
+    assert bank.beyond and not bank.refused
+    assert (bank.calibration, bank.profile) == (want.calibration, want.profile)
     TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
-    found: list = []
-    TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0,
-                         diagnostics=found)
-    return [d for d in found if d.code == "TOPAS_TOF_LAW_RANGE"], bank
 
 
-@pytest.mark.parametrize("ends, reach, check", [
-    ("start_X 1000 finish_X 30000", "start_X is at d = 0.09925 Å and finish_X "
-     "is at d = 3.002 Å.", "at d from 0.09925 to 0.25 Å and compare"),
-    ("start_X 5000 finish_X 120000", "start_X is at d = 0.4993 Å and finish_X "
-     "is at d = 12.05 Å.", "at d from 8 to 12.05 Å and compare"),
-    ("start_X 1000 finish_X 120000", "start_X is at d = 0.09925 Å and finish_X "
-     "is at d = 12.05 Å.", "at d from 0.09925 to 0.25 Å and from 8 to 12.05 Å and"),
-    # one end stated: the other is the data file's, and this one is outside
-    ("start_X 1000", "start_X is at d = 0.09925 Å (the file states no finish_X "
-     "this reader can read).", "from 0.09925 to 0.25 Å"),
-    ("finish_X 120000", "finish_X is at d = 12.05 Å (the file states no start_X "
-     "this reader can read).", "from 8 to 12.05 Å"),
-    ("start_X = 2 500; finish_X 30000", "start_X is at d = 0.09925 Å and "
-     "finish_X is at d = 3.002 Å.", "from 0.09925 to 0.25 Å"),
-    ("start_X 90000", "start_X is at d = 9.026 Å (the file states no finish_X "
-     "this reader can read).", "at d above 9.026 Å and"),
-    ("finish_X 1.e3", "finish_X is at d = 0.09925 Å (the file states no start_X "
-     "this reader can read).", "at d below 0.09925 Å and"),
-    ("start_X 90000 finish_X 120000", "start_X is at d = 9.026 Å and finish_X "
-     "is at d = 12.05 Å.", "at d from 9.026 to 12.05 Å and"),
-    # past DIFC/(-2 DIFA) = 1538 Å the flight time falls again
-    ("start_X 5000 finish_X 1e7", "start_X is at d = 0.4993 Å and finish_X "
-     "comes after any reflection.", "at d above 8 Å and"),
-    # at or before t0: no reflection is that early, and no d is zero or negative
-    ("start_X 0 finish_X 30000", "start_X comes before any reflection and "
-     "finish_X is at d = 3.002 Å.", "at d below 0.25 Å"),
+def test_the_judged_grid_runs_out_to_the_stated_ends(tmp_path):
+    """Both ends included, no coarser than 0.25 to 8 Å is sampled, and placed
+    by bisection: ``TOFSource.d_from_tof`` does not converge at this one."""
+    model, bank = _judged(
+        tmp_path, "start_X 1010 finish_X 120000",
+        "  pk_xo = 7.5 + 10000 D_spacing - 3.25 D_spacing^2 + 25 / D_spacing;\n")
+    source = TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)[1].source
+    with pytest.raises(ValueError, match="did not converge"):
+        source.d_from_tof(1010.0)
+    d = np.sort(np.concatenate([bank.beyond, TT._D_SAMPLES]))
+    assert source.tof_from_d(d[[0, -1]]) == pytest.approx([1010.0, 120000.0])
+    fixed = np.diff(np.log(TT._D_SAMPLES)).max()
+    assert np.diff(np.log(d)).max() <= fixed * (1 + 1e-9)
+
+
+@pytest.mark.parametrize("ends, macros, read", [
+    # read: a number, an equation that is one, an argument-free macro
+    ("start_X 1.e3 finish_X 30000", "", (1000.0, 30000.0)),
+    ("start_X = 2 500; finish_X 30000", "", (1000.0, 30000.0)),
+    ("Window", "macro Window { start_X 1000 finish_X 30000 }\n", (1000.0, 30000.0)),
+    ("Outer", "macro Outer { Window }\nmacro Window { start_X 1000 finish_X 30000 }\n",
+     (1000.0, 30000.0)),
+    # stated, and not known here
+    ("start_X = If(1, 1000, 2); finish_X 30000", "", (None, 30000.0)),
+    ("start_X = Ln((5 - 10)^0.5); finish_X 30000", "", (None, 30000.0)),
+    ("start_X = 1000 D_spacing; finish_X 30000", "", (None, 30000.0)),
+    ("start_X 5000 start_X 1000 finish_X 30000", "", (None, 30000.0)),
+    ("Window(1000)", "macro Window(a) { start_X a finish_X 30000 }\n", (None, None)),
+    ("Window", "macro Window {\n#ifdef LONG\nstart_X 1000\n#else\nstart_X 5000\n"
+     "#endif\nfinish_X 30000\n}\n", (None, None)),
+    ("Window", "#prm n = 2;\nmacro Window {\n#if (n == 1)\nstart_X 1000\n#else\n"
+     "start_X 5000\n#endif\nfinish_X 30000\n}\n", (None, None)),
+    ("Window", "#ifdef LONG\nmacro Window { start_X 5000 finish_X 30000 }\n#else\n"
+     "macro Window { start_X 1000 finish_X 30000 }\n#endif\n", (None, None)),
 ])
-def test_a_bank_outside_the_range_an_equation_was_judged_over_is_named(
-        tmp_path, ends, reach, check):
-    """#1548 review round 3, follow-up 2: a law the file states as an
-    equation is read by agreeing with rietx's over d = 0.25 to 8 Å
-    (``_D_SAMPLE_RANGE``), and a bank with a stated end outside that interval
-    says so at info, naming both ranges and only the d left unchecked."""
-    (hit,), bank = _law_range_hits(tmp_path, ends)
-    assert hit.level == "info"
-    assert f"This bank reaches past that: {reach}" in hit.message
-    assert "0.25 to 8 Å" in hit.message
-    assert check in hit.suggestion
-    assert list(bank.evaluated) == ["pv_fwhm", "exp_conv_const"]
-    assert {"instrument.source.profile_tof.alpha0",
-            "instrument.source.profile_tof.sig1"} <= set(hit.where)
-
-
-@pytest.mark.parametrize("start, value", [
-    ("start_X = If(1, 1000, 2); start_X 1000", 1000.0),   # the one that reads
-    ("start_X = (5 - 10)^0.5;", None),                    # not a real number
-    ("start_X = Ln((5 - 10)^0.5);", None),
-    ("start_X = 1000 D_spacing;", None),
-    ("start_X 1.e3", 1000.0),
-])
-def test_an_end_that_does_not_read_is_no_end(tmp_path, start, value):
-    _, bank = _bank(tmp_path, head=_HEAD.replace("start_X 5000", start))
-    assert bank.start_x == value and bank.finish_x == 30000.0
-
-
-def test_a_turning_calibration_is_inverted_on_its_rising_branch(tmp_path):
-    hits, _ = _law_range_hits(
-        tmp_path, "start_X 5000 finish_X 49500",
-        cal="  pk_xo = 0 + 10000 D_spacing - 500 D_spacing^2;\n")
-    assert "finish_X is at d = 9 Å" in hits[0].message
-
-
-@pytest.mark.parametrize("macros", [
-    "macro Window {\n#ifdef LONG\nstart_X 1000 finish_X 120000\n#else\n"
-    "start_X 5000 finish_X 30000\n#endif\n}\n",
-    "#prm n = 2;\nmacro Window {\n#if (n == 1)\nstart_X 1000 finish_X 120000\n"
-    "#else\nstart_X 5000 finish_X 30000\n#endif\n}\n",
-    "#ifdef LONG\nmacro Window { start_X 5000 finish_X 30000 }\n#else\n"
-    "macro Window { start_X 1000 finish_X 120000 }\n#endif\n",
-])
-def test_a_range_behind_a_conditional_is_not_guessed(tmp_path, macros):
-    hits, bank = _law_range_hits(tmp_path, ends="Window", macros=macros)
-    assert (bank.start_x, bank.finish_x) == (None, None) and hits == []
+def test_an_end_this_reader_cannot_read_rules_no_d_out(tmp_path, ends, macros, read):
+    """Read or not, a stated ``start_X`` puts the law on the d below 0.25 Å;
+    only an unread one leaves nothing to stop at."""
+    _, bank = _judged(tmp_path, ends, macros=macros, f=_SHORT)
+    assert (bank.start_x, bank.finish_x) == read
+    assert [c for c, _ in bank.refused] == ["peak width"]
+    assert not _judged(tmp_path, ends, macros=macros)[1].refused
 
 
 def test_a_calibration_behind_an_if_in_a_macro_stays_refused(tmp_path):
     """Neither branch is taken: the macro's two ``pk_xo`` are two statements."""
-    head = ("#prm n = 2;\nmacro Cal {\n#if (n == 1)\npk_xo = 7.5 + 10000 D_spacing;\n"
-            "#else\npk_xo = 7.5 + 20000 D_spacing;\n#endif\n}\n"
-            + _HEAD.replace(_CAL, "  Cal\n"))
-    _, bank = _bank(tmp_path, head=head, phase=_PHASE + _EQUATION_SHAPE)
+    _, bank = _judged(
+        tmp_path, "start_X 5000 finish_X 30000", "  Cal\n",
+        "#prm n = 2;\nmacro Cal {\n#if (n == 1)\npk_xo = 7.5 + 10000 D_spacing;\n"
+        "#else\npk_xo = 7.5 + 20000 D_spacing;\n#endif\n}\n")
     assert "TOF_x_axis_calibration / pk_xo" in [c for c, _ in bank.refused]
-
-
-def test_a_range_stated_in_a_macro_is_the_banks_range(tmp_path):
-    hits, bank = _law_range_hits(
-        tmp_path, ends="Window",
-        macros="macro Window { start_X 1000 finish_X 30000 }\n")
-    assert (bank.start_x, bank.finish_x) == (1000.0, 30000.0)
-    assert len(hits) == 1
-
-
-@pytest.mark.parametrize("ends, shape", [
-    ("start_X 5000 finish_X 30000", _EQUATION_SHAPE),    # d 0.5 to 3 Å: inside
-    ("start_X 5000", _EQUATION_SHAPE),
-    # on 0.25 and 8 Å: a rounding outside prints as "8 Å, outside 8 Å"
-    ("start_X 2507.296875 finish_X 79799.5", _EQUATION_SHAPE),
-    ("start_X 5000 finish_X 79801", _EQUATION_SHAPE),    # 8.0002 Å
-    ("start_X 1000 finish_X 30000", _SHAPE),      # macros: sums of powers of d
-    # numbers: a law with no d in it cannot depart from itself
-    ("start_X 1000 finish_X 30000",
-     "    peak_type pv pv_lor 0.3 pv_fwhm 30\n    exp_conv_const -20\n"
-     "    exp_conv_const = 2 slow;\n    prm slow 30\n"),
-    # `2e+1` is a number: its `e` is not the name `e`
-    ("start_X 1000 finish_X 30000",
-     "    peak_type pv pv_lor 0 pv_fwhm 30\n    prm e = 3 D_spacing;\n"
-     "    exp_conv_const = -2e+1;\n    exp_conv_const 60\n"),
-])
-def test_a_law_the_range_cannot_change_is_not_named(tmp_path, ends, shape):
-    assert _law_range_hits(tmp_path, ends, shape)[0] == []
-
-
-def test_the_range_note_names_only_what_an_equation_fed(tmp_path):
-    """One side a macro, the other an equation: α is not the equation's."""
-    shape = ("    TOF_PV(!f, 50, !l, 0.3, t1)\n"
-             "    TOF_Exponential(!a0, 20, !a1, 4, 1, t1, -)\n"
-             "    exp_conv_const = -Ln(0.001) / (0.03 + 0.002 / D_spacing^4);\n")
-    (hit,), _ = _law_range_hits(tmp_path, "start_X 1000 finish_X 30000", shape)
-    assert hit.where == ["instrument.source.profile_tof.beta0",
-                         "instrument.source.profile_tof.beta1"]
-
-
-@pytest.mark.parametrize("start, d", [(1010.0, 0.05367), (600.0, 0.0)])
-def test_asking_for_diagnostics_never_stops_a_bank_that_builds(
-        tmp_path, start, d):
-    """``TOFSource.d_from_tof`` iterates, and at a short d on a bank with a
-    DIFB term it does not converge and raises.  The note inverts by bisection,
-    so ``diagnostics=`` adds a line where it raised."""
-    (hit,), bank = _law_range_hits(
-        tmp_path, f"start_X {start:g} finish_X 30000", cal=_CAL_DIFB)
-    source = TT.to_tof_refinement(read_topas_inp(tmp_path / "tof.inp"), dataset=0,
-                                  two_theta_bank_deg=90.0)[1].source
-    with pytest.raises(ValueError, match="did not converge"):
-        source.d_from_tof(start)
-    assert (f"start_X is at d = {d:g} Å" if d else
-            "start_X comes before any reflection") in hit.message
-    if d:
-        assert source.tof_from_d(TT._d_reached(source, start)) == pytest.approx(start)
-    assert "instrument.source.difb" in hit.where
 
 
 # ---------------------------------------------- the extra range a writer states
