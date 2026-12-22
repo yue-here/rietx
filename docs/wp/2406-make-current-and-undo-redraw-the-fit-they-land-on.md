@@ -97,17 +97,38 @@ CI runs no GUI browser tests, so the handover lists the browser files it ran and
   - **Settled by Claude, checked blind** by a `decision-check` agent that saw the options and no pick.
     It chose the same three. (1) An older step that ran a fit keeps the title `Last fit`, as
     after Accept and Go back; the alternative was `Step n0003`, as in the watching window. (2) The
-    exports that describe a fit are refused at a step no fit gave, as they were after any checkout.
+    exports that describe a fit are refused at a step no fit gave, as they were after any checkout
+    (narrowed since, below).
     The CIF of an edited step otherwise carried the last fit's esd beside the edited cell. The
     alternative was to export without esds. The checker added that an agent's `live.result()` there
     would read `converged`, so that is refused too, and `live.report()` with it. (3) Queue the presses; the alternatives were to
     drop them as before, or to draw only the last. The last wins if a redraw ever takes about a
     second, since five presses would then take five.
+  - **Which exports a redrawn fit refuses.** Settled by Claude on
+    [DESIGN-RULES.md](../DESIGN-RULES.md) Rule 4: an unmeasured value never reads as an answer.
+    This session's pick was to refuse every export of a fit. A blind checker's pick was to refuse
+    only what would be false, and it was taken. Each file was written at a fit and at the same step
+    drawn again (fluorapatite), and the two compared.
+
+    | Export | At a redrawn fit | Why |
+    |---|---|---|
+    | refined CIF | refused | no su on cell, volume, distances or displacements, beside a line saying such a value depends on nothing refined |
+    | phase fractions | refused | the fraction's esd is blank |
+    | result JSON | refused | no esd on volumes, distances or fractions, no stages, and `status` reads `converged` |
+    | HTML report | refused | its Rwp is the fit's, drawn over today's channels, and no node says which channels the fit counted. With the channels unchanged the file is the same, byte for byte |
+    | reflections | open | the same file |
+    | TOPAS, FullProf, GSAS | open | the same files |
+    | GSAS-II | open | the values are the same and their su is absent, as after any checkout before |
+    | instrument profile | open | the values are the same and each `stderr` is null |
+    | series table, Console script | open | neither reads the drawn result |
+
+    A step no fit gave refuses the same four. Its reflections are written, as `main` does after
+    Accept. The watching window writes none: it refuses the export route (`watching.refuses`).
+    Rebuilding the covariance would lift the refusal. That is a task in
+    [WP-1990](1990-the-correlation-matrix-reaches-the-result.md).
   - **The review** (`/code-review high --fix`) made six findings, and all six are fixed.
-    - A fit redrawn from its node is refused by the exports as well. A node keeps no covariance, so
-      the CIF wrote the refined cell with no su and said nothing had refined it. Accept and Go back
-      exported such a file until now. After `⌘Z` and `⇧⌘Z` a person refines once before exporting.
-      Exporting there without a new fit needs the node to keep the covariance, a stored-format change.
+    - A fit redrawn from its node is refused by the exports that state its esds or Rwp. Accept and
+      Go back exported such a file until now. See the decision below.
     - Once an Apply moves past an unfitted step, the curve still on screen is named by its step,
       `Step n0007`. This is the watching window's form. It is a visible word, so the maintainer
       may want to rule on it with the other.
@@ -123,7 +144,9 @@ CI runs no GUI browser tests, so the handover lists the browser files it ran and
     50 000-character cap, so the detail moved to the menus page. The inventory walk skipped its
     refit where a checkout had left a drawn result. The fast suite was not run again. After the fix
     and a merge of main, every `tests/test_gui_*.py` with the report, telemetry and hook tests gave
-    1149 passed and 11 skipped. Each new test was seen to fail with its fix taken out (17 mutations). The new browser
+    1149 passed and 11 skipped. Each new test was seen to fail with its fix taken out.
+    After the export change, the GUI server, watching, agent, file-menu, manual and docs tests gave
+    600 passed, 1 skipped, the inventory browser file 16 passed, and vitest 1273 passed. The new browser
     tests cost 10 s in all.
   - **Next.** The maintainer picks the name on the review page. `UNFITTED` in
     `gui/src/next/words.ts` is the one line to change, with the key's width in `Pattern.svelte`,

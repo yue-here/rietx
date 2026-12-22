@@ -586,8 +586,9 @@ Each was found in a browser, and jsdom cannot see it.
 - **A checkout from the window draws the step it lands on, under the session's lock**
   (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
   not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
-  the curve `next/words.ts:UNFITTED`. An export of a fit is refused there and at a fit
-  redrawn from its node, which keeps no covariance (`_need_own_fit`).
+  the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
+  there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
+  the reflection table is `_EXPORT_AT_A_STEP`).
 - **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
   parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,

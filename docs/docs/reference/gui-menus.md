@@ -205,8 +205,14 @@ says how far those values are from the data. Once you apply another edit there, 
 curve on screen is one node behind, and the title gives the number of the node it
 was drawn for.
 
-At either kind of node the exports of a fit wait until you refine. A node does not
-keep what the esds of volumes, distances and weight fractions are computed from.
+Some exports wait at either kind of node until you refine from it: the refined
+structure, the phase fractions, the fit report and the result. A node keeps no
+covariance, so the esds of volumes, distances and weight fractions cannot be
+written. It also does not keep which points its Rwp counted. Refining adds a node,
+and values may move slightly.
+
+The reflections, the instrument profile and the files for other programs stay open.
+The profile and the GSAS-II file then hold their values without esds.
 
 ### What the last run did
 

@@ -626,7 +626,12 @@ describe("the File menu's exports", () => {
   it("says a fit is needed where the fit was drawn again from its node (WP-2406)", async () => {
     fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
     const cif = await exportItem("Refined structure (CIF)…");
-    expect(cif.title).toBe("Run a fit first");
+    expect(cif.title).toMatch(/^The history keeps no covariance/);
+  });
+
+  it("keeps the reflections open where the fit was drawn again (WP-2406)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
+    expect((await exportItem("Reflections (CSV)…")).disabled).toBe(false);
   });
 
   it("says a fit is needed when there is none", async () => {

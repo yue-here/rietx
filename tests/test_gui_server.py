@@ -23,6 +23,7 @@ import threading
 import time
 from http.client import HTTPConnection
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import quote
 
 import numpy as np
@@ -31,7 +32,7 @@ import pytest
 import rietx as rx
 from rietx.gui import ROUTES, UPLOAD_ROUTES, GuiSession, build_server
 from rietx.gui.imports import UPLOAD_DIR_PREFIX
-from rietx.gui.session import RESERVED_ROUTES, GuiError
+from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError
 from rietx.history.events import read_events
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from tests.test_project import _write_xye
@@ -3375,8 +3376,6 @@ def test_a_failed_pattern_does_not_shift_the_members_after_it(series, monkeypatc
     not, so the routes find a member through its entry's ``SeriesEntry.index``
     (#1396). Simulated by dropping member 1's entry, result and tree, which is
     what a failure leaves: position 1 is then member 2."""
-    from types import SimpleNamespace
-
     session, client, _ = series
     entry = session._series_run
     runner, result = entry["runner"], entry["result"]
@@ -3707,16 +3706,14 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     head_before = project.refinement._head_id
     root = project.history.root.id
     assert client.get("/api/result")[1]["result"]["redrawn"] is False
-    assert client.post("/api/export/cif", {})[0] == 200
 
     status, payload = client.post("/api/history/checkout", {"node_id": root})
     assert status == 200 and payload["head"] == root
     assert project.refinement._head_id == root
     # …with its own curve in place of the fit's, calculated at its values and
-    # called no fit: the root was never fitted, so no file is written of it
+    # called no fit
     result = client.get("/api/result")[1]["result"]
     assert (result["node_id"], result["fitted"]) == (root, False)
-    assert client.post("/api/export/cif", {})[1]["error"]["code"] == "NO_RESULT"
     assert client.get("/api/report")[0] == 200
     # nor is a script handed it as a fit's result, which would say "converged"
     with pytest.raises(GuiError, match="never fitted"):
@@ -3734,11 +3731,7 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     result = client.get("/api/result")[1]["result"]
     recorded = project.history[head_before].metrics.statistics.rwp
     assert (result["fitted"], result["statistics"]["rwp"]) == (True, recorded)
-    # but no file is written of it: its CIF gave the refined cell no su, and said
-    # that a value without one depends on nothing refined
     assert result["redrawn"]
-    refused = client.post("/api/export/cif", {})[1]["error"]
-    assert (refused["code"], "Refine from it" in refused["message"]) == ("NO_RESULT", True)
     assert any(r["esd"] for r in payload["parameters"])
     drawn = _packed(client, "/api/result/curves").arrays["y_calc"]
     own = _packed(client, f"/api/history/curves?node={head_before}").arrays["y_calc"]
@@ -3754,6 +3747,76 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     assert project.history[head_before].notes == {
         "why": "lowest Rwp", "made_by": "person", "call": head_before}
     assert client.post("/api/history/checkout", {"node_id": "n9999"})[0] == 404
+
+
+#: What each export needs at a step drawn from the history (WP-2406): the words
+#: of its refusal, or ``None`` where the file holds nothing the step lacks.
+EXPORTS_OF_A_STEP = {
+    "cif": "keeps no covariance", "qpa": "keeps no covariance",
+    "result_json": "keeps no covariance", "html": "which points its Rwp counted",
+    "reflections": None, "instrument_profile": None, "script": None,
+    "topas": None, "fullprof": None, "gsas2": None, "gsas": None,
+    "series_table": None,
+}
+
+
+@pytest.fixture(scope="module")
+def exports_at(tmp_path_factory, pattern_file):
+    """Each export's answer at a fit, at that fit drawn again from its step, and
+    at a step that only edited a value: ``(status, error or text)`` by kind."""
+    session = GuiSession(state_dir=tmp_path_factory.mktemp("exports-state"))
+    project = _open(session, tmp_path_factory.mktemp("exports") / "exports.rex", pattern_file)
+    # the series export's own gate, which the drawn curve plays no part in
+    session._need_series_answer = lambda: SimpleNamespace(
+        write_csv=lambda path: Path(path).write_text("a series\n", encoding="utf-8"))
+
+    def write() -> dict:
+        out = {}
+        for kind in EXPORT_DEFAULTS:
+            try:
+                done = session.export(kind, {"script": "pass\n"})
+                out[kind] = (200, Path(done["path"]).read_text(encoding="utf-8"))
+            except GuiError as exc:
+                out[kind] = (exc.status, exc.message)
+        return out
+
+    session.run({"kind": "stage", "stage": {
+        "name": "s", "turn_on": ["phases.*.scale", "phases.*.cell.*", "instrument.background.*"]}})
+    while session.run_state()["state"] != "idle":
+        time.sleep(0.02)
+    fit = project.refinement._head_id
+    at = {"fit": write()}
+    cell = project.refinement.structure.phases[0].cell.a.value
+    session.params_patch({"values": {"phases.0.cell.a": cell * 1.0003}})
+    edit = project.refinement._head_id
+    session.history_checkout({"node_id": edit})
+    at["edited"] = write()
+    session.history_checkout({"node_id": fit})
+    at["redrawn"] = write()
+    yield at
+    session.close()
+
+
+def test_every_export_says_what_it_needs_of_a_step():
+    assert set(EXPORTS_OF_A_STEP) == set(EXPORT_DEFAULTS)
+
+
+@pytest.mark.parametrize("kind", sorted(EXPORTS_OF_A_STEP))
+def test_a_step_drawn_from_the_history_writes_only_what_it_can_support(exports_at, kind):
+    """A fit writes every file.  Its step drawn again refuses the ones that state
+    esds or an Rwp it cannot vouch for, and a step no fit gave refuses the same."""
+    assert exports_at["fit"][kind][0] == 200, exports_at["fit"][kind]
+    status, said = exports_at["redrawn"][kind]
+    unfitted, why = exports_at["edited"][kind]
+    lacks = EXPORTS_OF_A_STEP[kind]
+    if lacks is None:
+        assert (status, unfitted) == (200, 200), (said, why)
+        if kind == "reflections":
+            assert said == exports_at["fit"][kind][1]
+        return
+    assert (status, unfitted) == (409, 409)
+    assert lacks in said and "Refine from it" in said
+    assert "never fitted" in why
 
 
 def test_exports_land_in_the_project_and_cannot_escape_it(fitted, tmp_path):
@@ -6769,8 +6832,6 @@ def test_the_name_check_commits_nothing_and_refuses_what_it_cannot_read(
 
 def test_a_rename_reaches_the_records_that_name_atoms_by_label():
     """A rigid body lists its members by label, in five places (WP-2388)."""
-    from types import SimpleNamespace
-
     from rietx.crystallography.bodies import body_from_atoms
     from rietx.gui.session import _named_structure
     from rietx.schemas.structure import BodyTorsion
@@ -6802,8 +6863,6 @@ def test_a_rename_reaches_the_records_that_name_atoms_by_label():
 def test_a_species_is_looked_up_for_the_projects_own_radiation(text, xray, neutron):
     """The fit reads neutron scattering lengths on a neutron source, so the name
     check does too (WP-2388)."""
-    from types import SimpleNamespace
-
     from rietx.gui.session import GuiError, _named_structure
 
     structure, _ = perturbed_models()

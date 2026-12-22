@@ -241,6 +241,12 @@ _EXPORT_ATOMS_LISTED = 2
 #: writes it, through the same destination rules.
 _EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"}) | _EXPORT_FOREIGN
 
+#: Exports that hold nothing but what the model at a step gives, so a curve
+#: calculated there is enough (WP-2406): the reflection table has no esd, no Rwp
+#: and no status, and is the same file at a fit and at that fit drawn again from
+#: the history.  Every other export of a fit needs the fit itself.
+_EXPORT_AT_A_STEP = frozenset({"reflections"})
+
 #: Exports of the last **series** answer rather than of a fit (WP-2243 task 12).
 #: A series runs beside the project's own fit, so its gate is a completed
 #: series.  The project's result plays no part in it.
@@ -4996,8 +5002,8 @@ class GuiSession:
         ``fitted`` is false where these numbers are no fit's: the window moved
         to a step whose values were edited, and its curve was calculated at
         them (WP-2406).  ``redrawn`` is true where the result was computed
-        again from a node, a fit's own included, so no file is written of it
-        (:meth:`_need_own_fit`).
+        again from a node, a fit's own included, so no file that states its
+        esds or Rwp is written (:meth:`_need_own_fit`).
         """
         from ..report.schemas import MATURITY_MAX_RWP
 
@@ -6048,8 +6054,9 @@ class GuiSession:
         Idle-only, and not because it writes: ``write_cif`` and the reflection
         table read the *compiled model*, which a running stage owns.
 
-        Three gates.  Everything here describes a fit and needs one.
-        ``_EXPORT_MODEL_ONLY`` names the kinds that describe the model instead
+        Four gates.  A kind no set names describes a fit and needs one that ran
+        in this window (:meth:`_need_own_fit`).  ``_EXPORT_AT_A_STEP`` names the
+        kinds that need only a calculated curve.  ``_EXPORT_MODEL_ONLY`` names the kinds that describe the model instead
         and are answered from the project alone.  ``_EXPORT_SERIES`` names the
         kinds that describe the last series answer and need one (WP-2243 task
         12).
@@ -6070,7 +6077,8 @@ class GuiSession:
                            code="NOT_FOUND", status=404)
         series = self._need_series_answer() if kind in _EXPORT_SERIES else None
         res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
-               else self._need_own_fit())
+               else self._need_result() if kind in _EXPORT_AT_A_STEP
+               else self._need_own_fit(kind))
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
@@ -6327,18 +6335,24 @@ class GuiSession:
                            code="NO_RESULT", status=409)
         return result
 
-    def _need_own_fit(self):
+    def _need_own_fit(self, kind: str):
         """:meth:`_need_fit`, refused where the fit was drawn again from its node.
 
-        A node keeps no covariance and not the channels it counted, so a CIF of
-        one had no su on its cell, volumes and distances and said that nothing
-        refined them, and could pair the fit's Rwp with today's channels.
+        A node keeps each parameter's own esd and no covariance.  Its CIF had no
+        su on the cell, volume and distances and said that nothing refined them,
+        and the fractions' table and the result left theirs out.  A node also
+        does not say which channels its Rwp counted, which the HTML report would
+        print over today's (WP-2406).
         """
         result = self._need_fit()
         if self._redrawn(result):
-            raise GuiError(f"step {result.node_id} is drawn again from the history, "
-                           "which keeps too little of the fit to write its esds. "
-                           "Refine from it first", code="NO_RESULT", status=409)
+            lacks = ("does not keep which points its Rwp counted" if kind == "html" else
+                     "keeps no covariance, so the esds of volumes, distances and "
+                     "weight fractions cannot be written")
+            raise GuiError(f"step {result.node_id} is drawn from the history, which "
+                           f"{lacks}. Refine from it to write this file. That adds a "
+                           "step, and values may move slightly",
+                           code="NO_RESULT", status=409)
         return result
 
     def _require_idle(self, *, writes: bool = True) -> None:
