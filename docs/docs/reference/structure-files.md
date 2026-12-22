@@ -353,12 +353,16 @@ The parent k is not written, so a supercell phase goes out as k = 0 in its own c
 
 ### Writing a distorted structure with no moments
 
-A displacive child, from `magnetic_supercell` with a displacive candidate or from `displacive_statement`, is written as the nuclear structure it is.
-So is any phase whose magnetic group is grey (it holds time reversal by itself) and whose atoms carry no moment.
+A displacive child, from `displacive_statement` or from `magnetic_supercell(..., nuclear_group="magnetic")` with a displacive candidate, is written as the nuclear structure it is.
+So is any phase whose atoms carry no moment and whose magnetic group only adds time reversal to its space group.
 The file has the child's cell, sites and operation loop, and no magnetic loops.
 
+With `nuclear_group="parent"`, the default, the phase's space group is the parent's and only its magnetic group names the child.
+Its file keeps the magnetic loops, since without them the child's group would be lost.
+
 The parent goes out as `_parent_space_group.name_H-M_alt` and `_parent_space_group.child_transform_Pp_abc`, which the magnetic dictionary also allows for a non-magnetic structure.
-The time-reversal group and k are left out, and the JSON keeps both.
+The time-reversal group, k and the distortion-mode amplitudes are left out, and the JSON keeps all three.
+The atoms go out where the amplitudes put them.
 
 Reading such a file has two outcomes.
 
@@ -369,6 +373,7 @@ Reading such a file has two outcomes.
 - Where the group has a tabulated type, the phase comes back with its own six cell parameters, and [`CIF_PARENT_NOT_KEPT`](diagnostics-structures.md#cif_parent_not_kept) names the parent it was read without.
 
 A file whose operations are not operations of the parent it names, on any axes that parent's type is tabulated on, is refused, naming the symbol and the transform.
+`Structure.to_cif` refuses to write one.
 
 ## Magnetic phases in a TOPAS input file
 

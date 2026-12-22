@@ -2,14 +2,15 @@
 
 A child of a parent structure (a superstructure or a displacive distortion, in
 the cell a transform makes of its parent's) is a nuclear structure when no atom
-carries a moment and its group holds time reversal by itself, or holds none.
-Its file is then the nuclear one: the child's cell, sites and operation list,
-and beside them the parent's symbol and the parent → child transform,
-``_parent_space_group.name_H-M_alt`` and ``.child_transform_Pp_abc``.
-``cif_mag.dic`` defines both and says the category "could also be used to
-designate high-symmetry parent structures of low-symmetry non-magnetic
-structures", so a file carrying them names that dictionary.  The propagation
-vector is left out: its item is defined as a magnetic one.
+carries a moment and its magnetic group, if it has one, only adds time reversal
+to its space group (:func:`is_nuclear`).  Its file is then the nuclear one: the
+child's cell, sites and operation list, and beside them the parent's symbol and
+the parent → child transform, ``_parent_space_group.name_H-M_alt`` and
+``.child_transform_Pp_abc``.  ``cif_mag.dic`` defines both and says the category
+"could also be used to designate high-symmetry parent structures of low-symmetry
+non-magnetic structures", so a file carrying them names that dictionary.  The
+propagation vector is left out: its item is defined as a magnetic one.  So are
+the distortion-mode amplitudes, which no item states; the JSON keeps both.
 
 **The parent's cell and the strains are not written, because the file already
 fixes them.**  G′ = Pᵀ·(G_parent + 2·L·E·L)·P splits uniquely into a parent
@@ -44,6 +45,8 @@ from .symmetry import (
     cell_tie_deviation,
     cell_tie_tolerance,
     get_spacegroup,
+    resolve_group,
+    setting_alternatives,
 )
 
 #: The two items, as ``cif_mag.dic`` spells them.
@@ -61,17 +64,28 @@ WRITTEN_TAGS: tuple[str, ...] = (PARENT_SYMBOL_TAG, CHILD_TRANSFORM_TAG)
 def is_nuclear(phase) -> bool:
     """Whether a phase is written as a nuclear structure.
 
-    True with no ``magnetic_symmetry``, and for a phase whose magnetic group is
-    grey (1′ is an operation of it, so every operation is present with and
-    without time reversal) and whose atoms carry no moment: the group then says
-    nothing about the crystal its space group does not.  A phase with a moment
-    on any atom, or a group that is not grey, is magnetic.
+    True with no ``magnetic_symmetry``.  With one, three things must hold: no
+    atom carries a moment, the group is grey (1′ is an operation of it), and
+    dropping time reversal from it leaves the phase's own space group, so the
+    group says nothing its operation list does not.  The third fails for a
+    displacive child built at ``magnetic_supercell``'s default
+    ``nuclear_group="parent"``: its ``space_group`` is the parent's, the grey
+    group alone names the child, and the magnetic loops are what keeps it.
     """
     magnetic = phase.magnetic_symmetry
     if magnetic is None:
         return True
-    return (all(a.moment is None for a in phase.atoms)
-            and magnetic.group().is_grey)
+    group = magnetic.group()
+    if any(a.moment is not None for a in phase.atoms) or not group.is_grey:
+        return False
+    # exact entries, never triplet text: gemmi parses no ``-2x+y``
+    den = gemmi.Op.DEN
+    own = resolve_group(phase.space_group, phase.symmetry_operations).operations()
+    return ({(tuple(tuple(v // den for v in row) for row in op.rot),
+              tuple(Fraction(v, den) % 1 for v in op.tran)) for op in own}
+            == {(tuple(tuple(int(v) for v in row) for row in op.rotation),
+                 tuple(Fraction(v) % 1 for v in op.translation))
+                for op in group.all_operations()})
 
 
 def parent_items(phase) -> list[tuple[str, str]]:
@@ -81,7 +95,9 @@ def parent_items(phase) -> list[tuple[str, str]]:
     it in (``xhm()``), since a bare ``F d -3 m`` names two origins.  Otherwise
     the record a displacive ``magnetic_supercell`` child keeps
     (``MagneticSymmetry.parent``), as stated, because a symbol read from
-    another program's file may be in a setting rietx did not choose.
+    another program's file may be in a setting rietx did not choose.  A parent
+    the phase's own operations contradict is refused, as the reader would
+    refuse the file (:func:`match_parent`).
     """
     if phase.parent_cell is not None:
         symbol = get_spacegroup(phase.parent_cell.space_group).xhm()
@@ -91,6 +107,9 @@ def parent_items(phase) -> list[tuple[str, str]]:
         transform = phase.magnetic_symmetry.parent.child_transform_Pp_abc
     else:
         return []
+    match_parent(symbol, transform,
+                 resolve_group(phase.space_group, phase.symmetry_operations),
+                 f"phase {phase.name!r}")
     return [(tag, value) for tag, value in
             zip(WRITTEN_TAGS, (symbol, transform), strict=True) if value]
 
@@ -118,72 +137,79 @@ class StatedParent:
     unread: str | None = None
 
 
-def stated_parent(block, sg, path: str) -> StatedParent | None:
+def stated_parent(block, sg, path: str, diagnostics=None) -> StatedParent | None:
     """The parent a nuclear block states, or ``None`` where it states none.
+
+    The symbol is read as a magCIF's is
+    (:func:`~rietx.crystallography.magcif.parent_space_group`), FullProf's
+    spelling of the tag included; :func:`match_parent` checks it.
+    """
+    from .magcif import _value, parent_space_group
+
+    symbol = parent_space_group(block, path, diagnostics=diagnostics)
+    transform = _value(block, CHILD_TRANSFORM_TAG)
+    if symbol is None and transform is None:
+        return None
+    return match_parent(symbol, transform, sg, path)
+
+
+def match_parent(symbol: str | None, transform: str | None, sg, source: str
+                 ) -> StatedParent:
+    """A stated parent against the operations ``sg`` of its child.
 
     Every operation of a child, carried through (P, p), is an operation of its
     parent.  A Hermann-Mauguin symbol does not fix the parent's origin (ITC
     Vol. G, 2006, ch. 4.1), and a bare one can name two settings, so the list is
-    tried in each setting the symbol names, at any origin.
+    tried in each setting the symbol names, at the stated origin and then at
+    any.
 
     A list that fits only a setting the symbol does not name is said and not
     used: MAGNDATA states ``I m a 2`` parents on the axes of ``I b m 2``, and
     the symbol then names the type rightly and the axes wrongly.  A list that
     fits no tabulated setting of the type contradicts the parent, and raises
-    ``ValueError``, since the symbol, the transform or the list is wrong and
-    the reader cannot tell which.
+    ``ValueError`` naming ``source``, since the symbol, the transform or the
+    list is wrong and nothing says which.
     """
-    from .magcif import _value
     from .magnetic.operators import parse_transform
 
-    symbol = _value(block, PARENT_SYMBOL_TAG)
-    transform = _value(block, CHILD_TRANSFORM_TAG)
-    if symbol is None and transform is None:
-        return None
     if symbol is None or transform is None:
         absent = PARENT_SYMBOL_TAG if symbol is None else CHILD_TRANSFORM_TAG
-        return StatedParent(symbol, transform, unread=f"the file states no {absent}")
+        return StatedParent(symbol, transform, unread=f"no {absent} is stated")
+    spelled = symbol.replace("_", "")
     try:
-        settings = _settings_of(symbol)
+        first = get_spacegroup(spelled)
     except ValueError as exc:
         return StatedParent(symbol, transform, unread=(
             f"{PARENT_SYMBOL_TAG} {symbol!r} was not read ({exc})"))
     try:
         basis, origin = parse_transform(transform)
-    except ValueError as exc:
+    except (ValueError, ZeroDivisionError) as exc:
         return StatedParent(symbol, transform, unread=(
-            f"{CHILD_TRANSFORM_TAG} was not read ({exc})"))
-    # a basis entry written as a decimal (0.3333) is the fraction it rounds
-    basis = tuple(tuple(v.limit_denominator(gemmi.Op.DEN) for v in row) for row in basis)
-    child = _in_parent_cell(sg, basis, origin)
-    for anywhere in (False, True):
+            f"{CHILD_TRANSFORM_TAG} {transform!r} was not read ({exc})"))
+    basis = tuple(tuple(row) for row in basis)
+    settings = [first, *map(get_spacegroup, setting_alternatives(spelled)[1])]
+    here = _in_parent_cell(sg, basis, origin)
+    # with the origin free the stated one drops out, whatever its fractions
+    free = _in_parent_cell(sg, basis, (Fraction(0),) * 3)
+    for child, anywhere in ((here, False), (free, True)):
         for parent in settings:
             if _belongs(child, parent, anywhere):
                 return StatedParent(symbol, transform, parent, basis, tuple(origin))
     others = [g.xhm() for g in gemmi.spacegroup_table()
-              if g.number == settings[0].number and g not in settings
-              and _belongs(child, g, True)]
+              if g.number == first.number and g not in settings
+              and _belongs(free, g, True)]
     if others:
         return StatedParent(symbol, transform, unread=(
-            f"the file's operations fit {PARENT_SYMBOL_TAG} {symbol!r} only on the axes "
-            f"of {' or '.join(map(repr, others))}"))
+            f"the operations fit {PARENT_SYMBOL_TAG} {symbol!r} only on the axes of "
+            f"{' or '.join(map(repr, others))}, so that is the setting to state"))
     raise ValueError(
-        f"{path} names a parent structure it is not a child of: carried into the "
+        f"{source} names a parent structure it is not a child of: carried into the "
         f"parent's cell by {CHILD_TRANSFORM_TAG} {transform!r}, the operations and "
         f"cell translations of {sg.xhm()!r} are not all operations of "
         f"{PARENT_SYMBOL_TAG} {symbol!r}, at any origin or on any axes its type is "
-        f"tabulated on. The file contradicts itself and the reader cannot tell which "
-        f"of the three is wrong: correct the parent's symbol, the transform or the "
-        f"child's operations, or remove the two parent items.")
-
-
-def _settings_of(symbol: str) -> list[gemmi.SpaceGroup]:
-    """The setting rietx reads ``symbol`` in, then the others a bare one names."""
-    first = get_spacegroup(symbol.replace("_", ""))
-    if ":" in symbol:
-        return [first]
-    return [first, *(g for g in gemmi.spacegroup_table()
-                     if g.hm == first.hm and g.ext != first.ext)]
+        f"tabulated on. The three contradict each other and nothing says which is "
+        f"wrong: correct the parent's symbol, the transform or the child's "
+        f"operations, or leave the parent out.")
 
 
 def _in_parent_cell(sg, basis, origin) -> list[tuple[tuple, np.ndarray]]:
@@ -212,22 +238,38 @@ def _in_parent_cell(sg, basis, origin) -> list[tuple[tuple, np.ndarray]]:
 
 def _belongs(child, parent: gemmi.SpaceGroup, anywhere: bool) -> bool:
     """Whether every carried operation is one of ``parent``'s, as the table
-    states it, or with ``anywhere`` after one shift q of its origin, tried at
-    every multiple of 1/24: {W | w} becomes {W | w + (I − W)·q}."""
-    den = gemmi.Op.DEN
+    states it, or with ``anywhere`` after one shift q of its origin: {W | w}
+    becomes {W | w + (I − W)·q}.
+
+    The search over q is complete.  Translations are multiples of 1/24, and the
+    elementary divisors of I − W are 0, 1, 2, 3 or 6 for a crystallographic W
+    (2 for a 2-fold, a mirror or an inversion, 3 for a 3-fold, both for a −6),
+    so where a shift exists one is a multiple of 1/144.
+    """
+    den, fold = gemmi.Op.DEN, 6
     held: dict[tuple, np.ndarray] = {}
     for op in parent.operations():
         rot = tuple(tuple(v // den for v in row) for row in op.rot)
         held.setdefault(rot, np.zeros((den,) * 3, dtype=bool))[
             tuple(v % den for v in op.tran)] = True
-    shifts = (np.indices((den,) * 3).reshape(3, -1) if anywhere
-              else np.zeros((3, 1), dtype=np.int64))
-    for rot, shift in child:
-        if rot not in held:
-            return False
-        turn = np.eye(3, dtype=np.int64) - np.array([[int(v) for v in row] for row in rot])
-        at = (shift[:, None] + turn @ shifts) % den
-        shifts = shifts[:, held[rot][at[0], at[1], at[2]]]
+    if any(rot not in held for rot, _ in child):
+        return False
+    fine = den * fold
+    shifts = (np.indices((fine,) * 3, dtype=np.int32).reshape(3, -1) if anywhere
+              else np.zeros((3, 1), dtype=np.int32))
+    turns = [(np.eye(3, dtype=np.int32) - np.array([[int(v) for v in row] for row in rot],
+                                                   dtype=np.int32), held[rot], shift)
+             for rot, shift in child]
+    # a pure translation does not move with q, so it is asked first and once
+    for turn, table, shift in sorted(turns, key=lambda t: bool(t[0].any())):
+        if not turn.any():
+            if not table[tuple(shift % den)]:
+                return False
+            continue
+        at = (fold * shift[:, None].astype(np.int32) + turn @ shifts) % fine
+        on_grid = np.flatnonzero(~(at % fold).any(axis=0))
+        at = at[:, on_grid] // fold
+        shifts = shifts[:, on_grid[table[at[0], at[1], at[2]]]]
         if shifts.shape[1] == 0:
             return False
     return True
@@ -245,7 +287,8 @@ def parent_cell_from_file(sg: OperatorGroup, cell: dict[str, float],
 
     The printed cell is averaged over the child's point group first, since a
     cell printed to a few digits misses that symmetry by its rounding, and the
-    average is split into the parent's metric and the strains.  ``rounding`` is
+    average is split into the parent's metric and the strains (Campbell, Stokes,
+    Tanner & Hatch 2006, *J. Appl. Cryst.* **39**, 607, § 4.5).  ``rounding`` is
     half a unit in each number's last printed digit and ``su_rounding`` the
     same where the number carries an su, zero elsewhere: a number printed
     beside its su was rounded to it, and one without may be exact.

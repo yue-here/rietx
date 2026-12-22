@@ -2450,7 +2450,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "anyway. A larger disagreement is left as written and the refinement "
             "refuses it. If the difference is real, the symmetry is lower than the "
             "symbol claims, and the phase needs a space group that leaves the "
-            "parameter free."
+            "parameter free. A cell stated through its parent structure is read the same "
+            "way, against the symmetry operations the file lists, and there the larger "
+            "disagreement is refused when the file is read."
         ),
     ),
     "CIF_EMPTY_BLOCK_SKIPPED": HelpEntry(
@@ -2579,11 +2581,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The file describes a distorted or enlarged version of a parent structure "
             "and names that parent, with the transform between the two cells. The "
             "phase was read without it. Its atoms, symmetry and cell are the file's, "
-            "and the cell refines as six ordinary parameters under the phase's own "
-            "space group. The message says whether the file's symmetry operations "
-            "match the parent it names. To refine the parent's cell or the distortion "
-            "amplitudes instead, state the phase against its parent again with "
-            "`displacive_statement`, or open the JSON rietx saved."
+            "and the cell refines under the phase's own space group, which fixes and "
+            "ties what it needs to. The message says whether the file's symmetry "
+            "operations fit the parent it names. To refine distortion amplitudes, state "
+            "the phase against its parent with `displacive_statement`, which needs the "
+            "parent's own structure."
         ),
     ),
     "CIF_SITE_LISTED_TWICE": HelpEntry(

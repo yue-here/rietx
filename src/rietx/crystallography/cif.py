@@ -239,10 +239,15 @@ def _cell_through_the_parent(sg, cell: dict[str, float], source, parent, path: s
 
 
 def _states_su(source, name: str) -> bool:
-    """Whether the block prints this cell parameter with an su, ``5.5396(2)``."""
+    """Whether the block gives this cell parameter an su: inside the value,
+    ``5.5396(2)``, or as a number in its own ``_su`` item, which the core
+    dictionary holds equivalent."""
     tag = f"length_{name}" if name in ("a", "b", "c") else f"angle_{name}"
     raw = source.find_value(f"_cell_{tag}") or source.find_value(f"_cell.{tag}")
-    return raw is not None and raw.rstrip("'\"").endswith(")")
+    apart = source.find_value(f"_cell_{tag}_su") or source.find_value(f"_cell.{tag}_su")
+    return ((raw is not None and gemmi.cif.as_string(raw).endswith(")"))
+            or (apart is not None
+                and _printed_decimal(gemmi.cif.as_string(apart)) is not None))
 
 
 def _parent_not_kept(parent, sg, path: str) -> Diagnostic:
@@ -255,16 +260,18 @@ def _parent_not_kept(parent, sg, path: str) -> Diagnostic:
     said = " and ".join(f"{tag} {value!r}" for tag, value in zip(
         parent_record.WRITTEN_TAGS, (parent.symbol, parent.transform), strict=True)
         if value is not None)
-    checked = ("The file's operations are operations of that parent."
-               if parent.unread is None else f"The two were not matched: {parent.unread}.")
+    checked = ("The file's operations fit that parent."
+               if parent.unread is None else
+               f"The parent was not matched to the file's operations: {parent.unread}.")
     return Diagnostic(
         level="info", code="CIF_PARENT_NOT_KEPT", where=["phases.0.parent_cell"],
         message=(f"{path} states a parent structure, {said}, and the phase was read "
-                 f"without it: its cell refines under its own group, "
-                 f"{sg.xhm()!r}. {checked}"),
-        suggestion=("To refine the parent's cell or the mode amplitudes, state the child "
-                    "against its parent again with displacive_statement, or read the JSON "
-                    "rietx saved (Structure.model_dump_json), which keeps both."))
+                 f"without it: its own group, {sg.xhm()!r}, gives the cell its "
+                 f"constraints, so the parent is not needed. {checked}"),
+        suggestion=("To refine distortion-mode amplitudes, state the child against its "
+                    "parent with displacive_statement, which needs the parent's own "
+                    "structure. Where rietx wrote the file, the structure's JSON "
+                    "(Structure.model_dump_json) keeps what a CIF leaves out."))
 
 
 def normalize_cif_species(species: str) -> tuple[str, str | None]:
@@ -1239,7 +1246,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     # a magCIF's parent is magcif's to read; a nuclear file that states one is
     # held to its own operations before anything is built from them
-    parent = parent_record.stated_parent(source, sg, path) if block is None else None
+    parent = (parent_record.stated_parent(source, sg, path, diagnostics)
+              if block is None else None)
 
     cell = small.cell
     atoms: list[Atom] = []

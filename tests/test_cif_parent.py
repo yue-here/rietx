@@ -173,6 +173,39 @@ def test_a_phase_with_a_moment_keeps_the_magnetic_file(tmp_path):
         assert not [t for t in tags if t.startswith("_parent")]
 
 
+def test_a_child_named_by_its_magnetic_group_alone_keeps_the_loops(tmp_path):
+    """At ``nuclear_group="parent"``, the default, the phase's space group is the
+    parent's, and the grey group is the one record of the child's own.  Leaving
+    the loops out would write every such child as the parent."""
+    groups = set()
+    for cand in _candidates((0, 0, 0)):
+        named = sc.magnetic_supercell(_lamno3(), cand, nuclear_group="magnetic").phase
+        assert parent_record.is_nuclear(named)
+        phase = sc.magnetic_supercell(_lamno3(), cand).phase
+        if named.space_group == _lamno3().space_group:
+            assert parent_record.is_nuclear(phase)      # it lost no operation
+            continue
+        assert phase.magnetic_symmetry.group().is_grey
+        assert not parent_record.is_nuclear(phase)
+        path = _write(phase, tmp_path / "d.cif")
+        assert not [t for t in _tags(path) if t.startswith("_parent")]
+        back, _ = _read(path)
+        groups.add(tuple(sorted(back.magnetic_symmetry.operations)))
+    assert len(groups) > 1      # the files still tell the children apart
+
+
+def test_a_parent_the_phase_contradicts_is_refused_before_a_file_is_written(tmp_path):
+    phase = sc.magnetic_supercell(_lamno3(), _candidates((0, 0, 0))[0],
+                                  nuclear_group="magnetic").phase
+    magnetic = phase.magnetic_symmetry
+    wrong = phase.model_copy(update={"magnetic_symmetry": magnetic.model_copy(update={
+        "parent": magnetic.parent.model_copy(update={"space_group": "P m m m"})})})
+    path = tmp_path / "w.cif"
+    with pytest.raises(ValueError, match="not a child of") as caught:
+        _write(wrong, path)
+    assert repr(phase.name) in str(caught.value) and not path.exists()
+
+
 def test_a_plain_phase_states_no_parent_and_no_magnetic_dictionary(tmp_path):
     path = _write(_lamno3(), tmp_path / "p.cif")
     assert not [t for t in _tags(path) if t.startswith("_parent")]
@@ -257,6 +290,29 @@ def test_a_cell_rounded_beside_its_su_reads_back_within_it(esd, tmp_path):
         assert not [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"]
 
 
+def test_an_su_in_its_own_item_counts_as_one_in_the_value(tmp_path):
+    phase = _child(*REFUSED_FIVE[0][0]).phase
+    path = _write(phase, tmp_path / "s.cif")
+    text = path.read_text(encoding="utf-8")
+    for n in CELL_NAMES:
+        tag = f"_cell_{'length' if n in 'abc' else 'angle'}_{n}"
+        text = re.sub(rf"(?m)^{tag}\s.*$",
+                      f"{tag} {getattr(phase.cell, n).value:.3f}\n{tag}_su 0.002", text)
+    path.write_text(text, encoding="utf-8")
+    back, found = _read(path)
+    assert back.parent_cell.strain[0].value == 0.0
+    assert not [d for d in found if d.code == "CIF_CELL_TIE_CORRECTED"]
+
+
+@pytest.mark.parametrize("planted,back_at", [(8e-6, 0.0), (2e-5, 2e-5)])
+def test_a_strain_counts_as_zero_below_the_tables_length_tolerance(
+        planted, back_at, tmp_path):
+    phase = _strained(_child(*REFUSED_FIVE[0][0]).phase, planted)
+    back, _ = _read(_write(phase, tmp_path / "c.cif"))
+    (strain,) = back.parent_cell.strain
+    assert strain.value == pytest.approx(back_at, rel=1e-6)
+
+
 # ---------------------------------------------------------------------------
 # a child whose group is tabulated
 # ---------------------------------------------------------------------------
@@ -286,6 +342,8 @@ def test_a_named_child_reads_as_before_and_the_parent_is_not_dropped_unsaid(tmp_
     (TRANSFORM, "?", TRANSFORM),
     (SYMBOL, "'P n m q'", "P n m q"),
     (TRANSFORM, "'a,b'", "was not read"),
+    (TRANSFORM, "'a,b,c;1/0,0,0'", "was not read"),
+    (TRANSFORM, "'0.5a,b,c;0,0,0'", "was not read"),
 ])
 def test_a_parent_that_cannot_be_checked_is_named_as_such(tag, value, why, tmp_path):
     cand = next(c for c in _candidates((0, 0, 0)))
@@ -314,20 +372,52 @@ def test_operations_the_parent_does_not_have_are_refused(tag, value, named, tmp_
         phase = _child(*REFUSED_FIVE[1][0]).phase
     assert (phase.parent_cell is None) == named
     path = _edit(_write(phase, tmp_path / "c.cif"), **{tag: value})
-    with pytest.raises(ValueError, match="contradicts itself") as caught:
+    with pytest.raises(ValueError, match="contradict each other") as caught:
         _read(path)
     message = str(caught.value)
     assert str(path) in message and SYMBOL in message and TRANSFORM in message
 
 
-def test_a_parent_stated_at_another_origin_is_not_a_contradiction(tmp_path):
-    """A symbol does not fix the origin, so a shifted parent still fits."""
+@pytest.mark.parametrize("origin", ["1/8,0,1/3", "0,1/16,0", "1/7,1/9,1/11"])
+def test_a_parent_stated_at_another_origin_is_not_a_contradiction(origin, tmp_path):
+    """A symbol does not fix the origin, so a shifted parent still fits, on or
+    off the grid of 1/24 that operations are held at."""
     path = _write(_child(*REFUSED_FIVE[1][0]).phase, tmp_path / "c.cif")
     plain, _ = _read(path)
     transform = plain.parent_cell.transform
     assert transform.endswith(";0,0,0")
-    moved, _ = _read(_edit(path, **{TRANSFORM: f"'{transform[:-5]}1/8,0,1/3'"}))
+    moved, _ = _read(_edit(path, **{TRANSFORM: f"'{transform[:-5]}{origin}'"}))
     assert moved.parent_cell.cell == plain.parent_cell.cell
+
+    named = sc.magnetic_supercell(_lamno3(), _candidates((0, 0, 0))[0],
+                                  nuclear_group="magnetic").phase
+    _, found = _read(_edit(_write(named, tmp_path / "n.cif"),
+                           **{TRANSFORM: f"'a,b,c;{origin}'"}))
+    (said,) = [d for d in found if d.code == "CIF_PARENT_NOT_KEPT"]
+    assert "fit that parent" in said.message
+
+
+@pytest.mark.parametrize("symbol,q", [
+    ("P 3", (2, 1, 0)), ("P -6", (2, 1, 0)), ("P -3", (0, 0, 3)),
+    ("P 63/m", (0, 0, 3)), ("R -3 m:H", (0, 0, 3)), ("P -4", (3, 3, 3)),
+    ("I a -3 d", (3, 3, 3)), ("P 1 21/n 1", (3, 3, 3)),
+])
+def test_a_group_is_found_again_after_any_origin_shift(symbol, q):
+    """A shift of q/72 or q/48 leaves the operations on the table's grid of 1/24
+    and the shift off it, which is where a coarser search gave a false no."""
+    group = gemmi.SpaceGroup(symbol)
+    unit = Fraction(1, 72 if symbol in ("P 3", "P -6") else 48)
+    child = []
+    for rot, shift in parent_record._in_parent_cell(
+            group, [[Fraction(int(i == j)) for j in range(3)] for i in range(3)], (0, 0, 0)):
+        moved = [shift[i] + 24 * unit * (q[i] - sum(rot[i][j] * q[j] for j in range(3)))
+                 for i in range(3)]
+        assert all(v.denominator == 1 for v in map(Fraction, moved))
+        child.append((rot, np.array([int(v) for v in moved], dtype=np.int64)))
+    assert parent_record._belongs(child, group, True)
+    # the positive arm: one translation off, no origin repairs it
+    child.append((child[0][0], np.array([5, 0, 0], dtype=np.int64)))
+    assert not parent_record._belongs(child, group, True)
 
 
 @pytest.mark.parametrize("named", [False, True], ids=["unnamed", "named"])
@@ -348,6 +438,19 @@ def test_a_parent_symbol_on_other_axes_is_said_and_never_guessed(named, tmp_path
             _read(path)
         message = str(caught.value)
     assert "'P b n m' only on the axes of" in message and "'P n m a'" in message
+
+
+def test_fullprofs_spelling_of_the_parent_tag_is_read(tmp_path):
+    """The magCIF reader takes the undefined ``name_H-M``; so does this one."""
+    path = _write(_child(*REFUSED_FIVE[1][0]).phase, tmp_path / "c.cif")
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace(SYMBOL, "_parent_space_group.name_H-M"), encoding="utf-8")
+    back, found = _read(path)
+    assert back.parent_cell.space_group == "P n m a"
+    assert "CIF_MAGNETIC_PARENT_TAG_UNDEFINED" in {d.code for d in found}
+    path.write_text(text + "_parent_space_group.name_H-M 'P m m m'\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="names two parent space groups"):
+        _read(path)
 
 
 def test_a_cell_its_operations_do_not_allow_is_refused(tmp_path):
@@ -383,7 +486,7 @@ def test_with_no_parent_the_refusal_names_what_is_missing(dropped, tmp_path):
     message = str(caught.value)
     assert "model_dump_json" in message
     assert ("the file states no parent" if len(dropped) == 2 else
-            f"the file states no {dropped[0]}") in message
+            f"no {dropped[0]} is stated") in message
 
 
 def test_the_five_are_the_groups_the_table_lacks():

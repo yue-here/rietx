@@ -37,7 +37,7 @@ with ``_atom_type_description`` saying so, the one channel a file has for it.
 **The parent, for a nuclear child**: ``_parent_space_group.name_H-M_alt`` and
 ``.child_transform_Pp_abc``, for a phase with no moment that holds
 ``Phase.parent_cell`` or a displacive child's record of its parent.  Such a
-phase carries no magnetic half, a grey group being its space group and time
+phase carries no magnetic half where its grey group is its space group and time
 reversal, and :mod:`rietx.crystallography.parent_record` says what is written
 and how it is read back.
 
@@ -615,8 +615,9 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     # phase is written as a k = 0 structure in its own cell, and
     # ``MagneticSymmetry.parent`` does not survive the file
     # (``test_a_magnetic_supercell_phase_round_trips_in_its_own_cell``).
-    # A grey group on a phase with no moment is no magnetic statement, so a
-    # displacive child leaves the half out and states its parent above (#2466).
+    # A phase with no moment whose group is its space group and time reversal
+    # makes no magnetic statement, so a displacive child stated in its own group
+    # leaves the half out and names its parent above (#2466).
     if not nuclear:
         magcif.write_magnetic_block(block, phase, magnitude_esds=moment_magnitude_esds)
 
