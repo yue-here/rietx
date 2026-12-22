@@ -144,6 +144,7 @@ from __future__ import annotations
 import functools
 import itertools
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import TYPE_CHECKING
@@ -1923,6 +1924,65 @@ def _vary_reset_diagnostics(held) -> tuple:
 # the parent group on a stated child's amplitudes (WP-1419 C4a)
 # --------------------------------------------------------------------------
 
+class SignPatterns(Sequence):
+    """Sign patterns over the irrep blocks, each made when it is read.
+
+    ``DomainMap.representatives``: a read-only sequence of tuples of +1 and −1,
+    one sign per block in ``DomainMap.blocks``' order, like ``range`` in that
+    nothing is listed or stored.  It can be read any number of times, indexed,
+    and sliced (a slice is a ``SignPatterns`` too).  The blocks in ``free`` take
+    both signs, the last one changing fastest, and every other block is +1, so
+    there are 2^len(free) patterns.  ``tuple(patterns)`` lists them all, and is
+    what to compare with a tuple or to write as JSON: a ``SignPatterns`` equals
+    only another one, over the same blocks and with the same patterns.  As for ``range``,
+    ``len()`` raises OverflowError at 2^63 patterns and above, where reading,
+    indexing and slicing still work.
+    """
+
+    __slots__ = ("n_blocks", "free", "_numbers")
+
+    def __init__(self, n_blocks: int, free: Sequence[int], _numbers: range | None = None):
+        self.n_blocks = n_blocks
+        self.free = tuple(free)
+        self._numbers = range(2 ** len(self.free)) if _numbers is None else _numbers
+
+    def _pattern(self, number: int) -> tuple[int, ...]:
+        signs = [1] * self.n_blocks
+        for block in reversed(self.free):
+            if number & 1:
+                signs[block] = -1
+            number >>= 1
+        return tuple(signs)
+
+    def __iter__(self):
+        return map(self._pattern, self._numbers)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return SignPatterns(self.n_blocks, self.free, self._numbers[index])
+        return self._pattern(self._numbers[index])
+
+    def __len__(self) -> int:
+        return len(self._numbers)
+
+    def __bool__(self) -> bool:
+        return bool(self._numbers)  # len() overflows at 2^63
+
+    def _key(self):
+        return self.n_blocks, self.free, self._numbers
+
+    def __eq__(self, other) -> bool:
+        return self._key() == other._key() if isinstance(other, SignPatterns) else NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(self._key())
+
+    def __repr__(self) -> str:
+        r = self._numbers
+        count = r.index(r[-1]) + 1 if r else 0  # len() overflows at 2^63
+        return f"<SignPatterns: {count} over {self.n_blocks} blocks>"
+
+
 @dataclass(frozen=True, eq=False)
 class DomainMap:
     """The parent group on a stated child's mode amplitudes, block by block.
@@ -1938,9 +1998,12 @@ class DomainMap:
     ``invariant_products`` is a basis of the products of block signs every kept
     operation leaves unchanged, each a tuple of blocks: every domain shares
     them, and a product of basis members is invariant too.  Only blocks whose
-    every action is ±identity enter.  ``representatives`` holds one sign
+    every action is ±identity enter.  ``representatives`` gives one sign
     pattern per inequivalent block-sign class (A_b ↦ s_b·A_b), the all-+1
-    pattern first; the representatives partition the sign space, and are not a
+    pattern first, made as it is read (:class:`SignPatterns`): their number
+    doubles with each member of ``invariant_products``, so take the first few of
+    a low-symmetry child's (``representatives[:10]``) rather than all of them.
+    The representatives partition the sign space, and are not a
     cover of a fit's minima.  It is ``None`` where some block acts by a
     rotation, ``representatives_reason`` saying which (Perez-Mato, Orobengoa &
     Aroyo 2010, *Acta Cryst.* A**66**, 558, § 7, p. 570).
@@ -1968,7 +2031,7 @@ class DomainMap:
     actions: tuple[tuple[np.ndarray, ...], ...]
     signs: tuple[tuple[int | None, ...], ...]
     invariant_products: tuple[tuple[tuple[str, tuple[str, str, str], str], ...], ...]
-    representatives: tuple[tuple[int, ...], ...] | None
+    representatives: SignPatterns | None
     representatives_reason: str | None
 
 
@@ -2146,15 +2209,9 @@ def _domain_map(blocks, modes, operations, actions, signs) -> DomainMap:
                          f"block-sign classes are undefined: an operation acts on {names} "
                          "by a rotation, not by ±identity")
     # the sign patterns are the row space of the bits; one representative per coset,
-    # the one zero on every pivot column, enumerated over the free ones (all +1 first)
-    reps = []
-    for choice in itertools.product((0, 1), repeat=len(free)):
-        rep = [1] * len(blocks)
-        for c, bit in zip(free, choice):
-            rep[sign_blocks[c]] = -1 if bit else 1
-        reps.append(tuple(rep))
-    return DomainMap(blocks, modes, operations, actions, signs, tuple(products), tuple(reps),
-                     None)
+    # the one zero on every pivot column, both signs on the free ones (all +1 first)
+    reps = SignPatterns(len(blocks), [sign_blocks[c] for c in free])
+    return DomainMap(blocks, modes, operations, actions, signs, tuple(products), reps, None)
 
 
 def amplitude_action(phase) -> AmplitudeAction:

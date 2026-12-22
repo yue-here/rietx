@@ -678,8 +678,11 @@ that is, when the indicator vector of $T$ lies in the null space over GF(2) of
 the matrix $(b_{gB})$. Every domain shares those products, and the sign
 patterns $(s_B)$, $\mathbf{A}_B \mapsto s_B \mathbf{A}_B$, fall into classes
 by the row space of $(b_{gB})$, one representative per class with the all-$+1$
-pattern first. The representatives partition the sign space; they are not a
-cover of a fit's minima. Where some block acts by a rotation, not by
+pattern first. The null space's dimension $f$ gives $2^f$ classes, which for a
+low-symmetry child in a large cell are too many to list ($2^{25}$ for one P1
+child with 30 blocks), so each representative is made when it is read. The
+representatives partition the sign space; they are not a cover of a fit's
+minima. Where some block acts by a rotation, not by
 $\pm\mathbf{1}$, the classes are undefined and the reason is reported.
 
 The map treats the amplitudes as the whole of what is mapped and neglects

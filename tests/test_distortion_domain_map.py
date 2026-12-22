@@ -41,12 +41,18 @@ amplitude by τ_j(g) = ±1.  What is pinned, and against what:
   β = 90.6°): the classes are taken with the cell carried, the strain neglected
   (Orobengoa et al. 2009, p. 822; Perez-Mato 2010 p. 570), so with the cell held
   one class holds two patterns.
+* **The representatives are made as they are read** (:class:`SignPatterns`): the
+  patterns and their order are those of a full listing on every case above, and a
+  P1 child of a Pmmm parent in a 2×2×1 cell, with 2²⁵ of them, gives its first
+  ones without listing the rest.
 """
 
 from __future__ import annotations
 
 import functools
 import itertools
+import pickle
+import tracemalloc
 from fractions import Fraction
 
 import numpy as np
@@ -225,7 +231,7 @@ def test_natao3_has_one_class_its_single_primary_flips():
     assert len(dm.operations) == 32
     assert set(dm.signs) == {(1,), (-1,)}
     assert dm.invariant_products == ()
-    assert dm.representatives == ((1,),)
+    assert tuple(dm.representatives) == ((1,),)
     assert dm.representatives_reason is None
 
 
@@ -463,3 +469,132 @@ def test_knicl3_k3_and_gm2_flip_together_k1_and_gm1_do_not():
     assert {tuple(row[i] for i in order) for row in dm.signs} == {(1, 1, 1, 1), (-1, 1, -1, 1)}
     assert _span(dm.invariant_products) == _span([{k3, gm2}, {k1}, {gm1}])
     assert len(dm.representatives) == 8
+
+
+# --------------------------------------------------------------------------
+# the representatives are made as they are read
+# --------------------------------------------------------------------------
+
+def _listed(dm) -> tuple[tuple[int, ...], ...]:
+    """Every representative, listed from ``dm.signs`` alone.
+
+    One pattern per class: of the class's patterns (the pattern times each
+    operation's signs), the one that is +1 on every pivot block, a pivot being the
+    first block, from the left, on which some product of operations that is +1 on
+    all blocks before it is −1.  In the order of ``itertools.product`` over the
+    other blocks, +1 before −1.
+    """
+    n = len(dm.blocks)
+    group = {tuple([1] * n)}
+    for row in dm.signs:
+        group |= {tuple(a * b for a, b in zip(row, g)) for g in group}
+    pivots = {g.index(-1) for g in group if -1 in g}
+    return tuple(p for p in itertools.product((1, -1), repeat=n)
+                 if all(p[j] == 1 for j in pivots))
+
+
+def _pmmm_child(*cells):
+    """A Pmmm parent with thirteen atoms a cell and its P1 child in an na×nb×nc cell.
+
+    Synthetic: eight sites at (0, 0, z)-type positions of a layered perovskite, each
+    child atom moved by a seeded N(0, 0.002) in the child's fractions.
+    """
+    sites = [("Y", 0.5, 0.5, 0.5), ("Ba", 0.5, 0.5, 0.184), ("Cu", 0, 0, 0), ("Cu", 0, 0, 0.355),
+             ("O", 0, 0.5, 0), ("O", 0.5, 0, 0.378), ("O", 0, 0.5, 0.377), ("O", 0, 0, 0.159)]
+    edges = (3.82, 3.885, 11.68)
+    P = rx.Parameter
+
+    def phase(group, scale, atoms):
+        cell = rx.Cell(**{n: P(value=e * f) for n, e, f in zip("abc", edges, scale)},
+                       **{n: P(value=90.0) for n in ("alpha", "beta", "gamma")})
+        return rx.Phase(name="p", space_group=group, cell=cell, atoms=[
+            rx.Atom(label=f"{s}{i}", species=s, x=P(value=x % 1), y=P(value=y % 1),
+                    z=P(value=z % 1), biso=P(value=0.5))
+            for i, (s, x, y, z) in enumerate(atoms)])
+
+    rng = np.random.default_rng(1)
+    full = [(s, x, y, zz) for s, x, y, z in sites
+            for zz in ((z,) if z in (0, 0.5) else (z, 1 - z))]
+    atoms = [(s, *((np.array(xyz) + shift) / cells + rng.normal(0, 0.002, 3)))
+             for shift in itertools.product(*map(range, cells)) for s, *xyz in full]
+    return _statement(phase("P m m m", (1, 1, 1), sites), phase("P 1", cells, atoms),
+                      (np.diag(cells).tolist(), [0, 0, 0]))
+
+
+@pytest.mark.parametrize("build, count", [
+    (lambda: _statement(natao3_parent(), natao3_child(), NATAO3_T), 1),
+    (_lamno3, 8), (_batio3, 2), (_knicl3, 8), (_ferroelastic, 2),
+    (lambda: _pmmm_child(1, 1, 1), 8), (lambda: _pmmm_child(2, 1, 1), 1024),
+], ids=["natao3", "lamno3", "batio3", "knicl3", "ferroelastic", "pmmm-111", "pmmm-211"])
+def test_the_representatives_are_the_full_listings_in_its_order(build, count):
+    """The same patterns in the same order as listing every one, on each small case."""
+    dm = D.amplitude_action(build().phase).domain_map()
+    assert len(dm.representatives) == count == 2 ** len(dm.invariant_products)
+    assert tuple(dm.representatives) == _listed(dm)
+
+
+def test_the_representatives_read_like_a_tuple_and_more_than_once():
+    """The likeliest misuse is a second read, which a one-shot iterator answers with nothing."""
+    reps = D.amplitude_action(_lamno3().phase).domain_map().representatives
+    listed = tuple(reps)
+    assert len(listed) == 8
+    assert tuple(reps) == listed                 # a second read, and two at once
+    assert list(zip(reps, reps)) == list(zip(listed, listed))
+    assert [reps[i] for i in range(-8, 8)] == [listed[i] for i in range(-8, 8)]
+    for part in (slice(1, None), slice(3), slice(None, None, -3), slice(5, 2)):
+        assert tuple(reps[part]) == listed[part]
+        assert len(reps[part]) == len(listed[part])
+        assert bool(reps[part]) is bool(listed[part])
+    with pytest.raises(IndexError):
+        reps[8]
+    assert listed[5] in reps and (0,) * 5 not in reps
+    again = pickle.loads(pickle.dumps(reps))
+    assert again == reps and hash(again) == hash(reps) and tuple(again) == listed
+    assert reps != reps[1:] and reps != listed
+    assert repr(reps) == "<SignPatterns: 8 over 5 blocks>"
+
+
+def test_a_child_with_many_blocks_gives_its_first_patterns_without_the_rest():
+    """The Pmmm parent's P1 child in a 2×2×1 cell: 30 blocks, 2²⁵ = 33 554 432 classes.
+
+    Listed, they would need gigabytes.  Seventeen blocks no operation flips come
+    first: a version that lists them fails there, at 2¹⁷ patterns.
+    """
+    def first(blocks, *rest):
+        tracemalloc.start()
+        try:
+            dm = D._domain_map(blocks, *rest)
+            head = list(itertools.islice(dm.representatives, 4))
+            return dm, head, tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+
+    names = tuple((f"b{i}", ("0", "0", "0"), "P1") for i in range(17))
+    dm, head, peak = first(names, ((0,),) * 17, (None,), (None,), ((1,) * 17,))
+    assert len(dm.representatives) == 2 ** 17
+    assert peak < 1e6
+
+    whole = D.amplitude_action(_pmmm_child(2, 2, 1).phase).domain_map()
+    dm, head, peak = first(whole.blocks, whole.modes, whole.operations, whole.actions, whole.signs)
+    assert len(dm.blocks) == 30
+    assert len(dm.representatives) == 2 ** 25
+    assert peak < 1e6
+    assert head[0] == (1,) * 30
+    assert len(set(head)) == 4
+    # no two of the first four, and not the last, are images of each other
+    group = set(dm.signs)
+    ends = [*head, dm.representatives[-1]]
+    assert all(tuple(x * y for x, y in zip(p, q)) not in group
+               for p, q in itertools.combinations(ends, 2))
+
+
+def test_past_the_largest_len_the_patterns_still_read():
+    """``len()`` stops at 2^63 as ``range``'s does; nothing else may."""
+    reps = D.SignPatterns(70, range(70))
+    with pytest.raises(OverflowError):
+        len(reps)
+    assert reps
+    assert next(iter(reps)) == (1,) * 70
+    assert reps[-1] == (-1,) * 70
+    assert len(reps[:3]) == 3
+    assert repr(reps) == f"<SignPatterns: {2 ** 70} over 70 blocks>"
