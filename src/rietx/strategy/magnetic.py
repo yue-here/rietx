@@ -1642,7 +1642,7 @@ _CELL_HOLD = ("phases.*.cell.*",)
 
 
 def _starts(child_structure, instrument, data, plan, zero: bool,
-            owners: Sequence[str], limits=None, extra_ties=()):
+            owners: Sequence[str], limits=None, extra_ties=None):
     """Every start for one candidate, converged; the flat one plus one per site.
 
     **Why a sweep at all.**  A moment stage with several magnetic sites is not
@@ -1662,11 +1662,15 @@ def _starts(child_structure, instrument, data, plan, zero: bool,
     well as the flat one, and the best converged minimum is the one reported.
 
     A single-site class has one start, because there is nothing to hold out.
+
+    ``extra_ties`` is the parent's nuclear freedom: its Biso ties, with the cell
+    held.  An empty tuple still holds the cell (each parent atom has one child
+    atom, so there is nothing to tie); ``None`` holds nothing.
     """
     ties = None if zero else anti_translation_ties(child_structure.phases[0], 0)
     if extra_ties:
         ties = list(ties or ()) + list(extra_ties)
-    hold = _CELL_HOLD if extra_ties else ()
+    hold = () if extra_ties is None else _CELL_HOLD
     out = [("flat", *_fit(child_structure, instrument, data, plan, ties,
                           limits, hold))]
     if len(owners) < 2:
@@ -2615,21 +2619,22 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     #: child cell happened to be built first
     reference_of: dict[tuple, tuple] = {}
 
-    def reference_for(child_structure, extra_ties=()) -> tuple:
+    def reference_for(child_structure, extra_ties=None) -> tuple:
         child = child_structure.phases[0]
         key = (child.space_group, tuple(round(v, 9)
                                         for v in child.cell.lengths_angles()),
-               len(child.atoms), tuple(extra_ties))
+               len(child.atoms),
+               None if extra_ties is None else tuple(extra_ties))
         if key not in references:
             bare = Structure(phases=[child.model_copy(update={
                 "atoms": [a.model_copy(update={"moment": None})
                           for a in child.atoms],
                 "magnetic_symmetry": None})])
             _r, res = _fit(bare, instrument, data,
-                           _without_cell(nuclear_plan) if extra_ties
-                           else nuclear_plan,
-                           list(extra_ties) or None, limits=limits,
-                           hold=_CELL_HOLD if extra_ties else ())
+                           nuclear_plan if extra_ties is None
+                           else _without_cell(nuclear_plan),
+                           list(extra_ties or ()) or None, limits=limits,
+                           hold=() if extra_ties is None else _CELL_HOLD)
             if res.status != "converged":
                 caveats.append(
                     f"the nuclear reference of a {len(child.atoms)}-atom "
@@ -2654,7 +2659,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         for index, (members, representative, site_label) in enumerate(classes):
             candidate = representative
             drift = None
-            extra = ()
+            extra = None  # () is held with nothing to tie (:func:`_starts`)
             try:
                 if zero:
                     child = _state_k0(parent, candidate, magnetic, magnitude,
@@ -2722,7 +2727,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                                        "identical child untied, and at a k the "
                                        "parent's group can state it also lowers "
                                        "the nuclear group of those classes."))))
-                trial_plan = _without_cell(plan) if extra else plan
+                trial_plan = plan if extra is None else _without_cell(plan)
                 reference_of[(kk, index)] = reference_for(child_structure, extra)
                 chi2_ref, p_ref = reference_of[(kk, index)][:2]
                 owners = [label for _j, label, _i in magnetic

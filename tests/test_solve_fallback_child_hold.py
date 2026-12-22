@@ -185,6 +185,56 @@ def test_a_p1_truth_whose_moduli_have_no_esd_folds_and_is_solved(p1_solved):
     assert "rms of the two" in pair.message
 
 
+def test_a_fallback_child_with_one_atom_per_parent_atom_is_held_too():
+    """I 4/m m m at k = (1/2, 1/2, 0), one atom per site: every class falls back
+    to an orthorhombic child in which each parent atom has one child atom.  There
+    is no Biso to tie, and the cell is held all the same, in the trials and in
+    their reference, as the row and the caveat say."""
+    from rietx.crystallography.magnetic.isotropy import candidates
+    from rietx.crystallography.magnetic.supercell import magnetic_supercell
+    from rietx.schemas.structure import Atom, Cell, Phase
+    from rietx.strategy import magnetic as m
+    from tests.test_magnetic_solve import neutron, nuclear_fit, simulate
+
+    k = ("1/2", "1/2", "0")
+
+    def parent():
+        p = rx.Parameter
+        return Phase(
+            name="parent", space_group="I 4/m m m", scale=p(value=1.0),
+            cell=Cell(**{n: p(value=v) for n, v in zip(
+                ("a", "b", "c", "alpha", "beta", "gamma"),
+                (3.9, 3.9, 10.2, 90.0, 90.0, 90.0), strict=True)}),
+            atoms=[Atom(label=lab, species=el, x=p(value=0.0), y=p(value=0.0),
+                        z=p(value=z), biso=p(value=b))
+                   for lab, el, z, b in (("Cr1", "Cr", 0.0, 0.4), ("As1", "As", 0.36, 0.6))])
+
+    truth = candidates("I 4/m m m", (0, 0, 0), k).verified_only()[0]
+    statement = magnetic_supercell(
+        parent(), truth, magnetic_species=["Cr1"], ion={"Cr1": "Cr3+"},
+        magnitude=2.5, nuclear_group="magnetic")
+    assert m._parent_site_ties(statement) == ()              # nothing to tie
+    instrument = neutron()
+    data = simulate(statement.phase, instrument)
+    ref = nuclear_fit(parent(), data, instrument)
+    calls, real = [], m._fit
+
+    def fit(structure, instrument, data_, plan, ties=None, limits=None, hold=()):
+        r, res = real(structure, instrument, data_, plan, ties, limits, hold)
+        calls.append((any(a.moment is not None for a in structure.phases[0].atoms),
+                      tuple(hold), structure.phases[0].cell.lengths_angles(),
+                      r.fitted_structure.phases[0].cell.lengths_angles()))
+        return r, res
+
+    with mock.patch.object(m, "_fit", fit):
+        solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=k)
+    assert any(d.code == "SOLVE_B_TIED_PER_PARENT_SITE" for d in solution.diagnostics)
+    assert {moment for moment, *_ in calls} == {True, False}  # trials and reference
+    for _moment, hold, before, after in calls:
+        assert "phases.*.cell.*" in hold
+        assert after == pytest.approx(before, abs=1e-12)
+
+
 def test_the_parent_route_is_still_tied_only_on_request():
     """k = (0, 0, 1/2) on P 4/m m m keeps the parent's group: no row by default."""
     from tests.test_magnetic_k_trials import true_k_and_data
