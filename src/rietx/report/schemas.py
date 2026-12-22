@@ -35,7 +35,7 @@ from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.17"
+THRESHOLDS_VERSION = "1.18"
 
 #: WP-1343.  How far the moment must move when a magnetic width is released
 #: before the release is called a *measurement of the correlation*, in units
@@ -1060,13 +1060,22 @@ class FreedComparison(Base):
 
     **Which freed columns carried information** (issue #1686).
     ``n_identified`` counts the freed parameters with an esd that do not sit
-    on a bound.  ``delta_bic`` stays charged at ``n_added``, so a comparison
+    on a bound.  ``delta_bic`` is charged at ``n_charged``, so a comparison
     whose fuller fit could not move a freed column pays ln N_eff for it and
     errs towards the restricted model.
+
+    **Which parameters are charged** (WP-2018, pair C22).  ``n_charged``
+    counts the parameters the fuller model states and the restricted one does
+    not.  A model states its free parameters and any its last stage held
+    because the data could not move them.  ``n_added`` is the solver's count,
+    fuller minus restricted, and differs only where a stage held something.  A
+    parameter the restricted fit held and the fuller one refined is in
+    ``freed`` and is not charged.
     """
 
     freed: list[FreedParameter]
     n_added: int
+    n_charged: int
     n_points: int
     #: the unreduced Σw·Δ² :func:`~rietx.report.delta_bic` takes, which is
     #: each fit's ``Statistics.chi2`` times its own N − P

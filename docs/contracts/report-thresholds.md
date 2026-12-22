@@ -307,6 +307,15 @@ radius is set.  The bump also carries PR #2248's two sample-broadening
 ``alternatives`` on ``increase_background_flexibility``, which no version
 recorded.  No threshold moved.
 
+1.17 → 1.18 (WP-2018, pair C22): ``FreedComparison`` and ``BodyMisfitRow``
+gain ``n_charged``, the parameters the fuller model states and the
+restricted one does not, a column either fit's last stage held included.
+``delta_bic``, ``delta_bic_raw_n`` and the rigid-body check's two tests
+charge it in place of ``n_added``, so they move by ln N per held column.
+``FreedComparison.freed`` lists a column the fuller fit held, and
+``compare_freed`` prices pairs it refused for a hold.  No threshold moved,
+and no number moved where neither fit held a column.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
