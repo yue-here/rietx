@@ -893,9 +893,12 @@ def _transform_statements(block) -> tuple[list[str],
     save frame.  Each loop carrying an item of the category gives its rows: a
     row is named by its ``id`` (or its place in the loop) and carries its
     ``.source`` unquoted, ``None`` where it states none (no such column in
-    that loop, ``.`` or ``?``).  The category's items stated outside a loop
-    are one row more.  So a category split over two loops, or over a loop and
-    single items, gives a row with no source wherever a part states none.
+    that loop, ``.`` or ``?``).  A source stated twice, in the dotted and the
+    flat spelling, with values that differ is carried as both (``BNS / OG``),
+    which names no one reference.  The category's items stated outside a loop
+    are one row more, per data block or save frame.  So a category split
+    over two loops, or over a loop and single items, gives a row with no
+    source wherever a part states none.
     """
     import gemmi
 
@@ -915,16 +918,22 @@ def _transform_statements(block) -> tuple[list[str],
         return (None if raw in ("", ".", "?")
                 else gemmi.cif.as_string(raw).strip())
 
-    def row(values: dict[str, str], place: str) -> tuple[str, str | None]:
-        ident = text(values.get("id", ""))
-        return (f"id {ident}" if ident else place,
-                text(values.get("source", "")))
+    def row(values: dict[str, list[str]], place: str
+            ) -> tuple[str, str | None]:
+        idents = [t for t in map(text, values.get("id", [])) if t]
+        sources = [text(v) for v in values.get("source", [])]
+        if not sources or None in sources:
+            source = None
+        else:   # two that differ read as neither, and so refuse
+            source = " / ".join(dict.fromkeys(sources)) if len(
+                {t.lower() for t in sources}) > 1 else sources[0]
+        return (f"id {idents[0]}" if idents else place, source)
 
     tags: list[str] = []
     rows: list[tuple[str, str | None]] = []
-    single: dict[str, str] = {}
 
     def walk(items) -> None:
+        single: dict[str, list[str]] = {}
         for item in items:
             if item.frame is not None:
                 walk(item.frame)
@@ -933,22 +942,23 @@ def _transform_statements(block) -> tuple[list[str],
                 if tag.lower() in spellings:
                     tags.append(tag)
                 if item_of(tag):
-                    single[item_of(tag)] = value
+                    single.setdefault(item_of(tag), []).append(value)
             elif item.loop is not None:
                 loop = item.loop
-                columns = {}
+                columns: dict[str, list[int]] = {}
                 for k, tag in enumerate(loop.tags):
                     if tag.lower() in spellings:
                         tags.append(tag)
                     if item_of(tag):
-                        columns[item_of(tag)] = k
+                        columns.setdefault(item_of(tag), []).append(k)
                 for r in range(loop.length() if columns else 0):
-                    rows.append(row({n: loop[r, k] for n, k in columns.items()},
+                    rows.append(row({n: [loop[r, k] for k in ks]
+                                     for n, ks in columns.items()},
                                     f"row {r + 1}"))
+        if single:
+            rows.append(row(single, "the row stated outside a loop"))
 
     walk(block)
-    if single:
-        rows.append(row(single, "the row stated outside a loop"))
     return tags, rows
 
 

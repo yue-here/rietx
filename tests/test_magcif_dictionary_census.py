@@ -613,6 +613,16 @@ _PARSED_CASES = {
         "row 1 (source BNS)"),
     "a null id": (_transforms_loop([("?", _BNS_PP, "BNS")]),
                   "row 1 (source BNS)"),
+    "a single source in both spellings, differing": (
+        f"_space_group_magn_transforms.Pp_abc {_BNS_PP}\n"
+        "_space_group_magn_transforms.source BNS\n"
+        "_space_group_magn_transforms_source OG\n",
+        "the row stated outside a loop (source BNS / OG)"),
+    "a loop's source in both spellings, differing": (
+        "loop_\n_space_group_magn_transforms.Pp_abc\n"
+        "_space_group_magn_transforms.source\n"
+        "_space_group_magn_transforms_source\n" + f"{_BNS_PP} BNS OG\n",
+        "row 1 (source BNS / OG)"),
     "one loop in both spellings": (
         "loop_\n_space_group_magn_transforms.id\n"
         "_space_group_magn_transforms.Pp_abc\n"
@@ -626,8 +636,9 @@ def test_a_transforms_loop_is_read_from_the_parsed_block(tmp_path, case):
     """The rows are read from the parsed block, so the shapes a line scan
     misses still decide: a category split over two loops, or a loop and a
     single item, has a row with no source and refuses; items sharing a line
-    are found; a null ``id`` names the row by its place; one loop written in
-    both spellings is one set of rows.  Beside ``transform_BNS_Pp_abc`` every
+    are found; a null ``id`` names the row by its place; a source written in
+    both spellings with two values names no one reference and refuses; one
+    loop written in both spellings is one set of rows.  Beside ``transform_BNS_Pp_abc`` every
     case reads as that item alone does."""
     text, named = _PARSED_CASES[case]
     none = _read_with_codes(_cr2wo6(tmp_path, "", "none"))
