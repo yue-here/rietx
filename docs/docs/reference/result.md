@@ -206,11 +206,11 @@ The raw count cannot see any of that, so it is the wrong denominator for a param
 
 ### Where in d the overlap sets in
 
-`DataSupport.shells` cuts the measured reflections, sorted by d, into {{ DATA_SUPPORT_SHELLS }} shells of equal count.
+`DataSupport.shells` splits the measured reflections by d into {{ DATA_SUPPORT_SHELLS }} shells of equal count.
 Each `DataSupportShell` gives its largest and smallest d in Å (`DataSupportShell.d_res_low`, `DataSupportShell.d_res_high`) and both counts (`DataSupportShell.n_unique_reflections`, `DataSupportShell.n_effective_observations`).
 The effective count falls behind as overlap sets in.
 It also falls for a weak reflection beside a much stronger one, and for an exact coincidence such as (300) and (221) in a cubic cell.
-The shells cut no data, so which ones to trust is the reader's decision.
+The shells cut no data.
 `SolveCost.from_pawley` copies them, every phase pooled, to `SolveCost.shells`.
 
 The estimate is not a theorem.
