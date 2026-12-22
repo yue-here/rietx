@@ -1345,10 +1345,34 @@ class RowBlock:
       numbering: 0 is the phase's own family (``CompiledPhase.win``), 1 is
       WP-1343's separate magnetic family (``CompiledPhase.win_mag``), written
       only where that family was built.
+    * ``families``: per contribution, the set of families it was declared on,
+      kept apart from the rows.  On a phase with rows it is exactly the set
+      of values in that contribution's ``width`` column (checked here); on a
+      phase with **no** reflection rows in the pattern's range, where
+      ``width`` is (0, k) and names nothing, it still says which families
+      were built, so :meth:`draws` and every reader of it agree with the
+      windows ``compile_model`` built (decided by the desktop coordinator on
+      Mike's delegation, MDD D206).
     """
     harmonic: np.ndarray
     contributions: tuple[RowContribution, ...]
     width: np.ndarray
+    families: tuple[frozenset[int], ...]
+
+    def __post_init__(self):
+        k = len(self.contributions)
+        if len(self.families) != k or self.width.shape != (len(self.harmonic), k):
+            raise ValueError(
+                f"RowBlock: {k} contribution(s), {len(self.families)} family "
+                f"set(s) and a width of shape {self.width.shape} for "
+                f"{len(self.harmonic)} row(s)")
+        if len(self.harmonic):
+            for j, fams in enumerate(self.families):
+                named = frozenset(int(f) for f in np.unique(self.width[:, j]))
+                if named != fams:
+                    raise ValueError(
+                        f"RowBlock: contribution {j} is declared on families "
+                        f"{sorted(fams)} but its rows name {sorted(named)}")
 
     def index(self, kind: str) -> int | None:
         """The position of the first contribution of ``kind``, or ``None``."""
@@ -1359,26 +1383,28 @@ class RowBlock:
 
     def family(self, j: int) -> int | None:
         """The one family contribution ``j`` draws on, or ``None`` where it
-        draws on more than one (row by row)."""
-        col = self.width[:, j]
-        if not len(col):
-            return 0
-        first = int(col[0])
-        return first if bool(np.all(col == first)) else None
+        draws on more than one (row by row), or on none (a per-row width over
+        no rows)."""
+        fams = self.families[j]
+        return next(iter(fams)) if len(fams) == 1 else None
 
     def draws(self, family: int) -> bool:
-        """Whether any row of any contribution is drawn on ``family``."""
-        return bool(np.any(self.width == family))
+        """Whether any contribution is declared on ``family``: read off
+        ``families``, so a block with no rows still answers for the families
+        its phase was built with."""
+        return any(family in fams for fams in self.families)
 
     def with_contribution(self, contribution: RowContribution,
                           width: np.ndarray | int = 0) -> RowBlock:
         """This block with ``contribution`` appended, drawn on ``width`` (a
         family, or one family per row)."""
-        col = np.broadcast_to(np.asarray(width, dtype=np.int64),
-                              (len(self.harmonic),))
+        w = np.asarray(width, dtype=np.int64)
+        col = np.broadcast_to(w, (len(self.harmonic),))
         return RowBlock(harmonic=self.harmonic,
                         contributions=self.contributions + (contribution,),
-                        width=np.column_stack([self.width, col]))
+                        width=np.column_stack([self.width, col]),
+                        families=self.families
+                        + (frozenset(int(f) for f in np.unique(w)),))
 
 
 @dataclass
@@ -2889,7 +2915,9 @@ class CompiledModel:
         cp = self.phases[ip]
         col = np.broadcast_to(np.asarray(width, dtype=np.int64),
                               (len(cp.reflections),))
-        fams = np.unique(col)
+        # the declared families, not the rows': on a phase with no rows the
+        # declaration is all ``RowBlock.draws`` reads (MDD D206)
+        fams = np.unique(np.asarray(width, dtype=np.int64))
         if np.any(fams == 1) and cp.batch_mag is None:
             raise ValueError(
                 f"phase {ip}: a contribution drawn on the magnetic width "
@@ -3300,9 +3328,12 @@ class CompiledModel:
         refusal cannot disagree about which draw this stage is doing.  False
         is the off state and the pre-WP-1343 code path.
 
-        Read off the row block's width slot (WP-2380): a phase draws on the
-        magnetic family exactly where some contribution's slot names it, and
-        ``compile_model`` writes that slot only where it built the family.
+        Read off the row block (WP-2380): a phase draws on the magnetic
+        family exactly where some contribution is declared on it, and
+        ``compile_model`` declares it only where it built the family.  The
+        declaration is the block's ``families``, kept apart from the rows, so
+        a phase with no reflection rows in range still reads the family it
+        was built with, as ``batch_mag`` does (MDD D206).
         """
         return self._rows(ip).draws(1)
 
@@ -6085,7 +6116,8 @@ def _row_block(refl, nuclear_support: np.ndarray | None, *, magnetic: bool,
     magnetic one, present where ``magnetic_wanted`` held, carries none, its
     structure factor being zero by symmetry wherever the group forbids it.
     Each is drawn on the phase's own family, the magnetic one on WP-1343's
-    where ``mag_split`` built it.
+    where ``mag_split`` built it, and declared there in ``families`` whether
+    or not the list has rows.
     """
     n = len(refl)
     harmonic = (np.zeros(n, dtype=np.int64) if refl.satellite_order is None
@@ -6100,7 +6132,8 @@ def _row_block(refl, nuclear_support: np.ndarray | None, *, magnetic: bool,
         families.append(1 if mag_split else 0)
     width = np.tile(np.asarray(families, dtype=np.int64), (n, 1))
     return RowBlock(harmonic=harmonic, contributions=tuple(contributions),
-                    width=width)
+                    width=width,
+                    families=tuple(frozenset({f}) for f in families))
 
 
 def magnetic_wanted(phase, source) -> bool:

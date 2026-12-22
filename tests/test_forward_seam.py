@@ -234,6 +234,28 @@ def test_the_width_slot_names_the_magnetic_family_exactly_where_it_was_built():
     assert _bytes(model._family_f2(0, 1, d, values, cell)) == _bytes(main_mag)
 
 
+def test_a_phase_with_no_rows_in_range_still_names_the_family_it_built():
+    """On a 2θ range holding none of the phase's reflections the width slot is
+    (0, 2) and names nothing, yet ``compile_model`` built the magnetic family.
+    The block's declared ``families`` carry it, so every reader agrees with
+    ``batch_mag``: the pattern is zeros and a moving magnetic width is
+    accepted, as on ``main`` (MDD D206)."""
+    from rietx.optimize.least_squares import _check_magnetic_width_compiled
+
+    model, table, values = _state(_mnf2(size=SIZE), lo=2.0, hi=3.0)
+    cp = model.phases[0]
+    assert len(cp.reflections) == 0 and cp.rows.width.shape == (0, 2)
+    assert cp.batch_mag is not None and model.mag_split(0)
+    assert cp.rows.families == (frozenset({0}), frozenset({1}))
+    assert not np.any(np.asarray(model.evaluate(values)))
+    table.set_vary(["phases.0.magnetic_lor_size"], True)
+    _check_magnetic_width_compiled(model, table)
+    # and the declaration is what the attach refuses on, rows or none
+    plain, _t, _v = _state(_mnf2(), lo=2.0, hi=3.0)
+    with pytest.raises(ValueError, match="magnetic width family"):
+        plain._attach_contribution(0, _stub([], 0), width=1)
+
+
 def test_a_k_beside_a_moment_model_is_refused_in_the_fill_by_the_schemas_message():
     """A phase that slipped past the validator meets the schema's refusal,
     byte for byte, before any row is generated."""
