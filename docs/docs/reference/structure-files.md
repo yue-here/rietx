@@ -255,8 +255,11 @@ Cr₂WO₆'s record carries `'b,-a,c;0,0,0'`.
 So the list is kept as written, and the transform goes into `MagneticSymmetry.setting` as a record.
 Applying it would move the group away from the atoms beside it.
 The dictionary's other spellings of a setting transform, the matrix `_space_group_magn.transform_BNS_Pp` and the `_space_group_magn_transforms` loop, are not read.
-A file stating its transform only in either is refused, naming each item, because the phase would otherwise carry no setting and a rewrite would state none.
-Beside `transform_BNS_Pp_abc` they are read past, and the setting is read from it.
+A file stating its BNS transform only in either is refused, naming each item, because the phase would otherwise carry no setting and a rewrite would state none.
+The matrix is always the BNS transform.
+A loop row may be, so the loop is refused unless every row's `_space_group_magn_transforms.source` names `OG` or `data_block_CURRENT`, in any case; the refusal names each row sourced `BNS` or stating no source.
+A loop of only such rows is read past: a `data_block_CURRENT` row is the identity, and an `OG` row is read past as `_space_group_magn.transform_OG_Pp_abc` is.
+Beside `transform_BNS_Pp_abc` they are all read past, and the setting is read from it.
 
 `MagneticSymmetry.uni_number` is derived from the operators through spglib, so it is the same on both sides of a round trip.
 Where no tabulated magnetic group matches, it is `None`, with [`CIF_MAGNETIC_UNIDENTIFIED`](diagnostics-structures.md#cif_magnetic_unidentified).
