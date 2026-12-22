@@ -102,7 +102,7 @@ def test_a_pawley_phases_atoms_can_be_tied_before_and_after_a_fit():
     paths = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
     ref = Refinement(*_models())
     assert ref.tie_equal(paths) == paths[1:]
-    first = ref.fit(_pattern(), mode="rietveld")
+    first = ref.fit(_pattern(), mode="rietveld", plan="mccusker_default")
     assert not set(paths) & {p.path for p in first.parameters}
     assert ref.untie(paths[1]) == paths[1:]
     assert ref.tie_equal(paths) == paths[1:]
