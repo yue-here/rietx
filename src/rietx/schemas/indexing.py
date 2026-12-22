@@ -2139,18 +2139,17 @@ class IndexingResult(Base):
         return self
 
     def __str__(self) -> str:
-        """The candidate table, the verdict and every diagnostic (WP-1544).
+        """The candidate table and every diagnostic (WP-1544).
 
         ``rietx index`` prints exactly this, so the CLI, a script's ``print``
-        and a notebook cell are one view. It reads fields only:
-        :meth:`best_or_none` is the one rule it calls, a filter over the
-        candidates.
+        and a notebook cell are one view. It reads fields only, and it names
+        no single cell: :meth:`best_or_none` is asked, never printed (Yue,
+        2026-12-22, WP-2007).
         """
         return "\n".join(self._text_lines())
 
     def _text_lines(self, notebook: bool = False) -> list[str]:
-        """The run line, the candidate lines, the verdict and every
-        diagnostic; ``notebook`` adds each code's explanation
+        """The run line, the candidate lines and every diagnostic; ``notebook`` adds each code's explanation
         (:func:`rietx._display.diagnostic_lines`)."""
         from .._display import diagnostic_lines
         result = self
@@ -2188,7 +2187,8 @@ class IndexingResult(Base):
                                f"{c.pawley.n_reflections} reflections absent")))
             if c.confidence_caveats:
                 lines.append(f"      not higher because: {', '.join(c.confidence_caveats)}")
-        lines += self._verdict_lines()
+        if result.diagnostics or any(c.diagnostics for c in result.candidates):
+            lines.append("")
         # ``where`` is load-bearing for the run-level codes: it names which
         # systems INDEX_BUDGET_EXHAUSTED left truncated or unreached, which no
         # message restates, and ``str(diag)`` prints it as ``at:``
@@ -2198,14 +2198,6 @@ class IndexingResult(Base):
             for diag in c.diagnostics:
                 lines += diagnostic_lines(diag, "  ", on=_candidate_label(c), notebook=notebook)
         return lines
-
-    def _verdict_lines(self) -> list[str]:
-        best = self.best_or_none()
-        if best is None:
-            return ["", "NO CELL: the result abstains — see the diagnostics below."]
-        return ["", f"CELL: {best.system} {best.centring} "
-                f"{best.cell[0]:.5f} {best.cell[1]:.5f} {best.cell[2]:.5f} Å "
-                f"{best.cell[3]:.3f} {best.cell[4]:.3f} {best.cell[5]:.3f}°"]
 
     def _repr_html_(self) -> str:
         """The notebook form: the text in one ``<pre>``, each diagnostic's

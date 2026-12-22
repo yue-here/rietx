@@ -26,7 +26,7 @@ are read on the peak list, not on a `RefinementResult`.
 | `PEAK_UNRESOLVED_SHOULDER`, `PEAK_UNRESOLVED_SPLIT` | Quote one of a pair as an independent line. |
 | `PEAK_WIDTH_CAPPED`, `PEAK_NO_INTENSITY` | (info) Index on them: a width at 5× the width law is a hump, and a component with no intensity has no position; `PEAK_NO_INTENSITY` is excluded from `usable()` for one of three causes (on the zero bound, under 1σ of its esd, or marked by hand) and kept in peaks so a report can say why |
 | `PEAK_POSITION_AT_BOUND` | (info) Trust the flagged 2θ or its σ(2θ) as a measurement: the fit stopped on its bound, so the 2θ is the bound's, and σ(2θ) is the curvature there, which leaves out how far past the bound the fit would have moved. `value` counts those still usable above the false-discovery bar |
-| `PEAK_CONTAMINATION_LINE` | Subtract it, or read one flag as the evidence. The finding is joint: five of the eight strongest reflections at one common ratio. An unfiltered tube leaks 0.14 of Kα, so a reported 0.3 is a reflection and not a ghost. Flagged lines leave `usable()` and are never stripped (Measured: WP-1442) |
+| `PEAK_CONTAMINATION_LINE` | Subtract it, or read one flag as the evidence: the finding is joint. The lines left the search, on `index_pattern`'s result too. The suggestion gives both ways to keep them: declare the monochromator, or `flag_contamination=False` |
 | `PEAK_ASYMMETRY_UNMODELLED` | Trust the *positions* of the flagged lines. σ cannot see the bias, and the low-angle lines are the ones indexing depends on most. |
 | `PEAK_WIDTH_LAW_MISMATCH` | Leave `instrument.profile` as declared. A factor near 13 is the `ProfileTCHZ` synchrotron default (W = 1e-3 deg², FWHM ≈ 0.03°) on lab data. |
 | `PEAK_SHOULDER_SEEDED` | (info) Read a shoulder-seeded line as a detection. Survival was decided by ΔBIC. |
@@ -88,9 +88,8 @@ overlapping lines each bias the other.
 
 These arrive from `rietx.index_pattern`. **Statements about one candidate live
 on that candidate** (`result.candidates[i].diagnostics`); statements about the
-result live on the result. `INDEX_ABSTAINED` names the top candidate's caveats,
-which is the pointer from one level to the other — so read both, and start at the
-result.
+result live on the result, `PEAK_CONTAMINATION_LINE` among them. Nothing there
+picks a cell or names the top candidate's caveats: read each candidate's own.
 
 | Code | What it means you must not do |
 |---|---|
@@ -214,8 +213,7 @@ Six things about that sequence are load-bearing:
 
 1. **Pass the pattern, not only the peaks.** It is what turns the Pawley
    validation on, and validation is what catches the oversized cell no figure of
-   merit sees. Without it every candidate caps at `medium` and the *result*
-   abstains.
+   merit sees. Without it every candidate caps at `medium`.
 2. **`best_or_none()` returning `None` is the normal first outcome.** With no
    measured systematic shift it is currently unreachable to get `high` on real
    lab data at all — the engines widen their matching window by an *assumed*
