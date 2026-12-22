@@ -24,11 +24,13 @@ import numpy as np
 from ..schemas.common import Diagnostic
 from ..schemas.params import TieSpec
 from ..schemas.structure import (
+    LABEL_ALLOWED_CHARACTERS,
     AngleRestraint,
     PlanarityRestraint,
     Structure,
     TorsionRestraint,
     ValueRestraint,
+    label_segment_fault,
 )
 from .adp import U_NAMES, tensor_from_voigt, voigt_from_tensor
 from .symmetry import (
@@ -384,18 +386,136 @@ def atom_moves(old: Structure | CoordinateSnapshot,
             continue
         if pn != io:
             out[f"phases.{io}"] = f"phases.{pn}"
-        lo, ln = old.phases[io][2], new.phases[pn][2]
-        if list(lo) == list(ln):
-            continue
-        partner = dict(_matched_atoms(lo, ln))
-        for jo in range(len(lo)):
-            jn = partner.get(jo)
-            if jn is None and jo >= len(ln):
-                continue                      # its number names no atom here
-            if jn != jo:
-                out[f"phases.{io}.atoms.{jo}"] = (None if jn is None
-                                                  else f"phases.{pn}.atoms.{jn}")
+        out.update(item_moves(old.phases[io][2], new.phases[pn][2],
+                              f"phases.{io}.atoms.{{}}", f"phases.{pn}.atoms.{{}}"))
     return out
+
+
+def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
+               new_path: str | None = None, *,
+               unsure: set[str] | None = None) -> dict[str, str | None]:
+    """``{old path: new path, or None}`` for each item of a list whose path changes.
+
+    A dot-path names a list's item by its place, so an item inserted, removed
+    or reordered ahead of another renumbers it (#1264).  ``old_keys`` and
+    ``new_keys`` say which item is which, one hashable key per item, matched
+    as :func:`_matched_atoms` matches labels.  ``old_path`` and ``new_path``
+    are format strings taking the index (``"phases.0.atoms.{}"``); ``new_path``
+    defaults to ``old_path``, and an item keeping its index is left out either
+    way (a renumbered phase is its own key, :func:`atom_moves`).  An item with
+    no partner maps to ``None`` where another item now has its number, and is
+    left out where its number names no item, so a hold on it is kept as
+    ``Refinement.edit`` keeps one (WP-1435).
+
+    ``unsure``, when given, gains the old path of each item with no partner in
+    a list that also gained an item with none: the edit removed it, or changed
+    it into one of the new items, and the keys cannot say which.
+    """
+    new_path = old_path if new_path is None else new_path
+    lo, ln = list(old_keys), list(new_keys)
+    if lo == ln:
+        return {}
+    partner = dict(_matched_atoms(lo, ln))
+    out: dict[str, str | None] = {}
+    gained = len(set(partner.values())) < len(ln)
+    for jo in range(len(lo)):
+        jn = partner.get(jo)
+        if jn is None and unsure is not None and gained:
+            unsure.add(old_path.format(jo))
+        if jn is None and jo >= len(ln):
+            continue                          # its number names no item here
+        if jn != jo:
+            out[old_path.format(jo)] = None if jn is None else new_path.format(jn)
+    return out
+
+
+class EntryMoves(dict):
+    """:func:`entry_moves`' result: ``{old path: new path, or None}``.
+
+    ``unsure`` holds the old path of each entry with no partner in a list that
+    also gained an entry with none (:func:`item_moves`).  A constraint on one
+    cannot be carried or dropped safely, since the entry may still be there
+    under a new number, so ``Refinement.edit`` refuses it.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.unsure: set[str] = set()
+
+
+def entry_moves(old_structure: Structure, new_structure: Structure,
+                old_instrument, new_instrument) -> EntryMoves:
+    """``{old path: new path, or None}`` for each unlabelled list entry an edit renumbers.
+
+    An atom has a label and a phase a name (:func:`atom_moves`).  These lists
+    name their entries by place alone, so a hold on ``instrument.background.h3``
+    held another point once a point was added below it (WP-2382's code
+    review).  An entry is told by what the edit cannot have changed:
+
+    - a manual background's point by its 2θ, exactly, since the heights are
+      what a fit moves;
+    - a peak equation, the instrument's or a phase's, by its target, since
+      each list holds one equation per target;
+    - an extra component by its whole content, since it has no field a fit
+      leaves alone (its ``label`` is a free tag, not a name), and an entry
+      the edit did not touch comes back as it was served;
+    - an emission line by its content too, except line 0: its place is its
+      role, the primary every other line's weight is relative to, so
+      ``lines.0`` after an edit is the primary whatever its wavelength.
+
+    The same count with one entry changed is that entry changed in place.
+
+    The keys are paths in the *new* structure's phase numbering
+    (``phases.i.peak_equations.j``), and the paths of a manual point are the
+    height's own (``instrument.background.h3``): read a path through
+    :func:`renumber_entry` after :meth:`NumberingMoves.renumber`.
+    """
+    out = EntryMoves()
+
+    def carry(old_keys, new_keys, path: str) -> None:
+        out.update(item_moves(old_keys, new_keys, path, unsure=out.unsure))
+
+    def targets(equations) -> list[str]:
+        return [eq.target for eq in equations]
+
+    if new_structure is not old_structure:
+        pairs = _phase_pairs(coordinate_snapshot(old_structure),
+                             coordinate_snapshot(new_structure))
+        for io, i in pairs:
+            carry(targets(old_structure.phases[io].peak_equations),
+                  targets(new_structure.phases[i].peak_equations),
+                  f"phases.{i}.peak_equations.{{}}")
+    if new_instrument is old_instrument:
+        return out
+    ob, nb = old_instrument.background, new_instrument.background
+    if ob.kind == "manual" and nb.kind == "manual":
+        carry(ob.two_theta, nb.two_theta, "instrument.background.h{}")
+    carry([c.model_dump_json() for c in old_instrument.extra_components],
+          [c.model_dump_json() for c in new_instrument.extra_components],
+          "instrument.extra_components.{}")
+    carry(targets(old_instrument.peak_equations), targets(new_instrument.peak_equations),
+          "instrument.peak_equations.{}")
+    lo = getattr(old_instrument.source, "lines", None)
+    ln = getattr(new_instrument.source, "lines", None)
+    if lo and ln:
+        def lines(items) -> list[str]:
+            return ["the primary"] + [line.model_dump_json() for line in items[1:]]
+
+        carry(lines(lo), lines(ln), "instrument.source.lines.{}")
+    return out
+
+
+def renumber_entry(path: str, moves: dict[str, str | None]) -> str | None:
+    """``path`` read through :func:`entry_moves`' ``moves``; ``None`` where its entry is gone.
+
+    A key is a whole path (a manual point's height) or the prefix of the
+    entry's paths (``instrument.extra_components.1`` of ``….1.area``).  A path
+    under no key, a glob among them, passes unchanged.
+    """
+    for key, new in moves.items():
+        if path == key or path.startswith(key + "."):
+            return None if new is None else new + path[len(key):]
+    return path
 
 
 #: A restraint kind as its drop message names it.
@@ -564,6 +684,109 @@ def restraints_dropped_message(dropped: Sequence[str]) -> str:
     """The warning for :func:`carry_restraints`' drops, in the tie drop's words (#1264)."""
     return (f"{len(dropped)} restraint(s) named an atom this model no longer has and "
             f"were dropped: {'; '.join(dropped)}.")
+
+
+def _restraint_images(r) -> list[tuple[int, int]]:
+    """``(atom, op_index)`` for each symmetry image restraint ``r`` names explicitly."""
+    if isinstance(r, AngleRestraint):
+        pairs = [(r.atom_i, r.op_index_i), (r.atom_k, r.op_index_k)]
+    elif isinstance(r, (PlanarityRestraint, TorsionRestraint)):
+        pairs = list(zip(r.atoms, r.op_indices or [], strict=False))
+    elif isinstance(r, ValueRestraint):
+        pairs = []
+    else:   # bond, tether, anti-bump: the image is atom_j's
+        pairs = [(r.atom_j, r.op_index)]
+    return [(j, op) for j, op in pairs if op is not None]
+
+
+def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
+    """Each carried restraint whose ``op_index`` an edit re-pointed, named (WP-2140).
+
+    An ``op_index`` picks an operation from its atom's orbit split
+    (:func:`~rietx.crystallography.symmetry.site_orbit`): every operation on a
+    general position, one per coset of the stabiliser on a special one.  An
+    edit that moves the atom onto or off a special position, or changes the
+    phase's group, changes that list, and the same number can then name
+    another operation, and so another image, or none.  Only that case is
+    reported: a number naming the same operation in both lists names the
+    same image.  A restraint is checked where the old phase held one of the
+    same kind naming the same atoms by label with the same images, wherever
+    in the list (a dropped restraint moves the later ones up), so one written
+    for the new structure in the same edit is read as written.  An edit that
+    mutates ``ref.structure`` in place has no old structure to compare, and
+    is not seen here.  ``new`` is in its own numbering, as
+    :func:`carry_restraints` leaves it.
+    """
+    so, sn = coordinate_snapshot(old), coordinate_snapshot(new)
+    out: list[str] = []
+
+    def signature(phase, r):
+        labels = [phase.atoms[j].label if j < len(phase.atoms) else None
+                  for j in _restraint_atoms(r)]
+        images = [(phase.atoms[j].label if j < len(phase.atoms) else None, op)
+                  for j, op in _restraint_images(r)]
+        return type(r).__name__, tuple(labels), tuple(images)
+
+    for io, pn in _phase_pairs(so, sn):
+        po, pnew = old.phases[io], new.phases[pn]
+        carried = {signature(po, r) for r in po.restraints}
+        before = {a.label: a for a in po.atoms}
+        after = {a.label: a for a in pnew.atoms}
+        same_group = (po.space_group == pnew.space_group
+                      and po.symmetry_operations == pnew.symmetry_operations)
+        groups: dict[str, object] = {}
+        splits: dict[tuple[str, str], tuple[np.ndarray, np.ndarray] | None] = {}
+
+        def split(phase, key: str, label: str):
+            """The atom's orbit split, once per atom; ``None`` where the group
+            or the site cannot be resolved, which the table build refuses."""
+            if (key, label) not in splits:
+                atom = (before if key == "old" else after)[label]
+                try:
+                    if key not in groups:
+                        groups[key] = resolve_group(phase.space_group,
+                                                    phase.symmetry_operations)
+                    orbit = site_orbit(groups[key], np.array(
+                        [atom.x.value, atom.y.value, atom.z.value]))
+                    splits[key, label] = (orbit.rot, orbit.tran)
+                except (ValueError, RuntimeError):
+                    splits[key, label] = None
+            return splits[key, label]
+
+        for k, r in enumerate(pnew.restraints):
+            sig = signature(pnew, r)
+            if not sig[2] or sig not in carried:
+                continue
+            for label, op in sig[2]:
+                if label not in before or label not in after:
+                    continue
+                a, b = before[label], after[label]
+                if same_group and (a.x.value, a.y.value, a.z.value) == (
+                        b.x.value, b.y.value, b.z.value):
+                    continue          # nothing the split is read from moved
+                old_split, new_split = split(po, "old", label), split(pnew, "new", label)
+                if old_split is None or new_split is None:
+                    continue
+                (ro, to), (rn, tn) = old_split, new_split
+                if op >= len(ro):
+                    continue          # it named no operation before; compile refuses it
+                if (op < len(rn) and np.array_equal(ro[op], rn[op])
+                        and np.allclose(to[op], tn[op])):
+                    continue          # the number names the operation it named
+                kind = _RESTRAINT_KIND.get(type(r).__name__, type(r).__name__)
+                out.append(
+                    f"phase {pnew.name!r}, {kind} restraint {k} names image "
+                    f"op_index={op} of atom {label!r}, whose orbit split the edit "
+                    f"changed from {len(ro)} to {len(rn)} operation(s), so that "
+                    f"number now names another operation, or none")
+    return out
+
+
+def restraint_images_moved_message(moved: Sequence[str]) -> str:
+    """The refusal for :func:`restraint_images_moved`, naming each restraint."""
+    return (f"{'; '.join(moved)}. The atom moved onto or off a special position, "
+            f"or the group changed. Set that op_index to None, for the nearest "
+            f"image, or pick it again against the new orbit, and edit again")
 
 
 def coordinate_snapshot(structure: Structure) -> CoordinateSnapshot:
@@ -1113,26 +1336,52 @@ def merge_site_twins(structure: Structure, *,
     return structure.model_copy(update={"phases": phases})
 
 
-def renamed_repeats(labels: Sequence[str]) -> list[tuple[int, str, str]]:
-    """How a reader renames a repeated label: ``(index, old, new)`` per rename.
+def _label_stem(label: str, species: str | None, k: int) -> str:
+    """A label that can be a path segment, before a clash is resolved.
 
-    The first atom keeps its label; each later one takes ``_2``, ``_3`` and so
-    on, skipping a name any atom already holds.  Empty when no label repeats.
-    A phase refuses a repeated label (``Phase._labels_are_unique``), so a reader
-    renames where nothing it reads names the label again, and a rename then
-    moves no number (WP-2140).
+    Each character outside :data:`LABEL_ALLOWED_CHARACTERS` becomes ``_``
+    (``O(1)`` is ``O_1_``, ``C1'`` is ``C1_``).  A label of digits only takes
+    its element in front (``3`` on an Fe site is ``Fe3``), the form a
+    structure file's labels take; an empty one is the element and the site's
+    place in the list.  ``X`` stands in for an element where the species
+    names none.
+    """
+    label = "".join(c if c in LABEL_ALLOWED_CHARACTERS else "_" for c in label)
+    element = re.match(r"[A-Za-z]+", species or "")
+    prefix = element.group(0) if element else "X"
+    if not label:
+        return f"{prefix}{k + 1}"
+    if label_segment_fault(label) is not None:   # digits only
+        return f"{prefix}{label}"
+    return label
+
+
+def renamed_labels(labels: Sequence[str],
+                   species: Sequence[str] | None = None,
+                   ) -> list[tuple[int, str, str]]:
+    """How a reader renames atom labels a phase refuses: ``(index, old, new)``.
+
+    A phase refuses a repeated label and one that cannot be a dot-path
+    segment (``Phase._labels_are_unique``, :func:`label_segment_fault`), so a
+    reader renames them where nothing it reads names the label again, and a
+    rename then moves no number (WP-2140).  A label that cannot be a segment
+    is spelled as one first (:func:`_label_stem`).  Of several atoms sharing
+    a label, the first keeps it and each later one takes ``_2``, ``_3`` and so
+    on.  A new label never takes a name any atom already holds.  ``species``,
+    parallel to ``labels``, gives a digits-only label its element.  Empty
+    when every label is unique and a segment.
     """
     taken = set(labels)
-    seen: dict[str, int] = {}
+    kept: set[str] = set()
     out: list[tuple[int, str, str]] = []
     for k, label in enumerate(labels):
-        n = seen.get(label, 0) + 1
-        seen[label] = n
-        if n == 1:
+        if label not in kept and label_segment_fault(label) is None:
+            kept.add(label)
             continue
-        while f"{label}_{n}" in taken:
-            n += 1
-        new = f"{label}_{n}"
+        stem = _label_stem(label, species[k] if species else None, k)
+        new, n = stem, 2
+        while new in taken:
+            new, n = f"{stem}_{n}", n + 1
         taken.add(new)
         out.append((k, label, new))
     return out
@@ -1141,7 +1390,7 @@ def renamed_repeats(labels: Sequence[str]) -> list[tuple[int, str, str]]:
 def labels_renamed(source: str, phase: str,
                    renames: Sequence[tuple[int, str, str]],
                    prefix: str = "phases.0") -> Diagnostic:
-    """The ``ATOM_LABELS_RENAMED`` note a reader appends for :func:`renamed_repeats`.
+    """The ``ATOM_LABELS_RENAMED`` note a reader appends for :func:`renamed_labels`.
 
     ``info``: the rename moves no number, and the note is how a caller learns
     the new labels.
@@ -1149,9 +1398,9 @@ def labels_renamed(source: str, phase: str,
     said = ", ".join(f"atom {k + 1} {old!r} → {new!r}" for k, old, new in renames)
     return Diagnostic(
         level="info", code="ATOM_LABELS_RENAMED",
-        message=(f"{source}: phase {phase!r} uses an atom label more than once, "
-                 f"and a label names one atom here, so each repeat after the "
-                 f"first is renamed: {said}."),
+        message=(f"{source}: phase {phase!r} names atoms with labels a phase "
+                 f"cannot hold (one used more than once, or one that cannot "
+                 f"be a parameter path segment), so each is renamed: {said}."),
         suggestion=("Refer to these atoms by their new labels, or give each "
                     "atom its own label in the file and read it again."),
         where=[f"{prefix}.atoms.{k}.label" for k, _, _ in renames],

@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-11-18 — part 4's every-site refusal and part 5 landed (PR #1675); part 4's construction half and part 3's verb name wait on the maintainer
 Track: Data and metadata in, a structure out
 Depends on: —
-Priority: P3 2026-10-05 — a workaround covers each: the by-hand ties are documented, the refusal names its fix, and `.esd` gets a field-list pointer
+Priority: P2 2026-12-22 — was P3: #2484, a tie refused after a Pawley fit, is a raise that fires wrongly and can start now; for the rest, a workaround covers each: the by-hand ties are documented, the refusal names its fix, and `.esd` gets a field-list pointer
 
 ## Goal
 
@@ -88,6 +88,45 @@ roughness and Stephens only. The 2026-11-16 decisions walk put a probe seed
 for the axial term on Yue's consent list, taking the plan's own seed constant
 once PR #1372 (WP-1955's aperture lift) settles it.
 
+### Inherited
+
+**2026-12-20, from WP-2398.** An Opus agent refined the fluorapatite example in a trial of the
+window's Agent tab, with the skill. It met three things in the library. They are its observations,
+and nobody has traced them in the code yet.
+
+- `Refinement.suggest` put `phases.0.gauss_size` near the top of its list while that parameter sat
+  at its floor.
+- A background `Parameter(vary=True)` it appended by an edit ended as `vary=False` after
+  `run_stage(Stage(tag, []))`, with no message.
+- `compare_freed` could not be called on a reopened project, on `live.result()` or on
+  `ref.branch()`, because each lacks the run in memory.
+
+**2026-12-22, from the issue triage: #2484, `tie_equal` refuses after a Pawley fit.**
+mustachefeeling fitted a 25-site structure over a Pawley profile and could not tie its Biso for
+the Rietveld fit that follows. The workaround was a new `Refinement` built from the fitted models.
+It reproduces at `d3ee6cddd` with the issue's script.
+
+- *The cause.* `Refinement._tie_entry` asks whether the target is fixed by `self._mode`, which
+  is the last fit's mode. The tie is for the next fit, and its mode is not known yet. `tie` and a
+  tie onto a named variable refuse in the same way, and so does any of them after a Le Bail fit.
+- *The refusal protects nothing measured.* The same tie declared before the Pawley fit is accepted
+  and survives it, and the Rietveld fit then ends with both Biso at 0.985358. With the refusal
+  lifted in scratch, a tie declared after the Pawley fit ends at the same 0.985358. A second
+  Pawley fit with the tie in place leaves Biso alone (Rwp 0.056623 both times).
+- *The sibling verbs already accept.* `set_vary`, `set_values` and `hold` take the same path in
+  the same state. `set_vary`'s docstring says such a path "can be freed here but [is] dropped
+  again when a stage runs".
+- *Options.* (a) Drop the refusal, so a tie follows `set_vary`; `parameters()` still reports the
+  row as `mode_fixed`. (b) Keep it and name the way round in the message. Lean (a), under
+  DESIGN-RULES Rule 5, *Convention*. WP-1070 wrote the refusal as a design bullet with no
+  measurement, and `test_params_surface.py::test_a_tie_refuses_a_mode_fixed_target` pins it, so (a)
+  replaces that test with the order-independence above. The per-phase case
+  (`Phase.intensities="pawley"`, WP-2321) reads the same line. Decide it in the same change.
+- *Not WP-2341's.* Neither PR #2129 nor PR #2464 changes this check. #2464 rewrites the skill
+  rule the issue quotes (the held profile becomes `set_vary(..., False)`), and the refusal
+  stays in its way.
+- Re-rated P2: a refusal that fires wrongly and costs a workaround. This item waits on nobody.
+
 ## Non-goals
 
 - Parts 1 and 2 of #728 (WP-1511, WP-1532).
@@ -121,7 +160,7 @@ once PR #1372 (WP-1955's aperture lift) settles it.
 - [ ] `help.py` and Manual Part 1 for every new public name (the api-surface
       partition fails until each is documented).
 - [ ] Tests (unit; no acceptance dataset needed).
-- [ ] The seed ask: `suggest` probes the FCJ axial term at the plan's seed
+- [x] The seed ask: `suggest` probes the FCJ axial term at the plan's seed
       constant, after PR #1372 merges (the 2026-11-16 consent item).
 - [ ] Skill: `SKILL.md:193` teaches the by-hand ties. Replace that sentence
       with the verb at no net growth, since the body is over its budget
@@ -149,6 +188,21 @@ set it replaces, to the same numbers. `.esd` on a `RefinedParameter` names
   tiny column is live).
 
 ## Handover log
+
+- **2026-12-13** — PR #1924 (Mike), which carries the seed ask of the
+  2026-11-30 entry below, merged into `main` as
+  `696a608c61d30b441bbf9acecab66effcb9780fd`. The seed ask is done on `main`.
+  Part 4's construction half, part 3's verb name and the skill sentence are
+  still open.
+
+- **2026-11-30** — The seed ask is done (WP-1955 task 8 carries the
+  measurement): `suggest` probes an FCJ axial ratio on zero at the start a
+  stage takes, 0.02 for S/L and 0.01 for H/L, reported `seeded=True`. Context's
+  "without leverage" predates PR #1372: since its exact column the pair was
+  scored, but low (second to the zero and displacement tie, at 0.63 to 0.81
+  of the refit's Δχ²); seeded it leads at 0.75 to 0.98 on synthetic rutile.
+  On the tutorial fluorapatite it had scored S/L 14 where freeing it gains
+  157 929; seeded it ranks there too, at up to 1.5× one refit.
 
 - **2026-11-18** — a caller whose model asks for free coordinates on several
   fully fixed special positions now hears about all of them in one refusal,

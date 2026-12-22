@@ -32,11 +32,15 @@ this module made either.
 from __future__ import annotations
 
 import math
+from typing import get_args
 
 import numpy as np
 
+from .._nearmiss import check_choice
+from .._writer import ProjectInUseError
 from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coefficient
 from ..schemas.common import Diagnostic
+from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
 from .schemas import (
     BACKGROUND_ABSORPTION_NOTABLE,
@@ -82,7 +86,16 @@ from .schemas import (
 #: action* rather than as a suggestion that answers 409.  The templates stay
 #: in layer 1 because the diagnosis is right (a flat specimen off the axis);
 #: only the advice was wrong.
+#:
+#: ``unstated`` (WP-2015, the B7 ruling) maps the same two: a cos θ,
+#: sin 2θ or cos 2θ trend has a cause on some geometry and a parameter on
+#: none of them until the geometry is stated, so it is reported as a shape,
+#: and ``GEOMETRY_UNSTATED`` asks for the geometry.
 _POSITION_ACTIONS_BY_GEOMETRY: dict[str, dict[str, tuple[ActionKind, str]]] = {
+    "unstated": {
+        "constant": ("refine_zero_shift", "instrument.zero_shift"),
+        "tan_theta": ("refine_cell", "phases.*.cell.*"),
+    },
     "bragg_brentano": {
         "constant": ("refine_zero_shift", "instrument.zero_shift"),
         "cos_theta": ("refine_sample_displacement",
@@ -105,6 +118,14 @@ _POSITION_ACTIONS_BY_GEOMETRY: dict[str, dict[str, tuple[ActionKind, str]]] = {
     },
 }
 
+#: a suggested path → the path whose freedom vetoes it (:func:`apply_strategy_
+#: veto`).  One direction only: the ruling holds the zero where the
+#: displacement is freed; whether a plan that frees the zero gains the
+#: displacement is #1409 item 8, unruled.
+_NOT_FREED_BESIDE: dict[str, str] = {
+    "instrument.zero_shift": "instrument.geometry.sample_displacement",
+}
+
 #: the map a caller with no geometry in hand gets — the Bragg-Brentano one,
 #: which is what every caller got before the keying existed
 _POSITION_ACTIONS = _POSITION_ACTIONS_BY_GEOMETRY["bragg_brentano"]
@@ -124,6 +145,17 @@ _WIDTH_ACTIONS: dict[str, tuple[ActionKind, str]] = {
 _INSTRUMENT_WIDTH_PATHS = ["instrument.profile.u", "instrument.profile.v",
                            "instrument.profile.w"]
 
+
+def _shift_alternatives(geometry: str | None) -> list[ActionKind]:
+    """The calibration errors a wrong cell could be mistaken for, per geometry.
+
+    Every row of :data:`_POSITION_ACTIONS_BY_GEOMETRY` but the cell's, so a
+    geometry is never offered an aberration it does not model (WP-2004).
+    ``None`` keeps the Bragg-Brentano map, as in :func:`suggest_actions`.
+    """
+    rows = _POSITION_ACTIONS_BY_GEOMETRY.get(geometry or "", _POSITION_ACTIONS)
+    return [kind for kind, _path in rows.values() if kind != "refine_cell"]
+
 #: an unmatched observed peak this strong is worth proposing a phase for
 IMPURITY_SIGMA = 8.0
 
@@ -131,12 +163,13 @@ IMPURITY_SIGMA = 8.0
 def _on_drawn_flank(u: UnmatchedPeak) -> bool:
     """Whether Layer 0 measured ``u`` as unresolved from a drawn peak (WP-1977).
 
-    Such a peak has four readings the data do not choose between: a shape or
-    asymmetry misfit, an unmodelled Kα2, a split by lower symmetry, a foreign
-    line (:class:`~rietx.report.schemas.FlankEvidence`).  No action here names
-    one of them for it.  An ``ActionKind`` is one cause, and two of the four
-    have none.  The row and its evidence stay in ``FitReport.unmatched`` for
-    the reader to weigh.  A row nobody measured (``flank`` is ``None``) is
+    Such a peak has five readings the data do not choose between: a shape or
+    asymmetry misfit, an unmodelled Kα2, a split by lower symmetry, a class of
+    lines drawn narrower than it is, and a foreign line
+    (:class:`~rietx.report.schemas.FlankEvidence`).  No action here names one
+    of them for it.  An ``ActionKind`` is one cause, and three of the five have
+    none.  The row and its evidence stay in ``FitReport.unmatched`` for the
+    reader to weigh.  A row nobody measured (``flank`` is ``None``) is
     read as before.
     """
     return u.flank is not None and u.flank.on_flank
@@ -569,7 +602,8 @@ def _trend_actions(trend: TrendAnalysis,
 
 def layer0_actions(unmatched: list[UnmatchedPeak],
                    attributions: list[RegionAttribution] | None = None,
-                   *, ticks: list[float] | None = None
+                   *, ticks: list[float] | None = None,
+                   geometry: str | None = None
                    ) -> list[SuggestedAction]:
     """Actions justified by **model-free** evidence alone.
 
@@ -609,6 +643,8 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
     :data:`IMPURITY_SHIFT_CAP` with ``reindex_or_recheck_cell`` first among
     the alternatives: on that evidence a phantom phase is the less likely
     reading (the confident-wrong-singleton rule applied to impurity calls).
+    ``geometry`` picks the calibration errors listed after it
+    (:func:`_shift_alternatives`).
     """
     atts = attributions or []
     shifted_regions = [
@@ -697,8 +733,8 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
                    f"zero/displacement error displaces every line and "
                    f"manufactures exactly this signature, so re-check the "
                    f"cell before adding a phase" + flank_note),
-        alternatives=["reindex_or_recheck_cell", "refine_zero_shift",
-                      "refine_sample_displacement"],
+        alternatives=["reindex_or_recheck_cell",
+                      *_shift_alternatives(geometry)],
         two_theta_range=(worst.two_theta, worst.two_theta))]
 
 
@@ -768,11 +804,14 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
 
 #: ``increase_background_flexibility`` is capped here however strong the
 #: evidence.  The same off-region signature is produced by a background that
-#: is too stiff, by an amorphous hump, and by an un-modelled broad crystalline
-#: phase — and bending the background over either of the last two *hides* it
-#: while improving every statistic.  The evidence cannot separate them, so
+#: is too stiff, by an amorphous hump, by an un-modelled broad crystalline
+#: phase, and by line tails broader than the drawn profile — and bending the
+#: background over any of the last three *hides* it while improving every
+#: statistic.  The evidence cannot separate them, so
 #: this direction is never a confident call (the never-a-confident-wrong-
-#: singleton rule; ``add_impurity_phase`` rides in ``alternatives``).
+#: singleton rule; ``add_impurity_phase`` rides in ``alternatives``, and so do
+#: the two sample-width kinds, since a Lorentzian width is theirs to carry:
+#: ``refine_profile_widths`` frees the Gaussian U, V, W only).
 BACKGROUND_INCREASE_CAP = 0.6
 
 
@@ -852,16 +891,23 @@ def background_actions(background) -> list[SuggestedAction]:
                 f"({background.off_region_chi2_share:.0%} of total χ²) at "
                 f"Durbin-Watson d={d:.2f} (2 = uncorrelated).  Layer 0's "
                 f"regions are peak clusters, so this misfit sits in no region "
-                f"entry and no attribution can reach it.  An amorphous hump "
-                f"or an un-modelled broad crystalline phase produces exactly "
-                f"this signature, and a background bent over either *hides* "
+                f"entry and no attribution can reach it.  An amorphous hump, "
+                f"an un-modelled broad crystalline phase, or line tails "
+                f"broader than the drawn profile produce exactly this "
+                f"signature, and a background bent over any of them *hides* "
                 f"it while improving every statistic — so check the "
-                f"between-peak shape before adding flexibility.  A hump is "
+                f"between-peak shape before adding flexibility.  A misfit "
+                f"that decays away from each line, on both sides, is line "
+                f"tails, and points at the profile's Lorentzian width, which "
+                f"the sample size and strain terms carry; a hump is broad and "
+                f"ignores where the lines are.  A hump is "
                 f"declared as instrument.extra_components = "
                 f"[HumpComponent(...)], which the plans then free; if you "
                 f"add it anyway, read any QPA from the result as fractions of "
                 f"the crystalline content you did model"),
-            alternatives=["add_impurity_phase"]))
+            alternatives=["add_impurity_phase",
+                          "refine_sample_size_broadening",
+                          "refine_sample_strain_broadening"]))
     return out
 
 
@@ -948,8 +994,8 @@ def note_background_crosstalk(actions: list[SuggestedAction], background
     return actions
 
 
-def reindex_action(attributions: list[RegionAttribution]
-                   ) -> SuggestedAction | None:
+def reindex_action(attributions: list[RegionAttribution],
+                   *, geometry: str | None = None) -> SuggestedAction | None:
     """The position-family pointer, emitted on widespread validity failure.
 
     One emitter for both branches (WP-1054): before it, the condition lived in
@@ -972,7 +1018,8 @@ def reindex_action(attributions: list[RegionAttribution]
     saturates (measured: 0.03° fitted where the true displacement is 0.18°).
     And the same signature is produced by a wrong cell *and* by a gross
     zero/displacement error, so the action carries the whole family — the
-    calibration candidates ride in ``alternatives`` and the rationale says the
+    calibration candidates of ``geometry`` ride in ``alternatives``
+    (:func:`_shift_alternatives`) and the rationale says the
     data has not chosen.  Re-indexing is still the safe *first* member:
     ``index_pattern`` searches under its own shift allowance
     (``INDEX_SHIFT_ALLOWANCE``), so a calibration offset does not poison it.
@@ -1008,7 +1055,7 @@ def reindex_action(attributions: list[RegionAttribution]
             f"read best_or_none() — it returns None rather than a cell "
             f"whenever the evidence does not choose one (the agent skill §7d)"),
         parameter_paths=["phases.*.cell.*"],
-        alternatives=["refine_zero_shift", "refine_sample_displacement"])
+        alternatives=_shift_alternatives(geometry))
 
 
 def cap_texture_crosstalk(actions: list[SuggestedAction],
@@ -1101,7 +1148,9 @@ def suggest_actions(attributions: list[RegionAttribution],
                     ticks: list[float] | None = None,
                     geometry: str | None = None,
                     wavelength: float | None = None,
-                    axial_off: bool = False) -> list[SuggestedAction]:
+                    axial_off: bool = False,
+                    capillary_offsets_held: bool = False
+                    ) -> list[SuggestedAction]:
     """Build the typed action list from Layers 0-1.
 
     ``geometry`` picks the position-action map (:data:`_POSITION_ACTIONS_BY_
@@ -1122,6 +1171,11 @@ def suggest_actions(attributions: list[RegionAttribution],
     (:func:`.layer1.nominal_axial_columns`, WP-2054).  Only a positive one then
     counts, since a negative one asks for less asymmetry than a model that
     draws none, and the rationale says the apertures are 0.
+
+    ``capillary_offsets_held`` says the capillary states no goniometer radius,
+    so its two offsets are locked.  The offset is still a possible cause and
+    one stated number opens it, so the action stands and its rationale names
+    the field (WP-2004).
     """
     actions: list[SuggestedAction] = []
     by_obs = {t.observable: t for t in trends}
@@ -1130,6 +1184,13 @@ def suggest_actions(attributions: list[RegionAttribution],
 
     if "position" in by_obs:
         actions += _trend_actions(by_obs["position"], position_actions, "deg")
+        if capillary_offsets_held:
+            for action in actions:
+                if action.kind in ("refine_capillary_offset_along_beam",
+                                   "refine_capillary_offset_across_beam"):
+                    action.rationale += (
+                        "; held until instrument.geometry.goniometer_radius_mm "
+                        "is set, so set it if you know the diffractometer's")
     if "width" in by_obs:
         width_actions = _trend_actions(by_obs["width"], _WIDTH_ACTIONS, "deg",
                                        wavelength=wavelength)
@@ -1192,13 +1253,14 @@ def suggest_actions(attributions: list[RegionAttribution],
             two_theta_range=(min(a.two_theta_lo for a in low),
                              max(a.two_theta_hi for a in low))))
 
-    actions += layer0_actions(unmatched, attributions, ticks=ticks)
+    actions += layer0_actions(unmatched, attributions, ticks=ticks,
+                              geometry=geometry)
 
     # regions that failed the validity radius: the model is far enough off that
     # linearising is wrong — say so instead of proposing a small correction.
     # One emitter with the abstained branch (WP-1054; the shared condition and
     # its history are in reindex_action's docstring).
-    reindex = reindex_action(attributions)
+    reindex = reindex_action(attributions, geometry=geometry)
     if reindex is not None:
         actions.append(reindex)
 
@@ -1207,7 +1269,8 @@ def suggest_actions(attributions: list[RegionAttribution],
 
 
 def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
-                        free_paths: list[str] | None = None
+                        free_paths: list[str] | None = None,
+                        geometry: str | None = None
                         ) -> list[SuggestedAction]:
     """Mark actions the staged plan already covers.  **The engine wins.**
 
@@ -1217,8 +1280,26 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     *why* the engine thinks the misfit is explained.  A path the plan frees
     and a ``turn_off`` then fixes (WP-2208) is not refined by it: the last
     stage glob to match decides, the order ``staged.fixed_at_end`` reads.
+
+    A third veto keeps a suggestion from freeing what the plan's own choice
+    rules out (#1405's review): the zero shift is not freed beside a specimen
+    displacement this refinement frees.  On Bragg-Brentano a constant zero
+    shift and the displacement's cos θ shift are near-degenerate (Rowles
+    2021; McCusker et al. 1999, the comment on ``_GEOMETRY_SWAPS``), so the
+    zero stays at the instrument's value; a zero that is wrong is calibrated
+    on a standard (``lab_calibrate``), not freed beside the displacement on
+    the sample.  ``geometry`` is the declared ``Geometry.kind``;
+    a plan's glob counts only on ``bragg_brentano``, the one geometry whose
+    table can free the displacement, while ``free_paths`` is the table's
+    own answer and needs no geometry.  A ``geometry`` that is no
+    ``Geometry.kind`` is refused before any work, since a misspelt one would
+    leave the plan's glob unread in silence.
     """
     import fnmatch
+
+    if geometry is not None:
+        check_choice("geometry", geometry,
+                     get_args(Geometry.model_fields["kind"].annotation))
 
     stages = list(getattr(plan, "stages", []))
     free = set(free_paths or [])
@@ -1236,6 +1317,9 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 last = False
         return last
 
+    def frees(path: str) -> bool:
+        return path in free or (geometry == "bragg_brentano" and planned(path))
+
     for action in actions:
         for path in action.parameter_paths:
             if planned(path):
@@ -1243,6 +1327,16 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 break
             if any(fnmatch.fnmatchcase(f, path) for f in free):
                 action.vetoed_by = f"already free in this refinement ({path})"
+                break
+            partner = _NOT_FREED_BESIDE.get(path)
+            if partner is not None and frees(partner):
+                action.vetoed_by = (
+                    f"not freed beside {partner}, which this refinement "
+                    "frees: on Bragg-Brentano a constant zero shift and the "
+                    "displacement's cos θ shift are near-degenerate, so the "
+                    "zero stays at the instrument's value; if that value is "
+                    "wrong, calibrate it on a standard (the lab_calibrate "
+                    "plan)")
                 break
     return actions
 
@@ -1288,6 +1382,8 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
         # switched off (``Refinement._plan_settings``, WP-2002 B1)
         result = trial.run_stage(data, stage, telemetry=False,
                                  **trial._plan_settings)
+    except ProjectInUseError:
+        raise                 # nothing was tried, so nothing is rejected
     except Exception as exc:  # a failed trial is a rejection, not a crash
         return VerificationOutcome(
             kind=action.kind, predicted_delta_chi2=action.expected_delta_chi2,

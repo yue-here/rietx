@@ -196,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
                        f"Re-pin with {REPIN}."),
            "written_on": f"{sys.platform}/{platform.machine()}, {DIST_NAME} {rx.__version__}",
            **table}
-    PIN.write_text(json.dumps(pin, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    PIN.write_text(json.dumps(pin, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {PIN}")
     return 0
 

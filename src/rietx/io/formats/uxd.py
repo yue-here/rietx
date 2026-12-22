@@ -61,9 +61,10 @@ from .base import (
     ascending,
     check_axis,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_from_cps,
+    stated_number,
 )
 
 #: The key the format requires first, ignoring comments — the sniff.
@@ -239,7 +240,8 @@ def read_uxd(path: str | Path, *, scan: int | None = None,
              diagnostics: list[Diagnostic] | None = None) -> PatternData:
     p = Path(path)
     ranges = _ranges(p)
-    multiscan_default(len(ranges), scan, path=p, diagnostics=diagnostics)
+    require_scan(len(ranges), scan, path=p,
+                 scans=lambda: list_uxd_scans(p))
 
     index = 0 if scan is None else scan
     if not 0 <= index < len(ranges):
@@ -255,7 +257,7 @@ def read_uxd(path: str | Path, *, scan: int | None = None,
         p, tt, y, sig,
         source_file=p.name, format="uxd", scan=index, scan_count=len(ranges),
         scan_axis=axis, anode=header.get("ANODE") or None,
-        wavelength=_float(header, "WL1"),
+        wavelength=stated_number(header.get("WL1")),
         wavelength_alpha2=_float(header, "WL2"),
         intensity_unit=_MARKER.match(marker).group("unit").lower(),
         count_time_s=count_time,
@@ -302,7 +304,6 @@ UXD = PatternFormat(
            "structural rather than a header field that could disagree"),
     matches=looks_uxd,
     read=read_uxd,
-    sigma_from_counts=True,
     options=("scan",),
     scans=list_uxd_scans,
 )

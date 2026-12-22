@@ -31,7 +31,6 @@ the UI's own keys.
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -39,15 +38,18 @@ from typing import Any
 
 import numpy as np
 
-from . import _about
+from . import _about, _writer
 from ._nearmiss import check_choice
+from ._writer import ProjectInUseError
 from .backend.api import check_backend
 from .history.store import fingerprint, holds_a_log
 from .history.tree import RefinementTree
+from .io.formats.base import ScanNotChosen
 from .io.formats.gsas import _first_bank_number
 from .io.readers import identify_format, read_pattern, reader_options_for
 from .optimize.least_squares import DEFAULT_SOLVER, SOLVERS
-from .refine import _VERSION, Refinement
+from .refine import _VERSION, Refinement, _refuse_read_only
+from .runs import _replace
 from .schemas.common import Diagnostic, Mode, check_mode
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
@@ -116,6 +118,24 @@ class Project:
         #: deterministic function of the log and this release, so storing it
         #: would be a second authority.  Empty for a project this release made.
         self.history_diagnostics: list[Diagnostic] = list(history_diagnostics or [])
+        #: whether :meth:`open` was asked to write nothing here (``read_only=True``)
+        self.read_only: bool = False
+        #: ``project.json`` as this object last read or wrote it, so a save
+        #: never replaces settings another program put there (WP-2397)
+        self._saved: bytes | None = None
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """Refuse a setting assigned here, where no fit would read it.
+
+        The settings are ``doc``'s, so ``project.mode = "lebail"`` made an
+        attribute nothing looks at and the next fit ran in the old mode.
+        """
+        if name in ProjectDoc.model_fields:
+            how = ("project.set_excluded_regions(regions) sets them"
+                   if name == "excluded_regions" else f"project.doc.{name} = … sets it")
+            raise AttributeError(f"a Project has no {name!r} of its own, so assigning it "
+                                 f"would change no fit: {how}, and project.save() keeps it")
+        super().__setattr__(name, value)
 
     # ------------------------------------------------------------------
     # construction
@@ -206,7 +226,7 @@ class Project:
                 tuple(r) for r in excluded_regions
                 if tuple(r) not in data.excluded_regions]
 
-        plan_spec = _as_plan_spec(plan, mode)
+        plan_spec = _as_plan_spec(plan, mode, instrument.geometry.kind)
         doc = ProjectDoc(
             package_version=_VERSION,
             created_utc=_utcnow(),
@@ -242,8 +262,15 @@ class Project:
 
     @classmethod
     def open(cls, path: str | Path, *, backend: str = "numpy",
-             solver: str = DEFAULT_SOLVER) -> "Project":
+             solver: str = DEFAULT_SOLVER,
+             read_only: bool = False) -> "Project":
         """Open an existing project, resuming at the history head.
+
+        ``read_only=True`` opens it to look at: nothing done to the project
+        reaches its directory.  Its history moves in memory alone, and
+        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise, as do ``fit``
+        and ``run_stage`` of its ``refinement``.  The project is the one on
+        disk at the moment of the call, so open it again to see later steps.
 
         Every binding is re-checked rather than assumed, and each failure raises
         with its own message because each has a different cause: a missing
@@ -252,6 +279,10 @@ class Project:
         another pattern entirely.  ``refine.replay`` already refuses that last
         one; a container that silently rebound a tree to different data would be
         the confident-wrong-singleton failure one level up.
+
+        Opening writes nothing, so a project another program is writing opens
+        as well as any other.  The first write to it raises
+        :class:`ProjectInUseError` before any work (WP-2397).
         """
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
@@ -264,7 +295,8 @@ class Project:
         # a v1.2 project spells the component paths the old way in its saved
         # plan's globs, which would load clean and then free nothing
         # (schemas/migrate.py)
-        doc_text, _ = migrate_document_text(doc_path.read_text(encoding="utf-8"))
+        saved = doc_path.read_bytes()
+        doc_text, _ = migrate_document_text(saved.decode("utf-8"))
         doc = ProjectDoc.model_validate_json(doc_text)
 
         major = doc.format_version.split(".")[0]
@@ -296,6 +328,7 @@ class Project:
         notes: list[Diagnostic] = []
         options = _reader_options(ref_doc)
         chosen_bank: str | None = None
+        chosen_scan: str | None = None
         if ref_doc.reader == "gsas" and "bank" not in options:
             # A project written before read_gsas refused a multi-bank file
             # recorded no bank, and that reader answered with the first one.
@@ -303,7 +336,16 @@ class Project:
             first = _first_bank_number(pattern_path)
             if first is not None:
                 chosen_bank = options["bank"] = str(first)
-        data = read_pattern(pattern_path, diagnostics=notes, **options)
+        try:
+            data = read_pattern(pattern_path, diagnostics=notes, **options)
+        except ScanNotChosen:
+            # A project written before the readers refused a multi-scan file
+            # with no ``scan=`` (WP-2006, § Rulings 23) recorded no scan, and
+            # the reader answered with scan 0.  The recorded fingerprint
+            # vouches for the choice below, as it does for the bank above.
+            notes = []
+            chosen_scan = options["scan"] = "0"
+            data = read_pattern(pattern_path, diagnostics=notes, **options)
         # ``Project.create`` refuses a TOF pattern, so a project on disk should
         # never point at one — but the file it points at is on disk beside it
         # and the document is editable, so the reopen asks again rather than
@@ -325,6 +367,10 @@ class Project:
             # ``_data_ref`` does at create.  From then on the bank is asked
             # for by its number, never found by its place in the file.
             ref_doc.options["bank"] = chosen_bank
+        if chosen_scan is not None:
+            ref_doc.options["scan"] = chosen_scan
+        if ref_doc.reader == "fullprof_ins0" and ref_doc.has_sigma:
+            _adopt_ins0_exclusions(doc, ref_doc, data)
         data.excluded_regions = [tuple(r) for r in doc.excluded_regions]
 
         history_path = root / doc.history_file
@@ -343,19 +389,58 @@ class Project:
             raise ValueError(
                 f"{history_path}: no node to resume from; the log has no records")
 
+        if read_only:
+            tree.path = None  # in memory from here: nothing is appended
         ref = Refinement.from_node(tree, "head", backend=backend, solver=solver)
-        return cls(root, doc, data, ref, notes, history_notes)
+        project = cls(root, doc, data, ref, notes, history_notes)
+        project.read_only = read_only
+        ref._read_only = root.name if read_only else None
+        project._saved = saved
+        return project
 
     # ------------------------------------------------------------------
     # persistence
     # ------------------------------------------------------------------
     def save(self) -> None:
-        """Rewrite ``project.json``.  Never touches the pattern or the JSONL."""
-        self.doc.updated_utc = _utcnow()
+        """Rewrite ``project.json``.  Never touches the pattern or the JSONL.
+
+        Raises :class:`ProjectInUseError`, with the file as it was, when another
+        program has the project or has saved other settings since this one was
+        opened.
+        """
+        self._refuse_read_only("save")
+        with self.history._end.lock:     # a window asks `_check_writer` as it saves
+            self._check_settings()
+            self.doc.updated_utc = _utcnow()
+            text = self.doc.model_dump_json(indent=2).encode("utf-8")
+            target = self.path / PROJECT_JSON
+            tmp = target.with_suffix(".json.tmp")
+            tmp.write_bytes(text)
+            _replace(tmp, target)  # a crash leaves the previous doc, not half of one
+            self._saved = text
+
+    def _check_settings(self) -> None:
+        """Raise ``ProjectInUseError`` when a save would replace another
+        program's settings."""
+        _writer.check(self.path)
         target = self.path / PROJECT_JSON
-        tmp = target.with_suffix(".json.tmp")
-        tmp.write_text(self.doc.model_dump_json(indent=2), encoding="utf-8")
-        os.replace(tmp, target)  # a crash leaves the previous doc, not half of one
+        if self._saved is not None and target.is_file() \
+                and target.read_bytes() != self._saved:
+            raise ProjectInUseError(
+                f"the settings of {self.path.name} were saved by another window, "
+                "script or Project after it was opened here. Nothing was written "
+                "here. Open it again to go on from them: "
+                f"Project.open({str(self.path.resolve())!r})")
+
+    def _check_writer(self) -> None:
+        """Raise ``ProjectInUseError`` when this project is no longer this
+        object's to write: the question a window asks each second (WP-2397)."""
+        with self.history._end.lock:
+            self._check_settings()
+            self.history._check_writer()
+
+    def _refuse_read_only(self, verb: str) -> None:
+        _refuse_read_only(self.path.name if self.read_only else None, verb)
 
     # ------------------------------------------------------------------
     # the session
@@ -435,6 +520,7 @@ class Project:
         answer instead (``Refinement._project_hint``), and never depends on
         this line having run.
         """
+        self._refuse_read_only("fit")
         kw.setdefault("mode", self.doc.mode)
         kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
         kw.setdefault("telemetry", self.live_dir)
@@ -450,6 +536,7 @@ class Project:
         default, and a Le Bail project driven one stage at a time would otherwise
         silently start in the wrong intensity model.
         """
+        self._refuse_read_only("run_stage")
         kw.setdefault("mode", self.doc.mode)
         kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
         kw.setdefault("telemetry", self.live_dir)
@@ -496,10 +583,10 @@ def fitted_mask(data: PatternData,
     return np.asarray(mask, dtype=bool)
 
 
-def _as_plan_spec(plan: Any, mode: Mode) -> PlanSpec | None:
+def _as_plan_spec(plan: Any, mode: Mode, geometry: str) -> PlanSpec | None:
     """A ``PlanSpec`` from a preset name, a ``RefinementPlan`` or a spec.
 
-    A preset name is expanded through ``mode``, by ``resolve_plan``: a project
+    A preset name is expanded through ``mode`` and the instrument's ``geometry`` kind, by ``resolve_plan`` (WP-2015): a project
     records the plan that will run, verbatim (``PlanSpec.preset_name``), so
     ``"mccusker_default"`` in a Le Bail project is ``profile_only``'s stages,
     as ``Refinement.fit`` and the GUI's preset route read it (WP-2102).
@@ -508,7 +595,7 @@ def _as_plan_spec(plan: Any, mode: Mode) -> PlanSpec | None:
         return plan
     from .strategy.staged import resolve_plan
 
-    return PlanSpec.from_plan(resolve_plan(plan, mode))
+    return PlanSpec.from_plan(resolve_plan(plan, mode, geometry))
 
 
 def _data_ref(path: Path, data: PatternData, reader: str,
@@ -548,6 +635,27 @@ def _pre_1952_gsas_fingerprint(reader: str, data: PatternData) -> str | None:
     keep = ~bad
     return fingerprint(np.asarray(data.x())[keep],
                        np.asarray(data.intensity, dtype=np.float64)[keep])
+
+
+def _adopt_ins0_exclusions(doc: ProjectDoc, ref: DataRef, data: PatternData) -> None:
+    """Bring a project 1.14.0 made over a FullProf ``Ins = 0`` file up to date.
+
+    That reader returned σ = √y, with σ = 0 keeping a count of zero or below
+    out of the fit.  It now returns no σ and excludes those counts by region
+    (WP-2337), and the fallback would weight them at σ = 1.  So the reader's
+    regions join the project's, and its ``PATTERN_ZERO_WEIGHT_EXCLUDED`` in
+    :attr:`Project.diagnostics` says which.  ``has_sigma`` is the key: only the
+    old reader recorded one, and clearing it means a region removed after the
+    next save stays removed.  In memory until that save, as the bank is.
+
+    A project that asked for ``nonpositive_sigma="poisson"`` fits those counts
+    at σ = 1 on purpose, which the fallback still does, so it gains no region.
+    """
+    if ref.options.pop("nonpositive_sigma", None) != "poisson":
+        have = [tuple(r) for r in doc.excluded_regions]
+        doc.excluded_regions = have + [r for r in data.excluded_regions
+                                       if tuple(r) not in have]
+    ref.has_sigma = False
 
 
 def _reader_options(ref: DataRef) -> dict[str, str]:

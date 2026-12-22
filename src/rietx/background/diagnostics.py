@@ -42,12 +42,7 @@ from scipy.signal import find_peaks, peak_prominences, peak_widths
 
 from ..optimize import lapack
 from ..schemas.common import Base
-from ..schemas.pattern import (
-    POISSON_FLOOR_COUNTS,
-    PatternData,
-    _sigma_from_counts,
-    require_two_theta,
-)
+from ..schemas.pattern import POISSON_FLOOR_COUNTS, PatternData, require_two_theta
 from .models import chebyshev_design_matrix
 
 #: Kβ1,3 wavelengths (Å) per anode, for contamination checks only — Kβ is never
@@ -1208,14 +1203,19 @@ def dead_channels(
     separate a dead cell from a channel that legitimately counted zero — both
     are low, and the bundled fixtures carry 217 of the second kind.  What
     separates them is the σ column: a channel that counted zero honestly
-    carries *less* weight than a live one, while a dead cell's error bar
+    carries about its neighbours' weight (0.94 to 3.00 times it on those
+    fixtures, :data:`DEAD_WEIGHT_RATIO_MIN`), while a dead cell's error bar
     collapsed along with its intensity and it carries thousands of times more.
-    Under the Poisson fallback σ = √max(y, 1) that distinction does not exist —
-    every low channel would look dead — so answering at all would be reporting
-    the fallback rather than the file, the same refusal
-    :func:`counting_coverage` makes and for the same reason.  A σ a reader
-    computed from the counts (a rate's √(y·t)/t) is that fallback times a
-    scale, so every caller passes ``None`` for it too (WP-2337).
+    Under the Poisson fallback σ = √max(y, 1) no error bar was measured, so
+    every caller passes ``None`` for it, as :func:`counting_coverage`'s do.
+
+    **A σ a reader derived from the counts is judged like any other** (a
+    rate's √(y·t)/t; ruled 2026-12-22, WP-2337).  Honest counting cannot look
+    dead under it.  The weight ratio of a channel of ``c`` raw counts against
+    a level of ``B`` is B/max(c, 1), so :data:`DEAD_WEIGHT_RATIO_MIN` needs a
+    level at least about 100 times the count.  Counting noise at B is √B: a
+    live channel under 2000 counts reads 2000 ± 45, never 2 or 3, and one that
+    counted zero sits under a level far below 100.
 
     Why the *level* is a median of the envelope rather than of the
     intensities: the comparison a dead channel has to lose is against its own
@@ -1562,12 +1562,6 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     y = data.y()[mask]
     sigma = data.sig()[mask]
     span = float(tt[-1] - tt[0])
-    # σ independent of the level: the file's own, never the fallback and never
-    # a σ the reader computed from the counts, which falls with the level the
-    # same way (WP-2337).  The three measures below that read σ for what it
-    # says about the experiment take it only then.
-    level_free = sigma if (data.sigma is not None
-                           and not _sigma_from_counts(data)) else None
 
     # First, and computed first so the order is visible: everything below is
     # measured over the whole supplied range, and a dead end moves those
@@ -1575,11 +1569,11 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     # σ rides along only to derive the precision penalty, and only where it was
     # *measured* — under the Poisson fallback that ratio is a function of the
     # level it was derived from and would say nothing.
-    cutoffs = signal_cutoffs(tt, y, level_free)
+    cutoffs = signal_cutoffs(tt, y, sigma if data.sigma is not None else None)
     # the same σ-measured test, and for a sharper reason: without the file's
     # own σ this one cannot separate a dead cell from a channel that counted
     # zero at all, so it answers empty rather than guessing
-    dead = dead_channels(tt, y, level_free)
+    dead = dead_channels(tt, y, sigma if data.sigma is not None else None)
 
     env = background_envelope(tt, y)
     net = y - env
@@ -1670,10 +1664,12 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     # sampling number is measured on exactly the pattern reported above
     steps, n_measured = _median_steps_per_fwhm(net, sigma)
 
-    # ``level_free`` again: handing ``sigma`` over unconditionally would give
-    # the Poisson fallback, or a σ computed from the counts, to a measure that
-    # reads either as a flat answer.
-    coverage, plateau = counting_coverage(tt, y, level_free)
+    # ``data.sigma is not None`` is the σ-measured test at this rank — the
+    # PatternData-level peer of ``DataRef.has_sigma``, and the same branch
+    # ``sig()`` itself takes.  Passing ``sigma`` unconditionally would hand the
+    # Poisson fallback to a measure that reads it as a flat answer.
+    coverage, plateau = counting_coverage(
+        tt, y, sigma if data.sigma is not None else None)
 
     return PatternDiagnostics(
         n_points=len(tt),

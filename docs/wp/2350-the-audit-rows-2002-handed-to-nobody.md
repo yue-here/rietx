@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-09 — nine rows tiered (PR #2109); the three suggestion gates wait on Yue, the two width floors and the microabsorption advice on their open items
+Milestone: generality · Status: 🔄 2026-12-22 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason and the width floors stay at 0.005° and 0.1°, tiered 3 as ruled 2026-12-13 (PR #2204, merged 2026-12-19); the suggestion cut-offs are unblocked, #1383 having merged 2026-12-22
 Track: The audits
 Depends on: 2002
 
@@ -57,6 +57,8 @@ instrument width, about 0.02°) can fire. On a time-of-flight bank the same 0.1 
 µs, below the underflow on channels tens of µs wide. B9's precedent moved `MARCH_R_MIN` to
 the pole-only value, and the standing ruling of 2026-10-21 asks callers to set bounds
 themselves (`docs/rulings.md`). So both floors wait on the step-derived design.
+Settled 2026-12-12 for a pole-only floor (§ Tasks). Ruled 2026-12-13: the floors stay as
+they are (§ Ruled: the width floors stay).
 
 **Open: the microabsorption fallback advice.** `MICROABSORPTION_SKIPPED.suggestion`'s
 per-cause branches read the record, but its fallback sentence ("supply particle_radius_um on
@@ -66,6 +68,12 @@ every phase, and use a wavelength inside the attenuation tables") covers four sk
 run). The fix keys the fallback on the recorded reason, which today is only a message
 string. It needs a reason field or a decision about TOF advice, so the row stays at
 `unaudited`.
+*Settled by Claude, 2026-12-12, under the 2026-11-22 delegation of diagnostic text
+(`docs/rulings.md` § Delegations) and Rule 4; checked blind:* no reason field. The radius
+case reuses `_radius_advice(structure)`; the other three reasons get "quote the fractions
+uncorrected, with that caveat". The author first picked a reason field with a
+time-of-flight sentence for Mike; the checker added this option and the author adopted it.
+Alternatives: the reason field, dropping the sentence, leaving it.
 
 **The tier of each rule this WP adds.** None: it tiers existing rows and changes no value.
 A tier-3 constant or suggestion row is approved by the `generality-review` judge's
@@ -108,9 +116,110 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 - Mike's open PR #1383 changes `gain` to the gain the bounds allow, so these numbers are
   today's statistic.
 
+## Measured: the "next:" line on a temperature ramp (2026-12-09)
+
+Yue asked whether the ΔBIC suggestion works on GSAS-II's sequential tutorial, where he recalled
+trouble with anisotropic strain. `2350-measure/probe_ramp.py` ran all 17 11-BM patterns of
+CuCr₂O₄ with CuO, 7 to 289 K (darwin arm64, `[dev]`, `a8988d7b0`; development data). Each fit
+starts with scale, background, cell, zero shift and CuCr₂O₄'s Biso and coordinates free, and
+every width held.
+
+- **The first line is right on 17 of 17.** It names the Lorentzian strain width, as a tie with the
+  instrument's Y. On the three frames where it was followed, χ² fell by 1.03 to 1.15 times the
+  prediction.
+- **It never names anisotropic strain**, because `suggest` scores only parameters the model
+  already has, and a phase with no `microstrain` block has none. With isotropic strain free,
+  swapping in the six Stephens coefficients lowers χ² by 1807 to 3782 (5 to 10 %) and Rwp by 0.6
+  to 1.2 points. On the nine frames up to 145 K, the line at that point says ΔBIC refuses the
+  leader, whose gain is 493 to 1288.
+- **With an empty block declared, it names one coefficient at a time, and the advice does not
+  work.** Predicted gains of 3281, 1960 and 2075 (7, 134, 289 K) became 4, 110 and 0 when the
+  coefficient was freed from zero. Seeded at 1000 ppm they became 1396, −1182 and −4703, and at
+  200 ppm 527, 1931 and −17. The coefficients share one square root, so a gain predicted for
+  one alone does not hold.
+- **ΔBIC would refuse the whole block too**: −8 to −16 on all 17, worked out by hand from the two
+  χ² values, five extra parameters and the N_eff (144 to 217) of the isotropic fit. The residuals
+  are strongly correlated at Rwp near 22 %, which is what makes N_eff small.
+
+So a count of 0 means that no *single* parameter passes. It does not mean that the widths are
+described.
+
+## Ruled: the summary counts and names none (2026-12-09)
+
+Yue, on the choice between keeping the line, removing it and printing a count: "I think that it's
+good for the summary to say how many parameters look worth freeing." The line now counts the listed
+parameters whose own ΔBIC is positive, each freed alone, and says beside it how many are left out
+as strongly correlated with the free ones.
+
+| | SRM 660c | corundum | FAP | NAC |
+|---|---|---|---|---|
+| counted, of those evaluated | 1 of 11 | 2 of 7 | 9 of 31 | 9 of 29 |
+| left out as strongly correlated | 8 | 2 | 5 | 8 |
+
+- *Counted alone, settled by Claude.* A tied group is charged for every member, so one can be
+  refused together while each member pays alone. The alternative, counting groups, needs the tie
+  cut-off to mean anything.
+- *Why no name.* On corundum, pure Al₂O₃, the leaders are the Al and O occupancies.
+- **The three cut-offs stay `unaudited`** (the `generality-review` judge, 2026-12-09). The tie
+  cut-off no longer reaches the summary. It could take tier 2 on GSAS-II's correlation listing once
+  a group stores its ρ². The floor drops a candidate with no record, and could hide one ΔBIC
+  admits on a short pattern with white residuals; on these four fits it hides none. Listing
+  what falls below it would take it out of the summary. For the 0.95 overlap cut, no fit yet shows which side is right:
+  free the ten candidates between 0.93 and 0.99 one at a time and compare the realised Δχ² with
+  the predicted. Do all three after Mike's #1383, which changes `gain`.
+- A count of none prints that it says nothing about a missing phase or effect, which is the ramp's
+  case above.
+
+## Measured: a width walked to the floor (2026-12-13)
+
+The settled floor task said a width too narrow for the grid "is reported by the zero-gradient
+machinery, not floored". Built at 1e-6 for both members and run before landing, it is not.
+Fixture: `tests.test_extra_components.synthetic_hump_case` (LaB6, 6-120° at 0.05°), plus one
+channel at 40.00° raised by a spike of 300 or 3000 counts. A pure-Gaussian declared peak
+(η held at 0) is freed in its centre, area and width, with the scale and background. It
+starts at a width of 0.1° (the default) or 0.02°, centred on the spike or 0.02° beside it.
+Probes `~/.cache/ghostshift/rietx/wp-2350/probe_walk*.py` (`.venv` cpython 3.12, macOS arm64,
+tree 3549ee8e4).
+
+| floor | spike runs that end within 2× the floor | of those, with a warning naming the peak |
+|---|---|---|
+| 0.005 | 6 of 8, at 0.0050-0.0066 | 6 of 6: `COVARIANCE_DIRECTION_DISCARDED` and `FLAT_DIRECTION` |
+| 1e-6 | 5 of 8, at 1e-6 exactly | 0 of 5 |
+
+- At 1e-6 the five runs return areas of 9.9 to 95 counts·deg, with no esd on the centre, area
+  or width and no warning about the peak. Rwp is the same to four figures as at 0.005. Every
+  column of the peak has underflowed to exactly zero, and a dead column is reported only by
+  its absent esd (`ParameterTable._cov_free`; `COVARIANCE_DIRECTION_DISCARDED` counts
+  directions "beyond dead columns"). No code names a dead free column except
+  `RIGID_BODY_UNSUPPORTED`, which covers rigid bodies only.
+- A hump at its floor is still named, by `HUMP_TOO_NARROW`, because the width is far under the
+  instrument's. A sharp peak with η free keeps a live Lorentzian column and is named by
+  `FLAT_DIRECTION`.
+- At the 0.005 floor, an exactly-zero column would need a scan step above about 0.16°, so the
+  old floor kept this case reported on every real scan.
+- The model stays defined at 1e-6: every run finished with a finite Rwp, and the hump's
+  closed-form partials give zero, never NaN, where the Gaussian underflows.
+
+## Ruled: the width floors stay (2026-12-13)
+
+Ruled by Yue, 2026-12-13: (b). The question was whether a fit should warn on any free parameter
+whose Jacobian column is identically zero, so that the floors could drop to a pole-only value.
+The options were (a) build that warning, (b) keep today's floors and close the question, and (c)
+do nothing yet. He chose (b).
+
+- `EXTRA_PEAK_FWHM_MIN` stays 0.005° and `HUMP_FWHM_MIN` 0.1°. Both rows leave `unaudited` for
+  tier 3, approved by this ruling. The grounds are § Measured: a width walked to the floor. At
+  0.005° every walk that ended near the floor carried `COVARIANCE_DIRECTION_DISCARDED` and
+  `FLAT_DIRECTION`. At 1e-6, 5 of 8 ended on the floor with no warning.
+- Tier 3 is the option's own wording. Tier 2 does not fit, because every program checked floors
+  the width lower (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10). Tier 1 does not fit, because the
+  value is chosen and has a named dissenter (a sharp line on 11-BM or ID22 data).
+- No dead-column warning is built, and the step-derived floor is not pursued.
+
 ## Non-goals
 
-- Changing any value or default, or the width floors' design (the per-stage freeze below).
+- Changing any value or default. The width floors' design was a non-goal until 2026-12-09,
+  became the task below, and was closed by the 2026-12-13 ruling.
 - Rows owned by WPs 2003-2007, anything under `indexing/`, `report/`, `refine.py` or
   `crystallography/`, and `SUGGEST_SEED_ROUGHNESS`.
 
@@ -126,6 +235,29 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 - [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
       their tier waits on the maintainer (§ Measured, and the handover's question).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
+- [ ] The three suggestion cut-offs, by the steps in § Ruled. *Unblocked 2026-12-22: #1383 merged
+      (WP-1998, closed). `gain` is now the gain the bounds allow, so § Measured's 2026-12-08
+      tables, taken on the unbounded gain, need a rerun first.*
+- [x] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
+      range (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; `docs/practice.md`), rewrite both
+      comments, and tier both rows 2 on that practice. A width whose column underflows is
+      reported by the zero-gradient machinery (`_cov_free`, `FLAT_DIRECTION`), not floored.
+      *Settled by Claude, 2026-12-12, under the standing ruling of 2026-10-20 (remove a
+      backstop, report instead), the 2026-10-21 Q6 ruling (no data-derived bound on a width;
+      `docs/wp/2002-batch/rulings.md`) and the pole-only precedents `MARCH_R_MIN` and W's
+      floor; checked blind. The author first picked a floor taken from the scan step; the
+      checker named the Q6 ruling, and the author adopted its pick. Alternatives: the
+      step-derived floor, tier 3 as they stand, unaudited.*
+      *Superseded in part 2026-12-13: built, measured and reverted on this branch.* The
+      premise that the zero-gradient machinery reports such a width does not hold for a
+      declared sharp peak (§ Measured: a width walked to the floor). A width whose columns
+      underflow to exactly zero gets no esd and no warning, and the 0.005 floor was what kept
+      that case reported. The floors stay as they are, at `unaudited`, until a fit reports a
+      free parameter whose column is identically zero (the question in the 2026-12-13 entry).
+      *Closed by the ruling of 2026-12-13, unbuilt:* the floors stay and are tiered 3
+      (§ Ruled: the width floors stay).
+- [x] Key `MICROABSORPTION_SKIPPED.suggestion`'s fallback as settled in § Open: the
+      microabsorption fallback advice, with no new field, then tier the row.
 - [x] Skill: the `HIGH_CORRELATION_OMITTED` row in `references/diagnostics.md` names
       `result.diagnostics`; both committed copies re-synced.
 
@@ -138,6 +270,126 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 ```
 
 ## Handover log
+
+- **2026-12-21** — a repair (ghostshift runner, close-only PR #2448). PR #2204 merged on
+  2026-12-19 with no entry here, so the session-start scan flagged this WP. The entry below
+  reconstructs that day from its two commits. This repair changed only this file's Status
+  line, the two entries and the generated WP index. No code, value or test moved.
+  *Next*: unchanged. The three suggestion cut-offs wait on #1383, which is still open today.
+
+- **2026-12-19** — (reconstructed post hoc, from `git log --stat`; dated by the commits.)
+  PR #2204 merged at 21:58 UTC as `2a8e9a47b`. Before the merge, `d4fff6519` merged
+  `origin/main` into the branch. Its message says the only overlap was the generated WP index,
+  which the repo's merge driver resolved, and a remerge diff of that commit is empty. So `main`
+  now holds what the two 2026-12-13 entries describe: the microabsorption advice keyed to its
+  reason (`optimize/qpa.py`, its test in `tests/test_qpa.py`), and both width floors tiered 3 in
+  `_audit.py` and off `UNAUDITED_BASELINE`. The commits do not record why the branch waited six
+  days after Yue's 12-13 ruling, so this entry does not guess.
+
+- **2026-12-13 (second)** — Yue ruled on the width-floor question: the floors stay at 0.005°
+  and 0.1°, and no dead-column warning is built (PR #2204, a ghostshift runner recording the
+  ruling).
+  *Done.* § Ruled: the width floors stay. `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` tiered 3
+  with `approved="2026-12-13"` (the maintainer's) and taken off `UNAUDITED_BASELINE`. The floor
+  task is closed unbuilt. Status line.
+  *Next*: the three suggestion cut-offs, after #1383.
+
+- **2026-12-13** — the microabsorption warning's advice is now true for every reason the
+  correction can be skipped (PR #2204, a ghostshift runner). The width floors did not land. Built
+  at 1e-6 and tested before landing, the lower floor let a fit return a declared sharp peak
+  narrower than the scan can see, with an area but no esd and no warning. The old floor kept
+  that case flagged. So the floors stay where they are until a fit names a parameter the data
+  give no gradient at all. Whether to build that report is a question for the maintainer.
+  *Done.* `MICROABSORPTION_SKIPPED.suggestion` reads the model through `qpa._fallback_advice`,
+  with no new field. A phase without a radius is named by `_radius_advice`. With every radius
+  given (no wavelength, as on a time-of-flight bank; no attenuation table for the source; no
+  entry at this wavelength) it says to quote the fractions uncorrected, with that caveat.
+  Called without the model it says both. Row tiered 1 and off `UNAUDITED_BASELINE`; new test
+  `test_a_skip_no_radius_can_fix_says_to_quote_the_fractions_uncorrected` (three reasons). The
+  floor task was built (8329c13a8) and reverted (cc463deb3); task 1 carries a dated
+  superseded note.
+  *Measured.* § Measured: a width walked to the floor. `tests.reader_output`: unchanged
+  against the merge-base (the standard fit skips no correction). The changed suggestion text
+  went to a fresh blind reader, who judged every after-line true and actionable and the change
+  better than the old line. Lint, ruff format and Vale as CI runs them: clean, Vale 0 errors.
+  Fast suite: see the PR body.
+  *Generality.* The `generality-review` judge held `MICROABSORPTION_SKIPPED.suggestion` at
+  tier 1. It asked for two changes to the row's evidence, both applied: the advice reads the
+  model in `_apply_microabsorption`'s check order, not a recorded reason; and the failed
+  lookup's causes are listed (an element or nuclide missing from the table, an X-ray energy
+  outside the band or across an absorption edge, a resonant neutron absorber).
+  *Settled by Claude, checked blind* (`decision-check`, calls A-C). (A) The floor's number,
+  1e-6, over 1e-7 or 1e-10: the checker agreed; moot while the floors are held. (B) What to do
+  with the gap in "reported, not floored": the checker's pick was to ship the floor and file
+  the gap, with a stated flip: "if that walk ends on an exactly-zero column with no warning,
+  then (iii) [a warning for any free parameter whose column is identically zero] lands with
+  the floor". The walk was then measured and does end there, unwarned, in 5 of 8 runs, so the
+  floor waits for that warning. (C) Without the model, the advice says both causes; the checker
+  agreed.
+  *Question for the maintainer* (trigger: a new warning reaches every user's fits; and it
+  may reach Mike's distortion-mode amplitudes, which sit on exactly-zero columns at the parent
+  structure, though a stage freeing such a block is refused there today, `params/vector.py`). Should a fit warn about any free parameter whose column is
+  identically zero? GSAS-II counts the singular directions it drops after a fit and names the
+  parameters most involved (`docs/practice.md`, its SVD row). An exactly-zero column is arithmetic, a tier-1 test with no tuned threshold. Until
+  one exists the floors stay at 0.005° and 0.1°, unaudited. Alternatives: a warning for
+  declared extra components only (smaller, but a second mechanism for one class), or keep the
+  chosen floors and tier them 3.
+  **Ruled by Yue, 2026-12-13: (b)**, keep the floors and close the question (§ Ruled: the
+  width floors stay).
+  *Not done.* No time-of-flight wording was needed: the uncorrected-quote sentence is true on
+  a bank, so nothing goes to Mike from task 2.
+  *Next*: the maintainer's answer above; then either a dead-column warning (its own WP, since
+  it reaches every fit) and the floor task again, or the floors tiered as they stand. The three
+  suggestion cut-offs still wait on #1383.
+
+- **2026-12-12** — the two open design questions are settled, and both are now plain build
+  tasks (PR #2203, a ghostshift runner recording the shift's decision funnel). An extra peak's
+  and a hump's width floors drop to a tiny value that only keeps the width off zero, as other
+  programs do, and a width too narrow for the scan grid is reported instead of floored. The
+  microabsorption warning's fallback advice becomes true for every reason the correction can
+  be skipped, with no new field. Nothing is built yet, and no code changed.
+  *Done.* § Tasks: the width-floor task rewritten as settled, and a task added for the
+  microabsorption advice. § Context: both open items marked settled, with grounds and
+  alternatives. Status line.
+  *Verified on main before writing.* `EXTRA_PEAK_FWHM_MIN` is still 0.005 and `HUMP_FWHM_MIN`
+  0.1 (`schemas/instrument.py`); the fallback still reads "use a wavelength inside the
+  attenuation tables" (`optimize/qpa.py`); `_radius_advice` exists there.
+  *Next*: build the two settled tasks, in either order; then the three suggestion cut-offs
+  after #1383.
+
+- **2026-12-11** — the nightly full suite is green on this WP's summary change again (PR #2178,
+  a ghostshift runner). The ruled summary text had reached every fast test but not the NAC
+  acceptance golden, which still held the old "next: free …" line. That golden now carries the
+  two-line count block, and nothing else in it moved.
+  *Done.* `tests/data/nac_termination_golden.txt` re-pinned; no source file changed.
+  *Measured* (`.venv` cpython 3.12, macOS arm64). `tests/test_acceptance_nac.py` on main
+  1306c65ac: 1 failed, 2 passed; on this branch: 3 passed. The 12-10 nightly (run 48652598942,
+  68512ac12, Linux full suite) failed this test alone: 1 failed, 18899 passed, 307 skipped,
+  51 xfailed, 1 xpassed. The 12-09 nightly's log had expired, so its cause is unread; main has
+  moved since 12-10 only by docs. `tests.reader_output`: unchanged. No fast or full suite run,
+  since the changed file is read by the one slow test above. `/code-review` skipped: no code.
+  *Next*: the two open tasks, as before.
+
+- **2026-12-09 (fourth)** — Yue ruled that the summary counts and names none (§ Ruled), and it is
+  built: `ParameterCandidate.delta_bic`, `Refinement._held_parameter_lines`, the manual and the
+  steering tutorial. The judge found that two texts called an overlapping candidate's gain "not
+  its own"; the gain has the free block projected out, so both are corrected.
+  *Next*: the two open tasks.
+
+- **2026-12-09 (third)** — measured the "next:" line on the CuCr₂O₄ ramp at Yue's request
+  (§ Measured: the "next:" line on a temperature ramp). The choice between keeping the line,
+  removing it and printing a count is still his. If it is a count, its zero case reads "no single
+  parameter passes ΔBIC" in place of "nothing to free".
+
+- **2026-12-09 (second)** — the two width floors stay here as an open task, and no new WP is
+  filed. *Settled by Claude* under `docs/wp/TEMPLATE.md`'s fold-first rule, since this WP owns
+  the rows; the blind `decision-check` agreed (a lean) and added the second design. The
+  alternative was a WP of its own. On the suggestion gates, the checker picked a fourth
+  option, that the summary's "next:" line goes and the ranking stays in `suggest()`'s result.
+  It also found that option (3) does not fix the NAC case: the absorption cut drops phase 0's
+  `lor_strain` before any grouping (`strategy/suggest.py`), so a printed ranking omits it too.
+  The question still goes to the maintainer, because removing the line amends his rule of
+  2026-08-28 that the view alone says "done or not, and why" (WP-1302).
 
 - **2026-12-09** — handed over in PR #2109 (the audit-residue ghostshift runner). Nine of the
   fifteen orphan rows are tiered and leave `UNAUDITED_BASELINE`; six stay there with the

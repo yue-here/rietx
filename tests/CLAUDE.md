@@ -2,9 +2,7 @@
 
 Scope: running, timing, counting and budgeting the test suite, and the CI
 that runs it. The headline rules live in the root CLAUDE.md (they govern how
-any session quotes numbers); this file holds the operating detail. The
-measurement diary that taught these rules is archived in
-`docs/milestones/v1.0.md` § Appendix.
+any session quotes numbers); this file holds the operating detail.
 
 ## Running
 
@@ -78,8 +76,8 @@ green and worth nothing.
 - `qarr/*.prn` — IUCr CPD QPA round-robin patterns (samples 1a-1h, 2, 4 + six
   pure phases; 2-column ASCII, Cu Kα doublet, graphite diffracted-beam mono).
   QPA truth is the **weighed composition**; tolerances referenced to the
-  published participant spread, never to σ(W). `corundum.prn` doubles as the
-  SRM 676a cell-anchor specimen (c/a is the certificate-grade assertion;
+  published participant spread, never to σ(W). `corundum.prn` is not SRM 676a.
+  Its cell against the 676a certificate measures drift only (WP-2308;
   absolute axes carry lab d-scale systematics).
 
 ## Shared fixtures and xdist groups
@@ -165,7 +163,8 @@ domain was exhausted".
 
 **The check to run before landing any row with a budget: compare its serial
 time with its declared budget; if the budget is not several times larger,
-the assertion is a load sensor.**
+the assertion is a load sensor.** A cost that grows with a size takes a
+count instead (WP-2347 § The guard, site by site).
 
 **The numeric twin: a tolerance between two independently-converged fits
 senses solver termination unless it carries the measured cross-platform
@@ -219,7 +218,7 @@ CI leg**, so it reads CI's `junit-*` file when the branch has one (WP-1547).
   signature of getting this wrong is a test that **passes on darwin/arm64 and
   fails on Linux**, whose C library `exp` the symmetric kernels call (x86-64's FCJ
   kernels call SLEEF's, WP-1940) and numpy does not. `conftest.py` also asks for one
-  kernel thread per xdist worker, so a wall-clock budget is not a function of the worker count.
+  kernel and one BLAS thread per xdist worker, so a wall-clock budget does not track the worker count.
 - **A worktree needs its own venv, and quote which one you used.** The main
   checkout's `.venv` resolves `rietx` to the *main checkout's* `src`, so a
   worktree session running it measures the wrong tree — green, and about code

@@ -103,8 +103,8 @@ from .base import (
     ascending,
     check_axis,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_by_arithmetic,
 )
 
@@ -340,10 +340,12 @@ def _v4_axis(scan_type: str, drives: tuple[_Drive, ...], start: float) -> _Axis:
     is the one both pick out.  A ``Locked Coupled`` scan moves θ and 2θ together
     and the flagged record is ``2Theta``, whose 10.0° is the start angle while
     ``Theta`` sits at 5.0 — so the position test is what separates the abscissa
-    from the drives that merely moved.
+    from the drives that merely moved.  The position test is absolute, 1e-6°
+    with no relative term, so a flagged drive near the start but not at it
+    leaves the answer to the scan type (WP-2006 Ruling 5).
     """
     candidates = [d for d in drives
-                  if d.flag and np.isclose(d.position, start, atol=1e-6)]
+                  if d.flag and np.isclose(d.position, start, rtol=0.0, atol=1e-6)]
     if len(candidates) != 1:
         # fall back to what the file calls the *kind* of scan.  Less specific —
         # it names the coupling rather than the axis — but it is a statement the
@@ -712,7 +714,8 @@ def read_bruker_raw(path: str | Path, *, scan: int | None = None,
                     diagnostics: list[Diagnostic] | None = None) -> PatternData:
     p = Path(path)
     buf, parsed = _parse(p)
-    multiscan_default(len(parsed.ranges), scan, path=p, diagnostics=diagnostics)
+    require_scan(len(parsed.ranges), scan, path=p,
+                 scans=lambda: list_bruker_raw_scans(p))
 
     index = 0 if scan is None else scan
     if not 0 <= index < len(parsed.ranges):
@@ -801,7 +804,6 @@ BRUKER_RAW = PatternFormat(
            "is not read"),
     matches=looks_bruker_raw,
     read=read_bruker_raw,
-    sigma_from_counts=True,
     options=("scan",),
     scans=list_bruker_raw_scans,
 )

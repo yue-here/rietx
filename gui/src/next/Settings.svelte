@@ -3,22 +3,33 @@
    * Settings (WP-2215), a modal dialog opened from the top bar's cog or ⌘,.
    *
    * The theme is three choices, Match system first and the default (the
-   * maintainer, 2026-11-09). The version, which left the header with the
-   * wordmark (WP-2214 rows 3 and 4), is the About line at the foot, as VS
-   * Code's About is. Density and number format join when the pieces that draw
-   * them land; a choice nothing reads is not offered.
+   * maintainer, 2026-11-09). Density and Numbers follow, as the prototype
+   * draws them (ruled 2026-11-07; built on Yue's note of 2026-12-17), each
+   * defaulting to today's look (`lib/prefs.svelte.ts`). The version, which
+   * left the header with the wordmark (WP-2214 rows 3 and 4), is the About
+   * line at the foot, as VS Code's About is.
    */
+  import { DENSITIES, NUMBER_FORMATS, type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { ThemeChoice } from "../lib/theme";
+  import { tip } from "../lib/keys";
 
   let {
     choice,
+    density = "default",
+    numbers = "sci",
     version = "",
     onchoose,
+    ondensity = () => {},
+    onnumbers = () => {},
     onclose,
   }: {
     choice: ThemeChoice;
+    density?: Density;
+    numbers?: NumberFormat;
     version?: string;
     onchoose: (choice: ThemeChoice) => void;
+    ondensity?: (density: Density) => void;
+    onnumbers?: (format: NumberFormat) => void;
     onclose: () => void;
   } = $props();
 
@@ -52,13 +63,34 @@
       <div class="segmented" role="radiogroup" aria-label="Theme">
         {#each THEMES as [value, label] (value)}
           <button class:on={choice === value} role="radio" aria-checked={choice === value}
-            onclick={() => onchoose(value)}>{label}</button>
+            onclick={() => onchoose(value)}
+            title={value === "system" ? "Follow the computer's light or dark setting" : `Use the ${value} theme`}>{label}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">Density</span>
+      <div class="segmented" role="radiogroup" aria-label="Density">
+        {#each DENSITIES as [value, label] (value)}
+          <button class:on={density === value} role="radio" aria-checked={density === value}
+            onclick={() => ondensity(value)}
+            title={`Set the window's text and rows to ${label.toLowerCase()} size`}>{label}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">Numbers</span>
+      <div class="segmented" role="radiogroup" aria-label="Numbers">
+        {#each NUMBER_FORMATS as [value, label] (value)}
+          <button class:on={numbers === value} role="radio" aria-checked={numbers === value}
+            onclick={() => onnumbers(value)}
+            title={value === "plain" ? "Write every number out in full" : "Write very small and very large numbers with a power of ten"}>{label}</button>
         {/each}
       </div>
     </div>
     <div class="foot">
       <span class="about">rietx <span class="num">{version}</span></span>
-      <button class="ghost" bind:this={done} onclick={onclose}>Done</button>
+      <button class="ghost" bind:this={done} onclick={onclose} title={tip("Close", "close")}>Done</button>
     </div>
   </div>
 </div>
@@ -88,10 +120,12 @@
     margin: 0 0 14px;
   }
 
+  /* the prototype's settings row: at least 36 px, so the rows stack evenly */
   .row {
     display: flex;
     align-items: center;
     gap: 16px;
+    min-height: 36px;
   }
 
   .label {

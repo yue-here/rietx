@@ -94,7 +94,7 @@ DEFERRED_PATH = TESTS_DIR / "api_surface_deferred.txt"
 #: 47 on 2026-11-17: `ZLine`'s fields and `RigidBody.zmatrix_origin` (WP-1814), the
 #: Z-matrix body's schema beyond the two names the TOPAS page documents, deferred with
 #: `BodyTorsion` and `Phase.rigid_bodies` for the same reason.
-DEFERRED_CEILING = 47
+DEFERRED_CEILING = 45
 
 
 # --- what is off the surface, and why -------------------------------------
@@ -303,11 +303,8 @@ def _defining_class(cls: type, name: str) -> type | None:
 # pydantic writes these into the class body of every model, so they are
 # "declared in a rietx module" by the letter of rule 1 and machinery by its
 # intent.  Filtered structurally rather than listed as exclusions: they are
-# not this package's surface at all.  ``model_post_init`` joins them on a
-# model that declares a private attribute (``PatternData._counted_sigma``,
-# WP-2337), since pydantic writes one to initialise it.
-_PYDANTIC_CLASS_ATTRS = frozenset({"model_config", "model_fields", "model_computed_fields",
-                                   "model_post_init"})
+# not this package's surface at all.
+_PYDANTIC_CLASS_ATTRS = frozenset({"model_config", "model_fields", "model_computed_fields"})
 
 
 def _instance_attributes(cls: type) -> set[str]:
@@ -645,7 +642,7 @@ _DEFERRED_HEADER = """\
 
 def write_deferred(documented: set[str]) -> int:
     names = sorted(set(derive_surface()) - documented)
-    DEFERRED_PATH.write_text(_DEFERRED_HEADER + "\n".join(names) + "\n", encoding="utf-8")
+    DEFERRED_PATH.write_text(_DEFERRED_HEADER + "\n".join(names) + "\n", encoding="utf-8", newline="\n")
     return len(names)
 
 

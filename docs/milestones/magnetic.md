@@ -7,7 +7,7 @@ so this one ships in whichever release is cut after its acceptance is met.
 index lists the rows. Issue threads #286 and #426 quote it as v1.6.
 
 Narrative about the WPs below goes to the record of the release in flight,
-[v1.14](v1.14.md) today, as for every other WP (protocol rule 5).
+[v1.15](v1.15.md) today, as for every other WP (protocol rule 5).
 
 ## Scope
 
@@ -41,14 +41,17 @@ second item leaves it the same way or not at all.
   2026-11-04. He takes the design decisions on what the package does on a magnetic fit:
   physics, defaults, diagnostics, names, reader output and magCIF reading. His rulings read
   "Ruled by Mike". Yue keeps anything that reaches a non-magnetic fit, releases, stored
-  formats and deletions.
+  formats and deletions. On 2026-12-20 Yue answered "mike signs off magnetic" when asked
+  whether Mike's dated approval covers magnetic-path audit rows, as it covers distortion-mode
+  rows below. So the dated `approved` and the tier on a magnetic-path `rietx._audit` row are
+  Mike's too. The question came from PR #2335, which dates two magnetic refusal thresholds by
+  his rulings. Yue gave the answer in a ghostshift close-out session.
 - **The distortion-mode work is Mike's too.** Yue, 2026-11-21: "let mike own the
   distortion modes work". It covers 1419's child structure refined on its mode amplitudes,
   with `distortion_candidates`, `Phase.parent_cell`, `RefinementResult.distortion_totals`
-  and what follows from them. Claude's reading, for Yue to correct, is that the terms match
-  the magnetic path's: Mike holds the work and its design decisions, and Yue keeps releases,
-  stored formats, deletions and anything that reaches a fit with no distortion model.
-  Yue confirmed this reading for audit rows alone on 2026-12-03, on #1916. Asked whether he
+  and what follows from them. Yue confirmed on 2026-12-16 that its decisions go to Mike, and
+  set no terms of his own. His general triggers, such as a release or a stored format, still
+  apply. He had settled the audit rows on 2026-12-03, on #1916. Asked whether he
   should approve `DISTORTION_REDUCED_RETEST_P` himself or leave rulings on distortion-mode
   audit rows to Mike, he answered "B: Mike decides". So the dated `approved` and the tier on
   a distortion-mode `rietx._audit` row are Mike's, even on a row his own PR adds.

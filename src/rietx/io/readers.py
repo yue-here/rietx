@@ -21,13 +21,14 @@ from typing import Any, get_args
 import numpy as np
 
 from ..schemas.common import Diagnostic
-from ..schemas.pattern import NonPositiveSigma, PatternData, _sigma_from_counts
+from ..schemas.pattern import NonPositiveSigma, PatternData
 from .formats import (
     PATTERN_FORMATS,
     READER_OPTIONS,
     PatternFormat,
     ReaderOption,
     ScanInfo,
+    _supported_formats,
     head,
     read_pdcif,
     reader_options_for,
@@ -150,12 +151,16 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
             raise ValueError(f"reader option nonpositive_sigma= takes one of "
                              f"{list(NONPOSITIVE_SIGMA_RULES)}, got {rule!r}")
         data = fmt.read(p, diagnostics=notes, **kwargs)
+        # the checks below quote the reader that read the points: a container
+        # (zip_collection, WP-1315) hands a member to its own reader, which
+        # writes its name, or its name and a record layout (``gsas-fxye``), as
+        # "format"
+        reader = _READERS_BY_NAME.get(
+            data.metadata.get("format", "").split("-")[0], fmt)
         notes.extend(_apply_nonpositive_sigma(data, rule, p.name))
-        if fmt.sigma_from_counts and data.sigma is not None:
-            data._counted_sigma = tuple(data.sigma)
         notes.extend(_not_counts_diagnostics(data, p.name))
-        notes.extend(_axis_diagnostics(data, fmt, p.name))
-        notes.extend(_constant_sigma_diagnostics(data, fmt, p.name))
+        notes.extend(_axis_diagnostics(data, reader, p.name))
+        notes.extend(_constant_sigma_diagnostics(data, reader, p.name))
         notes.extend(_dead_channel_diagnostics(data, p.name))
     finally:
         if diagnostics is not None:
@@ -163,6 +168,10 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
     data.diagnostics = list(notes)
     return data
 
+
+#: Each registered format by name, for the checks :func:`read_pattern` runs on
+#: what a reader handed back.
+_READERS_BY_NAME: dict[str, PatternFormat] = {f.name: f for f in PATTERN_FORMATS}
 
 #: The spellings ``nonpositive_sigma=`` takes, ``PatternData``'s own.
 NONPOSITIVE_SIGMA_RULES: tuple[str, ...] = get_args(NonPositiveSigma)
@@ -199,7 +208,7 @@ def _apply_nonpositive_sigma(data: PatternData, rule: str,
         return []
     unit = "°" if data.axis == "two_theta" else " µs"
     label = "2θ" if data.axis == "two_theta" else "flight time"
-    spans, shown = _point_runs(data.x(), np.flatnonzero(bad), unit)
+    named, shown = _point_runs(data.x(), np.flatnonzero(bad), unit)
     n = int(bad.sum())
     has = "has" if n == 1 else "have"
     n_y0 = int((data.y()[bad] == 0).sum())
@@ -209,7 +218,7 @@ def _apply_nonpositive_sigma(data: PatternData, rule: str,
                  f"below ({what}), at {label} {shown}. {n_y0} of them "
                  f"record an intensity of zero. Such a σ states no weight, so "
                  f"these points are left out of the fit."),
-        where=[f"{lo:.3f}-{hi:.3f}" for lo, hi in spans],
+        where=named,
         value=float(n),
         suggestion=("If these are channels that counted zero and the file "
                     "wrote σ = √0, read it with nonpositive_sigma='poisson' "
@@ -235,7 +244,7 @@ def _not_counts_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
         [f"{n_neg} below 0"] if n_neg else [])
     unit = "°" if data.axis == "two_theta" else " µs"
     label = "2θ" if data.axis == "two_theta" else "flight time"
-    spans, shown = _point_runs(data.x(), np.flatnonzero(bad), unit)
+    named, shown = _point_runs(data.x(), np.flatnonzero(bad), unit)
     n = int(bad.sum())
     has = "has" if n == 1 else "have"
     return [Diagnostic(
@@ -244,7 +253,7 @@ def _not_counts_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
                  f"weighted by the Poisson σ = √max(y, 1). "
                  f"{n} of {y.size} points {has} an intensity no count can "
                  f"take ({' and '.join(parts)}), at {label} {shown}."),
-        where=[f"{lo:.3f}-{hi:.3f}" for lo, hi in spans],
+        where=named,
         value=float(n),
         suggestion=("If the intensities were scaled or had a background "
                     "subtracted, supply σ carried from the raw counts, or quote "
@@ -339,13 +348,10 @@ def _axis_diagnostics(data: PatternData, fmt: PatternFormat,
 def _dead_channel_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
     """``PATTERN_DEAD_CHANNELS`` for a pattern just read — see
     :func:`~rietx.background.diagnostics.dead_channels`, which is the one
-    authority and answers nothing without the file's own σ column.  A σ the
-    reader computed from the counts falls with the level as the fallback does,
-    so it is declined too (``schemas.pattern._sigma_from_counts``, WP-2337)."""
+    authority and answers nothing without the file's own σ column."""
     from ..background.diagnostics import _dead_interval, dead_channels
 
-    if (data.sigma is None or data.axis != "two_theta"
-            or _sigma_from_counts(data)):
+    if data.sigma is None or data.axis != "two_theta":
         return []  # the run and window lengths are degrees of 2θ
     # a channel the σ ≤ 0 rule left out of the fit is not a dead cell to
     # exclude: PATTERN_SIGMA_NONPOSITIVE has named it.  Under "poisson" it is
@@ -413,8 +419,6 @@ def identify_format(path: str | Path) -> PatternFormat:
         if fmt.matches(p):
             return fmt
     why = binary_note(head(p))
-    known = ", ".join(f"{f.title} [{', '.join(f.extensions) or 'any'}]"
-                      for f in PATTERN_FORMATS if f.refuses is None)
     raise ValueError(
         f"{p.name} is not a powder pattern this build can read{why}. "
-        f"Supported: {known}")
+        f"Supported: {_supported_formats()}")

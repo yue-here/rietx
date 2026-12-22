@@ -37,6 +37,17 @@ from .lattice import d_spacings, two_theta_deg
 #: below the PiB-scale grids a collapsed cell implies
 MAX_HKL_GRID_POINTS = 30_000_000
 
+#: relative slack on the enumerated d range: :func:`generate_reflections`
+#: keeps d ≥ d_min·(1 − D_RANGE_SLACK) and, with a low cutoff,
+#: d ≤ d_max·(1 + D_RANGE_SLACK), so a reflection on the window's edge is
+#: never lost to round-off.  The satellite enumerations
+#: (``crystallography.satellites``, ``report.satellites``) take the same
+#: slack, and ``model.forward._form_factor_range_fix`` builds the 2θ it
+#: quotes from it, so the list it predicts is the list the generator keeps.
+#: ``1 ∓ 1e-3`` is the 0.999 / 1.001 the four enumerations typed before,
+#: bit for bit.
+D_RANGE_SLACK = 1e-3
+
 #: transient element budget for the orbit-image stack in
 #: ``generate_reflections`` — the hkl loop it replaced was O(1) in memory, so
 #: the vectorised form chunks to stay bounded.  ~24M int64 ≈ 200 MB, which every
@@ -192,9 +203,11 @@ def restate_in_hexagonal_axes(phase, fmt: str):
     A phase that is not on rhombohedral axes comes back untouched with
     ``restated`` False.  Every restated coordinate and cell edge is held and
     carries no esd, because the ties that made one rhombohedral parameter of
-    several hexagonal ones are not stated in the new setting.  An anisotropic
-    displacement tensor is refused by name rather than rotated: both writers
-    that call this refuse one already.
+    several hexagonal ones are not stated in the new setting.  A March-Dollase
+    axis, a plane normal in integer hkl, is restated in the hexagonal indices
+    of the same plane.  An anisotropic displacement tensor is refused by name
+    rather than rotated: the FullProf writer under ``strict=False`` hands in
+    its isotropic equivalent instead.
     """
     import numpy as np
 
@@ -236,14 +249,31 @@ def restate_in_hexagonal_axes(phase, fmt: str):
         atoms.append(atom.model_copy(update={
             "x": held(atom.x, x[0]), "y": held(atom.y, x[1]),
             "z": held(atom.z, x[2])}))
-    return phase.model_copy(update={
-        "space_group": sg.xhm().replace(":R", ":H"), "cell": new_cell,
-        "atoms": atoms, "scale": scale}), True
+    update = {"space_group": sg.xhm().replace(":R", ":H"), "cell": new_cell,
+              "atoms": atoms, "scale": scale}
+    po = phase.preferred_orientation
+    if po is not None:
+        # The March-Dollase axis is a plane normal, integer hkl: indices
+        # keep h·x invariant, so with x_h = M x_r they go as M^T h_h = h_r,
+        # reduced to the smallest integers on the same direction
+        import math as _math
+        m = np.array(op.rot, dtype=float) / gemmi.Op.DEN
+        h = np.linalg.solve(m.T, np.array(po.axis, dtype=float))
+        hi = np.rint(h).astype(int)   # M^-1 is the integer R→H basis change
+        g = _math.gcd(*(int(abs(v)) for v in hi)) or 1
+        update["preferred_orientation"] = po.model_copy(update={
+            "axis": tuple(int(v) // g for v in hi)})
+    return phase.model_copy(update=update), True
 
 
 def rhombohedral_restated_diagnostic(where: list[str], code: str,
                                      program: str) -> Diagnostic:
     """The report a writer makes for each phase :func:`restate_in_hexagonal_axes` moved."""
+    from ..io.projects.export_loss import record
+
+    for path in where:
+        # the export dialog's line (WP-2378): every value crosses, held
+        record(path, "Rhombohedral axes", "as hexagonal, all held")
     return Diagnostic(
         level="warning", code=code, where=list(where),
         message=(f"{len(where)} phase(s) were on rhombohedral axes and are "
@@ -1172,6 +1202,46 @@ def _snapped_stabilizer(all_rot: np.ndarray, all_tran: np.ndarray, x: np.ndarray
     return snapped, shift, stab_ops
 
 
+def _coset_images(all_rot: np.ndarray, all_tran: np.ndarray, p: np.ndarray,
+                  coincide: float) -> tuple[np.ndarray, list[int]]:
+    """Step 4 of :func:`site_orbit`: the distinct images of ``p``, and the first
+    operation reaching each, in operation order.
+
+    All |G| images at once and one |G|×|G| periodic comparison (WP-2349),
+    where a Python walk compared each image with every one kept so far,
+    O(|G|·m) numpy calls on three-element arrays.  The answer is the walk's:
+    when the comparison is an equivalence, as it is between images of a
+    snapped position, the walk keeps the first member of each class, which is
+    the operation whose first match is itself.  Otherwise the walk's own rule
+    runs, one class at a time, so a comparison that is not transitive still
+    partitions exactly as it did.
+
+    The comparison runs in row blocks under :data:`_ORBIT_CHUNK_ELEMENTS`, so
+    an operation list past a tabulated group's 192 (an
+    :class:`OperatorGroup` in a supercell carries the parent's translations as
+    centring vectors) costs a bounded transient, never a |G|²×3 float stack.
+    """
+    images = (all_rot @ p + all_tran) % 1.0
+    n = len(images)
+    same = np.empty((n, n), dtype=bool)
+    step = max(1, _ORBIT_CHUNK_ELEMENTS // max(3 * n, 1))
+    for start in range(0, n, step):
+        diff = np.abs(images[start:start + step, None, :] - images[None, :, :])
+        same[start:start + step] = np.all(
+            np.minimum(diff, 1.0 - diff) <= coincide, axis=2)
+    first = same.argmax(axis=1)
+    if np.array_equal(same, first[:, None] == first[None, :]):
+        keep = [int(i) for i in np.flatnonzero(first == np.arange(len(first)))]
+    else:
+        keep = []
+        unclaimed = np.ones(len(images), dtype=bool)
+        while unclaimed.any():
+            i = int(unclaimed.argmax())
+            keep.append(i)
+            unclaimed &= ~same[i]
+    return images[keep], keep
+
+
 def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
                tol: float = SITE_TOL) -> SiteOrbit:
     """Stabiliser, snapped position, multiplicity and orbit images of one site.
@@ -1224,18 +1294,8 @@ def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
     x = np.asarray(xyz, dtype=np.float64).reshape(3)
 
     snapped, shift, stab_ops = _snapped_stabilizer(all_rot, all_tran, x, tol)
-    coincide = min(tol, _COINCIDENCE_TOL)
-    images: list[np.ndarray] = []
-    keep: list[int] = []
-    for i in range(order):
-        p = (all_rot[i] @ snapped + all_tran[i]) % 1.0
-        for q in images:
-            diff = np.abs(p - q)
-            if np.all(np.minimum(diff, 1.0 - diff) <= coincide):
-                break
-        else:
-            images.append(p)
-            keep.append(i)
+    images, keep = _coset_images(all_rot, all_tran, snapped,
+                                 min(tol, _COINCIDENCE_TOL))
 
     multiplicity = len(images)
     if multiplicity * len(stab_ops) != order:
@@ -1255,7 +1315,7 @@ def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
         stabilizer=np.rint(all_rot[stab_ops]).astype(np.int64),
         rot=np.array(all_rot[keep]),
         tran=np.array(all_tran[keep]),
-        images=np.asarray(images),
+        images=images,
         stabilizer_ops=np.asarray(stab_ops, dtype=np.intp),
     )
 
@@ -1799,6 +1859,28 @@ def reflection_label(hklm) -> str:
     return f"{base}{'+' if m > 0 else '-'}{mag}k"
 
 
+def _laue_rotations(sg) -> np.ndarray:
+    """(k, 3, 3) integer Rᵀ and −Rᵀ: the rotations a reflection's orbit is imaged by.
+
+    A real-space x' = Rx + t sends h to Rᵀh (the module docstring's trap), and
+    a powder merges Friedel mates, so a reflection's Laue orbit is its images
+    under Rᵀ ∪ −Rᵀ.  :func:`generate_reflections` and
+    :func:`reflection_orbits` both read their rotations here.
+
+    **Each distinct rotation once** (WP-2349), as :func:`lattice_coincidences`
+    already takes them.  A centred group repeats every rotation once per
+    centring vector, and a centrosymmetric one holds −Rᵀ already, so an
+    F-centred cubic group's 192 operations and their negatives are 384 rows
+    of which 48 differ.  The orbit is a set and its size the count of
+    distinct images, so neither depends on how often a member repeats, and
+    every reflection list is the same, checked over all 564 gemmi settings
+    (``tests/test_symmetry_cost.py``).
+    """
+    rot_t = np.rint(np.transpose(rotation_matrices(sg), (0, 2, 1))).astype(np.int64)
+    both = np.concatenate([rot_t, -rot_t], axis=0).reshape(-1, 9)
+    return np.unique(both, axis=0).reshape(-1, 3, 3)
+
+
 def reflection_orbits(sg_symbol: str, hkl_reps: np.ndarray) -> list[np.ndarray]:
     """Distinct symmetry+Friedel equivalents of each representative reflection.
 
@@ -1809,12 +1891,10 @@ def reflection_orbits(sg_symbol: str, hkl_reps: np.ndarray) -> list[np.ndarray]:
     ``generate_reflections``); this is the frozen discrete object the
     March-Dollase correction averages over, computed once per stage.
     """
-    rots = rotation_matrices(as_group(sg_symbol))
-    rot_int = np.rint(np.transpose(rots, (0, 2, 1))).astype(np.int64)
+    laue = _laue_rotations(as_group(sg_symbol))
     orbits: list[np.ndarray] = []
     for h in np.asarray(hkl_reps, dtype=np.int64):
-        images = np.einsum("mij,j->mi", rot_int, h)
-        images = np.vstack([images, -images])  # Friedel mates
+        images = np.einsum("mij,j->mi", laue, h)
         uniq = sorted({tuple(map(int, im)) for im in images})
         orbits.append(np.array(uniq, dtype=np.int64))
     return orbits
@@ -1961,10 +2041,10 @@ def generate_reflections(sg_symbol: str,
     hkl = hkl[~np.all(hkl == 0, axis=1)]
 
     d = d_spacings(hkl, *cell)
-    keep = d >= d_min * 0.999
+    keep = d >= d_min * (1.0 - D_RANGE_SLACK)
     if two_theta_min > 0.0:
         d_max = wavelength / (2.0 * np.sin(np.radians(max(two_theta_min, 1e-3) / 2.0)))
-        keep &= d <= d_max * 1.001
+        keep &= d <= d_max * (1.0 + D_RANGE_SLACK)
     hkl, d = hkl[keep], d[keep]
 
     # systematic absences via gemmi GroupOps (vectorised where available)
@@ -1983,9 +2063,8 @@ def generate_reflections(sg_symbol: str,
     # Friedel mates ±h are merged.  Exact with or without anomalous
     # scattering — the powder measures the ±h average and structure_factor
     # returns it in closed form; see the module docstring.
-    rots = rotation_matrices(sg)
-    rot_int = np.rint(np.transpose(rots, (0, 2, 1))).astype(np.int64)
-    # One einsum over every (operation, hkl) pair rather than one per hkl.  The
+    laue = _laue_rotations(sg)
+    # One einsum over every (rotation, hkl) pair rather than one per hkl.  The
     # per-hkl form spent ~11 µs of numpy dispatch on three-element arrays, which
     # is the whole cost at this size: this is 14-34× faster and returns the same
     # arrays element for element, checked against the loop over all 564 gemmi
@@ -2000,20 +2079,19 @@ def generate_reflections(sg_symbol: str,
     # a range that admits no reflection is a legitimate answer, not an error —
     # the per-hkl loop simply did not execute, and ``max`` on the empty stack
     # would raise
-    base = (int(np.abs(rot_int).sum(axis=2).max())
+    base = (int(np.abs(laue).sum(axis=2).max())
             * (int(np.abs(hkl).max()) if len(hkl) else 0) + 1)
     radix = 2 * base + 1
-    # The (2m, n, 3) image stack is the one array here that is not O(n): 48
-    # operations over a million surviving hkl would be gigabytes, where the
+    # The (k, n, 3) image stack is the one array here that is not O(n): 48
+    # rotations over a million surviving hkl would be gigabytes, where the
     # per-hkl loop was O(1).  rep_code and n_distinct are per-hkl, so chunking
-    # over hkl is exact and bounds the transient at CHUNK × 2m × 3 int64.
-    chunk = max(1, _ORBIT_CHUNK_ELEMENTS // max(6 * len(rot_int), 1))
+    # over hkl is exact and bounds the transient at CHUNK × k × 3 int64.
+    chunk = max(1, _ORBIT_CHUNK_ELEMENTS // max(3 * len(laue), 1))
     rep_parts: list[np.ndarray] = []
     mult_parts: list[np.ndarray] = []
     for start in range(0, len(hkl), chunk):
         block = hkl[start:start + chunk]
-        images = np.einsum("mij,nj->mni", rot_int, block)
-        images = np.concatenate([images, -images], axis=0)  # Friedel
+        images = np.einsum("mij,nj->mni", laue, block)
         code = (((images[..., 0] + base) * radix
                  + (images[..., 1] + base)) * radix
                 + images[..., 2] + base)
