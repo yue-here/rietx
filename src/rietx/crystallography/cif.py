@@ -561,8 +561,6 @@ def _fill_cell(path: str, source, small, *, magnetic: bool) -> list[_CellFill]:
     missing = [name for name, tag in _CELL_TAGS.items() if not source.find_values(tag)]
     if not missing:
         return []
-    # a null or a malformed neighbour is named for what it is
-    _number_fault(path, source, _CELL_TAGS.values())
     head = f"{path} states no {', '.join(_CELL_TAGS[name] for name in missing)}"
 
     dotted = [tag for tag in (_CELL_TAGS[name].replace("_cell_", "_cell.")

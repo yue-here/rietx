@@ -72,8 +72,20 @@ A label of digits only takes its element in front: `3` on an iron site becomes `
 The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
 
-A cell length or angle that the file leaves out, or writes as `?` or `.`, is not repaired.
-The read raises, naming the file and each such item, also where the space group fixes the value.
+A cell length or angle that the file leaves out is filled in where the space group gives it, and reported as [`CIF_CELL_FILLED_FROM_SYMMETRY`](diagnostics-structures.md#cif_cell_filled_from_symmetry).
+A rutile file with a = 4.594 Å and c = 2.959 Å under `P 42/m n m` and no b is read with b = 4.594 Å.
+Any stated length of a set that symmetry makes equal supplies the others, and a fixed angle is 90° or 120°.
+Compare the filled cell with the source of the file, because the missing number would have been a check on the space group.
+
+The read raises, naming the file and each missing item, where the space group does not settle the value:
+
+- symmetry leaves the item free, such as c of a tetragonal cell or β of a monoclinic one
+- the file names no space group, or its operator loop, Hall symbol, Hermann-Mauguin symbols and number do not agree on one
+- the symbol leaves its axes open, such as `R -3 m`, and the stated angles do not say whether they are hexagonal or rhombohedral
+- the numbers the file does state contradict its space group
+- the file is a magCIF
+
+A length or angle written as `?` or `.` is not filled in, and the read raises, naming the item.
 It raises too on a number no cell can have: a length of 0 Å or below, an angle outside 0° to 180°, or three angles that form no cell.
 
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).

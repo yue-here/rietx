@@ -198,6 +198,13 @@ Claude, and listed under **Settled for you**.
   the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
   [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
 
+- **2026-12-22, Yue.** A CIF that leaves out a cell value its symmetry fixes is read with that
+  value, and the reader says so: "Fill it in". Given on rutile, `P 42/m n m` with a and c and no
+  b. A missing value that symmetry cannot supply stays refused, as does an impossible one, and so
+  does a file whose symbol does not settle the value, such as a bare R symbol without its
+  angles. Whether a value written `?` or `.` is filled was still open that day. Source:
+  [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
+
 ### Data and privacy
 
 - **2026-11-30, Yue.** Nothing that identifies an unpublished experiment goes public, nor a

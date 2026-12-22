@@ -155,6 +155,9 @@ REFUSED = [
                  "open between 'R -3 m:H', 'R -3 m:R'", id="R-bare-no-angle"),
     pytest.param("R -3 m", HEXAGONAL, ("gamma",), "",
                  "open between 'R -3 m:H', 'R -3 m:R'", id="R-bare-no-gamma"),
+    # with all three angles stated the axes are known, so c is what is missing
+    pytest.param("R -3 m", HEXAGONAL, ("c",), "", "'R -3 m:H' does not give c.",
+                 id="R-bare-hexagonal-c"),
     # beta = gamma = 90 leaves which axis is unique open, so alpha is too
     pytest.param("P 21/m", (5.1, 6.2, 7.3, 90, 90, 90), ("alpha",), "",
                  "leaves the value open between", id="monoclinic-short-at-90"),
@@ -213,11 +216,17 @@ def test_filled_angles_that_form_no_cell_are_refused(tmp_path):
                             without=("beta", "gamma")))
 
 
-@pytest.mark.parametrize("null", ["?", "."])
-def test_a_null_beside_a_missing_item_is_named_for_what_it_is(tmp_path, null):
-    with pytest.raises(ValueError, match=r"_cell_length_c is '[?.]'"):
-        _read(tmp_path, cif("P 42/m n m", (4.594, 0, null, 90, 90, 90),
-                            without=("b",)))
+@pytest.mark.parametrize("bad, said", [("?", "is '?'"), (".", "is '.'"),
+                                       ("4,594", "'4,594'")])
+@pytest.mark.parametrize("name", ["a", "c"])
+def test_a_bad_number_beside_a_missing_item_is_named_for_what_it_is(tmp_path, name,
+                                                                    bad, said):
+    """Also where it is the number the missing one would come from."""
+    cell = [4.594, 0, 2.959, 90, 90, 90]
+    cell[NAMES.index(name)] = bad
+    with pytest.raises(ValueError) as info:
+        _read(tmp_path, cif("P 42/m n m", cell, without=("b",)))
+    assert f"{TAGS[name]} " in str(info.value) and said in str(info.value)
 
 
 def test_a_filled_cell_builds_its_parameter_table(tmp_path):

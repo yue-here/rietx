@@ -878,7 +878,7 @@ the absence of a data name does not always mean that the default value is intend
 
 | Program | What it does with the file |
 |---|---|
-| rietx | Refuses it, naming each missing item (WP-1933). Before, gemmi's default cell of 1, 1, 1, 90, 90, 90 was read in silence |
+| rietx | Fills what the space group ties or fixes and reports it (`CIF_CELL_FILLED_FROM_SYMMETRY`), and refuses a free item or an unsettled space group by name (WP-1933, ruled by Yue 2026-12-22). Before, gemmi's default cell of 1, 1, 1, 90, 90, 90 was read in silence |
 | GSAS-II 5.8.4 | Does not read it: a block without all six items is not a structure block (`imports/G2phase_CIF.py:98-104`). Checked by reading |
 | cctbx, master at 07a668314 | Fills what the space group ties or fixes (`uctbx.infer_unit_cell_from_symmetry`), and refuses a cell with a free length or angle missing (`iotbx/cif/builders.py:227-265`). An angle written `?` reads as 90°. Checked by reading |
 | gemmi 0.7.5 | Keeps its default cell and says nothing (`smcif.hpp:36-45`). Run and read |
