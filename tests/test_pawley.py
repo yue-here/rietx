@@ -328,6 +328,9 @@ def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monk
     hkl = [tuple(int(v) for v in row) for row in model.phases[0].reflections.hkl]
     cols = [int(pb.refl_col[hkl.index(h)]) for h in [(0, 1, 2), (1, 0, 2)]]
     (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == cols]
+    # one phase's own group, whose sum is a datum of that phase
+    assert all(own for _g, own in pb.overlap_groups())
+    assert flagged[0].suggestion == "Use the group's summed intensity as the datum."
     esd = pb.group_sum_stderr[k]
     total = float(model.pawley_x0()[cols].sum())
     assert _quoted_sum(flagged[0].message) == pytest.approx((total, esd), abs=0.05)
@@ -507,8 +510,14 @@ def test_reflections_of_two_phases_at_one_position_come_back_flagged():
     (_a0, b0), _ = pb.phase_slices
     for g in pb.cross_groups:
         assert min(g) < b0 <= max(g)               # both phases in every group
-    flagged = [dg.where for dg in result.diagnostics
-               if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"]
+    # no column is in two reported groups, so no line is quoted in two sums
+    reported = [c for g, _own in pb.overlap_groups() for c in g]
+    assert len(reported) == len(set(reported))
+    found = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"]
+    for dg in found:
+        mixed = len({w.split(" ")[0] for w in dg.where}) > 1
+        assert ("datum for neither phase alone" in dg.suggestion) is mixed
+    flagged = [dg.where for dg in found]
     pair = next(w for w in flagged if any(x.startswith("X ") for x in w))
     assert any(x.startswith("LaB6 ") for x in pair)
     assert "LaB6 (1, 1, 0)" in pair and "X (1, 1, 1)" in pair
@@ -517,6 +526,20 @@ def test_reflections_of_two_phases_at_one_position_come_back_flagged():
         lab6, x = [c for c in g if c < b0], [c for c in g if c >= b0]
         assert not np.any((rows[:, lab6] != 0).any(axis=1)
                           & (rows[:, x] != 0).any(axis=1))
+
+
+def test_an_own_group_touching_a_cross_group_is_reported_inside_it():
+    """:meth:`PawleyBlock.overlap_groups` on a hand-built block (WP-2374's
+    planted error).  Phase A owns columns 0-6 and phase B 7-9.  A's group
+    [0, 1] touches no line of B and stays A's own.  A's [2, 3] touches one
+    cross group and A's [4, 5] bridges two, and each joins what it touches."""
+    from rietx.model.forward import PawleyBlock
+
+    pb = PawleyBlock(n=10, phase_slices=[(0, 7), (7, 10)],
+                     groups=[[0, 1], [2, 3], [4, 5]],
+                     cross_groups=[[3, 7], [4, 8], [5, 9]])
+    assert pb.overlap_groups() == [
+        ([0, 1], True), ([2, 3, 7], False), ([4, 5, 8, 9], False)]
 
 
 # --------------------------------------------------------------- history

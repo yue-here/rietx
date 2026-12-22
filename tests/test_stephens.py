@@ -628,6 +628,12 @@ def test_the_finding_carries_the_intensity_share_the_clamp_zeroed():
     on = (lb.phases[0].win[..., 1] > lb.phases[0].win[..., 0]).any(axis=0)
     want = 3.0 * (clamped & on).sum() / (np.where(clamped, 3.0, 1.0) * on).sum()
     assert stephens_clamp_share(lb, 0, lb_table, clamped) == pytest.approx(want)
+    # a Pawley phase in a Rietveld fit has the fit's mode "rietveld" and its
+    # own intensities (WP-2062)
+    structure.phases[0].intensities = "pawley"
+    mixed = compile_model(structure, inst, _pattern(), mode="rietveld")
+    mixed.phases[0].hkl_intensity = np.where(clamped, 3.0, 1.0)
+    assert stephens_clamp_share(mixed, 0, lb_table, clamped) == pytest.approx(want)
 
 
 def test_out_of_cone_reflections_get_zero_width_not_nan():
