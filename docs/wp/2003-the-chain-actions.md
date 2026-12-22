@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-12-20 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); whether a joint fit shares preferred orientation waits on Yue; the Inherited items, goldens and tests tasks open
+Milestone: generality · Status: 🔄 2026-12-20 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); a joint fit's preferred orientation ruled per pattern 2026-12-22, not built; the Inherited items, goldens and tests tasks open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -394,6 +394,9 @@ which Yue decided on 2026-11-29.
       certified value or a second engine's answer, that reference is measured too and
       the handover says which each number was held to.
 - [x] Width-growth rulings handed to 2004 as an `### Inherited` entry there (2026-10-26).
+- [ ] Preferred orientation is per phase and per pattern in a joint fit unless the caller
+      shares it (Yue, 2026-12-22; the handover log's first entry). `SharingMap.is_shared`,
+      its audit row, help entry and docstring, and any joint golden it moves.
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
 - [x] Skill: none here. List each `references/series.md` row (5 308 words) that names a
       demoted verdict, for 2008 (DESIGN.md § Rules, 3; the record § Decisions, the
@@ -423,6 +426,38 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-22 — Yue ruled preferred orientation per pattern in a joint fit; not built
+
+The question is in the 2026-12-20 (eighth session) entry. **Ruled by Yue 2026-12-22:**
+option (b). "I still agree with b, as different sample holder can cause different
+orientation." He gave the reason as a standing one: "thinking about the experimental reality
+is a heuristic you should continue to use for decisions like this". He asked that it join
+the decision funnel, as a general idea and not a list of places to look: "the agent should use
+its judgement, including reading/searching when needed, to resolve questions like this". It is
+in `docs/rulings.md` § Process and first in the `decision-check` agent's question sequence.
+
+He also answered the brief's crux, whether joint fits are more often two mounts: "joint fits
+are commonly between neutron and xray", which always use different mounts. The joint guide is
+titled "How to fit an X-ray and a neutron pattern together", and the brief had not cited it.
+
+*Measured*, on a source snapshot of `ad06b85a2` (Windows, `[dev]` venv): calcite, March axis
+(104), a Cu flat plate and a 0.8 Å capillary, Poisson noise, three seeds, `refine_joint`.
+Means, with r and scale error given plate / capillary:
+
+| True r | Default | Refined r | Scale error, % |
+|---|---|---|---|
+| 0.80 / 1.05 | shared | 0.873 | +2.6 / -1.7 |
+| 0.80 / 1.05 | per pattern | 0.798 / 1.047 | -0.01 / +0.05 |
+| 0.60 / 1.15 | shared | 0.722 | +11.5 / -11.3 |
+| 0.60 / 1.15 | per pattern | 0.600 / 1.138 | -0.15 / +0.11 |
+
+The scales take the error. Biso moved by 0.06 Å² at most, so the brief's claim that the ADPs
+absorb it did not hold here. With two plates at r = 0.80, splitting raised r's esd from 0.0029
+to 0.0038 and left Biso's esd unchanged. Not tested: a weak phase or a short pattern, and the
+spherical-harmonics form.
+
+*Next.* The new task, then the 2026-12-20 (eighth session) entry's list from item 2.
 
 ### 2026-12-20 (later) — PR #2223 merged as `8146f527b`
 

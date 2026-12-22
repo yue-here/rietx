@@ -108,3 +108,26 @@ def test_a_null_occupancy_reads_by_the_core_default(tmp_path, null):
                                    b"O1 O 0.5 0.5 0.5 " + null))
     atoms = structure_from_cif(path).phases[0].atoms
     assert [a.occ.value for a in atoms] == [1.0, 1.0]
+
+
+@pytest.mark.parametrize("old, new, tag, meaning", [
+    (b"_cell_length_a 4.2", b"_cell_length_a ?", "_cell_length_a", "unknown"),
+    (b"_cell_length_b 4.2", b"_cell_length_b .", "_cell_length_b",
+     "inapplicable"),
+    (b"_cell_length_c 4.2", b"_cell_length_c ?", "_cell_length_c", "unknown"),
+])
+def test_a_null_cell_length_is_refused_by_name(tmp_path, old, new, tag,
+                                               meaning):
+    """A cell length written ``?`` or ``.`` is refused naming the file and the
+    tag, as a null coordinate is (#913, item 1) and a null cell angle already
+    was.  gemmi sets no cell when a length is null and keeps its default of
+    1, 1, 1, 90, 90, 90, with no NaN for the reader to find, so the file read
+    as a 1 Å cell with no diagnostic (PR #1587's review, 2026-11-24)."""
+    path = tmp_path / "null.cif"
+    path.write_bytes(_BASE.replace(old, new))
+    with pytest.raises(ValueError, match="not as a number") as info:
+        structure_from_cif(path)
+    message = str(info.value)
+    assert str(path) in message
+    assert f"{tag} is " in message
+    assert meaning in message
