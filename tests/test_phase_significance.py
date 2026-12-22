@@ -193,26 +193,26 @@ def test_the_blank_frame_holds_its_cell_from_either_start(issue_481, start,
 
 def test_a_blank_frame_past_the_screen_is_judged_by_its_marginal_z(
         issue_481, monkeypatch):
-    """Seed 107 of the WP's sweep: noise alone lifts the screen past 3σ.
+    """A blank frame whose noise alone lifts the screen past 3σ.
 
-    Each stage's answer, as ``(screen, significance)``, measured 2026-10-12
-    (macOS arm64, ``[dev]``): (2.24, 2.24), (2.50, 2.50), (2.50, 2.50),
-    (3.25, 2.61), (3.64, 1.44).
+    At the ``profile`` stage's answer the screen reads 3.78σ and the held cell
+    is freed for the measurement, which reads 0.01σ; every other answer reads
+    0.84σ to 0.93σ.  So the cell stays held and the stage solves once.  With
+    the screen alone the cell refined, was put back, and the stage solved a
+    second time: 41 iterations against 18 (2026-10-12, on seed 107).
 
-    At the ``profile_w`` answer the cell is held and the screen passes, so
-    the held cell is freed for the measurement (2.61).  The ``profile`` stage
-    starts from that reading as well as the screen, so it holds the cell from
-    its start, frees it again for the measurement at its answer (1.44), and
-    solves once.  With the screen alone the cell refined from the
-    ``profile`` start, its scale read 1.44σ at the answer, and the stage put
-    the cell back and solved a second time: 41 iterations against 18.
+    The draw is seed 288 since 2026-12-22.  Seed 107's screen had come down to
+    3.03σ on macOS and under 3σ on Linux, so rounding decided whether the test
+    had a case.  Over 42 starts moved by 1e-14, half on WP-1955's exact width
+    column and half on the difference before it, this one reads 3.76σ or more
+    (macOS arm64, ``[dev,jax,torch]``).
     """
     _, starts = issue_481
-    pattern = _draw(_lab6(A0, 0.0), np.random.default_rng(107))
+    pattern = _draw(_lab6(A0, 0.0), np.random.default_rng(288))
     events: list[dict] = []
     # the noise lifts the screen past 3σ at the 1e-9 stop's answers; the
-    # shift test's answers read 2.2-2.7 and never reach this path, so the
-    # fixture keeps the old stop (WP-2317 R6)
+    # shift test's answers on seed 107 read 2.2-2.7 and never reached this
+    # path, so the fixture keeps the old stop (WP-2317 R6)
     plan = dataclasses.replace(rx.RefinementPlan.mccusker_default(),
                                shift_over_esd_tol=None)
     result, record = _fit(*starts["unfitted"](), pattern, monkeypatch,

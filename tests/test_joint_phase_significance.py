@@ -7,7 +7,7 @@ over its counting-noise esd, marginal over the columns that move the peaks.
 Until C10 the joint fit read the screen alone, at the stage start and at the
 answer, so under the same 3σ it held and restored less.
 
-The fixture is that file's blank frame (#481's seed 107) twice, once per
+The fixture is that file's blank frame (seed 288) twice, once per
 pattern: background and Poisson noise, no LaB₆.  Measured 2026-11-03
 (macOS arm64, ``[dev]``), each stage answer's ``(screen, significance)`` in
 both patterns under ``mccusker_default``:
@@ -75,7 +75,8 @@ def _joint_fit(pattern, monkeypatch, *, declare=None, plan="mccusker_default",
 
 @pytest.fixture(scope="module")
 def blank():
-    return _draw(_lab6(A0, 0.0), np.random.default_rng(107))
+    # the draw of test_phase_significance.py's blank past the screen, for its reason
+    return _draw(_lab6(A0, 0.0), np.random.default_rng(288))
 
 
 @pytest.mark.parametrize("declare", [None, rx.Declaration(per_pattern=["phases.*"])],
