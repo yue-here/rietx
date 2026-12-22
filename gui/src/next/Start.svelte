@@ -15,6 +15,9 @@
    * has no recent list, so it shows Examples alone, which is the list being
    * empty rather than a remembered flag (WP-1017's rule for a first-run aid).
    *
+   * Recent shows the newest few and a button for the rest (WP-2386), so a long
+   * list never pushes Examples out of the window.
+   *
    * Each row is one target, with a ⋯ button and a right-click for the rest of
    * its verbs (interaction rules, adopted 2026-11-08).  A recent project that
    * has moved stays listed as "Not found", with Locate… and Remove from list,
@@ -22,6 +25,7 @@
    * Show in Finder waits for the desktop app: a browser page cannot reveal a
    * folder.
    */
+  import { tick } from "svelte";
   import SpaceGroup from "../SpaceGroup.svelte";
   import Lockup from "./Lockup.svelte";
   import { lastSeparator } from "../lib/wizard";
@@ -66,6 +70,21 @@
   let menu = $state<{ key: string; items: Item[] } | null>(null);
   /** the folder browser, for Open… or for Locate…ing a moved project */
   let browse = $state<{ locate: string | null } | null>(null);
+
+  /** how many recent rows show before Show all: VS Code's and Blender's five */
+  const SHOWN = 5;
+  let all = $state(false);
+  const rows = $derived(all ? recent : recent.slice(0, SHOWN));
+  let recentEl = $state<HTMLUListElement | null>(null);
+
+  /** Show the rest, or fold them away.  The rest opens under the keyboard's
+   *  focus, since the button has moved to the foot of the longer list. */
+  async function toggleAll() {
+    all = !all;
+    await tick();
+    if (all) recentEl?.querySelectorAll<HTMLElement>("button.row")[SHOWN]
+      ?.focus({ preventScroll: true });
+  }
 
   const manual = $derived(docsUrl ? `${docsUrl.replace(/\/+$/, "")}/` : null);
   const tutorials = $derived(manual ? `${manual}start/tutorials.html` : null);
@@ -144,11 +163,11 @@
         <Lockup />
         {#if version}<span class="muted">Version <span class="mono">{version}</span></span>{/if}
       </div>
-      <button disabled={busy} onclick={onnew}>New project…</button>
-      <button class="ghost" disabled={busy} onclick={() => (browse = { locate: null })}
+      <button disabled={busy} onclick={onnew} title="Start a project from a pattern">New project…</button>
+      <button class="ghost" disabled={busy} onclick={() => (browse = { locate: null })} title="Open a project on this computer"
         >Open…</button>
       {#if hasProject}
-        <button class="ghost" onclick={onback}>Back to the project</button>
+        <button class="ghost" onclick={onback} title="Go back to the open project">Back to the project</button>
       {/if}
       {#if manual}
         <div class="links">
@@ -162,26 +181,35 @@
       {#if error}<p class="bad">{error}</p>{/if}
       {#if recent.length}
         <h2>Recent</h2>
-        <ul>
-          {#each recent as entry (entry.path)}
+        <ul bind:this={recentEl}>
+          {#each rows as entry (entry.path)}
             {@const key = `r:${entry.path}`}
             <li class:missing={entry.missing} data-key={key}
               oncontextmenu={(e) => { e.preventDefault(); menu = { key, items: recentItems(entry) }; }}>
               <button class="pick row" disabled={busy && !entry.missing} title={entry.path}
                 onclick={() => openRecent(entry)}>
                 <span class="name">{entry.name.replace(/\.rex$/, "")}</span>
-                <span class="muted when">{entry.missing ? "Not found" : when(entry.opened_utc)}</span>
-                <span class="muted sub">{#each entry.phases ?? [] as p, i (i)}{i ? ", " : ""}{p[0]}
-                  <SpaceGroup symbol={p[1]} />{/each}<span class="folder">{folder(entry.path)}</span></span>
+                <span class="muted when">{entry.missing ? "Not found"
+                  : entry.in_use ? "In use" : when(entry.opened_utc)}</span>
+                <span class="muted sub">{#if entry.phases?.length}<span class="phases"
+                  >{#each entry.phases as p, i (i)}{i ? ", " : ""}{p[0]}
+                  <SpaceGroup symbol={p[1]} />{/each}</span>{/if}<span class="folder"
+                  ><bdi dir="ltr">{folder(entry.path)}</bdi></span></span>
               </button>
               <button class="ghost more" aria-label="More for {entry.name}"
                 aria-haspopup="menu" aria-expanded={menu?.key === key}
-                onclick={() => toggle(key, recentItems(entry))}>⋯</button>
+                onclick={() => toggle(key, recentItems(entry))} title={`More for ${entry.name}`}>⋯</button>
               {#if menu?.key === key}
                 {@render menuList(menu.items)}
               {/if}
             </li>
           {/each}
+          {#if recent.length > SHOWN}
+            <li class="rest">
+              <button class="ghost" aria-expanded={all} onclick={toggleAll} title={all ? "List only the newest projects" : "List every recent project"}
+                >{all ? "Show fewer" : `Show all ${recent.length}`}</button>
+            </li>
+          {/if}
         </ul>
       {/if}
       {#if examples.length}
@@ -191,14 +219,15 @@
             {@const key = `x:${ex.name}`}
             <li data-key={key}
               oncontextmenu={(e) => { e.preventDefault(); menu = { key, items: exampleItems(ex) }; }}>
-              <button class="pick row" disabled={busy} onclick={() => onexample(ex.name)}>
+              <button class="pick row" disabled={busy} title={ex.description}
+                onclick={() => onexample(ex.name)}>
                 <span class="name">{ex.title}</span>
                 <span class="when"></span>
                 <span class="muted sub">{ex.description}</span>
               </button>
               <button class="ghost more" aria-label="More for the {ex.title} example"
                 aria-haspopup="menu" aria-expanded={menu?.key === key}
-                onclick={() => toggle(key, exampleItems(ex))}>⋯</button>
+                onclick={() => toggle(key, exampleItems(ex))} title={`More for the ${ex.title} example`}>⋯</button>
               {#if menu?.key === key}
                 {@render menuList(menu.items)}
               {/if}
@@ -284,6 +313,16 @@
     min-width: 0;
   }
 
+  /* a refused open says so in view, however far down the list its row is
+     (WP-2386) */
+  .right > .bad {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    padding: 4px 10px;
+    background: var(--bg);
+  }
+
   /* sentence case, the maintainer's heading ruling of 2026-11-06, over the
      app's uppercase section heading (app.css); placed over the rows' text */
   h2 {
@@ -342,9 +381,33 @@
     white-space: nowrap;
   }
 
-  /* set apart from the phases by space, where it follows any */
-  .sub .folder:not(:first-child) {
-    margin-left: 12px;
+  .sub:has(.folder) {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .phases,
+  .folder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .phases {
+    flex: none;
+    max-width: 60%;
+  }
+
+  /* a long path is cut at its start, because its end tells two projects of one
+     name apart; the <bdi> keeps the path itself left to right */
+  .folder {
+    min-width: 0;
+    direction: rtl;
+  }
+
+  /* the button stands over the rows' text */
+  .rest {
+    padding: 4px 10px 0;
   }
 
   .missing .name {

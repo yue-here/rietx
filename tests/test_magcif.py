@@ -534,6 +534,20 @@ def test_a_caller_supplied_ion_beats_the_files_own(tmp_path):
     assert again.phases[0].atoms[1].moment.ion == "Mn4+"
 
 
+def test_moment_ions_take_the_files_label_where_the_reader_renames_it(tmp_path):
+    """A label off the allow-list is renamed at read (``Mn(1)`` to ``Mn_1_``,
+    WP-2140), and ``moment_ions`` keyed by the file's own label still reaches
+    that site rather than being refused as a misspelling."""
+    structure = _read(tmp_path, "LaMnO3")
+    out = tmp_path / "ion.cif"
+    structure_to_cif(structure, str(out))
+    text = out.read_text(encoding="utf-8")
+    out.write_text(re.sub(r"(?m)(^|\s)Mn1(?=\s)", r"\1'Mn(1)'", text), encoding="utf-8")
+    again = structure_from_cif(str(out), moment_ions={"Mn(1)": "Mn4+"})
+    (mn,) = [a for a in again.phases[0].atoms if a.label.startswith("Mn")]
+    assert mn.label == "Mn_1_" and mn.moment.ion == "Mn4+"
+
+
 # ===========================================================================
 # 3. the three moment forms, and the metric
 # ===========================================================================

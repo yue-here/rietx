@@ -143,13 +143,13 @@ def launch(workspaces: list[Path], record: Path, *, model: str,
             dest = record / "transcripts" / f"agent-{eid}.jsonl"
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(minable(transcript.read_text(encoding="utf-8")),
-                            encoding="utf-8")
+                            encoding="utf-8", newline="\n")
             dest.with_suffix(".meta.json").write_text(
                 json.dumps({"model": model, "effort": effort,
-                            "session_id": session}) + "\n", encoding="utf-8")
+                            "session_id": session}) + "\n", encoding="utf-8", newline="\n")
         row["transcript"] = str(transcript)
         (out / "launch.json").write_text(json.dumps(row, indent=1) + "\n",
-                                         encoding="utf-8")
+                                         encoding="utf-8", newline="\n")
         rows.append(row)
         print(f"{eid}: rc={returncode} session={session}")
     return rows

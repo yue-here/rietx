@@ -65,7 +65,10 @@ A species label that is not a recognised scatterer is rewritten, such as `O1` in
 
 Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
 A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
-A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label that is empty, holds `.`, `*`, `?`, `[` or `]`, or is digits only is renamed too, in every loop that names it: `O1.a` becomes `O1_a`, and `3` on an iron site becomes `Fe3`.
+A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label holds only ASCII letters, digits and `_`, and at least one of them is not a digit.
+A label that breaks this rule is renamed at read, in every loop that names it.
+Each other character becomes `_`, so `O(1)` becomes `O_1_` and `C1'` becomes `C1_`, and a space or a non-ASCII letter becomes `_` the same way.
+A label of digits only takes its element in front: `3` on an iron site becomes `Fe3`.
 The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
 
