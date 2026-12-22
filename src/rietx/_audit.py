@@ -4127,14 +4127,23 @@ ROWS: tuple[Row, ...] = (
                   "about 409 (tests/test_joint_report.py); the paired and unpaired dBIC "
                   "branches of examples/guides/next.py, 148 apart on the stale answer, agree; "
                   "a hold of the zero and W the stale windows caused is released "
-                  "(tests/test_instrument_hold_noise.py)"),
+                  "(tests/test_instrument_hold_noise.py).  Where that test refuses the answer "
+                  "of a stage on windows sized from what it frees, the stage solves from its "
+                  "start instead, once, on the uniform WINDOW_MIN_DEG (2026-12-22, WP-2317): "
+                  "one synthetic LaB6 pattern redrawn 100 times, mccusker_default, reaches its "
+                  "cell from 2, 2.25, 2.5 and 3 % off in 93, 83, 36 and 3 draws, against 81, "
+                  "68, 33 and 3 without it and 92, 86, 37 and 4 before the slack was sized; "
+                  "it does not fire on SRM 660c, FAP, NAC or the Nb18W16O93 bench cases, "
+                  "bit-identical there (tests/test_window_slack.py)"),
         grounds=("Ruled 2026-11-27 (WP-2317 R7): windows stay frozen within a solve, and a "
                  "stage that ends past its own fraction re-solves once on fresh windows.  Kind 1: "
                  "an answer computed on windows that miss its peaks is an arithmetic error.  "
                  "GSAS-II, MAUD, RIETAN-FP and EasyDiffraction rebuild their windows every "
                  "evaluation and TOPAS's peak buffer tracks positions; FullProf freezes them "
                  "for a run, and its user's next run is this re-solve (docs/practice.md § Room "
-                 "for a peak to move inside its window)."),
+                 "for a peak to move inside its window).  The restart from the stage's start "
+                 "came later and reads no new number: Claude's, checked blind 2026-12-22, and "
+                 "the maintainer's to approve with its pull request."),
         approved="2026-11-27"),
     Row("rietx.schemas.results.StageResult.pawley_regrouped", "action", tier=3, ambiguity=1,
         evidence=("the count of Pawley columns whose overlap group or data flag the stage's "
@@ -6637,8 +6646,13 @@ ROWS: tuple[Row, ...] = (
                  "warned only on the last stages (STAGE_WINDOWS_STALE).  So the allowance sets "
                  "how often the re-solve is paid, and the measured answers moved under a tenth "
                  "of an esd against the uniform slack's.  Widening peaks and a growing axial "
-                 "extent lose the 0.3 deg headroom they had and are covered by the re-solve "
-                 "alone.  3 is the smallest whole multiple covering every measured warm and "
+                 "extent lose the 0.3 deg headroom they had.  Where a widening stage outgrows "
+                 "its windows and fits better, the re-solve covers it.  Where it fits no better, "
+                 "as when peaks widen to find a cell 2 % off, the re-solve's own test refuses "
+                 "it, and the stage starts over on the uniform slack "
+                 "(StageResult.window_refit_loss, 2026-12-22): until then one synthetic LaB6 "
+                 "pattern redrawn 100 times lost 11 of 92 cells from 2 % off and 18 of 86 from "
+                 "2.25 %.  3 is the smallest whole multiple covering every measured warm and "
                  "cold-zero movement.  The value is Claude's under R7's ruling; the generality "
                  "judge called it weak on 2026-11-28 for want of a series sized against "
                  "uniform, and on the two series above judged it holds: no systematic "

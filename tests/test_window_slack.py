@@ -282,3 +282,82 @@ def test_the_fresh_window_test_reads_the_start_on_its_own_windows(pattern):
     answer = dict(start, **{p.path: p.value for p in res.parameters})
     assert refine_mod._improved_on_fresh_windows(model, start, answer)
     assert not refine_mod._improved_on_fresh_windows(model, start, start)
+
+
+# ---- a sized stage whose walk fits no better starts over (2026-12-22) -------
+
+
+def _off_draw(tmp_path, off, seed):
+    """``tests/test_instrument_hold_noise.py``'s LaB6 pattern redrawn at
+    ``seed``, and a start with every cell length ``off`` too short."""
+    from tests import test_instrument_hold_noise as lab
+    path = tmp_path / "LaB6.cif"
+    path.write_text(lab.CIF, encoding="utf-8")
+    lab6 = rx.Structure.from_cif(path)
+    return (lab._pattern(lab6, lab.A_TRUE, seed),
+            lab._with_cell(lab6, lab.A_TRUE / (1 + off)), lab._start_instrument(),
+            lab.A_TRUE)
+
+
+@pytest.mark.parametrize("off, seed", [(0.02, 102), (0.02, 108), (0.02, 134), (0.0225, 104)])
+def test_a_cell_two_percent_off_is_reached(tmp_path, off, seed):
+    """Four of the draws the sized windows alone lost, ending at Rwp 0.92-0.96
+    on a wrong cell.  The width stage's peaks outgrow windows sized for 3 FWHM
+    of movement, so it starts over on the uniform slack, where they widen until
+    they overlap the real ones.  Each lands from every start nudged by up to
+    1e-9, so none rests on one platform's rounding."""
+    data, structure, ins, a_true = _off_draw(tmp_path, off, seed)
+    ref = rx.Refinement(structure, ins, history=False)
+    res = ref.fit(data, plan="mccusker_default")
+    _plot(res, f"window_slack_off_{seed}.png")
+    assert res.statistics.rwp < 0.06
+    assert ref.fitted_structure.phases[0].cell.a.value == pytest.approx(a_true, rel=1e-4)
+    width = next(s for s in res.stages if s.name == "profile_w")
+    assert width.window_refit_loss > fwd.WINDOW_AREA_TOL
+
+
+def test_a_restart_runs_from_the_stages_start_on_the_uniform_slack(tmp_path, monkeypatch):
+    """What the second solve ran on, and what the record says of the two.
+
+    The width stage compiles twice from one start: once on windows sized from
+    what it frees, once on 0.3 deg a side.  The stage counts both solves, its
+    history node reads the uniform slack, and a replay compiles that."""
+    data, structure, ins, _ = _off_draw(tmp_path, 0.02, 108)
+    real_compile, real_lsq = refine_mod.compile_model, refine_mod.run_least_squares
+    compiled_, solves = [], []
+
+    def compiling(*a, **k):
+        model = real_compile(*a, **k)
+        if k.get("movement_slack") is not None:  # only a stage compile names it
+            compiled_.append((k["movement_slack"], model))
+        return model
+
+    def solving(model, table, *, stage="", **k):
+        start = dict(table.decode(table.x0()))
+        out = real_lsq(model, table, stage=stage, **k)
+        solves.append((stage, model, start, out.n_iterations))
+        return out
+
+    monkeypatch.setattr(refine_mod, "compile_model", compiling)
+    monkeypatch.setattr(refine_mod, "run_least_squares", solving)
+    ref = rx.Refinement(structure, ins)
+    res = ref.fit(data, plan="mccusker_default")
+
+    (_, first, start, n1), (_, second, again, n2) = [s for s in solves if s[0] == "profile_w"]
+    assert start == again
+    assert [next(f for f, m in compiled_ if m is x) for x in (first, second)] == [True, False]
+    tt = np.asarray(second.tt)
+    peaks = np.asarray(first.phase_peaks(0, start)[0][0])
+    seen = (peaks > tt[0] + 1.0) & (peaks < tt[-1] - 1.0)
+    room = [peaks[seen] - tt[m.phases[0].win[0, seen, 0]] for m in (first, second)]
+    # 3 FWHM of about 0.02 deg against 0.3 deg, beside the same tail cover
+    assert room[0].max() < 0.2 < 0.3 < room[1].min()
+
+    stage = next(s for s in res.stages if s.name == "profile_w")
+    assert stage.n_iterations == n1 + n2
+    assert stage.window_refit_loss > fwd.WINDOW_AREA_TOL
+    node = next(n for n in ref.history.nodes.values() if n.action.name == "profile_w")
+    assert node.action.movement_slack is False and node.action.window_slack_deg is None
+    refine_mod.replay(ref.history, node.id, data)
+    flag, model = compiled_[-1]
+    assert flag is False and model.phases[0].window_slack_shape is None

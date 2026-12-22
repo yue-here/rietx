@@ -679,6 +679,18 @@ def _improved_on_fresh_windows(model: CompiledModel, found: dict[str, float],
     return bool(np.isfinite(after) and after < before)
 
 
+def _summed_work(outcome, first):
+    """``outcome`` carrying the work counts of both of a stage's solves, the
+    ``first`` one's added (WP-2317 R7)."""
+    return dataclasses.replace(
+        outcome,
+        **{n: getattr(first, n) + getattr(outcome, n) for n in (
+            "n_iterations", "n_constraint_truncations",
+            "n_degenerate_cell_probes", "n_lapack_fallbacks")},
+        truncated_by={k: first.truncated_by.get(k, 0) + outcome.truncated_by.get(k, 0)
+                      for k in {**first.truncated_by, **outcome.truncated_by}})
+
+
 def _pawley_relayout(model: CompiledModel,
                      start: tuple[list[list[int]], list[int]] | None,
                      answer: dict[str, float]) -> int:
@@ -6533,7 +6545,18 @@ class Refinement:
         doubled a series' cell esds at 3 FWHM (WP-2317, the series guide).  ``StageResult.window_refit_loss`` records the
         loss that triggered it, and the record is one stage: the second
         solve's answer, the first one's starting cost, and both solves'
-        iterations.  A stage declaring its own ``window_slack_deg`` keeps the
+        iterations.
+
+        An answer that fits no better than the start is not solved from
+        (:func:`_improved_on_fresh_windows`).  Where the first solve ran on
+        sized windows, the stage goes back to its start and solves once on the
+        uniform slack instead: a misplaced cell is found by peaks that widen
+        until they overlap the real ones, and windows sized for a small move
+        cut that walk off (WP-2317, 2026-12-22).  The history node then reads
+        ``movement_slack`` False, the windows its answer was solved on, and
+        the record's starting cost is the second solve's.
+
+        A stage declaring its own ``window_slack_deg`` keeps the
         caller's windows and is not refitted, and neither is a stage stopped
         on a non-finite model, which ended where it started.
 
@@ -6557,22 +6580,43 @@ class Refinement:
                   window_area_tol=window_area_tol,
                   lorentz_window_tol=lorentz_window_tol,
                   later_stages=later_stages)
-        # where the stage found the model, for the test below
-        found = table.decode(table.x0())
+        # where the stage found the model, for the test below and the restart
+        found, found_frames = table.decode(table.x0()), table.moment_frames()
+        found_model, found_held = model, self._held
+        found_reflections = self._pending_reflections
         model, outcome, guard, freed, hold = self._solve_stage(
             stage, data, mode, table, model, two_theta_limits,
             prior_significance=prior_significance,
             refined_before=refined_before, **kw)
         first_loss = hold.window_loss
-        stale_windows = (stage.window_slack_deg is None and outcome.non_finite is None
-                         and first_loss is not None
-                         and first_loss > recorded_window_tol(window_area_tol)
-                         and _improved_on_fresh_windows(model, found,
-                                                        table.decode(outcome.theta)))
+        outgrown = (stage.window_slack_deg is None and outcome.non_finite is None
+                    and first_loss is not None
+                    and first_loss > recorded_window_tol(window_area_tol))
+        stale_windows = outgrown and _improved_on_fresh_windows(
+            model, found, table.decode(outcome.theta))
+        restart = outgrown and not stale_windows and hold.movement_slack
         regrouped = (_pawley_relayout(model, hold.pawley_layout,
                                       table.decode(outcome.theta))
                      if outcome.non_finite is None else 0)
-        if stale_windows or regrouped:
+        if restart:
+            first, first_hold = outcome, hold
+            table.restore_stage_start(found, list(found), found_frames)
+            table.set_vary(self._held, True)
+            self._held, self._pending_reflections = found_held, found_reflections
+            # no later stage named, so the windows take the uniform slack
+            model, outcome, guard, freed, hold = self._solve_stage(
+                stage, data, mode, table, found_model, two_theta_limits,
+                prior_significance=prior_significance,
+                refined_before=refined_before, **{**kw, "later_stages": ()})
+            # the first walk was thrown away: its cost stays on the record,
+            # and nothing it reset, held or settled does
+            outcome = _summed_work(outcome, first)
+            hold = dataclasses.replace(
+                hold, window_refit_loss=first_loss,
+                fixed=list(dict.fromkeys([*first_hold.fixed, *hold.fixed])),
+                lebail_run=first_hold.lebail_run + hold.lebail_run,
+                origins=[*first_hold.origins, *hold.origins])
+        elif stale_windows or regrouped:
             first, first_hold = outcome, hold
             # the stage again, from its answer: no seed (a row the solve put
             # back on its floor is where the data put it, WP-1938) and no
@@ -6595,17 +6639,8 @@ class Refinement:
                 kept = [x for x in a if key(x) not in moving_now]
                 return kept + [x for x in b if x not in kept]
 
-            outcome = dataclasses.replace(
-                outcome, cost_initial=first.cost_initial,
-                n_iterations=first.n_iterations + outcome.n_iterations,
-                n_constraint_truncations=(first.n_constraint_truncations
-                                          + outcome.n_constraint_truncations),
-                n_degenerate_cell_probes=(first.n_degenerate_cell_probes
-                                          + outcome.n_degenerate_cell_probes),
-                n_lapack_fallbacks=first.n_lapack_fallbacks + outcome.n_lapack_fallbacks,
-                truncated_by={k: (first.truncated_by.get(k, 0)
-                                  + outcome.truncated_by.get(k, 0))
-                              for k in {**first.truncated_by, **outcome.truncated_by}})
+            outcome = dataclasses.replace(_summed_work(outcome, first),
+                                          cost_initial=first.cost_initial)
             settled = [x for x in (first_hold.lebail_settled, hold.lebail_settled)
                        if x is not None]
             hold = dataclasses.replace(

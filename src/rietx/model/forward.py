@@ -276,7 +276,10 @@ WINDOW_MIN_DEG = 0.3
 #: The bound on a stage's movement is not this number but the re-solve the
 #: staged runner makes, once, when a stage ends past its window tolerance
 #: (``StageResult.window_refit_loss``): the allowance only sets how often that
-#: re-solve is paid.  It sizes only a stage that a later stage refits, since
+#: re-solve is paid.  Where the walk that outgrew it fits no better, the
+#: re-solve starts over on :data:`WINDOW_MIN_DEG`: from a cell about 2 % off,
+#: peaks must widen until they overlap the real ones, past any modest
+#: allowance.  It sizes only a stage that a later stage refits, since
 #: the answer stage's tail room is in the esds a result reports.  3 covers the movements measured on the four acceptance
 #: protocols with room: 1.17 FWHM at most from their own starts and 2.43 from a
 #: zero 0.1° off (cpd-1a, the ``zero_disp`` stage).  A cell 0.3 % off moves
