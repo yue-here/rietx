@@ -2018,6 +2018,62 @@ def test_an_ordinary_row_is_not_pair_supported():
     assert row.pair_supported is False
 
 
+def test_a_pair_with_no_esd_was_not_tested_and_cannot_win():
+    """A quadrature sum with no esd was never put to the null test, so its
+    verdict is ``None``, the row's own convention (``moment_supported``), and
+    it must not make the class supported: before this, ``esd is None`` read as
+    "supported" and a pair nothing had measured could win the solve."""
+    trial = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
+                          pair_m=2.83, pair_esd=None)
+    assert all(r.pair_supported is None for r in trial.moments)
+    assert trial.supported is False
+    _o, tied, verdict, _reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
+    assert verdict == "nothing to solve" and tied == ()
+
+
+def test_a_modulus_with_no_esd_keeps_none_on_its_row(monkeypatch):
+    """``_moment_rows`` copies the report's verdict as it is: a modulus with no
+    esd (stated and held, or a discarded direction, WP-2219) carries
+    ``supported=None``, "not tested", never ``False``, which reads as a
+    measured absence.  The printed trial table and the "nothing to solve"
+    sentence say "not tested" for it rather than "unsupported"."""
+    from dataclasses import replace
+
+    from rietx.report import magnetic as report_magnetic
+    from rietx.report.schemas import MomentEvidence
+
+    untested = MomentEvidence(
+        phase="p", atom="Mn1", ion="Mn3+",
+        path="phases.0.atoms.0.moment.dof0", magnitude=2.5,
+        magnitude_esd=None, crystalaxis=[2.5, 0.0, 0.0],
+        approximation="test", supported=None)
+    monkeypatch.setattr(report_magnetic, "analyse_moments",
+                        lambda *a, **k: [untested])
+    monkeypatch.setattr(_magnetic_module, "_values_of", lambda ref: {})
+    monkeypatch.setattr(_magnetic_module, "_moment_correlations",
+                        lambda ref, result: [])
+    monkeypatch.setattr(_magnetic_module, "_live_covariance",
+                        lambda ref, result: None)
+
+    class _Result:
+        parameters = ()
+        stages = ()
+
+    class _Ref:
+        _model = None
+
+    rows, _n, _pairs = _magnetic_module._moment_rows(_Ref(), _Result(), None)
+    assert [r.supported for r in rows] == [None]
+
+    trial = replace(_trial(0, delta_bic=-5.0, r_mag=0.1, free=1), moments=rows)
+    assert trial.supported is False
+    _o, tied, verdict, reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
+    assert verdict == "nothing to solve" and tied == ()
+    assert "(1 modulus had no esd and was not tested)" in reason, reason
+    table = str(_solution((trial,), (), verdict, reason))
+    assert "(not tested)" in table and "(unsupported)" not in table, table
+
+
 #: Cr₂WO₆ at 150 K on the pre-#527 tree (review of #592, the tree's tutorial
 #: data): the final stage's σ's of the two child moduli, their signed DOFs,
 #: the final stage's own ρ and the moment stage's ρ, which the run's
