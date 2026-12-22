@@ -211,11 +211,13 @@ def load_instrument_profile(path: str | Path, *,
 
 
 def _unwritten_geometry(geometry: Geometry, readback: Geometry) -> list[str]:
-    """The ``geometry.*`` fields a file cannot state that differ from what
-    reading it back gives, ``axial_sl``/``axial_hl`` aside (both formats write
-    them, and ``GSAS2_INSTPRM_VALUE_MERGED`` reports a merged pair).  A field at
-    the value the reader would give back loses nothing, so it is not named
-    (WP-2006 Ruling 9)."""
+    """The geometry fields a file cannot state that differ from what reading
+    it back gives, each in the GUI's words (WP-2378), ``axial_sl``/``axial_hl``
+    aside (both formats write them, and ``GSAS2_INSTPRM_VALUE_MERGED`` reports a
+    merged pair).  A field at the value the reader would give back loses
+    nothing, so it is not named (WP-2006 Ruling 9)."""
+    from ..help import INSTRUMENT_FIELD_HELP, _setting_words
+
     out = []
     for name in type(geometry).model_fields:
         if name in ("axial_sl", "axial_hl"):
@@ -225,8 +227,17 @@ def _unwritten_geometry(geometry: Geometry, readback: Geometry) -> list[str]:
             differ = a.value != b.value
         else:
             differ = a != b
-        if differ:
-            out.append(f"geometry.{name}")
+        if not differ:
+            continue
+        if name == "kind":
+            out.append("the geometry itself")
+        elif name in INSTRUMENT_FIELD_HELP:
+            title = INSTRUMENT_FIELD_HELP[name].title
+            out.append(title if title.startswith("µ")
+                       else "the " + title[0].lower() + title[1:])
+        else:
+            out.append("the " + _setting_words([f"instrument.geometry.{name}"],
+                                               start=False))
     return out
 
 
@@ -1412,9 +1423,8 @@ def from_instrument(instrument: Instrument, *, header: str = "",
         unwritten = _unwritten_geometry(instrument.geometry, Geometry())
         if unwritten:
             clauses.append(
-                f"{', '.join(unwritten)} cannot be written. Reading this file "
-                f"back gives an unstated geometry with "
-                f"{'that' if len(unwritten) == 1 else 'those'} at the default.")
+                f"The file cannot state {', '.join(unwritten)}. Reading it "
+                f"back gives an instrument that states no geometry.")
         if profile.shape != "tchz_pv":
             clauses.append(
                 f"The peak shape is {_SHAPE_WORDS[profile.shape]}. PRCF type 3 cannot "
@@ -2131,9 +2141,8 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
                  else _unwritten_geometry(geometry, readback))
     if unwritten:
         clauses.append(
-            f"{', '.join(unwritten)} cannot be written, so reading this file "
-            f"back gives {'that' if len(unwritten) == 1 else 'those'} at "
-            f"{geometry.kind}'s defaults.")
+            f"The file cannot state {', '.join(unwritten)}. Reading it back "
+            f"gives {'that' if len(unwritten) == 1 else 'those'} at the default.")
     if profile.shape != "tchz_pv":
         clauses.append(
             f"The peak shape is {_SHAPE_WORDS[profile.shape]}. An .instprm cannot state "

@@ -30,7 +30,6 @@ from rietx.io.projects.gsas import (
     read_prcf_header,
     split_records,
 )
-from rietx.schemas.instrument import BRAGG_BRENTANO_RADIUS_MM
 
 
 def _icons(*, lam1=0.5, lam2=None, zero=None, refine="", damping=None,
@@ -149,7 +148,7 @@ def test_reads_the_dominant_case(tmp_path):
     assert inst.profile.y.value == pytest.approx(0.0)
     assert inst.geometry.axial_sl.value == pytest.approx(0.0011)
     assert inst.geometry.axial_hl.value == pytest.approx(0.0022)
-    assert inst.geometry.kind == "debye_scherrer"
+    assert inst.geometry.kind == "unstated"
 
 
 def test_every_parameter_comes_back_frozen(tmp_path):
@@ -724,37 +723,24 @@ def test_no_coefficients_past_eight_is_not_reported_as_a_drop(tmp_path):
     assert "11 coefficient(s) past position 8" in prcf.message
 
 
-def test_the_geometry_is_chosen_rather_than_read_and_says_so(tmp_path):
-    """A ``.prm`` states no geometry at all, and ``HTYPE PXCR`` spans
-    Bragg-Brentano and Debye-Scherrer.  The reader takes GSAS-II's own rule
-    (one wavelength is Debye-Scherrer, a doublet Bragg-Brentano; WP-2006
-    Ruling 22) and must say so, because ``Geometry.kind`` selects the position
-    correction and the two geometries' absorption corrections have different
-    *off* states (``mu_r = 0`` against ``mu_t = inf``) — so a calibration of
-    the other geometry read in silence arrives with the wrong half of that
-    machinery armed.
+@pytest.mark.parametrize("lam2, kratio, lines", [(0.0, 0.0, 1), (1.5443, 0.5, 2)])
+def test_the_geometry_is_unstated_whatever_the_wavelength_count(
+        tmp_path, lam2, kratio, lines):
+    """A ``.prm`` states no geometry, and ``HTYPE PXCR`` spans Bragg-Brentano
+    and Debye-Scherrer.  GSAS-II picks one from the wavelength count, which
+    reads a Kα1-only flat plate and a doublet capillary wrong, so this reader
+    picks none (ruled 2026-12-22, WP-2006 § Inherited).  Nothing was assumed,
+    so the read reports nothing about it: the fit's ``GEOMETRY_UNSTATED`` does.
     """
-    diagnostics: list = []
-    ins = read_gsas_prm(DATA / "mg090.prm", diagnostics=diagnostics)
-    assert ins.geometry.kind == "debye_scherrer"
-
-    doublet = tmp_path / "doublet.prm"
-    doublet.write_text(_prm(icons=_icons(lam1=1.5405, lam2=1.5443, damping=0,
-                                         pola=0.7, kratio=0.5)), encoding="utf-8")
+    path = tmp_path / "lab.prm"
+    path.write_text(_prm(icons=_icons(lam1=1.5405, lam2=lam2, damping=0,
+                                      pola=0.7, kratio=kratio)), encoding="utf-8")
     found: list = []
-    lab = read_gsas_prm(doublet, diagnostics=found)
-    assert lab.geometry.kind == "bragg_brentano"
-    assert lab.geometry.goniometer_radius_mm == BRAGG_BRENTANO_RADIUS_MM
-    said = [d for d in found if d.code == "GSAS_PRM_GEOMETRY_ASSUMED"]
-    assert len(said) == 1 and "a doublet is bragg_brentano" in said[0].message
-    assert f"{BRAGG_BRENTANO_RADIUS_MM:g} mm" in said[0].message
-
-    assumed = [d for d in diagnostics if d.code == "GSAS_PRM_GEOMETRY_ASSUMED"]
-    assert len(assumed) == 1, "fires on every read, not only on a suspect file"
-    assert assumed[0].level == "warning"
-    assert assumed[0].where == ["instrument.geometry.kind"]
-    assert "not read from the file" in assumed[0].message
-    assert "other geometry" in (assumed[0].suggestion or "")
+    lab = read_gsas_prm(path, diagnostics=found)
+    assert len(lab.source.lines) == lines
+    assert lab.geometry.kind == "unstated"
+    assert lab.geometry.goniometer_radius_mm is None
+    assert {d.code for d in found} == {"GSAS_PRM_FIELD_DROPPED"}
 
 
 def test_a_refusal_leaves_no_half_list_on_the_callers_list():
@@ -834,7 +820,7 @@ def test_a_type_3_pncr_file_reads_onto_the_neutron_preset():
     assert prof.v.value == pytest.approx(-1157.202 * _G / 1e4, rel=1e-12)
     assert prof.w.value == pytest.approx(558.7603 * _G / 1e4, rel=1e-12)
     assert prof.x.value == 0.0 and prof.y.value == 0.0
-    assert inst.geometry.kind == "debye_scherrer"
+    assert inst.geometry.kind == "unstated"
     assert inst.geometry.axial_sl.value == 0.001
     assert inst.geometry.axial_hl.value == 0.001
     assert inst.zero_shift.value == 0.0
@@ -849,10 +835,9 @@ def test_a_type_3_pncr_file_reads_onto_the_neutron_preset():
         assert (got.min, got.max) == (want.min, want.max), name
 
 
-def test_a_type_3_pncr_file_says_what_it_dropped_and_assumed():
+def test_a_type_3_pncr_file_says_what_it_dropped():
     """``POLA`` is the file's number and a neutron source has no use for it,
-    so it is a drop, and named; the geometry is still assumed, and the
-    assumption names the preset it came from rather than the 11-BM corpus."""
+    so it is a drop, and named."""
     diagnostics: list = []
     read_gsas_prm(HB2A_PRM, diagnostics=diagnostics)
     by_code: dict = {}
@@ -863,10 +848,7 @@ def test_a_type_3_pncr_file_says_what_it_dropped_and_assumed():
     assert len(icons) == 1
     assert "POLA = 0.99, read and not applied" in icons[0].message
     assert "KRATIO = 0.5, read and not applied" in icons[0].message
-    (geometry,) = by_code["GSAS_PRM_GEOMETRY_ASSUMED"]
-    assert "HTYPE PNCR" in geometry.message
-    assert "constant_wavelength_neutron" in geometry.message
-    assert "PXCR" not in geometry.message
+    assert set(by_code) == {"GSAS_PRM_FIELD_DROPPED"}
 
 
 def test_the_two_hb2a_files_cross_on_one_diffractometer():
@@ -880,7 +862,7 @@ def test_the_two_hb2a_files_cross_on_one_diffractometer():
     equal.
 
     Agree: the source kind (``NeutronSource``, from ``PNCR`` and ``PNC``),
-    the geometry (Debye-Scherrer), the wavelength to 1.8e-4 relative
+    the geometry (stated by neither file), the wavelength to 1.8e-4 relative
     (2.4067 against 2.40627 Å — one monochromator, each file's own
     calibration of it), no Lorentzian width (X = Y = 0 in both).
 
@@ -900,7 +882,7 @@ def test_the_two_hb2a_files_cross_on_one_diffractometer():
 
     assert isinstance(prm.source, rx.NeutronSource)
     assert isinstance(instprm.source, rx.NeutronSource)
-    assert prm.geometry.kind == instprm.geometry.kind == "debye_scherrer"
+    assert prm.geometry.kind == instprm.geometry.kind == "unstated"
     lam_prm = prm.source.wavelength.value
     lam_instprm = instprm.source.wavelength.value
     assert lam_prm == pytest.approx(lam_instprm, rel=2e-4)
@@ -1098,42 +1080,20 @@ def test_a_short_type_3_prcf_is_refused_by_name_not_by_its_unpack(tmp_path):
         read_gsas_prm(truncated)
 
 
-def test_the_geometry_warning_says_to_carry_the_axial_terms_over():
-    """Round three's item 2.  Two of the eight coefficients land on the
-    object the reader admits it invented, and the diagnostic's own remedy
-    silently discarded them.
-
-    ``S/L``/``H/L`` (PRCF positions 7-8) are written to
-    ``geometry.axial_sl``/``axial_hl``, not to the profile.  So
-    ``GSAS_PRM_GEOMETRY_ASSUMED`` warns that the geometry was not read from
-    the file while that same geometry carries two values that were, and its
-    suggestion said "set the geometry yourself" — which costs a caller the
-    file's axial divergence, giving the instrument with **none at all** that
-    ``test_the_unit_conversion_agrees_with_the_hand_transcription`` ends by
-    asserting against.  Measured and reported by @yue-here.
+@pytest.mark.parametrize("kind, radius", [("debye_scherrer", None),
+                                          ("bragg_brentano", 217.5)])
+def test_stating_the_geometry_keeps_the_axial_terms_the_file_gave(kind, radius):
+    """``S/L`` and ``H/L`` (PRCF positions 7-8) land on the geometry, so the
+    fix ``GEOMETRY_UNSTATED`` names, setting ``geometry.kind``, must keep them.
+    A preset's own geometry has neither, which is the trap the docstring and
+    the manual name.
     """
-    diagnostics: list = []
-    ins = read_gsas_prm(DATA / "mg090.prm", diagnostics=diagnostics)
-    assumed = next(d for d in diagnostics
-                   if d.code == "GSAS_PRM_GEOMETRY_ASSUMED")
-
-    # what is actually at stake, from the file
+    ins = read_gsas_prm(DATA / "mg090.prm")
+    ins.geometry.goniometer_radius_mm = radius
+    ins.geometry.kind = kind
     assert ins.geometry.axial_sl.value == pytest.approx(0.0011)
     assert ins.geometry.axial_hl.value == pytest.approx(0.0011)
-
-    # a fresh geometry of the kind the suggestion sends you to has neither
-    flat = rx.Instrument.bragg_brentano()
-    assert flat.geometry.axial_sl.value == 0.0
-    assert flat.geometry.axial_hl.value == 0.0
-
-    # …so the suggestion has to name them, and say they came from the file
-    assert "axial_sl" in assumed.suggestion
-    assert "axial_hl" in assumed.suggestion
-    assert "no axial divergence" in assumed.suggestion
-
-    # `where` still names only what was assumed.  The axial terms were read,
-    # not assumed, so listing them there would be the opposite error.
-    assert assumed.where == ["instrument.geometry.kind"]
+    assert rx.Instrument.bragg_brentano().geometry.axial_sl.value == 0.0
 
 
 def test_the_prcf_drop_row_names_both_objects_the_eight_land_on():
@@ -1223,10 +1183,8 @@ def test_a_single_line_source_writes_no_doublet(tmp_path):
 
 
 def test_the_written_file_says_what_it_could_not_state(tmp_path):
-    """The mirror of the reader's own ``GSAS_PRM_GEOMETRY_ASSUMED``: a ``.prm``
-    states no geometry, so a Debye-Scherrer doublet comes back Bragg-Brentano
-    and the writer says so before the file is on disk.  What no ``.prm`` states
-    for any instrument is the docstring's and the help entry's, so an
+    """A ``.prm`` states no geometry, so a Debye-Scherrer instrument comes back
+    unstated, and the writer says so before the file is on disk.  An
     instrument that loses nothing by the format writes in silence (WP-2006
     Ruling 9)."""
     from rietx.io.instrument_profile import _iter_parameters
@@ -1238,12 +1196,18 @@ def test_the_written_file_says_what_it_could_not_state(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "geometry.kind" in row.message and "bragg_brentano" in row.message
+    assert "the geometry itself" in row.message and "states no geometry" in row.message
     assert "every refine flag" in row.message
 
     lab = rx.Instrument.bragg_brentano()
     for param in _iter_parameters(lab):
         param.vary = False
+    said: list = []
+    rx.write_gsas_prm(lab, tmp_path / "lab.prm", diagnostics=said)
+    (row,) = [d for d in said if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
+    assert "the geometry itself, the goniometer radius" in row.message
+
+    lab.geometry = rx.Geometry()
     quiet: list = []
     rx.write_gsas_prm(lab, tmp_path / "quiet.prm", diagnostics=quiet)
     assert [d for d in quiet if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"] == []

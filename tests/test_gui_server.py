@@ -1215,6 +1215,23 @@ def test_an_instrument_profile_uploads_frozen_and_patches_in(blank, tmp_path,
                          filename="x.json")[0] == 400
 
 
+def test_a_profile_from_a_file_that_states_no_geometry_imports_as_unstated(
+        tmp_path):
+    """A ``.prm`` states no geometry (ruled 2026-12-22, WP-2006 § Inherited).
+    Saved as a profile and put in the import form, it says so and builds an
+    instrument that says so, rather than a capillary."""
+    from rietx.gui.imports import Upload, preview_instrument
+
+    path = tmp_path / "beamline.instprm.json"
+    rx.save_instrument_profile(
+        rx.read_gsas_prm(Path(__file__).parent / "data" / "mg090.prm"), path)
+    preview = preview_instrument(Upload(
+        token="u", kind="instrument", filename=path.name, path=path,
+        size=path.stat().st_size, sha256=""))
+    assert preview["summary"]["geometry"] == "unstated"
+    assert preview["instrument"]["geometry"]["axial_sl"]["value"] == pytest.approx(0.0011)
+
+
 def test_an_instrument_preset_supplies_the_wavelengths_it_is_not_given(blank):
     from rietx.gui.imports import instrument_from_preset
 

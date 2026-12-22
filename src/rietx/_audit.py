@@ -1361,13 +1361,15 @@ ROWS: tuple[Row, ...] = (
                  'names the restoring call.')),
     Row("GEOMETRY_UNSTATED", "code", tier=3, ambiguity=3,
         evidence=("warning; fires on every fit whose Geometry.kind is 'unstated', the default "
-                  "of a hand-built Geometry (WP-2015). Under it no displacement, transparency, "
+                  "of a hand-built Geometry (WP-2015) and what a .prm, or a .instprm with no "
+                  "Diff-type, reads as (ruled 2026-12-22, WP-2006). Under it no displacement, transparency, "
                   "capillary offset or absorption is applied or freed, and on a Bragg-Brentano "
                   "pattern a displacement fitted as a zero leaves a tan-theta remainder the "
                   "cell absorbs (measured, WP-2015: NIST SRM 660c's cell 70 ppm above its reference "
                   "with the displacement held, 12 ppm below with it freed in place of the zero; issue #1233). TOPAS applies "
                   "no geometry correction unless a macro names it (Technical Reference v9 "
-                  "§ 1.3); GSAS-II 5.8.4 always picks a geometry (GSASIIfiles.py:509-519)"),
+                  "§ 1.3); GSAS-II 5.8.4 always picks a geometry (GSASIIfiles.py:509-519), "
+                  "by wavelength count where a file states none (:252-261, :418-420)"),
         grounds=("The geometry is a fact about the caller's instrument, outside the pattern; "
                  "with none stated nothing geometry-specific is acted on, and the user is "
                  "told to state it as a warning/notification (B9, ruled 2026-10-19)."),
@@ -1579,19 +1581,6 @@ ROWS: tuple[Row, ...] = (
                   '(tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state, '
                   'which also writes the silent case)'),
         grounds='The format has no items for them.'),
-    Row("GSAS2_INSTPRM_GEOMETRY_ASSUMED", "code", tier=2, ambiguity=3,
-        evidence=('read the site at instrument_profile.py:1605 and :1497-1503: with no Diff-type '
-                  'the geometry is Debye-Scherrer for one wavelength and Bragg-Brentano for a '
-                  "doublet, GSAS-II's own rule: 'a single-wavelength file will set "
-                  "Debye-Scherrer mode and dual wavelength will set Bragg-Brentano' "
-                  '(GSASIIfiles.ReadInstprm docstring, GSAS-II 5.8.4); '
-                  'tests/test_gsas2_instprm.py::test_a_stated_geometry_is_read_rather_than_assumed '
-                  'is the other arm'),
-        grounds="The program's documented fallback is the one applied.",
-        response='warning',
-        responds=("set geometry.kind to the instrument's real geometry before quoting a cell, an "
-                  'ADP or a phase fraction, since the geometry decides the displacement and '
-                  'absorption corrections')),
     Row("GSAS2_INSTPRM_VALUE_DEFAULTED", "code", tier=1, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1587: fires when an item the format '
                   "declares (INSTPRM_CW_SINGLE or _DOUBLET, GSAS-II's own key list) is absent "
@@ -1846,23 +1835,13 @@ ROWS: tuple[Row, ...] = (
         responds='nothing, unless a named field was meant to change the profile'),
     Row("GSAS_PRM_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=('read the site in instrument_profile.from_instrument: since WP-2006 Ruling 9 it fires '
-                  'only where the instrument loses something, a geometry field away from what '
-                  'read_gsas_prm gives back by wavelength count (_unwritten_geometry), a '
+                  'only where the instrument loses something, a geometry field away from the '
+                  'unstated geometry read_gsas_prm gives back (_unwritten_geometry), a '
                   'non-TCHZ shape, an extra component or a refine flag; what no .prm states is '
                   'in the docstring and the help entry '
                   '(tests/test_gsas_prm.py::test_the_written_file_says_what_it_could_not_state, '
                   'which also writes the silent case)'),
         grounds='The format has no records for them.'),
-    Row("GSAS_PRM_GEOMETRY_ASSUMED", "code", tier=2, ambiguity=3,
-        evidence=('read the site in instrument_profile.read_gsas_prm: a .prm states no geometry, '
-                  'so a PXCR doublet is Bragg-Brentano at BRAGG_BRENTANO_RADIUS_MM and one '
-                  "wavelength Debye-Scherrer, GSAS-II's rule for the same file "
-                  '(GSASIIfiles.py:252-261, 5.8.4, read 2026-12-12) and the .instprm sibling '
-                  "GSAS2_INSTPRM_GEOMETRY_ASSUMED's; fires on every read, the warning kept by "
-                  'WP-2006 Ruling 22 '
-                  '(tests/test_gsas_prm.py::test_the_geometry_is_chosen_rather_than_read_and_says_so)'),
-        grounds=("The program's own fallback for the same file is the one applied, and the "
-                 'warning says which.')),
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:690 and :543: with several type-3 '
                   "profile sets and none named, set 1 is read, 'as GSAS-II's importer reads it' "
@@ -2776,16 +2755,33 @@ ROWS: tuple[Row, ...] = (
         responds=("hold an ADP or scale back as less certain while the background peak is "
                   "as wide as the fitted range; use the peak or extra Chebyshev terms, "
                   "not both")),
+    Row("RECIPE_BACKGROUND_HELD_AT_ZERO", "code", tier=2, ambiguity=3,
+        evidence=('read the site at io.recipe._read_background: fires only for a recipe stating a '
+                  'Chebyshev term count, no coefficients and no refinement '
+                  '(tests/test_recipe.py::'
+                  'test_a_background_with_a_count_and_nothing_else_is_held_at_zero_and_warns). '
+                  "GSAS-II's scripting setter fills terms stated only by their count with 0.0 "
+                  '(GSASIIscriptable.py:4148-4156, 5.8.4). A real background left out is taken up '
+                  'by the scale and the ADPs, the coupling WP-1055 measured from the other side. '
+                  'The alternative, a refusal, would reject a file main read before 1.15'),
+        grounds=("Whether the pattern's background was already subtracted is a fact outside the "
+                 'file, so the recipe is read as it stands and the cost is stated.'),
+        response='warning',
+        responds=('state the coefficients or refine the background before quoting a fraction, an '
+                  'ADP or an occupancy, unless the background was already subtracted')),
     Row("RECIPE_BACKGROUND_RESEEDED", "code", tier=1, ambiguity=1,
         evidence=('read the site at io.recipe._read_background: since WP-2006 Ruling 21 a stated '
                   'coefficient list is carried, restated on rietx\'s fitted range '
                   '(_carry_chebyshev; GSAS-II 5.8.4 chebyschev-1 is the same T_n basis, its range '
                   'ending at x[searchsorted(x, hi)]), and this code fires only for a recipe '
-                  'stating a term count and no coefficients, where nothing is there to carry '
+                  'stating a term count, its refinement and no coefficients, where nothing is '
+                  'there to carry; the held shape is RECIPE_BACKGROUND_HELD_AT_ZERO '
                   '(tests/test_recipe.py::test_a_carried_background_is_gsas_ii_s_own_curve: '
                   '0.0056 counts against GSAS-II\'s y_bkg; '
                   '::test_a_background_stating_only_its_count_starts_at_zero)'),
-        grounds='The recipe states no value, so zero, the linear model\'s identity, is forced.'),
+        grounds='The recipe states no value, so zero, the linear model\'s identity, is forced.',
+        response='info',
+        responds='nothing, the terms refine from zero'),
     Row("RECIPE_BOUND_HONOURED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:266: fires when a recipe states min or max for a '
                   "parameter and the refinement applies them as bounds (scaled to rietx's unit); "
@@ -10283,9 +10279,6 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS2_GPX_TEXTURE_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read gsas2.py:1578: for the warning level only, 'declare a texture yourself "
                   "and refine it from zero'; zero is no texture, the neutral start")),
-    Row("GSAS2_INSTPRM_GEOMETRY_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('read instrument_profile.py:1605: set geometry.kind, carrying axial_sl and '
-                  'axial_hl first because a fresh Geometry starts at 0; a stated call sequence')),
     Row("GSAS_BANK_COMMENTED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('advises checking that the bank was not commented out on purpose '
                   '(gsas.py:452-455); names no action and ranks no reading, so no dissenter is '
@@ -10300,10 +10293,6 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS_EXP_SCALE_NOT_COMPARABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read gsas.py:1647: 'Refine the scale before you trust it', the same "
                   'arithmetic fact as the gpx row; independent of the seed value')),
-    Row("GSAS_PRM_GEOMETRY_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=('read instrument_profile.py:707: set the geometry yourself for a flat-plate '
-                  'calibration, carrying geometry.axial_sl and axial_hl over first; ranks no '
-                  'geometry')),
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read instrument_profile.py:690: 'Name the set with read_gsas_prm(..., "
                   "profile_set=N)', the argument that overrides the default")),
@@ -10593,6 +10582,9 @@ ROWS: tuple[Row, ...] = (
         evidence=('says to drop the option or run identify_format to see which reader claimed '
                   'the file; both are the arithmetic remedy for an option the format does not '
                   'take (base.py:289-290)')),
+    Row("RECIPE_BACKGROUND_HELD_AT_ZERO.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("names the recipe's own two fields that supply a background, and the one case "
+                  'where zero is right; ranks neither')),
     Row("RECIPE_BACKGROUND_PEAK_DEGENERATE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read recipe.py:1010: 'Use a background peak or extra Chebyshev terms, not "
                   "both', HumpComponent's own stated rule; it picks neither")),
@@ -11396,7 +11388,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "GSAS_FIELD_OVERFLOW",
     "GSAS_IPARM_PROFILE_DECLINED",
     "GSAS_PRM_FIELD_NOT_WRITTEN",
-    "GSAS_PRM_GEOMETRY_ASSUMED",
     "HARMONIC_ABSENT",
     "HARMONIC_FRACTION",
     "HIGH_CORRELATION",
@@ -11471,7 +11462,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "QPA_FRACTION_RANGE",
     "QPA_UNAVAILABLE",
     "RAS_ATTENUATOR_PRESENT",
-    "RECIPE_BACKGROUND_RESEEDED",
     "RECIPE_FLAG_DROPPED",
     "RECIPE_NOTHING_REFINED",
     "RECIPE_SCHEMA_UNTESTED",

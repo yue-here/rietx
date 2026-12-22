@@ -958,12 +958,25 @@ def _read_background(payload: dict, pattern: PatternData,
         vary = bool(cheb.get("refine_flag", False))
         instrument.background = BackgroundChebyshev.with_terms(n, vary=vary)
         values = cheb.get("coefficients")
-        if values is None:
+        if values is None and not vary:
+            diags.append(Diagnostic(
+                level="warning", code="RECIPE_BACKGROUND_HELD_AT_ZERO",
+                message=(
+                    f"The recipe states {n} Chebyshev background terms, no "
+                    f"coefficients and no refinement, so the background is held "
+                    f"at zero. The phase scale and Biso absorb any real "
+                    f"background."),
+                suggestion=(
+                    "State the coefficients, or set the background's "
+                    "refine_flag. Where the background was already subtracted, "
+                    "zero is right."),
+                where=["instrument.background.*"], value=float(n)))
+        elif values is None:
             diags.append(Diagnostic(
                 level="info", code="RECIPE_BACKGROUND_RESEEDED",
                 message=(
                     f"The recipe states {n} Chebyshev terms and no "
-                    f"coefficients. Their values start at zero."),
+                    f"coefficients. Their values start at zero and refine."),
                 where=["instrument.background"], value=float(n)))
         else:
             carried = _carry_chebyshev(values, n, pattern, limits)

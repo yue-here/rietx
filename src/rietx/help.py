@@ -3097,13 +3097,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GEOMETRY_UNSTATED": HelpEntry(
         title="The instrument states no geometry",
         description=(
-            "The instrument was built without saying whether it is a flat plate in "
-            "reflection, a flat plate in transmission or a capillary. Each geometry has "
+            "The instrument does not say whether it is a flat plate in reflection, a "
+            "flat plate in transmission or a capillary. It was built that way, or read "
+            "from a GSAS file that states no geometry. Each geometry has "
             "its own peak-position errors and its own absorption, so with none stated "
             "the fit applied and refined none of them, and the default plan freed "
             "nothing a geometry would add. An unmodelled specimen displacement on a "
-            "flat plate moves the cell. Set the geometry, or build the instrument with "
-            "one of the three presets."
+            "flat plate moves the cell. Set the geometry's kind on the instrument you "
+            "have, which keeps the axial divergence a file gave, or build the instrument "
+            "with one of the three presets."
         ),
     ),
     "GSAS2_CIF_DEUTERIUM_AS_D": HelpEntry(
@@ -3305,16 +3307,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "extra component or a refine flag. The message names each. Reading the file "
             "back gives a frozen instrument without them, so keep your own copy of the "
             "full one. No such file holds the background, so that is never named."
-        ),
-    ),
-    "GSAS2_INSTPRM_GEOMETRY_ASSUMED": HelpEntry(
-        title="The file states no diffractometer geometry",
-        description=(
-            "The file has no `Diff-type` item, so the geometry was not read. The reader "
-            "applied GSAS-II's own fallback. A stated doublet gives Bragg-Brentano and "
-            "anything else gives Debye-Scherrer. The two use different position and "
-            "absorption corrections, so set the geometry yourself if you know the "
-            "diffractometer."
         ),
     ),
     "GSAS2_INSTPRM_VALUE_DEFAULTED": HelpEntry(
@@ -3530,20 +3522,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "value away from what reading the file back gives (the kind, the specimen "
             "displacement, transparency or absorption), a Voigt peak shape, an extra "
             "component or a refine flag. The message names each. Reading the file back "
-            "takes the geometry from the wavelength count, as GSAS-II does, with every "
-            "refine flag off. Keep your own copy of the full instrument."
-        ),
-    ),
-    "GSAS_PRM_GEOMETRY_ASSUMED": HelpEntry(
-        title="The .prm file states no geometry",
-        description=(
-            "A GSAS .prm file does not say whether the diffractometer is Bragg-Brentano "
-            "or Debye-Scherrer. The reader applied GSAS-II's own rule: one wavelength is "
-            "Debye-Scherrer, and a Kα doublet is Bragg-Brentano at the preset's "
-            "goniometer radius. The position and absorption corrections differ between "
-            "the two, so an instrument of the other geometry read this way is modelled "
-            "wrongly. Set the geometry yourself, and carry over the axial divergence "
-            "values that the file did state."
+            "gives an instrument that states no geometry, with every refine flag off. "
+            "Keep your own copy of the full instrument."
         ),
     ),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": HelpEntry(
@@ -5006,11 +4986,23 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "peak or extra polynomial terms, not both."
         ),
     ),
+    "RECIPE_BACKGROUND_HELD_AT_ZERO": HelpEntry(
+        title="The background is held at zero",
+        description=(
+            "The recipe states how many Chebyshev terms its background has, gives no "
+            "coefficients and does not refine them, so the fit has no background. If the "
+            "pattern has one, the phase scale and the displacement parameters absorb "
+            "part of it and come out wrong. State the coefficients, or set the "
+            "background's refine flag. Zero is right for a pattern whose background was "
+            "already subtracted."
+        ),
+    ),
     "RECIPE_BACKGROUND_RESEEDED": HelpEntry(
         title="Background coefficients restart from zero",
         description=(
-            "The recipe states how many Chebyshev terms its background has and no "
-            "coefficients, so the coefficients start at zero. Where a recipe states "
+            "The recipe states how many Chebyshev terms its background has, refines them "
+            "and gives no coefficients, so they start at zero and refine. Where a recipe "
+            "states "
             "them, they are carried: GSAS-II's chebyschev-1 basis is this package's, "
             "and the coefficients are restated on this package's fitted range so the "
             "curve is the same."

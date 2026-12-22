@@ -81,18 +81,17 @@ for note in notes:
 ```
 
 ```text
-debye_scherrer 0.413909
+unstated 0.413909
 GSAS_PRM_FIELD_DROPPED
 GSAS_PRM_FIELD_DROPPED
-GSAS_PRM_GEOMETRY_ASSUMED
 ```
 
 ### Reading a .prm
 
 The reader takes one bank of two histogram types, each with GSAS profile function 3:
 
-- `HTYPE PXCR`, constant-wavelength X-ray, read onto `Instrument.debye_scherrer`;
-- `HTYPE PNCR`, constant-wavelength neutron, read onto `Instrument.constant_wavelength_neutron` at the file's `LAM1`.
+- `HTYPE PXCR`, constant-wavelength X-ray, read onto a `Source`;
+- `HTYPE PNCR`, constant-wavelength neutron, read onto a `NeutronSource` at the file's `LAM1`.
 
 Every record is read by column, in the columns the GSAS manual gives.
 The coefficients convert as follows.
@@ -129,11 +128,17 @@ A negative `GW` or `LX` is still refused, since zero is the width's own floor.
 [`GSAS_PRM_FIELD_DROPPED`](diagnostics-files.md#gsas_prm_field_dropped) names, once per record, the fields dropped at their identity value: `IPOLA`, the refine flags and `IDAMP` on `ICONS`, `GP` and the coefficients past position 8 on `PRCF`, and the ignored `IRAD` and `ITYP` records.
 
 A `.prm` states no geometry, and `HTYPE PXCR` covers both Bragg-Brentano and Debye-Scherrer.
-The reader applies GSAS-II's own rule for such a file: one wavelength is `debye_scherrer`, and a Kα doublet is `bragg_brentano` at the preset's goniometer radius, 217.5 mm.
-It always reports [`GSAS_PRM_GEOMETRY_ASSUMED`](diagnostics-files.md#gsas_prm_geometry_assumed).
-For an instrument of the other geometry, set it yourself and copy `axial_sl` and `axial_hl` across first.
+So the instrument comes back with `geometry.kind` at `"unstated"`.
+A fit on it applies no displacement, transparency, capillary offset or absorption correction, and warns [`GEOMETRY_UNSTATED`](diagnostics-refinement.md#geometry_unstated).
+State the geometry on the instrument you read:
+
+```python
+instrument.geometry.kind = "debye_scherrer"     # a capillary, as at 11-BM
+```
+
+For a flat plate in reflection, set `geometry.goniometer_radius_mm` first and then `geometry.kind = "bragg_brentano"`.
+Setting the kind keeps the `S/L` and `H/L` the file gave.
 A new `Geometry` starts both at 0, an instrument with no axial divergence.
-The geometry matters beyond bookkeeping: `Geometry.kind` selects the position correction, and the two geometries' absorption corrections have different off states.
 
 A GSAS `.LST` refinement output has no reader.
 A GSAS `.EXP`, a TOPAS `.inp` and a FullProf `.pcr` are whole refinements, read by `read_project_model` ([How to read another program's files](../guides/foreign.md)).
@@ -145,7 +150,7 @@ A GSAS `.EXP`, a TOPAS `.inp` and a FullProf `.pcr` are whole refinements, read 
 The file is written in latin-1, the encoding the reader decodes.
 
 The refine flags are not written, and the `PRCF` header's flag columns are left blank, as a real calibration file leaves them.
-No `.prm` states the geometry beyond `S/L` and `H/L`, and reading one back takes the geometry from the wavelength count.
+No `.prm` states the geometry beyond `S/L` and `H/L`, and reading one back gives an unstated geometry.
 [`GSAS_PRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas_prm_field_not_written) names what this instrument loses by that: a geometry value that would read back different, a true-Voigt peak shape, an extra component or a refine flag.
 [`GSAS_PRM_VALUE_NARROWED`](diagnostics-files.md#gsas_prm_value_narrowed) names values cut to fit their column, since a `.prm` is read by column.
 
@@ -215,7 +220,9 @@ The reader dispatches on the file's `Type` line.
 
 `SH/L` is GSAS-II's combined (S+H)/L.
 An even split is the only reading one number admits, and [`GSAS2_INSTPRM_CONVENTION_ASSUMED`](diagnostics-files.md#gsas2_instprm_convention_assumed) reports it.
-A file stating no `Diff-type` takes GSAS-II's own fallback: Bragg-Brentano for a stated doublet, Debye-Scherrer otherwise, reported as [`GSAS2_INSTPRM_GEOMETRY_ASSUMED`](diagnostics-files.md#gsas2_instprm_geometry_assumed).
+A file stating no `Diff-type` comes back with `geometry.kind` at `"unstated"`, as a `.prm` does, and a fit on it warns [`GEOMETRY_UNSTATED`](diagnostics-refinement.md#geometry_unstated).
+Set `geometry.kind` before you fit or write the instrument.
+GSAS-II picks one instead: Bragg-Brentano for a doublet, Debye-Scherrer otherwise.
 A value outside the default range of a width widens that range rather than being clipped.
 A `W` below the floor the Gaussian width is clamped at is read onto the floor ([Peak width](instrument.md#peak-width)).
 
@@ -252,7 +259,7 @@ No round trip through this package can show that floor.
 An `.instprm` has no items for the background, the absorption, the displacement or the transparency.
 [`GSAS2_INSTPRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas2_instprm_field_not_written) names what this instrument loses by that: an absorption, displacement or transparency away from what reading back gives, a peak shape or extra components the format cannot state, or a refine flag.
 
-Refused by name: a `flat_plate_transmission` geometry, which `Diff-type` cannot name; more than two emission lines; a harmonic on a neutron source; a time-of-flight bank; and a non-finite value.
+Refused by name: a `flat_plate_transmission` geometry, which `Diff-type` cannot name; an unstated geometry, which GSAS-II would fill in by its wavelength rule; more than two emission lines; a harmonic on a neutron source; a time-of-flight bank; and a non-finite value.
 A value `read_gsas2_instprm` refuses is refused too, so that every file written reads back: a negative `profile.w` or `profile.x`, an `x` and `y` whose Lorentzian width is negative anywhere below 2θ = 180° (as [for a `.prm`](#writing-a-prm)), an X-ray polarisation outside 0 to 1, a negative weight on the second line, and a negative `axial_sl + axial_hl`.
 
 The structure half of what GSAS-II imports is a phase CIF from `write_gsas2_phase_cif`.

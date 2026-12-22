@@ -591,7 +591,34 @@ def test_a_background_stating_only_its_count_starts_at_zero(lab6_doc):
     del doc["payload"]["background"]["chebyshev"]["coefficients"]
     recipe = read_recipe(doc)
     assert all(c.value == 0.0 for c in recipe.instrument.background.coefficients)
-    assert "RECIPE_BACKGROUND_RESEEDED" in _codes(recipe)
+    (row,) = [d for d in recipe.diagnostics if d.code == "RECIPE_BACKGROUND_RESEEDED"]
+    assert row.level == "info"
+    assert "RECIPE_BACKGROUND_HELD_AT_ZERO" not in _codes(recipe)
+
+
+@pytest.mark.parametrize("flag", [False, None])
+def test_a_background_with_a_count_and_nothing_else_is_held_at_zero_and_warns(
+        lab6_doc, flag):
+    """No coefficients and no refinement: the recipe is read, and what it asks
+    for costs the scale and Biso, so it warns (WP-2006 § Rulings 21, settled
+    2026-12-22)."""
+    doc = _edit(lab6_doc)
+    cheb = doc["payload"]["background"]["chebyshev"]
+    del cheb["coefficients"]
+    if flag is None:
+        del cheb["refine_flag"]
+    else:
+        cheb["refine_flag"] = flag
+    recipe = read_recipe(doc)
+    coefficients = recipe.instrument.background.coefficients
+    assert len(coefficients) == cheb["num_coefficients"]
+    assert all(c.value == 0.0 and not c.vary for c in coefficients)
+    (row,) = [d for d in recipe.diagnostics
+              if d.code == "RECIPE_BACKGROUND_HELD_AT_ZERO"]
+    assert row.level == "warning"
+    assert "scale and Biso" in row.message
+    assert "coefficients" in row.suggestion and "refine_flag" in row.suggestion
+    assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(recipe)
 
 
 def test_a_background_stating_two_term_counts_is_refused(lab6_doc):
