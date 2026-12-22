@@ -1490,6 +1490,77 @@ def _supercell(parent, candidate, *, species, ions, magnitude, nuclear_group,
         magnitude=magnitude, nuclear_group="magnetic"), "magnetic")
 
 
+def _trial_refinement(structure, instrument, ties=None, hold=()):
+    """The refinement one trial fit runs: ``structure`` with its holds and ties."""
+    from ..refine import Refinement
+
+    ref = Refinement(structure, instrument.model_copy(deep=True))
+    # a trial, so no automatic profile interval either (WP-2002): ``_fit``
+    # cannot tell the winner's fit from the rest, and each interval costs
+    # 20-32 refits an angle left out of the covariance
+    ref._auto_intervals = False
+    if hold:
+        ref.hold(list(hold))
+    for target, source, scale, offset in (ties or ()):
+        ref.tie(target, source, scale=scale, offset=offset)
+    return ref
+
+
+def _class_ties(structure, zero: bool, extra_ties=()):
+    """The ties one class's trial carries: anti-centring at k ≠ 0, then the caller's."""
+    ties = None if zero else anti_translation_ties(structure.phases[0], 0)
+    if extra_ties:
+        ties = list(ties or ()) + list(extra_ties)
+    return ties
+
+
+def _plan_fits_a_moment(structure, instrument, plan, zero: bool,
+                        extra_ties=()) -> bool:
+    """Whether ``plan`` leaves any moment row of one class free at its end.
+
+    Asked of the parameter table the trial would run on, ties and holds
+    included, so the answer is what the stages do and not how they are
+    spelled: a glob that matches nothing here, a ``turn_off`` after the
+    moment stage, a moment tied to a row the plan frees.
+    """
+    ref = _trial_refinement(structure, instrument,
+                            _class_ties(structure, zero, extra_ties),
+                            _CELL_HOLD if extra_ties else ())
+    table = ref._table_for(structure)
+    table.set_vary(["*"], False)
+    table.set_vary(sorted(ref._plan_frees(plan)), True)
+    return any(_moments.MOMENT_DOF_PATH.match(path)
+               for path in table.moving_paths)
+
+
+def _refuse_untestable_plan(fits: dict[tuple, bool],
+                            names: dict[tuple, str]) -> None:
+    """Refuse a caller's ``plan=`` that fits no moment in some class.
+
+    ``fits`` is :func:`_plan_fits_a_moment` per class.  A class whose moments
+    stay at their starting values is never tested, so it cannot win, and its
+    ΔBIC compares a guess with the other classes' fits.
+    """
+    held = [key for key, free in fits.items() if not free]
+    if not held:
+        return
+    glob = "phases.*.atoms.*.moment.dof*"
+    if len(held) == len(fits):
+        raise ValueError(
+            f"solve_magnetic(): plan= leaves no moment free at its end in any "
+            f"of the {len(fits)} candidate class(es), so no moment would be "
+            f"fitted and nothing could be tested. Name {glob} in a stage's "
+            f"turn_on, with no later turn_off that matches it, or leave plan= "
+            f"out for the built-in stages.")
+    raise ValueError(
+        f"solve_magnetic(): plan= leaves no moment free at its end in "
+        f"{len(held)} of the {len(fits)} candidate classes: "
+        f"{', '.join(names[key] for key in held)}. They would be ranked at "
+        f"their starting moments against classes whose moments are fitted. "
+        f"{glob} in a stage's turn_on, with no later turn_off that matches it, "
+        f"frees the moments of every class.")
+
+
 def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
     """One trial fit, with the anti-centring ties applied before anything moves.
 
@@ -1505,17 +1576,7 @@ def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
     (``Refinement.hold``): a plan's own spelling of one cannot free it, the
     continuation fits included.
     """
-    from ..refine import Refinement
-
-    ref = Refinement(structure, instrument.model_copy(deep=True))
-    # a trial, so no automatic profile interval either (WP-2002): ``_fit``
-    # cannot tell the winner's fit from the rest, and each interval costs
-    # 20-32 refits an angle left out of the covariance
-    ref._auto_intervals = False
-    if hold:
-        ref.hold(list(hold))
-    for target, source, scale, offset in (ties or ()):
-        ref.tie(target, source, scale=scale, offset=offset)
+    ref = _trial_refinement(structure, instrument, ties, hold)
     # ``telemetry=False`` on every fit here: a fit whose result the package
     # discards (the reference, the losing starts, each continuation, every
     # audit refit) is a trial, not a run, and ``_fit`` cannot tell the
@@ -1697,9 +1758,7 @@ def _starts(child_structure, instrument, data, plan, zero: bool,
 
     A single-site class has one start, because there is nothing to hold out.
     """
-    ties = None if zero else anti_translation_ties(child_structure.phases[0], 0)
-    if extra_ties:
-        ties = list(ties or ()) + list(extra_ties)
+    ties = _class_ties(child_structure, zero, extra_ties)
     hold = _CELL_HOLD if extra_ties else ()
     out = [("flat", *_fit(child_structure, instrument, data, plan, ties,
                           limits, hold))]
@@ -1707,10 +1766,7 @@ def _starts(child_structure, instrument, data, plan, zero: bool,
         return out
     for keep in owners:
         reduced = _keep_only(child_structure, owners, keep)
-        cut_ties = (None if zero
-                    else anti_translation_ties(reduced.phases[0], 0))
-        if extra_ties:
-            cut_ties = list(cut_ties or ()) + list(extra_ties)
+        cut_ties = _class_ties(reduced, zero, extra_ties)
         leg, _first = _fit(reduced, instrument, data, plan, cut_ties, limits, hold)
         released = _release(leg.fitted_structure, child_structure)
         out.append((f"{keep} only, then released",
@@ -2260,16 +2316,11 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
                         for t in refined for m in t.moments]
             untested = verdicts.count(None)
             if untested and untested == len(verdicts):
-                freed = any(t.n_moment_parameters for t in refined)
-                why = ("" if freed else
-                       ": the plan freed no moment, so each kept its starting "
-                       "value; add a stage that frees "
-                       "phases.*.atoms.*.moment.dof*")
-                return (tuple(ordered), (), "nothing to solve",
+                return (tuple(ordered), (), "abstained",
                         f"{len(refined)} candidate(s) refined and none was put "
                         f"to the support test, because the number it judges "
                         f"(the modulus, or a degenerate pair's quadrature "
-                        f"sum) has no esd in any of them{why}. This is not a "
+                        f"sum) has no esd in any of them. This is not a "
                         f"result about the specimen{stopped}")
             if untested:
                 return (tuple(ordered), (), "nothing to solve",
@@ -2386,7 +2437,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
     ``plan`` overrides :data:`SOLVE_STAGE_PATHS` for both the trials and the
     nuclear reference; pass one whose stages differ only by the moment paths,
-    or ΔBIC stops meaning what it says.  Without one, the trials and the
+    or ΔBIC stops meaning what it says.  A plan that leaves no moment free at
+    its end in some candidate class is refused before any fit, since that class
+    could not be tested: ``phases.*.atoms.*.moment.dof*`` frees every class's.
+    Without one, the trials and the
     reference run no closing stage, and the winner then runs one
     (:func:`_close`), so its moments and their esds are measured on peaks with
     their tails; a caller's plan keeps its own ``closing_window_tol`` for every
@@ -2413,9 +2467,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     — see :data:`SOLVE_K_TIE_DELTA_BIC`.  Every k actually tried is reported
     in :attr:`MagneticSolution.k_trials`, whether it won or not.
 
-    Refuses by name on a non-neutron pattern.  Everything else — no
-    unexplained intensity, no candidate k, a tie at the top — is *reported*,
-    which is the 1043/1301 rule this workflow inherits: a determination stage
+    Refuses by name on a non-neutron pattern and on a ``plan`` that fits no
+    moment in some class.  Everything else — no unexplained intensity, no
+    candidate k, a tie at the top — is *reported*, which is the 1043/1301 rule this workflow inherits: a determination stage
     returns a ranked list with a stated criterion and an abstention reason,
     never a confident wrong singleton.
     """
@@ -2695,6 +2749,89 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                                int(res.statistics.n_points))
         return references[key]
 
+    #: (k, class index) → the class's structure and extra ties, or the
+    #: exception that says why it cannot be stated: built once, for the plan
+    #: check and for the trial
+    statements: dict[tuple, tuple | Exception] = {}
+
+    def stated(kk, index, candidate) -> tuple:
+        if (kk, index) not in statements:
+            try:
+                statements[(kk, index)] = state_class(kk, index, candidate)
+            except Exception as exc:      # noqa: BLE001 - raised again below
+                statements[(kk, index)] = exc
+        found = statements[(kk, index)]
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    def state_class(kk, index, candidate) -> tuple:
+        """One class as a refinable structure, with the ties it adds."""
+        extra = ()
+        if all(c == 0 for c in kk):
+            child = _state_k0(parent, candidate, magnetic, magnitude,
+                              g_map)
+            if child is None:
+                raise ValueError(
+                    f"{candidate.bns_number} forbids a moment on every "
+                    f"named site: its allowed subspace there is empty")
+            child_structure = Structure(phases=[child])
+        else:
+            statement, used = _supercell(
+                parent, candidate,
+                species=[parent.atoms[j].label for j, _l, _i in magnetic],
+                ions={parent.atoms[j].label: key
+                      for j, _l, key in magnetic},
+                g={parent.atoms[j].label: g_map.get(label)
+                   for j, label, _i in magnetic},
+                magnitude=magnitude, nuclear_group=nuclear_group)
+            if used != nuclear_group:
+                caveats.append(
+                    f"class {index}: the parent's own group is not a group "
+                    f"of the magnetic cell (k lowers the crystal class), so "
+                    f"the child phase is stated under the magnetic group's "
+                    f"nuclear part instead — nuclear_group={used!r}. Its "
+                    f"asymmetric unit is larger than the parent's and its "
+                    f"coordinates are correspondingly less constrained; "
+                    f"they are held here, as they must be")
+            child_structure = Structure(phases=[statement.phase])
+            if tie_to_parent:
+                extra = _parent_site_ties(statement)
+                if not tied_note:
+                    tied_note.append(Diagnostic(
+                        level="info", code="SOLVE_B_TIED_PER_PARENT_SITE",
+                        message=(
+                            "tie_to_parent: a k != 0 trial holds the "
+                            "child cell at the parent-derived cell and "
+                            "ties the child Biso of one parent atom to "
+                            "one another, in the trial and in its "
+                            "nuclear reference. Coordinates stay held "
+                            "as before.")))
+        return child_structure, extra
+
+    fits_moment: dict[tuple, bool] = {}
+    class_names: dict[tuple, str] = {}
+
+    def read_plan_at(kk, classes) -> bool:
+        """Record in ``fits_moment`` whether the plan fits a moment in each
+        class of this k, for :func:`_refuse_untestable_plan`.  Returns whether
+        any class of it can be stated."""
+        zero = all(c == 0 for c in kk)
+        at = "" if zero else " at k = (" + ", ".join(str(c) for c in kk) + ")"
+        found = False
+        for index, (_members, candidate, _site) in enumerate(classes):
+            try:
+                child_structure, extra = stated(kk, index, candidate)
+            except Exception:     # noqa: BLE001 - run_k reports the refusal
+                continue
+            found = True
+            class_names[(kk, index)] = (
+                f"class {index} ({candidate.bns_number} {candidate.label}){at}")
+            fits_moment[(kk, index)] = _plan_fits_a_moment(
+                child_structure, instrument,
+                _without_cell(plan) if extra else plan, zero, extra)
+        return found
+
     def run_k(kk, sets, classes):
         """Every class of one k, refined.  Returns the trials, in class order."""
         zero = all(c == 0 for c in kk)
@@ -2702,47 +2839,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         for index, (members, representative, site_label) in enumerate(classes):
             candidate = representative
             drift = None
-            extra = ()
             try:
-                if zero:
-                    child = _state_k0(parent, candidate, magnetic, magnitude,
-                                      g_map)
-                    if child is None:
-                        raise ValueError(
-                            f"{candidate.bns_number} forbids a moment on every "
-                            f"named site: its allowed subspace there is empty")
-                    child_structure = Structure(phases=[child])
-                else:
-                    statement, used = _supercell(
-                        parent, candidate,
-                        species=[parent.atoms[j].label for j, _l, _i in magnetic],
-                        ions={parent.atoms[j].label: key
-                              for j, _l, key in magnetic},
-                        g={parent.atoms[j].label: g_map.get(label)
-                           for j, label, _i in magnetic},
-                        magnitude=magnitude, nuclear_group=nuclear_group)
-                    if used != nuclear_group:
-                        caveats.append(
-                            f"class {index}: the parent's own group is not a group "
-                            f"of the magnetic cell (k lowers the crystal class), so "
-                            f"the child phase is stated under the magnetic group's "
-                            f"nuclear part instead — nuclear_group={used!r}. Its "
-                            f"asymmetric unit is larger than the parent's and its "
-                            f"coordinates are correspondingly less constrained; "
-                            f"they are held here, as they must be")
-                    child_structure = Structure(phases=[statement.phase])
-                    if tie_to_parent:
-                        extra = _parent_site_ties(statement)
-                        if not tied_note:
-                            tied_note.append(Diagnostic(
-                                level="info", code="SOLVE_B_TIED_PER_PARENT_SITE",
-                                message=(
-                                    "tie_to_parent: a k != 0 trial holds the "
-                                    "child cell at the parent-derived cell and "
-                                    "ties the child Biso of one parent atom to "
-                                    "one another, in the trial and in its "
-                                    "nuclear reference. Coordinates stay held "
-                                    "as before.")))
+                child_structure, extra = stated(kk, index, candidate)
                 trial_plan = _without_cell(plan) if extra else plan
                 reference_of[(kk, index)] = reference_for(child_structure, extra)
                 chi2_ref, p_ref = reference_of[(kk, index)][:2]
@@ -2876,6 +2974,21 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
         return trials
 
+    checked: set[tuple] = set()
+    if not package_plan:
+        # before any fit, over the k's the walk below reaches when every class
+        # that can be stated also refines
+        last, n_tried = None, 0
+        for k_try, _sets_try, classes_try in enumerated:
+            if last is not None and (
+                    n_tried >= max(1, k_trials) or not _within_k_offset_margin(
+                        satellite_score, last, k_try)):
+                break
+            checked.add(k_try)
+            last = k_try if read_plan_at(k_try, classes_try) else None
+            n_tried += last is not None
+        _refuse_untestable_plan(fits_moment, class_names)
+
     # **The ranked list is walked, not just its head.**  WP-1326 publishes a
     # ranked candidate set and its top row is a hypothesis, not an answer.  A k
     # whose classes cannot be *stated* as refinable models has not been tested
@@ -2905,6 +3018,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 "k = (" + ", ".join(str(c) for c in kk) + "): every candidate "
                 "class refused to be stated as a refinable model")
         kk, sets, classes = k_next, sets_next, classes_next
+        if not package_plan and kk not in checked:
+            # reached only because every fit of an earlier k raised
+            read_plan_at(kk, classes)
+            _refuse_untestable_plan(fits_moment, class_names)
         trials = run_k(kk, sets, classes)
         k_runs.append((kk, trials))
     if skipped:

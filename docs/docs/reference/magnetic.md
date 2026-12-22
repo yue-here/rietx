@@ -353,7 +353,7 @@ solution.write_magcifs("candidates/")
 | `top_k`, `k_trials`, `k_tie_width` | 3, 2, 10.0 | how many ranked k to carry, how many to refine in full, and the ΔBIC gap below which two k are not separated |
 | `d_min` | 1.5 Å | the d limit the equivalence classes are a statement about |
 | `magnitude` | 2.0 μ<sub>B</sub> | the seed modulus |
-| `plan` | three stages, `moduli`, `moment` and `all` (`rietx.strategy.magnetic.SOLVE_STAGE_NAMES`) | the stages for every trial and the nuclear reference; they must differ only by the moment paths |
+| `plan` | three stages, `moduli`, `moment` and `all` (`rietx.strategy.magnetic.SOLVE_STAGE_NAMES`) | the stages for every trial and the nuclear reference; they must differ only by the moment paths, and leave a moment free at their end in every candidate class |
 | `tie_width` | 6.0 | the ΔBIC gap below which two classes are tied |
 | `generator` | `zone_boundary_candidates` | the candidate k set |
 | `nuclear_group` | `"parent"` | the group a k ≠ 0 supercell's atom positions refine under |
@@ -381,6 +381,7 @@ It is reported and ranks nothing.
 A supported moment is a condition for winning.
 A trial whose every moment fails the support test cannot win whatever its ΔBIC, and neither can one whose ΔBIC is not positive.
 When no trial passes both, the verdict is `"nothing to solve"`.
+When no moment of any trial has an esd, nothing was tested and the verdict is `"abstained"`.
 
 Classes whose ΔBIC lies within `MagneticSolution.tie_width` of the leader's are tied on ΔBIC.
 A tie is an abstention: `MagneticSolution.tied` names the classes, the verdict is `"abstained"`, and the reason gives each tied class's moment-parameter count and magnetic-only R.
@@ -400,6 +401,11 @@ Places are told apart by their moduli, not their Rwp: two starts count apart whe
 Two sites related by a translation that leaves the magnetic intensity unchanged at equal Biso can swap moduli for about one unit of χ², so the pattern measures their sum and difference but not which site carries which, and both assignments are on the record.
 Every start frees the moduli before the directions.
 A small moment's direction barely moves the pattern, and the default driver scales every column to the same size, so with both free it took its largest steps along the direction and stopped far from the minimum.
+
+A `plan` that leaves no moment free at its end is refused before any fit, because no class could be tested.
+So is one that leaves a moment free in some candidate classes only, such as a plan naming one of two magnetic sites; the message names the classes it holds.
+`phases.*.atoms.*.moment.dof*` in a stage frees the moments of every class.
+A plan may hold some of a class's moments, or its directions, and free the rest.
 
 A stage pattern that frees nothing makes the compared models differ from the ones the plan describes, so `solve_magnetic` puts any such pattern in the caveats.
 A trial fit or nuclear reference that stops on its iteration budget is continued up to ten times, and one still short is listed and not ranked.
