@@ -215,6 +215,18 @@ The constant-wavelength arm ignores the field: a 2θ step is constant, or nearly
 
 `Refinement.fit(data, mode="pawley")` gives every reflection of one bank a free intensity, refined with the cell, the calibration, the peak shape and the background.
 The structure is not read, as in any Pawley fit.
+Pass a plan that names the bank's own parameters, because the presets' zero and profile stages name 2θ ones and free nothing here:
+
+```python
+shape = "instrument.source.profile_tof."
+plan = rx.RefinementPlan(stages=[
+    rx.Stage("background", ["instrument.background.c*"]),
+    rx.Stage("cell", ["phases.*.cell.*"]),
+    rx.Stage("shape", [shape + "sig1", shape + "beta0", "phases.*.lor_strain"]),
+])
+result = ref.fit(data, mode="pawley", plan=plan)
+```
+
 An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
 The intensities, their esds and the merged groups are on the history node, in `RefinementState.reflections`.
 

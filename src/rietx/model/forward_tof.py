@@ -967,8 +967,8 @@ class CompiledTOFModel:
 
     def _nuclear_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
         """⟨|F|²⟩ of every reflection of phase ``ip``: the one structure-factor
-        call :meth:`phase_peaks` multiplies into the intensity, and the one the
-        reflection table reads (issue #1985).
+        call :meth:`phase_peaks` multiplies into the intensity, and the one
+        :meth:`structure_intensity_partition` reads.
 
         The name and signature are
         :meth:`rietx.model.forward.CompiledModel._nuclear_f2`'s.  Nothing is
@@ -1764,7 +1764,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
             cp.hkl_intensity = np.full(n, flat_intensity_start(y_obs))
             cp.lattice_groups = _lattice_merge_groups(
                 resolve_group(phase.space_group, phase.symmetry_operations), cp)
-            cp.tt_primary = pos
+            cp.tt_primary = -pos      # rising along the list, as 2θ does
             cp.fwhm_primary = np.asarray(_fwhm_estimate(
                 alpha, beta, np.sqrt(np.maximum(var, 0.0)), gam), dtype=np.float64)
             cp.off_data = ~((pos >= tof_min) & (pos <= tof_max))

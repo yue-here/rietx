@@ -1312,8 +1312,9 @@ class CompiledPhase:
     # for every other phase.
     f2_table: np.ndarray | None = None
     # primary-line 2θ and estimated FWHM at compile, kept for Pawley overlap
-    # grouping (None outside pawley mode); on a time-of-flight bank the flight
-    # time and FWHM in µs, which fall along the list where 2θ rises
+    # grouping (None outside pawley mode); on a time-of-flight bank *minus* the
+    # flight time, and the FWHM, in µs: the grouping walks rising positions and
+    # flight times fall along the list where 2θ rises
     tt_primary: np.ndarray | None = None  # (N,)
     fwhm_primary: np.ndarray | None = None  # (N,)
     # True where no emission line's compile-time centre lies on the fitted
@@ -7345,16 +7346,9 @@ def _pawley_columns(col: np.ndarray, tt: np.ndarray | None, fwhm: np.ndarray | N
     peaks and ``off`` its off-data mask.  The one mapping both the compile
     (:func:`_build_pawley_block`) and :func:`pawley_layout_at` read, so the
     two cannot disagree on anything but the peaks they are handed.
-
-    A list that falls end to end is a time-of-flight bank's (long flight time
-    is large d) and is read backwards, since :func:`_overlap_groups` walks
-    rising positions and reads a negative spacing as an overlap.
     """
     groups: list[list[int]] = []
     if tt is not None and len(tt):
-        if tt[0] > tt[-1]:
-            tt, fwhm, col = tt[::-1], fwhm[::-1], col[::-1]
-            off = None if off is None else off[::-1]
         for g in _overlap_groups(tt, fwhm):
             cols = sorted({int(col[k]) for k in g})
             if len(cols) >= 2:
@@ -7387,7 +7381,8 @@ def pawley_layout_at(model: CompiledModel, values: dict[str, float]
             continue
         if is_tof_model(model):
             pos, fwhm, on = model.pawley_peaks(ip, values)
-            g, o = _pawley_columns(pb.refl_col[r0:r1], pos, fwhm, ~on)
+            # minus the flight time, as the compile hands it over
+            g, o = _pawley_columns(pb.refl_col[r0:r1], -pos, fwhm, ~on)
             groups.extend(g)
             off_data.extend(o)
             continue

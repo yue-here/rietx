@@ -423,6 +423,34 @@ def test_the_incident_spectrum_is_held_under_pawley_and_free_in_rietveld(pawley_
     assert path not in ref.suggest(data, top_n=50).model_dump_json()
 
 
+def test_a_spectrum_freed_before_a_pawley_stage_is_held_in_it(data):
+    """By a Rietveld stage before it, or by hand: the drop read only what the
+    Pawley stage itself freed, so p2 went on refining to 9.5 ± 24."""
+    path = "instrument.source.incident_spectrum.p2"
+    for free in (lambda r: r.run_stage(data, rx.Stage("p", [path]), mode="rietveld",
+                                       telemetry=False),
+                 lambda r: r.set_vary([path], True)):
+        ref = rx.Refinement(perovskite(), bank(), history=False)
+        free(ref)
+        before = ref.instrument.source.incident_spectrum.coefficients[1].value
+        ref.run_stage(data, rx.Stage("bkg", ["instrument.background.c*"]),
+                      mode="pawley", telemetry=False)
+        assert ref.instrument.source.incident_spectrum.coefficients[1].value == before
+        assert path not in {p.path for p in ref.result_.parameters if p.stderr}
+
+
+def test_no_absorption_is_claimed_where_the_intensities_took_it_up(data):
+    """A capillary's absorption multiplies a Rietveld intensity and no Pawley
+    one, so only the Rietveld result says it was applied."""
+    ins = bank()
+    ins.geometry.capillary_radius_mm = 3.0
+    stage = rx.Stage("bkg", ["instrument.background.c*"])
+    for mode, says in (("rietveld", True), ("pawley", False)):
+        got = rx.Refinement(perovskite(), ins.model_copy(deep=True), history=False
+                            ).run_stage(data, stage, mode=mode, telemetry=False)
+        assert ("SPECIMEN_ABSORPTION_TOF" in {d.code for d in got.diagnostics}) is says
+
+
 def test_a_cold_suggestion_is_refused_and_a_warm_one_runs(pawley_fit, data):
     cold = rx.Refinement(perovskite(), bank(), history=False)
     with pytest.raises(ValueError, match="Run a stage first"):

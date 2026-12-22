@@ -2589,8 +2589,9 @@ class JointRefinement:
             raise NotImplementedError(
                 f"phase(s) {mixed} declare intensities='pawley', which a joint "
                 "fit does not honour beside Rietveld phases yet. Fit each pattern "
-                "with Refinement.fit, or fit every phase by Pawley with "
-                "mode='pawley'.")
+                "with Refinement.fit" + ("." if any(
+                    ins.source.kind == "neutron_tof" for ins in self.mtable.instruments)
+                    else ", or fit every phase by Pawley with mode='pawley'."))
         held = sorted({ph.name for s in self.mtable.structures for ph in s.phases
                        if ph.intensities == "extracted"})
         if held:
@@ -4580,17 +4581,20 @@ def _refuse_joint_mode(mtable, mode: str) -> None:
     """
     if mode == "rietveld":
         return
+    banks = [h for h, ins in enumerate(mtable.instruments)
+             if ins.source.kind == "neutron_tof"]
     if mode == "lebail":
         raise NotImplementedError(
             "a joint fit runs in mode='rietveld' or mode='pawley'. Le Bail's "
             "partition alternates with the solve, and the joint path has no "
-            "seam for it. mode='pawley' refines the same per-reflection "
-            "intensities inside the solve and can share a cell across patterns")
+            "seam for it. " + (
+                "With a time-of-flight bank in the fit only mode='rietveld' runs"
+                if banks else
+                "mode='pawley' refines the same per-reflection "
+                "intensities inside the solve and can share a cell across patterns"))
     if mode != "pawley":
         raise ValueError(f"unknown mode {mode!r}; a joint fit runs 'rietveld' "
                          f"or 'pawley'")
-    banks = [h for h, ins in enumerate(mtable.instruments)
-             if ins.source.kind == "neutron_tof"]
     if banks:
         raise NotImplementedError(
             f"mode='pawley' is not built for a joint fit holding a "

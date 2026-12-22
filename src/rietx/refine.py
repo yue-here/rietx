@@ -394,6 +394,8 @@ def _utcnow() -> str:
 
 
 _PHASE_PATH = re.compile(r"^phases\.(\d+)\.")
+#: the coefficients of a time-of-flight bank's incident spectrum
+_SPECTRUM_PATH = "instrument.source.incident_spectrum."
 
 
 def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
@@ -430,7 +432,7 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
     coefficient's, whose esd is then 1.5 to 4 times its value, against 1 to 3 %
     of it in a Rietveld fit.
     """
-    if path.startswith("instrument.source.incident_spectrum."):
+    if path.startswith(_SPECTRUM_PATH):
         return bool(mode) and all(m == "pawley" for m in (
             (mode,) if isinstance(mode, str) else mode))
     if not isinstance(mode, str):
@@ -6470,8 +6472,13 @@ class Refinement:
             reach = table.column_reach()
             # its own name: ``fixed`` is the turn_off record ``StageResult``
             # carries, and a force-fix is not part of it
-            forced = {p for p in freed
-                      if mode_fixed_column(reach.get(p, [p]), pmodes)}
+            # what this stage freed, and an incident-spectrum coefficient any
+            # earlier call left free: the other force-fixed families move
+            # nothing under an intensity model, and that one's column is live
+            forced = {p for p in table.free_paths
+                      if (p in freed or any(q.startswith(_SPECTRUM_PATH)
+                                            for q in reach.get(p, [p])))
+                      and mode_fixed_column(reach.get(p, [p]), pmodes)}
             if forced:
                 table.set_vary(sorted(forced), False)
                 freed[:] = [p for p in freed if p not in forced]

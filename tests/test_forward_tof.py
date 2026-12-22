@@ -711,11 +711,11 @@ def test_the_pspline_air_term_is_refused_on_a_flight_time():
     assert "instrument.background.air" not in model.bkg_paths
 
 
-@pytest.mark.parametrize("mode", ["lebail", "pawley"])
-def test_intensity_extraction_modes_are_refused_by_name(mode):
+def test_le_bail_is_refused_by_name():
+    """Pawley compiles since #1982 (``tests/test_tof_pawley.py``)."""
     st = silicon()
     with pytest.raises(ValueError, match="issue #193"):
-        compile_tof_model(st, bank(), blank_pattern(), mode=mode)
+        compile_tof_model(st, bank(), blank_pattern(), mode="lebail")
 
 
 def test_the_angle_accessors_refuse_rather_than_returning_microseconds():
@@ -761,7 +761,7 @@ def test_analytic_jacobian_support_is_declared_off_and_refuses_loudly():
     m = compile_tof_model(st, ins, blank_pattern())
     assert CompiledTOFModel.analytic_jacobian is False
     assert m.scalar_chain_supported("phases.0.cell.a") is False
-    with pytest.raises(ValueError, match="analytic derivative bases"):
+    with pytest.raises(ValueError, match="partial derivatives .* not written"):
         m.derivative_bases(values_of(st, ins))
 
 
