@@ -1203,20 +1203,6 @@ refused). Every structure reader renames such a label
 (each other character becomes ``_``) and reports it as
 ``ATOM_LABELS_RENAMED``, so a file from another program still reads.
 
-Also in 0.64 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
-``SuggestionResult.bound_limited``, both additive and defaulted (``None``
-and an empty list).  0.26 → 0.27 recorded the same kind of change on the
-same types (``delta_bic_raw_n``, ``n_effective``).  ``gain`` itself now
-means the gain the candidate's bounds let it reach, so a saved number does
-not compare with 1.14.0's.  An older build refuses a document carrying
-either new key.
-
-Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
-largest shift over its esd in the last undamped step the shift test read,
-the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
-to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
-the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
-
 Also in 0.64 (#1850 and #1854, the closing stage on a fit that frees a magnetic
 width): ``PlanSpec.closing_window_tol`` takes ``"auto"`` besides a number and
 ``null``, and ``"auto"`` is its default (it was ``null``), so the JSON schema's
@@ -1231,3 +1217,17 @@ else ``None``.  The plan the fit records carries that number, never ``"auto"``,
 so a stored record says what its closing stage ran at; an explicit ``null``
 declines the closing stage.  A consumer that reads the field as a number reads
 the record's plan, or checks for ``"auto"`` first.
+
+Also in 0.64 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
+``SuggestionResult.bound_limited``, both additive and defaulted (``None``
+and an empty list).  0.26 → 0.27 recorded the same kind of change on the
+same types (``delta_bic_raw_n``, ``n_effective``).  ``gain`` itself now
+means the gain the candidate's bounds let it reach, so a saved number does
+not compare with 1.14.0's.  An older build refuses a document carrying
+either new key.
+
+Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
+largest shift over its esd in the last undamped step the shift test read,
+the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
+to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
+the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
