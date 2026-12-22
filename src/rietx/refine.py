@@ -2739,7 +2739,11 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     if model.mode != "rietveld":
         return out
     moving = set(table.moving_paths)
+    # a Pawley phase beside Rietveld ones has no measured scale: its intensities
+    # are the block's own columns, so a scale an earlier Rietveld stage left
+    # free is a dead column, and reading it called a plain phase 0σ (WP-2062)
     seen = [ip for ip in range(len(out)) if out[ip] >= sigma
+            and model.phases[ip].mode == "rietveld"
             and f"phases.{ip}.scale" in moving]
     # a scale no stage refines holds the caller's value, so the screen reads
     # the caller's choice rather than the data (WP-2320): its phase is read at
@@ -2780,9 +2784,15 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     unfitted = [ip for ip in unfitted if f"phases.{ip}.scale" in freed]
     try:
         th = table.x0()
+        # what the solver's closures take: a Pawley phase's intensities ride
+        # after the table's columns, at the answer the solve pinned into the
+        # model.  The covariance leaves their columns out, as it does another
+        # phase's scale (:func:`_significance_columns`)
+        x = (th if model.pawley is None
+             else np.concatenate([th, model.pawley_x0()]))
         if freed or outcome.jac is None:
-            jac = np.asarray(_jacobian_for(model, table, backend)(th),
-                             dtype=np.float64)
+            jac = np.asarray(_jacobian_for(model, table, backend)(x),
+                             dtype=np.float64)[:, :len(th)]
         else:
             jac = np.asarray(outcome.jac, dtype=np.float64)
         if not np.all(np.isfinite(jac)):
@@ -2802,7 +2812,7 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
             except np.linalg.LinAlgError:
                 pass  # no covariance: the screen stands
         if unfitted:
-            resid = np.asarray(_make_residual(model, table)(th), dtype=np.float64)
+            resid = np.asarray(_make_residual(model, table)(x), dtype=np.float64)
             index = {p: k for k, p in enumerate(table.free_paths)}
             if not np.all(np.isfinite(resid)):
                 # no step from a non-finite residual (WP-2048): the screen stands
