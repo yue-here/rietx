@@ -39,6 +39,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .._about import SERVER_TOKEN, STATE_DIR_ENV, STATE_DIR_NAME
+from .._http import CLIENT_LEFT, LingeringClose
 from .._writer import WRITER_FILE, ProjectInUseError
 from ..history.store import _locked
 from ..optimize.least_squares import DEFAULT_SOLVER
@@ -457,7 +458,7 @@ def _upload_options(query: dict) -> dict:
 # the handler
 # ----------------------------------------------------------------------
 def _handler(session: GuiSession, holder: dict):
-    class Handler(http.server.BaseHTTPRequestHandler):
+    class Handler(LingeringClose, http.server.BaseHTTPRequestHandler):
         server_version = "rietx-gui"
         # HTTP/1.0 semantics: no chunked encoding to arrange and a connection
         # that closes when a handler returns, which is what makes the SSE route
@@ -622,7 +623,7 @@ def _handler(session: GuiSession, holder: dict):
                 self._error(exc)
             except ProjectInUseError as exc:    # met between the check and the write
                 self._error(GuiError(str(exc), code=exc.code, status=409))
-            except BrokenPipeError:  # pragma: no cover - client went away
+            except CLIENT_LEFT:
                 pass
             except Exception as exc:  # noqa: BLE001 — a 500 body beats a traceback
                 self._json({"error": {
