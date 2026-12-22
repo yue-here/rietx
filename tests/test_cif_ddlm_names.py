@@ -325,3 +325,12 @@ def test_a_null_in_a_dotted_cell_is_refused_under_the_files_own_tag(tmp_path):
         "_cell.angle_beta 90", "_cell.angle_beta ?")
     with pytest.raises(ValueError, match=r"_cell\.angle_beta is '\?'"):
         _read(tmp_path, text)
+
+
+def test_a_refusal_names_the_files_tag_beside_a_renamed_label(tmp_path):
+    """A label that is no path segment is renamed in the block (WP-2140), and
+    a refusal further on still names the dotted tag the file holds."""
+    text = _diamond("", sites="C(1) C 0 ? 0 1 0.003\n").replace(
+        "_atom_site_", "_atom_site.")
+    with pytest.raises(ValueError, match=r"_atom_site\.fract_y.* is '\?'"):
+        _read(tmp_path, text)

@@ -161,6 +161,24 @@ the transposed rotation set is a group too and passes any dimension count.
 
 ### Inherited
 
+- **2026-12-22, from [2414](2414-a-refusal-reaches-the-client-that-sent-it.md): seed 16's
+  collinearity differs by rounding, not by platform. What the test then asserts is Mike's
+  call.** `test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]` fails on
+  Windows: S7 reads 0.9906791 against the recorded 0.9835043 ± 0.003
+  ([2385](2385-the-dev-workflow-on-a-windows-desktop.md) holds the task). On that one machine
+  (Windows 11, Python 3.12.16, `[dev]`, one BLAS thread), one start value (the instrument's W,
+  or the phase scale) was multiplied by 1 + k·1e-14, k = ±1, ±3, ±7, 20. S7 ran from 0.98248 to
+  0.99068 over the 15 starts. The macOS (0.98350) and Linux (0.98522) numbers lie inside that
+  range. Only the unnudged start falls outside the test's band. The 15 answers are one minimum:
+  χ²_red spans 1.021435 to 1.021439. S7's three amplitudes differ by under 0.004 of their esds,
+  while the first one's esd runs from 0.90 to 1.12. The fit stops at slightly different points on a nearly
+  flat direction, where 1 − R² is a small difference. The test's first assertion, that the row equals the
+  restarted fit's own covariance exactly, holds on Windows, and it is the one that carries the
+  test's claim. The positive arm is as exposed: the gap to the caller's S7 is 0.0092 at the
+  unnudged start, under its bar of 0.01, and 0.0135 or more at the other 14. Options: drop the
+  recorded S7 number for seed 16 and keep the exact assertion; set its band from this
+  range (about ±0.01) and lower the arm's bar; or do nothing, and the slow tier stays red on Windows.
+
 - **2026-12-20, from the issue triage (#286): Mike's ruling on C4b, the
   per-block verdict, is recorded here.** Ruled by Mike on #286 (2026-11-27),
   answering the 2026-10-22 questions 1-4 under the 2026-11-22 delegation of

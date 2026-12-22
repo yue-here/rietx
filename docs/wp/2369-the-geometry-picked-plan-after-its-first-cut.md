@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-15 — a joint fit records `instrument_at_defaults` per pattern (PR #2258); the three-ruling brief, the joint geometry addition and items 3-10 left
+Milestone: generality · Status: 🔄 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); the three-ruling brief, the joint geometry addition and items 3-10 left
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
@@ -107,9 +107,7 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - [ ] Joint fits: the per-histogram geometry addition (item 1), designed with WP-2103's
       owner of the same call sites.
 - [ ] Items 3, 4, 5, 7, 9 and 10 and the K = 0.99 case: each built, ruled, or recorded as
-      declined with its reason. Also: `refine._instrument_at_defaults` reads "held" off
-      `free_paths`, so a row tied to a freed source counts as held (2026-12-15 review;
-      `moving_paths` is the rule's answer).
+      declined with its reason.
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
 - [ ] Skill: the row an agent driving rietx needs from whatever lands, or "none" and why.
 
@@ -130,6 +128,30 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 
 ## Handover log
 
+- **2026-12-22** — The record of instrument values a fit held at a package default no longer
+  lists a value the fit moved through a tie. The report also stops suggesting the zero shift
+  on a fit that already frees the specimen displacement, since the two are nearly degenerate on
+  Bragg-Brentano. Both came with PR #2267, now on `main`. Entry by a ghostshift runner, docs
+  only, in PR #2468.
+  - *Done* (PR #2267, Michael Gaultois, merged as `fcf81ca01`; follow-ups of WP-2015's PR
+    #1405): `refine._instrument_at_defaults` skips the entries in `table.moving_paths`, where
+    it read `free_paths`. Read on `main` at `2b8410c57`, so the clause asking for it is gone
+    from Tasks. The joint listing of PR #2258 calls the same function, and the reviewer's
+    probe showed it gains the correction. Layer 2 marks `refine_zero_shift` inactive beside a
+    free displacement (`layer2._NOT_FREED_BESIDE`). The stage guide says where its
+    fluorapatite cell lands and that the wavelength accounts for most of the offset.
+  - *Measured by the PR's author, not rerun here:* over four Bragg-Brentano patterns in
+    Rietveld and Le Bail mode, the zero suggestion was active on one fit, SRM 1976a in Le Bail
+    mode, at confidence 0.023. It is inactive there now.
+  - *For the brief on item 8.* The PR left the mirror case: a report suggesting the
+    displacement on a fit whose plan frees the zero, such as `mccusker_structural` by name.
+    Its options are to veto that too, to leave the suggestion active, or to settle it with
+    item 8.
+  - *One wording left, from the review:* the docstring of
+    `test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement` says every such plan holds
+    the pair apart. `lab_bragg_brentano` and `lab_calibrate` free both.
+  - *Next.* Unchanged: the brief on items 2 and 8 and issue #1555, then the joint geometry
+    addition with WP-2103's owner.
 - **2026-12-15** — A joint fit now says which instrument values it held at a package
   default, as a single fit already did. Before, its result read "not recorded" for this,
   so a joint fit on an unstated geometry or a held capillary polarisation gave no record

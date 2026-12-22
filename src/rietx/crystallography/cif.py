@@ -19,6 +19,7 @@ from ..schemas.structure import (
     Cell,
     Phase,
     Structure,
+    label_segment_fault,
 )
 from . import magcif
 from .magnetic.scattering import check_group_is_structure_symmetry
@@ -1172,8 +1173,19 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     source = _structure_block(doc, path, diagnostics)
     # before gemmi's builder and every reader below: they take the DDL1 names
     # only, so a DDLm-spelled cell, operator loop or site was dropped (#2324)
-    spelled = _read_ddlm_names(source, path)
+    file_tags = _read_ddlm_names(source, path)
     renames = _rename_labels(source, path)
+    # a caller keys moment_ions and moment_g by the file's own label; a label
+    # stated once and renamed for being no path segment (``Mn(1)`` to
+    # ``Mn_1_``) is the one site under either spelling (WP-2140)
+    spelled = [old for _, old, _ in renames]
+    respelled = {old: new for _, old, new in renames
+                 if spelled.count(old) == 1 and label_segment_fault(old) is not None}
+    if respelled:
+        moment_ions = ({respelled.get(k, k): v for k, v in moment_ions.items()}
+                       if moment_ions else moment_ions)
+        moment_g = ({respelled.get(k, k): v for k, v in moment_g.items()}
+                    if moment_g else moment_g)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
         "could not be read as a small-molecule CIF")
@@ -1186,14 +1198,14 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                       [f"_cell_{n}" for n in ("length_a", "length_b",
                                               "length_c", "angle_alpha",
                                               "angle_beta", "angle_gamma")],
-                      spelled=spelled)
+                      spelled=file_tags)
     for site in small.sites:
         if any(math.isnan(v) for v in (site.fract.x, site.fract.y,
                                        site.fract.z, site.occ)):
             _number_fault(path, source,
                           ["_atom_site_fract_x", "_atom_site_fract_y",
                            "_atom_site_fract_z", "_atom_site_occupancy"],
-                          label=site.label, spelled=spelled)
+                          label=site.label, spelled=file_tags)
 
     # The magnetic arm's two refusals run **before** anything is built and
     # whether or not the file also states an ordinary space group: a magCIF
@@ -1216,7 +1228,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         # a magCIF's nuclear group is magcif.resolve_nuclear_symmetry's to check
         _refuse_operators_against_symbol(path, source, small.spacegroup_hm,
                                          [str(op) for op in small.symops],
-                                         spelled=spelled)
+                                         spelled=file_tags)
     sg = (OperatorGroup(label=small.spacegroup_hm.strip(), xyz=tuple(listed))
           if listed else small.spacegroup)
     if sg is None:

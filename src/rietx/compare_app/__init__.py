@@ -35,6 +35,7 @@ import urllib.parse
 import webbrowser
 from pathlib import Path
 
+from .._http import LingeringClose
 from ..viz import compare as cmp
 from ..viz import theme
 from ..viz.chart import CHART_DIR, CHART_FILES
@@ -140,7 +141,7 @@ def _themed(page: str) -> str:
 
 
 def _handler(state: _State):
-    class Handler(http.server.BaseHTTPRequestHandler):
+    class Handler(LingeringClose, http.server.BaseHTTPRequestHandler):
         server_version = "rietx-compare"
 
         def log_message(self, *args) -> None:  # quiet by default
