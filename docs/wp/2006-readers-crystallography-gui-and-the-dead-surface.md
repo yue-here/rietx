@@ -383,9 +383,12 @@ reading defaults.
   or empty recipe coefficients; one uneven card deep in a `.EXP`; a footer in a `.pks`
   scan), calls 6 and 7 answer two, and Yue's (a) and (b) above the last two.
   *Measured* (rietx 1.15.0.dev0, `.venv [dev]`, darwin/arm64): the reader claiming each of
-  the 232 files under `tests/data` is the same on main and here. The full fast suite was not run locally on the final tree, since three runs held the
-  shift's suite lock ahead of it; CI's run on PR #2192 is that check, and the PR body has
-  the targeted counts. That CI run (50950434607) failed on one test in `tests/test_exponential_tail.py`,
+  the 232 files under `tests/data` is the same on main and here. The fast suite on `9efa2fda5`, before
+  the last merge of main: 19462 passed, 590 skipped, 31 xfailed and 1 failed. The failure,
+  `test_gui_watching.py::test_the_window_follows_each_stage_of_another_process_and_adds_nothing`,
+  passes alone. It lost a race to the process it watches, and main's `eee73b01b`, merged after
+  the run, changes that test to hold the process at each step. The merged tree had targeted runs
+  only, so CI on PR #2192 is its full check. An earlier CI run (50950434607) failed on one test in `tests/test_exponential_tail.py`,
   once per GSAS writer. It wanted a not-written row even with no peak tail declared, and Ruling 9 ended that
   row for an instrument that loses nothing. The test now wants no row there, and one naming the tail with one.
   `tests.reader_output` exits 0, unchanged against main. `tests/test_series_preset_ramp.py`
