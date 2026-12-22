@@ -200,7 +200,8 @@ its tier.
   The review's fixes: the share read up to 1.88, because its numerator held the spline's penalty
   and its denominator did not, and it is now read on the data rows; a joint fit dropped the
   absorption record the two flat-plate codes were read from, and it is now
-  `PatternResult.absorption`; `DISPERSION_NEGLECTED` left out an element on its absorption edge,
+  `PatternResult.absorption`, with `PatternResult.air_scatter_chi2_share` beside it;
+  `DISPERSION_NEGLECTED` left out an element on its absorption edge,
   and now names it; `tests/data/suite_alarms.json` is re-pinned.
   *Merge*: `main` had reworked how a joint fit reports a shared restraint (#1492). Its held-value
   reading is kept; `summarise_restraints(keep=)` went with `RESTRAINT_TENSION`, its only caller.
@@ -275,7 +276,7 @@ its tier.
   reported until 2026-12-09; PR #1577 edits neighbouring rows of `_audit.py`, so expect a
   textual conflict there.
   *Gates* (my runs): fast selection on pearl (linux, `~/venvs/rietx-py312`, tree at the merged
-  head, `-m "not slow" -n 8 --dist loadgroup`): 17 582 passed, 323 skipped, 31 xfailed, 0 failed in 403 s (6:43), peak 25.9 GB. The branch adds no test; it deletes `test_air_scatter_undeclared.py` (8 functions), one planarity test and one `test_diagnostic_views` case, and the merge brought origin/main's own. The first run, at `ce271015a`, failed
+  head, `-m "not slow" -n 8 --dist loadgroup`): 17 582 passed, 323 skipped, 31 xfailed, 0 failed, peak 25.9 GB. The branch adds no test; it deletes `test_air_scatter_undeclared.py` (8 functions), one planarity test and one `test_diagnostic_views` case, and the merge brought origin/main's own. The first run, at `ce271015a`, failed
   two tests that quoted `EXTRA_PEAK_ON_REFLECTION` at warning (the holder guide's output and
   `test_extra_components`); both fixed in `2e88d9e60`, 115 passed on the Mac. Targeted Mac
   runs (worktree `.venv` `[dev]`, darwin arm64, `-m "slow or not slow"`, serial): 77, 62, 53

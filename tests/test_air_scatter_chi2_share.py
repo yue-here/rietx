@@ -151,6 +151,23 @@ def test_the_share_is_the_drop_a_refit_with_the_term_gives():
     assert _share(without) == pytest.approx(drop, abs=5e-3)
 
 
+def test_a_joint_fit_reads_each_patterns_own_share(rise):
+    """One pattern with an undeclared rise and one without: the shares are the
+    patterns', and a pooled one would hide which background is short."""
+    data, background, single = rise
+    control = _pattern(0.0, step=0.01, seed=8)
+    ins = [_instrument(), _instrument()]
+    ins[0].background = rx.auto_background(data).background
+    ins[1].background = rx.auto_background(control).background
+    result = rx.JointRefinement(_structure(), ins).fit(
+        [data, control], plan=rx.RefinementPlan(stages=[
+            rx.Stage("s", ["phases.*.scale", "instrument.background.*"])]))
+    with_rise, without = (p.air_scatter_chi2_share for p in result.patterns)
+    assert with_rise > 0.05 > 0.005 > without
+    assert result.for_pattern(0).air_scatter_chi2_share == with_rise
+    assert result.air_scatter_chi2_share is None
+
+
 def test_none_on_a_background_that_cannot_carry_the_term():
     """The likeliest misuse: reading the field on a Chebyshev fit as "no rise".
     It is None, never a number that reads as an answer."""

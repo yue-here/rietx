@@ -1219,8 +1219,8 @@ the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
 
 Also in 0.64 (WP-2005, Yue's review of 2026-12-12): ``RefinementResult.air_scatter_chi2_share``,
 the fraction of χ² a 1/(2θ) column would remove from a P-spline fit that declares no air term,
-the number the removed ``AIR_SCATTER_UNDECLARED`` code carried, and ``PatternResult.absorption``,
-a joint fit's absorption record per pattern, which carries the numbers of the two removed
-flat-plate codes.  Both additive and defaulted to ``None``, the 0.25 → 0.26 rule: the share is
-``None`` for any other background and for a joint fit, and both are in a result written before
-the field.  An older build refuses a result carrying either key.
+in place of the removed ``AIR_SCATTER_UNDECLARED`` code's number; and, per pattern of a joint
+fit, ``PatternResult.air_scatter_chi2_share`` and ``PatternResult.absorption``, the record that
+carries the numbers of the two removed flat-plate codes.  All additive and defaulted to
+``None``, the 0.25 → 0.26 rule: the share is ``None`` for any other background, and all three
+are in a result written before the field.  An older build refuses a result carrying any of the keys.

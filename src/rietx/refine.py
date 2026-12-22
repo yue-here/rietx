@@ -13465,9 +13465,10 @@ def _dispersion_diagnostics(structure: Structure,
         level="info", code="DISPERSION_NEGLECTED",
         value=None if unknown else max(effects.values()),
         message="Anomalous scattering is off. " + " ".join(says),
-        suggestion="Restore it with Dispersion(). If the wavelength sits in "
-                   "an absorption-edge interval, supply the measured pair "
-                   "through Dispersion.overrides instead.",
+        suggestion=("Restore it with Dispersion()." if not unknown else
+                    f"Supply f' and f'' for {', '.join(unknown)} through "
+                    "Dispersion(overrides=...): Dispersion() alone is refused "
+                    "where the table has no value."),
     )]
 
 
@@ -14300,11 +14301,12 @@ def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
                             y_calc, stats) -> float | None:
     """The fraction of χ² a 1/(2θ) column would remove, for a P-spline with none (#636).
 
-    Written as :attr:`RefinementResult.air_scatter_chi2_share`; it was the
-    value of ``AIR_SCATTER_UNDECLARED`` until WP-2005 removed that code (its
-    two thresholds were rietx's own, and it fired on 20 of 20 clean patterns,
-    #1215), and it is kept as a number because a withheld verdict leaves its
-    statistic (DESIGN-RULES Rule 1).  Nothing here compares it with a bar.
+    Written as :attr:`RefinementResult.air_scatter_chi2_share`, and per
+    pattern of a joint fit as :attr:`PatternResult.air_scatter_chi2_share`.
+    ``AIR_SCATTER_UNDECLARED`` read a number like it until WP-2005 removed
+    that code (its two thresholds were rietx's own, and it fired on 20 of 20
+    clean patterns, #1215); a withheld verdict leaves its statistic
+    (DESIGN-RULES Rule 1).  Nothing here compares it with a bar.
 
     ``auto_background`` declares the term only on
     ``PatternDiagnostics.air_scatter_gain``, a cubic-against-cubic+1/x test on

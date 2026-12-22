@@ -100,6 +100,7 @@ from .refine import (
     CellReset,
     _absorption_diagnostics,
     _absorption_record,
+    _air_scatter_chi2_share,
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
@@ -3618,6 +3619,8 @@ class JointRefinement:
                 ticks=ticks, tick_hkl=tick_hkl,
                 radiation=_radiation(model, values),
                 qpa=qpa, absorption=absorption,
+                air_scatter_chi2_share=_air_scatter_chi2_share(
+                    model, values, y_calc, stats),
                 # per pattern, like the QPA and the absorption record above:
                 # the partition is of *this* pattern's counts, so a joint fit
                 # has one structure R per pattern, not a pooled one

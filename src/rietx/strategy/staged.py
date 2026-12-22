@@ -2190,7 +2190,7 @@ GAUSSIAN_RESOLUTION_PATHS = ("instrument.profile.u", "instrument.profile.v",
 #: approved it at tier 3 on 2026-12-12.  The named alternative is the
 #: pseudo-Voigt fraction η > 0.5, which would warn on 4 of the 8 ``rietx
 #: compare`` reference fits instead of 1, NAC among them, where U, V and W come
-#: out physical.
+#: out physical.  *(Chosen: WP-2005, 2026-12-12 — the majority reading.)*
 RESOLUTION_LORENTZIAN_MAJORITY = 0.5
 
 

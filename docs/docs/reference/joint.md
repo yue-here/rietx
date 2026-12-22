@@ -323,6 +323,7 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.radiation` | its source kind and line wavelengths, which its figure names |
 | `PatternResult.qpa` | its phase quantities |
 | `PatternResult.absorption` | its own absorption record, `None` where no correction ran |
+| `PatternResult.air_scatter_chi2_share` | its own χ² share of an undeclared air-scatter term ([Undeclared air-scatter term](pattern-diagnostics.md#undeclared-air-scatter-term)) |
 | `PatternResult.restraints` | its copy of the structure against every soft restraint ([Soft restraints](#soft-restraints)) |
 | `PatternResult.phase_agreement` | its R<sub>Bragg</sub> and R<sub>F</sub>, per phase |
 | `PatternResult.diagnostics` | what that pattern reported |
@@ -338,7 +339,7 @@ The pooled figure describes neither.
 `RefinementResult.geometry` is `None` for a joint fit, which builds no bonding table ([Rigid bodies](#rigid-bodies)).
 
 `RefinementResult.for_pattern` returns a single-pattern view of one pattern.
-Its curves, statistics, ticks, radiation, phase quantities, absorption record and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
+Its curves, statistics, ticks, radiation, phase quantities, absorption record, air-scatter share and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
 The view's `parameters` keep the shared rows and that pattern's own rows.
 Its own rows lose their `pattern.<h>.` prefix, so they are spelled as a single fit spells them.
 Every other pattern's rows are dropped.

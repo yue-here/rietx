@@ -2006,6 +2006,9 @@ class PatternResult(Base):
     #: ``None`` where no correction ran, and on a result written before the
     #: field existed.
     absorption: "AbsorptionCorrection | None" = None
+    #: this pattern's own :attr:`RefinementResult.air_scatter_chi2_share`, on
+    #: its own background and counts (WP-2005); ``for_pattern`` swaps it in.
+    air_scatter_chi2_share: float | None = None
     restraints: "RestraintReport | None" = None
     #: this pattern's own R_Bragg/R_F — the partition is of *these* counts
     phase_agreement: list[PhaseAgreement] = Field(default_factory=list)
@@ -2906,7 +2909,8 @@ class RefinementResult(Base):
     #: it asserts no verdict: it replaces the removed ``AIR_SCATTER_UNDECLARED``
     #: code's number (WP-2005, DESIGN-RULES Rule 1).  ``None`` is "not measured
     #: here": a background that is not a P-spline, one that already declares
-    #: the term, a time-of-flight bank, a joint fit, or a result recorded
+    #: the term, a time-of-flight bank, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.air_scatter_chi2_share`), or a result recorded
     #: before the field.  One writer: ``refine._build_result``.
     air_scatter_chi2_share: float | None = None
 
@@ -3257,6 +3261,7 @@ class RefinementResult(Base):
         view.phase_agreement = [a.model_copy(deep=True)
                                 for a in hr.phase_agreement]
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
+        view.air_scatter_chi2_share = hr.air_scatter_chi2_share
         view.absorption = (hr.absorption.model_copy(deep=True)
                            if hr.absorption is not None else None)
         view.restraints = (hr.restraints.model_copy(deep=True)

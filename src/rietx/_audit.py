@@ -4401,12 +4401,14 @@ ROWS: tuple[Row, ...] = (
                  "by the maintainer's ruling of 2026-12-09 on #1405."),
         approved="2026-10-19"),
     Row("rietx.schemas.results.RefinementResult.air_scatter_chi2_share", "action", tier=1,
-        ambiguity=1,
+        ambiguity=3,
         evidence=("arithmetic: a one-column least-squares projection of the weighted 1/(2theta) "
-                  "row off the background block, on the final residual; no threshold, no refit "
-                  "and no verdict; None where the question has no answer (not a P-spline, term "
-                  "already declared, TOF, joint fit); the number the removed "
-                  "AIR_SCATTER_UNDECLARED carried, kept under DESIGN-RULES Rule 1 "
+                  "row off the background block, on the final residual, read as the fraction the "
+                  "step takes off the data's chi2; no threshold, no refit and no verdict, since a "
+                  "beam-stop tail or a stiff spline leaves the same residual; None where the "
+                  "question has no answer (not a P-spline, term already declared, TOF); replaces "
+                  "the removed AIR_SCATTER_UNDECLARED's number, which counted the spline's "
+                  "penalty and could pass 1, under DESIGN-RULES Rule 1 "
                   "(tests/test_air_scatter_chi2_share.py)")),
     Row("rietx.schemas.results.RefinementResult.microstructure", "action", tier=3, ambiguity=1,
         evidence=("WP-2232: a width coefficient under BOUND_QUANTILE esds of zero reads as a "
@@ -4470,8 +4472,8 @@ ROWS: tuple[Row, ...] = (
                   "synthetics only; WP-1130 F7: a planted 900/(2θ) term reads 0.069, and #636: "
                   "a synthetic capillary's rise reads 0.0035, so it misses both; "
                   "RefinementResult.air_scatter_chi2_share is the after-fit number for a "
-                  "missed rise (the removed AIR_SCATTER_UNDECLARED's value, WP-2005, "
-                  "2026-12-09); 6 of 30 real "
+                  "missed rise (in place of the removed AIR_SCATTER_UNDECLARED, WP-2005); "
+                  "6 of 30 real "
                   "patterns score within 0.06 of 0.3; "
                   "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
                   "refitted with 3° or 8° knots and the air term on or off: no near-trigger choice "

@@ -817,8 +817,9 @@ def test_no_report_when_the_block_is_present():
     assert _dispersion_diagnostics(ref.structure, ref.instrument) == []
 
 
-def test_no_report_for_a_light_structure_at_short_wavelength():
-    """11-BM at 0.414 Å: nothing in NAC moves 2 %, so stay quiet."""
+def test_a_light_structure_at_short_wavelength_reports_its_small_change():
+    """11-BM at 0.414 Å: nothing in NAC moves 2 %.  The record has no threshold
+    (WP-2005), so it says how little each element changes."""
     from pathlib import Path
 
     import rietx as rx
@@ -827,16 +828,23 @@ def test_no_report_for_a_light_structure_at_short_wavelength():
     cif = Path(__file__).parent / "data" / "cod_1000236.cif"
     structure = structure_from_cif(str(cif))
     ins = rx.Instrument.debye_scherrer(wavelength=0.4139090)
-    assert _dispersion_diagnostics(structure, ins) == []
+    assert _dispersion_diagnostics(structure, ins) == []   # on by default
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(structure, ins)
+    assert 0.0 < diag.value < 0.02
+    assert "Restore it with Dispersion()" in diag.suggestion
 
 
-def test_lookup_failure_never_blocks_a_refinement():
-    """An untabulated element is skipped, not raised: describing the omission
-    must not be able to break a fit that would otherwise run."""
+def test_a_wavelength_off_the_table_is_said_and_never_blocks():
+    """At 74.5 keV the table holds nothing: the record names the elements, and
+    points at the override, since `Dispersion()` alone is refused there."""
     import rietx as rx
     from rietx.refine import _dispersion_diagnostics
 
-    structure = _zincite_structure()
-    structure.phases[0].atoms[1].species = "He"      # absent from the table
-    ins = rx.Instrument.debye_scherrer(wavelength=6.0)   # outside 3-70 keV
-    assert _dispersion_diagnostics(structure, ins) == []
+    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)   # outside 3-70 keV
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(_zincite_structure(), ins)
+    assert "For Zn, O the table has no value" in diag.message
+    assert diag.value is None
+    assert "overrides" in diag.suggestion
+    assert "Restore it with" not in diag.suggestion

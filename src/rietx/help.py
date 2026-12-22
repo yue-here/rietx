@@ -6914,8 +6914,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "residual with the Bragg model held. It is `0.0` where that step removes "
             "nothing, or where the term, bounded at zero, could only take a negative "
             "coefficient. No threshold reads it. "
-            "`None` for any other background, one that already declares the term, a "
-            "time-of-flight bank, and a joint fit."
+            "`None` for any other background, one that already declares the term, and a "
+            "time-of-flight bank. A joint fit has one per pattern, on "
+            "`patterns[h].air_scatter_chi2_share`."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(
