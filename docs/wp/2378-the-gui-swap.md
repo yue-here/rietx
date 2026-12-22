@@ -725,6 +725,28 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-22** (at the maintainer's word, PR #2496) — A series stopped exactly between two
+  patterns was recorded as finished. `rietx watch` showed it so. The GUI's window corrected it by
+  reading the series' answer. The record itself now says the series was stopped, so every viewer
+  agrees and the window no longer needs its correction.
+
+  *Done.* A stop inside a pattern is said by that fit's `fit_end`. A stop between two abandons no
+  fit, so no event said it, and `close` wrote `done`. `sequential.py:_run` now calls
+  `RunRecorder.stopped` where it adds `SEQUENTIAL_CANCELLED`, for the forward chain and for the
+  backward one, so the record and the answer say the same. `gui/watching.py:_publish_run` drops
+  its own reading of the answer. No release holds records that need it: `viz/series_files.py` and
+  the watching window are both newer than 1.14.0.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]`, on `ad06b85a2`). The new test in
+  `tests/test_telemetry.py` stops a series forward, backward, and on the way back of `both`. All
+  three read `done` with the two calls taken out, and `cancelled` with them. One test in
+  `tests/test_gui_watching_series.py` checks the window. Fast suite: 19462 passed, 618 skipped, 31 xfailed, playwright not
+  installed. Four tests are new.
+
+  *Review* (`/code-review high`): no important issue.
+
+  *Next:* unchanged from the entry below. The WP waits on Mike's TOPAS run (PR #2347).
+
 - **2026-12-22** (ghostshift runner, PR #2482) — `main` went red on a test that watches another
   process's fit. The watching window was right, and the test was at fault: it looked every so often,
   and a stage could begin and end between two looks. Seven tests had that shape, and
