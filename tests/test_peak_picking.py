@@ -784,6 +784,12 @@ def test_flag_contamination_false_keeps_every_line_on_every_entry_point(leaking)
     mono = instrument.model_copy(deep=True)
     mono.source.kbeta = "monochromator"
     assert not _contamination(pick_peaks(data, mono).diagnostics)
+    # the declaration reaches a pick and never a list already picked, so the
+    # suggestion says to pick again
+    stale = rx.index_pattern(flagged, data=data, instrument=mono, spec=_cubic(),
+                             validate=False)
+    (d,) = _contamination(stale.diagnostics)
+    assert "pick the peaks again" in d.suggestion
 
 
 def test_the_switch_beside_a_picked_list_is_refused(leaking):
@@ -804,6 +810,18 @@ def test_a_line_flagged_with_no_parent_is_named_by_its_position():
     (d,) = contamination_diagnostics(peaks)
     assert len(d.where) == 1 and "26.2200" in d.where[0]
     assert "Kβ copy" in d.where[0] and "copy of" not in d.where[0]
+
+
+def test_a_line_that_copies_two_reflections_is_counted_once():
+    """One line can sit at one parent's Kβ position and another's W Lα one."""
+    from rietx.indexing.diagnostics import contamination_diagnostics
+
+    peaks = rx.PeakList.from_positions([21.07, 26.22, 27.22], 1.5406)
+    peaks.peaks[1].flags += ["ghost_kbeta", "ghost_tungsten"]
+    (d,) = contamination_diagnostics(peaks)
+    assert len(peaks.peaks) - len(peaks.usable()) == 1
+    assert d.message.startswith("1 line(s) are left out")
+    assert len(d.where) == 2, "each copy keeps its own evidence"
 
 
 def test_unmodelled_axial_asymmetry_is_flagged():

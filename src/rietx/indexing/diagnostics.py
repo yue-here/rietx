@@ -269,7 +269,9 @@ def contamination_diagnostics(peaks: PeakList) -> list[Diagnostic]:
             where.append(_at(peaks.peaks[k], f"{name} copy" if f is None else
                              f"{name} copy of {f.parent_two_theta:.4f}°, "
                              f"{f.intensity_ratio:.2g} of its intensity"))
-    n = len(where)
+    # a line can copy one reflection at Kβ and another at W Lα: two entries in
+    # ``where``, one line gone
+    n = len({k for ks in marked.values() for k in ks})
     return [Diagnostic(
         level="info", code="PEAK_CONTAMINATION_LINE",
         message=(f"{n} line(s) are left out of indexing as copies of stronger "
@@ -281,8 +283,9 @@ def contamination_diagnostics(peaks: PeakList) -> list[Diagnostic]:
         suggestion=("A laboratory tube with a filter, or with nothing, can leak "
                     "these lines, and leaving them out is then right. A "
                     "monochromated beam, a synchrotron's included, cannot: "
-                    "declare instrument.source.kbeta = 'monochromator' and run "
-                    "again. To keep a listed line you believe is real, call "
+                    "declare instrument.source.kbeta = 'monochromator' and pick "
+                    "the peaks again, since a list already picked keeps its "
+                    "flags. To keep a listed line you believe is real, call "
                     "index_pattern(data=data, instrument=instrument, "
                     "flag_contamination=False), or pick_peaks(data, instrument, "
                     "flag_contamination=False) for the list alone. Either costs "
