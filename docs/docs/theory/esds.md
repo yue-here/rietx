@@ -425,6 +425,27 @@ missed its minimum and the interval is withheld.
 
 {source}`rietx.strategy.parameter_interval.attach_stationary_intervals`
 
+A uniaxial powder cannot see a rotation of the moment about the unique axis
+$\mathbf{u}$ {cite}`shirane1959`. Where the caller leaves that rotation in the
+span of the free angles, a free angle's column also vanishes where its path
+touches the cone about $\mathbf{u}$, a point no symmetry fixes. So each passing
+round is checked at its point $\mathbf{s}$, one `FlatRotationCheck` per site in
+`MomentAngleTest.flat_rotation`: `FlatRotationCheck.axis` is $\mathbf{u}$ from
+the flat-moment hold's own probe, `FlatRotationCheck.sin_psi` is
+$\lvert \mathbf{u} \times \mathbf{s} \rvert$, and `FlatRotationCheck.overlap`
+is the length of the unit tangent $\mathbf{u} \times \mathbf{s} / \lvert
+\mathbf{u} \times \mathbf{s} \rvert$ projected on the span of the free
+columns' own tangents, each column's coefficients on the two angles times their
+tangents, so one column driving both angles adds one direction: 1 when both
+angles are free, 0 once the hold has turned the moment and held the azimuth.
+`FlatRotationCheck.fired` is the first above the stationary test's response
+floor with the second 1 to roundoff, and then
+`MOMENT_ANGLE_FLAT_ROTATION` replaces `MOMENT_ANGLE_STATIONARY`.
+`FlatRotationCheck.site` names the site and `FlatRotationCheck.angles` each
+angle's free column. No value, esd or interval moves.
+
+{source}`rietx.refine._flat_rotation_checks`
+
 ## A scale and a B the range cannot separate
 
 A uniform displacement parameter $B$ multiplies every reflection of a phase by
@@ -484,8 +505,11 @@ the scales and the span of the $b_j$, stacked over patterns.
 
 With $B$ held, the phase's weight fraction is conditional on it. At fixed
 intensity, an error $\delta B$ moves the fraction by the factor
-$\exp(2\,\delta B\,\bar{s}^2)$, which `SCALE_B_INSEPARABLE` quotes per Å². A
-pair above the floor is not held, and its esd is honest, however large.
+$\exp(2\,\delta B\,\bar{s}^2)$, which `SCALE_B_INSEPARABLE` quotes per Å². An
+absorption left undeclared on a capillary is such a $\delta B$, the shift of
+{eq}`corr-deltab`: with $B$ held, it lands on the phase's fraction rather than
+on its $B$. A pair above the floor is not held, and its esd is honest, however
+large.
 
 ### A combination of three or more
 

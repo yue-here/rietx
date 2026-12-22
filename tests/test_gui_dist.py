@@ -143,9 +143,7 @@ def test_the_page_references_no_external_asset(build_info):
     html = (DIST / "index.html").read_text(encoding="utf-8")
     # every built script, not just the entry: WP-1013 added chunks, and a
     # vendored library is exactly where a CDN fallback or a sourcemap URL hides
-    built = [("index.html", html),
-             # the rebuild's page (WP-2215) is held to the same guarantee
-             ("next.html", (DIST / "next.html").read_text(encoding="utf-8"))]
+    built = [("index.html", html)]
     built += [(p.name, p.read_text(encoding="utf-8"))
                                       for p in sorted((DIST / "assets").glob("*.js"))]
     # and every stylesheet, since an @font-face is where a font service's URL
@@ -165,13 +163,12 @@ def test_the_page_references_no_external_asset(build_info):
     assert 'src="/assets/app.js"' in html
 
 
-def test_the_rebuilds_fonts_are_the_manuals_and_only_the_rebuild_loads_them(build_info):
-    """The fonts `/next` sets are files in the dist, with their licences (WP-2215).
+def test_the_pages_fonts_are_the_manuals(build_info):
+    """The fonts the page sets are files in the dist, with their licences (WP-2215).
 
     Instrument Sans and IBM Plex Mono are the manual's own files (WP-2021),
-    byte for byte, so two copies cannot drift. Only the second build pass
-    copies them and only its stylesheet declares them, so today's page loads
-    none of them.
+    byte for byte, so two copies cannot drift. The stylesheet declares each
+    font the build copied, and no other.
     """
     _reads_the_branchs_build(build_info)
     manual = ROOT / "docs" / "docs" / "_static" / "fonts"
@@ -183,10 +180,9 @@ def test_the_rebuilds_fonts_are_the_manuals_and_only_the_rebuild_loads_them(buil
         assert (fonts / name).read_bytes() == (manual / name).read_bytes(), name
     for family in ("InstrumentSans", "IBMPlexMono", "IBMPlexSans"):
         assert f"OFL-{family}.txt" in names, family
-    css = (DIST / "assets" / "next.css").read_text(encoding="utf-8")
+    css = (DIST / "assets" / "app.css").read_text(encoding="utf-8")
     declared = set(re.findall(r"""url\(["']?/fonts/([^"')]+)""", css))
     assert declared == {n for n in names if n.endswith(".woff2")}
-    assert "@font-face" not in (DIST / "assets" / "app.css").read_text(encoding="utf-8")
 
 
 def test_codemirror_is_split_out_and_off_the_boot_path(build_info):
@@ -210,14 +206,15 @@ def test_codemirror_is_split_out_and_off_the_boot_path(build_info):
     # the library is in the vendor chunk and not in the entry
     assert "@codemirror" not in app or "vendor-cm" in app
     assert "rectangularSelection" not in app, (
-        "CodeMirror was inlined into app.js — check that panels/Text.svelte "
+        "CodeMirror was inlined into app.js — check that next/Text.svelte "
         "still imports lib/editor.ts dynamically")
     # A size proxy for the same fault, with room.  It read `app < vendor`, which
     # had 0.6 % of headroom (326 108 against 328 006 bytes) and failed on the
     # first panel that added ~2 kB of its own.  An inlined library adds the
-    # chunk's whole size, so the entry would pass 2x the chunk; 1.5x leaves the
-    # app a further 160 kB of growth before it says anything.
-    assert len(app.encode()) < 1.5 * len(vendor.read_bytes())
+    # chunk's whole size.  The swap (WP-2378) made the rebuilt page the entry,
+    # 676 713 bytes against the chunk's 328 032, so 2.5x leaves it a further
+    # 143 kB of growth, and an inlined library (about 1 005 kB) still fails.
+    assert len(app.encode()) < 2.5 * len(vendor.read_bytes())
 
     # the page pulls the entry only; the chunk is named by the entry, on demand
     assert "vendor-cm" not in html
@@ -259,7 +256,7 @@ def test_the_sources_the_digest_covers_are_the_ones_that_matter(build_info):
     covered = {build_info.relative(p, GUI_DIR)
                for p in build_info.source_files(GUI_DIR)}
     assert {"vite.config.ts", "tsconfig.json", "package.json",
-            "package-lock.json", "index.html", "next.html",
+            "package-lock.json", "index.html",
             "scripts/build_info.py", "scripts/vendor.py"} <= covered
     assert any(name.endswith(".svelte") for name in covered)
     assert any(name.endswith(".test.ts") for name in covered)
@@ -304,8 +301,8 @@ def test_nothing_gitignores_the_dist():
     """
     import subprocess
 
-    files = [DIST / "index.html", DIST / "next.html", DIST / "build-info.json",
-             DIST / "assets" / "app.css", DIST / "assets" / "next.css", *sorted((DIST / "assets").glob("*.js"))]
+    files = [DIST / "index.html", DIST / "build-info.json",
+             DIST / "assets" / "app.css", *sorted((DIST / "assets").glob("*.js"))]
     # --no-index because check-ignore consults the index first, and answers for
     # a *tracked* file without asking the ignore rules at all: every file here
     # is committed, so without it this test was green while asking nothing
@@ -332,7 +329,6 @@ def test_nothing_gitignores_the_dist():
 #: the entry point go missing — so they are enumerated.
 BUILD_INPUTS = (
     "index.html",          # vite's entry module; the one that broke
-    "next.html",           # the rebuild's page, a second entry (WP-2215)
     "vite.config.ts",
     "svelte.config.js",
     "tsconfig.json",
@@ -412,13 +408,12 @@ def test_the_dist_is_in_the_wheel(wheel_names):
     """
     inside = wheel_names
     wanted = ["rietx/gui/static/index.html", "rietx/gui/static/assets/app.css",
-              "rietx/gui/static/next.html", "rietx/gui/static/assets/next.css",
               "rietx/gui/static/build-info.json"]
     # every chunk, so a new one cannot ship as a 404 at the moment the pane that
     # needs it is opened
     wanted += [f"rietx/gui/static/assets/{p.name}"
                for p in sorted((DIST / "assets").glob("*.js"))]
-    # the rebuild's fonts, each with its licence beside it as the OFL requires
+    # the page's fonts, each with its licence beside it as the OFL requires
     wanted += [f"rietx/gui/static/fonts/{p.name}" for p in sorted((DIST / "fonts").iterdir())]
     # the agent skill rides the same build (WP-1003, retargeted from the single
     # AGENT_PROTOCOL.md by WP-1304): force-included as package data so a

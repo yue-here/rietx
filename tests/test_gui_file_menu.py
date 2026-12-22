@@ -524,15 +524,16 @@ _LOST_LINE_MAX = 72
 
 
 def _lost_lines(payload) -> list[str]:
-    """Every line the dialog's "Not exported:" list shows, as the page
-    renders it (``lib/filemenu.ts:lostState``), with its group's name."""
+    """Every line the dialog's "Cannot be exported:" list shows, as the page
+    renders it (``lib/filemenu.ts:lostState``), with its group's name. A
+    setting the file leaves out wholly is its name alone, since the heading
+    says the rest (Yue, 2026-12-18)."""
     lines = []
     for group in payload["lost"]:
         lines.append(group["group"])
         for item in group["items"]:
-            state = (f"partly: {item['instead']}" if item["instead"]
-                     else "not exported")
-            lines.append(f"{item['setting']} {state}")
+            state = f" partly: {item['instead']}" if item["instead"] else ""
+            lines.append(f"{item['setting']}{state}")
     return lines
 
 
@@ -594,7 +595,7 @@ def test_the_export_dialog_names_settings_in_words(example, change, tmp_path):
                             if p.startswith("phases.") and help_for(p) is not None}
                 assert not families & seen.get(note["code"], set()), (kind, note)
                 seen.setdefault(note["code"], set()).update(families)
-        assert lines >= 5
+        assert lines >= 4
     finally:
         session.close()
 

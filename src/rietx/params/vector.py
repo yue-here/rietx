@@ -286,9 +286,9 @@ def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
     ``cell_shared`` picks the wording only: with a per-pattern cell no other
     pattern's held λ can reach this one, which is the remedy to name.
 
-    **Scope: constant-wavelength only.**  The same rule generalises verbatim to
-    a time-of-flight multi-bank fit, a bank's DIFC in λ's place; nothing here
-    implements TOF.
+    **Scope: constant-wavelength only.**  Its time-of-flight form, a bank's
+    DIFC against the shared cell, is
+    :func:`rietx.params.multi.check_calibration_freedom` (T-5b).
     """
     if not unpinned:
         return
@@ -1844,8 +1844,8 @@ class ParameterTable:
             # ``gauss_size`` its square in Å⁻²
             # (``model.forward_tof.sample_broadening_terms``).  A mixed fit
             # sharing the column would convert between the two units the way
-            # WP-1131's map does between two wavelengths; that fit is not
-            # written yet (``JointRefinement`` refuses a bank).
+            # WP-1131's map does between two wavelengths; the joint
+            # fit does it (T-5c, ``params.multi.size_value_scales``).
             # registered in the unit the bank holds, never the schema's deg
             # (#1548 review, item 12): K/L in Å⁻¹ and its square in Å⁻²
             self._add(f"{base}.lor_size", phase.lor_size,
