@@ -134,27 +134,18 @@ Poisson fallback √max(y, 1), which is **correct** for raw counts and wrong by
 that counted zero gets the same floor a counts channel gets.
 
 Which of the two a file holds is decided by **what kind of declaration it
-makes**. In order, the first that applies wins:
+makes**; the first that applies wins:
 
-1. **The file's own esds** — an `errors` dataset or column with a positive
-   entry. For a count per µs (tier 2), one with no positive entry states no
-   weight and is read as absent; for other signals the reader keeps its
-   earlier reading of it (`read_pattern`'s σ ≤ 0 rule).
-2. **A stated count per µs** (a NeXus TOF signal's `@units`) — structural,
-   trusted, whole numbers or not, and even where the file also states a
-   `count_time` (its normalisation is per µs of flight time, not per second of
-   counting): σ = √max(yW, 1)/W, W the TOF model's
-   (`base.sigma_from_density`). `.uxd` (`_2THETACOUNTS` / `_2THETACPS`) and
-   `.xrdml` (a schema-enumerated attribute on the data element) are the same
-   kind: the unit sits where it cannot disagree with itself.
-3. **Poisson where every y is a whole number** — free text, measured, not
-   trusted, by `base.sigma_by_arithmetic`: counts are integers.
-4. **A rate times its stated counting time** (NeXus `count_time`) — measured the
-   same way: √(y·t)/t, where every y·t is a whole number. Both Rigaku formats
-   declare the unit as free text and real files of each get it wrong (v1.0
-   record).
-5. **Neither settles it** — σ is **withheld** with `PATTERN_INTENSITY_SCALED`,
-   never faked.
+1. **The file's own esds**, with a positive entry.
+2. **A stated count per µs** (NeXus TOF `@units`): structural, trusted, even
+   beside a `count_time`; σ = √max(yW, 1)/W, W the TOF model's
+   (`base.sigma_from_density`). `.uxd` and `.xrdml` name the unit where it
+   cannot disagree with itself.
+3. **Poisson where every y is whole**: free text, measured by
+   `base.sigma_by_arithmetic`, not trusted.
+4. **A rate times its stated `count_time`**: √(y·t)/t, every y·t whole,
+   measured the same way. Real Rigaku files get this unit wrong (v1.0 record).
+5. **Neither settles it**: σ **withheld** (`PATTERN_INTENSITY_SCALED`), never faked.
 
 Deriving the counting time is part of this: `.uxd` gives `_STEPTIME` in seconds
 directly, `.ras` gives a speed whose **unit** must be read (`deg/min`, so a step
