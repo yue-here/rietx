@@ -328,7 +328,8 @@ A file with several datasets can state a profile and a radius for each, and an i
 - an input with no call, a call that does not have twelve arguments (TOPAS 6 itself stops on a ten-argument one), or a value that is not a finite number;
 - calls stating different values, naming what tells them apart: datasets (`dataset=` chooses), phases (`phase=` chooses), or a phase's own call against a dataset-level one;
 - a negative W (value 3 plus value 4) or X, which this package's profile bounds at zero. What TOPAS does with a negative width has not been measured;
-- a Lorentzian width X/cosθ + Y·tanθ that turns negative below 2θ = 180°;
+- a Gaussian variance U·tan²θ + V·tanθ + W that turns negative below 2θ = 180° (a coefficient that is zero to rounding does not count), the message giving the angle, and a Lorentzian width X/cosθ + Y·tanθ that does;
+- with neither `dataset=` nor `phase=`, a file where only some datasets or phases state the call, or only some datasets state a radius, since no dataset or phase of the file then states the instrument that would come back;
 - unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, a radius that is not positive, or a `Radius(a, b)` with two different values, whose argument order has not been measured.
 
 ## Time-of-flight instrument files

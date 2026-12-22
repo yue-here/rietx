@@ -500,6 +500,25 @@ def test_a_radius_stated_in_some_datasets_only_is_refused(tmp_path):
                                ).geometry.goniometer_radius_mm == 200.0
 
 
+def test_a_file_stating_the_same_instrument_everywhere_reads_without_a_keyword(tmp_path):
+    """The positive arm of the three refusals above: two datasets that state
+    the same call and the same radius, and two phases that state the same
+    call, are one instrument and read with neither ``dataset=`` nor
+    ``phase=``."""
+    call = TCHZ_LINE.search(RUN10).group(0)
+    ref, _ = case_nacl_xray()
+    model = _inp(tmp_path, _dataset_level(RUN10)
+                 + _second_dataset(radius="Rs 217.5", call=call))
+    inst = topas.to_instrument(model, ref.fitted_instrument)
+    assert inst.profile.u.value == pytest.approx(0.034)
+    assert inst.geometry.goniometer_radius_mm == 217.5
+    second = RUN10[RUN10.index("str\n"):].replace('"NaCl"', '"KCl"')
+    model = _inp(tmp_path, RUN10.replace("Out_X_Ycalc", "' Out_X_Ycalc") + second)
+    assert [c.phase for c in model.tchz] == ["NaCl", "KCl"]
+    assert topas.to_instrument(model, ref.fitted_instrument
+                               ).profile.u.value == pytest.approx(0.034)
+
+
 def test_a_call_stated_in_some_phases_only_is_refused(tmp_path):
     """One dataset, phase A stating the call and phase B another peak shape:
     A's profile came back for both. ``phase=`` reads A's, as it did."""
