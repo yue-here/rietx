@@ -594,3 +594,52 @@ def test_the_bns_matrix_refuses_beside_a_loop_read_past(tmp_path):
     assert "_space_group_magn.transform_BNS_Pp," not in message
     assert "_space_group_magn.transform_BNS_Pp." in message
     assert "_space_group_magn_transforms" not in message
+
+
+_PARSED_CASES = {
+    # CIF allows an item once per block, so the parts carry different items
+    "two loops, one without a source": (
+        _transforms_loop([("1", "OG")], ("id", "source"))
+        + _transforms_loop([(_BNS_PP, "'the BNS setting'")],
+                           ("Pp_abc", "description")),
+        "row 1 (no source)"),
+    "a loop and a single item": (
+        _transforms_loop([("1", "OG")], ("id", "source"))
+        + f"_space_group_magn_transforms.Pp_abc {_BNS_PP}\n",
+        "the row stated outside a loop (no source)"),
+    "items sharing a line": (
+        "loop_ _space_group_magn_transforms.Pp_abc "
+        "_space_group_magn_transforms.source\n" + f"{_BNS_PP} BNS\n",
+        "row 1 (source BNS)"),
+    "a null id": (_transforms_loop([("?", _BNS_PP, "BNS")]),
+                  "row 1 (source BNS)"),
+    "one loop in both spellings": (
+        "loop_\n_space_group_magn_transforms.id\n"
+        "_space_group_magn_transforms.Pp_abc\n"
+        "_space_group_magn_transforms_source\n" + "1 'a/2,b,c;0,0,0' OG\n",
+        None),
+}
+
+
+@pytest.mark.parametrize("case", list(_PARSED_CASES))
+def test_a_transforms_loop_is_read_from_the_parsed_block(tmp_path, case):
+    """The rows are read from the parsed block, so the shapes a line scan
+    misses still decide: a category split over two loops, or a loop and a
+    single item, has a row with no source and refuses; items sharing a line
+    are found; a null ``id`` names the row by its place; one loop written in
+    both spellings is one set of rows.  Beside ``transform_BNS_Pp_abc`` every
+    case reads as that item alone does."""
+    text, named = _PARSED_CASES[case]
+    none = _read_with_codes(_cr2wo6(tmp_path, "", "none"))
+    path = _cr2wo6(tmp_path, text, "case")
+    if named is None:
+        assert _read_with_codes(path) == none
+    else:
+        with pytest.raises(magcif.MagCifError) as err:
+            _read_cr2wo6(path)
+        message = str(err.value)
+        assert named in message and "(source OG)" not in message
+        assert "id  (" not in message
+    stated = _read_with_codes(_cr2wo6(tmp_path, _TRANSFORM_LINE, "stated"))
+    beside = _cr2wo6(tmp_path, f"{_TRANSFORM_LINE}\n{text}", "beside")
+    assert _read_with_codes(beside) == stated

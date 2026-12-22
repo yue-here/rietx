@@ -879,33 +879,77 @@ def refuse_modulation(text: str, path: str) -> None:
         f"chapter.")
 
 
-def _transform_rows(block) -> list[tuple[str, str | None]]:
-    """The ``_space_group_magn_transforms`` rows of ``block``, in either
-    spelling and any case, as ``(row, source)``: the row named by its ``id``
-    (or its place in the loop) and its ``.source`` unquoted, ``None`` where
-    the row states none (no such column, ``.`` or ``?``)."""
+_TRANSFORM_LOOP_PREFIXES = ("_space_group_magn_transforms.",
+                            "_space_group_magn_transforms_")
+
+
+def _transform_statements(block) -> tuple[list[str],
+                                          list[tuple[str, str | None]]]:
+    """Every :data:`REFUSED_SPELLINGS` item ``block`` states, as written, and
+    the ``_space_group_magn_transforms`` rows it states, as ``(row, source)``.
+
+    Read from the parsed items, not the text, so an item that shares its line
+    with another is found too, in either spelling, in any case and inside a
+    save frame.  Each loop carrying an item of the category gives its rows: a
+    row is named by its ``id`` (or its place in the loop) and carries its
+    ``.source`` unquoted, ``None`` where it states none (no such column in
+    that loop, ``.`` or ``?``).  The category's items stated outside a loop
+    are one row more.  So a category split over two loops, or over a loop and
+    single items, gives a row with no source wherever a part states none.
+    """
     import gemmi
 
+    spellings = {s.lower() for tag, _what in REFUSED_SPELLINGS
+                 for s in (tag, _flat(tag))}
+    names = {n.lower() for n in _TRANSFORM_LOOP_ITEMS}
+
+    def item_of(tag: str) -> str | None:
+        low = tag.lower()
+        for prefix in _TRANSFORM_LOOP_PREFIXES:
+            if low.startswith(prefix) and low[len(prefix):] in names:
+                return low[len(prefix):]
+        return None
+
+    def text(raw: str) -> str | None:
+        raw = raw.strip()
+        return (None if raw in ("", ".", "?")
+                else gemmi.cif.as_string(raw).strip())
+
+    def row(values: dict[str, str], place: str) -> tuple[str, str | None]:
+        ident = text(values.get("id", ""))
+        return (f"id {ident}" if ident else place,
+                text(values.get("source", "")))
+
+    tags: list[str] = []
     rows: list[tuple[str, str | None]] = []
-    for prefix in ("_space_group_magn_transforms.",
-                   "_space_group_magn_transforms_"):
-        # gemmi's find wants one required tag: the first item the block has
-        for anchor in _TRANSFORM_LOOP_ITEMS:
-            order = (anchor, *(n for n in _TRANSFORM_LOOP_ITEMS if n != anchor))
-            table = block.find(prefix, [anchor, *(f"?{n}" for n in order[1:])])
-            if len(table):
-                break
-        else:
-            continue
-        at_id, at_source = order.index("id"), order.index("source")
-        for place, row in enumerate(table, start=1):
-            raw = row[at_source].strip() if row.has(at_source) else ""
-            source = (None if raw in ("", ".", "?")
-                      else gemmi.cif.as_string(raw).strip())
-            name = (f"id {gemmi.cif.as_string(row[at_id]).strip()}"
-                    if row.has(at_id) else f"row {place}")
-            rows.append((name, source))
-    return rows
+    single: dict[str, str] = {}
+
+    def walk(items) -> None:
+        for item in items:
+            if item.frame is not None:
+                walk(item.frame)
+            elif item.pair is not None:
+                tag, value = item.pair
+                if tag.lower() in spellings:
+                    tags.append(tag)
+                if item_of(tag):
+                    single[item_of(tag)] = value
+            elif item.loop is not None:
+                loop = item.loop
+                columns = {}
+                for k, tag in enumerate(loop.tags):
+                    if tag.lower() in spellings:
+                        tags.append(tag)
+                    if item_of(tag):
+                        columns[item_of(tag)] = k
+                for r in range(loop.length() if columns else 0):
+                    rows.append(row({n: loop[r, k] for n, k in columns.items()},
+                                    f"row {r + 1}"))
+
+    walk(block)
+    if single:
+        rows.append(row(single, "the row stated outside a loop"))
+    return tags, rows
 
 
 def refuse_other_transform_spellings(block, text: str, path: str) -> None:
@@ -926,9 +970,12 @@ def refuse_other_transform_spellings(block, text: str, path: str) -> None:
     ``.`` or ``?``; so the loop is read past only where every row's
     ``.source`` names one of :data:`TRANSFORM_SOURCES_READ_PAST` (``OG``,
     ``data_block_CURRENT``, case-blind), as ``transform_OG_Pp_abc`` is (ruled
-    by Mike, 2026-12-22, on #2334).  A file that also states
-    ``transform_BNS_Pp_abc`` has its setting read from it, and the other
-    spellings are read past.
+    by Mike, 2026-12-22, on #2334).  The items are found in the text, as the
+    sibling refusals find theirs, and in the parsed block
+    (:func:`_transform_statements`), where an item sharing its line with
+    another, or a row split over two loops, is seen too.  A file that also
+    states ``transform_BNS_Pp_abc`` has its setting read from it, and the
+    other spellings are read past.
     """
     if _value(block, "_space_group_magn.transform_BNS_Pp_abc") is not None:
         return
@@ -940,9 +987,10 @@ def refuse_other_transform_spellings(block, text: str, path: str) -> None:
                     rf"(?mi)^\s*({re.escape(spelling)})(?![A-Za-z0-9_.\-])",
                     plain):
                 found.append(m.group(1))
-    in_loop = [t for t in found if t.lower().startswith(
-        ("_space_group_magn_transforms.", "_space_group_magn_transforms_"))]
-    rows = _transform_rows(block) if in_loop else []
+    parsed, rows = _transform_statements(block)
+    found += parsed
+    in_loop = [t for t in found
+               if t.lower().startswith(_TRANSFORM_LOOP_PREFIXES)]
     read_past = {s.lower() for s, _why in TRANSFORM_SOURCES_READ_PAST}
     held = [(row, source) for row, source in rows
             if source is None or source.lower() not in read_past]
