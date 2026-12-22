@@ -109,8 +109,9 @@ The three design decisions, and why
    TOPAS reader does for a file stating several datasets. The layout was
    checked line by line against a public joint neutron and X-ray file (named at
    :data:`_COMMON_CONTROL_FIELDS`), whose later FullProf writes a few fields
-   the July 2001 manual lacks; each is read only at the value that file
-   writes, and refused by name otherwise.
+   the July 2001 manual lacks and the program's release notes define
+   (:data:`_LATER_FIELDS`); each is read at its off value, and refused by
+   name with the fix otherwise.
 
 3. **FullProf's ``Occ`` column is not rietx's ``occ``, and the difference is
    verified rather than assumed.** FullProf writes an occupancy already scaled
@@ -418,9 +419,10 @@ _ZERO_FIELDS = ("zero", "sycos", "sysin", "lambda_slot")
 _COMMON_CONTROL_FIELDS = ("nph", "dum", "ias", "nre", "cry", "opt", "aut")
 
 #: LINE 4n, one per pattern: ``!Job Npr Nba Nex Nsc Nor Iwg Ilo Res Ste Uni
-#: Cor`` (p. 67, twelve integers). Later FullProfs write more, which no manual
-#: here defines (:data:`_PATTERN_CONTROL_EXTRA`): ``corpus file 5`` writes
-#: ``Anm`` (thirteen fields) and the PbSO4 file ``Anm Int`` (fourteen).
+#: Cor`` (p. 67, twelve integers). Later FullProfs write more
+#: (:data:`_PATTERN_CONTROL_EXTRA`, defined at :data:`_LATER_FIELDS`):
+#: ``corpus file 5`` writes ``Anm`` (thirteen fields) and the PbSO4 file
+#: ``Anm Int`` (fourteen).
 _PATTERN_CONTROL_FIELDS = ("job", "npr", "nba", "nex", "nsc", "nor", "iwg",
                            "ilo", "res", "ste", "uni", "cor")
 _PATTERN_CONTROL_EXTRA = ("anm", "int")
@@ -445,9 +447,34 @@ _MULTI_PHASE_FIELDS = ("nat", "dis", "ang_or_mom", "jbt", "isy", "str",
 
 #: LINE 19-3n, one per pattern the phase contributes to: ``Irf Npr Jtyp``
 #: (p. 88, three numbers). The PbSO4 file writes two more, ``Nsp_Ref
-#: Ph_Shift``, which no manual here defines.
+#: Ph_Shift`` (:data:`_LATER_FIELDS`).
 _PHASE_PATTERN_FIELDS = ("irf", "npr", "jtyp")
 _PHASE_PATTERN_EXTRA = ("nsp_ref", "ph_shift")
+
+#: The four fields a later FullProf writes that the July 2001 manual lacks:
+#: the name as the file spells it, what a value other than 0 does, and the
+#: edit that lets the file be read. 0 is each one's off value. The definitions
+#: are the program's own release notes, ``fp2k.inf`` (Rodríguez-Carvajal,
+#: shipped with FullProf; entries of 5 March 2003, 7 April, 14 April and 3 May
+#: 2004, 8 January 2007 and 31 August 2022). All but ``Anm`` change which lines
+#: come next, so a value ignored would misread the file.
+_LATER_FIELDS = {
+    "anm": ("Anm", "asks FullProf for anomalous-scattering difference plots",
+            "Set it to 0: it changes only the plot files FullProf writes"),
+    "int": ("Int", "says this pattern is a list of integrated intensities, "
+                   "not a powder profile",
+            "To read the file's powder patterns, remove this one: its lines, "
+            "and its place in the NPATT count and flags, W_PAT and JCONTR"),
+    "nsp_ref": ("Nsp_Ref", "counts the special-reflection lines (an extra "
+                           "broadening and a shift of their own) that follow the phase's "
+                           "profile parameters",
+                "Remove those lines and set it to 0; the reflections then "
+                "take the phase's own widths and positions"),
+    "ph_shift": ("Ph_Shift", "adds this phase's own peak-shift lines "
+                             "(Zero_ph, SyCos_ph, SySin_ph)",
+                 "Remove those lines and set it to 0; the phase then takes "
+                 "only the pattern's zero, displacement and transparency shifts"),
+}
 
 #: LINE 19-4n: ``Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc`` (p. 88, seven reals).
 _PHASE_ORIENTATION_FIELDS = ("pr1", "pr2", "pr3", "brind", "rmua", "rmub",
@@ -898,8 +925,9 @@ class FullProfModel:
     #: has no ``W_PAT`` line.
     pattern_weights: tuple | None = None
     #: The integers a later FullProf writes after the count on the ``NPATT``
-    #: line, one per pattern (the PbSO4 file's ``NPATT 2 1 1``). The July
-    #: 2001 manual has the count alone. ``None`` where the line has no more.
+    #: line, one per pattern: 1 refined, 0 excluded (``fp2k.inf``, 12 October
+    #: 2003; the July 2001 manual has the count alone). Only 1 is read.
+    #: ``None`` where the line has no more.
     pattern_flags: tuple | None = None
 
     def _one_pattern(self, what: str) -> None:
@@ -1973,17 +2001,14 @@ def _int_fields(cur: _Cursor, line: _Line, what: str, numbers: list) -> list:
 
 def _later_fields_zero(label: str, line: _Line, own: dict, names: tuple,
                        where: str) -> None:
-    """Refuse a non-zero value in a field a later FullProf writes on *where*
-    and no manual here defines. The PbSO4 file this layout was checked against
-    writes 0 in each, so 0 is the one value whose effect is known: none."""
+    """Refuse a field of :data:`_LATER_FIELDS` on *where* that is not off,
+    naming what it does and the edit that lets the file be read."""
     for name in names:
         if own.get(name, 0) != 0:
+            spelled, does, fix = _LATER_FIELDS[name]
             raise FullProfPcrError(
-                f"{label}: line {line.number}: {name.capitalize()} = "
-                f"{own[name]!r} on {where}. A later FullProf writes this field "
-                f"and the July 2001 manual does not define it, so only 0, "
-                f"the value of the one file this layout was checked against, "
-                f"is read.")
+                f"{label}: line {line.number}: {spelled} = {own[name]!r} on "
+                f"{where}, which {does}. Only {spelled} = 0 is read. {fix}.")
 
 
 def _leading_numbers(tokens: list) -> list[float]:
@@ -2028,12 +2053,11 @@ def _read_npatt(cur: _Cursor, path: Path, model: FullProfModel,
         if len(flags) != n or any(f != 1 for f in flags):
             raise FullProfPcrError(
                 f"{path}: line {npatt_line.number}: {npatt_line.text!r}. After "
-                f"the count a later FullProf writes one flag per pattern, which "
-                f"its own comment on the line spells '1:refined, 0: excluded' "
-                f"(corpus file 5) and the July 2001 manual does not define. "
-                f"Only {n} flags, each 1, are read: whether an excluded pattern "
-                f"still writes every one of its lines is not established by any "
-                f"file here.")
+                f"the count comes one flag per pattern, 1 for refined and 0 for "
+                f"excluded; {n} flags, each 1, are read, or none at all. Set "
+                f"every flag to 1 if each pattern's lines are all in the file, "
+                f"or remove an excluded pattern: its lines, and its place in "
+                f"the count, the flags, W_PAT and JCONTR.")
         model.pattern_flags = flags
     label = [f"{path} (pattern {k + 1} of NPATT {n})" for k in range(n)]
 
@@ -2178,9 +2202,10 @@ def _read_npatt_phase(cur: _Cursor, path: Path, index: int, views: list) -> None
     if int(shared["nvk"]) != 0 or int(shared["more"]) != 0:
         raise FullProfPcrError(
             f"{where}: Nvk = {int(shared['nvk'])}, More = "
-            f"{int(shared['more'])}. Each adds lines (propagation vectors, "
-            f"LINE 19-1) whose place among a multi-pattern file's per-pattern "
-            f"blocks no file here establishes.")
+            f"{int(shared['more'])}. A non-zero Nvk adds propagation vectors "
+            f"and More = 1 adds LINE 19-1, and this reader reads neither in the "
+            f"NPATT layout. Remove those lines and set both to 0 to read the "
+            f"phase without them.")
     _, jcontr = cur.ints(f"phase {index} ({name}) pattern contributions "
                          f"(JCONTR, LINE 19-2)", expect=n)
     if any(j not in (0, 1) for j in jcontr) or not any(jcontr):

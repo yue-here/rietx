@@ -704,6 +704,23 @@ def test_a_legacy_axis_on_a_square_reel_is_refused(tmp_path):
     with pytest.raises(ValueError, match="square signal") as r:
         rx.read_pattern(path, scan=0)
     assert "sq.nxs" in str(r.value) and "@axes" in str(r.value)
+    assert "(300, 300)" in str(r.value) and "slowest-varying" in str(r.value)
+
+
+def test_a_square_reel_with_axes_beside_the_legacy_attribute_reads(tmp_path):
+    """The refusal is only for a file with no ``@axes``: where the group
+    declares one, it settles the order and the legacy marks are not read."""
+    h5py = pytest.importorskip("h5py")
+    tt, block = reel(n_scans=300, n_points=300)
+    path = write_legacy_nexus(tmp_path / "both.nxs", tt, block)
+    with h5py.File(path, "r+") as f:
+        marked = []
+        f.visititems(lambda name, obj: marked.append(name)
+                     if "axis" in obj.attrs else None)
+        (axis,) = marked
+        f[axis].parent.attrs["axes"] = [".", axis.rsplit("/", 1)[-1]]
+    pat = rx.read_pattern(path, scan=1)
+    assert pat.intensity == list(block[1])
 
 
 def test_two_scales_on_one_legacy_axis_need_primary(tmp_path):

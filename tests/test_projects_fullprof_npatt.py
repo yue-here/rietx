@@ -288,13 +288,16 @@ def test_a_single_pattern_file_takes_dataset_0_only(tmp_path):
 
 
 @pytest.mark.parametrize("kw, match", [
-    (dict(npatt="NPATT 2 1 0"), r"one flag per pattern.*0: excluded.*each 1"),
+    (dict(npatt="NPATT 2 1 0"), r"one flag per pattern.*0 for excluded.*each 1.*"
+                                r"Set every flag to 1"),
     (dict(npatt="NPATT 2 1"), r"one flag per pattern"),
     (dict(npatt="NPATT 0"), r"at least 1"),
     (dict(w_pat="W_PAT 1.0"), r"W_PAT is one weight per pattern, 2 here"),
     (dict(w_pat="W_PAT 1.0 0.0"), r"each must be a positive number"),
-    (dict(extra4="1 0"), r"pattern 1 of NPATT 2.*Anm = 1.*only 0"),
-    (dict(extra193="0 1"), r"pattern 1: line \d+: Ph_shift = 1"),
+    (dict(extra4="1 0"), r"pattern 1 of NPATT 2.*Anm = 1.*Only Anm = 0 is read.*Set it to 0"),
+    (dict(extra4="0 1"), r"Int = 1.*integrated intensities.*remove this one"),
+    (dict(extra193="2 0"), r"pattern 1: line \d+: Nsp_Ref = 2.*Remove those lines"),
+    (dict(extra193="0 1"), r"pattern 1: line \d+: Ph_Shift = 1.*Remove those lines"),
     (dict(jbt_pbso4="1"), r"Jbt = 1 in a multi-pattern file"),
     (dict(jcontr_cu="0 0"), r"JCONTR = 0 0.*contributing to no pattern"),
     (dict(ranges=("10.000 155.450 1", "15.000 160.000 3")),

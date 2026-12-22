@@ -169,6 +169,7 @@ error: `tests/validation_matrix.py` lines 509 and 3096 ("+-8e-6", rendered into
   `docs/VALIDATION.md` with CRLF; the guard reads it in text mode and passes, but the
   diff is the whole file. Convert to LF before committing. `grep -c $'\r'` in Git Bash
   did not see the CRs; `file` did.
+  **Lands through PR #2439** (2026-12-22, a ghostshift runner): #2389's head is merged into #2439's branch with five others, and merging #2439 merges it.
   *Next:* (1) get Sirota et al. (1998), confirm it against the certificate's reference
   list, record LaB6's α near 21.7 °C and tick task 2; that closes the WP. (2) The
   shipped presets still miss on this tree: `pawley_default` and `profile_only` free the

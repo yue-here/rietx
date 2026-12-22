@@ -233,7 +233,16 @@ PR #2328): that PR carries Closes #1618.
   rietx reads focused banks: focus the run with Mantid, save each bank with SaveGSS or
   as FXYE, and read that file." Not built; it lands once the wording is ruled.
 
-  *Next:* the three answers above, then task 1 and the series key, each a small change
+  *2026-12-22: question 3 settled, and this PR carries a stack* (a ghostshift runner). The
+  square block stays refused, under Yue's ruling of that day ("settle the ones you can and
+  narrow the ruling"). Two checks: a file whose group or signal has `@axes` never reaches the
+  refusal (`test_a_square_reel_with_axes_beside_the_legacy_attribute_reads`), and the message
+  now gives the block's shape and says `@axes` lists the slowest-varying dimension first. A
+  second `decision-check` picked that wording. PR #2439 also merges the heads of #2401
+  (WP-2058), #2265 (WP-2373), #2258 (WP-2369), #2389 (WP-2072) and #2387 (WP-2384), so one
+  merge lands all six.
+
+  *Next:* answers to questions 1 and 2 and Mike's wording, then task 1 and the series key, each a small change
   in `hdf5.py` beside its tests; the raw-run refusal once Mike rules the wording.
 
 - **2026-12-19** — filed at WP-1316's close (a ghostshift runner, PR #2399). No open WP

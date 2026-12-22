@@ -432,11 +432,13 @@ def _legacy_axes(group: Any, sname: str, *, path: Path, gname: str,
         if len(fits) > 1:
             raise ValueError(
                 f"{path.name}: {gname} marks {key!r} as an axis of its square "
-                f"signal {sname!r} with the legacy @axis attribute, which "
-                "counts dimensions from the fastest-varying one in the NeXus "
-                "manual and from the first in other writers, so which "
-                "dimension it labels is not stated. Declare the axes with the "
-                "group's @axes attribute, one entry per dimension")
+                f"signal {sname!r}, shape {signal.shape}, with the legacy @axis "
+                "attribute, which counts dimensions from the fastest-varying "
+                "one in the NeXus manual and from the first in other writers, "
+                "so which dimension it labels is not stated. Declare the axes "
+                "with the group's @axes attribute, one entry per dimension, "
+                "the slowest-varying (first) dimension first and '.' for one "
+                "with no axis")
         if fits[0] in by_dim:
             raise ValueError(
                 f"{path.name}: {gname} marks both {by_dim[fits[0]]!r} and "

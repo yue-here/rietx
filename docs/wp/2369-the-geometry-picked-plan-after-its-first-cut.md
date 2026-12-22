@@ -162,6 +162,7 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
     a joint result's field goes from `None` to a dict.
   - *Gotchas*: the WP's `multi.py` is `joint.py` since WP-2305. The blind check notes issue
     #1409 item 9 (polarisation listed in Le Bail/Pawley fits) now reaches joint results too.
+  - **Lands through PR #2439** (2026-12-22, a ghostshift runner): #2258's head is merged into #2439's branch with five others, and merging #2439 merges it.
   - Next: the first task (the three-ruling brief), then the joint geometry addition with
     WP-2103's owner.
 - **2026-12-13** — filed at WP-2015's close (bookkeeping PR #2217), carrying its

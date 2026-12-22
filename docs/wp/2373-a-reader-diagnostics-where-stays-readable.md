@@ -171,6 +171,7 @@ Issue #2241; the review of PR #1659 ("a question for both codes together").
     regions are a record, not a `where`. WP-2337 rewrites two of these messages; it now calls
     `_point_runs` for named entries, not spans.
   - *Forward*: WP-2003 `### Inherited`, the series tally keyed on a reader span.
+  - **Lands through PR #2439** (2026-12-22, a ghostshift runner): #2265's head is merged into #2439's branch with five others, and merging #2439 merges it. The milestone paragraph moved from v1.14's record to v1.15's, since 1.14.0 shipped without this change.
   - Next: none here.
 
 - **2026-12-15** — created, from the 2026-12-15 issue triage (issue #2241). Checked against
