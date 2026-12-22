@@ -612,8 +612,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
             reason += " " + extra
         report.abstained_reason = reason
         report.abstained_kind = kind
-        actions = layer0_actions(report.unmatched, attributions, ticks=ticks)
-        reindex = reindex_action(attributions)
+        actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
+                                 geometry=model.geometry_kind)
+        reindex = reindex_action(attributions, geometry=model.geometry_kind)
         if reindex is not None:
             actions.append(reindex)
         # the one action whose remedy is the beamline, emitted exactly on the
@@ -659,7 +660,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                               rwp=result.statistics.rwp, ticks=ticks,
                               geometry=model.geometry_kind,
                               wavelength=model.wavelength,
-                              axial_off=nominal_axial is not None)
+                              axial_off=nominal_axial is not None,
+                              capillary_offsets_held=(
+                                  model.geometry_kind == "debye_scherrer"
+                                  and not model.radius_mm))
     predicted = estimate_delta_chi2(result, attributions)
     for action in actions:
         action.expected_delta_chi2 = predicted
