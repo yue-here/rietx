@@ -4278,6 +4278,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "simulated two-site `Pnma` set, and are untested beyond it."
         ),
     ),
+    "MOMENT_ANGLE_FLAT_ROTATION": HelpEntry(
+        title="Moment angle stopped on a rotation the powder cannot see",
+        description=(
+            "A uniaxial powder cannot see a rotation of the moment about its unique "
+            "axis (Shirane 1959). When both angles are free, the fit turns the moment "
+            "about that axis and holds the azimuth, so the polar angle measures the "
+            "angle to the axis. Here that rotation was left free by your setup: the "
+            "azimuth held, turned off or left out of the stage, or an angle driven "
+            "by a variable that also moves something else. A free angle then slides "
+            "along the rotation, and its slope vanishes where its path touches the "
+            "cone about the axis, a point no symmetry fixes. The stationary-angle "
+            "test passed that point, so the angle has no error estimate, but it is "
+            "not a direction the symmetry fixes. The message names the axis, the "
+            "angle to it, the test's statistic and what left the rotation free. "
+            "The angle's and the moment size's profile intervals are quoted as "
+            "usual, conditional on that choice. The guard's floor and its overlap "
+            "cut were measured on simulated rhombohedral moments (one family) and "
+            "are untested beyond it."
+        ),
+    ),
     "MOMENT_UNSUPPORTED": HelpEntry(
         title="Moment the data do not support",
         description=(
