@@ -116,6 +116,7 @@ def _per_parent_biso(phase) -> dict[str, list[float]]:
     return out
 
 
+@pytest.mark.xdist_group("magnetic-p1-fallback")
 def test_a_fallback_child_keeps_the_parents_cell_and_one_biso_per_parent_atom(
         p1_solved):
     ref, solution, _calls = p1_solved
@@ -144,6 +145,7 @@ def test_a_fallback_child_keeps_the_parents_cell_and_one_biso_per_parent_atom(
     assert any("one Biso per parent atom" in c for c in solution.caveats)
 
 
+@pytest.mark.xdist_group("magnetic-p1-fallback")
 def test_the_nuclear_reference_carries_the_trials_ties_and_hold(p1_solved):
     """Each class is scored against a reference with the same nuclear freedom
     (``reference_for`` strips the magnetic group, so the ties must be explicit)."""
@@ -166,6 +168,7 @@ def test_the_nuclear_reference_carries_the_trials_ties_and_hold(p1_solved):
                    for c in solution.caveats)
 
 
+@pytest.mark.xdist_group("magnetic-p1-fallback")
 def test_a_p1_truth_whose_moduli_have_no_esd_folds_and_is_solved(p1_solved):
     _ref, solution, _calls = p1_solved
     assert solution.verdict == "solved", solution.reason
