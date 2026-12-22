@@ -875,6 +875,45 @@ def test_a_bare_species_that_could_carry_a_moment_is_refused_until_its_ion_is_st
     assert chosen == [(1, "RE1", "Dy3+")] and g_assumed == {"RE1": DY_G}
 
 
+def test_a_bare_spectator_with_no_ion_that_carries_a_moment_is_not_refused():
+    """YMnO3's bare Y: the table carries Y as the neutral atom alone (Y3+ is d0),
+    so the site is no magnetic one and stating the Mn ion is enough, as before
+    the 2026-12-20 ruling.  Naming the Y site still asks for its ion."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = Phase(name="p", space_group="P 1", cell=_cell(4.9, 5.1, 5.3), atoms=[
+        _atom("Y1", "Y", (0.0, 0.0, 0.0)), _atom("Mn1", "Mn", (0.5, 0.5, 0.5)),
+        _atom("O1", "O", (0.3, 0.3, 0.0))])
+    chosen, _, _ = _magnetic_sites(phase, None, None, {"Mn1": "Mn3+"})
+    assert chosen == [(1, "Mn1", "Mn3+")]
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, None)
+    assert "'Mn1' (Mn)" in str(err.value) and "'Y1'" not in str(err.value)
+    with pytest.raises(ValueError, match="'Y1' \\(Y\\) state no oxidation state.*'Y0'"):
+        _magnetic_sites(phase, ["Y1"], None, None)
+
+
+def test_one_ion_with_no_site_named_is_refused_as_that():
+    """``ion="Dy3+"`` is read for the sites the caller names.  With none named the
+    refusal says so; it said the site \"was not given one\", and before the
+    2026-12-20 ruling the string was ignored and the census ion used.  With the
+    site named, as the refusal asks, it is read."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = perovskite_re(species="Dy")
+    with pytest.raises(ValueError) as err:
+        _magnetic_sites(phase, None, None, "Dy3+", DY_G)
+    text = str(err.value)
+    for part in ("ion='Dy3+' was not read", "'RE1' (Dy)", "'Dy3+' (97%)", "sites=[...]",
+                 "ion={label: ion}"):
+        assert part in text, (part, text)
+    assert "g={label: g}" not in text  # it was passed
+    with pytest.raises(ValueError, match="needs its Landé g: g={label: g}"):
+        _magnetic_sites(phase, None, None, None)
+    chosen, _, _ = _magnetic_sites(phase, ["RE1"], None, "Dy3+", DY_G)
+    assert chosen == [(1, "RE1", "Dy3+")]
+
+
 @pytest.mark.slow
 @pytest.mark.xdist_group("magnetic-solve-dy-charged")
 def test_a_caller_stated_ion_still_needs_an_explicit_g_issue_257_a5(dy_charged_type):

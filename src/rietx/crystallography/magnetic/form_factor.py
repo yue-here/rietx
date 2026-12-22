@@ -565,6 +565,13 @@ def _pct(share: float) -> str:
     return "<1%" if 0.0 < share < 0.005 else f"{share:.0%}"
 
 
+def has_moment_ion(label: str) -> bool:
+    """Whether the table carries an ion with a moment of ``label``'s element.
+    ``False`` for an element it has no row of (Ga, Re) and for one it carries
+    as the neutral atom alone (Y: Y³⁺ is d⁰)."""
+    return bool(_ions_of(_element(label)[0]))
+
+
 def _ions_of(sym: str) -> list[str]:
     """The ions this table serves for ``sym`` that carry a moment."""
     return [i for i in magnetic_ions() if _element(i)[0] == sym

@@ -4488,21 +4488,31 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 # file says which (the 2026-12-20 ruling).
                 from ...crystallography.magnetic.form_factor import (
                     bare_label_error,
+                    has_moment_ion,
                     is_bare,
+                    needs_explicit_g,
                 )
                 if is_bare(s.species):
-                    refusal = bare_label_error(s.species).args[0]
+                    refusal = bare_label_error(s.species).args[0].rstrip(".") + "."
+                    head = (f"{model.path or '<model>'}: phase {ph.name!r}: site "
+                            f"{s.label!r} carries a moment, and its species "
+                            f"is the ion it scatters with. {refusal}")
+                    if not has_moment_ion(s.species):  # no charge gives it one
+                        raise TopasInpError(
+                            f"{head} No charge on the site line changes that: write "
+                            f"mlx/mly/mlz only on a site line whose element has an "
+                            f"ion in the table.")
+                    need_g = (" A 4f/5f ion also needs its Landé g on that line: mg."
+                              if needs_explicit_g(s.species) and s.moment.get("mg") is None
+                              else "")
                     # the example is the first ion the refusal offers, never a
                     # fixed charge (Eu3+ would be the J = 0 ion it refuses)
                     first = re.search(r"'([A-Z][a-z]?)(\d)\+'", refusal)
                     example = (f" (occ {first[1]}+{first[2]} for "
                                f"{first[1]}{first[2]}+)" if first else "")
                     raise TopasInpError(
-                        f"{model.path or '<model>'}: phase {ph.name!r}: site "
-                        f"{s.label!r} carries a moment, and its species "
-                        f"is the ion it scatters with. {refusal} Write the "
-                        f"charge on the site line, TOPAS's own "
-                        f"spelling{example}.")
+                        f"{head} Write the charge on the site line, TOPAS's own "
+                        f"spelling{example}.{need_g}")
                 edges = (c["a"], c.get("b", c["a"]), c.get("c", c["a"]))
                 magnetic["moment"] = rx.Moment.from_values(
                     [s.moment.get(k, 0.0) * edge

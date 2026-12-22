@@ -128,6 +128,7 @@ from ..crystallography.magnetic.form_factor import (
     _no_row_error,
     assumed_lande_g,
     bare_label_error,
+    has_moment_ion,
     is_bare,
     magnetic_ions,
     needs_explicit_g,
@@ -1016,9 +1017,11 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
             # a bare element leaves the oxidation state open; where the table
             # has an ion of it with a moment the site may be magnetic, and is
             # refused below with every other such site (the 2026-12-20
-            # ruling). One of an element with no row is not a magnetic site.
+            # ruling). One of an element with no row, or with the neutral atom
+            # alone (the Y of YMnO3), is a magnetic site only if it was named.
+            asked = sites is not None or species is not None
             exc = bare_label_error(atom.species)
-            if isinstance(exc, ValueError):
+            if isinstance(exc, ValueError) and (asked or has_moment_ion(atom.species)):
                 unstated.append((atom.label, atom.species, exc.args[0]))
                 continue
         if key is not None and caller_stated_ion and is_bare(key):
@@ -1060,12 +1063,18 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
             g_map[atom.label] = None
     if unstated:
         named = ", ".join(f"{lab!r} ({sp})" for lab, sp, _ in unstated)
+        # one string is the ion of the sites the caller names; here none was
+        # named, so it was not read
+        unread = (f" ion={ion!r} was not read: one ion is read only for the sites that "
+                  f"sites= or species= names." if isinstance(ion, str) else "")
+        need_g = (" A 4f/5f ion also needs its Landé g: g={label: g}."
+                  if any(needs_explicit_g(sp) for _, sp, _ in unstated) and g is None else "")
         reasons = " ".join(dict.fromkeys(m for _, _, m in unstated))
         raise ValueError(
-            f"solve_magnetic(): the site(s) {named} state no oxidation state "
-            f"and were not given one, and each could carry a moment. "
+            f"solve_magnetic(): the site(s) {named} state no oxidation state, "
+            f"and each could carry a moment.{unread} "
             f"{reasons} Pass ion={{label: ion}} for each magnetic site, and "
-            f"sites=[...] to leave out the ones that carry none.")
+            f"sites=[...] to leave out the ones that carry none.{need_g}")
     if not chosen:
         raise ValueError(
             "solve_magnetic(): no site of this phase carries a magnetic form "
@@ -2285,8 +2294,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
     ``sites`` (labels) or ``species`` name the sites that carry a moment; with
     neither, every site whose species is a magnetic form-factor key is taken.
-    ``ion`` is that key — ``"Mn3+"``, or a mapping from label or species to one
-    — and is **not** ``Atom.species``.  Where a site's ion is not stated by the
+    ``ion`` is that key — ``"Mn3+"`` for the sites ``sites`` or ``species``
+    names, or a mapping from label or species to one — and is **not**
+    ``Atom.species``.  Where a site's ion is not stated by the
     caller here, its species is used if it states one (``"Mn3+"``).  A site
     whose species is a bare element (``"Mn"``) and that could carry a moment
     is refused, naming the ions to choose from: the moment depends on the

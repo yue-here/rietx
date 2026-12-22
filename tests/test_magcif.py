@@ -2682,8 +2682,34 @@ def test_an_element_the_table_has_no_row_of_is_refused_by_the_table(tmp_path):
     of at all (a 5d element) is refused by the table's own message."""
     path = _bare_site_fixture(tmp_path, "Re")
     with pytest.raises(magcif.MagCifError,
-                       match=r"no magnetic form factor for 'Re'"):
+                       match=r"no magnetic form factor for 'Re'") as err:
         structure_from_cif(str(path))
+    # no ion of it can be stated, so none is asked for
+    assert "No moment_ions= entry reads 'Re1'" in str(err.value)
+    assert "Pass moment_ions=" not in str(err.value)
+
+
+def test_a_file_mixing_a_stateable_site_and_one_with_no_row_asks_for_the_first_only():
+    from rietx.crystallography.cif import _bare_moment_sites_refusal
+
+    text = _bare_moment_sites_refusal("x.mcif", {"Mn1": "Mn", "Re1": "Re"},
+                                      {"Mn1": None, "Re1": None})
+    assert "Pass moment_ions={'Mn1': '<ion>'} to" in text, text
+    assert "No moment_ions= entry reads 'Re1'" in text, text
+
+
+@pytest.mark.parametrize("occ, says, never", [
+    ("Re", "No charge on the site line changes that", "Write the charge"),
+    ("Y", "No charge on the site line changes that", "Write the charge"),
+    ("Dy", "needs its Landé g on that line: mg", "No charge on the site line"),
+])
+def test_a_topas_refusal_offers_only_a_fix_that_works(tmp_path, occ, says, never):
+    """An element with no form-factor row has no charge to write, and a 4f ion
+    needs ``mg`` beside its charge; the refusal says which."""
+    text = _TOPAS_TUTORIAL_P1.replace("occ Mn 1", f"occ {occ} 1")
+    with pytest.raises(TopasInpError) as err:
+        topas_to_structure(read_topas_inp(_inp(tmp_path, text)))
+    assert says in str(err.value) and never not in str(err.value), str(err.value)
 
 
 def test_a_stated_ce2_ion_is_refused_with_the_label_misprint(tmp_path):

@@ -951,24 +951,31 @@ def _magnetic_content(text: str) -> bool:
 def _bare_moment_sites_refusal(path, unstated: dict[str, str],
                                stated_g: dict[str, float | None]) -> str:
     """The refusal of every moment site whose type symbol is a bare element,
-    named together so one corrected call reads the file: each element's
+    named together rather than one site per try: each element's
     ions to choose from (:func:`~.magnetic.form_factor.bare_label_error`) and
     the ``moment_ions=`` (and, for a 4f/5f site with no g, ``moment_g=``)
-    entries that state them."""
+    entries that state them.  An element the table has no row of has no entry
+    to offer, and the refusal says so."""
     from .magnetic import form_factor
 
     sites = ", ".join(f"{k!r} ({v})" for k, v in unstated.items())
+    errors = {k: form_factor.bare_label_error(v) for k, v in unstated.items()}
     reasons = " ".join(dict.fromkeys(
-        form_factor.bare_label_error(v).args[0] for v in unstated.values()))
-    ions = ", ".join(f"{k!r}: '<ion>'" for k in unstated)
-    need_g = [k for k, v in unstated.items()
+        e.args[0].rstrip(".") + "." for e in errors.values()))
+    stateable = {k: v for k, v in unstated.items() if not isinstance(errors[k], KeyError)}
+    rowless = [k for k in unstated if k not in stateable]
+    ions = ", ".join(f"{k!r}: '<ion>'" for k in stateable)
+    fix = f" Pass moment_ions={{{ions}}} to Structure.from_cif." if stateable else ""
+    if rowless:
+        fix += (f" No moment_ions= entry reads {', '.join(map(repr, rowless))}: the file "
+                f"reads only without the _atom_site_moment row(s) of those site(s).")
+    need_g = [k for k, v in stateable.items()
               if stated_g.get(k) is None and form_factor.needs_explicit_g(v)]
     g_note = (" A 4f/5f ion also needs its Landé g: moment_g={"
               + ", ".join(f"{k!r}: <g>" for k in need_g) + "}."
               if need_g else "")
     return (f"{path}: the moment site(s) {sites} carry a moment, and a "
-            f"site's type symbol is the ion it scatters with. {reasons} Pass "
-            f"moment_ions={{{ions}}} to Structure.from_cif.{g_note}")
+            f"site's type symbol is the ion it scatters with. {reasons}{fix}{g_note}")
 
 
 def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None = None,
