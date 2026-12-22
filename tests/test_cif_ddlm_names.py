@@ -185,7 +185,7 @@ ISSUE_ROWS = {
 
 def _read(tmp_path, text, **kwargs):
     path = tmp_path / "x.cif"
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     diagnostics: list = []
     return structure_from_cif(path, diagnostics=diagnostics, **kwargs), diagnostics
 
