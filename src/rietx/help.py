@@ -4547,18 +4547,22 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_SIGMA_FROM_DENSITY": HelpEntry(
         title="σ derived for a flight-time signal stated per µs",
         description=(
-            "The NeXus/HDF5 signal states its unit as a count per µs and the file gives "
-            "no esds. Such a channel holds the count N it recorded divided by its own "
-            "width W, so the counted quantity is y·W and the reader set σ = "
-            "√max(y·W, 1)/W, the Poisson σ of that count, floored at one count as every "
-            "Poisson σ is. The file states no width, so W is the spacing of the channel "
-            "centres, the width the flight-time model multiplies a counts bank by: exact "
-            "on a constant step, and on a step that grows with the flight time a centred "
-            "estimate, one-sided and off by about a quarter of Δt/t at the two end "
-            "channels. The message gives W's range. The Poisson fallback √y it replaces "
-            "is √W too large, a factor that grows across a logarithmic bank. If the "
-            "channels in fact hold counts and only the unit says per µs, set "
-            "pattern.intensity_basis to 'counts' and pattern.sigma to None."
+            "The NeXus/HDF5 signal states its unit as a count over µs and nothing else, "
+            "holds no negative value, and the file gives no esds: no errors dataset, or "
+            "one with no positive entry, as the message says. Such a channel holds the "
+            "count N it recorded divided by its own width W, so the counted quantity is "
+            "y·W and the reader set σ = √max(y·W, 1)/W, the Poisson σ of that count, "
+            "floored at one count as every Poisson σ is. The file states no width, so W "
+            "is the spacing of the file's finite flight times, the width the flight-time "
+            "model multiplies a counts bank by: exact on a constant step, and on a step "
+            "that grows with the flight time a centred estimate, one-sided at the two end "
+            "channels, where W is off by about half of Δt/t and σ by about a quarter. "
+            "The message gives W's range. √y would be √W too large, a factor that grows "
+            "across a logarithmic bank. A density that is not a count over µs alone "
+            "(counts/us/uAh, 1/us) or holds a negative value gets no σ "
+            "(PATTERN_INTENSITY_SCALED). If the channels in fact hold counts and only "
+            "the unit says per µs, set pattern.intensity_basis to 'counts' and "
+            "pattern.sigma to None."
         ),
     ),
     "PATTERN_SIGMA_NONPOSITIVE": HelpEntry(

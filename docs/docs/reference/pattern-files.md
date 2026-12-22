@@ -51,7 +51,7 @@ The two peak-list refusals and the total-scattering refusal come next, then the 
 |---|---|---|---|---|
 | Bruker/Siemens DIFFRAC binary, versions 2, 3 and 4 | `bruker_raw` | `.raw` | `scan` | measured per file: whole numbers are counts, a rate whose product with the step time is whole gets √(y·t)/t, anything else withholds σ |
 | Philips PC-APD binary scan | `philips_rd` | `.rd`, `.sd` | none | Poisson on the decoded counts |
-| NeXus/HDF5 reel, one pattern per row of a block (needs the `hdf5` extra) | `hdf5` | `.nxs`, `.h5`, `.hdf5`, `.hdf` | `scan`, `nonpositive_sigma` | the `NXdata` group's errors dataset where it declares one; Poisson for whole numbers; for a rate, √(y·t)/t where an `NXmonitor` or `NXdetector` `count_time` states the time t and every y·t is whole; withheld otherwise |
+| NeXus/HDF5 reel, one pattern per row of a block (needs the `hdf5` extra) | `hdf5` | `.nxs`, `.h5`, `.hdf5`, `.hdf` | `scan`, `nonpositive_sigma` | the `NXdata` group's errors dataset where it has a positive entry; on a flight-time scan whose signal states a count over µs alone and holds no negative value, √max(y·W, 1)/W with W the channel width ([`PATTERN_SIGMA_FROM_DENSITY`](diagnostics-files.md#pattern_sigma_from_density)), and withheld for any other density; Poisson for whole numbers; for a rate, √(y·t)/t where an `NXmonitor` or `NXdetector` `count_time` states the time t and every y·t is whole; withheld otherwise |
 | GSAS-II project, one powder histogram | `gsas2_gpx` | `.gpx` | `scan` | σ = 1/√w from the histogram's stored least-squares weight |
 | Rigaku SmartLab Studio II measurement | `rasx` | `.rasx` | `scan` | measured per file, as for `.ras` |
 | Bruker DIFFRAC.MEASUREMENT experiment | `brml` | `.brml` | `scan` | through the automatic absorber factor a, σ = √(y/a)·a |
@@ -207,7 +207,7 @@ The instrument sets the wavelength.
 
 ## Time-of-flight patterns
 
-Two readers produce a time-of-flight pattern, with `PatternData.tof` in microseconds in place of `PatternData.two_theta`.
+Three readers produce a time-of-flight pattern, with `PatternData.tof` in microseconds in place of `PatternData.two_theta`.
 Each does it because the file states the unit, or, for a plain ASCII file, because the caller declares it.
 
 | File | What makes it a flight time |
@@ -216,6 +216,7 @@ Each does it because the file states the unit, or, for a plain ASCII file, becau
 | GSAS bank, `RALF` or `SLOG` bintype | the bintype and an `FXYE` record layout, which writes its own x column. Mantid's `SaveGSS` writes this, `RALF` by default. Under `ESD` or `STD` the axis would have to be rebuilt from the bank's four coefficients, and the bank is refused by name. |
 | `.xy` or `.xye` with a Mantid header | the line `' The X-axis unit is: Time-of-flight`. |
 | `.xy`, `.xye` or `.dat` with no unit line | the caller's `axis="tof"`, recorded as `metadata["declared_axis"]`. |
+| NeXus/HDF5 `NXdata` group | an `@axes` dataset whose `@units` state microseconds (`us`, `µs`, `microsecond`) or Mantid's unit word `TOF`. A flight-time name with no unit or another unit is refused, and so is a flight time the reader found by search. On a 2-D signal a declared 2θ axis is the abscissa whatever unit the other axis has, and a `tof` name outranks an axis that is a flight time by its unit alone. |
 
 The GSAS manual says a `RALF` step varies irregularly about a constant Δt/t.
 Rebuilding a real ISIS GEM bank's axis from its own coefficients reproduces the file's explicit column only to about 9 × 10⁻³ µs.
@@ -250,7 +251,9 @@ The difference is a slope in flight time, not a scale, and a fit that gets it wr
 | GSAS bank of `TIME_MAP` bintype | `"counts"`. A tabulated acquisition-clock map, which is not a form Mantid writes. |
 | `.xy` or `.xye` stating a y-axis unit per unit of flight time | `"density"` |
 | `.xy` or `.xye` stating any other count-like y-axis unit | `"counts"` |
-| anything else, a GSAS bank of `ESD` records included | `None`, and on a flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` naming both answers. An `ESD` record's (intensity, esd) pairs can hold a density as well as a count, so the layout declares nothing (#1980). |
+| NeXus/HDF5 signal whose `@units` state a count per unit of flight time | `"density"`. The `.xy` reading, one function for both readers. |
+| NeXus/HDF5 signal whose `@units` state any other count | `"counts"` |
+| anything else, a GSAS bank of `ESD` records included, and a unit with a time word the reading does not understand (`counts us`, `counts/ms`) | `None`, and on a flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` naming both answers. An `ESD` record's (intensity, esd) pairs can hold a density as well as a count, so the layout declares nothing (#1980). |
 
 A Mantid header is not by itself evidence of a density.
 A POWGEN `.xye` states `Counts per microAmp.hour`: a count normalised by an integrated proton charge, which is a scalar and exactly degenerate with the phase scale.

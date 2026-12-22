@@ -137,10 +137,10 @@ Which of the two a file holds is decided by **what kind of declaration it
 makes**; the first that applies wins:
 
 1. **The file's own esds**, with a positive entry.
-2. **A stated count per µs** (NeXus TOF `@units`): structural, trusted, even
-   beside a `count_time`; σ = √max(yW, 1)/W, W the TOF model's
-   (`base.sigma_from_density`). `.uxd` and `.xrdml` name the unit where it
-   cannot disagree with itself.
+2. **A structural unit**, trusted, whole or not: `.uxd`'s `_2THETACPS` and
+   `.xrdml`'s cps (√(yt)/t); a NeXus TOF signal in counts/µs alone, no y < 0,
+   even beside a `count_time` (√max(yW, 1)/W, `base.sigma_from_density`).
+   Another density → 5.
 3. **Poisson where every y is whole**: free text, measured by
    `base.sigma_by_arithmetic`, not trusted.
 4. **A rate times its stated `count_time`**: √(y·t)/t, every y·t whole,
