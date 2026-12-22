@@ -80,9 +80,9 @@ now on a branch, each with a test. A Z-matrix body whose internals fold it onto 
 gets the same warning as a body folded by a torsion. A riding length on an H that another
 Z-matrix line is placed from is refused when that length would move the other atom. Ties,
 joint fits and a series that crosses ±180° each have a test on a Z body, and none of them
-exposed a bug. The misfit check's free-set rule is unchanged, because the question to Yue is
-still open. A test of a plain body with a held torsion now holds under either answer. This
-entry was written by a headless runner.
+exposed a bug. The misfit check's body refit now frees only the torsions and internals the
+caller's fit refined, as Yue ruled on 2026-12-15 in review of #2187. This entry was written by
+a headless runner and brought up to that ruling.
 
 *Done*
 - R2 (`4bfd2af3b`). `restraints.body_own_rows` lists a body with a Z-matrix as well as one
@@ -101,8 +101,11 @@ entry was written by a headless runner.
   negative control where an H is referenced without its length mattering.
 - R8 (`c1fdb0135`). `tests/test_body_misfit.py`: a plain body with one torsion held at 0°
   is silent at stretch 0 and fires naming C0–C6 at stretch 0.3, with the torsion still held.
-  It passes under the current rule and under the alternative (the plain arm freeing only
-  varied torsions, by a temporary source edit since reverted). The rule is unchanged.
+- R8, the free-set rule (`59132ff0f`). `rigid_body_misfit` reads the body arm's torsions and
+  internals off the fit's `StageResult.freed`, for a plain and a Z body alike, and no longer
+  reads `vary`. Ruled by Yue (2026-12-15, #2187): a torsion the caller fixed at a wrong value,
+  freed by the check, could fit the data and give a false all-clear. Three tests pin it, one on
+  a plain body and two on a Z body; all three fail on the old rule.
 - R11 (`67a78906c`). The joint refusal test was already on main (#1665,
   `test_the_joint_runner_refuses_a_free_internal_that_parts_a_stand_in`). New:
   `test_a_z_body_in_a_joint_fit_reaches_the_single_patterns_answer`, a dihedral and a
@@ -156,10 +159,6 @@ entry was written by a headless runner.
 `generality-review` agent judged them (report in the PR body).
 
 *Next*
-- Yue's answer to the R8 question on #1665 (comment 7379815754): should the misfit check's
-  body arm free every declared torsion of a plain body, or only what the model frees, as it
-  already does for a Z body? The held-torsion test passes either way, so the change is one
-  line in `report/body_misfit.py` once he picks.
 - The builder's d fallback over earlier atoms could in principle choose an H whose length
   moves the line it places; none did among 20 bodies. If one does, R6 now refuses it by name.
 
