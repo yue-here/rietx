@@ -356,8 +356,48 @@ def test_moments_that_cancel_on_one_site_are_no_mismatch(rel):
     rx.Refinement(rx.Structure(phases=[phase]), _instrument())
 
 
+def _null_scattering(digits: int) -> rx.Phase:
+    """Mn and Fe on one Pnma general site at the ratio where Σ occ·b vanishes."""
+    from rietx.crystallography.neutron import b_coh
+
+    mn, fe = b_coh("Mn"), b_coh("Fe")
+    x = round(fe / (fe - mn), digits)
+    base = _opposed_on_one_site(0.0)
+    def atom(label, species, ion, occ):
+        return rx.Atom(label=label, species=species, x=Parameter(value=0.137),
+                       y=Parameter(value=0.061), z=Parameter(value=0.283),
+                       occ=Parameter(value=occ),
+                       moment=Moment.from_values((0.0, 2.0, 0.0), ion))
+    return base.model_copy(update={"atoms": [atom("Mn1", "Mn", "Mn2+", x),
+                                             atom("Fe1", "Fe", "Fe3+", 1.0 - x)]})
+
+
+@pytest.mark.parametrize("digits", [16, 10, 8])
+def test_a_null_scattering_site_is_no_mismatch(digits):
+    """The nuclear term cancels the same way, on a null-scattering mix."""
+    phase = _null_scattering(digits)
+    assert validate_magnetic_phase(phase) == []
+    rx.Refinement(rx.Structure(phases=[phase]), _instrument())
+
+
+def test_a_fault_on_amplitudes_that_cancel_is_quoted_against_its_own_scale(monkeypatch):
+    """Where the in-phase intensity sets the scale the message says so: "of the
+    strongest line" would be false of a number that is not."""
+    phase = _opposed_on_one_site(0.0)
+    lines = validate._line_intensities
+
+    def faulty(ph, dmin, edges=None):
+        d, hkl, nuclear, magnetic = lines(ph, dmin, edges)
+        return d, hkl, nuclear, magnetic + (0.0 if ph.space_group == "P 1" else 1e-10)
+
+    monkeypatch.setattr(validate, "_line_intensities", faulty)
+    (d,) = validate_magnetic_phase(phase)
+    assert "of its in-phase intensity" in d.message
+    assert "of the strongest line" not in d.message
+
+
 def test_a_nuclear_fault_beside_moments_that_cancel_still_fires(monkeypatch):
-    """The floor is the magnetic term's alone: the nuclear one keeps its scale."""
+    """Each term has its own floor: the nuclear one, uncancelled, keeps its scale."""
     phase = _opposed_on_one_site(0.0)
     lines = validate._line_intensities
 

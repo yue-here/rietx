@@ -95,9 +95,9 @@ P1_CHECK_DMIN_CAP = 0.5
 #: one d, relative to the strongest such sum, that is still agreement.  The two
 #: are the same arithmetic regrouped, so they agree to roundoff: the sweep
 #: measured ≤ 8e-13 on every file once M1 was fixed, and the smallest M1
-#: disagreement was 5e-3.  Moments that cancel are judged against this share
-#: of their in-phase intensity instead (:func:`_in_phase_intensity`), their
-#: strongest line being round-off.  *(Chosen: WP-1918, 2026-12-08 — #758's 1e-8, four
+#: disagreement was 5e-3.  Amplitudes that cancel are judged against this
+#: share of their in-phase intensity instead (:func:`_in_phase_intensities`),
+#: their strongest line being round-off.  *(Chosen: WP-1918, 2026-12-08 — #758's 1e-8, four
 #: decades above the measured roundoff and five below the smallest fault.)*
 P1_CHECK_REL_TOL = 1e-8
 
@@ -337,21 +337,26 @@ def _lines(d_a: np.ndarray, d_b: np.ndarray):
     return index(d_a), index(d_b), len(heads)
 
 
-def _in_phase_intensity(p1) -> float:
-    """p²·(Σ occ·|m|)² over the P 1 list, in fm²: every moment of the cell
-    scattering in phase, the size round-off in |F_⊥|² is measured from.
+def _in_phase_intensities(p1) -> tuple[float, float]:
+    """(Σ occ·|b|)² and p²·(Σ occ·|m|)² over the P 1 list, in fm²: every atom of
+    the cell, and every moment, scattering in phase.  Round-off in |F|² is
+    measured from these.
 
-    Moments that cancel leave amplitudes of round-off, 1e-16 of this one, and
+    Amplitudes that cancel on one site leave round-off, 1e-16 of the whole, and
     the strongest line is then no scale to judge a difference by: two equal
-    ions of one site at +m and −m differ from their own P 1 list by 100 % of it.
+    ions at +m and −m, or a null-scattering mix, differ from their own P 1
+    list by up to 100 % of it.
     """
+    from ..neutron import b_coh
     from .operators import moment_magnitude
     from .scattering import P_MAGNETIC_FM
 
     cell = p1.cell.lengths_angles()
-    total = sum(a.occ.value * moment_magnitude(a.moment.values(), cell)
-                for a in p1.atoms if a.moment is not None)
-    return (P_MAGNETIC_FM * total) ** 2
+    nuclear = sum(a.occ.value * abs(b_coh(a.species)) for a in p1.atoms)
+    magnetic = P_MAGNETIC_FM * sum(
+        a.occ.value * moment_magnitude(a.moment.values(), cell)
+        for a in p1.atoms if a.moment is not None)
+    return nuclear ** 2, magnetic ** 2
 
 
 def _p1_mismatch(phase, snapped, p1, prefix: str, dmin: float) -> Diagnostic | None:
@@ -360,7 +365,9 @@ def _p1_mismatch(phase, snapped, p1, prefix: str, dmin: float) -> Diagnostic | N
     d_p, _hkl_p, n_p, m_p = _line_intensities(p1, dmin, edges)
     i_s, i_p, n_lines = _lines(d_s, d_p)
     worst = []
-    for name, ys, yp in (("|F_N|²", n_s, n_p), ("p²|F_⊥|²", m_s, m_p)):
+    nuclear, magnetic = _in_phase_intensities(p1)
+    for name, ys, yp, whole in (("|F_N|²", n_s, n_p, nuclear),
+                                ("p²|F_⊥|²", m_s, m_p, magnetic)):
         line_s = np.zeros(n_lines)
         line_p = np.zeros(n_lines)
         np.add.at(line_s, i_s, ys)
@@ -369,8 +376,9 @@ def _p1_mismatch(phase, snapped, p1, prefix: str, dmin: float) -> Diagnostic | N
                     float(np.max(line_p, initial=0.0)))
         if scale == 0.0:
             continue
-        if ys is m_s:
-            scale = max(scale, P1_CHECK_REL_TOL * _in_phase_intensity(p1))
+        cancelled = scale < P1_CHECK_REL_TOL * whole
+        if cancelled:
+            scale = P1_CHECK_REL_TOL * whole
         gap = np.abs(line_s - line_p) / scale
         k = int(np.argmax(gap))
         if gap[k] > P1_CHECK_REL_TOL:
@@ -380,20 +388,24 @@ def _p1_mismatch(phase, snapped, p1, prefix: str, dmin: float) -> Diagnostic | N
             listed = [tuple(int(c) for c in h) for h, j in zip(hkl_s, i_s, strict=True)
                       if j == k]
             worst.append((float(gap[k]), name, float(heads[k]),
-                          float(line_s[k]), float(line_p[k]), listed))
+                          float(line_s[k]), float(line_p[k]), listed, cancelled))
     if not worst:
         return None
     worst.sort(reverse=True)
-    gap, name, d, sym, p1_sum, listed = worst[0]
-    terms = " and ".join(f"{w[1]} by {w[0]:.1e}" for w in sorted(worst, key=lambda w: w[1]))
+    gap, name, d, sym, p1_sum, listed, _ = worst[0]
+    terms = " and ".join(
+        f"{w[1]} by {w[0]:.1e} of "
+        + (f"{P1_CHECK_REL_TOL:g} of its in-phase intensity (its amplitudes cancel)"
+           if w[6] else "the strongest line")
+        for w in sorted(worst, key=lambda w: w[1]))
     row = (f"listed there as ({' '.join(map(str, listed[0]))})" if listed
            else "where the symmetric phase lists no reflection")
     return Diagnostic(
         level="error", code="MAGNETIC_P1_MISMATCH",
         message=(
             f"phase {phase.name!r}: the forward model's intensities of the "
-            f"symmetric phase and of its P 1 restatement differ, {terms} of "
-            f"the strongest line (to d = {dmin:g} Å); the largest gap "
+            f"symmetric phase and of its P 1 restatement differ, {terms} "
+            f"(to d = {dmin:g} Å); the largest gap "
             f"is in {name} at d = {d:.4f} Å, {row}: {sym:.4g} against "
             f"{p1_sum:.4g} fm² summed over the line."),
         where=[prefix],
