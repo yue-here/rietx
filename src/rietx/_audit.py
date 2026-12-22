@@ -10760,7 +10760,8 @@ ROWS: tuple[Row, ...] = (
     Row("K_SEARCH_AT_CHANCE.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: no row clears Boole's bound at alpha, so the suggestion names "
                   "what would move it (more peaks, a paired pattern, a temperature series, k "
-                  "stated from elsewhere) and ranks no k")),
+                  "stated from elsewhere, and on the default grid the 1/48 strata that hold "
+                  "the thirds it lacks) and ranks no k")),
     Row("K_SEARCH_CROWDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: the crowding p is under alpha, so the suggestion names the two "
                   "readings' tests (refine the nuclear profile and search again; test the k "
@@ -10782,7 +10783,9 @@ ROWS: tuple[Row, ...] = (
     Row("K_SEARCH_UNCONFIRMED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: the top row clears alpha, so the suggestion names the call "
                   "that confirms or refutes it (declare it as Phase.propagation_vector and "
-                  "refine) and the rows and partners to test the same way; picks none")),
+                  "refine) and the rows and partners to test the same way, and, where peaks "
+                  "are left unmatched on the default grid, the 1/48 strata that hold the "
+                  "thirds it lacks; picks none")),
     Row("LANDE_G_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence="arithmetic: names the argument that overrides the default"),
     Row("LAUE_CLASS_NOT_SEPARABLE.suggestion", "suggestion", value=1),

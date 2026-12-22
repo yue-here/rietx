@@ -3,7 +3,7 @@
 The family is K1a's (``test_indexing_kvector.py``): synthetic Pnma (5.74 × 7.70 ×
 5.54 Å, LaMnO₃-like), CW neutrons at λ 2.41 Å over 10-140°, a 0.12° radius and a
 nuclear FWHM of 0.30°.  The fast tests search the 1/8 or 1/16 grid; the 1/64 tests
-are marked slow.  The validation arms (H1-H7, re-measured under the bound for the
+are marked slow, but for the thirds the 1/64 grid does not hold.  The validation arms (H1-H7, re-measured under the bound for the
 K1b rework) are measured outside the suite and quoted in the WP handover; what is
 pinned here is the composition, the windows, the crowding row and the held pick.
 
@@ -462,24 +462,38 @@ _REASON_CODES = {"K_SEARCH_AT_CHANCE", "K_SEARCH_UNCONFIRMED", "K_SEARCH_NO_PEAK
 HEXAGONAL = KParent("P -3 m 1", (3.6, 3.6, 5.8, 90.0, 90.0, 120.0), 2.41, 8.0, 130.0)
 
 
-def test_a_k_with_thirds_is_off_the_default_grid_and_the_warning_names_the_search():
-    """Twelve clean peaks of k = (1/3, 1/3, 0), the 120° order of a triangular
-    lattice: the 1/64 grid leaves them at chance, "add peaks" cannot help, and
-    the search the warning names puts that k first and clears it."""
+@pytest.mark.parametrize("n, code", [(12, "K_SEARCH_AT_CHANCE"),
+                                     (16, "K_SEARCH_UNCONFIRMED")])
+def test_a_k_with_thirds_is_off_the_default_grid_and_the_warning_names_the_search(n, code):
+    """Clean peaks of k = (1/3, 1/3, 0), the 120° order of a triangular lattice.
+    On the 1/64 grid twelve stay at chance and sixteen lift a wrong k, more
+    peaks being no help; the search the warning names puts that k first, clears
+    it with every peak matched, and then has nothing to add."""
     third = (F(1, 3), F(1, 3), F(0))
-    peaks = _planted(HEXAGONAL, third, 12, 0)
+    peaks = _planted(HEXAGONAL, third, n, 0)
     default = search_kvector(peaks, HEXAGONAL, nuclear_fwhm=FWHM)
     assert default.rows[0].k != third
     (d,) = [d for d in default.diagnostics if d.code in _REASON_CODES]
-    assert d.code == "K_SEARCH_AT_CHANCE"
+    assert d.code == code
     assert "(1/3, 1/3, 0)" in d.message
-    assert 'kgrid_strata("P -3 m 1", denominator=48)' in d.suggestion
+    assert 'kvector.kgrid_strata("P -3 m 1", denominator=48)' in d.suggestion
 
     named = search_kvector(peaks, HEXAGONAL, nuclear_fwhm=FWHM,
                            strata=kgrid_strata("P -3 m 1", denominator=48))
-    assert named.rows[0].k == third and named.p_adjusted[0] <= named.alpha
+    assert named.rows[0].k == third and named.rows[0].n_matched == n
     (d,) = [d for d in named.diagnostics if d.code in _REASON_CODES]
-    assert "not on this" not in d.message and "denominator=48" not in d.suggestion
+    assert d.code == "K_SEARCH_UNCONFIRMED"
+    assert "third" not in d.message and "denominator" not in d.suggestion
+
+
+def test_a_search_cut_before_its_thirds_does_not_claim_them():
+    """Both grids asked for, the budget spent inside the first: what was scored
+    holds no third, and the message goes by that and not by what was asked."""
+    both = kgrid_strata("P -3 m 1", denominator=16) + kgrid_strata("P -3 m 1", denominator=48)
+    peaks = _planted(HEXAGONAL, (F(1, 3), F(1, 3), F(0)), 12, 0)
+    res = search_kvector(peaks, HEXAGONAL, nuclear_fwhm=FWHM, strata=both, budget=50)
+    (d,) = [d for d in res.diagnostics if d.code in _REASON_CODES]
+    assert "No k with a third" in d.message and "denominator" not in d.suggestion
 
 
 def _no_scoring(*_a, **_k):
