@@ -866,7 +866,8 @@ def test_wrong_cell_abstained_leads_with_reindex(truth):
         [a.kind for a in active])
     assert active[0].confidence <= 0.5, active[0]
     assert set(active[0].alternatives) == {"refine_zero_shift",
-                                           "refine_sample_displacement"}
+                                           "refine_sample_displacement",
+                                           "refine_sample_transparency"}
     assert "have not chosen" in active[0].rationale
     assert "lower bound" in active[0].rationale     # saturated-fit honesty
 
@@ -1390,6 +1391,62 @@ def test_position_templates_and_actions_agree_geometry_by_geometry():
                 geometry].items():
             assert table.set_vary([path], True), (
                 f"{kind} names an unfreeable {path} on {geometry}")
+
+
+_FLAT_PLATE = ["refine_sample_displacement", "refine_sample_transparency"]
+_OFFSETS = ["refine_capillary_offset_along_beam",
+            "refine_capillary_offset_across_beam"]
+
+
+@pytest.mark.parametrize("kind, radius, rivals", [
+    ("unstated", None, []),
+    ("bragg_brentano", 217.5, _FLAT_PLATE),
+    ("debye_scherrer", 200.0, _OFFSETS),
+    ("debye_scherrer", None, _OFFSETS),
+    ("flat_plate_transmission", None, []),
+])
+def test_wrong_cell_alternatives_belong_to_the_geometry(truth, kind, radius,
+                                                        rivals):
+    """The re-index action and the capped impurity call list the calibration
+    errors a wrong cell could be mistaken for.  Before WP-2004 both named
+    ``refine_sample_displacement`` on every geometry, though the table
+    force-fixes it outside ``bragg_brentano``.
+
+    Read off a whole report, on the abstained branch (a 0.4 % cell error), and
+    through ``suggest_actions``, the other branch's caller.  Each named kind
+    is then freed on a real table.  The capillary with no radius is the one
+    state where it cannot be: the offset is still a possible cause there, and
+    ``CAPILLARY_OFFSET_UNAVAILABLE`` names the field that opens it.
+    """
+    from rietx.params.vector import ParameterTable
+    from rietx.report.layer2 import _POSITION_ACTIONS_BY_GEOMETRY, suggest_actions
+    from rietx.schemas.instrument import Geometry
+
+    structure, ins, data = truth
+    perturbed = structure.model_copy(deep=True)
+    perturbed.phases[0].cell = rx.Cell.cubic(4.1568 * 1.004)
+    ins = ins.model_copy(deep=True)
+    # the axial apertures stay the simulation's, so the cell is the only error
+    ins.geometry = Geometry(kind=kind, goniometer_radius_mm=radius,
+                            axial_sl=ins.geometry.axial_sl,
+                            axial_hl=ins.geometry.axial_hl)
+    expected = ["refine_zero_shift", *rivals]
+
+    report = _report_for(perturbed, ins, data)
+    assert report.abstained_reason
+    mature = suggest_actions(report.attribution, [], report.unmatched, rwp=0.1,
+                             geometry=kind)
+    for actions in (report.suggested_actions, mature):
+        by_kind = {a.kind: a for a in actions}
+        assert by_kind["reindex_or_recheck_cell"].alternatives == expected
+        assert by_kind["add_impurity_phase"].alternatives == [
+            "reindex_or_recheck_cell", *expected]
+
+    paths = dict(_POSITION_ACTIONS_BY_GEOMETRY[kind].values())
+    table = ParameterTable(perturbed, ins)
+    freed = [k for k in expected if table.set_vary([paths[k]], True)]
+    held = _OFFSETS if kind == "debye_scherrer" and radius is None else []
+    assert freed == [k for k in expected if k not in held]
 
 
 def test_exchange_candidate_families_are_pinned():

@@ -293,19 +293,21 @@ now ``None``, "not judged": ``VerificationOutcome.accepted`` and
 ``BodyMisfitRow.fires`` become ``bool | None``.  No threshold moved, and
 no number on a pair of converged, ordered fits changed.
 
-1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
-``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
-series raises no finding about a width that grew.  The width trajectory
-and each pattern's GoF were already on the result, and the series
-milestone's rule 5 puts a statistic in a field with no threshold.  A
-consumer counting the code sees it vanish, and
-``SeriesResult.summary(deliverable="series")`` drops its row.  The bump
-also carries WP-2003's earlier removal of ``SEQUENTIAL_DISCONTINUITY`` with
-``DISCONTINUITY_FACTOR``, ``DISCONTINUITY_SIGMA`` and
-``MIN_POINTS_FOR_DISCONTINUITY``, which no version recorded; its statistic
-is ``SeriesResult.steps``.
+1.16 → 1.17 (WP-2004): the calibration errors listed as ``alternatives`` of
+``reindex_or_recheck_cell`` and of a capped ``add_impurity_phase`` are keyed
+by geometry, as the position actions are.  Both named
+``refine_sample_displacement`` on every geometry, a parameter
+``ParameterTable`` force-fixes outside ``bragg_brentano``.  Now
+``bragg_brentano`` also lists ``refine_sample_transparency``,
+``debye_scherrer`` lists the two capillary offsets, and
+``flat_plate_transmission`` and ``unstated`` list ``refine_zero_shift``
+alone.  On a capillary with no ``goniometer_radius_mm`` the rationale of a
+``refine_capillary_offset_*`` action says the offset is held until the
+radius is set.  The bump also carries PR #2248's two sample-broadening
+``alternatives`` on ``increase_background_flexibility``, which no version
+recorded.  No threshold moved.
 
-1.16 → 1.17 (#1075, the magnetic path's ruling of 2026-11-25):
+1.17 → 1.18 (#1075, the magnetic path's ruling of 2026-11-25):
 ``MAGNETIC_WIDTH_MOVED_MOMENT`` is removed with its threshold
 ``MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA``, and
 ``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT``, which read the plan and had no
@@ -317,3 +319,15 @@ with no verdict: ``RefinementResult.magnetic_width_rungs`` (schema
 0.63 → 0.64).  A consumer counting either code sees it vanish, and
 ``MAGNETIC_WIDTH_UNMEASURED`` no longer changes its wording when the
 moment moved.  No other threshold moved.
+
+1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
+``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
+series raises no finding about a width that grew.  The width trajectory
+and each pattern's GoF were already on the result, and the series
+milestone's rule 5 puts a statistic in a field with no threshold.  A
+consumer counting the code sees it vanish, and
+``SeriesResult.summary(deliverable="series")`` drops its row.  The bump
+also carries WP-2003's earlier removal of ``SEQUENTIAL_DISCONTINUITY`` with
+``DISCONTINUITY_FACTOR``, ``DISCONTINUITY_SIGMA`` and
+``MIN_POINTS_FOR_DISCONTINUITY``, which no version recorded; its statistic
+is ``SeriesResult.steps``.
