@@ -39,13 +39,18 @@ date is the maintainer's ruling on one value, and the table test holds a row's
 value to the tree's, so a retune edits the value and leaves the date.  A row
 whose value differs from its base row's, where the base row carries
 ``approved``, fails unless the head's date is later; a date on the same day
-fails too.  A new name pairs with a deleted one of the same kind and leaf for
-this check alone, so a row renamed and retuned in one change is caught too; a
-plain rename keeps its value and is no retune.  The exact renames are placed
-first, over every new name, so the retune pairing sees only what they leave
-and its result does not hang on which name sorts first.  The pairing is by
-leaf, so it can join two unrelated rows that share one; a later date on the
-new row, which a new tier-3 row needs anyway, passes it.  Only a head tier
+fails too.  Values are compared as values, so ``3.0`` written ``3`` is no
+retune, and a default's stored fields over the fields both sides have, so a
+field added to `Parameter` moves no row.  A new name pairs with a deleted one
+of the same kind and leaf for this check alone, so a row moved to another
+module and retuned in one change is caught too; one given a new leaf is a new
+name, and the judge reads it as one.  A plain rename keeps its value and is no
+retune.  The exact renames are placed first, over every new name, so the
+retune pairing sees only what they leave and its result does not hang on which
+name sorts first.  The pairing is by leaf, so it can join two unrelated rows
+that share one: a new tier-2 constant or default needs no date and is never
+paired, and a new tier-3 row needs a later date anyway.  Under one name, only
+a head tier
 that needs no approval at all passes without a later date: tier 1 or
 ``invariant`` (`NEEDS_NO_APPROVAL`).  Any other head tier meets the rule, so a
 retune that demotes the row to tier 2 or ``unaudited`` still owes the ruling,
@@ -243,11 +248,26 @@ def _date(text: object) -> datetime.date | None:
         return None
 
 
+def _same_value(old: Row, new: Row) -> bool:
+    """Whether the two rows store one value, however each spells it.
+
+    A default row stores its `Parameter`'s fields, so a field the schema gained
+    or lost is left out: only a field on both sides can have been retuned.
+    """
+    was, now = old.value, new.value
+    if new.kind == "default" and isinstance(was, dict) and isinstance(now, dict):
+        shared = was.keys() & now.keys()
+        return bool(shared) and all(was[k] == now[k] for k in shared)
+    return type(was) is type(now) and was == now or (
+        isinstance(was, (int, float)) and isinstance(now, (int, float))
+        and not isinstance(was, bool) and not isinstance(now, bool) and was == now)
+
+
 def retuned_under_old_approval(old: Row, new: Row) -> bool:
     """Whether ``new`` changed ``old``'s value, sits at a tier other than
     `NEEDS_NO_APPROVAL`, and carries no approval later than the one ``old``
     carried (module docstring)."""
-    if (not old.approved or repr(old.value) == repr(new.value)
+    if (not old.approved or _same_value(old, new)
             or new.tier in NEEDS_NO_APPROVAL):
         return False
     was, now = _date(old.approved), _date(new.approved)
@@ -277,7 +297,9 @@ def deltas(before: Table, after: Table,
             paired[name] = Delta(RENAMED, row, before.rows[pair])
     for name in added:
         row = after.rows[name]
-        retuned = None if name in paired else next(
+        # a new tier-2 number needs no approval, so it can owe none
+        owes = row.tier != 2 or row.kind == "action"
+        retuned = None if name in paired or not owes else next(
             (d for d in deleted if _rename_key(before.rows[d])[:2] == _rename_key(row)[:2]
              and retuned_under_old_approval(before.rows[d], row)), None)
         if retuned is not None:

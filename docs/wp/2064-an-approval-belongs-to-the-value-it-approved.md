@@ -73,6 +73,15 @@ NASA-STD-7009A (2016), Standard for Models and Simulations, via `docs/practice.m
 
 ## Handover log
 
+- **2026-12-22** — four fixes on PR #1601, from a defect review of the merged tree.
+  The value comparison read `repr`: replayed over `main`'s 237 commits that touched the table it
+  flagged seven rows, six of them from #1442, which dropped a field of `Parameter` and moved no
+  number. It now compares values, and a default's stored fields over those both sides have. A new
+  tier-2 constant or default no longer pairs with an unrelated deleted row of its leaf. The texts
+  said every rename with a retune is caught; the pairing is by leaf, so only a move between
+  modules is, and they say so. The narrative moves from the v1.13 record to v1.15's: neither
+  1.13.0 nor 1.14.0 has the change. Three tests added.
+
 - **2026-11-16** — review fix-ups on PR #1601 (a ghostshift runner, from a read-only review).
   The head tiers that pass a retune without a later date are now the WP's own two, tier 1 and
   `invariant` (`NEEDS_NO_APPROVAL`, replacing `needs_approval`); a retune that demotes the row

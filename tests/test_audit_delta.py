@@ -382,3 +382,45 @@ def test_an_empty_frozenset_reads_as_empty():
     text = _table().replace("frozenset({})", "frozenset()")
     assert "frozenset()" in text
     assert ad.read_table(text).other_fields == frozenset()
+
+
+def test_the_same_number_spelled_another_way_is_no_retune():
+    """The check read ``repr``, so ``3.0`` → ``3`` asked for a new ruling."""
+    for was, now in (("3.0", "3"), ("(1.0, 2.0)", "(1, 2)"),
+                     ('{"a": 1, "b": 2}', '{"b": 2, "a": 1}')):
+        found, bad, _ = _run(_table(_APPROVED.format(value=was)),
+                             _table(_APPROVED.format(value=now)))
+        assert ad.RETUNED not in [d.why for d in found] and bad == [], (was, now)
+    # the positive arms: a member that moved, and a flag that became a number
+    for was, now in (("(1.0, 2.0)", "(1, 2.5)"), ('{"a": 1}', '{"a": 2}'),
+                     ('{"a": 1, "b": 2}', '{"a": 1}'), ("True", "1")):
+        found, _, _ = _run(_table(_APPROVED.format(value=was)),
+                           _table(_APPROVED.format(value=now)))
+        assert [d.why for d in found] == [ad.RETUNED], (was, now)
+
+
+def test_a_field_the_schema_gained_or_lost_retunes_no_default():
+    """#1442 dropped ``expr`` from `Parameter`: six approved default rows
+    changed their stored fields and no number moved."""
+    row = ('Row("rietx.schemas.instrument.ProfileTCHZ:u", "default", tier=3, '
+           'evidence="e", grounds="B8", approved="2026-10-19", value={value}),')
+    before = _table(row.format(value='{"value": 0.0, "min": None, "expr": None}'))
+    lost = _table(row.format(value='{"value": 0.0, "min": None}'))
+    found, bad, _ = _run(before, lost)
+    assert _whys(found) == [(ad.CHANGED, "rietx.schemas.instrument.ProfileTCHZ:u")]
+    assert bad == []
+    moved = _table(row.format(value='{"value": 0.1, "min": None}'))
+    assert _whys(_run(before, moved)[0]) == [
+        (ad.RETUNED, "rietx.schemas.instrument.ProfileTCHZ:u")]
+
+
+def test_a_new_tier_2_number_owes_nothing_to_a_deleted_row_of_its_leaf():
+    before = _table('Row("rietx.a.f:tol", "default", tier=3, evidence="e", '
+                    'grounds="B8", approved="2026-10-19", value=3.0),')
+    new = 'Row("rietx.b.g:tol", "default", tier={tier}, evidence="cited"{more}, value=7),'
+    found, bad, _ = _run(before, _table(new.format(tier=2, more="")))
+    assert _whys(found) == [(ad.ADDED, "rietx.b.g:tol"),
+                            (ad.DELETED, "rietx.a.f:tol")] and bad == []
+    # the positive arm: at tier 3 the pair still owes a later date
+    kept = _table(new.format(tier=3, more=', grounds="B8", approved="2026-10-19"'))
+    assert _whys(_run(before, kept)[0]) == [(ad.RETUNED, "rietx.b.g:tol")]
