@@ -1500,30 +1500,34 @@ def test_a_stopped_dedup_leaves_the_ranked_list_as_it_was(monkeypatch):
         assert ranked_ids(stop, n) == ranked_ids(None, n)
 
 
-def _run_with_a_long_harvest(monkeypatch, engine: str, stop_at: int | None):
-    """One cubic unit whose only harvest is 2 400 distinct lattices, all met in
+def _run_with_a_long_harvest(monkeypatch, engine: str,
+                             stop_at: int | str | None):
+    """One cubic unit whose only harvest is 2 010 distinct lattices, all met in
     the last step before the in-loop dedup: ``(result, harvest, asks)``.
 
-    300 of them index 20 lines and the rest 19, so the leading line count holds
-    more than the shortlist and the walk may stop inside the second.  The budget
+    50 of them index 20 lines and the rest 19, so the leading line count holds
+    more than the shortlist of 40 and the walk may stop inside the second.  The budget
     counts the reads made inside the dedup in ``asks`` and expires on read
-    ``stop_at`` (never, for ``None``).  Counted, never timed.
+    ``stop_at`` (never, for ``None``), or with ``"harvested"`` once the harvest
+    is in hand and the dedup not yet reached.  Counted, never timed.
     """
     from rietx.indexing import svd, trial_error
 
     harvest = []
-    for i in range(2400):
-        a = 6.0 * (1.0 + 2e-4 * i)
+    for i in range(2010):
+        a = 6.0 * (1.0 + 2e-3 * i)
         cand = _fitted((a, a, a, 90.0, 90.0, 90.0), np.eye(6) * 1e-16, "cubic",
                        engine)
-        if i >= 300:
+        if i >= 50:
             cand.line_index = np.arange(19)
         harvest.append(cand)
-    state = {"in_dedup": False, "asks": 0}
+    state = {"in_dedup": False, "asks": 0, "held": 0}
 
     class CountedBudget(Budget):
         def expired(self) -> bool:
             state["asks"] += state["in_dedup"]
+            if stop_at == "harvested":
+                return state["held"] >= len(harvest) - 1
             return stop_at is not None and state["asks"] >= stop_at
 
     module = {"trial_error": trial_error, "svd": svd}[engine]
@@ -1539,7 +1543,7 @@ def _run_with_a_long_harvest(monkeypatch, engine: str, stop_at: int | None):
     peaks, _cell = synthetic_peaks("cubic")
     # one centring, so the harvest is the unit's last work and no later base or
     # centring reads the budget for it
-    spec = spec_for("cubic", centrings={"cubic": ("P",)})
+    spec = spec_for("cubic", centrings={"cubic": ("P",)}, max_candidates=2)
     with monkeypatch.context() as patch:
         patch.setattr(module, "Budget", CountedBudget)
         patch.setattr(module, "dedup_harvest", dedup)
@@ -1559,14 +1563,19 @@ def _run_with_a_long_harvest(monkeypatch, engine: str, stop_at: int | None):
             patch.setattr(trial_error, "_solve_assignments", solve)
             trial_error.search_trial_error(peaks, spec=spec, probe=False)
             solves.update(n=0, last=solves["n"])
-            queue = iter(harvest)
-            patch.setattr(trial_error, "_score", lambda *a, **k: next(queue))
+
+            def score(*args):
+                state["held"] += 1
+                return harvest[state["held"] - 1]
+
+            patch.setattr(trial_error, "_score", score)
             result = trial_error.search_trial_error(peaks, spec=spec, probe=False)
         else:
             def keep(*args, **kw):
                 found = args[12]
                 if not found:
                     found.extend(harvest)
+                    state["held"] = len(harvest)
                 return -np.inf
 
             patch.setattr(svd, "_keep", keep)
@@ -1575,27 +1584,50 @@ def _run_with_a_long_harvest(monkeypatch, engine: str, stop_at: int | None):
 
 
 @pytest.mark.parametrize("engine", ["trial_error", "svd"])
-def test_a_unit_stops_inside_its_in_loop_dedup(monkeypatch, engine):
-    """WP-2383: the in-loop dedup reads the unit's budget.
+def test_a_cut_unit_dedups_no_further_than_its_ranking_needs(monkeypatch, engine):
+    """WP-2383: neither dedup a cut unit meets runs on past its budget.
 
-    It read none, and one pass took 24.6 CPU seconds on 12 161 raw candidates
-    of bethanechol set F.  Here a budget that expires on its fifth read inside
-    the dedup must end the walk at that candidate, the 305th, with 304 lattices
-    kept.  An unread walk keeps all 2 400, so the margin is 2 095 candidates.
-    The cut unit reports itself incomplete though its harvest was its last work,
-    and its ranked list is the one the full dedup gives.
+    *In the loop*, the pass read no clock and took 24.6 CPU seconds on 12 161
+    raw candidates of bethanechol set F.  A budget that expires on its fifth
+    read inside the dedup must end the walk at that candidate, the 55th, with
+    54 lattices kept.  An unread walk keeps all 2 010, so the margin is 37 times.
+    The unit reports itself incomplete though the harvest was its last work.
+
+    *In the ranking*, a unit cut while scoring hands over a harvest the loop
+    never deduped, and that pass read only the run's token: 14.7 CPU seconds
+    past the budget on 12 047.  Its walk must end with the leading line count,
+    50 lattices of about 2 010.
+
+    Either way the ranked list is the finished unit's.
     """
+    from rietx.indexing import engines
+
     full, harvest, asks = _run_with_a_long_harvest(monkeypatch, engine, None)
     assert full.search_complete["cubic"]
     assert full.stats["candidates.raw"] == len(harvest)
-    assert asks == 2100, asks  # one read per candidate past the shortlist's lines
+    assert asks == 1960, asks  # one read per candidate past the shortlist's lines
+    assert full.candidates
 
     cut, _harvest, _asks = _run_with_a_long_harvest(monkeypatch, engine, 5)
-    assert cut.stats["candidates.raw"] == 304
+    assert cut.stats["candidates.raw"] == 54
     assert not cut.search_complete["cubic"]
     assert [d.code for d in cut.diagnostics].count("INDEX_SEARCH_INCOMPLETE") == 1
     assert "cubic.seconds" in cut.stats, "the clock rides the cut return"
-    assert full.candidates
+    assert [c.cell for c in cut.candidates] == [c.cell for c in full.candidates]
+
+    walked = []
+    real = engines.dedup_candidates
+
+    def recording(cands, **kw):
+        out = real(cands, **kw)
+        walked.append((len(cands), len(out)))
+        return out
+
+    monkeypatch.setattr(engines, "dedup_candidates", recording)
+    cut, _harvest, asks = _run_with_a_long_harvest(monkeypatch, engine, "harvested")
+    assert asks == 0, "the unit reached its in-loop dedup"
+    assert not cut.search_complete["cubic"]
+    assert walked[-1][0] >= len(harvest) - 1 and walked[-1][1] == 50, walked
     assert [c.cell for c in cut.candidates] == [c.cell for c in full.candidates]
 
 
