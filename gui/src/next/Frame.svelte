@@ -822,7 +822,7 @@
    *  never check out from a head the first has already moved. */
   let stepping = false;
   /** An Apply in flight (`applyPending`). */
-  let applying = false;
+  let applying: Promise<boolean> | null = null;
 
   /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
    *  and the head's move is this step's, never a new one. */
@@ -1425,16 +1425,22 @@
    *  forward. The result is not refetched: a `set_values` keeps the last fit
    *  (today's `App.svelte:moved` says why). */
   async function applyPending(): Promise<boolean> {
-    // a second Apply or ⌘⏎ while one is in flight would find each panel
-    // mid-apply, read that as a refusal and pull its tab forward
-    if (applying) return false;
-    applying = true;
-    try {
-      return await applyAll();
-    } finally {
-      applying = false;
-      settleUndo();
+    // a second press while one is in flight would find each panel mid-apply,
+    // read that as a refusal and pull its tab forward. It waits, then applies
+    // what was edited meanwhile; it was dropped in silence until WP-2341
+    while (applying) {
+      if (!(await applying)) return false;
+      if (!touched) return true;
     }
+    applying = (async () => {
+      try {
+        return await applyAll();
+      } finally {
+        applying = null;
+        settleUndo();
+      }
+    })();
+    return applying;
   }
 
   async function applyAll(): Promise<boolean> {

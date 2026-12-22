@@ -2007,7 +2007,9 @@ def _passing_round(result):
 @pytest.mark.parametrize("truth, caller", [
     ((1.5, 2.0, 3.0), "plan"),
     ((2.0, 2.0, 2.0), "plan"),
-    ((1.5, 2.0, 3.0), "hold"),
+    pytest.param((1.5, 2.0, 3.0), "hold", marks=pytest.mark.xfail(strict=True, reason=(
+        "WP-2341 A8: a moment's modulus and angles share one refine setting, so "
+        "holding the azimuth holds the whole moment; open call for the magnetic path"))),
     ((1.5, 2.0, 3.0), "turn_off")])
 def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
         truth, caller):
@@ -2029,6 +2031,9 @@ def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
 
     base = "phases.0.atoms.0.moment"
     start = _rhombohedral((3.0, 0.2, 0.2))
+    # left to the plan (WP-2341), as in the azimuth test above
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(start.atoms[0].moment, name).vary = None
     stages = _rh_stages()
     if caller == "plan":
         stages = _rh_stages(f"{base}.dof0", f"{base}.dof1")

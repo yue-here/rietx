@@ -1050,6 +1050,12 @@ box beside the first refines everything at once. In Python the same three are `f
   `ActionBar.svelte`, in em so they follow Density. A sweep of every width from the panel's floor to
   1300 px, at three densities, with and without the fit's numbers, found one row throughout.
   A picture found what the sweep could not: a shared `.vg` gap held the button's halves 8 px apart.
+- **A second press of Apply was dropped in silence** while the first was still landing, and so was a
+  Refine with edits pending. Older than this branch; found by a layout test that failed under load.
+  The press now waits, then applies what was edited meanwhile.
+- **Merging main (#2271) met the moment's one setting** (Mike's open call, A8). Its new test holds a
+  moment's azimuth alone with `Refinement.hold`, which here holds the whole moment, so that case is a
+  strict xfail beside the TOPAS reader's. A stage's own `turn_off` still fixes the azimuth alone.
 - **CI on `786696f42` failed two tests**, both stale words: a benchmark test read `Setup.refit`, and
   a `gui/STYLE.md` rule had no marker. Both fixed.
 - **Checked in the window.** A project with nothing ticked: Plan tab, the plan's name, a preset, Run

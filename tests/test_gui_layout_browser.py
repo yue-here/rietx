@@ -1928,6 +1928,14 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # the pending flag on c4 went with c4, and Apply sends the other three
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '3 pending'")
+        # the rows answer slowly from here to the next Apply, so that one is
+        # pressed while this one is still landing. It waits its turn: it was
+        # dropped in silence, and the edits stayed pending (WP-2341)
+        page.evaluate("""() => { const f = window.__fetch = window.fetch;
+            window.fetch = async (url, how) => { const r = await f(url, how);
+              if (String(url).includes('/api/params') && (how?.method ?? 'GET') === 'GET')
+                await new Promise((go) => setTimeout(go, 700));
+              return r; }; }""")
         page.locator(".actions").get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "(document.querySelector('.actions .pending')?.textContent ?? '') === ''")
@@ -1938,6 +1946,7 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         page.locator(".actions").get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "(document.querySelector('.actions .pending')?.textContent ?? '') === ''")
+        page.evaluate("() => { window.fetch = window.__fetch; }")
         page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
         page.wait_for_selector('input[aria-label="Terms"]:not([disabled])')
 
