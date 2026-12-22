@@ -392,6 +392,7 @@ issue. It answers the null cell length named in the 2026-11-29 entry's Next, ite
 `docs/releases/unreleased/wp1933.code-to-check.md`.
 
 *Measured*, `[dev]` venv, macOS arm64, with main `bd170509d` merged in. Fast suite: 19794 passed, 590 skipped, 31 xfailed, no failure.
+That tree is `1e498a377`; main moved after it by PR #2503 alone (`4b132fb21`), merged with no conflict and tested by CI.
 None of the 22 tests added is a skip. They cost 4.3 s together, 4.1 s of it in `test_cif_cell_filled.py`.
 31 mutations of the fill, applied one at a time, each fail at least one test. One test leaves out all
 that symmetry gives under every setting gemmi tabulates, and each cell comes back. With the cell checks of an
