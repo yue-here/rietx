@@ -197,8 +197,7 @@ class PositionNull:
     says the fit did not reach its minimum (D2 condition 2), and the verdict is
     withheld (:attr:`withheld`).  ``start`` is the moment DOFs of the group's
     first atom where that refit ended (the second follows by the constraint),
-    which the pointer quotes; empty where the refit held the moduli themselves
-    at zero.  ``reason`` says why nothing was measured, with
+    which the pointer quotes.  ``reason`` says why nothing was measured, with
     ``chi2_zero`` ``None``.  ``interval`` is the position's profile interval
     on |M| where the fit computed one (card 2), and ``interval_withheld`` the
     one D2 condition 2 held back.
@@ -444,9 +443,10 @@ def _fold_cosited(rows: list[MomentEvidence],
     m = 0: each modulus 4.6 of its own esd, the position's moment 0.69), so no
     consumer of ``supported`` may read it here.  The note quotes the
     statistic the verdict rests on, the position's profile interval where the
-    fit computed one, and the pointer to refit where either was withheld.  A
-    site of ``conditional`` keeps what that says of its angles and intervals
-    (:func:`_conditional_note`): the position's rest on the same choice.
+    fit computed one, and the pointer to refit where either was withheld.  On
+    a supported position, a site of ``conditional`` keeps what that says of its
+    angles and intervals (:func:`_conditional_note`): the position's rest on
+    the same choice.
     """
     by_path = {r.path: i for i, r in enumerate(rows) if r.path}
     updated = list(rows)
@@ -464,7 +464,7 @@ def _fold_cosited(rows: list[MomentEvidence],
                     f"|sum occ*m| = {number} μ_B (form factors at Q -> 0), "
                     f"not each modulus on its own.{tail}")
             check = conditional.get(p.rsplit(".moment.", 1)[0])
-            if check is not None:
+            if check is not None and c.supported:   # no moment, no direction
                 note += f" Of its direction: {_conditional_note(check)}."
             i = by_path[p]
             updated[i] = updated[i].model_copy(update={
@@ -494,9 +494,8 @@ def _position_note(c: CositedMoment) -> str:
                 f"found the data chi2 {-null.delta:.3g} x chi2_red x f^2 below "
                 f"the fit, a full cut of {null.cut:.3g} or more: the fit did not "
                 f"reach its minimum, so neither the moment nor its support is "
-                f"measured here (supported is None). Refit from "
-                + (f"that point ({start})" if start else "a smaller moment")
-                + " before reading either.")
+                f"measured here (supported is None). Refit from that point"
+                + (f" ({start})" if start else "") + " before reading either.")
     verdict = ("supported" if null.delta > COSITED_SUPPORT_DELTA_CHI2
                else "not supported")
     line = (f" Holding the position's moment at zero and refitting the rest "

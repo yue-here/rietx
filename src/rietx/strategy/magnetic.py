@@ -649,7 +649,7 @@ class MagneticSolution:
     ``"abstained"``
         the top classes are inside the tie width, or the k step could not
         choose, or a fit that would have mattered stopped on its budget, or
-        no moment was put to the support test;
+        the only moments were mixed-occupancy positions and none was tested;
         ``tied`` names the classes and ``reason`` says which it is, with each
         tied class's R_mag.  A ΔBIC tie lists the fewest moment parameters
         first, the highest-symmetry convention's order.

@@ -23,10 +23,8 @@ verdict is :func:`~rietx.report.magnetic.position_supported`.  A refit that
 lands a full profile cut below the fit says the fit stopped above its minimum
 (D2 condition 2): the verdict is withheld with a pointer, and nothing here
 re-minimises (card 5).  Every co-sited position is refitted, zeroed or not
-(card 4).  A modulus tied to the other as a multiple of it, the usual model of
-a mixed site, goes to zero with it (:func:`_tied_source`).
-Only a group of two atoms with held occupancies can be pinned; any other says
-so on its rows and is not tested.
+(card 4).  Only a group of two atoms with held occupancies can be pinned this
+way; any other says so on its rows and is not tested.
 
 **The position's profile interval** (:func:`attach_position_intervals`, card
 2).  Where D2 flags the position (an angle of the group left out at a
@@ -115,57 +113,14 @@ def _cut_quantile() -> float:
     return interval_quantile(PARAMETER_INTERVAL_LEVEL, False)
 
 
-def _multiple(ties, of: str, path: str) -> float | None:
-    """c where ``path``'s own tie is exactly c × ``of``, else ``None``."""
-    spec = ties.get(path)
-    if (spec is None or spec.expression is not None or spec.const
-            or len(spec.terms) != 1 or spec.terms[0][0] != of):
-        return None
-    return float(spec.terms[0][1])
-
-
-def _tied_source(refinement, g: _Group, free: set[str], moving: set[str],
-                 values) -> str | None:
-    """The pair's one refined modulus, where the other is a multiple of it.
-
-    The usual model of a mixed site.  With the two directions held, or refined
-    as one, the position's moment is that modulus times a constant, so it is
-    zero exactly where the modulus is: holding the modulus at zero is the
-    zero-moment refit, with the fitted model's own tie kept.  ``None`` for any
-    other pair, and where another row follows either modulus, since holding it
-    would then change more than this position.
-    """
-    if len(g.atoms) != 2:
-        return None
-    ties = refinement._ties
-    for a, b in ((0, 1), (1, 0)):
-        c = _multiple(ties, g.dof0[a], g.dof0[b])
-        # a negative multiple of a modulus with angles is not a sign the chart
-        # keeps: a modulus there is not below zero
-        if c is None or c == 0.0 or (c < 0.0 and g.n > 1) or g.dof0[a] not in free:
-            continue
-        if any(p != g.dof0[b] and set(g.dof0) & set(spec.sources)
-               for p, spec in ties.items()):
-            return None
-        angles = [(f"{_site(g, a)}.moment.dof{k}", f"{_site(g, b)}.moment.dof{k}")
-                  for k in range(1, g.n)]
-        if any(p in moving for pair in angles for p in pair) and not all(
-                _multiple(ties, p, q) == 1.0 if {p, q} & moving
-                else float(values[p]) == float(values[q]) for p, q in angles):
-            return None
-        return g.dof0[a]
-    return None
-
-
-def _not_pinnable(g: _Group, free: set[str], moving: set[str], values,
-                  source: str | None = None) -> str | None:
+def _not_pinnable(g: _Group, free: set[str], moving: set[str], values) -> str | None:
     """Why the zero-moment refit cannot pin this group, or ``None``.
 
     ``free`` is the rows the fit freed, ``moving`` every row of the result: a
     row appears iff the fit could move it (``RefinedParameter``), so an
     occupancy that is tied to a free variable is in ``moving`` and not in
     ``free``, and the refit, which fixes it at the fitted value, would let it
-    trade against the moment.  ``source`` is :func:`_tied_source`'s row.
+    trade against the moment.
     """
     if len(g.atoms) != 2:
         return (f"{len(g.atoms)} atoms share the position; the zero-moment refit "
@@ -175,11 +130,10 @@ def _not_pinnable(g: _Group, free: set[str], moving: set[str], values,
         if f"{site}.occ" in moving:
             return (f"{site}.occ moves in the fit (refined or tied), and the "
                     f"refit pins the moment at the fitted occupancies only")
-        if source is None and f"{site}.moment.dof0" not in free:
+        if f"{site}.moment.dof0" not in free:
             if f"{site}.moment.dof0" in moving:
                 return (f"{site}.moment.dof0 is tied, not refined on its own; "
-                        f"the refit pins two free moduli, or one and a multiple "
-                        f"of it that turn as one, with nothing else tied to them")
+                        f"the refit pins free moduli only")
             return f"{site}.moment.dof0 was not refined"
         if not float(values[f"{site}.occ"]) > 0.0:
             return f"{site}.occ is not positive"
@@ -213,29 +167,23 @@ def _settle(trial, data, label: str, cancel, settled: float):
 
 
 def _zero_refit(refinement, data, g: _Group, values, frozen, chi2_fit, scale,
-                cut, cancel, source: str | None = None):
-    """The group's moment held at zero, the rest refitted from two starts, or
-    from one where the pair follows ``source``: no modulus is left to start."""
+                cut, cancel):
+    """The group's moment held at zero, the rest refitted from two starts."""
     from ..report.magnetic import PositionNull
 
     a0, a1 = _site(g, 0), _site(g, 1)
     o0, o1 = float(values[f"{a0}.occ"]), float(values[f"{a1}.occ"])
     mu = float(values[f"{a0}.moment.dof0"])
     best, start, refits, errors = None, {}, 0, []
-    for fraction in ((1.0, 0.5) if source is None else (0.0,)):
+    for fraction in (1.0, 0.5):
         try:
             trial = refinement._trial(record=False)
             if frozen:
                 trial.set_vary(list(frozen), False)
-            if source is not None:
-                trial.set_values({source: 0.0})
-                trial.set_vary(source, False)
-            else:
-                trial.set_values({f"{a0}.moment.dof0": fraction * mu})
-                trial.tie(f"{a1}.moment.dof0", f"{a0}.moment.dof0",
-                          scale=-o0 / o1)
-                for k in range(1, g.n):
-                    trial.tie(f"{a1}.moment.dof{k}", f"{a0}.moment.dof{k}")
+            trial.set_values({f"{a0}.moment.dof0": fraction * mu})
+            trial.tie(f"{a1}.moment.dof0", f"{a0}.moment.dof0", scale=-o0 / o1)
+            for k in range(1, g.n):
+                trial.tie(f"{a1}.moment.dof{k}", f"{a0}.moment.dof{k}")
         except (ValueError, KeyError) as exc:
             errors.append(f"the position could not be pinned at zero ({exc})")
             continue
@@ -291,15 +239,14 @@ def attach_position_support(refinement, data, *, cancel=None) -> None:
 
     nulls: dict = {}
     for g in groups:
-        source = _tied_source(refinement, g, free, moving, values)
-        why = _not_pinnable(g, free, moving, values, source)
+        why = _not_pinnable(g, free, moving, values)
         if why is not None:
             nulls[g.dof0] = PositionNull(paths=g.dof0, chi2_fit=chi2_fit,
                                          scale=scale, cut=cut, reason=why)
             continue
         try:
             nulls[g.dof0] = _zero_refit(refinement, data, g, values, frozen,
-                                        chi2_fit, scale, cut, cancel, source)
+                                        chi2_fit, scale, cut, cancel)
         except RefinementCancelled:
             break
     refinement._position_nulls = (result, nulls)
@@ -420,20 +367,11 @@ def _position_profile(refinement, data, c, *, cancel=None):
     if not v0 > 0.0:
         return None
     frozen = tuple(result.stages[-1].held) if result.stages else ()
-    free = {p.path for p in result.parameters if p.vary}
-    source = _tied_source(refinement, g, free,
-                          {p.path for p in result.parameters}, values)
-    if source is not None:
-        # |M| is this row times a constant, so the row steps the profile
-        base, starts = refinement._trial(record=False), [{}]
-        pin, per = source, float(values[source]) / v0
-    else:
-        pin, per = f"vars.{_V}", 1.0
-        try:
-            base, starts = _profile_base(refinement, g, o0, o1, d0, total,
-                                         free - set(frozen))
-        except (ValueError, KeyError):
-            return None
+    try:
+        free = {p.path for p in result.parameters if p.vary} - set(frozen)
+        base, starts = _profile_base(refinement, g, o0, o1, d0, total, free)
+    except (ValueError, KeyError):
+        return None
     null = c.null
     scale = null.scale
     cut = null.cut * scale
@@ -458,8 +396,8 @@ def _position_profile(refinement, data, c, *, cancel=None):
         best, runs, status = None, 0, None
         for start in starts:
             trial = base._trial(record=False)
-            trial.set_vary([pin, *frozen], False)
-            trial.set_values({pin: v * per, **start})
+            trial.set_vary([f"vars.{_V}", *frozen], False)
+            trial.set_values({f"vars.{_V}": v, **start})
             chi2, r, n, _error = _settle(trial, data, f"cosited_interval:{a0}",
                                          cancel, settled)
             runs += n
