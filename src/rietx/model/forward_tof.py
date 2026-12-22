@@ -1334,7 +1334,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                  f"compile_tof_model(): phases.{ip} declares a modulation and "
                  f"this arm builds no satellite reflections: the time-of-flight "
                  f"model generates the nuclear list only, so q would be read by "
-                 f"nothing (N-W4a builds the constant-wavelength rows). Set "
+                 f"nothing. Set "
                  f"phases[{ip}].modulation = None, or fit a constant-wavelength "
                  f"pattern.")
         _require(phase.microstrain is None,

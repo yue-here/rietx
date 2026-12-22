@@ -1,18 +1,17 @@
-"""``Phase.modulation`` (N-W4a): the stored form, the rows at a real q, q refined.
+"""``Phase.modulation`` (WP-2416): a real modulation vector, refined by profile alone.
 
-Profile only: a modulated phase gains the satellites of its declared orders as
-reflection rows (``satellite_rows``, N-W3b), labelled by harmonic through the
-forward seam (WP-2380), and the free components λ of q refine on the declared
-line like a cell parameter.  No structure factor reads a wave here; a Rietveld
-stage puts exactly zero on a satellite, as WP-1326 does for a rational k.
+A phase that declares one gains the satellites of its declared orders as reflection
+rows, labelled by order through the forward seam (WP-2380), and the free components λ
+of q refine on the declared line as a cell edge does.  No structural model is involved:
+a Rietveld stage puts exactly zero on a satellite, as WP-1326 does for a rational k.
 
-Each test turns on something a wrong build gets wrong: a frozen q (the λ
-column identically zero), a moved main reflection, a satellite at the wrong
-d, a planted offset not recovered, an ambiguous input read one way.
-Everything is synthetic; nothing here reads a vendored pattern.
+Each test turns on something a wrong build gets wrong: a frozen q (the λ column
+identically zero), a moved main reflection, a satellite at the wrong d, a planted
+offset not recovered, an input read one way in silence.  Everything is synthetic.
 """
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 from fractions import Fraction
 
 import numpy as np
@@ -33,10 +32,11 @@ GAMMA = 0.31
 LAM_PATH = "phases.0.modulation.vectors.0.lambdas.0"
 
 
-def _mod(gamma=GAMMA, *, vary=True, harmonics=(1,), line="(0,0,γ)", t0=None):
-    lam = gamma if isinstance(gamma, str) else rx.Parameter(value=gamma, vary=vary)
-    return Modulation(vectors=[ModulationVector(line=line, lambdas=[lam])],
-                      harmonics=harmonics, t0=t0)
+def _mod(gamma=GAMMA, *, vary=True, orders=(1,)):
+    return Modulation(
+        vectors=[ModulationVector(line="(0,0,γ)",
+                                  lambdas=[rx.Parameter(value=gamma, vary=vary)])],
+        satellite_orders=orders)
 
 
 def _phase(mod=None, *, k=None, symbol="P m m m", cell=CELL):
@@ -82,11 +82,14 @@ def test_the_line_is_stored_in_one_spelling_and_round_trips():
     assert rx.Phase.model_validate_json(text).model_dump_json() == text
 
 
-def test_a_bare_number_is_refused_naming_both_readings():
-    with pytest.raises(ValidationError, match="bare number") as exc:
-        ModulationVector(line="(0,0,γ)", lambdas=[0.5])
+@pytest.mark.parametrize("value", [0.5, "1/2", 1])
+def test_a_value_that_is_no_parameter_is_refused_with_both_ways_out(value):
+    """The likeliest slip is a bare number or a fraction: the message names the
+    Parameter for a component that refines and the line for one that is exact."""
+    with pytest.raises(ValidationError, match="is not a Parameter") as exc:
+        ModulationVector(line="(0,0,γ)", lambdas=[value])
     text = str(exc.value)
-    assert "Parameter(value=0.5" in text and "'1/2'" in text
+    assert "vary=True" in text and "(1/2,0,γ)" in text and "propagation_vector" in text
 
 
 def test_one_entry_per_free_direction():
@@ -101,29 +104,38 @@ def test_one_entry_per_free_direction():
 def test_a_second_vector_is_refused_by_name_both_ways():
     v = ModulationVector(line="(0,0,γ)", lambdas=[rx.Parameter(value=0.3)])
     with pytest.raises(ValidationError, match="MODULATION_MORE_THAN_ONE_VECTOR"):
-        Modulation(vectors=[v, v], harmonics=(1,))
+        Modulation(vectors=[v, v], satellite_orders=(1,))
     with pytest.raises(ValidationError, match="MODULATION_MORE_THAN_ONE_VECTOR"):
         ModulationVector(line="(α,0,0)(0,β,0)", lambdas=[rx.Parameter(value=0.3)])
 
 
-def test_the_order_cap_has_no_default():
+def test_the_vectors_are_stored_as_a_list():
+    """One vector today, in the list a second one will join without a new format."""
+    mod = Modulation(vectors=ModulationVector(
+        line="(0,0,γ)", lambdas=rx.Parameter(value=0.3)), satellite_orders=1)
+    assert isinstance(mod.vectors, list) and len(mod.vectors) == 1
+    assert isinstance(mod.model_dump()["vectors"], list)
+    assert mod.vector is mod.vectors[0]
+
+
+def test_the_satellite_orders_have_no_default():
     v = ModulationVector(line="(0,0,γ)", lambdas=[rx.Parameter(value=0.3)])
-    with pytest.raises(ValidationError, match="harmonics"):
+    with pytest.raises(ValidationError, match="satellite_orders"):
         Modulation(vectors=[v])
-    with pytest.raises(ValidationError, match="positive integers"):
-        Modulation(vectors=[v], harmonics=(0,))
-    assert Modulation(vectors=[v], harmonics=(2, 1, 2)).harmonics == (1, 2)
-    assert Modulation(vectors=[v], harmonics=(1, 3)).m_max == 3
+    for bad in ((0,), (), (-1,), (1.5,), (True,), None):
+        with pytest.raises(ValidationError, match="positive integers"):
+            Modulation(vectors=[v], satellite_orders=bad)
+    assert Modulation(vectors=[v], satellite_orders=(2, 1, 2)).satellite_orders == (1, 2)
 
 
-def test_t0_is_required_at_an_exact_q_and_refused_at_a_real_one():
-    with pytest.raises(ValidationError, match="MODULATION_T0_MISSING"):
-        _mod("1/3")
-    with pytest.raises(ValidationError, match="MODULATION_T0_FORBIDDEN"):
-        _mod(0.31, t0="1/8")
-    assert _mod("1/3", t0="9/8").t0 == "1/8"     # period 1, stored reduced
-    with pytest.raises(ValidationError, match="t0 is exact"):
-        _mod("1/3", t0=0.125)
+def test_nothing_about_what_is_modulated_can_be_stored():
+    """The ruling covers the vector alone (#678): the form of a wave is not decided,
+    so no field holds one and an unknown key is refused."""
+    assert set(Modulation.model_fields) == {"vectors", "satellite_orders"}
+    assert set(ModulationVector.model_fields) == {"line", "lambdas"}
+    stored = _mod().model_dump()
+    with pytest.raises(ValidationError, match="t0"):
+        Modulation.model_validate({**stored, "t0": "0"})
 
 
 def test_a_modulation_beside_a_propagation_vector_is_refused_by_name():
@@ -133,10 +145,10 @@ def test_a_modulation_beside_a_propagation_vector_is_refused_by_name():
 
 # ------------------------------------------------------- the rows at a real q
 
-def test_the_rows_are_n_w3b_rows_labelled_by_harmonic():
+def test_the_rows_are_satellite_rows_labelled_by_order():
     """The satellite rows are ``satellite_rows``' at the declared q, and the
     seam labels each by its order; the nuclear contribution is zero on them."""
-    mod = _mod(harmonics=(1, 2))
+    mod = _mod(orders=(1, 2))
     model = compile_model(rx.Structure(phases=[_phase(mod)]), _instrument(),
                           _pattern(), mode="pawley")
     cp = model.phases[0]
@@ -170,8 +182,6 @@ def test_a_moved_lambda_moves_the_satellites_and_no_main_reflection():
     assert values[LAM_PATH] == GAMMA
     cp = model.phases[0]
     sat = cp.reflections.is_satellite
-    d0 = np.asarray(model.phase_peaks(0, values).d, dtype=np.float64) \
-        if hasattr(model.phase_peaks(0, values), "d") else None
     lams = model.line_lambdas(values)
     d_a, _ = model._cell_block(cp, _cell(values), lams, values=values)
     moved = dict(values)
@@ -185,35 +195,35 @@ def test_a_moved_lambda_moves_the_satellites_and_no_main_reflection():
                          + (index[:, 2] / c) ** 2)
     assert np.allclose(d_b[sat], want, rtol=1e-13, atol=0.0)
     assert not np.allclose(d_a[sat], d_b[sat])
-    del d0
 
 
-def test_an_exact_q_gives_the_rational_k_paths_positions():
-    """At λ = 1/2 exactly, t₀ declared and |m| = 1, the rows sit where WP-1326's
-    satellites at k = (0, 0, 1/2) sit: the two paths agree on every d."""
-    mod = _mod("1/2", t0="0")
-    model = compile_model(rx.Structure(phases=[_phase(mod)]), _instrument(),
+def test_a_half_gives_the_rational_k_paths_positions():
+    """At λ = 0.5 with |m| = 1 the satellites sit where WP-1326's sit at
+    k = (0, 0, 1/2): two independent paths, one set of positions."""
+    model = compile_model(rx.Structure(phases=[_phase(_mod(0.5))]), _instrument(),
                           _pattern(), mode="pawley")
-    cp = model.phases[0]
-    sat = cp.reflections.is_satellite
+    refl = model.phases[0].reflections
     ref = satellite_reflections("P m m m", CELL, LAMBDA, TT[1],
                                 (0, 0, Fraction(1, 2)), two_theta_min=TT[0])
-    assert np.array_equal(np.sort(cp.reflections.d[sat]), np.sort(ref.d))
+    got = np.unique(np.round(refl.d[refl.is_satellite], 10))
+    want = np.unique(np.round(ref.d, 10))
+    # the compile's window is a little wider than the pattern's, so it may add rows
+    # past either end and none between
+    assert np.array_equal(got[(got >= want[0]) & (got <= want[-1])], want)
 
 
-def test_the_lambda_is_a_parameter_the_cell_stage_frees():
-    structure = rx.Structure(phases=[_phase(_mod())])
-    table = ParameterTable(structure, _instrument())
+def test_every_preset_cell_stage_frees_the_vector_with_the_cell():
+    table = ParameterTable(rx.Structure(phases=[_phase(_mod())]), _instrument())
     assert LAM_PATH in [e.path for e in table.entries]
-    exact = ParameterTable(rx.Structure(phases=[_phase(_mod("1/2", t0="0"))]),
-                           _instrument())
-    assert not any(".modulation." in e.path for e in exact.entries)
     from rietx.strategy.staged import RefinementPlan
-    cell_stage = next(s for s in RefinementPlan.mccusker_default().stages
-                      if s.name == "cell")
-    assert table.match(cell_stage.turn_on, LAM_PATH) if hasattr(
-        table, "match") else any(
-        __import__("fnmatch").fnmatchcase(LAM_PATH, g) for g in cell_stage.turn_on)
+
+    n = 0
+    for plan in (RefinementPlan.mccusker_default(), RefinementPlan.pawley_default()):
+        for stage in plan.stages:
+            if stage.name == "cell":
+                n += 1
+                assert any(fnmatchcase(LAM_PATH, g) for g in stage.turn_on), plan
+    assert n >= 2
 
 
 def _planted(gamma_true=GAMMA, seed=7):
@@ -232,31 +242,38 @@ def _planted(gamma_true=GAMMA, seed=7):
     return _pattern(y)
 
 
-def test_pawley_recovers_a_planted_q_offset():
-    """Positive arm (b): start λ many esd from the truth; the fit lands on it."""
-    pattern = _planted()
-    start = GAMMA + 0.003
-    structure = rx.Structure(phases=[_phase(_mod(start))])
-    result = Refinement(structure, _instrument(), history=False).fit(
-        pattern, mode="pawley")
+@pytest.mark.parametrize("offset", [+0.003, -0.006])
+def test_pawley_recovers_a_planted_q_offset(offset):
+    """The acceptance's positive arm: from hundreds of esd either side, the fit lands
+    on the planted q, with an esd, and on the planted cell."""
+    start = GAMMA + offset
+    result = Refinement(rx.Structure(phases=[_phase(_mod(start))]), _instrument(),
+                        history=False).fit(_planted(), mode="pawley")
     row = next(r for r in result.parameters if r.path == LAM_PATH)
     assert row.stderr is not None and row.stderr > 0
     assert abs(row.value - GAMMA) < 4.0 * row.stderr, (row.value, row.stderr)
-    assert abs(start - GAMMA) > 20.0 * row.stderr, row.stderr
+    assert abs(offset) > 100.0 * row.stderr, row.stderr
     c = next(r for r in result.parameters if r.path == "phases.0.cell.c")
     assert abs(c.value - CELL[2]) < 4.0 * c.stderr
 
 
 # ------------------------------------------------------------------ refusals
 
-def test_a_writer_refuses_a_modulated_phase():
-    """Every foreign writer goes through ``refuse_propagation_vector``: a
-    modulated phase written without its modulation would read back plain."""
-    from rietx.crystallography.symmetry import refuse_propagation_vector
-
-    with pytest.raises(ValueError, match="carries a modulation"):
-        refuse_propagation_vector(_phase(_mod()), "a test format", "it has no slot")
-    refuse_propagation_vector(_phase(None), "a test format", "it has no slot")
+@pytest.mark.parametrize("write", [
+    pytest.param(lambda s, p: rx.write_topas_inp(s, p), id="topas"),
+    pytest.param(lambda s, p: rx.write_topas_inp(s, p, p1_expand=True), id="topas-p1"),
+    pytest.param(lambda s, p: rx.write_fullprof_pcr(s, p, instrument=_instrument()),
+                 id="fullprof"),
+    pytest.param(lambda s, p: rx.write_gsas_exp(s, p), id="gsas"),
+    pytest.param(lambda s, p: rx.write_gsas2_phase_cif(s, p), id="gsas2"),
+])
+def test_every_project_writer_refuses_a_modulated_phase(write, tmp_path):
+    """Written without its modulation, the phase would read back with no satellite."""
+    path = tmp_path / "out"
+    with pytest.raises(ValueError, match="declares a modulation"):
+        write(rx.Structure(phases=[_phase(_mod())]), path)
+    assert not path.exists()
+    write(rx.Structure(phases=[_phase(None)]), path)
 
 
 def test_the_time_of_flight_arm_refuses_a_modulated_phase():
@@ -285,20 +302,39 @@ def test_peak_equations_on_a_modulated_phase_are_refused():
         _refuse_peak_equations(phase, 0, "pawley")
 
 
-def test_a_wave_in_a_rietveld_stage_is_refused():
-    from rietx.schemas.modulation import Wave
-    P = rx.Parameter
-    w = Wave(kind="displacive", coeff=(1,), cos=(P(value=0.01), P(value=0.0),
-                                                 P(value=0.0)),
-             sin=(P(value=0.0), P(value=0.0), P(value=0.0)))
-    phase = _phase(_mod())
-    phase.atoms[0].waves = (w,)
-    phase = rx.Phase.model_validate(phase.model_dump())
-    with pytest.raises(ValueError, match="N-W6"):
-        compile_model(rx.Structure(phases=[phase]), _instrument(), _pattern(),
-                      mode="rietveld")
-    compile_model(rx.Structure(phases=[phase]), _instrument(), _pattern(),
-                  mode="pawley")
+def test_a_structure_fit_of_a_modulated_phase_is_refused_before_any_work():
+    """The likeliest slip: ``fit``'s default mode. Drawn from the structure a satellite
+    is zero, so the fit converged with q listed as refined at its start value."""
+    from rietx.strategy.staged import Stage
+
+    ref = Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument(), history=False)
+    with pytest.raises(ValueError, match="mode='pawley'"):
+        ref.fit(_pattern(), mode="rietveld")
+    with pytest.raises(ValueError, match="mode='pawley'"):
+        ref.run_stage(_pattern(), Stage("cell", ["phases.*.cell.*"]), mode="rietveld")
+
+
+def test_a_modulated_pawley_phase_fits_beside_a_rietveld_one():
+    from rietx.refine import _refuse_modulation_in_rietveld
+
+    pawley = _phase(_mod()).model_copy(update={"intensities": "pawley"})
+    other = _phase(None).model_copy(update={"name": "N"})
+    _refuse_modulation_in_rietveld(rx.Structure(phases=[pawley, other]), "rietveld", "fit")
+
+
+def test_the_satellites_are_the_phases_own_operations():
+    """A phase stated by its operation list takes its satellites from that list, as its
+    main reflections do, and not from the symbol beside it."""
+    ops = ["x,y,z", "-x,-y,-z"]
+    phase = rx.Phase.model_validate(
+        {**_phase(_mod()).model_dump(), "space_group": "[P -1]",
+         "symmetry_operations": ops})
+    refl = compile_model(rx.Structure(phases=[phase]), _instrument(), _pattern(),
+                         mode="pawley").phases[0].reflections
+    p1bar = compile_model(rx.Structure(phases=[_phase(_mod(), symbol="P -1")]),
+                          _instrument(), _pattern(), mode="pawley").phases[0].reflections
+    assert np.array_equal(refl.hklm, p1bar.hklm)
+    assert np.array_equal(refl.multiplicity, p1bar.multiplicity)
 
 
 def test_the_lambda_family_is_the_help_registrys():

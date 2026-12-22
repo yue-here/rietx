@@ -1017,11 +1017,15 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "phases.*.modulation.vectors.*.lambdas.*": HelpEntry(
         title="Modulation vector component",
         description=(
-            "One free component λ of the modulation vector q = q_r + Σ λ_j f_j, on "
-            "the line Phase.modulation declares, in reciprocal lattice units of the "
-            "phase's conventional cell. It places every satellite H + m·q as the "
-            "cell places the main reflections, so a cell stage refines it. The "
-            "exact components of the line, such as the zeros of (0,0,γ), stay exact."
+            "One free component of the modulation vector q, on the line "
+            "Phase.modulation declares, in reciprocal lattice units of the phase's "
+            "conventional cell. It places every satellite H + m·q as the cell places "
+            "the main reflections, so a cell stage refines it. The exact components "
+            "of the line, such as the zeros of (0,0,γ), stay exact. Two limits on its "
+            "esd: it holds for the minimum the fit found, and another start can end "
+            "in another minimum at an equal Rwp, so refit from starts either side; "
+            "and the satellites take the phase's own peak width, so if they are "
+            "broader than the main lines the esd is too small."
         ),
         unit=None, default=None,
         typical="between 0 and 1",
@@ -4314,50 +4318,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "MODULATION_MORE_THAN_ONE_VECTOR": HelpEntry(
         title="More than one modulation vector",
         description=(
-            "Phase.modulation holds one vector. A (3+2)D or (3+3)D structure has mixed "
-            "satellites at q1 ± q2 that nothing in rietx computes yet. Two vectors a "
-            "parent operation relates, such as (α,0,0) and (0,α,0) in a tetragonal "
+            "Phase.modulation holds one vector. A structure with two has mixed "
+            "satellites at q1 ± q2 that nothing in rietx computes yet. Two vectors that "
+            "a symmetry operation relates, such as (α,0,0) and (0,α,0) in a tetragonal "
             "group, are the arms of one star: declare one, and the reflection list "
             "generates the satellites of every arm."
-        ),
-    ),
-    "MODULATION_T0_FORBIDDEN": HelpEntry(
-        title="t0 given at an incommensurate q",
-        description=(
-            "At an incommensurate q every section t of the superspace structure is "
-            "the same three-dimensional structure seen from a shifted origin, so the "
-            "global phase t0 is a gauge, fixed like an origin and never refined. It "
-            "is refused when any λ is a Parameter (a real value). A commensurate q "
-            "gives every λ as an exact fraction, and then t0 is required."
-        ),
-    ),
-    "MODULATION_T0_MISSING": HelpEntry(
-        title="Commensurate q without its section t0",
-        description=(
-            "Every λ of q is an exact fraction, so q is commensurate and the structure "
-            "is one section of its superspace group. Different sections t0 are "
-            "different three-dimensional structures, often with different space "
-            "groups (van Smaalen 1987, Acta Cryst. A43, 202, § 3), so t0 is stated, "
-            "never assumed. Give Modulation.t0 as an exact fraction, or give λ as a "
-            "Parameter for an incommensurate q."
-        ),
-    ),
-    "MODULATION_WAVE_FUNCTION_NOT_BUILT": HelpEntry(
-        title="Crenel or sawtooth wave",
-        description=(
-            "A wave names its function. Fourier waves are built. A crenel (block) "
-            "occupation and a sawtooth displacement are named and refused, because "
-            "only the nuclear structure factor's quadrature over the internal "
-            "coordinate integrates them, and it is not built. Describe the modulation "
-            "by Fourier waves until it is."
         ),
     ),
     "MODULATION_WITH_PROPAGATION_VECTOR": HelpEntry(
         title="Modulation beside a propagation vector",
         description=(
             "Phase.propagation_vector is the commensurate k hypothesis on the nuclear "
-            "cell: satellites with no refinable position. Phase.modulation is its "
-            "real-q successor, whose λ refine. Both on one phase would put two "
+            "cell: satellites with no refinable position. Phase.modulation declares a "
+            "vector whose free components refine. Both on one phase would put two "
             "satellite sets on one reflection list with nothing to reconcile them. "
             "Keep the propagation vector for a k with no refinable part, or the "
             "modulation for a q that refines."

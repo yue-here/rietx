@@ -5142,9 +5142,12 @@ def from_structure(structure: Structure, *,
     everything after it on that line, x/y/z/occ/beq included.
     """
     from ..._about import DIST_NAME
+    from ...crystallography.symmetry import refuse_modulation
     from .topas_input import any_phase_needs_p1, check_p1_expand
 
     check_p1_expand(p1_expand)
+    for phase in structure.phases:
+        refuse_modulation(phase, "a TOPAS `.inp`")
     refined_path = (free is not None or scale is not None
                     or instrument is not None or pattern is not None
                     or _flags_misstate_the_table(structure))

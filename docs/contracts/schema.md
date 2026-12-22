@@ -1235,3 +1235,12 @@ largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
+
+Also in 0.64 (WP-2416): ``Phase.modulation``, a ``Modulation`` holding
+``vectors``, a list of ``ModulationVector`` (``line``, the declared line in the
+conventional reciprocal basis, and ``lambdas``, one ``Parameter`` per free
+direction), and ``satellite_orders``, the orders |m| whose satellites are
+reflections (no default). A list of more than one vector is refused by name for
+now, so a second one will need no format change. Additive and defaulted to
+``None``; an older build refuses a document carrying the key. The type is
+provisional by declaration. Nothing about what is modulated is stored.

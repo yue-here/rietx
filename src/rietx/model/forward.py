@@ -41,7 +41,6 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from fractions import Fraction
 from typing import ClassVar
 
 import numpy as np
@@ -1414,7 +1413,7 @@ class RowBlock:
 
 @dataclass(frozen=True)
 class CompiledModulation:
-    """A modulated phase's q at a stage: the rows frozen, λ free (N-W4a).
+    """A modulated phase's q at a stage: the rows frozen, λ free (WP-2416).
 
     The rows (``hkl``, ``m``) are the merged reflection list's, frozen at
     compile like every other row; what moves inside a least-squares run is
@@ -1423,10 +1422,9 @@ class CompiledModulation:
     rows does not change (the frozen-per-stage invariant).  A main row has
     m = 0 and its index is H exactly, whatever λ is.
 
-    ``paths`` names the refinable λ (a ``Parameter`` entry of
-    ``Modulation.vectors[0].lambdas``) in the line's order of free
-    directions; an exact entry is folded into ``rational``.  ``free`` is
-    (len(paths), 3), ``hkl`` (N, 3) float, ``m`` (N, 1) float.
+    ``paths`` names the λ in the line's order of free directions, ``rational``
+    is q_r and ``free`` the f_j as rows, (len(paths), 3); ``hkl`` is (N, 3)
+    float and ``m`` (N, 1) float.
     """
     paths: tuple[str, ...]
     rational: np.ndarray
@@ -1650,7 +1648,7 @@ class CompiledPhase:
     # above keep their values for the readers outside the forward model:
     # ``nuclear_mask`` is the block's nuclear support, the same array.
     rows: RowBlock | None = None
-    # N-W4a.  A modulated phase's q, whose free λ move every satellite row's
+    # WP-2416.  A modulated phase's q, whose free λ move every satellite row's
     # index during a run (:class:`CompiledModulation`); ``None`` on every
     # other phase, whose positions read ``reflections.index`` as before.
     modulation: CompiledModulation | None = None
@@ -2550,7 +2548,7 @@ class CompiledModel:
 
         ``cp.reflections.index`` (the same object, so every unmodulated phase
         reads exactly what it read before), or, on a modulated phase, H + m·q
-        at the λ in ``values`` (:class:`CompiledModulation`, N-W4a).
+        at the λ in ``values`` (:class:`CompiledModulation`, WP-2416).
         """
         if cp.modulation is None:
             return cp.reflections.index
@@ -3528,7 +3526,7 @@ class CompiledModel:
                 raise _BatchedRead("cell")
             key = (tuple(float(c) for c in cell)
                    + tuple(float(x) for x in lams))
-            # N-W4a: a modulated phase's d also follow its λ, so the key
+            # WP-2416: a modulated phase's d also follow its λ, so the key
             # carries them; every other phase's key is unchanged
             return key if cp.modulation is None else key + cp.modulation.key(values)
 
@@ -6165,10 +6163,10 @@ def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
             phase.propagation_vector, two_theta_min=gen_min)
         refl = merge_satellites(refl, satellites)
     if getattr(phase, "modulation", None) is not None:
-        # N-W4a: the satellites of the declared orders at a real q, the rows
-        # of N-W3b, merged exactly as WP-1326's are; ``CompiledModulation``
-        # then lets their index follow λ during the run
-        satellites = _modulation_satellites(phase, cell, lam_gen, hi_eff,
+        # WP-2416: the satellites of the declared orders at a real q, the rows
+        # of ``satellite_rows``, merged exactly as WP-1326's are;
+        # ``CompiledModulation`` then lets their index follow λ during the run
+        satellites = _modulation_satellites(phase, group, cell, lam_gen, hi_eff,
                                             gen_min, refl)
         refl = merge_satellites(refl, satellites)
     magnetic_mask = magnetic_group = None
@@ -6181,56 +6179,43 @@ def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
     return refl, satellites, magnetic_mask, magnetic_group
 
 
-def _modulation_satellites(phase, cell, lam_gen: float, hi_eff: float,
+def _modulation_satellites(phase, group, cell, lam_gen: float, hi_eff: float,
                            gen_min: float, refl) -> ReflectionSet:
-    """The satellites of a modulated phase as a ReflectionSet (N-W4a).
+    """The satellites of a modulated phase as a ReflectionSet (WP-2416).
 
     The rows are :func:`~rietx.crystallography.satellites.satellite_rows`'
-    at the stored q, for the declared ``harmonics``, under the phase's
-    three-dimensional group: its Laue group's orbits, which take every arm of
+    at the stored q, for the declared ``satellite_orders``, under ``group``,
+    the phase's three-dimensional group: its Laue group's orbits, which take every arm of
     q's star, so each row is one Pawley column whatever λ becomes (a Laue
     operation keeps d).  **No row is dropped for an absence**, as for
-    WP-1326's.  At an exact q a row whose members include a main reflection
-    (m = 0, an order ≥ 2 landing on H) *is* that main reflection, which the
-    nuclear list already holds, so it is not added a second time.
+    WP-1326's.  λ is real by type, so a row that meets another only at a
+    rational value stays its own row, whatever value λ has.
     """
     mod = phase.modulation
     vec = mod.vector
-    rows = satellite_rows(phase.space_group, cell, lam_gen, (gen_min, hi_eff),
+    rows = satellite_rows(group, cell, lam_gen, (gen_min, hi_eff),
                           q=vec.vector(), lambdas=vec.values(),
-                          harmonics=mod.harmonics)
-    keep = np.array([not np.any(mem[:, 3] == 0) for mem in rows.members],
-                    dtype=bool)
-    hklm = rows.hklm[keep]
+                          harmonics=mod.satellite_orders)
     return ReflectionSet(
-        hkl=hklm[:, :3].astype(np.int64), multiplicity=rows.multiplicity[keep],
-        d=rows.d[keep], spacegroup=refl.spacegroup,
-        satellite_order=hklm[:, 3].astype(np.int64),
+        hkl=rows.hklm[:, :3].astype(np.int64), multiplicity=rows.multiplicity,
+        d=rows.d, spacegroup=refl.spacegroup,
+        satellite_order=rows.hklm[:, 3].astype(np.int64),
         propagation_vector=tuple(float(x) for x in vec.q()))
 
 
 def _compiled_modulation(phase, ip: int, refl) -> CompiledModulation | None:
     """The phase's :class:`CompiledModulation` over the merged list, or
-    ``None`` where it declares no modulation (N-W4a)."""
+    ``None`` where it declares no modulation (WP-2416)."""
     from ..schemas.modulation import lambda_parameters
 
     mod = getattr(phase, "modulation", None)
     if mod is None:
         return None
     line = mod.vector.vector()
-    rational = np.array([float(c) for c in line.rational], dtype=np.float64)
-    named = {j: path for j, path, _p in lambda_parameters(f"phases.{ip}", phase)}
-    paths, free = [], []
-    for j, (lam, f) in enumerate(zip(mod.vector.lambdas, line.free, strict=True)):
-        fv = np.asarray(f, dtype=np.float64)
-        if j in named:
-            paths.append(named[j])
-            free.append(fv)
-        else:
-            rational = rational + float(Fraction(lam)) * fv
     return CompiledModulation(
-        paths=tuple(paths), rational=rational,
-        free=np.asarray(free, dtype=np.float64).reshape(-1, 3),
+        paths=tuple(path for _j, path, _p in lambda_parameters(f"phases.{ip}", phase)),
+        rational=np.array([float(c) for c in line.rational], dtype=np.float64),
+        free=np.asarray(line.free, dtype=np.float64).reshape(-1, 3),
         hkl=np.asarray(refl.hkl, dtype=np.float64),
         m=np.asarray(refl.hklm[:, 3], dtype=np.float64).reshape(-1, 1))
 
@@ -7030,7 +7015,6 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # WP-2107: the phase's peak equations, compiled against this list
         eqs: dict[str, CompiledPeakEquation] = {}
         peq_values: dict[str, float] = {}
-        _refuse_waves(phase, ip, pm)
         if phase.peak_equations:
             _refuse_peak_equations(phase, ip, pm)
             for j, eq in enumerate(phase.peak_equations):
@@ -7654,25 +7638,6 @@ def _refuse_peak_equations(phase, ip: int, mode: str) -> None:
             f"{'propagation vector' if phase.modulation is None else 'modulation'}. "
             "A satellite reflection carries no hkl of the phase's lattice for "
             "the equation to read")
-
-
-def _refuse_waves(phase, ip: int, mode: str) -> None:
-    """Refuse a Rietveld stage on a phase whose atoms carry waves (N-W4b).
-
-    No structure factor reads a wave yet: the magnetic one is N-W5 and the
-    nuclear one N-W6.  A Rietveld stage would put the average structure on
-    the main rows and zero on every satellite, silently ignoring the waves.
-    Le Bail and Pawley read no atom, so they run.
-    """
-    if mode != "rietveld" or getattr(phase, "modulation", None) is None:
-        return
-    if any(getattr(a, "waves", ()) for a in phase.atoms):
-        raise ValueError(
-            f"phases.{ip} ({phase.name!r}): atoms carry modulation waves and the "
-            "stage is Rietveld, whose structure factor reads no wave yet (the "
-            "magnetic one is N-W5, the nuclear one N-W6, neither built). Fit the "
-            "profile in Pawley mode, or drop the waves to refine the average "
-            "structure on the main reflections")
 
 
 def window_sizing(model: CompiledModel, values: dict[str, float],

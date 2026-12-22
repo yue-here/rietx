@@ -215,7 +215,8 @@ def _modulation():
     from rietx.schemas.modulation import Modulation, ModulationVector
 
     return Modulation(vectors=[ModulationVector(
-        line="(0,0,γ)", lambdas=[P(value=0.31, vary=True)])], harmonics=(1,))
+        line="(0,0,γ)", lambdas=[P(value=0.31, vary=True)])],
+                      satellite_orders=(1,))
 
 
 def _peak_equation():
@@ -408,16 +409,6 @@ def test_every_atom_field_reaches_the_child_or_is_refused(field):
         parent.atoms[0].moment = Moment.from_values((1.0, 0.0, 0.0), "Fe3+")
         parent.atoms[1].moment = Moment.from_values((0.0, 0.0, 0.0), "O2-")
         with pytest.raises(ValueError, match="magnetic_symmetry"):
-            _child(parent, HALF_A)
-        return
-    if field == "waves":
-        from rietx.schemas.modulation import Wave
-
-        parent = parent.model_copy(update=_refused_cases()["modulation"])
-        parent.atoms[0].waves = (Wave(
-            kind="displacive", coeff=(1,), cos=(P(value=0.01),) * 3,
-            sin=(P(value=0.0),) * 3),)
-        with pytest.raises(ValueError, match="modulation"):
             _child(parent, HALF_A)
         return
     pytest.fail(f"Atom.{field} has no carrier case: carry it or refuse it")

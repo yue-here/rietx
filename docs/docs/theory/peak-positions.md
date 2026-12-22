@@ -210,23 +210,6 @@ positions that coincide only at a rational value stay distinct.
 
 {source}`rietx.crystallography.satellites`
 
-#### A refined modulation vector
-
-A phase that declares `Phase.modulation` carries those rows for its declared
-$|m|$ beside its main reflections, and each real $\lambda_j$ is a parameter. The
-rows are fixed for a stage, as every reflection list is, while the index
-$\mathbf{H} + m\,\mathbf{q}(\lambda)$ of each, and with it its d-spacing by
-{eq}`pos-dspacing`, follows $\lambda$ through the run; a main row has $m = 0$
-and does not move. The exact components of the line stay exact, so on
-$(0, 0, \gamma)$ nothing can move $q_x$ or $q_y$. Under the phase's
-three-dimensional group the rows are merged over its Laue group, which keeps
-$d$, so one row stands for every arm of the star at any $\lambda$. Profile
-fitting alone reads these rows: a Rietveld stage gives a satellite zero
-intensity, as it does for $\mathbf{k}$ above, until a structure factor for the
-modulation is built.
-
-{source}`rietx.model.forward.CompiledModulation`
-
 Two rules decide which $\mathbf{Q}$ exist, and an implementation can get either wrong.
 First, $\mathbf{k}$ and $-\mathbf{k}$ are one vector exactly when
 
@@ -280,6 +263,22 @@ superspace group. The glide and screw conditions of the basic space group still
 do not apply to a satellite. At a commensurate $\mathbf{q}$ rows of different
 order can share one $\mathbf{Q}$; they are one reflection, and their amplitudes
 add before the square is taken.
+
+#### A refined modulation vector
+
+A phase that declares `Phase.modulation` carries the satellites of its declared orders
+$|m|$ beside its main reflections, and each $\lambda_j$ is a parameter. The set of
+reflections is fixed for a stage, as every reflection list is. The index
+$\mathbf{H} + m\,\mathbf{q}(\lambda)$ of each satellite, and with it its d-spacing by
+{eq}`pos-dspacing`, follows $\lambda$ through the run. A main reflection has $m = 0$
+and does not move. The exact components of the line stay exact, so on
+$(0, 0, \gamma)$ nothing can move $q_x$ or $q_y$. The satellites are merged over the
+Laue group of the phase's space group, which keeps $d$, so one reflection
+stands for every arm of the star at any $\lambda$. Only a structure-free fit puts
+intensity on them: no structure factor of the modulation is built, so a Rietveld stage
+gives a satellite zero intensity, as it does for $\mathbf{k}$ above.
+
+{source}`rietx.model.forward.CompiledModulation`
 
 ### A child's cell through its parent
 

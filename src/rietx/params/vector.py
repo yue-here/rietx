@@ -80,6 +80,7 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
+from ..schemas.modulation import lambda_parameters
 from ..schemas.structure import (
     BANK_SIZE_UNITS,
     MOMENT_COMPONENTS,
@@ -1491,14 +1492,6 @@ def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
     return block
 
 
-
-def _modulation_parameters(base: str, phase):
-    """N-W4a: the table rows of a modulation's real λ (``schemas.modulation``)."""
-    from ..schemas.modulation import lambda_parameters
-
-    return lambda_parameters(base, phase)
-
-
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
 
@@ -1728,9 +1721,8 @@ class ParameterTable:
                 # than leaving c free (WP-1036, symmetry.CellConstraints).
                 self._collect_cell(f"{base}.cell", sg, phase.cell)
             self._add(f"{base}.scale", phase.scale)
-            # N-W4a: a modulation's real λ, one per free direction of its line
-            # (an exact entry is no parameter); refined like a cell edge
-            for j, path, p in _modulation_parameters(base, phase):
+            # WP-2416: a modulation's λ, one per free direction of its line
+            for _j, path, p in lambda_parameters(base, phase):
                 self._add(path, p)
             # **A declared extinction is refinable on both arms.**  It was
             # force-fixed on the time-of-flight arm until T-3, because
@@ -6306,7 +6298,7 @@ class ParameterTable:
                 for j, p in enumerate(phase.parent_cell.strain):
                     put(p, f"{base}.parent_cell.strain.{j}")
             put(phase.scale, f"{base}.scale")
-            for _j, path, p in _modulation_parameters(base, phase):
+            for _j, path, p in lambda_parameters(base, phase):
                 put(p, path)
             if phase.extinction is not None:
                 put(phase.extinction, f"{base}.extinction")

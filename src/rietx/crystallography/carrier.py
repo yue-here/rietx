@@ -102,9 +102,8 @@ REFUSED: dict[str, str] = {
                    "of the parent's orbits, which the child's group can split",
     "extracted_intensities": "the table is per reflection of the parent's "
                              "orbits, which the child's group can split",
-    "modulation": "a modulation's q and its waves are stated in the parent's "
-                  "axes and on its atoms, and this module does not restate "
-                  "a superspace description in a child cell",
+    "modulation": "a modulation's q is stated in the parent's reciprocal axes, "
+                  "and this module does not restate it in a child cell",
 }
 
 #: Per atom: what the builder states, what arrives, what is refused.
@@ -120,8 +119,7 @@ ATOM_CARRIED = {"occ": "a site property, with its bounds",
                                   "splits the site's orbit"}
 ATOM_REFUSED = {"aniso": "a tensor turns with each image's rotation",
                 "moment": "the parent already states a magnetic structure",
-                "waves": "a wave is stated against the parent's modulation, "
-                         "which is refused (REFUSED['modulation'])"}
+}
 
 
 class BlockNotCarried(ValueError):

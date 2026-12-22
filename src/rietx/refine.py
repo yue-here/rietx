@@ -3183,6 +3183,26 @@ def _refuse_read_only(project: str | None, verb: str) -> None:
             "is refining it.")
 
 
+def _refuse_modulation_in_rietveld(structure: Structure, mode: Mode, verb: str) -> None:
+    """Refuse a fit that would draw a modulated phase from its structure (WP-2416).
+
+    No structure factor reads ``Phase.modulation``, so every satellite would be
+    drawn at zero, the λ columns would be zero too, and the fit would converge
+    and list q among its refined parameters at its start value.  A Pawley phase
+    (``intensities="pawley"``) beside Rietveld ones is fitted as it should be.
+    """
+    named = [ph.name for ph, m in zip(structure.phases, phase_modes(structure, mode),
+                                      strict=True)
+             if ph.modulation is not None and m in ("rietveld", "extracted")]
+    if named:
+        raise ValueError(
+            f"{verb}: phase(s) {named} declare a modulation, and this fit takes "
+            "their intensities from the structure, which gives every satellite zero "
+            "intensity, so nothing would refine q. Fit with mode='pawley', or set "
+            "the phase's intensities='pawley' to fit it beside Rietveld phases. To "
+            "refine the average structure alone, set its modulation to None")
+
+
 def _refuse_without_phases(structure: Structure, verb: str) -> None:
     """Refuse ``verb`` on a phase-free model, naming the ways forward.
 
@@ -7818,6 +7838,7 @@ class Refinement:
         if refit is not None:
             stamp["refit"] = refit
         _refuse_without_phases(self.structure, "fit")
+        _refuse_modulation_in_rietveld(self.structure, mode, "fit")
         if not plan.stages:
             # Refused here, before a history tree is created or an event is
             # emitted, because the assertion this replaces fired *after* the
@@ -8587,6 +8608,8 @@ class Refinement:
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
+        _refuse_modulation_in_rietveld(
+            self.structure, self._mode if mode is None else mode, "run_stage")
         phase_support_sigma = check_phase_support_sigma(phase_support_sigma)
         shift_over_esd_tol = check_shift_over_esd_tol(shift_over_esd_tol)
         # a stage's own ftol replaces the test, and trf has no test to run

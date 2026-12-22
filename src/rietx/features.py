@@ -420,7 +420,7 @@ FEATURES: dict[str, Feature] = {
     ),
     "satellites": Feature(
         "Satellites of a propagation vector (Phase.propagation_vector)",
-        # N-W4a: a modulation's real λ places the same kind of row at a real q
+        # WP-2416: a modulation's λ places the same kind of row at a refined q
         parameters=(
             "phases.*.modulation.vectors.*.lambdas.*",
         ),

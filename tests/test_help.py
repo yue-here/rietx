@@ -355,14 +355,14 @@ def _distortion_phase() -> Phase:
 
 
 def _modulated_models() -> list[tuple[Structure, Instrument]]:
-    """A modulated copy of the default phase (N-W4a): its real λ is a family
+    """A modulated copy of the default phase (WP-2416): its λ is a family
     no other model declares."""
     from rietx.schemas.modulation import Modulation, ModulationVector
 
     structure, instrument = _default_models()
     phase = structure.phases[0].model_copy(update={"modulation": Modulation(
         vectors=[ModulationVector(line="(0,0,γ)", lambdas=[Parameter(value=0.3)])],
-        harmonics=(1,))})
+        satellite_orders=(1,))})
     return [(Structure(phases=[phase]), instrument)]
 
 
@@ -539,7 +539,7 @@ NOT_OPT_IN: dict[str, str] = {
         "transform, never one assignment",
     "phases.*.modulation.vectors.*.lambdas.*":
         "a modulation's: Phase.modulation declares it with its line and its "
-        "harmonics, never one assignment",
+        "satellite orders, never one assignment",
     "vars.*": "a named variable: Refinement.add_variable declares it, outside the model",
     "phases.*.peak_equations.*.*":
         "a peak equation's coefficient: named by the user's own expression",

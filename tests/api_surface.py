@@ -203,10 +203,10 @@ PROVISIONAL_MODULES: dict[str, str] = {
         "projection are the shape of a search that is still changing."
     ),
     "rietx.schemas.modulation": (
-        "the stored form of an incommensurate modulation (Modulation, "
-        "ModulationVector, Wave) is built ahead of its maintainer ruling "
-        "(yue-here/rietx#678, ask 3): the vectors' arity, the λ entries and "
-        "the wave key may still change shape when it is answered."
+        "the stored form of a modulation vector (Modulation, "
+        "ModulationVector) covers a profile-only fit; what is modulated is "
+        "not stored yet (yue-here/rietx#678), and adding it may change the "
+        "shape."
     ),
     "rietx.strategy.magnetic": (
         "magnetic structure determination (solve_magnetic and the "

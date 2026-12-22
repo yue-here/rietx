@@ -54,8 +54,8 @@ _U_ORDER = {"11": 0, "22": 1, "33": 2, "12": 3, "13": 4, "23": 5}
 #: ``adp.k`` entries, and an anisotropic one has its ``biso`` locked, so
 #: neither can free a parameter that does not reach the model.
 _DISPLACEMENT_GLOBS = ["phases.*.atoms.*.biso", "phases.*.atoms.*.adp.*"]
-#: What a preset's cell stage frees: the cell, and a modulated phase's real λ
-#: on its declared line (N-W4a), which places the satellites as the cell places
+#: What a preset's cell stage frees: the cell, and a modulated phase's λ
+#: on its declared line (WP-2416), which places the satellites as the cell places
 #: the main reflections.  The second glob matches nothing on any other phase.
 _CELL_GLOBS = ("phases.*.cell.*", LAMBDA_GLOB)
 
