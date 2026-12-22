@@ -837,35 +837,44 @@ SLOW_RUNS = 6
 
 
 def slow_suite(root: Path) -> Optional[tuple]:
-    """``(conclusion, sha, started, url)`` of main's newest finished slow run.
+    """``(conclusion, sha, started, url, cut)`` of main's newest finished slow run.
 
     A run still going, cancelled or without the job gave no verdict, so the
     one before it is read.  ``("none", ...)`` where the last ``SLOW_RUNS`` hold
-    no verdict, and ``None`` where gh could not answer.
+    no verdict, and ``None`` where gh could not answer.  *cut* lists the newer
+    runs whose slow job was cancelled: GitHub ends a job past its time limit
+    that way, so a merge that hangs a test shows only there.
     """
+    cut: list[str] = []
     raw = _gh(root, "run", "list", "--workflow", "nightly.yml", "--branch", "main",
               "--limit", str(SLOW_RUNS), "--json", "databaseId,headSha,createdAt,url")
     try:
         for run in json.loads(raw or ""):
             jobs = json.loads(_gh(root, "run", "view", str(run["databaseId"]), "--json", "jobs") or "")
             for job in jobs["jobs"]:
-                if job["name"].startswith(SLOW_JOB) and job["conclusion"] in ("success", "failure"):
-                    return job["conclusion"], run["headSha"][:9], run["createdAt"], run["url"]
+                if not job["name"].startswith(SLOW_JOB):
+                    continue
+                if job["conclusion"] in ("success", "failure"):
+                    return job["conclusion"], run["headSha"][:9], run["createdAt"], run["url"], cut
+                if job["conclusion"] in ("cancelled", "timed_out"):
+                    cut.append(run["url"])
     except (ValueError, KeyError, TypeError):
         return None
-    return "none", "", "", ""
+    return "none", "", "", "", cut
 
 
 def describe_slow(found: Optional[tuple]) -> str:
     if found is None:
         return "  gh could not say"
-    conclusion, sha, started, url = found
+    conclusion, sha, started, url, cut = found
+    newer = (f"\n  ⚠ {len(cut)} newer run(s) cancelled, by hand or at the time limit (a hung test?): {cut[0]}"
+             if cut else "")
     if conclusion == "none":
-        return f"  ⚠ no verdict in the last {SLOW_RUNS} runs of nightly.yml"
+        return f"  ⚠ no verdict in the last {SLOW_RUNS} runs of nightly.yml{newer}"
     if conclusion == "success":
-        return f"  green at {sha}, started {started}"
+        return f"  green at {sha}, started {started}{newer}"
     return (f"  ⚠ RED at {sha}, started {started}: {url}\n"
-            "  Read its log. Tell the user, unless an open WP or PR already names the test.")
+            f"  Read its log. Tell the user, unless an open WP or PR already names the test.{newer}")
 
 
 def _status(root: Path, here: Path, wp: Optional[str] = None) -> int:

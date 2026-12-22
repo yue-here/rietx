@@ -129,8 +129,15 @@ and `docs/RELEASING.md` step 4.
   re-run, and the maintainer may let a named test through.
 - **A run that tested nothing could read as green.** So the six-hour check is its own workflow,
   and `nightly.yml` lists only runs that tested something.
+- **A hanging test could read as green.** `/code-review high --fix` found this one: GitHub
+  cancels a job at its time limit, and the status line skipped cancelled runs. It now names
+  them under the older verdict.
 - **The trigger was tried on the four slow failures** (#1356, #1391, #1707, #2161): each PR
   changed `src/rietx` outside the GUI, so each would have started a run.
+
+*Tried.* `gh workflow run nightly.yml -f scope=branch` on this branch queued `full` and
+`windows` and skipped the rest (run 51093729819, then cancelled). The six-hour query, run by
+hand, counted the day's nightly.
 
 *Not covered.* The reviewer's run was on a Mac or on Windows, and GitHub's is on Linux. A slow
 row that fails on macOS alone now shows only in an author's own full run, or in the nightly's

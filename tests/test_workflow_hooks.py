@@ -2563,6 +2563,18 @@ def test_the_slow_suite_line_reads_the_newest_verdict(
     assert said in claim.describe_slow(claim.slow_suite(repo))
 
 
+def test_a_slow_run_cut_off_at_its_time_limit_is_said_beside_an_older_green(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GitHub calls a job past ``timeout-minutes`` cancelled (the 2026-10-30 and
+    10-31 nightlies), so a hung test would otherwise read as the last green."""
+    monkeypatch.setattr(claim, "_gh", _slow_gh("", "cancelled", "success"))
+    said = claim.describe_slow(claim.slow_suite(repo))
+    assert "green at 222222222" in said and "1 newer run(s) cancelled" in said and "run/1" in said
+    monkeypatch.setattr(claim, "_gh", _slow_gh("", "success", "cancelled"))
+    assert "cancelled" not in claim.describe_slow(claim.slow_suite(repo))
+
+
 @pytest.mark.parametrize("answer", [None, "not json{", '[{"number": 1}]'])
 def test_an_unreadable_slow_suite_is_never_called_green(
     repo: Path, monkeypatch: pytest.MonkeyPatch, answer
