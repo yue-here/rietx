@@ -15,8 +15,9 @@
   a number keeps the database's setting.
 - `write_topas_inp` now refuses a magnetic phase whose group is one of those nine, in either
   setting, where through 1.14.0 it wrote `mag_space_group <number>` for the database's setting.
-  Which setting TOPAS generates for that number is not established, so the file would not say
-  which magnetic structure the moments are in. The message prints both operator lists and names
+  TOPAS 6 builds the published setting from the number (measured for 27.80 and 16.3 on #2322;
+  the other seven are not measured), and rietx's own number route returns the database's, so the
+  file would not say which magnetic structure the moments are in. The message prints both operator lists and names
   the two exports that keep the setting: a magCIF (`Structure.to_cif`), or
   `p1_expand="auto"`, which writes the phase in P 1 (`mag_space_group 1.1`) with every atom of
   the cell and its moment, each copy tied to the parameter it copies. A TOPAS phase that states

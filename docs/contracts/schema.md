@@ -1216,3 +1216,17 @@ largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
+
+Also in 0.64 (#2315, the TOPAS and number route of ``MagneticSymmetry``): the
+field set does not change, and the number stays 0.64.  What changes is which
+input is accepted and what is stored.  ``MagneticSymmetry`` given a UNI, BNS
+or OG number now refuses nine orthorhombic groups it accepted before (BNS
+16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.221, 43.226 and 44.231),
+because spglib's database serves them with two axes exchanged against the
+published setting and a number does not say which a moment was typed in.  It
+stores ``setting = None`` where it stored the identity transform
+``'a,b,c;0,0,0'`` for the 218 groups on a space group with two origin
+choices, the groups the database serves in origin choice 1 where the
+published tables have choice 2.  The other 1424 numbers store the identity,
+as before.  A project or structure saved earlier keeps the value it stored,
+and its operators load unchanged.
