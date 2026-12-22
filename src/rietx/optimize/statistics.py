@@ -1731,11 +1731,12 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
     * **The paper's own caveat, which McCusker et al. (1999) §9 repeats: this
       "may not have a rigorous basis".**  It is an estimate of how much
       information a pattern holds, not a theorem about it.
-    * **An exact tie contributes 2, not 1.**  The comparison is strict, so two
-      reflections whose scaled profiles agree to the last bit are each the
-      maximum and neither is dominated.  It takes identical multiplicity·|F|²
-      as well as identical 2θ, which is why the coincident pairs of a real
-      cubic cell — (300)/(221) at multiplicity 6 against 24 — do not hit it.
+    * **A tie counts once, for the first reflection of the list.**  Coincident
+      reflections a Le Bail or Pawley start gives equal intensities stay equal
+      to rounding, since the data cannot tell them apart, so "stands higher"
+      is decided by the last bit unless a tie is named.  Two profiles within
+      :data:`_TIE_RTOL` of each other are one height, and the earlier one owns
+      it.  In cubic Laue class m-3, (hkl) and (khl) are such a pair.
     * **The integral runs over the fitted channels**, so an excluded region
       removes area from I_k the way it removes a reflection from the count, and
       the shape function is the **symmetric** profile
@@ -1756,9 +1757,7 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
     against the estimator's own α = 2 → α = 4 spread of 6.5 % average and 13.3 %
     maximum, which the paper reports for the same quantity.  The cost it buys is
     923 ms → 14 ms on the worst of those eight, and quadratic → linear as the
-    pattern gets denser.  The tie semantics survive it exactly: the maximum
-    includes k itself, so ``p_k < max`` is true only where *another* reflection
-    stands strictly higher.
+    pattern gets denser.
 
     ``None`` when no reflection was measured at all.
     """
@@ -1856,8 +1855,19 @@ def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
     return shells
 
 
+#: Two reflections' profiles this close at a channel, relative, are one height
+#: (:func:`effective_observations`, the tie).  Coincident reflections of equal
+#: intensity differ by rounding alone; any value between that and a real
+#: difference of intensity gives the same count.
+_TIE_RTOL = 1e-6
+
+
 def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
-    """Each census entry's Altomare fraction, in census order."""
+    """Each census entry's Altomare fraction, in census order.
+
+    A channel belongs to the first reflection that reaches the highest profile
+    there to :data:`_TIE_RTOL`, and is lost to every other one.
+    """
     tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
         return None
@@ -1877,14 +1887,17 @@ def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
         np.maximum(top[i0:i1], own, out=top[i0:i1])
 
     out = np.ones(len(profiles), dtype=np.float64)
+    owned = np.zeros(len(tt), dtype=bool)
     for k, (i0, i1, own) in enumerate(profiles):
         if len(own) < 2:
             continue
+        mine = (own >= top[i0:i1] * (1.0 - _TIE_RTOL)) & ~owned[i0:i1]
+        owned[i0:i1] |= mine
         x = tt[i0:i1]
         area = float(np.trapezoid(own, x))
         if area <= 0.0:
             continue
-        dominated = np.where(own < top[i0:i1], own, 0.0)
+        dominated = np.where(mine, 0.0, own)
         out[k] = 1.0 - float(np.trapezoid(dominated, x)) / area
     return out
 

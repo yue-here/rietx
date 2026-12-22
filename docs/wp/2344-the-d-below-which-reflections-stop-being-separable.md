@@ -81,6 +81,28 @@ The issue's three acceptance arms pass as tests.
 
 ## Handover log
 
+- **2026-12-22 (2nd session)** — The overlap-corrected count of a Le Bail or Pawley fit was
+  decided by rounding wherever two reflections share one position with equal intensity. Such a
+  pair now counts once. The table's numbers no longer change from one machine to another.
+
+  *Cause of the changed NAC numbers* (the entry below left it unknown). NAC is Laue class m-3,
+  where (hkl) and (khl) coincide. 35 such groups hold 106 of its 121 reflections in 2-24°. An
+  extraction starts them equal and the data cannot separate them, so the strict comparison
+  called either both of them highest (27 groups, equal to the last bit) or one of them. Moving
+  the start cell by 1e-9 took Le Bail's total from 102.5 to 96.6 and single shells by up to 0.3,
+  at the same Rwp. A Rietveld fit has no such tie there and read 50.0.
+
+  *Done*: `_TIE_RTOL` (1e-6, tier 1). A channel belongs to the first reflection within it of the
+  highest profile. Le Bail, Pawley and Rietveld now all read 50.00 on NAC, the number of
+  distinct lines, from every start tried. The Le Bail shells' mean fractions are 0.77, 0.50,
+  0.50, 0.33, 0.42, 0.33, 0.42, 0.25, 0.33, 0.25; the two older rows of numbers are void. One
+  reflection of twelve can still change shell, where a coincident pair straddles a boundary.
+
+  *Settled by Claude* under the field's own description ("an exactly coincident pair counts 1
+  between them") and Altomare et al. (1995), Fig. 1: the pair is one observation. WP-1071's
+  docstring named the exact tie as an exception that no real cubic cell meets; extractions do.
+  The alternative was to keep the strict comparison and document the noise.
+
 - **2026-12-22** — Nothing is open on this work any more. The table that splits a fit's
   observation count by d keeps its row type's name, `DataSupportShell`, and the branch is
   merged with main.

@@ -525,6 +525,29 @@ def test_an_extraction_and_its_solve_cost_carry_the_shells(nac_extractions, mode
     assert SolveCost.from_pawley(ref, data).shells == shells
 
 
+@pytest.mark.xdist_group("data-support-nac-extractions")
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_an_extraction_counts_a_tied_pair_once(nac_extractions, mode):
+    """An extraction gives (hkl) and (khl) of Laue class m-3 one position and
+    equal intensities, so rounding alone says which stands higher.  Every NAC
+    line is resolved in this range, so the count is the number of distinct
+    lines, whatever the intensities are."""
+    from rietx.optimize.statistics import _effective_fractions
+
+    data, structure, instrument = _nac()
+    model = compile_model(structure, instrument, data, mode="rietveld",
+                          two_theta_limits=_NAC_LIMITS)
+    table = ParameterTable(structure, instrument)
+    d, _ = _effective_fractions(model, table.decode(table.x0()))
+    lines = 1 + int(np.count_nonzero(np.diff(np.sort(d)) > 1e-9))
+    assert lines < 0.5 * len(d)
+
+    _ref, _data, result = nac_extractions[mode]
+    support = result.data_support
+    assert support.n_unique_reflections == len(d)
+    assert support.n_effective_observations == pytest.approx(lines, abs=1e-6)
+
+
 def test_every_fitted_number_is_identical_without_the_shells(monkeypatch):
     """Issue #2078's third arm: the report is read off the answer and feeds
     nothing back.  The same Le Bail fit with the shells switched off differs
