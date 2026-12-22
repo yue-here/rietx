@@ -388,7 +388,8 @@ def _syntax_fault(path: str, message: str) -> str | None:
     return None
 
 
-def _number_fault(path: str, block, tags, label: str | None = None) -> None:
+def _number_fault(path: str, block, tags, label: str | None = None, *,
+                  spelled: dict[str, str] | None = None) -> None:
     """Raise naming a numeric item gemmi read as NaN, which is a malformed number.
 
     gemmi returns NaN for a number it cannot parse (``5.12(3`` with the
@@ -401,8 +402,11 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
     is zero, and gemmi reads both as NaN for a coordinate.  The occupancy is the
     one exception: its null reads by the core dictionary's default, which is
     the caller's business (:func:`structure_from_cif`), so it is skipped here.
+    ``spelled`` maps a DDL1 tag to the DDLm spelling the file holds
+    (:func:`_read_ddlm_names`), so the message names the file's own tag.
     """
     for tag in tags:
+        shown = (spelled or {}).get(tag.lower(), tag)
         values = ([block.find_value(tag)] if label is None else
                   [row[1] for row in block.find("_atom_site_", ["label",
                                                                 tag[11:]])
@@ -416,7 +420,7 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
                 where = "" if label is None else f" for site {label!r}"
                 meaning = "unknown" if value == "?" else "inapplicable"
                 raise ValueError(
-                    f"{path}: {tag}{where} is {value!r}, which CIF reads as "
+                    f"{path}: {shown}{where} is {value!r}, which CIF reads as "
                     f"{meaning}, not as a number, and this reader has no value "
                     f"to put in its place. State the number; a file from a "
                     f"source that writes 0 as '.' needs that repair before it "
@@ -424,7 +428,7 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
             if math.isnan(gemmi.cif.as_number(value)):
                 where = "" if label is None else f" for site {label!r}"
                 raise ValueError(
-                    f"{path}: {tag}{where} is {value!r}, which is not a CIF "
+                    f"{path}: {shown}{where} is {value!r}, which is not a CIF "
                     f"number (digits, an optional exponent and an optional "
                     f"standard uncertainty in parentheses, as in '5.4307(2)')")
 
@@ -453,7 +457,8 @@ def _closed_operations(triplets) -> tuple[np.ndarray, np.ndarray] | None:
     return rot // den, tran / den
 
 
-def _refuse_operators_against_symbol(path: str, block, hm: str, triplets) -> None:
+def _refuse_operators_against_symbol(path: str, block, hm: str, triplets, *,
+                                     spelled: dict[str, str] | None = None) -> None:
     """Refuse a file whose operator loop is a different group from its H-M symbol.
 
     Issue #913, item (3), ruled "minimum" by the maintainer on 2026-11-02.
@@ -501,6 +506,7 @@ def _refuse_operators_against_symbol(path: str, block, hm: str, triplets) -> Non
     tag = next((t for t in ("_space_group_symop_operation_xyz",
                             "_symmetry_equiv_pos_as_xyz")
                 if block.find_values(t)), "operator")
+    tag = (spelled or {}).get(tag.lower(), tag)
     lattice = ("" if int(found.number) != symbol.number else
                f" with {translations} pure translation"
                f"{'s' if translations != 1 else ''} a cell against the symbol's "
@@ -787,6 +793,98 @@ _SITE_REFERENCE_TAGS = ("_atom_site_aniso_label", "_atom_site_aniso.label",
                         "_rietx_atom_site_moment.label")
 
 
+#: Every item gemmi's small-structure builder or this reader reads by its DDL1
+#: name, keyed by its DDLm name (the core dictionary's ``_definition.id``,
+#: 3.3.0), with the DDL1 spellings read: the dictionary's ``_alias.definition_id``
+#: entries for it that a reader here takes, the first being the one a
+#: DDLm-spelled item is read as.  gemmi 0.7.5 reads the DDL1 names only, so a
+#: file spelling these in DDLm lost its operators, Hall symbol, cell or sites
+#: (issue #2324).  This is the reader's own list, not ``io/cif/registry.py``,
+#: which is held equal to what the writers emit; ``tests/test_cif_ddlm_names.py``
+#: holds each row to the vendored dictionary and each item the builder reads to a
+#: row.  ``_symmetry_space_group_name_H-M`` is the dictionary's alias of
+#: ``name_H-M_full``, not of ``name_H-M_alt``.
+_DDLM_NAMES: dict[str, tuple[str, ...]] = {
+    **{f"_cell.{n}": (f"_cell_{n}",) for n in (
+        "length_a", "length_b", "length_c",
+        "angle_alpha", "angle_beta", "angle_gamma")},
+    "_space_group.name_H-M_alt": ("_space_group_name_H-M_alt",),
+    "_space_group.name_H-M_full": ("_symmetry_space_group_name_H-M",),
+    "_space_group.name_Hall": ("_space_group_name_Hall",
+                               "_symmetry_space_group_name_Hall"),
+    "_space_group.IT_number": ("_space_group_IT_number",
+                               "_symmetry_Int_Tables_number"),
+    "_space_group_symop.operation_xyz": ("_space_group_symop_operation_xyz",
+                                         "_symmetry_equiv_pos_as_xyz"),
+    **{f"_atom_site.{n}": (f"_atom_site_{n}",) for n in (
+        "label", "type_symbol", "fract_x", "fract_y", "fract_z", "occupancy",
+        "U_iso_or_equiv", "B_iso_or_equiv", "Wyckoff_symbol",
+        "disorder_assembly", "disorder_group")},
+    "_atom_site.site_symmetry_multiplicity": ("_atom_site_symmetry_multiplicity",),
+    **{f"_atom_site_aniso.{n}": (f"_atom_site_aniso_{n}",) for n in (
+        "label", "U_11", "U_22", "U_33", "U_12", "U_13", "U_23")},
+    "_atom_type.symbol": ("_atom_type_symbol",),
+    "_atom_type_scat.dispersion_real": ("_atom_type_scat_dispersion_real",),
+    "_atom_type_scat.dispersion_imag": ("_atom_type_scat_dispersion_imag",),
+}
+
+
+def _same_statement(a: str, b: str) -> bool:
+    """Whether two CIF tokens state one value: the same text once unquoted and
+    stripped of blanks (``'x, y, z'`` is ``x,y,z``), or the same number where
+    neither prints an uncertainty (``90`` is ``90.0``)."""
+    a, b = ("".join(gemmi.cif.as_string(t).split()) for t in (a, b))
+    if a == b:
+        return True
+    if "(" in a or "(" in b:
+        return False
+    x, y = gemmi.cif.as_number(a), gemmi.cif.as_number(b)
+    return not math.isnan(x) and x == y
+
+
+def _read_ddlm_names(block, path: str) -> dict[str, str]:
+    """Read each item of :data:`_DDLM_NAMES` the block spells in DDLm under its
+    DDL1 name, renaming it in the parsed block before anything reads it.
+
+    A block that states an item under both spellings with different values is
+    refused, naming both, since the file does not say which it means; the same
+    values read as one statement.  Returns ``{DDL1 tag, lower case: the tag as
+    the file spells it}`` for each item renamed, so a refusal further on names
+    the tag the file holds.
+    """
+    spelled: dict[str, str] = {}
+    for ddlm, aliases in _DDLM_NAMES.items():
+        dotted = block.find_values(ddlm)
+        if not dotted:
+            continue
+        stated = False
+        for alias in aliases:
+            other = block.find_values(alias)
+            if not other:
+                continue
+            stated = True
+            ours, theirs = list(dotted), list(other)
+            differ = next((k for k in range(min(len(ours), len(theirs)))
+                           if not _same_statement(ours[k], theirs[k])), None)
+            if len(ours) == len(theirs) and differ is None:
+                continue
+            what = (f"{len(ours)} values against {len(theirs)}"
+                    if differ is None else
+                    f"{ours[differ]} against {theirs[differ]}"
+                    + (f" in row {differ + 1}" if max(len(ours), len(theirs)) > 1
+                       else ""))
+            raise ValueError(
+                f"{path}: {dotted.tag} and {other.tag} are one item in the core "
+                f"CIF dictionary ({ddlm}, which lists {alias} as its alias), "
+                f"and this file gives them different values ({what}). The file "
+                f"does not say which is meant, so it is not read; delete the "
+                f"one that is wrong")
+        if not stated:
+            spelled[aliases[0].lower()] = dotted.tag
+            dotted.tag = aliases[0]
+    return spelled
+
+
 def _rename_labels(block, path: str) -> list[tuple[int, str, str]]:
     """Give each atom site of ``block`` a label a phase can hold, or refuse (WP-2140).
 
@@ -1060,6 +1158,9 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     # would name the wrong cause (issue #1063, item 3)
     magcif.refuse_draft_tags(text, path)
     source = _structure_block(doc, path, diagnostics)
+    # before gemmi's builder and every reader below: they take the DDL1 names
+    # only, so a DDLm-spelled cell, operator loop or site was dropped (#2324)
+    spelled = _read_ddlm_names(source, path)
     renames = _rename_labels(source, path)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
@@ -1072,14 +1173,15 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         _number_fault(path, source,
                       [f"_cell_{n}" for n in ("length_a", "length_b",
                                               "length_c", "angle_alpha",
-                                              "angle_beta", "angle_gamma")])
+                                              "angle_beta", "angle_gamma")],
+                      spelled=spelled)
     for site in small.sites:
         if any(math.isnan(v) for v in (site.fract.x, site.fract.y,
                                        site.fract.z, site.occ)):
             _number_fault(path, source,
                           ["_atom_site_fract_x", "_atom_site_fract_y",
                            "_atom_site_fract_z", "_atom_site_occupancy"],
-                          label=site.label)
+                          label=site.label, spelled=spelled)
 
     # The magnetic arm's two refusals run **before** anything is built and
     # whether or not the file also states an ordinary space group: a magCIF
@@ -1101,7 +1203,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     elif block is None and small.symops and (small.spacegroup_hm or "").strip():
         # a magCIF's nuclear group is magcif.resolve_nuclear_symmetry's to check
         _refuse_operators_against_symbol(path, source, small.spacegroup_hm,
-                                         [str(op) for op in small.symops])
+                                         [str(op) for op in small.symops],
+                                         spelled=spelled)
     sg = (OperatorGroup(label=small.spacegroup_hm.strip(), xyz=tuple(listed))
           if listed else small.spacegroup)
     if sg is None:
@@ -1159,7 +1262,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     # CIF tags are case-insensitive, so the gate that spares an ordered file its
     # second parse is too
     disorder = (_disorder_columns(source)
-                if re.search(r"(?i)_atom_site_disorder", text) else {})
+                if re.search(r"(?i)_atom_site[._]disorder", text) else {})
     site_statements = _site_statements(source)
     # the writer chooses its U against this very arithmetic (io/cif/blocks)
     from ..io.cif.blocks import b_from_u

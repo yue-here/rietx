@@ -1,0 +1,276 @@
+"""A CIF that spells its items in DDLm is read as the same file in DDL1 (#2324).
+
+gemmi 0.7.5's small-structure builder reads the DDL1 names only, so a file
+stating its operator loop, Hall symbol, cell or sites under the core
+dictionary's own (dotted) names lost them: origin-1 diamond read as origin 2
+with twice the atoms, a dotted cell as a 1 Å cube, dotted sites as "no atom
+sites found", all without a word.  ``structure_from_cif`` now reads each item of
+``cif._DDLM_NAMES`` under either name, and refuses a file whose two spellings
+of one item disagree.  The list is held here to two authorities: the vendored
+core dictionary (each row an alias pair), and gemmi's builder measured
+black-box (each item it reads has a row).
+"""
+
+from __future__ import annotations
+
+import gemmi
+import pytest
+
+from rietx.crystallography import cif as cifmod
+from rietx.crystallography.cif import structure_from_cif
+from tests.cif_dictionary import Dictionaries
+
+pytestmark = pytest.mark.xdist_group("cif-registry")
+
+
+@pytest.fixture(scope="module")
+def dictionaries() -> Dictionaries:
+    return Dictionaries()
+
+
+# --- the list against the dictionary and the builder ------------------------
+
+def test_every_row_is_a_definition_and_its_aliases(dictionaries):
+    for ddlm, aliases in cifmod._DDLM_NAMES.items():
+        own = dictionaries.lookup(ddlm)
+        assert own is not None and own.definition_id.lower() == ddlm.lower(), ddlm
+        for alias in aliases:
+            found = dictionaries.lookup(alias)
+            assert found is not None, alias
+            assert found.definition_id.lower() == ddlm.lower(), (alias, ddlm)
+
+
+#: One block holding every item a small-structure CIF usually states, in DDL1.
+_RICH = """data_rich
+_cell_length_a 5.1
+_cell_length_b 5.2
+_cell_length_c 5.3
+_cell_angle_alpha 90
+_cell_angle_beta 91
+_cell_angle_gamma 90
+_cell_volume 140.0
+_space_group_name_H-M_alt 'P 1 21/c 1'
+_space_group_IT_number 14
+_space_group_name_Hall '-P 2ybc'
+_space_group_crystal_system monoclinic
+loop_
+_space_group_symop_id
+_space_group_symop_operation_xyz
+1 x,y,z
+2 -x,y+1/2,-z+1/2
+3 -x,-y,-z
+4 x,-y+1/2,z+1/2
+loop_
+_atom_type_symbol
+_atom_type_oxidation_number
+_atom_type_scat_dispersion_real
+_atom_type_scat_dispersion_imag
+Fe3+ 3 0.1 0.2
+O2- -2 0.0 0.0
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_U_iso_or_equiv
+_atom_site_adp_type
+_atom_site_symmetry_multiplicity
+_atom_site_Wyckoff_symbol
+_atom_site_calc_flag
+_atom_site_disorder_assembly
+_atom_site_disorder_group
+Fe1 Fe3+ 0.1 0.2 0.3 0.9 0.011 Uani 4 e d A 1
+O1 O2- 0.4 0.15 0.35 1.0 0.02 Uiso 4 e d . .
+loop_
+_atom_site_aniso_label
+_atom_site_aniso_U_11
+_atom_site_aniso_U_22
+_atom_site_aniso_U_33
+_atom_site_aniso_U_12
+_atom_site_aniso_U_13
+_atom_site_aniso_U_23
+Fe1 0.010 0.012 0.013 0.0 0.002 0.0
+"""
+
+#: The same block in the deprecated symmetry names gemmi also reads.
+_RICH_SYMMETRY = (
+    _RICH.replace("_space_group_name_H-M_alt", "_symmetry_space_group_name_H-M")
+    .replace("_space_group_name_Hall", "_symmetry_space_group_name_Hall")
+    .replace("_space_group_IT_number", "_symmetry_Int_Tables_number")
+    .replace("_space_group_symop_operation_xyz", "_symmetry_equiv_pos_as_xyz")
+    .replace("_space_group_symop_id", "_symmetry_equiv_pos_site_id"))
+#: The same block with B in place of U (the builder reads only a U tensor).
+_RICH_B = (_RICH.replace("_atom_site_U_iso_or_equiv", "_atom_site_B_iso_or_equiv")
+           .replace("0.011 Uani", "0.87 Uani").replace("0.02 Uiso", "1.6 Uiso"))
+
+
+def _tags(text: str) -> list[str]:
+    out: list[str] = []
+    for item in gemmi.cif.read_string(text).sole_block():
+        if item.pair is not None:
+            out.append(item.pair[0])
+        elif item.loop is not None:
+            out.extend(item.loop.tags)
+    return out
+
+
+def _built(block):
+    """What gemmi's builder makes of a block, as comparable values."""
+    s = gemmi.make_small_structure_from_block(block)
+    c = s.cell
+    return ((c.a, c.b, c.c, c.alpha, c.beta, c.gamma), s.spacegroup_hm,
+            s.spacegroup_hall, s.spacegroup_number, [str(o) for o in s.symops],
+            [(t.label, t.type_symbol, t.fract.x, t.fract.y, t.fract.z, t.occ,
+              t.u_iso, t.disorder_group, t.aniso.u11, t.aniso.u13)
+             for t in s.sites],
+            [(t.symbol, t.dispersion_real, t.dispersion_imag) for t in s.atom_types])
+
+
+@pytest.mark.parametrize("text", [_RICH, _RICH_SYMMETRY, _RICH_B],
+                         ids=["core", "symmetry", "B"])
+def test_every_item_the_builder_reads_has_a_row(text, dictionaries):
+    """Rename each DDL1 tag to its dictionary name in turn: where gemmi's result
+    moves, gemmi reads that tag, and the reader's list must carry it.  A gemmi
+    that starts reading a new tag fails here, naming it."""
+    reference = _built(gemmi.cif.read_string(text).sole_block())
+    missing, read = [], 0
+    for tag in _tags(text):
+        found = dictionaries.lookup(tag)
+        if found is None or found.definition_id.lower() == tag.lower():
+            continue
+        block = gemmi.cif.read_string(text).sole_block()
+        block.find_values(tag).tag = found.definition_id
+        if _built(block) == reference:
+            continue
+        read += 1
+        aliases = {ddlm.lower(): [a.lower() for a in names]
+                   for ddlm, names in cifmod._DDLM_NAMES.items()}
+        if tag.lower() not in aliases.get(found.definition_id.lower(), []):
+            missing.append(f"{found.definition_id} <- {tag}")
+    assert read >= 15          # the probe reached the builder at all
+    assert missing == []
+
+
+# --- the issue's rows ---------------------------------------------------------
+
+def _diamond(setting: str, sites: str = "C1 C 0 0 0 1 0.003\n",
+             cell: str = "_cell_length_{}") -> str:
+    lengths = "".join(f"{cell.format(n)} 3.567\n" for n in ("a", "b", "c"))
+    angles = "".join(f"{cell.format(n).replace('length', 'angle')} 90\n"
+                     for n in ("alpha", "beta", "gamma"))
+    return ("data_diamond\n" + lengths + angles
+            + "_space_group_name_H-M_alt 'F d -3 m'\n" + setting
+            + "loop_\n_atom_site_label\n_atom_site_type_symbol\n"
+              "_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n"
+              "_atom_site_occupancy\n_atom_site_U_iso_or_equiv\n" + sites)
+
+
+_ORIGIN_1 = [op.triplet() for op in
+             gemmi.find_spacegroup_by_name("F d -3 m:1").operations()]
+
+
+def _loop(tag: str, ops) -> str:
+    return f"loop_\n{tag}\n" + "".join(f"'{o}'\n" for o in ops)
+
+
+ISSUE_ROWS = {
+    "classic loop": _loop("_space_group_symop_operation_xyz", _ORIGIN_1),
+    "dotted loop": _loop("_space_group_symop.operation_xyz", _ORIGIN_1),
+    "classic Hall": "_space_group_name_Hall 'F 4d 2 3 -1d'\n",
+    "dotted Hall": "_space_group.name_Hall 'F 4d 2 3 -1d'\n",
+}
+
+
+def _read(tmp_path, text, **kwargs):
+    path = tmp_path / "x.cif"
+    path.write_text(text)
+    diagnostics: list = []
+    return structure_from_cif(path, diagnostics=diagnostics, **kwargs), diagnostics
+
+
+def _group(structure) -> str:
+    return structure.phases[0].space_group
+
+
+@pytest.mark.parametrize("row", list(ISSUE_ROWS))
+def test_origin_one_diamond_reads_in_origin_one_under_either_name(tmp_path, row):
+    structure, diagnostics = _read(tmp_path, _diamond(ISSUE_ROWS[row]))
+    assert _group(structure) == "F d -3 m:1"
+    assert diagnostics == []
+
+
+def test_a_dotted_identity_loop_is_refused_as_the_classic_one_is(tmp_path):
+    """The operator check against the symbol now sees a dotted loop, and names
+    the tag the file holds."""
+    for tag in ("_space_group_symop_operation_xyz", "_space_group_symop.operation_xyz"):
+        with pytest.raises(ValueError, match=rf"the {tag} loop's 1 operations"):
+            _read(tmp_path, _diamond(_loop(tag, ["x,y,z"])))
+
+
+def test_a_dotted_cell_is_read(tmp_path):
+    structure, _ = _read(tmp_path, _diamond("", cell="_cell.length_{}"))
+    assert structure.phases[0].cell.a.value == pytest.approx(3.567)
+
+
+def test_a_dotted_symbol_alone_is_read(tmp_path):
+    text = _diamond("").replace("_space_group_name_H-M_alt", "_space_group.name_H-M_alt")
+    structure, _ = _read(tmp_path, text)
+    assert _group(structure).startswith("F d -3 m")
+
+
+def test_dotted_sites_are_read(tmp_path):
+    text = _diamond("").replace("_atom_site_", "_atom_site.")
+    structure, _ = _read(tmp_path, text)
+    assert [a.label for a in structure.phases[0].atoms] == ["C1"]
+
+
+def test_a_rich_file_reads_the_same_in_either_dictionary(tmp_path):
+    """Every item, cell to aniso tensor and disorder group, spelled in DDLm, gives
+    the structure and the diagnostics the DDL1 file gives."""
+    dotted = _RICH
+    for ddlm, aliases in cifmod._DDLM_NAMES.items():
+        dotted = dotted.replace(f"\n{aliases[0]}\n", f"\n{ddlm}\n").replace(
+            f"\n{aliases[0]} ", f"\n{ddlm} ")
+    assert "_atom_site.disorder_group" in dotted and "_cell.length_a" in dotted
+    classic, classic_diagnostics = _read(tmp_path, _RICH, aniso=True)
+    ddlm, ddlm_diagnostics = _read(tmp_path, dotted, aniso=True)
+    assert ddlm.model_dump() == classic.model_dump()
+    assert [d.code for d in ddlm_diagnostics] == [d.code for d in classic_diagnostics]
+    assert classic.phases[0].atoms[0].disorder_group == "1"
+
+
+# --- both spellings in one file -----------------------------------------------
+
+def test_two_spellings_that_disagree_are_refused_naming_both(tmp_path):
+    text = _diamond("_space_group_name_Hall 'F 4d 2 3 -1d'\n"
+                    "_space_group.name_Hall '-F 4vw 2vw 3'\n")
+    with pytest.raises(ValueError, match=r"_space_group\.name_Hall and "
+                                         r"_space_group_name_Hall are one item"):
+        _read(tmp_path, text)
+
+
+def test_a_loop_whose_two_spellings_disagree_names_the_row(tmp_path):
+    ops = list(_ORIGIN_1)
+    shifted = ops[:2] + ["-x,-y,-z"] + ops[3:]
+    text = _diamond(_loop("_space_group_symop_operation_xyz", ops)
+                    + _loop("_space_group_symop.operation_xyz", shifted))
+    with pytest.raises(ValueError, match="in row 3"):
+        _read(tmp_path, text)
+
+
+def test_two_spellings_that_agree_read_as_one(tmp_path):
+    text = _diamond("_space_group_name_Hall 'F 4d 2 3 -1d'\n"
+                    "_space_group.name_Hall 'F 4d 2  3 -1d'\n"
+                    "_cell.length_a 3.5670\n")
+    structure, diagnostics = _read(tmp_path, text)
+    assert _group(structure) == "F d -3 m:1"
+    assert diagnostics == []
+
+
+def test_a_null_in_a_dotted_cell_is_refused_under_the_files_own_tag(tmp_path):
+    text = _diamond("", cell="_cell.length_{}").replace(
+        "_cell.angle_beta 90", "_cell.angle_beta ?")
+    with pytest.raises(ValueError, match=r"_cell\.angle_beta is '\?'"):
+        _read(tmp_path, text)
