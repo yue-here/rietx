@@ -211,3 +211,23 @@ The fast suite runs once, on the final tree (`tests/CLAUDE.md` § Running).
   family it reads, and WP-1993 the rows rather than their intensity. Checked against
   `main` at `dce392764` (line numbers above). Next: the baseline capture, then the
   build as its own draft PR off `main`.
+
+- **2026-12-22** — the build merged as #2337 at `bfabd95d689fb7e9253682a1204fa555398dd92c`
+  (2026-12-22T19:43Z; `src/rietx/model/forward.py` and the new `tests/test_forward_seam.py`, no
+  schema change and no public name). Every reflection row of a phase now sits in one row block, with
+  one contribution per scattering kind and a width slot per row. Two review rounds by the maintainer
+  changed three things beyond the first build. `_attach_contribution` refuses a contribution on the
+  magnetic family at a row where `compile_model` built no window for it (it was accepted and drawn
+  nowhere, so the tick intensities and `y_calc` disagreed); a test pins the per-row width slot; and
+  the block keeps each contribution's `families` apart from its rows, so a phase with no reflection
+  row in range still reads the family it was built with. `_rows` refuses a phase that has a moment
+  and no block, and `RowContribution`'s docstring says what an `f2` may read. The maintainer ran
+  his own digest comparison (sha256 of every `evaluate`, `phase_component`, `phase_peaks`,
+  `derivative_bases` and analytic-Jacobian call, in call order per test) on `main` and on the merged
+  tree: outcomes identical (1267 passed, 162 skipped, 5 xfailed on each), digests identical on
+  every test that makes the same calls on both trees, and with `RIETX_COMPILED=0` identical on all
+  125 tests. The two follow-ups left open by round 2 are the decision-number citations in
+  `forward.py` and `test_forward_seam.py` (text only, taken out in a separate PR) and this entry.
+  Skill: none, since no user-facing name changed. Next: N-W4a/b, N-W5 and N-W6 build on the seam; a
+  contribution that reads anything beyond the structural columns owes the memo and the Jacobian
+  dispatch described in `RowContribution`'s docstring.
