@@ -582,8 +582,9 @@ def test_untie_releases_only_this_refinements_ties(ref):
 
 #: One structure-free stage, then a Rietveld one that frees both Biso.
 _PROFILE = rx.RefinementPlan(stages=[
-    rx.Stage("profile", ["phases.*.cell.*", "instrument.profile.w",
-                         "instrument.background.*"], max_iter=20)])
+    rx.Stage("profile", ["phases.*.cell.*", "instrument.zero_shift",
+                         "instrument.profile.w", "instrument.background.*"],
+             max_iter=20)])
 _BISO = rx.RefinementPlan(stages=[
     *SHORT.stages, rx.Stage("biso", ["phases.*.atoms.*.biso"], max_iter=20)])
 _BISO_BY_VARIABLE = rx.RefinementPlan(stages=[

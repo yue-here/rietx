@@ -4675,9 +4675,9 @@ class Refinement:
         A path the last fit's intensity mode force-fixes is **not** refused,
         as :meth:`set_vary`, :meth:`set_values` and :meth:`hold` do not refuse
         it: the tie is for the next fit, whose mode is not known here (#2484).
-        ``_run_stage`` drops a force-fixed column whatever is tied to it, so
-        the tie waits through a structure-free fit and constrains the Rietveld
-        fit after it.
+        ``_run_stage`` drops a column that moves only force-fixed paths, so the
+        tie waits through a structure-free fit and constrains the Rietveld fit
+        after it.
         """
         by_path = {e.path: e for e in table.entries}
         entry = by_path.get(path)
@@ -4877,8 +4877,9 @@ class Refinement:
         target's own bounds would start the bounded solver infeasible.
 
         A parameter the last fit's Le Bail or Pawley mode held fixed is
-        accepted: the tie waits through any structure-free fit, which leaves
-        both values alone, and constrains the next Rietveld fit.
+        accepted, and the tie constrains the next Rietveld fit.  A
+        structure-free fit in between moves the pair only where it refines
+        what drives them, as with a variable that sets a cell edge too.
 
         ``source`` takes **several** sources as well as one — a dict or a list
         of ``(path, coefficient)`` pairs — because the representation underneath

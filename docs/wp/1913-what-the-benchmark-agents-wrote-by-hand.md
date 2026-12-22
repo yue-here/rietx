@@ -73,7 +73,16 @@ an alias" by design. So the cheap fix is a pointer that names `stderr` for
 schema change across every result reader.
 
 **The reporter's picks** (#728, posted 2026-10-12 08:29Z, folded from
-`### Inherited` 2026-11-18). Item 4: refuse at construction, and name every
+`**#2484, a tie refused after a Pawley fit** (mustachefeeling, folded from
+`### Inherited` 2026-12-22). `Refinement._tie_entry` asked whether the target
+was fixed by `self._mode`, the last fit's mode, and the tie is for the next
+fit. So a Biso tie for a Rietveld fit was refused once Pawley or Le Bail had
+run on the same object. WP-1070 wrote the refusal as a design bullet, with no
+measurement. `set_vary`, `set_values` and `hold` accept the path in that state.
+A phase with `Phase.intensities="pawley"` (WP-2321) was refused before any fit
+had run, because its mode is its own.
+
+### Inherited` 2026-11-18). Item 4: refuse at construction, and name every
 atom on a fully fixed special position, not only the first. Item 3: a
 one-call mixed-site helper that derives the occupancy, Biso and coordinate
 ties, with an info finding where the data cannot separate the pair; they
@@ -100,32 +109,6 @@ and nobody has traced them in the code yet.
   `run_stage(Stage(tag, []))`, with no message.
 - `compare_freed` could not be called on a reopened project, on `live.result()` or on
   `ref.branch()`, because each lacks the run in memory.
-
-**2026-12-22, from the issue triage: #2484, `tie_equal` refuses after a Pawley fit.**
-mustachefeeling fitted a 25-site structure over a Pawley profile and could not tie its Biso for
-the Rietveld fit that follows. The workaround was a new `Refinement` built from the fitted models.
-It reproduces at `d3ee6cddd` with the issue's script.
-
-- *The cause.* `Refinement._tie_entry` asks whether the target is fixed by `self._mode`, which
-  is the last fit's mode. The tie is for the next fit, and its mode is not known yet. `tie` and a
-  tie onto a named variable refuse in the same way, and so does any of them after a Le Bail fit.
-- *The refusal protects nothing measured.* The same tie declared before the Pawley fit is accepted
-  and survives it, and the Rietveld fit then ends with both Biso at 0.985358. With the refusal
-  lifted in scratch, a tie declared after the Pawley fit ends at the same 0.985358. A second
-  Pawley fit with the tie in place leaves Biso alone (Rwp 0.056623 both times).
-- *The sibling verbs already accept.* `set_vary`, `set_values` and `hold` take the same path in
-  the same state. `set_vary`'s docstring says such a path "can be freed here but [is] dropped
-  again when a stage runs".
-- *Options.* (a) Drop the refusal, so a tie follows `set_vary`; `parameters()` still reports the
-  row as `mode_fixed`. (b) Keep it and name the way round in the message. Lean (a), under
-  DESIGN-RULES Rule 5, *Convention*. WP-1070 wrote the refusal as a design bullet with no
-  measurement, and `test_params_surface.py::test_a_tie_refuses_a_mode_fixed_target` pins it, so (a)
-  replaces that test with the order-independence above. The per-phase case
-  (`Phase.intensities="pawley"`, WP-2321) reads the same line. Decide it in the same change.
-- *Not WP-2341's.* Neither PR #2129 nor PR #2464 changes this check. #2464 rewrites the skill
-  rule the issue quotes (the held profile becomes `set_vary(..., False)`), and the refusal
-  stays in its way.
-- Re-rated P2: a refusal that fires wrongly and costs a workaround. This item waits on nobody.
 
 ## Non-goals
 
@@ -157,6 +140,8 @@ It reproduces at `d3ee6cddd` with the issue's script.
 - [x] Part 5: `esd` → `stderr` in the attribute pointer, with a test that
       the message names the field. *Both ways, through `_nearmiss.SYNONYMS`,
       so every schema hint and path hint shares it (2026-11-18).*
+- [x] #2484: a tie on a path the last fit's mode fixes is accepted, and gives
+      the numbers of a tie declared before that fit. *Landed 2026-12-22.*
 - [ ] `help.py` and Manual Part 1 for every new public name (the api-surface
       partition fails until each is documented).
 - [ ] Tests (unit; no acceptance dataset needed).
