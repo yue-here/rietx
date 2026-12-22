@@ -775,7 +775,8 @@ def test_a_verb_the_joint_fit_declines_is_refused_by_name(verb, args, kwargs, ro
 def test_the_routes_the_refusals_name_run(pair):
     """``run_stage``'s: a plan of one stage starts from the answer and frees
     that stage's rows alone.  ``checkout``'s: a kept result comes back through
-    ``refit(result=)``."""
+    ``refit(result=)`` on an object built again, where a row only a later fit
+    refined is at its starting value.  On the same object it stays moved."""
     ref = _ref()
     kept = ref.fit(pair, plan=_plan(), telemetry=False)
     esd = {p.path: p.stderr for p in kept.parameters}["phases.0.cell.a"]
@@ -786,3 +787,16 @@ def test_the_routes_the_refusals_name_run(pair):
     assert _rows(ref)["phases.0.atoms.0.biso"].value == biso
     ref.set_values({"phases.0.cell.a": _rows(ref)["phases.0.cell.a"].value + 5 * esd})
     assert _max_move(kept, ref.refit(pair, result=kept, telemetry=False)) < 0.01
+
+    later = _ref()
+    start = _rows(later)["phases.0.atoms.0.biso"].value
+    kept = later.fit(pair, plan=_cheap_joint_plan(), telemetry=False)
+    assert _rows(later)["phases.0.atoms.0.biso"].value == start
+    later.fit(pair, plan=_plan(), telemetry=False)
+    moved = _rows(later)["phases.0.atoms.0.biso"].value
+    assert moved != start
+    later.refit(pair, result=kept, telemetry=False)
+    assert _rows(later)["phases.0.atoms.0.biso"].value == moved
+    again = _ref()
+    again.refit(pair, result=kept, telemetry=False)
+    assert _rows(again)["phases.0.atoms.0.biso"].value == start

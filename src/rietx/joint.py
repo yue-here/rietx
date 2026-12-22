@@ -2535,14 +2535,19 @@ class JointRefinement:
         """Refused: :meth:`Refinement.run_stage <rietx.refine.Refinement.run_stage>`
         has no joint form.
 
-        A plan of one stage does the same, since :meth:`fit` starts from the
-        values the object holds, and :meth:`refit` is the restart.  Raises
+        A plan of one stage is the nearest, since :meth:`fit` starts from the
+        values the object holds.  It frees that stage's rows alone, where the
+        single verb also keeps free what the last fit freed, and it carries
+        over neither mode nor limits.  :meth:`refit` is the restart.  Raises
         ``NotImplementedError`` before any work, naming both.
         """
         raise NotImplementedError(
             "JointRefinement has no run_stage: a joint fit runs a plan. One "
             "stage is a plan of one, fit(data, plan=rx.RefinementPlan(stages="
-            "[stage])), and it starts from the values the object holds. To "
+            "[stage])), and it starts from the values the object holds. It "
+            "frees that stage's globs alone: add the earlier stages' globs to "
+            "turn_on to keep refining those rows, and pass mode, "
+            "two_theta_limits and weights again if the last fit set them. To "
             "solve again from the last fit's answer, freeing what that fit "
             "refined, call refit(data).")
 
@@ -2582,11 +2587,16 @@ class JointRefinement:
 
         A joint fit keeps no history, so there is no node to return to.
         Raises ``NotImplementedError``, naming the restart from a kept result.
+        That restart needs an object built from the same inputs: on this one,
+        a row the kept fit did not refine stays where a later fit moved it.
         """
         raise NotImplementedError(
             "JointRefinement has no checkout: a joint fit keeps no history, so "
             "there is no node to return to. Keep each result you may want back, "
-            "and restart from it with refit(data, result=kept).")
+            "construct the JointRefinement again from the same inputs, with the "
+            "same ties and variables, and restart from it with "
+            "refit(data, result=kept). On this object a row the kept fit did "
+            "not refine would stay where a later fit moved it.")
 
     def report(self, pattern: int, *, plan: RefinementPlan | PlanSpec | str | None = None,
                **kw):
