@@ -5192,7 +5192,12 @@ ROWS: tuple[Row, ...] = (
                   "largest column maximum treated as zero 1.2e-16, smallest pivot 0.354, so any tolerance "
                   "from 1e-15 to 0.3 gives the same bases there (those lines only); "
                   "::test_the_basis_does_not_depend_on_which_orthonormal_basis_the_svd_returns is the "
-                  "positive arm (a magnitude-ratio pivot rule returned two bases for one P 63/m m c span)")),
+                  "positive arm (a magnitude-ratio pivot rule returned two bases for one P 63/m m c span). "
+                  "The same value as the inline zero test of representation.order_parameter._rref. "
+                  "Known weak spot: with a rational part of q (M != 0) and a site whose phase 2 pi n M.r "
+                  "lies within 1e-9 of a coordinate zero, the chosen basis (never the span or the count) "
+                  "changes discontinuously there, and an entry just above the floor taken as a pivot "
+                  "scales its row by up to 1e9")),
     Row("rietx.crystallography.superspace.constraints.PROJECTOR_RANK_CUT", "constant", tier=1, value=0.5,
         evidence=("arithmetic and measurement: the rank cut on the singular values of the site "
                   "stabiliser's Reynolds projector P = mean of K(a, eps) (x) T over the stabiliser "

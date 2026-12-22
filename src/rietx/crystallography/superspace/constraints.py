@@ -90,6 +90,7 @@ from fractions import Fraction
 import numpy as np
 
 from ..._nearmiss import check_choice
+from ..representation.order_parameter import ORDER_PARAMETER_KINDS
 from ..symmetry import (
     _COINCIDENCE_TOL,
     SITE_TOL,
@@ -103,7 +104,7 @@ from .operators import SuperspaceGroup, SuperspaceOperator, SuperspaceTransform
 
 #: What a wave modulates, and so how it transforms (module docstring, § Kinds):
 #: a moment (θ det(R) R), a displacement (R), an occupation (1).
-WAVE_KINDS = ("magnetic", "displacive", "occupational")
+WAVE_KINDS = (*ORDER_PARAMETER_KINDS, "occupational")
 
 #: Rank cut on the singular values of the stabiliser's Reynolds projector
 #: (:func:`_fixed_basis`): a singular value above it spans an allowed
@@ -111,15 +112,20 @@ WAVE_KINDS = ("magnetic", "displacive", "occupational")
 #: are ≥ 1 and its zero ones are rounding; any cut strictly between does the
 #: same.  The measured gap is in ``_audit.py``'s row and asserted by
 #: ``tests/test_superspace_constraints.py::test_the_projector_rank_cut_sits_in_a_gap``.
+#: *(Chosen: WP-2381, 2026-12-22 — the middle of the proven gap (0, 1).)*
 PROJECTOR_RANK_CUT = 0.5
 
 #: Zero test of the row reduction that puts the allowed basis in reduced
 #: row-echelon form (:func:`_canonical`): an entry of the working matrix at or
 #: below it is not a pivot.  It changes no subspace and no count, only which
 #: basis of the subspace is returned; its job is that symmetry's exact zeros
-#: (rounding, under 1e-15) are never pivots and its exact nonzero entries
-#: always can be, on every platform.  The measured gap is in ``_audit.py``'s
-#: row, asserted by the same test as :data:`PROJECTOR_RANK_CUT`.
+#: (rounding, under 1e-15) are never pivots, on every platform, and that the
+#: entries a quarter-turn or rational phase gives always can be.  With a
+#: rational part of q (M ≠ 0) a phase 2πn M·r within 1e-9 of a coordinate
+#: zero moves the chosen basis, never the span.  The measured gap is in
+#: ``_audit.py``'s row, asserted by the same test as :data:`PROJECTOR_RANK_CUT`.
+#: *(Chosen: WP-2381, 2026-12-22 — the zero test of
+#: ``representation.order_parameter._rref``, inside the measured gap.)*
 BASIS_ZERO_TOL = 1e-9
 
 
