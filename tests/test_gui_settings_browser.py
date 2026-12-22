@@ -128,7 +128,7 @@ PANELS = """() => {
   const g = box('section.graphs'), m = box('section[aria-label="Model"]');
   return {stacked: !!document.querySelector('.app.stacked'), graphsRight: g.right,
           modelLeft: m.left, modelRight: m.right, strip: document.querySelector(
-            'section.graphs .tabs').scrollWidth, stripBox: g.width,
+            'section.graphs .tabs')?.scrollWidth ?? 0, stripBox: g.width,
           sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth};
 }"""
 

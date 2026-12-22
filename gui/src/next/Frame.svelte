@@ -40,10 +40,16 @@
   import { planMode } from "../lib/method";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
-  import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
+  import { findingCounts, findingWords, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
-  import { FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, MODEL_MIN_BY_DENSITY, frameStacks } from "../lib/resize";
-  import { modifier, runWords, toggleTitle } from "../lib/statusbar";
+  import { FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, MODEL_MIN_BY_DENSITY, MODEL_MIN_HEIGHT_BY_DENSITY, frameShort,
+           frameStacks } from "../lib/resize";
+  import { holdsMod, keyText, modifier, tabKeyOf, tabKeyText, tip, withKey } from "../lib/keys";
+  import { iconsWhereTheyFit, tabListKey, tabStop } from "../lib/tabstrip";
+  import { runWords, toggleTitle } from "../lib/statusbar";
+  import Icon from "./Icon.svelte";
+  import Rail, { type RailGroup } from "./Rail.svelte";
+  import Tooltip from "./Tooltip.svelte";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
   import { applyDensity, numberFormat, readDensity, readNumberFormat,
@@ -303,6 +309,8 @@
   /** the graph strip's floor, which grows with the words' size */
   const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
   const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);
+  /** the model's height floor while stacked (WP-2409) */
+  const modelMinHeight = $derived(MODEL_MIN_HEIGHT_BY_DENSITY[density]);
   /** The width this project's atom table needs, measured as the project
    *  opens, or 0 before that. A U^ij matrix counts only where an atom has one.
    *  The maintainer, 2026-12-18: "uij is going to be quite rare, factor that
@@ -392,6 +400,23 @@
    *  Console opening or the window shortening leaves no drag to clamp it. */
   let modelHeight = $state<number | null>(null);
   let modelShownHeight = $state(0);
+  /** The stacked frame's room between the bars and the bottom panel. It is
+   *  kept while the bottom panel is maximised, which leaves the frame only
+   *  the action bar's height and says nothing about the window. */
+  let appHeight = $state(0);
+  let room = $state(0);
+  $effect(() => {
+    if (!filled) room = appHeight;
+  });
+  /** Too short for both panes at their floors, so one shows (WP-2409; the
+   *  maintainer, 2026-12-21). */
+  const short = $derived(stacked && frameShort(room, FRAME_MIN_HEIGHT, modelMinHeight));
+  /** The pane a short window shows when the person has shown both: the one
+   *  they last asked for while it was short, else the graphs, since the model
+   *  is the side panel and gives its room up first, as it gives its width up
+   *  first (WP-2231). A tall window keeps its own choice in `showGraphs` and
+   *  `showModel`, as each arrangement keeps its own size. */
+  let shortPick = $state<"graphs" | "model" | null>(null);
   let bottomHeight = $state(BOTTOM_DEFAULT);
   let appEl: HTMLDivElement | undefined = $state();
   let mainEl: HTMLDivElement | undefined = $state();
@@ -421,7 +446,6 @@
   let themeChoice = $state<ThemeChoice>("system");
   let systemDark = $state(false);
 
-  const mod = modifier(typeof navigator === "undefined" ? "" : navigator.platform ?? "");
   const running = $derived(run?.state === "running" || run?.state === "cancelling");
   /** The window shows a project another process refines (WP-2391), or null.
    *  Everything that edits waits on `busy`, so watching is being busy for
@@ -479,10 +503,14 @@
    *  answers is reported by the stream first, and the answer, which says
    *  `running`, must not be drawn over that. */
   let ended = 0;
+  /** A run's request is on its way: the server has no run yet, so `busy` is
+   *  still false, and a checkout sent now would move the head the run starts from. */
+  let asking = false;
   async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
     const at = ended;
     heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
     hold();
+    asking = true;
     try {
       const answer = await ask();
       if (ended === at) run = answer;
@@ -490,6 +518,8 @@
     } catch (error) {
       holding = false;
       throw error;
+    } finally {
+      asking = false;
     }
   }
   function hold() {
@@ -516,8 +546,11 @@
   /** The panel is up and maximised: the graphs and the model give their room
    *  up, and the action bar stays at the window's foot. */
   const filled = $derived(!!project && showBottom && maxed);
-  const graphsUp = $derived(showGraphs && !filled);
-  const modelUp = $derived(showModel && !filled && !bare);
+  /** Which pane a short window shows, or null while both show. */
+  const shortShows = $derived(!short || filled ? null
+    : !showModel || bare ? "graphs" : !showGraphs ? "model" : shortPick ?? "graphs");
+  const graphsUp = $derived(showGraphs && !filled && shortShows !== "model");
+  const modelUp = $derived(showModel && !filled && !bare && shortShows !== "graphs");
   const bottomTabs = $derived(record ? BOTTOM_TABS.filter((t) => t.id === "console") : BOTTOM_TABS);
   /** What the Pattern graph draws for a run with no view of its own. */
   const lastCurve = $derived.by((): SeriesView | null => {
@@ -541,11 +574,21 @@
   $effect(() => {
     if (agentUp && agentSaid?.notice) agentSeen = agentSaid.notice.node;
   });
+  /** The waiting proposals whose answers the Agent tab's list has scrolled
+   *  out of view, while the tab is on screen. */
+  let agentOut = $state.raw<string[]>([]);
+  /** The waiting proposal said on the status bar whose row is out of view. */
+  const agentHidden = $derived(agentUp && agentSaid?.notice?.state === "waiting"
+    && agentOut.includes(agentSaid.notice.node) ? agentSaid.notice.node : null);
   /** A proposal is said on the status bar while the Agent tab is not on
-   *  screen, as the report's findings are: it waits, or it moved the fit. */
+   *  screen, as the report's findings are: it waits, or it moved the fit. A
+   *  waiting one is said too while its row is scrolled out of view, in the same
+   *  words (WP-2409). */
   const agentNote = $derived.by(() => {
     const n = agentSaid?.notice;
-    return !n || agentUp || (n.state === "current" && n.node === agentSeen) ? "" : noticeText(n);
+    if (!n) return "";
+    if (agentUp) return agentHidden ? noticeText(n) : "";
+    return n.state === "current" && n.node === agentSeen ? "" : noticeText(n);
   });
   /** Bring a graph that draws an overlaid fit on screen. */
   function showCompared() {
@@ -588,12 +631,18 @@
    *  2026-11-11, question 3), and the read's (WP-1522). Before any fit the
    *  read's alone, so a repair is counted on open; none, and the half stays
    *  empty as it did. */
-  const readFindings = $derived(countFindings(readDiags));
-  const findings = $derived(result
-    ? countFindings(result.diagnostics) + readFindings
-    : readFindings || null);
-  const findingsText = $derived(findings === null ? ""
-    : findings === 0 ? "No findings" : findings === 1 ? "1 finding" : `${findings} findings`);
+  const findings = $derived.by(() => {
+    const n = findingCounts([...(result?.diagnostics ?? []), ...readDiags]);
+    return result || n.errors || n.warnings ? n : null;
+  });
+  const findingsText = $derived(findings ? findingWords(findings) : "");
+  /** The room the count takes, kept for it whatever else the bar holds: 20 px
+   *  a symbol with its gap, a digit's width each, 8 between two and the
+   *  button's own padding and border. */
+  const findingsRoom = $derived.by(() => {
+    const shown = findings ? [findings.errors, findings.warnings].filter((n, i) => n || (i && !findings.errors)) : [];
+    return shown.length ? `calc(${18 + shown.length * 20 + (shown.length - 1) * 8}px + ${shown.join("").length}ch)` : "0";
+  });
   // A narrow window drops the readout's items from the right, the reflections
   // first and Background next ("try b"). Measured as ink against room: each
   // item's box, laid out even while dropped, against the half's own width,
@@ -844,10 +893,11 @@
   /** ⌘Z and ⇧⌘Z: the latest step any owner of which can act now, put back,
    *  its tab brought forward so what changed is on screen. */
   function undoWindow(back: boolean) {
-    // a node step or an Apply in flight: the press waits, rather than taking
+    // a node step or an Apply in flight: the press is dropped, rather than taking
     // a step off the list that `nodeStep` would then drop, or checking a node
-    // out between the nodes an Apply is still writing
-    if (stepping || applying) return;
+    // out between the nodes an Apply is still writing. A run on its way is the
+    // same: its start would move back under it
+    if (stepping || applying || refining || asking) return;
     const turns = back ? undoHistory.undo((o) => canAct(o, true))
       : undoHistory.redo((o) => canAct(o, false));
     undoTick += 1;
@@ -1600,24 +1650,34 @@
   function openGraphs() {
     showGraphs = true;
     maxed = false;
+    if (short) shortPick = "graphs";
   }
 
   function openModel() {
     showModel = true;
     maxed = false;
+    if (short) shortPick = "model";
   }
 
-  /** Graphs and model cannot both be hidden (`gui/STYLE.md` § Layout). */
+  /** Graphs and model cannot both be hidden (`gui/STYLE.md` § Layout). In a
+   *  window too short for both the two toggles are a switch: hiding one pane
+   *  shows the other (WP-2409). */
   function toggleGraphs() {
     if (!project) return;
     if (filled) openGraphs();
-    else if (showModel) showGraphs = !showGraphs;
+    else if (short) {
+      if (graphsUp) openModel();
+      else openGraphs();
+    } else if (showModel) showGraphs = !showGraphs;
   }
 
   function toggleModel() {
     if (!project) return;
     if (filled) openModel();
-    else if (showGraphs) showModel = !showModel;
+    else if (short) {
+      if (modelUp) openGraphs();
+      else openModel();
+    } else if (showGraphs) showModel = !showModel;
   }
 
   function toggleMaxed() {
@@ -1659,13 +1719,7 @@
    *  panel when the tab is already up, as VS Code's problem count does with
    *  its Problems panel (WP-2214 question 2). */
   function toggleReport() {
-    if (!project) return;
-    if (showBottom && bottomTab === "report") {
-      showBottom = false;
-      return;
-    }
-    bottomTab = "report";
-    showBottom = true;
+    toggleBottomTab("report");
   }
 
   /** A watched fit is another process's, and stopping it raises there, so the
@@ -1802,15 +1856,59 @@
     graphTab = id;
   }
 
-  /** The History tab, as the report's command opens the Report tab. */
-  function toggleHistory() {
+  /** A second click on a picked icon hides its pane, and the other pane has
+   *  the room, coming back if it was hidden: one always shows. */
+  function hideGraphs() {
+    openModel();
+    if (!short) showGraphs = false;
+  }
+
+  function hideModel() {
+    openGraphs();
+    if (!short) showModel = false;
+  }
+
+  /** The tabs ⌃1 to ⌃9 pick, in the rail's order: the graphs, then the model.
+   *  A workflow drawn in steps has only the graphs. */
+  const placed = $derived<{ id: string; pick: () => void }[]>([
+    ...graphTabs.map((t) => ({ id: t.id, pick: () => showGraphTab(t.id) })),
+    ...(wfSteps || bare ? [] : modelTabs.map((t) => ({ id: t.id, pick: () => showModelTab(t.id) }))),
+  ]);
+  const placeKey = (id: string) => {
+    const at = placed.findIndex((t) => t.id === id);
+    return at < 0 ? "" : tabKeyText(at + 1);
+  };
+
+  /** A bottom tab by its key, which closes the panel when that tab is up, as
+   *  the status bar's count does with the Report. */
+  function toggleBottomTab(id: BottomTab) {
     if (!project) return;
-    if (showBottom && bottomTab === "history") {
+    if (showBottom && bottomTab === id) {
       showBottom = false;
       return;
     }
-    bottomTab = "history";
+    bottomTab = id;
     showBottom = true;
+  }
+
+  /** Both tab sets down the window's left edge while it is one column
+   *  (WP-2410): `next/Rail.svelte`. A watched run's lone graph needs none, and
+   *  a workflow drawn in steps keeps its step strip, so the rail has only the
+   *  graphs. */
+  const railed = $derived(stacked && !bare);
+  const railGroups = $derived<RailGroup[]>([
+    { label: "Graphs", noun: "graph", current: graphsUp ? graphTab : null,
+      tabs: graphTabs.map((t) => ({ ...t, key: placeKey(t.id) })),
+      onpick: (id) => showGraphTab(id as GraphTab), onhide: hideGraphs, help: graphHelp },
+    ...(wfSteps ? [] : [{ label: "Model", noun: "tab", current: modelUp ? modelTab : null,
+      tabs: modelTabs.map((t) => ({ ...t, key: placeKey(t.id),
+        count: t.id === "agent" ? agentSaid?.waiting.length : 0 })),
+      onpick: (id: string) => showModelTab(id as ModelTab), onhide: hideModel, help: modelHelp }]),
+  ]);
+
+  /** The History tab, as the report's command opens the Report tab. */
+  function toggleHistory() {
+    toggleBottomTab("history");
   }
 
   /** The palette's Run indexing: the Index step's own verb, from wherever the
@@ -1868,54 +1966,54 @@
    *  where it runs any (WP-2214 rows 241-242). Later pieces add theirs. */
   const commands = $derived<Command[]>([
     { id: "graphs", label: graphsUp ? "Hide the graphs" : "Show the graphs", echo: "",
-      key: `${mod}1`, disabled: !project || !(showModel || filled), run: toggleGraphs },
+      key: keyText("graphs"), disabled: !project || !(showModel || filled), run: toggleGraphs },
     { id: "model", label: modelUp ? "Hide the model" : "Show the model", echo: "",
-      key: `${mod}2`, disabled: !project || !(showGraphs || filled), run: toggleModel },
+      key: keyText("model"), disabled: !project || !(showGraphs || filled), run: toggleModel },
     { id: "console", label: showBottom ? "Hide the console" : "Show the console", echo: "",
-      key: `${mod}J`, disabled: !project, run: toggleBottom },
+      key: keyText("console"), disabled: !project, run: toggleBottom },
     { id: "maximise", label: filled ? "Restore the bottom panel" : "Maximise the bottom panel",
       echo: "", disabled: !project, run: toggleMaxed },
     { id: "report", label: showBottom && bottomTab === "report" ? "Hide the report" : "Show the report",
-      echo: "ref.report()", disabled: !project, run: toggleReport },
-    { id: "stop", label: "Stop the run", echo: "token.cancel()", key: `${mod}.`,
+      echo: "ref.report()", key: tabKeyText(3, true), disabled: !project, run: toggleReport },
+    { id: "stop", label: "Stop the run", echo: "token.cancel()", key: keyText("stop"),
       disabled: !running, run: watching ? askStop : stop },
     { id: "refine", label: touched ? "Apply the edits and refine" : "Refine",
-      echo: "ref.fit(data, plan=…)", key: `${mod}Enter`,
+      echo: "ref.fit(data, plan=…)", key: keyText("refine"),
       disabled: !project || busy || noPhases || !!invalid, run: () => refine() },
     { id: "apply", label: "Apply the edits", echo: "ref.set_values(…)",
       disabled: !touched || busy || !!invalid, run: () => applyPending() },
     { id: "revert", label: "Revert the edits", echo: "",
       disabled: !touched, run: revertPending },
     { id: "stage", label: planStageName ? `Run the stage “${planStageName}”` : "Run this stage",
-      echo: "ref.run_stage(Stage(…))", key: ".",
+      echo: "ref.run_stage(Stage(…))", key: keyText("stage"),
       disabled: !project || busy || noPhases || !!invalid || !planStageName,
       run: () => planPanel?.runStage() },
     // the Parameters tab's filter and its bulk verbs (WP-2214 rows 83, 85,
     // 233, 234): `f` and `x` act only while a filter is typed, the only time
     // the tab draws them
-    { id: "filter", label: "Filter the parameters", echo: "ref.parameters()", key: "/",
+    { id: "filter", label: "Filter the parameters", echo: "ref.parameters()", key: keyText("filter"),
       disabled: !project || wf !== "refine", run: focusParamFilter },
-    { id: "free", label: "Free the filtered parameters", echo: "ref.set_vary(glob, True)", key: "f",
+    { id: "free", label: "Free the filtered parameters", echo: "ref.set_vary(glob, True)", key: keyText("free"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(true),
       run: () => bulkFromKey(true) },
-    { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, False)", key: "x",
+    { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, False)", key: keyText("fix"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(false),
       run: () => bulkFromKey(false) },
     // every edit in the window, the plan's and the peaks' among them (rows 117, 236)
-    { id: "undo", label: "Undo", echo: "", key: `${mod}Z`, disabled: !canUndo,
+    { id: "undo", label: "Undo", echo: "", key: keyText("undo"), disabled: !canUndo,
       run: () => undoWindow(true) },
-    { id: "redo", label: "Redo", echo: "", key: mod === "⌘" ? "⇧⌘Z" : "Ctrl+Shift+Z",
+    { id: "redo", label: "Redo", echo: "", key: keyText("redo"),
       disabled: !canRedo, run: () => undoWindow(false) },
     { id: "ticked", label: TICKED.command, echo: TICKED_CALL,
       disabled: !project || busy || noPhases || !!invalid, run: () => refine("ticked") },
     { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
-      echo: "", disabled: !project, run: toggleHistory },
-    ...modelTabs.map((t): Command => ({
-      id: `model:${t.id}`, label: `Show the ${t.label} tab`, echo: "",
-      disabled: !project || wf !== "refine", run: () => showModelTab(t.id) })),
+      echo: "", key: tabKeyText(2, true), disabled: !project, run: toggleHistory },
     ...graphTabs.map((t): Command => ({
-      id: `graph:${t.id}`, label: `Show the ${t.label} graph`, echo: "",
+      id: `graph:${t.id}`, label: `Show the ${t.label} graph`, echo: "", key: placeKey(t.id),
       disabled: !project, run: () => showGraphTab(t.id) })),
+    ...modelTabs.map((t): Command => ({
+      id: `model:${t.id}`, label: `Show the ${t.label} tab`, echo: "", key: placeKey(t.id),
+      disabled: !project || wf !== "refine", run: () => showModelTab(t.id) })),
     { id: "instrument", label: "Edit the instrument…", echo: "ref.edit(instrument=…)",
       disabled: !project || wf !== "refine" || !!paramsPanel?.structureWait(),
       run: () => { showModelTab("params"); paramsPanel?.openInstrument(); } },
@@ -1929,12 +2027,12 @@
     ...WORKFLOWS.map((w): Command => ({
       id: `wf:${w.id}`, label: `Workflow: ${menuLabel(w)}`, echo: "", disabled: !project,
       run: () => chooseWorkflow(w.id) })),
-    { id: "settings", label: "Settings…", echo: "", key: `${mod},`,
+    { id: "settings", label: "Settings…", echo: "", key: keyText("settings"),
       run: () => (settingsOpen = true) },
     ...(["system", "light", "dark"] as const).map((t): Command => ({
       id: `theme:${t}`, label: `Theme: ${t === "system" ? "Match system" : t[0].toUpperCase() + t.slice(1)}`,
       echo: "", run: () => chooseTheme(t) })),
-    { id: "palette", label: "Show all commands", echo: "", key: `${mod}K`,
+    { id: "palette", label: "Show all commands", echo: "", key: keyText("palette"),
       run: () => (paletteOpen = true) },
     { id: "keys", label: "Keyboard shortcuts", echo: "", key: "?", run: () => (keysOpen = true) },
   ]);
@@ -1951,8 +2049,8 @@
    *  each layer takes Esc on the window, so two open at once close together. */
   const layered = $derived(!!inUse || settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
 
-  /** The frame's keys (WP-2214 rows 12, 228, 239, 240): ⌘1 and ⌘2 the side
-   *  panels, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
+  /** The frame's keys (WP-2214 rows 12, 228, 239, 240; WP-2410): ⌘B and ⌥⌘B
+   *  the side panels, ⌃1 to ⌃9 the tabs, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
    *  run, and `?` lists them. Ctrl elsewhere. Esc is each layer's own. */
   function keydown(event: KeyboardEvent) {
     if (event.key === "?" && isShortcutTarget(event)) {
@@ -1998,7 +2096,8 @@
     // ⌘Z and ⇧⌘Z take back every edit in the window (rows 117, 236), except
     // in a text field or the Text editor, which keep their own undo, and
     // under a dialog, whose fields are the person's to undo
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "z") {
+    const again = event.key.toLowerCase() === "y" && event.ctrlKey && !event.shiftKey && modifier() !== "⌘";
+    if (holdsMod(event) && !event.altKey && (event.key.toLowerCase() === "z" || again)) {
       const target = event.target as HTMLElement | null;
       // a refine box or a slider keeps the focus after its edit and has no
       // undo of its own, so only a field that takes typing keeps the key
@@ -2007,10 +2106,31 @@
         + "textarea, select, .cm-editor, [role=dialog]");
       if (layered || target?.isContentEditable || typed) return;
       event.preventDefault();
-      if (event.shiftKey ? canRedo : canUndo) undoWindow(!event.shiftKey);
+      const back = !event.shiftKey && !again;
+      if (back ? canUndo : canRedo) undoWindow(back);
       return;
     }
-    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    // a tab by its place, from a text field too: the chord types nothing
+    const tab = tabKeyOf(event);
+    if (tab) {
+      if (layered || !project || (event.target as Element | null)?.closest?.("[role=dialog]")) return;
+      const at = tab.place - 1;
+      const pick = tab.bottom ? bottomTabs[at] && (() => toggleBottomTab(bottomTabs[at].id)) : placed[at]?.pick;
+      if (!pick) return;
+      event.preventDefault();
+      // a field gives its value up as it does to a click on the tab
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      pick();
+      return;
+    }
+    // ⌘B and ⌥⌘B; a Mac's ⌥B types ∫, so the second is read by its place
+    if (holdsMod(event) && !event.shiftKey && !event.getModifierState?.("AltGraph")
+        && (event.altKey ? event.code === "KeyB" : event.key.toLowerCase() === "b")) {
+      event.preventDefault();
+      if (!layered) (event.altKey ? toggleModel : toggleGraphs)();
+      return;
+    }
+    if (!holdsMod(event) || event.altKey || event.shiftKey) return;
     if (event.key === "Enter") {
       // the Text editor's ⌘⏎ is its Apply (`lib/editor.ts`), never a Refine
       if (layered || (event.target as Element | null)?.closest?.(".cm-editor")) return;
@@ -2019,8 +2139,6 @@
       return;
     }
     const act: Record<string, () => void> = {
-      "1": toggleGraphs,
-      "2": toggleModel,
       j: toggleBottom,
       k: () => (paletteOpen || !layered) && (paletteOpen = !paletteOpen),
       ",": () => (settingsOpen || !layered) && (settingsOpen = !settingsOpen),
@@ -2140,16 +2258,31 @@
   </svg>
 {/snippet}
 
+<!-- each tab set's `?`, on its strip or in the rail -->
+{#snippet graphHelp()}
+  {#if project}
+    <HelpBox entry={GRAPH_HELP[graphTab]} {docsUrl} beside={railed}
+      label="About the {GRAPH_TABS.find((t) => t.id === graphTab)?.label} graph" />
+  {/if}
+{/snippet}
+
+{#snippet modelHelp()}
+  {#if project}
+    <HelpBox entry={MODEL_HELP[modelTab]} {docsUrl} beside={railed}
+      label="About the {MODEL_TABS.find((t) => t.id === modelTab)?.label} tab" />
+  {/if}
+{/snippet}
+
 <header class="topbar">
   <button class="ib" aria-pressed={graphsUp} disabled={!project || bare || !(showModel || filled)}
     onclick={toggleGraphs} aria-label={graphsUp ? "Hide the graphs" : "Show the graphs"}
-    title={`${graphsUp ? "Hide" : "Show"} the graphs\n${mod}1`}
+    title={tip(`${graphsUp ? "Hide" : "Show"} the graphs`, "graphs")}
     >{@render sideIcon(stacked ? "top" : "left", graphsUp)}</button>
   {#if watch}
     <WatchBar {watch} name={record ? watch.run?.label : projectStem(watch.path)} {wf} onworkflow={chooseWorkflow} shown={head} onlive={() => showStep(null)} oncopy={openCopy} />
   {:else}
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
-    disabled={!project} onclick={openWorkflows}>
+    disabled={!project} onclick={openWorkflows} title="Change the workflow">
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
@@ -2160,14 +2293,14 @@
   </span>
   <span class="gap"></span>
   {/if}
-  <button class="ib" aria-label="Settings" title={`Settings\n${mod},`}
+  <button class="ib" aria-label="Settings" title={tip(settingsOpen ? "Close the settings" : "Open the settings", "settings")}
     aria-haspopup="dialog" aria-expanded={settingsOpen}
     onclick={() => (settingsOpen = !settingsOpen)}>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.61 3.51 6.95 1.89h2.1l.34 1.62.8.33 1.39-.9 1.48 1.48-.9 1.39.33.8 1.62.34v2.1l-1.62.34-.33.8.9 1.39-1.48 1.48-1.39-.9-.8.33-.34 1.62h-2.1l-.34-1.62-.8-.33-1.39.9-1.48-1.48.9-1.39-.33-.8-1.62-.34v-2.1l1.62-.34.33-.8-.9-1.39 1.48-1.48 1.39.9Z" /><circle cx="8" cy="8" r="2.1" /></svg>
   </button>
   <button class="ib" aria-pressed={modelUp} disabled={!project || bare || !(showGraphs || filled)}
     onclick={toggleModel} aria-label={modelUp ? "Hide the model" : "Show the model"}
-    title={`${modelUp ? "Hide" : "Show"} the model\n${mod}2`}
+    title={tip(`${modelUp ? "Hide" : "Show"} the model`, "model")}
     >{@render sideIcon(stacked ? "bottom" : "right", modelUp)}</button>
 </header>
 
@@ -2183,19 +2316,24 @@
       onnew={() => (newOpen = true)} onopen={open} onexample={openExample}
       onremove={removeRecent} />
   {:else}
-  <div class="app" class:stacked class:filled bind:this={appEl}>
+  <div class="work" class:filled>
+  {#if railed && !filled}<Rail groups={railGroups} />{/if}
+  <div class="app" class:stacked class:filled bind:this={appEl} bind:clientHeight={appHeight}>
     {#if showGraphs || bare}
-      <section class="graphs" aria-label="Graphs">
-        <div class="tabs" role="tablist" aria-label="Graphs">
+      <!-- a short window hides the pane it does not show and keeps it
+           mounted, as a maximised bottom panel does, so a switch back brings
+           the same view -->
+      <section class="graphs" class:gone={shortShows === "model"} aria-label="Graphs" style:--graphs-min="{stacked ? 0 : graphsMin}px">
+        {#if !railed}
+        <div class="tabs" role="tablist" aria-label="Graphs" tabindex="-1" onkeydown={tabListKey} use:iconsWhereTheyFit>
           {#each graphTabs as t (t.id)}
             <button class="tab" role="tab" aria-selected={graphTab === t.id} disabled={!project}
-              onclick={() => (graphTab = t.id)}>{t.label}</button>
+              tabindex={tabStop(graphTab, t.id, graphTabs[0].id)}
+              onclick={() => (graphTab = t.id)} title={withKey(`Show the ${t.label} graph`, placeKey(t.id))}><Icon name={t.id} />{t.label}</button>
           {/each}
-          {#if project}
-            <HelpBox entry={GRAPH_HELP[graphTab]} {docsUrl}
-              label="About the {GRAPH_TABS.find((t) => t.id === graphTab)?.label} graph" />
-          {/if}
+          {@render graphHelp()}
         </div>
+        {/if}
         <div class="pane">
           {#key opens}
           {#if graphTab === "pattern"}
@@ -2275,7 +2413,8 @@
     <!-- mounted while hidden, so hiding the model or choosing a workflow not
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
-      <section class="model" class:gone={(!showModel && !filled) || bare} aria-label="Model" bind:this={modelEl}
+      <section class="model" class:gone={(!showModel && !filled) || bare || shortShows === "graphs"} aria-label="Model"
+        bind:this={modelEl} style:--model-min-h="{modelMinHeight}px"
         bind:offsetWidth={modelShown} bind:offsetHeight={modelShownHeight}
         style:flex={!graphsUp ? "1 1 auto"
           : stacked ? (modelHeight === null ? null
@@ -2287,7 +2426,7 @@
                sash (WP-2123); each arrangement keeps its own size -->
           <Splitter size={stacked ? modelShownHeight : modelShown || modelWidth}
             grow={stacked ? "up" : "left"}
-            min={stacked ? FRAME_MIN_HEIGHT : modelMin}
+            min={stacked ? modelMinHeight : modelMin}
             keep={stacked ? FRAME_MIN_HEIGHT : graphsMin}
             extent={() => (stacked ? appEl?.clientHeight : appEl?.clientWidth) ?? 0}
             onsize={(size, done) => {
@@ -2318,7 +2457,7 @@
               {@const i = wfSteps.indexOf(s)}
               {#if k}<span class="ar" aria-hidden="true">›</span>{/if}
               <button class="step" aria-current={step === i ? "step" : undefined}
-                onclick={() => chooseStep(i)}><b>{k + 1}</b><span class="sname">{s.name}</span></button>
+                onclick={() => chooseStep(i)} title={`Go to step ${k + 1}, ${s.name}`}><b>{k + 1}</b><span class="sname">{s.name}</span></button>
             {/each}
             <span class="sright">
               {#if workflow(wf).loop}
@@ -2336,17 +2475,15 @@
               <p class="box">{wfSteps[step].body}</p>
             </div>
           {/if}
-        {:else}
-          <div class="tabs" role="tablist" aria-label="Model">
+        {:else if !railed}
+          <div class="tabs" role="tablist" aria-label="Model" tabindex="-1" onkeydown={tabListKey} use:iconsWhereTheyFit>
             {#each modelTabs as t (t.id)}
               <button class="tab" role="tab" aria-selected={modelTab === t.id} disabled={!project}
-                onclick={() => (modelTab = t.id)}>{t.label}{#if t.id === "agent" && agentSaid?.waiting.length}<span
+                tabindex={tabStop(modelTab, t.id, modelTabs[0].id)}
+                onclick={() => (modelTab = t.id)} title={withKey(`Show the ${t.label} tab`, placeKey(t.id))}><Icon name={t.id} />{t.label}{#if t.id === "agent" && agentSaid?.waiting.length}<span
                   class="count">{agentSaid.waiting.length}</span>{/if}</button>
             {/each}
-            {#if project}
-              <HelpBox entry={MODEL_HELP[modelTab]} {docsUrl}
-                label="About the {MODEL_TABS.find((t) => t.id === modelTab)?.label} tab" />
-            {/if}
+            {@render modelHelp()}
           </div>
         {/if}
         <!-- each pane is the project's, so another project's open starts each
@@ -2428,7 +2565,7 @@
           <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} {say} active={agentUp}
             compared={compared?.id ?? null} range={viewed}
             oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
-            onagent={(a) => (agentSaid = a)} onmoved={() => void structureMoved()} />
+            onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} onmoved={() => void structureMoved()} />
         </div>
         {/if}
         {/key}
@@ -2438,6 +2575,7 @@
             onrevert={revertPending} onrefine={() => refine()} />
         {/if}
       </section>
+  </div>
   </div>
 
   {/if}
@@ -2460,17 +2598,19 @@
       <!-- a double click on the row's empty part maximises too, as on a
            JetBrains tool window's header; a tab's own click only picks it -->
       <div class="tabs" role="tablist" tabindex="-1" aria-label="Console, history and report"
+        onkeydown={tabListKey}
         ondblclick={(e) => { if (e.target === e.currentTarget) toggleMaxed(); }}>
-        {#each bottomTabs as t (t.id)}
+        {#each bottomTabs as t, i (t.id)}
           <button class="tab" role="tab" aria-selected={bottomTab === t.id}
-            onclick={() => (bottomTab = t.id)}>{t.label}{#if t.id === "history" && historyCount != null}<span
+            tabindex={tabStop(bottomTab, t.id, bottomTabs[0].id)}
+            onclick={() => (bottomTab = t.id)} title={withKey(`Show the ${t.label} tab`, tabKeyText(i + 1, true))}>{t.label}{#if t.id === "history" && historyCount != null}<span
               class="count">{historyCount}</span>{/if}</button>
         {/each}
         <span class="hright">
         {#if bottomTab === "history"}
           <span class="segmented hview" role="group" aria-label="History view">
-            {#each [["graph", "Graph", "Draw the nodes as lanes"], ["table", "Table", "List the nodes with their numbers"]] as [id, label, tip] (id)}
-              <button class:on={historyView === id} aria-pressed={historyView === id} title={tip}
+            {#each [["graph", "Graph", "Draw the nodes as lanes"], ["table", "Table", "List the nodes with their numbers"]] as [id, label, words] (id)}
+              <button class:on={historyView === id} aria-pressed={historyView === id} title={words}
                 onclick={() => (historyView = id as "graph" | "table")}>{label}</button>
             {/each}
           </span>
@@ -2517,35 +2657,38 @@
 <footer class="statusbar">
   <button class="ib console" aria-pressed={project && showBottom} disabled={!project}
     onclick={toggleBottom} aria-label={showBottom ? "Hide the console" : "Show the console"}
-    title={toggleTitle(!!project, showBottom, mod)}
-    >{@render sideIcon("bottom", !!project && showBottom)}Console</button>
+    title={toggleTitle(!!project, showBottom)}><Icon name="console" /></button>
   <span class="run" class:bad={(lastShown && last?.failed) || (runText && ((watching && undoNote) || wentWrong(watch)))} role="status"
     title={[runSlot, lastShown ? last?.detail : ""].filter(Boolean).join("\n")}>{runSlot}</span>
   <!-- the slot is kept while no run is in flight, so Stop appearing moves nothing -->
   <span class="stopslot">
     <button class="ghost" class:gone={!running} disabled={!running} bind:this={stopButton}
-      onclick={watching ? askStop : stop} title={`Stop the run\n${mod}.`}>Stop</button>
+      onclick={watching ? askStop : stop} title={tip("Stop the run", "stop")}>Stop</button>
   </span>
   {#if project && stopped}
-    <button class="ib words lost" onclick={() => (inUse = { facts: stopped, stopped: true })}
+    <button class="ib words lost" onclick={() => (inUse = { facts: stopped, stopped: true })} title="See why the project is not being saved"
       >Not saving</button>
   {/if}
   {#if agentNote}
-    <button class="ib words offered" onclick={openAgent} title={`${agentNote}\nShow the Agent tab`}
+    <button class="ib words offered" onclick={() => (agentHidden ? agentPanel?.reveal(agentHidden) : openAgent())}
+      title={`${agentNote}\n${agentHidden ? "Show the proposal" : "Show the Agent tab"}`}
       ><span role="status">{agentNote}</span></button>
   {/if}
-  <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom}>
+  <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom} style:min-width={findingsRoom}>
     {#if reading}
       {#each reading.items as it (it.id)}
         <span class="ro" class:dropped={readoutDrops.has(it.id)} data-id={it.id}><span
           class="k">{it.label}</span><span class="v" class:left={it.left}
           style:min-width="{it.slot}ch">{it.value}</span></span>
       {/each}
-    {:else if findingsText}
+    {:else if findings}
+      <!-- a symbol and a count for each level, as VS Code's problems count, so
+           a narrow bar holds it whole; the words are its name and its tooltip -->
       <button class="ib words findings" aria-pressed={showBottom && bottomTab === "report"}
-        onclick={toggleReport}
-        title={showBottom && bottomTab === "report" ? "Hide the report" : "Show the report"}
-        >{findingsText}</button>
+        aria-label={findingsText} onclick={toggleReport}
+        title={`${findingsText}\n${showBottom && bottomTab === "report" ? "Hide the report" : "Show the report"}`}
+        >{#if findings.errors}<span class="level bad"><Icon name="error" /><b>{findings.errors}</b></span>{/if}{#if findings.warnings || !findings.errors}<span
+          class="level" class:warn={findings.warnings}><Icon name="warning" /><b>{findings.warnings}</b></span>{/if}</button>
     {/if}
   </span>
 </footer>
@@ -2596,6 +2739,7 @@
 {/if}
 
 <HelpPopover host={help} {corpus} />
+<Tooltip />
 
 <style>
   .topbar,
@@ -2645,8 +2789,16 @@
     flex-direction: column;
   }
 
+  /* the rail, while there is one, beside the panels */
+  .work {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+  }
+
   .app {
     flex: 1 1 auto;
+    min-width: 0;
     min-height: 0;
     display: flex;
   }
@@ -2658,7 +2810,8 @@
      it was last drawn. */
   .graphs {
     flex: 1 1 0;
-    min-width: min-content;
+    /* the strip's words, which its icons give way to (`lib/tabstrip.ts`) */
+    min-width: var(--graphs-min);
     display: flex;
     flex-direction: column;
     /* the page ground, as the prototype's columns: the plot is a panel-ground card on it */
@@ -2697,10 +2850,11 @@
 
   /* a stated minimum, since a column flex item's automatic one is its
      content's height, which let today's page's panel column take the whole
-     window (WP-2123): the tab strip, the action bar on two rows, and a row */
+     window (WP-2123): `MODEL_MIN_HEIGHT_BY_DENSITY` (`lib/resize.ts`), what
+     the Agent tab keeps whole. Under the two floors' sum one pane shows */
   .app.stacked > .model {
     flex: 0 0 50%;
-    min-height: calc(var(--tab-h) + 2 * var(--actions-h) + var(--row-h));
+    min-height: var(--model-min-h);
   }
 
   .app.stacked > .graphs + .model {
@@ -2708,10 +2862,16 @@
     border-top: 1px solid var(--line);
   }
 
+  /* the graphs a short window hides stay mounted, and the model under the top
+     bar draws no second rule */
+  .app.stacked > .graphs.gone + .model {
+    border-top: 0;
+  }
+
   /* under a maximised bottom panel only the action bar is left, at the
      window's foot, where it stands while the panel is hidden. The rest stays
      mounted, so a restore brings back the same view */
-  .app.filled {
+  .work.filled {
     order: 1;
     flex: none;
   }
@@ -2794,9 +2954,10 @@
     color: var(--muted);
   }
 
-  /* at most half the bar: the readout on the right keeps its room */
+  /* at most half the bar: the readout on the right keeps its room. It shortens
+     before the agent's words do, which wait on the person (WP-2410) */
   .run {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     min-width: 0;
     max-width: 50%;
     overflow: hidden;
@@ -2889,8 +3050,31 @@
   }
 
   .console {
-    gap: 6px;
-    padding: 0 6px;
-    width: auto;
+    flex: none;
+  }
+
+  .findings {
+    gap: 8px;
+  }
+
+  .level {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+  }
+
+  .level b {
+    color: var(--fg);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .level.bad {
+    color: var(--bad);
+  }
+
+  .level.warn {
+    color: var(--warn);
   }
 </style>

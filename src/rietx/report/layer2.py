@@ -32,12 +32,15 @@ this module made either.
 from __future__ import annotations
 
 import math
+from typing import get_args
 
 import numpy as np
 
+from .._nearmiss import check_choice
 from .._writer import ProjectInUseError
 from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coefficient
 from ..schemas.common import Diagnostic
+from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
 from .schemas import (
     BACKGROUND_ABSORPTION_NOTABLE,
@@ -115,6 +118,14 @@ _POSITION_ACTIONS_BY_GEOMETRY: dict[str, dict[str, tuple[ActionKind, str]]] = {
     },
 }
 
+#: a suggested path → the path whose freedom vetoes it (:func:`apply_strategy_
+#: veto`).  One direction only: the ruling holds the zero where the
+#: displacement is freed; whether a plan that frees the zero gains the
+#: displacement is #1409 item 8, unruled.
+_NOT_FREED_BESIDE: dict[str, str] = {
+    "instrument.zero_shift": "instrument.geometry.sample_displacement",
+}
+
 #: the map a caller with no geometry in hand gets — the Bragg-Brentano one,
 #: which is what every caller got before the keying existed
 _POSITION_ACTIONS = _POSITION_ACTIONS_BY_GEOMETRY["bragg_brentano"]
@@ -133,6 +144,17 @@ _WIDTH_ACTIONS: dict[str, tuple[ActionKind, str]] = {
 #: trend still standing at 7σ).
 _INSTRUMENT_WIDTH_PATHS = ["instrument.profile.u", "instrument.profile.v",
                            "instrument.profile.w"]
+
+
+def _shift_alternatives(geometry: str | None) -> list[ActionKind]:
+    """The calibration errors a wrong cell could be mistaken for, per geometry.
+
+    Every row of :data:`_POSITION_ACTIONS_BY_GEOMETRY` but the cell's, so a
+    geometry is never offered an aberration it does not model (WP-2004).
+    ``None`` keeps the Bragg-Brentano map, as in :func:`suggest_actions`.
+    """
+    rows = _POSITION_ACTIONS_BY_GEOMETRY.get(geometry or "", _POSITION_ACTIONS)
+    return [kind for kind, _path in rows.values() if kind != "refine_cell"]
 
 #: an unmatched observed peak this strong is worth proposing a phase for
 IMPURITY_SIGMA = 8.0
@@ -580,7 +602,8 @@ def _trend_actions(trend: TrendAnalysis,
 
 def layer0_actions(unmatched: list[UnmatchedPeak],
                    attributions: list[RegionAttribution] | None = None,
-                   *, ticks: list[float] | None = None
+                   *, ticks: list[float] | None = None,
+                   geometry: str | None = None
                    ) -> list[SuggestedAction]:
     """Actions justified by **model-free** evidence alone.
 
@@ -620,6 +643,8 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
     :data:`IMPURITY_SHIFT_CAP` with ``reindex_or_recheck_cell`` first among
     the alternatives: on that evidence a phantom phase is the less likely
     reading (the confident-wrong-singleton rule applied to impurity calls).
+    ``geometry`` picks the calibration errors listed after it
+    (:func:`_shift_alternatives`).
     """
     atts = attributions or []
     shifted_regions = [
@@ -708,8 +733,8 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
                    f"zero/displacement error displaces every line and "
                    f"manufactures exactly this signature, so re-check the "
                    f"cell before adding a phase" + flank_note),
-        alternatives=["reindex_or_recheck_cell", "refine_zero_shift",
-                      "refine_sample_displacement"],
+        alternatives=["reindex_or_recheck_cell",
+                      *_shift_alternatives(geometry)],
         two_theta_range=(worst.two_theta, worst.two_theta))]
 
 
@@ -969,8 +994,8 @@ def note_background_crosstalk(actions: list[SuggestedAction], background
     return actions
 
 
-def reindex_action(attributions: list[RegionAttribution]
-                   ) -> SuggestedAction | None:
+def reindex_action(attributions: list[RegionAttribution],
+                   *, geometry: str | None = None) -> SuggestedAction | None:
     """The position-family pointer, emitted on widespread validity failure.
 
     One emitter for both branches (WP-1054): before it, the condition lived in
@@ -993,7 +1018,8 @@ def reindex_action(attributions: list[RegionAttribution]
     saturates (measured: 0.03° fitted where the true displacement is 0.18°).
     And the same signature is produced by a wrong cell *and* by a gross
     zero/displacement error, so the action carries the whole family — the
-    calibration candidates ride in ``alternatives`` and the rationale says the
+    calibration candidates of ``geometry`` ride in ``alternatives``
+    (:func:`_shift_alternatives`) and the rationale says the
     data has not chosen.  Re-indexing is still the safe *first* member:
     ``index_pattern`` searches under its own shift allowance
     (``INDEX_SHIFT_ALLOWANCE``), so a calibration offset does not poison it.
@@ -1029,7 +1055,7 @@ def reindex_action(attributions: list[RegionAttribution]
             f"read best_or_none() — it returns None rather than a cell "
             f"whenever the evidence does not choose one (the agent skill §7d)"),
         parameter_paths=["phases.*.cell.*"],
-        alternatives=["refine_zero_shift", "refine_sample_displacement"])
+        alternatives=_shift_alternatives(geometry))
 
 
 def cap_texture_crosstalk(actions: list[SuggestedAction],
@@ -1122,7 +1148,9 @@ def suggest_actions(attributions: list[RegionAttribution],
                     ticks: list[float] | None = None,
                     geometry: str | None = None,
                     wavelength: float | None = None,
-                    axial_off: bool = False) -> list[SuggestedAction]:
+                    axial_off: bool = False,
+                    capillary_offsets_held: bool = False
+                    ) -> list[SuggestedAction]:
     """Build the typed action list from Layers 0-1.
 
     ``geometry`` picks the position-action map (:data:`_POSITION_ACTIONS_BY_
@@ -1143,6 +1171,11 @@ def suggest_actions(attributions: list[RegionAttribution],
     (:func:`.layer1.nominal_axial_columns`, WP-2054).  Only a positive one then
     counts, since a negative one asks for less asymmetry than a model that
     draws none, and the rationale says the apertures are 0.
+
+    ``capillary_offsets_held`` says the capillary states no goniometer radius,
+    so its two offsets are locked.  The offset is still a possible cause and
+    one stated number opens it, so the action stands and its rationale names
+    the field (WP-2004).
     """
     actions: list[SuggestedAction] = []
     by_obs = {t.observable: t for t in trends}
@@ -1151,6 +1184,13 @@ def suggest_actions(attributions: list[RegionAttribution],
 
     if "position" in by_obs:
         actions += _trend_actions(by_obs["position"], position_actions, "deg")
+        if capillary_offsets_held:
+            for action in actions:
+                if action.kind in ("refine_capillary_offset_along_beam",
+                                   "refine_capillary_offset_across_beam"):
+                    action.rationale += (
+                        "; held until instrument.geometry.goniometer_radius_mm "
+                        "is set, so set it if you know the diffractometer's")
     if "width" in by_obs:
         width_actions = _trend_actions(by_obs["width"], _WIDTH_ACTIONS, "deg",
                                        wavelength=wavelength)
@@ -1213,13 +1253,14 @@ def suggest_actions(attributions: list[RegionAttribution],
             two_theta_range=(min(a.two_theta_lo for a in low),
                              max(a.two_theta_hi for a in low))))
 
-    actions += layer0_actions(unmatched, attributions, ticks=ticks)
+    actions += layer0_actions(unmatched, attributions, ticks=ticks,
+                              geometry=geometry)
 
     # regions that failed the validity radius: the model is far enough off that
     # linearising is wrong — say so instead of proposing a small correction.
     # One emitter with the abstained branch (WP-1054; the shared condition and
     # its history are in reindex_action's docstring).
-    reindex = reindex_action(attributions)
+    reindex = reindex_action(attributions, geometry=geometry)
     if reindex is not None:
         actions.append(reindex)
 
@@ -1228,7 +1269,8 @@ def suggest_actions(attributions: list[RegionAttribution],
 
 
 def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
-                        free_paths: list[str] | None = None
+                        free_paths: list[str] | None = None,
+                        geometry: str | None = None
                         ) -> list[SuggestedAction]:
     """Mark actions the staged plan already covers.  **The engine wins.**
 
@@ -1238,8 +1280,26 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     *why* the engine thinks the misfit is explained.  A path the plan frees
     and a ``turn_off`` then fixes (WP-2208) is not refined by it: the last
     stage glob to match decides, the order ``staged.fixed_at_end`` reads.
+
+    A third veto keeps a suggestion from freeing what the plan's own choice
+    rules out (#1405's review): the zero shift is not freed beside a specimen
+    displacement this refinement frees.  On Bragg-Brentano a constant zero
+    shift and the displacement's cos θ shift are near-degenerate (Rowles
+    2021; McCusker et al. 1999, the comment on ``_GEOMETRY_SWAPS``), so the
+    zero stays at the instrument's value; a zero that is wrong is calibrated
+    on a standard (``lab_calibrate``), not freed beside the displacement on
+    the sample.  ``geometry`` is the declared ``Geometry.kind``;
+    a plan's glob counts only on ``bragg_brentano``, the one geometry whose
+    table can free the displacement, while ``free_paths`` is the table's
+    own answer and needs no geometry.  A ``geometry`` that is no
+    ``Geometry.kind`` is refused before any work, since a misspelt one would
+    leave the plan's glob unread in silence.
     """
     import fnmatch
+
+    if geometry is not None:
+        check_choice("geometry", geometry,
+                     get_args(Geometry.model_fields["kind"].annotation))
 
     stages = list(getattr(plan, "stages", []))
     free = set(free_paths or [])
@@ -1257,6 +1317,9 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 last = False
         return last
 
+    def frees(path: str) -> bool:
+        return path in free or (geometry == "bragg_brentano" and planned(path))
+
     for action in actions:
         for path in action.parameter_paths:
             if planned(path):
@@ -1264,6 +1327,16 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 break
             if any(fnmatch.fnmatchcase(f, path) for f in free):
                 action.vetoed_by = f"already free in this refinement ({path})"
+                break
+            partner = _NOT_FREED_BESIDE.get(path)
+            if partner is not None and frees(partner):
+                action.vetoed_by = (
+                    f"not freed beside {partner}, which this refinement "
+                    "frees: on Bragg-Brentano a constant zero shift and the "
+                    "displacement's cos θ shift are near-degenerate, so the "
+                    "zero stays at the instrument's value; if that value is "
+                    "wrong, calibrate it on a standard (the lab_calibrate "
+                    "plan)")
                 break
     return actions
 
