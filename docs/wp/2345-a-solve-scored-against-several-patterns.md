@@ -55,7 +55,11 @@ a light atom one probe barely sees).
 **Prior art.** FOX solved PbSO₄ by a multi-pattern global optimisation,
 X-ray plus neutron, its cost combining each pattern's own cost
 (Favre-Nicolin & Černý 2002, *J. Appl. Cryst.* 35, 734, § 5.1 and Table 1).
-FOX is GPL: concepts only. Other programs not surveyed yet.
+FOX is GPL: concepts only. Surveyed 2026-12-22, `docs/practice.md` § Several
+patterns in one structure-solution search: FOX and TOPAS both add one cost per
+pattern and ship no balancing rule, and TOPAS's own tutorial leans on one
+pattern by a factor the user types after reading each pattern's Rwp. That is
+the shape settled above. The 2002 paper itself is not held and was not read.
 
 ### Inherited
 
@@ -68,7 +72,7 @@ FOX is GPL: concepts only. Other programs not surveyed yet.
 
 ## Tasks
 
-- [ ] Practice survey: how FOX, TOPAS and the literature weigh several
+- [x] Practice survey: how FOX, TOPAS and the literature weigh several
       patterns in a global search; into `docs/practice.md`
 - [ ] The joint search problem: several (cost, instrument) terms on one
       search space, J_data the σ-weighted sum, `weights=` default 1, each
