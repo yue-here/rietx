@@ -104,7 +104,7 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
     plate), which PR #2192 built for the `.prm` and main uses for the `.instprm`. The
     217.5 mm against 200 mm radius question goes with it. The options he passed over: always
     a capillary, as main reads a `.prm`; GSAS-II's rule; a refusal until the caller names a
-    geometry. Nothing is built. The task is the last box of § Tasks.
+    geometry. Built 2026-12-22 in PR #2192, the last box of § Tasks.
   - **Item 2, option (b): the 2026-11-28 ruling is narrowed.** As the brief put it: "A PR
     may settle a refusal itself when main could not read that file before, and when the
     error names the fix. A blind check is still required." Three things still go to
@@ -114,7 +114,7 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
   - **Item 2's three cases.** Two are settled by Claude under this ruling: the `.pcr`
     fields (WP-2058) and the square NeXus block (WP-2394). Both are refused, and a blind
     check on 2026-12-22 picked the same.
-  - **The third case is not settled: a recipe stating a number of background terms, no
+  - **The third case, settled and built 2026-12-22 (§ Rulings 21): a recipe stating a number of background terms, no
     coefficients and no refine flag.** The brief leaned to a refusal, and the shift lead
     asked for one. The blind check picked the other way and found a fact the brief left
     out. Main reads such a recipe today (`io/recipe.py`, `_read_background`), so under the
@@ -122,10 +122,9 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
     with a warning. The message would say the background is held at zero, that the scale and
     Biso absorb any real background, and that stating the coefficients or setting the refine
     flag fixes it. Its grounds: GSAS-II holds zero here too, zero is right for a
-    background-subtracted pattern, and a changed level is Claude's to settle. PR #2192 keeps
-    its info note until one of the two is chosen. The checker also found `help.py`'s
-    `RECIPE_BACKGROUND_RESEEDED` entry wrong for this shape: it says the terms "start at
-    zero and refine".
+    background-subtracted pattern, and a changed level is Claude's to settle. The checker also
+    found `help.py`'s `RECIPE_BACKGROUND_RESEEDED` entry wrong for this shape: it said the
+    terms "start at zero and refine". The held shape now has its own code and entry.
 
 ## Non-goals
 
@@ -174,13 +173,15 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [x] Skill: `references/diagnostics-projects.md` and the io rows of `diagnostics.md`
       checked against the table; none expected to move. (2026-11-17: no level, message or
       suggestion changed, so no skill row moves.)
-- [ ] A GSAS `.prm`, and a GSAS-II `.instprm` with no `Diff-type`, read as
+- [x] A GSAS `.prm`, and a GSAS-II `.instprm` with no `Diff-type`, read as
       `Geometry.kind = "unstated"` (ruled by Yue 2026-12-22, § Inherited). The `.prm` half
       changes PR #2192. The `.instprm` half changes main's reader
       (`io/instrument_profile.py`). Each reader's own `…_GEOMETRY_ASSUMED` code then has
       nothing to say beside the fit's `GEOMETRY_UNSTATED`, so its row, help entry and skill
       row are re-judged. The two writers' readback checks and the GUI's import form follow.
-      Release note: what a caller receives changes.
+      Release note: what a caller receives changes. (2026-12-22, PR #2192: both codes gone.
+      The import form reads rietx's own profile file alone, so a test pins that a profile
+      saved from a `.prm` imports as unstated, and no GUI code changed.)
 
 ## Acceptance
 
@@ -276,9 +277,9 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     stays at tier 3 with the case named. **Settled by Claude 2026-11-22, checked blind:** proposal as written: the measurement decides. **Measured 2026-12-12: answer-invariant.** FAP (GSAS's LabData tutorial through `to_structure`), from 1e-6, 1e-3, `seed_phase_scales`' 1.5e-3 and 1.0, under the GSAS protocol plan and the default plan: every answer agrees with the 1e-3 one to 4e-8 esd, and Rwp to six figures (`.venv [dev]`, darwin/arm64). Both codes now tier `invariant`; `tests/test_acceptance_fap.py::test_the_readers_scale_start_is_answer_invariant` pins it (slow). One family, one phase: a multi-phase file is the case not measured.
 21. `RECIPE_BACKGROUND_RESEEDED`: compare GSAS-II 5.8.4's Chebyshev basis with rietx's. If
     they are equal, carry the coefficients (tier 1). If not, refuse a held background
-    rather than zero it. **Settled by Claude 2026-11-22, checked blind:** proposal as written, with one addition: compare the bases first. If equal, carry (tier 1). If not, the refuse-or-reseed choice comes back to the maintainer before it is built, since a reader's refuse-versus-repair form is his (reversal of 2026-11-21). **Compared and built 2026-12-12**: equal. PowderLine writes GSAS-II's `chebyschev-1` (both `dummy.lst` files), T_n over x mapped from the first to the last fitted channel, which is `chebyshev_design_matrix`'s basis. The one difference is the range: GSAS-II keeps `x[searchsorted(x, lo) : searchsorted(x, hi) + 1]`, one channel past 15°, so the same coefficients differ by 0.033 counts on a 61-71 count background (5e-4 relative). An affine change of domain leaves a Chebyshev series the same polynomial, so `_carry_chebyshev` restates the coefficients exactly (`Chebyshev.convert`), and the carried curve matches GSAS-II's own `y_bkg` column to 0.0056 counts, the printed coefficients' rounding. `RECIPE_BACKGROUND_RESEEDED` now fires only for a recipe stating a count and no coefficients, tier 1. Settled by Claude that this is "equal": the basis is identical and the range difference is removed exactly, so no refuse-or-reseed choice arises.
+    rather than zero it. **Settled by Claude 2026-11-22, checked blind:** proposal as written, with one addition: compare the bases first. If equal, carry (tier 1). If not, the refuse-or-reseed choice comes back to the maintainer before it is built, since a reader's refuse-versus-repair form is his (reversal of 2026-11-21). **Compared and built 2026-12-12**: equal. PowderLine writes GSAS-II's `chebyschev-1` (both `dummy.lst` files), T_n over x mapped from the first to the last fitted channel, which is `chebyshev_design_matrix`'s basis. The one difference is the range: GSAS-II keeps `x[searchsorted(x, lo) : searchsorted(x, hi) + 1]`, one channel past 15°, so the same coefficients differ by 0.033 counts on a 61-71 count background (5e-4 relative). An affine change of domain leaves a Chebyshev series the same polynomial, so `_carry_chebyshev` restates the coefficients exactly (`Chebyshev.convert`), and the carried curve matches GSAS-II's own `y_bkg` column to 0.0056 counts, the printed coefficients' rounding. `RECIPE_BACKGROUND_RESEEDED` now fires only for a recipe stating a count and no coefficients, tier 1. Settled by Claude that this is "equal": the basis is identical and the range difference is removed exactly, so no refuse-or-reseed choice arises. **The held shape, settled by Claude 2026-12-22** on a blind check's pick: a recipe stating a count, no coefficients and no refinement stays readable and warns `RECIPE_BACKGROUND_HELD_AT_ZERO` that the scale and Biso absorb any real background. Grounds: main reads such a file, zero is right for a background-subtracted pattern, and a level is Claude's to settle. The alternative was a refusal, which is Yue's to give for a file main reads.
 22. `GSAS_PRM_GEOMETRY_ASSUMED`: adopt GSAS-II's rule (one wavelength is Debye-Scherrer, a
-    doublet is Bragg-Brentano) at tier 2, keeping the warning. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: GSAS-II's own rule (tier 2). **Built 2026-12-12**: GSAS-II 5.8.4 applies it to a `.prm` at `GSASIIfiles.py:252-261`; a doublet takes `BRAGG_BRENTANO_RADIUS_MM`, since the geometry needs a radius and the file states none. **Waits on Yue** (PR #2192, Decision 1): the radius, 217.5 mm against GSAS-II's own 200.0, and the rule against `kind="unstated"`.
+    doublet is Bragg-Brentano) at tier 2, keeping the warning. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: GSAS-II's own rule (tier 2). **Built 2026-12-12**: GSAS-II 5.8.4 applies it to a `.prm` at `GSASIIfiles.py:252-261`; a doublet takes `BRAGG_BRENTANO_RADIUS_MM`, since the geometry needs a radius and the file states none. **Superseded by Yue, 2026-12-22** (§ Inherited): the geometry reads as `unstated` whatever the wavelength count, for a `.prm` and for a `.instprm` with no `Diff-type`. Built the same day: both readers' `…_GEOMETRY_ASSUMED` codes are gone, since the fit's `GEOMETRY_UNSTATED` says it and names the fix. The question of a 217.5 or a 200.0 mm radius is gone with the rule.
 
 **Ruled by Yue, 2026-11-21.** 23. The two reader picks where careful refiners differ (the
 brief is in the 2026-11-21 handover entry).

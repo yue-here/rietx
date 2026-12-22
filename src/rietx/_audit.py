@@ -1362,8 +1362,9 @@ ROWS: tuple[Row, ...] = (
     Row("GEOMETRY_UNSTATED", "code", tier=3, ambiguity=3,
         evidence=("warning; fires on every fit whose Geometry.kind is 'unstated', the default "
                   "of a hand-built Geometry (WP-2015) and what a .prm, or a .instprm with no "
-                  "Diff-type, reads as (ruled 2026-12-22, WP-2006). Under it no displacement, transparency, "
-                  "capillary offset or absorption is applied or freed, and on a Bragg-Brentano "
+                  "Diff-type, reads as (ruled 2026-12-22, WP-2006). Under it no displacement, "
+                  "transparency, capillary offset or absorption is applied or freed, and on a "
+                  "Bragg-Brentano "
                   "pattern a displacement fitted as a zero leaves a tan-theta remainder the "
                   "cell absorbs (measured, WP-2015: NIST SRM 660c's cell 70 ppm above its reference "
                   "with the displacement held, 12 ppm below with it freed in place of the zero; issue #1233). TOPAS applies "
@@ -2755,7 +2756,7 @@ ROWS: tuple[Row, ...] = (
         responds=("hold an ADP or scale back as less certain while the background peak is "
                   "as wide as the fitted range; use the peak or extra Chebyshev terms, "
                   "not both")),
-    Row("RECIPE_BACKGROUND_HELD_AT_ZERO", "code", tier=2, ambiguity=3,
+    Row("RECIPE_BACKGROUND_HELD_AT_ZERO", "code", tier=1, ambiguity=3,
         evidence=('read the site at io.recipe._read_background: fires only for a recipe stating a '
                   'Chebyshev term count, no coefficients and no refinement '
                   '(tests/test_recipe.py::'
@@ -2764,8 +2765,9 @@ ROWS: tuple[Row, ...] = (
                   '(GSASIIscriptable.py:4148-4156, 5.8.4). A real background left out is taken up '
                   'by the scale and the ADPs, the coupling WP-1055 measured from the other side. '
                   'The alternative, a refusal, would reject a file main read before 1.15'),
-        grounds=("Whether the pattern's background was already subtracted is a fact outside the "
-                 'file, so the recipe is read as it stands and the cost is stated.'),
+        grounds=("That nothing supplies a background is exact. Whether the pattern's background "
+                 'was already subtracted is a fact outside the file, so the recipe is read as it '
+                 'stands and the cost is stated.'),
         response='warning',
         responds=('state the coefficients or refine the background before quoting a fraction, an '
                   'ADP or an occupancy, unless the background was already subtracted')),
