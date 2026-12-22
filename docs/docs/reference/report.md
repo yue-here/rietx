@@ -40,10 +40,10 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 |---|---|---|
 | `FitReport.thresholds_version` | the version of the gate thresholds | always |
 | `FitReport.rwp`, `FitReport.gof` | the result's Rwp and goodness of fit | always |
-| `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always |
-| `FitReport.unmatched` | residual peaks no calculated reflection explains, and calculated reflections with too little intensity under them | always |
+| `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always; `regions` is empty on a time-of-flight bank |
+| `FitReport.unmatched` | residual peaks no calculated reflection explains, and calculated reflections with too little intensity under them | always; empty on a time-of-flight bank |
 | `FitReport.tof_regions`, `FitReport.tof_unmatched` | the same two lists on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan, and on a bank report built without the compiled model |
-| `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always |
+| `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always; empty on a time-of-flight bank |
 | `FitReport.summary` | the report as prose, one sentence a line | always |
 | `FitReport.background` | a `BackgroundEvidence` ([Report evidence](report-evidence.md#background)) | `None` when the result carries no background curve |
 | `FitReport.identifiability` | an `IdentifiabilityEvidence` ([Report evidence](report-evidence.md#esds-and-identifiability)) | `None` only for a result with no channels |
@@ -137,13 +137,15 @@ It finds residual peaks, walks the flanks and writes the summary by the method i
 A residual peak counts as matched when a reflection of the model lies near it, whether or not that reflection has calculated intensity, as on a scan.
 Near means within {{ VALIDITY_RADIUS_FWHM }} times the reflection's drawn FWHM, measured from the top of its drawn profile, or half a channel where that is wider.
 It is the radius the satellite search matches within: a bank's widths grow with the flight time, so no fixed window in µs fits it.
-Two lines or residual peaks more than 20 channels apart start separate regions, and the channels an excluded range leaves out count.
+A region reaches 10 channels past a line or residual peak, and two of them no more than 20 channels apart share one region.
+The channels inside an excluded range count towards the 20.
 A region can be narrower than one line on a fine grid, and the line's flanks then lie outside it.
-The off-region numbers of `BackgroundEvidence` count those flanks with the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
+The off-region numbers of `BackgroundEvidence` then hold both those flanks and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
 `FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.
 
-The radius is read off the compiled model, so `Refinement.report()` fills both lists, and `build_report(result)` without `model=` leaves them empty.
-`FitReport.abstained_reason` tells the two apart: it is set on every bank, and it names `Refinement.report()` when the lists were not filled, and Layers 1 and 2 alone when they were.
+The radius is read off the compiled model, so `Refinement.report()` fills both lists, and `build_report(result)` without `model=` and `values=` leaves them empty.
+An empty list then means "not computed", not "nothing unmatched", and `FitReport.abstained_reason` tells the two apart.
+It is set on every bank report: it names `Refinement.report()` as the call to make when the lists were not filled, and says only that Layer 1 and Layer 2 did not run when they were.
 
 | Field | Is |
 |---|---|

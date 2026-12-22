@@ -337,8 +337,9 @@ def background_clause(bg: BackgroundEvidence, *,
     if too_stiff(bg):
         where, reading = (
             ("Outside the regions",
-             "On a bank a region is 20 channels, so this is the flanks of "
-             "lines wider than that, misfit between the lines, or both.")
+             "On a bank a region reaches 10 channels past a line, so this "
+             "can be the flanks of wider lines, a misfit background, or "
+             "both.")
             if tof else ("Between the peak regions",
                          "No region entry covers this misfit."))
         parts.append(

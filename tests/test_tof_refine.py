@@ -1191,7 +1191,7 @@ def test_a_banks_report_does_not_call_a_lines_flanks_background(
     assert report.background.off_region_chi2_reduced > 1.5
     assert "Between the peak regions" not in report.summary
     assert "Outside the regions the residual is systematic" in report.summary
-    assert "the flanks of lines wider than that" in report.summary
+    assert "the flanks of wider lines, a misfit background, or both" in report.summary
     # a scan's sentence is as it was
     assert background_clause(report.background).startswith(
         "Between the peak regions the residual is systematic")
