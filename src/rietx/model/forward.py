@@ -1073,8 +1073,8 @@ def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
 
 
 def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
-                   resid: np.ndarray, sigma: np.ndarray, weighted: np.ndarray,
-                   sizes: list[int]) -> np.ndarray:
+                   resid: np.ndarray, sigma: np.ndarray, weighted: np.ndarray
+                   ) -> np.ndarray:
     """Pawley's answer for the intensities centred off the data, the rest held
     (WP-2228): ``x`` with its ``off`` entries replaced.
 
@@ -1088,9 +1088,9 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     background leaves there, clipped noise included, and the tails of the
     reflections further out that nothing models.  On issue #440's
     fluorapatite ramp at pattern 2, (5 -2 4) is centred 0.05° past the last
-    channel and its window holds 46 channels.  Partitioned, it took 122,
-    where this step gives 29, and the default Le Bail cell landed 6.5 and
-    8.7 esd off (a and c), ``converged``; with this step 0.30 and 0.20 esd.
+    channel and its window holds 47 channels.  Partitioned, it took 135,
+    where this step gives 29, and the default Le Bail cell landed 6.8 and
+    9.2 esd off (a and c), ``converged``; with this step 0.29 and 0.19 esd.
     With those windows widened to 1e-3 of the area (built and dropped,
     WP-2228), 11-BM NAC's (10 2 2), cut at 24°, reached 3.6e4 against a
     median of 60.  A ridge added to the partition's own objective did not
@@ -1104,8 +1104,15 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     the weighted residual (y_obs − background − the other reflections)/σ,
     plus the off-data ridge √λ/s·I_k that
     :meth:`CompiledModel.build_pawley_restraint` adds (WP-1459), λ and s's
-    floor its constants and s the phase's largest on-data intensity in
-    ``x``.  Intensities are bounded below by zero, as Pawley's are, and
+    floor its constants.  Here s is the *pattern's* largest on-data intensity
+    in ``x``, where Pawley's is the phase's own.  A phase whose strongest line
+    sits just past the range end leaves only weak lines to set its own width,
+    and the ridge then holds the strong line's tail far under the data: on a
+    synthetic three-phase pattern cut 0.15° below fluorite (2 2 0), the
+    phase's width put fluorite's Le Bail cell 28 esd (2460 ppm) off, and the
+    pattern's 1.3 esd.  With no ridge at all the tail of a purely Gaussian
+    peak, whose column can be 1e-47, took up to 1e10 and moved the ramp's cell
+    by up to 2.7 esd.  Intensities are bounded below by zero, as Pawley's are, and
     solved by NNLS (Lawson & Hanson 1974, *Solving Least Squares
     Problems*, ch. 23).  A point without a positive σ adds no row.  A
     reflection whose window holds no channel has its ridge row alone, so it
@@ -1114,7 +1121,7 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     Pawley merges a lattice-coincident group into one column and ridges it
     once.  Such a group's sum is ridged with λ/n, n its size, and NNLS splits
     it by its columns rather than by multiplicity; λ from 0.1 to 10 moved
-    the fluorapatite ramp's cell by at most 0.01 esd.  No
+    the fluorapatite ramp's cell by at most 0.01 esd (2026-11-29).  No
     program restrains such an intensity (``docs/practice.md`` § A
     reflection centred past the range end).
 
@@ -1133,13 +1140,9 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     rest = np.where(off, 0.0, x)
     r = (resid - a @ rest)[rows] / sigma[rows]
     m = sub[rows].toarray() / sigma[rows, None]
-    bounds = np.cumsum([0, *sizes])
-    scale = np.empty(cols.size)
-    for lo, hi in zip(bounds[:-1], bounds[1:], strict=True):
-        on = x[lo:hi][~off[lo:hi]]
-        s = max(float(on.max()) if on.size else 0.0, PAWLEY_OFF_DATA_SCALE_FLOOR)
-        scale[(cols >= lo) & (cols < hi)] = s
-    ridge = np.diag(np.sqrt(PAWLEY_OFF_DATA_LAMBDA) / scale)
+    on = x[~off]
+    s = max(float(on.max()) if on.size else 0.0, PAWLEY_OFF_DATA_SCALE_FLOOR)
+    ridge = np.sqrt(PAWLEY_OFF_DATA_LAMBDA) / s * np.eye(cols.size)
     lhs, rhs = np.vstack([m, ridge]), np.concatenate([r, np.zeros(cols.size)])
     try:
         sol, _ = nnls(lhs, rhs)
@@ -5121,7 +5124,7 @@ class CompiledModel:
             resid = np.asarray(rest, dtype=np.float64)
 
             def step_off(v: np.ndarray) -> np.ndarray:
-                return _off_data_step(v, off, amat, resid, sigma, weighted, sizes)
+                return _off_data_step(v, off, amat, resid, sigma, weighted)
 
         def cycle(x: np.ndarray) -> tuple[np.ndarray, float]:
             """One partition: the new intensities and the share of the Bragg

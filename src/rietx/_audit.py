@@ -2188,7 +2188,7 @@ ROWS: tuple[Row, ...] = (
                   "fitted data meets the data through a tail at most, so its intensity is a "
                   "least-squares fit of that tail with Pawley's off-data ridge "
                   "(model.forward._off_data_step, WP-2228); fires exactly when such "
-                  "reflections exist; the ridge's constants (PAWLEY_OVERLAP_LAMBDA, "
+                  "reflections exist; the ridge's constants (PAWLEY_OFF_DATA_LAMBDA, "
                   "PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3, extended to this step under the "
                   "maintainer's ruling of 2026-11-29) carry the step's tier and approval, as "
                   "they do for the Pawley twin; they shape the value and decide nothing here"),
@@ -6520,7 +6520,16 @@ ROWS: tuple[Row, ...] = (
                   "strongest line ridges it 24-500 esd low, with or without a tail, where the "
                   "same line with no ridge stays within 1.2 esd; a line whose phase keeps its "
                   "strongest line on the data stays within 1.3 esd.  Filed to WP-2228.  "
-                  "Data status: development data"),
+                  "The Le Bail off-data step (WP-2228) reads this weight too, over the "
+                  "pattern's largest on-data intensity where the Pawley rows take the "
+                  "phase's.  On that failing case, cut 0.15 deg below fluorite (2 2 0), "
+                  "fluorite's Le Bail cell is 28 esd (2458 ppm) off at the phase's width, "
+                  "1.3 esd at the pattern's, 1.3 esd at weight 0 and 1.6 esd with no step; "
+                  "Pawley's is 42 esd (3787 ppm) off, and 1.6 esd at the pattern's width.  "
+                  "Weight 0 fails on Gaussian peaks: over 34 range ends of a synthetic FAP "
+                  "pattern an off-data Le Bail intensity reached 1.4e10 and ten cells moved "
+                  "1.5-2.7 esd, where weight 1 keeps every one within 1.0 (WP-2228, "
+                  "2026-12-22).  Data status: development data"),
         grounds=("The ridge acts only on intensities the data barely reach and is named on the "
                  "result (PAWLEY_OFF_DATA_RIDGED); no surveyed program has one, and GSAS-II's "
                  "help says not to refine reflections outside the limits, so the ridge is "

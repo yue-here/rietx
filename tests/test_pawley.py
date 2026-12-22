@@ -889,10 +889,10 @@ def test_lebail_cell_is_right_with_a_reflection_past_the_range_end():
     """WP-2228 (issue #440's ramp): the default Le Bail fit of pattern 2 from
     the CIF cell, which starts 0.067 % off.  (5 -2 4) is centred 0.05° past
     the last channel and (6 0 2) 0.45°, whose window holds no channel.
-    Partitioned, (5 -2 4) took (6 0 2)'s unmodelled tail, 122 against the
-    29 the off-data step gives, and the cell followed it: a and c 6.5 and
-    8.7 esd from the truth at Rwp 0.056, ``converged``.  With the step 0.30
-    and 0.20 esd at Rwp 0.042 (macOS arm64, 2026-11-29)."""
+    Partitioned, (5 -2 4) took (6 0 2)'s unmodelled tail, 135 against the
+    29 the off-data step gives, and the cell followed it: a and c 6.8 and
+    9.2 esd from the truth at Rwp 0.058, ``converged``.  With the step 0.29
+    and 0.19 esd at Rwp 0.043 (macOS arm64, 2026-12-22)."""
     import importlib.util
 
     from rietx import Structure
@@ -919,6 +919,50 @@ def test_lebail_cell_is_right_with_a_reflection_past_the_range_end():
     ridged = [dg for dg in result.diagnostics if dg.code == "LEBAIL_OFF_DATA_RIDGED"]
     assert len(ridged) == 1 and ridged[0].level == "info"
     assert any("(6, 0, 2)" in w for w in ridged[0].where), ridged[0].where
+
+
+def test_lebail_cell_survives_a_cut_below_a_phases_strongest_line():
+    """WP-2228: the off-data ridge is as wide as the *pattern's* strongest
+    on-data line.  A three-phase pattern (corundum, zincite, fluorite) ends
+    0.15° below fluorite (2 2 0), so only weak fluorite lines stay on the
+    data.  With the ridge as wide as the phase's own strongest on-data line,
+    Pawley's width, the step held (2 2 0)'s tail far under the data and
+    fluorite's cell landed 28 esd (2460 ppm) off, ``converged``; at this width
+    1.3 esd, and the partition alone 1.6 (macOS arm64, 2026-12-22)."""
+    from rietx import Structure
+    from tests.test_acceptance_qpa_roundrobin import (
+        corundum_phase,
+        fluorite_phase,
+        zincite_phase,
+    )
+
+    def truth():
+        phases = [corundum_phase(), zincite_phase(), fluorite_phase()]
+        for p, scale in zip(phases, (4.0e-3, 2.4e-3, 3.0e-3), strict=True):
+            p.scale.value, p.lor_size.value = scale, 0.02
+        ins = Instrument.bragg_brentano(radiation="CuKa")
+        ins.profile.u.value, ins.profile.v.value = 0.004, -0.002
+        ins.profile.w.value, ins.profile.x.value = 0.0025, 0.015
+        ins.background = BackgroundChebyshev(
+            coefficients=[Parameter(value=v) for v in (300.0, -50.0, 25.0)])
+        return Structure(phases=phases), ins
+
+    tt = np.arange(30.0, 46.8564, 0.02)
+    s, ins = truth()
+    blank = PatternData(two_theta=tt.tolist(), intensity=[0.0] * tt.size)
+    model = compile_model(s, ins, blank)
+    table = ParameterTable(s, ins)
+    y = np.random.default_rng(11).poisson(model.evaluate(table.decode(table.x0())))
+    data = PatternData(two_theta=tt.tolist(), intensity=y.astype(float).tolist())
+    ref = Refinement(*truth(), history=False)
+    result = ref.fit(data, mode="lebail")
+    assert result.status == "converged"
+    cp = ref._model.phases[2]
+    hkl = [tuple(h) for h in cp.reflections.hkl.tolist()]
+    assert cp.off_data[hkl.index((2, 2, 0))]
+    row = result.parameter("phases.2.cell.a")
+    true = truth()[0].phases[2].cell.a.value
+    assert abs(row.value - true) < 3.0 * row.stderr, (row.value, true, row.stderr)
 
 
 def _fap_lebail_model():
@@ -1067,7 +1111,6 @@ def test_lebail_off_data_intensity_with_no_data_lands_on_the_floor():
     n = model.tt.size
     import scipy.sparse as sp
     empty = sp.csr_matrix((n, x.size))
-    sizes = [len(cp.reflections) for cp in model.phases]
-    out = _off_data_step(x, off, empty, np.zeros(n), np.ones(n), np.ones(n, bool), sizes)
+    out = _off_data_step(x, off, empty, np.zeros(n), np.ones(n), np.ones(n, bool))
     np.testing.assert_array_equal(out[off], LEBAIL_INTENSITY_FLOOR)
     np.testing.assert_array_equal(out[~off], x[~off])

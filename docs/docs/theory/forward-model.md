@@ -145,7 +145,7 @@ Equation {eq}`fm-lebail` then hands it every count that $n_i$ holds there,
 including the tails of reflections further out that no window reaches. On a
 synthetic fluorapatite ramp (issue #440), one such reflection, centred 0.05°
 past the last channel, took the tail of the next one out, and the Le Bail cell
-landed 6.5 esd from the truth. These intensities are Pawley's instead, fitted
+landed 6.8 esd from the truth. These intensities are Pawley's instead, fitted
 with Pawley's ridge {eq}`fm-pawley-ridge` while the rest are held:
 
 ```{math}
@@ -154,15 +154,17 @@ with Pawley's ridge {eq}`fm-pawley-ridge` while the rest are held:
 \mathbf I_\text{off} = \arg\min_{\mathbf I_\text{off} \ge 0}
 \sum_i \frac{\bigl(y_{\mathrm{obs},i} - y_{\mathrm{bkg},i}
   - \sum_{j\,\text{on}} A_{ij} I_j - \sum_{k\,\text{off}} A_{ik} I_k\bigr)^2}{\sigma_i^2}
-+ \lambda \sum_{k\,\text{off}} \frac{I_k^2}{s_p^2}.
++ \lambda_r \sum_{k\,\text{off}} \frac{I_k^2}{s^2}.
 ```
 
 {source}`rietx.model.forward._off_data_step`
 
 The residual is not clipped at zero, and the sum is solved by non-negative least
-squares {cite}`lawson1974`. Here $\lambda$ and the floor on $s_p$ are Pawley's own,
-and $s_p$ is the phase's largest on-data intensity. The step runs before the
-partition and again after it, and the partition holds these intensities fixed.
+squares {cite}`lawson1974`. Here $\lambda_r$ and the floor on $s$ are Pawley's own.
+The width $s$ is the pattern's largest on-data intensity, over every phase. A
+phase's own largest is too narrow where its strongest line sits just past the
+range end. The step runs before the partition and again after it, and the
+partition holds these intensities fixed.
 A reflection whose window holds no channel lands at zero. On the ramp the cell is
 then within 0.3 esd of the truth. The result names these reflections in one
 `LEBAIL_OFF_DATA_RIDGED` diagnostic per phase (WP-2228).
