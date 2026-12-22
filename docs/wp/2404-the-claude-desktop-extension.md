@@ -1,8 +1,8 @@
 # WP-2404 — the Claude Desktop extension
 
 Milestone: agent-access · Status: ⬜
-Depends on: 2403 (the key); 2398, on draft PR #2413 (the window shows the offer); 2402 soft (which agent proposed)
-Priority: P3 2026-12-20 — was P2, the milestone's last piece; down a rung until WP-2403 and WP-2398 ship
+Depends on: 2403 (the key); 2398 (the window shows the offer); 2402 soft (which agent proposed)
+Priority: P2 2026-12-22 — was P3: WP-2403 and WP-2398 shipped, so the milestone's last piece can start
 
 ## Goal
 

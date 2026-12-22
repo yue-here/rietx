@@ -1,8 +1,7 @@
 # WP-2403 — every GUI route asks for a key
 
-Milestone: agent-access · Status: 🔄 2026-12-22 — built in PR #2489; waits on Yue for the page's look and for whether `rietx watch` and `rietx compare` ask for a key
+Milestone: agent-access · Status: ✅ 2026-12-22 — PR #2489; `rietx gui` asks for a key, and `rietx watch` and `rietx compare` ask for none (ruled)
 Depends on: —
-Priority: P2 2026-12-20 — a piece the milestone was opened for (piece 5); `attach` keeps its provisional mark until it lands, and the extension (WP-2404) waits on it
 
 ## Goal
 
@@ -72,15 +71,28 @@ server) and a blind check by the `decision-check` agent, which agreed on the fir
   browser installed as an Ubuntu snap cannot read. What is left: a program that watches every
   new process could use that address first, and then the person's window asks for its key.
 
-**Open, for Yue: do `rietx watch` and `rietx compare` ask for a key too?** The blind check sent
-this one to him, because it widens his ruling and changes what each server does for every user.
-Claude's lean is yes, for all three, on DESIGN-RULES Rule 5 (*Convention*). `gui/access.py` holds
-the key and the page, so a yes reuses them. Two repairs stand either way. The watcher's `open`
-button no longer passes the GUI's key on, so the copy's window opens its own tab. And the
-watcher served any file under the folder it scans to any program: started in the home folder it
-served `~/.rietx/servers/`, measured on `d3ee6cddd`. It now serves the files a listed run holds
-and nothing else. What a no would leave: the watcher's reading routes check neither `Host` nor
-a key, so any program can read the runs, and a hostile web page could by DNS rebinding.
+**Ruled by Yue, 2026-12-22: the page.** "key page looks fine", on the drawn page
+([615224f1](https://github.com/yue-here/rietx-review/blob/615224f1ea4affd56e056eb7103b11f7ee026086/2403/README.md)).
+It ships as drawn.
+
+**Ruled by Yue, 2026-12-22: `rietx watch` and `rietx compare` ask for no key.** "no key for now".
+The case put to him was a shared lab server, where someone with their own login could open the
+watcher by its address. The question opens again when people run rietx on shared machines. The
+blind check had sent him the call, because a yes widened his first ruling and changed what each
+server does for every user. Claude's lean was yes, on DESIGN-RULES Rule 5 (*Convention*).
+`gui/access.py` holds the key and the page, so a later yes reuses them.
+
+What the ruling leaves, read in the code. Another account on the computer can read every listed
+run in the watcher. It can stop a fit and start a GUI window on a copy, unless `--read-only` is
+set, and it can change the stored theme. It cannot open the copy's window, which asks for its own
+key. In the comparison page it can read the results and start a run of a standard. The watcher's
+reading routes check no `Host`, so a hostile web page could read the runs by DNS rebinding. The
+comparison page checks neither `Host` nor `Origin`. The manual says what another account can do.
+
+Two repairs to the watcher stand. Its `open` button does not pass the GUI's key on, so the
+copy's window opens its own tab. And it served any file under the folder it scans to any
+program: started in the home folder it served `~/.rietx/servers/`, measured on `d3ee6cddd`. It
+now serves the files a listed run holds and nothing else.
 
 **Who can read the private record**, measured. macOS: the folder is `0700` and the record
 `0600`. Linux: `tests/test_gui_attach.py` asserts `0600`, and CI runs it there. Windows: the
@@ -112,8 +124,8 @@ survey.
       new route cannot skip it. The page and `attach()` still work.
 - [x] The manual's Power page, and the skill's paragraph on an open window (§ 9d.11).
 
-- [ ] If Yue says yes: `rietx watch` and `rietx compare` behind the same check (§ Context,
-      *Open, for Yue*).
+- [x] ~~`rietx watch` and `rietx compare` behind the same check.~~ Struck: ruled "no key for now"
+      (2026-12-22, § Context). It returns when people run rietx on shared machines.
 
 ## Acceptance
 
@@ -125,6 +137,29 @@ A request without the key to any route in the table is refused. The browser test
 with the page's own key.
 
 ## Handover log
+
+- **2026-12-22** (third entry) — both answers this WP waited for are in, so it closes with PR
+  #2489. Yue accepted the page a browser without the key meets, as drawn. He ruled that the live
+  viewer and the comparison page ask for no key for now. The manual now says so, and says what
+  another person with an account on the same computer can do there: read the runs, stop a fit,
+  start a window on a copy, change the theme. The case that would open the question again is
+  people running rietx on shared machines (a ghostshift runner).
+
+  *Done.* § Context holds both rulings and what the second leaves. The manual gains a short
+  section for each page (`reference/cli.md`), and the watching guide points at `--read-only`.
+  `gui/CLAUDE.md`, the milestone's row 5, the release note and `watch.serve`'s docstring say the
+  same. The docstring had said that only the person at the machine can click Stop. No behaviour
+  changed. The second ruling is not in `docs/rulings.md`, whose own rule keeps a ruling on one
+  WP's options in that WP. WP-2404 is re-rated, since what it waited on has shipped.
+
+  *Measured*, macOS arm64, Python 3.12, `[dev]`, main merged at `f9ef3fb51`: @@COUNTS@@
+
+  *Review:* `/code-review` was skipped. Since the last review this branch gained prose and one
+  docstring. *Generality:* no row of the audit table changed, and no heuristic was added.
+
+  Next: none here. The Windows access list on the private record is read by the nightly
+  workflow's Windows job, started on this branch after the push (the PR links it). A red there
+  on `tests/test_gui_access.py` is a new WP. The milestone goes on with WP-2404.
 
 - **2026-12-22** (second entry) — a program under another account on the same computer can no
   longer open a person's window or change their project. Each start of `rietx gui` makes a key.

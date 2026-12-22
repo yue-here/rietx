@@ -292,7 +292,10 @@ A request without the key is answered 403 with the code `KEY_REQUIRED`.
 Two things the key does not stop. A program you run yourself can read the file, as `attach`
 does. And a browser sends a cookie to every port of a host, so another local server you
 open at `127.0.0.1` receives the key too. The key stops working when the window closes.
-`rietx watch` and `rietx compare` ask for no key.
+
+`rietx watch` and `rietx compare` ask for no key. Anyone with an account on the computer can
+open their pages while they are served. {ref}`watch-access` and {ref}`compare-access` say what
+such a person can do there.
 
 ## The routes
 

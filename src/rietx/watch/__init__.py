@@ -882,9 +882,10 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
     argument for the other way is real: a click here raises in a process the
     reader cannot see, and making that a deliberate act by requiring a flag is
     cheap. Three things settled it the other way. The server binds
-    ``127.0.0.1``, so the only person who can click is the person at the
-    machine the fit is running on — who can already reach it with Ctrl-C, which
-    raises in that process too. A flag you have to have set *in advance* is not
+    ``127.0.0.1``, so a click comes from the machine the fit is running on,
+    where its owner can already reach it with Ctrl-C, which raises in that
+    process too. (On a shared machine another account can click as well: the
+    page asks for no key, ruled 2026-12-22, WP-2403.) A flag you have to have set *in advance* is not
     there when a runaway starts, and killing the watcher to restart it with the
     flag is the moment you needed it. And the dialog already makes it a
     deliberate act, twice over. ``--read-only`` covers the case the argument is

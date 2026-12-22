@@ -88,6 +88,8 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   `session.set_url`, the writer's claim and every message take the bare address, because a
   project's folder is read by other people. A browser this process starts is given
   `link_once`. A test's page opens `httpd.link`, and its client sends `httpd.key.value`.
+  `rietx watch` and `rietx compare` ask for no key (ruled 2026-12-22, WP-2403), so neither
+  passes this one on.
 - **A mutating verb returns 409 while a run is in flight** (WP-1008). The refusal
   outranks body validation. It enforces frozen-per-stage discreteness structurally.
 - **Settings persist on the verb, never on save** (WP-1008), so closing has nothing to

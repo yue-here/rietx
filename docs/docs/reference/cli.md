@@ -297,6 +297,21 @@ Without that check any page open in another tab could stop a refinement.
 The watcher never opens a project and never builds a refinement, so starting or stopping it does not touch a running fit.
 The stop writes a request file into the run directory, and the fit's own cancel token acts on it.
 
+(watch-access)=
+### Who can open the page
+
+`rietx watch` asks for no key, and it listens on `127.0.0.1` only.
+On a computer you share, anyone with an account on it can open the page while it is served.
+Such a person can:
+
+- read every listed run, with its curves, its event log and the other files in the run's folder
+- stop a running fit
+- start a GUI window on a copy of a run's project. The window opens in your browser, and it asks anyone else for {ref}`its key <gui-key>`
+- change the theme that your rietx pages use
+
+`--read-only` refuses the stop and the GUI window.
+It still serves the runs and stores the theme.
+
 ## `rietx events`
 
 `rietx events` summarises an event log in a terminal, one block per run.
@@ -459,6 +474,16 @@ Its `copy data` gives `two_theta` and `y_obs`, then each shown variant's `y_calc
 
 The chrome takes the GUI's colours through `/tokens.css`, and the theme is read when the page is served, so a change reaches it on a reload.
 The variant curves keep ten colours of their own, since the GUI has no categorical set that large.
+
+(compare-access)=
+### Who can open the comparison page
+
+`rietx compare` asks for no key, and it listens on `127.0.0.1` only.
+On a computer you share, anyone with an account on it can open the page while it is served.
+Such a person can read the results and start a run of a standard, which uses your processor time.
+The page shows the standards and none of your own data.
+
+### The same comparison from Python
 
 The same computation runs without the page:
 
