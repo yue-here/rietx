@@ -1,9 +1,9 @@
 # WP-1913 — what the benchmark agents wrote by hand: a mixed site, a special-position retry loop, and `.esd`
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — claimed by @yue-here (#2484, a tie after a structure-free fit); parts 3 and 4 wait on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-22 — #2484 landed (PR #2494), after part 4's every-site refusal and part 5; part 4's construction half and part 3's verb name wait on the maintainer
 Track: Data and metadata in, a structure out
 Depends on: —
-Priority: P2 2026-12-22 — was P3: #2484, a tie refused after a Pawley fit, is a raise that fires wrongly and can start now; for the rest, a workaround covers each: the by-hand ties are documented, the refusal names its fix, and `.esd` gets a field-list pointer
+Priority: P3 2026-12-22 — was P2 for #2484, which PR #2494 closes; a workaround covers the rest: the by-hand ties are documented and the refusal names its fix
 
 ## Goal
 
@@ -173,6 +173,51 @@ set it replaces, to the same numbers. `.esd` on a `RefinedParameter` names
   tiny column is live).
 
 ## Handover log
+
+- **2026-12-22** — PR #2494. A person who fits a profile by Pawley or Le Bail
+  can now tie atom parameters on the same `Refinement` and go on to the Rietveld
+  fit. Before, the tie was refused and the way round was a new `Refinement`
+  built from the fitted models (issue #2484). The answer does not depend on
+  which side of the structure-free fit the tie is declared. The rest of this WP
+  has not moved: both open parts wait on the maintainer.
+
+  *Done.* `Refinement._tie_entry` no longer reads the last fit's mode, so `tie`,
+  `tie_equal`, a tie onto a variable and `expression=` accept the path. Settled
+  by Claude under DESIGN-RULES Rule 5, *Convention*: `set_vary`, `set_values`
+  and `hold` already accepted it. The alternative kept the refusal and named
+  the way round.
+
+  *Siblings.* A phase with `Phase.intensities="pawley"` was refused before any
+  fit had run; the same edit lifts it, and with it a tie in a series'
+  `constrain=` on such a phase. A whole-pattern Pawley or Le Bail series never
+  met the refusal, since each pattern's `Refinement` is new. `untie` never read
+  the mode. `JointRefinement.tie` never did either, and a test now pins it.
+  Left as they are, because each answers about the fit in hand: `qpa`,
+  `geometry` and `split_site_tests`, which need a Rietveld fit;
+  `suggest`; and the refusal in `joint.py` of an equation on a parameter that
+  `fit(mode="pawley")` fixes, which reads the mode of the fit being asked for.
+
+  *Measured* (macOS arm64, `[dev]`, no jax or torch). Both orders give equal
+  values, esds, parameter counts and Rwp, for four ways to declare the tie after
+  each of Pawley and Le Bail. The issue's toy gives Rwp 0.0570174726330372 for
+  the Rietveld fit in both orders. Fast suite with main merged in: 19 426 passed, 590 skipped, 31 xfailed at `c34afa30f`.
+  The full suite did not run, since no fit that ran before changes. Five
+  deliberate breaks of the code failed each of the 14 new tests at least once.
+  `tests.reader_output`: unchanged.
+  The added tests cost 11.7 s in that run, 7.7 s of it the eight order cases.
+
+  *Gotchas.* One case still moves a tied atom value in a Pawley fit: a variable
+  that drives a lattice parameter and a Biso. The fit refines the variable
+  through the lattice parameter, the Biso follows, and `result.parameters`
+  lists it with an esd. That was already so for a tie declared before the fit,
+  and the manual now says it. The review found three slips, all fixed: a test
+  drew into a folder it had not made, this file's #2484 paragraph had landed
+  inside another sentence, and the skill still said the tie is refused.
+
+  *Next.* The maintainer's two answers, in this order: whether
+  `rx.Refinement(...)` itself refuses a free coordinate on a fully fixed site
+  (the 2026-11-18 entry), then the mixed-site verb's name (part 3). Then triage
+  the three WP-2398 observations under `### Inherited`, which wait on nobody.
 
 - **2026-12-13** — PR #1924 (Mike), which carries the seed ask of the
   2026-11-30 entry below, merged into `main` as
