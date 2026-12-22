@@ -1,6 +1,6 @@
 # WP-2403 — every GUI route asks for a key
 
-Milestone: agent-access · Status: ⬜
+Milestone: agent-access · Status: 🔄 2026-12-22 — claimed by @yue-here
 Depends on: —
 Priority: P2 2026-12-20 — a piece the milestone was opened for (piece 5); `attach` keeps its provisional mark until it lands, and the extension (WP-2404) waits on it
 
