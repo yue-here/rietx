@@ -107,6 +107,32 @@ evaluation, and its caller then saves nothing (the generality judge's read).
 
 ## Handover log
 
+- **2026-12-09** — the `nudged` row no longer asserts that its start reaches a
+  non-finite model. The assertion ran on macOS arm64 alone and had been
+  re-pinned twice, from k = −1 to +3 (WP-2317 R7) and to −2 (WP-2316), as
+  solver changes moved the trajectory. It then failed on main.
+
+  *Measured* (one Apple M4, macOS 27.0.1, development data). Of k = −6 to +6,
+  the starts −6, −4, +4 and +6 reach `STAGE_NOT_FINITE`, and −2 does not. The
+  13 outcomes are the same at `b85ccfe6b`, the commit that chose −2, and on
+  main `3c53a2a69`, so no change between them moved the row. On main they are
+  the same under numpy 2.5.2 and 2.5.5. At `b85ccfe6b`, k = −2 gave the same
+  outcome with `RIETX_COMPILED=0`. `CELL_RUNAWAY` fired at every start and no
+  fit raised. *Not explained:* WP-2316 recorded −5, −2, +2 and +4, and no log
+  of that scan was found.
+
+  *Decided by the maintainer* on Claude's recommendation: drop the assertion
+  and keep the rest of the row. `test_non_finite_stage.py` injects the
+  non-finite Jacobian and residual through `fit` on every platform. The cost is
+  the one real fit asserted to reach the stop unaided. The alternative was a
+  re-pin to +4, the one start in both scans.
+
+  *Blind review* (a fresh subagent, given the evidence and not the pick): the
+  same choice, and no sign of a product defect. It named what no test now
+  asserts: that a real fit's model turns non-finite, and that a real NaN has
+  the shape the injected ones have. Which term of the model overflows was never
+  traced.
+
 - **2026-11-01** — every task done; PR #1292. A refinement whose model
   turns into NaN or infinity partway through a stage no longer crashes out of
   `fit`. The stage stops, every value goes back to where the stage started, the

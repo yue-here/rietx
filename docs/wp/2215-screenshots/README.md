@@ -21,3 +21,24 @@ was opened by a real click or key press. Retaken the same day after the review, 
 page's own fonts loaded before each shot: Instrument Sans for words, IBM Plex Mono for keys
 and code, and IBM Plex Sans for the Greek in New project's `Cu Kα1/Kα2`. The panes are empty because their contents are
 the later pieces' work (WP-2214, R2 to R4).
+
+## No open question
+
+This page asks nothing. [WP-2215](../2215-the-frame.md) is closed, and its handover log says what the pictures were for.
+
+<details>
+<summary>Every picture in this folder</summary>
+
+| Light | Dark |
+|---|---|
+| `next-console`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-console-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-console-dark.png" width="420"> |
+| `next-filemenu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-filemenu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-filemenu-dark.png" width="420"> |
+| `next-keys`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-keys-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-keys-dark.png" width="420"> |
+| `next-main`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-main-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-main-dark.png" width="420"> |
+| `next-newproject`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-newproject-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-newproject-dark.png" width="420"> |
+| `next-palette`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-palette-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-palette-dark.png" width="420"> |
+| `next-settings`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-settings-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-settings-dark.png" width="420"> |
+| `next-start`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-start-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-start-dark.png" width="420"> |
+| `next-wfmenu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-wfmenu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2215-screenshots/next-wfmenu-dark.png" width="420"> |
+
+</details>

@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-05 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-12 — an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -159,6 +159,85 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-19, from [2392](2392-approval-and-auto-modes.md) (an agent trial): one phase fitted as
+  Pawley inside a Rietveld fit is reported as unseen.** On the Na2Ca3Al2F14 pattern the agent set
+  `phases[1].intensities = "pawley"` for CaF2 and ran one stage freeing that phase's `cell.a` and
+  `lor_size`. The result carries `PHASE_UNCONSTRAINED`: "scale was at most 0σ from zero", both
+  parameters held, and the advice to take the phase out. CaF2's lines are plain in the data.
+  Running the project's whole plan from that state gave no such row. Not reproduced outside the
+  trial. Check what `refine._answer_significance` reads for such a phase.
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): the Pawley overlap groups of PR #2200 have one
+  result no fast test checks, and one message.** WP-2374 planted small errors, one at a
+  time, in the lines PR #2200 wrote and ran every fast test that executes each line. Each
+  error below changes a result or a message, and no test fails. These are missing tests: no
+  defect was found in the code. The judge's reading of each, and the test that would catch
+  it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are
+  those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is
+  still there and none is caught by a test changed since (how: WP-2374's handover entry of
+  that date).
+  - `PawleyBlock.overlap_groups` (`model/forward.py`, 2200-02). An own-phase group that
+    touches a cross-phase group is merged into it. Negating that test passes. In a one-phase
+    fit every group then comes back `own = False`. In a two-phase fit a column can appear in
+    two `PAWLEY_OVERLAP_UNRESOLVED` diagnostics with two different sums. Missing: in
+    `test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation`, the pair
+    comes back with `own = True`; in the two-phase test, no column is in more than one
+    group.
+  - Message text (2200-01). `_pawley_unresolved_diagnostics` (`refine.py`) picks one of two
+    `suggestion` texts on `own`, and the tests assert neither, so the advice on which summed
+    intensity is a datum can be reversed. Missing: the own-group text, "Use the group's
+    summed intensity as the datum.", and the cross-phase wording.
+
+- **2026-12-13, from WP-2352 (closed): two more texts now send a structure-free fit to
+  Pawley.** SKILL.md §2's Pawley paragraph prefers it to Le Bail, and the manual's
+  `reference/refinement.md` § Le Bail passes shows why: on a Lorentzian-rich synthetic
+  LaB₆ pattern Le Bail stalls at 34 and 7.2 times its reference from two documented
+  starts, with `usable` True, and Pawley reaches 0.99 and 1.00 times its own.
+  `tests/test_lebail_false_minimum.py` holds both columns. When this WP changes the
+  structure-free default, reword those two texts with the rest of site C.
+- **2026-12-08, from the issue triage (#2100): three of site C's texts still send a known
+  structure's first fit somewhere other than Pawley.** An agent ran four rounds of Rietveld
+  fits on synchrotron capillary data from COD structures, every round at `mccusker_default`,
+  and never ran Pawley. It had loaded the skill. On one pattern with coordinates far off, the
+  cell, zero, widths and Stephens strain were refined against the wrong structure (Rwp 39 %),
+  and the strain could not be used. Checked against the tree at `2ad1d9234`:
+  - `docs/skill/rietx/SKILL.md:73`, the §2 plan table, says `mccusker_default` is "a known
+    structure's first fit". Rule 4 (`:86`) and §10 (`:181`) fit Pawley first. An agent
+    matching its case to a table row stops at the row. Rule 4's condition, "with no
+    instrument profile loaded", holds in almost every real case.
+  - `PLAN_INFO["mccusker_default"].when_to_use` (`strategy/staged.py`, about line 1103)
+    says "The first fit of a known structure". `mccusker_structural`'s says "Run the
+    profile-only plan first if the fit is not already close". Both reach a reader through
+    `rx.PLAN_INFO` and `capabilities()`.
+  - `docs/docs/index.md:12`, the manual's front card, says "Start with a Le Bail fit of a
+    standard". The page it links to, `start/first-fit.md` § Pawley before Rietveld, fits
+    Pawley.
+
+  *The task:* make the three agree with rule 4, under Yue's ruling of 2026-11-30 above
+  ("pawley gives the best possible profile which can then be fixed for rietveld"). The
+  table row says `mccusker_default` is for after a Pawley profile or a loaded instrument
+  profile, and for the reset. Keep the skill's token count flat or lower (the same ruling's
+  "each token in the skill adds up"); the reporter's one-line default order at the head of
+  §2 adds tokens the turn-on rules already carry. The `PLAN_INFO` text is reader output,
+  settled in the PR with a blind check (`docs/rulings.md` § Delegations, 2026-11-22).
+
+  *Two proposals the issue made, not taken.* Settled by Claude, 2026-12-08, checked blind:
+  - An info-level diagnostic (the issue's `PROFILE_NOT_STRUCTURE_FREE`) when a Rietveld fit
+    frees profile terms with no Pawley or Le Bail fit in the history. Declined under Rule 1's
+    unanimity gate and the 2026-10-23 ruling. A dissenting competent refiner can be named:
+    McCusker et al. (1999)'s staged order, which the `mccusker_*` presets follow, reaches the
+    structure with no structure-free fit. The 2026-10-23 ruling says a diagnostic fires only
+    where it tells one fit from another, and this one would fire on most correct first fits.
+    Each history node already records its fit's mode (`RefinementState.mode`).
+  - A preset plan (the issue's `pawley_then_structural`) running both halves with the hold
+    between. Not built under Rule 5 *Direction*: the table row meets the reported case. In
+    *Practice* (`docs/practice.md` § Pawley or Le Bail first, then Rietveld), TOPAS, FullProf
+    and RIETAN-FP run the two fits as two jobs. GSAS-II's scripted recipe runs them as steps
+    of one job but keeps the profile refining, so no surveyed program ships fit, hold, refit
+    as one preset. A stage cannot switch mode today (`schemas/plan.py` has no per-stage
+    `mode`), so building it means new plan machinery, and its preset name would go to Yue.
+    Reopen if an agent that has read the corrected §2 still starts at `mccusker_default`.
+
 - **2026-11-30, from a user's benchmark against TOPAS: Le Bail from the skill's background seed
   stays stuck where Pawley from the same start does not.** On a user's two-phase capillary
   pattern, Le Bail at 5-55° ends at 3.1× the Rwp that Pawley reaches with the same plan. The
@@ -218,6 +297,8 @@ above, which come from lab and synchrotron single-phase patterns
   any verdict") leans to (a): the verdict is the group's, so its statistic rides
   with it. That is an API shape the session working this settles under Rules 4
   and 5. A bug task beside the two absolute floors below.
+  *(2026-12-12, 14th session: fixed in PR #2200. The message quotes the
+  sum with its esd, option (a) without a new type; § Handover log.)*
 - **2026-11-27, from WP-2317: on a large cell Pawley is 3-7× faster than Le Bail
   and lands at a third of its Rwp.**
   - Measured on a synthetic large cell (one run each, Linux, `[dev]`):
@@ -344,6 +425,14 @@ above, which come from lab and synchrotron single-phase patterns
   numbers of every Le Bail fit, and its cost is unmeasured. WP-1542 made no code
   change, settled by Claude under Yue's delegation of 2026-11-05. The grounds: the
   change moves every Le Bail fit for a method leaving the default.
+
+- **From WP-2316, 2026-12-10: a staged Le Bail fit's passes do not reach a fixed
+  point.** On tutorial 03's aragonite pattern the Lorentzian width Y still creeps at
+  pass 6, in the true group Pmcn as in Pmmm (WP-2316's handover entry of 2026-11-29,
+  2nd session, has the table). So how many solve-partition passes a Le Bail fit runs
+  changes its answer. WP-1323 owned the pass count and closed on 2026-10-03 without
+  this finding. Decide it with the re-partition question above, or retire it with
+  this move.
 
 - **From WP-1542, 2026-11-05: under TRF a Pawley fit reads its seed on FAP.** With
   `solver="trf"` a 3-cycle seed stops at Rwp 8.17 % and a 300-cycle seed reaches 7.87 %
@@ -738,6 +827,15 @@ ruling.
 - [x] Whether the pseudo-symmetric fit can be made cheaper without a pull on the cell.
       *(2026-12-04, 10th session: no exact way found. GSAS-II's 1e-4 tie is fast but changes
       the model and reports β 2.2 esd from 90°. Nothing landed.)*
+- [x] Site C's three texts that still send a first fit past Pawley (#2100, § Inherited
+      2026-12-08): the skill's §2 `mccusker_default` row, `PLAN_INFO`'s two
+      `when_to_use` texts, and the manual's front card. Re-sync the skill's copies.
+      *(2026-12-10, 13th session: all three moved; the loaded-profile case goes to
+      `lab_sample_refine`, as the blind check found.)*
+
+- [x] #1852: the sum `PAWLEY_OVERLAP_UNRESOLVED` names as the datum carries its esd
+      (§ Inherited 2026-11-28). *(2026-12-12, 14th session: gᵀCg through the solve's
+      covariance, quoted in the message; PR #2200.)*
 
 ## Acceptance
 
@@ -759,6 +857,144 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-12 (14th session) — #1852: an overlap group's summed intensity carries its esd
+
+When a Pawley fit cannot split overlapping reflections, the diagnostic tells the caller to use
+the group's summed intensity as the datum. Until now nothing the fit returned gave that sum's
+esd. The members' intensities are strongly negatively correlated, so the only esd a caller
+could build, the members' esds added in quadrature, overstated it 2.2× to 34× (median 5.8×)
+over 26 overlapped pairs of the reporter's kind of pattern. The message now quotes the sum
+with its esd, taken through the covariance the solve already formed, for example "Their summed
+intensity, 834.1 ± 4.5, is determined". On an exact overlap, where each member has no esd at
+all, the quoted esd matches the esd of the same sum refined as one merged intensity to 5e-4.
+No new public field or type was added; the number reaches a reader only as message text.
+
+*Done.* `4553e50e6`: the reproduction, red on that commit. `edc840fb1`: the solve keeps each
+reported group's gᵀCg (`least_squares._group_sum_stderr`, the single and the joint path) on the
+internal `PawleyBlock.group_sum_stderr`, with `statistics.estimable` (WP-2230) deciding whether
+the data determine the sum; the own/cross group merge moves from the diagnostic to
+`PawleyBlock.overlap_groups()`, the one order both readers share. `49ae99f31`: review fixes (a
+non-positive gᵀCg is absent, never clamped to 0; the value printed to its esd's last digit,
+`refine._value_pm_esd`, since `.4g` rounds a strong group's value past its own esd). Then the
+help entry's two sentences and the blind reader check's wording.
+
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64). The reporter's case re-run on `eb3fca424`
+(`P m m m`, a = 5.000, b = 5.003, c = 3.9 Å, CW neutrons at 1.54 Å, peak 2·10⁴ counts, seed
+1852, 10-90° in the test): 14 groups flagged, (0 1 2)/(1 0 2) at I = 749.2 and 84.9, member
+esds 80.6 and 80.5, ρ = −0.998, sum's esd 4.53, quadrature 113.9 (25×). The reporter's own run
+had ρ = −0.919, 2.98 against 10.29. Every one of the 26 groups had an estimable sum. Exact
+overlap (Cu-LaB6 (2 2 1)/(3 0 0) left unmerged): 1.9334 against the merged column's 1.9325. A
+two-pattern joint fit of the same data gives 4.532 per pattern. Fast suite through `serial.py` on the branch merged with `origin/main` (`6fc170c6e`): 17839 passed, 536 skipped, 31 xfailed. Four tests added, all in `tests/test_pawley.py`, none skipped, 0.44 s together in that run's junit. Main moved under the branch, so the count is the merged tree's; the branch alone, with three of the four tests, ran 17837 passed, 536 skipped, 31 xfailed. No full suite: no fitted value moves.
+
+*Settled by Claude* (blind `decision-check`, given the evidence and options without the pick;
+its picks matched the author's on both calls).
+1. Where the sum's esd travels: in the message, with the esd computed on the internal block.
+   Grounds: Rule 4 ("the statistic travels with any verdict"), the 2026-11-22 delegation of
+   diagnostic text, and the runner brief's "no new public type". Checker: clear call.
+   `Diagnostic.value` stays unset, because it is the thresholded headline (the worst relative
+   esd), not the sum's esd. Alternatives: a typed overlap-group row on the result, the
+   intensity correlation block as a result field, a `sum_esd(indices)` helper, or the groups
+   stored beside `ReflectionState.merged_groups` (a stored-format change). None was built.
+2. A sum the data do not determine: the message says the data do not determine it either,
+   and the suggestion is "Use neither the individual values nor their sum as a datum."
+   Grounds: the confident-wrong-singleton invariant. Checker: clear call. Alternative: keep
+   "Use the group's summed intensity" for that group. No fit has reached this branch yet; a
+   hand-built block tests its text.
+
+*Code review* (`/code-review high`, without `--fix`, since the suite was running in this tree).
+Eight findings. Applied: the clamp, the "either" wording, the help entry's condition, the value
+rounding, and the test's choice of covariance solve. Declined: (a) carrying the sum's esd on the
+result or the history record, which is alternative 1 above and a decision for Yue; (b) the
+skill row, which the review misread (its column lists what not to do, and "use an individual
+intensity" belongs there); (c) a stale `PawleyBlock.stderr` after a later solve whose
+covariance fails, which is older than this change and shared by both fields.
+
+*Reader check* (fresh Sonnet agent, the diff without the author's reading). Every changed text
+belongs. Adopted: the no-esd branch's wording, and the help's first new sentence folded into
+"Take the sum's esd from the message". Declined: raising the no-esd branch to warning, since a
+level is the code's and the branch is unreached.
+
+*Not generalised.* `reflection_table()` rows and the history record still carry only each
+member's esd for an unmerged overlap group, so a caller reading those instead of the message
+meets the old problem; closing it needs a new field (alternative 1). The worst member's relative
+esd prints as large as 41153619478604 % when a member's intensity sits near zero (seen on the
+reporter's pattern); a readability defect in the same sentence, left as found.
+
+*Generality.* Not dispatched: `_audit.py` is untouched, `tests.audit_delta` lists no row, and no
+threshold or heuristic was added (`estimable` is WP-2230's existing test).
+
+*Next.* Nothing owed by this session. If a caller needs the sum's esd from a stored fit or the
+reflection table, the structured shape (alternative 1) goes to Yue with this entry's numbers.
+The rest of WP-2062 is unchanged: the pseudo-symmetric cell field waits on Yue.
+
+PR: #2200.
+
+### 2026-12-10 (13th session) — site C's last three texts send a known structure's first fit to Pawley
+
+An agent that loads the skill, reads `rx.PLAN_INFO` or opens the manual's front page is no
+longer told that a known structure's first fit is the profile-only McCusker plan. All three now
+say to fit the profile by Pawley first and hold it, as the skill's rule 4 and the manual's first
+fit already did. The skill's body is 10 bytes smaller. The comment on #2100 had promised that
+the plan would also be "for after a loaded instrument profile". The blind check found that this
+would send a calibrated user to the wrong plan, because `lab_sample_refine` is the plan for that
+case. So that clause was dropped.
+
+*Done.* `cc610cf2c`: the skill's §2 row for `mccusker_default` reads "after a held Pawley
+profile (rule 4), and to reset a fit gone wrong", paid for by three words of the Pawley
+paragraph ("without one", which repeated the sentence before); both copies re-synced.
+`f9665ff14`: `PLAN_INFO["mccusker_default"].when_to_use` says a Pawley fit of the same data sets
+the profile, `Refinement.hold` keeps it, or the plan frees the widths and zero shift again, and
+a calibrated instrument goes to `lab_sample_refine`; the reset sentence stays.
+`mccusker_structural`'s second sentence is "Set and hold the profile first, as for
+`mccusker_default`." `4950619a0`: the front card says "Start with a Pawley fit of a standard".
+WP-2341 § Inherited gains a note: its task C4 rewrites the `Refinement.hold` sentence when
+`hold` retires.
+
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64). Fast suite through `serial.py`: 17594 passed, 497 skipped, 31 xfailed; the session adds no test.
+ruff, `ruff format --check examples/tutorials`, `write_bodies`, tutorials `--prose`, Vale
+(`--minAlertLevel=warning`), skill_caps (`SKILL.md` 16 997 → 16 987 B, budget 17 000),
+skill_surface, audit_delta, code_references `--delta`, rulebook_limits and `reader_output
+--cap` exit 0. `tests.reader_output`: unchanged against the merge-base `bf3f21d2d`, exit 0. No
+full suite: nothing here moves a measured number.
+
+*Code review* (`/code-review high`, without `--fix`, since the suite was running in this tree).
+Six findings, none applied; the status-line one was already fixed. Two are out of this task's
+scope and go to *Next*: the manual's minimal call (`start/first-fit.md` § The minimal call) is
+`rx.refine` with no Pawley fit, and `examples/nac_11bm.py` runs Pawley, then `mccusker_default`
+with no hold, so the walkthrough refits the profile. Declined: `pawley_default`'s text (Settled
+4); `lab_bragg_brentano`'s "free the zero shift alone", which still holds of the two plans;
+the reset sentence, whose held entries `HOLD_BLOCKED_PLAN` already names.
+
+*Settled by Claude* (a `decision-check` agent judged the four calls from the evidence and the
+options. It was not fully blind, because the edits were already in the worktree when it read
+it).
+1. The loaded-profile case points to `lab_sample_refine`, and the `mccusker_default` texts say
+   Pawley only. The checker's reason was a fact the first draft missed. With a loaded
+   calibration, `mccusker_default` frees no size or strain term, and unheld it refits the
+   calibration's widths. So the author adopted its pick under `docs/rulings.md` step 3. The
+   loaded-profile wording was Claude's, in the #2100 comment, not a ruling of Yue's.
+   Alternative: keep the comment's wording.
+2. The `PLAN_INFO` text names `Refinement.hold` and says what happens without it. Grounds:
+   without it an agent runs Pawley and the plan frees the widths again, which is #2100's
+   failure; rule 4 of the skill names the same call. Alternative: no verb, a shorter text.
+3. `mccusker_structural` refers to `mccusker_default` instead of repeating it (checker: clear).
+4. Not generalised: `pawley_default`'s text, which sends no fit past Pawley, and the GUI vitest
+   fixture's invented `when_to_use` (`gui/src/App.test.ts:204`), which no reader sees and which
+   would stale the committed dist. The checker picked the same.
+
+*Generality.* Not dispatched: `_audit.py` is untouched, `tests.audit_delta` lists no row, and the
+session added no heuristic. The row and the help texts point at rule 4's existing order.
+
+*Next.* Nothing owed by this session. Two texts the review found are a candidate task, not
+taken here because the brief held this session to #2100's three: the manual's minimal call, and
+whether the NAC walkthrough should hold its Pawley profile. The second moves the printed numbers
+`first-fit.md` quotes, so it needs a re-run and a re-pin. The rest of WP-2062 is unchanged: the
+pseudo-symmetric cell field waits on Yue (the 8th session's ruling: "wait on the
+lattice-symmetry field"). Reopen a one-preset Pawley-then-Rietveld plan only if an agent that has read the corrected §2
+still starts at `mccusker_default` (§ Inherited 2026-12-08).
+
+PR: #2160.
 
 ### 2026-12-05 (12th session) — the cell check is labelled Pawley validation, and tutorial 03's old address redirects
 

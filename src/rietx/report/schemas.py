@@ -29,6 +29,7 @@ from ..schemas.results import (
     RestraintReport,
     SoftMode,
 )
+from ..schemas.structure import Phase
 from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 
 # Any change a consumer could observe bumps the last component by one, and
@@ -366,9 +367,9 @@ class FlankEvidence(Base):
     it is not the pattern's edge.  ``on_flank`` says the observed curve rises
     from the residual into that peak with no valley of ``min_peak_sigma`` σ.
     The data then do not resolve the residual from the peak.  A shape or
-    asymmetry misfit, an unmodelled Kα2, a split of the line by lower symmetry
-    and a foreign line all look like that, and the evidence here is what
-    separates them (``rietx.help.explain("UnmatchedPeak.flank")``).  Layer 2
+    asymmetry misfit, an unmodelled Kα2, a split of the line by lower symmetry,
+    a class of lines drawn narrower than it is and a foreign line all look like
+    that, and the evidence here is what separates them (``rietx.help.explain("UnmatchedPeak.flank")``).  Layer 2
     suggests no impurity phase for such a row.
 
     ``peak_two_theta`` and the four fields after it are ``None`` where no
@@ -1309,6 +1310,52 @@ class DistortionBlockTests(Base):
     reduced_retests: list[DistortionReducedRetest] = Field(default_factory=list)
     reduced_to: list[tuple[str, tuple[str, str, str], str]] | None = None
     reduced_child: RefinementResult | None = None
+
+
+class SplitSiteTest(Base):
+    """One site, its description against the moment-matched other (WP-2053).
+
+    Built by :meth:`~rietx.Refinement.split_site_tests`; the physics and the
+    two pairings are :mod:`rietx.report.split_site`'s docstring.  ``form``
+    says which description the fitted model holds: ``"split"``, a pair (or
+    cluster) of images of atom ``atom`` of phase ``phase`` closer than
+    ``d_min``; ``"single"``, one anisotropic atom on a special position whose
+    major axis its site symmetry reverses.  ``alternative`` is the phase with
+    that one site replaced by the other description, at the matched values,
+    ready to fit.
+
+    ``separation`` is the distance between the pair's images, Å, the model's
+    for a split site and the alternative's for a single atom.  ``bound`` is
+    2√(U∥ − U⊥) of the one-atom description, Å, with U⊥ the mean of the two
+    smaller principal values: the largest static split its second moment
+    allows.  ``d_min`` is the fitted range's resolution, λ_min/(2 sin θ_max).
+
+    ``delta_chi2`` is the Δχ² a refit of the alternative would show, predicted
+    by one linearised step over the ``n_free_alternative`` parameters the fit
+    freed (unreduced, on the fit's own rows), minus the fit's own χ².
+    Positive favours the description the model holds, negative the
+    alternative.  ``lambda_`` is ``delta_chi2``/(χ²_red·f²) with the fit's
+    ``chi2_red`` and Bérar-Lelann ``esd_inflation`` f (1 where ``None``), on
+    :class:`DistortionBlockTest`'s scale.  A value near zero says the pattern
+    cannot choose; it never says the site is ordered.
+
+    **There is deliberately no verdict field** (ruled 2026-11-17): every field
+    is a number, a key or the alternative itself.
+    """
+
+    phase: int
+    atom: int
+    label: str
+    form: Literal["split", "single"]
+    separation: float
+    bound: float
+    d_min: float
+    delta_chi2: float
+    chi2_red: float
+    esd_inflation: float | None = None
+    lambda_: float
+    n_free_alternative: int
+    alternative: Phase
 
 
 # a retest nests a whole call, and a restart names a record defined after it

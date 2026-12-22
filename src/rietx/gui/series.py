@@ -5,17 +5,14 @@ A series is N *separate* refinements chained by a warm start
 that shape meets a session that owns exactly one project.  Three decisions carry
 it, and each is a refusal to grow something.
 
-**A series lives beside the project, not inside it.**  ``ProjectDoc.patterns``
-stays length 1 and ``Project.open`` still refuses more, so the series' patterns
-are staged uploads (WP-1014) held in the session, its per-pattern histories are
-**in memory**, and its answer is session-scoped like ``Refinement.result_``.
-That is not a shortcut: an upload token dies with the session
-(``UploadStore.close``), so a *persisted* series would need a document to name
-its files, which is exactly the schema growth the v1.0 GUI plan told this WP to
-record for WP-1003 rather than perform.  What the project *does* supply is the
-protocol — mode, plan, 2θ limits and excluded regions all come from
-``project.json``, so one protocol is applied to N specimens and the series cannot
-disagree with the single-pattern fit beside it about what is being fitted.
+**A series lives beside the project's own pattern, not in ``project.json``.**
+``ProjectDoc.patterns`` stays length 1 and ``Project.open`` still refuses more,
+so the series' patterns are staged uploads (WP-1014) in the session, and the
+series is saved in the project's ``series/`` folder, a document of its own
+(:mod:`rietx.gui.series_store`, WP-2376).  What ``project.json`` supplies is the
+protocol — mode, plan, 2θ limits and excluded regions all come from it, so one
+protocol is applied to N specimens and the series cannot disagree with the
+single-pattern fit beside it about what is being fitted.
 
 **The models come from the working state, and the settings from here.**  The
 starting structure and instrument are the project's head — a series warm-starts
@@ -35,6 +32,7 @@ path-dependent: the 3σ verdict that once set ``path_dependent`` is gone.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -42,10 +40,11 @@ from typing import Any
 import numpy as np
 
 from ..schemas.pattern import PatternData
-from ..schemas.sequential import SeriesResult, _rejected
+from ..schemas.sequential import SeriesResult, _pattern_name, _rejected
 from ..sequential import (
     DIRECTIONS,
     REFIT_MODES,
+    RUNGS,
     unique_labels,
 )
 from ..viz.packed import Packed, curve_arrays
@@ -73,7 +72,25 @@ DEFAULTS: dict[str, Any] = {
     "refit": "single",
     "direction": "forward",
     "x_label": "index",
+    # what each pattern holds rather than refines (WP-2243 task 10), passed as
+    # ``Declaration(held=...)``.  Nothing, the series call's own default: the
+    # maintainer kept it on 2026-11-16 ("keep today's default",
+    # docs/milestones/series.md § Ruled after the open), after round 12's
+    # call 28 had proposed holding the zero shift and the profile
+    "held": [],
 }
+
+#: The groups the Patterns step ticks under "Refined in each pattern", in the
+#: order it lists them (round 12, call 27: a series frees or holds a whole
+#: cell or background, never one value of it).  ``{i}`` is a phase's place,
+#: and each glob is what an unticked group puts in ``Declaration.held``.
+REFINED_GROUPS: tuple[tuple[str, str], ...] = (
+    ("phases.{i}.scale", "{phase} scale"),
+    ("phases.{i}.cell.*", "{phase} cell"),
+    ("instrument.background.*", "Background"),
+    ("instrument.zero_shift", "Zero shift"),
+    ("instrument.profile.*", "Profile"),
+)
 
 
 class SeriesRefused(ValueError):
@@ -113,6 +130,10 @@ class SeriesMember:
     #: files disagree is a weighting inconsistency (CLAUDE.md, Weights) that is
     #: invisible once every pattern is read — see :func:`setup_payload`.
     has_sigma: bool
+    #: the sha256 of the file's bytes, the upload's own: what a saved series
+    #: names the file by (``DataRef.sha256``, WP-2376) and what "changed
+    #: since this run" compares (:func:`walk_key`)
+    sha256: str
 
     def as_dict(self) -> dict:
         return {"upload": self.token, "filename": self.filename,
@@ -131,6 +152,8 @@ class SeriesSetup:
     refit: str = DEFAULTS["refit"]
     direction: str = DEFAULTS["direction"]
     x_label: str = DEFAULTS["x_label"]
+    #: the globs each pattern holds at the value the series starts from
+    held: list[str] = field(default_factory=lambda: list(DEFAULTS["held"]))
 
     @property
     def labels(self) -> list[str]:
@@ -164,9 +187,33 @@ class SeriesSetup:
         return self.x_label if self.x is not None else "index"
 
 
+def walk_key(setup: SeriesSetup) -> tuple:
+    """The list and the walk as one comparable value (WP-2376).
+
+    "Changed since this run" is this value staged now against the one the
+    run took.  A member is the same when it names the same bytes read the same
+    way, under the same label and coordinate, so a saved series compares equal
+    across a reopen, where every member has a new upload token.  The project
+    protocol is not part of it: the series quotes ``project.json``'s.
+    """
+    return ([(m.label, m.x, m.sha256, sorted(m.options.items()))
+             for m in setup.members],
+            setup.x_label, list(setup.carry), setup.refit, setup.direction,
+            list(setup.held))
+
+
 # ----------------------------------------------------------------------
 # the setup
 # ----------------------------------------------------------------------
+#: what a label may not hold, since it names a history file on every system
+#: a project is copied to (Windows refuses the last seven in a file name)
+_NOT_IN_A_FILE_NAME = "/\\\0:*?\"<>|"
+#: a file name's limit is 255 bytes; this leaves room for a log's suffixes
+_LABEL_MAX_BYTES = 200
+#: the suffixes a pattern's other logs take (``SequentialRefinement._history_spec``)
+_LOG_SUFFIXES = frozenset({"backward", "verify", *RUNGS})
+
+
 def members_from(entries: Any, uploads: UploadStore,
                  known: list[SeriesMember] | None = None) -> list[SeriesMember]:
     """Resolve ``[{upload, label?, x?}, …]`` against the session's staged files.
@@ -226,26 +273,78 @@ def members_from(entries: Any, uploads: UploadStore,
         seen = cached.get(_key(token, requested))
         if seen is None:
             preview = preview_pattern(staged, reader_options=requested)
+            if preview["scan_required"]:
+                # a member reads one scan, named by its ``scan`` option (the
+                # page's scan list sends one member a scan, WP-2243 Q12), so
+                # none named is refused rather than read as scan 0
+                raise SeriesRefused(
+                    f"patterns[{i}]: {staged.filename} holds "
+                    f"{len(preview['scans'])} scans and none was named; a "
+                    "series member reads one, chosen with its 'scan' reader "
+                    "option", f"patterns.{i}.reader_options")
             seen = SeriesMember(
                 token=token, path=staged.path, filename=staged.filename,
                 label=label, x=x, reader=preview["format"]["name"],
                 options=dict(preview["reader_options"]),
                 n_points=int(preview["n_points"]),
                 two_theta_range=tuple(preview["two_theta_range"]),
-                has_sigma=bool(preview["has_sigma"]))
+                has_sigma=bool(preview["has_sigma"]), sha256=staged.sha256)
         out.append(replace(seen, label=label, x=x))
     # the names the run will use, shown before it runs (``unique_labels``)
-    for member, label in zip(out, unique_labels(raw_labels), strict=True):
+    folded: dict[str, int] = {}
+    for i, (member, label) in enumerate(zip(out, unique_labels(raw_labels),
+                                            strict=True)):
+        if (any(c in label for c in _NOT_IN_A_FILE_NAME)
+                or len(label.encode("utf-8")) > _LABEL_MAX_BYTES):
+            # a label names the pattern's history log in the saved series
+            # (``SequentialRefinement._history_spec``, WP-2376), and the
+            # project must open on every system it is copied to
+            raise SeriesRefused(f"patterns[{i}].label={label!r} cannot name the "
+                                "pattern's history file. A label holds none of "
+                                "/ \\ : * ? \" < > |. It is at most "
+                                f"{_LABEL_MAX_BYTES} bytes long.", f"patterns.{i}.label")
+        if label.rsplit(".", 1)[-1] in _LOG_SUFFIXES and "." in label:
+            # ``<label>.cold.jsonl`` is also pattern ``<label>``'s cold rung
+            raise SeriesRefused(f"patterns[{i}].label={label!r} ends in a reserved "
+                                "suffix. The series names its own logs with "
+                                f"{', '.join('.' + x for x in sorted(_LOG_SUFFIXES))}.",
+                                f"patterns.{i}.label")
+        # and a case-insensitive volume (the macOS and Windows default) holds
+        # ``A.jsonl`` and ``a.jsonl`` as one file, two trees in one log
+        j = folded.setdefault(label.casefold(), i)
+        if j != i:
+            raise SeriesRefused(f"patterns[{i}].label={label!r} differs from "
+                                f"patterns[{j}]'s only in case. A label names the "
+                                "pattern's history file. Some systems ignore case "
+                                "in file names.", f"patterns.{i}.label")
         member.label = label
     return out
 
 
-def check_settings(carry: Any, refit: Any, direction: Any) -> None:
+def check_settings(carry: Any, refit: Any, direction: Any,
+                   held: Any = ()) -> None:
     """Refuse a setting the chain would refuse, in the same words.
 
     ``REFIT_MODES``/``DIRECTIONS`` are :mod:`rietx.sequential`'s own tuples, so
-    a menu offering a value the validator rejects is not expressible.
+    a menu offering a value the validator rejects is not expressible.  The
+    held globs go through :class:`~rietx.schemas.declaration.Declaration`'s
+    own validator, so a scoped glob is refused here in the call's words.
     """
+    from pydantic import ValidationError
+
+    from ..schemas.declaration import Declaration
+
+    if not isinstance(held, (list, tuple)) or not all(
+            isinstance(g, str) and g for g in held):
+        raise SeriesRefused("'held' is a list of dot-path globs; [] holds "
+                            "nothing", "held")
+    try:
+        Declaration(held=list(held))
+    except ValidationError as exc:
+        # the validator's own sentence, without pydantic's wrapper
+        # (``GuiSession._settings_refusal``'s reading)
+        message = str(exc.errors()[0]["msg"])
+        raise SeriesRefused(message.removeprefix("Value error, "), "held") from None
     if not isinstance(carry, list) or not carry or not all(
             isinstance(g, str) and g for g in carry):
         raise SeriesRefused("'carry' is a non-empty list of dot-path globs; "
@@ -256,8 +355,9 @@ def check_settings(carry: Any, refit: Any, direction: Any) -> None:
         raise SeriesRefused(f"direction must be one of {DIRECTIONS}", "direction")
 
 
-def read_members(setup: SeriesSetup,
-                 excluded_regions: list[tuple[float, float]]) -> list[PatternData]:
+def read_members(setup: SeriesSetup, excluded_regions: list[tuple[float, float]],
+                 read: Callable[[SeriesMember], PatternData] | None = None,
+                 ) -> list[PatternData]:
     """Read the staged files as the chain will fit them.
 
     The project's excluded regions are applied to **every** member: a series is
@@ -266,17 +366,53 @@ def read_members(setup: SeriesSetup,
     other half and travel as ``fit``'s own argument, since that is where the
     library takes them.  A member's own exclusions (a pdCIF's zero-weight
     points) stay: the project's regions are added to them, never put in place
-    of them.
+    of them.  ``read`` hands over a member's pattern already read; the regions
+    go on a copy, so what it keeps stays the file's.
     """
     from ..io.readers import read_pattern
 
     out = []
     for member in setup.members:
-        data = read_pattern(member.path, **member.options)
+        data = (read(member).model_copy() if read
+                else read_pattern(member.path, **member.options))
         data.excluded_regions = list(data.excluded_regions) + [
             tuple(r) for r in excluded_regions
             if tuple(r) not in data.excluded_regions]
         out.append(data)
+    return out
+
+
+def refined_groups(rows: list, phase_names: list[str], frees: list[str],
+                   held: list[str]) -> list[dict]:
+    """The Patterns step's "Refined in each pattern" list (WP-2243 task 10).
+
+    One row per :data:`REFINED_GROUPS` entry, phases expanded, that the plan
+    frees: a group none of whose refinable parameters a stage's ``turn_on``
+    names (``frees``) is left out, since its tick could change nothing.
+    ``members`` are those parameters' last words (``a``, ``c``, ``u``), and
+    ``held`` says every member is matched by a glob of the setup's held list,
+    which is what an unticked row means and what the run will hold, whether
+    the glob is the group's own or a wider one a client sent.  ``rows`` are
+    :class:`~rietx.refine.ParameterRow`\\ s, so a locked, tied or mode-fixed
+    parameter (a Le Bail phase's scale) is no member.
+    """
+    from fnmatch import fnmatchcase
+
+    free = [row.path for row in rows if row.refinable
+            and any(fnmatchcase(row.path, g) for g in frees)]
+    # each phase's groups together, then the instrument's (the prototype's order)
+    named = [(glob.format(i=i), label.format(phase=name))
+             for i, name in enumerate(phase_names)
+             for glob, label in REFINED_GROUPS if "{i}" in glob]
+    named += [(glob, label) for glob, label in REFINED_GROUPS if "{i}" not in glob]
+    out = []
+    for glob, label in named:
+        members = [path for path in free if fnmatchcase(path, glob)]
+        if members:
+            out.append({"glob": glob, "label": label,
+                        "members": [path.rsplit(".", 1)[-1] for path in members],
+                        "held": all(any(fnmatchcase(path, h) for h in held)
+                                    for path in members)})
     return out
 
 
@@ -296,7 +432,8 @@ def setup_payload(setup: SeriesSetup, *, running: bool, has_result: bool,
         "patterns": members,
         "n_patterns": len(members),
         "settings": {"carry": list(setup.carry), "refit": setup.refit,
-                     "direction": setup.direction, "x_label": setup.x_label},
+                     "direction": setup.direction, "x_label": setup.x_label,
+                     "held": list(setup.held)},
         "choices": {"refit": list(REFIT_MODES), "direction": list(DIRECTIONS)},
         "carry_help": CARRY_HELP,
         "defaults": dict(DEFAULTS),
@@ -325,7 +462,8 @@ def setup_payload(setup: SeriesSetup, *, running: bool, has_result: bool,
 #:
 #: - a **series verdict on a pattern**: a ``SeriesResult.diagnostics`` row whose
 #:   ``where`` names one pattern, as the per-pattern fences all do
-#:   (``where=[entry.label or str(entry.index)]``).  The codes are an open
+#:   (``schemas.sequential._pattern_name``, a name the series refuses to
+#:   give two patterns).  The codes are an open
 #:   vocabulary (root ``CLAUDE.md``, Guards), so a code this table has no row for
 #:   is still drawn, with :data:`OTHER_MARK` and its own name.  A series-level
 #:   row with no pattern in ``where`` (``SEQUENTIAL_PERSISTENT_FINDING``,
@@ -398,7 +536,7 @@ def trace(series: SeriesResult,
             "rwp": stats.rwp if stats is not None else None,
             "marks": [],
             "findings": [{"code": c, "level": v} for c, v in sorted(levels.items())]}
-        names[entry.label or str(entry.index)] = entry.index
+        names[_pattern_name(entry.index, entry.label)] = entry.index
     for failure in series.failures:
         at = (coordinates[failure.index]
               if coordinates is not None and failure.index < len(coordinates)
@@ -406,7 +544,7 @@ def trace(series: SeriesResult,
         points.setdefault(failure.index, {
             "index": failure.index, "label": failure.label, "x": at,
             "status": "failed", "rwp": None, "marks": [], "findings": []})
-        names.setdefault(failure.label or str(failure.index), failure.index)
+        names.setdefault(_pattern_name(failure.index, failure.label), failure.index)
     for d in series.diagnostics:
         if d.where and d.where[0] in names:
             point = points[names[d.where[0]]]
@@ -562,6 +700,13 @@ def result_payload(series: SeriesResult, backward: SeriesResult | None, *,
 #: and the browser's binning per row stays a loop over 1.5 M floats.)*
 MAP_CELLS = 1_500_000
 
+#: How long one map answer spends recomputing a saved series' fits before it
+#: answers with the rest counted as pending (WP-2376 task 3). A replay costs
+#: about 0.1 s a pattern, so 200 patterns arrive in about 20 answers.
+#: *(Chosen: WP-2376, 2026-12-17 — the counts draw within about a second of
+#: opening, and each answer after shows the fill moving.)*
+MAP_REPLAY_SECONDS = 1.0
+
 
 def map_grid(grids: list[np.ndarray], n_rows: int,
              cells: int = MAP_CELLS) -> tuple[np.ndarray, np.ndarray]:
@@ -612,7 +757,7 @@ def binned(tt: np.ndarray, values: np.ndarray, edges: np.ndarray) -> np.ndarray:
 
 def map_payload(setup: SeriesSetup, data: list[PatternData],
                 fits: dict[int, Any], *, running: bool,
-                rwp: dict[int, float | None]) -> Packed:
+                rwp: dict[int, float | None], pending: int = 0) -> Packed:
     """Every staged member's counts, and each fitted one's difference, on one grid.
 
     The Map graph draws each pattern as a row (WP-2243 task 7), and before a
@@ -628,7 +773,9 @@ def map_payload(setup: SeriesSetup, data: list[PatternData],
     none does.
 
     ``fits`` maps a member's position to its result. ``rwp`` maps it to the
-    Rwp its entry records, for the hover readout.
+    Rwp its entry records, for the hover readout. ``pending`` counts the
+    fitted rows whose fit a saved series has not yet recomputed (WP-2376),
+    so the page asks again while it is above zero.
     """
     tts = [d.tt() for d in data]
     grid, edges = map_grid(tts, len(data))
@@ -650,4 +797,5 @@ def map_payload(setup: SeriesSetup, data: list[PatternData],
         "rwp": [rwp.get(i) for i in range(len(data))],
         "channels": [len(tt) for tt in tts],
         "running": running,
+        "pending": pending,
     }, arrays)

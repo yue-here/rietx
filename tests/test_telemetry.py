@@ -35,7 +35,13 @@ import pytest
 
 import rietx as rx
 from rietx import runs
-from rietx._about import RUNS_DIR_NAME, STATE_DIR_NAME, TELEMETRY_ENV
+from rietx._about import (
+    RUNS_DIR_ENV,
+    RUNS_DIR_NAME,
+    STATE_DIR_ENV,
+    STATE_DIR_NAME,
+    TELEMETRY_ENV,
+)
 from rietx.history.events import EventStream, read_events
 from rietx.model.forward import CompiledModel
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
@@ -50,20 +56,27 @@ def pattern():
 
 
 @pytest.fixture
-def recording():
+def recording(monkeypatch):
     """Switch recording on for one test, and put it back.
 
     ``runs.set_enabled`` rather than the environment: it is the seam that
     exists for this, it mirrors ``model.compiled.set_enabled``, and it cannot
     leak into another xdist worker the way an ``os.environ`` write can.
+
+    The process root is cleared too (WP-1950): a developer who exported
+    ``RIETX_RUNS_DIR`` would otherwise move every working-directory run this
+    file asserts on.
     """
+    monkeypatch.delenv(RUNS_DIR_ENV, raising=False)
     was = runs.set_enabled(True)
-    runs._PRUNED = False
+    root_was = runs.set_root(None)
+    runs._PRUNED.clear()
     runs._WARNED = False
     try:
         yield
     finally:
         runs.set_enabled(was)
+        runs.set_root(root_was)
 
 
 def _fit(pattern, **kw):
@@ -926,6 +939,49 @@ def test_the_probe_is_rate_limited_to_the_cadence(tmp_path):
     recorder.close()
 
 
+def test_a_viewer_reading_a_file_does_not_stop_its_writer(tmp_path, monkeypatch):
+    """Windows replaces no file a reader has open, and viewers poll these.
+
+    A GUI polling ``status.json`` made the recorder's rename fail, and the
+    recorder stopped recording the rest of the run. Each writer here meets a
+    reader that lets go after 50 ms, and its file must say the new thing.
+    """
+    import threading
+
+    from rietx.viz import snapshot, theme
+
+    def held_open(path: Path) -> None:
+        reader = open(path, "rb")
+        threading.Timer(0.05, reader.close).start()
+
+    def said(path: Path) -> dict:
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    recorder = runs.RunRecorder(tmp_path / "run", flush_interval=30.0)
+    status = recorder.dir / runs.STATUS_FILE
+    held_open(status)
+    recorder._write_status(now=123.0)
+    assert said(status)["heartbeat"] == 123.0
+
+    runs.request_cancel(recorder.dir, who="a first click")
+    held_open(recorder.dir / runs.CANCEL_FILE)
+    runs.request_cancel(recorder.dir, who="a second click")
+    assert said(recorder.dir / runs.CANCEL_FILE)["who"] == "a second click"
+    recorder.close()
+
+    monkeypatch.setattr(snapshot, "build_snapshot", lambda *a, **k: {"stage": "second"})
+    (tmp_path / runs.SNAPSHOT_FILE).write_text("{}", encoding="utf-8")
+    held_open(tmp_path / runs.SNAPSHOT_FILE)
+    snapshot.write_snapshot(tmp_path, None, None, None, "second")
+    assert said(tmp_path / runs.SNAPSHOT_FILE)["stage"] == "second"
+
+    monkeypatch.setenv(STATE_DIR_ENV, str(tmp_path / "state"))   # a watcher reads it
+    theme.set_theme_choice("light")
+    held_open(theme.state_dir() / "settings.json")
+    theme.set_theme_choice("dark")
+    assert said(theme.state_dir() / "settings.json")["ui"]["theme"] == "dark"
+
+
 def test_a_stale_request_does_not_stop_the_next_fit(tmp_path):
     """Impossible in the run-id layout, reachable the moment anything reuses a
     directory — and there it would cancel instantly, blaming a watcher that had
@@ -1071,12 +1127,13 @@ def test_what_a_recorded_stage_costs_in_forward_evaluations(
     # (WP-1334): a caller's own stream adds no forward work at all
     assert caller == plain
 
-    # the recorder adds its snapshot on top: one whole ``evaluate`` a stage,
-    # which is a second Bragg sum and a second background, plus the background
-    # curve the snapshot carries in its own right
-    assert recorded["evaluate"] - plain["evaluate"] == n
+    # the recorder adds its snapshot on top: one Bragg sum and one background
+    # a stage, the curve and the background curve it carries read off one
+    # ``evaluate_with_background`` call (WP-2354, C2; it was a whole
+    # ``evaluate`` and a second background pass before)
+    assert recorded["evaluate"] - plain["evaluate"] == 0
     assert recorded["bragg_component"] - plain["bragg_component"] == n
-    assert recorded["background"] - plain["background"] == 2 * n
+    assert recorded["background"] - plain["background"] == n
 
 
 def test_the_flush_count_is_bounded_by_the_events_and_the_cadence(
@@ -1235,3 +1292,261 @@ def test_a_run_one_level_deeper_is_out_of_reach(tmp_path):
         warnings.simplefilter("always")
         runs.prune(root, max_bytes=1, now=NOW)
     assert nested.exists()
+
+
+@pytest.mark.parametrize("max_bytes,warns", [(3000, False), (500, True)])
+def test_only_run_directories_count_toward_the_ceiling(tmp_path, max_bytes,
+                                                       warns):
+    """A configured root may hold the user's own data (``RIETX_RUNS_DIR=.``).
+
+    Its 5000-byte data directory must not put a root holding one 1000-byte
+    run over a 3000-byte ceiling, nor be called "the run directory" in a
+    warning that tells them to delete things. The 500-byte arm is the
+    positive control: the run itself still counts, and still warns.
+    """
+    root = tmp_path / "shared"
+    data = root / "data"
+    data.mkdir(parents=True)
+    (data / "big.raw").write_bytes(b"x" * 5000)
+    run = _stub_run(root, "20260101-120000-1", created=NOW - 60)
+    runs._WARNED = False
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert runs.prune(root, max_bytes=max_bytes, now=NOW) == []
+    assert (data / "big.raw").exists() and run.exists()
+    messages = [str(w.message) for w in caught]
+    if warns:
+        assert len(messages) == 1 and "retention ceiling" in messages[0]
+    else:
+        assert messages == []
+
+
+# ----------------------------------------------------------------------
+# a process-wide root (WP-1950, issue #893)
+# ----------------------------------------------------------------------
+def _only_run_under(root: Path) -> Path:
+    """The one run directory directly under ``root``."""
+    (run,) = [p for p in root.iterdir() if p.is_dir()]
+    assert runs.RUN_ID_RE.match(run.name)
+    return run
+
+
+def test_the_process_root_replaces_the_working_directory(
+        tmp_path, monkeypatch, pattern, recording):
+    """WP-1950's acceptance in the suite: the variable names the directory the
+    runs go into, and the working directory is left alone."""
+    work, root = tmp_path / "work", tmp_path / "cache" / "runs"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    monkeypatch.setenv(RUNS_DIR_ENV, str(root))
+
+    _fit(pattern)
+
+    run = _only_run_under(root)
+    assert (run / runs.STATUS_FILE).is_file()
+    assert not (work / STATE_DIR_NAME).exists()
+    # a root rietx chose for the caller, so it is hidden from git like the
+    # working directory's
+    assert (root / runs.GITIGNORE_FILE).read_text(encoding="utf-8").strip() == "*"
+    (listed,) = runs.discover(root)
+    assert listed.path == run
+
+
+def test_set_root_outranks_the_variable_and_none_hands_back(
+        tmp_path, monkeypatch, pattern, recording):
+    """The in-process twin outranks the environment, as ``set_enabled`` does,
+    and ``None`` re-reads it."""
+    monkeypatch.chdir(tmp_path)
+    by_env, by_call = tmp_path / "env", tmp_path / "call"
+    monkeypatch.setenv(RUNS_DIR_ENV, str(by_env))
+
+    assert runs.set_root(by_call) is None
+    _fit(pattern)
+    _only_run_under(by_call)
+    assert not by_env.exists()
+
+    assert runs.set_root(None) == by_call
+    assert runs.configured_root() == by_env
+    monkeypatch.delenv(RUNS_DIR_ENV)
+    assert runs.configured_root() is None
+
+
+def test_set_root_is_absolute_at_the_call(tmp_path, monkeypatch, recording):
+    """A relative path is the working directory's *at the call*, so an
+    application that changes directory later still records where it said."""
+    monkeypatch.chdir(tmp_path)
+    runs.set_root("runs-here")
+    monkeypatch.chdir(tmp_path.parent)
+    assert runs.configured_root() == tmp_path / "runs-here"
+
+
+def test_an_empty_variable_is_unset(tmp_path, monkeypatch, recording):
+    monkeypatch.setenv(RUNS_DIR_ENV, "  ")
+    assert runs.configured_root() is None
+    monkeypatch.chdir(tmp_path)
+    assert runs.run_root() == tmp_path / STATE_DIR_NAME / RUNS_DIR_NAME
+
+
+def test_the_keyword_outranks_the_process_root(tmp_path, monkeypatch, pattern,
+                                               recording):
+    """``telemetry=`` names this call's directory, and it wins."""
+    monkeypatch.chdir(tmp_path)
+    runs.set_root(tmp_path / "process")
+    _fit(pattern, telemetry=str(tmp_path / "mine"))
+    _only_run_under(tmp_path / "mine")
+    assert not (tmp_path / "process").exists()
+    assert not (tmp_path / STATE_DIR_NAME).exists()
+
+
+def test_a_project_outranks_the_process_root(tmp_path, recording):
+    """A project's ``live/`` is the project's record and stays there; the
+    process root replaces only the working directory's default. Asserted on
+    ``attach``, the one place the order is written."""
+    runs.set_root(tmp_path / "process")
+    live = tmp_path / "p.rex" / "live"
+    recorder = runs.attach(None, None, project_hint=live)
+    try:
+        assert recorder is not None
+        assert recorder.dir.parent == live
+    finally:
+        recorder.close("done")
+    assert not (tmp_path / "process").exists()
+
+
+def test_switched_off_writes_nothing_under_the_process_root(
+        tmp_path, monkeypatch, pattern, recording):
+    """The root moves recording and never turns it on."""
+    monkeypatch.chdir(tmp_path)
+    runs.set_root(tmp_path / "process")
+    runs.set_enabled(None)
+    monkeypatch.setenv(TELEMETRY_ENV, "0")
+    _fit(pattern)
+    assert not (tmp_path / "process").exists()
+    assert not (tmp_path / STATE_DIR_NAME).exists()
+
+
+def test_a_process_root_it_cannot_create_declines_and_the_fit_still_returns(
+        tmp_path, monkeypatch, pattern, recording):
+    """The configured root is made inside ``attach``'s guard, like the
+    working directory's: a bad one costs the run, never the fit."""
+    monkeypatch.chdir(tmp_path)
+    with _a_root_whose_parent_is_a_file(tmp_path) as bad:
+        monkeypatch.setenv(RUNS_DIR_ENV, bad)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = _fit(pattern)
+    assert result.status == "converged"
+    assert any(str(w.message).startswith("telemetry ") for w in caught)
+    assert not (tmp_path / STATE_DIR_NAME).exists()
+
+
+def test_each_root_is_pruned_once_however_it_was_named(
+        tmp_path, monkeypatch, recording):
+    """Retention keeps working under the configured root (WP-1403's rules,
+    guards and all, live in ``prune``), and a root changed mid-process, by
+    the call or by the variable, is a root not yet pruned."""
+    pruned: list[Path] = []
+    monkeypatch.setattr(runs, "prune", lambda root, **kw: pruned.append(root))
+    first, second, third = tmp_path / "a", tmp_path / "b", tmp_path / "c"
+
+    runs.set_root(first)
+    assert runs.run_root() == first
+    assert runs.run_root() == first
+    runs.set_root(second)
+    assert runs.run_root() == second
+    runs.set_root(None)
+    monkeypatch.setenv(RUNS_DIR_ENV, str(third))
+    assert runs.run_root() == third
+    runs.set_root(first)
+    assert runs.run_root() == first
+    assert pruned == [first, second, third]
+
+
+def test_a_relative_variable_is_the_working_directory_at_the_fit(
+        tmp_path, monkeypatch, recording):
+    monkeypatch.setenv(RUNS_DIR_ENV, "runs-here")
+    monkeypatch.chdir(tmp_path)
+    assert runs.configured_root() == tmp_path / "runs-here"
+
+
+def test_a_configured_root_that_holds_other_things_is_not_hidden_from_git(
+        tmp_path, monkeypatch, recording):
+    """``RIETX_RUNS_DIR=.`` in a repository must not ignore the repository.
+    The ignore file goes only into a root that starts out empty."""
+    shared, fresh = tmp_path / "shared", tmp_path / "fresh"
+    shared.mkdir()
+    (shared / "notes.txt").write_text("the user's\n", encoding="utf-8")
+    runs.set_root(shared)
+    runs.run_root()
+    assert not (shared / runs.GITIGNORE_FILE).exists()
+    runs.set_root(fresh)
+    runs.run_root()
+    assert (fresh / runs.GITIGNORE_FILE).is_file()
+
+
+def test_watch_names_a_process_root_it_is_not_scanning(tmp_path, monkeypatch,
+                                                       recording):
+    """``rietx watch`` with no directory scans the working directory; with a
+    root configured elsewhere the banner says where a fit here records."""
+    from rietx.watch import _configured_root_elsewhere
+
+    work = tmp_path / "work"
+    work.mkdir()
+    here = work.resolve()
+    assert _configured_root_elsewhere(here) is None
+    monkeypatch.setenv(RUNS_DIR_ENV, str(tmp_path / "cache"))
+    assert _configured_root_elsewhere(here) == tmp_path / "cache"
+    # what the scan lists: the directory itself and its own .rietx/runs
+    for listed in (work, work / STATE_DIR_NAME / RUNS_DIR_NAME):
+        monkeypatch.setenv(RUNS_DIR_ENV, str(listed))
+        assert _configured_root_elsewhere(here) is None
+    # under a dot-directory the scan never enters, so it is named
+    monkeypatch.setenv(RUNS_DIR_ENV, str(work / ".myapp" / "runs"))
+    assert _configured_root_elsewhere(here) == work / ".myapp" / "runs"
+    # and with recording off a fit records nowhere, so nothing is claimed
+    runs.set_enabled(False)
+    assert _configured_root_elsewhere(here) is None
+
+
+def test_a_reader_probing_as_a_run_opens_does_not_cost_it_its_lock(tmp_path, monkeypatch):
+    """A probe holds a shared lock for microseconds (WP-2391). A recorder that
+    met one gave up the lock, and the live run then read as abandoned."""
+    fcntl = pytest.importorskip("fcntl")
+    real, busy = fcntl.flock, [True]
+
+    def flock(fd, how):
+        if how & fcntl.LOCK_EX and busy:
+            busy.pop()
+            raise BlockingIOError
+        return real(fd, how)
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    assert not busy
+    assert runs.liveness_of(runs.read_run(tmp_path / "run")).state == "running"
+    recorder.close()
+
+
+def test_a_reader_holding_a_file_open_ends_no_recording(tmp_path, monkeypatch):
+    """Windows refuses to replace a file a reader has open (WP-2391). Played
+    here by an ``os.replace`` that refuses twice for each file."""
+    real, refused = os.replace, {}
+
+    def replace(src, dst):
+        refused[str(dst)] = refused.get(str(dst), 0) + 1
+        if refused[str(dst)] <= 2:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    recorder.close()
+    assert recorder.error is None and refused
+    assert runs.read_run(tmp_path / "run").status is not None
+
+    # one that never lets go is said, in the caller's own exception
+    monkeypatch.setattr(runs.time, "sleep", lambda s: None)
+    refused.clear()
+    monkeypatch.setattr(os, "replace", lambda src, dst: (_ for _ in ()).throw(PermissionError(dst)))
+    with pytest.raises(PermissionError):
+        runs._replace(tmp_path / "a", tmp_path / "b")

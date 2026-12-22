@@ -244,6 +244,34 @@ def test_change_basis_refuses_by_name():
         S.change_basis(po, ((0, 0, 1), (0, -1, 0), (1, 0, 0)))
 
 
+def _stretched(axis, n):
+    P = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    P[axis][axis] = n
+    return tuple(tuple(row) for row in P)
+
+
+def test_change_basis_refuses_the_supercells_its_docstring_names():
+    """Both supercell refusals, with the examples the docstring gives, beside supercells that work."""
+    mono = _phase("P 1 21/c 1", MONO, GENERAL)
+    for n in (2, 3, 4, 6, 12):
+        S.change_basis(mono, _stretched(2, n))
+    _assert_f2_invariant(mono, S.change_basis(mono, _stretched(2, 6)), _stretched(2, 6))
+    for n, translation in ((5, "1/5"), (7, "1/7"), (9, "1/9")):
+        with pytest.raises(ValueError, match=f"translation {translation} is not a multiple of 1/24"):
+            S.change_basis(mono, _stretched(0, n))
+    S.change_basis(mono, _stretched(0, 8))                  # 8× a keeps the c glide in 24ths
+    with pytest.raises(ValueError, match="translation 1/16 is not a multiple of 1/24"):
+        S.change_basis(mono, _stretched(2, 8))              # 8× c: the c glide becomes 1/16
+    hexagonal = _phase("P 61 2 2", (5.0, 5.0, 12.0, 90, 90, 120), GENERAL[:1])
+    S.change_basis(hexagonal, _stretched(2, 2))
+    with pytest.raises(ValueError, match="is not a multiple of 1/24"):
+        S.change_basis(hexagonal, _stretched(2, 3))
+    cubic = _phase("P m -3 m", (4.0, 4.0, 4.0, 90, 90, 90), [("Fe", (0, 0, 0))])
+    S.change_basis(cubic, ((2, 0, 0), (0, 2, 0), (0, 0, 2)))     # 2a, 2b, 2c: the rotations keep it
+    with pytest.raises(ValueError, match="does not carry 'P m -3 m' to integer rotations"):
+        S.change_basis(cubic, _stretched(0, 2))
+
+
 def test_change_basis_carries_an_explicit_operation_list_in_order():
     sg = gemmi.find_spacegroup_by_name("P 1 21/c 1")
     listed = [op.triplet() for op in sg.operations()][::-1]
@@ -573,3 +601,40 @@ def test_spglib_std_lattice_with_the_origin_two_hall_agrees(name):
         red_s = reduce_cell(tuple(np.r_[np.sqrt(np.diag(Gs)), [
             np.degrees(np.arccos(Gs[i, j] / np.sqrt(Gs[i, i] * Gs[j, j]))) for i, j in ((1, 2), (0, 2), (0, 1))]]))
         np.testing.assert_allclose(red_s.cell, reduce_cell(_six(r.phase)).cell, rtol=1e-6)
+
+
+def _monoclinic_a_equals_c():
+    """P 1 2/m 1 with A = C exactly (25 Å²), a·c = −4 Å², b = 6 Å."""
+    from rietx.indexing.reduce import _cell_from_metric
+    return _cell_from_metric(np.array([[25.0, 0.0, -4.0], [0.0, 36.0, 0.0], [-4.0, 0.0, 25.0]]))
+
+
+@pytest.mark.parametrize("symbol, cell, rows", [
+    # in the re-set axes the first probe point sits 8.4e-6 Å from its mirror image:
+    # spglib named no group for the probe
+    ("C 1 2/m 1", (13.912, 2.858, 9.845, 90.0, 135.02, 90.0), [[1, 0, 0], [-2, 1, -2], [0, 2, -3]]),
+    # the metric averaged in axes with elements to 35 keeps rounding the 2-fold cannot
+    # absorb at the probe's symprec: spglib found only P -1
+    ("P 1 2/m 1", _monoclinic_a_equals_c(), [[-19, 22, -1], [-30, 35, -1], [30, -34, 3]]),
+], ids=["C2/m, spglib names no group", "P2/m, spglib finds P -1"])
+def test_an_oblique_basis_reaches_the_same_standard_setting(monkeypatch, symbol, cell, rows):
+    """Re-setting a phase by an integer unimodular basis does not change its standard
+    setting (Grosse-Kunstleve, Sauter & Adams 2004's Test 3, applied to the setting).
+    On ``main`` both raised "no exact standard setting for a subgroup … this is a bug".
+
+    The positive arm builds the probe in the group's own axes only, as before the
+    fix, and checks that each fixture still raises there; if a spglib release
+    stops doing so, pick a new fixture rather than deleting the arm."""
+    from rietx.crystallography.representation import subgroups
+
+    phase = _phase(symbol, cell, [("Fe", (0.1234, 0.2345, 0.3456))])
+    want = S.standard_setting(phase)
+    other = S.change_basis(phase, rows)
+
+    got = S.standard_setting(other)
+    assert got.symbol == want.symbol
+    np.testing.assert_allclose(_six(got.phase), _six(want.phase), atol=1e-4)
+
+    monkeypatch.setattr(subgroups, "_reduced_probe", lambda *a: None)
+    with pytest.raises(RuntimeError, match="no exact standard setting for a subgroup"):
+        S.standard_setting(other)

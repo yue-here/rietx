@@ -77,8 +77,8 @@ from .base import (
     ascending,
     check_axis,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_from_scaled,
 )
 
@@ -426,7 +426,8 @@ def read_xrdml(path: str | Path, *, scan: int | None = None,
     p = Path(path)
     root = _tree(p)
     pairs = _scans(root, p)
-    multiscan_default(len(pairs), scan, path=p, diagnostics=diagnostics)
+    require_scan(len(pairs), scan, path=p,
+                 scans=lambda: list_xrdml_scans(p))
 
     index = 0 if scan is None else scan
     if not 0 <= index < len(pairs):

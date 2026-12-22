@@ -139,17 +139,17 @@ describe("the pane's words (rows 155 and 158)", () => {
 
   it("lists only the facts a node has", () => {
     const root = node("n0000", []);
-    expect(nodeFacts(root)).toBe("root · 2026-11-22 10:04:05 UTC");
+    expect(nodeFacts(root)).toEqual([["Node", root.id], ["Kind", "root"], ["Made", "2026-11-22 10:04:05 UTC"]]);
     const stage = { ...node("n0001", ["n0000"]), status: "converged", n_iterations: 7 };
-    expect(nodeFacts(stage)).toBe("stage · converged · 7 iterations · 7 free · Rwp 12.34 % · GoF 1.50 · 2026-11-22 10:04:05 UTC");
-    expect(nodeFacts({ ...stage, n_iterations: 1 })).toContain("· 1 iteration ·");
+    expect(nodeFacts(stage)).toEqual([["Node", stage.id], ["Kind", "stage"], ["Status", "converged"], ["Iterations", "7"],
+      ["Free", "7"], ["Rwp", "12.34 %"], ["GoF", "1.50"], ["Made", "2026-11-22 10:04:05 UTC"]]);
   });
 
   it("counts the differing values, and says where the list is cut", () => {
     const a = node("n0001", ["n0000"]), b = { ...node("n0002", ["n0001"]), rwp: 0.1, n_free: 9 };
-    expect(diffMetrics(a, b, 20, 200)).toBe("Rwp 12.34 % → 10.00 % · free 7 → 9 · 20 values differ");
-    expect(diffMetrics(a, b, 1, 200)).toBe("Rwp 12.34 % → 10.00 % · free 7 → 9 · 1 value differs");
-    expect(diffMetrics(a, null, 250, 200)).toBe("Rwp 12.34 % → — · free 7 → — · 250 values differ, the first 200 shown");
+    expect(diffMetrics(a, b, 20, 200)).toEqual([["Rwp", "12.34 % → 10.00 %"], ["Free", "7 → 9"], ["Values that differ", "20"]]);
+    expect(diffMetrics(a, null, 250, 200)).toEqual([["Rwp", "12.34 % → —"], ["Free", "7 → —"],
+      ["Values that differ", "250, the first 200 shown"]]);
   });
 });
 

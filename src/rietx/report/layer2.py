@@ -32,11 +32,15 @@ this module made either.
 from __future__ import annotations
 
 import math
+from typing import get_args
 
 import numpy as np
 
+from .._nearmiss import check_choice
+from .._writer import ProjectInUseError
 from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coefficient
 from ..schemas.common import Diagnostic
+from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
 from .schemas import (
     BACKGROUND_ABSORPTION_NOTABLE,
@@ -82,7 +86,16 @@ from .schemas import (
 #: action* rather than as a suggestion that answers 409.  The templates stay
 #: in layer 1 because the diagnosis is right (a flat specimen off the axis);
 #: only the advice was wrong.
+#:
+#: ``unstated`` (WP-2015, the B7 ruling) maps the same two: a cos θ,
+#: sin 2θ or cos 2θ trend has a cause on some geometry and a parameter on
+#: none of them until the geometry is stated, so it is reported as a shape,
+#: and ``GEOMETRY_UNSTATED`` asks for the geometry.
 _POSITION_ACTIONS_BY_GEOMETRY: dict[str, dict[str, tuple[ActionKind, str]]] = {
+    "unstated": {
+        "constant": ("refine_zero_shift", "instrument.zero_shift"),
+        "tan_theta": ("refine_cell", "phases.*.cell.*"),
+    },
     "bragg_brentano": {
         "constant": ("refine_zero_shift", "instrument.zero_shift"),
         "cos_theta": ("refine_sample_displacement",
@@ -103,6 +116,14 @@ _POSITION_ACTIONS_BY_GEOMETRY: dict[str, dict[str, tuple[ActionKind, str]]] = {
         "constant": ("refine_zero_shift", "instrument.zero_shift"),
         "tan_theta": ("refine_cell", "phases.*.cell.*"),
     },
+}
+
+#: a suggested path → the path whose freedom vetoes it (:func:`apply_strategy_
+#: veto`).  One direction only: the ruling holds the zero where the
+#: displacement is freed; whether a plan that frees the zero gains the
+#: displacement is #1409 item 8, unruled.
+_NOT_FREED_BESIDE: dict[str, str] = {
+    "instrument.zero_shift": "instrument.geometry.sample_displacement",
 }
 
 #: the map a caller with no geometry in hand gets — the Bragg-Brentano one,
@@ -131,12 +152,13 @@ IMPURITY_SIGMA = 8.0
 def _on_drawn_flank(u: UnmatchedPeak) -> bool:
     """Whether Layer 0 measured ``u`` as unresolved from a drawn peak (WP-1977).
 
-    Such a peak has four readings the data do not choose between: a shape or
-    asymmetry misfit, an unmodelled Kα2, a split by lower symmetry, a foreign
-    line (:class:`~rietx.report.schemas.FlankEvidence`).  No action here names
-    one of them for it.  An ``ActionKind`` is one cause, and two of the four
-    have none.  The row and its evidence stay in ``FitReport.unmatched`` for
-    the reader to weigh.  A row nobody measured (``flank`` is ``None``) is
+    Such a peak has five readings the data do not choose between: a shape or
+    asymmetry misfit, an unmodelled Kα2, a split by lower symmetry, a class of
+    lines drawn narrower than it is, and a foreign line
+    (:class:`~rietx.report.schemas.FlankEvidence`).  No action here names one
+    of them for it.  An ``ActionKind`` is one cause, and three of the five have
+    none.  The row and its evidence stay in ``FitReport.unmatched`` for the
+    reader to weigh.  A row nobody measured (``flank`` is ``None``) is
     read as before.
     """
     return u.flank is not None and u.flank.on_flank
@@ -768,11 +790,14 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
 
 #: ``increase_background_flexibility`` is capped here however strong the
 #: evidence.  The same off-region signature is produced by a background that
-#: is too stiff, by an amorphous hump, and by an un-modelled broad crystalline
-#: phase — and bending the background over either of the last two *hides* it
-#: while improving every statistic.  The evidence cannot separate them, so
+#: is too stiff, by an amorphous hump, by an un-modelled broad crystalline
+#: phase, and by line tails broader than the drawn profile — and bending the
+#: background over any of the last three *hides* it while improving every
+#: statistic.  The evidence cannot separate them, so
 #: this direction is never a confident call (the never-a-confident-wrong-
-#: singleton rule; ``add_impurity_phase`` rides in ``alternatives``).
+#: singleton rule; ``add_impurity_phase`` rides in ``alternatives``, and so do
+#: the two sample-width kinds, since a Lorentzian width is theirs to carry:
+#: ``refine_profile_widths`` frees the Gaussian U, V, W only).
 BACKGROUND_INCREASE_CAP = 0.6
 
 
@@ -852,16 +877,23 @@ def background_actions(background) -> list[SuggestedAction]:
                 f"({background.off_region_chi2_share:.0%} of total χ²) at "
                 f"Durbin-Watson d={d:.2f} (2 = uncorrelated).  Layer 0's "
                 f"regions are peak clusters, so this misfit sits in no region "
-                f"entry and no attribution can reach it.  An amorphous hump "
-                f"or an un-modelled broad crystalline phase produces exactly "
-                f"this signature, and a background bent over either *hides* "
+                f"entry and no attribution can reach it.  An amorphous hump, "
+                f"an un-modelled broad crystalline phase, or line tails "
+                f"broader than the drawn profile produce exactly this "
+                f"signature, and a background bent over any of them *hides* "
                 f"it while improving every statistic — so check the "
-                f"between-peak shape before adding flexibility.  A hump is "
+                f"between-peak shape before adding flexibility.  A misfit "
+                f"that decays away from each line, on both sides, is line "
+                f"tails, and points at the profile's Lorentzian width, which "
+                f"the sample size and strain terms carry; a hump is broad and "
+                f"ignores where the lines are.  A hump is "
                 f"declared as instrument.extra_components = "
                 f"[HumpComponent(...)], which the plans then free; if you "
                 f"add it anyway, read any QPA from the result as fractions of "
                 f"the crystalline content you did model"),
-            alternatives=["add_impurity_phase"]))
+            alternatives=["add_impurity_phase",
+                          "refine_sample_size_broadening",
+                          "refine_sample_strain_broadening"]))
     return out
 
 
@@ -1207,7 +1239,8 @@ def suggest_actions(attributions: list[RegionAttribution],
 
 
 def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
-                        free_paths: list[str] | None = None
+                        free_paths: list[str] | None = None,
+                        geometry: str | None = None
                         ) -> list[SuggestedAction]:
     """Mark actions the staged plan already covers.  **The engine wins.**
 
@@ -1217,8 +1250,26 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     *why* the engine thinks the misfit is explained.  A path the plan frees
     and a ``turn_off`` then fixes (WP-2208) is not refined by it: the last
     stage glob to match decides, the order ``staged.fixed_at_end`` reads.
+
+    A third veto keeps a suggestion from freeing what the plan's own choice
+    rules out (#1405's review): the zero shift is not freed beside a specimen
+    displacement this refinement frees.  On Bragg-Brentano a constant zero
+    shift and the displacement's cos θ shift are near-degenerate (Rowles
+    2021; McCusker et al. 1999, the comment on ``_GEOMETRY_SWAPS``), so the
+    zero stays at the instrument's value; a zero that is wrong is calibrated
+    on a standard (``lab_calibrate``), not freed beside the displacement on
+    the sample.  ``geometry`` is the declared ``Geometry.kind``;
+    a plan's glob counts only on ``bragg_brentano``, the one geometry whose
+    table can free the displacement, while ``free_paths`` is the table's
+    own answer and needs no geometry.  A ``geometry`` that is no
+    ``Geometry.kind`` is refused before any work, since a misspelt one would
+    leave the plan's glob unread in silence.
     """
     import fnmatch
+
+    if geometry is not None:
+        check_choice("geometry", geometry,
+                     get_args(Geometry.model_fields["kind"].annotation))
 
     stages = list(getattr(plan, "stages", []))
     free = set(free_paths or [])
@@ -1236,6 +1287,9 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 last = False
         return last
 
+    def frees(path: str) -> bool:
+        return path in free or (geometry == "bragg_brentano" and planned(path))
+
     for action in actions:
         for path in action.parameter_paths:
             if planned(path):
@@ -1243,6 +1297,16 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 break
             if any(fnmatch.fnmatchcase(f, path) for f in free):
                 action.vetoed_by = f"already free in this refinement ({path})"
+                break
+            partner = _NOT_FREED_BESIDE.get(path)
+            if partner is not None and frees(partner):
+                action.vetoed_by = (
+                    f"not freed beside {partner}, which this refinement "
+                    "frees: on Bragg-Brentano a constant zero shift and the "
+                    "displacement's cos θ shift are near-degenerate, so the "
+                    "zero stays at the instrument's value; if that value is "
+                    "wrong, calibrate it on a standard (the lab_calibrate "
+                    "plan)")
                 break
     return actions
 
@@ -1288,6 +1352,8 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
         # switched off (``Refinement._plan_settings``, WP-2002 B1)
         result = trial.run_stage(data, stage, telemetry=False,
                                  **trial._plan_settings)
+    except ProjectInUseError:
+        raise                 # nothing was tried, so nothing is rejected
     except Exception as exc:  # a failed trial is a rejection, not a crash
         return VerificationOutcome(
             kind=action.kind, predicted_delta_chi2=action.expected_delta_chi2,

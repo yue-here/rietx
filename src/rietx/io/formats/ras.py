@@ -67,8 +67,8 @@ from .base import (
     ascending,
     check_axis,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_by_arithmetic,
 )
 
@@ -242,7 +242,8 @@ def read_ras(path: str | Path, *, scan: int | None = None,
              diagnostics: list[Diagnostic] | None = None) -> PatternData:
     p = Path(path)
     blocks = _blocks(p)
-    multiscan_default(len(blocks), scan, path=p, diagnostics=diagnostics)
+    require_scan(len(blocks), scan, path=p,
+                 scans=lambda: list_ras_scans(p))
 
     index = 0 if scan is None else scan
     if not 0 <= index < len(blocks):
@@ -259,6 +260,8 @@ def read_ras(path: str | Path, *, scan: int | None = None,
     count_time = _count_time_s(header)
     sigma = sigma_by_arithmetic(rows[:, 1], count_time,
                                 header.get("MEAS_SCAN_UNIT_Y", "").strip(),
+                                no_time=("the header gives no scan speed with a unit to "
+                                         "derive a counting time from"),
                                 path=p, diagnostics=diagnostics)
     tt, y, sig = ascending(rows[:, 0], rows[:, 1], sigma, path=p, fmt=RAS,
                            diagnostics=diagnostics)

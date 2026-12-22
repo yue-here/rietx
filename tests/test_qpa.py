@@ -363,6 +363,38 @@ def test_the_skipped_brindley_advice_names_a_phase_still_missing_its_radius():
     assert "either" not in diag.message
 
 
+@pytest.mark.parametrize("kw", [
+    dict(wavelength=None),                                  # a time-of-flight bank
+    dict(wavelength=1.5406, source_kind="neutron_tof"),     # no table for the source
+    dict(wavelength=500.0),                                 # outside the table
+])
+def test_a_skip_no_radius_can_fix_says_to_quote_the_fractions_uncorrected(kw):
+    """Every radius given, and the correction still cannot run (WP-2350).
+
+    The advice used to say "supply particle_radius_um on every phase, and use
+    a wavelength inside the attenuation tables" whatever the reason, which
+    names an act a time-of-flight bank cannot take.  With every radius given
+    the skip is one no act of the caller's mends, so the advice is to quote
+    the fractions uncorrected.  The positive arm, a phase without a radius,
+    names that phase, whatever else would have skipped it next.
+    """
+    from rietx.optimize.qpa import microabsorption_diagnostics
+
+    structure, values, compute_qpa = _two_phase_decoded([0.4, 0.4])
+    qpa = compute_qpa(structure, values, **kw)
+    (diag,) = microabsorption_diagnostics(qpa, structure)
+    assert diag.code == "MICROABSORPTION_SKIPPED"
+    assert diag.suggestion == "Quote the fractions uncorrected, with that caveat."
+    structure, values, compute_qpa = _two_phase_decoded([0.4, None])
+    qpa = compute_qpa(structure, values, **kw)
+    (diag,) = microabsorption_diagnostics(qpa, structure)
+    assert diag.suggestion == "Supply particle_radius_um on CaF2 too."
+    # with no model to read, the advice cannot tell the two apart
+    (diag,) = microabsorption_diagnostics(qpa)
+    assert "particle_radius_um" in diag.suggestion
+    assert "uncorrected" in diag.suggestion
+
+
 def test_a_lone_phase_seen_is_whole_by_definition_with_no_esd():
     structure, values, compute_qpa = _three_phase_decoded([None] * 3)
     cov = np.diag([1e-10, 1e-10])
@@ -758,3 +790,777 @@ def test_a_source_with_no_table_declines_by_name():
         source_kind="neutron_tof")
     assert mu_r is None
     assert "attenuation unavailable" in reason and "neutron_tof" in reason
+
+
+# -- mole fractions (WP-1340) ----------------------------------------------
+
+def _perovskite(name: str, a_site) -> Phase:
+    """An orthorhombic (Pnma) ABO3 perovskite, Z = 4: the A site on 4c, Fe on
+    4b, O on 4c and 8d.  ``a_site`` is ``[(species, occ), ...]`` sharing the
+    A position, so a mixed site is a solid solution."""
+    def p(v):
+        return Parameter(value=v)
+    atoms = [Atom(label=sp, species=sp, x=p(0.0302), y=p(0.25), z=p(0.9926),
+                  occ=p(occ)) for sp, occ in a_site]
+    atoms += [
+        Atom(label="Fe", species="Fe", x=p(0.0), y=p(0.0), z=p(0.5)),
+        Atom(label="O1", species="O", x=p(0.4859), y=p(0.25), z=p(0.0717)),
+        Atom(label="O2", species="O", x=p(0.2813), y=p(0.0393), z=p(0.7206)),
+    ]
+    return Phase(name=name, space_group="P n m a",
+                 cell=Cell(a=p(5.567), b=p(7.855), c=p(5.553), alpha=p(90.0),
+                           beta=p(90.0), gamma=p(90.0)),
+                 atoms=atoms)
+
+
+def _ferrite_pair(*, declared_z=None, weights=(0.5, 0.5)):
+    """The WP's mixture: LaFeO3 (counts reduce, Z = 4) and La0.6Sr0.4FeO3
+    (La 2.4, Sr 1.6 per cell: no reduction, so z falls back to 1), with the
+    scales set to give ``weights`` by weight."""
+    from rietx.optimize.qpa import compute_qpa
+
+    pure = _perovskite("LaFeO3", [("La", 1.0)])
+    doped = _perovskite("La0.6Sr0.4FeO3", [("La", 0.6), ("Sr", 0.4)])
+    doped.formula_units = declared_z
+    structure = Structure(phases=[pure, doped])
+    table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
+    values = table.decode(table.x0())
+    zmv = [phase_zmv(ph.space_group, ph.cell.lengths_angles(), _atoms(ph)).zmv
+           for ph in structure.phases]
+    for ip, w in enumerate(weights):
+        values[f"phases.{ip}.scale"] = w / zmv[ip]
+    return structure, values, compute_qpa
+
+
+def test_the_ferrite_pair_is_the_wps_measured_case():
+    structure, _, _ = _ferrite_pair()
+    pure, doped = (phase_zmv(ph.space_group, ph.cell.lengths_angles(), _atoms(ph))
+                   for ph in structure.phases)
+    assert math.isclose(pure.cell_mass, 970.993, abs_tol=1e-3)
+    assert math.isclose(doped.cell_mass, 888.937, abs_tol=1e-3)
+    assert (pure.z, pure.z_resolved) == (4, True)
+    assert (doped.z, doped.z_resolved) == (1, False)
+
+
+def test_a_5050_ferrite_mixture_is_478_522_mol_percent_and_the_naive_route_is_not_shipped():
+    structure, values, compute_qpa = _ferrite_pair()
+    qpa = compute_qpa(structure, values)
+    pure, doped = qpa.phases
+    assert [round(100 * r.weight_fraction, 1) for r in qpa.phases] == [50.0, 50.0]
+    # per unit cell: both are Z = 4 perovskites, so this is the true mol %
+    assert [round(100 * r.mole_fraction, 1) for r in qpa.phases] == [47.8, 52.2]
+    # the naive route, W / reported molar_mass, gives 78.5 / 21.5 here
+    naive = np.array([r.weight_fraction / r.molar_mass for r in qpa.phases])
+    naive = 100 * naive / naive.sum()
+    assert [round(float(v), 1) for v in naive] == [78.5, 21.5]
+    assert not any(math.isclose(r.mole_fraction, n / 100, abs_tol=0.05)
+                   for r, n in zip(qpa.phases, naive, strict=True))
+    # one unresolved phase withholds the per-formula-unit column for both
+    assert pure.mole_fraction_formula_unit is None
+    assert doped.mole_fraction_formula_unit is None
+    assert (pure.z_source, doped.z_source) == ("composition", "unresolved")
+    assert "La0.6Sr0.4FeO3" in qpa.formula_unit_withheld
+    assert "LaFeO3," not in qpa.formula_unit_withheld
+    assert "La 2.4 and Sr 1.6" in qpa.formula_unit_withheld
+
+
+def test_a_declared_z_gives_the_per_formula_unit_column():
+    structure, values, compute_qpa = _ferrite_pair(declared_z=4)
+    qpa = compute_qpa(structure, values)
+    pure, doped = qpa.phases
+    assert qpa.formula_unit_withheld is None
+    assert [round(100 * r.mole_fraction_formula_unit, 1)
+            for r in qpa.phases] == [47.8, 52.2]
+    assert (doped.z, doped.z_source) == (4, "declared")
+    assert math.isclose(doped.molar_mass, 222.234, abs_tol=1e-3)
+    assert pure.z_source == "composition"
+
+
+def test_the_two_bases_differ_by_z_where_both_are_established():
+    from rietx.optimize.qpa import compute_qpa
+
+    structure = make_lab6()                      # Z = 1
+    structure.phases.append(_caf2_phase())       # Z = 4
+    table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
+    values = table.decode(table.x0())
+    qpa = compute_qpa(structure, values)
+    lab6, caf2 = qpa.phases
+    assert qpa.formula_unit_withheld is None
+    assert (lab6.z_source, caf2.z_source) == ("composition", "composition")
+    cell = caf2.mole_fraction / lab6.mole_fraction
+    fu = caf2.mole_fraction_formula_unit / lab6.mole_fraction_formula_unit
+    assert math.isclose(fu, 4 * cell, rel_tol=1e-12)
+    # the per-formula-unit column is W / M renormalised, where M is established
+    n = np.array([r.weight_fraction / r.molar_mass for r in qpa.phases])
+    np.testing.assert_allclose([r.mole_fraction_formula_unit for r in qpa.phases],
+                               n / n.sum(), rtol=1e-12)
+
+
+def test_the_withheld_column_names_its_phase_in_the_field_and_no_diagnostic():
+    structure, values, compute_qpa = _ferrite_pair()
+    qpa = compute_qpa(structure, values)
+    assert "La0.6Sr0.4FeO3" in qpa.formula_unit_withheld
+    assert "Phase.formula_units" not in qpa.formula_unit_withheld
+    structure, values, compute_qpa = _ferrite_pair(declared_z=4)
+    assert compute_qpa(structure, values).formula_unit_withheld is None
+
+
+def test_one_phase_seen_is_one_on_either_basis_and_withholds_nothing():
+    structure, values, compute_qpa = _ferrite_pair()
+    lone = compute_qpa(structure, values, unmeasured=[0])
+    assert lone.phases[0].mole_fraction is None
+    assert lone.phases[1].mole_fraction == 1.0
+    assert lone.phases[1].mole_fraction_formula_unit == 1.0
+    assert lone.formula_unit_withheld is None
+    # an unmeasured unresolved phase is out of the sum, so it withholds nothing
+    other = compute_qpa(structure, values, unmeasured=[1])
+    assert other.phases[0].mole_fraction_formula_unit == 1.0
+    assert other.phases[1].mole_fraction_formula_unit is None
+
+
+def test_mole_fraction_esds_go_through_the_correlated_scale_block():
+    structure, values, compute_qpa = _ferrite_pair(declared_z=4)
+    s = np.array([values["phases.0.scale"], values["phases.1.scale"]])
+    cov = np.array([[1.0, -0.6], [-0.6, 1.0]]) * np.outer(0.01 * s, 0.01 * s)
+    qpa = compute_qpa(structure, values, scale_cov=cov)
+    v = np.array([r.cell_volume for r in qpa.phases])
+
+    def x0(scales):
+        n = scales * v
+        return n[0] / n.sum()
+
+    # central difference of x_0 in S: the oracle, independent of the code's J
+    h = 1e-6 * s
+    grad = np.array([(x0(s + h[k] * np.eye(2)[k]) - x0(s - h[k] * np.eye(2)[k]))
+                     / (2 * h[k]) for k in range(2)])
+    sigma = math.sqrt(grad @ cov @ grad)
+    assert math.isclose(qpa.phases[0].mole_fraction_stderr, sigma, rel_tol=1e-6)
+    assert math.isclose(qpa.phases[1].mole_fraction_stderr, sigma, rel_tol=1e-6)
+    # Z is 4 on both, so the per-formula-unit esd is the per-cell one
+    assert math.isclose(qpa.phases[0].mole_fraction_formula_unit_stderr, sigma,
+                        rel_tol=1e-6)
+    # no covariance, no esd: absent rather than zero
+    bare = compute_qpa(structure, values)
+    assert all(r.mole_fraction_stderr is None
+               and r.mole_fraction_formula_unit_stderr is None
+               for r in bare.phases)
+
+
+def test_the_per_formula_unit_esd_carries_z_where_the_zs_differ():
+    from rietx.optimize.qpa import compute_qpa
+
+    structure = make_lab6()                      # Z = 1
+    structure.phases.append(_caf2_phase())       # Z = 4
+    table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
+    values = table.decode(table.x0())
+    s = np.array([values["phases.0.scale"], values["phases.1.scale"]])
+    cov = np.array([[1.0, 0.3], [0.3, 1.0]]) * np.outer(0.02 * s, 0.02 * s)
+    qpa = compute_qpa(structure, values, scale_cov=cov)
+    zv = np.array([r.z * r.cell_volume for r in qpa.phases])
+    assert list(zv / [r.cell_volume for r in qpa.phases]) == [1, 4]
+
+    def x0(scales):
+        n = scales * zv
+        return n[0] / n.sum()
+
+    h = 1e-6 * s
+    grad = np.array([(x0(s + h[k] * np.eye(2)[k]) - x0(s - h[k] * np.eye(2)[k]))
+                     / (2 * h[k]) for k in range(2)])
+    sigma = math.sqrt(grad @ cov @ grad)
+    assert math.isclose(qpa.phases[0].mole_fraction_formula_unit_stderr, sigma,
+                        rel_tol=1e-6)
+    assert not math.isclose(qpa.phases[0].mole_fraction_stderr, sigma, rel_tol=1e-3)
+
+
+def test_an_empty_phase_has_no_mole_fraction_and_withholds_nothing():
+    """Every site empty: W = 0 for any scale, but the cell count S·V rides a
+    scale the data cannot move, so it is absent, not zero."""
+    from rietx.optimize.qpa import compute_qpa
+
+    structure = Structure(phases=[
+        _perovskite("LaFeO3", [("La", 1.0)]),
+        _perovskite("La0.6Sr0.4FeO3", [("La", 0.6), ("Sr", 0.4)]),
+        _perovskite("empty", [("La", 1.0)])])
+    table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
+    values = table.decode(table.x0())
+    for j, _atom in enumerate(structure.phases[2].atoms):
+        values[f"phases.2.atoms.{j}.occ"] = 0.0
+    qpa = compute_qpa(structure, values, unmeasured=[1])
+    pure, _, empty = qpa.phases
+    assert empty.weight_fraction == 0.0
+    assert empty.z_source == "unresolved"
+    assert (empty.mole_fraction, empty.mole_fraction_formula_unit) == (None, None)
+    assert (pure.mole_fraction, pure.mole_fraction_formula_unit) == (1.0, 1.0)
+    assert qpa.formula_unit_withheld is None
+    # beside a massive unresolved phase it still withholds nothing of its own
+    both = compute_qpa(structure, values)
+    assert both.formula_unit_withheld is not None
+    assert "empty" not in both.formula_unit_withheld
+
+
+def test_a_negative_scale_leaves_a_basis_absent_rather_than_raising():
+    from rietx.optimize.qpa import compute_qpa
+
+    structure = make_lab6()
+    structure.phases.append(_caf2_phase())
+    table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
+    values = table.decode(table.x0())
+    zmv = [phase_zmv(ph.space_group, ph.cell.lengths_angles(), _atoms(ph))
+           for ph in structure.phases]
+    # Σ S·ZMV > 0 while Σ S·V < 0: weight fractions form, the per-cell sum does not
+    values["phases.1.scale"] = 1.0
+    values["phases.0.scale"] = -0.5 * (zmv[1].cell_volume / zmv[0].cell_volume
+                                      + zmv[1].zmv / zmv[0].zmv)
+    assert sum(values[f"phases.{i}.scale"] * zmv[i].zmv for i in range(2)) > 0
+    assert sum(values[f"phases.{i}.scale"] * zmv[i].cell_volume for i in range(2)) < 0
+    qpa = compute_qpa(structure, values)
+    assert all(r.weight_fraction is not None for r in qpa.phases)
+    assert all(r.mole_fraction is None for r in qpa.phases)
+
+
+@pytest.mark.parametrize("x_sr, cell_z, x_fu", [
+    (0.25, 1, (48.6, 51.4)),     # La 3, Sr 1 per cell: the GCD is 1
+    (0.5, 2, (47.2, 52.8)),      # La 2, Sr 2 per cell: the GCD is 2
+])
+def test_a_solid_solution_whose_counts_happen_to_reduce_withholds_too(x_sr, cell_z, x_fu):
+    """A mixed A site with whole per-cell counts (x a multiple of 1/Z) still
+    has no formula unit its sites establish: the GCD of La3SrFe4O12 is the
+    whole cell, of La2Sr2Fe4O12 half of it, and neither is ABO3.  Shipping
+    either gives 79.1/20.9 or 64.1/35.9 for a true 48.6/51.4 or 47.2/52.8
+    (review of PR #1598, F1).  Declaring Z = 4 gives the true figures."""
+    from rietx.optimize.qpa import compute_qpa
+
+    name = f"La{1 - x_sr:g}Sr{x_sr:g}FeO3"
+    pure = _perovskite("LaFeO3", [("La", 1.0)])
+    doped = _perovskite(name, [("La", 1.0 - x_sr), ("Sr", x_sr)])
+    structure = Structure(phases=[pure, doped])
+    table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
+    values = table.decode(table.x0())
+    zmvs = [phase_zmv(ph.space_group, ph.cell.lengths_angles(), _atoms(ph))
+            for ph in structure.phases]
+    for ip in range(2):
+        values[f"phases.{ip}.scale"] = 0.5 / zmvs[ip].zmv
+    # the counts reduce: the composition alone cannot see the mixed site
+    assert zmvs[1].z == cell_z
+    assert not zmvs[1].z_resolved
+    qpa = compute_qpa(structure, values)
+    assert [r.z_source for r in qpa.phases] == ["composition", "unresolved"]
+    assert all(r.mole_fraction_formula_unit is None for r in qpa.phases)
+    assert name in qpa.formula_unit_withheld
+    assert "LaFeO3," not in qpa.formula_unit_withheld
+    # per unit cell the two Z = 4 cells already give the true ABO3 mol %
+    assert tuple(round(100 * r.mole_fraction, 1) for r in qpa.phases) == x_fu
+    doped.formula_units = 4
+    declared = compute_qpa(structure, values)
+    assert declared.formula_unit_withheld is None
+    assert tuple(round(100 * r.mole_fraction_formula_unit, 1)
+                 for r in declared.phases) == x_fu
+
+
+# --- Issue #1213's four cases (WP-2073) ------------------------------------
+#
+# LaB6 plus one cubic minor phase, lab Cu Ka Bragg-Brentano, 15-100 deg 2theta:
+# rietx simulating its own data, seeds fixed, so every number below is about
+# the run and none is about a specimen.  The issue's reproducer, cut to what
+# the tests read.  ``unseen``: CaF2 absent, a hump the background cannot
+# follow, CaF2 seeded broad.  ``absorbed``: an absent perovskite whose lines
+# sit within 0.3 % of LaB6's takes a broad LaB6 foot the model lacks.
+# ``real nano``: CaF2 present at 3 nm.  ``real weak``: CaF2 present, sharp.
+
+_I1213_TT = np.arange(15.0, 100.0, 0.02)
+_I1213_LAM = 1.5406
+
+
+def _i1213_lab6(k, scale=1e-3):
+    ph = Phase(name="LaB6", space_group="P m -3 m", cell=Cell.cubic(4.1566),
+               atoms=[Atom(label="La", species="La", x=Parameter(value=0.0),
+                           y=Parameter(value=0.0), z=Parameter(value=0.0)),
+                      Atom(label="B", species="B", x=Parameter(value=0.1993),
+                           y=Parameter(value=0.5), z=Parameter(value=0.5))])
+    ph.scale.value = scale * k
+    ph.lor_strain.value = 0.02
+    return ph
+
+
+def _i1213_minor(kind, k, scale, lor_strain=0.05, lor_size=0.0):
+    if kind == "caf2":
+        ph = Phase(name="CaF2", space_group="F m -3 m", cell=Cell.cubic(5.4631),
+                   atoms=[Atom(label="Ca", species="Ca2+", x=Parameter(value=0.0),
+                               y=Parameter(value=0.0), z=Parameter(value=0.0)),
+                          Atom(label="F", species="F1-", x=Parameter(value=0.25),
+                               y=Parameter(value=0.25), z=Parameter(value=0.25))])
+    else:
+        ph = Phase(name="Perov", space_group="P m -3 m", cell=Cell.cubic(4.170),
+                   atoms=[Atom(label="Ba", species="Ba2+", x=Parameter(value=0.0),
+                               y=Parameter(value=0.0), z=Parameter(value=0.0)),
+                          Atom(label="Ti", species="Ti4+", x=Parameter(value=0.5),
+                               y=Parameter(value=0.5), z=Parameter(value=0.5)),
+                          Atom(label="O", species="O2-", x=Parameter(value=0.5),
+                               y=Parameter(value=0.5), z=Parameter(value=0.0))])
+    ph.scale.value = scale * k
+    ph.lor_strain.value = lor_strain
+    ph.lor_size.value = lor_size
+    return ph
+
+
+def _i1213_instrument(k, n):
+    ins = Instrument.bragg_brentano(radiation="CuKa")
+    ins.background = BackgroundChebyshev(coefficients=[
+        Parameter(value=v) for v in [200.0 * k, -60.0 * k, 20.0 * k] + [0.0] * (n - 3)])
+    return ins
+
+
+def _i1213_simulate(phases, k, hump, seed):
+    s, ins = Structure(phases=phases), _i1213_instrument(k, 3)
+    m = compile_model(s, ins, PatternData(two_theta=_I1213_TT.tolist(),
+                                          intensity=[0.0] * len(_I1213_TT)),
+                      mode="rietveld")
+    t = ParameterTable(s, ins)
+    y = np.asarray(m.evaluate(t.decode(t.x0())))
+    y = y + k * hump * np.exp(-4 * np.log(2) * ((np.asarray(m.tt) - 30.0) / 15.0) ** 2)
+    y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
+    return PatternData(two_theta=np.asarray(m.tt).tolist(), intensity=y.tolist())
+
+
+def _i1213_plan():
+    from rietx import RefinementPlan, Stage
+
+    free = ["phases.*.scale", "phases.*.cell.*", "instrument.background.*",
+            "instrument.zero_shift", "instrument.profile.w", "phases.*.lor_strain",
+            "phases.1.lor_size"]
+    return RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("cell", ["phases.*.cell.*", "instrument.zero_shift"]),
+        Stage("width", free)])
+
+
+def _i1213_case(name):
+    """``(data, structure, instrument)`` for one of the issue's four cases."""
+    from rietx.model.profiles.caglioti import size_coefficient_for_size as size_coef
+
+    if name == "unseen":
+        k = 1
+        data = _i1213_simulate([_i1213_lab6(k), _i1213_minor("caf2", k, 0.0)], k, 30.0, 3)
+        model = [_i1213_lab6(k),
+                 _i1213_minor("caf2", k, 1e-5, lor_strain=10.0, lor_size=0.02)]
+    elif name == "absorbed":
+        k = 100
+        foot = _i1213_lab6(k, 0.3e-3)
+        foot.name = "foot"
+        foot.lor_size.value = size_coef(60.0, _I1213_LAM)
+        data = _i1213_simulate([_i1213_lab6(k), _i1213_minor("perov", k, 0.0), foot],
+                               k, 0.0, 1)
+        model = [_i1213_lab6(k), _i1213_minor("perov", k, 1e-5, lor_size=0.02)]
+        for ph in model:
+            ph.lor_strain.max = 1.5
+            ph.lor_size.max = size_coef(50.0, _I1213_LAM)
+    elif name == "real nano":
+        k = 100
+        data = _i1213_simulate(
+            [_i1213_lab6(k), _i1213_minor("caf2", k, 3e-5,
+                                          lor_size=size_coef(30.0, _I1213_LAM))],
+            k, 0.0, 1)
+        model = [_i1213_lab6(k), _i1213_minor("caf2", k, 3e-5, lor_size=0.02)]
+    else:
+        assert name == "real weak"
+        k = 1
+        data = _i1213_simulate([_i1213_lab6(k), _i1213_minor("caf2", k, 6e-6)], k, 0.0, 1)
+        model = [_i1213_lab6(k), _i1213_minor("caf2", k, 6e-6, lor_size=0.02)]
+    return data, Structure(phases=model), _i1213_instrument(k, 6)
+
+
+_I1213_FITS: dict = {}
+
+
+def _i1213_fit(name):
+    """The case fitted under the issue's staged plan, once per worker."""
+    if name not in _I1213_FITS:
+        data, s, ins = _i1213_case(name)
+        ref = Refinement(s, ins)
+        result = ref.fit(data, plan=_i1213_plan(), telemetry=False)
+        _I1213_FITS[name] = (data, ref, result)
+    return _I1213_FITS[name]
+
+
+def _on_minor(result, code):
+    return [d for d in result.diagnostics
+            if d.code == code and any(w.startswith("phases.1.") for w in d.where)]
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_a_strain_the_answer_held_is_reported_held_at_not_refined_to():
+    """The unseen case: the hold kept ``lor_strain`` at the caller's seed, so
+    ``STRAIN_UNUSUALLY_LARGE`` says so (WP-2073), and the path is the one the
+    answer stage's record holds."""
+    _, _, result = _i1213_fit("unseen")
+    assert "phases.1.lor_strain" in result.stages[-1].held
+    assert _on_minor(result, "PHASE_UNCONSTRAINED")
+    (flag,) = _on_minor(result, "STRAIN_UNUSUALLY_LARGE")
+    assert flag.where == ["phases.1.lor_strain"]
+    assert "held lor_strain at" in flag.message
+    assert "refined" not in flag.message
+    assert "did not refine it" not in flag.message   # the second sentence is cut
+    assert "BOUND_HIT" not in flag.suggestion
+    assert "StageResult.held" in flag.suggestion
+    assert flag.value == 10.0
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_a_size_the_answer_refined_is_still_reported_refined_to():
+    """The positive arm: a real 3 nm phase whose size the answer moved keeps
+    the refined wording and its BOUND_HIT advice."""
+    _, _, result = _i1213_fit("real nano")
+    assert "phases.1.lor_size" not in result.stages[-1].held
+    (flag,) = _on_minor(result, "SIZE_UNUSUALLY_SMALL")
+    assert flag.where == ["phases.1.lor_size"]
+    assert "refined lor_size to" in flag.message
+    assert "held" not in flag.message
+    assert flag.suggestion.startswith("Check whether BOUND_HIT fired")
+
+
+def test_the_flags_wording_follows_the_moving_set_and_none_claims_nothing():
+    """Both flags, direct: a path outside ``moving`` is held, inside it is
+    refined, and ``None`` (no table) keeps the refined wording."""
+    from rietx.refine import _size_flag_diagnostics, _strain_flag_diagnostics
+
+    lab6 = _i1213_lab6(1)
+    lab6.lor_strain.value = 3.0
+    lab6.lor_size.value = 2.0
+    s, ins = Structure(phases=[lab6]), _i1213_instrument(1, 3)
+    model = compile_model(s, ins, PatternData(two_theta=_I1213_TT.tolist(),
+                                              intensity=[1.0] * len(_I1213_TT)),
+                          mode="rietveld")
+    t = ParameterTable(s, ins)
+    values = t.decode(t.x0())
+    for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),
+                     (_size_flag_diagnostics, "phases.0.lor_size")):
+        term = path.rsplit(".", 1)[1]
+        (bare,) = [d for d in fn(model, values, s) if d.where == [path]]
+        (moved,) = [d for d in fn(model, values, s, {path}) if d.where == [path]]
+        (kept,) = [d for d in fn(model, values, s, set()) if d.where == [path]]
+        assert f"refined {term} to" in bare.message
+        assert moved.message == bare.message and moved.suggestion == bare.suggestion
+        assert f"held {term} at" in kept.message
+        assert kept.value == bare.value
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_the_absorbed_case_is_seen_and_its_widths_refined_to_a_bound():
+    """The case the single fit has no rule for (WP-2073 § Context): the absent
+    phase takes the foot, nothing calls it unseen or holds it, and its strain
+    refined onto the bound the case set.  (Its widths are bounded at the flag
+    thresholds, so neither width flag can fire here.)"""
+    _, _, result = _i1213_fit("absorbed")
+    assert not _on_minor(result, "PHASE_UNCONSTRAINED")
+    assert not [p for p in result.stages[-1].held if p.startswith("phases.1.")]
+    assert any("phases.1.lor_strain" in d.where
+               for d in _on_minor(result, "BOUND_HIT"))
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_fractions_at_given_values_through_the_empty_stage_route():
+    """The documented route (``reference/qpa.md`` § Fractions at given values):
+    an empty stage at the fit's values returns its fraction bit for bit, with
+    no esd, 0 free; the caller's own ``Structure`` still holds the seed."""
+    from rietx import RefinementPlan, Stage
+
+    _, _, fitted = _i1213_fit("real weak")
+    values = {p.path: p.value for p in fitted.parameters
+              if not any(x in p.path for x in (".cell.b", ".cell.c", "atoms.1.x"))}
+    data, s, ins = _i1213_case("real weak")
+    seed = s.phases[1].scale.value
+    ref = Refinement(s, ins)
+    ref.set_values(values)
+    assert ref.result_ is None
+    r = ref.fit(data, plan=RefinementPlan(stages=[Stage("evaluate", [])]),
+                telemetry=False)
+    assert r.statistics.n_free_parameters == 0
+    q, q_fit = r.qpa.phases[1], fitted.qpa.phases[1]
+    assert q.weight_fraction == q_fit.weight_fraction
+    assert q.weight_fraction_stderr is None
+    assert s.phases[1].scale.value == seed
+    assert ref.structure.phases[1].scale.value == values["phases.1.scale"]
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_an_empty_run_stage_on_a_fitted_object_refits_its_free_set():
+    """The trap the same section names: ``run_stage`` with an empty stage on
+    a fitted object continues the previous free set, so the value asked for
+    is refitted away (WP-2073 leaves the semantics; this pins the docs)."""
+    from rietx import Stage
+
+    data, s, ins = _i1213_case("real weak")
+    ref = Refinement(s, ins)
+    ref.fit(data, plan=_i1213_plan(), telemetry=False)
+    fitted = ref.structure.phases[1].scale.value
+    ref.set_values({"phases.1.scale": 2 * fitted})
+    r = ref.run_stage(data, Stage("evaluate", []), telemetry=False)
+    assert r.statistics.n_free_parameters > 0
+    # refitted away from the 2x asked for (100 % off); the weak phase's scale is a
+    # flat direction, so the refit lands within 1e-2 of the first fit's value, not 1e-3
+    # (1.7e-3 after the merge of main 52c336b5)
+    assert ref.structure.phases[1].scale.value == pytest.approx(fitted, rel=1e-2)
+
+
+# ----------------------------------------------------------------------
+# What a fraction rests on (WP-2073, accepted by the maintainer 2026-11-17)
+# ----------------------------------------------------------------------
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_the_unseen_phases_row_carries_its_support_and_what_it_is_conditional_on():
+    """The unseen case: ``support_sigma`` is the number ``PHASE_UNCONSTRAINED``
+    decided on (pinned equal, as ``at_bound`` is pinned to the bound test) and
+    ``conditional_on`` is the phase's paths the answer stage held."""
+    _, _, result = _i1213_fit("unseen")
+    row = result.qpa.phases[1]
+    (finding,) = _on_minor(result, "PHASE_UNCONSTRAINED")
+    assert row.support_sigma == finding.value < 3
+    held = [p for p in result.stages[-1].held if p.startswith("phases.1.")]
+    assert "phases.1.lor_strain" in row.conditional_on
+    assert row.conditional_on == sorted(held)
+    assert result.qpa.phases[0].conditional_on == []        # LaB6: measured
+    assert result.qpa.phases[0].support_sigma > 3
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_a_bound_is_a_condition_and_a_floor_is_not():
+    """The absorbed case's strain refined onto the bound it was given
+    (``BOUND_HIT``), so the fraction is conditional on it, and the row's list is
+    the finding's path.  The real cases' widths sit on a zero floor, the
+    correction off (``FLOOR_HIT``), which no fraction rests on."""
+    _, _, absorbed = _i1213_fit("absorbed")
+    bound = [p for d in absorbed.diagnostics if d.code == "BOUND_HIT"
+             for p in d.where if p.startswith("phases.1.")]
+    assert bound and absorbed.qpa.phases[1].conditional_on == sorted(bound)
+    for name in ("real nano", "real weak"):
+        _, _, real = _i1213_fit(name)
+        assert any(d.code == "FLOOR_HIT" for d in real.diagnostics)
+        assert real.qpa.phases[1].conditional_on == []
+        assert real.qpa.phases[1].support_sigma > 3
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_the_qpa_table_carries_a_caveat_for_the_unseen_phase_and_none_for_real_weak():
+    from rietx.io.exporters import qpa_table_csv
+
+    _, _, unseen = _i1213_fit("unseen")
+    caveats = [ln for ln in qpa_table_csv(unseen.qpa).splitlines()
+               if ln.startswith("# Fractions conditional on")]
+    assert len(caveats) == 1
+    assert "CaF2 (" in caveats[0] and "phases.1.lor_strain" in caveats[0]
+    assert "LaB6" not in caveats[0]
+    _, _, weak = _i1213_fit("real weak")
+    assert "conditional on" not in qpa_table_csv(weak.qpa)
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_a_qpa_trajectory_keeps_a_phase_unconstrained_point_and_marks_it():
+    """Ruled 2026-11-17: the point's scale was measured and only its structure
+    held, so it stays on the curve and says so (a number in a field, no
+    threshold)."""
+    from rietx.sequential import SequentialRefinement
+
+    for name, marked in (("unseen", True), ("real weak", False)):
+        data, s, ins = _i1213_case(name)
+        series = SequentialRefinement(s, ins).fit([data], plan=_i1213_plan())
+        traj = series.qpa_trajectory("CaF2")
+        assert traj.positions == [0]                         # kept
+        assert traj.unconstrained == [marked]
+        row = series.entries[0].qpa.phases[1]
+        assert traj.support_sigma == [row.support_sigma]
+        assert traj.conditional_on == [row.conditional_on]
+        assert ("PHASE_UNCONSTRAINED on this phase" in str(traj)) is marked
+
+
+def _profile(fit_admissible):
+    from rietx.schemas.fraction import FractionProfile, FractionProfilePoint
+
+    pts = [FractionProfilePoint(axis="phases.1.lor_size", value=v, fwhm=v,
+                                admissible=True, weight_fraction=w)
+           for v, w in ((0.0, 0.02), (0.1, 0.20))]
+    return FractionProfile(
+        phase="CaF2", phase_index=1, axes=["phases.1.lor_size"],
+        weight_fraction=0.02, weight_fraction_stderr=0.004, chi2_fit=110.0,
+        chi2_best=100.0 if not fit_admissible else 110.0, delta_chi2_cut=4.0,
+        fit_admissible=fit_admissible, points=pts, range_low=0.02,
+        range_high=0.20, excess=22.0)
+
+
+def test_the_range_suggestion_names_the_unmodelled_background_first_when_the_fit_is_not_admissible():
+    """Ruled 2026-11-17: a range computed on an inadmissible fit is not a range
+    of the fraction, so the suggestion says what to read it as before it says to
+    quote the range."""
+    from rietx.strategy.fraction_profile import fraction_diagnostics
+
+    (ok,) = fraction_diagnostics(_profile(True))
+    assert ok.suggestion.startswith("Quote the range")
+    (bad,) = fraction_diagnostics(_profile(False))
+    assert "did not reach the lowest basin" in bad.message
+    assert bad.suggestion.index("unmodelled") < bad.suggestion.index("quote the range")
+    assert not bad.suggestion.startswith("Quote the range")
+
+
+def test_phase_conditions_reads_the_answer_stage_the_bound_test_and_the_histogram():
+    """The one writer of ``conditional_on``: the last stage's holds (through
+    ``held_reach``), the bound paths, never a phase's own scale, a scoped path
+    for its histogram only, a bare one for every histogram."""
+    from rietx.refine import _phase_conditions
+    from rietx.schemas.results import StageResult
+
+    early = StageResult(name="a", status="converged", n_iterations=1,
+                        cost_initial=1.0, cost_final=1.0,
+                        held=["phases.1.cell.a"])
+    last = StageResult(name="b", status="converged", n_iterations=1,
+                       cost_initial=1.0, cost_final=1.0,
+                       held=["phases.1.lor_strain", "phases.1.scale", "vars.A",
+                             "pattern.1.phases.0.lor_size"],
+                       held_reach={"vars.A": ["phases.0.cell.a"]})
+    got = _phase_conditions([early, last], ["phases.0.atoms.0.biso"], 2)
+    assert got == [["phases.0.atoms.0.biso", "vars.A"], ["phases.1.lor_strain"]]
+    h0 = _phase_conditions([last], [], 2, hist=0)
+    h1 = _phase_conditions([last], [], 2, hist=1, where_of=lambda p: f"H.{p}")
+    assert "H.phases.0.lor_size" in h1[0] and "phases.0.lor_size" not in h0[0]
+    assert _phase_conditions(None, [], 2) == [[], []]
+
+
+def _two_phase_qpa_case():
+    data, s, ins = _i1213_case("real weak")
+    ref = Refinement(s, ins)
+    return data, ref
+
+
+def test_refinement_qpa_forms_fractions_at_the_held_values_with_no_fit():
+    from rietx.optimize.qpa import weight_fractions
+
+    data, ref = _two_phase_qpa_case()
+    q = ref.qpa(data)
+    assert ref.result_ is None                       # nothing was fitted
+    assert [r.weight_fraction_stderr for r in q.phases] == [None, None]
+    assert [r.support_sigma for r in q.phases] == [None, None]
+    assert [r.conditional_on for r in q.phases] == [None, None]
+    assert q.esd_basis is None
+    assert abs(sum(r.weight_fraction for r in q.phases) - 1.0) < 1e-12
+    # a caller's covariance is propagated through whole, and the record says
+    # where the esds came from
+    cov = np.array([[4e-10, 1e-10], [1e-10, 9e-12]])
+    qc = ref.qpa(data, scale_cov=cov)
+    _, sigma, indep = weight_fractions([r.zmv for r in q.phases],
+                                       [r.scale for r in q.phases], cov)
+    assert [r.weight_fraction_stderr for r in qc.phases] == list(sigma)
+    assert not np.allclose(sigma, indep)             # the correlation counts
+    assert [r.weight_fraction for r in qc.phases] == [r.weight_fraction for r in q.phases]
+    assert "drops the scales' correlations" in qc.esd_basis
+    from rietx.io.exporters import qpa_table_csv
+    assert "# weight_fraction_esd: propagated through the scale covariance" in qpa_table_csv(qc)
+    with pytest.raises(ValueError, match="2 x 2"):
+        ref.qpa(data, scale_cov=np.eye(3))
+
+
+@pytest.mark.parametrize("kernels", [False, True], ids=["numpy", "compiled"])
+def test_refinement_qpa_reproduces_the_fits_fraction_bit_for_bit(kernels):
+    """The acceptance: QPA at the fit's own values is the fit's W, bit for
+    bit.  A bit-identity assertion declares its path (tests/CLAUDE.md), so the
+    fit and the call run under each tier in turn, never the inherited one."""
+    from rietx.model import compiled
+
+    was = compiled.set_enabled(kernels)
+    try:
+        data, s, ins = _i1213_case("real weak")
+        ref = Refinement(s, ins)
+        fitted = ref.fit(data, plan=_i1213_plan(), telemetry=False)
+        q = ref.qpa(data)
+    finally:
+        compiled.set_enabled(was)
+    assert q.phases[1].weight_fraction == fitted.qpa.phases[1].weight_fraction
+    assert q.phases[0].weight_fraction == fitted.qpa.phases[0].weight_fraction
+
+
+def test_refinement_qpa_raises_naming_the_case_when_there_is_no_fraction():
+    """Design Rule 4: a verb raises on failure, and the message names which
+    case holds, where the fit path reports the same cases as fields."""
+    data, ref = _two_phase_qpa_case()
+    below = PatternData(two_theta=np.arange(5.0, 6.0, 0.02).tolist(),
+                        intensity=[10.0] * 50)
+    with pytest.raises(ValueError, match=r"no reflection of phase 0 \(LaB6\), "
+                                         r"phase 1 \(CaF2\) lies in the data's range"):
+        ref.qpa(below)
+    ref.set_values({"phases.0.scale": 0.0, "phases.1.scale": 0.0})
+    with pytest.raises(ValueError, match=r"non-positive Σ S·ZMV \(phases\.0\.scale, "
+                                         r"phases\.1\.scale at or below zero\)"):
+        ref.qpa(data)
+    # the positive arm: one scale back above zero forms fractions again
+    ref.set_values({"phases.0.scale": 1e-3})
+    assert ref.qpa(data).phases[0].weight_fraction == 1.0
+
+
+def test_a_joint_rows_support_is_its_histograms_and_the_finding_reads_the_largest(
+        monkeypatch):
+    """On a joint fit each histogram's QPA row carries the phase's reading in
+    that histogram (the scale its fraction is formed from), and the number
+    ``PHASE_UNCONSTRAINED``'s joint statement decides on is the largest of
+    them: CaF2 plain in the real-weak pattern, absent from the unseen one."""
+    from rietx import JointRefinement, joint
+
+    handed: list[np.ndarray] = []
+    inner = joint._phase_support_diagnostics
+
+    def spy(support, *args, **kw):
+        handed.append(np.array(support, dtype=float))
+        return inner(support, *args, **kw)
+
+    monkeypatch.setattr(joint, "_phase_support_diagnostics", spy)
+    d0, s, i0 = _i1213_case("real weak")
+    d1, _, i1 = _i1213_case("unseen")
+    result = JointRefinement(s, [i0, i1]).fit([d0, d1], plan=_i1213_plan())
+    rows = np.array([[q.support_sigma for q in result.for_pattern(h).qpa.phases]
+                     for h in range(2)])
+    (decided,) = handed
+    assert np.array_equal(decided, rows.max(axis=0))       # pinned, bit for bit
+    assert rows[0, 1] > 3 > rows[1, 1]                     # the rows differ
+    assert not [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+
+
+def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
+    """``conditional_on`` is appended as the row carries it (``None`` is no
+    measurement, ``[]`` one), and a finding naming only a held ``vars.X`` marks
+    the phase whose row lists it (``held_reach`` put it there)."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.schemas.results import QuantitativePhaseAnalysis
+    from rietx.schemas.sequential import SeriesEntry, SeriesResult
+
+    def entry(i, conditional_on, where):
+        rows = [PhaseQuantity(name=n, weight_fraction=w, scale=1.0, z=1,
+                              molar_mass=1.0, cell_mass=1.0, cell_volume=1.0,
+                              zmv=1.0, support_sigma=sg,
+                              conditional_on=c)
+                for n, w, sg, c in (("LaB6", 0.9, 50.0, []),
+                                    ("CaF2", 0.1, 1.2, conditional_on))]
+        diags = ([] if where is None else
+                 [Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
+                             message="m", where=where, value=1.2)])
+        return SeriesEntry(index=i, x=float(i),
+                           qpa=QuantitativePhaseAnalysis(phases=rows),
+                           diagnostics=diags)
+
+    series = SeriesResult(entries=[entry(0, None, None), entry(1, [], None),
+                                   entry(2, ["vars.A"], ["vars.A"])])
+    caf2 = series.qpa_trajectory("CaF2")
+    assert caf2.conditional_on == [None, [], ["vars.A"]]
+    assert caf2.unconstrained == [False, False, True]
+    assert "conditional on vars.A" in str(caf2)
+    assert series.qpa_trajectory("LaB6").unconstrained == [False, False, False]
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_the_issue_1213_fits_are_drawn_for_inspection():
+    """obs/calc/diff for each case, to ``tests/output/`` (gitignored)."""
+    import matplotlib.pyplot as plt
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    for name in ("unseen", "absorbed", "real nano", "real weak"):
+        _, _, result = _i1213_fit(name)
+        path = out / f"qpa_issue1213_{name.replace(' ', '_')}.png"
+        result.plot(path)
+        plt.close("all")
+        assert path.exists()

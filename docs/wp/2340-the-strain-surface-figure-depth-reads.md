@@ -100,8 +100,8 @@ the renderer's look is Yue's call.
 - [ ] Measure each: render time at the default size on numpy and compiled tiers (as a range),
       added install size, whether it runs on Linux CI headless, macOS and Pyodide, and which
       output formats survive (PNG, SVG, PDF, a notebook's inline figure).
-- [ ] Bring the pick to Yue as a review page, `docs/wp/2340-screenshots/README.md`, pinned to the
-      commit sha: `## What to decide` first, then A/B(/C) pairs at three views, light and dark,
+- [ ] Bring the pick to Yue as a review page in `yue-here/rietx-review`
+      (`docs/wp/TEMPLATE-screenshots.md`), pinned to the commit sha: `## What to decide` first, then A/B(/C) pairs at three views, light and dark,
       with the measurements in one table. Commit, push, and stop at the question.
 - [ ] Build the picked renderer, with tests: the surface's radius along each hkl unchanged
       against `directional_sigma2` (WP-1318's pin), the out-of-cone colour unchanged, and the
@@ -127,6 +127,20 @@ Plus Yue's recorded pick in this file's handover, quoted with its date.
 - PR #1620 (WP-1318), PR #1641 (WP-1538), WP-2234, WP-1536.
 
 ## Handover log
+
+- **2026-12-13** — a correction to this file's record, by a bookkeeping PR (#2217). Three
+  commits prefixed `WP-2340:` are not this WP's work: `38e299ba6`, `ec4f59678` and
+  `7d91f6d02` (2026-12-07 and 12-08) record Yue's rulings on the three-valued refine setting
+  in `docs/wp/2340-a-parameter-is-refined-fixed-or-left-to-the-plan.md`. That plan was filed
+  under 2340 on a branch while #2062 gave the number to this WP, and `d884a4fa0` renumbered
+  it to WP-2341 after those commits. Their work belongs to WP-2341's record. Nothing here
+  changed: WP-1318's PR #1620 is still the first task's gate.
+
+- **2026-12-07** — PR #2062 merged from outside (a ghostshift runner, close-only PR
+  #2068). It filed this WP with its survey plan and changed no code. Merged on 2026-12-07
+  as `12308fa96`. No task box changed. Not run here.
+  *Next.* Unchanged: WP-1318's PR #1620 is still open, so the first task waits on its
+  merge.
 
 - **2026-12-07** — created, from Yue's ruling on PR #1620 (quoted in Context). No open WP owns
   the strain figure's renderer: WP-1318 closes with #1620, which Yue told to merge on

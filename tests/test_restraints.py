@@ -10,23 +10,26 @@ augmented residual, and the data-row statistics are proved unchanged.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import get_args
 
 import numpy as np
 import pytest
 
-from rietx import Instrument, PatternData, Refinement, Stage
+from rietx import Instrument, PatternData, Refinement, RefinementPlan, Stage
 from rietx.crystallography.structure_factor import compile_phase_sites
+from rietx.joint import JointRefinement
 from rietx.model.forward import compile_model
 from rietx.model.restraints import (
     _atom_xyz,
     _metric_g,
     _resolve_image,
+    restraint_partials,
     summarise_restraints,
 )
 from rietx.optimize.least_squares import (
     _make_jacobian,
     _make_residual,
-    run_multi_least_squares,
+    _multi_closures,
 )
 from rietx.optimize.statistics import compute_statistics
 from rietx.params.multi import MultiParameterTable
@@ -34,11 +37,16 @@ from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import (
     AngleRestraint,
+    AntiBumpRestraint,
     Atom,
     BondRestraint,
     Cell,
     Phase,
+    PlanarityRestraint,
+    Restraint,
     Structure,
+    TetherRestraint,
+    TorsionRestraint,
     ValueRestraint,
 )
 from tests.test_coordinates import RUTILE_OX, make_rutile, synthesize_rutile
@@ -786,12 +794,365 @@ def test_restraint_tension_flags_conflict_with_data():
     assert abs(result.restraints.rows[0].deviation_over_sigma) > 3.0
 
 
-def test_multi_histogram_restraints_raise():
+def _every_kind_model():
+    """A P1 phase carrying one restraint of each kind in the schema's
+    ``Restraint`` union, cell and coordinates free: ``(restraints, model,
+    table)``."""
+    xyz = [(0.40, 0.40, 0.50), (0.55, 0.40, 0.51), (0.60, 0.54, 0.49),
+           (0.47, 0.60, 0.52), (0.30, 0.70, 0.30)]
+    restraints = [
+        BondRestraint(atom_i=0, atom_j=1, target=1.5, sigma=0.01),
+        AngleRestraint(atom_i=0, atom_j=1, atom_k=2, target_deg=109.5, sigma=1.0),
+        ValueRestraint(path="phases.0.atoms.4.occ", target=0.9, sigma=0.05),
+        # active on both sides: 0–2 is ~2.4 Å, 0–4 ~3.7 Å
+        TetherRestraint(atom_i=0, atom_j=2, max_distance=1.0, sigma=0.01),
+        AntiBumpRestraint(atom_i=0, atom_j=4, min_distance=5.0, sigma=0.01),
+        PlanarityRestraint(atoms=[0, 1, 2, 3], sigma=0.01),
+        TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=10.0, sigma=1.0),
+    ]
+    assert {type(r) for r in restraints} == set(get_args(Restraint)), (
+        "a restraint kind is missing from this fixture")
+    phase = Phase(
+        name="p", space_group="P1",
+        cell=Cell(**{k: Parameter(value=v, vary=True) for k, v in zip(
+            ("a", "b", "c", "alpha", "beta", "gamma"),
+            (10.0, 10.5, 11.0, 88.0, 93.0, 91.0), strict=True)}),
+        atoms=[Atom(label=f"C{k}", species="C", x=Parameter(value=x, vary=True),
+                    y=Parameter(value=y, vary=True), z=Parameter(value=z, vary=True))
+               for k, (x, y, z) in enumerate(xyz)],
+        restraints=restraints)
+    s = Structure(phases=[phase])
+    table = ParameterTable(s, LAB)
+    model = compile_model(s, LAB, _blank(20.0, 40.0, 0.1), mode="rietveld")
+    return restraints, model, table
+
+
+def test_every_restraint_kind_reads_only_the_paths_it_declares():
+    """``CompiledRestraints.item_rows`` declares by hand the entries each
+    item reads (``_item_paths``), and a joint fit decides from that list
+    whether it holds the item once or once per pattern
+    (``_joint_restraint_shared``).  So the nonzero columns of each item's
+    rows in ``restraint_partials`` must lie inside its declared paths, for
+    every kind: a kind that reads a path it does not declare would be held
+    once by mistake (#1492 review).  The fixture carries one restraint of
+    each kind in the schema's ``Restraint`` union, so a new kind fails here
+    until it is added."""
+    restraints, model, table = _every_kind_model()
+    values = table.decode(table.x0())
+    r_phys = restraint_partials(model.restraints, values, table)
+    items = model.restraints.item_rows()
+    assert len(items) == len(restraints)
+    for (rows, declared), restraint in zip(items, restraints, strict=True):
+        read = {table.entries[c].path
+                for c in np.flatnonzero(np.any(r_phys[rows] != 0.0, axis=0))}
+        kind = type(restraint).__name__
+        assert read, f"{kind}'s rows read nothing: the check would be vacuous"
+        assert read <= set(declared), (
+            f"{kind} reads {sorted(read - set(declared))}, which it does not "
+            "declare, so a joint fit could hold it once while a pattern's own "
+            "row moves it")
+
+
+def test_a_cut_of_the_restraints_is_the_report_of_the_items_kept():
+    """A joint fit reports the restraints it holds once apart from those each
+    pattern holds, and the cut is ``summarise_restraints`` over the items kept
+    (``keep=``), so its ``restraint_chi2`` has the one authority every report
+    has (#1492 review).  The planarity item fills four rows, so the cut must
+    take an item's rows whole."""
+    _, model, table = _every_kind_model()
+    values = table.decode(table.x0())
+    whole = summarise_restraints(model.restraints, values, 2.5)
+    keep = [True, False, True, False, True, True, False]
+    cut = summarise_restraints(model.restraints, values, 2.5, keep=keep)
+    rest = summarise_restraints(model.restraints, values, 2.5,
+                                keep=[not k for k in keep])
+    expected = [row for (rows, _), k in zip(model.restraints.item_rows(), keep,
+                                            strict=True)
+                if k for row in whole.rows[rows]]
+    assert cut.rows == expected
+    assert cut.n_restraints == len(expected) == 1 + 1 + 1 + 4
+    assert cut.weight_scale == 2.5
+    assert cut.restraint_chi2 + rest.restraint_chi2 == pytest.approx(
+        whole.restraint_chi2, rel=1e-14)
+    assert 0.0 < cut.restraint_chi2 < whole.restraint_chi2
+    with pytest.raises(ValueError, match="one per item"):
+        summarise_restraints(model.restraints, values, keep=keep[:-1])
+
+
+def test_a_joint_residual_holds_a_shared_restraint_once():
+    """Two patterns compile the one structure, so each model carries the
+    bond's row; the stacked residual holds it once, below every pattern's
+    data and background rows, with no pattern weight (WP-1995)."""
     s = _rutile_with_bond(RUTILE_OX, target=1.95, sigma=0.01)
-    model = compile_model(s, LAB, _blank(20.0, 80.0, 0.1), mode="rietveld")
-    mtable = MultiParameterTable(s, [LAB])
-    with pytest.raises(NotImplementedError, match="joint"):
-        run_multi_least_squares([model], mtable)
+    models = [compile_model(s, LAB, _blank(20.0, 80.0, 0.1), mode="rietveld")
+              for _ in range(2)]
+    mtable = MultiParameterTable(s, [LAB, LAB])
+    mtable.set_vary(["phases.*.atoms.*.dof.*"], True)
+    n_data = sum(len(m.tt) for m in models)
+    for weights in (None, [4.0, 9.0]):
+        residual, jacobian, n_data_total = _multi_closures(models, mtable,
+                                                           weights=weights)
+        x = mtable.x0()
+        r = residual(x)
+        assert n_data_total == n_data and len(r) == n_data + 1
+        single = _make_residual(models[0], mtable.tables[0])(mtable.split(x)[0])
+        assert r[-1] == single[-1], "the restraint row carries a pattern weight"
+        assert jacobian(x).shape == (n_data + 1, len(mtable.free_paths))
+
+
+def _rutile_at(lam: float, lor_size: float, zero_shift: float, seed: int):
+    """Rutile synthesised at wavelength ``lam`` with a Lorentzian size width
+    and a zero shift, for a joint fit across two wavelengths."""
+    s = make_rutile()
+    s.phases[0].scale.value = 8.0e-3
+    s.phases[0].lor_size.value = lor_size
+    ins = Instrument.debye_scherrer(wavelength=lam)
+    ins.profile.w.value = 8e-3
+    ins.zero_shift.value = zero_shift
+    model = compile_model(s, ins, _blank(10.0, 70.0, 0.03), mode="rietveld")
+    table = ParameterTable(s, ins)
+    y = model.evaluate(table.decode(table.x0())) + 30.0
+    y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
+    return PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
+
+
+def test_every_pattern_lists_a_shared_size_restraint_as_the_solve_held_it():
+    """A shared size coefficient is pattern 0's column times λ_h/λ_0 in
+    pattern h (WP-1131), and the joint residual holds a shared restraint once,
+    at pattern 0's value.  So each pattern's ``restraints`` lists the shared
+    ``ValueRestraint`` on ``lor_size`` at that held value, not at its own
+    λ-scaled copy, whose deviation from a target in pattern 0's units no row
+    held (#1492 review).  A restraint each pattern holds of its own (the
+    zero shift) keeps that pattern's value."""
+    lams, zeros = (1.5406, 0.7107), (0.01, -0.02)
+    ratio = lams[1] / lams[0]
+    patterns = [_rutile_at(lam, 0.05 * (lam / lams[0]), z, seed)
+                for lam, z, seed in zip(lams, zeros, (1, 2), strict=True)]
+    s = make_rutile()
+    s.phases[0].scale.value = 7e-3
+    s.phases[0].lor_size.value = 0.045
+    s.phases[0].restraints = [
+        ValueRestraint(path="phases.0.lor_size", target=0.04, sigma=0.005),
+        ValueRestraint(path="instrument.zero_shift", target=0.0, sigma=0.05)]
+    instruments = []
+    for lam, z in zip(lams, zeros, strict=True):
+        ins = Instrument.debye_scherrer(wavelength=lam)
+        ins.profile.w.value = 8e-3
+        ins.zero_shift.value = z
+        instruments.append(ins)
+    result = JointRefinement(s, instruments).fit(
+        patterns, plan=RefinementPlan(stages=[
+            Stage("size", ["phases.*.scale", "phases.0.lor_size"])]),
+        telemetry=False)
+    assert result.status == "converged"
+    held = next(p.value for p in result.parameters
+                if p.path == "phases.0.lor_size")
+    assert ratio < 0.5, "the two wavelengths must scale the size apart"
+    for h, pattern in enumerate(result.patterns):
+        size, zero = pattern.restraints.rows
+        assert size.path == "phases.0.lor_size"
+        assert size.computed == held, f"pattern {h} lists a row nothing held"
+        assert size.deviation_over_sigma == pytest.approx((held - 0.04) / 0.005,
+                                                          rel=1e-12)
+        assert zero.path == "instrument.zero_shift"
+        assert zero.computed == pytest.approx(zeros[h], abs=1e-15)
+    assert (result.patterns[1].restraints.restraint_chi2
+            != result.patterns[0].restraints.restraint_chi2), (
+        "the zero-shift rows differ, so the two reports must too")
+    assert result.restraints == result.patterns[0].restraints
+
+
+def _joint_rutile(restraints, n: int = 2):
+    """Rutile with ``restraints`` declared, the coordinate perturbed, and ``n``
+    instruments: the single fit's recovery case, set up for a joint fit."""
+    s = make_rutile(RUTILE_OX + 0.012, vary_coords=True)
+    s.phases[0].restraints = list(restraints)
+    s.phases[0].scale.value = 6e-3
+    instruments = []
+    for _ in range(n):
+        ins = Instrument.debye_scherrer(wavelength=1.5406)
+        ins.profile.w.value = 1.2e-2
+        instruments.append(ins)
+    return s, instruments
+
+
+def _o_x(result) -> float:
+    return next(p.value for p in result.parameters
+                if p.path == "phases.0.atoms.1.x")
+
+
+def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():
+    """Two copies of one pattern at weight ½ each are the single fit's χ²
+    exactly, so with the bond held once the joint answer is the single one:
+    the same coordinate and the same restraint χ² (WP-1995).  Held once per
+    pattern it would be the single fit at twice the weight, which this
+    test tells apart."""
+    pattern = synthesize_rutile()
+    bond = BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.005)
+    answers = {}
+    for weight in (1.0, 2.0):
+        s, (ins,) = _joint_rutile([bond.model_copy(update={"weight": weight})], n=1)
+        answers[weight] = Refinement(s, ins, history=False).fit(
+            pattern, plan="mccusker_structural", telemetry=False)
+    s, instruments = _joint_rutile([bond])
+    joint = JointRefinement(s, instruments).fit(
+        [pattern, pattern], plan="mccusker_structural", weights=[0.5, 0.5],
+        telemetry=False)
+    single, doubled = answers[1.0], answers[2.0]
+    assert joint.status == single.status == "converged"
+    assert _o_x(joint) == pytest.approx(_o_x(single), abs=1e-9)
+    assert abs(_o_x(doubled) - _o_x(single)) > 1e-5, "the arm must be separable"
+    assert joint.restraints.restraint_chi2 == pytest.approx(
+        single.restraints.restraint_chi2, rel=1e-6)
+    # each pattern's copy reports its restraints; the top level mirrors the first
+    assert [h.restraints.n_restraints for h in joint.patterns] == [1, 1]
+    assert joint.restraints == joint.patterns[0].restraints
+    assert joint.for_pattern(1).restraints == joint.patterns[1].restraints
+
+
+def test_a_joint_stage_weights_its_restraints_by_its_cw():
+    """``Stage.restraint_weight_scale`` acts in a joint stage as in a single
+    one: one pattern fitted twice at weight ½ under a one-stage plan carrying
+    c_w lands on the single fit under the same plan, at c_w = 1
+    and at c_w = 25, and the two c_w answers are apart, so a joint stage that
+    dropped its c_w would land on the other one (Yue's round-2 review of
+    #1492, follow-up 4)."""
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    pattern = synthesize_rutile()
+    bond = BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.05)
+    free = ["phases.*.scale", "instrument.background.*"]
+
+    def plan(c_w):
+        # one stage: a scale stage before it moves the joint answer off the
+        # single one by ~1e-7 at c_w = 1 too, a stopping point, not the weight
+        return RefinementPlan(stages=[
+            Stage("coords", [*free, "phases.*.atoms.*.dof.*"],
+                  restraint_weight_scale=c_w)])
+
+    answers = {}
+    for c_w in (1.0, 25.0):
+        s, (ins,) = _joint_rutile([bond], n=1)
+        single = Refinement(s, ins, history=False).fit(
+            pattern, plan=plan(c_w), telemetry=False)
+        s, instruments = _joint_rutile([bond])
+        joint = JointRefinement(s, instruments).fit(
+            [pattern, pattern], plan=plan(c_w), weights=[0.5, 0.5], telemetry=False)
+        assert joint.status == single.status == "converged"
+        assert _o_x(joint) == pytest.approx(_o_x(single), abs=1e-9)
+        answers[c_w] = _o_x(single)
+    assert abs(answers[25.0] - answers[1.0]) > 1e-5, "the arm must be separable"
+
+
+def test_a_per_pattern_restraint_carries_the_patterns_weight():
+    """A row held per pattern is a prior on that pattern's own parameter, so it
+    carries ``√w_h`` like the background penalty: each pattern minimises
+    ``w_h·S_y,h + S_G,h``, the single fit with the restraint at weight ``1/w_h``
+    unless the row is scaled.  One pattern fitted twice at weight ½ must land
+    each zero shift on the single fit (restraint weight 1); unscaled it lands on
+    the single fit at restraint weight 2 (Yue's review of #1492, 2026-11-13)."""
+    pattern = synthesize_rutile()
+    zero = ValueRestraint(path="instrument.zero_shift", target=0.03, sigma=0.002)
+    answers = {}
+    for weight in (1.0, 2.0):
+        s, (ins,) = _joint_rutile([zero.model_copy(update={"weight": weight})], n=1)
+        answers[weight] = Refinement(s, ins, history=False).fit(
+            pattern, plan="mccusker_structural", telemetry=False)
+    s, instruments = _joint_rutile([zero])
+    joint = JointRefinement(s, instruments).fit(
+        [pattern, pattern], plan="mccusker_structural", weights=[0.5, 0.5],
+        telemetry=False)
+
+    def zshift(result, h=None):
+        path = "instrument.zero_shift" if h is None else f"pattern.{h}.instrument.zero_shift"
+        return next(p.value for p in result.parameters if p.path == path)
+
+    single = zshift(answers[1.0])
+    assert abs(zshift(answers[2.0]) - single) > 1e-4, "the arm must be separable"
+    for h in (0, 1):
+        assert zshift(joint, h) == pytest.approx(single, abs=1e-8)
+
+
+def test_a_per_pattern_restraint_row_is_scaled_in_every_layout():
+    """The residual, the dense Jacobian and the blocked one scale a per-pattern
+    restraint row by ``√w_h`` and a shared one not at all."""
+    s, instruments = _joint_rutile([
+        BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01),
+        ValueRestraint(path="instrument.zero_shift", target=0.03, sigma=0.002)])
+    models = [compile_model(s, ins, _blank(20.0, 80.0, 0.1), mode="rietveld")
+              for ins in instruments]
+    mtable = MultiParameterTable(s, instruments)
+    mtable.set_vary(["phases.*.atoms.*.dof.*", "instrument.zero_shift"], True)
+    x = mtable.x0()
+    weights = [4.0, 9.0]
+    res_w, jac_w, n_data = _multi_closures(models, mtable, weights=weights)
+    res_1, jac_1, _ = _multi_closures(models, mtable)
+    _, blk_w, _ = _multi_closures(models, mtable, weights=weights, layout="blocked")
+    # rows past n_data: [bond (pattern 0, shared) | zero_shift h0 | zero_shift h1]
+    scale = np.array([1.0, 2.0, 3.0])
+    np.testing.assert_allclose(res_w(x)[n_data:], scale * res_1(x)[n_data:], rtol=1e-12)
+    np.testing.assert_allclose(jac_w(x)[n_data:], scale[:, None] * jac_1(x)[n_data:],
+                               rtol=1e-12, atol=1e-300)
+    np.testing.assert_array_equal(blk_w(x).toarray(), jac_w(x))
+
+
+def test_the_stacked_and_blocked_joint_layouts_agree_with_restraints():
+    """The blocked Jacobian carries each pattern's restraint rows as a third
+    stripe, and its dense twin is the stacked matrix entry for entry (WP-1995)."""
+    s, instruments = _joint_rutile([
+        BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01),
+        ValueRestraint(path="instrument.zero_shift", target=0.0, sigma=0.01)])
+    models = [compile_model(s, ins, _blank(20.0, 80.0, 0.1), mode="rietveld")
+              for ins in instruments]
+    mtable = MultiParameterTable(s, instruments)
+    mtable.set_vary(["phases.*.atoms.*.dof.*", "phases.*.cell.*",
+                     "instrument.zero_shift", "phases.*.scale"], True)
+    weights = [2.0, 3.0]
+    residual, dense, n_data = _multi_closures(models, mtable, weights=weights)
+    _, blocked, _ = _multi_closures(models, mtable, weights=weights, layout="blocked")
+    x = mtable.x0()
+    J, bj, r = dense(x), blocked(x), residual(x)
+    assert bj.n_restr == [2, 1], "the bond from pattern 0, a zero row from each"
+    assert bj.shape == J.shape == (n_data + 3, len(mtable.free_paths))
+    np.testing.assert_array_equal(bj.toarray(), J)
+    np.testing.assert_allclose(bj.rmatvec(r), J.T @ r, rtol=1e-12, atol=0.0)
+    A, g = bj.normal_equations(r)
+    np.testing.assert_allclose(A, J.T @ J, rtol=1e-12, atol=1e-300)
+    np.testing.assert_array_equal(bj.data_rows().toarray(), J[:n_data])
+
+
+def test_a_per_pattern_value_restraint_is_each_patterns_own():
+    """A value restraint on a per-pattern path restrains every pattern's own
+    copy, a row each, and a restraint fighting the data is told on the list
+    of the pattern it belongs to; one on the shared structure is told once,
+    at the top (WP-1995)."""
+    pattern = synthesize_rutile()
+    s, instruments = _joint_rutile([
+        BondRestraint(atom_i=0, atom_j=1, target=_true_ti_o_bond() + 0.10,
+                      sigma=0.004),
+        ValueRestraint(path="instrument.zero_shift", target=0.08, sigma=0.002)])
+    result = JointRefinement(s, instruments).fit(
+        [pattern, pattern], plan="mccusker_structural", telemetry=False)
+    top = [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
+    assert len(top) == 1 and "bond" in top[0].message
+    for h in result.patterns:
+        own = [d for d in h.diagnostics if d.code == "RESTRAINT_TENSION"]
+        assert len(own) == 1 and "value" in own[0].message
+        assert [r.kind for r in h.restraints.rows] == ["bond", "value"]
+    zero = [p for p in result.parameters if p.path.endswith("instrument.zero_shift")]
+    assert sorted(p.path for p in zero) == ["pattern.0.instrument.zero_shift",
+                                            "pattern.1.instrument.zero_shift"]
+
+
+def test_a_restraint_on_one_pattern_alone_is_refused_by_name():
+    """A ``pattern.N.``-scoped value path would restrain one pattern alone, which
+    a joint fit does not build: refused naming the path (WP-1995)."""
+    s, instruments = _joint_rutile([
+        ValueRestraint(path="pattern.1.instrument.zero_shift", target=0.0, sigma=0.01)])
+    models = [compile_model(s, ins, _blank(20.0, 80.0, 0.1), mode="rietveld")
+              for ins in instruments]
+    with pytest.raises(ValueError, match=r"pattern\.1\.instrument\.zero_shift.*\(a pattern\.N\. path\).*not built"):
+        _multi_closures(models, MultiParameterTable(s, instruments))
 
 
 def test_lebail_pawley_ignore_restraints():

@@ -99,6 +99,7 @@ from .schemas import (
     SatelliteEvidence,
     SplitFamily,
     SplitLocalisation,
+    SplitSiteTest,
     StageReport,
     StrainAnalysis,
     SuggestedAction,
@@ -143,6 +144,7 @@ __all__ = [
     "SatelliteEvidence",
     "SplitFamily",
     "SplitLocalisation",
+    "SplitSiteTest",
     "StageReport",
     "StrainAnalysis",
     "SuggestedAction",
@@ -426,7 +428,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         # reached the veto as a string with no stages and vetoed nothing
         from ..strategy.staged import resolve_plan
 
-        plan = resolve_plan(plan, result.mode)
+        plan = resolve_plan(plan, result.mode,
+                            model.geometry_kind if model is not None else None)
     report = build_layer0(result, top_n=top_n, match_tol_deg=match_tol_deg,
                           min_peak_sigma=min_peak_sigma)
     # Soft-restraint deviations are model-free (carried from the result), so they
@@ -612,7 +615,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                                         report.unmatched)
         actions = note_background_crosstalk(actions, report.background)
         if plan is not None or free_paths is not None:
-            actions = apply_strategy_veto(actions, plan, free_paths=free_paths)
+            actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                          geometry=model.geometry_kind)
         report.suggested_actions = _stamped(actions)
         report.summary += f"\nLayer 1 abstained ({kind}). {reason}"
         return report
@@ -655,7 +659,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     actions = cap_texture_crosstalk(actions, report.texture, report.unmatched)
     actions = note_background_crosstalk(actions, report.background)
     if plan is not None or free_paths is not None:
-        actions = apply_strategy_veto(actions, plan, free_paths=free_paths)
+        actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                      geometry=model.geometry_kind)
     report.suggested_actions = _stamped(actions)
 
     n_active = sum(1 for a in actions if a.active)

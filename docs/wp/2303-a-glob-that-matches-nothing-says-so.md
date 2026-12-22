@@ -1,9 +1,8 @@
 # WP-2303 — A glob a caller passes that matches nothing says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-03 — the five verbs warn (PR #1885); the GUI channel and two sibling surfaces remain
+Milestone: unscheduled · Status: ✅ 2026-12-19 — a caller's glob that matches nothing warns, in the five verbs, `suggest`, a series' `carry` and the GUI's consoles; PRs #1885, #2069 and #2117; the console line's look ruled A by Yue on 2026-12-12
 Track: What fires, and what stays silent
 Depends on: — (2300 soft: it owns how a series declares a parameter fixed)
-Priority: P2 2026-11-23 — a misspelt glob in `hold` holds nothing and the parameter refines, with no word; the workaround is reading the return value
 
 ## Goal
 
@@ -59,12 +58,12 @@ Tier: none. The warning reports a fact about the call.
 - [x] Read each internal caller above; route those that may match nothing through the table.
 - [x] Warn on a caller's pattern that matches nothing, in the five verbs, through the
   existing `_set_vary_findings` channel; keep "matched, changed nothing" silent.
-- [ ] The GUI callers report the same fact in the GUI's message channel.
+- [x] The GUI callers report the same fact in the GUI's message channel.
 - [x] Count warnings the change adds to the fast suite before and after; each new one is either
   a real typo in a test (fix the test) or a caller to route.
 - [x] Tests: each verb warns on an empty match, stays silent on a repeat and on a plan.
 - [x] Skill: a trap row only if the skill describes these verbs as silent; else none.
-- [ ] The same warning on the two other surfaces that take a caller's fnmatch patterns:
+- [x] The same warning on the two other surfaces that take a caller's fnmatch patterns:
   `Refinement.suggest(include=, exclude=)` and `refine_sequential(carry=)` (found by
   the 2026-11-28 review; Rule 5's change-everywhere clause).
 
@@ -84,6 +83,159 @@ does not warn. A default-plan fit emits no new warning.
 - Russell, R. (2008), "How Do I Make This Hard to Misuse?", ozlabs.org/~rusty, 30 March.
 
 ## Handover log
+
+- **2026-12-19** — closed (a ghostshift runner, close-only batch, PR #2380). Every task had
+  landed, the maintainer ruled the console line's look on 2026-12-12, and PR #2117 merged
+  that day. So nothing was left, and this close changes only the records. The narrative
+  moved to the v1.15 record. The work shipped in 1.14.0, but the record of a release in
+  flight is where a close lands.
+
+  *Done.* Status set to ✅ and the `Priority:` line removed. The WP had no `### Inherited`
+  section. `docs/wp/2303-screenshots/README.md` stays: it is the review page's text, and its
+  pictures left the repository under WP-2377.
+
+  *Next:* none. Two limits the 2026-12-09 entry left unbuilt on purpose stay as written
+  there: the values-only GUI callers print nothing, and a series run judges its `carry`
+  globs at the PUT rather than again at the run.
+
+- **2026-12-12** — the maintainer's ruling recorded, and `main` merged in (a ghostshift
+  runner; PR #2117). The maintainer (Yue), 2026-12-12, on the review page's question: "A".
+  Option A, as built, stays: the console draws the `warning:` line in the muted ink, like a
+  call's answer. Nothing in the code changes. The visual question is closed, and the PR is
+  ready to merge.
+
+  *Next:* merge PR #2117. Then the WP closes.
+
+- **2026-12-12** — main merged in and the look question put on a review page (a ghostshift
+  runner; PR #2117). The branch conflicted with `main`, so CI could not run. Two source
+  conflicts: `GuiSession.series_put` keeps `main`'s new `held` setting and this branch's
+  `warnings` answer, and `next/Series.test.ts` keeps both sides' new cases. The committed
+  dist was rebuilt with `npm run build`, never hand-merged. The question of how the
+  console draws the `warning:` line is now on the review page,
+  `2303-screenshots/README.md`, with A (the `output` kind's muted ink, built) beside B (a
+  `warning` kind in the warning ink, drawn by restyling the page in the browser, not on
+  the branch). **It waits on Yue.** `main`'s new `held` globs come from the Series
+  panel's ticked groups, never typed, so they need no empty-match judgement.
+  - *Measured* (`[dev]` venv plus playwright, darwin/arm64, node v24.22.1), on the merged
+    tree: vitest 1190 of 1190 in 77 files; svelte-check 520 files, 0 errors; ruff and
+    `ruff format --check` clean; Vale 0 errors; `skill_caps`, `skill_surface`,
+    `audit_delta`, `code_references --delta`, `rulebook_limits` and `reader_output --cap`
+    all exit 0. At 6e2ac42e5, the fast suite with the browser files set apart: 17800 passed, 524 skipped, 31 xfailed. All 13 `tests/*_browser.py` files (CI runs none): 214 passed.
+
+  *Next:* Yue answers the review page's question. If B, add `warning` to
+  `next/console.ts:LINE_KINDS`, draw it in `next/Console.svelte` and rebuild the dist. Then
+  the WP closes.
+
+- **2026-12-09** — The GUI now says when a glob matched nothing. Before, the warning reached
+  only the server's terminal, which a GUI user never sees. Now the Parameters panel's Apply
+  and bulk Free/Fix, the classic page's Background and Model panels, and both pages' Series
+  carry box print each sentence the verbs warned in the console, as a `warning: …` line
+  under the calls. Every task is done. What is left is how the line looks, which is
+  Yue's question (below). PR #2117.
+  - *Done.* `PATCH /api/params` returns `warnings` beside `changed`: every `UserWarning`
+    the verbs raised on the real run (`session._warned`), never the rehearsal's copy.
+    So #896's retired-spelling and declined-row sentences and the vanished-hold sentence
+    reach the console too. `PUT /api/series` judges a sent `carry` against the working
+    model with `sequential._carry_findings`, the function the run calls, and returns
+    `warnings`. A PUT without `carry` answers `[]`. `lib/py.ts:warned` writes the lines;
+    on `/next` they are the `output` kind. One manual sentence in
+    `reference/gui-power.md`.
+  - *Not generalised, on purpose.* The values-only callers (both Interactive panels,
+    `/next`'s Instrument dialog) send no pattern, so they print nothing; a vanished-hold
+    sentence on their answers is dropped there and printed by the next Parameters Apply.
+    The `.rxt` editor needed nothing: its parser already refuses a glob line that matches
+    nothing (`textdoc._glob_row`). The series run itself still warns only on stderr;
+    the PUT judged the same globs when they were typed. A model edit between the PUT and
+    the run could make that judgement stale; the fix then is to judge again in the run
+    route before the worker starts.
+  - *Review* (`/code-review high --fix`): five findings fixed. The classic Series panel
+    also has a carry box and dropped its answer's warnings; a lock now guards the
+    module's `catch_warnings` blocks, since the server answers on threads; re-emitted
+    non-UserWarnings keep python's once-per-location memory; the classic bulk Free/Fix
+    echoed its call before the request landed (pre-existing, fixed since the function
+    was rewritten); two docstrings. Declined: answering `null` rather than `[]` to a PUT
+    without `carry`. The docstring states the empty list, and judging the stored carry
+    on every PUT would repeat the warning each time a file is added.
+  - *Settled* (blind `decision-check` agent, given the evidence without the picks; it
+    read the built code too, so the check was not fully blind). (A) The answer carries
+    every `UserWarning`, not only the empty-match sentence, on the class rule. Lean; the
+    checker agreed and noted a vanished hold repeats its sentence on every Apply, which
+    is true and cleared by an unhold. (B) The carry is judged at the PUT, not in the run
+    or on every GET. Lean; agreed. (C) The callers that send a pattern print it. Clear;
+    agreed. (D) The line reads `warning: …`, as the console's `refused: …` lines read,
+    on Rule 5's convention clause. The first build wrote `UserWarning: …`, as Python
+    prints it; the checker picked `warning:` and the change followed it.
+  - *Question for Yue (visual).* On `/next` the line is drawn in the `output` kind, the
+    muted style of a call's answer. A new `warning` kind with its own colour is the
+    alternative. Screenshot of the whole window, the line at the console's foot:
+    `~/.cache/ghostshift/rietx/wp-2303/shots/next-series-carry-window.png`. The classic
+    page prints a plain line, like its `refused:` lines.
+  - *Measured* (`.venv` with `[dev]` plus `playwright` 1.65.3, macOS arm64).
+    Fast suite on the branch merged with `origin/main` (`202b57d9c`): 17550 passed,
+    485 skipped, 31 xfailed, 0 failed. A base run was not made; the branch adds 3 python
+    tests (2 in `test_gui_server.py`, 1 in `test_gui_series_browser.py`) and 5 vitest
+    cases. Added-test times, one local run: 0.93 s, 0.27 s and 0.13 s.
+    GUI: vitest 1181 passed (77 files); svelte-check 519 files, 0 errors. Every
+    `tests/*_browser.py` file, run together under `-n 4`: 212 passed, 1 failed; the
+    failure was `test_the_viewer_draws_the_structure_and_asks_for_no_plotly`, a blank
+    WebGL picture under load, and the file alone then passed 8 of 8. `tests.reader_output`:
+    unchanged (exit 0). Ruff clean.
+  - *Gotchas.* With `playwright` installed the browser files join the fast suite, since
+    they carry no `slow` mark, so its counts are not comparable with a plain `[dev]` venv.
+  - Next: Yue's answer on the line's kind. If it is a new kind, add `warning` to
+    `next/console.ts:LINE_KINDS`, draw it in `next/Console.svelte`, rebuild the dist and
+    close the WP; if the `output` kind stands, close the WP as it is.
+
+- **2026-12-07** — `Refinement.suggest` and a series' `carry` now warn on a pattern that
+  matches no parameter, as the five glob verbs have since #1885. Before, a misspelt
+  `include` scored nothing, a misspelt `exclude` let its candidates through, and a misspelt
+  `carry` glob restarted the parameter from the starting model on every pattern, each with no
+  word. A single string passed as `exclude` or `carry` is now one pattern; before, it was
+  split into characters, and the `*` among them matched everything. What is left is the
+  GUI channel. PR #2069.
+  - *Done.* `_empty_match_findings` gained `literals=True` for these two surfaces, since
+    neither raised on an unknown literal; a literal there takes the nearest-path hint the
+    raising verbs give (`_path_hint`). `suggest` judges both lists against its
+    `parameters()` rows before any work. A series judges `carry` once, at the top of `fit`,
+    against both numberings (declared, as `_carry_into` matches, and twin-merged, as the
+    hook runs), and leaves `vars.` patterns to the hook, as `_check_declaration` does. The
+    pointer names `Refinement(structure, instrument).parameters()`, a call a series caller
+    can make. Manual: one sentence in `reference/parameter-table.md`; the `vars.`
+    exception is in `SequentialRefinement`'s docstring.
+  - *Review* (`/code-review high`, applied by hand since the fast suite was running): six
+    findings. Fixed: the nearest-path hint for a literal, both numberings, the pointer, the
+    bare-string split (pre-existing, same class). Declined: the finding that `carry` should
+    keep a plan's silence; a blind check settled it (below). The variable-glob finding led
+    first to a leading-`*` skip, which the blind check reversed.
+  - *Settled* (blind `decision-check` agent, given the evidence without the pick):
+    (A) `carry` warns as the verbs do, not silent as plan globs are, on Rule 4's "a pattern
+    the caller passed" and this WP's last task; the default `["*"]` always matches, so a
+    clean fit is silent. (B) Only `vars.` patterns are skipped, on Rule 5's convention
+    clause and `_check_declaration`'s precedent; the alternative, skipping any pattern with
+    a `*` in its first segment, would have silenced `*.cel.*`. A variable reached only
+    through `*B_site` now warns falsely; checking after the first pattern's hook is the
+    fallback if a real case appears. (C) A bare string is one pattern, as `include`,
+    `tie_equal`, `untie`, `set_vary` and the joint verbs take it.
+  - *Measured* (`.venv` with `[dev]`, macOS arm64). Fast suite on `fb472ab13` (the last commit,
+    `a8becdbe4`, landed mid-run and touched only `_carry_findings` and one test): 17314
+    passed, 497 skipped, 31 xfailed, 2 failed. Both failures were the manual's
+    50 000-character page cap, fixed by `4d0f07dfa`. None of the new sentences appeared
+    in the run's warnings. A base run was not made; the branch adds 2 tests. Touched files
+    on the final tree (`test_sequential.py`, `test_suggest.py`, `test_params_surface.py`,
+    `test_joint_verbs.py`, `test_manual.py`): 450 passed. Added-test times not taken.
+    `tests.reader_output`: unchanged (exit 0). Ruff clean. Vale 0 errors; none of its 306
+    warnings on a line this entry's commits wrote.
+  - *Gotchas.* `reference/series.md` sits 30 characters under the manual's page cap, and
+    `parameter-table.md`'s built twin about 15 under it, so a sentence added to either
+    needs a cut beside it.
+    `test_carrying_every_entry_equals_carrying_the_refined_ones` passes the
+    McCusker plan's `turn_on` globs as `carry`; it now drops the ones LaB6 cannot match,
+    which carried nothing before either.
+  - Next: the GUI channel. `PATCH /api/params` (`session._apply_param_arms`), `.rxt` apply
+    (`textdoc.apply`) and the GUI's series run (`session.py`, `carry=setup.carry`) can catch
+    these warnings and return them beside `changed`. The client already has a console channel,
+    `say(kind, …)` with kinds `call`, `comment`, `output` and `refusal`; a new kind or a reuse
+    is a visual question for Yue. That means a rebuilt dist and the GUI tests.
 
 - **2026-12-03** — PR #1885 is brought up to date with `main` by a merge, and two warning
   sentences changed after a blind check. A pattern written with `[0]` now names the same

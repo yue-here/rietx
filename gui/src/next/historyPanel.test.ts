@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./rxplot.mjs", () => ({
   unpack: () => ({ header: { node: "n0002" },
-                   arrays: { two_theta: new Float64Array([10, 11]), y_calc: new Float64Array([5, 6]) } }),
+                   arrays: { two_theta: new Float64Array([10, 11]), y_calc: new Float64Array([5, 6]), delta: new Float64Array([0, 1]) } }),
 }));
 
 const NODES = [
@@ -58,13 +58,14 @@ async function settle() {
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 function open(props: Record<string, unknown> = {}) {
-  const calls = { count: 0, compared: undefined as any, restored: null as any, moved: 0, said: [] as string[] };
+  const calls = { count: 0, compared: undefined as any, restored: null as any, moved: 0, said: [] as string[],
+                  movedArgs: [] as unknown[] };
   app = mount(History, { target: document.body, props: {
     head: "n0004", say: (_kind: string, l: string) => calls.said.push(l),
     oncount: (n: number) => (calls.count = n),
     oncompare: (c: any) => (calls.compared = c),
     onrestore: (p: any) => (calls.restored = p),
-    onmoved: () => (calls.moved += 1),
+    onmoved: (...args: unknown[]) => { calls.moved += 1; calls.movedArgs = args; },
     ...props,
   } });
   return calls;
@@ -122,7 +123,8 @@ describe("the History tab", () => {
     compare.click();
     await settle();
     expect(calls.compared.id).toBe("n0002");
-    expect(calls.compared.label).toBe("stage_n0002");
+    // the number the rows show, first, so a cut legend label keeps it
+    expect(calls.compared.label).toBe("n0002 stage_n0002");
     expect([...calls.compared.y]).toEqual([5, 6]);
     expect(calls.said).toEqual([]);
   });
@@ -164,6 +166,8 @@ describe("the History tab", () => {
     expect(checkout).toHaveBeenCalledWith("n0001");
     expect(calls.said).toContain('ref.checkout("n0001")');
     expect(calls.moved).toBe(1);
+    // the window's ⌘Z needs both ends, to mark the move a jump (`undo.ts`)
+    expect(calls.movedArgs).toEqual(["n0001", "n0004"]);
   });
 
   it("opens the node's menu on right-click, in plain words", async () => {
@@ -182,10 +186,10 @@ describe("the History tab", () => {
     open();
     await settle();
     const pane = () => document.querySelector('aside[aria-label="Node details"]')!;
-    expect(text(pane().querySelector(".dth"))).toBe("stage_n0004");
-    expect(text(pane().querySelector(".facts"))).toMatch(/^n0004 · current · /);
+    expect(text(pane().querySelector(".dth"))).toBe("stage_n0004current");
+    expect(text(pane().querySelector(".facts"))).toMatch(/^Node\s*n0004/);
     expect(text(pane())).toContain('ref.run_stage("n0004")');
-    expect(text(pane())).toContain("stage · 4 free · Rwp 10.00 % · GoF 1.25 · 2026-11-22 10:04:05 UTC");
+    expect(text(pane())).toContain("KindstageFree4Rwp10.00 %GoF1.25Made2026-11-22 10:04:05 UTC");
     expect(text(pane())).toContain("No diagnostics");
     expect(document.querySelector('[data-node="n0004"]')!.classList.contains("sel")).toBe(true);
     // a click on the row picks it; a click on one of its buttons does not
@@ -193,14 +197,14 @@ describe("the History tab", () => {
     row.click();
     await settle();
     expect(text(pane().querySelector(".dth"))).toBe("stage_n0003");
-    expect(text(pane().querySelector(".facts"))).toMatch(/^n0003 · stage/);
+    expect(text(pane().querySelector(".facts"))).toMatch(/^Node\s*n0003\s*Kind\s*stage/);
     expect(row.classList.contains("sel")).toBe(true);
     expect(document.querySelector('[data-node="n0004"]')!.classList.contains("sel")).toBe(false);
     const other = document.querySelector('[data-node="n0002"]')!;
     [...other.querySelectorAll("button")].find((b) => b.textContent === "Compare")!.click();
     await settle();
     expect(text(pane().querySelector(".dth"))).toBe("stage_n0003");
-    expect(text(pane().querySelector(".facts"))).toMatch(/^n0003 · stage/);
+    expect(text(pane().querySelector(".facts"))).toMatch(/^Node\s*n0003\s*Kind\s*stage/);
   });
 
   it("names a node's diagnostics and its note in the details", async () => {
@@ -233,7 +237,7 @@ describe("the History tab", () => {
     expect(diff).toHaveBeenCalledWith("n0002", "n0004");
     expect(document.querySelector('aside[aria-label="Node details"]')).toBeNull();
     const pane = document.querySelector('aside[aria-label="Compare values"]')!;
-    expect(text(pane.querySelector(".dvm"))).toBe("Rwp 10.00 % → 10.00 % · free 4 → 4 · 2 values differ");
+    expect(text(pane.querySelector(".dvm"))).toBe("Rwp10.00 % → 10.00 %Free4 → 4Values that differ2");
     const heads = [...pane.querySelectorAll("th")].map((th) => text(th));
     expect(heads).toEqual(["Parameter", "n0002", "n0004", "Δ", "Δ %"]);
     // ranked by the change against the larger value: the scale halved first
@@ -260,7 +264,7 @@ describe("the History tab", () => {
     await settle();
     expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
     expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".dth"))).toBe("stage_n0002");
-    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".facts"))).toMatch(/^n0002 · stage/);
+    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".facts"))).toMatch(/^Node\s*n0002\s*Kind\s*stage/);
     expect(calls.said).toEqual([]);
   });
 
@@ -303,8 +307,8 @@ describe("the History tab", () => {
     await settle();
     expect(annotate).toHaveBeenCalled();
     expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
-    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".dth"))).toBe("stage_n0002");
-    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".facts"))).toMatch(/^n0002 · current · /);
+    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".dth"))).toBe("stage_n0002current");
+    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".facts"))).toMatch(/^Node\s*n0002/);
     expect(diff).not.toHaveBeenCalledWith("n0002", "n0002");
   });
 

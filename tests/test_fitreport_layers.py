@@ -633,6 +633,49 @@ def test_veto_helper_is_pure_annotation():
     assert out[0].confidence == 0.9         # and the reasoning is preserved
 
 
+def test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement():
+    """#1405's review: a constant position trend maps to the zero, and on a
+    Bragg-Brentano fit that frees the displacement, taking it would free the
+    zero beside it, the near-degenerate pair every such plan holds apart."""
+    from rietx.strategy.staged import resolve_plan
+
+    displacement = "instrument.geometry.sample_displacement"
+
+    def zero():
+        return rx.SuggestedAction(kind="refine_zero_shift", confidence=0.5,
+                                  rationale="x",
+                                  parameter_paths=["instrument.zero_shift"])
+
+    [free] = apply_strategy_veto([zero()], None, free_paths=[displacement])
+    assert not free.active and displacement in free.vetoed_by
+    # the reason holds for every plan that reaches it, the presets that hold
+    # a calibrated zero included, and names the way to fix a wrong zero
+    # (#2267's review: it once said no Bragg-Brentano plan frees both)
+    assert "near-degenerate" in free.vetoed_by
+    assert "never both" not in free.vetoed_by
+    assert "lab_calibrate" in free.vetoed_by
+    for name in ("lab_sample_refine", "series_sample_refine"):
+        [held] = apply_strategy_veto([zero()], resolve_plan(name, "rietveld"),
+                                     geometry="bragg_brentano")
+        assert held.vetoed_by == free.vetoed_by, name
+    default = resolve_plan("mccusker_default", "rietveld", "bragg_brentano")
+    [planned] = apply_strategy_veto([zero()], default, geometry="bragg_brentano")
+    assert not planned.active and displacement in planned.vetoed_by
+    # a glob reaching the displacement where the table force-fixes it frees
+    # nothing, so the zero stays the suggestion it was
+    glob = rx.RefinementPlan(stages=[rx.Stage("all", ["instrument.geometry.*"])])
+    [capillary] = apply_strategy_veto([zero()], glob, geometry="debye_scherrer")
+    assert capillary.active
+    # a plan that frees the zero keeps the reason it always gave
+    both = rx.RefinementPlan(stages=[rx.Stage("p", ["instrument.zero_shift",
+                                                    displacement])])
+    [named] = apply_strategy_veto([zero()], both, geometry="bragg_brentano")
+    assert named.vetoed_by.startswith("already refined by the staged plan")
+    # the likeliest misuse, a misspelt kind, would leave the glob unread
+    with pytest.raises(ValueError, match="did you mean 'bragg_brentano'"):
+        apply_strategy_veto([zero()], default, geometry="bragg-brentano")
+
+
 def test_veto_reads_a_plan_that_fixes_by_its_last_glob():
     """A stage's ``turn_off`` (WP-2208): what the plan leaves fixed is not refined."""
     plan = rx.RefinementPlan(stages=[
@@ -1214,11 +1257,20 @@ def test_lebail_gap_mechanics(truth):
 # ----------------------------------------------------------------------
 # WP-1056 — identifiability: is the converged answer the only one?
 # ----------------------------------------------------------------------
-def _fit_and_report(structure, start_ins, data, stem, plan="mccusker_default",
+def _fit_and_report(structure, start_ins, data, stem, plan=None,
                     zoom=(18.0, 45.0)):
-    """One staged fit to convergence, its report, and the house PNGs."""
+    """One staged fit to convergence, its report, and the house PNGs.
+
+    ``plan=None`` is ``mccusker_default`` *as a plan object*, so a
+    Bragg-Brentano instrument does not gain the displacement the name now
+    adds on that geometry (WP-2015): these tests plant an error the baseline
+    holds and ask the report to find it, which needs the displacement held.
+    """
+    from rietx.strategy.staged import PLAN_PRESETS
     from rietx.viz.plots import plot_result
 
+    if plan is None:
+        plan = PLAN_PRESETS["mccusker_default"]()
     ref = rx.Refinement(structure, start_ins)
     result = ref.fit(data, plan=plan)
     report = ref.report()
@@ -1309,8 +1361,11 @@ def test_position_templates_and_actions_agree_geometry_by_geometry():
         offered = set(names)
         acted = set(_POSITION_ACTIONS_BY_GEOMETRY[geometry])
         assert acted <= offered, geometry     # no unreachable action anywhere
-        expected_gap = ({"cos_theta", "sin_2theta"}
-                        if geometry == "flat_plate_transmission" else set())
+        expected_gap = {
+            "flat_plate_transmission": {"cos_theta", "sin_2theta"},
+            # WP-2015: every shape is evidence, none a geometry's parameter
+            "unstated": {"cos_theta", "sin_2theta", "cos_2theta"},
+        }.get(geometry, set())
         assert offered - acted == expected_gap, geometry
     # and in *every* geometry each suggested path is one that geometry's own
     # table can free — the defect that motivated the keying was a capillary
@@ -1322,6 +1377,7 @@ def test_position_templates_and_actions_agree_geometry_by_geometry():
     from rietx.schemas.instrument import Instrument
 
     instruments = {
+        "unstated": Instrument(source=Instrument.bragg_brentano().source),
         "bragg_brentano": Instrument.bragg_brentano(),
         "debye_scherrer": Instrument.debye_scherrer(wavelength=1.5406,
                                                     goniometer_radius_mm=200.0),
