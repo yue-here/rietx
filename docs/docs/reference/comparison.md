@@ -32,7 +32,7 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 | `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
 | `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped; one that is a listed candidate's twin is a member of that group instead |
 | `SuggestionResult.bound_limited` | the separable candidates whose gain clears the floor only with their bounds ignored | a parameter on its bound with the data pushing it through: the data would move it and its box will not; `ParameterCandidate.gain_unbounded` says how far |
-| `SuggestionResult.below_floor` | the other separable candidates, at or below the noise floor, largest gain first | one can still have a positive `delta_bic` where ln N_eff is under 9 or `chi2_red` is under 1; `None` in a result stored before the field |
+| `SuggestionResult.below_floor` | the other separable candidates, at or below the noise floor, largest gain first | one can still have a positive `delta_bic` where the logarithm of `n_effective` is under 9 or `chi2_red` is under 1; `None` in a result stored before the field |
 | `SuggestionResult.skipped` | dot-paths whose columns are zero at this state | no leverage either way |
 | `SuggestionResult.n_evaluated` | how many candidates were scored | what tells "no suggestion" from "nothing was looked at" |
 | `SuggestionResult.chi2_red` | the current state's reduced χ², seeded candidates excluded | the scale the floor is set from |
