@@ -75,3 +75,18 @@ NASA-STD-7009A (2016), Standard for Models and Simulations, via `docs/practice.m
 ## Handover log
 
 - **2026-10-30** — created, from the 2026-10-30 issue triage (issue #1224). Checked against the tree at 44de0f62a: `Row.approved` is a date with no tie to `Row.value`, and `tests/audit_delta.py` fails only on a new `unaudited` name. No open WP owns it: 2017 measures the tier-3 thresholds and does not touch the guard, and 2014, which built the guard's outside-PR path, is closed.
+
+- **2026-12-22** — a repair (ghostshift runner, close-only PR #2491). Two commits of 2026-12-20
+  had no entry, so the session-start scan flagged this WP. The next entry reconstructs them.
+  Both sit below the 2026-10-30 entry because PR #1601 inserts its own entries above it, and an
+  insertion there would put that PR in conflict. No task is ticked on `main`: the work is in
+  #1601, Mike's open PR, which this repair did not review.
+  *Next:* the maintainer's next look at #1601, reviewed once on 2026-12-20 and pushed to since. Its
+  branch marks this WP closed.
+
+- **2026-12-20** — (reconstructed post hoc, from the commits.) The issue triage first folded
+  issue #2285 into this WP (`6a8ad221e`): two questions to Yue on `CONTRIBUTING.md`'s "Land the
+  machinery first". PR #2437 (`f57972200`) moved them out the same day to WP-2238's
+  `### Inherited`, since #1601 closes this WP and a closed WP holds no inherited item. The
+  commit says Claude settled the move under the fold-first rule, checked blind. This WP's scope
+  did not change.
