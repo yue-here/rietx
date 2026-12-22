@@ -134,7 +134,7 @@ describe("the Background graph (rows 63-68)", () => {
     app = mount(Background, { target: document.body, props: { head: "n1", holds, onhold } });
     await settle(() => document.querySelectorAll(".chips .term").length === 3);
     expect(background).toHaveBeenLastCalledWith(["instrument.background.c1", "phases.0.cell.a"]);
-    expect(titleText()).toBe("Background preview");
+    expect(titleText()).toBe("Preview");
     const chips = [...document.querySelectorAll<HTMLButtonElement>(".chips .term")];
     expect(chips.map((c) => c.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
     // a chip is a pending edit: it asks the shell, and writes nothing itself
@@ -152,7 +152,7 @@ describe("the Background graph (rows 63-68)", () => {
     expect(background).toHaveBeenLastCalledWith(["instrument.background.*"]);
     expect([...document.querySelectorAll(".chips .term")].map((c) => c.getAttribute("aria-pressed")))
       .toEqual(["true", "true", "true"]);
-    expect(titleText()).toBe("Background preview");
+    expect(titleText()).toBe("Preview");
   });
 
   it("never calls a band drawn without the holds a preview", async () => {
@@ -164,7 +164,7 @@ describe("the Background graph (rows 63-68)", () => {
     app = mount(Background, { target: document.body,
                               props: { head: "n1", holds: new Map([["refused.x", true]]) } });
     await settle(() => titleText().includes("Band refused"));
-    expect(titleText()).toBe("Background (±3 esd) Band refused");
+    expect(titleText()).toBe("Band refused");
   });
 
   it("offers no dimensionless stiffness stop on a λ in intensity units", async () => {
@@ -207,25 +207,36 @@ describe("the Background graph (rows 63-68)", () => {
     app = mount(Background, { target: document.body, props: { head: "n1" } });
     await settle(() => document.querySelectorAll(".chips .term").length === 3);
     expect(background).toHaveBeenLastCalledWith([]);
-    expect(titleText()).toBe("Background (±3 esd)");
+    expect(titleText()).toBe("");
     unmount(app);
     app = mount(Background, { target: document.body, props: { head: "n1", busy: true } });
     flushSync();
-    expect(titleText()).toBe("Background (±3 esd) waiting for the run");
+    expect(titleText()).toBe("waiting for the run");
   });
 
-  it("titles the band by its half-width as drawn (Yue, 2026-12-17)", async () => {
+  it("carries no title, and writes the band's ± once (Yue, 2026-12-18)", async () => {
+    // "drop the title completely, since it's aleady in the tab. Can we drop
+    // the +- in the band size too? looks cluttered. Either use it once or not
+    // at all."
     app = mount(Background, { target: document.body, props: { head: "n1" } });
     await settle(() => document.querySelectorAll(".chips .term").length === 3);
-    expect(titleText()).toBe("Background (±3 esd)");
-    const times = (m: string) => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Band drawn"] button')]
-      .find((b) => b.textContent === m)!;
-    times("×5").click();
+    expect(titleText()).toBe("");
+    expect(document.querySelector(".bggraph")!.textContent).not.toContain("Background");
+    const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Band"] button')];
+    const choice = (m: string) => choices().find((b) => b.textContent === m)!;
+    // each choice names the half-width it draws (Yue, 2026-12-18: "The total
+    // reads ± 3 ESD, but band drawn is indicated at X1. What does that mean?")
+    expect(choices().map((b) => b.textContent)).toEqual(["3", "15", "60"]);
+    expect(choices().map((b) => b.getAttribute("aria-label"))).toEqual(["±3 esd", "±15 esd", "±60 esd"]);
+    const group = choice("3").closest(".vg")!;
+    expect(group.textContent!.replace(/\s+/g, " ").trim()).toBe("Band ± 31560 esd");
+    expect(group.textContent!.split("±")).toHaveLength(2);
+    expect(group.getAttribute("title")).toContain("±3 esd");
+    expect(choice("3").getAttribute("aria-pressed")).toBe("true");
+    choice("15").click();
     flushSync();
-    expect(titleText()).toBe("Background (±15 esd)");
-    times("×20").click();
-    flushSync();
-    expect(titleText()).toBe("Background (±60 esd)");
+    expect(choice("15").getAttribute("aria-pressed")).toBe("true");
+    expect(titleText()).toBe("");
   });
 
   it("switches Type to a manual background through the server's seed (WP-2382)", async () => {
@@ -295,13 +306,15 @@ describe("the Background graph (rows 63-68)", () => {
     }
   });
 
-  it("names the curve alone when the answer has no band to draw", async () => {
+  it("draws no title and offers no band when the answer has none", async () => {
     const band = answer.arrays.band_esd;
     (answer.arrays as any).band_esd = null;
     try {
       app = mount(Background, { target: document.body, props: { head: "n1" } });
       await settle(() => document.querySelectorAll(".chips .term").length === 3);
-      expect(titleText()).toBe("Background");
+      expect(titleText()).toBe("");
+      expect([...document.querySelectorAll<HTMLButtonElement>('[aria-label="Band"] button')]
+        .every((b) => b.disabled)).toBe(true);
     } finally {
       answer.arrays.band_esd = band;
     }
