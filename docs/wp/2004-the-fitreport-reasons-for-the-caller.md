@@ -270,8 +270,9 @@ open under the same track; neither tiers a gate.
       force-fixed outside Bragg-Brentano (found by the inventory, 2026-12-20). Key them by
       geometry as `_POSITION_ACTIONS_BY_GEOMETRY` is, once Mike's PR #2248 (same file) lands.
 - [ ] The batch summary's half of task 8: `diagnostics_summary` counts a refused word as
-      "set by levels=" and says nothing of the refusal. It needs a new public field on
-      `DiagnosticsSummary`, whose name is the maintainer's (question in the 2026-12-20 entry).
+      "set by levels=" and says nothing of the refusal. The new public field is
+      `DiagnosticsSummary.refused: dict[str, str]`, code to refused word (Yue, 2026-12-22,
+      "go on all", on option (a) of the 2026-12-20 entry's question).
 - [ ] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
       the docstring and the skill row (Inherited, 2026-12-22). A test plants one ill-conditioned
       far region and reads the sentence.
