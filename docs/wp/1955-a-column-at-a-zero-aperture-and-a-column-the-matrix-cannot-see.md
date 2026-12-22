@@ -382,8 +382,11 @@ driver starts S/L at 0.02 (the lift), so nothing is left to chance there.
 | above the floor | U / V / W | 0.11 / 0.076 / 2.6e-3 | 1.4e-7 / 3.0e-7 / 3.4e-10 |
 | under the floor | U / V / W | 2.5 / 0.92 / 0.17 | the same |
 
-The jax comparison on cpd-1a's iterates did not finish in the session. The evidence there is that
-both columns behave alike at equal starts.
+The jax comparison on cpd-1a was stopped unfinished, its compile being too slow. A one-sided
+second-order difference replaces it, its step taken off a ladder by least own error (at most
+7e-9). Over every accepted iterate of both TRF fits, the exact column is within 2.8e-6 rel-L2 of
+it and the FD column within 1.9e-5 (U, V, W, `gauss_size`, `gauss_strain`; the worst is
+`gauss_strain` in both). No reflection there is near the floor.
 
 *Ruled out.*
 
@@ -427,7 +430,7 @@ lift, which the shipped runners apply under both solvers.
 
 *Next.* Yue picks the option. Then (a) needs the whole slow suite, a start within one ε of the
 floor, and new goldens only if a golden state has a reflection under the floor. Scripts and logs are
-in `~/.cache/ghostshift/rietx/pr-2397-why/` on this Mac (`b3`, `b4`, `c1`, `c3`, `c5`, `e1`, `f1`).
+in `~/.cache/ghostshift/rietx/pr-2397-why/` on this Mac (`b3`, `b4`, `c1`, `c3`, `c5`, `e1`, `e2`, `f1`).
 
 ### 2026-12-14 (third session) — Task 11 done (PR #2221)
 
