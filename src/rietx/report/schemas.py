@@ -35,7 +35,7 @@ from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.17"
+THRESHOLDS_VERSION = "1.18"
 
 #: WP-1343.  How far the moment must move when a magnetic width is released
 #: before the release is called a *measurement of the correlation*, in units

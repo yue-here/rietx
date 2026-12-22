@@ -786,28 +786,46 @@ def test_summary_renders_and_says_what_did_not_run(tof_fit):
     assert not ({"STRAIN_UNUSUALLY_LARGE", "SIZE_UNUSUALLY_SMALL"} & codes)
 
 
-def test_a_banks_summary_does_not_offer_to_draw_regions_it_has_none_of(tof_fit):
-    """#1548 round 5, follow-up 2: a bank's Layer 0 abstains, so it has no
-    misfit regions, and the closing visual-check line still offered "to draw
-    these regions".  The line now names what the montage draws on a bank (the
-    fit and its Δ/σ).
+def test_a_banks_summary_names_its_regions_and_the_montage_draws_them(
+        bank_missing_a_phase, tmp_path, monkeypatch):
+    """#1978: a bank's regions and unmatched peaks reach the two places a
+    scan's do, in µs: ``summary()``'s region lines and ``plot_for_vlm``.
 
-    Positive arm: a constant-wavelength result still says "these regions"
-    (the committed ``nac_termination_golden.txt`` pins the same line on a real
-    fit); the stub only carries the one attribute the line reads, so the
-    branch is tested without a second fit.
+    While Layer 0 abstained on a bank, the summary listed no region and its
+    visual-check line named the overview alone (#1548 round 5, follow-up 2).
+    With the census in ``tof_regions``, both read an empty ``regions`` and
+    would say nothing of a misfit the report holds.  The montage is read off
+    its artists: one shaded span per region drawn, one dotted line per
+    unmatched observed peak, and each zoom panel titled in µs.
     """
-    from types import SimpleNamespace
+    from matplotlib.figure import Figure
 
-    ref, _ = tof_fit
+    from rietx.viz.plots import plot_for_vlm
+
+    ref, result, t_strongest, _fwhm = bank_missing_a_phase
+    report = ref.report()
+    worst = report.tof_regions[0]
     text = ref.summary()
-    line = next(ln for ln in text.splitlines() if "visual check" in ln)
-    assert "draw these regions" not in text
-    assert line.endswith("to draw the fit and its Δ/σ")
+    assert (f"region {worst.tof_lo:.0f}-{worst.tof_hi:.0f} µs: "
+            f"{worst.chi2_share:.0%} of χ²") in text
+    assert text.count("    region ") == min(3, len(report.tof_regions))
+    assert "to draw these regions" in text
 
-    cw = SimpleNamespace(result_=SimpleNamespace(axis="two_theta"))
-    assert rx.Refinement._visual_check_line(cw, None, None).endswith(
-        "to draw these regions")
+    drawn = []
+    save = Figure.savefig
+    monkeypatch.setattr(Figure, "savefig",
+                        lambda self, *a, **kw: (drawn.append(self),
+                                                save(self, *a, **kw))[1])
+    plot_for_vlm(result, report, path=str(tmp_path / "bank.png"))
+    overview, _residual, *zooms = drawn[0].axes
+    n = min(4, len(report.tof_regions))
+    assert len(zooms) == n
+    assert len(overview.patches) == n
+    assert f"{worst.tof_lo:.0f}-{worst.tof_hi:.0f} \u03bcs" in zooms[0].get_title()
+    dotted = [ln.get_xdata()[0] for ln in overview.lines
+              if ln.get_linestyle() == ":"]
+    obs = [u.tof for u in report.tof_unmatched if u.kind == "unmatched_obs"]
+    assert obs and sorted(dotted) == sorted(obs)
 
 
 def test_a_bank_refuses_a_scalar_mu_r_when_it_is_built():
@@ -1740,7 +1758,7 @@ def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
     assert check_hump_width(table, model) == []
 
 
-def test_a_narrowed_bank_hump_is_not_sent_to_a_layer_0_that_abstains_on_a_bank():
+def test_a_narrowed_bank_hump_is_not_sent_to_the_scans_layer_0_list():
     """#2016 round 1, item 1: a bank hump with a width under the bar used to get
     the constant-wavelength suggestion, whose "unmatched-peak report in the
     FitReport's Layer 0" is not there on a bank (``TOF_LAYER0_ABSTENTION``), so a
