@@ -151,9 +151,10 @@ pattern), unequal lists, a weight that is not positive.
 - The answer's shape: one record per pattern. The checker's pick over Claude's three parallel lists,
   because `RefinementResult.patterns` is already a list of records.
 
-**For the maintainer, one line with the PR**: the checkpoint file's format string goes from
-`rietx-solve-checkpoint/1` to `/2`. The file only resumes an interrupted run, and is already refused
-by any other package version. The checker agreed and named the trigger, a stored-format change.
+**Ruled by Yue, 2026-12-22**: the solve checkpoint's stored format moves from
+`rietx-solve-checkpoint/1` to `/2`. The records now hold each pattern's χ². The file only resumes an
+interrupted run. A `/1` file is refused with both format strings and the advice to delete it, and
+`test_a_checkpoint_of_the_old_format_is_refused` makes that call.
 
 **Reviews.** `/code-review high` found three defects, each fixed: a P n m a cell whose a and c cross
 between two temperatures was refused; two swapped neutron instruments passed and were mislabelled in
