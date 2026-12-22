@@ -635,6 +635,14 @@ def test_a_scale_that_follows_a_value_nothing_refines_is_as_held(separate_patter
     with pytest.raises(ValueError, match="names phases.0.scale, which this fit holds"):
         ref.run_stage(separate_pattern, Stage("s", STAGE))
 
+    # the source a stage frees by glob and fixes again by name is not refined
+    ref = _tied_then_pawley(
+        [("phases.0.scale", 1.0), ("phases.1.atoms.0.occ", -1.0)],
+        lambda ref: ref.tie("phases.0.scale", "phases.1.scale", scale=1.0))
+    stage = Stage("s", [*STAGE, "phases.1.atoms.0.occ"], turn_off=["phases.1.scale"])
+    with pytest.raises(ValueError, match="names phases.0.scale, which this fit holds"):
+        ref.run_stage(separate_pattern, stage)
+
     def chain(ref):
         ref.add_variable("s", 8e-4, vary=True, min=0.0)
         ref.add_variable("v", 8e-4)

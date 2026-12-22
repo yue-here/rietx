@@ -551,7 +551,9 @@ def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
             and any(s.restraint_weight_scale > 0.0 for s in stages)):
         return
     reach = table.entry_reach()
-    freed = set(table.free_paths).union(*(table.would_free(s.turn_on) for s in stages))
+    # what each stage leaves free: its ``turn_off`` runs after its ``turn_on``
+    freed = {p for s in stages for p in (*table.free_paths, *table.would_free(s.turn_on))
+             if not any(fnmatch.fnmatchcase(p, g) for g in s.turn_off or ())}
     for k, r in enumerate(structure.restraints):
         if not r.weight > 0.0:
             continue
