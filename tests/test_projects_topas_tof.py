@@ -372,7 +372,9 @@ def _judged(tmp_path, ends, cal=_CAL, macros="", **terms):
     ("start_X 5000 finish_X 120000", _LONG, (8, 12.06)),
     ("start_X 1000", _SHORT, (0.099, 0.25)),    # one end: the other is the data's
     ("finish_X 120000", _LONG, (8, 12.06)),
-    ("start_X 5000 finish_X 1e9", _LONG, (8, 1539)),   # past the turn at 1538 Å
+    ("start_X 0 finish_X 30000", _SHORT, (0.007, 0.25)),       # before any peak
+    ("start_X 5000 finish_X 1e9", _LONG, (8, 257)),            # after every peak
+    ("start_X 2400 finish_X 30000 extra_X_left 1500", _SHORT, (0.08, 0.25)),
 ])
 @pytest.mark.parametrize("law, construct", [
     ("f", "peak width"), ("l", "peak width"), ("a", "early-side exponential"),
@@ -453,7 +455,7 @@ def test_a_range_a_loop_states_for_every_dataset_is_unknown(tmp_path):
                  "macro Range { start_X 1000 finish_X 30000 }\nfor xdds { Range }\n"):
         path.write_text(one + bad + one + good + loop)
         banks = read_topas_inp(path).tof_banks
-        assert [[c for c, _ in banks[k].refused] for k in (0, 1)] == [["peak width"], []]
+        assert [(b.start_x, b.refused) for b in banks.values()] == [(None, [])] * 2
 
 
 def test_a_macros_law_is_not_judged_by_the_range(tmp_path):
@@ -494,9 +496,8 @@ def test_the_judged_grid_runs_out_to_the_stated_ends(tmp_path):
     source = TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)[1].source
     with pytest.raises(ValueError, match="did not converge"):
         source.d_from_tof(1010.0)
-    out = TT._beyond([TT._d_reached(bank.calibration, x) for x in bank.ends])
-    d = np.sort(np.concatenate([out, TT._D_SAMPLES]))
-    assert source.tof_from_d(d[[0, -1]]) == pytest.approx([1010.0, 120000.0])
+    d = np.sort(np.concatenate([TT._beyond(bank), TT._D_SAMPLES]))
+    assert source.tof_from_d(d[[0, -1]]) == pytest.approx([1009.5, 120000.5])
     fixed = np.diff(np.log(TT._D_SAMPLES)).max()
     assert np.diff(np.log(d)).max() <= fixed * (1 + 1e-9)
 
@@ -524,27 +525,32 @@ def test_the_judged_grid_runs_out_to_the_stated_ends(tmp_path):
      "#endif\nfinish_X 30000\n}\n", (None, None)),
     ("Window", "#prm n = 2;\nmacro Window {\n#if (n == 1)\nstart_X 1000\n#else\n"
      "start_X 5000\n#endif\nfinish_X 30000\n}\n", (None, None)),
+    ("Window", "macro Five { start_X 5000 }\nmacro Window {\n#ifdef LONG\nFive\n"
+     "#endif\nfinish_X 30000\n}\n", (None, None)),
     ("Window", "#ifdef LONG\nmacro Window { start_X 5000 finish_X 30000 }\n#else\n"
      "macro Window { start_X 1000 finish_X 30000 }\n#endif\n", (None, None)),
 ])
 def test_an_end_this_reader_cannot_read_is_not_guessed(tmp_path, ends, macros, read):
-    """A law that may depart below 0.25 Å is refused either way: at the d it
-    departs, or for want of the d to judge it to."""
+    """A law that departs below 0.25 Å is refused where ``start_X`` reads.  One
+    that does not read counts as one not stated: 0.25 to 8 Å decides."""
     _, bank = _judged(tmp_path, ends, macros=macros, f=_SHORT)
     assert (bank.start_x, bank.finish_x) == read
-    ((construct, why),) = bank.refused
-    assert construct == "peak width"
-    assert ("departs from it at d = 0." if read[0] else
-            "the start_X the file states is one this reader finds no d for") in why
+    assert [c for c, _ in bank.refused] == (["peak width"] if read[0] else [])
     assert not _judged(tmp_path, ends, macros=macros)[1].refused
 
 
-@pytest.mark.parametrize("ends", ["start_X 0 finish_X 30000", "start_X 7.5",
-                                  "finish_X = Get(x) - 500;", "start_X = 0.5 Get(x);"])
-def test_an_end_no_d_answers_to_refuses_only_a_law_that_may_depart(tmp_path, ends):
-    _, bank = _judged(tmp_path, ends, f=_SHORT)
-    assert "this reader finds no d for" in bank.refused[0][1]
-    assert not _judged(tmp_path, ends)[1].refused
+@pytest.mark.parametrize("ends, terms, refused", [
+    # a bank from 20 to 25 Å: a term at 12 Å is not in it
+    ("start_X 200000 finish_X 250000", dict(f=" + 0.1 Exp(-40 (D_spacing - 12)^2)"), []),
+    ("start_X 5000 finish_X 30000", dict(f=" + 0.1 / (1 + 10^(50 D_spacing))"), []),
+    # past 10 Å the decay turns into a rise of the same length
+    ("start_X 5000 finish_X 260000", dict(b=") (Abs(10 - D_spacing) / (10 - D_spacing)"),
+     ["late-side exponential"]),
+    ("start_X 5000 finish_X 1e300", dict(f=" + 0 Exp(-D_spacing)"), []),
+    ("start_X 1e-322 finish_X 30000", dict(f=" + 0 Exp(-D_spacing)"), []),
+])
+def test_a_law_is_judged_only_where_the_bank_is(tmp_path, ends, terms, refused):
+    assert [c for c, _ in _judged(tmp_path, ends, **terms)[1].refused] == refused
 
 
 @pytest.mark.parametrize("term, bends", [
