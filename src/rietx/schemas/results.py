@@ -1625,8 +1625,8 @@ class StageResult(Base):
     #: stage sizes its windows' movement slack from the position parameters it
     #: can move, and this refit is what bounds a movement past them; the
     #: record's ``window_loss``, cost and iterations are then the second
-    #: solve's answer, the first solve's starting cost and both solves'
-    #: iterations.  ``None`` where no window refit ran (a Pawley regroup
+    #: solve's answer, the starting cost of the first solve (of the second
+    #: after a restart) and both solves' iterations.  ``None`` where no window refit ran (a Pawley regroup
     #: alone re-solves with this ``None`` and ``pawley_regrouped`` set): the
     #: first loss was within the tolerance (``window_loss`` says by how much), the stage declared its own
     #: ``window_slack_deg``, it stopped on a non-finite model, or it ran in a
