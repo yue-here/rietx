@@ -293,6 +293,10 @@ def test_a_permuted_cell_of_one_group_is_seen_where_the_lists_cannot(pbh):
     assert "in the order b a c" in disagreement([one, two])
     for costs in ([one, one, two], [two, one, one], [one, two, one]):
         assert "in the order b a c" in disagreement(costs)
+    # P n m a names its axes, so one whose a and c cross on cooling is one setting
+    warm, cold = (_cost(n, 1e4, _phase(group="P n m a", cell=(*abc, 90.0, 90.0, 90.0)))
+                  for abc in ((5.440, 7.680, 5.450), (5.445, 7.660, 5.435)))
+    assert disagreement([warm, cold]) is None
     # equal axes are no other order: a tetragonal cell measured twice
     tet = [_cost(n, 1e4, _phase(group="P 4 21 2", cell=(a, a, 7.9, 90.0, 90.0, 90.0)))
            for a in (5.2, 5.211)]
@@ -318,17 +322,11 @@ def test_a_cost_given_another_patterns_instrument_is_refused(pbh, monkeypatch):
     assert "pattern 0's cost was extracted with an X-ray source" in msg and "same order" in msg
     # one pattern makes the same mistake
     assert "a neutron one" in _refused(pbh, costs[0], n, monkeypatch)
-    # two X-ray patterns in the wrong order are told apart by wavelength, where
-    # one resonates; without f′ and f″ the exchange moves no number
-    from rietx.schemas.instrument import Dispersion
-
+    # and two patterns of one probe in the wrong order are told apart by wavelength
     mo = _instrument("MoKa")
     pair = [costs[0], _cost(mo, 1e4)]
-    assert mispaired(pair, [mo, x]) is None
-    cu, mo = x.model_copy(deep=True), mo.model_copy(deep=True)
-    cu.source.dispersion = mo.source.dispersion = Dispersion()
-    assert mispaired(pair, [cu, mo]) is None
-    msg = _refused(pbh, pair, [mo, cu], monkeypatch)
+    assert mispaired(pair, [x, mo]) is None
+    msg = _refused(pbh, pair, [mo, x], monkeypatch)
     assert "extracted at 1.5406 Å, which is instrument 1's wavelength" in msg
 
 

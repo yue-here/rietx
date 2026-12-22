@@ -28,7 +28,11 @@ fractional coordinates, so every cost has to describe one cell in one setting,
 extracted in one space group.  Two of the ways to break that are refused,
 neither by a tolerance: reflection lists that differ where the patterns'
 ranges overlap, which is another space group, and a cell that comes nearer
-another pattern's when its axes are put in another order.
+another pattern's when its axes are put in another order its absences allow.
+The third is not
+seen: another choice of cell that keeps the reflection list and the axis order,
+such as β for 180° − β, or c for −(a + c) in P 2₁.  One set of coordinates does
+not describe both, and only the reported cells show it.
 
 How far apart two determinations of one cell may lie is reported and not
 judged.  On Hill's PbSO₄ round-robin pair, separate Pawley fits differ by
@@ -147,13 +151,29 @@ def _absent(a: SolveCost, b: SolveCost) -> np.ndarray:
     return a.hkl[inside & np.array(odd)]
 
 
+def _reads_as(b: SolveCost, order: tuple[int, ...], a: SolveCost) -> bool:
+    """Whether ``b``'s list with its axes in ``order`` is still ``a``'s, inside
+    ``a``'s range.  Indices are compared without their signs: a representative's
+    signs are its orbit's convention, and no reflection condition of a group
+    with two exchangeable axes reads them."""
+    held = {(*map(abs, h), float(m))
+            for h, m in zip(a.hkl.tolist(), a.multiplicity, strict=True)}
+    hkl = b.hkl[:, list(order)]
+    d = 1.0 / np.sqrt(np.einsum("ni,ij,nj->n", hkl, a.gstar, hkl))
+    inside = (d >= a.d.min()) & (d <= a.d.max())
+    return all((*map(abs, h), float(m)) in held
+               for h, m in zip(hkl[inside].tolist(), b.multiplicity[inside], strict=True))
+
+
 def _axis_order(a: SolveCost, b: SolveCost) -> str | None:
     """The order of ``b``'s axes that brings its metric nearer ``a``'s than the
-    order given does, or ``None``."""
+    order given does, or ``None``.  An order the absences or multiplicities rule
+    out is not one: P n m a's axes are named by its conditions, so a perovskite
+    whose a and c cross on cooling keeps its setting."""
     ga, gb = np.linalg.inv(a.gstar), np.linalg.inv(b.gstar)
     scale = np.sqrt(np.outer(np.diag(ga), np.diag(ga)))
     gap = {p: float(np.max(np.abs(gb[np.ix_(p, p)] - ga) / scale))
-           for p in permutations(range(3))}
+           for p in permutations(range(3)) if p == (0, 1, 2) or _reads_as(b, p, a)}
     best = min(gap, key=gap.__getitem__)
     # equal axes tie, and the inverse leaves a tie apart by rounding
     if gap[(0, 1, 2)] - gap[best] < 1e-9:
@@ -174,13 +194,6 @@ def disagreement(costs: Sequence[SolveCost]) -> str | None:
             return (f"pattern {k}'s χ² floor is {c.chi2_floor:g}, not positive, so its share "
                     "of the search has no scale")
     for (i, a), (k, b) in combinations(enumerate(costs), 2):
-        order = _axis_order(a, b)
-        if order is not None:
-            return (f"pattern {k}'s cell ({_cell_text(b.gstar)}) is nearer pattern {i}'s "
-                    f"({_cell_text(a.gstar)}) with its axes in the order {order}, so the two "
-                    "costs were extracted in different settings, or in fits that do not agree "
-                    "which of two near-equal axes is which. Extract both on the same phase, "
-                    "with one cell")
         for x, y, ix, iy in ((a, b, i, k), (b, a, k, i)):
             rows = _absent(x, y)
             if len(rows):
@@ -188,6 +201,13 @@ def disagreement(costs: Sequence[SolveCost]) -> str | None:
                         f"{iy}'s lacks, or counts with another multiplicity, inside pattern "
                         f"{iy}'s own range ({_reflections(rows)}), so the two were extracted in "
                         "different space groups. Extract every pattern in the phase's group")
+        order = _axis_order(a, b)
+        if order is not None:
+            return (f"pattern {k}'s cell ({_cell_text(b.gstar)}) is nearer pattern {i}'s "
+                    f"({_cell_text(a.gstar)}) with its axes in the order {order}, so the two "
+                    "costs were extracted in different settings, or in fits that do not agree "
+                    "which of two near-equal axes is which. Extract both on the same phase, "
+                    "with one cell")
     return None
 
 
@@ -195,10 +215,9 @@ def mispaired(costs: Sequence[SolveCost], instruments: Sequence) -> str | None:
     """Why ``instruments[k]`` is not the instrument of ``costs[k]``, or ``None``.
 
     Two tests, neither with a tolerance: the probe differs, or another of the
-    instruments has a first wavelength nearer the cost's than its own does.  The
-    second is asked only where one of the two resonates (``source.dispersion``):
-    a wavelength reaches the search through f′ and f″ alone, so any other
-    exchange moves no number.  Pass each fit's *fitted* instrument: a cost keeps
+    instruments has a first wavelength nearer the cost's than its own does.  A
+    wavelength reaches the search through f′ and f″ alone, and the answer names
+    each pattern by it.  Pass each fit's *fitted* instrument: a cost keeps
     its refined wavelength, which can lie nearer another pattern's nominal one.
     Not judged: a cost that records no probe or wavelength (one built by hand),
     and a wrong X-ray wavelength no listed instrument is nearer to."""
@@ -210,13 +229,12 @@ def mispaired(costs: Sequence[SolveCost], instruments: Sequence) -> str | None:
                     f"instrument has {probe[n]} one: give each cost the instrument of its own "
                     "fit, in the same order")
     lam = [float(getattr(ins.source, "primary_wavelength", np.inf)) for ins in instruments]
-    resonant = [getattr(ins.source, "dispersion", None) is not None for ins in instruments]
     for k, c in enumerate(costs):
         if c.wavelength is None:
             continue
         gap = [abs(x - c.wavelength) for x in lam]
         j = min((j for j in range(len(lam)) if neutron[j] == neutron[k]), key=gap.__getitem__)
-        if gap[j] < gap[k] and (resonant[j] or resonant[k]):
+        if gap[j] < gap[k]:
             return (f"pattern {k}'s cost was extracted at {c.wavelength:.5g} Å, which is "
                     f"instrument {j}'s wavelength ({lam[j]:.5g} Å) and not instrument {k}'s "
                     f"({lam[k]:.5g} Å): give each cost the instrument of its own fit, in the "

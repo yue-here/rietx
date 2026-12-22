@@ -765,8 +765,10 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     positive number per pattern, all 1 by default
     (:mod:`~rietx.solve.patterns`).  Every candidate's ``pattern_chi2_ratio``
     says how each pattern alone stands to its floor, and the result's
-    ``patterns`` the cell each was extracted on.  Costs of different space groups
-    or settings, and a cost paired with another's instrument, are refused.
+    ``patterns`` the cell each was extracted on.  Costs whose reflection lists
+    or axis order differ, and a cost paired with another's instrument, are
+    refused.  Another choice of cell with the same list, such as β for 180° − β,
+    is not: compare the cells in ``patterns``.
     Declare either ``composition`` (atoms per cell by species, placed on every
     site-class assignment and raced) or ``units`` (free sites and rigid
     fragments, used as given).  ``priors`` is a
