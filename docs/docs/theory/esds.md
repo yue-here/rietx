@@ -484,8 +484,11 @@ the scales and the span of the $b_j$, stacked over patterns.
 
 With $B$ held, the phase's weight fraction is conditional on it. At fixed
 intensity, an error $\delta B$ moves the fraction by the factor
-$\exp(2\,\delta B\,\bar{s}^2)$, which `SCALE_B_INSEPARABLE` quotes per Å². A
-pair above the floor is not held, and its esd is honest, however large.
+$\exp(2\,\delta B\,\bar{s}^2)$, which `SCALE_B_INSEPARABLE` quotes per Å². An
+absorption left undeclared on a capillary is such a $\delta B$, the shift of
+{eq}`corr-deltab`: with $B$ held, it lands on the phase's fraction rather than
+on its $B$. A pair above the floor is not held, and its esd is honest, however
+large.
 
 ### A combination of three or more
 

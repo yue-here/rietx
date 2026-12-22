@@ -111,7 +111,8 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
          "rx.AnisoU", "rx.PreferredOrientation", "rx.StephensStrain",
          "rx.Instrument", "rx.Source", "rx.NeutronSource", "rx.Geometry",
          "rx.ProfileTCHZ", "rx.BackgroundChebyshev", "rx.BackgroundPSpline",
-         "rx.BackgroundFixedPlusChebyshev", "rx.Dispersion", "rx.PatternData"),
+         "rx.BackgroundFixedPlusChebyshev", "rx.BackgroundManual", "rx.Dispersion",
+         "rx.PatternData"),
     ),
     (
         "Refinement",
@@ -960,7 +961,7 @@ def main(argv: list[str]) -> int:
                 print(f"{path} is stale; run {Path(__file__).name}", file=sys.stderr)
                 stale = 1
             continue
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote {path} ({len(text.encode('utf-8'))} B)")
     return stale
 
