@@ -228,6 +228,14 @@ today's.
 
 ## Handover log
 
+- **2026-12-22** — a time-of-flight bank (PR #1623). `preview=True` stopped every
+  bank fit at its first stage: `_preview_builder` read `model.tt`, which a bank's
+  compiled model refuses (it has no angle). It now reads `model.grid`, and the
+  grid's key is `tof` on a bank and `two_theta` otherwise, the names
+  `RefinementResult` uses. Test:
+  `test_a_bank_hands_its_callback_a_preview_on_the_flight_time_grid`, on both
+  drivers.
+
 - **2026-11-17** — review fix-ups on PR #1623. Task 4's "on accepted
   events it equals `y_obs − r/sqrt_w`" is now a test:
   `test_a_previewed_curve_is_its_own_events_residual` checks every

@@ -167,7 +167,8 @@ newer ``v`` with a known kind is read, the additivity rule's reader side.
 draws, so an application need not keep a shadow refinement and recompile it
 every frame (548 ms a frame on a 26 Å MOF, against 0.02 ms to carry it).
 Each *accepted* ``eval`` then reaches the callback with one more top-level
-key, ``preview``, holding ``two_theta`` (the fitted grid, a read-only view),
+key, ``preview``, holding ``two_theta`` (the fitted grid, a read-only view; on
+a time-of-flight bank the key is ``tof``, in µs, as on its result),
 ``y_calc`` (an ndarray on that grid, recovered from the residual the solver
 already measured as ``y_obs − r·σ``) and ``values`` (every *moving* path's
 physical value, the tied coordinates and cell included, absolute; a magnetic

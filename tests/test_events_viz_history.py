@@ -226,7 +226,7 @@ class _ToyModel:
     the data block, so a slice of the wrong rows changes the length."""
 
     def __init__(self):
-        self.tt = np.linspace(10.0, 20.0, 41)
+        self.tt = self.grid = np.linspace(10.0, 20.0, 41)
         self.n_points = self.tt.size
         self.sigma = np.linspace(0.5, 1.5, self.tt.size)
         self.y_obs = self._curve(np.array([3.0, 14.0, 0.8]))

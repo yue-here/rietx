@@ -4333,7 +4333,9 @@ def _preview_builder(model: CompiledModel, table: ParameterTable):
     is every *moving* path, a decode of θ that holds the tied coordinates and
     the cell as absolute values, so a viewer draws the atoms with no reset.
     The grid and the path list are taken once, here, since both are frozen for
-    the stage.  In Le Bail mode the curve is the one the solve minimises, at
+    the stage.  The grid's key is the abscissa's own name, ``two_theta`` in
+    degrees or ``tof`` in µs on a time-of-flight bank, as a
+    ``RefinementResult`` names it.  In Le Bail mode the curve is the one the solve minimises, at
     the intensities extracted before it (``_lebail_snapshot``); ``predict()``
     reads the ones re-extracted after it, so the two differ by that update
     (2.6e-4 of the maximum on the synthetic fixture, against 4.4e-6 in
@@ -4342,7 +4344,8 @@ def _preview_builder(model: CompiledModel, table: ParameterTable):
     data_rows = row_layout.block(model, "data")
     sigma = model.sigma
     y_obs = model.y_obs
-    grid = model.tt.view()
+    axis = "tof" if is_tof_model(model) else "two_theta"
+    grid = model.grid.view()
     grid.flags.writeable = False
     moving = table.moving_paths
     n_table = len(table.free_paths)
@@ -4350,7 +4353,7 @@ def _preview_builder(model: CompiledModel, table: ParameterTable):
     def build(theta: np.ndarray, r: np.ndarray) -> dict:
         decoded = table.decode(np.asarray(theta[:n_table], dtype=np.float64))
         y_calc = y_obs - np.asarray(r[data_rows.start:data_rows.stop]) * sigma
-        return {"two_theta": grid, "y_calc": y_calc,
+        return {axis: grid, "y_calc": y_calc,
                 "values": {p: decoded[p] for p in moving}}
 
     return build

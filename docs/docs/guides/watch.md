@@ -148,6 +148,7 @@ An exception raised in your function stops the fit, since the function is yours.
 To draw the curve and the atoms while the fit runs, pass `events=rietx.history.EventStream(callback=draw, preview=True)`.
 Each accepted `eval` then reaches `draw` with a `preview` key beside `data`.
 `preview["two_theta"]` and `preview["y_calc"]` are arrays on the grid the stage fits.
+On a time-of-flight bank the grid is `preview["tof"]`, in µs, as `RefinementResult.tof` is.
 `preview["values"]` holds every parameter that can move in the stage, by its path, with the atom coordinates and lattice parameters as absolute values.
 On a magnetic fit the moment components are not among them, because they are refreshed only when a stage commits (issue #1626).
 So `draw` needs no second refinement and no `predict()` call, which compiles a model on every frame.

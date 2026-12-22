@@ -197,10 +197,10 @@ and answers. After a decline with no reason, stop and wait. Provisional.
 
 **9d.12 To draw a fit live, ask the stream for a preview.**
 `EventStream(callback=cb, preview=True)`, passed as `events=`, hands `cb` each
-accepted `eval` with a `preview` key beside `data`: `two_theta`, `y_calc` and
-`values` (each moving path's value). Magnetic moment components
-are not in `values` (#1626). A joint fit
-raises; in Le Bail mode the curve steps at a stage's end.
+accepted `eval` with a `preview` key beside `data`: `two_theta` (`tof` on a
+bank), `y_calc` and `values` (each moving path's value). Magnetic moment
+components are not in `values` (#1626). A joint fit raises; in Le Bail mode the
+curve steps at a stage's end.
 
 *(Measured: WP-1949, it costs 0.02 ms an accepted `eval`; `predict()`
 on a fresh grid took 548 ms. The last preview lies within 4.4e-6 of
