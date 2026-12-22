@@ -459,6 +459,29 @@ def test_few_peaks_fires_only_when_nothing_clears_and_the_top_matches_every_peak
 _REASON_CODES = {"K_SEARCH_AT_CHANCE", "K_SEARCH_UNCONFIRMED", "K_SEARCH_NO_PEAKS_KEPT"}
 
 
+HEXAGONAL = KParent("P -3 m 1", (3.6, 3.6, 5.8, 90.0, 90.0, 120.0), 2.41, 8.0, 130.0)
+
+
+def test_a_k_with_thirds_is_off_the_default_grid_and_the_warning_names_the_search():
+    """Twelve clean peaks of k = (1/3, 1/3, 0), the 120° order of a triangular
+    lattice: the 1/64 grid leaves them at chance, "add peaks" cannot help, and
+    the search the warning names puts that k first and clears it."""
+    third = (F(1, 3), F(1, 3), F(0))
+    peaks = _planted(HEXAGONAL, third, 12, 0)
+    default = search_kvector(peaks, HEXAGONAL, nuclear_fwhm=FWHM)
+    assert default.rows[0].k != third
+    (d,) = [d for d in default.diagnostics if d.code in _REASON_CODES]
+    assert d.code == "K_SEARCH_AT_CHANCE"
+    assert "(1/3, 1/3, 0)" in d.message
+    assert 'kgrid_strata("P -3 m 1", denominator=48)' in d.suggestion
+
+    named = search_kvector(peaks, HEXAGONAL, nuclear_fwhm=FWHM,
+                           strata=kgrid_strata("P -3 m 1", denominator=48))
+    assert named.rows[0].k == third and named.p_adjusted[0] <= named.alpha
+    (d,) = [d for d in named.diagnostics if d.code in _REASON_CODES]
+    assert "not on this" not in d.message and "denominator=48" not in d.suggestion
+
+
 def _no_scoring(*_a, **_k):
     raise AssertionError("score_kgrid ran on a search with no peak kept")
 

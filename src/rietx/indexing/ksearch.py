@@ -612,7 +612,10 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
       in ``sorted_out``; the same windows are the bound's exclusions.  A
       caller's ``exclude`` ((centre, half-width) pairs) is used as given.
     * ``strata=None``: every stratum of the 1/:data:`K_SEARCH_GRID_DENOMINATOR`
-      grid in K1a's order (points, lines, planes, general; Wills 2009 § 3.1);
+      grid in K1a's order (points, lines, planes, general; Wills 2009 § 3.1).
+      **A k with a third in it, a hexagonal parent's (1/3, 1/3, 0) for one, is
+      not on that grid**: pass ``kgrid_strata(group, denominator=48)`` for those
+      (each search holds its own ``alpha``);
       a sequence of :class:`~rietx.indexing.kvector.KStratum` or a
       :class:`~rietx.indexing.kvector.KGridPositions` built from them is
       searched in its own order (the second skips the position build).  A
@@ -726,6 +729,7 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
     where = [f"k = {format_kvector(top.k)}"]
     bar = dict(zip(bound.strata, bound.thresholds))[top.stratum]
     cleared = p_adjusted[0] <= a
+    missing, add_thirds = _off_grid(parent, strata_)
     partners = kvector_equivalents(parent, top.k, tol=K_SEARCH_PARTNER_TOL)
     tie = _partner_tie(parent, ranked, p_adjusted, a, partners, K_SEARCH_GRID_DENOMINATOR)
     law = (f"Boole's bound over the {bound.n_total} k scored at alpha = {a:g}, "
@@ -736,9 +740,9 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
             message=(f"The best propagation vector, k = {format_kvector(top.k)}, scores "
                      f"{top.score:.1f} decades against a chance threshold of {bar:.1f} "
                      f"({law}; adjusted p {p_adjusted[0]:.2g}): no k in this list stands "
-                     f"above chance from the positions of these {len(kp)} peaks."),
+                     f"above chance from the positions of these {len(kp)} peaks. {missing}"),
             where=where,
-            suggestion=("Treat every row as a hypothesis for a moment or modulation "
+            suggestion=(add_thirds + "Treat every row as a hypothesis for a moment or modulation "
                         "model; add peaks (longer counting, a paired pattern, a "
                         "temperature series) or state k from elsewhere."),
             value=top.score - bar))
@@ -792,9 +796,9 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
                      f"(adjusted p {p_adjusted[0]:.2g}; {sum(p <= a for p in p_adjusted)} "
                      "row(s) clear), but peak positions do not confirm a k, so "
                      "best_or_none() returns None. A k is confirmed by a model refined "
-                     "against the whole profile, one trial k at a time."),
+                     f"against the whole profile, one trial k at a time. {missing}"),
             where=where,
-            suggestion=(f"Declare k = {format_kvector(top.k)} as Phase.propagation_vector "
+            suggestion=(add_thirds + f"Declare k = {format_kvector(top.k)} as Phase.propagation_vector "
                         "and refine it (a moment or modulation model, the satellites' "
                         "intensities included); test each row that clears, and its partners, "
                         "the same way."),
@@ -814,6 +818,25 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
         budget_expired=grid.budget_expired,
         elapsed_seconds=grid.elapsed_seconds, partners=partners, partner_tie=tie,
         withheld=withheld, diagnostics=tuple(diags))
+
+
+def _off_grid(parent: KParent, strata: Sequence[KStratum]) -> tuple[str, str]:
+    """What the grid searched leaves out, in words, and the search that adds it.
+
+    A k with a component of 1/3 is off every grid whose step's denominator is
+    no multiple of 3, the default included, and one grid step away its
+    satellites already miss the peaks: twelve clean peaks of (1/3, 1/3, 0)
+    leave the default search at chance.  Thirds are the case named because a
+    call answers them; ``coverage`` says the same of any k between the points.
+    """
+    dens = sorted({s.denominator for s in strata})
+    steps = " and ".join(f"1/{d}" for d in dens)
+    if any(d % 3 == 0 for d in dens):
+        return f"A k between the points of this {steps} grid was not searched.", ""
+    return (f"A k with a third in it, such as (1/3, 1/3, 0), is not on this {steps} grid: "
+            "its own peaks can score at chance here, or lift a wrong k.",
+            f'Search the thirds too: strata=kgrid_strata("{parent.space_group}", '
+            "denominator=48). ")
 
 
 def _no_peaks_kept(parent: KParent, kp: KPeaks, out: tuple[int, ...],
