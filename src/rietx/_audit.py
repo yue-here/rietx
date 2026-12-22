@@ -5182,6 +5182,19 @@ ROWS: tuple[Row, ...] = (
         evidence=('answer-invariant: a memory budget that only partitions the sites into blocks of '
                   'orbit images; tests/test_site_block.py::test_a_one_site_block_changes_no_bit '
                   'holds one-site blocks to the same structure factor and gradients, to the bit')),
+    Row("rietx.crystallography.superspace.constraints.PROJECTOR_RANK_CUT", "constant", tier=1, value=0.5,
+        evidence=("arithmetic and measurement: the rank cut on the singular values of the site "
+                  "stabiliser's Reynolds projector P = mean of K(a, eps) (x) T over the stabiliser "
+                  "(constraints._fixed_basis). The action is a representation of the stabiliser, so P "
+                  "is idempotent, and an idempotent's nonzero singular values are >= 1 while its zero "
+                  "ones are rounding: any cut strictly between 0 and 1 returns the same subspace. "
+                  "Measured and asserted: tests/test_superspace_constraints.py::"
+                  "test_the_projector_rank_cut_sits_in_a_gap (slow) over every candidate group of "
+                  "P n m a, C m c m and C 1 2/c 1 at (0,b,0), P 4/m m m, P 63/m m c and P 31 2 1 at "
+                  "(0,0,g) and P 4/m m m at (1/2,0,g), the three kinds, five sites and n = 1-4 "
+                  "(2640 projectors): largest dropped 5.9e-16, smallest kept 1.000000, |P^2 - P| <= "
+                  "7.2e-16; ::test_the_projector_rank_cut_sits_in_a_gap_fast reruns two of the lines "
+                  "in the fast tier (those lines only; the >= 1 bound is the algebra's, not the sweep's)")),
     Row("rietx.crystallography.superspace.generation.N_BRAVAIS_CLASSES_D1", "constant", tier=2, value=24,
         evidence=('published count: de Wolff, Janssen & Janner (1981) Acta Cryst. A37, 625, '
                   'section 4, and Stokes (2011) p. 49: 24 (3+1)D Bravais classes; '
