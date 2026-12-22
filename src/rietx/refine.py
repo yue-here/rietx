@@ -12202,7 +12202,7 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
     :meth:`~rietx.model.forward.CompiledModel.structure_intensity_partition`
     refuses rather than returning a circular number.
     """
-    if model.mode != "rietveld" or not model.phases or _is_tof(model):
+    if model.mode != "rietveld" or not model.phases:
         return []
     rows = []
     for ip, (i_obs, i_calc) in enumerate(

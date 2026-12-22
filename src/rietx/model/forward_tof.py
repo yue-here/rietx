@@ -1198,22 +1198,65 @@ class CompiledTOFModel:
             peaks_all.append(peaks)
         return DerivativeBases(planes=planes, peaks=peaks_all, axial_ok=True)
 
-    def structure_intensity_partition(self, values: dict[str, float]) -> list:
-        """(I_obs, I_calc) per reflection — not evaluated on this arm.
+    def structure_intensity_partition(
+            self, values: dict[str, float]
+    ) -> list[tuple[np.ndarray, np.ndarray]]:
+        """Per-phase (I_obs, I_calc) with I_hkl = m·|F|², on a bank.
 
-        The constant-wavelength partition divides the observed profile between
-        overlapping reflections using their calculated shapes; it is well
-        defined here too, and it is not written yet.  Returning empty pairs
-        would report "no reflections", which is a different and false claim, so
-        this says so instead.
+        :meth:`rietx.model.forward.CompiledModel.structure_intensity_partition`'s
+        definition (McCusker et al. 1999, §6 and §11), and its contract: the
+        net observed counts go to the reflections in proportion to their
+        calculated contributions, the shares are of the *total* Bragg curve
+        over every phase, and
+
+            I_obs,k = m_k·|F_k|² · O_k / W_k
+
+        with W_k = Σ_i c_k,i the calculated contribution and
+        O_k = Σ_i (c_k,i / y_bragg,i)·net_i its observed share.  Here
+        c_k,i = I_k·Ω_k,i·W(T_i)·I_i(T_i), the curve :meth:`phase_component`
+        draws, so both channel factors sit in both sums.  Every per-reflection
+        correction (scale, Lorentz, absorption, extinction) divides out.
+
+        A reflection with W_k = 0 (an empty window, an exactly absent |F|²) has
+        no ratio and is NaN in both arrays.  Evaluate-only: nothing is written.
         """
-        raise ValueError(
-            "structure_intensity_partition is not implemented for a "
-            "time-of-flight bank: the observed/calculated per-reflection "
-            "partition needs the same profile decomposition the "
-            "constant-wavelength model does, and it is a later rung of the "
-            "time-of-flight track (yue-here/rietx issue #193). The fitted "
-            "curve, Rwp and the refined parameters are all available.")
+        if self.mode != "rietveld":
+            raise RuntimeError(
+                "structure_intensity_partition needs calculated structure "
+                f"factors; mode is {self.mode!r}")
+        net = np.maximum(np.asarray(self.y_obs, dtype=np.float64)
+                         - np.asarray(self.background(values), dtype=np.float64), 0.0)
+        factor = self.channel_factor(values)
+        curves: list[np.ndarray] = []
+        y_bragg = np.zeros(self.n_points, dtype=np.float64)
+        for ip in range(len(self.phases)):
+            idx, seg = self.flat_windows[ip]
+            peaks, = self.phase_peaks(ip, values)
+            curve = (np.asarray(peaks[5], dtype=np.float64)[seg]
+                     * self._flat_omega(ip, peaks))
+            if factor is not None:
+                curve = curve * factor[idx]
+            curves.append(curve)
+            y_bragg += np.bincount(idx, weights=curve, minlength=self.n_points)
+        out: list[tuple[np.ndarray, np.ndarray]] = []
+        for ip, (cp, curve) in enumerate(zip(self.phases, curves, strict=True)):
+            idx, seg = self.flat_windows[ip]
+            n = len(cp.reflections)
+            denom = y_bragg[idx]
+            taken = np.divide(curve, denom, out=np.zeros_like(curve),
+                              where=denom > 1e-12) * net[idx]
+            w_calc = np.bincount(seg, weights=curve, minlength=n)
+            o_obs = np.bincount(seg, weights=taken, minlength=n)
+            cell = tuple(values[f"phases.{ip}.cell.{k}"]
+                         for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+            d = d_spacings(cp.reflections.hkl, *cell)
+            i_calc = (np.asarray(cp.reflections.multiplicity, dtype=np.float64)
+                      * np.asarray(self._nuclear_f2(ip, d, values, cell),
+                                   dtype=np.float64))
+            live = w_calc > 0.0
+            ratio = np.where(live, o_obs / np.where(live, w_calc, 1.0), np.nan)
+            out.append((i_calc * ratio, np.where(live, i_calc, np.nan)))
+        return out
 
 
 # ----------------------------------------------------------------------
