@@ -2332,10 +2332,11 @@ def test_the_walk_covers_every_row_once():
 
 def _refit(client) -> None:
     """Run the staged plan again where an earlier section left the shared project
-    without a result: a stopped run (row 231) or a checkout (History) clears it,
-    and the report and the exports wait on one."""
+    without a fit of its own: a stopped run (row 231) clears it, and a checkout
+    (History) leaves one drawn from its node (WP-2406). The exports wait on one."""
     _wait_idle(client, timeout=300)
-    if client.get("/api/result")[0] == 200:
+    status, answer = client.get("/api/result")
+    if status == 200 and not answer["result"]["redrawn"]:
         return
     status, answer = client.post("/api/run", {"kind": "fit"})
     assert status == 200, answer

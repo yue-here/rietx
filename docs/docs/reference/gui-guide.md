@@ -83,8 +83,7 @@ applied edits and refinement runs, one at a time. Each step checks out the node
 before the edit or the run, so the project goes back to where it stood. `⇧⌘Z`
 checks the later node out again. Nothing leaves the history. At a merge, `⌘Z`
 goes to the node the merge was made on. A move you make in History is not
-undone. `⌘Z` steps back from the node History moved to. The graphs draw each node
-it lands on, as [Make current](#a-nodes-menu) does.
+undone. `⌘Z` steps back from the node History moved to.
 
 ## The pattern
 
@@ -104,10 +103,8 @@ a row of reflection ticks per phase, and the difference curve underneath.
 ### The title line
 
 The title line says what the graph shows. It reads `Observed pattern` before
-any fit, and `Last fit` with `Rwp`, `GoF` and how the run went after one. At a
-History node that no fit gave, it reads `Current values`. Once you apply an edit
-there, the curve on screen is the older node's, and the title gives that node's number.
-While the Interactive or Text tab has values waiting, it reads `Preview, not refined`
+any fit, and `Last fit` with `Rwp`, `GoF` and how the run went after one. While
+the Interactive or Text tab has values waiting, it reads `Preview, not refined`
 with the preview's Rwp beside the last fit's. Past an Rwp of
 {{ MATURITY_MAX_RWP }} it adds `Not a fit yet`. When the fitted range or an
 excluded region has changed since the curves were fitted, it adds
@@ -129,7 +126,7 @@ With no fit yet, the plot says so in one line and offers `Refine`.
 ### The legend and the axes
 
 The legend sits at the plot's top right: `Observed`, `Last fit`, `Background`
-and `Difference`. The curve is called `Current values` where the title line says so. Each name is its curve's switch. A curve that cannot be drawn
+and `Difference`. Each name is its curve's switch. A curve that cannot be drawn
 keeps its name, greyed, with the reason in its tooltip. While a preview exists,
 a `Preview` entry joins the legend, with `Show` choosing between the preview
 and the last fit. A History node you compare adds an entry with its number and step.
@@ -846,16 +843,7 @@ against, and `×` goes back to the details. Only Rwp is coloured for direction:
 a parameter difference has no good direction, and colouring one would be a
 claim. In a narrow window the comparison takes the list's place.
 
-`Make current` draws the node it moves to. A node keeps its values and no curve,
-so the curve is computed again, which took about 0.1 s on the shipped examples. At
-a fitted node you see its fit, with the Rwp and the esds it recorded. A node that
-only edited a value was never fitted. Its curve is calculated at the node's values,
-and the graph calls it `Current values` in place of `Last fit`. Its Rwp then says how far
-those values are from the data. At either node the exports of a fit wait until you
-refine, because a node does not keep what the esds of volumes, distances and weight
-fractions are computed from.
-
-The history is append-only, so exploring it cannot lose anything: making an old
+`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). The history is append-only, so exploring it cannot lose anything: making an old
 node current deletes nothing, and the newer nodes stay in the tree.
 
 ### When to branch
