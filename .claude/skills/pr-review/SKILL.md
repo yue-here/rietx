@@ -244,8 +244,8 @@ then held merges.
 `AskUserQuestion` only for ≤ 4 genuine multi-way choices. Then apply in one
 pass — post, merge, close — with a step-10 line each. **A gate main has moved
 under is void**: before merging a freed PR compare `origin/main` with the sha
-its ladder ran on; moved → rebuild the merged tree and re-run step 5 and the
-slow suite, or defer to the next run, and say which. A stack's own merges
+its ladder ran on; moved → rebuild the merged tree and re-run step 5, or
+defer to the next run, and say which. A stack's own merges
 are the one exception: they move main toward the gated tree, not away from
 it (step 9).
 
@@ -419,8 +419,13 @@ line if the checkpoint ended it. Close with
 
    The slow selection is the point: `ci.yml` runs `-m "not slow"` and
    `nightly.yml` has no `pull_request` trigger, so acceptance never runs on a
-   PR and CI green tells you little (#108's red got through that way). The
-   **whole** `-m slow` suite fires once, at step 9. Quote counts with venv and
+   PR and CI green tells you little (#108's red got through that way; a
+   selection like this one caught #1108's). Name the slow files you chose, and
+   why, in the review. A change every fit passes through takes the acceptance
+   files `tests/CLAUDE.md` § Running names. The **whole** `-m slow` suite is not
+   yours to run: GitHub runs it on `main` within hours of a merge
+   (`slow-due.yml`), and a release waits for it (ruled 2026-12-22, WP-2413).
+   Quote counts with venv and
    platform, wall clock as a range, and whether anything else was running.
    **A backgrounded run is yours until you kill it**: before the run ends,
    `pgrep -f "$SCRATCH"` and kill every waiter this session started (seven
@@ -551,8 +556,8 @@ line if the checkpoint ended it. Close with
    for the batch.
 9. **Merge only the clear-cut**, `gh pr merge --merge --body …`, when **all**
    hold: required checks green and `mergeStateStatus` `CLEAN`; the step-5
-   ladder green on the merged tree, counts quoted; the **full `-m slow` suite
-   green on the merged tree**, nothing else mid-suite, against the main that is
+   ladder green on the merged tree, **its slow selection included**, counts
+   quoted, nothing else mid-suite, against the main that is
    there *now*; no execution-shaped file without the step-4 read; no
    conformance finding; every audit-table row tiered and every tier-3 row
    ruled (step 6b); no change to what a reader receives that the user has
@@ -563,8 +568,8 @@ line if the checkpoint ended it. Close with
    when the contributor asked or the work was folded into another PR.
    Anything else stops and asks (`all`: defers).
 
-   **Stack the clear-cut PRs that replay clean, and gate the stack once.** A
-   full `-m slow` run costs 50-75 min on a 4-core box, so when several PRs
+   **Stack the clear-cut PRs that replay clean, and gate the stack once.** Each
+   merge moves main and voids the next PR's ladder, so when several PRs
    have passed steps 1-8, replay their merges onto the bench in the order
    GitHub will merge them. Start from `origin/main` and run
    `git merge --no-edit refs/pr/N` with the text-merge flag, once per PR. GitHub tests each
@@ -591,7 +596,8 @@ line if the checkpoint ended it. Close with
      index needs no read, because `test_the_wp_index_is_the_generators_output`
      checks it.
 
-   Run step 5's suites and the slow gate once on that tree, and note its sha
+   Run step 5's suites once on that tree, with every stacked PR's slow
+   selection, and note its sha
    before any sync moves the bench. Then merge on GitHub in the replay's
    order. The last merge leaves `origin/main` content-identical to the tree
    the gate ran on: check it with `git diff <stack-sha> origin/main`, which
