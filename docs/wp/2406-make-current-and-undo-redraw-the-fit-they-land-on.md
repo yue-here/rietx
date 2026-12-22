@@ -1,8 +1,7 @@
 # WP-2406 — Make current and ⌘Z redraw the fit they land on
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-22 — built in PR #2500; waits on the maintainer for one name
+Milestone: gui-overhaul · Status: ✅ 2026-12-22 — the graph draws the step it lands on, and an unfitted one reads `Current values`; PR #2500
 Depends on: —
-Priority: P3 2026-12-20 — a view over what the history already holds; a fit or an evaluate redraws it today
 
 ## Goal
 
@@ -52,9 +51,9 @@ is recorded as such.
       a step that only edited a value. Record it with real clicks.
 - [x] Redraw on both moves through the path Accept uses. Time it on the fluorapatite example and
       on the largest shipped example.
-- [ ] Bring the maintainer the label for a curve that is not a fit, drawn in the real window.
+- [x] Bring the maintainer the label for a curve that is not a fit, drawn in the real window.
       Drawn three ways on [the review page](https://github.com/yue-here/rietx-review/blob/84545c810dc63c1ec8977d76028d29ad42266633/2406/README.md);
-      built with the pick, `Current values`. Waits on the maintainer's answer.
+      ruled `Current values` (Yue, 2026-12-22).
 - [x] Tests: a browser test for each move, with real clicks, checking the drawn curve against
       the step's.
 - [x] The manual's History section.
@@ -70,11 +69,21 @@ CI runs no GUI browser tests, so the handover lists the browser files it ran and
 
 ## Handover log
 
+- **2026-12-22, closing** — the name is ruled, and nothing else is open. Yue chose "Current
+  values" on 2026-12-22 from `Current values`, `Calculated` and `Not refined`, drawn on the review
+  page. That was his whole answer. The build already carried it, so no code changed. The watching
+  window has used the same word since WP-2391, and the ruling covers it there.
+  - **Shown to him, and not ruled:** the title names a curve one step behind the values by its
+    step, `Step n0007`, after a further Apply. The page he answered said so, and he raised nothing.
+  - **The HTML report stays refused at a redrawn fit.** A step does not record which channels its
+    fit counted, so nothing can tell when the page's Rwp and its curve disagree. The reflections
+    stay open at a step no fit gave, since the table states no esd, Rwp or status.
+  - **Next:** nothing here. WP-1990 holds the task that would lift the export refusal.
+
 - **2026-12-22** — built and drawn in draft PR #2500. After `Make current`, `⌘Z` or `⇧⌘Z` the
   Pattern graph now shows the calculated curve of the step the window lands on, with the Rwp and
   esds that step's fit recorded. It showed the measured points alone before. A step that only
-  edited a value has a curve too, under a name that claims no fit. What that name should be is the
-  maintainer's to choose, and the build carries a pick meanwhile. Three quick presses of `⌘Z` now
+  edited a value has a curve too, under a name that claims no fit. The maintainer chose the name. Three quick presses of `⌘Z` now
   always go back three steps.
   - **Today, before the change** (fluorapatite example, real clicks). After either move, onto a
     fitted step, an edited one or the root, the title read `Observed pattern`. No curve and no Rwp
@@ -148,9 +157,5 @@ CI runs no GUI browser tests, so the handover lists the browser files it ran and
     After the export change, the GUI server, watching, agent, file-menu, manual and docs tests gave
     600 passed, 1 skipped, the inventory browser file 16 passed, and vitest 1273 passed. The new browser
     tests cost 10 s in all.
-  - **Next.** The maintainer picks the name on the review page. `UNFITTED` in
-    `gui/src/next/words.ts` is the one line to change, with the key's width in `Pattern.svelte`,
-    the tag in `gui/STYLE.md`, the manual and the browser test's expected title. Then the WP closes.
-
 - **2026-12-20** — created from WP-2390 § Follow-ons row G, by a ghostshift runner closing
   WP-2390. No open WP owns the redraw. Next: the first task.
