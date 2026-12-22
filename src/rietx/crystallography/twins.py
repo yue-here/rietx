@@ -24,7 +24,7 @@ import numpy as np
 from ..schemas.common import Diagnostic
 from ..schemas.params import TieSpec
 from ..schemas.structure import (
-    LABEL_FORBIDDEN_CHARACTERS,
+    LABEL_ALLOWED_CHARACTERS,
     AngleRestraint,
     PlanarityRestraint,
     Structure,
@@ -1339,14 +1339,14 @@ def merge_site_twins(structure: Structure, *,
 def _label_stem(label: str, species: str | None, k: int) -> str:
     """A label that can be a path segment, before a clash is resolved.
 
-    Each character of :data:`LABEL_FORBIDDEN_CHARACTERS` becomes ``_``.  A
-    label of digits only takes its element in front (``3`` on an Fe site is
-    ``Fe3``), the form a structure file's labels take; an empty one is the
-    element and the site's place in the list.  ``X`` stands in for an element
-    where the species names none.
+    Each character outside :data:`LABEL_ALLOWED_CHARACTERS` becomes ``_``
+    (``O(1)`` is ``O_1_``, ``C1'`` is ``C1_``).  A label of digits only takes
+    its element in front (``3`` on an Fe site is ``Fe3``), the form a
+    structure file's labels take; an empty one is the element and the site's
+    place in the list.  ``X`` stands in for an element where the species
+    names none.
     """
-    for c in LABEL_FORBIDDEN_CHARACTERS:
-        label = label.replace(c, "_")
+    label = "".join(c if c in LABEL_ALLOWED_CHARACTERS else "_" for c in label)
     element = re.match(r"[A-Za-z]+", species or "")
     prefix = element.group(0) if element else "X"
     if not label:
