@@ -369,11 +369,11 @@ def _judged(tmp_path, ends, cal=_CAL, macros="", **terms):
 
 @pytest.mark.parametrize("ends, term, out", [
     ("start_X 1000 finish_X 30000", _SHORT, (0.099, 0.25)),
-    ("start_X 5000 finish_X 120000", _LONG, (8, 12.05)),
+    ("start_X 5000 finish_X 120000", _LONG, (8, 12.06)),
     ("start_X 1000", _SHORT, (0.099, 0.25)),    # one end: the other is the data's
-    ("finish_X 120000", _LONG, (8, 12.05)),
+    ("finish_X 120000", _LONG, (8, 12.06)),
     ("start_X 0 finish_X 30000", _SHORT, (0, 0.25)),           # before any peak
-    ("start_X 5000 finish_X 1e9", _LONG, (8, 1e9)),            # after every peak
+    ("start_X 5000 finish_X 1e9", _LONG, (8, 100.1)),            # after every peak
 ])
 @pytest.mark.parametrize("law, construct", [
     ("f", "peak width"), ("l", "peak width"), ("a", "early-side exponential"),
@@ -393,6 +393,17 @@ def test_a_law_that_departs_only_where_the_bank_reaches_is_refused(
         TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
 
 
+def test_a_decay_that_vanishes_at_long_d_hides_nothing_at_short_d(tmp_path):
+    """β₀ = 0: the decay takes 1e7 µs at 8 Å, which must not set what counts
+    as agreement at 0.1 Å, where it takes 0.3 µs."""
+    shape = _LAWS.format(**dict.fromkeys("flab", "")).replace(
+        "(0.03 + 0.002 / D_spacing^4)",
+        "(0.002 / D_spacing^4 + 0.01 Exp(-4000 (D_spacing - 0.11)^2))")
+    head = _HEAD.replace("start_X 5000", "start_X 1000")
+    _, bank = _bank(tmp_path, head=head, phase=_PHASE + shape)
+    assert [c for c, _ in bank.refused] == ["late-side exponential"]
+
+
 @pytest.mark.parametrize("ends", ["", "start_X 5000 finish_X 30000",
                                   "start_X 5000", "finish_X 79799"])
 def test_with_no_end_outside_the_fixed_range_decides(tmp_path, ends):
@@ -400,6 +411,48 @@ def test_with_no_end_outside_the_fixed_range_decides(tmp_path, ends):
     the data file's range being unread here."""
     _, bank = _judged(tmp_path, ends, f=_SHORT + _LONG)
     assert not bank.refused and bank.beyond == []
+
+
+@pytest.mark.parametrize("sig, gam, alpha, beta", [
+    # σ² of 0.0001 to 2.8e5 µs²: what is rounding at 8 Å is not at 0.1 Å
+    ((0.000143, 0.00645, 69.3), (0.0147, 0.000159, 0.0), (0.1, 0.4), (0.03, 0.002)),
+    ((0.0, 9.0, 0.0), (5.0, -0.5, 0.0), (0.1, 0.4), (0.03, 0.002)),    # γ < 0 past 10 Å
+    ((1.0, 9.0, 0.0), (-0.5, 3.0, 0.3), (0.1, 0.4), (0.03, 0.002)),    # and under 0.17 Å
+    ((0.0, 9.0, 0.0), (0.0, 0.0, 0.0), (-0.01, 0.2), (1e-6, 0.3)),     # α < 0 past 20 Å
+    ((0.0, 0.0, 2.0), (0.0, 0.0, 0.0), (0.0, 0.9), (0.0, 0.002)),
+])
+@pytest.mark.parametrize("ends", ["start_X 1000 finish_X 260000",
+                                  "start_X LO finish_X LO"])
+def test_a_written_law_reads_back_whatever_its_size_or_sign(
+        tmp_path, ends, sig, gam, alpha, beta):
+    st, ins = _model(gam=gam)
+    values = dict(zip(("sig0", "sig1", "sig2", "alpha0", "alpha1", "beta0", "beta1"),
+                      sig + alpha + beta))
+    pr = ins.source.profile_tof
+    pr = pr.model_copy(update={k: getattr(pr, k).model_copy(update={"value": v})
+                               for k, v in values.items()})
+    ins = ins.model_copy(update={"source": ins.source.model_copy(
+        update={"profile_tof": pr})})
+    text = TT.from_tof(st, ins, data_file="bank.xye", x_range=(1000.0, 260000.0),
+                       extra_x=(100.0, 100.0))
+    text = re.sub(r"start_X\s+\S+\s+finish_X\s+\S+", ends, text)
+    assert ends in text
+    path = tmp_path / "back.inp"
+    path.write_text(text)
+    bank = read_topas_inp(path).tof_banks[0]
+    assert bank.beyond and not bank.refused
+    for key, v in (values | dict(zip(("gam0", "gam1", "gam2"), gam))).items():
+        assert bank.profile[key].value == pytest.approx(v, rel=1e-6, abs=1e-9)
+
+
+def test_a_range_a_loop_states_for_every_dataset_is_unknown(tmp_path):
+    one = _HEAD.replace("start_X 5000 finish_X 30000", "") + _PHASE
+    good, bad = (_LAWS.format(**(dict.fromkeys("flab", "") | t))
+                 for t in ({}, {"f": _SHORT}))
+    path = tmp_path / "two.inp"
+    path.write_text(one + bad + one + good + "for xdds { start_X 1000 finish_X 30000 }\n")
+    banks = read_topas_inp(path).tof_banks
+    assert [[c for c, _ in banks[k].refused] for k in (0, 1)] == [["peak width"], []]
 
 
 @pytest.mark.parametrize("ends", [
@@ -441,7 +494,12 @@ def test_the_judged_grid_runs_out_to_the_stated_ends(tmp_path):
     ("Window", "macro Window { start_X 1000 finish_X 30000 }\n", (1000.0, 30000.0)),
     ("Outer", "macro Outer { Window }\nmacro Window { start_X 1000 finish_X 30000 }\n",
      (1000.0, 30000.0)),
+    ("start_X @ 1.e3 finish_X 30000", "", (1000.0, 30000.0)),
+    ("start_X 1000 finish_X 30000 prm q = Get(start_X);", "", (1000.0, 30000.0)),
     # stated, and not known here
+    ("start_X LO finish_X 30000", "macro LO { 1000 }\n", (None, 30000.0)),
+    ("start_X 5000 finish_X 30000 Window", "macro Window { start_X 1000 }\n",
+     (None, 30000.0)),
     ("start_X = If(1, 1000, 2); finish_X 30000", "", (None, 30000.0)),
     ("start_X = Ln((5 - 10)^0.5); finish_X 30000", "", (None, 30000.0)),
     ("start_X = 1000 D_spacing; finish_X 30000", "", (None, 30000.0)),
