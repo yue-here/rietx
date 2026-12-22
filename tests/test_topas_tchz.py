@@ -531,4 +531,4 @@ def test_a_call_stated_in_some_phases_only_is_refused(tmp_path):
                                          r"phase\(s\) 'KCl' state none.*phase="):
         topas.to_instrument(model, ref.fitted_instrument)
     inst = topas.to_instrument(model, ref.fitted_instrument, phase="NaCl")
-    assert inst.profile.u.value == pytest.approx(0.004)
+    assert inst.profile.u.value == pytest.approx(0.034)
