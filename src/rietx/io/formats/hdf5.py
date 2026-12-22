@@ -781,9 +781,10 @@ def _refuse_unnamed_time(f: Any, reel: _Reel, *, path: Path) -> None:
         f"{'axis' if one else 'axes'} {shown}. A µs unit does not say what was "
         "timed: a neutron flight time, a pump-probe delay and an elapsed time "
         "are all stated in µs. The reader does not choose, so the file is "
-        f"refused.{beside} If {'this axis' if one else 'one of them'} is the "
-        "neutron flight time, rename its dataset 'tof' (or 'time_of_flight') "
-        "in the file, in the group's @axes too. If "
+        f"refused.{beside} If "
+        f"{repr(unnamed[0].rsplit('/', 1)[-1]) if one else 'one of them'} is the "
+        "neutron flight time, rename that dataset 'tof' (or 'time_of_flight') "
+        "in the file, and its entry in the group's @axes. If "
         f"{'it is not' if one else 'neither is'}, export the pattern against "
         "2θ in degrees instead.")
 
@@ -1268,8 +1269,9 @@ def _no_basis_diagnostic(p: Path, reel: _Reel, units: str | None,
                     "suggest raise a ValueError naming the argument rather "
                     "than guess" + ("" if flag is None else
                     ". If you set 'density' and the file gives no esds, set "
-                    "pattern.sigma too: without it a fit takes √max(y, 1), the "
-                    "error of a count and not of a density"))))
+                    "pattern.sigma too (√max(y·W, 1)/W where y·W, W the channel "
+                    "width, is the raw count): without it a fit takes "
+                    "√max(y, 1), the error of a count"))))
 
 
 def list_hdf5_scans(path: str | Path) -> list[ScanInfo]:

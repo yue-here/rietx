@@ -1007,7 +1007,8 @@ def test_an_axis_in_microseconds_not_called_a_flight_time_is_refused(
     assert f"d.nxs: /entry/data declares the axis {name!r} " \
            f"(/entry/data/{name}) in 'us'" in message
     assert "does not say what was timed" in message
-    assert "rename its dataset 'tof'" in message
+    assert f"If {name!r} is the neutron flight time, rename that dataset 'tof'" \
+        in message
     assert "export the pattern against 2θ" in message
     if beside is not None:
         assert beside[2] in message
