@@ -1,6 +1,6 @@
 # WP-1998 — A suggestion whose gain lies past its bound
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — the work is in PR #1383; open questions in #1392 and WP-2115
+Milestone: unscheduled · Status: ✅ 2026-12-22 — merged in PR #1383 (with PR #2410's stack); open questions in #1392 and WP-2115
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -106,6 +106,18 @@ template line):
 ```
 
 ## Handover log
+
+- **2026-12-22 (close)** — closed. `suggest` on `main` no longer recommends a parameter its
+  bounds will not let move, and `best_or_none()` abstains when the same result's ΔBIC refuses the
+  top group. PR #1383 merged at 04:30 UTC inside PR #2410's stack, all four tasks were already
+  ticked, and the acceptance passes on `main` at `d3ee6cddd`: 112 passed (`[dev]`, macOS arm64).
+  The 2026-12-13 entry left the close to the maintainer; it lands with the merge of PR #2491.
+  *Leftovers, each with an open owner.* The review's four questions and the efficiency points are
+  WP-2115's tasks (#1392). WP-2350's three suggestion cut-offs waited on #1383 and are told it
+  merged. The § Context finding from WP-2102 (the report suggests a parameter the mode
+  force-fixes) was not fixed here. It is in `report/`, so it moved to WP-2004's `### Inherited`
+  with today's measurement.
+  *Next:* none here. The v1.15 record's section on this WP now carries the closing date.
 
 - **2026-12-22** — PR #1383, approved by Yue, lands in the stack on PR #2410.
 
