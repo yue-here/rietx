@@ -372,17 +372,16 @@ def _judged(tmp_path, ends, cal=_CAL, macros="", **terms):
     ("start_X 5000 finish_X 120000", _LONG, (8, 12.06)),
     ("start_X 1000", _SHORT, (0.099, 0.25)),    # one end: the other is the data's
     ("finish_X 120000", _LONG, (8, 12.06)),
-    ("start_X 0 finish_X 30000", _SHORT, (0, 0.25)),           # before any peak
-    ("start_X 5000 finish_X 1e9", _LONG, (8, 801)),            # after every peak
+    ("start_X 5000 finish_X 1e9", _LONG, (8, 1539)),   # past the turn at 1538 Å
 ])
 @pytest.mark.parametrize("law, construct", [
     ("f", "peak width"), ("l", "peak width"), ("a", "early-side exponential"),
     ("b", "late-side exponential"), ("t", "pk_xo")])
 def test_a_law_that_departs_only_where_the_bank_reaches_is_refused(
         tmp_path, law, construct, ends, term, out):
-    """A law is judged on 0.25 to 8 Å and on out to the ends the file states.
-    One that agrees with rietx's over the first alone used to be read as
-    rietx's, with the term lost and nothing said."""
+    """A law no powers of d make is judged on 0.25 to 8 Å and on out to the
+    ends the file states.  One that agrees with rietx's over the first alone
+    used to be read as rietx's, with the term lost and nothing said."""
     model, bank = _judged(tmp_path, ends, _CAL_EQ if law == "t" else _CAL,
                           **{law: term})
     assert [c for c, _ in bank.refused] == [construct]
@@ -410,7 +409,7 @@ def test_with_no_end_outside_the_fixed_range_decides(tmp_path, ends):
     """0.25 to 8 Å is the whole of it where the file states no end beyond it,
     the data file's range being unread here."""
     _, bank = _judged(tmp_path, ends, f=_SHORT + _LONG)
-    assert not bank.refused and bank.beyond == []
+    assert not bank.refused
 
 
 @pytest.mark.parametrize("sig, gam, alpha, beta", [
@@ -436,11 +435,11 @@ def test_a_written_law_reads_back_whatever_its_size_or_sign(
     text = TT.from_tof(st, ins, data_file="bank.xye", x_range=(1000.0, 260000.0),
                        extra_x=(100.0, 100.0))
     text = re.sub(r"start_X\s+\S+\s+finish_X\s+\S+", ends, text)
-    assert ends in text
+    assert ends in text and "TOF_Exponential" not in text
     path = tmp_path / "back.inp"
     path.write_text(text)
     bank = read_topas_inp(path).tof_banks[0]
-    assert bank.beyond and not bank.refused
+    assert not bank.refused
     for key, v in (values | dict(zip(("gam0", "gam1", "gam2"), gam))).items():
         assert bank.profile[key].value == pytest.approx(v, rel=1e-6, abs=1e-9)
 
@@ -450,9 +449,22 @@ def test_a_range_a_loop_states_for_every_dataset_is_unknown(tmp_path):
     good, bad = (_LAWS.format(**(dict.fromkeys("flab", "") | t))
                  for t in ({}, {"f": _SHORT}))
     path = tmp_path / "two.inp"
-    path.write_text(one + bad + one + good + "for xdds { start_X 1000 finish_X 30000 }\n")
-    banks = read_topas_inp(path).tof_banks
-    assert [[c for c, _ in banks[k].refused] for k in (0, 1)] == [["peak width"], []]
+    for loop in ("for xdds { start_X 1000 finish_X 30000 }\n",
+                 "macro Range { start_X 1000 finish_X 30000 }\nfor xdds { Range }\n"):
+        path.write_text(one + bad + one + good + loop)
+        banks = read_topas_inp(path).tof_banks
+        assert [[c for c, _ in banks[k].refused] for k in (0, 1)] == [["peak width"], []]
+
+
+def test_a_macros_law_is_not_judged_by_the_range(tmp_path):
+    """A sum of powers of d by definition, here one whose rate changes sign at
+    20 Å: it reads as it does where the file states no range."""
+    shape = _SHAPE.replace("TOF_Exponential(!a0, 20, !a1, 4, 1, t1, -)",
+                           "TOF_Exponential(!a0, -20, !a1, 400, 1, t1, -)")
+    assert shape != _SHAPE
+    got = [_bank(tmp_path, head=_HEAD.replace("start_X 5000 finish_X 30000", ends),
+                 phase=_PHASE + shape)[1] for ends in ("", "start_X 1000 finish_X 260000")]
+    assert not got[1].refused and got[0].profile == got[1].profile
 
 
 @pytest.mark.parametrize("ends", [
@@ -460,14 +472,15 @@ def test_a_range_a_loop_states_for_every_dataset_is_unknown(tmp_path):
     "start_X 90000", "finish_X 1.e3", "start_X 0 finish_X 1e9",
     "start_X = 2 500; finish_X = 40 Sqrt(1e6);",
     "start_X = If(1, 5, 2); finish_X = 1000 D_spacing;", "Window(1000, 2e5)"])
+@pytest.mark.parametrize("terms", [{}, dict(f=" + 0 Sqrt(D_spacing^2)", b=" + 0^(2 + 1)")])
 @pytest.mark.parametrize("cal", [
     _CAL, _CAL_EQ, "  pk_xo = 7.5 + 10000 D_spacing - 3.25 D_spacing^2 + 25 / D_spacing;\n",
     "  pk_xo = 10000 D_spacing - 500 D_spacing^2 - 4 / D_spacing;\n"])   # turns at 10 Å
-def test_a_law_of_rietxs_own_reads_the_same_at_any_range(tmp_path, ends, cal):
+def test_a_law_of_rietxs_own_reads_the_same_at_any_range(tmp_path, ends, cal, terms):
     macros = "macro Window(a, b) { start_X a finish_X b }\n"
     want = _judged(tmp_path, "start_X 5000 finish_X 30000", cal, macros)[1]
-    model, bank = _judged(tmp_path, ends, cal, macros)
-    assert bank.beyond and not bank.refused
+    model, bank = _judged(tmp_path, ends, cal, macros, **terms)
+    assert not bank.refused
     assert (bank.calibration, bank.profile) == (want.calibration, want.profile)
     TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
 
@@ -481,7 +494,8 @@ def test_the_judged_grid_runs_out_to_the_stated_ends(tmp_path):
     source = TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)[1].source
     with pytest.raises(ValueError, match="did not converge"):
         source.d_from_tof(1010.0)
-    d = np.sort(np.concatenate([bank.beyond, TT._D_SAMPLES]))
+    out = TT._beyond([TT._d_reached(bank.calibration, x) for x in bank.ends])
+    d = np.sort(np.concatenate([out, TT._D_SAMPLES]))
     assert source.tof_from_d(d[[0, -1]]) == pytest.approx([1010.0, 120000.0])
     fixed = np.diff(np.log(TT._D_SAMPLES)).max()
     assert np.diff(np.log(d)).max() <= fixed * (1 + 1e-9)
@@ -513,13 +527,36 @@ def test_the_judged_grid_runs_out_to_the_stated_ends(tmp_path):
     ("Window", "#ifdef LONG\nmacro Window { start_X 5000 finish_X 30000 }\n#else\n"
      "macro Window { start_X 1000 finish_X 30000 }\n#endif\n", (None, None)),
 ])
-def test_an_end_this_reader_cannot_read_rules_no_d_out(tmp_path, ends, macros, read):
-    """Read or not, a stated ``start_X`` puts the law on the d below 0.25 Å;
-    only an unread one leaves nothing to stop at."""
+def test_an_end_this_reader_cannot_read_is_not_guessed(tmp_path, ends, macros, read):
+    """A law that may depart below 0.25 Å is refused either way: at the d it
+    departs, or for want of the d to judge it to."""
     _, bank = _judged(tmp_path, ends, macros=macros, f=_SHORT)
     assert (bank.start_x, bank.finish_x) == read
-    assert [c for c, _ in bank.refused] == ["peak width"]
+    ((construct, why),) = bank.refused
+    assert construct == "peak width"
+    assert ("departs from it at d = 0." if read[0] else
+            "the start_X the file states is one this reader finds no d for") in why
     assert not _judged(tmp_path, ends, macros=macros)[1].refused
+
+
+@pytest.mark.parametrize("ends", ["start_X 0 finish_X 30000", "start_X 7.5",
+                                  "finish_X = Get(x) - 500;", "start_X = 0.5 Get(x);"])
+def test_an_end_no_d_answers_to_refuses_only_a_law_that_may_depart(tmp_path, ends):
+    _, bank = _judged(tmp_path, ends, f=_SHORT)
+    assert "this reader finds no d for" in bank.refused[0][1]
+    assert not _judged(tmp_path, ends)[1].refused
+
+
+@pytest.mark.parametrize("term, bends", [
+    ("+ Exp(-D_spacing)", True), ("+ Ln(2 + (D_spacing))", True), ("+ Abs(q)", True),
+    ("+ q", True), ("2^D_spacing", True), ("2^-(1 + D_spacing)", True),
+    ("+ 2^Exp(D_spacing)", True), ("2^2^D_spacing", True),
+    ("Exp(2) D_spacing", False), ("Exp(p) + D_spacing", False), ("Sqrt(D_spacing)", False),
+    ("(1 + D_spacing)^0.2", False), ("D_spacing^2 Ln(0.001)", False),
+    ("Ln(0.001) / (0.1 + 0.4 / D_spacing)", False), ("+ s", False)])
+def test_which_laws_a_range_can_matter_for(term, bends):
+    names = {"p": 2.0, "q": "3 Sin(r)", "r": "D_spacing", "s": "2 r + p"}
+    assert TT._bends(TT._Eq("3 D_spacing " + term, names)) is bends
 
 
 def test_a_calibration_behind_an_if_in_a_macro_stays_refused(tmp_path):

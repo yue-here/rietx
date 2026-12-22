@@ -93,12 +93,12 @@ from .topas import TopasInpError
 LN1000 = math.log(1000.0)
 #: b² in barn per b² in fm² — the unit factor between the two codes' |F|².
 BARN_PER_FM2 = 0.01
-#: Where a law is sampled to decide whether rietx's reproduces it (Å), and the
-#: whole of it for a bank whose file states no range.  Where the file states
-#: ``start_X`` or ``finish_X`` further out, the same grid is carried on to it
-#: (:func:`_beyond`) and the law judged there too.  It matters only for a law
-#: that is not a sum of powers of d (an ``Exp`` or ``Ln`` of D_spacing): for
-#: one that is, any :data:`_D_SAMPLE_COUNT` distinct positive d decide it.
+#: Where a law is sampled to decide whether rietx's reproduces it (Å).  The
+#: range matters only for a law that is not made of powers of d
+#: (:meth:`_Eq.bends`, an ``Exp`` or ``Ln`` of D_spacing): for one that is, any
+#: :data:`_D_SAMPLE_COUNT` distinct positive d decide it.  One that bends is
+#: judged on out to the ``start_X`` and ``finish_X`` the file states as well
+#: (:func:`_departs`), and here alone where it states neither.
 _D_SAMPLE_RANGE = (0.25, 8.0)
 #: How many d the law is sampled at.  A sum of n distinct real powers of d that
 #: vanishes at n distinct positive d vanishes everywhere (Descartes' rule of
@@ -235,6 +235,43 @@ class _Eq:
         raise _Unreadable(f"`{self.text}` ends early")
 
 
+def _reads_d(toks, names: dict, seen: frozenset = frozenset()) -> bool:
+    """Whether ``toks`` reach ``D_spacing``, themselves or through a name."""
+    return any(kind == "name" and (val == "D_spacing" or (
+        val not in seen and isinstance(names.get(val), str)
+        and _reads_d(_Eq(names[val], names).toks, names, seen | {val})))
+        for kind, val in toks)
+
+
+def _bends(law, seen: frozenset = frozenset()) -> bool:
+    """Whether ``law`` is an equation that takes a function of ``D_spacing``
+    no power of it makes (``Exp``, ``Ln``, a trigonometric one, ``Abs``) or
+    raises something to it, itself or through a name.  Agreement with rietx's
+    law on one range says nothing of another for such a law, and only for
+    such a law: a macro's, a number and rietx's own form are not one."""
+    if not isinstance(law, _Eq):
+        return False
+    toks, names = law.toks, law.names
+    for i, (kind, val) in enumerate(toks):
+        if kind == "name" and val not in seen and isinstance(names.get(val), str):
+            if _bends(_Eq(names[val], names), seen | {val}):
+                return True
+        if (kind, val) == ("op", "^") or (
+                kind == "name" and val in _Eq._FUNCS and val != "Sqrt"
+                and toks[i + 1:i + 2] == [("op", "(")]):
+            # the argument or exponent: signs, a name, a balanced parenthesis
+            j, depth = i + 1, 0
+            while j < len(toks):
+                depth += {("op", "("): 1, ("op", ")"): -1}.get(toks[j], 0)
+                j += 1
+                if depth == 0 and toks[j - 1] not in (("op", "-"), ("op", "+")) and (
+                        toks[j - 1][1] not in _Eq._FUNCS):
+                    break
+            if _reads_d(toks[i + 1:j], names):
+                return True
+    return False
+
+
 class _Unreadable(ValueError):
     """An equation this module will not evaluate; the caller names it."""
 
@@ -313,9 +350,9 @@ class TopasTOFBank:
     background: list = field(default_factory=list)
     start_x: float | None = None
     finish_x: float | None = None
-    #: The d (Å) outside :data:`_D_SAMPLE_RANGE` at which this bank's laws are
-    #: judged as well, from the range the file states (:func:`_beyond`).
-    beyond: list = field(default_factory=list)
+    #: ``(start_X, finish_X)`` as :func:`_stated_range` gives them, where the
+    #: two above are ``None`` alike for an end not stated and one not read.
+    ends: tuple = (None, None)
     tof_lam: float | None = None
     #: ``extra_X_left``/``extra_X_right`` where the file states them — how far
     #: outside the range TOPAS generates reflections (default 0.5).
@@ -484,8 +521,9 @@ def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
             return math.nan
 
     out = []
-    text = re.sub(r"\bGet\s*\([^)]*\)", " ", text)       # read there, not stated
     for m in re.finditer(rf"\b{keyword}\b", text):
+        if re.search(r"\bGet\s*\(\s*$", text[:m.start()]):
+            continue                                    # read there, not stated
         stated = re.match(
             r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X)[A-Za-z_]\w*\s*)?"
             r"(?:=(?P<eq>[^;]*);"
@@ -520,7 +558,8 @@ def _stated_range(span: str, loops: str, bodies: dict, unsettled: set,
     called = _invoked(span, bodies)
     plain = [n for n in called if n not in unsettled and not bodies[n][1]]
     text = "\n".join([span, *(bodies[n][0] for n in plain)])
-    unknown = "\n".join([loops, *(bodies[n][0] for n in called if n not in plain)])
+    unknown = "\n".join([loops, *(bodies[n][0] for n in _invoked(loops, bodies)),
+                         *(bodies[n][0] for n in called if n not in plain)])
     ends = []
     for keyword in ("start_X", "finish_X"):
         stated = _stated_ends(text, keyword, names)
@@ -537,43 +576,32 @@ def _tof(cal: dict):
     return lambda d: t0 + c * d + a * d * d + b / d
 
 
-#: How closely the bank must keep to the file's law outside
-#: :data:`_D_SAMPLE_RANGE`, relative.  Not :data:`_EXACT`: a coefficient read
-#: inside the range is good to rounding there, and carrying it out magnifies
-#: that rounding.
-_EXACT_BEYOND = 1e-6
-#: As far out as a law is judged (Å), whatever range the file states: where
-#: that rounding has grown to :data:`_EXACT_BEYOND`.  :func:`_exact_fit` reads
-#: a coefficient to 1e-14 of the law's scale, and the steepest terms go as
-#: d⁴ and 1/d⁴, so it is (1e-6 / 1e-14)^(1/4) = 100 times beyond the range.
-#: It is also where a law is judged to for an end that no d answers to: a
-#: ``start_X`` before every reflection, a ``finish_X`` after every one, or
-#: either not known (:func:`_stated_range`).
-_D_LIMITS = (_D_SAMPLE_RANGE[0] / 100.0, _D_SAMPLE_RANGE[1] * 100.0)
-
-
-def _d_reached(cal: dict, x: float) -> float:
+def _d_reached(cal: dict, x: float) -> float | None:
     """The d (Å) whose reflection sits at flight time ``x``, by bisection where
     the relation rises: between √(DIFB/DIFC), where DIFB > 0 turns it, and
     DIFC/(−2 DIFA), where DIFA < 0 does (each to first order in the other).
-    An ``x`` before or after every reflection gives that end of the branch.
+    An ``x`` past a turn gives the turn; ``None`` where no d answers: ``x`` is
+    not known, or comes before every reflection and nothing ends them.
 
     Not :meth:`~rietx.schemas.instrument.TOFSource.d_from_tof`: its fixed-point
     iteration does not converge at a short d on a bank with a DIFB term.
     """
     tof = _tof(cal)
     difc, difa, difb = (float(cal[k].value) for k in ("difc", "difa", "difb"))
-    low, high = _D_LIMITS
-    if difb > 0.0:
-        low = min(max(low, math.sqrt(difb / difc)), high)
-    if difa < 0.0:
-        high = max(min(high, -difc / (2.0 * difa)), low)
-    if x <= tof(low):
-        return low
-    if x >= tof(high):
-        return high
+    if not (math.isfinite(x) and difc > 0.0):
+        return None
+    if difb == 0.0 and x <= float(cal["tzero"].value):
+        return None
+    high = -difc / (2.0 * difa) if difa < 0.0 else 1.0
+    low = min(math.sqrt(difb / difc), high) if difb > 0.0 else min(1.0, high)
+    while difb <= 0.0 and tof(low) > x:
+        low /= 2.0
+    while difa >= 0.0 and tof(high) < x:
+        high *= 2.0
+    if x <= tof(low) or x >= tof(high):
+        return low if x <= tof(low) else high
     for _ in range(200):
-        mid = math.sqrt(low * high)
+        mid = 0.5 * (low + high)
         if tof(mid) < x:
             low = mid
         else:
@@ -581,47 +609,54 @@ def _d_reached(cal: dict, x: float) -> float:
     return high
 
 
-def _beyond(cal: dict, start: float | None, finish: float | None) -> list[float]:
-    """The d (Å) from :data:`_D_SAMPLE_RANGE` out to the ends the file states,
-    on the samples' own spacing or closer, each end included; empty where both
-    lie inside it or neither is stated.
-
-    The ends are placed with the calibration read inside the range.  That is
-    safe for ``pk_xo`` too: if its equation agrees with that calibration at the
-    d found for ``x``, then ``x`` is that d's flight time in the file as well.
-    """
-    if not float(cal["difc"].value) > 0.0:
-        return []                           # the build refuses it by name
-    lo, hi = _D_SAMPLE_RANGE
-    below = above = None
-    if start is not None:
-        below = _D_LIMITS[0] if math.isnan(start) else _d_reached(cal, start)
-    if finish is not None:
-        above = _D_LIMITS[1] if math.isnan(finish) else _d_reached(cal, finish)
-    ends = [d for d in (below, above) if d is not None]
+def _beyond(ends) -> list[float]:
+    """The d (Å) from :data:`_D_SAMPLE_RANGE` out to ``ends``, on the samples'
+    own spacing or closer, each end included; empty where all lie inside it."""
     out: list[float] = []
-    step = math.log(hi / lo) / (_D_SAMPLE_COUNT - 1)
-    for edge, end in ((lo, min(ends, default=lo)), (hi, max(ends, default=hi))):
-        if (end < edge) if edge == lo else (end > edge):
+    step = math.log(_D_SAMPLE_RANGE[1] / _D_SAMPLE_RANGE[0]) / (_D_SAMPLE_COUNT - 1)
+    for edge, end in zip(_D_SAMPLE_RANGE, (min(ends), max(ends))):
+        if (end < edge) if edge == _D_SAMPLE_RANGE[0] else (end > edge):
             n = math.ceil(abs(math.log(end / edge)) / step)
             out.extend(float(d) for d in np.geomspace(edge, end, n + 1)[1:])
     return out
 
 
-def _departs(bank, stated, built, size) -> str | None:
-    """Where the file's quantity ``stated(d)`` leaves the bank's ``built(d)`` on
-    :attr:`TopasTOFBank.beyond`, by more than :data:`_EXACT_BEYOND` of
-    ``size(d)``, as words for a refusal; ``None`` where it does not."""
-    for d in bank.beyond:
+def _departs(bank, law, stated, built) -> str | None:
+    """Why ``law``, which agrees with rietx's on :data:`_D_SAMPLE_RANGE`, is
+    not to be read as it on the range the file states, as words for a refusal;
+    ``None`` where it is.  ``stated(d)`` is what the file makes of it and
+    ``built(d)`` what the bank does, compared as on the fitted range.
+
+    The ends are placed with the calibration read there.  That is safe for
+    ``pk_xo`` too: if its equation agrees with that calibration at the d found
+    for ``x``, then ``x`` is that d's flight time in the file as well.
+    """
+    if not _bends(law):
+        return None
+    agrees = (f"agrees with that over d = {_D_SAMPLE_RANGE[0]:g} to "
+              f"{_D_SAMPLE_RANGE[1]:g} Å")
+    ends = []
+    for keyword, x in zip(("start_X", "finish_X"), bank.ends):
+        if x is None:
+            continue
+        ends.append(_d_reached(bank.calibration, x) if bank.calibration else None)
+        if ends[-1] is None:
+            return (f"{agrees}, but holds a function of D_spacing that is not a "
+                    f"power of it and may depart further out, and the {keyword} "
+                    f"the file states is one this reader finds no d for; stated "
+                    f"as the flight time of a reflection, it settles this")
+    if not ends:
+        return None
+    scale = max(abs(stated(float(d))) for d in _D_SAMPLES)
+    for d in _beyond(ends):
         try:
-            same = abs(stated(d) - built(d)) <= _EXACT_BEYOND * size(d)
-        except (ValueError, ZeroDivisionError, OverflowError):
+            here = stated(d)
+            same = abs(here - built(d)) <= _EXACT * max(scale, abs(here))
+        except (ValueError, ZeroDivisionError, OverflowError, TypeError):
             same = False
         if not same:
-            return (f"agrees with that over d = {_D_SAMPLE_RANGE[0]:g} to "
-                    f"{_D_SAMPLE_RANGE[1]:g} Å and departs from it at d = "
-                    f"{d:.4g} Å, which the start_X and finish_X the file "
-                    f"states do not rule out")
+            return (f"{agrees} and departs from it at d = {d:.4g} Å, inside "
+                    f"the range the file's start_X and finish_X state")
     return None
 
 
@@ -722,14 +757,14 @@ def _read_bank(k, constructs, span, bodies, file_reads,
         bank.refuse("lam", "an emission profile on a time-of-flight bank "
                     "offsets every peak by its `lo` (measured)")
 
-    start, finish = _stated_range(span, loops, bodies, unsettled, names)
+    bank.ends = _stated_range(span, loops, bodies, unsettled, names)
     bank.start_x, bank.finish_x = (
-        None if x is None or math.isnan(x) else x for x in (start, finish))
+        None if x is None or math.isnan(x) else x for x in bank.ends)
     per_phase = []
     for chunk in chunks:
-        one = TopasTOFBank(dataset=k)
+        one = TopasTOFBank(dataset=k, ends=bank.ends)
         text = _with_macros(one, head + "\n" + chunk, bodies)
-        _read_calibration(one, text, names, symbols, reads, (start, finish))
+        _read_calibration(one, text, names, symbols, reads)
         _read_scale(one, text)
         _read_shape(one, text, names, symbols, reads)
         per_phase.append(one)
@@ -749,7 +784,7 @@ def _read_bank(k, constructs, span, bodies, file_reads,
                             "state different ones, and rietx's belongs to the "
                             "bank")
     bank.calibration, bank.profile = first.calibration, first.profile
-    bank.sources, bank.beyond = first.sources, first.beyond
+    bank.sources = first.sources
     bank.flagged = first.flagged
     bank.held = list(first.held)
     bank.lorentz_d4 = all(one.lorentz_d4 for one in per_phase)
@@ -770,7 +805,7 @@ def _read_bank(k, constructs, span, bodies, file_reads,
     return bank
 
 
-def _read_calibration(bank, text, names, symbols, reads, ends) -> None:
+def _read_calibration(bank, text, names, symbols, reads) -> None:
     calls = _macro_calls(text, "TOF_x_axis_calibration")
     pk = _keyword_values(text, "pk_xo")
     if len(calls) + len(pk) > 1:
@@ -795,7 +830,6 @@ def _read_calibration(bank, text, names, symbols, reads, ends) -> None:
         # the name each argument carries, so TOF_PV/TOF_Exponential can be
         # checked against the bank's own DIFC
         bank.sources["difc_name"] = reads[1].name
-        bank.beyond = _beyond(bank.calibration, *ends)
         return
     if pk and pk[0] is not None:
         law, why = _law(pk[0], names)
@@ -829,9 +863,7 @@ def _read_calibration(bank, text, names, symbols, reads, ends) -> None:
                 if refined and c != 0.0:
                     bank.held.append((f"instrument.source.{key}", refined))
         bank.sources["calibration"] = "pk_xo"
-        bank.beyond = _beyond(bank.calibration, *ends)
-        if why := _departs(bank, law, _tof(bank.calibration),
-                           lambda d: abs(bank.calibration["difc"].value) * d):
+        if why := _departs(bank, law, law, _tof(bank.calibration)):
             bank.refuse("pk_xo", f"`{pk[0].strip()}` is not t0 + t1·d + t2·d² "
                         f"+ t3/d: it {why}")
         return
@@ -933,6 +965,7 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
     # or as the two members of an un-weighted peak stack
     _read_stack(bank, text)
     sides: dict[str, list] = {"early": [], "late": []}
+    stated = {}                                 # the equation behind a rate
     for args in _macro_calls(text, "TOF_Exponential"):
         if len(args) != 7:
             bank.refuse("TOF_Exponential", f"takes 7 arguments, the file gives {len(args)}")
@@ -963,6 +996,7 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
                      else []))
         c1 = law(1.0)
         side = "late" if c1 > 0 else "early"
+        stated[side] = law
         sides[side].append(lambda d, law=law: LN1000 / abs(law(d)))
     for side, keys, basis in (("early", ("alpha0", "alpha1"), lambda d: 1.0 / d),
                               ("late", ("beta0", "beta1"), lambda d: 1.0 / d ** 4)):
@@ -980,8 +1014,8 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
         for key, c in zip(keys, coef):
             bank.profile[key] = float(c)
         rate, (c0, c1) = sides[side][0], (float(c) for c in coef)
-        # without its sign, as it was read above
-        if why := _departs(bank, rate, lambda d: abs(c0 + c1 * basis(d)), rate):
+        if why := _departs(bank, stated.get(side), rate,
+                           lambda d: abs(c0 + c1 * basis(d))):
             law = "α₀ + α₁/d" if side == "early" else "β₀ + β₁/d⁴"
             bank.refuse(f"{side}-side exponential", f"its rate is not {law}: "
                         f"it {why}")
@@ -1052,11 +1086,9 @@ def _widths_to_profile(bank, fwhm_law, eta_law) -> None:
     def fraction(eta):
         return min(max(eta, 0.0), 1.0)      # as `_tch_inverse` reads one outside
 
-    widest = max(fwhm_law(d) for d in _D_SAMPLES)
-    if why := (_departs(bank, fwhm_law, lambda d: built(d)[0],
-                        lambda d: max(widest, fwhm_law(d)))
-               or _departs(bank, lambda d: fraction(eta_law(d)),
-                           lambda d: fraction(built(d)[1]), lambda d: 1.0)):
+    if why := (_departs(bank, fwhm_law, fwhm_law, lambda d: built(d)[0])
+               or _departs(bank, eta_law, lambda d: fraction(eta_law(d)),
+                           lambda d: fraction(built(d)[1]))):
         bank.refuse("peak width", "the FWHM and Lorentzian fraction the file "
                     "states are not a TCH pseudo-Voigt of σ² = σ₀ + σ₁d² + σ₂d⁴ "
                     f"and γ = γ₀ + γ₁d + γ₂d²: the law {why}")

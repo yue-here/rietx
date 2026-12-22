@@ -6103,46 +6103,32 @@ ROWS: tuple[Row, ...] = (
                   "d^2, 1/d; widths 1, d^2, d^4 and 1, d, d^2; rates 1 and 1/d or 1/d^4)")),
     Row("rietx.io.projects.topas_tof._D_SAMPLE_RANGE", "constant", tier=3, value=(0.25, 8.0),
         evidence=("the d range (A) over which a file's law is always judged against rietx's, "
-                  "read or refused; where the file states start_X or finish_X outside it, the "
-                  "law is judged on out to them as well (topas_tof._beyond), so it is the "
-                  "whole of it only for a bank whose file states no end beyond it; it decides "
-                  "only for a law that is not a sum of powers of d (an Exp or Ln of "
-                  "D_spacing), which agreement at _D_SAMPLE_COUNT points settles anywhere; "
+                  "read or refused.  It decides only for a law that takes an Exp, a Ln, a "
+                  "trigonometric function or the Abs of D_spacing, or raises something to it "
+                  "(topas_tof._bends): any other is made of powers of d, which agreement at "
+                  "_D_SAMPLE_COUNT points settles to _EXACT.  One that bends is judged on out "
+                  "to the start_X and finish_X the file states (topas_tof._departs, #2237), "
+                  "refused where one of them is stated and gives no d, and judged on this "
+                  "range alone where the file states neither; "
                   "chosen on the archive the reader was built on.  Of the 695 banks in the "
                   "303 TOPAS time-of-flight files held (2026-12-22; GEM, NOMAD, POWGEN and "
-                  "WISH among them) 29 state an end outside it, to 26 A, and no equation of "
-                  "theirs holds an Exp or Ln of D_spacing"),
+                  "WISH among them) 29 state an end outside it, to 26 A, and none states a "
+                  "law that bends"),
         grounds=("A domain bound of rietx's choosing: no physics fixes where a time-of-flight "
                  "reflection may fall.  Read-or-refuse on a law is an "
                  "action, and a refiner is named against the fixed range: one who judges over "
-                 "the bank's own d range and nothing else.  That refiner differs from rietx "
-                 "in two ways: where the file states no range, a law that departs from "
-                 "rietx's only outside 0.25 to 8 A is read here in silence, and judged there "
-                 "once the data file gives the range; and a law exact on the bank's range but "
-                 "not on 0.25 to 8 A is refused here and read "
-                 "there.  Both need a term that is not a power of d, below 1e-9 relative on "
-                 "one interval and above it on the other; no law in a file held has one. "
+                 "the bank's own d range and nothing else, from the data file where the .inp "
+                 "states none.  That refiner differs from rietx on a law that bends, in "
+                 "three ways: where the file states no range, one that departs from rietx's "
+                 "only outside 0.25 to 8 A is read here in silence and judged there; one "
+                 "exact on the bank's range but not on 0.25 to 8 A is refused here and read "
+                 "there; and one behind an end the reader cannot turn into a d is refused "
+                 "here and judged there.  No law in a file held is one. "
                  "Ruling: #1548, review round 3 of 2026-11-25 (pullrequestreview-6055554267), "
                  "item 2, where the generality judge confirmed tier 3; a refusal threshold's "
                  "approval is the maintainer's, the judge's check its evidence. "
                  "Ruled by Mike on PR #2335."),
         approved="2026-12-17"),
-    Row("rietx.io.projects.topas_tof._EXACT_BEYOND", "constant", tier=1, value=1e-06,
-        evidence=("numerical floor: how closely the bank must keep to the file's law outside "
-                  "_D_SAMPLE_RANGE (topas_tof._departs), relative to the width, the fraction's "
-                  "range of 1, the rate, or DIFC d; above the rounding that carrying a "
-                  "coefficient out magnifies, and far under what a pattern can show (1e-6 of "
-                  "a peak's width).  Measured 2026-12-22 on 685 laws of rietx's own form, drawn "
-                  "over DIFC 700 to 50000 and every other coefficient with zeros and over "
-                  "three decades or more, written and read back at ranges from 0.03 to 60 A or unknown: "
-                  "largest deviation 1.2e-9, and each read as before "
-                  "(tests/test_projects_topas_tof.py::test_a_written_law_reads_back_whatever_its_size_or_sign)")),
-    Row("rietx.io.projects.topas_tof._D_LIMITS", "constant", tier=1, value=(0.0025, 800.0),
-        evidence=("derived: how far out (A) a law is judged, _D_SAMPLE_RANGE widened by the "
-                  "factor at which the rounding of a coefficient (1e-14 of the law's scale, "
-                  "topas_tof._exact_fit) has grown to _EXACT_BEYOND in the steepest term, d^4 "
-                  "or 1/d^4: (1e-6 / 1e-14)^(1/4) = 100; past it the comparison would measure "
-                  "rounding")),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "
                   "rietx's (topas_tof._exact_fit) and a declared value as the evaluated one "
