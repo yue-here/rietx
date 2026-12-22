@@ -137,6 +137,15 @@ are now with the maintainer, with counts behind them.
   (outside the repo, the Windows machine only). Two Sonnet agents counted them, and a dozen of
   their pointers were opened and held.
 
+- *Tests* (Windows 11, `[dev]` plus playwright, Python 3.12, merged with `origin/main` at
+  `f209fbdf8`, beside another session's full suite). `test_site_classes`, `test_audit_table`,
+  `test_solve_engine` and `test_solve_entry`, `-m "not slow"`: 187 passed.
+  `test_events_aggregator`, `test_report_cost`, `test_docs_consistency` and `test_portability`:
+  123 passed, 1 skipped. `test_structure3d_browser` and `test_manual`: 74 passed. ruff clean,
+  the reader output unchanged, no audit row changed. No test was added or removed. **The whole
+  fast selection did not run here**, because of that other suite; CI runs it. The first run of
+  the four site-class files under `-n 5` ended "no tests ran" with no reason printed; the same
+  files split three ways gave the counts above.
 - *Review.* `/code-review high --fix` found one fault and fixed it: #1108's slow failure was
   caught by a reviewer's targeted run and was credited to an author. D1's option (b) changed
   with it.
