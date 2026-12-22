@@ -353,7 +353,7 @@ solution.write_magcifs("candidates/")
 | `top_k`, `k_trials`, `k_tie_width` | 3, 2, 10.0 | how many ranked k to carry, how many to refine in full, and the ΔBIC gap below which two k are not separated |
 | `d_min` | 1.5 Å | the d limit the equivalence classes are a statement about |
 | `magnitude` | 2.0 μ<sub>B</sub> | the seed modulus |
-| `plan` | three stages, `moduli`, `moment` and `all` (`rietx.strategy.magnetic.SOLVE_STAGE_NAMES`) | the stages for every trial and the nuclear reference; they must differ only by the moment paths, and leave a moment free at their end in every candidate class |
+| `plan` | three stages, `moduli`, `moment` and `all` (`rietx.strategy.magnetic.SOLVE_STAGE_NAMES`) | the stages for every trial and the nuclear reference; they must differ only by the moment paths |
 | `tie_width` | 6.0 | the ΔBIC gap below which two classes are tied |
 | `generator` | `zone_boundary_candidates` | the candidate k set |
 | `nuclear_group` | `"parent"` | the group a k ≠ 0 supercell's atom positions refine under |
@@ -380,8 +380,7 @@ On the Cr<sub>2</sub>WO<sub>6</sub> 4 K tutorial pattern f is 3.38, so ΔBIC cha
 It is reported and ranks nothing.
 A supported moment is a condition for winning.
 A trial whose every moment fails the support test cannot win whatever its ΔBIC, and neither can one whose ΔBIC is not positive.
-When no trial passes both, the verdict is `"nothing to solve"`.
-When no moment of any trial has an esd, nothing was tested and the verdict is `"abstained"`.
+When no trial passes both, the verdict is `"nothing to solve"`, or `"abstained"` if no moment has an esd.
 
 Classes whose ΔBIC lies within `MagneticSolution.tie_width` of the leader's are tied on ΔBIC.
 A tie is an abstention: `MagneticSolution.tied` names the classes, the verdict is `"abstained"`, and the reason gives each tied class's moment-parameter count and magnetic-only R.
@@ -402,10 +401,7 @@ Two sites related by a translation that leaves the magnetic intensity unchanged 
 Every start frees the moduli before the directions.
 A small moment's direction barely moves the pattern, and the default driver scales every column to the same size, so with both free it took its largest steps along the direction and stopped far from the minimum.
 
-A `plan` that leaves no moment free at its end is refused before any fit, because no class could be tested.
-So is one that leaves a moment free in some candidate classes only, such as a plan naming one of two magnetic sites; the message names the classes it holds.
-`phases.*.atoms.*.moment.dof*` in a stage frees the moments of every class.
-A plan may hold some of a class's moments, or its directions, and free the rest.
+A `plan` that leaves no moment free at its end in some class is refused; `phases.*.atoms.*.moment.dof*` covers every class.
 
 A stage pattern that frees nothing makes the compared models differ from the ones the plan describes, so `solve_magnetic` puts any such pattern in the caveats.
 A trial fit or nuclear reference that stops on its iteration budget is continued up to ten times, and one still short is listed and not ranked.
@@ -506,8 +502,8 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MomentRow.magnitude`, `MomentRow.esd` | \|m\| in μ<sub>B</sub> and the modulus's esd | the components carry none |
 | `MomentRow.sigma` | \|m\| over its own esd | `None` without an esd |
 | `MomentRow.crystalaxis` | the three components | |
-| `MomentRow.supported` | the support test for this site | `None` without an esd: not tested, and no support for the class |
+| `MomentRow.supported` | the support test for this site | `None` without an esd |
 | `MomentRow.unmeasured_directions` | directions the powder average did not determine | a result about the measurement |
 | `MomentRow.paired_with` | the other site this modulus is powder-degenerate with | |
 | `MomentRow.paired_magnitude`, `MomentRow.paired_magnitude_esd` | the pair's quadrature sum and its esd | the number the powder measures for the pair; `None` without a pair |
-| `MomentRow.pair_supported` | the support test on the quadrature sum | each modulus of a degenerate pair fails alone, its esd being the length of the flat direction, so the gate reads this; false for an ordinary row, `None` for a pair whose sum has no esd, which passes no gate |
+| `MomentRow.pair_supported` | the support test on the quadrature sum | each modulus of a degenerate pair fails alone, its esd being the length of the flat direction, so the gate reads this; false for an ordinary row, `None` with no esd |
