@@ -102,6 +102,7 @@ def test_the_planted_direction_is_named_broadest_or_the_arm_abstains(hi, held):
     # a free Y holds the specimen's strain, so those rows read the whole
     # tanθ width; a held Y is 0 here and was never folded
     assert strain.instrument_y_included is (not held), strain
+    assert strain.instrument_y_refined is (not held), strain
     if strain.anisotropy is None:
         assert strain.broadest_hkl is None and strain.narrowest_hkl is None
         assert not strain.detected
@@ -129,25 +130,42 @@ def test_twenty_degrees_with_a_free_profile_is_detected():
     assert strain.broadest_hkl == (2, 0, 0)
 
 
-def test_a_zero_width_has_no_ratio(monkeypatch):
-    """The empty state WP-2004 carried: a fitted width of zero along a
-    quotable direction leaves no ratio and no pair, where the arm used to
-    quote 10⁶ beside a confident pair.  With a positive Y the arm reads the
-    whole tanθ width instead, and says so."""
+def _strained_brucite(*, along_c: float = 0.0, y_inst: float = 0.0):
+    """(structure, instrument, data): brucite strained 0.05°, no noise.
+
+    ``along_c`` replaces that isotropic strain by one of so many ppm along c
+    and none in the basal plane."""
     from tests.test_stephens import brucite
 
     structure = rx.Structure(phases=[brucite()])
-    structure.phases[0].scale.value = 3e-2
-    structure.phases[0].lor_strain = Parameter(value=0.05)
+    phase = structure.phases[0]
+    phase.scale.value = 3e-2
+    if along_c:
+        s004 = rx.StephensStrain.isotropic(along_c, phase.cell).s004.value
+        phase.microstrain = rx.StephensStrain(s004=Parameter(value=s004))
+    else:
+        phase.lor_strain = Parameter(value=0.05)
     inst = rx.Instrument.debye_scherrer(wavelength=1.5406)
     inst.profile.w.value = 3e-3
+    inst.profile.y.value = y_inst
     grid = np.arange(15.0, 120.0, 0.02)
     blank = rx.PatternData(two_theta=grid.tolist(),
                            intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(structure, inst)
     values = table.decode(table.x0())
     y = compile_model(structure, inst, blank, mode="rietveld").evaluate(values) + 40.0
-    data = rx.PatternData(two_theta=grid.tolist(), intensity=y.tolist())
+    return structure, inst, rx.PatternData(two_theta=grid.tolist(),
+                                           intensity=y.tolist())
+
+
+def test_a_zero_width_has_no_ratio(monkeypatch):
+    """The empty state WP-2004 carried: a fitted width of zero along a
+    quotable direction leaves no ratio and no pair, where the arm used to
+    quote 10⁶ beside a confident pair.  With a positive Y the arm reads the
+    whole tanθ width instead, and says so."""
+    structure, inst, data = _strained_brucite()
+    table = ParameterTable(structure, inst)
+    values = table.decode(table.x0())
     model = compile_model(structure, inst, data, mode="rietveld")
     hkl = model.phases[0].reflections.hkl
     current = strain_mod._components(model, values, 0)[4]
@@ -166,3 +184,137 @@ def test_a_zero_width_has_no_ratio(monkeypatch):
     assert row.instrument_y_included is True
     assert row.anisotropy is not None and row.anisotropy > 1.0
     assert row.narrowest_hkl[2] == 0          # an hk0 direction
+
+
+# ---------------------------------------------------------------------------
+# instrument_y_refined: where the Y came from (ruled by Yue, 2026-12-22)
+# ---------------------------------------------------------------------------
+
+Y = "instrument.profile.y"
+
+
+def _start(y: float):
+    """An unstrained start on the strained pattern, its Y at ``y``."""
+    structure, inst, data = _strained_brucite()
+    structure.phases[0].lor_strain = Parameter(value=0.0)
+    inst.profile.y.value = y
+    return rx.Refinement(structure, inst, history=False), data
+
+
+def _plan(*stages) -> rx.RefinementPlan:
+    return rx.RefinementPlan(stages=[
+        rx.Stage(name=f"s{k}", turn_on=on, turn_off=off)
+        for k, (on, off) in enumerate(stages)])
+
+
+def _refined(ref) -> bool | None:
+    (row,) = ref.report().strain
+    return row.instrument_y_refined
+
+
+def test_a_refined_y_is_the_specimens_and_a_held_one_the_fits_own():
+    """The two cases the ruling separates, on one pattern.  A free Y takes
+    the specimen's 0.05°; a held one keeps the value the fit was given,
+    whatever plan ran."""
+    ref, data = _start(0.0)
+    result = ref.fit(data, plan="mccusker_default")
+    OUT.mkdir(exist_ok=True)
+    plot_result(result, path=str(OUT / "strain_arm_y_refined_fit.png"))
+    assert ref.instrument.profile.y.value == pytest.approx(0.05, rel=0.1)
+    assert _refined(ref) is True
+
+    ref, data = _start(0.02)
+    ref.hold([Y])
+    result = ref.fit(data, plan="mccusker_default")
+    plot_result(result, path=str(OUT / "strain_arm_y_held_fit.png"))
+    assert ref.instrument.profile.y.value == 0.02
+    assert _refined(ref) is False
+
+
+def test_a_ratio_read_with_a_standards_y_is_a_lower_bound():
+    """A specimen strained along c alone, on an instrument whose Y a standard
+    gave.  The basal widths are zero, so the truth's ratio is unbounded, and
+    the arm reads (Λ + Y)/Y.  The two flags together say it is a bound."""
+    y_inst = 0.05
+    truth, inst, data = _strained_brucite(along_c=4000.0, y_inst=y_inst)
+    model = compile_model(truth, inst, data, mode="rietveld")
+    table = ParameterTable(truth, inst)
+    widths = strain_mod._components(model, table.decode(table.x0()), 0)[4]
+    assert widths.min() == 0.0
+
+    fitted = truth.model_copy(deep=True)
+    fitted.phases[0].microstrain = None
+    ref = rx.Refinement(fitted, inst, history=False)
+    ref.hold(["instrument.profile.*"])
+    result = ref.fit(data, plan="mccusker_default")
+    OUT.mkdir(exist_ok=True)
+    plot_result(result, path=str(OUT / "strain_arm_standard_y_fit.png"))
+    (row,) = ref.report().strain
+    assert row.instrument_y_included is True and row.instrument_y_refined is False
+    assert row.broadest_hkl[:2] == (0, 0) and row.narrowest_hkl[2] == 0
+    assert row.anisotropy == pytest.approx((widths.max() + y_inst) / y_inst, rel=0.1)
+
+
+def test_a_later_stage_that_stops_y_does_not_unmake_the_refinement():
+    """Read across the stages, not off the last one's free set: a stage that
+    fixes Y, and the hold a free ``lor_strain`` puts on it
+    (``StageResult.width_twins_held``), both keep the specimen's value."""
+    ref, data = _start(0.0)
+    ref.fit(data, plan=_plan((["phases.*.scale"], []), ([Y], []),
+                             (["phases.*.cell.*"], [Y])))
+    assert Y not in {p.path for p in ref.result_.parameters}
+    assert _refined(ref) is True
+
+    ref, data = _start(0.0)
+    ref.fit(data, plan=_plan((["phases.*.scale", Y], []),
+                             (["phases.*.lor_strain"], [])))
+    assert Y in ref.result_.stages[-1].width_twins_held
+    assert _refined(ref) is True
+
+
+def test_a_stage_run_on_from_a_fit_keeps_the_record_and_a_written_y_drops_it():
+    """``run_stage`` continues the fit whose Y it starts from, although its
+    result lists its own stage alone.  A value written over Y afterwards is
+    the caller's."""
+    ref, data = _start(0.0)
+    ref.fit(data, plan=_plan((["phases.*.scale", Y], [])))
+    ref.run_stage(data, rx.Stage(name="on", turn_on=["phases.*.cell.*"],
+                                 turn_off=[Y]))
+    assert [s.name for s in ref.result_.stages] == ["on"]
+    assert _refined(ref) is True
+
+    ref.set_values({Y: 0.03})
+    ref.run_stage(data, rx.Stage(name="given", turn_on=["phases.*.scale"]))
+    assert ref.instrument.profile.y.value == 0.03
+    assert _refined(ref) is False
+
+
+def test_a_tied_y_moves_with_its_source():
+    """A tied Y is no column of its own, and the fit refines it all the same."""
+    ref, data = _start(0.02)
+    ref.tie(Y, [("instrument.profile.x", 1.0)])
+    ref.fit(data, plan=_plan((["phases.*.scale", "instrument.profile.x"], [])))
+    assert Y not in ref.result_.stages[0].freed
+    assert ref.instrument.profile.y.value != 0.02
+    assert _refined(ref) is True
+
+
+def test_a_report_built_without_the_record_says_so():
+    ref, data = _start(0.02)
+    ref.fit(data, plan=_plan((["phases.*.scale"], [])))
+    answer = ref._answer
+    report = rx.build_report(ref.result_, model=ref._model, values=answer["values"],
+                             structure=answer["structure"],
+                             instrument=answer["instrument"])
+    assert report.strain[0].instrument_y_refined is None
+
+
+def test_a_joint_fit_answers_for_each_patterns_own_y():
+    """Each pattern has its own Y, so one can be refined and the other held."""
+    structure, inst, data = _strained_brucite()
+    structure.phases[0].lor_strain = Parameter(value=0.0)
+    inst.profile.y.value = 0.02
+    ref = rx.JointRefinement(structure, [inst.model_copy(deep=True) for _ in range(2)])
+    ref.fit([data, data], plan=_plan((["phases.*.scale", f"pattern.1.{Y}"], []),
+                                     (["phases.*.cell.*"], [f"pattern.1.{Y}"])))
+    assert [ref.report(h).strain[0].instrument_y_refined for h in range(2)] == [False, True]

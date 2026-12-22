@@ -322,12 +322,15 @@ def test_brucite_improvement_is_justified_but_leaves_the_physical_cone(
 
     # the offending direction: hk0 is pushed to zero strain while 00l broadens.
     # The phase's own width reads zero along (1 0 1), so the arm reads the
-    # whole tanθ width, the instrument's Y (0.142, held) included (WP-2348):
-    # 2.39, a lower bound on the specimen's ratio.  The old bar, > 3, passed
-    # on the 10⁶ that quoted the zero.
+    # whole tanθ width, the instrument's Y included (WP-2348): 2.40.  The
+    # ``profile`` stage refined that Y (0.142) on this specimen, and the width
+    # twin hold froze it from ``sample_broadening`` on, so it holds specimen
+    # strain although the last stage held it.  The old bar, > 3, passed on the
+    # 10⁶ that quoted the zero.
     strain = ani_ref.report().strain[0]
     assert strain.broadest_hkl[:2] == (0, 0)
     assert strain.instrument_y_included
+    assert strain.instrument_y_refined is True
     assert strain.anisotropy > 2.0
 
 

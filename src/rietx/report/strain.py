@@ -39,7 +39,9 @@ Method
    is an ordinary weighted least-squares problem — no grid search, unlike the
    nonlinear March-Dollase scan in :mod:`.texture`.  Λ_k is the phase's own
    strain width, or the whole tanθ width with the instrument's Y added where
-   the phase's own reaches zero (``instrument_y_included``).
+   the phase's own reaches zero (``instrument_y_included``).  Whether that Y
+   holds the specimen's strain or the instrument's width alone depends on
+   where it was refined, so ``instrument_y_refined`` rides beside it.
 
 Score
 -----
@@ -435,7 +437,9 @@ def _read(templates: np.ndarray, width: np.ndarray, d: np.ndarray,
 
 
 def analyse_strain(model: CompiledModel, values: dict[str, float], *,
-                   min_weight_frac: float = 1e-6) -> list[StrainAnalysis]:
+                   min_weight_frac: float = 1e-6,
+                   instrument_y_refined: bool | None = None
+                   ) -> list[StrainAnalysis]:
     """Detect directional (Stephens) width misfit, one result per phase.
 
     Runs whether or not the phase already carries a ``microstrain`` block: with
@@ -449,6 +453,11 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
     block.  Rietveld mode only — Le Bail and
     Pawley widths are shared with empirical intensities, so a width error there
     is not separable from an intensity one.
+
+    ``instrument_y_refined`` is the runner's record of whether Y was refined
+    on this pattern, copied to every row.  It changes no number here: the
+    model cannot say where its Y came from, and the reader needs it to know
+    what a ratio read with Y means.
     """
     # Empty on a model whose grid is not an angle, and the reason runs through
     # the whole module rather than sitting on one line: it iterates
@@ -483,7 +492,8 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         n_used = int(live.sum())
         if n_used < min_refl:
             out.append(StrainAnalysis(phase_index=ip, n_reflections_used=n_used,
-                                      n_patterns=len(basis)))
+                                      n_patterns=len(basis),
+                                      instrument_y_refined=instrument_y_refined))
             continue
 
         # the direction the width is measured along, which for a satellite is
@@ -510,7 +520,8 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
             # anisotropy, and naming that peak as both extremes would dress
             # "no information" up as a measurement
             out.append(StrainAnalysis(phase_index=ip, n_reflections_used=n_used,
-                                      r2=max(r2, 0.0), n_patterns=len(basis)))
+                                      r2=max(r2, 0.0), n_patterns=len(basis),
+                                      instrument_y_refined=instrument_y_refined))
             continue
         # The instrument's Y is the same tanθ column as the phase's strain
         # (``lorentzian_fwhm`` adds them), and a plan that frees Y and not
@@ -529,7 +540,8 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         common = dict(phase_index=ip, n_reflections_used=n_used, r2=max(r2, 0.0),
                       n_patterns=len(basis), gram_condition=cond,
                       separable=bool(cond <= STRAIN_MAX_GRAM_CONDITION),
-                      instrument_y_included=with_y)
+                      instrument_y_included=with_y,
+                      instrument_y_refined=instrument_y_refined)
         hi_i = idx[int(np.argmax(fitted[idx]))]
         lo_i = idx[int(np.argmin(fitted[idx]))]
         lo, hi = float(fitted[lo_i]), float(fitted[hi_i])

@@ -895,10 +895,21 @@ class StrainAnalysis(Base):
     phase's own strain width, with the instrument's Lorentzian ``Y`` taken
     as instrumental.  ``True``: the whole tanθ width, ``Y`` added, because
     the phase's own width reached zero along a quotable direction, which is
-    what a fit that refined ``Y`` and not ``lor_strain`` leaves (Y holds the
-    specimen's strain).  Where ``Y`` has an instrumental part the ratio read
-    with it is a lower bound on the specimen's, and the directions are the
-    same.  ``None`` when fewer than two quotable directions were read.
+    what a fit that refined ``Y`` and not ``lor_strain`` leaves.  ``None`` when
+    fewer than two quotable directions were read.
+
+    ``instrument_y_refined`` says what that ``Y`` is.  ``True``: a stage
+    refined it on this pattern, so it holds the specimen's strain, together
+    with any instrumental tanθ width the pattern has.  ``False``: no stage
+    refined it, so it is the value the fit was given.  One held from a
+    standard is instrument width alone, and the ratio read with it is a lower
+    bound on the specimen's.  A stage that refines ``Y`` and a later one that
+    fixes it leave ``True``, and writing another value over it leaves
+    ``False``.  The record is the refinement object's own, so a ``Y`` refined
+    on this specimen elsewhere and carried in reads ``False``.  ``None``: the
+    report was built without the record.  It is set on every row, whatever
+    ``instrument_y_included`` says.
+
     ``r2`` and ``gram_condition`` are ``None`` when the phase had too few
     reflections with leverage to read at all.
 
@@ -929,6 +940,7 @@ class StrainAnalysis(Base):
     separable: bool = False
     detected: bool = False
     instrument_y_included: bool | None = None
+    instrument_y_refined: bool | None = None
 
 
 # ----------------------------------------------------------------------

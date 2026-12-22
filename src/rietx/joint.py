@@ -95,6 +95,7 @@ from .refine import (
     _PHASE_PREFIX,
     _VERSION,
     _WAVELENGTH_PINNED_BY_HELD_PATTERN,
+    INSTRUMENT_Y,
     SCALE_B_SEPARATION_FLOOR,
     SCALE_B_STEP,
     CellReset,
@@ -162,6 +163,7 @@ from .refine import (
     _radiation,
     _range_text,
     _reader_diagnostics,
+    _refined_y,
     _refuse_without_phases,
     _reported_support_sigma,
     _resolve_specimen_absorption,
@@ -1883,6 +1885,9 @@ class JointRefinement:
         #: what :meth:`report` reads besides the models, per pattern, taken
         #: with the result it reports on (:meth:`_freeze_answer`)
         self._answer: list[dict] | None = None
+        #: each pattern's ``instrument.profile.y`` as the last stage that
+        #: refined it left it (``Refinement._fitted_y``)
+        self._fitted_y: list[float | None] = [None] * self.n_patterns
         #: (stage name, each pattern's ``model.origin``) per solve of the last
         #: run, a stage that re-solved after a release listing both, the
         #: centroid rows ``ORIGIN_FIXED_ON_POLAR_AXIS`` words (WP-2029)
@@ -2648,7 +2653,8 @@ class JointRefinement:
             model=self._models[pattern], values=answer["values"],
             plan=plan, structure=answer["structure"],
             instrument=answer["instrument"], held=answer["held"],
-            free_paths=answer["free_paths"], **kw)
+            free_paths=answer["free_paths"],
+            instrument_y_refined=answer["instrument_y_refined"], **kw)
 
     def _freeze_answer(self) -> list[dict]:
         """What :meth:`report` reads, per pattern, beside the models.
@@ -2669,8 +2675,13 @@ class JointRefinement:
             held = [q for p in held_all
                     if (q := self.mtable._unscope(h, p)) is not None]
             held_set = set(held)
+            values = table.decode(table.x0())
+            fitted_y = self._fitted_y[h]
             out.append({
-                "values": table.decode(table.x0()),
+                "values": values,
+                # ``Refinement._instrument_y_refined``, per pattern
+                "instrument_y_refined": (fitted_y is not None
+                                         and values.get(INSTRUMENT_Y) == fitted_y),
                 "structure": structure.model_copy(deep=True),
                 "instrument": self.mtable.instruments[h].model_copy(deep=True),
                 "held": held,
@@ -3198,6 +3209,10 @@ class JointRefinement:
                 # curve is computed once, for the loss and the Rwp below
                 # (WP-2354, C2)
                 answer = self.mtable.decode(outcome.theta)
+                for h, (v, start, tab) in enumerate(zip(
+                        answer, start_values, self.mtable.tables, strict=True)):
+                    if _refined_y(v, start, tab):
+                        self._fitted_y[h] = v[INSTRUMENT_Y]
                 braggs = [m.bragg_component(v) for m, v in zip(models, answer,
                                                                strict=True)]
                 losses = [x for x in (window_loss(m, v, frozen=b) for m, v, b in zip(
