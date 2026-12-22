@@ -453,6 +453,11 @@ class WatchSession(GuiSession):
         with self._one_read():
             return super().result_whole(query)
 
+    def agents_fit(self):
+        """The model on screen, an edit since its fit included (WP-2391)."""
+        with self._one_read():
+            return self._need_result()
+
     def result_curves(self):
         with self._one_read():
             return super().result_curves()

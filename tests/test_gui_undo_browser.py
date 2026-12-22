@@ -256,6 +256,25 @@ def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
         page.close()
 
 
+def test_an_apply_leaves_no_curve_called_current_values(browser, edited):  # noqa: F811
+    """An Apply moves the values and keeps the curve on screen, so a curve no
+    fit gave is then named by the step it was drawn for (WP-2406)."""
+    url, client, fit, edit = edited
+    # a page opened here has no curve: a checkout draws the step
+    assert client.post("/api/history/checkout", {"node_id": edit})[0] == 200
+    page = _open(browser, url)
+    named = "w => document.querySelector('.pattern .gtitle b')?.textContent === w"
+    try:
+        page.wait_for_function(named, arg="Current values", timeout=15_000)
+        _edit_a_value(page)
+        _btn(page.locator(".actions"), "Apply").click()
+        page.wait_for_function(named, arg=f"Step {edit}", timeout=15_000)
+        assert _head(client) != edit
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
 def test_undo_and_redo_draw_the_step_they_land_on(browser, edited):  # noqa: F811
     url, client, fit, edit = edited
     page = _open(browser, url)

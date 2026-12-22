@@ -23,6 +23,7 @@ import threading
 import time
 from http.client import HTTPConnection
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 import pytest
@@ -3695,7 +3696,7 @@ def test_two_text_writers_race_and_the_second_is_refused_whole(
 
 def test_checkout_moves_the_working_state_and_branch_names_the_fork(
         blank, tmp_path, pattern_file):
-    """Its own project, because a checkout discards the result — see below."""
+    """Its own project, because a checkout replaces the result."""
     session, client = blank
     project = _open(session, tmp_path / "checkout.rex", pattern_file)
     for turn_on in (["phases.*.scale", "instrument.background.*"],
@@ -3705,7 +3706,8 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
         _wait_idle(client)
     head_before = project.refinement._head_id
     root = project.history.root.id
-    assert client.get("/api/result")[0] == 200
+    assert client.get("/api/result")[1]["result"]["redrawn"] is False
+    assert client.post("/api/export/cif", {})[0] == 200
 
     status, payload = client.post("/api/history/checkout", {"node_id": root})
     assert status == 200 and payload["head"] == root
@@ -3716,6 +3718,11 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     assert (result["node_id"], result["fitted"]) == (root, False)
     assert client.post("/api/export/cif", {})[1]["error"]["code"] == "NO_RESULT"
     assert client.get("/api/report")[0] == 200
+    # nor is a script handed it as a fit's result, which would say "converged"
+    with pytest.raises(GuiError, match="never fitted"):
+        session.result_whole({})
+    status, refused = client.get(f"/api/report?project={quote(str(project.path))}")
+    assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
 
     status, payload = client.post("/api/history/branch",
                                   {"node_id": head_before, "name": "best-so-far"})
@@ -3727,6 +3734,11 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     result = client.get("/api/result")[1]["result"]
     recorded = project.history[head_before].metrics.statistics.rwp
     assert (result["fitted"], result["statistics"]["rwp"]) == (True, recorded)
+    # but no file is written of it: its CIF gave the refined cell no su, and said
+    # that a value without one depends on nothing refined
+    assert result["redrawn"]
+    refused = client.post("/api/export/cif", {})[1]["error"]
+    assert (refused["code"], "Refine from it" in refused["message"]) == ("NO_RESULT", True)
     assert any(r["esd"] for r in payload["parameters"])
     drawn = _packed(client, "/api/result/curves").arrays["y_calc"]
     own = _packed(client, f"/api/history/curves?node={head_before}").arrays["y_calc"]

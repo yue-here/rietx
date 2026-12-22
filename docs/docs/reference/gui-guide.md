@@ -850,7 +850,9 @@ so the curve is computed again, which took about 0.1 s on the shipped examples. 
 a fitted node you see its fit, with the Rwp and the esds it recorded. A node that
 only edited a value was never fitted. Its curve is calculated at the node's values,
 and the graph calls it `Current values` in place of `Last fit`. Its Rwp then says how far
-those values are from the data. The exports of a fit wait until you refine. The history is append-only, so exploring it
+those values are from the data. At either node the exports of a fit wait until you
+refine, because a node does not keep what the esds of volumes, distances and weight
+fractions are computed from. The history is append-only, so exploring it
 cannot lose anything: making an old node current deletes nothing, and the newer
 nodes stay in the tree.
 

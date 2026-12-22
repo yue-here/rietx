@@ -223,8 +223,12 @@ def _series_history(s: GuiSession, q: dict, _body: dict) -> dict:
 
 def _report(s: GuiSession, q: dict, _body: dict) -> dict:
     plan = q.get("plan", [None])[0]
-    s.agents_project(q.get("project", [None])[0])
-    return s.report(plan=plan or None)
+    project = q.get("project", [None])[0]
+    s.agents_project(project)
+    answer = s.report(plan=plan or None)
+    if project is not None:
+        s.agents_fit()
+    return answer
 
 
 #: ``(method, path) → handler(session, query, body)``.  Exact matches only: the

@@ -74,7 +74,7 @@
   import type { Member } from "./seriespattern";
   import { mergedCurves, togetherInk, type TogetherLine } from "./together";
   import { statusReadout, type StatusReadout } from "./readout";
-  import { CURVE_WORDS, midline } from "./words";
+  import { CURVE_WORDS, UNFITTED, midline } from "./words";
   import { tip as withKey } from "../lib/keys";
 
   let {
@@ -343,7 +343,7 @@
   const base = $derived(named ?? CURVE_WORDS.calc);
   const SHOWN = $derived<{ id: "preview" | "last"; label: string; title: string }[]>([
     { id: "preview", label: "Preview", title: "Draw the pattern at the values not yet applied" },
-    { id: "last", label: base, title: `Draw the ${midline(base)}, as ${named ? "they were" : "it was"} before the edit` },
+    { id: "last", label: base, title: `Draw the ${midline(base)}, as ${named === UNFITTED ? "they were" : "it was"} before the edit` },
   ]);
   /** Whether the graph draws the preview. */
   const previewing = $derived(hasPreview && shown === "preview");

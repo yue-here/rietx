@@ -4995,7 +4995,9 @@ class GuiSession:
 
         ``fitted`` is false where these numbers are no fit's: the window moved
         to a step whose values were edited, and its curve was calculated at
-        them (WP-2406).
+        them (WP-2406).  ``redrawn`` is true where the result was computed
+        again from a node, a fit's own included, so no file is written of it
+        (:meth:`_need_own_fit`).
         """
         from ..report.schemas import MATURITY_MAX_RWP
 
@@ -5009,6 +5011,7 @@ class GuiSession:
         how = self._how
         payload["how"] = how[1] if how is not None and how[0] is res else None
         payload["fitted"] = self._is_fit(res)
+        payload["redrawn"] = self._redrawn(res)
         # read through x(): a result with no curve, or a bank's, holds None
         # here, and len(None) raised (#1548 review, item 13); the range is a
         # 2θ range, so a bank's flight times are never quoted under it
@@ -5037,15 +5040,21 @@ class GuiSession:
         tree = self._need_project().history
         return res.node_id is None or tree._fit_behind(res.node_id) is not None
 
+    def _redrawn(self, res) -> bool:
+        """Whether ``res`` was computed again from its node, by no fit here."""
+        live = self._need_project().refinement._answer_covariance
+        return live is None or live[0] is not res
+
     def result_whole(self, query: dict) -> dict:
         """The last result as ``RefinementResult`` dumps it, curves included.
 
         For a Python caller, which validates it back into the class
         (:meth:`rietx.gui.attached.AttachedGui.result`).  The page reads
-        :meth:`result` and :meth:`result_curves`.
+        :meth:`result` and :meth:`result_curves`.  Refused at a step no fit
+        gave, whose recomputed result would read ``converged`` (WP-2406).
         """
         self.agents_project(query.get("project", [None])[0])
-        return self._need_result().model_dump(mode="json")
+        return self.agents_fit().model_dump(mode="json")
 
     def result_curves(self) -> Packed:
         """Every channel of the pattern, and the last fit's curves on the ones it kept.
@@ -5717,6 +5726,11 @@ class GuiSession:
                            code="NO_PROJECT" if p is None else "OTHER_PROJECT", status=409)
         return p
 
+    def agents_fit(self):
+        """The result behind ``live.result()`` and ``live.report()``, which each
+        name a fit: refused at a step no fit gave."""
+        return self._need_fit()
+
     def agent_working(self, body: dict) -> dict:
         """The agent names what it is doing; the panel shows it until it ends."""
         title = _title(body)
@@ -6056,7 +6070,7 @@ class GuiSession:
                            code="NOT_FOUND", status=404)
         series = self._need_series_answer() if kind in _EXPORT_SERIES else None
         res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
-               else self._need_fit())
+               else self._need_own_fit())
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
@@ -6311,6 +6325,20 @@ class GuiSession:
             raise GuiError(f"step {result.node_id} was never fitted: its curve is "
                            "calculated at its values. Refine from it first",
                            code="NO_RESULT", status=409)
+        return result
+
+    def _need_own_fit(self):
+        """:meth:`_need_fit`, refused where the fit was drawn again from its node.
+
+        A node keeps no covariance and not the channels it counted, so a CIF of
+        one had no su on its cell, volumes and distances and said that nothing
+        refined them, and could pair the fit's Rwp with today's channels.
+        """
+        result = self._need_fit()
+        if self._redrawn(result):
+            raise GuiError(f"step {result.node_id} is drawn again from the history, "
+                           "which keeps too little of the fit to write its esds. "
+                           "Refine from it first", code="NO_RESULT", status=409)
         return result
 
     def _require_idle(self, *, writes: bool = True) -> None:
