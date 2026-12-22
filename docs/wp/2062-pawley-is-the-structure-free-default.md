@@ -907,10 +907,10 @@ no earlier fit moves.
 *Reader output*: `tests.reader_output` reports no change; the one new sentence is in item 1.
 *Generality*: not dispatched. `_audit.py` is untouched and nothing here is a heuristic.
 
-*Merges.* PR #2464 (`786696f42`) and PR #2397 (`817ba0b27`) both merge over this branch without a
-conflict. The new tests pass on both merged trees. On #2464's, an existing test fails,
-`test_a_pawley_phases_atoms_can_be_tied_before_and_after_a_fit` (PR #2494's). It asks for a fit
-without saying what refines, which #2464 refuses, so #2464 must update it.
+*Merges.* PR #2397 (`d31acb248`) merges over this branch. PR #2464 (`c6c4942bd`) merges over this
+branch's own commits, and the Pawley, mixed-fit and Stephens tests pass there (156). It conflicts
+with main since main's multi-bank merge: eight hunks in `joint.py`, `refine.py` and
+`tests/test_tof_axis.py`. The same eight appear with this branch, so it adds none.
 
 *Next.* The dead-column task once #2464 merges. The rest of WP-2062 is unchanged: the
 pseudo-symmetric cell field waits on Yue.
