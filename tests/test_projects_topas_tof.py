@@ -386,6 +386,15 @@ def _law_range_hits(tmp_path, ends="start_X 5000 finish_X 30000",
      "this reader can read).", "from 8 to 12.05 Å"),
     ("start_X = 2 500; finish_X 30000", "start_X is at d = 0.09925 Å and "
      "finish_X is at d = 3.002 Å.", "from 0.09925 to 0.25 Å"),
+    ("start_X 90000", "start_X is at d = 9.026 Å (the file states no finish_X "
+     "this reader can read).", "at d above 9.026 Å and"),
+    ("finish_X 1.e3", "finish_X is at d = 0.09925 Å (the file states no start_X "
+     "this reader can read).", "at d below 0.09925 Å and"),
+    ("start_X 90000 finish_X 120000", "start_X is at d = 9.026 Å and finish_X "
+     "is at d = 12.05 Å.", "at d from 9.026 to 12.05 Å and"),
+    # past DIFC/(-2 DIFA) = 1538 Å the flight time falls again
+    ("start_X 5000 finish_X 1e7", "start_X is at d = 0.4993 Å and finish_X "
+     "comes after any reflection.", "at d above 8 Å and"),
     # at or before t0: no reflection is that early, and no d is zero or negative
     ("start_X 0 finish_X 30000", "start_X comes before any reflection and "
      "finish_X is at d = 3.002 Å.", "at d below 0.25 Å"),
@@ -404,6 +413,35 @@ def test_a_bank_outside_the_range_an_equation_was_judged_over_is_named(
     assert list(bank.evaluated) == ["pv_fwhm", "exp_conv_const"]
     assert {"instrument.source.profile_tof.alpha0",
             "instrument.source.profile_tof.sig1"} <= set(hit.where)
+
+
+@pytest.mark.parametrize("start, value", [
+    ("start_X = If(1, 1000, 2); start_X 1000", 1000.0),   # the one that reads
+    ("start_X = (5 - 10)^0.5;", None),                    # not a real number
+    ("start_X = 1000 D_spacing;", None),
+    ("start_X 1.e3", 1000.0),
+])
+def test_an_end_that_does_not_read_is_no_end(tmp_path, start, value):
+    _, bank = _bank(tmp_path, head=_HEAD.replace("start_X 5000", start))
+    assert bank.start_x == value and bank.finish_x == 30000.0
+
+
+def test_a_turning_calibration_is_inverted_on_its_rising_branch(tmp_path):
+    hits, _ = _law_range_hits(
+        tmp_path, "start_X 5000 finish_X 49500",
+        cal="  pk_xo = 0 + 10000 D_spacing - 500 D_spacing^2;\n")
+    assert "finish_X is at d = 9 Å" in hits[0].message
+
+
+@pytest.mark.parametrize("define, ends", [
+    ("#define LONG\n", (1000.0, 120000.0)), ("", (5000.0, 30000.0))])
+def test_a_macros_dead_branch_states_nothing(tmp_path, define, ends):
+    hits, bank = _law_range_hits(
+        tmp_path, ends="Window", macros=define + "macro Window {\n#ifdef LONG\n"
+        "start_X 1000 finish_X 120000\n#else\nstart_X 5000 finish_X 30000\n"
+        "#endif\n}\n")
+    assert (bank.start_x, bank.finish_x) == ends
+    assert bool(hits) == (ends[0] == 1000.0)
 
 
 def test_a_range_stated_in_a_macro_is_the_banks_range(tmp_path):
@@ -425,6 +463,10 @@ def test_a_range_stated_in_a_macro_is_the_banks_range(tmp_path):
     ("start_X 1000 finish_X 30000",
      "    peak_type pv pv_lor 0.3 pv_fwhm 30\n    exp_conv_const -20\n"
      "    exp_conv_const = 2 slow;\n    prm slow 30\n"),
+    # `2e+1` is a number: its `e` is not the name `e`
+    ("start_X 1000 finish_X 30000",
+     "    peak_type pv pv_lor 0 pv_fwhm 30\n    prm e = 3 D_spacing;\n"
+     "    exp_conv_const = -2e+1;\n    exp_conv_const 60\n"),
 ])
 def test_a_law_the_range_cannot_change_is_not_named(tmp_path, ends, shape):
     assert _law_range_hits(tmp_path, ends, shape)[0] == []

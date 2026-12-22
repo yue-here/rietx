@@ -10908,8 +10908,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("read io/projects/topas_tof.py _law_range: names the check a reader can "
                   "run (the file's equation against the built law, over the d the bank "
                   "reaches beyond the judged range) and the case where it is moot (an "
-                  "equation made only of powers of d, their roots and quotients); moves "
-                  "nothing")),
+                  "equation of rietx's own form, written out); moves nothing")),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("arithmetic: names the stage turn_on that frees the variable, the only "
                   "route a plan has, and picks nothing: holding it may be the caller's "

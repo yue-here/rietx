@@ -248,7 +248,10 @@ def _law(text: str, names: dict):
 def _reads_d(text: str, names: dict, seen: frozenset = frozenset()) -> bool:
     """Whether the equation ``text`` reaches ``D_spacing``, itself or through a
     name it reads.  A law that does not is a number, the same at every d."""
-    for name in re.findall(r"[A-Za-z_]\w*", text):
+    # by token, so the exponent of ``2e+1`` is not read as a name ``e``
+    for kind, name in _Eq(text, names).toks:
+        if kind != "name":
+            continue
         if name == "D_spacing":
             return True
         if (name not in seen and isinstance(names.get(name), str)
@@ -494,6 +497,20 @@ def _keyword_values(text: str, keyword: str) -> list[str]:
     return out
 
 
+def _stated_end(text: str, keyword: str, names: dict) -> float | None:
+    """The flight time ``start_X`` or ``finish_X`` states in ``text``: its first
+    number, else its first equation that evaluates to a real one."""
+    if m := re.search(rf"\b{keyword}\s+([-+]?(?:\d+\.?\d*|\.\d+)"
+                      rf"(?:[eE][-+]?\d+)?)", text):
+        return float(m[1])
+    for expr in _keyword_values(text, keyword):
+        law, _ = _law(expr, names) if expr is not None else (None, None)
+        value = law(1.0) if law is not None else None
+        if isinstance(value, float) and not _reads_d(expr, names):
+            return value
+    return None
+
+
 def read_tof_banks(stripped: str, active: str, time_of_flight: dict) -> dict:
     """One :class:`TopasTOFBank` per time-of-flight dataset of ``active``."""
     quoted = re.sub(r'"[^"\n]*"', lambda m: _topas._blank(m.group()), active)
@@ -617,12 +634,12 @@ def _read_bank(k, constructs, span, bodies, file_reads) -> TopasTOFBank:
     bank.lorentz_d4 = all(one.lorentz_d4 for one in per_phase)
     _profile_flags(bank, [span_reads, file_reads])
 
-    stated = _with_macros(bank, head, bodies)
+    with_macros = _with_macros(bank, head, bodies)
     for attr, keyword in (("start_x", "start_X"), ("finish_x", "finish_X")):
-        # a number or an equation, on the dataset or in a macro it invokes
-        law, _ = _law((_keyword_values(stated, keyword) or [None])[0] or "", names)
-        if law is not None:
-            setattr(bank, attr, float(law(1.0)))
+        value = _stated_end(head, keyword, names)
+        if value is None:
+            value = _stated_end(with_macros, keyword, names)
+        setattr(bank, attr, value)
     if m := re.search(rf"\bTOF_LAM\s*\(\s*({_topas._NUM})", whole):
         bank.tof_lam = float(m[1])
     left = re.search(rf"\bextra_X_left\s+({_topas._NUM})", head)
@@ -915,7 +932,8 @@ def _widths_to_profile(bank, fwhm_law, eta_law) -> None:
 def _d_reached(source, x: float) -> float:
     """The d (Å) whose reflection sits at flight time ``x``, by bisection on
     :meth:`~rietx.schemas.instrument.TOFSource.tof_from_d`; 0.0 where every
-    reflection is later than ``x`` (a ``start_X`` at or before t0).
+    reflection is later than ``x`` (a ``start_X`` at or before t0), infinity
+    where every one is earlier.
 
     Not ``d_from_tof``: its fixed-point iteration does not converge at a short
     d on a bank with a DIFB term, and raises.  A note about the file must
@@ -923,13 +941,22 @@ def _d_reached(source, x: float) -> float:
     """
     def tof(d):
         return float(source.tof_from_d(d))
-    # with DIFB > 0 the relation turns at √(DIFB/DIFC) and rises above it
-    low = max(math.sqrt(max(source.difb.value, 0.0) / source.difc.value), 1e-9)
+    difc, difa, difb = (source.difc.value, source.difa.value, source.difb.value)
+    # the relation rises between √(DIFB/DIFC), where DIFB > 0 turns it, and
+    # DIFC/(−2 DIFA), where DIFA < 0 does (each to first order in the other)
+    low = max(math.sqrt(max(difb, 0.0) / difc), 1e-9)
     if x <= tof(low):
         return 0.0
-    high = max(1.0, 2.0 * low)
-    while tof(high) < x and tof(2.0 * high) > tof(high):
-        high *= 2.0
+    if difa < 0.0:
+        high = -difc / (2.0 * difa)
+        if x >= tof(high):
+            return math.inf
+    else:
+        high = max(1.0, 2.0 * low)
+        while tof(high) < x < math.inf:
+            high *= 2.0
+        if x == math.inf:
+            return math.inf
     for _ in range(80):
         mid = 0.5 * (low + high)
         if tof(mid) < x:
@@ -954,18 +981,25 @@ def _law_range(model, dataset: int, bank: TopasTOFBank, source) -> list:
         return []
     # each end on its own, so a bank partly inside is not called outside, and an
     # end the file leaves to the data file is not taken for one that was judged
-    reach = " and ".join(f"{name} is at d = {d:g} Å" if d > 0.0 else
-                         f"{name} comes before any reflection"
-                         for name, d in ends.items())
+    reach = " and ".join(
+        f"{name} comes before any reflection" if d == 0.0 else
+        f"{name} comes after any reflection" if d == math.inf else
+        f"{name} is at d = {d:g} Å" for name, d in ends.items())
     unstated = {"start_X", "finish_X"} - ends.keys()
     if unstated:
         reach += f" (the file states no {unstated.pop()} this reader can read)"
+    # the d the bank covers outside the checked range, open where the file does
+    # not say, or where the flight time has no reflection
+    first, last = ends.get("start_X", 0.0), ends.get("finish_X", math.inf)
     beyond = []
     if min(ends.values()) < lo:
-        d = min(ends.values())
-        beyond.append(f"from {d:g} to {lo:g} Å" if d > 0.0 else f"below {lo:g} Å")
+        to = min(last, lo)
+        beyond.append(f"from {first:g} to {to:g} Å" if first > 0.0 else
+                      f"below {to if to > 0.0 else lo:g} Å")
     if max(ends.values()) > hi:
-        beyond.append(f"from {hi:g} to {max(ends.values()):g} Å")
+        start = max(first, hi)
+        beyond.append(f"from {start:g} to {last:g} Å" if last < math.inf else
+                      f"above {start if start < math.inf else hi:g} Å")
     return [Diagnostic(
         level="info", code="TOPAS_TOF_LAW_RANGE",
         where=list(dict.fromkeys(p for paths in bank.evaluated.values()
@@ -980,8 +1014,12 @@ def _law_range(model, dataset: int, bank: TopasTOFBank, source) -> list:
         suggestion=(f"if an equation holds such a function of D_spacing (Ln of "
                     f"a constant is not one), evaluate it at d "
                     f"{' and '.join(beyond)} and compare with the built bank's "
-                    f"law there. An equation made only of powers of D_spacing, "
-                    f"their roots and quotients included, needs no check."))]
+                    f"law there. An equation of rietx's own form needs no "
+                    f"check: pk_xo = t0 + t1 d + t2 d^2 + t3/d, a FWHM and "
+                    f"Lorentzian fraction from sigma^2 = s0 + s1 d^2 + s2 d^4 "
+                    f"and gamma = g0 + g1 d + g2 d^2, or exp_conv_const = "
+                    f"Ln(0.001)/(a0 + a1/d) early and -Ln(0.001)/(b0 + b1/d^4) "
+                    f"late."))]
 
 
 def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,

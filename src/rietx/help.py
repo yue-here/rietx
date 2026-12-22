@@ -5959,9 +5959,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`Exp`, `Ln` or similar function of `D_spacing` could matter only out "
             "there and not have been seen. If the equation holds one, evaluate it "
             "over the d the suggestion names and compare it with the built bank's "
-            "law. An equation made only of powers of `D_spacing`, their roots and "
-            "quotients included, needs no check. An end the file does not state comes "
-            "from the data file, and is not judged."
+            "law. An equation of rietx's own form, which the suggestion writes out, "
+            "needs no check. An end the file does not state comes from the data file, "
+            "and is not judged."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(

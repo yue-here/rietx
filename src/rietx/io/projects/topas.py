@@ -3183,7 +3183,10 @@ def read_topas_inp(path: str | Path, *,
     model.time_of_flight = _time_of_flight(stripped, active)
     if model.time_of_flight:
         from .topas_tof import read_tof_banks
-        model.tof_banks = read_tof_banks(stripped, active, model.time_of_flight)
+        # macro bodies from the text whose dead `#ifdef` branches are blanked, as
+        # the `str` macros above: a body states what its live branch does
+        model.tof_banks = read_tof_banks(conditionals.text, active,
+                                         model.time_of_flight)
     if model.time_of_flight and set(model.time_of_flight) >= (
             set(range(model.n_datasets)) or {None}):
         model.geometry = None
