@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — a cell item left out is refused (PR #2499, draft, waits for #2240 and for Yue and Mike); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
+Milestone: unscheduled · Status: 🔄 2026-12-22 — a cell item left out or impossible is refused (PR #2499, draft, waits for #2240 and for Yue and Mike); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -294,21 +294,26 @@ the NAC + CaF₂ file reads back with its su.
 
 ## Handover log
 
-### 2026-12-22 — a CIF that leaves out a cell length or angle is refused (PR #2499, draft)
+### 2026-12-22 — a CIF cell with a number missing or impossible is refused (PR #2499, draft)
 
 A CIF that forgets one of its six cell numbers used to read as a cube of 1 Å, with nothing said, and
 every peak it predicted was wrong. The reader now stops and names each number that is missing. It
 fills none of them in, not even one the space group fixes, so a tetragonal file with only a and c
-is refused too. No CIF at hand changes: 27 were read before and after.
+is refused too. A number no cell can have, such as a length of 0, is refused the same way. No CIF at
+hand changes: 27 were read before and after.
 
 **Two answers are owed before it merges**, and so is #2240.
 
-1. *Yue: does the refusal of a null length cover an item left out?* He ruled on 2026-12-22, relayed
-   by the shift lead on PR #2240, that a length written `?` or `.` is refused. `docs/rulings.md` keeps
-   "a refusal of a file main reads today" for him, and says a ruling covers the case it was given
-   for. The real choice is an item the space group settles: b of a tetragonal cell, γ = 120° on
-   hexagonal axes. Built: refuse all six alike. The alternative fills those from the space group
-   with a diagnostic, as cctbx does.
+1. *Yue: does the refusal of a null length cover an item left out?* **Ruled by Yue 2026-12-22**: the
+   reader refuses a CIF whose cell length is `?` or `.` (PR #2240, relayed by the shift lead).
+   `docs/rulings.md` keeps "a refusal of a file main reads today" for him, and says a ruling covers
+   the case it was given for. His ruling of the same day, to think through the experiment first,
+   leaves that trigger standing and narrows the question. A free length or angle comes only from the
+   measurement, and no specimen has a cell of no volume, so refusing those has no rival. One choice
+   is left: an item the space group settles, such as b of a tetragonal cell or γ = 120° on hexagonal
+   axes. The specimen's value is then known, if the symbol is right. Built: refuse it too. The
+   missing number was the file's one check on its symbol, and one edit repairs the file. The
+   alternative fills it from the space group with a diagnostic, as cctbx does.
 2. *Mike, on #1075: does the same refusal hold for a magCIF?* It runs the same lines, as #2240's does.
    A new case on a magnetic reader is his.
 
@@ -322,6 +327,14 @@ names the file and each missing tag. Three siblings of the class are closed with
   It is refused, and the message says the file states that spelling.
 - the null message told the author of a null cell length about a source that writes 0 as `.`. That
   advice is now a coordinate's alone (PR #2240's review, note 1).
+
+*A number no cell can have* (`_impossible_cell`, found by #2240's reviewer for a length of 0). It is read
+off the tokens before gemmi builds. Each case was run first. A length of `0` or `0.0(1)` read as
+0.0 Å, and failed only when a d-spacing was asked for. A length of `-4.2` gave d-spacings, wrong
+ones where an angle is not 90°, and so did an angle of 200°. An angle of 0 was refused as "does not read as a CIF". Three
+angles that form no cell (20°, 20°, 170°) read. All are now refused by tag and value. The dictionary's
+ranges, `0.0:` and `0.0:180.0`, admit the zeros. The blind check was not run again for these: the rule is
+physics and has no second option but silence.
 
 *The dictionary, checked at the source.* The core dictionary 3.3.0 gives neither a length nor an angle a
 default. DDL1 core 2.4.5 gave the angles 90°. COMCIFS removed it from both in 2018, because "in
@@ -345,21 +358,22 @@ absent angle as 90, under any space group. What TOPAS does was not checked, so i
 [1455](1455-a-topas-tchz-profile-reads-in.md)'s Inherited.
 
 *What #2240 owes.* When this was written it was open, reviewed clear-cut at `d475bb23b`. It refuses a null cell
-length, naming file and tag. It refers to #913 and closes no issue. It answers the null cell length
+length, naming file and tag, by Yue's ruling above. A blind check had given the same answer. It refers to #913 and closes no issue. It answers the null cell length
 named in the 2026-11-29 entry's Next, item 1. Its note is
 `docs/releases/unreleased/wp1933.code-to-check.md`. Its merge commit is still to be written here.
 
-*Measured*, `[dev]` venv, macOS arm64, on `ad06b85a2` with #2240 merged in. The CIF, magCIF, project,
-recipe, exporter, manual, skill and audit-table tests: 2463 passed. With the reader as #2240 leaves
-it, 21 tests of `test_cif_syntax_faults.py` fail: the 18 new ones, and #2240's three, which now also check
-the advice. FASTRESULT `tests.reader_output` is unchanged and no audit row moved.
+*Measured*, `[dev]` venv, macOS arm64, on `156d1d46a` with #2240 merged in. With the reader as #2240
+leaves it, the 18 new tests for a missing or split item fail, and so do #2240's three, which now also check the
+advice. With the reader as those left it, 17 of the 19 for an impossible number fail, and the other
+two are the cells that must read. FASTRESULT `tests.reader_output` is unchanged and no audit row moved.
 `/code-review medium` found nothing. Skill: no row, since no code or verb is new.
 
 *Gotchas.* A merge with #2323 is clean. A merge with #2474 conflicts in one place, the call to
 `_number_fault` for the cell, and that conflict is #2240's own. Resolved by keeping this side
 and passing `spelled=file_tags`, #2474's tests pass and one here fails:
 `test_a_dotted_cell_is_not_called_absent_only`. Whoever merges second makes it assert the cell read,
-and drops the `dotted` clause of `_incomplete_cell`.
+drops the `dotted` clause of `_incomplete_cell`, and passes `spelled` to `_impossible_cell`, so that its
+message names the file's own tag.
 
 *Next*, in order: the two answers; #2240's merge commit written above, and this PR readied after it; then
 the update to #2474 above; then the 2026-11-29 entry's list.

@@ -473,9 +473,9 @@ def _impossible_cell(path: str, block, tags) -> None:
 
     A length at or below zero, an angle outside 0 to 180 degrees with both ends
     excluded, and three angles that close on no solid corner: each such cell
-    encloses no volume, so no specimen has it.  A zero length read as 0.0 Å in
-    silence.  A negative length or an angle past 180 also refined in silence,
-    since the metric holds the length squared and the angle's cosine (WP-1933).
+    encloses no volume, so no specimen has it.  Each read in silence, a zero
+    length as 0.0 Å, and a negative length or an angle past 180 went on to give
+    d-spacings (WP-1933).
     The core dictionary's ranges (``0.0:`` and ``0.0:180.0``) admit the zeros.
 
     Read off the tokens, before gemmi builds anything: gemmi raises on a zero

@@ -74,6 +74,7 @@ Where the anisotropic or the moment loop names a repeated label, the file does n
 
 A cell length or angle that the file leaves out, or writes as `?` or `.`, is not repaired.
 The read raises, naming the file and each such item, also where the space group fixes the value.
+It raises too on a number no cell can have: a length of 0 Å or below, an angle outside 0° to 180°, or three angles that form no cell.
 
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).
 A β of 90.002(3) under `P m m m` is an experimenter quoting a refined number.
