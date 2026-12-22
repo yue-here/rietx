@@ -1201,6 +1201,26 @@ def test_a_moment_a_variable_drives_has_its_row():
     assert row.freed_between == []
 
 
+def _two_phase_pattern():
+    """A noiseless pattern of the two phases, 4.6 and 3.8 μ_B, both at 0.22°."""
+    tt = np.arange(8.0, 140.0, 0.05)
+    blank = rx.PatternData(two_theta=tt.tolist(),
+                           intensity=np.zeros_like(tt).tolist())
+    truth = rx.Structure(phases=_two_magnetic_phases(0.22, (4.6, 3.8)))
+    y = np.asarray(rx.Refinement(truth, _rung_instrument()).predict(blank))
+    return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+
+
+def _tie_moduli(ties):
+    """A setup that ties each phase's modulus to ``ties[phase]``."""
+    def setup(ref):
+        ref.add_variable("a", 4.0)
+        ref.add_variable("b", 0.3)
+        for k, terms in ties.items():
+            ref.tie(f"phases.{k}.atoms.0.moment.dof0", terms)
+    return setup
+
+
 @pytest.mark.parametrize("ties, stage, expected", [
     # one column, two moments: one measurement, so one row
     ({0: {"vars.a": 1.0}, 1: {"vars.a": 0.8}}, ["vars.a"], {0}),
@@ -1215,24 +1235,55 @@ def test_moments_on_one_column_share_a_row(ties, stage, expected):
     """One row per column that drives a moment, so a follower does not repeat
     its source's measurement; moments the same columns drive differently are
     measured separately and keep a row each."""
-    ins = _rung_instrument()
-    tt = np.arange(8.0, 140.0, 0.05)
-    data = rx.PatternData(two_theta=tt.tolist(), intensity=np.asarray(
-        rx.Refinement(rx.Structure(phases=_two_magnetic_phases(0.22, (4.6, 3.8))),
-                      ins).predict(rx.PatternData(
-            two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist()))).tolist())
-
-    def setup(ref):
-        ref.add_variable("a", 4.0)
-        ref.add_variable("b", 0.3)
-        for k, terms in ties.items():
-            ref.tie(f"phases.{k}.atoms.0.moment.dof0", terms)
-
-    _res, rows = _rungs_of(_two_magnetic_phases(0.0, (4.0, 3.5)), data,
-                           rx.Stage("moment", stage), rx.Stage("widths", _WIDTHS),
-                           setup=setup)
+    _res, rows = _rungs_of(_two_magnetic_phases(0.0, (4.0, 3.5)),
+                           _two_phase_pattern(), rx.Stage("moment", stage),
+                           rx.Stage("widths", _WIDTHS), setup=_tie_moduli(ties))
     assert set(rows) == {f"phases.{k}.atoms.0.moment.dof0" for k in expected}
     assert all(r.freed_between == [] for r in rows.values())
+
+
+def test_moments_that_parted_between_the_two_fits_keep_a_row_each():
+    """m₀ = a and m₁ = a + b move together in both quoted stages, and b moves m₁
+    alone in the stage between them.  Compared at the two ends only, m₁ was taken
+    for a follower and lost its row."""
+    _res, rows = _rungs_of(
+        _two_magnetic_phases(0.0, (4.0, 3.5)), _two_phase_pattern(),
+        rx.Stage("a", ["vars.a"]), rx.Stage("b", ["vars.b"]),
+        rx.Stage("widths", _WIDTHS, turn_off=["vars.b"]),
+        setup=_tie_moduli({0: {"vars.a": 1.0}, 1: {"vars.a": 1.0, "vars.b": 1.0}}))
+    a, b = (f"phases.{k}.atoms.0.moment.dof0" for k in (0, 1))
+    assert set(rows) == {a, b}
+    assert rows[b].delta_moment != pytest.approx(rows[a].delta_moment, abs=0.05)
+    assert rows[a].freed_between == rows[b].freed_between == ["vars.b"]
+
+
+@pytest.mark.parametrize("path", [_MODULUS, _SIZE_PATH])
+def test_the_row_carries_the_esd_the_result_reports(path):
+    """A moment or a width tied to a sum of two variables: no term is measured
+    by itself and the sum is (WP-2230), so the result has its esd.  The row said
+    the stage measured none."""
+    def setup(ref):
+        ref.add_variable("a", 2.0 if path == _MODULUS else 0.05)
+        ref.add_variable("b", 2.0 if path == _MODULUS else 0.05)
+        ref.tie(path, {"vars.a": 1.0, "vars.b": 1.0})
+
+    stages = ((["vars.*"], _WIDTHS) if path == _MODULUS else (_MOMENT, ["vars.*"]))
+    res, rows = _broad_mnf2(rx.Stage("moment", stages[0]),
+                            rx.Stage("widths", stages[1]), setup=setup)
+    row, out = rows[_MODULUS], {p.path: p for p in res.parameters}
+    assert out[path].stderr is not None
+    got = row.free_esd if path == _MODULUS else row.width_esds[path]
+    assert got == pytest.approx(out[path].stderr, rel=1e-9)
+    assert row.held_esd is not None
+
+
+def test_a_variable_that_drives_nothing_is_not_listed():
+    """``freed_between`` is what else could have moved the moment, and the
+    forward model never reads a variable."""
+    _res, rows = _broad_mnf2(rx.Stage("moment", _MOMENT),
+                             rx.Stage("spare", ["vars.w"]),
+                             rx.Stage("widths", _WIDTHS), setup=_drive())
+    assert rows[_MODULUS].freed_between == []
 
 
 def test_freed_between_reads_what_each_stage_left_free():
@@ -1267,6 +1318,14 @@ def test_an_unmeasured_width_is_named_when_a_variable_drives_it():
         named = [d.where for d in res.diagnostics
                  if d.code == "MAGNETIC_WIDTH_UNMEASURED"]
         assert named == [[_STRAIN_PATH]], stage
+    # one width shared by two phases is one measurement, named once
+    res, _rows = _rungs_of(
+        _two_magnetic_phases(0.0, (4.0, 3.5)), _two_phase_pattern(),
+        rx.Stage("moment", _MOMENT), rx.Stage("widths", _WIDTHS),
+        setup=lambda ref: ref.tie_equal(["phases.*.magnetic_lor_strain"]))
+    named = [d.where for d in res.diagnostics
+             if d.code == "MAGNETIC_WIDTH_UNMEASURED"]
+    assert named == [[_STRAIN_PATH]]
 
 
 def test_the_removed_width_codes_are_named_nowhere_a_reader_looks():

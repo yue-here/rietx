@@ -636,8 +636,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "A plan that refines a moment with every magnetic width held, "
                 "then frees a width (`plan=\"magnetic_width\"`), returns "
                 "`RefinementResult.magnetic_width_rungs`: one "
-                "`MagneticWidthRungs` per moment path, both stages' |m| and "
-                "esds, Δ|m|, the widths and any other path freed between. "
+                "`MagneticWidthRungs` per moment (tied moments share one), both "
+                "stages' |m| and esds, Δ|m|, the widths and any other path free "
+                "since the held stage and not in it. "
                 "Numbers only, no verdict; `None` if no stage fitted the "
                 "moment with every width held.",
                 ("rx.MagneticWidthRungs",),

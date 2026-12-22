@@ -2955,7 +2955,7 @@ class RefinementResult(Base):
 
     #: Both rungs of a plan that fitted each moment with the magnetic widths
     #: held, then with them free: one :class:`MagneticWidthRungs` per moment
-    #: path, with no verdict (the maintainer's ruling on #1075, 2026-11-25).
+    #: (tied moments share one), with no verdict (the maintainer's ruling on #1075, 2026-11-25).
     #: ``None`` when the plan never fitted the moment with the widths held, or
     #: never freed a width after it.  One writer: ``Refinement.fit``; a joint
     #: fit and ``run_stage`` write none.

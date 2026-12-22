@@ -7004,20 +7004,22 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="A moment with the magnetic widths held and free",
         description=(
             "One row per moment of a plan that refined it with every magnetic width "
-            "held, then freed a width in a later stage: both stages' names, |m| and its "
-            "esd from each, Δ|m| in μ_B, the widths with their esds, and any other path "
-            "freed between the two. A variable that drives only magnetic widths is left "
-            "out of that list; one that drives a width and something else is in it. "
+            "held at the value it had, then freed a width in a later stage; moments tied "
+            "to move together share a row. It holds the names of the first stage with "
+            "the widths held and the last with one free, |m| and its esd from each, "
+            "Δ|m| in μ_B, the widths with their esds, and any other path free after the "
+            "held stage and not in it. A variable that drives only magnetic widths is "
+            "left out of that list; one that drives a width and something else is in it. "
             "The row carries no verdict. In the linear regime the "
             "shift, in the held fit's esds, is ρ/√(1−ρ²) times the width's own "
             "value/esd, so it measures how strongly the width correlates with the "
             "moment, not whether the width is real. Settle the low-angle asymmetry, "
             "then compare the lowest magnetic line's shape with the widths held and "
             "free; if the shape does not decide, quote both moments, with the "
-            "difference as a systematic. A plan that frees a width in the stage that "
-            "first frees the moment never fitted the moment with the widths held, so "
-            "the field is `None` when the plan never fitted the moment with the widths "
-            "held. Also `None` on a joint fit's result and on `run_stage`'s."
+            "difference as a systematic. The field is `None` when the plan never "
+            "fitted the moment with the widths held, as when its only stages with the "
+            "moment free also free a width. Also `None` on a joint fit's result and on "
+            "`run_stage`'s."
         ),
     ),
     "RefinementResult.cell_volumes": HelpEntry(

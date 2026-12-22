@@ -66,7 +66,7 @@ A child phase with `parent_cell` set (`rx.ParentCell`: the parent's `space_group
 
 ## A moment with the magnetic widths held and free
 
-A plan that refines a moment with every magnetic width held, then frees a width (`plan="magnetic_width"`), returns `RefinementResult.magnetic_width_rungs`: one `MagneticWidthRungs` per moment path, both stages' |m| and esds, Δ|m|, the widths and any other path freed between. Numbers only, no verdict; `None` if no stage fitted the moment with every width held.
+A plan that refines a moment with every magnetic width held, then frees a width (`plan="magnetic_width"`), returns `RefinementResult.magnetic_width_rungs`: one `MagneticWidthRungs` per moment (tied moments share one), both stages' |m| and esds, Δ|m|, the widths and any other path free since the held stage and not in it. Numbers only, no verdict; `None` if no stage fitted the moment with every width held.
 
 - `rx.MagneticWidthRungs` — One moment fitted with the magnetic widths held, and again with them free.
   Fields: `path: str`, `held_stage: str`, `held_moment: float`, `held_esd: float | None = None`, `free_stage: str`, `free_moment: float`, `free_esd: float | None = None`, `delta_moment: float`, `widths: dict[str, float] = {}`, `width_esds: dict[str, float | None] = {}`, `freed_between: list[str] = []`
